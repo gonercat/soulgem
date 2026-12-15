@@ -1,0 +1,57 @@
+/- GENERATED for Nat.land; do not edit. -/
+import Soulgem.SpecK.NatOps.Bridge.LinkWF
+import Soulgem.SpecK.NatOps.WF.Land.ZData
+import Soulgem.SpecK.NatOps.Bridge.LandLinkD
+import Soulgem.SpecK.NatOps.LandPinData
+import Soulgem.SpecK.NatOps.OpCommon
+namespace Soulgem.SpecK.NatOps.Bridge.Land.O1
+open Lean Lean4Lean Soulgem.Spec Soulgem.SpecK Soulgem.CheckerReach
+open Soulgem.SpecK.NatOps.ZLand (zConsts zDefs)
+open Soulgem.SpecK.Transfer
+set_option maxRecDepth 100000
+set_option maxHeartbeats 0
+
+/-! ## closure(Nat.land): what its link's proof (`LandLink`) does not read. The core entries' `AdmitsK` premises; the
+theorem model; controls on the link's checks. -/
+
+/-- The core entries (Eq Iff propext, GenItem's order) and, at each, `AdmitsK.core`'s Bool premises with the state the
+bridge's own run reaches before it (`WF.coreRunAt`). -/
+noncomputable def zCore := WF.coreRunAt (zConsts.map Prod.fst) zE
+theorem zCore_names : zCore.map (·.1) = [some ``Eq, some ``Iff, some ``propext] := by decide +kernel
+theorem zCore_logK : zCore.all (·.2.1) = true := by decide +kernel
+theorem zCore_recPin : zCore.all (·.2.2.1) = true := by decide +kernel
+theorem zCore_matches : zCore.all (·.2.2.2) = true := by decide +kernel
+
+/-- The closure holds no string literal. -/
+theorem zE_noStr : (zE.all fun j => (Transfer.termsOf j).all fun e => !Transfer.strLitIn e) = true := by
+  decide +kernel
+
+/-- The theorem model: a theorem of the closure is its constant only. No equation of `zDefs` or of the tier's pins
+is a theorem's unfolding, and the tier's pins hold 11 theorems' constants, the theorems whose equations the
+re-pin dropped (the control: the two checks above read names that occur). -/
+noncomputable def zThms : List Name := zE.filterMap fun j => match j.decl with | .thmDecl v => some v.name | _ => none
+theorem zDefs_noThm : (zDefs.all fun p => !zThms.contains p.1) = true := by decide +kernel
+theorem landDefs_noThm : (Soulgem.SpecK.NatOps.landDefs.all fun p => !zThms.contains p.1) = true := by decide +kernel
+theorem land_pinThms : ((Soulgem.SpecK.NatOps.landConsts.map Prod.fst).filter zThms.contains).length =
+    11 := by decide +kernel
+
+/-- Controls: the tie reads the closure's pins (with each pin's own entry removed from them, some pin is not found);
+`fineB` refuses the pins with one constant dropped; GenItem's own order satisfies the order premise on a prefix and
+the reversed prefix does not; `ownDeclB` refuses the log with its kernel recursors dropped; `natB` refuses the closure
+names without `Nat` exactly when some entry holds a Nat literal. -/
+theorem land_pins_plant_c : Soulgem.SpecK.NatOps.landConsts.all (fun p =>
+    ((zConsts.filter fun q => q.1 != p.1).lookup p.1).any (Soulgem.SpecK.NatOps.Op.constEqB p.2)) = false := by
+  decide +kernel
+theorem land_pins_plant_d : Soulgem.SpecK.NatOps.landDefs.all (fun p =>
+    (zDefs.filter fun q => q.1 != p.1).any (fun q => Soulgem.SpecK.NatOps.Op.defEqB q.2 p.2)) = false := by
+  decide +kernel
+theorem zFine_plant : Transfer.fineB zE zConsts.tail zDefs zRcs = false := by decide +kernel
+theorem zLink_plant : linkT Core.coreEnv zE.tail zConsts zDefs zRcs = false := by decide +kernel
+/-- The order controls on a prefix (the full closure's `ordB` is too large for the kernel to evaluate). -/
+theorem zE_ordOK : Transfer.OrdOK (zConsts.map Prod.fst) (zE.take 36) (zE.take 36) :=
+  Transfer.ordOK_of (fun _ h => h) (by decide +kernel)
+theorem zE_rev_ord : Transfer.ordB (zConsts.map Prod.fst) [] (zE.take 36).reverse = false := by decide +kernel
+theorem zOwn_plant : Transfer.ownDeclB (zE.map fun j => { j with recs := [] }) = false := by decide +kernel
+theorem zNat_plant : Transfer.natB ((zConsts.map Prod.fst).filter (· != ``Nat)) zE =
+    !(zE.any fun j => (Transfer.termsOf j).any Transfer.natLitIn) := by decide +kernel
+end Soulgem.SpecK.NatOps.Bridge.Land.O1

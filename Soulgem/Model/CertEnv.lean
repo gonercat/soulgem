@@ -81,23 +81,30 @@ theorem forall₂_mapIdx {α β : Type} {R : β → α → Prop} :
     rw [List.mapIdx_cons]
     exact .cons (h 0 (by simp)) (forall₂_mapIdx fun i hi => h (i + 1) (by simp; omega))
 
-theorem certKey_some {rec : List RBlock} {fams : List Fam} {g : Nat} {K : VExpr}
-    (hK : certKey rec fams g = some K) :
-    ∃ j, ∃ hj : j < fams.length, ∃ Ks σ, ∃ _ : σ < fams[j].φ.length, ∃ r key,
-      fams[j].kernelDs = some Ks ∧ fams[j].φ[σ] = g ∧ rec[fams[j].ri]? = some r ∧
+theorem certKey_some {rec : List RBlock} {fams : List Fam} {envT : VEnv} {g : Nat} {K : VExpr}
+    (hok : CertsOK tr b nuser rec fams envT) (hK : certKey rec fams g = some K) :
+    ∃ j, ∃ hj : j < fams.length, ∃ Ks σ r key, fams[j].kernelDs = some Ks ∧
+      rec[fams[j].ri]? = some r ∧ σ < r.b.ntypes ∧ KeyRel tr fams[j].lv Ks r g σ ∧
       r.slotKey σ = some key ∧ K = atKey fams[j].lv fams[j].Ds 0 key := by
   obtain ⟨F, hFmem, hFK⟩ := List.exists_of_findSome?_eq_some hK
   obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hFmem
-  obtain ⟨Ks, hKs⟩ : ∃ Ks, fams[j].kernelDs = some Ks := by
-    cases h : fams[j].kernelDs with
-    | none => simp [h] at hFK
-    | some Ks => exact ⟨Ks, rfl⟩
-  simp only [hKs, Option.isNone_some, Bool.false_eq_true, ↓reduceIte] at hFK
-  obtain ⟨σ, hσ, hFK⟩ := Option.bind_eq_some_iff.mp hFK
-  obtain ⟨r, hr, hFK⟩ := Option.bind_eq_some_iff.mp hFK
-  obtain ⟨key, hkey, hFK⟩ := Option.bind_eq_some_iff.mp hFK
-  obtain ⟨hσl, hσg, -⟩ := List.findIdx?_eq_some_iff_getElem.mp hσ
-  exact ⟨j, hj, Ks, σ, hσl, r, key, hKs, by simpa using hσg, hr, hkey, (Option.some.inj hFK).symm⟩
+  cases hKs : fams[j].kernelDs with
+  | none => simp [hKs] at hFK
+  | some Ks =>
+    cases hr : rec[fams[j].ri]? with
+    | none => simp [hKs, hr] at hFK
+    | some r =>
+      cases hp : fams[j].certSlots.find? (·.1 == g) with
+      | none => simp [hKs, hr, hp] at hFK
+      | some p =>
+        simp only [hKs, hr, hp] at hFK
+        obtain ⟨key, hkey, hFK⟩ := Option.map_eq_some_iff.mp hFK
+        obtain ⟨E, r', -, hr', -, hslots⟩ := hok j hj Ks hKs
+        obtain rfl : r = r' := Option.some.inj (hr.symm.trans hr')
+        have hpg : p.1 = g := by simpa using List.find?_some hp
+        obtain ⟨hσ, hkr⟩ := hslots p (List.mem_of_find?_eq_some hp)
+        rw [hpg] at hkr
+        exact ⟨j, hj, Ks, p.2, r, key, hKs, hr, hσ, hkr, hkey, hFK.symm⟩
 
 theorem certEnv_dom {tr : Translated} {b : SBlock} {nuser : Nat} {rec : List RBlock}
     {fams : List Fam} {envT E : VEnv} (hE : certEnv tr b nuser rec fams envT = some E) {c : Name}
@@ -559,15 +566,15 @@ theorem certKey_data
       K = atKey fams[j].lv fams[j].Ds 0 key ∧ a.key.EqL (atKey fams[j].lv Ks 0 key) ∧
       key.ClosedN r.b.nparams ∧ ConstsIn (Dom env) key ∧
       ∃ c us as, key = appN (.const c us) as := by
-  obtain ⟨j, hj, Ks, σ, hσl, r, key, hKs, hσg, hr, hkey, rfl⟩ := certKey_some hK
-  obtain ⟨E, r', hE, hr', hC⟩ := hok j hj Ks hKs
+  obtain ⟨j, hj, Ks, σ, r, key, hKs, hr, hσ, hkr, hkey, rfl⟩ := certKey_some hok hK
+  obtain ⟨E, r', hE, hr', hC, -⟩ := hok j hj Ks hKs
   obtain rfl : r = r' := Option.some.inj (hr.symm.trans hr')
-  obtain ⟨a', key', ha', hkey', hEqL⟩ := hC.2.2.2 σ hσl
-  rw [hσg, ha] at ha'; obtain rfl := Option.some.inj ha'
+  obtain ⟨a', key', ha', hkey', hEqL⟩ := hkr
+  rw [ha] at ha'; obtain rfl := Option.some.inj ha'
   rw [hkey] at hkey'; obtain rfl := Option.some.inj hkey'
-  obtain ⟨r₀, hr₀, ⟨hφ, hDl, -⟩, -⟩ := N.famsOK.1 j hj
+  obtain ⟨r₀, hr₀, ⟨hDl, -⟩, -⟩ := N.famsOK.1 j hj
   obtain rfl : r = r₀ := Option.some.inj (hr.symm.trans hr₀)
-  obtain ⟨k, hk, hkc, hkC, hshape, -⟩ := (N.canon r (List.mem_of_getElem? hr)).slots σ (hφ ▸ hσl)
+  obtain ⟨k, hk, hkc, hkC, hshape, -⟩ := (N.canon r (List.mem_of_getElem? hr)).slots σ hσ
   rw [hkey] at hk; obtain rfl := Option.some.inj hk
   exact ⟨j, hj, Ks, r, E, key, hKs, hr, hE, hC, hDl, rfl, hEqL, hkc, hkC, hshape⟩
 
@@ -577,7 +584,7 @@ theorem cert_key_agree
     {g : Nat} {K : VExpr} (hK : certKey rec fams g = some K) {a : Aux}
     (ha : tr.aux[g]? = some a) (ls : List Nat) :
     KeyAgree (Mrec M b nuser) ls b.nparams (Ext M ls b.params []) K a.key := by
-  obtain ⟨j, hj, Ks, r, E, key, -, -, hE, ⟨hlenK, -, hconv, -⟩, hDl, rfl, hEqL, hkc, -,
+  obtain ⟨j, hj, Ks, r, E, key, -, -, hE, ⟨hlenK, -, hconv⟩, hDl, rfl, hEqL, hkc, -,
     ⟨c, us, as, rfl⟩⟩ := N.certKey_data hok hK ha
   have hKl : Ks.length = r.b.nparams := by simpa [SBlock.nparams] using hlenK
   rw [atKey_appN_const] at hEqL ⊢
@@ -677,7 +684,7 @@ theorem kernel_key_scoped
     exact ((N.key_consts haM hs).and (N.key_fresh hs)).mono fun c ⟨hc, hna⟩ => hc.elim
       (fun h => .inl ⟨h, by rwa [certTr_aux_names] at hna⟩) (fun h => .inr (.inl h))
   | some K =>
-    obtain ⟨j, hj, Ks, r, E, key, -, -, hE, ⟨hlenK, hment, hconv, -⟩, hDl, -, hEqL, -, hkc, -⟩ :=
+    obtain ⟨j, hj, Ks, r, E, key, -, -, hE, ⟨hlenK, hment, hconv⟩, hDl, -, hEqL, -, hkc, -⟩ :=
       N.certKey_data hok hK (List.getElem?_eq_getElem hg)
     refine EqL.constsIn hEqL (constsIn_subst (constsIn_argSubst fun D hD => ?_)
       (constsIn_instL.mpr (hkc.mono fun c hc => .inl ⟨Dom.mono N.S.le₁ hc, hfresh hc⟩)))

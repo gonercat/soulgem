@@ -13,9 +13,10 @@ variable {M : CInterp V} {env env₁ : VEnv} {b : SBlock} (S : Setting M env env
   {MJ : CInterp V} {envJ envJ₁ : VEnv} {r : RBlock} {lv : List VLevel} {Ds : List VExpr}
 
 include S in
-theorem keyArgs_ext (cJ : CanonR M env r MJ envJ envJ₁) {E : VEnv} {MT : CInterp V}
-    (hMT : IsModel MT E) (hTenv : ∀ c, Dom env c → MT c = M c)
-    (hkt : ArgsTyped E b.uvars b.params.reverse (r.b.params.map (·.instL lv)) Ds)
+theorem keyArgs_ext (cJ : CanonR M env r MJ envJ envJ₁) {MT : CInterp V}
+    (hTenv : ∀ c, Dom env c → MT c = M c)
+    (hkt : ArgsTyped (fun D A => ∃ E, IsModel MT E ∧ E.HasType b.uvars b.params.reverse D A)
+      (r.b.params.map (·.instL lv)) Ds)
     {X : List Nat → List V → Nat → V}
     (hag : ∀ D ∈ Ds, ConstsIn (fun c => M₁ M b X c = MT c) D) {ls : List Nat} {ps : List V}
     (hps : Ext M ls b.params [] ps) :
@@ -32,7 +33,8 @@ theorem keyArgs_ext (cJ : CanonR M env r MJ envJ envJ₁) {E : VEnv} {MT : CInte
   refine Ext.of_get (by simp [hlen]) fun i h1 h2 => ?_
   have hi : i < Ds.length := by simpa using h2
   have hiP : i < r.b.nparams := h1
-  have hmem := (hMT.sound (hty i hi (by simpa [hlen] using hi)) ls ps.reverse hsat).2
+  obtain ⟨E, hMT, hT⟩ := hty i hi (by simpa [hlen] using hi)
+  have hmem := (hMT.sound hT ls ps.reverse hsat).2
   simp only [List.getElem_map] at hmem
   have hcl : (r.b.params[i]).ClosedN (0 + i) := by
     rw [Nat.zero_add, getElem_eq_getElem! hiP]
@@ -63,16 +65,10 @@ variable {M : CInterp V} {env env₁ : VEnv} {b : SBlock} (S : Setting M env env
   {rec : List RBlock} {n : Nat} {tr : Translated} {a : Aux} {J : Name} {lv : List VLevel}
   {Ds : List VExpr} {r : RBlock} {m d : Nat}
 
-include S in
 theorem key_closed (cJ : CanonR M' env' r MJ envJ envJ₁)
-    (hs : Slot rec n tr b nuser fams a J lv Ds r m d) {E : VEnv} (hGE : Good E)
-    (hkt : ArgsTyped E b.uvars b.params.reverse (r.b.params.map (·.instL lv)) Ds) :
+    (hs : Slot rec n tr b nuser fams a J lv Ds r m d) (hD : ∀ D ∈ Ds, D.ClosedN b.nparams) :
     a.key.ClosedN b.nparams := by
   obtain ⟨k, -, he, hc, -⟩ := hs.read cJ
-  have hD : ∀ D ∈ Ds, D.ClosedN b.nparams := fun D hD => by
-    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hD
-    have := ((hkt.2 i hi (by simpa [hkt.1] using hi)).closedN' hGE.1 S.params_ctx_closed).1
-    rwa [List.length_reverse] at this
   refine EqL.closedN he ?_
   unfold atKey
   have := closedN_subst (f := argSubst Ds) (N := Ds.length) (n := b.nparams) (k := 0)

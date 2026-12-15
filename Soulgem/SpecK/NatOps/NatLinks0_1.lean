@@ -1,0 +1,13 @@
+/- GENERATED from links_counts.txt; do not edit. -/
+import Soulgem.SpecK.NatOps.Certify
+namespace Soulgem.SpecK.NatOps
+set_option maxRecDepth 100000
+
+theorem lk_0_6 : linkAt 0 6 = true := by decide +kernel
+theorem lk_0_7 : linkAt 0 7 = true := by decide +kernel
+theorem lk_0_8 : linkAt 0 8 = true := by decide +kernel
+theorem lk_0_9 : linkAt 0 9 = true := by decide +kernel
+theorem lk_0_10 : linkAt 0 10 = true := by decide +kernel
+theorem lk_0_11 : linkAt 0 11 = true := by decide +kernel
+
+end Soulgem.SpecK.NatOps

@@ -5,7 +5,7 @@ import Soulgem.Spec.Induct
 
 The kernel translates a nested block to a mutual block with auxiliary types
 (`elim_nested_inductive_fn`), checks that block, and restores the nested occurrences
-(`restore_nested`, rc3 inductive.cpp).
+(`restore_nested`, inductive.cpp).
 -/
 
 namespace Soulgem.Spec
@@ -162,6 +162,13 @@ def elim (u : UDecl) (fuel := 100000) : Except String Translated := do
   let lvls := (List.range u.uvars).map VLevel.param
   let (_, s) ← (elimLoop ind? contains lvls u.nparams fuel 0).run { newTypes := u.types.toArray }
   return { types := s.newTypes.toList, aux := s.aux.toList }
+
+/-- `tr` extends the user declaration `u`: its first `u.types.length` types are `u`'s, name and type. This is
+what the nested step reads of a translation (`Admits.nested`); the translation itself is data that `NestedWF`
+certifies. `elim` gives it (`elim_trExtends`), and so does Spec_K's `elimK`, which keeps the kernel's lets. -/
+def TrExtends (u : UDecl) (tr : Translated) : Prop :=
+  u.types.length ≤ tr.types.length ∧ ∀ i (hi : i < u.types.length),
+    (tr.types[i]!).name = u.types[i].name ∧ (tr.types[i]!).type = u.types[i].type
 
 namespace Translated
 variable (tr : Translated)

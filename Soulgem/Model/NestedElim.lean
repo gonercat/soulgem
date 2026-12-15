@@ -162,6 +162,10 @@ theorem elim_prefix {u : UDecl} {tr : Translated} (h : elim ind? contains u = .o
     have := hk i hi
     rwa [← Array.getElem!_toList] at this
 
+/-- `elim`'s translation extends its user declaration (`Admits.nested`'s premise). -/
+theorem elim_trExtends {u : UDecl} {tr : Translated} (h : elim ind? contains u = .ok tr) : TrExtends u tr :=
+  elim_prefix ind? contains h
+
 theorem elim_length {u : UDecl} {tr : Translated} (h : elim ind? contains u = .ok tr) :
     u.types.length ≤ tr.types.length :=
   (elim_prefix ind? contains h).1

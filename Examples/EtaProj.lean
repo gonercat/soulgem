@@ -4,6 +4,7 @@ import Examples.Blocks
 import Soulgem.CoreModel
 import Soulgem.Spec.Env
 import Soulgem.Extend
+import Soulgem.Model.Admits
 
 /-! # Structure eta through the projections `Prod.fst` and `Prod.snd`, admitted -/
 
@@ -111,6 +112,7 @@ def prodEnv : VEnv := Prod_block.addEta ((Prod_block.add Core.coreEnv).get prod_
 theorem prod_admitted : Admits Core.coreEnv prodEnv [RBlock.plain Prod_block] :=
   .plain .base (Prod_block.checkWF_sound (by decide +kernel))
     (Option.eq_some_of_isSome prod_add_isSome)
+    (Soulgem.Nested.newNotLit_plain (Option.eq_some_of_isSome prod_add_isSome) (by decide +kernel))
 
 theorem prod_etaRule_isSome : Prod_block.etaRule.isSome = true := by decide +kernel
 
@@ -146,8 +148,8 @@ def sndEnv : VEnv :=
   ((fstEnv.addConst sndDef.name sndDef.toVConstant).get snd_add_isSome).addDefEq sndDef.toDefEq
 
 theorem snd_admitted : Admits Core.coreEnv sndEnv [RBlock.plain Prod_block] :=
-  .def (.def prod_admitted fst_wf (Option.eq_some_of_isSome fst_add_isSome)) snd_wf
-    (Option.eq_some_of_isSome snd_add_isSome)
+  .def (.def prod_admitted fst_wf (Option.eq_some_of_isSome fst_add_isSome) (by decide)) snd_wf
+    (Option.eq_some_of_isSome snd_add_isSome) (by decide)
 
 deriving instance DecidableEq for VConstant
 

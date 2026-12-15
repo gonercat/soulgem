@@ -1,6 +1,7 @@
 import Soulgem.CoreModel
 import Soulgem.NatBlock
 import Soulgem.Spec.Env
+import Soulgem.Model.Admits
 /-! # `Spec.Admits` admits the block `natBlock` -/
 namespace Soulgem.Nested
 open Lean4Lean Spec
@@ -54,13 +55,15 @@ theorem natBlock_WF : natBlock.WF Core.coreEnv := by
         ⟨⟨_, hNat []⟩, fun e he => by
             simp at he, fun l hl => by simp at hl, fun e he => by simp at he⟩⟩
 
+/-- The Nat block adds to the core environment (Spec_K's Templ.lean reads it for `NatIn` of its pinned environment). -/
+theorem natBlock_add_core : ∃ env', natBlock.add Core.coreEnv = some env' := by
+  unfold SBlock.add
+  simp [SBlock.withTypes, SBlock.ctors, SBlock.ntypes, SBlock.recName, SBlock.recUvars,
+      SBlock.recType,
+    natBlock, VEnv.addConst, Core.coreEnv, Core.lookupC, Core.coreConsts]
+
 theorem natBlock_admitted : ∃ env, Admits Core.coreEnv env [RBlock.plain natBlock] := by
-  have hadd : ∃ env', natBlock.add Core.coreEnv = some env' := by
-    unfold SBlock.add
-    simp [SBlock.withTypes, SBlock.ctors, SBlock.ntypes, SBlock.recName, SBlock.recUvars,
-        SBlock.recType,
-      natBlock, VEnv.addConst, Core.coreEnv, Core.lookupC, Core.coreConsts]
-  obtain ⟨env', hadd⟩ := hadd
-  exact ⟨_, Admits.plain Admits.base natBlock_WF hadd⟩
+  obtain ⟨env', hadd⟩ := natBlock_add_core
+  exact ⟨_, Admits.plain Admits.base natBlock_WF hadd (newNotLit_plain hadd (by decide))⟩
 
 end Soulgem.Nested

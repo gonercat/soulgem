@@ -17,11 +17,10 @@ variable {M : CInterp V} {env env₁ : VEnv} {b : SBlock} (S : Setting M env env
 include S in
 theorem aux_keys (cJ : CanonR M env r MJ envJ envJ₁) (hs : Slot rec n tr b nuser fams a J
     lv Ds r m d) (hm : m < r.b.ntypes) (hnd : b.names.Nodup)
-    {E : VEnv} {MT : CInterp V} (hMT : IsModel MT E) (hTenv : ∀ c, Dom env c → MT c = M c)
-    (hkt : ArgsTyped E b.uvars b.params.reverse (r.b.params.map (·.instL lv)) Ds)
-    (hlv : lv.length = r.b.uvars)
-    {C : List Nat → List V → Nat → V} (hag : ∀ D ∈ Ds, ConstsIn (fun c => M₁ M b C c = MT c) D)
+    (hlv : lv.length = r.b.uvars) {C : List Nat → List V → Nat → V}
     {ls : List Nat} {ps : List V} (hps : Ext M ls b.params [] ps)
+    (hpsJ : Ext MJ (lv.map (VLevel.eval ls)) r.b.params []
+      (Ds.map (interp (M₁ M b C) ls · ps.reverse)))
     (hCd : C ls ps.reverse d =
       carrier MJ (lv.map (VLevel.eval ls)) r.b (keyArgs (M₁ M b C) ls Ds ps.reverse) m) :
     ps.foldl app (M₁ M b C a.name ls) = interp (M₁ M b C) ls a.key ps.reverse := by
@@ -33,7 +32,6 @@ theorem aux_keys (cJ : CanonR M env r MJ envJ envJ₁) (hs : Slot rec n tr b nus
   unfold former
   rw [apps_lamTel hps, List.append_nil]
   obtain ⟨k, -, he, hc, hcon, -, hread⟩ := hs.read cJ
-  have hpsJ := keyArgs_ext S cJ hMT hTenv hkt hag hps
   have hat := interp_atKey (M₁ M b C) ls lv Ds ps.reverse (k := 0)
     (by rw [Nat.zero_add, hs.nDs]; exact hc) [] rfl
   simp only [List.nil_append] at hat

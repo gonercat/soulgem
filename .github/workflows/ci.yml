@@ -3,8 +3,12 @@ name: CI
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 jobs:
+  # The default targets (lean-action's `lake build`): the headline closure and SoulgemReach, whose imports reach 158
+  # SoulgemNatOps modules (lakefile.toml); then the roots' axiom check and the admitted examples. The rest of
+  # SoulgemNatOps, with the two NatOps roots checks, is the natops job.
   build:
     runs-on: ubuntu-latest
     steps:
@@ -14,3 +18,16 @@ jobs:
         run: lake build Checks
       - name: Admitted examples
         run: lake build Examples
+
+  # The NatOps proof and what is built on it (lakefile.toml, library SoulgemNatOps; 300 modules). Measured on the
+  # build machine: 8,591 s serial module wall, largest module 11.8 GB. A free runner has 4 cpus
+  # and 16 GB, so this job is manual (Actions tab, "Run workflow") or on a tag, and its limit is the 6 h job maximum.
+  natops:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v5
+      - uses: leanprover/lean-action@v1
+        with:
+          build-args: SoulgemNatOps

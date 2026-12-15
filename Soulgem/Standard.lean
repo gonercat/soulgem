@@ -175,8 +175,8 @@ theorem Core.sound_standard (V : Type u) [SetTheory V] {env : VEnv} {rec : List 
       StdNat (M `Nat []) (M `Nat.zero []) (M `Nat.succ []) ∧
       (∀ {U e s t}, env.HasType U [] s (.const `Nat []) → env.HasType U [] t (.const `Nat []) →
         env.HasType U [] e (eqNat s t) → interp M [] s [] = interp M [] t []) := by
-  obtain ⟨M, MJf, envJf, envJ₁f, hM, -, I, -, hfr⟩ :=
-    Admits.model (Core.coreM_model (V := V)) Core.coreEnv_good H
+  obtain ⟨M, MJf, envJf, envJ₁f, hM, -, I, -, -, hfr⟩ :=
+    Admits.model_core (V := V) H
   have hEq : M `Eq = coreM `Eq :=
     hfr _ (lookupC_ne_none (by simp [coreConsts]))
   exact ⟨M, hM, fun he ls => hM.prop_inhabited he ls, (I.canon r hr).stdNat hb hn,
@@ -189,8 +189,8 @@ theorem Core.not_succ_zero_eq_zero (V : Type u) [SetTheory V] {env : VEnv} {rec 
     ¬ ∃ e, env.HasType U [] e (eqNat (.app (.const `Nat.succ []) (.const `Nat.zero []))
       (.const `Nat.zero [])) := by
   rintro ⟨e, he⟩
-  obtain ⟨M, MJf, envJf, envJ₁f, hM, -, I, -, hfr⟩ :=
-    Admits.model (Core.coreM_model (V := V)) Core.coreEnv_good H
+  obtain ⟨M, MJf, envJf, envJ₁f, hM, -, I, -, -, hfr⟩ :=
+    Admits.model_core (V := V) H
   have hEq : M `Eq = coreM `Eq :=
     hfr _ (lookupC_ne_none (by simp [coreConsts]))
   obtain ⟨f, h0, hS, hmem, hinj, -⟩ := (I.canon r hr).stdNat hb hn

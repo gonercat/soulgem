@@ -3,6 +3,7 @@ import Soulgem.Model.BlockEta
 import Soulgem.CoreModel
 import Soulgem.Spec.Env
 import Soulgem.Model.NestedModel
+import Soulgem.Model.QuotId
 
 /-! # Structure eta through projection functions: the model lemmas -/
 
@@ -69,25 +70,114 @@ theorem RecTypes.snoc {env e₁ env' : VEnv} {rec : List RBlock} {r₀ : RBlock}
     have := hfr _ (List.mem_map.mpr ⟨t', ht', rfl⟩)
     rw [← hn, ih.1 r hr t ht] at this; cases this
 
+theorem add_le {b : SBlock} {env env' : VEnv} (hadd : b.add env = some env') : env ≤ env' := by
+  obtain ⟨e₁, e₂, e₃, h1, h2, h3, rfl⟩ := add_spec hadd
+  rw [withTypes_eq] at h1
+  exact (((addFold_spec h1).2.2.1.trans (addFold_spec h2).2.2.1).trans (addFold_spec h3).2.2.1).trans
+    (le_iotaFold b e₃)
+
+/-- `addPiProj` is a batch of fresh constants, then their iota rules. -/
+theorem addPiProj_spec {r : RBlock} {nm : Nat → Name} {j : Nat} {c : SCtor} {env env' : VEnv}
+    (h : r.addPiProj nm j c env = some env') :
+    ∃ e, addFold env (r.piConsts nm j c) = some e ∧
+      env' = ((List.range c.fields.length).map (r.piIota nm c)).foldl VEnv.addDefEq e := by
+  unfold RBlock.addPiProj at h
+  cases he : addFold env (r.piConsts nm j c) with
+  | none => simp only [addFold] at he; simp [he] at h
+  | some e =>
+    simp only [addFold] at he
+    simp only [he, Option.bind_eq_bind, Option.bind_some, Option.pure_def, Option.some.injEq] at h
+    exact ⟨e, rfl, by rw [List.foldl_map]; exact h.symm⟩
+
+theorem addPiProj_le {r : RBlock} {nm : Nat → Name} {j : Nat} {c : SCtor} {env env' : VEnv}
+    (h : r.addPiProj nm j c env = some env') : env ≤ env' := by
+  obtain ⟨e, he, rfl⟩ := addPiProj_spec h
+  exact (addFold_spec he).2.2.1.trans (le_foldl_addDefEq _ _)
+
+/-- The environment only grows along `Admits`. -/
+theorem admits_le {base env : VEnv} {rec : List RBlock} (H : Admits base env rec) : base ≤ env := by
+  induction H with
+  | base => exact VEnv.LE.rfl
+  | «def» _ _ hadd _ ih => exact ih.trans ((VEnv.addConst_le hadd).trans VEnv.addDefEq_le)
+  | «opaque» _ _ hadd _ ih => exact ih.trans (VEnv.addConst_le hadd)
+  | @plain env env' rec b _ _ hadd _ ih => exact ih.trans ((add_le hadd).trans (addEta_le b _))
+  | plainNoEta _ _ hadd _ ih => exact ih.trans (add_le hadd)
+  | etaProj _ _ _ _ _ _ ih => exact ih.trans VEnv.addDefEq_le
+  | coreRecord _ _ _ ih => exact ih
+  | nested _ _ _ hadd _ ih =>
+    obtain ⟨e₁, e₂, e₃, h1, h2, h3, rfl⟩ := addNested_spec hadd
+    exact ih.trans ((((addFold_spec h1).2.2.1.trans (addFold_spec h2).2.2.1).trans
+      (addFold_spec h3).2.2.1).trans ((le_foldl_addDefEq _ _).trans (le_foldl_addDefEq _ _)))
+  | litEq _ _ _ ih => exact ih.trans VEnv.addDefEq_le
+  | litEqQ _ _ _ ih => exact ih.trans VEnv.addDefEq_le
+  | quot _ _ hadd ih => exact ih.trans (QuotId.addQuot_le hadd)
+  | smallProj _ _ _ _ _ _ hadd ih => exact ih.trans (addPiProj_le hadd)
+  | smallEta _ _ _ _ _ _ _ _ _ ih => exact ih.trans VEnv.addDefEq_le
+
+/-- A block's type constants, at its own types, in the environment its declaration made. -/
+theorem add_type_const {b : SBlock} {env env' : VEnv} (hadd : b.add env = some env') {t : SType}
+    (ht : t ∈ b.types) : env'.constants t.name = some ⟨b.uvars, t.type⟩ := by
+  obtain ⟨e₁, e₂, e₃, h1, h2, h3, rfl⟩ := add_spec hadd
+  rw [withTypes_eq] at h1
+  exact (((addFold_spec h2).2.2.1.trans (addFold_spec h3).2.2.1).trans (le_iotaFold b e₃)).constants
+    (addFold_get h1 (List.mem_map.mpr ⟨t, ht, rfl⟩))
+
+/-- A block's recursor constants, at their `recType`, in the environment its declaration made. -/
+theorem add_rec_const {b : SBlock} {env env' : VEnv} (hadd : b.add env = some env') {d : Nat}
+    (hd : d < b.ntypes) : env'.constants (b.recName d) = some ⟨b.recUvars, b.recType d⟩ := by
+  obtain ⟨e₁, e₂, e₃, h1, h2, h3, rfl⟩ := add_spec hadd
+  exact (le_iotaFold b e₃).constants (addFold_get h3 (x := (b.recName d, _))
+    (List.mem_map.mpr ⟨d, List.mem_range.mpr hd, rfl⟩))
+
+theorem nonemptyIn_type_const {env : VEnv} (h : Core.NonemptyIn env) {t : SType}
+    (ht : t ∈ Core.nonemptyBlock.types) :
+    env.constants t.name = some ⟨Core.nonemptyBlock.uvars, t.type⟩ := by
+  obtain ⟨e, he, hle⟩ := h
+  exact hle.constants (add_type_const he ht)
+
 theorem admits_recTypes {base env : VEnv} {rec : List RBlock} (H : Admits base env rec) :
     RecTypes env rec := by
   induction H with
   | base => exact ⟨nofun, .nil⟩
-  | «def» _ _ hadd ih =>
+  | @coreRecord env rec H hNe hfr ih =>
+    have hNe' : Core.NonemptyIn env := let ⟨e, he, hle⟩ := hNe; ⟨e, he, hle.trans (admits_le H)⟩
+    refine ⟨fun r hr t ht => ?_, List.pairwise_append.mpr ⟨ih.2, List.pairwise_singleton _ _, ?_⟩⟩
+    · rcases List.mem_append.mp hr with hr | hr
+      · exact ih.1 r hr t ht
+      · rw [List.mem_singleton.mp hr] at ht ⊢
+        exact nonemptyIn_type_const hNe' (List.mem_of_mem_take ht)
+    · intro r hr r' hr' t ht t' ht' hn
+      rw [List.mem_singleton.mp hr'] at ht'
+      have : t'.name = `Nonempty := by
+        simp [RBlock.plain, SBlock.ntypes, Core.nonemptyBlock] at ht'; rw [ht']
+      exact hfr r hr t ht (hn.trans this)
+  | «def» _ _ hadd _ ih =>
     exact ⟨fun r hr t ht => (VEnv.LE.trans (VEnv.addConst_le hadd) VEnv.addDefEq_le).constants
         (ih.1 r hr t ht), ih.2⟩
-  | «opaque» _ _ hadd ih => exact ⟨fun r hr t ht => (VEnv.addConst_le hadd).constants
+  | «opaque» _ _ hadd _ ih => exact ⟨fun r hr t ht => (VEnv.addConst_le hadd).constants
       (ih.1 r hr t ht), ih.2⟩
   | etaProj _ _ _ _ _ _ ih => exact ⟨fun r hr t ht => VEnv.addDefEq_le.constants
       (ih.1 r hr t ht), ih.2⟩
-  | @plain env env' rec b _ _ hadd ih =>
+  | litEq _ _ _ ih => exact ⟨fun r hr t ht => VEnv.addDefEq_le.constants (ih.1 r hr t ht), ih.2⟩
+  | litEqQ _ _ _ ih => exact ⟨fun r hr t ht => VEnv.addDefEq_le.constants (ih.1 r hr t ht), ih.2⟩
+  | quot _ _ hadd ih => exact ⟨fun r hr t ht => (QuotId.addQuot_le hadd).constants (ih.1 r hr t ht), ih.2⟩
+  | smallProj _ _ _ _ _ _ hadd ih =>
+    exact ⟨fun r hr t ht => (addPiProj_le hadd).constants (ih.1 r hr t ht), ih.2⟩
+  | smallEta _ _ _ _ _ _ _ _ _ ih => exact ⟨fun r hr t ht => VEnv.addDefEq_le.constants (ih.1 r hr t ht), ih.2⟩
+  | @plain env env' rec b _ _ hadd _ ih =>
     obtain ⟨e₁, e₂, e₃, h1, h2, h3, rfl⟩ := add_spec hadd
     rw [withTypes_eq] at h1
     exact ih.snoc (r₀ := RBlock.plain b) (by
         simpa [nTypeConsts, typeConsts, RBlock.plain, SBlock.ntypes] using h1)
       (((addFold_spec h2).2.2.1.trans (addFold_spec h3).2.2.1).trans
           ((le_iotaFold b e₃).trans (addEta_le b _)))
-  | @nested env env' rec u b tr fams _ _ _ hadd ih =>
+  | @plainNoEta env env' rec b _ _ hadd _ ih =>
+    obtain ⟨e₁, e₂, e₃, h1, h2, h3, rfl⟩ := add_spec hadd
+    rw [withTypes_eq] at h1
+    exact ih.snoc (r₀ := RBlock.plain b) (by
+        simpa [nTypeConsts, typeConsts, RBlock.plain, SBlock.ntypes] using h1)
+      (((addFold_spec h2).2.2.1.trans (addFold_spec h3).2.2.1).trans (le_iotaFold b e₃))
+  | @nested env env' rec u b tr fams _ _ _ hadd _ ih =>
     obtain ⟨e₁, e₂, e₃, h1, h2, h3, rfl⟩ := addNested_spec hadd
     exact ih.snoc h1 (((addFold_spec h2).2.2.1.trans (addFold_spec h3).2.2.1).trans
       ((le_foldl_addDefEq _ _).trans (le_foldl_addDefEq _ _)))
@@ -319,7 +409,7 @@ theorem fields_consts (S : Setting MJ envJ envJ₁ b) (ht : b.types = [t]) (hc :
   have hd0 : 0 < b.ntypes := by simp [SBlock.ntypes, ht]
   have hc' : c ∈ (b.types[0]!).ctors := by simp [ht, hc]
   obtain ⟨f, hf, rfl⟩ := List.mem_map.mp hA
-  obtain ⟨-, -, -, -, -, hpl, -⟩ := etaCtor_spec hη
+  obtain ⟨-, -, -, -, -, hpl⟩ := etaCtor_spec hη
   exact constsIn_of_not_mentions (fun k h hn => S.dom_of_dom₁ h hn) (hpl f hf).2
     (S.fctx_consts hd0 hc' c.fields.length (Nat.le_refl _) f.ty
       (by
@@ -393,7 +483,7 @@ theorem projVals_enc₀ (hM : IsModel M env) (hC : CanonR M env (RBlock.plain b)
   have hd0 : 0 < b.ntypes := by omega
   have hcq : (ctorsOf b 0)[0]? = some c := by rw [hcs]; rfl
   have hql : qs.length = b.nparams := Ext.length_eq M ls hq
-  obtain ⟨e₂, e₃, h2, h3, -, hrec⟩ := hC.recs rfl hd0
+  obtain ⟨e₂, e₃, h2, h3, -, hrec⟩ := hC.recs rfl hd0 hlg
   have hag : ∀ k, Dom envJ k → M k = M₃ MJ b k := fun k h =>
     (hC.agree k h).trans ((S.agree h).symm.trans (BlockModel.Setting.hag₃₁ h2 h3 k
         (Dom.mono S.le₁ h)).symm)

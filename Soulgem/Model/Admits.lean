@@ -1,6 +1,9 @@
 import Soulgem.Model.EtaProjCore
 import Soulgem.Model.CertEnv
 import Soulgem.Model.BlockCongr
+import Soulgem.Model.BlockEtaM
+import Soulgem.Model.CoreNonempty
+import Soulgem.Model.SmallProjN
 
 /-!
 # Every admitted environment has a model
@@ -16,9 +19,12 @@ universe u
 
 variable {V : Type u} [SetTheory V]
 
-theorem userSlot {M MJ : CInterp V} {env : VEnv} {r : RBlock} {σ : Nat} (hσ : σ < r.nuser)
+/-- A user slot's key reads, under `M`, the value `M₁` gives the user type, given `M` agrees with it at the block's
+level lists (`userSlot` for a function equation). -/
+theorem userSlotL {M MJ : CInterp V} {env : VEnv} {r : RBlock} {σ : Nat} (hσ : σ < r.nuser)
     (hnu : r.nuser ≤ r.b.ntypes) (hdom : Dom env (r.b.types[σ]!).name)
-    (ht : M (r.b.types[σ]!).name = M₁ MJ r.b (carrierFn MJ r.b) (r.b.types[σ]!).name) :
+    (ht : ∀ ls, ls.length = r.b.uvars →
+      M (r.b.types[σ]!).name ls = M₁ MJ r.b (carrierFn MJ r.b) (r.b.types[σ]!).name ls) :
     ∃ k, r.slotKey σ = some k ∧ k.ClosedN r.b.nparams ∧ ConstsIn (Dom env) k ∧
       (∃ c us as, k = appN (.const c us) as) ∧
       ∀ ls ρ, ls.length = r.b.uvars → Ext MJ ls r.b.params [] ρ →
@@ -31,11 +37,24 @@ theorem userSlot {M MJ : CInterp V} {env : VEnv} {r : RBlock} {σ : Nat} (hσ : 
   · refine (constsIn_appN _ _).mpr ⟨hdom, fun D hD => ?_⟩
     obtain ⟨i, -, rfl⟩ := List.mem_map.mp hD
     trivial
-  · rw [interp_ownKey M ls hl (by rw [Ext.length_eq _ _ hρ]; rfl), ht]
+  · rw [interp_ownKey M ls hl (by rw [Ext.length_eq _ _ hρ]; rfl), ht ls hl]
 
-theorem userSlotCtor {M MJ : CInterp V} {env : VEnv} {r : RBlock} {σ : Nat} (hσ : σ < r.nuser)
+theorem userSlot {M MJ : CInterp V} {env : VEnv} {r : RBlock} {σ : Nat} (hσ : σ < r.nuser)
+    (hnu : r.nuser ≤ r.b.ntypes) (hdom : Dom env (r.b.types[σ]!).name)
+    (ht : M (r.b.types[σ]!).name = M₁ MJ r.b (carrierFn MJ r.b) (r.b.types[σ]!).name) :
+    ∃ k, r.slotKey σ = some k ∧ k.ClosedN r.b.nparams ∧ ConstsIn (Dom env) k ∧
+      (∃ c us as, k = appN (.const c us) as) ∧
+      ∀ ls ρ, ls.length = r.b.uvars → Ext MJ ls r.b.params [] ρ →
+        interp M ls k ρ.reverse = ρ.foldl app (M₁ MJ r.b (carrierFn MJ r.b)
+            (r.b.types[σ]!).name ls) :=
+  userSlotL hσ hnu hdom fun ls _ => congrFun ht ls
+
+/-- A user slot's constructor key reads the constructor value, given `M` agrees with it at the block's level lists
+(`userSlotCtor` for a function equation). -/
+theorem userSlotCtorL {M MJ : CInterp V} {env : VEnv} {r : RBlock} {σ : Nat} (hσ : σ < r.nuser)
     (hnu : r.nuser ≤ r.b.ntypes) {q : Nat} {c : SCtor}
-    (hc : Dom env c.name ∧ M c.name = fun ls => Setting.ctorVal r.b (Setting.Mc MJ r.b) ls q c) :
+    (hc : Dom env c.name ∧ ∀ ls, ls.length = r.b.uvars →
+      M c.name ls = Setting.ctorVal r.b (Setting.Mc MJ r.b) ls q c) :
     ∀ k, r.slotKey σ = some k → ∀ Ic Ils Ds, headArgs k = (.const Ic Ils, Ds) →
       Dom env (c.name.replacePrefix (r.b.types[σ]!).name Ic) ∧
       ∀ ls ρ, ls.length = r.b.uvars → Ext MJ ls r.b.params [] ρ →
@@ -53,12 +72,24 @@ theorem userSlotCtor {M MJ : CInterp V} {env : VEnv} {r : RBlock} {σ : Nat} (h�
   obtain ⟨⟨rfl, rfl⟩, rfl⟩ := hh
   rw [replacePrefix_same]
   refine ⟨hc.1, fun ls ρ hl hρ => ?_⟩
-  rw [interp_ownKey M ls hl (by rw [Ext.length_eq _ _ hρ]; rfl), hc.2]
+  rw [interp_ownKey M ls hl (by rw [Ext.length_eq _ _ hρ]; rfl), hc.2 ls hl]
+
+theorem userSlotCtor {M MJ : CInterp V} {env : VEnv} {r : RBlock} {σ : Nat} (hσ : σ < r.nuser)
+    (hnu : r.nuser ≤ r.b.ntypes) {q : Nat} {c : SCtor}
+    (hc : Dom env c.name ∧ M c.name = fun ls => Setting.ctorVal r.b (Setting.Mc MJ r.b) ls q c) :
+    ∀ k, r.slotKey σ = some k → ∀ Ic Ils Ds, headArgs k = (.const Ic Ils, Ds) →
+      Dom env (c.name.replacePrefix (r.b.types[σ]!).name Ic) ∧
+      ∀ ls ρ, ls.length = r.b.uvars → Ext MJ ls r.b.params [] ρ →
+        interp M ls (appN (.const (c.name.replacePrefix (r.b.types[σ]!).name Ic) Ils)
+            Ds) ρ.reverse =
+          ρ.foldl app (Setting.ctorVal r.b (Setting.Mc MJ r.b) ls q c) :=
+  userSlotCtorL hσ hnu ⟨hc.1, fun ls _ => congrFun hc.2 ls⟩
 
 theorem CanonR.mono {M M' : CInterp V} {env env' : VEnv} {r : RBlock} {MJ : CInterp V}
     {envJ envJ₁ : VEnv} (C : CanonR M env r MJ envJ envJ₁) (hle : env ≤ env')
     (hag : ∀ c, Dom env c → M' c = M c) : CanonR M' env' r MJ envJ envJ₁ where
   setting := C.setting
+  syn := C.syn
   le := VEnv.LE.trans C.le hle
   agree := fun c hc => (hag c (Dom.mono C.le hc)).trans (C.agree c hc)
   slots := fun σ hσ => by
@@ -78,9 +109,16 @@ theorem CanonR.mono {M M' : CInterp V} {env env' : VEnv} {r : RBlock} {MJ : CInt
       (constsIn_appN _ _).mpr ⟨hd, h3 ▸ ((constsIn_appN _ _).mp hcon).2⟩
     exact ⟨Dom.mono hle hd, fun ls ρ hl hρ => by
       rw [interp_congr (hcon'.mono fun c hc => hag c hc) _, hv ls ρ hl hρ]⟩
-  recs := fun h hd => by
-    obtain ⟨e₂, e₃, h2, h3, hD, hv⟩ := C.recs h hd
+  recs := fun h hd hlg => by
+    obtain ⟨e₂, e₃, h2, h3, hD, hv⟩ := C.recs h hd hlg
     exact ⟨e₂, e₃, h2, h3, Dom.mono hle hD, (hag _ hD).trans hv⟩
+  agreeAll := fun h hd hlg => by
+    obtain ⟨e₂, e₃, h2, h3, hv⟩ := C.agreeAll h hd hlg
+    exact ⟨e₂, e₃, h2, h3, fun c hc => ⟨Dom.mono hle (hv c hc).1,
+      ((hag c (hv c hc).1).trans (hv c hc).2)⟩⟩
+  auxNil := C.auxNil
+  nest := fun h => (C.nest h).mono (fun _ ha => (C.aux_key ha).2.1) hle hag
+  nestAdd := C.nestAdd
 
 structure RecInv (M : CInterp V) (env : VEnv) (rec : List RBlock) (MJf : RBlock → CInterp V)
     (envJf envJ₁f : RBlock → VEnv) : Prop where
@@ -122,14 +160,206 @@ theorem addConst_fresh {env env' : VEnv} {n : Name} {ci : VConstant}
   · cases h
   · assumption
 
-theorem step_plain {M : CInterp V} {env env' : VEnv} {rec : List RBlock}
-    {MJf : RBlock → CInterp V} {envJf envJ₁f : RBlock → VEnv} (hM : IsModel M env) (hG : Good env)
-    (I : RecInv M env rec MJf envJf envJ₁f) {b : SBlock} (hwf : b.WF env)
-    (hadd : b.add env = some env') :
-    ∃ (M' : CInterp V) (MJf' : RBlock → CInterp V) (envJf' envJ₁f' : RBlock → VEnv),
-      IsModel M' (b.addEta env') ∧ Good (b.addEta env') ∧
-        RecInv M' (b.addEta env') (rec ++ [RBlock.plain b]) MJf' envJf' envJ₁f' ∧
-        env ≤ b.addEta env' ∧ ∀ c, Dom env c → M' c = M c := by
+theorem addConst_dom_other {env env' : VEnv} {n c : Name} {ci : VConstant}
+    (h : env.addConst n ci = some env') (hc : Dom env' c) (hne : c ≠ n) : Dom env c := by
+  unfold VEnv.addConst at h
+  split at h
+  · cases h
+  · cases h
+    unfold Dom at hc ⊢
+    simpa [Ne.symm hne] using hc
+
+/-- A constant `addFold` adds is one of its list's names. -/
+theorem addFold_new {e e' : VEnv} {cs : List (Name × VConstant)} (h : addFold e cs = some e')
+    {x : Name} (hx : Dom e' x) (hn : ¬ Dom e x) : x ∈ cs.map (·.1) := by
+  obtain ⟨ci, hci⟩ := Option.ne_none_iff_exists'.mp hx
+  rcases (addFold_spec h).2.2.2.1 x ci hci with ⟨y, hy, hyx, -⟩ | he
+  · exact List.mem_map.mpr ⟨y, hy, hyx⟩
+  · exact absurd (by unfold Dom; rw [he]; nofun) hn
+
+theorem addFold3_new {e e₁ e₂ e₃ : VEnv} {c₁ c₂ c₃ : List (Name × VConstant)}
+    (h1 : addFold e c₁ = some e₁) (h2 : addFold e₁ c₂ = some e₂) (h3 : addFold e₂ c₃ = some e₃)
+    {x : Name} (hx : Dom e₃ x) (hn : ¬ Dom e x) : x ∈ (c₁ ++ c₂ ++ c₃).map (·.1) := by
+  simp only [List.map_append, List.mem_append]
+  by_cases d₂ : Dom e₂ x
+  · by_cases d₁ : Dom e₁ x
+    · exact .inl (.inl (addFold_new h1 d₁ hn))
+    · exact .inl (.inr (addFold_new h2 d₂ d₁))
+  · exact .inr (addFold_new h3 hx d₂)
+
+/-- The constants a plain block adds are its types', constructors' and recursors' names. -/
+theorem plain_new_names {b : SBlock} {env env' : VEnv} (h : b.add env = some env') {x : Name}
+    (hx : Dom (b.addEta env') x) (hn : ¬ Dom env x) :
+    x ∈ (typeConsts b ++ ctorConsts b ++ recConsts b).map (·.1) := by
+  obtain ⟨e₁, e₂, e₃, h1, h2, h3, rfl⟩ := add_spec h
+  rw [withTypes_eq] at h1
+  refine addFold3_new h1 h2 h3 ?_ hn
+  unfold Dom at hx ⊢
+  rwa [SBlock.addEta, constants_foldl_addDefEq, constants_iotaFold] at hx
+
+/-- A plain block whose names are outside the reserved root adds no reserved name. -/
+theorem newNotLit_plain {b : SBlock} {env env' : VEnv} (h : b.add env = some env')
+    (hn : ∀ x ∈ (typeConsts b ++ ctorConsts b ++ recConsts b).map (·.1), IsLitNameG x = false) :
+    NewNotLit env (b.addEta env') := fun c hc hnone =>
+  hn c (plain_new_names h (Option.isSome_iff_ne_none.mp hc) fun hd => hd hnone)
+
+/-- `plainNoEta`'s environment has `plain`'s constants (eta adds rules only). -/
+theorem newNotLit_plainNoEta {b : SBlock} {env env' : VEnv} (h : b.add env = some env')
+    (hn : ∀ x ∈ (typeConsts b ++ ctorConsts b ++ recConsts b).map (·.1), IsLitNameG x = false) :
+    NewNotLit env env' := fun c hc hnone => by
+  have hd : Dom (b.addEta env') c := by
+    unfold Dom; rw [SBlock.addEta, constants_foldl_addDefEq]; exact Option.isSome_iff_ne_none.mp hc
+  exact hn c (plain_new_names h hd fun hd => hd hnone)
+
+/-- The constants a nested block adds are its user types', constructors' and recursors' names. -/
+theorem nested_new_names {tr : Translated} {b : SBlock} {nuser : Nat} {rec : List RBlock}
+    {fams : List Fam} {env env' : VEnv} (h : addNested tr b nuser env = some env') {x : Name}
+    (hx : Dom (addCertified tr b nuser rec fams env') x) (hn : ¬ Dom env x) :
+    x ∈ (nTypeConsts b nuser ++ nCtorConsts tr b nuser ++ nRecConsts tr b nuser).map (·.1) := by
+  obtain ⟨e₁, e₂, e₃, h1, h2, h3, rfl⟩ := addNested_spec h
+  refine addFold3_new h1 h2 h3 ?_ hn
+  unfold Dom at hx ⊢
+  rwa [addCertified, constants_foldl_addDefEq, nIotaFold, constants_foldl_addDefEq] at hx
+
+theorem newNotLit_nested {tr : Translated} {b : SBlock} {nuser : Nat} {rec : List RBlock}
+    {fams : List Fam} {env env' : VEnv} (h : addNested tr b nuser env = some env')
+    (hn : ∀ x ∈ (nTypeConsts b nuser ++ nCtorConsts tr b nuser ++ nRecConsts tr b nuser).map (·.1),
+      IsLitNameG x = false) :
+    NewNotLit env (addCertified tr b nuser rec fams env') := fun c hc hnone =>
+  hn c (nested_new_names h (Option.isSome_iff_ne_none.mp hc) fun hd => hd hnone)
+
+/-! ### String literals (G29): the reserved constant reads as its template -/
+
+/-- The literal constant `n` of template `t`, if `env` has it, reads under `M` as `t`, whose constants are in
+`env`. -/
+def LitInvAt (M : CInterp V) (env : VEnv) (n : Name) (t : VExpr) : Prop :=
+  Dom env n → ConstsIn (Dom env) t ∧ M n [] = interp M [] t []
+
+/-- Every reserved-name constant of `env` reads, under `M`, as its template (`templ s` at `_lit`, `templQ s` at
+`_litq`, G33), and the template's constants are in `env`. `Admits.opaque` is the only step that adds a reserved
+name, and only at `litVal s` or `litValQ s`. -/
+def LitInv (M : CInterp V) (env : VEnv) : Prop :=
+  ∀ s, LitInvAt M env (litName s) (templ s) ∧ LitInvAt M env (litNameQ s) (templQ s)
+
+theorem not_dom_of_newNotLit {env env' : VEnv} (h : NewNotLit env env') :
+    ∀ c, Dom env' c → ¬ Dom env c → IsLitNameG c = false := fun c hc hn =>
+  h c (Option.isSome_iff_ne_none.mpr hc) (Classical.not_not.mp hn)
+
+theorem LitInvAt.mono {M M' : CInterp V} {env env' : VEnv} {n : Name} {t : VExpr} (hI : LitInvAt M env n t)
+    (hle : env ≤ env') (hag : ∀ c, Dom env c → M' c = M c) (hnew : Dom env' n → ¬ Dom env n → False) :
+    LitInvAt M' env' n t := by
+  intro hs
+  by_cases h : Dom env n
+  · obtain ⟨hc, hv⟩ := hI h
+    refine ⟨hc.mono fun _ => Dom.mono hle, ?_⟩
+    rw [hag _ h, hv]
+    exact interp_congr (hc.mono fun c hc => (hag c hc).symm) []
+  · exact (hnew hs h).elim
+
+/-- Preservation under a step that keeps `M` on the old domain and adds no reserved name. -/
+theorem LitInv.mono {M M' : CInterp V} {env env' : VEnv} (hI : LitInv M env) (hle : env ≤ env')
+    (hag : ∀ c, Dom env c → M' c = M c)
+    (hnew : ∀ c, Dom env' c → ¬ Dom env c → IsLitNameG c = false) : LitInv M' env' := fun s =>
+  ⟨(hI s).1.mono hle hag (fun h1 h2 => nomatch (isLitNameG_litName s).symm.trans (hnew _ h1 h2)),
+    (hI s).2.mono hle hag (fun h1 h2 => nomatch (isLitNameG_litNameQ s).symm.trans (hnew _ h1 h2))⟩
+
+/-- The step adds a rule and no constant, and keeps `M`. -/
+theorem LitInv.addDefEq {M : CInterp V} {env : VEnv} {df : VDefEq} (hI : LitInv M env) :
+    LitInv M (env.addDefEq df) := hI
+
+/-- `IsModel.addConst`'s extension reads the new constant as its value, which is the template `t` whenever the
+new constant is `n`. -/
+theorem LitInvAt.addConst {M : CInterp V} {env env' : VEnv} {ci : VDefVal} {n : Name} {t : VExpr}
+    (hI : LitInvAt M env n t) (hG : Good env) (hci : DefWF env ci)
+    (hadd : env.addConst ci.name ci.toVConstant = some env') (hval : n = ci.name → ci.value = t) :
+    LitInvAt (fun c ls => if c = ci.name then interp M ls ci.value [] else M c ls) env' n t := by
+  have hfr := addConst_fresh hadd
+  have hle := VEnv.addConst_le hadd
+  have hag : ∀ c, Dom env c →
+      (fun c ls => if c = ci.name then interp M ls ci.value [] else M c ls) c = M c := fun c hc => by
+    funext ls
+    simp only [ite_eq_right (fun h : c = _ => hc (h ▸ hfr))]
+  intro hs
+  by_cases h : n = ci.name
+  · obtain rfl := hval h
+    obtain ⟨hv, -, -⟩ := IsDefEq.constsIn hG.2 hci nofun
+    refine ⟨hv.mono fun _ => Dom.mono hle, ?_⟩
+    simp only [h, ite_true]
+    exact interp_congr (hv.mono fun c hc => (hag c hc).symm) []
+  · obtain ⟨hc, hv⟩ := hI (addConst_dom_other hadd hs h)
+    refine ⟨hc.mono fun _ => Dom.mono hle, ?_⟩
+    simp only [h, ite_false, hv]
+    exact interp_congr (hc.mono fun c hc => (hag c hc).symm) []
+
+/-- The `opaque` and `def` steps: a new reserved constant is `litVal s` or `litValQ s` by the step's reservation
+premise, so it reads as its template. -/
+theorem LitInv.addConst {M : CInterp V} {env env' : VEnv} {ci : VDefVal} (hI : LitInv M env)
+    (hG : Good env) (hci : DefWF env ci) (hadd : env.addConst ci.name ci.toVConstant = some env')
+    (hres : IsLitNameG ci.name = true → (∃ s, ci = litVal s) ∨ ∃ s, ci = litValQ s) :
+    LitInv (fun c ls => if c = ci.name then interp M ls ci.value [] else M c ls) env' := fun s =>
+  ⟨(hI s).1.addConst hG hci hadd fun h => (by
+      rcases hres (h ▸ isLitNameG_litName s) with ⟨t, rfl⟩ | ⟨t, rfl⟩
+      · obtain rfl : s = t := litName_injective h
+        rfl
+      · exact absurd h (litName_ne_litNameQ s t)),
+    (hI s).2.addConst hG hci hadd fun h => (by
+      rcases hres (h ▸ isLitNameG_litNameQ s) with ⟨t, rfl⟩ | ⟨t, rfl⟩
+      · exact absurd h.symm (litName_ne_litNameQ t s)
+      · obtain rfl : s = t := litNameQ_injective h
+        rfl)⟩
+
+/-- The `litEq` step's rule holds in a model whose literal constants read as their templates: the literal reads as
+`templ s`, and `strC s ≡ templ s` is sound. -/
+theorem litEq_law {M : CInterp V} {env : VEnv} {s : String} (hM : IsModel M env) (hG : Good env)
+    (hI : LitInv M env) (hc : env.constants (litName s) = some ⟨0, strTy⟩)
+    (h : env.IsDefEq 0 [] (strC s) (templ s) strTy) :
+    ∀ ls : List Nat, ls.length = (litRule s).uvars → ∀ ρ,
+      interp M ls (litRule s).lhs ρ = interp M ls (litRule s).rhs ρ ∧
+      interp M ls (litRule s).lhs ρ ∈ˢ interp M ls (litRule s).type ρ := by
+  intro ls hl ρ
+  obtain rfl : ls = [] := List.eq_nil_of_length_eq_zero hl
+  have hd : Dom env (litName s) := by unfold Dom; rw [hc]; nofun
+  obtain ⟨hcS, hcT, hcA⟩ := h.closedN' hG.1 trivial
+  obtain ⟨hE, hm⟩ := hM.sound h [] [] trivial
+  have hlit : interp M [] (.const (litName s) []) ρ = interp M [] (strC s) ρ := by
+    rw [interp_closed M [] hcS ρ, hE]
+    exact ((hI s).1 hd).2
+  refine ⟨hlit, ?_⟩
+  show interp M [] (.const (litName s) []) ρ ∈ˢ interp M [] strTy ρ
+  rw [hlit, interp_closed M [] hcS ρ, interp_closed M [] hcA ρ]
+  exact hm
+
+/-- `litEq_law` at the `_litq` root (G33): the `litEqQ` step's rule holds, by the same argument. -/
+theorem litEqQ_law {M : CInterp V} {env : VEnv} {s : String} (hM : IsModel M env) (hG : Good env)
+    (hI : LitInv M env) (hc : env.constants (litNameQ s) = some ⟨0, strTy⟩)
+    (h : env.IsDefEq 0 [] (strCQ s) (templQ s) strTy) :
+    ∀ ls : List Nat, ls.length = (litRuleQ s).uvars → ∀ ρ,
+      interp M ls (litRuleQ s).lhs ρ = interp M ls (litRuleQ s).rhs ρ ∧
+      interp M ls (litRuleQ s).lhs ρ ∈ˢ interp M ls (litRuleQ s).type ρ := by
+  intro ls hl ρ
+  obtain rfl : ls = [] := List.eq_nil_of_length_eq_zero hl
+  have hd : Dom env (litNameQ s) := by unfold Dom; rw [hc]; nofun
+  obtain ⟨hcS, hcT, hcA⟩ := h.closedN' hG.1 trivial
+  obtain ⟨hE, hm⟩ := hM.sound h [] [] trivial
+  have hlit : interp M [] (.const (litNameQ s) []) ρ = interp M [] (strCQ s) ρ := by
+    rw [interp_closed M [] hcS ρ, hE]
+    exact ((hI s).2 hd).2
+  refine ⟨hlit, ?_⟩
+  show interp M [] (.const (litNameQ s) []) ρ ∈ˢ interp M [] strTy ρ
+  rw [hlit, interp_closed M [] hcS ρ, interp_closed M [] hcA ρ]
+  exact hm
+
+theorem RSyn.plain (b : SBlock) (envJ : VEnv) : RSyn (RBlock.plain b) envJ where
+  len := rfl
+  names := by simp [RBlock.plain, SBlock.ntypes]
+  ctor := fun c => by simp [RBlock.plain, SBlock.ntypes, Translated.auxOfCtor?]
+  fresh := by simp [RBlock.plain, SBlock.ntypes]
+
+/-- The canonical model of a plain block's declaration and the block's `CanonR` over it. -/
+theorem plain_canon {M : CInterp V} {env env' : VEnv} (hM : IsModel M env) (hG : Good env) {b : SBlock}
+    (hwf : b.WF env) (hadd : b.add env = some env') :
+    ∃ env₁, CanonR (M₃ M b) env' (RBlock.plain b) M env env₁ ∧ IsModel (M₃ M b) env' ∧ Good env' ∧
+      env ≤ env' ∧ ∀ c, Dom env c → M₃ M b c = M c := by
   obtain ⟨env₁, env₂, env₃, hwt, h2, h3, he⟩ := add_spec hadd
   have S : Setting M env env₁ b := ⟨hM, hG, hwf, hwt⟩
   obtain ⟨hM', hG'⟩ := S.model_add hadd
@@ -148,16 +378,75 @@ theorem step_plain {M : CInterp V} {env env' : VEnv} {rec : List RBlock}
       (BlockModel.Setting.ctor_dom h2 (mem_ctors_name hcq)), BlockModel.Setting.hctor₃ h2 h3
           d hd q c hcq⟩
   have C : CanonR (M₃ M b) (iotaFold b env₃) (RBlock.plain b) M env env₁ :=
-    { setting := S, le := hle, agree := hag,
+    { setting := S, syn := RSyn.plain b env, le := hle, agree := hag,
       slots := fun σ hσ => userSlot (r := RBlock.plain b) hσ (Nat.le_refl _)
         (Dom.mono hle₃ (S.type_dom hσ)) (BlockModel.Setting.hag₃₁ h2 h3 _ (S.type_dom hσ)),
       slotCtors := fun σ hσ q c hc => userSlotCtor (r := RBlock.plain b) hσ (Nat.le_refl _)
         (hct σ hσ q c hc)
-      recs := fun _ hd => ⟨env₂, env₃, h2, h3, Dom.mono (le_iotaFold b env₃)
-        (BlockModel.Setting.rec_dom h3 (List.mem_map.mpr ⟨0, List.mem_range.mpr hd, rfl⟩)), rfl⟩ }
-  obtain ⟨hMe, hGe⟩ := S.eta_model hadd hM' hG'
+      recs := fun _ hd _ => ⟨env₂, env₃, h2, h3, Dom.mono (le_iotaFold b env₃)
+        (BlockModel.Setting.rec_dom h3 (List.mem_map.mpr ⟨0, List.mem_range.mpr hd, rfl⟩)), rfl⟩,
+      agreeAll := fun _ _ _ => ⟨env₂, env₃, h2, h3, fun c hc => ⟨Dom.mono (le_iotaFold b env₃) hc, rfl⟩⟩
+      auxNil := fun _ _ => rfl, nest := fun h => absurd rfl h, nestAdd := fun h => absurd rfl h }
+  exact ⟨env₁, C, hM', hG', hle, hag⟩
+
+theorem step_plain {M : CInterp V} {env env' : VEnv} {rec : List RBlock}
+    {MJf : RBlock → CInterp V} {envJf envJ₁f : RBlock → VEnv} (hM : IsModel M env) (hG : Good env)
+    (I : RecInv M env rec MJf envJf envJ₁f) {b : SBlock} (hwf : b.WF env)
+    (hadd : b.add env = some env') :
+    ∃ (M' : CInterp V) (MJf' : RBlock → CInterp V) (envJf' envJ₁f' : RBlock → VEnv),
+      IsModel M' (b.addEta env') ∧ Good (b.addEta env') ∧
+        RecInv M' (b.addEta env') (rec ++ [RBlock.plain b]) MJf' envJf' envJ₁f' ∧
+        env ≤ b.addEta env' ∧ ∀ c, Dom env c → M' c = M c := by
+  obtain ⟨_, C, hM', hG', hle, hag⟩ := plain_canon hM hG hwf hadd
+  obtain ⟨hMe, hGe⟩ := C.setting.eta_model hadd hM' hG'
   exact ⟨_, _, _, _, hMe, hGe, (I.push hle hag C).mono (BlockModel.addEta_le b _) fun _ _ => rfl,
     VEnv.LE.trans hle (BlockModel.addEta_le b _), hag⟩
+
+/-- `step_plain` before its last step, the eta rules (`Admits.plainNoEta`, G4). -/
+theorem step_plainNoEta {M : CInterp V} {env env' : VEnv} {rec : List RBlock}
+    {MJf : RBlock → CInterp V} {envJf envJ₁f : RBlock → VEnv} (hM : IsModel M env) (hG : Good env)
+    (I : RecInv M env rec MJf envJf envJ₁f) {b : SBlock} (hwf : b.WF env)
+    (hadd : b.add env = some env') :
+    ∃ (M' : CInterp V) (MJf' : RBlock → CInterp V) (envJf' envJ₁f' : RBlock → VEnv),
+      IsModel M' env' ∧ Good env' ∧ RecInv M' env' (rec ++ [RBlock.plain b]) MJf' envJf' envJ₁f' ∧
+        env ≤ env' ∧ ∀ c, Dom env c → M' c = M c := by
+  obtain ⟨_, C, hM', hG', hle, hag⟩ := plain_canon hM hG hwf hadd
+  exact ⟨_, _, _, _, hM', hG', I.push hle hag C, hle, hag⟩
+
+/-- `Nonempty`'s record in every model of an environment that holds it (`Admits.coreRecord`, G23).
+  Its slot and constructor are read at level lists of length 1, where every model takes Core's
+  values
+(`valid_nonempty_canon`), which are the canonical ones (`coreM_Nonempty_canon`, `nb_ctorVal`); the block is not large,
+so `recs` and `agreeAll` ask nothing. -/
+theorem nb_canonR {M : CInterp V} {env : VEnv} (hM : IsModel M env) (h : Core.NonemptyIn env) :
+    CanonR M env (RBlock.plain Core.nonemptyBlock) M VEnv.empty nbEnv₁ := by
+  obtain ⟨hN, hI, hR⟩ := nonemptyIn_consts h
+  have hv := valid_nonempty_canon hM hN hI hR
+  have hlen : ∀ ls : List Nat, ls.length = (RBlock.plain Core.nonemptyBlock).b.uvars → ∃ u, ls = [u] := by
+    intro ls hl
+    match ls, hl with
+    | [u], _ => exact ⟨u, rfl⟩
+  have hle0 : VEnv.empty ≤ env := ⟨fun h => (by cases h), fun h => (by cases h)⟩
+  refine ⟨nb_setting M, RSyn.plain _ _, hle0, fun c hc => absurd rfl hc, fun σ hσ => ?_, fun σ hσ q c hc => ?_,
+    fun _ _ hlg => absurd hlg (by decide), fun _ _ hlg => absurd hlg (by decide), fun _ _ => rfl,
+    fun h => absurd rfl h, fun h => absurd rfl h⟩
+  · obtain rfl : σ = 0 := by simpa [RBlock.plain, SBlock.ntypes, Core.nonemptyBlock] using hσ
+    refine userSlotL (r := RBlock.plain Core.nonemptyBlock) (by decide) (Nat.le_refl _)
+      (show env.constants `Nonempty ≠ none by rw [hN]; nofun) fun ls hl => ?_
+    obtain ⟨u, rfl⟩ := hlen ls hl
+    exact (hv u).1.trans (congrFun (coreM_Nonempty_canon M) [u])
+  · obtain rfl : σ = 0 := by simpa [RBlock.plain, SBlock.ntypes, Core.nonemptyBlock] using hσ
+    have hn : c.name = `Nonempty.intro := by
+      match q, hc with
+      | 0, hc =>
+        simp [ctorsOf, Core.nonemptyBlock, RBlock.plain] at hc
+        rw [← hc]
+      | _ + 1, hc => simp [ctorsOf, Core.nonemptyBlock, RBlock.plain] at hc
+    refine userSlotCtorL (r := RBlock.plain Core.nonemptyBlock) (by decide) (Nat.le_refl _)
+      ⟨show env.constants c.name ≠ none by rw [hn, hI]; nofun, fun ls hl => ?_⟩
+    obtain ⟨u, rfl⟩ := hlen ls hl
+    rw [hn, (hv u).2.1, show (RBlock.plain Core.nonemptyBlock).b = Core.nonemptyBlock from rfl, nb_ctorVal,
+      Core.coreM_pt (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)]
 
 theorem restoreSafe_certTr {tr : Translated} {b : SBlock} {nuser : Nat} (rec : List RBlock)
     (fams : List Fam) : RestoreSafe (certTr tr rec fams) b nuser = RestoreSafe tr b nuser := by
@@ -231,6 +520,25 @@ theorem certTr_aux_name (tr : Translated) (rec : List RBlock) (fams : List Fam) 
     (certTr tr rec fams).aux[i].name = tr.aux[i].name := by
   simp [certTr]
 
+theorem auxOfCtor_isSome_congr {tr tr' : Translated} (ht : tr'.types = tr.types)
+    (ha : tr'.aux.map (·.name) = tr.aux.map (·.name)) (c : Name) :
+    (tr'.auxOfCtor? c).isSome = (tr.auxOfCtor? c).isSome := by
+  unfold Translated.auxOfCtor?
+  rw [ht, Bool.eq_iff_iff, List.find?_isSome, List.find?_isSome]
+  have key : ∀ {l l' : List Aux}, l.map (·.name) = l'.map (·.name) → ∀ a ∈ l,
+      ∃ a' ∈ l', a'.name = a.name := fun h a ha => by
+    have : a.name ∈ _ := List.mem_map_of_mem (f := fun x : Aux => x.name) ha
+    rw [h] at this
+    obtain ⟨a', ha', he⟩ := List.mem_map.mp this
+    exact ⟨a', ha', he⟩
+  constructor
+  · rintro ⟨a, ha', hp⟩
+    obtain ⟨a', h1, h2⟩ := key ha a ha'
+    exact ⟨a', h1, by simp only [h2]; exact hp⟩
+  · rintro ⟨a, ha', hp⟩
+    obtain ⟨a', h1, h2⟩ := key ha.symm a ha'
+    exact ⟨a', h1, by simp only [h2]; exact hp⟩
+
 theorem auxNs_certTr (tr : Translated) (rec : List RBlock) (fams : List Fam) (b : SBlock)
     (nuser : Nat) : auxNs (certTr tr rec fams) b nuser = auxNs tr b nuser :=
   auxNames_certTr tr rec fams b nuser
@@ -301,6 +609,79 @@ theorem auxOfCtor_slot_certTr {M : CInterp V} {env env₁ envT : VEnv} {b : SBlo
       (List.mem_map.mpr ⟨c, by rw [getElem_eq_getElem! hib]; exact hc, rfl⟩)
     omega
 
+/-- No auxiliary type or constructor of a nested block is declared by the environment the block is added to:
+`env` lacks them, and the user types, user constructors and recursors added after are distinct names (`Syn.nodup`,
+`RecNames`). -/
+theorem auxNs_not_final {b : SBlock} {nuser : Nat} {tr : Translated} {env e₁ e₂ e₃ : VEnv}
+    (hnd : (b.names ++ b.ctors.map (·.name)).Nodup) (hRN : RecNames b nuser = true)
+    (hdn : (b.types.drop nuser).map (·.name) = tr.aux.map (·.name))
+    (henv : ∀ c ∈ auxNs tr b nuser, ¬ Dom env c)
+    (h1 : addFold env (nTypeConsts b nuser) = some e₁)
+    (h2 : addFold e₁ (nCtorConsts tr b nuser) = some e₂)
+    (h3 : addFold e₂ (nRecConsts tr b nuser) = some e₃)
+    {c : Name} (hc : c ∈ auxNs tr b nuser) : ¬ Dom e₃ c := by
+  have RN := RecNames.spec hRN
+  have hsplit := List.nodup_append.mp hnd
+  have hnames : b.names = (b.types.take nuser).map (·.name) ++ (b.types.drop nuser).map (·.name) := by
+    rw [← List.map_append, List.take_append_drop]; rfl
+  have hctors : b.ctors.map (·.name) = ((b.types.take nuser).flatMap (·.ctors)).map (·.name) ++
+      ((b.types.drop nuser).flatMap (·.ctors)).map (·.name) := by
+    rw [← List.map_append, ← List.flatMap_append, List.take_append_drop]; rfl
+  have hcase : c ∈ (b.types.drop nuser).map (·.name) ∨
+      c ∈ ((b.types.drop nuser).flatMap (·.ctors)).map (·.name) := by
+    unfold auxNs auxNames at hc
+    rcases List.mem_append.mp hc with h | h
+    · left; rw [hdn]; exact h
+    · right
+      obtain ⟨t, ht, hct⟩ := List.mem_flatMap.mp h
+      obtain ⟨c', hc', rfl⟩ := List.mem_map.mp hct
+      exact List.mem_map.mpr ⟨c', List.mem_flatMap.mpr ⟨t, ht, hc'⟩, rfl⟩
+  have hblk : c ∈ b.names ∨ c ∈ b.ctors.map (·.name) := by
+    rcases hcase with h | h
+    · left; rw [hnames]; exact List.mem_append_right _ h
+    · right; rw [hctors]; exact List.mem_append_right _ h
+  intro hd
+  obtain ⟨ci, hci⟩ := Option.ne_none_iff_exists'.mp hd
+  rcases (addFold_spec h3).2.2.2.1 c ci hci with ⟨y, hy, hyc, -⟩ | hci
+  · obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hy
+    obtain ⟨d, hd', rfl⟩ := List.getElem_of_mem hr
+    have hdb : d < b.ntypes := by rwa [nestedRecs_length] at hd'
+    simp only at hyc
+    subst hyc
+    rw [nestedRecs_name tr b nuser hdb] at hblk
+    split at hblk
+    · rcases hblk with h | h
+      · exact RN.rec_names _ (recName_mem hdb) h
+      · exact RN.rec_ctors _ (recName_mem hdb) h
+    · have hf : ((auxRecTable b nuser)[d - nuser]!).2 ∈ (auxRecTable b nuser).map (·.2) :=
+        List.mem_map_of_mem (getElem!_mem' (by simp [auxRecTable]; omega))
+      rcases hblk with h | h
+      · exact RN.fin_names _ hf h
+      · exact RN.fin_ctors _ hf h
+  rcases (addFold_spec h2).2.2.2.1 c ci hci with ⟨y, hy, hyc, -⟩ | hci
+  · obtain ⟨c', hc', rfl⟩ := List.mem_map.mp hy
+    simp only at hyc
+    subst hyc
+    have hu : c'.name ∈ ((b.types.take nuser).flatMap (·.ctors)).map (·.name) := List.mem_map_of_mem hc'
+    rcases hcase with h | h
+    · exact hsplit.2.2 _ (by rw [hnames]; exact List.mem_append_right _ h) _
+        (by rw [hctors]; exact List.mem_append_left _ hu) rfl
+    · have h2' := hsplit.2.1
+      rw [hctors] at h2'
+      exact (List.nodup_append.mp h2').2.2 _ hu _ h rfl
+  rcases (addFold_spec h1).2.2.2.1 c ci hci with ⟨y, hy, hyc, -⟩ | hci
+  · obtain ⟨t, ht, rfl⟩ := List.mem_map.mp hy
+    simp only at hyc
+    subst hyc
+    have hu : t.name ∈ (b.types.take nuser).map (·.name) := List.mem_map_of_mem ht
+    rcases hcase with h | h
+    · have h1' := hsplit.1
+      rw [hnames] at h1'
+      exact (List.nodup_append.mp h1').2.2 _ hu _ h rfl
+    · exact hsplit.2.2 _ (by rw [hnames]; exact List.mem_append_left _ hu) _
+        (by rw [hctors]; exact List.mem_append_right _ h) rfl
+  · exact henv c hc (by unfold Dom; rw [hci]; nofun)
+
 theorem step_nested_gen {M : CInterp V} {env env' envT : VEnv} {rec : List RBlock}
     {MJf : RBlock → CInterp V} {envJf envJ₁f : RBlock → VEnv} (hM : IsModel M env) (hG : Good env)
     (I : RecInv M env rec MJf envJf envJ₁f) {u : UDecl} {b : SBlock} {tr : Translated}
@@ -309,7 +690,7 @@ theorem step_nested_gen {M : CInterp V} {env env' envT : VEnv} {rec : List RBloc
     (hsafe : RestoreSafe tr b u.types.length = true) (hfresh : AuxFresh b u.types.length env)
     (hmem : AuxMembers tr b u.types.length = true) (hRN : RecNames b u.types.length = true)
     (hT : b.add env = some envT)
-    (hfams : FamsOK (certTr tr rec fams) b u.types.length rec envT fams)
+    (hfams : FamsOK (certTr tr rec fams) b u.types.length rec env envT fams)
     (hok : CertsOK tr b u.types.length rec fams envT)
     (hbase : ∀ c ∈ b.ctors.map (·.name), M c = M₂ M b c)
     (hadd : addNested tr b u.types.length env = some env') :
@@ -445,9 +826,31 @@ theorem step_nested_gen {M : CInterp V} {env env' envT : VEnv} {rec : List RBloc
   have hkey : ∀ σ, ¬ σ < u.types.length → ∀ a, tr.aux[σ - u.types.length]? = some a →
       ({ b, nuser := u.types.length, tr } : RBlock).slotKey σ = some a.key := fun σ hu a ha => by
     unfold RBlock.slotKey; simp only [ite_eq_right hu, ha, Option.map_some]
+  have hdomT : ∀ x, Dom env₁ x → Dom (iotaFold b e₃T) x := fun x hx =>
+    Dom.mono (VEnv.LE.trans (addFold_spec h3T).2.2.1 (le_iotaFold b e₃T)) (Dom.mono (addFold_spec h2T).2.2.1 hx)
+  have hdomC : ∀ x ∈ b.ctors.map (·.name), Dom (iotaFold b e₃T) x := fun x hx =>
+    Dom.mono (VEnv.LE.trans (addFold_spec h3T).2.2.1 (le_iotaFold b e₃T)) (BlockModel.Setting.ctor_dom h2T hx)
+  have hfin₃ : ∀ {c}, c ∈ auxNames tr b u.types.length → ¬ Dom e₃ c := fun hc =>
+    auxNs_not_final N.S.hwf.syn.nodup hRN
+      (by have h := N.drop_names; rw [certTr_aux_names] at h; exact h)
+      (fun c hc => N.auxMs_not_dom (by rw [auxMs_certTr]; exact List.mem_append_left _ hc)) h1' h2 h3 hc
   have C : CanonR (Mrec M b u.types.length) (nIotaFold tr b u.types.length e₃)
       { b, nuser := u.types.length, tr } M env env₁ :=
     { setting := S, le := hle, agree := hag,
+      syn := ⟨by
+          show u.types.length + tr.aux.length = b.ntypes
+          have h1 := N.aux_length; rw [certTr_aux_length] at h1; omega,
+        by have h := N.drop_names; rw [certTr_aux_names] at h; exact h,
+        fun c => by
+          have h := N.auxCtor_iff c
+          rw [auxOfCtor_isSome_congr (tr := tr) (tr' := certTr tr rec fams) rfl
+            (certTr_aux_names tr rec fams)] at h
+          exact h,
+        fun c hc => by
+          obtain ⟨t, ht, hct⟩ := List.mem_flatMap.mp hc
+          obtain ⟨c', hc', rfl⟩ := List.mem_map.mp hct
+          have := List.all_eq_true.mp (List.all_eq_true.mp N.fresh.1 t ht) c' hc'
+          simpa [Option.isNone_iff_eq_none] using this⟩,
       slots := fun σ hσ => by
         by_cases hu : σ < u.types.length
         · exact userSlot (r := { b, nuser := u.types.length, tr }) hu hnl (hdomU σ hu)
@@ -482,8 +885,44 @@ theorem step_nested_gen {M : CInterp V} {env env' envT : VEnv} {rec : List RBloc
         have H := RC hl
         rw [← H.ctor c.name a hca Ic Ils Ds hh ρ (by rw [Ext.length_eq _ _ hρ]; rfl) hρ,
           ownLevels_eval hl, hctv σ hσ q c hc]
-      recs := fun h hd => absurd (N.cert_length.symm.trans (congrArg List.length
-          h)) (Nat.pos_iff_ne_zero.mp hd) }
+      recs := fun h hd _ => absurd (N.cert_length.symm.trans (congrArg List.length
+          h)) (Nat.pos_iff_ne_zero.mp hd),
+      agreeAll := fun h hd _ => absurd (N.cert_length.symm.trans (congrArg List.length
+          h)) (Nat.pos_iff_ne_zero.mp hd)
+      auxNil := fun h hd => absurd (N.cert_length.symm.trans (congrArg List.length
+          h)) (Nat.pos_iff_ne_zero.mp hd),
+      nest := fun _ => {
+        safe := hsafe,
+        userTy := fun d hd => ⟨hdomU d hd, N.hagT hRN hfin h2T h3T (hdomT _ (S.type_dom (by have : d < u.types.length := hd; omega)))⟩,
+        userCtor := fun d hd q c hcq => ⟨(hct d hd q c hcq).1,
+          N.hagT hRN hfin h2T h3T (hdomC _ (mem_ctors_name hcq))⟩,
+        ctorDom := fun c a hca Ic Ils Ds hh => Dom.mono hle₃ (SC.ctor c a hca Ic Ils Ds hh),
+        keyClean := fun a ha => mentions_eq_false_of_constsIn (fun _ hc hd => hfin₃ hc hd) (SC.key a ha).2,
+        ctorClean := fun c a hca Ic Ils Ds hh hm => hfin₃ hm (SC.ctor c a hca Ic Ils Ds hh),
+        restore := fun ls hl => by
+          have hX : canonX (Mrec M b u.types.length) M { b, nuser := u.types.length, tr } =
+              Mrec M b u.types.length := by
+            funext x
+            unfold canonX
+            split
+            · rename_i hx
+              refine (N.hagT hRN hfin h2T h3T ?_).symm
+              rcases List.mem_append.mp hx with hx | hx
+              · have hdn : (b.types.drop u.types.length).map (·.name) = tr.aux.map (·.name) := by
+                  have h := N.drop_names; rw [certTr_aux_names] at h; exact h
+                rw [← hdn] at hx
+                obtain ⟨t, ht, rfl⟩ := List.mem_map.mp hx
+                obtain ⟨d, hd, rfl⟩ := List.getElem_of_mem (List.mem_of_mem_drop ht)
+                have := S.type_dom (j := d) hd
+                rw [← getElem_eq_getElem! hd] at this
+                exact hdomT _ this
+              · obtain ⟨t, ht, hc⟩ := List.mem_flatMap.mp hx
+                obtain ⟨c', hc', rfl⟩ := List.mem_map.mp hc
+                exact hdomC _ (List.mem_map.mpr ⟨c', List.mem_flatMap.mpr ⟨t, List.mem_of_mem_drop ht, hc'⟩, rfl⟩)
+            · rfl
+          rw [hX]
+          exact RC hl },
+      nestAdd := fun _ => ⟨_, _, h2T, h3T⟩ }
   obtain ⟨hMB, hGB⟩ := exists_model_addNested N hRN hnl hB
   have hCB : ∀ x ∈ nCtorConsts (certTr tr rec fams) b u.types.length ++
       nRecConsts (certTr tr rec fams) b u.types.length, envB.constants x.1 = some x.2 := by
@@ -532,7 +971,7 @@ theorem step_nested_gen {M : CInterp V} {env env' envT : VEnv} {rec : List RBloc
 theorem step_nested {M : CInterp V} {env env' : VEnv} {rec : List RBlock}
     {MJf : RBlock → CInterp V} {envJf envJ₁f : RBlock → VEnv} (hM : IsModel M env) (hG : Good env)
     (I : RecInv M env rec MJf envJf envJ₁f) {u : UDecl} {b : SBlock} {tr : Translated}
-    {fams : List Fam} (helim : elim (indOf rec) (fun c => (env.constants c).isSome) u = .ok tr)
+    {fams : List Fam} (htr : TrExtends u tr)
     (hnwf : NestedWF tr b u.types.length rec env u fams)
     (hadd : addNested tr b u.types.length env = some env') :
     ∃ (M' : CInterp V) (MJf' : RBlock → CInterp V) (envJf' envJ₁f' : RBlock → VEnv),
@@ -550,39 +989,104 @@ theorem step_nested {M : CInterp V} {env env' : VEnv} {rec : List RBlock}
     exact (S₀.agree hc).symm
   obtain ⟨MJf', envJf', envJ₁f', h⟩ := step_nested_gen (IsModel.congr hM hG fun c h =>
       (hag₀ c h).symm)
-    hG (I.mono VEnv.LE.rfl fun c h => (hag₀ c h).symm) (elim_length _ _ helim) hcert hwf
+    hG (I.mono VEnv.LE.rfl fun c h => (hag₀ c h).symm) htr.1 hcert hwf
         hsafe hfresh
     hmem hRN hT hfams hcok (fun c hc => S₀.M₂_base hag₀ (Or.inl hc)) hadd
   obtain ⟨hM', hG', I', hle, hag⟩ := h
   exact ⟨_, MJf', envJf', envJ₁f', hM', hG', I', hle, fun c hc => (hag c hc).trans (hag₀ c hc).symm⟩
 
-/-- An admitted environment over a good modelled base has a model extending the base's. -/
+theorem quot_newNotLit {env env' : VEnv} (h : env.addQuot = some env') :
+    ∀ c, Dom env' c → ¬ Dom env c → IsLitNameG c = false := fun c h1 h2 => by
+  have hm := QuotId.addQuot_new h c h1 h2
+  simp only [QuotId.quotNames, List.mem_cons, List.not_mem_nil, or_false] at hm
+  rcases hm with rfl | rfl | rfl | rfl <;> rfl
+
+/-- G2 (`Admits.smallProj`): the hidden projections of a recorded block's small member are read as the decoder
+(Model/SmallProj.lean). A nested record goes through `SmallProj.smallProj_model_nested`. -/
+theorem step_smallProj {env env' : VEnv} {rec : List RBlock} {M : CInterp V} {MJf : RBlock → CInterp V}
+    {envJf envJ₁f : RBlock → VEnv} (hM : IsModel M env) (hG : Good env)
+    (I : RecInv M env rec MJf envJf envJ₁f) (hI : LitInv M env) {r : RBlock} (hr : r ∈ rec) {j : Nat}
+    (hjn : j < r.nuser) {c : SCtor} (hsc : r.b.smallCtor? j = some c) {nm : Nat → Name}
+    (hnl : ∀ i < c.fields.length, IsLitNameG (nm i) = false)
+    (hrn : ∀ i < c.fields.length, nm i ∉ r.restoredNames) (hadd : r.addPiProj nm j c env = some env') :
+    ∃ M', IsModel M' env' ∧ Good env' ∧ RecInv M' env' rec MJf envJf envJ₁f ∧ LitInv M' env' ∧
+      env ≤ env' ∧ ∀ x, Dom env x → M' x = M x := by
+  have hC := I.canon r hr
+  obtain ⟨-, hnz, hj, hcs⟩ := SmallProj.smallCtor_spec hsc
+  by_cases htr : r.tr.types = []
+  · obtain ⟨e₂, e₃, h2, h3, hall⟩ := hC.agreeAll htr (by omega) (by simp [hnz])
+    obtain ⟨M', hM', hG', hle, hag, hnew⟩ := SmallProj.Setting.smallProj_model hC.setting h2 h3 hM hG
+      (fun x hx => hall x (Dom.mono (addFold_spec h3).2.2.1 hx))
+      hnz hcs rfl (hC.auxNil htr (by omega)) hadd
+    refine ⟨M', hM', hG', I.mono hle hag, hI.mono hle hag fun x h1 h2 => ?_, hle, hag⟩
+    obtain ⟨i, hi, rfl⟩ := hnew x h1 h2
+    exact hnl i hi
+  · obtain ⟨M', hM', hG', hle, hag, hnew⟩ := SmallProj.smallProj_model_nested hM hG hC htr hjn hnz hcs hrn hadd
+    refine ⟨M', hM', hG', I.mono hle hag, hI.mono hle hag fun x h1 h2 => ?_, hle, hag⟩
+    obtain ⟨i, hi, rfl⟩ := hnew x h1 h2
+    exact hnl i hi
+
+/-- G15 (`Admits.smallEta`): structure eta through a small member's hidden projections holds in the model already
+built, since its projections satisfy their iota rules (`SmallProj.Setting.smallEta_law`). A nested record
+goes through `SmallProj.smallEta_model_nested`. -/
+theorem step_smallEta {env : VEnv} {rec : List RBlock} {M : CInterp V} {MJf : RBlock → CInterp V}
+    {envJf envJ₁f : RBlock → VEnv} (hM : IsModel M env) (hG : Good env)
+    (I : RecInv M env rec MJf envJf envJ₁f) {r : RBlock} (hr : r ∈ rec) {j : Nat} (hjn : j < r.nuser)
+    {c : SCtor} (hsc : r.b.smallCtor? j = some c) (hidx : (r.b.types[j]!).indices = []) {nm : Nat → Name}
+    (hrn : ∀ i < c.fields.length, nm i ∉ r.restoredNames)
+    (hk : ∀ i < c.fields.length,
+      env.constants (nm i) = some ⟨r.b.uvars, r.restoreP (r.b.projTyPM nm j c i)⟩)
+    (hδ : ∀ i < c.fields.length, env.defeqs (r.piIota nm c i)) :
+    IsModel M (env.addDefEq (r.b.etaRulePM nm j c)) ∧ Good (env.addDefEq (r.b.etaRulePM nm j c)) := by
+  have hC := I.canon r hr
+  obtain ⟨-, hnz, hj, hcs⟩ := SmallProj.smallCtor_spec hsc
+  by_cases htr : r.tr.types = []
+  · obtain ⟨e₂, e₃, h2, h3, hall⟩ := hC.agreeAll htr (by omega) (by simp [hnz])
+    have hres : ∀ e, r.restoreP e = e := fun e => by
+      simp [RBlock.restoreP, hC.auxNil htr (by omega)]
+    have hδ' : ∀ i < c.fields.length, env.defeqs (r.b.projIotaPM nm c i) := fun i hi => by
+      have := hδ i hi
+      simp only [RBlock.piIota, hres] at this
+      exact this
+    have hall₂ : ∀ x, Dom e₂ x → Dom env x ∧ M x = M₃ (MJf r) r.b x := fun x hx =>
+      hall x (Dom.mono (addFold_spec h3).2.2.1 hx)
+    obtain ⟨hlS, hrS, htS⟩ := SmallProj.Setting.etaRulePM_scoped hC.setting h2 h3 (P := Dom env)
+      (fun x h => (hall₂ x h).1) hcs fun i hi => by unfold Dom; rw [hk i hi]; nofun
+    exact ⟨hM.addDefEq fun ls hl ρ => SmallProj.Setting.smallEta_law hC.setting h2 h3
+      (fun x h => (hall₂ x h).2) hcs hidx hl (fun i hi => (hM.defeq (hδ' i hi) ls hl []).1) ρ,
+      Good.addDefEq hG hlS hrS htS⟩
+  · exact SmallProj.smallEta_model_nested hM hG hC htr hjn hcs hidx hrn hk hδ
+
+/-- An admitted environment over a good modelled base whose literal constants read as their templates has a
+model extending the base's, in which they still do. -/
 theorem Admits.model {base env : VEnv} {rec : List RBlock} {M : CInterp V} (hM : IsModel M base)
-    (hb : Good base) (H : Admits base env rec) :
+    (hb : Good base) (hL : LitInv M base) (H : Admits base env rec) :
     ∃ (M' : CInterp V) (MJf : RBlock → CInterp V) (envJf envJ₁f : RBlock → VEnv),
-      IsModel M' env ∧ Good env ∧ RecInv M' env rec MJf envJf envJ₁f ∧
+      IsModel M' env ∧ Good env ∧ RecInv M' env rec MJf envJf envJ₁f ∧ LitInv M' env ∧
         base ≤ env ∧ ∀ c, Dom base c → M' c = M c := by
   induction H with
-  | base => exact ⟨M, fun _ => M, fun _ => base, fun _ => base, hM, hb, RecInv.empty _ _ _ _ _,
+  | base => exact ⟨M, fun _ => M, fun _ => base, fun _ => base, hM, hb, RecInv.empty _ _ _ _ _, hL,
       VEnv.LE.rfl, fun _ _ => rfl⟩
-  | «opaque» _ hci hadd ih =>
-    obtain ⟨M', MJf, envJf, envJ₁f, hM, hG, I, hle, hfr₀⟩ := ih
+  | «opaque» _ hci hadd hres ih =>
+    obtain ⟨M', MJf, envJf, envJ₁f, hM, hG, I, hI, hle, hfr₀⟩ := ih
     have hfr := addConst_fresh hadd
     refine ⟨_, MJf, envJf, envJ₁f, (hM.addConst hG hci hadd).1, hG.addConst hci hadd,
-      I.mono (VEnv.addConst_le hadd) fun c hc => ?_, VEnv.LE.trans hle (VEnv.addConst_le hadd),
-      fun c hc => ?_⟩
+      I.mono (VEnv.addConst_le hadd) fun c hc => ?_, hI.addConst hG hci hadd hres,
+      VEnv.LE.trans hle (VEnv.addConst_le hadd), fun c hc => ?_⟩
     · simp only [ite_eq_right (fun h : c = _ => hc (h ▸ hfr))]
     · funext ls
       simp only [ite_eq_right (fun h : c = _ => Dom.mono hle hc (h ▸ hfr))]
       exact congrFun (hfr₀ c hc) ls
-  | @«def» env env' _ ci _ hci hadd ih =>
-    obtain ⟨M', MJf, envJf, envJ₁f, hM, hG, I, hle, hfr₀⟩ := ih
+  | @«def» env env' _ ci _ hci hadd hres ih =>
+    obtain ⟨M', MJf, envJf, envJ₁f, hM, hG, I, hI, hle, hfr₀⟩ := ih
     have hfr := addConst_fresh hadd
     obtain ⟨hM', -, hdf⟩ := hM.addConst hG hci hadd
     have hle' : env ≤ env'.addDefEq ci.toDefEq :=
       VEnv.LE.trans (VEnv.addConst_le hadd) ⟨fun h => h, fun h => Or.inr h⟩
     refine ⟨_, MJf, envJf, envJ₁f, ⟨fun h => hM'.const h, fun {df} h ls hl ρ => ?_⟩,
-      hG.addDef hci hadd, I.mono hle' fun c hc => ?_, VEnv.LE.trans hle hle', fun c hc => ?_⟩
+      hG.addDef hci hadd, I.mono hle' fun c hc => ?_,
+      LitInv.addDefEq (hI.addConst hG hci hadd fun h => absurd (hres.symm.trans h) nofun),
+      VEnv.LE.trans hle hle', fun c hc => ?_⟩
     · rcases h with rfl | h
       · exact hdf ls hl ρ
       · exact hM'.defeq h ls hl ρ
@@ -590,39 +1094,131 @@ theorem Admits.model {base env : VEnv} {rec : List RBlock} {M : CInterp V} (hM :
     · funext ls
       simp only [ite_eq_right (fun h : c = _ => Dom.mono hle hc (h ▸ hfr))]
       exact congrFun (hfr₀ c hc) ls
-  | plain _ hwf hadd ih =>
-    obtain ⟨M', MJf, envJf, envJ₁f, hM, hG, I, hle, hfr₀⟩ := ih
+  | plain _ hwf hadd hnl ih =>
+    obtain ⟨M', MJf, envJf, envJ₁f, hM, hG, I, hI, hle, hfr₀⟩ := ih
     obtain ⟨M'', MJf', envJf', envJ₁f', hM'', hG'', I'', hle', hag⟩ := step_plain hM hG I hwf hadd
-    exact ⟨M'', MJf', envJf', envJ₁f', hM'', hG'', I'', VEnv.LE.trans hle hle',
-      fun c hc => (hag c (Dom.mono hle hc)).trans (hfr₀ c hc)⟩
+    exact ⟨M'', MJf', envJf', envJ₁f', hM'', hG'', I'', hI.mono hle' hag (not_dom_of_newNotLit hnl),
+      VEnv.LE.trans hle hle', fun c hc => (hag c (Dom.mono hle hc)).trans (hfr₀ c hc)⟩
+  | plainNoEta _ hwf hadd hnl ih =>
+    obtain ⟨M', MJf, envJf, envJ₁f, hM, hG, I, hI, hle, hfr₀⟩ := ih
+    obtain ⟨M'', MJf', envJf', envJ₁f', hM'', hG'', I'', hle', hag⟩ := step_plainNoEta hM hG I hwf hadd
+    exact ⟨M'', MJf', envJf', envJ₁f', hM'', hG'', I'', hI.mono hle' hag (not_dom_of_newNotLit hnl),
+      VEnv.LE.trans hle hle', fun c hc => (hag c (Dom.mono hle hc)).trans (hfr₀ c hc)⟩
   | @etaProj env rec b c nm H hb hη hlen hk hδ ih =>
-    obtain ⟨M', MJf, envJf, envJ₁f, hM, hG, I, hle, hfr₀⟩ := ih
+    obtain ⟨M', MJf, envJf, envJ₁f, hM, hG, I, hI, hle, hfr₀⟩ := ih
     have hC := I.canon _ hb
-    obtain ⟨t, ht, -, -, hc, -, -⟩ := etaCtor_spec hη
+    obtain ⟨t, ht, -, -, hc, -⟩ := etaCtor_spec hη
     have hle₁ := setting_le H hb hC.le hC.setting.hwt
     have R : ProjRec _ _ t _ _ := ⟨ht, hc, hlen, hk, hδ⟩
     obtain ⟨hlS, hrS, htS⟩ := etaRuleP_scoped hC hle₁ R
     have hle' : env ≤ env.addDefEq (b.etaRuleP (nm.getD · .anonymous) c) :=
         ⟨fun h => h, fun h => Or.inr h⟩
     exact ⟨M', MJf, envJf, envJ₁f, hM.addDefEq fun ls hl ρ => etaRuleP_law hM hC hle₁ R hη hl ρ,
-      Good.addDefEq hG hlS hrS htS, I.mono hle' fun _ _ => rfl, VEnv.LE.trans hle hle', hfr₀⟩
-  | nested _ helim hnwf hadd ih =>
-    obtain ⟨M', MJf, envJf, envJ₁f, hM, hG, I, hle, hfr₀⟩ := ih
-    obtain ⟨M'', MJf', envJf', envJ₁f', hM'', hG'', I'', hle', hag⟩ :=
-        step_nested hM hG I helim hnwf hadd
-    exact ⟨M'', MJf', envJf', envJ₁f', hM'', hG'', I'', VEnv.LE.trans hle hle',
+      Good.addDefEq hG hlS hrS htS, I.mono hle' fun _ _ => rfl, hI.addDefEq, VEnv.LE.trans hle hle',
+      hfr₀⟩
+  | smallProj _ hr hjn hsc hnl hrn hadd ih =>
+    obtain ⟨M', MJf, envJf, envJ₁f, hM, hG, I, hI, hle, hfr₀⟩ := ih
+    obtain ⟨M'', hM'', hG'', I'', hI'', hle', hag⟩ := step_smallProj hM hG I hI hr hjn hsc hnl hrn hadd
+    exact ⟨M'', MJf, envJf, envJ₁f, hM'', hG'', I'', hI'', VEnv.LE.trans hle hle',
       fun c hc => (hag c (Dom.mono hle hc)).trans (hfr₀ c hc)⟩
+  | @smallEta env rec r j c nm _ hr hjn hsc _ hidx hrn hk hδ ih =>
+    obtain ⟨M', MJf, envJf, envJ₁f, hM, hG, I, hI, hle, hfr₀⟩ := ih
+    obtain ⟨hM', hG'⟩ := step_smallEta hM hG I hr hjn hsc hidx hrn hk hδ
+    have hle' : env ≤ env.addDefEq (r.b.etaRulePM nm j c) := ⟨fun h => h, fun h => Or.inr h⟩
+    exact ⟨M', MJf, envJf, envJ₁f, hM', hG', I.mono hle' fun _ _ => rfl, hI.addDefEq,
+      VEnv.LE.trans hle hle', hfr₀⟩
+  | coreRecord _ hNe _ ih =>
+    obtain ⟨M', MJf, envJf, envJ₁f, hM, hG, I, hI, hle, hfr₀⟩ := ih
+    obtain ⟨e, he, hle'⟩ := hNe
+    exact ⟨M', _, _, _, hM, hG, I.push VEnv.LE.rfl (fun _ _ => rfl) (nb_canonR hM ⟨e, he, hle'.trans hle⟩), hI,
+      hle, hfr₀⟩
+  | nested _ htr hnwf hadd hnl ih =>
+    obtain ⟨M', MJf, envJf, envJ₁f, hM, hG, I, hI, hle, hfr₀⟩ := ih
+    obtain ⟨M'', MJf', envJf', envJ₁f', hM'', hG'', I'', hle', hag⟩ :=
+        step_nested hM hG I htr hnwf hadd
+    exact ⟨M'', MJf', envJf', envJ₁f', hM'', hG'', I'', hI.mono hle' hag (not_dom_of_newNotLit hnl),
+      VEnv.LE.trans hle hle', fun c hc => (hag c (Dom.mono hle hc)).trans (hfr₀ c hc)⟩
+  | @litEq env rec s _ hc h ih =>
+    obtain ⟨M', MJf, envJf, envJ₁f, hM, hG, I, hI, hle, hfr₀⟩ := ih
+    have hd : Dom env (litName s) := by unfold Dom; rw [hc]; nofun
+    obtain ⟨hcS, hcT, hcA⟩ := h.closedN' hG.1 trivial
+    obtain ⟨dS, -, dA⟩ := IsDefEq.constsIn hG.2 h nofun
+    have hle' : env ≤ env.addDefEq (litRule s) := ⟨fun h => h, fun h => Or.inr h⟩
+    exact ⟨M', MJf, envJf, envJ₁f, hM.addDefEq (litEq_law hM hG hI hc h),
+      Good.addDefEq hG ⟨trivial, hd⟩ ⟨hcS, dS⟩ ⟨hcA, dA⟩, I.mono hle' fun _ _ => rfl, hI.addDefEq,
+      VEnv.LE.trans hle hle', hfr₀⟩
+  | @litEqQ env rec s _ hc h ih =>
+    obtain ⟨M', MJf, envJf, envJ₁f, hM, hG, I, hI, hle, hfr₀⟩ := ih
+    have hd : Dom env (litNameQ s) := by unfold Dom; rw [hc]; nofun
+    obtain ⟨hcS, hcT, hcA⟩ := h.closedN' hG.1 trivial
+    obtain ⟨dS, -, dA⟩ := IsDefEq.constsIn hG.2 h nofun
+    have hle' : env ≤ env.addDefEq (litRuleQ s) := ⟨fun h => h, fun h => Or.inr h⟩
+    exact ⟨M', MJf, envJf, envJ₁f, hM.addDefEq (litEqQ_law hM hG hI hc h),
+      Good.addDefEq hG ⟨trivial, hd⟩ ⟨hcS, dS⟩ ⟨hcA, dA⟩, I.mono hle' fun _ _ => rfl, hI.addDefEq,
+      VEnv.LE.trans hle hle', hfr₀⟩
+  | quot _ hq hadd ih =>
+    obtain ⟨M', MJf, envJf, envJ₁f, hM, hG, I, hI, hle, hfr₀⟩ := ih
+    obtain ⟨hM', hG', hle', hag⟩ := QuotId.addQuot_model hM hG hq hadd
+    exact ⟨_, MJf, envJf, envJ₁f, hM', hG', I.mono hle' hag, hI.mono hle' hag (quot_newNotLit hadd),
+      VEnv.LE.trans hle hle', fun c hc => (hag c (Dom.mono hle hc)).trans (hfr₀ c hc)⟩
 
-/-- **Consistency** of every admitted extension of a modelled base environment. -/
+
+/-- No core constant has a reserved name. -/
+theorem Core.not_dom_litName (s : String) : ¬ Dom Core.coreEnv (litName s) := fun hs => by
+  obtain ⟨ci, hci⟩ := Option.ne_none_iff_exists'.mp hs
+  have := Core.lookupC_mem hci
+  simp only [Core.coreConsts, List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at this
+  rcases this with ⟨h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩ |
+    ⟨h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩ <;>
+    simp [litName] at h
+
+theorem Core.not_dom_litNameQ (s : String) : ¬ Dom Core.coreEnv (litNameQ s) := fun hs => by
+  obtain ⟨ci, hci⟩ := Option.ne_none_iff_exists'.mp hs
+  have := Core.lookupC_mem hci
+  simp only [Core.coreConsts, List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at this
+  rcases this with ⟨h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩ |
+    ⟨h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩ <;>
+    simp [litNameQ] at h
+
+/-- So the core model satisfies `LitInv` vacuously. -/
+theorem Core.litInv_coreM : LitInv (Core.coreM (V := V)) Core.coreEnv :=
+  fun s => ⟨fun hs => absurd hs (Core.not_dom_litName s), fun hs => absurd hs (Core.not_dom_litNameQ s)⟩
+
+/-- B-5. The same on every sub-base. -/
+theorem Core.litInv_coreEnvOf (S : List Core.CoreGroup) : LitInv (Core.coreM (V := V)) (Core.coreEnvOf S) :=
+  fun s => ⟨fun hs => absurd (Dom.mono (Core.coreEnvOf_le S) hs) (Core.not_dom_litName s),
+    fun hs => absurd (Dom.mono (Core.coreEnvOf_le S) hs) (Core.not_dom_litNameQ s)⟩
+
+/-- B-3. A model of an environment models every smaller one (`IsModel` reads the environment by membership). -/
+theorem isModel_anti {M : CInterp V} {env env' : VEnv} (h : env' ≤ env) (hM : IsModel M env) :
+    IsModel M env' :=
+  ⟨fun hc ls hl ρ => hM.const (h.constants hc) ls hl ρ, fun hd ls hl ρ => hM.defeq (h.defeqs hd) ls hl ρ⟩
+
+/-- `Admits.model` over Core: `Core.coreEnv`, `coreM` and `Core.litInv_coreM`. -/
+theorem Admits.model_core {env : VEnv} {rec : List RBlock} (H : Admits Core.coreEnv env rec) :
+    ∃ (M' : CInterp V) (MJf : RBlock → CInterp V) (envJf envJ₁f : RBlock → VEnv),
+      IsModel M' env ∧ Good env ∧ RecInv M' env rec MJf envJf envJ₁f ∧ LitInv M' env ∧
+        Core.coreEnv ≤ env ∧ ∀ c, Dom Core.coreEnv c → M' c = Core.coreM c :=
+  Admits.model (Core.coreM_model (V := V)) Core.coreEnv_good Core.litInv_coreM H
+
+/-- **Consistency** of every admitted extension of a modelled base environment whose literal constants read as
+their templates (`LitInv`; vacuous when the base has no reserved names, as Core has none). -/
 theorem consistency_admits {base env : VEnv} {rec : List RBlock} {M : CInterp V}
-    (hM : IsModel M base) (hb : Good base) (H : Admits base env rec) (U : Nat) :
+    (hM : IsModel M base) (hb : Good base) (hL : LitInv M base) (H : Admits base env rec) (U : Nat) :
     ¬ ∃ e, env.HasType U [] e VExpr.false :=
-  let ⟨_, _, _, _, hM', _⟩ := Admits.model hM hb H
+  let ⟨_, _, _, _, hM', _⟩ := Admits.model hM hb hL H
   no_false_of_model hM'
+
+/-- B-6. No environment admitted over a closed sub-base of `Core.coreEnv` has a closed proof of `∀ p : Prop, p`. -/
+theorem Core.consistency_sub (V : Type u) [SetTheory V] (S : List Core.CoreGroup) (hS : Core.Closed S)
+    {env : VEnv} {rec : List RBlock} (H : Admits (Core.coreEnvOf S) env rec) (U : Nat) :
+    ¬ ∃ e, env.HasType U [] e VExpr.false :=
+  consistency_admits (isModel_anti (Core.coreEnvOf_le S) (Core.coreM_model (V := V))) (Core.coreEnvOf_good S hS)
+    (Core.litInv_coreEnvOf S) H U
 
 /-- No environment admitted over `Core.coreEnv` has a closed proof of `∀ p : Prop, p`. -/
 theorem Core.consistency_nested (V : Type u) [SetTheory V] {env : VEnv} {rec : List RBlock}
     (H : Admits Core.coreEnv env rec) (U : Nat) : ¬ ∃ e, env.HasType U [] e VExpr.false :=
-  consistency_admits (Core.coreM_model (V := V)) Core.coreEnv_good H U
+  consistency_admits (Core.coreM_model (V := V)) Core.coreEnv_good Core.litInv_coreM H U
 
 end Soulgem.Nested

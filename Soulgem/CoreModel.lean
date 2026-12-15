@@ -503,17 +503,17 @@ theorem coreM_lift (ls : List Nat) : coreM (V := V) `Quot.lift ls =
         ite_eq_left rfl]
   rw [this, lamTel_s1 (by simp [quotLiftTel, relTy, cTy, ConstsIn]; decide)]
 
-theorem iota_of {ls : List Nat} {df : VDefEq} {tel : List VExpr} {lb rb res : VExpr}
+theorem iota_of {M : CInterp V} {ls : List Nat} {df : VDefEq} {tel : List VExpr} {lb rb res : VExpr}
     (hdf : df.lhs = lamTelE tel lb ∧ df.rhs = lamTelE tel rb ∧ df.type = forallTel tel res)
     (hc : df.lhs.ClosedN ∧ df.rhs.ClosedN ∧ df.type.ClosedN)
-    (key : ∀ xs : List V, Ext (coreM (V := V)) ls tel [] xs →
-      interp coreM ls lb (xs.reverse ++ []) = interp coreM ls rb (xs.reverse ++ []) ∧
-      interp coreM ls rb (xs.reverse ++ []) ∈ˢ interp coreM ls res (xs.reverse ++ []))
+    (key : ∀ xs : List V, Ext M ls tel [] xs →
+      interp M ls lb (xs.reverse ++ []) = interp M ls rb (xs.reverse ++ []) ∧
+      interp M ls rb (xs.reverse ++ []) ∈ˢ interp M ls res (xs.reverse ++ []))
     (ρ : List V) :
-    interp coreM ls df.lhs ρ = interp coreM ls df.rhs ρ ∧
-    interp coreM ls df.lhs ρ ∈ˢ interp coreM ls df.type ρ := by
-  rw [interp_closed coreM ls hc.1 ρ, interp_closed coreM ls hc.2.1 ρ,
-    interp_closed coreM ls hc.2.2 ρ, hdf.1, hdf.2.1, hdf.2.2, interp_lamTelE, interp_lamTelE]
+    interp M ls df.lhs ρ = interp M ls df.rhs ρ ∧
+    interp M ls df.lhs ρ ∈ˢ interp M ls df.type ρ := by
+  rw [interp_closed M ls hc.1 ρ, interp_closed M ls hc.2.1 ρ,
+    interp_closed M ls hc.2.2 ρ, hdf.1, hdf.2.1, hdf.2.2, interp_lamTelE, interp_lamTelE]
   exact ⟨lamTel_congr fun xs h => (key xs h).1,
     lamTel_mem fun xs h => by rw [(key xs h).1]; exact (key xs h).2⟩
 
@@ -776,5 +776,149 @@ theorem coreEnv_good : Good coreEnv := by
     rcases h with rfl | rfl | rfl | rfl <;>
     exact ⟨⟨core_constsIn (by decide), core_constsIn (by decide)⟩, core_constsIn (by decide),
       core_constsIn (by decide)⟩
+
+/-! ## Sub-bases
+
+The kernel reads a log as declared: a log may declare `Eq`, `Iff`, `Nonempty` or the quotient itself, or leave a core
+group out. Spec_K's environments start at `coreEnvOf S` for a closed set `S` of core groups. -/
+
+/-- The seven groups of `coreConsts`: an inductive with its constructor and recursor, the quotient's four, and each
+axiom. -/
+inductive CoreGroup | eq | iff | nonempty | quot | propext | choice | quotSound
+  deriving DecidableEq, Repr
+
+def CoreGroup.all : List CoreGroup := [.eq, .iff, .nonempty, .quot, .propext, .choice, .quotSound]
+
+/-- The group of a name of `coreConsts`. -/
+def groupOf (c : Name) : Option CoreGroup :=
+  if c = `Eq ∨ c = `Eq.refl ∨ c = `Eq.rec then some .eq
+  else if c = `Iff ∨ c = `Iff.intro ∨ c = `Iff.rec then some .iff
+  else if c = `Nonempty ∨ c = `Nonempty.intro ∨ c = `Nonempty.rec then some .nonempty
+  else if c = `Quot ∨ c = `Quot.mk ∨ c = `Quot.lift ∨ c = `Quot.ind then some .quot
+  else if c = `propext then some .propext
+  else if c = `Classical.choice then some .choice
+  else if c = `Quot.sound then some .quotSound
+  else none
+
+/-- The groups a group's constants name in their types. -/
+def CoreGroup.deps : CoreGroup → List CoreGroup
+  | .quot => [.eq]
+  | .propext => [.iff, .eq]
+  | .choice => [.nonempty]
+  | .quotSound => [.quot, .eq]
+  | _ => []
+
+def Closed (S : List CoreGroup) : Prop := ∀ g ∈ S, ∀ h ∈ g.deps, h ∈ S
+
+/-- `coreDefeqs` with the group each rule belongs to. -/
+def coreDefeqsG : List (VDefEq × CoreGroup) :=
+  [(Eq_rec_iota0, .eq), (Iff_rec_iota0, .iff), (Nonempty_rec_iota0, .nonempty), (quotDefEq, .quot)]
+
+/-- Whether a name's core group is in `S`. -/
+def inGroups (S : List CoreGroup) (c : Name) : Bool :=
+  match groupOf c with | some g => S.contains g | none => false
+
+/-- The sub-base of `coreEnv` holding the groups `S`. -/
+def coreEnvOf (S : List CoreGroup) : VEnv where
+  constants := lookupC (coreConsts.filter fun p => inGroups S p.1)
+  defeqs := fun df => ∃ g ∈ S, (df, g) ∈ coreDefeqsG
+
+theorem lookupC_filter {p : Name × VConstant → Bool} : ∀ {l : List (Name × VConstant)} {n a},
+    (l.map Prod.fst).Nodup → lookupC (l.filter p) n = some a → lookupC l n = some a
+  | [], _, _, _, h => by simp [lookupC] at h
+  | (k, c) :: l, n, a, hd, h => by
+    have hk : k ∉ l.map Prod.fst := (List.nodup_cons.mp hd).1
+    have ih := @lookupC_filter p l n a (List.nodup_cons.mp hd).2
+    unfold lookupC
+    by_cases hp : p (k, c) = true
+    · rw [List.filter_cons_of_pos hp] at h
+      unfold lookupC at h
+      split at h
+      · rw [if_pos ‹_›]; exact h
+      · rw [if_neg ‹_›]; exact ih h
+    · rw [List.filter_cons_of_neg hp] at h
+      have hl := ih h
+      have hn : n ≠ k := fun e => hk (e ▸ List.mem_map.mpr ⟨_, lookupC_mem hl, rfl⟩)
+      rw [if_neg hn]; exact hl
+
+theorem coreConsts_nodup : (coreConsts.map Prod.fst).Nodup := by decide +kernel
+
+/-- B-2. -/
+theorem coreEnvOf_le (S : List CoreGroup) : coreEnvOf S ≤ coreEnv := by
+  refine ⟨fun h => lookupC_filter coreConsts_nodup h, fun {df} h => ?_⟩
+  obtain ⟨g, -, h⟩ := h
+  show df ∈ coreDefeqs
+  simp only [coreDefeqsG, List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at h
+  simp only [coreDefeqs, List.mem_cons, List.not_mem_nil, or_false]
+  rcases h with ⟨h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩ <;> simp [h]
+
+/-- B-1. Every name of `coreConsts` has a group, and the full group set gives `coreEnv` back. -/
+theorem coreEnvOf_all : coreEnvOf CoreGroup.all = coreEnv := by
+  have hall : coreConsts.all (fun p => inGroups CoreGroup.all p.1) = true := by decide +kernel
+  have hf : coreConsts.filter (fun p => inGroups CoreGroup.all p.1) = coreConsts :=
+    List.filter_eq_self.mpr fun a ha => List.all_eq_true.mp hall a ha
+  refine VEnv.ext ?_ ?_
+  · show lookupC _ = lookupC _; rw [hf]
+  · funext df
+    apply propext
+    show (∃ g ∈ CoreGroup.all, (df, g) ∈ coreDefeqsG) ↔ df ∈ coreDefeqs
+    simp only [coreDefeqs, coreDefeqsG, CoreGroup.all, List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false]
+    constructor
+    · rintro ⟨g, -, h⟩; rcases h with ⟨h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩ <;> simp [h]
+    · rintro (h | h | h | h)
+      · exact ⟨.eq, by simp, .inl ⟨h, rfl⟩⟩
+      · exact ⟨.iff, by simp, .inr (.inl ⟨h, rfl⟩)⟩
+      · exact ⟨.nonempty, by simp, .inr (.inr (.inl ⟨h, rfl⟩))⟩
+      · exact ⟨.quot, by simp, .inr (.inr (.inr ⟨h, rfl⟩))⟩
+
+/-- A name a core type or rule names: a core name whose group is the declaring group or one it depends on. -/
+def depOK (g : CoreGroup) (c : Name) : Bool :=
+  c ∈ coreConsts.map Prod.fst && match groupOf c with
+    | some h => h == g || g.deps.contains h
+    | none => false
+
+theorem coreConsts_deps : coreConsts.all (fun p => match groupOf p.1 with
+    | some g => (cnames p.2.type).all (depOK g)
+    | none => false) = true := by decide +kernel
+
+theorem coreDefeqsG_deps : coreDefeqsG.all (fun p =>
+    (cnames p.1.lhs ++ cnames p.1.rhs ++ cnames p.1.type).all (depOK p.2)) = true := by
+  decide +kernel
+
+theorem depOK_dom {S : List CoreGroup} (hS : Closed S) {g : CoreGroup} (hgS : g ∈ S) {c : Name}
+    (h : depOK g c = true) : Dom (coreEnvOf S) c := by
+  unfold depOK at h
+  obtain ⟨hc, h⟩ := Bool.and_eq_true_iff.mp h
+  have hc := List.contains_iff_mem.mp hc
+  obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hc
+  unfold Dom coreEnvOf
+  refine lookupC_ne_none (List.mem_map.mpr ⟨p, List.mem_filter.mpr ⟨hp, ?_⟩, rfl⟩)
+  unfold inGroups
+  split at h
+  · simp only [Bool.or_eq_true, beq_iff_eq, List.contains_iff_mem] at h
+    rcases h with rfl | h
+    · exact List.contains_iff_mem.mpr hgS
+    · exact List.contains_iff_mem.mpr (hS _ hgS _ h)
+  · cases h
+
+/-- B-4. A closed group set is a good base: closed terms, and every constant a type names is in it. -/
+theorem coreEnvOf_good (S : List CoreGroup) (hS : Closed S) : Good (coreEnvOf S) := by
+  have hle := coreEnvOf_le S
+  refine ⟨coreEnv_good.1.mono hle id, ⟨fun {n ci} h => ⟨.zero, ?_, trivial⟩, fun {df} h => ?_⟩⟩
+  · obtain ⟨hm, hgS⟩ := List.mem_filter.mp (lookupC_mem h)
+    have hall := List.all_eq_true.mp coreConsts_deps _ hm
+    unfold inGroups at hgS
+    split at hgS
+    · rename_i g e
+      simp only [e] at hall
+      exact constsIn_of_cnames fun c hc =>
+        depOK_dom hS (List.contains_iff_mem.mp hgS) (List.all_eq_true.mp hall c hc)
+    · cases hgS
+  · obtain ⟨g, hg, hm⟩ := h
+    have hall := List.all_eq_true.mp (List.all_eq_true.mp coreDefeqsG_deps _ hm)
+    have P : ∀ e, (∀ c ∈ cnames e, depOK g c = true) → ConstsIn (Dom (coreEnvOf S)) e :=
+      fun e he => constsIn_of_cnames fun c hc => depOK_dom hS hg (he c hc)
+    exact ⟨⟨P _ fun c hc => hall c (by simp [hc]), P _ fun c hc => hall c (by simp [hc])⟩,
+      P _ fun c hc => hall c (by simp [hc]), P _ fun c hc => hall c (by simp [hc])⟩
 
 end Soulgem.Core

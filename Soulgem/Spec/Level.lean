@@ -4,7 +4,7 @@ import Lean4Lean.Theory.VExpr
 # The kernel's level instantiation
 
 `instK` follows `level.cpp`'s `instantiate` with its `mk_max` and `mk_imax` simplifications, which
-the kernel skips when neither argument changed (pointer equality, `update_max`, level.cpp:308).
+the kernel skips when neither argument changed (pointer equality, `update_max`, level.cpp:268).
 -/
 
 namespace Lean4Lean
@@ -13,7 +13,7 @@ end Lean4Lean
 
 namespace Lean4Lean.VLevel
 
-/-- `is_not_zero` (level.cpp:160), Lean's `Level.isNeverZero`: syntactically nonzero. -/
+/-- `is_not_zero` (level.cpp:149), Lean's `Level.isNeverZero`: syntactically nonzero. -/
 def isNeverZero : VLevel → Bool
   | .zero | .param _ => false
   | .succ _ => true

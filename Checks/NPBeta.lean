@@ -1,6 +1,6 @@
 import Checks.KDerive
 import Lean.Util.CollectAxioms
-/-! # Spec admits `NPBeta := mk (f : ∀ x : (fun _ : Type => Nat) NPBeta, NPBeta)`; rc3 refuses it
+/-! # Spec admits `NPBeta := mk (f : ∀ x : (fun _ : Type => Nat) NPBeta, NPBeta)`; the kernel refuses it
 
 The kernel's positivity check reads the field's binder domain without reducing it; Spec's `FieldOK`
 asks only that the field be definitionally equal to `∀ x : Nat, NPBeta`.
@@ -83,8 +83,10 @@ theorem np_add_isSome : (npBlock.add envN).isSome = true := by decide
 
 /-- Spec admits core, then `Nat`, then `NPBeta`. -/
 theorem np_admitted : ∃ env, Admits Core.coreEnv env [.plain Nested.natBlock, .plain npBlock] :=
-  ⟨_, .plain (.plain .base Nested.natBlock_WF (Option.eq_some_of_isSome nat_add_isSome))
-    npBlock_WF (Option.eq_some_of_isSome np_add_isSome)⟩
+  ⟨_, .plain (.plain .base Nested.natBlock_WF (Option.eq_some_of_isSome nat_add_isSome)
+      (Nested.newNotLit_plain (Option.eq_some_of_isSome nat_add_isSome) (by decide)))
+    npBlock_WF (Option.eq_some_of_isSome np_add_isSome)
+    (Nested.newNotLit_plain (Option.eq_some_of_isSome np_add_isSome) (by decide))⟩
 
 end Soulgem.Checks.NPBetaProbe
 

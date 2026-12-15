@@ -2,6 +2,7 @@ import Checks.Kernel
 import Checks.KReduce
 import Soulgem.NatAdmitted
 import Soulgem.Model.NestedAssemble
+import Soulgem.Model.BlockEta
 import Lean4Lean.Theory.Meta
 import Lean.Util.CollectAxioms
 /-! # Spec derives the equation the kernel refuses for `KF_rec_refl`
@@ -76,9 +77,7 @@ theorem envK_iota : envK.defeqs (kfBlock.iota 0 0) := by
   obtain ⟨_, _, e₃, _, _, _, hE⟩ := BlockModel.add_spec (Option.eq_some_of_isSome kf_add_isSome)
   have hI := Nested.iota_mem_iotaFold kfBlock e₃ (d := 0) (q := 0) (by decide) (by decide)
   unfold envK envK₀; rw [hE]
-  unfold SBlock.addEta; split
-  · exact VEnv.addDefEq_le.defeqs hI
-  · exact hI
+  exact (BlockModel.addEta_le kfBlock _).defeqs hI
 
 theorem kf_rec_refl_isDefEq : envK.IsDefEq 0 kfCtx kfLhs kfRhs kfTy := by
   let ls : List VLevel := [.succ .zero]
@@ -185,8 +184,10 @@ theorem kfBlock_WF : kfBlock.WF envN := by
     exact ⟨hasTypeB_sound h1, annB_sound h2, .inl h3, defEqTyB_sound (by decide)⟩
 
 theorem kf_admitted : Admits Core.coreEnv envK [.plain Nested.natBlock, .plain kfBlock] :=
-  .plain (.plain .base Nested.natBlock_WF (Option.eq_some_of_isSome nat_add_isSome)) kfBlock_WF
+  .plain (.plain .base Nested.natBlock_WF (Option.eq_some_of_isSome nat_add_isSome)
+      (Nested.newNotLit_plain (Option.eq_some_of_isSome nat_add_isSome) (by decide))) kfBlock_WF
     (Option.eq_some_of_isSome kf_add_isSome)
+    (Nested.newNotLit_plain (Option.eq_some_of_isSome kf_add_isSome) (by decide))
 
 /-- Spec admits an environment with the probe's `KF` in which `IsDefEq` derives
 `@KF.rec α a P h a n e ≡ h n : P a n e` under the probe's binders. -/

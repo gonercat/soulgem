@@ -1,82 +1,91 @@
 # soulgem: Lean 4 Consistency Project
 
-soulgem is a formal specification of Lean 4's inductive types and structure η with a consistency and soundness proof.
-This shows that every environment admitted by that specification has a model in any `V` with a `ConLeche.SetTheory V`
-instance: ZF-style axioms with replacement over Lean functions and an ω-chain of Grothendieck universes. An instance
-exists given ω + 1 inaccessible cardinals.
+soulgem is a formal specification of the Lean 4 kernel's rules, Spec_K. It comes with a consistency and soundness
+proof and a checker showing that Spec_K admits every declaration of Init and Mathlib. Every environment Spec_K admits
+has a model in any `V` with a `ConLeche.SetTheory V` instance: ZF-style axioms with replacement over Lean functions and
+an ω-chain of Grothendieck universes. An instance exists given ω + 1 inaccessible cardinals.
+
+Spec_K admits everything the kernel accepts in scope. Init and Mathlib are admitted, so the kernel's verdicts on them
+are backed by Spec_K's model: no closed term in their environment has type `∀ p : Prop, p`.
 
 This project builds off of lean4lean and con-leche.
 
-Currently soulgem is based on Lean v4.35.0-rc3.
+soulgem v0.2.0 is based on Lean v4.36.0 and Mathlib at `fc4f59e5`.
 
 ## Main theorems
 
-Both theorems are in `namespace Soulgem.Nested`.
-
 ```lean
-theorem Core.consistency_nested (V : Type u) [SetTheory V] {env : VEnv} {rec : List RBlock}
-    (H : Admits Core.coreEnv env rec) (U : Nat) : ¬ ∃ e, env.HasType U [] e VExpr.false
+theorem Soulgem.SpecK.specK_consistent (V : Type u) [SetTheory V] {E : List KDecl} {env : VEnv} {rec : List RBlock}
+    (H : AdmitsK Core.coreEnv E env rec) (U : Nat) : ¬ ∃ e, env.HasType U [] e VExpr.false
 ```
 
-Consistency - Spec doesn't admit any environment over the core environment that has a closed term of type
+Consistency - Spec_K doesn't admit any environment over the core environment that has a closed term of type
 `∀ p : Prop, p`.
-`Soulgem/Model/Admits.lean`
+`Soulgem/SpecK/Sound.lean`
 
 ```lean
-theorem Core.sound_standard (V : Type u) [SetTheory V] {env : VEnv} {rec : List RBlock}
-    (H : Admits Core.coreEnv env rec) {r : RBlock} (hr : r ∈ rec) (hb : r.b = natBlock)
-    (hn : 0 < r.nuser) :
-    ∃ M : CInterp V, IsModel M env ∧
-      (∀ {U e p}, env.HasType U [] e p → ∀ ls, ∃ x, x ∈ˢ interp M ls p []) ∧
-      StdNat (M `Nat []) (M `Nat.zero []) (M `Nat.succ []) ∧
-      (∀ {U e s t}, env.HasType U [] s (.const `Nat []) → env.HasType U [] t (.const `Nat []) →
-        env.HasType U [] e (eqNat s t) → interp M [] s [] = interp M [] t [])
+theorem Soulgem.SpecK.specK_model (V : Type u) [SetTheory V] {E : List KDecl} {env : VEnv} {rec : List RBlock}
+    (H : AdmitsK Core.coreEnv E env rec) :
+    ∃ (M : CInterp V) (MJf : RBlock → CInterp V) (envJf envJ₁f : RBlock → VEnv),
+      IsModel M env ∧ RecInv M env rec MJf envJf envJ₁f
 ```
 
-Soundness - every admitted environment has a model in which every derivable closed proposition is inhabited. If
-it has the standard Nat block, Nat is the standard natural numbers in that model, so there can be no proof of
-1 = 0 (`Core.not_succ_zero_eq_zero`).
-`Soulgem/Standard.lean`
+Soundness - every environment Spec_K admits has a model extending the core model with the recursor invariant.
+`Soulgem/SpecK/Sound.lean`
 
-Collapsed function spaces - propositions are subsets of `{pt}` and functions that return `pt` everywhere collapse to
-`pt`, giving untyped total interpretation `interp M ls : VExpr → List V → V` where impredicative Prop, β, η, and
-proof irrelevance hold directly. The proof therefore doesn't need unique typing or normalization.
+```lean
+theorem Sgcheck.U.Sweep.usweep_consistent {ls : List String} {d : Dec} {cap : Nat} {memoR : IO.Ref Search.MemoTbl}
+    {zI : NT Unit} {cfg : Cfg} {st0 : SwSt} (hd : ls.foldlM Sgcheck.decodeLine {} = .ok d) (hh : d.header = true)
+    (hinit : initSt d cap memoR zI = .ok (cfg, st0)) (hacc : (foldRows cfg (claimLog d) st0).1 = true) :
+    Sgcheck.decodeLines ls = .ok d.out.toList ∧
+    ∃ (env : VEnv) (rec : List RBlock), AdmitsK Core.coreEnv (keepCoreAxioms d.out.toList) env rec ∧
+      ∀ (V : Type) [SetTheory V],
+        (∃ (M : CInterp V) (MJf : RBlock → CInterp V) (envJf envJ₁f : RBlock → VEnv),
+          IsModel M env ∧ RecInv M env rec MJf envJf envJ₁f) ∧
+        ∀ U, ¬ ∃ e, env.HasType U [] e VExpr.false
+```
 
-## Spec
+Checker - Spec_K admits the export's declarations over the core (axioms outside the core are removed), the
+environment has a model, and it proves no closed `False` given `sgcheck-u usweep` decodes an export and its run
+returns true.
+`Sgcheck/U/SweepC3.lean`
+
+Π-injectivity and unique typing - proved for every environment the checker types in.
+`Sgcheck/U/WalkPiInj.lean`
+
+## Init and Mathlib
+
+`sgcheck-u` is compiled from `Sgcheck/`. It reads a kernel export, searches for each declaration's Spec_K admission
+and checks it, and prints `FOLD true` when the whole log passes. It shows the whole of Init and Mathlib is admitted.
+
+Scope is set by policy P (`Policy/`).
+
+The theorems and their closure are also replayed by `leanchecker --fresh` and nanoda.
+
+To check Init:
+
+```
+lake build sgcheck-u
+.lake/build/bin/sgcheck-u usweep init.ndjson init-out.txt cap=10000000
+```
+
+## Spec_K
 
 - Base environment: `Eq`, `Iff`, `Nonempty`, `Quot`, standard axioms `propext`, `Classical.choice`, `Quot.sound`.
-- Terms - lean4lean's `VExpr`: bound variables, sorts, constants with universe levels, application, `fun`, `∀`.
-- Judgment: congruence, conversion, β, function η, proof irrelevance, the environment's declared definitional
-  equations.
-- Extension steps: `def`, `opaque`, a mutual inductive block with recursors and ι rules, structure η, and nested
-  inductives through the auxiliary-type translation.
-- New axioms, `let`, quotients beyond the base environment, and unsafe and partial declarations are not covered.
-
-Diverges from the v4.35.0-rc3 kernel:
-
-- Primitive projections are not in `VExpr`, structure η is expressed via recursor applications (`projV`) or named
-  projection definitions (`etaProj`).
-- Structure/unit η: Spec gives η to a single-type, non-recursive, large-eliminating structure whose level is
-  never zero or whose fields don't depend on earlier fields. The kernel gives it to every non-recursive
-  single-constructor type without indices, including mutual ones.
-- Nesting goes only through inductives added by Spec's own steps. The kernel does also nest through base-environment
-  inductives.
-- When a universe level object is shared, rc3's `update_max` keeps `max u u` in a nested inductive's recursor type.
-  Spec simplifies it to `u`.
-- Spec has no K-like reduction rule. Its declarative judgment derives K-like equations from proof irrelevance and ι,
-  including some the kernel's checker refuses (`Checks/KDerive.lean`).
-- Native `Nat` / `String` literals and arithmetic reduction are not in `VExpr`.
-- Spec's admission conditions hold up to definitional equality, so it admits some declarations rc3 refuses for
-  syntactic reasons (`Checks/NPBeta.lean`).
+- Terms - lean4lean's `VExpr`.
+- Extension steps: `def`, `theorem`, `opaque`, mutual inductive blocks with recursors and ι rules, structure η,
+  nested inductives, and quotients.
+- Spec_K admits what the v4.36.0 kernel accepts in scope. Refusing what the kernel refuses is best effort.
 
 ## Building
 
-Requires [elan](https://github.com/leanprover/elan). Toolchain is pinned to `leanprover/lean4:v4.35.0-rc3`.
+Requires [elan](https://github.com/leanprover/elan). Toolchain is pinned to `leanprover/lean4:v4.36.0`.
 
 ```
 lake build
-lake build Checks # axiom check and rc3 kernel probes
-lake build Examples # admitted examples
+lake build Checks         # axiom check and kernel probes
+lake build SoulgemNatOps  # Nat literal proofs
+lake build sgcheck-u      # Init and Mathlib checker
 ```
 
 `lake build` is zero-dependency.
@@ -84,11 +93,15 @@ lake build Examples # admitted examples
 ## Layout
 
 ```
-Soulgem/Spec/       specification
+Soulgem/Spec/       VExpr-level spec
+Soulgem/SpecK/      Spec_K, soundness proof, Nat literal operations
 Soulgem/Model/      set model of each extension step
 Soulgem/            core logic, collapse model, soundness and Nat witness
-Checks/             axiom check and rc3 kernel probes
-Examples/           admitted examples: nested rose tree, Prod with η, Acc, mutual Ev/Od, List (Array B)
+Sgcheck/            Init and Mathlib checker and its soundness proof
+Policy/             policy P
+Reach/              whole-log statement and link to AdmitsK
+Checks/             axiom check and kernel probes
+Examples/           typed WF, Tr and level checkers used by Sgcheck
 ConLeche/           con-leche's set theory and set-model library
 vendor/lean4lean/   lean4lean's VExpr, VLevel and typing judgment
 vendor/batteries/   batteries
@@ -96,7 +109,7 @@ vendor/batteries/   batteries
 
 ## Future work
 
-Closing Spec gaps, checking Init and Mathlib, verifying kernel.
+Closing Spec_K and kernel gaps, verifying kernel.
 
 ## Contributions
 
@@ -105,5 +118,5 @@ soulgem is implemented by Claude. Thanks to con-leche, lean4lean, and batteries 
 | Path | Upstream | Commit |
 |---|---|---|
 | ConLeche/ | [leanprover/con-leche](https://github.com/leanprover/con-leche) | 65e74db |
-| vendor/lean4lean/ | [digama0/lean4lean](https://github.com/digama0/lean4lean) | b73a4e7 |
+| vendor/lean4lean/ | [digama0/lean4lean](https://github.com/digama0/lean4lean) | 23fd034 |
 | vendor/batteries/ | [leanprover-community/batteries](https://github.com/leanprover-community/batteries) | 66e46918 |

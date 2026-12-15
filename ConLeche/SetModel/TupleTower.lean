@@ -5,10 +5,9 @@ public import ConLeche.SetTheory.Derive.Sigma
 @[expose] public section
 
 /-!
-# The uniform tuple model: unit-terminated pair towers (agent/tuple-model)
+# The uniform tuple model: unit-terminated pair towers
 
-The semantic carrier construction for directly-installed structures
-(DESIGN.md, "AMENDMENT — the uniform tuple model"): every qualifying
+The semantic carrier construction for directly-installed structures: every qualifying
 structure's carrier is the **right-nested pair tower with unit
 terminator**
 
@@ -30,15 +29,14 @@ gives the 0/1-field degeneracies for free (`n = 0`: the carrier is
 
 **ProjCoherence by uniform tupling**: the constructor is one
 instantiation-independent function with global left inverses
-(`kpair_inj` iterated), so the parked study's boundary predicate is
+(`kpair_inj` iterated), so the boundary predicate is
 discharged by representation — tier form `mkTower_inj`, proved through
 the iota law alone.
 
-**No `pw` datum — `pt` is separate from pairs** (user refinement,
-2026-09-04): the interface keeps the proof point apart from every
+**No `pw` datum — `pt` is separate from pairs**: the interface keeps the proof point apart from
+  every
 Kuratowski pair (`pt_ne_kpair`, the `Derive/Pt.lean` selection
-principle, surfaced as `sfst_pt`/`ssnd_pt`; the task-#109 pt-freshness
-battery is the systematic form), so the destructors fix `pt` and
+principle, surfaced as `sfst_pt`/`ssnd_pt`), so the destructors fix `pt` and
 `projS i pt = pt` holds outright.  A `Prop` structure's element
 denotes `pt` and its proof fields denote `pt`, so projection-of-`pt`
 is the *correct* answer by proof irrelevance — iota and membership
@@ -52,8 +50,7 @@ members of a nonempty tower are pairs, never `pt` (`pt_ne_kpair`),
 squash members are exactly `pt`.
 
 Everything here is over the bare `SetTheory` interface; no syntax, no
-environment.  Kernel wiring is out of scope (post-B4; see the DESIGN
-handoff record).
+environment.  Kernel wiring is out of scope.
 -/
 
 namespace ConLeche.SetTheory.Tower

@@ -1,0 +1,124 @@
+import Sgcheck.U.SpecStep
+
+/-! # From the sweep's Bool checks to a chain step
+
+One theorem per kind: the index invariant `IxInv base ix s` (the sweep's index against the chain stage `s`, whose
+`env` is the environment after the entry's literal phase), `SpS.Inv`, the entry's Bool checks, and the typing facts at
+that environment give the `AdmitsKT` step and the next frame. The typing facts (`WF`, `LetTyped`, `Typed`,
+`UDeclImage`, `NestedWF`, `DefImage`, `DefWF`, `addConst`) are hypotheses: the U checker's side (`TM.tr_sound` and its
+siblings) discharges them. -/
+
+namespace Sgcheck.U
+open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK Soulgem.SpecK.Transfer Soulgem.SpecK.NatOps Soulgem.BlockModel
+
+theorem plain_of_checks {base : VEnv} {kL : Nat} {ix : Ix} {s : LS} {sp : SpS} {envP env' envπ : VEnv}
+    {lps : List Name} {nps : Nat} {tys : List InductiveType} {recs : List KRec} {b : SBlock}
+    (hI : IxInv base ix s) (hS : sp.Inv s.E) (hc : coreAt base = fun _ => true)
+    (hA : AdmitsKT base s.E envP s.rs) (hF : Frame kL s.E envP)
+    (hL : LitPhase s.E (.inductDecl lps nps tys false) envP s.env)
+    (hb : buildK linkFuel ix.look ix.kv (typeOfEnvV ix.kv.small s.env) s.rs lps nps tys = some b)
+    (hspec : plainSpecB linkFuel ix sp s.env s.rs lps nps tys recs b = true)
+    (hwf : b.WF s.env) (hadd : b.add s.env = some env')
+    (hlet : LetTyped (defValOf s.E) (recViewG (coreAt base) s.E s.rs) s.env s.rs lps b tys)
+    (hπ : piEnvK tys (RBlock.plain b) (plainEnvK tys b env') = some envπ)
+    (hRef : plainRefusedB tys b = true)
+    (hTy : ∃ env₁ env₂, b.withTypes s.env = some env₁ ∧ addFold env₁ (ctorConsts b) = some env₂ ∧
+      Typed env₂ (plainGen tys b) envπ)
+    (hv : ((typeConsts b ++ ctorConsts b ++ recConsts b).map (·.1)).all (!isLitVB ·) = true)
+    (hlit : s.E.length < kL ∧ declLits (.inductDecl lps nps tys false) = [] ∨
+      kL ≤ s.E.length ∧ blockFreeB b = true)
+    (hTk : s.E.length + 1 = kL → TemplCore envπ) :
+    AdmitsKT base (s.E ++ [⟨.inductDecl lps nps tys false, recs⟩]) envπ (s.rs ++ [RBlock.plain b]) ∧
+      Frame kL (s.E ++ [⟨.inductDecl lps nps tys false, recs⟩]) envπ := by
+  obtain ⟨hnn, hpin, hu, hst, hnames⟩ := plainSpecB_sound hI hS hc hspec
+  have hbE : buildE (coreAt base) linkFuel s.E s.env s.rs lps nps tys = some b := by
+    rw [hc, ← hI.buildK]; exact hb
+  exact plain_step hA hF hL ⟨hbE, hnn, hwf, hadd, hpin, hlet, hu, hst, hL.1, hnames, hπ⟩ hRef hTy hv hlit hTk
+
+theorem nested_of_checks {base : VEnv} {kL : Nat} {ix : Ix} {s : LS} {sp : SpS} {envP env' envπ : VEnv}
+    {lps : List Name} {nps : Nat} {tys : List InductiveType} {recs : List KRec} {ud : UDecl} {b : SBlock}
+    {tr : Translated} {fams : List Fam}
+    (hI : IxInv base ix s) (hS : sp.Inv s.E) (hc : coreAt base = fun _ => true)
+    (hA : AdmitsKT base s.E envP s.rs) (hF : Frame kL s.E envP)
+    (hL : LitPhase s.E (.inductDecl lps nps tys false) envP s.env)
+    (hn : nestedT ix s.env s.rs lps nps tys recs = some (ud, tr, b, fams)) (haux : tr.aux ≠ [])
+    (hnn : notNested s.E nps tys = false)
+    (hspec : nestedSpecB linkFuel ix sp s.env s.rs lps nps tys recs tr b ud.types.length = true)
+    (hwf : NestedWF tr b ud.types.length s.rs s.env ud fams)
+    (hadd : addNested tr b ud.types.length s.env = some env')
+    (himg : UDeclImage (defValOf s.E) (recViewG (coreAt base) s.E s.rs)
+      (addCertified tr b ud.types.length s.rs fams env') s.rs lps nps tys ud)
+    (hlet : ∀ et ∈ elimE s.E s.env lps nps tys recs,
+      LetTyped (defValOf s.E) (recViewG (coreAt base) s.E s.rs) s.env s.rs lps b et.types)
+    (hπ : piEnvK tys { b, nuser := ud.types.length, tr } (addCertified tr b ud.types.length s.rs fams env') =
+      some envπ)
+    (hTy : Typed s.env (nestedGen tys tr b ud.types.length s.rs fams) envπ)
+    (hData : nestedDataB tr b ud.types.length = true)
+    (hRef : Lean4Lean.VEnv.Glued.NestedRefused tys tr b ud.types.length s.rs fams)
+    (hExt : Lean4Lean.VEnv.Glued.NestedExtra tr b ud.types.length s.rs s.env)
+    (hv : ((Nested.nTypeConsts b ud.types.length ++ Nested.nCtorConsts tr b ud.types.length ++
+      Nested.nRecConsts tr b ud.types.length).map (·.1)).all (!isLitVB ·) = true)
+    (hlit : s.E.length < kL ∧ declLits (.inductDecl lps nps tys false) = [] ∨
+      kL ≤ s.E.length ∧ nestFreeB tr b ud.types.length = true)
+    (hTk : s.E.length + 1 = kL → TemplCore envπ) :
+    AdmitsKT base (s.E ++ [⟨.inductDecl lps nps tys false, recs⟩]) envπ
+        (s.rs ++ [{ b, nuser := ud.types.length, tr }]) ∧
+      Frame kL (s.E ++ [⟨.inductDecl lps nps tys false, recs⟩]) envπ := by
+  obtain ⟨hlev, hpin, hu, hst, hnames⟩ := nestedSpecB_sound hI hS hc hspec
+  have hnE : nestedE (coreAt base) linkFuel s.E s.env s.rs lps nps tys recs = some (ud, tr, b, fams) := by
+    rw [hc, ← hI.nestedR]; exact hn
+  exact nested_step hA hF hL ⟨hnE, haux, hnn, hwf, hadd, himg, hlev, hlet, hpin, hu, hst, hL.1, hnames, hπ⟩ hTy
+    hData hRef hExt hv hlit hTk
+
+
+theorem core_of_checks {base : VEnv} {kL : Nat} {ix : Ix} {s : LS} {sp : SpS} {k : KDecl}
+    (hI : IxInv base ix s) (hS : sp.Inv s.E) (hc : coreAt base = fun _ => true) (hN : Core.NonemptyIn base)
+    (hA : AdmitsKT base s.E s.env s.rs) (hF : Frame kL s.E s.env)
+    (hT : ∀ c ∈ declConsts k.decl, ∃ img, TrK (defValOf s.E) (recViewG (coreAt base) s.E s.rs) s.env s.rs c.2.1
+      c.2.1.length [] [] c.2.2 img)
+    (hspec : coreSpecB linkFuel ix sp s.env s.rs base k = true)
+    (hl0 : s.E.length < kL → declLits k.decl = []) (hTk : s.E.length + 1 = kL → TemplCore s.env) :
+    AdmitsKT base (s.E ++ [k]) s.env (coreRecK k.decl s.rs) ∧ Frame kL (s.E ++ [k]) s.env := by
+  obtain ⟨h1, h2, h3, h4⟩ := coreSpecB_sound hI hS hc hN hT hspec
+  exact core_step hA hF h1 h2 h3 h4 hl0 hTk
+
+/-- A definition, theorem or opaque entry: the stage check and the literal-name facts from `valSpecS`, over the source
+store `st` whose ids `tyId` and `valId` denote the entry's type and value. -/
+theorem val_checks {st : SStore} {sp : SpS} {E : List KDecl} {d : Declaration} {n : Name} {tyId valId : Nat}
+    (hs : SStore.Inv st) (hS : sp.Inv E) (hty : ∀ tv, valTV d = some tv → st.tm tyId = tv.1 ∧ st.tm valId = tv.2)
+    (hb : valSpecS st sp d n tyId valId = true) :
+    stagesK E d = true ∧ IsLitNameG n = false ∧ isLitVB n = false :=
+  valSpecS_sound hs hS hty hb
+
+/-- The log through the steps: `Frame` and `AdmitsKT` by induction over the entries, one step lemma per position.
+`R` is the sweep-to-chain relation (it carries `IxInv`, `SpS.Inv` and the typing
+facts). -/
+theorem admitsKT_of_sweep {base : VEnv} {kL : Nat} {E : List KDecl} (R : Nat → VEnv → List RBlock → Prop)
+    (hkL : 0 < kL) (hbase : LitInvK base) (h0 : R 0 base [])
+    (step : ∀ k, k < E.length → ∀ env rec, AdmitsKT base (E.take k) env rec → Frame kL (E.take k) env →
+      R k env rec → ∃ env' rec', AdmitsKT base (E.take (k + 1)) env' rec' ∧ Frame kL (E.take (k + 1)) env' ∧
+        R (k + 1) env' rec') :
+    ∃ env rec, AdmitsKT base E env rec := by
+  have key : ∀ k, k ≤ E.length → ∃ env rec, AdmitsKT base (E.take k) env rec ∧ Frame kL (E.take k) env ∧ R k env rec := by
+    intro k
+    induction k with
+    | zero =>
+      intro _
+      exact ⟨base, [], AdmitsKT.base, ⟨hbase, fun _ => by simp, fun h => absurd h (by simp; omega)⟩, h0⟩
+    | succ k ih =>
+      intro hk
+      obtain ⟨env, rec, hA, hF, hR⟩ := ih (by omega)
+      exact step k (by omega) env rec hA hF hR
+  obtain ⟨env, rec, hA, -, -⟩ := key E.length (Nat.le_refl _)
+  exact ⟨env, rec, by simpa using hA⟩
+
+
+/-! ## `kL`: the first entry with a literal -/
+
+def kLOf (E : List KDecl) : Nat := E.findIdx fun k => !(declLits k.decl).isEmpty
+
+theorem kLOf_spec (E : List KDecl) {k : Nat} (hk : k < E.length) (h : k < kLOf E) : declLits (E[k]).decl = [] := by
+  have := List.not_of_lt_findIdx h
+  simpa using this
+
+end Sgcheck.U

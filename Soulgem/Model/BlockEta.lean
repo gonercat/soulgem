@@ -15,8 +15,7 @@ open BlockSem
 
 theorem etaCtor_spec {b : SBlock} {c : SCtor} (h : b.etaCtor? = some c) :
     ∃ t, b.types = [t] ∧ t.indices = [] ∧ b.large = true ∧ t.ctors = [c] ∧
-      (∀ f ∈ c.fields, (∃ w, f.cert = .plain w) ∧ mentions b.names f.ty = false) ∧
-      (b.level.isNeverZero = true ∨ ∀ i < c.fields.length, c.fieldDep i = false) := by
+      (∀ f ∈ c.fields, (∃ w, f.cert = .plain w) ∧ mentions b.names f.ty = false) := by
   unfold SBlock.etaCtor? at h
   split at h
   · rename_i t ht
@@ -28,14 +27,10 @@ theorem etaCtor_spec {b : SBlock} {c : SCtor} (h : b.etaCtor? = some c) :
         split at h
         · rename_i hall
           cases h
-          simp only [Bool.and_eq_true, Bool.or_eq_true, List.all_eq_true, Bool.not_eq_true',
-            List.any_eq_false, List.mem_range] at hall
-          refine ⟨t, ht, hil.1, hil.2, hc, fun f hf => ?_, ?_⟩
-          · refine ⟨?_, (hall.1 f hf).2⟩
-            have := (hall.1 f hf).1; revert this; cases f.cert <;> simp
-          · rcases hall.2 with h | h
-            · exact .inl h
-            · exact .inr fun i hi => by simpa using h i hi
+          simp only [Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true'] at hall
+          refine ⟨t, ht, hil.1, hil.2, hc, fun f hf => ?_⟩
+          refine ⟨?_, (hall f hf).2⟩
+          have := (hall f hf).1; revert this; cases f.cert <;> simp
         · cases h
       · cases h
     · cases h
@@ -44,7 +39,7 @@ theorem etaCtor_spec {b : SBlock} {c : SCtor} (h : b.etaCtor? = some c) :
 theorem etaCtor_facts {b : SBlock} {c : SCtor} (h : b.etaCtor? = some c) :
     b.ntypes = 1 ∧ b.nctors = 1 ∧ ctorsOf b 0 = [c] ∧ (b.types[0]!).indices = [] ∧
       b.ctorBase 0 = 0 ∧ c.recFields = [] ∧ b.large = true := by
-  obtain ⟨t, ht, hi, hlg, hc, hpl, -⟩ := etaCtor_spec h
+  obtain ⟨t, ht, hi, hlg, hc, hpl⟩ := etaCtor_spec h
   refine ⟨by simp [SBlock.ntypes, ht], by simp [SBlock.nctors, SBlock.ctors, ht, hc],
     by simp [ctorsOf, ht, hc], by simp [ht, hi], by simp [SBlock.ctorBase], ?_, hlg⟩
   unfold SCtor.recFields
@@ -117,10 +112,12 @@ theorem scoped_place_any {P : Name → Prop} {d0 d : Nat} {σ : Nat → Nat} {e 
     (fun i _ => by omega) e 0 he.1
   simpa [Spec.place] using this
 
-theorem addEta_le (b : SBlock) (env : VEnv) : env ≤ b.addEta env := by
-  unfold SBlock.addEta; split
-  · exact VEnv.addDefEq_le
-  · exact VEnv.LE.rfl
+theorem foldl_addDefEq_le : ∀ (rs : List VDefEq) (env : VEnv), env ≤ rs.foldl VEnv.addDefEq env
+  | [], _ => VEnv.LE.rfl
+  | _ :: rs, env => VEnv.addDefEq_le.trans (foldl_addDefEq_le rs _)
+
+theorem addEta_le (b : SBlock) (env : VEnv) : env ≤ b.addEta env :=
+  foldl_addDefEq_le b.etaRules env
 
 namespace Setting
 variable {M : CInterp V} {env env₁ : VEnv} {b : SBlock} (S : Setting M env env₁ b)
@@ -196,7 +193,7 @@ theorem rec_struct {c : SCtor} (hc : b.etaCtor? = some c) {ls : List Nat}
         (M₃ M b (b.recName 0) (b.recLevels.map (VLevel.eval ls))) = fs.foldl app mn ∧
       fs.foldl app mn ∈ˢ app mot (enc (blev b ls) b 0 fs) := by
   obtain ⟨hnt, hnc, hcs, hidx, hcb, hrf, hlg⟩ := etaCtor_facts hc
-  obtain ⟨t, ht, hti, -, htc, -, -⟩ := etaCtor_spec hc
+  obtain ⟨t, ht, hti, -, htc, -⟩ := etaCtor_spec hc
   have hcq : (ctorsOf b 0)[0]? = some c := by rw [hcs]; rfl
   have hd : 0 < b.ntypes := by omega
   have hc' : c ∈ (b.types[0]!).ctors := List.mem_of_getElem? hcq
@@ -963,27 +960,6 @@ theorem eta_law {r : VDefEq} (hr : b.etaRule = some r) {ls : List Nat} (hl : ls.
     refine ⟨lamTel_congr fun ws hws => ?_, lamTel_mem_piTel fun ws hws => ?_⟩
     · have := (S.eta_core h2 h3 hc hl hws).1; simpa using this
     · have := (S.eta_core h2 h3 hc hl hws).2; simpa using this
-
-end Setting
-
-namespace Setting
-variable {M : CInterp V} {env env₁ : VEnv} {b : SBlock} (S : Setting M env env₁ b)
-include S
-
-theorem eta_model {env' : VEnv} (hadd : b.add env = some env') (hM' : IsModel (M₃ M b) env')
-    (hG' : Good env') : IsModel (M₃ M b) (b.addEta env') ∧ Good (b.addEta env') := by
-  obtain ⟨e₁, e₂, e₃, h1, h2, h3, rfl⟩ := add_spec hadd
-  have he : e₁ = env₁ := by rw [S.hwt] at h1; exact (Option.some.inj h1).symm
-  subst he
-  unfold SBlock.addEta
-  split
-  · rename_i r hr
-    obtain ⟨hlS, hrS, htS⟩ := S.etaRule_scoped h2 h3 hr
-    have hP : ∀ {e : VExpr}, Scoped (Dom e₃) 0 e → Scoped (Dom (iotaFold b e₃)) 0 e :=
-      fun h => ⟨h.1, h.2.mono fun _ hx => dom_iotaFold.mpr hx⟩
-    exact ⟨IsModel.addDefEq hM' fun ls hl ρ => S.eta_law h2 h3 hr hl ρ,
-      Good.addDefEq hG' (hP hlS) (hP hrS) (hP htS)⟩
-  · exact ⟨hM', hG'⟩
 
 end Setting
 

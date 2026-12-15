@@ -3,6 +3,9 @@ import Lean.Util.CollectAxioms
 import Soulgem.Standard
 import Soulgem.Spec.Derivable
 import Soulgem.NatAdmitted
+import Soulgem.SpecK.SubBase
+import Soulgem.SpecK.LitReady
+import Soulgem.SpecK.Sound
 /-! # The roots' axioms
 
 Each root must exist and depend on no axiom outside `propext`, `Classical.choice` and `Quot.sound`
@@ -17,7 +20,12 @@ def roots : List Name :=
    ``Soulgem.Core.coreM_model, ``Soulgem.Core.coreEnv_good,
    ``Soulgem.Spec.Admits,
    ``Soulgem.Spec.Derivable, ``Soulgem.Core.coreEnv, ``Lean4Lean.VEnv.IsDefEq,
-   ``Soulgem.Nested.natBlock_admitted]
+   ``Soulgem.Nested.natBlock_admitted,
+   ``Soulgem.Nested.Core.consistency_sub, ``Soulgem.QuotId.addQuot_model,
+   ``Soulgem.SpecK.acceptsK_consistent, ``Soulgem.SpecK.addQuot_none_of_core,
+   ``Soulgem.SpecK.litReady_eq_fast, ``Soulgem.SpecK.litReadyQ_eq_fast, ``Soulgem.SpecK.litReadyG_eq_fast,
+   ``Soulgem.SpecK.specK_model, ``Soulgem.SpecK.specK_consistent, ``Soulgem.SpecK.specK_no_false_const,
+   ``Soulgem.SpecK.specK_faithful]
 
 def allowed : List Name := [``propext, ``Classical.choice, ``Quot.sound]
 

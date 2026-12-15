@@ -46,8 +46,7 @@ def auxMs (tr : Translated) (b : SBlock) (nuser : Nat) : List Name :=
   auxNs tr b nuser ++ (List.range (b.ntypes - nuser)).map fun i => b.recName (nuser + i)
 
 include S in
-theorem field_restoreSafe (hRS : RestoreSafe tr b nuser = true) {d : Nat} (_hd : nuser ≤ d)
-    (hdl : d < b.ntypes) {c : SCtor} (hc : c ∈ (b.types[d]!).ctors) {k : Nat}
+theorem field_restoreSafe (hRS : RestoreSafe tr b nuser = true) {d : Nat} (hdl : d < b.ntypes) {c : SCtor} (hc : c ∈ (b.types[d]!).ctors) {k : Nat}
     (hk : k < c.fields.length) :
     restoreSafe (auxNs tr b nuser) (auxMs tr b nuser) (ownLevels b.uvars) b.nparams
       (c.fields[k]!).ty (b.nparams + k) = true := by
@@ -125,6 +124,44 @@ theorem restoreHyp_canon (hl : ls.length = b.uvars) (hps : Ext M ls b.params [] 
     exact hkeys a ha
   ctor := fun c a hc Ic Ils Ds hkey xs _ hxs => by
     subst hxs
+    have hsome : (tr.auxOfCtor? c).isSome := by simp [hc]
+    simp only [canonOverride, hsome, ite_true]
+    rw [apps_lamTel hps]
+    simp only [ctorTarget, hc, hkey]
+
+/-- `restoreHyp_canon` for an interpretation that agrees with `canonOverride` off the auxiliary type names and reads
+each auxiliary type as its key at `ps` (G42: an auxiliary type no family up to the current one
+  stands for reads
+as its key by construction, so the frames of a family need the keys of earlier families only). -/
+theorem restoreHyp_of {M₂ : CInterp V} (hl : ls.length = b.uvars) (hps : Ext M ls b.params [] ps)
+    (hns : ∀ c, c ∈ ns ↔ ((tr.aux.find? (·.name == c)).isSome ∨ (tr.auxOfCtor? c).isSome))
+    (hms : ∀ c ∈ ns, c ∈ ms)
+    (hdisj : ∀ c a, tr.auxOfCtor? c = some a → (tr.aux.find? (·.name == c)) = none)
+    (hk : ∀ a ∈ tr.aux, ∃ Ic Ils Ds, headArgs a.key = (.const Ic Ils, Ds))
+    (hcl : ∀ a ∈ tr.aux, a.key.ClosedN b.nparams)
+    (hM₂ : ∀ c, (tr.aux.find? (·.name == c)) = none → M₂ c = canonOverride M b C ls tr ps c)
+    (haux : ∀ a ∈ tr.aux, ps.foldl app (M₂ a.name ls) = interp (M₁ M b C) ls a.key ps.reverse) :
+    RestoreHyp M₂ (M₁ M b C) ls tr [] ns ms (ownLevels b.uvars) b.nparams (· = ps) where
+  ns_iff := hns
+  ms_ns := hms
+  ms_rec := fun _ h => absurd h (by simp)
+  rec_ns := fun _ h => absurd h (by simp)
+  key_head := hk
+  other := fun c hc => by
+    have hn : (tr.aux.find? (·.name == c)) = none := by
+      cases h : tr.aux.find? (·.name == c) with
+      | none => rfl
+      | some _ => exact absurd ((hns c).mpr (Or.inl (by simp [h]))) hc
+    have hnone : tr.auxOfCtor? c = none := by
+      cases h : tr.auxOfCtor? c with
+      | none => rfl
+      | some _ => exact absurd ((hns c).mpr (Or.inr (by simp [h]))) hc
+    rw [hM₂ c hn, canonOverride_of_none hnone, rename_of_not_key fun _ h => absurd h (by simp)]
+  closed := hcl
+  aux := fun a ha xs _ hxs => by subst hxs; rw [ownLevels_eval hl]; exact haux a ha
+  ctor := fun c a hc Ic Ils Ds hkey xs _ hxs => by
+    subst hxs
+    rw [hM₂ c (hdisj c a hc)]
     have hsome : (tr.auxOfCtor? c).isSome := by simp [hc]
     simp only [canonOverride, hsome, ite_true]
     rw [apps_lamTel hps]

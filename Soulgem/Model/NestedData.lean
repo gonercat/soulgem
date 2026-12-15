@@ -24,9 +24,55 @@ theorem _root_.Soulgem.BlockModel.Setting.not_name {M : CInterp V} {env env₁ :
   obtain ⟨t, ht, rfl⟩ := List.mem_map.mp hm
   exact hc (hfr (t.name, _) (List.mem_map.mpr ⟨t, ht, rfl⟩))
 
+/-- The recorded block's auxiliary bookkeeping, read syntactically: its auxiliary types are its last members (in
+`tr.aux`'s order), its auxiliary constructors are theirs, and those constructors are fresh for the container's
+environment. A plain record has none. `CanonR.restoreHyp` reads a container's field through these. -/
+structure RSyn (r : RBlock) (envJ : VEnv) : Prop where
+  len : r.nuser + r.tr.aux.length = r.b.ntypes
+  names : (r.b.types.drop r.nuser).map (·.name) = r.tr.aux.map (·.name)
+  ctor : ∀ c, (r.tr.auxOfCtor? c).isSome ↔ c ∈ (r.b.types.drop r.nuser).flatMap (·.ctors.map (·.name))
+  fresh : ∀ c ∈ (r.b.types.drop r.nuser).flatMap (·.ctors.map (·.name)), envJ.constants c = none
+
+open Classical in
+/-- A nested record's restoration model over `M`: the block's own model `M₃` at the auxiliary types and their
+constructors (the names `restoreP` replaces by keys), `M` elsewhere. -/
+noncomputable def canonX (M MJ : CInterp V) (r : RBlock) : CInterp V := fun c =>
+  if c ∈ auxNames r.tr r.b r.nuser then M₃ MJ r.b c else M c
+
+/-- What a nested record's hidden projections read: the record's restoration is safe,
+`M` reads the user types and constructors as the block's model does (as functions, `step_nested`'s `hagT`), the
+restored auxiliary constructors are declared, and `canonX` restores the block's terms (`RestoreHyp`, `step_nested`'s
+`RC`). -/
+structure NestCanon (M : CInterp V) (env : VEnv) (r : RBlock) (MJ : CInterp V) : Prop where
+  safe : RestoreSafe r.tr r.b r.nuser = true
+  userTy : ∀ d < r.nuser, Dom env (r.b.types[d]!).name ∧
+    M (r.b.types[d]!).name = M₃ MJ r.b (r.b.types[d]!).name
+  userCtor : ∀ d < r.nuser, ∀ (q : Nat) (c : SCtor), (ctorsOf r.b d)[q]? = some c →
+    Dom env c.name ∧ M c.name = M₃ MJ r.b c.name
+  ctorDom : ∀ c a, r.tr.auxOfCtor? c = some a → ∀ Ic Ils Ds, headArgs a.key = (.const Ic Ils, Ds) →
+    Dom env (c.replacePrefix a.name Ic)
+  /-- The keys and the restored constructors name no auxiliary type or constructor (they live in the environment the
+  block was added to, where those names are not declared), so `canonX` and `M` read them alike. -/
+  keyClean : ∀ a ∈ r.tr.aux, mentions (auxNames r.tr r.b r.nuser) a.key = false
+  ctorClean : ∀ c a, r.tr.auxOfCtor? c = some a → ∀ Ic Ils Ds, headArgs a.key = (.const Ic Ils, Ds) →
+    c.replacePrefix a.name Ic ∉ auxNames r.tr r.b r.nuser
+  restore : ∀ ls, ls.length = r.b.uvars →
+    RestoreHyp (canonX M MJ r) (canonX M MJ r) ls r.tr [] (auxNames r.tr r.b r.nuser)
+      (auxNames r.tr r.b r.nuser ++ (List.range (r.b.ntypes - r.nuser)).map fun i => r.b.recName (r.nuser + i))
+      (ownLevels r.b.uvars) r.b.nparams (fun xs => Ext MJ ls r.b.params [] xs)
+
+/-- A record's block read through the model `M` of a later environment `env`: `M` gives the block's slots and their
+constructors the canonical values the block's own model over `MJ` gives them. `recs` and `agreeAll`, function
+equations over every level list, are asked of a large block (`recs`) or of a block that is large or whose level is
+not always zero (`agreeAll`): their readers are structure eta and projections (`projVals_enc₀`,
+`projImage_val_canon`, `mImage_val_plain`) and a small block's hidden projections (Model/SmallProj.lean), and
+`Nonempty`'s record (`Admits.coreRecord`, a Prop-level block) meets `M` only at level lists of length 1
+(`nb_canonR`). `auxNil`: a record with no translated types has no auxiliary type. `nest`: a
+nested record's restoration (`NestCanon`); `nestAdd`: its translated block's constructor and recursor folds. -/
 structure CanonR (M : CInterp V) (env : VEnv) (r : RBlock) (MJ : CInterp V) (envJ envJ₁ : VEnv) :
     Prop where
   setting : Setting MJ envJ envJ₁ r.b
+  syn : RSyn r envJ
   le : envJ ≤ env
   agree : ∀ c, Dom envJ c → M c = MJ c
   slots : ∀ σ < r.b.ntypes, ∃ k, r.slotKey σ = some k ∧ k.ClosedN r.b.nparams ∧
@@ -40,9 +86,16 @@ structure CanonR (M : CInterp V) (env : VEnv) (r : RBlock) (MJ : CInterp V) (env
         interp M ls (appN (.const (c.name.replacePrefix (r.b.types[σ]!).name Ic) Ils)
             Ds) ρ.reverse =
           ρ.foldl app (Setting.ctorVal r.b (Setting.Mc MJ r.b) ls q c)
-  recs : r.tr.types = [] → 0 < r.b.ntypes → ∃ e₂ e₃, addFold envJ₁ (ctorConsts r.b) = some e₂ ∧
-    addFold e₂ (recConsts r.b) = some e₃ ∧ Dom env (r.b.recName 0) ∧ M (r.b.recName 0) =
-        M₃ MJ r.b (r.b.recName 0)
+  recs : r.tr.types = [] → 0 < r.b.ntypes → r.b.large = true → ∃ e₂ e₃,
+    addFold envJ₁ (ctorConsts r.b) = some e₂ ∧ addFold e₂ (recConsts r.b) = some e₃ ∧
+      Dom env (r.b.recName 0) ∧ M (r.b.recName 0) = M₃ MJ r.b (r.b.recName 0)
+  agreeAll : r.tr.types = [] → 0 < r.b.ntypes → (r.b.large || !r.b.level.isAlwaysZero) = true → ∃ e₂ e₃,
+    addFold envJ₁ (ctorConsts r.b) = some e₂ ∧ addFold e₂ (recConsts r.b) = some e₃ ∧
+      ∀ c, Dom e₃ c → Dom env c ∧ M c = M₃ MJ r.b c
+  auxNil : r.tr.types = [] → 0 < r.b.ntypes → r.tr.aux = []
+  nest : r.tr.types ≠ [] → NestCanon M env r MJ
+  nestAdd : r.tr.types ≠ [] → ∃ e₂ e₃, addFold envJ₁ (ctorConsts r.b) = some e₂ ∧
+    addFold e₂ (recConsts r.b) = some e₃
 
 def auxAt (tr : Translated) (nuser g : Nat) : Option Aux :=
   if g < nuser then none else tr.aux[g - nuser]?
@@ -213,6 +266,33 @@ theorem interp_ownKey {V : Type _} [SetTheory V] (M : CInterp V) (ls : List Nat)
 
 namespace EqL
 
+theorem forall₂_symm : ∀ {us vs : List VLevel}, List.Forall₂ (· ≈ ·) us vs →
+    List.Forall₂ (· ≈ ·) vs us
+  | _, _, .nil => .nil
+  | _, _, .cons h t => .cons (Eq.symm h) (forall₂_symm t)
+
+theorem forall₂_trans : ∀ {us vs ws : List VLevel}, List.Forall₂ (· ≈ ·) us vs →
+    List.Forall₂ (· ≈ ·) vs ws → List.Forall₂ (· ≈ ·) us ws
+  | _, _, _, .nil, .nil => .nil
+  | _, _, _, .cons h t, .cons h' t' => .cons (Eq.trans h h') (forall₂_trans t t')
+
+/-- Level-equivalent shapes: symmetric. -/
+protected theorem symm : ∀ {e e' : VExpr}, e.EqL e' → e'.EqL e
+  | .bvar _, .bvar _, h => Eq.symm h
+  | .sort _, .sort _, h => Eq.symm h
+  | .const _ _, .const _ _, ⟨h1, h2⟩ => ⟨h1.symm, forall₂_symm h2⟩
+  | .app .., .app .., ⟨h1, h2⟩ | .lam .., .lam .., ⟨h1, h2⟩
+  | .forallE .., .forallE .., ⟨h1, h2⟩ => ⟨EqL.symm h1, EqL.symm h2⟩
+
+/-- Level-equivalent shapes: transitive. -/
+protected theorem trans : ∀ {e e' e'' : VExpr}, e.EqL e' → e'.EqL e'' → e.EqL e''
+  | .bvar _, .bvar _, .bvar _, h, h' => Eq.trans h h'
+  | .sort _, .sort _, .sort _, h, h' => Eq.trans h h'
+  | .const _ _, .const _ _, .const _ _, ⟨h1, h2⟩, ⟨h1', h2'⟩ => ⟨h1.trans h1', forall₂_trans h2 h2'⟩
+  | .app .., .app .., .app .., ⟨h1, h2⟩, ⟨h1', h2'⟩ | .lam .., .lam .., .lam .., ⟨h1, h2⟩, ⟨h1', h2'⟩
+  | .forallE .., .forallE .., .forallE .., ⟨h1, h2⟩, ⟨h1', h2'⟩ =>
+    ⟨EqL.trans h1 h1', EqL.trans h2 h2'⟩
+
 theorem closedN : ∀ {e e' : VExpr} {k : Nat}, e.EqL e' → e'.ClosedN k → e.ClosedN k
   | .bvar _, .bvar _, _, h, hc => h ▸ hc
   | .sort _, .sort _, _, _, _ | .const _ _, .const _ _, _, _, _ => trivial
@@ -254,6 +334,69 @@ theorem appN_const {c : Name} {us : List VLevel} {as : List VExpr} {e : VExpr}
 
 end EqL
 
+/-- Two auxiliary types key-related to one slot are key-related to the same slots: the relation reads only the key's
+class under level equivalence. -/
+theorem keyRel_move {tr : Translated} {lv lv' : List VLevel} {Ds Ds' : List VExpr} {r r' : RBlock}
+    {g g' m σ : Nat} (h1 : KeyRel tr lv Ds r g m) (h2 : KeyRel tr lv Ds r g' m)
+    (h3 : KeyRel tr lv' Ds' r' g σ) : KeyRel tr lv' Ds' r' g' σ := by
+  obtain ⟨a, k, ha, hk, e1⟩ := h1
+  obtain ⟨a', k', ha', hk', e2⟩ := h2
+  obtain ⟨a'', k'', ha'', hk'', e3⟩ := h3
+  rw [hk, Option.some.injEq] at hk'; subst hk'
+  rw [ha, Option.some.injEq] at ha''; subst ha''
+  exact ⟨a', k'', ha', hk'', EqL.trans (EqL.trans e2 (EqL.symm e1)) e3⟩
+
+theorem covered_move {tr : Translated} {rec : List RBlock} {fs : List Fam} {lv : List VLevel}
+    {Ds : List VExpr} {r : RBlock} {g g' m : Nat} (h1 : KeyRel tr lv Ds r g m)
+    (h2 : KeyRel tr lv Ds r g' m) (hc : Covered tr rec fs g) : Covered tr rec fs g' :=
+  let ⟨j, hj, r', hr', σ, hσ, h3⟩ := hc
+  ⟨j, hj, r', hr', σ, hσ, keyRel_move h1 h2 h3⟩
+
+/-! ## Grouping invariance
+
+Spec relates an auxiliary type to a slot by its key's class under level equivalence and never by its index, so how
+the kernel groups occurrences into auxiliary types (one per slot, several per slot as in `X1`, one for several slots
+as in `G2 T T` and `TW`) does not change what is checked. The three theorems below state it: the relation passes
+between auxiliary types with level-equal keys, so does a recursive field's correspondence, and in the model
+(`NWF.carrier_keyEq`) two such auxiliary types have one carrier. -/
+
+/-- An auxiliary type whose key is level-equal to a key-related one's is key-related to the same slot. -/
+theorem keyRel_of_key {tr : Translated} {lv : List VLevel} {Ds : List VExpr} {r : RBlock} {g g' σ : Nat}
+    {a a' : Aux} (ha : tr.aux[g]? = some a) (ha' : tr.aux[g']? = some a') (h : a.key.EqL a'.key)
+    (hk : KeyRel tr lv Ds r g σ) : KeyRel tr lv Ds r g' σ := by
+  obtain ⟨a₀, k, ha₀, hk, e⟩ := hk
+  rw [ha, Option.some.injEq] at ha₀; subst ha₀
+  exact ⟨a', k, ha', hk, EqL.trans (EqL.symm h) e⟩
+
+/-- A recursive field's correspondence survives retargeting the field to another auxiliary type with a level-equal
+key (`he`: the earlier set reads keys the same way, as `Covered` does, `covered_of_key`). -/
+theorem fieldCorr_retarget {tr : Translated} {b : SBlock} {nuser : Nat} {F : Fam} {earlier : Nat → Prop}
+    {r : RBlock} {k : Nat} {fb fJ : SField} {xs : List VExpr} {s s' : Nat} {idx : List VExpr} {a a' : Aux}
+    (hf : FieldCorr tr b nuser F earlier r k fb fJ) (hc : fb.cert = .recursive xs s idx)
+    (ha : tr.aux[s - nuser]? = some a) (ha' : tr.aux[s' - nuser]? = some a') (hs : nuser ≤ s)
+    (hs' : nuser ≤ s') (h : a.key.EqL a'.key) (he : earlier (s - nuser) → earlier (s' - nuser)) :
+    FieldCorr tr b nuser F earlier r k { fb with cert := .recursive xs s' idx } fJ := by
+  unfold FieldCorr at hf ⊢
+  rw [hc] at hf
+  cases hJ : fJ.cert with
+  | recursive ys m idJ =>
+    simp only [hJ] at hf ⊢
+    exact ⟨⟨hs', keyRel_of_key ha ha' h hf.1.2⟩, hf.2⟩
+  | plain _ =>
+    simp only [hJ] at hf ⊢
+    rcases hf with hf | ⟨h1, h2, h3, h4, h5⟩
+    · exact Or.inl hf
+    · refine Or.inr ⟨h1, h2, h3, fun xs₁ s₁ idx₁ hc₁ hs₁ => ?_, h5⟩
+      cases hc₁
+      exact he (h4 xs s idx rfl hs)
+
+/-- The earlier set `Covered` reads keys alone. -/
+theorem covered_of_key {tr : Translated} {rec : List RBlock} {fs : List Fam} {g g' : Nat} {a a' : Aux}
+    (ha : tr.aux[g]? = some a) (ha' : tr.aux[g']? = some a') (h : a.key.EqL a'.key)
+    (hc : Covered tr rec fs g) : Covered tr rec fs g' :=
+  let ⟨j, hj, r, hr, σ, hσ, hk⟩ := hc
+  ⟨j, hj, r, hr, σ, hσ, keyRel_of_key ha ha' h hk⟩
+
 theorem interp_EqL (M : CInterp V) (ls : List Nat) : ∀ {e e' : VExpr}, e.EqL e' → ∀ ρ,
     interp M ls e ρ = interp M ls e' ρ
   | .bvar _, .bvar _, h, _ => by subst h; rfl
@@ -292,7 +435,7 @@ theorem EqLTel.get {lv : List VLevel} {Ds : List VExpr} : ∀ {k : Nat} {as bs :
 def FamLink (rec : List RBlock) (tr : Translated) (nuser : Nat) (fams : List Fam) (a : Aux)
     (lv : List VLevel) (Ds : List VExpr) (r : RBlock) (m d : Nat) : Prop :=
   ∃ j, ∃ hj : j < fams.length, fams[j].lv = lv ∧ fams[j].Ds = Ds ∧ rec[fams[j].ri]? = some r ∧
-    nuser ≤ d ∧ fams[j].φ[m]? = some (d - nuser) ∧ tr.aux[d - nuser]? = some a
+    nuser ≤ d ∧ KeyRel tr lv Ds r (d - nuser) m ∧ tr.aux[d - nuser]? = some a
 
 theorem mentions_mono {ns ms : List Name} (h : ∀ c ∈ ns, c ∈ ms) :
     ∀ {e : VExpr}, mentions ms e = false → mentions ns e = false

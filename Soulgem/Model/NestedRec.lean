@@ -116,15 +116,6 @@ theorem Mrec_key {x : Name} (hx : Dom env₁ x ∨ x ∈ b.ctors.map (·.name)) 
     ← N.base x hx]
   exact (M₁_other hnn).symm
 
-theorem key_consts {a : Aux} (_ha : a ∈ tr.aux) {J : Name} {lv : List VLevel} {Ds : List VExpr}
-    {r : RBlock} {m d : Nat} (hs : Slot rec b.nparams tr b nuser fams a J lv Ds r m d) :
-    ConstsIn (fun c => Dom env₁ c ∨ c ∈ ((b.types.take nuser).flatMap (·.ctors)).map (·.name))
-      a.key := by
-  obtain ⟨k, -, he, -, hkc, -⟩ := hs.read (N.canon r hs.mem)
-  refine EqL.constsIn he (constsIn_subst (constsIn_argSubst (fun D hD =>
-    (N.key_dom hs D hD).mono fun _ h => h.1.imp_right fun hc => NWF.user_of_key hc h.2)) ?_)
-  exact constsIn_instL.mpr (hkc.mono fun _ h => Or.inl (Dom.mono N.S.le₁ h))
-
 include hRN hfin hrecu hctu in
 theorem restoreHyp_ctor {ls : List Nat} (hl : ls.length = b.uvars) :
     RestoreHyp (Mrec M b nuser) (Mrec M b nuser) ls tr [] (auxNs tr b nuser) (auxMs tr b nuser)
@@ -142,7 +133,7 @@ theorem restoreHyp_ctor {ls : List Nat} (hl : ls.length = b.uvars) :
   other := fun c _ => by rw [rename_nil]
   closed := fun a ha => by
     obtain ⟨J, lv, Ds, r, m, d, hs⟩ := N.aux_mem_spec ha
-    exact key_closed N.S (N.canon r hs.mem) hs N.modelT.2 (N.argsTyped hs.link)
+    exact N.key_closed' hs
   aux := fun a ha xs _ hQ => by
     obtain ⟨J, lv, Ds, r, m, d, hs⟩ := N.aux_mem_spec ha
     have hr := hs.mem
@@ -151,9 +142,8 @@ theorem restoreHyp_ctor {ls : List Nat} (hl : ls.length = b.uvars) :
     rw [N.Mrec_dom₁ hRN hfin hrecu hctu hdom,
       interp_congr ((N.key_consts ha hs).mono fun c hc =>
         N.Mrec_key hRN hfin hrecu hctu (hc.imp_right NWF.ctor_of_user)) _]
-    exact aux_keys N.S (N.canon r hr) hs (NWF.m_lt hs) N.S.nodup N.modelT.1 N.envT_agree
-      (N.argsTyped hs.link) (N.link_fam hs.link).1 (N.key_agree hs fun _ _ _ _ _ => rfl) hQ
-      (N.carrier_slot hl hQ hs)
+    exact aux_keys N.S (N.canon r hr) hs (NWF.m_lt hs) N.S.nodup (N.link_fam hs.link).1 hQ
+      (N.keyExt_at hs hl hQ fun _ _ _ _ _ => rfl) (N.carrier_slot hl hQ hs)
   ctor := fun c a hca Ic Ils Ds' hk xs _ hQ => by
     obtain ⟨J, lv, Ds, r, m, d, q, hs, hq, hcn⟩ := N.auxCtor_pos hca
     have ha : a ∈ tr.aux := List.mem_of_find?_eq_some hca
@@ -161,7 +151,6 @@ theorem restoreHyp_ctor {ls : List Nat} (hl : ls.length = b.uvars) :
     have cJ := N.canon r hr
     have hm := NWF.m_lt hs
     have hlv := (N.link_fam hs.link).1
-    have hkt := N.argsTyped hs.link
     obtain ⟨k, hk0, he, hkc, hkcon, ⟨c0, us0, as0, rfl⟩, -⟩ := hs.read cJ
     rw [atKey_appN_const] at he
     obtain ⟨us', as', hkey, hu, has⟩ := EqL.appN_const he
@@ -215,8 +204,7 @@ theorem restoreHyp_ctor {ls : List Nat} (hl : ls.length = b.uvars) :
     rw [interp_congr (hcon.mono fun x hx => hagM x hx) _, hka,
       show keyArgs (M₁ M b (carrierFn M b)) ls Ds xs.reverse =
         (Ds.map (interp (M₁ M b (carrierFn M b)) ls · xs.reverse)).reverse from rfl,
-      hvalJ _ _ (by simp [hlv]) (keyArgs_ext N.S cJ N.modelT.1 N.envT_agree hkt
-        (N.key_agree hs fun _ _ _ _ _ => rfl) hQ),
+      hvalJ _ _ (by simp [hlv]) (N.keyExt_at hs hl hQ fun _ _ _ _ _ => rfl),
       List.reverse_reverse]
 
 end NWF

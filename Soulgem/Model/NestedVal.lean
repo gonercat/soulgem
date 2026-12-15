@@ -1,4 +1,4 @@
-import Soulgem.Model.NestedEq
+import Soulgem.Model.NestedExt
 
 /-! # Auxiliary constructors read as their container constructors -/
 
@@ -70,22 +70,25 @@ theorem fdom_eq {a : Aux} (ha : a ∈ tr.aux) {J : Name} {lv : List VLevel} {Ds 
             ps.reverse))
         (((r.b.types[m]!).ctors[q]!).fields[k]!)
         (ys.reverse ++ keyArgs (M₁ M b (carrierFn M b)) ls Ds ps.reverse) := by
-  obtain ⟨j, hj, hlv, hDs, hr', -, hφ, -⟩ := hs.link
-  have F := N.frame ha hs hj hlv hDs hr' hφ hl hps
+  obtain ⟨j, hj, hlv, hDs, hr', -, hkr, -⟩ := hs.link
+  have F := N.frame ha hs hj hlv hDs hr' hkr hl hps
   have hkp := N.keyArgs_patch hs.dsfree ls ps ps.reverse
   rw [← hkp] at hfitJ ⊢
   have hcar := carrier_mem (M := MJf r) (ls := lv.map (VLevel.eval ls)) (b := r.b)
-    (ρp := keyArgs (M₁ M b (patch M b ls ps.reverse (allKeys M b rec nuser fams MJf ls ps))) ls
+    (ρp := keyArgs (M₁ M b (patch M b ls ps.reverse (allKeys M b rec tr nuser fams MJf ls ps))) ls
         Ds ps.reverse)
   exact F.fdom_corr (X := carrier M ls b ps.reverse) carrier_mem hcar (TupleLe.refl _ _ _)
     (fun m' g hm' hg => by
-      have hd : nuser + g < b.ntypes := by
-        obtain ⟨_, _, hsp⟩ := N.slotSpec hj hr' hm'
-        rw [getElem!_of_some hg] at hsp; exact hsp.hd
-      rw [N.carrier_allKeys hl hps hd, N.allKeys_slot hj hr' hg, hlv, hDs, hkp])
-    (fun q _ k _ w _ => (N.S.field_scoped (P := fun _ => True) (fun _ _ => trivial) hs.hd
+      subst hlv hDs
+      obtain ⟨_, _, hsp⟩ := N.slotSpec hj hr' hm' hg
+      have hd : nuser + g < b.ntypes := hsp.hd
+      rw [N.carrier_allKeys hl hps hd, N.allKeys_slot hl hps hj hr' hm' hg, hkp])
+    (fun q _ k _ w _ _ => (N.S.field_scoped (P := fun _ => True) (fun _ _ => trivial) hs.hd
       (getElem!_mem' (by assumption)) (by assumption)).2.mono fun _ _ s hs' _ =>
         N.carrier_allKeys hl hps hs')
+    (fun g hg => by rw [N.carrier_allKeys hl hps hg]; exact TupleLe.refl _ _ _ g hg)
+    (fun q hq k hk _ s _ hc _ => N.carrier_allKeys hl hps
+      (N.S.rec_field hs.hd (getElem!_mem' hq) hk hc).1)
     hq hk ys hys hfit hfitJ
 
 theorem ffit_prefix {a : Aux} (ha : a ∈ tr.aux) {J : Name} {lv : List VLevel} {Ds : List VExpr}
@@ -99,7 +102,7 @@ theorem ffit_prefix {a : Aux} (ha : a ∈ tr.aux) {J : Name} {lv : List VLevel} 
             ps.reverse))
         (((r.b.types[m]!).ctors[q]!).fields.take i) (keyArgs (M₁ M b (carrierFn M b)) ls Ds
             ps.reverse) ys := by
-  obtain ⟨_, _, _, F⟩ := N.frameOf ha hs hl hps
+  obtain ⟨_, _, F⟩ := N.frameOf ha hs hl hps
   have spec := ctorCorr_spec (F.hcc q hq)
   refine ffit_congr _ _ _ _ (by simp only [List.length_take, spec.1])
     (fun k hk ys' hys' hfit hfitJ => ?_) ys
@@ -120,7 +123,7 @@ theorem ctor_body_eq {a : Aux} (ha : a ∈ tr.aux) {J : Name} {lv : List VLevel}
         (fun ρ' => enc (lv.map (VLevel.eval ls)) r.b q
           ((ρ'.take ((r.b.types[m]!).ctors[q]!).fields.length).reverse))
         (keyArgs (M₁ M b (carrierFn M b)) ls Ds ps.reverse) := by
-  obtain ⟨_, _, _, F⟩ := N.frameOf ha hs hl hps
+  obtain ⟨_, _, F⟩ := N.frameOf ha hs hl hps
   have S := N.S
   have hr := hs.mem
   have SJ := (N.canon r hr).setting
@@ -187,7 +190,7 @@ theorem aux_ctor_val {a : Aux} (ha : a ∈ tr.aux) {J : Name} {lv : List VLevel}
       (keyArgs (M₁ M b (carrierFn M b)) ls Ds ps.reverse).reverse.foldl app
         (Setting.ctorVal r.b (Setting.Mc (MJf r) r.b) (lv.map (VLevel.eval ls)) q
           ((r.b.types[m]!).ctors[q]!)) := by
-  obtain ⟨_, _, _, F⟩ := N.frameOf ha hs hl hps
+  obtain ⟨_, _, F⟩ := N.frameOf ha hs hl hps
   have hr := hs.mem
   have SJ := (N.canon r hr).setting
   have hkp := N.keyArgs_patch hs.dsfree ls ps ps.reverse

@@ -12,13 +12,16 @@ open Lean Lean4Lean
 
 variable (tr : Translated) (b : SBlock) (nuser : Nat)
 
-/-- The key a certified family gives auxiliary `g`: its slot key at the certificate. -/
+/-- Slot `σ` of `r` whose key at the kernel's arguments `Ks` is auxiliary `g`'s key, up to level equivalence. -/
+def CertSlot (F : Fam) (Ks : List VExpr) (r : RBlock) (g σ : Nat) : Prop :=
+  σ < r.b.ntypes ∧ KeyRel tr F.lv Ks r g σ
+
+/-- The key a certified family gives auxiliary `g`: the key of its witness slot (`certSlots`, which `CertsOK` checks
+against `CertSlot`), at the family's arguments. -/
 def certKey (rec : List RBlock) (fams : List Fam) (g : Nat) : Option VExpr :=
-  fams.findSome? fun F => if F.kernelDs.isNone then none else do
-    let σ ← F.φ.findIdx? (· == g)
-    let r ← rec[F.ri]?
-    let key ← r.slotKey σ
-    pure (atKey F.lv F.Ds 0 key)
+  fams.findSome? fun F => match F.kernelDs, rec[F.ri]?, F.certSlots.find? (·.1 == g) with
+    | some _, some r, some p => (r.slotKey p.2).map (atKey F.lv F.Ds 0)
+    | _, _, _ => none
 
 /-- The translation with each certified auxiliary's key replaced by its certificate key. -/
 def certTr (rec : List RBlock) (fams : List Fam) : Translated :=
@@ -48,14 +51,13 @@ def CertOK (E : VEnv) (F : Fam) (Ks : List VExpr) (r : RBlock) : Prop :=
   Ks.length = Ps.length ∧
   (∀ K ∈ Ks, mentions (auxNames tr b nuser ++ (auxRecTable b nuser).map (·.1)) K = false) ∧
   (∀ i (h : i < Ks.length) (h' : i < F.Ds.length) (h'' : i < Ps.length),
-    E.IsDefEq b.uvars b.params.reverse Ks[i] F.Ds[i] (subst (argSubst (Ks.take i)) Ps[i] 0)) ∧
-  KeysAt tr F Ks r
+    E.IsDefEq b.uvars b.params.reverse Ks[i] F.Ds[i] (subst (argSubst (Ks.take i)) Ps[i] 0))
 
 /-- Every certified family passes `CertOK` against its recorded block, in `certEnv`. -/
 def CertsOK (rec : List RBlock) (fams : List Fam) (envT : VEnv) : Prop :=
   ∀ j (h : j < fams.length) Ks, fams[j].kernelDs = some Ks →
     ∃ E r, certEnv tr b nuser rec fams envT = some E ∧ rec[fams[j].ri]? = some r ∧
-      CertOK tr b nuser E fams[j] Ks r
+      CertOK tr b nuser E fams[j] Ks r ∧ ∀ p ∈ fams[j].certSlots, CertSlot tr fams[j] Ks r p.1 p.2
 
 /-- The typings of a certified declaration's constants at their certified types. -/
 def certTypings (rec : List RBlock) (fams : List Fam) : List VDefEq :=

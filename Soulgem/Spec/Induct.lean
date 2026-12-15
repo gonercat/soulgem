@@ -50,7 +50,7 @@ def consumeAnn : VExpr → VExpr
   | .app (.const ``semiOutParam _) A => consumeAnn A
   | e => e
 
-/-- `normalizes_to_zero` (level.cpp:174), Lean's `Level.isAlwaysZero`. -/
+/-- `normalizes_to_zero` (level.cpp:163), Lean's `Level.isAlwaysZero`. -/
 def _root_.Lean4Lean.VLevel.isAlwaysZero : VLevel → Bool
   | .zero => true
   | .param _ | .succ _ => false
@@ -109,7 +109,7 @@ def nctors : Nat := b.ctors.length
 /-- global index of the first constructor of member `j` -/
 def ctorBase (j : Nat) : Nat := ((b.types.take j).map (·.ctors.length)).sum
 
-/-- Not `elim_only_at_universe_zero` (inductive.cpp:522): the motive may target any universe. -/
+/-- Not `elim_only_at_universe_zero` (inductive.cpp:510): the motive may target any universe. -/
 def large : Bool :=
   b.level.isNeverZero ||
   match b.types with

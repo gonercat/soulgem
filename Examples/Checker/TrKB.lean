@@ -1,13 +1,21 @@
-import Examples.Checker.CheckWFConv
-import Soulgem.SpecK.Defs
+module
 
-/-! # `TrK` decided over a typing oracle
+public import Examples.Checker.CheckWFConv
+public import Soulgem.SpecK.Defs
+import all Init.Control.State
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Order.Factories
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.Util
+import all Lean.Level
 
-`tab_val` needs, per value, `DefImage` (`TrK` of the type and of the value) and `DefWF`. `TrK` is `trGo`'s image walk
-with a typing premise at every application, binder, `let` and projection node, and a few lookups. `trKF` runs the
-walk and asks each node's premise of an oracle: `isType`/`hasType` (`Oracle`, as `checkWFBy`), an inferred type `ty`
-and a Π view `pi`. Its soundness (`trKF_sound`) needs only that the oracle's answers hold (`KCtx.Sound`); the oracle
-is Spec's certificate checker under an untrusted search (`convKCtx`), or a list of given judgments, or both. -/
+@[expose] public section
+
+/-! # `TrK` decided over a typing oracle -/
 
 namespace Soulgem.Checker
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK Soulgem.SpecK.NatOps
@@ -46,8 +54,6 @@ def litK (env : VEnv) (s : String) : Option VExpr :=
       | some true => some (.const (litNameV s) [])
       | _ => none
 
-/-- A projection's image from its major's image `e'` and the image `Timg` of the major's type, by the site kind,
-with `TrK`'s premises on the site and the image's type. -/
 def projK (c : KCtx) (Γ : List VExpr) (S : Name) (i : Nat) (e' Timg : VExpr) : Option VExpr :=
   match spineV Timg with
   | (.const S' ls, ps) =>
@@ -82,8 +88,6 @@ def projK (c : KCtx) (Γ : List VExpr) (S : Name) (i : Nat) (e' Timg : VExpr) : 
     else none
   | _ => none
 
-/-- `trGo` with `TrK`'s premises asked of the oracle at each node; `tr` translates a `let` body and a projection's
-major type, as in `trGo`. -/
 def trKG (c : KCtx) (n : Nat) (tr : List Expr → List VExpr → Expr → Option VExpr) :
     List Expr → List VExpr → Expr → Option VExpr
   | _, _, .lit (.natVal m) => if NatRec c.recs then some (natB m) else none
@@ -356,7 +360,6 @@ theorem piOfC_sound {env : VEnv} {U : Nat} {cv : Conv} (hcv : cv.Sound env) {Γ 
     · cases h
   · cases h
 
-/-- `trKF`'s context with Spec's certificate checker under the search `cv` as the oracle. -/
 def convKCtx (look : Name → Option (List Name × Expr)) (kv : RecView) (env : VEnv) (rec : List RBlock)
     (Us : List Name) (cv : Conv) : KCtx where
   look := look
@@ -375,11 +378,7 @@ theorem convKCtx_sound {look kv env rec Us} {cv : Conv} (hcv : cv.Sound env) :
   ty h := inferC_sound hcv h
   pi h := piOfC_sound hcv h
 
-/-! ## A value decided (nonvacuity) and a refusal
-
-`v : A := (fun x : A => x) a` over `A : Type`, `a : A`: the walk passes a constant, a binder, a variable and an
-application node, each premise answered by the certificate checker. The plant applies the identity to `A` itself, so
-the application node's argument premise fails. -/
+/-! ## A value decided (nonvacuity) and a refusal -/
 
 namespace TrKBEx
 
@@ -402,15 +401,11 @@ theorem v_defImage : DefImage ctx.look ctx.kv ctx.env ctx.recs `v [] (.const `A 
 
 theorem v_defWF : DefWF env ci := defWF_of_oracle ctx_sound rfl (by decide +kernel)
 
-/-- The plant: `(fun x : A => x) A` has no image (`A : Type`, not `A`). -/
 theorem plant_refused : trKF ctx 1 [] [] (.app idA (.const `A [])) = none := by decide +kernel
 
 end TrKBEx
 
-/-! ## A rule step of the search (nonvacuity of `ruleStep`)
-
-A rule `g (k x) ≡ x` (left side `lamTel [B] (g (k #0))`) offered under `ruleKey g 0`: the search proves
-`P (g (k a)) ≡ P a` through it, and refuses without it. -/
+/-! ## A rule step of the search (nonvacuity of `ruleStep`) -/
 
 namespace RuleEx
 
@@ -445,8 +440,7 @@ theorem rule_conv_noRule : convTyB env 0 (annConv fun _ => none) [] lhsT rhsT = 
 
 theorem rule_defEq : DefEqTy env 0 [] lhsT rhsT := convTyB_sound (annConv_sound ds_sound) rule_conv
 
-/-! A major that reaches the rule's pattern only by a step of its own: `c` unfolds to `k a`, so `P (g c) ≡ P a`
-goes through `c`'s equation under the rule (`majorsW`). Refused when `c`'s equation is missing. -/
+/-! A major that reaches the rule's pattern only by a step of its own -/
 
 def cdef : VDefEq := { uvars := 0, lhs := .const `c [], rhs := .app (.const `k []) (.const `a []), type := B }
 

@@ -1,4 +1,14 @@
-import Soulgem.Spec.Level
+module
+
+public import Soulgem.Spec.Level
+public meta import Lean4Lean.Theory.VLevel
+public meta import Soulgem.Spec.Level
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
 
 /-! # The level operations of `Spec/Level.lean` evaluate as their meaning -/
 

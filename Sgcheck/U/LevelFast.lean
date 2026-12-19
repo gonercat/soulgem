@@ -1,14 +1,14 @@
-import Soulgem.SpecK.NatOps.LevelDec
+module
 
-/-! # Level equivalence through `max` atoms, before `levelEqB`
+public import Soulgem.SpecK.NatOps.LevelDec
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
 
-`levelEqB a b` is `lnorm a = lnorm b`, else `leN` both ways: a split of every parameter either side mentions into
-`0` and `p + 1` (2^k cases), each a fuelled search. `lnorm` keeps the order and grouping of `max`, so two levels that
-differ only there (the kernel's `mk_max` simplifies a rebuilt node, Spec's `mkMax` another) pay the whole split.
+@[expose] public section
 
-A level is the `max` of its atoms (`param`, `imax`, `zero`), each plus an offset (`atoms`, `eval_atoms`). If every
-atom-offset pair of `a` is dominated by one of `b` (the same atom at a larger offset, or `zero` below any offset) and
-the other way round, the two evaluate equally everywhere (`levelEqA_sound`). `levelEqU` tries that first. -/
+/-! # Level equivalence through `max` atoms, before `levelEqB` -/
 
 namespace Sgcheck.U
 
@@ -87,7 +87,6 @@ theorem amax_le_of_dom (ls : List Nat) {ys : List (VLevel × Nat)} :
     have h2 := amax_le_of_dom ls h.2
     simp only [amax]; omega
 
-/-- Each side's atoms dominated by the other's. -/
 def levelEqA (a b : VLevel) : Bool := (atoms a).all (dom (atoms b)) && (atoms b).all (dom (atoms a))
 
 theorem levelEqA_sound {a b : VLevel} (h : levelEqA a b = true) : a ≈ b := by
@@ -97,12 +96,46 @@ theorem levelEqA_sound {a b : VLevel} (h : levelEqA a b = true) : a ≈ b := by
   rw [eval_atoms ls a, eval_atoms ls b]
   exact Nat.le_antisymm (amax_le_of_dom ls h.1) (amax_le_of_dom ls h.2)
 
-/-- Level equivalence as the checker decides it: equal (the common case, one comparison), the atoms, else `levelEqB`. -/
-def levelEqU (a b : VLevel) : Bool := decide (a = b) || levelEqA a b || Soulgem.SpecK.NatOps.levelEqB a b
+def isZeroU : VLevel → Bool
+  | .zero => true
+  | .succ _ | .param _ => false
+  | .max a b => isZeroU a && isZeroU b
+  | .imax _ b => isZeroU b
+
+theorem isZeroU_sound : ∀ {l : VLevel}, isZeroU l = true → l ≈ .zero
+  | .zero, _ => funext fun _ => rfl
+  | .max a b, h => by
+    simp only [isZeroU, Bool.and_eq_true] at h
+    funext ls
+    have ha := congrFun (isZeroU_sound h.1) ls
+    have hb := congrFun (isZeroU_sound h.2) ls
+    simp [VLevel.eval, ha, hb]
+  | .imax _ b, h => by
+    simp only [isZeroU] at h
+    funext ls
+    have hb := congrFun (isZeroU_sound (l := b) h) ls
+    simp [VLevel.eval, hb, Lean.Nat.imax]
+
+def evalAt (v : Nat → Nat) : VLevel → Nat
+  | .zero => 0
+  | .succ u => evalAt v u + 1
+  | .max a b => max (evalAt v a) (evalAt v b)
+  | .imax a b => let bv := evalAt v b; if bv == 0 then 0 else max (evalAt v a) bv
+  | .param n => v n
+
+def levelDiffFast (a b : VLevel) : Bool :=
+  evalAt (fun _ => 0) a != evalAt (fun _ => 0) b ||
+  evalAt (fun _ => 1) a != evalAt (fun _ => 1) b ||
+  evalAt (fun i => i + 1) a != evalAt (fun i => i + 1) b ||
+  evalAt (fun i => if i == 0 then 1 else 0) a != evalAt (fun i => if i == 0 then 1 else 0) b ||
+  evalAt (fun i => if i == 1 then 1 else 0) a != evalAt (fun i => if i == 1 then 1 else 0) b
+
+def levelEqU (a b : VLevel) : Bool :=
+  decide (a = b) || levelEqA a b || (!levelDiffFast a b && Soulgem.SpecK.NatOps.levelEqB a b)
 
 theorem levelEqU_sound {a b : VLevel} (h : levelEqU a b = true) : a ≈ b := by
-  simp only [levelEqU, Bool.or_eq_true, decide_eq_true_eq] at h
-  rcases h with (rfl | h) | h
+  simp only [levelEqU, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h
+  rcases h with (rfl | h) | ⟨_, h⟩
   · exact funext fun _ => rfl
   · exact levelEqA_sound h
   · exact Soulgem.SpecK.NatOps.levelEqB_sound h

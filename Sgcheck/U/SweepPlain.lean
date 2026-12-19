@@ -1,20 +1,54 @@
-import Sgcheck.U.SweepRowsSound
-import Sgcheck.U.SpecPassEnv
+module
+
+public import Sgcheck.U.SweepRowsSound
+public import Sgcheck.U.SpecPassEnv
+import all Init.Data.Array.Basic
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Nat.Power2.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Range.Basic
+import all Init.Data.Repr
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Name
+import all Init.Grind.Lemmas
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.Util
+import all Init.WFExtrinsicFix
+import all Lean.Data.KVMap
+import all Lean.Data.Name
+import all Lean.Expr
+import all Lean.Level
+import all Std.Data.DHashMap.Basic
+import all Std.Data.DHashMap.Internal.AssocList.Basic
+import all Std.Data.DHashMap.Internal.Defs
+import all Std.Data.DHashMap.Internal.Index
+import all Std.Data.DHashMap.Raw
+public import Sgcheck.U.GenAdm
+
+@[expose] public section
 
 /-! # The plain row against the chain -/
 
 namespace Sgcheck.U.Sweep
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK Soulgem.SpecK.Transfer Soulgem.Checker Soulgem.BlockModel Soulgem.Nested
 
-/-- What every block row reads of the chain: the sweep's tables are faithful to `env`, `env` is a checking environment
-whose index and records the sweep's are. -/
 structure RowEnv (cfg : Cfg) (st : SwSt) (envP env : VEnv) (E : List KDecl) (rec : List RBlock) (ds : List VDefEq) (d : Declaration) : Prop where
   inv : SwInv cfg st env
   P : PiInjK
-  /-- the formers the tables' projection templates name are formers of the walk (`FormerInjK` then gives `ProjInj` in every checking environment) -/
   PI : ∀ envX, CheckEnvKR envX rec → ProjInj envX (st.cx cfg)
-  /-- the log prefix is admitted (at `baseU`, the base the Π-injectivity line is about) up to the literal phase -/
-  A : AdmitsKT baseU E envP rec ∧ LitsPre E d envP env
+  A : (∃ ax, AdmitsKT ax baseU E envP rec) ∧ LitsPre E d envP env
   bU : cfg.base = baseU
   Ix : IxInv cfg.base { st.ix with dq := .nil } ⟨E, reix cfg.base st.ix.con cfg.base, rec, ds⟩
   c : coreAt cfg.base = fun _ => true
@@ -24,7 +58,8 @@ structure RowEnv (cfg : Cfg) (st : SwSt) (envP env : VEnv) (E : List KDecl) (rec
   base : cfg.base ≤ env
 
 theorem RowEnv.T {cfg st envP env E rec ds d} (h : RowEnv cfg st envP env E rec ds d) : TypingEnvKR env rec :=
-  ⟨E, envP, d, h.A.1, h.A.2⟩
+  let ⟨ax, hA⟩ := h.A.1
+  ⟨ax, E, envP, d, hA, h.A.2⟩
 
 theorem RowEnv.M {cfg st envP env E rec ds d} (h : RowEnv cfg st envP env E rec ds d) : MetaK env := h.P.1 env ⟨rec, Or.inl h.T⟩
 
@@ -35,7 +70,6 @@ theorem RowEnv.look {cfg st envP env E rec ds d} (h : RowEnv cfg st envP env E r
 theorem RowEnv.kv {cfg st envP env E rec ds d} (h : RowEnv cfg st envP env E rec ds d) :
     st.ix.kv = recViewG (coreAt cfg.base) E rec := by rw [h.c, recViewG_open]; exact h.Ix.kv
 
-/-- `withTypes` on a smaller environment keeps `EnvLE` (the block's names are not literal names). -/
 theorem envLE_withTypes {a b : VEnv} {blk : SBlock} {r1 r2 : VEnv} (h : EnvLE a b) (h1 : blk.withTypes a = some r1)
     (h2 : blk.withTypes b = some r2) (hn : ∀ x ∈ (typeConsts blk).map (·.1), NotRoot x) : EnvLE r1 r2 := by
   have cle := Checks.withTypes_cle blk h.cle h1 h2
@@ -53,13 +87,12 @@ theorem envLE_withTypes {a b : VEnv} {blk : SBlock} {r1 r2 : VEnv} (h : EnvLE a 
   · rw [(e1 _ hn3).1, (e1 _ hn3).2]; exact l3
 
 
-/-- Every constant `addFold` adds is in the result with its stated value. -/
 theorem addFold_get : ∀ (cs : List (Name × VConstant)) {env e : VEnv}, addFold env cs = some e →
     ∀ x ∈ cs, e.constants x.1 = some x.2
   | [], _, _, _, x, hx => nomatch hx
   | y :: rest, env, e, h, x, hx => by
     rw [addFold_cons] at h
-    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+    simp only [Option.bind_eq_some_iff] at h
     obtain ⟨e1, h1, h2⟩ := h
     rcases List.mem_cons.1 hx with rfl | hm
     · have : e1.constants x.1 = some x.2 := by
@@ -67,14 +100,12 @@ theorem addFold_get : ∀ (cs : List (Name × VConstant)) {env e : VEnv}, addFol
       exact addFold_le h2 this
     · exact addFold_get rest h2 x hm
 
-/-- The block's types are constants of `b.withTypes env`. -/
 theorem withTypes_get {blk : SBlock} {env envC : VEnv} (h : blk.withTypes env = some envC) :
     ∀ c ∈ typeConsts blk, envC.constants c.1 = some c.2 := by
   rw [BlockModel.withTypes_eq] at h
   exact addFold_get _ h
 
 
-/-- Where the chain's `withTypes` succeeds, the sweep's (a smaller environment) does. -/
 theorem withTypes_exists_of_le {a env envC : VEnv} (hle : EnvLE a env) {blk : SBlock}
     (h : blk.withTypes env = some envC) : ∃ r, blk.withTypes a = some r := by
   rw [BlockModel.withTypes_eq] at h ⊢
@@ -97,7 +128,6 @@ theorem hasLet_any_false {tys : List InductiveType}
     simp only [Bool.or_eq_true, not_or, List.any_eq_true, not_exists, not_and] at this
     simpa using this.2 c hc
 
-/-- A passing `letPhase`: `LetTyped`'s typed images, and the tables after it. `envC` is the chain's `b.withTypes env`. -/
 theorem letPhase_sound {cfg : Cfg} {st : SwSt} {env : VEnv} {E : List KDecl} {rec : List RBlock} {ds : List VDefEq}
     {d : Declaration} (R : RowEnv cfg st envP env E rec ds d) {lps : List Name} {tys : List InductiveType} {blk : SBlock} {envC : VEnv}
     (hw : blk.withTypes env = some envC) (hnr : ∀ x ∈ (typeConsts blk).map (·.1), NotRoot x)
@@ -110,7 +140,7 @@ theorem letPhase_sound {cfg : Cfg} {st : SwSt} {env : VEnv} {E : List KDecl} {re
   have hinv := R.inv
   unfold letPhase at h ⊢
   by_cases hany : tys.any (fun t => hasLet t.type || t.ctors.any fun c => hasLet c.type) = true
-  · simp only [hany, if_true] at h ⊢
+  · simp only [hany, ite_true] at h ⊢
     obtain ⟨envS, hwS⟩ := withTypes_exists_of_le hinv.le hw
     generalize hf1 : trFold cfg.srcBase "let-typed" "LETTYPED" (letItems1 cfg st lps tys) st.ts = r1 at h ⊢
     obtain ⟨ok1, ts1, tr1⟩ := r1
@@ -161,13 +191,13 @@ theorem letPhase_sound {cfg : Cfg} {st : SwSt} {env : VEnv} {E : List KDecl} {re
     rw [hf2] at hso3 hs3 hsb3 hp3 hxs3
     simp only [] at hso3 hs3 hsb3 hp3 hxs3
     refine ⟨⟨fun t ht hl => ?_, fun envC' hw' t ht c hc hl => ?_⟩, hinv.of_ts hso3 hs3 (hp1.trans (hp2.trans hp3)), hsb3, hp1.trans (hp2.trans hp3), fun hz => ?_⟩
-    · obtain ⟨img, hk⟩ := hTr1 (t.name, st.tcx cfg lps, t.type) (List.mem_filterMap.2 ⟨t, ht, by rw [if_pos hl]⟩)
+    · obtain ⟨img, hk⟩ := hTr1 (t.name, st.tcx cfg lps, t.type) (List.mem_filterMap.2 ⟨t, ht, by rw [ite_eq_left hl]⟩)
       have hk' : TrK st.ix.look st.ix.kv env st.rs lps lps.length [] [] t.type img := hk
       rw [R.look, R.kv, R.rs] at hk'
       exact ⟨img, hk'⟩
     · have hce : envC' = envC := Option.some.inj (hw'.symm.trans hw)
       rw [hce]
-      obtain ⟨img, hk⟩ := hTr2 (c.name, letTcxC cfg st lps envS ctyA, c.type) (List.mem_flatMap.2 ⟨t, ht, List.mem_filterMap.2 ⟨c, hc, by rw [if_pos hl]⟩⟩)
+      obtain ⟨img, hk⟩ := hTr2 (c.name, letTcxC cfg st lps envS ctyA, c.type) (List.mem_flatMap.2 ⟨t, ht, List.mem_filterMap.2 ⟨c, hc, by rw [ite_eq_left hl]⟩⟩)
       have hk' : TrK st.ix.look st.ix.kv envC st.rs lps lps.length [] [] c.type img := hk
       rw [R.look, R.kv, R.rs] at hk'
       exact ⟨img, hk'⟩
@@ -201,7 +231,6 @@ theorem genConsts_ok_mono {cfg : Cfg} {st : SwSt} {shapes : Std.HashMap Name Sea
     simp only [genConstStep, Bool.and_eq_true] at this
     exact this.1
 
-/-- A generated constant that U types at its stage is well formed there. -/
 theorem genConstOk_wf {env : VEnv} {rec : List RBlock} (hP : PiInjK) {cx : Cx} {ts : TSt} {ci : VConstant}
     (hE : CheckEnvKR env rec) (hI : ProjInj env cx) (hx : CxOK env cx ts.u) (hso : SOk ts.u)
     (h : genConstOk ts cx ci = true) : ci.WF env := by
@@ -254,7 +283,6 @@ theorem genConsts_sound {cfg : Cfg} {st : SwSt} {rec : List RBlock} (hP : PiInjK
     exact ⟨.const hwf hY r1, r2, r3, r4, h3.trans r5, r6.trans h4⟩
 
 
-/-- A generated rule that U types at its stage is well formed there. -/
 theorem genRuleOk_wf {env : VEnv} {rec : List RBlock} (hP : PiInjK) {cx : Cx} {ts : TSt} {dq : VDefEq}
     (hE : CheckEnvKR env rec) (hI : ProjInj env cx) (hx : CxOK env cx ts.u) (hso : SOk ts.u)
     (h : genRuleOk ts cx dq = true) : dq.WF env := by
@@ -278,8 +306,6 @@ theorem genRules_ok_all {kind : String} {ts : TSt} {pcx : Cx} :
     · exact h1.2
     · exact h2 dq hm
 
-/-- Passing generated rules, typed at one table faithful to `env`, are well formed there and, added one after another,
-at every stage after it. -/
 theorem genRules_sound {env : VEnv} {rec : List RBlock} (hP : PiInjK) {cx : Cx} {ts : TSt} {kind : String}
     (hE : CheckEnvKR env rec) (hI : ProjInj env cx) (hx : CxOK env cx ts.u) (hso : SOk ts.u)
     {dqs : List VDefEq} (h : (genRules kind ts cx dqs).1 = true) :
@@ -318,7 +344,7 @@ theorem recPinG_mono {tr tr' : List Name → Expr → Option VExpr} (h : ∀ Us 
   | none => rw [hf] at h4; cases h4
   | some d =>
     rw [hf] at h4
-    simp only [hf, Bool.and_eq_true, List.all_eq_true] at h4 ⊢
+    simp only [Bool.and_eq_true, List.all_eq_true] at h4 ⊢
     obtain ⟨⟨⟨⟨a1, a2⟩, a3⟩, a4⟩, a5⟩ := h4
     refine ⟨⟨⟨⟨a1, a2⟩, pinEq_map_mono h a3⟩, a4⟩, fun q hq => ?_⟩
     have a6 := a5 q hq
@@ -327,7 +353,7 @@ theorem recPinG_mono {tr tr' : List Name → Expr → Option VExpr} (h : ∀ Us 
     | some w =>
       obtain ⟨cn, nf, rhs⟩ := w
       rw [hq'] at a6
-      simp only [hq', Bool.and_eq_true] at a6 ⊢
+      simp only [Bool.and_eq_true] at a6 ⊢
       exact ⟨a6.1, pinEq_map_mono h a6.2⟩
 
 theorem recPinB_mono {tr tr' : List Name → Expr → Option VExpr} (h : ∀ Us x r, tr Us x = some r → tr' Us x = some r)
@@ -335,8 +361,8 @@ theorem recPinB_mono {tr tr' : List Name → Expr → Option VExpr} (h : ∀ Us 
     recPinB tr' tys nps b recs = true := by
   unfold recPinB at hb ⊢
   split at hb
-  · rw [if_pos ‹_›]; exact recPinG_mono h hb
-  · rw [if_neg ‹_›]; exact recPinG_mono h hb
+  · rw [ite_eq_left ‹_›]; exact recPinG_mono h hb
+  · rw [ite_eq_right ‹_›]; exact recPinG_mono h hb
 
 theorem plainSpecB_mono {senv genv : VEnv} (h : EnvLE senv genv) (n : Nat) (ix : Ix) (sp : SpS) (rs : List RBlock)
     (lps : List Name) (nps : Nat) (tys : List InductiveType) (recs : List KRec) (b : SBlock)
@@ -398,9 +424,6 @@ theorem piEnvK_nil {tys : List InductiveType} {r : RBlock} (h : piGen tys r = []
 
 /-! ## The plain block at the chain: names, the block's environments, well-formedness -/
 
-/-- A block whose names are fresh, distinct and pass the well-formedness check at the sweep's tables: the chain's
-`b.add`, `withTypes` and constructor steps exist, `b.WF env` holds, and the types' environment is a checking
-environment. -/
 theorem plain_chain {cfg : Cfg} {st : SwSt} {env : VEnv} {E : List KDecl} {rec : List RBlock} {ds : List VDefEq}
     {d : Declaration} (R : RowEnv cfg st envP env E rec ds d) {b : SBlock}
     (hN : namesAbsentB st.ix cfg.base ((typeConsts b ++ ctorConsts b ++ recConsts b).map (·.1)) = true)
@@ -429,14 +452,12 @@ theorem plain_chain {cfg : Cfg} {st : SwSt} {env : VEnv} {E : List KDecl} {rec :
 theorem EnvLE.tyLE {a b : VEnv} (h : EnvLE a b) (sm : Name → Bool) : TyLE (typeOfEnvV sm a) (typeOfEnvV sm b) :=
   ⟨fun c => h.ty _ c, fun s => h.typeOf_lit _ s⟩
 
-/-- The sweep's lazily typed environment is below the chain's (equations: the base's). -/
 theorem SwInv.le_chain {cfg : Cfg} {st : SwSt} {env : VEnv} (h : SwInv cfg st env) (hb : cfg.base ≤ env) :
     st.env ≤ env := by
   refine ⟨fun hc => h.le.cons hc, fun hd => ?_⟩
   rw [h.envEq] at hd
   exact hb.2 hd
 
-/-- A passing plain row's chain premises (`PlainPrem`), the block's environments, and the let phase's facts. -/
 theorem plain_prem {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDecl} {rec : List RBlock} {ds : List VDefEq}
     {spP : SpS} {lps : List Name} {nps : Nat} {tys : List InductiveType} {recs : List KRec} {b : SBlock}
     (R : RowEnv cfg st envP env E rec ds (.inductDecl lps nps tys false)) (hsp : spP.Inv E)
@@ -447,7 +468,7 @@ theorem plain_prem {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDecl} {r
     (hV : ((typeConsts b ++ ctorConsts b ++ recConsts b).map (·.1)).all (!isLitVB ·) = true)
     (hW : checkWFU b st.env (st.cx cfg) (fresh st.ts).u = true)
     (hL : (letPhase cfg st lps tys b).1 = true) (hRef : plainRefusedB tys b = true) :
-    ∃ env' env₁ env₂, AdmitsKT baseU E envP rec ∧
+    ∃ env' env₁ env₂, (∃ ax, AdmitsKT ax baseU E envP rec) ∧
       PlainPrem baseU E envP env env' (plainEnvK tys b env') rec lps nps tys recs linkFuel b ∧
       b.add env = some env' ∧ b.withTypes env = some env₁ ∧ addFold env₁ (ctorConsts b) = some env₂ ∧
       CheckEnvKR env₁ rec ∧
@@ -493,9 +514,9 @@ theorem cxOf_ds_slot (cty defs etas kenv shapes fams cap projs) (rules : Std.Has
     · subst hr
       by_cases hi : i = (rules.getD h #[]).size
       · right; subst hi
-        simp [Std.HashMap.getD_insert, Array.getElem?_push]
+        simp
       · left
-        simp [Std.HashMap.getD_insert, Array.getElem?_push, hi]
+        simp [Array.getElem?_push, hi]
     · left
       simp [Std.HashMap.getD_insert, hr]
   · rename_i r i
@@ -503,9 +524,9 @@ theorem cxOf_ds_slot (cty defs etas kenv shapes fams cap projs) (rules : Std.Has
     · subst hr
       by_cases hi : i = (rules.getD h #[]).size
       · right; subst hi
-        simp [Std.HashMap.getD_insert, Array.getElem?_push]
+        simp
       · left
-        simp [Std.HashMap.getD_insert, Array.getElem?_push, hi]
+        simp [Array.getElem?_push, hi]
     · left
       simp [Std.HashMap.getD_insert, hr]
   · left; rfl
@@ -522,17 +543,15 @@ theorem cxOf_ds_eta (cty defs rules kenv shapes fams cap projs) (etas : Std.Hash
   · left; rfl
   · rename_i k'
     by_cases hk : k = k'
-    · subst hk; right; simp [Std.HashMap.getElem?_insert]
+    · subst hk; right; simp
     · left; simp [Std.HashMap.getElem?_insert, hk]
   · left; rfl
 
-/-- A rule's slot joins the iota table: the tables stay faithful when the slot, if any, names a rule of `env` whose
-variables occur determinately. -/
 theorem cxOK_slot {env : VEnv} {cty defs rules etas kenv shapes fams cap projs} {st st1 : St}
     (hx : CxOK env (cxOf cty defs rules etas kenv shapes fams cap projs) st) (hp : StPre st st1)
     (h : Name) (slot : Option (Nat × Nat × Nat))
     (hs : ∀ w, slot = some w → w.2.1 < st1.s.size ∧ w.2.2 < st1.s.size ∧ ∃ df, env.defeqs df ∧ df.uvars = w.1 ∧
-      st1.s.tm w.2.1 = normLvE df.lhs ∧ st1.s.tm w.2.2 = normLvE df.rhs ∧
+      st1.s.tm w.2.1 = (fun _ _ => normLvE df.lhs) ∧ st1.s.tm w.2.2 = (fun _ _ => normLvE df.rhs) ∧
       Det env w.1 (lamSplit df.lhs).1 (lamSplit df.lhs).2) :
     CxOK env (cxOf cty defs (rules.insert h ((rules.getD h #[]).push slot)) etas kenv shapes fams cap projs) st1 := by
   have hx' := hx.pre hp
@@ -549,12 +568,11 @@ theorem cxOK_slot {env : VEnv} {cty defs rules etas kenv shapes fams cap projs} 
       obtain ⟨hl, hr, df, hd, hu, htl, htr, hdet⟩ := hs _ hn
       exact ⟨df, hd, hu, htl, htr, hdet⟩
 
-/-- An η rule joins the η table. -/
 theorem cxOK_eta {env : VEnv} {cty defs rules etas kenv shapes fams cap projs} {st st1 : St}
     (hx : CxOK env (cxOf cty defs rules etas kenv shapes fams cap projs) st) (hp : StPre st st1)
     (k : Name) (w : Nat × Nat × Nat)
     (hs : w.2.1 < st1.s.size ∧ w.2.2 < st1.s.size ∧ ∃ df, env.defeqs df ∧ df.uvars = w.1 ∧
-      st1.s.tm w.2.1 = normLvE df.lhs ∧ st1.s.tm w.2.2 = normLvE df.rhs) :
+      st1.s.tm w.2.1 = (fun _ _ => normLvE df.lhs) ∧ st1.s.tm w.2.2 = (fun _ _ => normLvE df.rhs)) :
     CxOK env (cxOf cty defs rules (etas.insert k w) kenv shapes fams cap projs) st1 := by
   have hx' := hx.pre hp
   refine ⟨fun {n u t} hn => hx'.cty hn, fun {n u l r} hn => ?_, fun {r q u l rr} hn => ?_,
@@ -569,13 +587,12 @@ theorem cxOK_eta {env : VEnv} {cty defs rules etas kenv shapes fams cap projs} {
     · simp [Search.iotaName] at h0
 
 
-/-- A rule's two sides interned: the state keeps its structure and every id; an interned side has its store term. -/
 theorem internPair_spec {ts : TSt} (h : SOk ts.u) (dq : VDefEq) :
     SOk (internPair ts dq).2.2.u ∧ StPre ts.u (internPair ts dq).2.2.u ∧ (internPair ts dq).2.2.src = ts.src ∧
     (∀ a, (internPair ts dq).1 = .ok a → a < (internPair ts dq).2.2.u.s.size ∧
-      (internPair ts dq).2.2.u.s.tm a = normLvE dq.lhs) ∧
+      (internPair ts dq).2.2.u.s.tm a = (fun _ _ => normLvE dq.lhs)) ∧
     (∀ a, (internPair ts dq).2.1 = .ok a → a < (internPair ts dq).2.2.u.s.size ∧
-      (internPair ts dq).2.2.u.s.tm a = normLvE dq.rhs) := by
+      (internPair ts dq).2.2.u.s.tm a = (fun _ _ => normLvE dq.rhs)) := by
   obtain ⟨jl, ts1, h1⟩ := runTM_ofV ts dq.lhs
   obtain ⟨jr, ts2, h2⟩ := runTM_ofV ts1 dq.rhs
   obtain ⟨s1, p1, j1, t1, c1⟩ := sok_ofV_run h h1
@@ -638,7 +655,7 @@ theorem iotaSlots_sound {envR envF : VEnv} {cty defs etas kenv shapes fams cap p
 theorem plainEta_ok_mono {cfg : Cfg} {st : SwSt} {ctyI : Std.HashMap Name (Nat × Nat)}
     {rules : Std.HashMap Name (Array (Option (Nat × Nat × Nat)))} :
     ∀ (dqs : List VDefEq) (g : EtaSt), (dqs.foldl (plainEtaStep cfg st ctyI rules) g).ok = true →
-      g.ok = true ∧ ∀ (k : Nat) (hk : k < dqs.length), True := by
+      g.ok = true ∧ ∀ (k : Nat) (_hk : k < dqs.length), True := by
   intro dqs
   induction dqs with
   | nil => intro g h; exact ⟨h, fun _ hk => trivial⟩
@@ -653,7 +670,6 @@ theorem plainEta_ok_each {cfg : Cfg} {st : SwSt} {ctyI : Std.HashMap Name (Nat �
     ∀ (dqs : List VDefEq) (g : EtaSt), (dqs.foldl (plainEtaStep cfg st ctyI rules) g).ok = true →
       ∀ dq ∈ dqs, True := fun _ _ _ _ _ => trivial
 
-/-- The η rules, each typed at its stage by U: they are well formed there, and the tables stay faithful. -/
 theorem plainEta_sound {cfg : Cfg} {st : SwSt} {rec : List RBlock} (hP : PiInjK)
     (PI : ∀ envX, CheckEnvKR envX rec → ProjInj envX (st.cx cfg)) {ctyI : Std.HashMap Name (Nat × Nat)}
     {rules : Std.HashMap Name (Array (Option (Nat × Nat × Nat)))} :

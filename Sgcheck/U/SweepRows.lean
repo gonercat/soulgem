@@ -1,17 +1,48 @@
-import Sgcheck.U.TabClosed
-import Sgcheck.U.SweepCore
-import Sgcheck.U.NestedExtra
-import Sgcheck.U.NestedUserB
+module
 
-/-! # The block and core rows as pure functions
+public import Sgcheck.U.TabClosed
+public import Sgcheck.U.SweepCore
+public import Sgcheck.U.NestedExtra
+public import Sgcheck.U.NestedUserB
+import all Init.Data.Array.Basic
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Nat.Power2.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Range.Basic
+import all Init.Data.Repr
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Extra
+import all Init.Data.ToString.Name
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.ShareCommon
+import all Init.Util
+import all Init.WFExtrinsicFix
+import all Lean.Data.KVMap
+import all Lean.Data.Name
+import all Lean.Declaration
+import all Lean.Expr
+import all Lean.Level
+import all Std.Data.DHashMap.Basic
+import all Std.Data.DHashMap.Internal.AssocList.Basic
+import all Std.Data.DHashMap.Internal.Defs
+import all Std.Data.DHashMap.Internal.Index
+import all Std.Data.DHashMap.Raw
 
-Each row is a pure function of the sweep's state `SwSt`: the verdict, the next state and a trace. A trace line is
-printed by the shell as is; `#cnt KEY` bumps a counter; `#row ...` is a TSV row (the shell prefixes `k`, replaces
-`@US@` by the entry's microseconds); `@K@` is the entry's index. A refused row keeps the declaration out of the tables
-(`ix`, `env`, `rs`, `Erev` stay) and the walk goes on, as the value row does.
+@[expose] public section
 
-The generated declarations of a block are asked of U through `uOracle` (the oracle `checkWFU` uses), so its questions
-carry `Oracle.Sound` and no scratch nodes. -/
+/-! # The block and core rows as pure functions -/
 
 namespace Sgcheck.U.Sweep
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK Soulgem.SpecK.Transfer Soulgem.Checker Soulgem.BlockModel Soulgem.Nested
@@ -21,7 +52,6 @@ def SwSt.cxL (st : SwSt) (cfg : Cfg) (cty : Std.HashMap Name (Nat × Nat)) (shap
     (rules : Std.HashMap Name (Array (Option (Nat × Nat × Nat)))) (etas : Std.HashMap Name (Nat × Nat × Nat)) : Cx :=
   cxOf cty st.defs rules etas st.kenv shapes st.famL cfg.cap st.projs
 
-/-- The translation context with the checker tables replaced. -/
 def _root_.Sgcheck.U.TCx.withU (t : TCx) (u : Cx) : TCx := { t with u := u }
 
 /-- U's table entries for constants: their types interned. -/
@@ -38,8 +68,6 @@ def trStep (srcBase : Nat) (key tag : String) (p : Bool × TSt × Tr) (it : Name
 def trFold (srcBase : Nat) (key tag : String) (items : List (Name × TCx × Expr)) (ts : TSt) : Bool × TSt × Tr :=
   items.foldl (trStep srcBase key tag) (true, ts, #[])
 
-/-- An ι rule's table slot: its store ids when it translates and passes `detB` in the environment that holds its
-constants, else `none` (the slot is kept, since `iotaName` indexes rules by position). -/
 def ruleSlotP (envR : VEnv) (dq : VDefEq) (l r : Except String Nat) : Option (Nat × Nat × Nat) × Tr :=
   match l, r with
   | .ok l, .ok r =>
@@ -62,15 +90,12 @@ def preRow (st : SwSt) (e : KDecl) : SwSt :=
 /-- A core entry's tables before its typed images: its constants of `base` in U's table, the index and records with the entry. -/
 def coreStA (cfg : Cfg) (st : SwSt) (e : KDecl) : SwSt :=
   let (tsA, ctyA) := addTyAll st.ts st.cty ((declNamesK e).filterMap fun nm => (cfg.base.constants nm).map (nm, ·))
-  { st with ix := st.ix.addCore e, rs := coreRecK e.decl st.rs, Erev := e :: st.Erev, ts := tsA, cty := ctyA,rcl := st.rcl && (coreRecK e.decl []).all recClB,rclOK := fun hb => by rw [coreRecK_eq]; exact rclOK_append st.rclOK hb }
+  { st with ix := st.ix.addCore e, rs := coreRecK e.decl st.rs, Erev := if isInductK e then e :: st.Erev else st.Erev, ts := tsA, cty := ctyA,rcl := st.rcl && (coreRecK e.decl []).all recClB,rclOK := fun hb => by rw [coreRecK_eq]; exact rclOK_append st.rclOK hb }
 
 /-- `CoreMatches`' typed images: each stated type at the entry's prefix, with the entry's own constants in U's table. -/
 def coreItems (cfg : Cfg) (st : SwSt) (e : KDecl) : List (Name × TCx × Expr) :=
   (declConsts e.decl).map fun (cn, cl, ce) => (cn, st.tcx cfg cl |>.withU ((coreStA cfg st e).cx cfg), ce)
 
-/-- A core entry (`coreLikeB`): the Spec checks, the entry's constants into U's table, and `CoreMatches`' typed images
-(each stated type through `TM.tr` at the entry's prefix, the entry's own constants in U's table). `spP` is the log's
-Spec state before the entry. -/
 def coreRow (cfg : Cfg) (st : SwSt) (e : KDecl) (spP : SpS) : Bool × SwSt × Tr :=
   let okS := coreSpecB linkFuel st.ix spP st.env st.rs cfg.base e
   let st1 := coreStA cfg st e
@@ -88,12 +113,9 @@ def letItems1 (cfg : Cfg) (st : SwSt) (lps : List Name) (ts : List InductiveType
 def letTcxC (cfg : Cfg) (st : SwSt) (lps : List Name) (envC : VEnv) (ctyA : Std.HashMap Name (Nat × Nat)) : TCx :=
   { st.tcx cfg lps with env := envC, u := st.cxL cfg ctyA st.shapes st.rules st.etas }
 
-/-- `LetTyped`'s second clause's items: each let-containing constructor type. -/
 def letItems2 (tcxC : TCx) (ts : List InductiveType) : List (Name × TCx × Expr) :=
   ts.flatMap fun t => t.ctors.filterMap fun c => if hasLet c.type then some (c.name, tcxC, c.type) else none
 
-/-- `LetTyped`'s typed images: each let-containing stated type through `TM.tr`; member types at the prefix's
-environment, constructor types at `b.withTypes env` with the block's types in U's table. -/
 def letPhase (cfg : Cfg) (st : SwSt) (lps : List Name) (ts : List InductiveType) (b : SBlock) : Bool × TSt × Tr :=
   if ts.any (fun t => hasLet t.type || t.ctors.any fun c => hasLet c.type) then
     let (ok1, ts1, tr1) := trFold cfg.srcBase "let-typed" "LETTYPED" (letItems1 cfg st lps ts) st.ts
@@ -105,23 +127,19 @@ def letPhase (cfg : Cfg) (st : SwSt) (lps : List Name) (ts : List InductiveType)
     | none => (ok1, ts1, tr1)
   else (true, st.ts, #[])
 
-/-- A generated constant typed at its stage by U: its type is a type. -/
 def genConstOk (ts : TSt) (pcx : Cx) (ci : VConstant) : Bool :=
   (uOracle pcx (fresh ts).u ci.uvars).isType [] ci.type
 
-/-- A generated rule typed at its stage by U: both sides have the rule's type. -/
 def genRuleOk (ts : TSt) (pcx : Cx) (dq : VDefEq) : Bool :=
   let o := uOracle pcx (fresh ts).u dq.uvars
   o.hasType [] dq.lhs dq.type && o.hasType [] dq.rhs dq.type
 
-/-- The block-local state of the generated declarations' checks. -/
 structure GenSt where
   ts : TSt
   cty : Std.HashMap Name (Nat × Nat)
   ok : Bool
   tr : Tr
 
-/-- One generated constant: typed in the tables before it, then declared (its type interned). -/
 def genConstStep (cfg : Cfg) (st : SwSt) (shapes : Std.HashMap Name Search.RecShape) (kind : String) (g : GenSt)
     (c : Name × VConstant) : GenSt :=
   let okI := genConstOk g.ts (st.cxL cfg g.cty shapes st.rules st.etas) c.2
@@ -129,23 +147,18 @@ def genConstStep (cfg : Cfg) (st : SwSt) (shapes : Std.HashMap Name Search.RecSh
   { ts := ts', cty := cty', ok := g.ok && okI,
     tr := bumpT g.tr s!"gen-{kind}-{if okI then "pass" else "fail"}" ++ (if okI then #[] else #[s!"GENFAIL {kind} {c.1} at @K@"]) }
 
-/-- Generated constants one at a time, each typed in the tables before it and then declared (its type interned). -/
 def genConsts (cfg : Cfg) (st : SwSt) (shapes : Std.HashMap Name Search.RecShape) (kind : String) (g : GenSt)
     (cs : List (Name × VConstant)) : GenSt :=
   cs.foldl (genConstStep cfg st shapes kind) g
 
-/-- One generated rule, typed at the fixed table. -/
 def genRuleStep (kind : String) (ts : TSt) (pcx : Cx) (p : Bool × Tr) (dq : VDefEq) : Bool × Tr :=
   let okI := genRuleOk ts pcx dq
   (p.1 && okI, bumpT p.2 s!"gen-{kind}-{if okI then "pass" else "fail"}" ++
     (if okI then #[] else #[s!"GENFAIL {kind} {vhead (lamBody dq.lhs)} at @K@"]))
 
-/-- Generated rules, each typed at one fixed table. -/
 def genRules (kind : String) (ts : TSt) (pcx : Cx) (dqs : List VDefEq) : Bool × Tr :=
   dqs.foldl (genRuleStep kind ts pcx) (true, #[])
 
-/-- The η rules of a plain block, in `addEta`'s order, each typed at its own stage: the block's ι rules and shapes and
-the earlier η rules present (S1: `String.Slice.mk` types once `etaRuleS` is). -/
 structure EtaSt where
   ts : TSt
   etas : Std.HashMap Name (Nat × Nat × Nat)
@@ -153,7 +166,6 @@ structure EtaSt where
   ok : Bool
   tr : Tr
 
-/-- One η rule. -/
 def plainEtaStep (cfg : Cfg) (st : SwSt) (ctyI : Std.HashMap Name (Nat × Nat))
     (rules : Std.HashMap Name (Array (Option (Nat × Nat × Nat)))) (g : EtaSt) (dq : VDefEq) : EtaSt :=
   let okI := genRuleOk g.ts (st.cxL cfg ctyI st.shapes rules g.etas) dq
@@ -166,13 +178,11 @@ def plainEtaStep (cfg : Cfg) (st : SwSt) (ctyI : Std.HashMap Name (Nat × Nat))
 
 def plainEtaRows (cfg : Cfg) (st : SwSt) (ctyI : Std.HashMap Name (Nat × Nat)) (rules : Std.HashMap Name (Array (Option (Nat × Nat × Nat))))
     (ts0 : TSt) (dqs : List VDefEq) : EtaSt :=
-  -- `shareCommon'`: see `rulesVAdd` (the η rules are kept in `etasV`)
   (ShareCommon.shareCommon' dqs).foldl (plainEtaStep cfg st ctyI rules)
     { ts := ts0, etas := st.etas, etasV := st.etasV, ok := true, tr := #[] }
 
 /-! ## A plain block -/
 
-/-- The ι rules' table slots: one rule interned and offered under its recursor, typed at `envR` by `detB`. -/
 def iotaStep (envR : VEnv) (p : TSt × Std.HashMap Name (Array (Option (Nat × Nat × Nat))) × Tr) (dq : VDefEq) :
     TSt × Std.HashMap Name (Array (Option (Nat × Nat × Nat))) × Tr :=
   let (l, r, ts2) := internPair p.1 dq
@@ -180,33 +190,20 @@ def iotaStep (envR : VEnv) (p : TSt × Std.HashMap Name (Array (Option (Nat × N
   let (slot, t) := ruleSlotP envR dq l r
   (ts2, p.2.1.insert h ((p.2.1.getD h #[]).push slot), p.2.2 ++ t)
 
-/-- The ι rules' table slots: each rule interned and offered under its recursor, typed at `envR` by `detB`. -/
 def iotaSlots (envR : VEnv) (ts : TSt) (rules : Std.HashMap Name (Array (Option (Nat × Nat × Nat)))) (dqs : List VDefEq) :
     TSt × Std.HashMap Name (Array (Option (Nat × Nat × Nat))) × Tr :=
   dqs.foldl (iotaStep envR) (ts, rules, #[])
 
-/-- The equations the family search reads, by head. -/
 def rulesVAdd (m : Std.HashMap Name (Array VDefEq)) (dqs : List VDefEq) : Std.HashMap Name (Array VDefEq) :=
-  -- `shareCommon'` is the identity (`:= a`); at runtime it shares equal subterms. The exact rules of a structure with
-  -- nested projections are trees with almost no sharing, so sharing them keeps the rules' memory small for the rest of
-  -- the run
   (ShareCommon.shareCommon' dqs).foldl (fun m dq => let h := vhead (lamBody dq.lhs); m.insert h ((m.getD h #[]).push dq)) m
 
-/-- A template's shape (the `Cx.projs` clause `projs`): its λ telescope ends in the former applied to the variables of the
-telescope before it. The sweep's own template has it by construction; the check is what the soundness reads. -/
 def projShapeB (S : Name) (u : Nat) (fe : VExpr) : Bool :=
   match (lamSplit fe).1.reverse with
   | [] => false
   | A :: cs => decide (A = (varsL cs.length).foldl .app (.const S ((List.range u).map .param)))
 
-/-- A structure block's projection templates (`Cx.projs`): the field functions interned, kept when their
-variables occur determinately (`detB`) and their levels are well formed, and the checker types them in the empty
-context. `st` is the state with the block's constants, rules and shapes in its tables; `ts` the translation state to
-extend. -/
 def projIdStep (b : SBlock) (ps : PSite) (env₁ : VEnv) (p : Array (Option Nat) × TSt × Tr) (i : Nat) :
     Array (Option Nat) × TSt × Tr :=
-  -- the binder annotations are stripped, as the recursor's own binders are (`detB` compares an argument's domain
-  -- with the binder type); the template is the sweep's own choice, the soundness reads only its shape and typing
   let fe := Soulgem.Spec.lamTel (ps.tel.map Soulgem.Spec.consumeAnn) (ps.body i)
   let (j, ts1) := runTM p.2.1 (TM.u (M.ofV fe))
   match j with
@@ -217,13 +214,13 @@ def projIdStep (b : SBlock) (ps : PSite) (env₁ : VEnv) (p : Array (Option Nat)
     else (p.1.push none, ts1, p.2.2.push s!"PROJDETFAIL {b.recName 0} field {i}")
   | .error _ => (p.1.push none, ts1, p.2.2)
 
-/-- One interned template checked: a failure of the check or of the compaction back to the mark leaves the state as it
-was (the checker's state at a failure carries no guarantee). -/
 def projChkStep (b : SBlock) (pcx : Cx) (mark : Nat) (p : Array (Option Nat) × TSt × Tr) (j? : Option Nat) :
     Array (Option Nat) × TSt × Tr :=
   match j? with
   | none => (p.1.push none, p.2.1, p.2.2)
   | some j =>
+    if (fresh p.2.1).u.s.rng j ≠ 0 ∨ (fresh p.2.1).u.s.lvl j ≠ 0 then
+      (p.1.push none, p.2.1, p.2.2.push s!"PROJOPEN {b.recName 0}") else
     let (r1, ts1) := runTM (fresh p.2.1) (TM.u (M.check pcx M.depth 0 j))
     match r1 with
     | .ok _ =>
@@ -232,21 +229,53 @@ def projChkStep (b : SBlock) (pcx : Cx) (mark : Nat) (p : Array (Option Nat) × 
       | (.error m, _) => (p.1.push none, p.2.1, p.2.2.push s!"PROJCOMPACTFAIL {b.recName 0}: {m}")
     | .error m => (p.1.push none, p.2.1, p.2.2.push s!"PROJCHKFAIL {b.recName 0}: {m}")
 
+def sizeOcc (cap : Nat) : VExpr → Nat → Nat × Array Nat → Nat × Array Nat
+  | e, k, acc =>
+    if cap < acc.1 then acc else
+    match e with
+    | .bvar i => (acc.1 + 1, if k ≤ i then acc.2.modify (i - k) (· + 1) else acc.2)
+    | .app f a => sizeOcc cap a k (sizeOcc cap f k (acc.1 + 1, acc.2))
+    | .lam A b | .forallE A b => sizeOcc cap b (k + 1) (sizeOcc cap A k (acc.1 + 1, acc.2))
+    | _ => (acc.1 + 1, acc.2)
+
+def projTreeSize (cap : Nat) (b : SBlock) (c : SCtor) (tel : List VExpr) : Nat := Id.run do
+  let sat := fun x => min x (cap + 1)
+  let sz := fun e => (sizeOcc cap e 0 (0, #[])).1
+  let nf := c.fields.length
+  let telSz := sat (tel.foldl (fun a e => a + 1 + sz (consumeAnn e)) 0)
+  let base := sat (4 * b.nparams + nf + 8 + c.fields.foldl (fun a f => a + sz (consumeAnn f.ty)) 0)
+  let fs := (List.range nf).toArray.map fun i => sizeOcc cap (c.fields[i]!).ty 0 (0, Array.replicate i 0)
+  let dep := fs.map fun p => p.2.any (0 < ·)
+  let mut t : Array Nat := #[]
+  let mut tot := 0
+  for i in [0:nf] do
+    let (s, occ) := fs[i]!
+    let substF := (List.range i).all fun j => occ[j]! == 0 || !dep[i - 1 - j]!
+    let F := if !dep[i]! then s
+      else if b.large && b.level.isNeverZero && !substF then sat (base + s)
+      else sat (s + (List.range i).foldl (fun a j => a + occ[j]! * (t[i - 1 - j]! - 1)) 0)
+    t := t.push (sat (base + F))
+    tot := sat (tot + telSz + t[i]!)
+  return tot
+
+def projTreeMax : Nat := 1_960_000
+
 def projPhase (cfg : Cfg) (st : SwSt) (ts : TSt) (b : SBlock) (env₁ : VEnv) : TSt × Std.HashMap Name (Nat × Array (Option Nat)) × Tr :=
   match siteOfBlock (b.types[0]!).name (RBlock.plain b) with
   | some (.block b' c') =>
     if (b.types[0]!).name != `Nonempty then
-      let ps : PSite := .block b' c'
-      let (ids, ts1, tr1) := (List.range ps.nfields).foldl (projIdStep b ps env₁) (#[], ts, #[])
-      let mark := ts1.u.s.size
-      let (ids', ts2, tr2) := ids.foldl (projChkStep b (st.cx cfg) mark) (#[], ts1, #[])
-      if ids'.any (·.isSome) then
-        (ts2, st.projs.insert (b.recName 0) (b.uvars, ids'), tr1 ++ tr2 ++ bumpT #[] "proj-templates")
-      else (ts2, st.projs, tr1 ++ tr2)
+      if projTreeSize projTreeMax b' c' (PSite.block b' c').tel ≤ projTreeMax then
+        let ps : PSite := .block b' c'
+        let (ids, ts1, tr1) := (List.range ps.nfields).foldl (projIdStep b ps env₁) (#[], ts, #[])
+        let mark := ts1.u.s.size
+        let (ids', ts2, tr2) := ids.foldl (projChkStep b (st.cx cfg) mark) (#[], ts1, #[])
+        if ids'.any (·.isSome) then
+          (ts2, st.projs.insert (b.recName 0) (b.uvars, ids'), tr1 ++ tr2 ++ bumpT #[] "proj-templates")
+        else (ts2, st.projs, tr1 ++ tr2)
+      else (ts, st.projs, bumpT #[] "proj-skip")
     else (ts, st.projs, #[])
   | _ => (ts, st.projs, #[])
 
-/-- The recursor constants' stage: the block's types and constructors in U's table, then each recursor typed. -/
 def plainShapesNo (st1 : SwSt) (b : SBlock) : Std.HashMap Name Search.RecShape :=
   ((recConsts b).map (·.1)).foldl (fun m c => m.erase c) st1.shapes
 
@@ -255,12 +284,10 @@ def plainShapesNo (st1 : SwSt) (b : SBlock) : Std.HashMap Name Search.RecShape :
     { ts := (addTyAll st1.ts st1.cty (typeConsts b ++ ctorConsts b)).1, cty := (addTyAll st1.ts st1.cty (typeConsts b ++ ctorConsts b)).2,
       ok := plainRefusedB tys b, tr := #[] } (recConsts b)
 
-/-- The ι rules typed at the table after the recursors. -/
 @[inline] def plainIotaOk (cfg : Cfg) (st1 : SwSt) (tys : List InductiveType) (b : SBlock) : Bool × Tr :=
   genRules "iota" (plainG1 cfg st1 tys b).ts
     (st1.cxL cfg (plainG1 cfg st1 tys b).cty (plainShapesNo st1 b) st1.rules st1.etas) (iotaList b)
 
-/-- The ι rules' table slots. -/
 @[inline] def plainSlots (cfg : Cfg) (st1 : SwSt) (senv₁ : VEnv) (tys : List InductiveType) (b : SBlock) :=
   iotaSlots senv₁ (plainG1 cfg st1 tys b).ts st1.rules (iotaList b)
 
@@ -268,10 +295,8 @@ def plainShapesNo (st1 : SwSt) (b : SBlock) : Std.HashMap Name Search.RecShape :
   plainEtaRows cfg st1 (plainG1 cfg st1 tys b).cty (plainSlots cfg st1 senv₁ tys b).2.1 (plainSlots cfg st1 senv₁ tys b).1
     (plainEtas tys b)
 
-/-- The sweep's state after the block's constants, rules and tables (before the projection templates). -/
 @[inline] def plainSt2 (cfg : Cfg) (st1 : SwSt) (e : KDecl) (senv₁ : VEnv) (tys : List InductiveType) (b : SBlock) : SwSt :=
   let r := RBlock.plain b
-  -- no `addQ`: the sweep reads no equation from its index (`IxInvR` drops `dq`)
   let ix₀ := (st1.ix.addE e).addR r
   let ix' : Ix := { ix₀ with con := conAdd ix₀.con (plainEnvK tys b senv₁) (plainNames b) }
   let (tsC, ctyF) := addTyAll (plainEtaG cfg st1 senv₁ tys b).ts (plainG1 cfg st1 tys b).cty
@@ -283,8 +308,6 @@ def plainShapesNo (st1 : SwSt) (b : SBlock) : Std.HashMap Name Search.RecShape :
     rules := (plainSlots cfg st1 senv₁ tys b).2.1, etasV := (plainEtaG cfg st1 senv₁ tys b).etasV,
     etas := (plainEtaG cfg st1 senv₁ tys b).etas, cty := ctyF }
 
-/-- A plain block whose index reads built `b`: the Spec checks, the freshness, the let-typed images, `SBlock.WF` by U,
-the block added, its generated declarations typed at their stages by U, the tables extended. -/
 def plainBlock (cfg : Cfg) (st : SwSt) (e : KDecl) (spP : SpS) (lps : List Name) (nps : Nat) (tys : List InductiveType)
     (b : SBlock) : Bool × SwSt × Tr :=
   let names := tys.map (·.name)
@@ -292,7 +315,6 @@ def plainBlock (cfg : Cfg) (st : SwSt) (e : KDecl) (spP : SpS) (lps : List Name)
   let allNames := (typeConsts b ++ ctorConsts b ++ recConsts b).map (·.1)
   let okN := namesAbsentB st.ix cfg.base allNames && namesNodupB allNames && allNames.all (!isLitVB ·)
   let okF := !st.litOn || blockFreeB b
-  -- the well-formedness check runs before the let-typed images: its types-typed facts give `MetaK` of the block's environment, which the images' soundness reads
   let okW := checkWFU b st.env (st.cx cfg) (fresh st.ts).u
   let (okL, ts1, trL) := letPhase cfg st lps tys b
   let st1 : SwSt := { st with ts := ts1 }
@@ -318,10 +340,8 @@ def plainBlock (cfg : Cfg) (st : SwSt) (e : KDecl) (spP : SpS) (lps : List Name)
       #[s!"#row plain-gen\t{names}\t{if genOk then "pass" else "fail"}\t0\t0\t{g1.ts.u.s.size}"]
     (okS && okN && okF && okL && okW && genOk, { st2 with ts := tsD, projs := projs' }, tr)
 
-/-- The sweep state with its store frozen (the block oracle then copies only what it adds). -/
 def freezeTs (st : SwSt) : SwSt := { st with ts := (runTM st.ts (TM.u M.freeze)).2 }
 
-/-- A plain inductive block: `buildK` at the sweep's index, then `plainBlock`. -/
 def plainRow (cfg : Cfg) (st : SwSt) (e : KDecl) (spP : SpS) (lps : List Name) (nps : Nat) (tys : List InductiveType) :
     Bool × SwSt × Tr :=
   match buildK linkFuel st.ix.look st.ix.kv (typeOfEnvV st.ix.kv.small st.env) st.rs lps nps tys with
@@ -332,13 +352,10 @@ def plainRow (cfg : Cfg) (st : SwSt) (e : KDecl) (spP : SpS) (lps : List Name) (
 
 /-! ## A nested block -/
 
-/-- The constants of the chain as the index and the base say (`IxDom`): the freshness test of `elimK`'s auxiliary names. The
-sweep's lazily typed `env` lacks a constant whose type thunk fails, the chain's does not, so `env.constants` is not read. -/
 def SwSt.idxP (st : SwSt) (cfg : Cfg) : Name → Bool := fun c => (st.ix.con.find? c).isSome || (cfg.base.constants c).isSome
 
 
-/-! Spec's `nestedT`, `stepNestedT`, `stagesNestedB` and `nestedSpecB` with `elimK`'s freshness test `p` a parameter (each is
-the original at `p := fun c => (env.constants c).isSome`, `rfl`). Editing the originals would rebuild all of Reach. -/
+/-! Spec's nested checks with `elimK`'s freshness test as a parameter. -/
 
 def stagesNestedBP (p : Name → Bool) (sp : SpS) (ix : Ix) (lps : List Name) (nps : Nat) (tys : List InductiveType)
     (recs : List KRec) : Bool :=
@@ -414,7 +431,6 @@ theorem stepNestedTP_eq (base : VEnv) (zI : NT Unit) (t : LT) (lps : List Name) 
     stepNestedT base zI t lps nps tys recs =
       stepNestedTP (fun c => (t.s.env.constants c).isSome) base zI t lps nps tys recs := rfl
 
-/-- A projection anywhere in the term. -/
 def hasProjE : Expr → Bool
   | .proj .. => true
   | .app f a => hasProjE f || hasProjE a
@@ -424,16 +440,12 @@ def hasProjE : Expr → Bool
   | .mdata _ e => hasProjE e
   | _ => false
 
-/-- `UDeclImage`'s items, as `LetTyped`'s without the filter: each stated member type at the prefix's environment. -/
 def imgItems1 (cfg : Cfg) (st : SwSt) (lps : List Name) (tys : List InductiveType) : List (Name × TCx × Expr) :=
   tys.map fun t => (t.name, st.tcx cfg lps, t.type)
 
-/-- Each stated constructor type, at `b.withTypes env` with the block's types in U's table (`letTcxC`). The post-`addNested`
-environment cannot be the translation's: it is a stage of the walk only once `UDeclImage` holds. -/
 def imgItems2 (tcxC : TCx) (tys : List InductiveType) : List (Name × TCx × Expr) :=
   tys.flatMap fun t => t.ctors.map fun c => (c.name, tcxC, c.type)
 
-/-- `UDeclImage`'s typed images (a nested block's stated types), as `letPhase`. -/
 def imgPhase (cfg : Cfg) (st : SwSt) (lps : List Name) (tys : List InductiveType) (b : SBlock) : Bool × TSt × Tr :=
   let (ok1, ts1, tr1) := trFold cfg.srcBase "ud-image" "UDIMAGE" (imgItems1 cfg st lps tys) st.ts
   match b.withTypes st.env with
@@ -443,54 +455,42 @@ def imgPhase (cfg : Cfg) (st : SwSt) (lps : List Name) (tys : List InductiveType
     (ok1 && ok2, ts2, tr1 ++ tr2)
   | none => (false, ts1, tr1 ++ #["UDIMAGE refused: b.withTypes at @K@"])
 
-/-- The block's user members only: the types of a nested declaration are typed in this block's environment (the added
-environment `addNested` contains no auxiliary type). -/
 def nUserBlk (b : SBlock) (nu : Nat) : SBlock := { b with types := b.types.take nu }
 
-/-- Every constant a nested block declares, in `addNested`'s order. -/
 def nConsts (tr : Translated) (b : SBlock) (nu : Nat) : List (Name × VConstant) :=
   nTypeConsts b nu ++ nCtorConsts tr b nu ++ nRecConsts tr b nu
 
 def nShapesNo (st1 : SwSt) (tr : Translated) (b : SBlock) (nu : Nat) : Std.HashMap Name Search.RecShape :=
   ((nRecConsts tr b nu).map (·.1)).foldl (fun m c => m.erase c) st1.shapes
 
-/-- The block's constants typed in turn in U's table. -/
 def nestedG1 (cfg : Cfg) (st1 : SwSt) (tr : Translated) (b : SBlock) (nu : Nat) : GenSt :=
   genConsts cfg st1 (nShapesNo st1 tr b nu) "nconst" { ts := st1.ts, cty := st1.cty, ok := true, tr := #[] } (nConsts tr b nu)
 
-/-- The ι rules typed at the table after the constants. -/
 def nestedIotaOk (cfg : Cfg) (st1 : SwSt) (tr : Translated) (b : SBlock) (nu : Nat) : Bool × Tr :=
   genRules "niota" (nestedG1 cfg st1 tr b nu).ts
     (st1.cxL cfg (nestedG1 cfg st1 tr b nu).cty (nShapesNo st1 tr b nu) st1.rules st1.etas) (nestedIotas tr b nu)
 
-/-- The let-typed images of the stage environments (`LetTyped` at each `elimK` stage's types). -/
 def nestedLetP (cfg : Cfg) (st : SwSt) (lps : List Name) (nps : Nat) (tys : List InductiveType) (recs : List KRec)
     (b : SBlock) : Bool × TSt × Tr :=
   match elimK st.ix.ik.find? (st.idxP cfg) lps nps tys (recOvK recs tys nps) with
   | .ok et => letPhase cfg st lps et.types b
   | .error _ => (true, st.ts, #[])
 
-/-- The sweep's state after the let-typed images. -/
 def nestedSt0 (cfg : Cfg) (st : SwSt) (lps : List Name) (nps : Nat) (tys : List InductiveType) (recs : List KRec)
     (b : SBlock) : SwSt := { st with ts := (nestedLetP cfg st lps nps tys recs b).2.1 }
 
-/-- `UDeclImage`'s typed images. -/
 def nestedImg (cfg : Cfg) (st : SwSt) (lps : List Name) (nps : Nat) (tys : List InductiveType) (recs : List KRec)
     (b : SBlock) (nu : Nat) : Bool × TSt × Tr :=
   imgPhase cfg (nestedSt0 cfg st lps nps tys recs b) lps tys (nUserBlk b nu)
 
-/-- The sweep's state before the block's constants are typed. -/
 def nestedSt1 (cfg : Cfg) (st : SwSt) (lps : List Name) (nps : Nat) (tys : List InductiveType) (recs : List KRec)
     (b : SBlock) (nu : Nat) : SwSt := { st with ts := (nestedImg cfg st lps nps tys recs b nu).2.1 }
 
-/-- A nested block whose `nestedT` and step were built: its Spec checks, freshness, let-typed images, the generated
-constants and ι rules typed at their stages by U, the tables extended. -/
 def nestedGenRow (cfg : Cfg) (st : SwSt) (e : KDecl) (spP : SpS) (lps : List Name) (nps : Nat)
     (tys : List InductiveType) (ud : UDecl) (tr : Translated) (b : SBlock) (nfams : List Fam) : Bool × TSt × Tr :=
   let names := tys.map (·.name)
   let nu := ud.types.length
   let okS := nestedSpecBP (st.idxP cfg) linkFuel st.ix spP st.env st.rs lps nps tys e.recs tr b nu
-  -- every name the block declares (`b.add`, `addNested`) is absent from the chain and distinct
   let namesB := (typeConsts b ++ ctorConsts b ++ recConsts b).map (·.1)
   let okN := namesAbsentB st.ix cfg.base (namesB ++ (nConsts tr b nu).map (·.1)) && namesNodupB namesB &&
     namesNodupB ((nConsts tr b nu).map (·.1))
@@ -503,16 +503,12 @@ def nestedGenRow (cfg : Cfg) (st : SwSt) (e : KDecl) (spP : SpS) (lps : List Nam
   let dataOk := nestedDataB tr b nu
   let auxOk := !b.large || Lean4Lean.VEnv.Glued.nestedAuxB tr b nu (Lean4Lean.VEnv.Glued.allConts st.rs)
   let uvOk := !b.large || userOkB tr b nu (st.cx cfg) (fresh st.ts).u
-  -- controls of the two refusal arms (a nested-specific plant: the arm must refuse a sabotaged input of the same block):
-  -- no container at all, and every field sort of the user view set to `Prop`
   let tamper : SBlock := { b with types := b.types.map fun t => { t with ctors := t.ctors.map fun c =>
     { c with fields := c.fields.map fun f => { f with sort := .zero } } } }
   let ctlAux := b.large && !Lean4Lean.VEnv.Glued.nestedAuxB tr b nu []
   let ctlUv := b.large && !userOkB tr tamper nu (st.cx cfg) (fresh st.ts).u
   let g1 := nestedG1 cfg st1 tr b nu
   let (okIo, trIo) := nestedIotaOk cfg st1 tr b nu
-  -- `UDeclImage` (`imgPhase`) covers projection-free stated terms only: `udOfK` reads the block's raw types where `TrK`'s
-  -- projection reads the image environment
   let okP := tys.all fun t => !hasProjE t.type && t.ctors.all fun c => !hasProjE c.type
   let genOk := genOk0 && dataOk && auxOk && uvOk && g1.ok && okIo && okP && okU
   let trAll := bumpT (bumpT (bumpT #[] s!"spec-nested-{okS}") s!"fresh-{okN}") s!"nested-data-{dataOk}" ++
@@ -531,24 +527,18 @@ def nestedGenRow (cfg : Cfg) (st : SwSt) (e : KDecl) (spP : SpS) (lps : List Nam
     #[s!"#row nested-gen\t{names}\t{if genOk then "pass" else "fail"}\t0\t0\t{g1.ts.u.s.size}"]
   (okS && okN && okV && okF && okL && genOk, g1.ts, trAll)
 
-/-- The sweep's environment after a nested step: the new index's constants, the lazy table. -/
 def nestedEnv (cfg : Cfg) (st : SwSt) (t' : LT) : VEnv := withLazy (reix cfg.base t'.ix.con cfg.base) st.lz
 
-/-- The entry's names in U's table, read from the sweep's new environment. -/
 def nestedAdd (cfg : Cfg) (st : SwSt) (e : KDecl) (t' : LT) (ts1 : TSt) : TSt × Std.HashMap Name (Nat × Nat) :=
   addTyAll ts1 st.cty ((declNamesK e).filterMap fun nm => ((nestedEnv cfg st t').constants nm).map (nm, ·))
 
-/-- The ι rules' table slots, each decided in the sweep's new environment. -/
 def nestedSlots (cfg : Cfg) (st : SwSt) (e : KDecl) (t' : LT) (ts1 : TSt) :=
   iotaSlots (nestedEnv cfg st t') (nestedAdd cfg st e t' ts1).1 st.rules t'.s.ds
 
-/-- The sweep's state after a nested declaration. -/
 def nestedSt2 (cfg : Cfg) (st : SwSt) (e : KDecl) (t' : LT) (ts1 : TSt) : SwSt × Tr :=
   let st2 : SwSt := { st with ts := (nestedSlots cfg st e t' ts1).1, ix := t'.ix, env := nestedEnv cfg st t', rs := st.rs ++ t'.s.rs.drop st.rs.length, rcl := st.rcl && (t'.s.rs.drop st.rs.length).all recClB,rclOK := rclOK_append st.rclOK, Erev := e :: st.Erev, cty := (nestedAdd cfg st e t' ts1).2, rules := (nestedSlots cfg st e t' ts1).2.1, rulesV := rulesVAdd st.rulesV t'.s.ds }
   (st2, (nestedSlots cfg st e t' ts1).2.2)
 
-/-- A nested inductive declaration: `nestedWFU` on the step's own translation, the step by `stepNestedT`, the generated
-declarations, the tables extended with the step's constants and ι rules. -/
 def nestedRow (cfg : Cfg) (st : SwSt) (e : KDecl) (spP : SpS) (lps : List Name) (nps : Nat) (tys : List InductiveType) :
     Bool × SwSt × Tr :=
   let names := tys.map (·.name)
@@ -572,15 +562,12 @@ def nestedRow (cfg : Cfg) (st : SwSt) (e : KDecl) (spP : SpS) (lps : List Name) 
     let (st2, trS) := nestedSt2 cfg st e t' ts1
     (wf && okG, st2, trRow ++ trG ++ trS)
 
-/-! ## The literal rows (a port of `Sweep.run`'s literal phase) -/
+/-! ## The literal rows -/
 
-/-- At the first entry with a literal `TemplCore` must hold in the environment before it, and from there on every entry
-declares template-free names. -/
 def templAvail (st : SwSt) (d : VDefEq) : List VDefEq :=
   (st.rulesV.getD (vhead (lamBody d.lhs)) #[]).toList ++ (st.etasV[vhead (lamBody d.rhs)]?).toList ++
     (match st.dfsV[vhead (lamBody d.lhs)]? with | some th => th.get.toList | none => [])
 
-/-- `TemplCore` as the sweep decides it: over its exact constants and the equations it holds. -/
 def templChk (st : SwSt) : Bool := templCoreB st.env (templAvail st)
 
 def templRow (st : SwSt) (e : KDecl) (eid : Array Nat) : Bool × SwSt × Tr :=
@@ -592,8 +579,6 @@ def templRow (st : SwSt) (e : KDecl) (eid : Array Nat) : Bool × SwSt × Tr :=
   let trF := if st1.litOn then bumpT (if okF then #[] else #[s!"TEMPLFREE refused at @K@: {declNamesK e}"]) s!"templ-free-{okF}" else #[]
   (okT && okF, st1, trT ++ trF)
 
-/-- The literals a declaration introduces (`LitsPre`, Reach's static route: `templRow` has checked `TemplCore`): each new
-literal under `_lit` in the tables the checker reads, its constant of type `String` (the type's store id `cfg.strTP`). -/
 def litIntro (cfg : Cfg) (st : SwSt) (sls : List String) : SwSt :=
   { st with
     litIn := sls.foldl (fun m sl => m.insert sl) st.litIn,
@@ -601,34 +586,24 @@ def litIntro (cfg : Cfg) (st : SwSt) (sls : List String) : SwSt :=
     cty := sls.foldl (fun m sl => m.insert (litName sl) (0, cfg.strTP)) st.cty,
     ix := { st.ix with con := sls.foldl (fun m sl => m.insert (litName sl) { uvars := 0, type := strTy }) st.ix.con } }
 
-/-- The literals introduced and the sweep's environment re-read from the index. -/
 def litS2 (cfg : Cfg) (st : SwSt) (sls : List String) : SwSt :=
   let s1 := litIntro cfg st sls
   { s1 with env := withLazy (reix cfg.base s1.ix.con cfg.base) s1.lz }
 
-/-- A ready literal's equation offered to the checker: `_lit s` unfolds to its expansion. -/
 def litEquate (st : SwSt) (sl : String) : Bool × SwSt :=
   match runTM (fresh st.ts) (TM.u (M.intern (.const (litName sl) []))) with
   | (.ok l, ts1) =>
     match runTM ts1 (TM.u (M.ofV (strC sl))) with
     | (.ok rr, ts2) =>
       let s1 : SwSt := { st with ts := ts2, defs := st.defs.insert (litName sl) (0, l, rr) }
-      (true, { s1 with dfsV := st.dfsV.insert (litName sl) (Thunk.pure (some (litRule sl))) })
+      (true, { s1 with dfsV := st.dfsV.insert (litName sl) (Thunk.mk fun _ => some (litRule sl)) })
     | (.error _, _) => (false, st)
   | (.error _, _) => (false, st)
 
-/-- The largest literal (UTF-8 bytes) the sweep equates with its expansion. Equating interns the whole expansion (a
-`String.mk` list, one `Char.ofNat` per character) and keeps it for the rest of the run, so a very large literal costs memory beyond any cap. A literal above the bound
-stays pending, so its constant has no δ: the checker accepts less, never more. -/
 def litEqMax : Nat := 65536
 
-/-- Ready to be equated: it is within `litEqMax` and its expansion's constants are in the environment. The size test
-comes first: `litRow` asks every pending literal at every row, and `litReadyGFast` builds the expansion, so a large
-pending literal costs time at every row. -/
 def litEquatable (env : VEnv) (sl : String) : Bool := decide (sl.utf8ByteSize ≤ litEqMax) && litReadyGFast env sl
 
-/-- The literal phase of an entry: the new literals introduced, then each introduced literal now equatable equated by
-`litRule`. -/
 def litRow (cfg : Cfg) (st : SwSt) (e : KDecl) (eid : Array Nat) : Bool × SwSt × Tr :=
   let newLits := (declLitsS st.ts.src e.decl eid).filter (!st.litIn.contains ·)
   let s2 := litS2 cfg st newLits
@@ -639,13 +614,9 @@ def litRow (cfg : Cfg) (st : SwSt) (e : KDecl) (eid : Array Nat) : Bool × SwSt 
 
 /-! ## An entry -/
 
-/-- `NatRec` holds once the records hold the Nat block: the `lit` family joins (`AdmitsK.natIn`). -/
 def natRow (st : SwSt) : SwSt × Tr :=
   if !st.natIn && decide (NatRec st.rs) then ({ st with natIn := true }, #["NATIN at @K@"]) else (st, #[])
 
-/-- An entry of the kept log: the pre-step, the stage checks, then its kind's row. A definition, theorem or opaque is
-`valueRow`; an inductive declaration is a plain or nested block; anything else stops the walk. `eid` is the decoder's
-source ids of the entry's terms. -/
 def entryRow (cfg : Cfg) (st0 : SwSt) (e : KDecl) (eid : Array Nat) : Bool × SwSt × Tr :=
   let spP := st0.sp
   let st1 := preRow st0 e
@@ -670,8 +641,6 @@ def entryRow (cfg : Cfg) (st0 : SwSt) (e : KDecl) (eid : Array Nat) : Bool × Sw
 
 /-! ## The start state -/
 
-/-- The sweep's state before the first entry: the core's ι rules offered (each slot kept when `detB` or the translation
-refuses), the core's equations for the family search, `String`'s type interned. Returns the id of `String`'s type. -/
 def initSw (base : VEnv) (ts0 : TSt) : Option (SwSt × Nat) × Tr :=
   let (ts1, rules, tr) := iotaSlots base ts0 {} Soulgem.Core.coreDefeqs
   let (strTP, ts2) := runTM ts1 (TM.u (M.ofV strTy))
@@ -683,15 +652,13 @@ def initSw (base : VEnv) (ts0 : TSt) : Option (SwSt × Nat) × Tr :=
     (some (s0, strTP), tr)
 
 
-/-- The claim's start: the decoder's source store, the core's rules, `String`'s type; the log's names `zI` (read by
-`stepNestedT`); `memoR` is the search's speed memo. No plants (they are the shell's controls). -/
-def initSt (d : Dec) (cap : Nat) (memoR : IO.Ref Search.MemoTbl) (zI : NT Unit) : Except String (Cfg × SwSt) :=
+def initSt (d : Dec) (cap : Nat) (memoR : IO.Ref Search.MemoTbl) (zI : NT Unit) (axs : List Name := []) :
+    Except String (Cfg × SwSt) :=
   let base := Core.coreEnv
   match (initSw base { u := St.init {}, src := srcOf d }).1 with
   | none => .error "initial state"
-  | some (st, strTP) => .ok ({ base, cap, strTP, srcBase := st.ts.src.size, memoR, zI }, st)
+  | some (st, strTP) => .ok ({ base, cap, strTP, srcBase := st.ts.src.size, memoR, zI, axs }, st)
 
-/-- The claim's fold: accepted iff every entry's verdict is true. -/
 def foldRows (cfg : Cfg) (log : List (KDecl × Array Nat)) (st : SwSt) : Bool × SwSt :=
   log.foldl (fun (p : Bool × SwSt) x => let r := entryRow cfg p.2 x.1 x.2; (p.1 && r.1, r.2.1)) (true, st)
 

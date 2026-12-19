@@ -1,9 +1,22 @@
-import Sgcheck.U.Meta
+module
 
-/-! # `M.compactTo` keeps `StOK` (the sweep's per-value store compaction)
+public import Sgcheck.U.Meta
+import all Init.Data.Array.Basic
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Power2.Basic
+import all Init.Data.Range.Basic
+import all Init.Data.Repr
+import all Init.Grind.Lemmas
+import all Init.Prelude
+import all Std.Data.DHashMap.Basic
+import all Std.Data.DHashMap.Internal.AssocList.Basic
+import all Std.Data.DHashMap.Internal.Defs
+import all Std.Data.DHashMap.Internal.Index
+import all Std.Data.DHashMap.Raw
 
-`compactTo` empties every cache and context but the empty one, so `StOK` of its result needs only the store
-invariant, which `Store.compact_spec` gives. The ids below the mark and each root's term are kept. -/
+@[expose] public section
+
+/-! # `M.compactTo` keeps `StOK` (the sweep's per-value store compaction) -/
 
 namespace Sgcheck.U
 open Lean Lean4Lean Soulgem
@@ -18,16 +31,11 @@ theorem compactTo_spec {env : VEnv} {U : Nat} {st st' : St} {m : Nat} {roots rs 
   · rename_i t rs' hc
     cases h
     obtain ⟨hI, hm', hlow, hsz, hroot⟩ := Store.compact_spec hS hm hc
-    refine ⟨⟨hI, by simp, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, hm', hlow, hsz, hroot⟩
-    · intro c A p h hc
-      cases c with
-      | zero => omega
-      | succ c => simp at h
-    · intro c e r h; simp at h
-    · intro c e r h; simp at h
-    · intro c e r h; simp at h
-    · intro c e r h; simp at h
-    · intro c a b h; simp at h
+    refine ⟨⟨hI, ?_, ?_, ?_, ?_, ?_, ?_⟩, hm', hlow, hsz, hroot⟩
+    · intro e r h; simp at h
+    · intro e r h; simp at h
+    · intro e r h; simp at h
+    · intro e r h; simp at h
+    · intro a b h; simp at h
     · intro i ls j h; simp at h
-    · intro n i k j h; simp at h
   · cases h

@@ -1,6 +1,5 @@
 import Checks.KDerive
 import Lean4Lean.Theory.Meta
-/-! # The core environment's and `natBlock`'s constants have the kernel's types -/
 open Lean Lean4Lean Soulgem
 
 #eval show MetaM Unit from do

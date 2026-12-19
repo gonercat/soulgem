@@ -1,13 +1,15 @@
-import Soulgem.Spec.CoreBlock
-import Soulgem.Model.EtaProjCore
+module
 
-/-! # `Nonempty`'s record: Core's model is the canonical one (G23)
+public import Soulgem.Spec.CoreBlock
+public import Soulgem.Model.EtaProjCore
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
 
-`Admits.coreRecord` records `Core.nonemptyBlock` without declaring it. The model case needs Core's hand values of
-`Nonempty`, `Nonempty.intro` and `Nonempty.rec` (CoreModel.lean) to be the canonical values `M₃` gives the block,
-and every model of an environment holding the three constants to take Core's values at level lists of length 1
-(`valid_nonempty_canon`). The block lives in `Prop`, so the constructor and the recursor
-are `pt` and the type former is `truthVal (∃ x, x ∈ α)`. -/
+@[expose] public section
+
+/-! # `Nonempty`'s record: Core's model is the canonical one -/
 
 namespace Soulgem.Nested
 open ConLeche ConLeche.SetTheory ConLeche.SetTheory.Tower Lean4Lean Spec BlockSem BlockModel Core
@@ -175,7 +177,6 @@ theorem coreM_rec_canon :
 
 end
 
-/-- Core's model is its own canonical extension by `Nonempty`'s block: `M₃` changes no value of `coreM`. -/
 theorem M₃_coreM_nb : M₃ (coreM (V := V)) nonemptyBlock = coreM := by
   funext c
   by_cases h1 : c = `Nonempty.rec
@@ -188,8 +189,6 @@ theorem M₃_coreM_nb : M₃ (coreM (V := V)) nonemptyBlock = coreM := by
   · subst h3; exact (coreM_Nonempty_canon (coreM (V := V))).symm
   exact M₁_other (by simpa [SBlock.names, nonemptyBlock] using h3)
 
-/-- `Core.coreEnv` holds `Nonempty`'s block as its declaration would add it: the type, constructor and recursor
-constants and the iota rule `Nonempty_rec_iota0`. -/
 theorem _root_.Soulgem.Core.nonemptyIn_coreEnv : NonemptyIn coreEnv := by
   obtain ⟨e, he⟩ : ∃ e, nonemptyBlock.add VEnv.empty = some e := ⟨_, rfl⟩
   refine ⟨e, he, ?_⟩
@@ -220,8 +219,6 @@ theorem _root_.Soulgem.Core.nonemptyIn_coreEnv : NonemptyIn coreEnv := by
     · rw [(addFold_spec h3).2.1, (addFold_spec h2).2.1, (addFold_spec h1).2.1] at hd
       exact hd.elim
 
-/-- An environment holding `Nonempty`'s block as its declaration would add it holds its three constants at their
-Core types. -/
 theorem nonemptyIn_consts {env : VEnv} (h : NonemptyIn env) :
     env.constants `Nonempty = some { uvars := 1, type := Nonempty_ty } ∧
       env.constants `Nonempty.intro = some { uvars := 1, type := Nonempty_intro_ty } ∧
@@ -244,10 +241,6 @@ theorem nonemptyIn_consts {env : VEnv} (h : NonemptyIn env) :
     l2 (addFold_get h2 (x := (`Nonempty.intro, { uvars := 1, type := Nonempty_intro_ty }))
       (List.mem_singleton_self _)), l3 hr'⟩
 
-/-- Every model of an environment holding `Nonempty`'s three constants at their Core types takes Core's values at
-level lists of length 1. `intro` forces `Nonempty α`
-inhabited when `α` is; the recursor at the motive `fun _ => ∅` with a vacuous minor forces it empty when `α` is
-empty; `intro` and `rec` land in `Prop` and are `pt`. -/
 theorem valid_nonempty_canon {M : CInterp V} {env : VEnv} (hM : IsModel M env)
     (hN : env.constants `Nonempty = some { uvars := 1, type := Nonempty_ty })
     (hI : env.constants `Nonempty.intro = some { uvars := 1, type := Nonempty_intro_ty })
@@ -289,7 +282,6 @@ theorem valid_nonempty_canon {M : CInterp V} {env : VEnv} (hM : IsModel M env)
     · intro hz
       refine ⟨?_, mem_univ_zero (hT α hα) hz⟩
       refine Classical.byContradiction fun hne => ?_
-      -- the recursor at the motive `fun _ => ∅` and a vacuous minor premise sends `z` into `∅`
       let mot : V := clam (app (M `Nonempty [u]) α) (fun _ => empty)
       let mn : V := clam α (fun _ => pt)
       have hmot : mot ∈ˢ cpi (app (M `Nonempty [u]) α) (fun _ => (univ 0 : V)) :=

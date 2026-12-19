@@ -1,5 +1,13 @@
-import Soulgem.Spec.WF
-import Soulgem.Model.Level
+module
+
+public import Soulgem.Spec.WF
+public meta import Soulgem.Model.Level
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
 
 /-! # Deciding level inequality (`leN`) and equivalence (`levelEqB`) -/
 
@@ -206,12 +214,10 @@ theorem leSplit_sound : ∀ (ps : List Nat) {a b : VLevel}, leSplit ps a b = tru
       rw [eval_substP hp', eval_substP hp', hv, List.set_set, hls] at this
       exact this
 
-/-- A sound decision of `a ≤ b` under every assignment. -/
 def leN (a b : VLevel) : Bool := leSplit (lparams a ++ lparams b).eraseDups a b
 
 theorem leN_sound {a b : VLevel} (h : leN a b = true) : LevelLE a b := leSplit_sound _ h
 
-/-- Level equivalence: equal after `lnorm`, or `leN` both ways. -/
 def levelEqB (a b : VLevel) : Bool := decide (lnorm a = lnorm b) || (leN a b && leN b a)
 
 theorem levelEqB_sound {a b : VLevel} (h : levelEqB a b = true) : a ≈ b := by

@@ -1,5 +1,15 @@
-import Examples.Checker.CheckWF
-import Soulgem.Spec.Env
+module
+
+public import Examples.Checker.CheckWF
+public import Soulgem.Spec.Env
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Lean.Level
+public import Batteries.Data.List.Basic
+
+@[expose] public section
 
 /-! # A verified checker for `NestedWF` (`nestedWFB_sound`) -/
 
@@ -133,9 +143,6 @@ def keyLevelSize : VExpr → Nat
   | .app f a | .lam f a | .forallE f a => keyLevelSize f + keyLevelSize a
   | _ => 0
 
-/-- Assignments of `n` universe parameters that tell apart any two keys whose levels are not equivalent, for `N`
-above every constant and offset in both: for each set of parameters at 0, the others at 1, and each other one at `N`
-with the rest at 1 (Spec_K's `refuteAssignments`, where the argument is written). Any list is sound for `keyRefB`. -/
 def refuteAssignments (n N : Nat) : List (List Nat) :=
   (List.range (2 ^ n)).flatMap fun z =>
     let base := (List.range n).map fun p => if z.testBit p then 0 else 1
@@ -153,8 +160,6 @@ theorem keyRelB_sound {F : Fam} {r : RBlock} {g σ : Nat} (h : keyRelB tr F r g 
   · rename_i a key ha hk; exact ⟨a, key, ha, hk, eqLB_sound h⟩
   · cases h
 
-/-- Auxiliary type `g` is not key-related to slot `σ`: no such auxiliary type or key, or the keys differ at an
-assignment of `b`'s parameters. -/
 def keyRefB (F : Fam) (r : RBlock) (g σ : Nat) : Bool :=
   match tr.aux[g]?, r.slotKey σ with
   | some a, some key =>
@@ -218,7 +223,7 @@ theorem fieldCorrB_sound {F : Fam} {earlier : Nat → Bool} {E : Nat → Prop}
     · refine Or.inr ⟨eqLB_sound h1, h2, h3, fun xs s idx hc hs => ?_, fun g a ha hm => ?_⟩
       · cases hc
         all_goals
-          simp only [Bool.or_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at h4
+          simp only [decide_eq_false_iff_not] at h4
           rcases h4 with h4 | h4
           · exact absurd hs h4
           · exact hE _ h4
@@ -275,8 +280,6 @@ theorem slotCorrB_sound {earlier : Nat → Bool} {E : Nat → Prop}
     exact ctorCorrB_sound tr b nuser hE this
   · cases h
 
-/-- Every slot has a key-related auxiliary type, and every auxiliary type passes against the slot or is refuted as
-key-related to it. -/
 def famAtB (earlier : Nat → Bool) (F : Fam) (r : RBlock) : Bool :=
   F.Ds.length == r.b.nparams && F.lv.length == r.b.uvars &&
   equivB b.level (r.b.level.inst F.lv) &&
@@ -307,8 +310,6 @@ theorem famAtB_sound {earlier : Nat → Bool} {E : Nat → Prop} (hE : ∀ g, ea
     · exact absurd hk (keyRefB_sound tr b hr)
     · exact slotCorrB_sound tr b nuser hE hs
 
-/-- `ClosedN`, decided (the same function as `exprClosedB` of the NatOps certifier, which Examples does not
-import). -/
 def closedB : VExpr → Nat → Bool
   | .bvar i, k => decide (i < k)
   | .sort .., _ => true
@@ -476,9 +477,6 @@ def recIdx (rec : List RBlock) (J : Name) : Option Nat :=
   (List.range rec.length).find? fun i =>
     (List.range rec[i]!.nuser).any fun d => (rec[i]!.b.types[d]!).name == J
 
-/-- Candidate families: one per (block, levels, parameters) run of auxiliary key heads, a run whose key-related
-auxiliary types another run's include dropped, ordered by `famAtB`; `nestedWFB` checks them. Grouping is read off
-the keys alone (no slot-to-auxiliary index), as in Spec_K's `familiesForK`. -/
 def familiesFor (rec : List RBlock) (tr : Translated) (b : SBlock) (nuser : Nat) : List Fam :=
   let n := tr.aux.length
   let runs := (List.range n).foldl (init := ([] : List Fam)) fun fams g => match tr.aux[g]? with

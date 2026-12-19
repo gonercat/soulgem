@@ -1,9 +1,14 @@
-import Sgcheck.U.NestedAuxEta
+module
 
-/-! # Entries of an auxiliary member's rule read in the container's declared context
+public import Sgcheck.U.NestedAuxEta
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
 
-The forward direction of the η row needs the rule's field entries as entries of the container's declared context
-(`midTgt`), so that η constructor injectivity (`ctor_inj`) applies. -/
+@[expose] public section
+
+/-! # Entries of an auxiliary member's rule read in the container's declared context -/
 
 namespace Lean4Lean.VEnv.Glued
 open VExpr Soulgem Soulgem.Spec Soulgem.Nested Lean4Lean.VEnv.Infer
@@ -12,7 +17,6 @@ section ConvTy
 variable {K : Base} {O : Oracle} (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U))
 include henv hΓ₀
 
-/-- `TelRaw.convT` with the converted entries' types convertible to the original's. -/
 theorem TelRaw.convT_ty {E : VEnv} (hE : E.Ordered) (hv : Valid K O E) {tel : List VExpr} {σ σ' : Subst}
     {ρ ρ' : SEnv} {es : List (VExpr × VExpr × List Tok)} (htel : TelRaw K O tel σ ρ es σ' ρ') :
     ∀ {Γ0 tel' : List VExpr}, TelConvT E K.U Γ0 tel tel' → OnCtx Γ0 (E.IsType K.U) → Fits K O Γ0 σ σ ρ →
@@ -120,7 +124,6 @@ theorem aux_declEntries {p : RuleP} (hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
 #print axioms aux_declEntries
 end DeclEntries
 
-/-- The substitution of the entries `es` with the terms of its first `ts.length` entries replaced by `ts`. -/
 def mixσ : Subst → List (VExpr × VExpr × List Tok) → List VExpr → Subst
   | σ, [], _ => σ
   | σ, e :: es, [] => mixσ (σ.cons e.2.1) es []
@@ -130,8 +133,6 @@ section Mix
 variable {K : Base} {O : Oracle} (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U))
 include henv hΓ₀
 
-/-- The substitutions of two argument lists of one telescope are a pair when the first `m` terms of the lists
-are convertible and the rest agree: entries typed in the telescope. -/
 theorem TelRaw.substEq_mix {E : VEnv} (hE : E.Ordered) (hv : Valid K O E) {res : VExpr}
     {tel : List VExpr} {σ σ' : Subst} {ρ ρ' : SEnv} {es : List (VExpr × VExpr × List Tok)}
     (htel : TelRaw K O tel σ ρ es σ' ρ') : ∀ {Γ0 : List VExpr} {σ2 : Subst} {ts : List VExpr},
@@ -139,6 +140,7 @@ theorem TelRaw.substEq_mix {E : VEnv} (hE : E.Ordered) (hv : Valid K O E) {res :
     Ctx.SubstEq K.env K.U K.Γ σ σ2 Γ0 → ∀ (hl0 : ts.length ≤ es.length),
     (∀ i (h : i < ts.length), TmEq K (es[i]'(by omega)).1 (es[i]'(by omega)).2.1 ts[i]) →
     Ctx.SubstEq K.env K.U K.Γ σ' (mixσ σ2 es ts) (tel.reverse ++ Γ0) := by
+  let _ := henv; let _ := hΓ₀
   induction htel with
   | nil => intro Γ0 σ2 ts _ W _ _; simpa [mixσ] using W
   | @cons A tel σ σ' ρ ρ' t x es ht hx _ ih =>

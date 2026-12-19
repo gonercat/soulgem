@@ -1,11 +1,17 @@
-import Sgcheck.U.GluedWalk
-import Soulgem.Model.Restore
+module
 
-/-! # Restoration of a nested block's rules (layer 7, nested)
+public meta import Sgcheck.U.GluedWalk
+public meta import Soulgem.Model.Restore
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Meta.Defs
+import all Init.Prelude
+public import Lean4Lean.Theory.VExpr
+public import Soulgem.Spec.Induct
+public import Soulgem.Spec.Nested
 
-`Translated.restore` rewrites the translated block's terms back to the environment's constants. Its action on a λ or
-Π telescope and on a variable-headed spine is structural, so a restored ι rule keeps the translated rule's shape:
-the same telescope with each binder restored, and the same result spine. -/
+@[expose] public section
+
+/-! # Restoration of a nested block's rules -/
 
 namespace Soulgem.Spec
 namespace Translated
@@ -13,7 +19,6 @@ open Lean4Lean
 
 variable (tr : Translated) (ar : List (Name × Name)) (n : Nat)
 
-/-- A spine with a variable head: restoration acts on its arguments only. -/
 theorem rb_appN_bvar (j : Nat) (args : List VExpr) (d : Nat) :
     tr.restoreBody ar n (appN (.bvar j) args) d = appN (.bvar j) (args.map (tr.restoreBody ar n · d)) := by
   have e : ∀ as a, appN (VExpr.bvar j) (as ++ [a]) = .app (appN (.bvar j) as) a := fun as a => by

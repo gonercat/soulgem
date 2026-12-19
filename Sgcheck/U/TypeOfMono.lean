@@ -1,10 +1,14 @@
-import Soulgem.SpecK.Sound
+module
 
-/-! # `inferK` and `whnfK` are monotone in the constants' types
+public import Soulgem.SpecK.Sound
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
 
-The sweep's environment reads a definition's type lazily (`Sweep.Lazy`, `trF`), which may give no result where the walk's
-environment has the exact type. A result the sweep's `typeOf` supports is the walk's: `inferK`, `whnfK` with a larger
-`typeOf` (every `some` kept) return the same. -/
+@[expose] public section
+
+/-! # `inferK` and `whnfK` are monotone in the constants' types -/
 
 namespace Soulgem.SpecK
 open Lean Lean4Lean Soulgem Soulgem.Spec
@@ -51,7 +55,6 @@ theorem inferK_monoT {look : Name → Option (List Name × Expr)} {kv : RecView}
     OLe (inferK look kv typeOf site n Γ e) (inferK look kv typeOf' site n Γ e) :=
   inferW_monoT (whnfK_monoT hT n) _ hT _ n Γ e
 
-/-- `trGo` with a larger `typeOf` that agrees on which literal constants exist (`litImage` reads only those). -/
 theorem trGo_monoT {look : Name → Option (List Name × Expr)} {kv : RecView}
     {typeOf typeOf' : Name → Option (List Name × Expr)} (hT : ∀ c, OLe (typeOf c) (typeOf' c))
     (hl : ∀ s, (typeOf (litName s)).isSome = (typeOf' (litName s)).isSome ∧

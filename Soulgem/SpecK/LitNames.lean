@@ -1,20 +1,13 @@
-import Soulgem.Spec.Lit
-/-!
-# A string literal's readiness without its expansion
+module
 
-Spec_K's `litReady env s` (Defs.lean) asks that every constant of `strC s` be a constant of `env`. `strC s` is
-`String.ofList` over one template character per character of `s`, and `templChar n` lists thousands of constant
-occurrences so a program that builds `strC s` pays that per character.
+public import Soulgem.Spec.Lit
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
 
-The constants of `templChar n` depend on `n` only through `n < 0xd800`, the branch its validity proof takes
-(`Or.inl` below, `Or.inr` with `And.intro` above): every numeral image `natB k` names a subset of `natNames`, and
-`natB 0xd800`, which both branches contain, names all of it. So the constants of `strC s` are `strCNames s`: three
-names always, and each branch's names once a character of `s` takes that branch (`ConstsOf.mem_strC`).
-`strCNames s` reads each character once and builds no term.
+@[expose] public section
 
-The statements hold for every traversal with `vconstNames`'s equations on the constructors a template uses
-(`ConstsOf`), so Spec_K's `vconstNames` and a harness's copy of it both instantiate them.
--/
+/-! # A string literal's readiness without its expansion -/
 namespace Soulgem.SpecK
 open Lean Lean4Lean Soulgem.Spec
 
@@ -65,7 +58,6 @@ theorem ConstsOf.repeat_sub (hf : ConstsOf f) (n : Nat) :
     simp only [Nat.repeat, natSuccV, hf.app, hf.const, List.forall_mem_append, List.forall_mem_singleton]
     exact ⟨by simp [natNames], ih⟩
 
-/-- Every numeral image names only `natNames`, at any fuel. -/
 theorem ConstsOf.natBGo_sub (hf : ConstsOf f) (k n : Nat) : ∀ c ∈ f (natBGo k n), c ∈ natNames := by
   induction k generalizing n with
   | zero => simp [natBGo, natZeroV, hf.const, natNames]
@@ -79,7 +71,6 @@ theorem ConstsOf.natBGo_sub (hf : ConstsOf f) (k n : Nat) : ∀ c ∈ f (natBGo 
       · simp only [natSuccV, hf.app, hf.const, List.forall_mem_append, List.forall_mem_singleton]
         exact ⟨by simp [natNames], hd, ih _⟩
 
-/-- A numeral at or above `natUnaryBelow` names all of `natNames` (its image starts with `dblV`). -/
 theorem ConstsOf.natNames_sub (hf : ConstsOf f) {n : Nat} (h : natUnaryBelow ≤ n) :
     ∀ c ∈ natNames, c ∈ f (natB n) := by
   have hd : ∀ c ∈ natNames, c ∈ f dblV := by rw [hf.dblV_names]; simp [natNames]
@@ -184,7 +175,6 @@ theorem mem_strCNames (s : String) (c : Name) :
         have hl : s.toList.any isLo = true := List.any_eq_true.2 ⟨x, hx, hlo⟩
         exact Or.inl (Or.inr (by simp only [hl, ite_true]; exact h))
 
-/-- The constants of `strC s` are `strCNames s`. -/
 theorem ConstsOf.mem_strC (hf : ConstsOf f) (s : String) (c : Name) :
     c ∈ f (strC s) ↔ c ∈ strCNames s := by
   rw [hf.strC_eq, mem_strCNames]
@@ -205,7 +195,6 @@ theorem ConstsOf.mem_strC (hf : ConstsOf f) (s : String) (c : Name) :
     · exact Or.inr (Or.inl ⟨x, hx, Or.inl h⟩)
     · exact Or.inr (Or.inl ⟨x, hx, Or.inr (Or.inr h)⟩)
 
-/-- The form a readiness check uses: `strCNames s` in place of the expansion, for any test `p` of a name. -/
 theorem ConstsOf.all_strC (hf : ConstsOf f) (s : String) (p : Name → Bool) :
     (f (strC s)).all p = (strCNames s).all p := by
   apply Bool.eq_iff_iff.2

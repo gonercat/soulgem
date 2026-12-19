@@ -1,9 +1,21 @@
 /- GENERATED then sed (Op.linkAt etc -> Op.shl*, the fuel table); do not edit. -/
-import Soulgem.SpecK.NatOps.OpShlLinks0
-import Soulgem.SpecK.NatOps.OpShlLinks1
-import Soulgem.SpecK.NatOps.OpAdd
-import Soulgem.SpecK.NatOps.OpAddRun
-import Soulgem.SpecK.NatOps.OpMulRun
+module
+
+public import Soulgem.SpecK.NatOps.OpShlLinks0
+public import Soulgem.SpecK.NatOps.OpShlLinks1
+public import Soulgem.SpecK.NatOps.OpAdd
+public import Soulgem.SpecK.NatOps.OpAddRun
+public import Soulgem.SpecK.NatOps.OpMulRun
+import all Init.Control.State
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Repr
+import all Init.Prelude
+import all Init.Util
+import all Lean.Level
+
+@[expose] public section
+
 namespace Soulgem.SpecK.NatOps
 open Lean Lean4Lean
 set_option maxRecDepth 100000

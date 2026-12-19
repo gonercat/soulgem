@@ -1,22 +1,19 @@
-import Soulgem.SpecK.OfNatCore
-import Soulgem.SpecK.Sound
-/-!
-# The kernel's string-literal expansion equals the template (`strB s ≡ templ s`)
+module
 
-The kernel expands a string literal to `String.ofList [Char.ofNat c₁, ...]` (`strB`, inductive.cpp
-`string_lit_to_constructor`); Spec_K's literal equation reads the template `templ s` (Spec/Lit.lean), through
-`strC s`, the expansion with the template's characters in place of `Char.ofNat c`. `strC_defeq_templ` (Templ.lean)
-proves `strC s ≡ templ s` under `TemplCore`. This file proves `strB s ≡ templ s` under `OfNatCore` (OfNatCore.lean):
-`TemplCore` and the pins of `Char.ofNat`'s reduction at a code point, generated from Init. Inside the input
-policy P the log's Prelude declarations are B's, so `OfNatCore` holds once `Char.ofNat` and its closure are declared.
+public import Soulgem.SpecK.OfNatCore
+public import Soulgem.SpecK.Sound
+import all Init.Control.State
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Repr
+import all Init.Prelude
+import all Init.Tactics
+import all Init.Util
+import all Lean.Level
 
-The character step `ofNat_defeq_templChar` follows the kernel's reduction: `Char.ofNat n` unfolds to a `dite` on
-`Nat.isValidChar n` (`bodyN`); the instance decides `true` at a code point (three `Nat.ble` steps); `dite`'s
-`Bool.casesOn` takes the valid branch, `Char.ofNatAux n h`, which unfolds to `Char.mk ⟨BitVec.ofNatLT n _⟩ h`; that value
-is the template's `⟨BitVec.ofFin ⟨n, _⟩⟩` (a certified row), and the proofs agree by proof irrelevance. The generic
-parts are OfNatCore's certified questions at variables (no numeral above 32 in a question); the numerals enter by
-substitution (`instNC`), each step normalised by `onorm`.
--/
+@[expose] public section
+
+/-! # The kernel's string-literal expansion equals the template (KN K7: `strB s ≡ templ s`) -/
 namespace Soulgem.SpecK
 open Lean Lean4Lean VExpr Soulgem.Spec Soulgem.BlockModel
 open Soulgem.SpecK.NatOps hiding natTy
@@ -39,8 +36,6 @@ def bodyN : VExpr :=
 def body2 : VExpr :=
   appN (.const ``Char.mk []) [.app (.const ``UInt32.ofBitVec []) (ofNatLTV (.bvar 1) (privV (.bvar 1) (.bvar 0))), .bvar 0]
 
-/-- One normal form for the statements below: the term builders unfolded, `inst` and `liftN` pushed to the leaves,
-numerals closed. Two statements are compared by normalising both. -/
 macro "onorm" loc:(Lean.Parser.Tactic.location)? : tactic => `(tactic| try simp only [bodyN, body2, bodyO, diteV, csV, motiveV,
   reflectsV, decideV, reflDecV, tV, eV, auxV, privV, ivcV, notV, decTV, instK, decK, decLtV, orK, orP, andP, orB, andB,
   ltV, ofNatV, csB, rtB, VExpr.lift, natBleV, natSuccV, dfltV, dvalV, ofNatLTV, uvalT, uvalAt, uvalB, charAt, charMkTy, hpowK, falseV,
@@ -71,7 +66,6 @@ theorem cong1E {Γ : List VExpr} {F A S a a' : VExpr} (hF : ofNatEnv.HasType 0 �
   have h1 := VEnv.IsDefEq.appDF hF ha
   rwa [inst_closed cS] at h1
 
-/-- Four `Nat` variables substituted, outermost first. -/
 theorem inst4 {e₁ e₂ T a b c d : VExpr} (ha : ofNatEnv.HasType 0 [] a natTy) (hb : ofNatEnv.HasType 0 [] b natTy)
     (hc : ofNatEnv.HasType 0 [] c natTy) (hd : ofNatEnv.HasType 0 [] d natTy) (h : ofNatEnv.IsDefEq 0 [natTy, natTy, natTy, natTy] e₁ e₂ T) :
     ofNatEnv.IsDefEq 0 [] ((((e₁.inst a 3).inst b 2).inst c 1).inst d) ((((e₂.inst a 3).inst b 2).inst c 1).inst d)
@@ -174,7 +168,6 @@ theorem size_eq : ofNatEnv.IsDefEq 0 [] (.const ``UInt32.size []) hpowK natTy :=
   have h : templEnv.IsDefEq 0 [] (ofNatV (natB 4294967296)) templBnd natTy := (ofN_eq _).trans bnd_eq.symm
   exact size_unfold.trans ((up h).trans o_hpow.symm)
 
-/-- `Nat.isValidChar`'s body with numerals through `OfNat.ofNat`, under a binder of any context. -/
 theorem bodyO_tyG (Γ : List VExpr) : ofNatEnv.HasType 0 (natTy :: Γ) bodyO (.sort .zero) := by
   have hy : ofNatEnv.HasType 0 (natTy :: Γ) (.bvar 0) natTy := .bvar .zero
   have hk (n : Nat) : ofNatEnv.HasType 0 (natTy :: Γ) (ofNatV (natB n)) natTy := weakE (up (ofN_eq n)).hasType.1
@@ -226,11 +219,9 @@ theorem bodyN_ty : ofNatEnv.HasType 0 [natTy] bodyN charTy := by
 
 /-! ## One character -/
 
-/-- The kernel's character `Char.ofNat n` equals the template's at every code point a `String` holds. -/
 theorem ofNat_defeq_templChar {n : Nat} (hv : n < 0xd800 ∨ (0xdfff < n ∧ n < 0x110000)) :
     ofNatEnv.IsDefEq 0 [] (.app (.const ``Char.ofNat []) (natB n)) (templChar n) charTy := by
   have hn := natB_tyE n
-  -- the closed parts: the proposition, the instance, the branches
   have hcC : ofNatEnv.HasType 0 [] (ivcV (natB n)) (.sort .zero) := by osimpa (IsDefEq.instNC ofNatEnv_closed hn .zero o_ivc)
   have hiC : ofNatEnv.HasType 0 [] (instK (natB n) (natB 0xd800) (natB 0xdfff) (natB 0x110000)) (decTV (ivcV (natB n))) := by
     osimpa (IsDefEq.instNC ofNatEnv_closed hn .zero inst_open)
@@ -241,12 +232,10 @@ theorem ofNat_defeq_templChar {n : Nat} (hv : n < 0xd800 ∨ (0xdfff < n ∧ n <
   have hiN := hiC; onorm at hiN
   have htN := htC; onorm at htN
   have heN := heC; onorm at heN
-  -- step 1: `Char.ofNat n` unfolds to `dite` at `n`
   have s1 : ofNatEnv.IsDefEq 0 [] (.app (.const ``Char.ofNat []) (natB n))
       (diteV (ivcV (natB n)) (instK (natB n) (natB 0xd800) (natB 0xdfff) (natB 0x110000)) (tV (natB n)) (eV (natB n)))
       charTy := by
     osimpa ((VEnv.IsDefEq.appDF ofNat_unfold hn).trans (VEnv.IsDefEq.beta bodyN_ty hn))
-  -- step 2: `dite` is `Bool.casesOn` of the decision applied to the reflected proof
   have g1 := IsDefEq.instNC ofNatEnv_closed hcC (.succ (.succ (.succ .zero))) o_dg
   onorm at g1
   have g2 := IsDefEq.instNC ofNatEnv_closed hiN (.succ (.succ .zero)) g1
@@ -259,7 +248,6 @@ theorem ofNat_defeq_templChar {n : Nat} (hv : n < 0xd800 ∨ (0xdfff < n ∧ n <
       (.app (csV (ivcV (natB n)) (decideV (ivcV (natB n)) (instK (natB n) (natB 0xd800) (natB 0xdfff) (natB 0x110000)))
         (eV (natB n)) (tV (natB n))) (reflDecV (ivcV (natB n)) (instK (natB n) (natB 0xd800) (natB 0xdfff) (natB 0x110000))))
       charTy := by osimpa g4
-  -- step 3: the decision is `true`
   have dA : ofNatEnv.IsDefEq 0 [] (decideV (ivcV (natB n)) (instK (natB n) (natB 0xd800) (natB 0xdfff) (natB 0x110000)))
       (decideV (orK (natB n) (natB 0xd800) (natB 0xdfff) (natB 0x110000))
         (instK (natB n) (natB 0xd800) (natB 0xdfff) (natB 0x110000))) boolT := by
@@ -291,7 +279,7 @@ theorem ofNat_defeq_templChar {n : Nat} (hv : n < 0xd800 ∨ (0xdfff < n ∧ n <
       simp only [decide_eq_false (show ¬ n + 1 ≤ 0xd800 by omega), decide_eq_true h2, decide_eq_true h3] at hall
       have hw : ofNatEnv.HasType 0 [] (andB trueV trueV) boolT := by
         have h := (VEnv.IsDefEq.hasType hYZ).2
-        simp only [decide_eq_true h2, decide_eq_true (show 57344 ≤ n by omega), decide_eq_true h3] at h
+        simp only [decide_eq_true h2, decide_eq_true h3] at h
         osimpa h
       have hf := IsDefEq.instNC ofNatEnv_closed hw .zero o_orF
       have htv : ofNatEnv.HasType 0 [] trueV boolT := by
@@ -302,7 +290,6 @@ theorem ofNat_defeq_templChar {n : Nat} (hv : n < 0xd800 ∨ (0xdfff < n ∧ n <
       osimpa (hall.trans ((by osimpa hf : ofNatEnv.IsDefEq 0 [] (orB falseV (andB trueV trueV)) (andB trueV trueV) boolT).trans
         (by osimpa ha)))
   have disc := dA.trans (dB.trans dC)
-  -- step 4: `Bool.casesOn` at the decided discriminant, and the reflected proof at `true`
   have c1 := IsDefEq.instNC ofNatEnv_closed hn (.succ (.succ (.succ .zero))) o_cs
   onorm at c1
   have c2 := IsDefEq.instNC ofNatEnv_closed hiN (.succ (.succ .zero)) c1
@@ -344,18 +331,15 @@ theorem ofNat_defeq_templChar {n : Nat} (hv : n < 0xd800 ∨ (0xdfff < n ∧ n <
   onorm at i3
   have i4 := IsDefEq.instNC ofNatEnv_closed hrT .zero i3
   have s34 := s4.trans (by onorm at i4 ⊢; exact i4)
-  -- the reflected proof proves the proposition
   have q1 := IsDefEq.instNC ofNatEnv_closed hn (.succ .zero) o_rprop
   onorm at q1
   have hr := IsDefEq.instNC ofNatEnv_closed hrT .zero q1
-  -- `r := Decidable.reflects_decide (Nat.isValidChar n) inst`
   let r := reflDecV (ivcV (natB n)) (instK (natB n) (natB 0xd800) (natB 0xdfff) (natB 0x110000))
   have hrI : ofNatEnv.HasType 0 [] r (ivcV (natB n)) := by osimpa hr
   have sA : ofNatEnv.IsDefEq 0 [] (.app (.const ``Char.ofNat []) (natB n)) (auxV (natB n) r) charTy := by
     have h := s1.trans s2
     onorm at h s34 ⊢
     exact h.trans s34
-  -- step 5: `Char.ofNatAux n r` unfolds to `Char.mk ⟨BitVec.ofNatLT n _⟩ r`
   have hpr : ofNatEnv.HasType 0 [ivcV (.bvar 0), natTy] (privV (.bvar 1) (.bvar 0)) (ltV (.bvar 1) hpowK) :=
     VEnv.IsDefEq.defeqDF (cong2E (weakE (up t_ltF)) (by trivial) (by trivial) (.bvar (.succ .zero)) (weakE size_eq)) o_priv
   have hu2 := IsDefEq.instNC ofNatEnv_closed hpr .zero o_uval
@@ -386,7 +370,6 @@ theorem ofNat_defeq_templChar {n : Nat} (hv : n < 0xd800 ∨ (0xdfff < n ∧ n <
     have h := a2.trans a3
     onorm at h ⊢
     exact h
-  -- step 6: the value is the template's, and the proofs agree
   have hprC : ofNatEnv.HasType 0 [] pr (ltV (natB n) hpowK) := by
     have h1 := IsDefEq.instNC ofNatEnv_closed hn (.succ .zero) hpr
     onorm at h1
@@ -439,8 +422,6 @@ theorem chars_defeq : ∀ cs : List Char,
 theorem strB_defeq_strC (s : String) : ofNatEnv.IsDefEq 0 [] (strB s) (strC s) strTy :=
   .appDF (strCore_ofList strCore_ofNatEnv) (chars_defeq s.toList)
 
-/-- The kernel's expansion of a string literal equals Spec_K's template, in every environment holding
-`OfNatCore`'s pins. -/
 theorem strB_defeq_templ {env : VEnv} (h : OfNatCore env) (s : String) :
     env.IsDefEq 0 [] (strB s) (templ s) strTy :=
   ((strB_defeq_strC s).mono (ofNatEnv_le h)).trans (strC_defeq_templ h.1 s)

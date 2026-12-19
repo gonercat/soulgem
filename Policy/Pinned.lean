@@ -1,18 +1,43 @@
-import Policy.Defs
+module
 
-/-!
-# The pinned baseline as the exclusions' handle
+public import Policy.Defs
+import all Init.Data.Array.Basic
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Power2.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Repr
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Modify
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Name
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.System.IOError
+import all Init.WFExtrinsicFix
+import all Lean.Data.Name
+import all Lean.Data.NameMap.Basic
+import all Lean.Declaration
+import all Lean.Expr
+import all Lean.Level
+import all Std.Data.DHashMap.Basic
+import all Std.Data.DHashMap.Internal.AssocList.Basic
+import all Std.Data.DHashMap.Internal.Defs
+import all Std.Data.DHashMap.Internal.Index
+import all Std.Data.DHashMap.Raw
+import all Std.Data.DHashMap.RawDef
 
-A kernel rule counts as covered when a P clause excludes it. An exclusion reads facts about Init's entries, and
-Init's export is too large for any kernel proof to read. P compares `E` with the literal `Pin.pinned`
-(Policy/Defs.lean), so an exclusion is a theorem over every `E`, with `InPolicy E` its only hypothesis, and it rests on
-no run. That Init's own export is in P is what ties the literal to Init's entries.
+@[expose] public section
 
-`inPolicy_pinned`: in P, `E` holds each pinned entry up to P's equality. `DiffersAt E n`: `E` lacks the pinned entry at
-`n` (every `E` at an unpinned `n`). An exclusion is `PinExcl roots` (below): no export in P differs from
-Init at a name reachable from the roots, and the kernel checks the roots are pinned. `inPolicy_of_inPolicyB`: P
-relative to any baseline is contained in this one, so the literal does not narrow P.
--/
+/-! # The pinned baseline as the exclusions' handle -/
 
 namespace Soulgem.Policy
 
@@ -123,7 +148,6 @@ theorem foldl_isEmpty {α β : Type} {f : Array β → α → Array β} {P : α 
     obtain ⟨h3, h4⟩ := hf acc x h1
     exact ⟨h3, by simpa [h4] using h2⟩
 
-/-- A fold whose step keeps the accumulator at every member returns it. -/
 theorem foldl_keep {α β : Type} {f : β → α → β} {P : α → Prop} (hf : ∀ acc x, P x → f acc x = acc) :
     ∀ (l : List α) (acc : β), (∀ x ∈ l, P x) → l.foldl f acc = acc
   | [], _, _ => rfl
@@ -133,7 +157,6 @@ theorem foldl_keep {α β : Type} {f : β → α → β} {P : α → Prop} (hf :
 
 /-! ## In P, `E` holds every pinned entry -/
 
-/-- The two conjuncts an exclusion reads, out of `InPolicy`. -/
 theorem inPolicy_lit {E : LeanExport.ExportedEnv} (h : InPolicy E) :
     litClosed = true ∧ (clauseLit E.constMap).isEmpty = true := by
   unfold InPolicy policyL at h
@@ -142,7 +165,6 @@ theorem inPolicy_lit {E : LeanExport.ExportedEnv} (h : InPolicy E) :
     exact ⟨h.1, h.2.1⟩
   · contradiction
 
-/-- Clause L read at one pinned entry. -/
 theorem clauseLit_at {E : Env} (h : (clauseLit E).isEmpty = true) {c : ConstantInfo} (hc : c ∈ Pin.pinned) :
     ∃ e, E[c.name]? = some e ∧ ciEq c e = true := by
   unfold clauseLit at h
@@ -155,7 +177,6 @@ theorem clauseLit_at {E : Env} (h : (clauseLit E).isEmpty = true) {c : ConstantI
     · simp [Array.isEmpty_push] at hx
   · simp [Array.isEmpty_push] at hx
 
-/-- Clause L holds when every pinned entry has its equal in `E`. -/
 theorem clauseLit_of {E : Env} (h : ∀ c ∈ Pin.pinned, ∃ e, E[c.name]? = some e ∧ ciEq c e = true) :
     (clauseLit E).isEmpty = true := by
   unfold clauseLit
@@ -164,7 +185,6 @@ theorem clauseLit_of {E : Env} (h : ∀ c ∈ Pin.pinned, ∃ e, E[c.name]? = so
   · intro acc x ⟨e, he, hce⟩
     simp only [he, hce, ↓reduceIte]
 
-/-- Clause 0 read at one pinned entry. -/
 theorem clause0_at {B : Env} {k : Std.HashSet Name} (h : (clause0 B k).isEmpty = true) {c : ConstantInfo}
     (hc : c ∈ Pin.pinned) : k.contains c.name = true ∧ (refs c).all (fun m => (pinOf m).isSome) = true ∧
       ∃ b, B[c.name]? = some b ∧ ciEq c b = true := by
@@ -177,11 +197,11 @@ theorem clause0_at {B : Env} {k : Std.HashSet Name} (h : (clause0 B k).isEmpty =
   · simp only [hc, ↓reduceIte] at hx
     refine ⟨hx, ?_⟩
     unfold pinOk at hc
+    simp only [refsPinned_eq] at hc
     cases hB : B[x.name]? <;> simp only [hB, Bool.and_eq_true, Bool.and_false, Bool.false_eq_true] at hc
     exact ⟨hc.1.1, hc.1.2, _, rfl, hc.2⟩
   · simp [hc, Array.isEmpty_push] at hx
 
-/-- Clause 1 read at one member of `B_K`. -/
 theorem clause1_at {B E : Env} {k : Std.HashSet Name} (h : (clause1 B E k).isEmpty = true) {n : Name}
     (hn : k.contains n = true) : ∃ b e, B[n]? = some b ∧ E[n]? = some e ∧ ciEq b e = true := by
   unfold clause1 at h
@@ -200,15 +220,11 @@ theorem mem_pinned_of_pinOf {n : Name} {c : ConstantInfo} (h : pinOf n = some c)
   unfold pinOf at h
   exact ⟨List.mem_of_find?_eq_some h, by simpa using List.find?_some h⟩
 
-/-- In P, `E` has the pinned entry at every pinned name, up to P's equality. -/
 theorem inPolicy_pinned {E : LeanExport.ExportedEnv} (h : InPolicy E) {n : Name} {c : ConstantInfo}
     (hc : pinOf n = some c) : ∃ e, E.constMap[n]? = some e ∧ ciEq c e = true := by
   obtain ⟨hmem, rfl⟩ := mem_pinned_of_pinOf hc
   exact clauseLit_at (inPolicy_lit h).2 hmem
 
-/-- The literal does not narrow P: an export in P relative to any baseline `B` is in the claim's P. Clause 0 gives
-`ciEq c b` at each pinned `c` and puts `c`'s name in `B_K`; clause 1 gives `ciEq b e` there; `ciEq_trans` joins them.
-Clauses 3-6 are the same functions of `E` in both. -/
 theorem inPolicy_of_inPolicyB {B E : LeanExport.ExportedEnv} (h : InPolicyB B E) : InPolicy E := by
   unfold InPolicyB policyB at h
   split at h
@@ -221,6 +237,7 @@ theorem inPolicy_of_inPolicyB {B E : LeanExport.ExportedEnv} (h : InPolicyB B E)
       simp only [policyLOnTrace, Bool.and_eq_true, and_assoc]
       refine ⟨?_, clauseLit_of fun c hc => ?_, h3, h4, h5, h6⟩
       · unfold litClosed
+        simp only [refsPinned_eq]
         exact List.all_eq_true.2 fun c hc => (clause0_at h0 hc).2.1
       · obtain ⟨hk, -, b, hb, hcb⟩ := clause0_at h0 hc
         obtain ⟨b', e, hb', he, hbe⟩ := clause1_at h1 hk
@@ -230,16 +247,10 @@ theorem inPolicy_of_inPolicyB {B E : LeanExport.ExportedEnv} (h : InPolicyB B E)
     · contradiction
   · contradiction
 
-/-- Clause 2 over the literal: every keyed name is pinned, so with clause 0 no declaration of an `E` in P
-outside the literal has a keyed name. The kernel decides it. -/
 theorem keyedNames_pinned : keyedNames.all (fun n => (pinOf n).isSome) = true := by decide +kernel
 
 /-! ## The exclusions' form -/
 
-/-- `E` differs from the 4.36 Init baseline at `n`: `E` has no entry at `n` equal to the pinned one. It fails closed:
-at an unpinned `n` (`pinOf n = none`) it holds of every `E` (`differsAt_of_unpinned`), so an exclusion `¬ DiffersAt E n`
-at a name `B_K` lacks would make P empty (Init's own export is in P); `not_differsAt` asks for `n` to be pinned,
-and the kernel decides that. -/
 def DiffersAt (E : LeanExport.ExportedEnv) (n : Name) : Prop :=
   ∀ c, pinOf n = some c → ∀ e, E.constMap[n]? = some e → ciEq c e = false
 
@@ -256,50 +267,36 @@ theorem not_differsAt {E : LeanExport.ExportedEnv} (h : InPolicy E) {n : Name} (
   rw [hd c hc e he] at hce
   contradiction
 
-/-! ## An exclusion is a list of roots
-
-An exclusion is `PinExcl roots` for a literal list `roots`. The class it excludes is "`E` differs from Init at
-some name reachable from `roots`" (`PinReach`: a root, or a name that the pinned entry of a reachable name refers to,
-through `refs`, the relation `B_K` is closed under). Reachability covers what the kernel unfolds from the roots'
-entries (`String.ofList`'s body names `List.utf8Encode`), so a row's class is read off its roots.
-The statement carries its own guard: its first part, that the roots are non-empty and every root is pinned, has no
-proof for `[]` nor at a name `B_K` lacks (a typo, a private name in source spelling). Names reached past the roots are
-pinned in P by `litClosed`. A walk that checks a cited constant's type is `PinExcl <literal>` needs no other
-test of what the exclusion means. -/
+/-! ## An exclusion is a list of roots -/
 
 /-- The names reachable from `roots` through the pinned entries' references. -/
 inductive PinReach (roots : List Name) : Name → Prop
   | root {n : Name} : n ∈ roots → PinReach roots n
   | ref {n m : Name} {c : ConstantInfo} : PinReach roots n → pinOf n = some c → m ∈ refs c → PinReach roots m
 
-/-- The roots an exclusion may name: at least one, and every one pinned. With no root the reach is empty and the
-exclusion excludes nothing, so `[]` has no proof; the kernel decides it. -/
 def RootsOk (roots : List Name) : Bool := !roots.isEmpty && roots.all (fun n => (pinOf n).isSome)
 
 /-- A row's exclusion: the roots are `RootsOk`, and in P no export differs from Init at a name reachable from them. -/
 def PinExcl (roots : List Name) : Prop :=
   RootsOk roots = true ∧ ∀ E, InPolicy E → ∀ n, PinReach roots n → ¬ DiffersAt E n
 
-/-- In P, every name reachable from pinned roots is pinned (P's `litClosed`). -/
 theorem pinReach_pinned {E : LeanExport.ExportedEnv} (h : InPolicy E) {roots : List Name}
     (hr : roots.all (fun n => (pinOf n).isSome) = true) {n : Name} (hn : PinReach roots n) :
     (pinOf n).isSome = true := by
   have hl := (inPolicy_lit h).1
   unfold litClosed at hl
+  simp only [refsPinned_eq] at hl
   induction hn with
   | root hm => exact List.all_eq_true.1 hr _ hm
   | ref _ hc hm _ =>
     obtain ⟨hmem, -⟩ := mem_pinned_of_pinOf hc
     exact Array.all_eq_true_iff_forall_mem.1 (List.all_eq_true.1 hl _ hmem) _ hm
 
-/-- Every non-empty list of pinned roots is excluded; the kernel decides `h` (`pinExcl roots (by decide +kernel)`). -/
 theorem pinExcl (roots : List Name) (h : RootsOk roots = true) : PinExcl roots :=
   have hr : roots.all (fun n => (pinOf n).isSome) = true := by
     simp only [RootsOk, Bool.and_eq_true] at h; exact h.2
   ⟨h, fun _ hP _ hn => not_differsAt hP (pinReach_pinned hP hr hn)⟩
 
-/-- No exclusion is vacuous: its reach has a member, and every export without an entry there is in its class (so the
-class is non-empty for every provable `PinExcl`, not only for the rows a reader checked). -/
 theorem PinExcl.nonvacuous {roots : List Name} (h : PinExcl roots) :
     ∃ n, PinReach roots n ∧ ∀ E : LeanExport.ExportedEnv, E.constMap[n]? = none → DiffersAt E n := by
   obtain ⟨h0, -⟩ := h
@@ -307,7 +304,6 @@ theorem PinExcl.nonvacuous {roots : List Name} (h : PinExcl roots) :
   | nil => simp [RootsOk] at h0
   | cons n _ => exact ⟨n, .root (by simp), fun E hE _ _ e he => by rw [hE] at he; cases he⟩
 
-/-- Boundary: an unpinned name gives `none`, and `Bool.false` is pinned. -/
 example : pinOf `Soulgem.NotInInit = none := by decide +kernel
 example : (pinOf `Bool.false).isSome = true := by decide +kernel
 

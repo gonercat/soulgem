@@ -1,13 +1,33 @@
-import Sgcheck.U.WalkPlain
-import Sgcheck.U.WalkNested
-import Sgcheck.U.WalkPiInj
+module
 
-/-! # The block steps of the walk: `Owed`, proved
+public import Sgcheck.U.WalkPlain
+public import Sgcheck.U.WalkNested
+public import Sgcheck.U.WalkPiInj
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Repr
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Name
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.WFExtrinsicFix
+import all Lean.Data.KVMap
+import all Lean.Expr
+import all Lean.Level
 
-`PlainStepOwed` and `PlainStageOwed` are proved in `WalkPlain` under the sweep's refusal of `etaRuleM` rules and π sites
-(`plainRefusedB`, a premise of `AdmitsKT.plain`). `NestedStepOwed` and `NestedStageOwed` are proved in `WalkNested`
-from `Kind.nested` (the model side) under `NestedRefused` and `NestedExtra`, premises of
-`AdmitsKT.nested` that the sweep decides. So `Owed`, and with `WalkPiInj` `PiInjK`, hold with no hypothesis. -/
+@[expose] public section
+
+/-! # The block steps of the walk: `Owed`, proved -/
 
 namespace Sgcheck.U.Walk
 open Lean Lean4Lean Soulgem Soulgem.Spec

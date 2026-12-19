@@ -3,7 +3,17 @@ Copyright (c) 2023 Kyle Miller. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Kyle Miller
 -/
-import Lean
+module
+
+public import Lean
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Data.KVMap
+import all Lean.Expr
+import all Lean.ToExpr
+
+@[expose] public section
 
 /-! # `ToExpr` instances for Mathlib
 
@@ -52,7 +62,7 @@ private def toExprMData (md : MData) : Expr := Id.run do
           | ofSyntax v => mkApp3 (mkConst ``KVMap.setSyntax) e k (toExpr v)
   return e
 
-instance : ToExpr MData where
+@[no_expose] instance : ToExpr MData where
   toExpr := toExprMData
   toTypeExpr := mkConst ``MData
 

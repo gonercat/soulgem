@@ -1,11 +1,18 @@
-import Sgcheck.U.NestedAuxEta5
+module
+
+public import Sgcheck.U.NestedAuxEta5
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
 
 /-! # η containers, forward direction: the parameter substitutions of the row and of the left side -/
 
 namespace Lean4Lean.VEnv.Glued
 open VExpr Soulgem Soulgem.Spec Soulgem.Nested Lean4Lean.VEnv.Infer
 
-/-- A substitution pair over a closed context depends only on the values below the context's length. -/
 theorem substEq_congr_on {env : VEnv} {U : Nat} {Γ₀ : List VExpr} {σ σ' : VExpr.Subst} {Γ : List VExpr}
     (W : Ctx.SubstEq env U Γ₀ σ σ' Γ) (hc : CtxClosed Γ) {τ τ' : VExpr.Subst}
     (h1 : ∀ k < Γ.length, σ k = τ k) (h2 : ∀ k < Γ.length, σ' k = τ' k) : Ctx.SubstEq env U Γ₀ τ τ' Γ := by
@@ -21,7 +28,6 @@ theorem substEq_congr_on {env : VEnv} {U : Nat} {Γ₀ : List VExpr} {σ σ' : V
     rw [← e1, ← e2, ← subst_congr_closed hc'.2 t1]
     exact hh
 
-/-- The entry list `mixσ` substitutes: the first `ts.length` terms replaced by `ts`. -/
 def mixE : List (VExpr × VExpr × List Tok) → List VExpr → List (VExpr × VExpr × List Tok)
   | [], _ => []
   | e :: es, [] => e :: mixE es []
@@ -30,8 +36,8 @@ def mixE : List (VExpr × VExpr × List Tok) → List VExpr → List (VExpr × V
 theorem mixσ_eq_entσ : ∀ (es : List (VExpr × VExpr × List Tok)) (ts : List VExpr) (σ : Subst),
     mixσ σ es ts = entσ σ (mixE es ts)
   | [], _, _ => rfl
-  | e :: es, [], σ => mixσ_eq_entσ es [] _
-  | e :: es, t :: ts, σ => mixσ_eq_entσ es ts _
+  | _e :: es, [], _σ => mixσ_eq_entσ es [] _
+  | _e :: es, _t :: ts, _σ => mixσ_eq_entσ es ts _
 
 theorem mixE_length : ∀ (es : List (VExpr × VExpr × List Tok)) (ts : List VExpr), (mixE es ts).length = es.length
   | [], _ => rfl
@@ -51,7 +57,7 @@ theorem mixE_term : ∀ (es : List (VExpr × VExpr × List Tok)) (ts : List VExp
 
 theorem tσ_id_subst (L : List VExpr) (τ : Subst) {i : Nat} (hi : i < L.length) :
     (tσ .id L i).subst τ = tσ .id (L.map (·.subst τ)) i := by
-  rw [tσ_apply, tσ_apply, dif_pos hi, dif_pos (by simpa using hi)]
+  rw [tσ_apply, tσ_apply, dite_eq_left hi, dite_eq_left (by simpa using hi)]
   simp [List.getElem_reverse]
 
 theorem substEq_onCtx {env : VEnv} {U : Nat} {Γ₀ : List VExpr} {σ σ' : VExpr.Subst} {Γ : List VExpr}
@@ -64,8 +70,6 @@ section WpRule
 variable {K : Base} {P : RowKind} (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U))
 include henv hΓ₀
 
-/-- The key's arguments, read under the row's entries and under the left side's, are a convertible pair of
-parameter substitutions of the container, when the shared entries are convertible. -/
 theorem aux_WpRule {p : RuleP} (hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
     (hnC : p.ctorC = (iCtor bJ jJ qJ).name)
     (hnp : p.introPar.length = bJ.nparams) (hnf : p.nf = (iCtor bJ jJ qJ).fields.length)

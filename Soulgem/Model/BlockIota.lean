@@ -1,4 +1,14 @@
-import Soulgem.Model.BlockFinal
+module
+
+public import Soulgem.Model.BlockFinal
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+public import Soulgem.Model.BlockTypes
+public import Soulgem.Tel
+
+@[expose] public section
 
 /-! # The iota laws -/
 

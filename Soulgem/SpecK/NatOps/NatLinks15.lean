@@ -1,9 +1,17 @@
 /- GENERATED from links_counts.txt; do not edit. -/
-import Soulgem.SpecK.NatOps.NatLinks15_0
-import Soulgem.SpecK.NatOps.NatLinks15_1
-import Soulgem.SpecK.NatOps.NatLinks15_2
-import Soulgem.SpecK.NatOps.NatLinks15_3
-import Soulgem.SpecK.NatOps.NatLinks15_4
+module
+
+public import Soulgem.SpecK.NatOps.NatLinks15_0
+public import Soulgem.SpecK.NatOps.NatLinks15_1
+public import Soulgem.SpecK.NatOps.NatLinks15_2
+public import Soulgem.SpecK.NatOps.NatLinks15_3
+public import Soulgem.SpecK.NatOps.NatLinks15_4
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+
+@[expose] public section
+
 namespace Soulgem.SpecK.NatOps
 set_option maxRecDepth 100000
 

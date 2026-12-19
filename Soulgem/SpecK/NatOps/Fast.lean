@@ -1,19 +1,18 @@
-import Soulgem.Spec.Induct
-/-!
-# Fast equality and hashing of terms
+module
 
-Global instances for the checker's caches. Importing this file changes `DecidableEq VExpr` and
-`Hashable VExpr` for every importer (high priority), which is why they live apart.
--/
+public import Soulgem.Spec.Induct
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Prelude
+import all Init.Util
+
+@[expose] public section
+
+/-! # Fast equality and hashing of terms -/
 namespace Soulgem.SpecK.NatOps
 open Lean4Lean
 
 deriving instance Hashable for VLevel
 
-/-- Equality of lists with a pointer test at every cell (core's `withPtrEqDecEq`), so lists that share a tail,
-as contexts `A :: Γ` do, compare in constant time from the shared cell on. `@[specialize]` instantiates it per
-element type, so no instance closure is built per call (Spec's derived instance allocates one for every level-list
-compare, a file that this repository does not hold). Arguments are borrowed: an equality test takes no reference counts. -/
 @[specialize] def decEqListP {α} [DecidableEq α]
     (pe : (a b : List α) → (k : Unit → Bool) → (h : a = b → k () = true) → Bool)
     (hw : ∀ a b k h, pe a b k h = k ()) : (a b : @& List α) → Decidable (a = b)
@@ -29,13 +28,6 @@ compare, a file that this repository does not hold). Arguments are borrowed: an 
     | [], _ :: _ => isFalse nofun
     | _ :: _, [] => isFalse nofun
 
-/-- Equality of terms with a pointer test at every node (core's `withPtrEqDecEq`), so subterms the
-two sides share compare in constant time; the derived instance walks both trees in full.
-Logically `withPtrEqDecEq a b k` is `k ()`, so every theorem about `decEqV` is about the tree walk;
-the pointer test exists only in compiled code: `withPtrEq` is `noncomputable` and the compiler (4.36) substitutes `withPtrEqUnsafe` only after checking that `VExpr`, `List VLevel` and `List VExpr` hold no types or type formers,
-and a run's answer trusts that substitution and the runtime's pointer semantics. Leaves are decided
-  here, not by Spec's derived instance; only a constructor mismatch falls through to it. Arguments
-  are borrowed. -/
 def decEqV : (a b : @& VExpr) → Decidable (a = b)
   | a, b => withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) a b fun _ =>
     match a, b with
@@ -56,11 +48,8 @@ def decEqV : (a b : @& VExpr) → Decidable (a = b)
 
 instance (priority := high) : DecidableEq VExpr := decEqV
 
-/-- Contexts compare cell by cell with a pointer test (T4): equal contexts usually share their cells. -/
 instance (priority := high) : DecidableEq (List VExpr) := decEqListP withPtrEq (fun _ _ _ _ => rfl)
 
-/-- A hash of the top `n` levels of a term: a function of the term, so lawful with any lawful
-equality, and bounded in cost on terms whose trees are exponential in their sharing. -/
 def hashV : Nat → VExpr → UInt64
   | 0, _ => 11
   | _ + 1, .bvar i => mixHash 3 (hash i)
@@ -72,23 +61,11 @@ def hashV : Nat → VExpr → UInt64
 
 instance (priority := high) : Hashable VExpr := ⟨hashV 8⟩
 
-/-! ### Kernel-evaluable key hashes
-
-`mixHash`, `String.hash` and so `Name.hash` have no value in Lean's kernel, so a cache keyed by `hash` is stuck
-there and `decide +kernel` of a certifier cannot run (`mixHash 3 4 == 0` is stuck). A cache
-key's hash is not in any soundness statement (a wrong one can only miss, `HKey`), so the keys of `HKey.of` use this
-class: the same walks over Nat arithmetic modulo a prime below 2^40. The modulus keeps `h * 1000003 + x + 1` below
-2^60 for `h` below it and `x` below 2^40, so compiled code stays in unboxed scalars (Lean's small `Nat` is below 2^63):
-with the Mersenne prime 2^61 - 1 every mix overflowed into GMP. A larger `x` (a long name's
-  character
-sum never is; a `.num` component or a bound variable index could be) only costs that one mix a GMP step. -/
+/-! ### Kernel-evaluable key hashes -/
 
 class KHash (κ : Type) where
   kh : κ → Nat
 
-/-- 2^40 - 87, prime. `@[noinline]`: inlined, the literal (above 2^32) compiles to `lean_cstr_to_nat("1099511627689")`
-at every `mixN` call, a decimal parse through GMP per mix. Kept out of line, it is one boxed
-  constant made once at initialization. -/
 @[noinline] def khMod : Nat := 1099511627689
 
 def mixN (h x : Nat) : Nat := (h * 1000003 + x + 1) % khMod

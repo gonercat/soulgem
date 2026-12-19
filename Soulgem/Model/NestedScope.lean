@@ -1,5 +1,12 @@
-import Soulgem.Model.BlockScope
-import Soulgem.Model.Restore
+module
+
+public import Soulgem.Model.BlockScope
+public import Soulgem.Model.Restore
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Meta.Defs
+import all Init.Prelude
+
+@[expose] public section
 
 /-! # Restoration preserves scoping -/
 

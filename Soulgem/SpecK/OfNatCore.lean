@@ -1,15 +1,22 @@
-import Soulgem.SpecK.Templ
-import Soulgem.SpecK.OfNatPinData
-import Soulgem.SpecK.OfNatQ
-import Soulgem.SpecK.OfNatCertData
-/-!
-# `Char.ofNat`'s pins and certified questions
+module
 
-`OfNatCore env`: `TemplCore` and the pins of `Char.ofNat`'s reduction at a code point (`ofNatConsts`, `ofNatDefs`,
-generated from v4.36.0's Init). `ofNatEnv` is the least environment
-holding them. OfNatQ.lean's questions are asked here of the recorded search (OfNatCertData.lean): one kernel run for
-all typings and one for all rows. TemplOfNat.lean reads the answers.
--/
+public import Soulgem.SpecK.Templ
+public import Soulgem.SpecK.OfNatPinData
+public import Soulgem.SpecK.OfNatQ
+public import Soulgem.SpecK.OfNatCertData
+import all Init.Control.State
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Repr
+import all Init.Prelude
+import all Init.Util
+import all Lean.Level
+public import Soulgem.CoreModel
+public import Soulgem.SpecK.NatOps.CertifySound
+
+@[expose] public section
+
+/-! # `Char.ofNat`'s pins and certified questions (KN K7) -/
 namespace Soulgem.SpecK
 open Lean Lean4Lean VExpr Soulgem.Spec Soulgem.BlockModel
 open Soulgem.SpecK.NatOps hiding natTy
@@ -50,8 +57,6 @@ theorem ofNatEnv_le {env : VEnv} (h : OfNatCore env) : ofNatEnv ≤ env :=
         · exact h.1.2.2.2 _ hm
       · exact h.2.2 _ hm⟩
 
-/-- Control: `OfNatCore` is satisfiable (every pin is the least environment's own; the pin lists do not shadow each
-other, or `constB` would refuse the shadowed entry). -/
 theorem ofNatCore_ofNatEnv : OfNatCore ofNatEnv := by
   have h1 : natCoreConsts.all (constB ofNatEnv) = true := by decide +kernel
   have h2 : templConsts.all (constB ofNatEnv) = true := by decide +kernel
@@ -91,7 +96,6 @@ theorem ofNatEnv_closed : Closed ofNatEnv := by
       exact ⟨⟨exprClosedB_sound this.1.1, exprClosedB_sound this.2⟩,
         ⟨exprClosedB_sound this.1.2, exprClosedB_sound this.2⟩⟩
 
-/-- A pinned equation of `ofNatEnv`, found by name and compared (`ivc_rule`'s form). -/
 theorem ofNat_rule {n : Name} {d : VDefEq} (h : (ofNatRules.lookup n).any (defB · d) = true) : ofNatEnv.defeqs d := by
   cases hl : ofNatRules.lookup n with
   | none => simp only [hl, Option.any_none, Bool.false_eq_true] at h
@@ -108,7 +112,6 @@ theorem ofNatConv_sound : ofNatConv.Sound ofNatEnv :=
 
 def typB (x : List VExpr × VExpr × VExpr) : Bool := inferC ofNatEnv 0 ofNatConv x.1 x.2.1 == some x.2.2
 
--- one kernel run per question, so each run's peak memory is its own row's
 theorem q_t0 : typB ofNatTypings[0] = true := by decide +kernel
 theorem q_t1 : typB ofNatTypings[1] = true := by decide +kernel
 theorem q_t2 : typB ofNatTypings[2] = true := by decide +kernel

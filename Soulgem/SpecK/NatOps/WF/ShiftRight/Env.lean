@@ -1,6 +1,12 @@
-/- The WF operation for `Nat.shiftRight`: core groups, closure pins and rows (WFEnv.lean). -/
-import Soulgem.SpecK.NatOps.WFEnv
-import Soulgem.SpecK.NatOps.ShiftRightPinData
+module
+
+public import Soulgem.SpecK.NatOps.WFEnv
+public import Soulgem.SpecK.NatOps.ShiftRightPinData
+import all Init.Prelude
+public import Soulgem.CoreModel
+
+@[expose] public section
+
 namespace Soulgem.SpecK.NatOps
 open Lean Lean4Lean Op
 

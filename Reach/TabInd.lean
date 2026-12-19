@@ -1,15 +1,35 @@
-import Reach.Tab
+module
 
-/-!
-# Inductive, core and quotient steps over the static table
+public import Reach.Tab
+import all Init.Control.State
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Order.Factories
+import all Init.Data.Repr
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Name
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.Util
+import all Init.WFExtrinsicFix
+import all Lean.Data.KVMap
+import all Lean.Expr
+import all Lean.Level
+public import Soulgem.Model.BlockTypes
 
-`Tab.lean` serves the definition, theorem and opaque steps. Here the other `AdmitsK` constructors read the prefix
-through the same table. `TInv` states the prefix's environment equals `T.envT base k` and its record view is read
-from the inductive sublog `T.indOf k`, so a premise at the table is the step's premise at the prefix by rewriting.
+@[expose] public section
 
-What a step adds to the environment is stated once per operation as `Adds env env' cs ds` (the constants `cs`
-shadowing `env`'s, the equations `ds`), so the next bound's rows and equations are compared with computed lists.
--/
+/-! # Inductive, core and quotient steps over the static table -/
 
 namespace Soulgem.SpecK.Transfer
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK
@@ -63,7 +83,6 @@ theorem adds_foldl_addDefEq : ∀ (ds : List VDefEq) (env : VEnv), Adds env (ds.
     have h := (adds_addDefEq env d).trans (adds_foldl_addDefEq ds (env.addDefEq d))
     simpa using h
 
-/-- A monadic fold whose every step adds a known batch adds their concatenation (later batches shadow). -/
 theorem adds_foldlM {α : Type} (g : α → List (Name × VConstant) × List VDefEq) (f : VEnv → α → Option VEnv)
     (hf : ∀ e j e', f e j = some e' → Adds e e' (g j).1 (g j).2) :
     ∀ (l : List α) (env env' : VEnv), l.foldlM f env = some env' →
@@ -125,8 +144,6 @@ def piCs (tys : List InductiveType) (r : RBlock) : List (Name × VConstant) :=
 def piDs (tys : List InductiveType) (r : RBlock) : List VDefEq :=
   (List.range r.nuser).flatMap fun j => (piStep tys r j).2
 
-/-- No template name is a `.num` name, so every hidden projection name (`piName`, a `.num` of a `.num`) is
-template-free, and so is every name `piCs` adds: tab_plain's `hlit` needs only the block's own names checked. -/
 theorem templFreeB_num_num (J : Name) (k i : Nat) : templFreeB (.num (.num J k) i) = true := by
   have h : templNames.all (fun m => match m with | .num _ _ => false | _ => true) = true := by decide
   cases hm : templNames.contains (.num (.num J k) i)
@@ -166,18 +183,14 @@ theorem adds_piEnvK {tys : List InductiveType} {r : RBlock} {env env' : VEnv} (h
     · rename_i hcond
       cases h₂
       have := hp.trans (adds_addDefEq _ (r.b.etaRulePM (piNames r j) j c))
-      rw [if_pos hcond]
+      rw [ite_eq_left hcond]
       simpa using this
     · rename_i hcond
       cases h₂
-      rw [if_neg hcond, List.append_nil]
+      rw [ite_eq_right hcond, List.append_nil]
       exact hp
 
-/-! ## The plain inductive step
-
-The step's premises at the table: `buildK`, the nesting test, `WF`, the recursor pin and `LetTyped` read the table's
-definitions, record view (the sublog with the block added, for the pin) and environment. What the block adds
-(`blockCs`, `piCs`; `blockDs`, eta, `piDs`) is compared with the rows and equations at `k`. -/
+/-! ## The plain inductive step -/
 
 theorem tab_plain {T : Tab} {base : VEnv} {E : List KDecl} {kL k : Nat} (hS : TabSound T)
     {lps : List Name} {nps : Nat} {tys : List InductiveType} {recs : List KRec} {n : Nat} {b : SBlock}
@@ -224,7 +237,6 @@ theorem tab_plain {T : Tab} {base : VEnv} {E : List KDecl} {kL k : Nat} (hS : Ta
   have htk := take_succ_of hk
   obtain rfl := hT.env
   obtain rfl := hT.recEq
-  -- the literal phase
   have hlitrow : ∀ c rc, T.find c = some rc → rc.pos = k → IsLitNameG c = true →
       ∃ s ∈ declLits (.inductDecl lps nps tys false), c = litName s :=
     fun c rc hf hp hl => hnamesL c (hp ▸ hS c rc hf) hl
@@ -243,7 +255,6 @@ theorem tab_plain {T : Tab} {base : VEnv} {E : List KDecl} {kL k : Nat} (hS : Ta
   simp only [List.nil_append] at hAd
   have hle : T.envL base k ≤ envπ :=
     (Nested.add_le h1).trans ((plainEnvK_le tys b env₁).trans (piEnvK_le h2'))
-  -- no literal made ready by the block
   have hnil : litsNew (E.take k) (.inductDecl lps nps tys false) (T.envL base k) envπ = [] := by
     rcases hlit with ⟨hkL, hl⟩ | ⟨-, hfr⟩
     · unfold litsNew; rw [hTI.nolit (Nat.le_of_lt hkL), hl]; rfl
@@ -255,7 +266,6 @@ theorem tab_plain {T : Tab} {base : VEnv} {E : List KDecl} {kL k : Nat} (hS : Ta
         rw [(List.mem_append.mp hx).elim (piCs_templFree _ _ x) (List.all_eq_true.mp hfr x)] at hcf; cases hcf
   have hQ : LitsEq envπ (litsNew (E.take k) (.inductDecl lps nps tys false) (T.envL base k) envπ) envπ := by
     rw [hnil]; exact .nil
-  -- the premises at the prefix
   have hl' : defValOf (E.take k) = T.lookT k := funext hT.look
   have hv' := hT.view
   have hbE : buildE (coreAt base) n (E.take k) (T.envL base k) (T.recOf k) lps nps tys = some b := by
@@ -280,7 +290,6 @@ theorem tab_plain {T : Tab} {base : VEnv} {E : List KDecl} {kL k : Nat} (hS : Ta
     · exact Or.inl hl
     · exact Or.inr (litVal_typed_of_templ (hTI.templ hkL).core0)
   have hI' : LitInvK envπ := LitInvK.plainStep hI hP hTW h1 hnG hv h2' hQ
-  -- the invariant one entry further
   have hT' : TInv T base E (k + 1) envπ (T.recOf k ++ [RBlock.plain b]) := by
     refine tinv_succ hk (fun c => ∃ rc, T.find c = some rc ∧ rc.pos = k) (fun c rc hf hp => ⟨rc, hf, hp⟩) hT
       ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ hrec.symm
@@ -351,7 +360,6 @@ theorem tab_plain {T : Tab} {base : VEnv} {E : List KDecl} {kL k : Nat} (hS : Ta
     · obtain ⟨hcore, hc, hd⟩ := hTk (by omega)
       exact templCore_of_tinv hT' (htk ▸ hA') hcore hc hd
 
-/-- A core entry's declaration is an inductive, a quotient or an axiom: never a definition or theorem. -/
 theorem coreMatches_kind {look : Name → Option (List Name × Expr)} {kv : RecView} {env : VEnv} {rec : List RBlock}
     {base : VEnv} {d : Declaration} (h : CoreMatches look kv env rec base d) :
     ∀ E : List KDecl, ∀ rs, ∀ x, defValOf (E ++ [⟨d, rs⟩]) x = defValOf E x := by
@@ -361,9 +369,6 @@ theorem coreMatches_kind {look : Name → Option (List Name × Expr)} {kv : RecV
   · rfl
   · cases d <;> first | rfl | exact absurd hm id
 
-/-- A core entry at position `k` that brings its names (a core inductive, the first `.quotDecl`, or a core axiom of
-`base`): the environment is unchanged, its names' rows carry `base`'s constants. A repeated `.quotDecl` brings no
-name and goes through `tab_coreAgain`. The log facts `coreLogK` read are decided on the prefix. -/
 theorem tab_core {T : Tab} {base : VEnv} {E : List KDecl} {kL k : Nat} (hS : TabSound T) {e : KDecl} {n : Nat}
     (hk : E[k]? = some e)
     (hcm : CoreMatches (T.lookT k) (T.kvOf base k) (T.envT base k) (T.recOf k) base e.decl)
@@ -428,8 +433,6 @@ theorem tab_core {T : Tab} {base : VEnv} {E : List KDecl} {kL k : Nat} (hS : Tab
   refine ⟨T.envT base k, coreRecK e.decl (T.recOf k), htk ▸ hA', hI, ⟨hT', fun _ => ?_, fun h => absurd h (by omega)⟩⟩
   rw [htk, List.map_append, List.flatMap_append, hTI.nolit (by omega)]; simp [hl]
 
-/-- A core entry that brings no name (a repeated `.quotDecl` over a base holding the quotient, which `core` admits by
-`quotK`'s `quotInK`): every name it declares is declared already, no row sits at `k`, the environment is unchanged. -/
 theorem tab_coreAgain {T : Tab} {base : VEnv} {E : List KDecl} {kL k : Nat} {e : KDecl} {n : Nat}
     (hk : E[k]? = some e)
     (hcm : CoreMatches (T.lookT k) (T.kvOf base k) (T.envT base k) (T.recOf k) base e.decl)
@@ -475,10 +478,7 @@ theorem tab_coreAgain {T : Tab} {base : VEnv} {E : List KDecl} {kL k : Nat} {e :
   refine ⟨T.envT base k, coreRecK e.decl (T.recOf k), htk ▸ hA', hI, ⟨hT', fun _ => ?_, fun h => absurd h (by omega)⟩⟩
   rw [htk, List.map_append, List.flatMap_append, hTI.nolit (by omega)]; simp [hl]
 
-/-! ## A block's `WF` moves to a larger environment
-
-A block refused by the conversion-free decider is decided at its closure (`checkWFWith` with judgments emitted there) and moved to the prefix by `SBlock.WF.mono`: every judgment of `WF` is monotone, and the constructors'
-environment is `withTypes` of each, ordered by `addConst_mono` whenever the larger one exists. -/
+/-! ## A block's `WF` moves to a larger environment -/
 
 theorem foldlM_addConst_mono {α} (g : α → Name × VConstant) : ∀ (ts : List α) {e f e' f' : VEnv}, e ≤ f →
     ts.foldlM (fun x t => x.addConst (g t).1 (g t).2) e = some e' →

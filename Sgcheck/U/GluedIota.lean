@@ -1,10 +1,14 @@
-import Sgcheck.U.GluedBlock
+module
 
-/-! # Iota soundness for plain blocks
+public import Sgcheck.U.GluedBlock
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
 
-Generic pieces first: telescope typings read back through Π-injectivity at the block's prefix, the fit two entry
-lists reach when one is entailed by the other, the inversion of an entailed constructor chain, and the de Bruijn
-bookkeeping of `entσ`, `remap` and `place`. -/
+@[expose] public section
+
+/-! # Iota soundness for plain blocks -/
 
 namespace Lean4Lean
 namespace VEnv
@@ -26,8 +30,6 @@ theorem spec_forallTel_eq : ∀ (tel : List VExpr) (b : VExpr), Spec.forallTel t
   | [], _ => rfl
   | A :: tel, b => by simp only [Spec.forallTel, forallTel, spec_forallTel_eq tel b]
 
-/-- A λ-telescope typed at the Π-telescope over the same binders types its body at the Π's body, where
-Π-injectivity holds. -/
 theorem telTyped_of_hasType {env : VEnv} (hI : env.InjChain) (henv : env.Ordered) {U : Nat} :
     ∀ {Γ tel : List VExpr} {b res : VExpr}, OnCtx Γ (env.IsType U) →
       env.HasType U Γ (lamTelE tel b) (forallTel tel res) → TelTyped env U Γ tel b res
@@ -88,7 +90,6 @@ theorem forall₂_append_split {α β : Type} {R : α → β → Prop} :
     obtain ⟨h1, h2⟩ := forall₂_append_split hF (by simpa using hl)
     exact ⟨.cons h h1, h2⟩
 
-/-- Arguments that are variables of a context pick its entries. -/
 theorem forall₂_vars {α : Type} {R : α → VExpr → Prop} {S : α → (VExpr × VExpr × List Tok) → Prop}
     (es : List (VExpr × VExpr × List Tok)) :
     ∀ (n L : Nat) (xs : List α), L + n ≤ es.length →
@@ -118,13 +119,13 @@ theorem entσ_apply : ∀ (σ : Subst) (es : List (VExpr × VExpr × List Tok)) 
     rw [entσ_apply]
     simp only [List.length_cons, List.reverse_cons]
     by_cases h : i < es.length
-    · rw [dif_pos h, dif_pos (by omega), List.getElem_append_left (by simpa using h)]
-    · rw [dif_neg h]
+    · rw [dite_eq_left h, dite_eq_left (by omega), List.getElem_append_left (by simpa using h)]
+    · rw [dite_eq_right h]
       by_cases h' : i = es.length
       · subst h'
-        rw [dif_pos (by omega), List.getElem_append_right (by simp)]
+        rw [dite_eq_left (by omega), List.getElem_append_right (by simp)]
         simp [Subst.cons]
-      · rw [dif_neg (by omega)]
+      · rw [dite_eq_right (by omega)]
         obtain ⟨k, rfl⟩ : ∃ k, i = es.length + 1 + k := ⟨i - es.length - 1, by omega⟩
         rw [show es.length + 1 + k - es.length = k + 1 by omega,
           show es.length + 1 + k - (es.length + 1) = k by omega]
@@ -139,27 +140,26 @@ theorem entρ_apply : ∀ (ρ : SEnv) (es : List (VExpr × VExpr × List Tok)) (
     rw [entρ_apply]
     simp only [List.length_cons, List.reverse_cons]
     by_cases h : i < es.length
-    · rw [dif_pos h, dif_pos (by omega), List.getElem_append_left (by simpa using h)]
-    · rw [dif_neg h]
+    · rw [dite_eq_left h, dite_eq_left (by omega), List.getElem_append_left (by simpa using h)]
+    · rw [dite_eq_right h]
       by_cases h' : i = es.length
       · subst h'
-        rw [dif_pos (by omega), List.getElem_append_right (by simp)]
+        rw [dite_eq_left (by omega), List.getElem_append_right (by simp)]
         simp [SEnv.cons]
-      · rw [dif_neg (by omega)]
+      · rw [dite_eq_right (by omega)]
         obtain ⟨k, rfl⟩ : ∃ k, i = es.length + 1 + k := ⟨i - es.length - 1, by omega⟩
         rw [show es.length + 1 + k - es.length = k + 1 by omega,
           show es.length + 1 + k - (es.length + 1) = k by omega]
         rfl
 
-/-- The variable at level `L` of a context of `es.length` entries reads entry `L`. -/
 theorem var_entσ {es : List (VExpr × VExpr × List Tok)} {L : Nat} (h : L < es.length) (σ : Subst) :
     (Spec.var es.length L).subst (entσ σ es) = (es[L]'h).2.1 := by
-  simp only [Spec.var, subst_bvar, entσ_apply, dif_pos (show es.length - 1 - L < es.length by omega),
+  simp only [Spec.var, subst_bvar, entσ_apply, dite_eq_left (show es.length - 1 - L < es.length by omega),
     List.getElem_reverse, show es.length - 1 - (es.length - 1 - L) = L by omega]
 
 theorem var_entρ {es : List (VExpr × VExpr × List Tok)} {L : Nat} (h : L < es.length) (ρ : SEnv) :
     entρ ρ es (es.length - 1 - L) = (· ∈ (es[L]'h).2.2) := by
-  simp only [entρ_apply, dif_pos (show es.length - 1 - L < es.length by omega), List.getElem_reverse,
+  simp only [entρ_apply, dite_eq_left (show es.length - 1 - L < es.length by omega), List.getElem_reverse,
     show es.length - 1 - (es.length - 1 - L) = L by omega]
 
 /-! ## Renaming -/
@@ -169,8 +169,8 @@ theorem remap_subst (g : Nat → Nat) : ∀ (e : VExpr) (k : Nat) (σ : Subst),
   | .bvar i, k, σ => by
     simp only [Spec.remap]
     split <;> rename_i h
-    · exact (if_pos h).symm
-    · exact (if_neg h).symm
+    · exact (ite_eq_left h).symm
+    · exact (ite_eq_right h).symm
   | .sort _, _, _ => rfl
   | .const _ _, _, _ => rfl
   | .app f a, k, σ => by
@@ -184,7 +184,7 @@ theorem remap_subst (g : Nat → Nat) : ∀ (e : VExpr) (k : Nat) (σ : Subst),
     | succ i =>
       by_cases h : i < k
       · simp [h, Subst.lift]
-      · simp only [show ¬i + 1 < k + 1 by omega, h, if_false, Subst.lift,
+      · simp only [show ¬i + 1 < k + 1 by omega, h, ite_false, Subst.lift,
           show i + 1 - (k + 1) = i - k by omega]
         rfl
   | .forallE A b, k, σ => by
@@ -196,11 +196,10 @@ theorem remap_subst (g : Nat → Nat) : ∀ (e : VExpr) (k : Nat) (σ : Subst),
     | succ i =>
       by_cases h : i < k
       · simp [h, Subst.lift]
-      · simp only [show ¬i + 1 < k + 1 by omega, h, if_false, Subst.lift,
+      · simp only [show ¬i + 1 < k + 1 by omega, h, ite_false, Subst.lift,
           show i + 1 - (k + 1) = i - k by omega]
         rfl
 
-/-- Substitutions that agree below `k` agree on a term closed at `k`. -/
 theorem subst_congr_closed : ∀ {e : VExpr} {k : Nat} {σ τ : Subst}, e.ClosedN k → (∀ i < k, σ i = τ i) →
     e.subst σ = e.subst τ
   | .bvar i, _, _, _, h, H => H i h
@@ -236,8 +235,6 @@ theorem lookup_shift_eq : ∀ (l Γ : List VExpr) {i : Nat} {T : VExpr}, Lookup 
     have e2 : liftN (x :: l).length T = (liftN l.length T).lift := by rw [List.length_cons, liftN_succ]
     rw [e, e2]; exact this
 
-/-- Entry `j` of a telescope is looked up, in the reversed telescope over `Γ0`, at index `len - 1 - j`, with its
-type shifted past the later binders. -/
 theorem lookup_rev_eq : ∀ (tel Γ0 : List VExpr) (j : Nat) (hj : j < tel.length),
     Lookup (tel.reverse ++ Γ0) (tel.length - 1 - j) (liftN (tel.length - j) tel[j])
   | [], _, _, hj => absurd hj (by simp)
@@ -266,9 +263,8 @@ theorem entσ_skip : ∀ (l : List (VExpr × VExpr × List Tok)) (σ : Subst) (i
 theorem entσ_append : ∀ (l1 l2 : List (VExpr × VExpr × List Tok)) (σ : Subst),
     entσ σ (l1 ++ l2) = entσ (entσ σ l1) l2
   | [], _, _ => rfl
-  | e :: l1, l2, σ => entσ_append l1 l2 _
+  | _e :: l1, l2, _σ => entσ_append l1 l2 _
 
-/-- The substitution reached by a prefix reads as the full one past the later entries. -/
 theorem entσ_take (es : List (VExpr × VExpr × List Tok)) (σ : Subst) (j i : Nat) :
     entσ σ (es.take j) i = entσ σ es (i + (es.length - j)) := by
   have h := entσ_append (es.take j) (es.drop j) σ
@@ -277,16 +273,15 @@ theorem entσ_take (es : List (VExpr × VExpr × List Tok)) (σ : Subst) (j i : 
   rw [List.length_drop] at this
   rw [h]; exact this.symm
 
-/-- `place` then the entries of the target context: the source term at the entries its levels pick. -/
 theorem place_entσ {d0 : Nat} {m : Nat → Nat} {e : VExpr} (he : e.ClosedN d0)
     {es : List (VExpr × VExpr × List Tok)} (hm : ∀ L < d0, m L < es.length) (σ : Subst) :
     (Spec.place d0 m es.length e).subst (entσ σ es) =
       e.subst (entσ σ ((List.range d0).map fun L => es[m L]!)) := by
   rw [Spec.place, remap_subst]
   refine subst_congr_closed he fun i hi => ?_
-  simp only [Nat.not_lt_zero, if_false, Nat.sub_zero, Nat.add_zero]
+  simp only [Nat.not_lt_zero, ite_false, Nat.sub_zero, Nat.add_zero]
   have h1 := hm (d0 - 1 - i) (by omega)
-  rw [entσ_apply, dif_pos (by omega), entσ_apply, dif_pos (by simpa using hi)]
+  rw [entσ_apply, dite_eq_left (by omega), entσ_apply, dite_eq_left (by simpa using hi)]
   simp only [List.getElem_reverse, List.length_map, List.length_range, List.getElem_map,
     List.getElem_range]
   rw [getElem!_pos es _ h1]
@@ -303,8 +298,6 @@ variable {K : Base} {α : Type} {R : (VExpr × VExpr × List Tok) → α → Pro
 def ChainOf (R : (VExpr × VExpr × List Tok) → α → Prop) (Z : Tok → Prop) (as : List α) (b : Tok) : Prop :=
   ∃ esF z, b = mkChain esF z ∧ Z z ∧ List.Forall₂ R esF as
 
-/-- What a chain entailed by such chains says of each field: it converts to one of theirs and its tokens lie
-below theirs. -/
 def FieldEnt (K : Base) (R : (VExpr × VExpr × List Tok) → α → Prop) (S : α → Tok → Prop)
     (e : VExpr × VExpr × List Tok) (a : α) : Prop :=
   (∃ e', R e' a ∧ TyEq K K.Γ e.1 e'.1 ∧ TmEq K e.1 e.2.1 e'.2.1) ∧ ∀ b ∈ e.2.2, Down K (S a) b
@@ -334,7 +327,6 @@ theorem cj_chainOf (hR : ∀ e a, R e a → ∀ b ∈ e.2.2, Down K (S a) b)
           · exact hR _ _ hr b hb
           · exact ih2 b hb
 
-/-- A chain entailed by chains of one constructor ends where they end, field by field below theirs. -/
 theorem ent_chain_inv (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hR : ∀ e a, R e a → ∀ b ∈ e.2.2, Down K (S a) b)
     (hZ : ∀ z, Z z → ∀ D t x r, z ≠ .carg D t x r) {I c : Name} {L : List VLevel} :
     ∀ (fE : List (VExpr × VExpr × List Tok)) (as : List α) (X : List Tok),
@@ -377,15 +369,10 @@ section Fit2
 variable {K : Base} {O : Oracle} (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U))
 include henv hΓ₀
 
-/-- What the second list's entry must be to the first's: its term converts to the first's, or its type is a
-proposition (and it has no tokens: then proof irrelevance converts the terms); its tokens lie below the first's. -/
 def RelP (K : Base) (e2 e : VExpr × VExpr × List Tok) : Prop :=
   (TmEq K e2.1 e2.2.1 e.2.1 ∨ (K.env.HasType K.U K.Γ e2.1 (.sort .zero) ∧ e2.2.2 = [])) ∧
     ∀ b ∈ e2.2.2, Down K (· ∈ e.2.2) b
 
-/-- Two argument lists of one telescope, the second's terms converting to the first's (or proofs of a
-proposition) and its tokens below the first's, reach a fit of the first's substitution against the second's, over
-the first's observations. -/
 theorem TelRaw.fits2P {E : VEnv} (hE : E.Ordered) (hv : Valid K O E) {res : VExpr} {tel : List VExpr} :
     ∀ {Γ0 : List VExpr} {σa σb σ' σ2 : Subst} {ρa ρb ρ' ρ2 : SEnv} {es es2 : List (VExpr × VExpr × List Tok)},
     TelRaw K O tel σa ρa es σ' ρ' → TelRaw K O tel σb ρb es2 σ2 ρ2 →
@@ -431,8 +418,6 @@ theorem TelRaw.fits2 {E : VEnv} (hE : E.Ordered) (hv : Valid K O E) {res : VExpr
     Fits K O (tel.reverse ++ Γ0) σ' σ2 ρ' ∧ ∀ i b, ρ2 i b → Down K (ρ' i) b :=
   TelRaw.fits2P henv hΓ₀ hE hv h1 h2 (forall₂_imp (fun _ _ h => ⟨.inl h.1, h.2⟩) hrel) hΓ hT hf H
 
-/-- Arguments of a telescope at levels `ls` are arguments of it at equivalent levels `ls0`: same terms, same
-tokens, so the same substitution and environment. -/
 theorem TelRaw.lvl {E : VEnv} (hE : E.Ordered) (hv : Valid K O E) {res : VExpr} {U' : Nat}
     {ls ls0 : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U) (hls0 : ∀ l ∈ ls0, l.WF K.U)
     (heq : List.Forall₂ (· ≈ ·) ls ls0) {tel : List VExpr} :
@@ -550,7 +535,6 @@ theorem TelRaw.length_eq {K : Base} {O : Oracle} {tel : List VExpr} {σ σ' : Su
   | nil => rfl
   | cons _ _ _ ih => simp [ih]
 
-/-- Entry `i` of a telescope's entries has the binder's type under the substitution the earlier entries reach. -/
 theorem TelRaw.entry_type {K : Base} {O : Oracle} {tel : List VExpr} {σ σ' : Subst} {ρ ρ' : SEnv}
     {es : List (VExpr × VExpr × List Tok)} (h : TelRaw K O tel σ ρ es σ' ρ') :
     ∀ i (hi : i < es.length) (ht : i < tel.length), (es[i]'hi).1 = (tel[i]'ht).subst (entσ σ (es.take i)) := by

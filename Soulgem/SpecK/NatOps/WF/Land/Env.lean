@@ -1,6 +1,13 @@
-/- The WF operation for `Nat.land`: core groups, closure pins and rows (WFEnv.lean). -/
-import Soulgem.SpecK.NatOps.WFEnv
-import Soulgem.SpecK.NatOps.LandPinData
+module
+
+public import Soulgem.SpecK.NatOps.WFEnv
+public import Soulgem.SpecK.NatOps.LandPinData
+import all Init.Prelude
+public import Soulgem.CoreModel
+public import Soulgem.SpecK.NatOps.NumBits
+
+@[expose] public section
+
 namespace Soulgem.SpecK.NatOps
 open Lean Lean4Lean Op
 

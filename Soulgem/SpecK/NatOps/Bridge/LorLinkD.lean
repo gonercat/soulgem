@@ -1,7 +1,12 @@
 /- GENERATED Nat.lor's closure from the 4.36 export by GenItem.lean (apiG28.sh, GENITEM_SELF=1, default theorem model);
 export sha256 93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba,
 GenItem.lean sha256 fe732c669df3e7ef..; do not edit. -/
-import Soulgem.SpecK.NatOps.Bridge.LinkTN
+module
+
+public import Reach.LinkTN
+
+@[expose] public section
+
 namespace Soulgem.SpecK.NatOps.Bridge.Lor.O1
 open Lean Lean4Lean Soulgem.Spec Soulgem.SpecK Soulgem.CheckerReach
 set_option maxRecDepth 100000

@@ -1,6 +1,20 @@
-import Soulgem.Model.BlockRec
-import Soulgem.Model.EnvExt
-import Soulgem.Model.Subst
+module
+
+public meta import Soulgem.Model.BlockRec
+public import Soulgem.Model.EnvExt
+public meta import Soulgem.Model.Subst
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+public import ConLeche.SetTheory.Core
+public import Lean4Lean.Theory.VEnv
+public import Lean4Lean.Theory.VExpr
+public import Soulgem.Sound
+public import Soulgem.Spec.Induct
+public import Soulgem.Tel
+
+@[expose] public section
 
 /-! # The block's types in the model -/
 

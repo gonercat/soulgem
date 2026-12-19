@@ -1,9 +1,14 @@
-import Soulgem.SpecK.NatOps.NumEntry
+module
 
-/-! The shared numeral-family layers (a file that this repository does not hold §7, draft 2): tests over any
-telescope (`TestTpl.testDΔ`; NumEntry's `testD` is its instance at `Δ2 = [Nat, Nat]`), and the fix layer for
-functions compiled through `WellFounded.Nat.fix` over the PSigma state with measure `h ⟨n, m⟩ ≡ n` (bits, gcd).
-Every hypothesis is a definitional equality or typing that a family discharges from certified rows. -/
+public import Soulgem.SpecK.NatOps.NumEntry
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
+
+/-! The shared numeral-family layers (a file that this repository does not hold §7, draft 2 -/
 
 namespace Soulgem.SpecK.NatOps
 open Lean4Lean VExpr VEnv
@@ -15,7 +20,6 @@ theorem Args.length {U : Nat} {D as R : List VExpr} (h : Args env U D as R) : as
   | nil => simp
   | cons _ _ ih => simp [Ctx.instOut_length] at ih ⊢; omega
 
-/-- One more binder left free: its type has the arguments substituted. -/
 theorem Args.snocR {U : Nat} {D as R : List VExpr} (h : Args env U D as R) (hR : R = []) (X : VExpr) :
     Args env U (D ++ [X]) as [instArgs as D.length X] := by
   induction h generalizing X with
@@ -25,7 +29,6 @@ theorem Args.snocR {U : Nat} {D as R : List VExpr} (h : Args env U D as R) (hR :
     have := ih hR (X.inst a D.length)
     simpa [List.reverse_append, Ctx.instOut, Ctx.instOut_length, instArgs] using this
 
-/-- One more binder, given an argument at its substituted type. -/
 theorem Args.snoc {U : Nat} {D as R : List VExpr} (h : Args env U D as R) (hR : R = []) {X a : VExpr}
     (ha : env.HasType U [] a (instArgs as D.length X)) : Args env U (D ++ [X]) (as ++ [a]) [] := by
   induction h generalizing X with
@@ -52,7 +55,6 @@ def TestTpl.eqnsΔ (T : TestTpl) (Δ : List VExpr) : List (List VExpr × VExpr �
    (Δ ++ [T.rt.inst (boolV true)], .app ((T.cs.inst (boolV true)).liftN 1) (.bvar 0), .app (T.th.liftN 1) (.bvar 0), natTy),
    (Δ ++ [T.rt.inst (boolV false)], .app ((T.cs.inst (boolV false)).liftN 1) (.bvar 0), .app (T.el.liftN 1) (.bvar 0), natTy)]
 
-/-- `testD` over any telescope `Δ` at closed arguments `as` (BITS-1). -/
 theorem TestTpl.testDΔ (T : TestTpl) (hc : Closed env)
     (hB : env.HasType 0 [] boolTy (.sort (.succ .zero))) {Δ as : List VExpr} (hA : Args env 0 Δ as [])
     (hT : RowsOk env (T.eqnsΔ Δ)) :
@@ -121,31 +123,22 @@ theorem TestTpl.testDΔ (T : TestTpl) (hc : Closed env)
     iotaT := iota true T.th e6
     iotaE := iota false T.el e7 }
 
-/-! ## Layer 1: the shared fix layer (bits and gcd), over the PSigma state with measure `h ⟨n, m⟩ ≡ n`.
-Every hypothesis is a row or a congruence the real code derives; the fuel induction is the
-meta proof. `go E x p` is `WellFounded.Nat.fix.go h F` at fuel `E`, state `x`, proof `p : h x < E`. -/
+/-! ## The shared fix layer (bits and gcd) -/
 
 structure FixGo (env : VEnv) (U : Nat) where
   go : VExpr → VExpr → VExpr → VExpr
   lt : VExpr → VExpr → VExpr
   st : Nat → Nat → VExpr
   F : VExpr
-  /-- the recursive function at fuel `E` below state `x` with fuel proof `q`:
-  `fun y hy => go E y (lt_of_lt_of_le hy (le_of_lt_succ q))`, `hy : h y < h x` (the compiled `go`'s
-  succ case) -/
   recF : VExpr → Nat → Nat → VExpr → VExpr
-  /-- Nat.rec's succ step at a numeral fuel (row: `go h F (succ K) x q ≡ F x (rec K x q)`, open in K x q) -/
   stepEq : ∀ k n m q, env.HasType U [] q (lt (st n m) (unary (k + 1))) →
     env.IsDefEq U [] (go (unary (k + 1)) (st n m) q) (.app (.app F (st n m)) (recF (unary k) n m q)) natTy
-  /-- the state at any `Nat` terms (the bodies' recursive calls pass `⟨n / 2, m / 2⟩`, `⟨n % m, m⟩` unevaluated) -/
   stX : VExpr → VExpr → VExpr
   st_eq : ∀ n m, st n m = stX (unary n) (unary m)
-  /-- the recursive function applied (beta, row open in K x q y p; the proof it passes on is retyped below the fuel) -/
   recCall : ∀ k n m q X1 X2 p, env.HasType U [] q (lt (st n m) (unary (k + 1))) → env.HasType U [] X1 natTy →
     env.HasType U [] X2 natTy → env.HasType U [] p (lt (stX X1 X2) (unary n)) →
     ∃ p', env.HasType U [] p' (lt (stX X1 X2) (unary k)) ∧
     env.IsDefEq U [] (.app (.app (recF (unary k) n m q) (stX X1 X2)) p) (go (unary k) (stX X1 X2) p') natTy
-  /-- `go` at fuel `k` is a congruence in the state (its proof argument retyped along) -/
   goCong : ∀ k X1 X2 X1' X2' p, env.IsDefEq U [] X1 X1' natTy → env.IsDefEq U [] X2 X2' natTy →
     env.HasType U [] p (lt (stX X1 X2) (unary k)) → env.HasType U [] p (lt (stX X1' X2') (unary k)) ∧
     env.IsDefEq U [] (go (unary k) (stX X1 X2) p) (go (unary k) (stX X1' X2') p) natTy
@@ -160,7 +153,6 @@ def Body (spec : Nat → Nat → Nat) : Prop :=
       env.IsDefEq U [] (D.go (unary k) (D.st n' m') p) (unary (spec n' m')) natTy) →
     env.IsDefEq U [] (.app (.app D.F (D.st n m)) (D.recF (unary k) n m q)) (unary (spec n m)) natTy
 
-/-- Fuel induction: the body, given the recursive calls at smaller measure, computes `spec` at the state. -/
 theorem fixU (spec : Nat → Nat → Nat) (body : D.Body spec) :
     ∀ k n m q, n < k → env.HasType U [] q (D.lt (D.st n m) (unary k)) →
       env.IsDefEq U [] (D.go (unary k) (D.st n m) q) (unary (spec n m)) natTy
@@ -168,7 +160,6 @@ theorem fixU (spec : Nat → Nat → Nat) (body : D.Body spec) :
   | k + 1, n, m, q, h, hq =>
     (D.stepEq k n m q hq).trans <| body k n m q h hq fun n' m' p hn hp => fixU spec body k n' m' p hn hp
 
-/-- In a body: a recursive call at state terms computing to `⟨n', m'⟩` below the measure computes `spec n' m'`. -/
 theorem callU {spec : Nat → Nat → Nat} {k n m q X1 X2 p n' m'} (hk : n < k + 1)
     (hq : env.HasType U [] q (D.lt (D.st n m) (unary (k + 1))))
     (ih : ∀ n' m' p, n' < k → env.HasType U [] p (D.lt (D.st n' m') (unary k)) →
@@ -184,9 +175,6 @@ theorem callU {spec : Nat → Nat → Nat} {k n m q X1 X2 p n' m'} (hk : n < k +
 
 end FixGo
 
-/-- The entry: `fix h F ⟨n, m⟩ ≡ go (eager (h ⟨n,m⟩ + 1)) ⟨n, m⟩ pf` (row), the fuel computed to `n + 1` (eager's
-test + the `h ⟨n,m⟩ + 1 ≡ succ n` row), and go congruent in its fuel with the proof retyped (derived: appDF + defeq of
-`lt`). -/
 structure FixEntry (env : VEnv) (U : Nat) (D : FixGo env U) where
   fixE : VExpr → VExpr
   fuelE : Nat → Nat → VExpr
@@ -202,8 +190,6 @@ theorem FixEntry.entryU {U : Nat} {D : FixGo env U} (E : FixEntry env U D) (spec
   have ⟨hc, hp⟩ := E.fuelCong _ _ n m _ (E.fuelU n m) (E.pfTy n m)
   (E.unf n m).trans <| hc.trans (D.fixU spec body (n + 1) n m _ (Nat.lt_succ_self n) hp)
 
-/-- eager at a numeral: `eager k ≡ k`, both branches of its (non-dependent) test being `k` (rows: eager unfold, test,
-iota, branch). -/
 theorem eagerU {U : Nat} {v w : VLevel} {dite t e disc refl eg : VExpr} {cs rflT : VExpr → VExpr} {k : Nat}
     (T : TestD env U v w dite t e disc refl cs rflT) (hunf : env.IsDefEq U [] eg dite natTy)
     (hd : env.IsDefEq U [] disc (boolV true) boolTy)
@@ -212,9 +198,7 @@ theorem eagerU {U : Nat} {v w : VLevel} {dite t e disc refl eg : VExpr} {cs rflT
   simp only [Bool.cond_true] at h
   exact hunf.trans (h.trans ht)
 
-/-! ## The fix layer from rows (a file that this repository does not hold §11)
-The holes come from Gen (untrusted); every fact used below is a checked row cited at numerals by `citeN`. `P` is the
-parameter telescope (bits `[g]`, gcd `[]`) and `ps` its arguments. -/
+/-! ## The fix layer from rows -/
 
 theorem instArgs_closedE {e : VExpr} (h : e.ClosedN) : ∀ (as : List VExpr) (n : Nat), instArgs as n e = e
   | [], _ => rfl
@@ -230,7 +214,7 @@ theorem instArgs_bvar_lt : ∀ (as : List VExpr) (n i : Nat), i + as.length < n 
   | [], _, _, _ => rfl
   | _ :: as, n, i, h => by
     simp only [List.length_cons] at h
-    simp only [instArgs, VExpr.inst, instVar, show i < n - 1 by omega, if_true]
+    simp only [instArgs, VExpr.inst, instVar, show i < n - 1 by omega, ite_true]
     exact instArgs_bvar_lt as _ i (by omega)
 
 theorem instArgs_tail (ps bs : List VExpr) (n i : Nat) (hn : n = ps.length + bs.length) (hi : i < bs.length) :
@@ -251,8 +235,6 @@ def app3 (f a b c : VExpr) : VExpr := .app (.app (.app f a) b) c
 def goTy : VExpr := .forallE natTy (.forallE h.al (.forallE (h.ltH (.bvar 0) (.bvar 1)) natTy))
 def boolBeq (a b : VExpr) : VExpr := .app (.app (.const ``Bool.beq []) a) b
 
-/-- The rows (§11 table, revised: states are `mk n m` with `n m` telescope variables, so the measure reduces inside the
-checker and the trusted side never converts a proof's type), Δ outermost first. -/
 def rows (P : List VExpr) : List (List VExpr × VExpr × VExpr × VExpr) :=
   let KNMQ : List VExpr := [natTy, natTy, natTy, h.ltH (h.stE (.bvar 1) (.bvar 0)) (natSucc (.bvar 2))]
   let NMP : List VExpr := [natTy, natTy, h.ltH (h.stE (.bvar 1) (.bvar 0)) (.bvar 4)]
@@ -322,7 +304,6 @@ theorem rows_ok (hr : RowsOk env (h.rows P)) : RowsOK env h P := by
     RowOk.sound r13, RowOk.sound r14, RowOk.sound r15, RowOk.sound r16,
     RowOk.sound r17, RowOk.sound r18, rE⟩
 
-/-- `go` at parameters `ps` has `goTy`. -/
 theorem goTyped (hc : Closed env) (hP : Args env 0 P ps [])
     (hr : RowsOk env (h.rows P)) : env.HasType 0 [] (instArgs ps P.length h.go) h.goTy := by
   have R := h.rows_ok P hr
@@ -335,8 +316,7 @@ theorem goTyped (hc : Closed env) (hP : Args env 0 P ps [])
   rw [instArgs_bvar_lt ps _ 0 (by simp only [hpl]; omega), instArgs_bvar_lt ps _ 1 (by simp only [hpl]; omega)] at H
   simpa [VEnv.HasType, goTy, ltH, ltT, natTy] using H
 
-/-- The fix layer's `FixGo` at parameters `ps`. -/
-def toFixGo (hc : Closed env) (F : Op.AddFacts env) (hP : Args env 0 P ps [])
+def toFixGo (hc : Closed env) (F : Op.NatBase env) (hP : Args env 0 P ps [])
     (hr : RowsOk env (h.rows P)) : FixGo env 0 where
   go E x q := app3 (instArgs ps P.length h.go) E x q
   lt := h.ltH
@@ -448,15 +428,14 @@ def toFixGo (hc : Closed env) (F : Op.AddFacts env) (hP : Args env 0 P ps [])
         closed_inst cX, closed_inst (cU k)] using hp)
     simpa [app3, natTy, VExpr.inst] using g3
 
-theorem args2 (F : Op.AddFacts env) (hP : Args env 0 P ps []) (n m : Nat) :
+theorem args2 (F : Op.NatBase env) (hP : Args env 0 P ps []) (n m : Nat) :
     Args env 0 (P ++ [natTy, natTy]) (ps ++ [unary n, unary m]) [] := by
   have tU : ∀ {Γ} n, env.HasType 0 Γ (unary n) natTy := unary_typed F.zero F.succ
   have a := (hP.snoc rfl (X := natTy) (a := unary n) (by simpa [natTy, instArgs_const] using tU (Γ := []) n)).snoc
     rfl (X := natTy) (a := unary m) (by simpa [natTy, instArgs_const] using tU (Γ := []) m)
   simpa [List.append_assoc] using a
 
-/-- The fix layer's entry at parameters `ps`. -/
-def toFixEntry (hc : Closed env) (F : Op.AddFacts env) (G : Op.BeqFacts env)
+def toFixEntry (hc : Closed env) (F : Op.NatBase env) (G : Op.BeqFacts env)
     (hP : Args env 0 P ps []) (hr : RowsOk env (h.rows P)) :
     FixEntry env 0 (h.toFixGo P ps hc F hP hr) where
   fixE x := .app (instArgs ps P.length h.fix) x
@@ -506,7 +485,7 @@ def toFixEntry (hc : Closed env) (F : Op.AddFacts env) (G : Op.BeqFacts env)
       have hb : env.IsDefEq 0 [] (natBeq (unary (n + 1)) (unary (n + 1))) (boolV true) boolTy := by
         simpa using G.beqU (n + 1) (n + 1)
       have hc1 := cong1 (C := boolTy) R.boolT R.beqTy hb
-      simp only [boolBeq, natBeq, boolV, VExpr.inst, instVar, if_true, Nat.lt_irrefl, if_false] at hc1
+      simp only [boolBeq, natBeq, boolV, VExpr.inst, instVar, ite_true, Nat.lt_irrefl, ite_false] at hc1
       have H' : env.IsDefEq 0 [] (instArgs [unary (n + 1)] 1 h.eagerT.dc)
           (boolBeq (natBeq (unary (n + 1)) (unary (n + 1))) (boolV true)) boolTy := by
         simpa [boolBeq, natBeq, boolV, instArgs, VExpr.inst, instVar, closed_lift (cU _), boolTy] using H

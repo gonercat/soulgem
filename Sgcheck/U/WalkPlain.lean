@@ -1,12 +1,19 @@
-import Sgcheck.U.Walk
-import Sgcheck.U.EtaT2
+module
 
-/-! # The plain block step of the walk (`PlainStepOwed`, `PlainStageOwed`)
+public import Sgcheck.U.Walk
+public import Sgcheck.U.EtaT2
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Lean.Expr
+import all Lean.Level
 
-A plain block adds its types, constructors and recursors as constants, then its ι rules and η rules (`plainGen`). With
-`Kind.block b` in the table, each rule is a rule of that kind at its stage (`Kind.block.rule`), and the table
-invariant `Inv0` extends step by step. Two refusals of the sweep are premises here: the block has no `etaRuleM` rule,
-and no hidden-projection site (`piGen = []`). -/
+@[expose] public section
+
+/-! # The plain block step of the walk (`PlainStepOwed`, `PlainStageOwed`) -/
 
 namespace Sgcheck.U.Walk
 open Lean Lean4Lean Soulgem Soulgem.Core Soulgem.Spec Soulgem.Nested Soulgem.BlockModel Soulgem.SpecK Lean4Lean.VEnv
@@ -25,7 +32,6 @@ theorem RuleAt.mono_tbl {tbl tbl' : List Kind} (hs : ∀ k ∈ tbl, k ∈ tbl') 
   · exact .inl h
   · exact .inr ⟨k, hs k hk, hr⟩
 
-/-- A constant fold whose items are typed at its start keeps the invariant. -/
 theorem Inv0.addFold {tbl : List Kind} :
     ∀ (cs : List (Name × VConstant)) {env env' : VEnv}, Inv0 tbl env → (∀ x ∈ cs, x.2.WF env) →
       addFold env cs = some env' → Inv0 tbl env'
@@ -40,10 +46,9 @@ theorem Inv0.addFold {tbl : List Kind} :
 
 theorem lamTel_ne_const {n : Name} {ls : List VLevel} :
     ∀ (tel : List VExpr) (body : VExpr), (∀ m l, body ≠ .const m l) → Spec.lamTel tel body ≠ .const n ls
-  | [], body, hb => fun h => hb n ls h
+  | [], _body, hb => fun h => hb n ls h
   | _ :: _, _, _ => nofun
 
-/-- A rule of the kind `k` at its stage, typed there and not a delta row, extends the invariant. -/
 theorem Inv0.addKindRule {tbl : List Kind} {env : VEnv} {df : VDefEq} {k : Kind} (hk : k ∈ tbl) (h : Inv0 tbl env)
     (hwf : df.WF env) (hr : k.rule env df) (hnd : ∀ c, ¬DeltaRow df c) : Inv0 tbl (env.addDefEq df) := by
   have hr' : RuleAt tbl env df := .inr ⟨k, hk, hr⟩
@@ -68,7 +73,6 @@ theorem Inv0.addKindRule {tbl : List Kind} {env : VEnv} {df : VDefEq} {k : Kind}
     · exact ⟨fun r => (hnd _ r).elim, fun r => (hnd _ r).elim⟩
     · exact h.lits df' hdf' s
 
-/-- Adding a kind whose names are declared, fresh before the step, not literal, and carry no delta row. -/
 theorem Inv0.addKind {tbl : List Kind} {env : VEnv} (h : Inv0 tbl env) (k : Kind) (hdeps : k.deps = [])
     (hdecl : ∀ c ∈ k.names, env.constants c ≠ none) (hcore : ∀ c ∈ k.names, c ∉ coreNames)
     (hnew : ∀ c ∈ k.names, ∀ k' ∈ tbl, c ∉ k'.names) (hlit : ∀ c ∈ k.names, IsLitNameG c = false)
@@ -212,7 +216,6 @@ theorem prefix_map {α β : Type} (f : α → β) {t : List β} {ds : List α} (
   have h1 := List.prefix_iff_eq_take.1 h
   exact ⟨ds.take t.length, List.take_prefix .., by rw [List.map_take, ← h1]⟩
 
-/-- The η rules a plain step adds, with `etaRuleM` refused: none, or `rS` then `rO`. -/
 theorem plainEtas_cases (tys : List InductiveType) {b : SBlock}
     (hM : (List.range b.ntypes).filterMap b.etaRuleM = []) :
     Soulgem.SpecK.Transfer.plainEtas tys b = [] ∨ ∃ c rS rO, b.etaCtor? = some c ∧ b.etaRuleS = some rS ∧ b.etaRule = some rO ∧
@@ -231,7 +234,6 @@ theorem plainEtas_cases (tys : List InductiveType) {b : SBlock}
 
 
 
-/-- The block's iota rules are rules of its kind at every stage holding its constants. -/
 theorem block_iota_rule {b : SBlock} {df : VDefEq} (hdf : df ∈ Soulgem.SpecK.Transfer.iotaList b) {E : VEnv}
     (hB : BlockAt b E) : (Kind.block b).rule E df := by
   obtain ⟨d, hd, hm⟩ := List.mem_flatMap.1 hdf
@@ -244,7 +246,6 @@ theorem iota00_mem {b : SBlock} {c : SCtor} (hc : b.etaCtor? = some c) (e : VEnv
   exact iota_mem_iotaFold b e (d := 0) (q := 0) (by simp [SBlock.ntypes, ht]) (by simp [ht, hcs])
 
 
-/-- Once the block's recursors are declared, its kind joins the table. -/
 theorem block_kind_ok {tbl : List Kind} {env e₁ e₂ e₃ : VEnv} {b : SBlock} (hI : Inv0 tbl env)
     (h1 : addFold env (typeConsts b) = some e₁) (h2 : addFold e₁ (ctorConsts b) = some e₂)
     (h3 : addFold e₂ (recConsts b) = some e₃)
@@ -286,7 +287,6 @@ theorem mem_iotaList {b : SBlock} {df : VDefEq} (h : df ∈ Soulgem.SpecK.Transf
   exact ⟨d, q, List.mem_range.1 hd, List.mem_range.1 hq, rfl⟩
 
 open Sgcheck.U in
-/-- The η rules of a plain step, a prefix of `[rS, rO]`, extend the invariant. -/
 theorem inv0_etas {tbl : List Kind} {b : SBlock} {c : SCtor} {rS rO : VDefEq} (hk : Kind.block b ∈ tbl)
     (hc : b.etaCtor? = some c) (hS : b.etaRuleS = some rS) (hO : b.etaRule = some rO) {em : VEnv}
     (hB : ∀ E, em ≤ E → BlockAt b E) (hi : em.defeqs (b.iota 0 0)) {ds : List VDefEq} (hpre : ds <+: [rS, rO])
@@ -317,8 +317,6 @@ theorem inv0_etas {tbl : List Kind} {b : SBlock} {c : SCtor} {rS rO : VDefEq} (h
 
 
 open Sgcheck.U Soulgem.SpecK.Transfer in
-/-- The plain step at every typed prefix of what it generates: the invariant, the block's kind once its recursors
-are declared, and the step's environment `env'` once its ι rules are. -/
 theorem plain_stage {tbl : List Kind} {env e₁ e₂ e₃ env' : VEnv} {b : SBlock} {tys : List InductiveType}
     (hI : Inv0 tbl env) (hwf : b.WF env) (h1 : b.withTypes env = some e₁)
     (h2 : addFold e₁ (ctorConsts b) = some e₂) (h3 : addFold e₂ (recConsts b) = some e₃)
@@ -416,17 +414,13 @@ theorem plain_stage {tbl : List Kind} {env e₁ e₂ e₃ env' : VEnv} {b : SBlo
 
 
 open Sgcheck.U Soulgem.SpecK.Transfer in
-/-- What the sweep refuses so that `Kind.block` covers every rule a plain step adds: no `etaRuleM` rule (a
-non-recursive block of two or more members with a one-constructor, index-free member) and no hidden-projection site
-(`piGen = []`). Decidable. -/
 def PlainRefused (tys : List InductiveType) (b : SBlock) : Prop :=
   (List.range b.ntypes).filterMap b.etaRuleM = [] ∧ piGen tys (RBlock.plain b) = []
 
 open Sgcheck.U Soulgem.SpecK.Transfer in
-/-- `PlainStepOwed`, proved under `PlainRefused`. -/
-theorem plainStep_proved {tbl : List Kind} {E : List KDecl} {envP env env' envπ : VEnv} {rec : List RBlock}
+theorem plainStep_proved {ax : List Name} {tbl : List Kind} {E : List KDecl} {envP env env' envπ : VEnv} {rec : List RBlock}
     {lps : List Name} {nps : Nat} {tys : List InductiveType} {recs : List KRec} {n : Nat} {b : SBlock}
-    (hA : AdmitsKT Sgcheck.U.baseU E envP rec) (hI : Inv0 tbl env)
+    (_hA : AdmitsKT ax Sgcheck.U.baseU E envP rec) (hI : Inv0 tbl env)
     (hP : PlainPrem Sgcheck.U.baseU E envP env env' envπ rec lps nps tys recs n b)
     (hT : ∃ env₁ env₂, b.withTypes env = some env₁ ∧ addFold env₁ (ctorConsts b) = some env₂ ∧
       Typed env₂ (plainGen tys b) envπ)
@@ -446,11 +440,10 @@ theorem plainStep_proved {tbl : List Kind} {E : List KDecl} {envP env env' envπ
   · rw [hE]; exact List.prefix_append _ _
 
 open Sgcheck.U Soulgem.SpecK.Transfer in
-/-- `PlainStageOwed`, proved under `PlainRefused`. -/
-theorem plainStage_proved {tbl : List Kind} {E : List KDecl} {envP env env' envπ env₁ env₂ envm : VEnv}
+theorem plainStage_proved {ax : List Name} {tbl : List Kind} {E : List KDecl} {envP env env' envπ env₁ env₂ envm : VEnv}
     {rec : List RBlock} {lps : List Name} {nps : Nat} {tys : List InductiveType} {recs : List KRec} {n : Nat}
     {b : SBlock} {gs : List Gen}
-    (hA : AdmitsKT Sgcheck.U.baseU E envP rec) (hI : Inv0 tbl env)
+    (_hA : AdmitsKT ax Sgcheck.U.baseU E envP rec) (hI : Inv0 tbl env)
     (hP : PlainPrem Sgcheck.U.baseU E envP env env' envπ rec lps nps tys recs n b)
     (h1 : b.withTypes env = some env₁) (h2 : addFold env₁ (ctorConsts b) = some env₂)
     (hp : gs <+: plainGen tys b) (hT : Typed env₂ gs envm) (hR : PlainRefused tys b) :

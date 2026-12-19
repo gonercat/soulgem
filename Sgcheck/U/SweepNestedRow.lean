@@ -1,14 +1,50 @@
-import Sgcheck.U.SweepNested
-import Sgcheck.U.SweepPlainRow
+module
 
-/-! # `nestedRow_pass`: a passing nested row
+public import Sgcheck.U.SweepNested
+public import Sgcheck.U.SweepPlainRow
+import all Init.Data.Array.Basic
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Nat.Power2.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Range.Basic
+import all Init.Data.Repr
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Extra
+import all Init.Data.ToString.Name
+import all Init.Grind.Lemmas
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.ShareCommon
+import all Init.Util
+import all Init.WFExtrinsicFix
+import all Lean.Data.KVMap
+import all Lean.Data.Name
+import all Lean.Expr
+import all Lean.Level
+import all Std.Data.DHashMap.Basic
+import all Std.Data.DHashMap.Internal.AssocList.Basic
+import all Std.Data.DHashMap.Internal.Defs
+import all Std.Data.DHashMap.Internal.Index
+import all Std.Data.DHashMap.Raw
 
-The nested twin of `plainBlock_pass`. -/
+@[expose] public section
+
+/-! # `nestedRow_pass`: a passing nested row -/
 
 namespace Sgcheck.U.Sweep
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK Soulgem.SpecK.Transfer Soulgem.Checker Soulgem.BlockModel Soulgem.Nested
 
-/-- A passing nested row's pieces. -/
 theorem nestedRow_some {cfg : Cfg} {st : SwSt} {spP : SpS} {lps : List Name} {nps : Nat} {tys : List InductiveType}
     {recs : List KRec}
     (h : (nestedRow cfg st ⟨.inductDecl lps nps tys false, recs⟩ spP lps nps tys).1 = true) :
@@ -71,7 +107,6 @@ theorem nestedRow_ok {cfg : Cfg} {st : SwSt} {spP : SpS} {lps : List Name} {nps 
   obtain ⟨hS, hN, hD, hD2, hV, hF, hL, hp, hc, hd, hax, huv, hg1, hio, hnp, hu⟩ := hg
   exact ⟨hstep, hnt, hwf, hS, hN, hD, hD2, hV, by simpa using hF, hL, hp, hc, hd, hax, huv, hg1, hio, hnp, hu⟩
 
-/-- The chain-side decisions of a passing nested row (before the typing stages). -/
 theorem nested_prem1 {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDecl} {rec : List RBlock} {ds : List VDefEq}
     {spP : SpS} {lps : List Name} {nps : Nat} {tys : List InductiveType} {recs : List KRec} {t' : LT} {ud : UDecl}
     {tr : Translated} {b : SBlock} {fams : List Fam}
@@ -111,7 +146,6 @@ theorem notRoot_of_litV {cfg : Cfg} {st : SwSt} {spP : SpS} {lps : List Name} {n
   simp only [Bool.and_eq_true, Bool.not_eq_true'] at this
   exact ⟨this.2, this.1⟩
 
-/-- The let-typed images of the nested stages. -/
 theorem nested_let {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDecl} {rec : List RBlock} {ds : List VDefEq}
     {spP : SpS} {lps : List Name} {nps : Nat} {tys : List InductiveType} {recs : List KRec} {t' : LT} {ud : UDecl}
     {tr : Translated} {b : SBlock} {fams : List Fam} {env₁ : VEnv}
@@ -159,7 +193,6 @@ theorem certTypings_nil {tr : Translated} {b : SBlock} {nu : Nat} {rs : List RBl
   have : certTypings tr b nu rs fams = [] := List.isEmpty_iff.1 h
   simp [addCertified, this]
 
-/-- The block's names are not literal names. -/
 theorem nested_litN {cfg : Cfg} {st : SwSt} {spP : SpS} {lps : List Name} {nps : Nat} {tys : List InductiveType}
     {recs : List KRec} {t' : LT} {ud : UDecl} {tr : Translated} {b : SBlock} {fams : List Fam}
     (K : NestedOk cfg st spP lps nps tys recs t' ud tr b fams) {c : Name}
@@ -175,7 +208,6 @@ theorem nestedNames_eq (tr : Translated) (b : SBlock) (nu : Nat) :
 theorem nUserBlk_typeConsts (b : SBlock) (nu : Nat) : typeConsts (nUserBlk b nu) = nTypeConsts b nu := by
   simp [typeConsts, nTypeConsts, nUserBlk, List.map_take]
 
-/-- `UDeclImage` at the chain's `addNested` environment, from the sweep's typed images of the stated types. -/
 theorem nested_img {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDecl} {rec : List RBlock} {ds : List VDefEq}
     {spP : SpS} {lps : List Name} {nps : Nat} {tys : List InductiveType} {recs : List KRec} {t' : LT} {ud : UDecl}
     {tr : Translated} {b : SBlock} {fams : List Fam} {env' : VEnv}
@@ -263,13 +295,12 @@ theorem addFold_append (env : VEnv) (l1 l2 : List (Name × VConstant)) :
   simp only [addFold, List.foldlM_append]
   rfl
 
-/-- The nested block's generated declarations, typed at their stages by U. -/
-theorem nested_typed {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDecl} {rec : List RBlock} {ds : List VDefEq}
+theorem nested_typed {ax : List Name} {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDecl} {rec : List RBlock} {ds : List VDefEq}
     {spP : SpS} {lps : List Name} {nps : Nat} {tys : List InductiveType} {recs : List KRec} {t' : LT} {ud : UDecl}
     {tr : Translated} {b : SBlock} {fams : List Fam} {env' : VEnv}
     (R : RowEnv cfg st envP env E rec ds (.inductDecl lps nps tys false))
     (K : NestedOk cfg st spP lps nps tys recs t' ud tr b fams)
-    (hA : AdmitsKT baseU E envP rec)
+    (hA : AdmitsKT ax baseU E envP rec)
     (hPrem : NestedPrem baseU E envP env env' env' rec lps nps tys recs linkFuel ud b tr fams)
     (hadd : addNested tr b ud.types.length env = some env')
     (hRef : Lean4Lean.VEnv.Glued.NestedRefused tys tr b ud.types.length rec fams)
@@ -288,7 +319,7 @@ theorem nested_typed {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDecl} 
   have hall : addFold env (nConsts tr b ud.types.length) = some e3 := by
     simp only [nConsts, addFold_append, h1, h2, h3, Option.bind_some]
   have hSt : ∀ done envX, done <+: nestedGen tys tr b ud.types.length rec fams → Typed env done envX → CheckEnvKR envX rec :=
-    fun done envX hp hT => Or.inr (Or.inr (Or.inr ⟨E, envP, env, env', env', lps, nps, tys, recs, linkFuel, ud, b, tr,
+    fun done envX hp hT => Or.inr (Or.inr (Or.inr ⟨_, E, envP, env, env', env', lps, nps, tys, recs, linkFuel, ud, b, tr,
       fams, done, hA, hPrem, hp, hT, K.data, hRef, hExt⟩))
   have hcxL : CxOK env ((nestedSt1 cfg st lps nps tys recs b ud.types.length).cxL cfg (nestedSt1 cfg st lps nps tys recs b ud.types.length).cty (nShapesNo (nestedSt1 cfg st lps nps tys recs b ud.types.length) tr b ud.types.length) (nestedSt1 cfg st lps nps tys recs b ud.types.length).rules (nestedSt1 cfg st lps nps tys recs b ud.types.length).etas) (nestedSt1 cfg st lps nps tys recs b ud.types.length).ts.u :=
     hinv1.cx.congr rfl rfl rfl rfl
@@ -317,7 +348,6 @@ theorem nested_typed {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDecl} 
   refine ⟨hTall, ?_, hso3, hsrc3, hpre3, hsrceq3⟩
   exact (hinv1.cx.mono hle).pre hpre3
 
-/-- The block's constants are in `addNested`'s result with their stated values. -/
 theorem nested_get {tr : Translated} {b : SBlock} {nu : Nat} {env env' : VEnv}
     (h : addNested tr b nu env = some env') : ∀ x ∈ nConsts tr b nu, env'.constants x.1 = some x.2 := by
   obtain ⟨e1, e2, e3, h1, h2, h3, henv'⟩ := Nested.addNested_spec h
@@ -341,7 +371,6 @@ theorem conAdd_congr (e1 e2 : VEnv) : ∀ (ns : List Name) (con : NT VConstant),
     rw [h n (List.mem_cons_self ..)]
     exact ih _ (fun m hm => h m (List.mem_cons_of_mem _ hm))
 
-/-- What the passing step says of the new state. -/
 theorem nested_t' {cfg : Cfg} {st : SwSt} {spP : SpS} {lps : List Name} {nps : Nat} {tys : List InductiveType}
     {recs : List KRec} {t' : LT} {ud : UDecl} {tr : Translated} {b : SBlock} {fams : List Fam}
     (K : NestedOk cfg st spP lps nps tys recs t' ud tr b fams) :
@@ -361,7 +390,6 @@ theorem nested_t' {cfg : Cfg} {st : SwSt} {spP : SpS} {lps : List Name} {nps : N
   subst hu1 hu2 hu3 hu4
   refine ⟨env₁s, hadd, hnames, ?_, ?_, ?_, ?_⟩ <;> subst ht' <;> simp only [addCertified_nil] <;> rfl
 
-/-- The tables after a passing nested row keep `SwInv` at the chain's `addNested` environment. -/
 theorem nested_post {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDecl} {rec : List RBlock} {ds : List VDefEq}
     {spP : SpS} {lps : List Name} {nps : Nat} {tys : List InductiveType} {recs : List KRec} {t' : LT} {ud : UDecl}
     {tr : Translated} {b : SBlock} {fams : List Fam} {env' : VEnv}
@@ -376,7 +404,8 @@ theorem nested_post {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDecl} {
     (hsrceq : (nestedG1 cfg (nestedSt1 cfg st lps nps tys recs b ud.types.length) tr b ud.types.length).ts.src =
       (nestedSt1 cfg st lps nps tys recs b ud.types.length).ts.src)
     (hpre : StPre (nestedSt1 cfg st lps nps tys recs b ud.types.length).ts.u
-      (nestedG1 cfg (nestedSt1 cfg st lps nps tys recs b ud.types.length) tr b ud.types.length).ts.u) :
+      (nestedG1 cfg (nestedSt1 cfg st lps nps tys recs b ud.types.length) tr b ud.types.length).ts.u)
+    (hO' : env'.Ordered) :
     SwInv cfg (nestedSt2 cfg st ⟨.inductDecl lps nps tys false, recs⟩ t'
       (nestedG1 cfg (nestedSt1 cfg st lps nps tys recs b ud.types.length) tr b ud.types.length).ts).1 env' ∧
     cfg.srcBase ≤ (nestedSt2 cfg st ⟨.inductDecl lps nps tys false, recs⟩ t'
@@ -404,9 +433,9 @@ theorem nested_post {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDecl} {
     intro c hc
     obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hc
     refine ⟨x.2, ?_, nested_get hadd x hx⟩
-    rw [hconFind, if_pos hc, nested_get hadds x hx]; rfl
+    rw [hconFind, ite_eq_left hc, nested_get hadds x hx]; rfl
   have hconF : ∀ c, c ∉ (nConsts tr b ud.types.length).map (·.1) → t'.ix.con.find? c = st.ix.con.find? c := by
-    intro c hc; rw [hconFind, if_neg hc]
+    intro c hc; rw [hconFind, ite_eq_right hc]
   have hlitN : ∀ s, litName s ∉ (nConsts tr b ud.types.length).map (·.1) ∧
       litNameQ s ∉ (nConsts tr b ud.types.length).map (·.1) ∧ litNameV s ∉ (nConsts tr b ud.types.length).map (·.1) :=
     fun s => ⟨fun h => (nested_litN K h s).1 rfl, fun h => (nested_litN K h s).2.1 rfl, fun h => (nested_litN K h s).2.2 rfl⟩
@@ -452,7 +481,7 @@ theorem nested_post {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDecl} {
   have hT3 := iotaSlots_sound (envR := nestedEnv cfg st t') (envF := env') (cty := (nestedAdd cfg st ⟨.inductDecl lps nps tys false, recs⟩ t'
     (nestedG1 cfg (nestedSt1 cfg st lps nps tys recs b ud.types.length) tr b ud.types.length).ts).2) (defs := st.defs)
     (etas := st.etas) (kenv := st.kenv) (shapes := st.shapes) (fams := st.famL) (cap := cfg.cap) (projs := st.projs)
-    (dqs := t'.s.ds) (by rw [hds]; exact hdf) (fun dq _ hd => detB_det hcons hd)
+    (dqs := t'.s.ds) (by rw [hds]; exact hdf) (fun dq _ hd => detB_det hO' hcons hd)
     ((nestedAdd cfg st ⟨.inductDecl lps nps tys false, recs⟩ t'
       (nestedG1 cfg (nestedSt1 cfg st lps nps tys recs b ud.types.length) tr b ud.types.length).ts).1, st.rules, #[])
     hcxA hsoA
@@ -473,13 +502,11 @@ theorem nested_post {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDecl} {
     exact Option.isSome_iff_exists.2 ⟨ci, hle.1 hci⟩
   · exact dsNow_grow (fun r i df h => rulesVAdd_pres _ _ r i df h) (fun k df h => h) rfl
 
-/-- A passing nested row: the chain's premises of `AdmitsKT.nested` (the Spec decisions, the images, the generated
-declarations typed at their stages) and the sweep's tables, faithful to the environment after it. -/
 theorem nestedRow_pass {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDecl} {rec : List RBlock} {ds : List VDefEq}
     {spP : SpS} {lps : List Name} {nps : Nat} {tys : List InductiveType} {recs : List KRec}
     (R : RowEnv cfg st envP env E rec ds (.inductDecl lps nps tys false)) (hsp : spP.Inv E)
     (hrow : (nestedRow cfg st ⟨.inductDecl lps nps tys false, recs⟩ spP lps nps tys).1 = true) :
-    ∃ ud tr b fams env', AdmitsKT baseU E envP rec ∧
+    ∃ ud tr b fams env', (∃ ax, AdmitsKT ax baseU E envP rec) ∧
       NestedPrem baseU E envP env env' env' rec lps nps tys recs linkFuel ud b tr fams ∧
       Typed env (nestedGen tys tr b ud.types.length rec fams) env' ∧ nestedDataB tr b ud.types.length = true ∧
       Lean4Lean.VEnv.Glued.NestedRefused tys tr b ud.types.length rec fams ∧
@@ -502,7 +529,7 @@ theorem nestedRow_pass {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDecl
         (nestedRow cfg st ⟨.inductDecl lps nps tys false, recs⟩ spP lps nps tys).2.1.rs =
           rec ++ [{ b := b, nuser := ud.types.length, tr := tr }]) := by
   obtain ⟨t', ud, tr, b, fams, K, hst⟩ := nestedRow_ok hrow
-  have hA := R.A.1
+  obtain ⟨ax, hA⟩ := R.A.1
   have hLP := R.A.2
   obtain ⟨env', env₁, envA, hadd, hw1, hw2, hnw, hCE, hnE, haux, hnn, hlev, hpin, huni, hstg, hnames⟩ :=
     nested_prem1 R hsp K
@@ -528,14 +555,16 @@ theorem nestedRow_pass {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDecl
     · rw [R.rs] at hcert; rw [hcert]; exact himg
     · rw [R.rs] at hcert; rw [hcert]; exact piEnvK_nil hpg env'
   obtain ⟨hTy, hx0, hso, hsrc, hpre, hsrceq⟩ := nested_typed R K hA hPrem hadd hRef hExt hinv1
-  obtain ⟨hinv2, hsb2, hpre2, hsrc2⟩ := nested_post R K hadd hinv1 hsb1 hx0 hso hsrceq hpre
+  have hO' : env'.Ordered := (R.P.1 env' ⟨rec, Or.inr (Or.inr (Or.inr ⟨_, E, envP, env, env', env', lps, nps, tys, recs,
+    linkFuel, ud, b, tr, fams, _, hA, hPrem, List.prefix_refl _, hTy, K.data, hRef, hExt⟩))⟩).ordered
+  obtain ⟨hinv2, hsb2, hpre2, hsrc2⟩ := nested_post R K hadd hinv1 hsb1 hx0 hso hsrceq hpre hO'
   have hfrN : ∀ c, c ∉ (nConsts tr b ud.types.length).map (·.1) → env'.constants c = env.constants c := fun c hc => by
     have := nested_frame rec hadd (c := c) (by rw [nestedNames_eq]; exact hc)
     rwa [addCertified_nil] at this
   have hgen : (nestedGenRow cfg st ⟨.inductDecl lps nps tys false, recs⟩ spP lps nps tys ud tr b fams).2.1 =
       (nestedG1 cfg (nestedSt1 cfg st lps nps tys recs b ud.types.length) tr b ud.types.length).ts := rfl
   rw [hgen] at hst
-  refine ⟨ud, tr, b, fams, env', hA, hPrem, hTy, K.data, hRef, hExt, ?_, ?_, ?_, addNested_le' hadd, hfrN, hlitN, ?_, ?_, ?_⟩
+  refine ⟨ud, tr, b, fams, env', ⟨ax, hA⟩, hPrem, hTy, K.data, hRef, hExt, ?_, ?_, ?_, addNested_le' hadd, hfrN, hlitN, ?_, ?_, ?_⟩
   · rw [List.all_eq_true]
     intro x hx
     have h1 := List.all_eq_true.1 K.litV x (List.mem_append_right _ (by simpa [nConsts] using hx))
@@ -552,7 +581,6 @@ theorem nestedRow_pass {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDecl
       (nestedIotas tr b ud.types.length)).con env₁s (nestedNames tr b ud.types.length), ?_, ?_⟩
     · rw [hst]; show t'.ix = _; rw [hix]; rfl
     · rw [hst]; show st.rs ++ t'.s.rs.drop st.rs.length = _; rw [hrs, List.drop_left, R.rs]
-/-- What a passing nested row leaves of the sweep's state apart from the tables `nestedRow_pass` covers. -/
 theorem nestedRow_fields {cfg : Cfg} {st : SwSt} {spP : SpS} {lps : List Name} {nps : Nat} {tys : List InductiveType}
     {recs : List KRec}
     (h : (nestedRow cfg st ⟨.inductDecl lps nps tys false, recs⟩ spP lps nps tys).1 = true) :

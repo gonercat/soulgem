@@ -1,19 +1,17 @@
-import Soulgem.SpecK.NatOps.Conv
-/-!
-# Seeded checks
+module
 
-A link check's kernel memory grows with the cache misses it spends. The misses are the checker's own
-inferences and retypes, each one a typing-cache entry `(Γ, a, b) ↦ T`. Seeding proves those entries ahead, a few at
-a time, and starts the link's check with them in its cache:
+public import Soulgem.SpecK.NatOps.Conv
+import all Init.Control.State
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Repr
+import all Init.Prelude
+import all Init.Util
+import all Lean.Level
 
-- a `Fact` is an entry written as the question that computes it (`Fact.run`: `inferF` or `retyQ` at full fuel);
-- a batch `batchOk env cv S G` runs the facts `G` in order from a cache holding the seeds `S`, and accepts when each
-  answer is the fact's recorded type; it proves every fact of `G` from the facts of `S` (`batchOk_sound`);
-- `seedCache S w` is the fresh cache holding `S`, sound when every fact of `S` is (`seedCache_sound`).
+@[expose] public section
 
-Each batch and each link is a separate kernel run. Which facts go in which batch is untrusted planning: a wrong plan
-makes a batch or a link refuse, never accept wrongly.
--/
+/-! # Seeded checks (SPECK-NAT section 5) -/
 namespace Soulgem.SpecK.NatOps
 open Lean4Lean VExpr
 
@@ -26,23 +24,19 @@ def Fact.run (env : VEnv) (cv : Conv) (f : Fact) : CM VExpr :=
   if f.a = f.b then inferF env 0 cv cv.fuel f.Γ f.a
   else retyQ cv f.Γ f.a f.b (Thunk.pure f.c) (checkEq env 0 cv cv.fuel)
 
-/-- The facts in order, one cache threaded through, each answer equal to the fact's type. -/
 def runFacts (env : VEnv) (cv : Conv) : List Fact → CM Unit
   | [] => pure ()
   | f :: G => do
     let T ← f.run env cv
     if T = f.T then runFacts env cv G else failure
 
-/-- `cv` with no natives and no seeds: the conversion a batch runs on (a batch's own facts are not its seeds). -/
 def Conv.bare (cv : Conv) : Conv := { cv with fams := [], seeds := fun _ _ _ => [] }
 
-/-- The batch `G` from the seeds `S`, accepted. -/
 def batchOk (env : VEnv) (cv : Conv) (S G : List Fact) : Bool :=
   match (runFacts env cv.bare G).run' (seedCache S cv.work) with
   | .ok _ => true
   | .error _ => false
 
-/-- Every fact holds (a conjunction, so a generated proof is a tuple). -/
 def AllSound (env : VEnv) : List Fact → Prop
   | [] => True
   | f :: F => f.Sound env ∧ AllSound env F
@@ -62,9 +56,6 @@ theorem AllSound.head {f : Fact} {F : List Fact} (h : AllSound env (f :: F)) : f
 
 theorem AllSound.tail {f : Fact} {F : List Fact} (h : AllSound env (f :: F)) : AllSound env F := h.2
 
-/-- The fact at position `i`, for generated proofs: `h` is closed by `rfl` in `i` list steps, where a chain of
-`tail`s carries the rest of the list in every intermediate type (quadratic in the list's length: calibration 2's
-facts module). -/
 theorem AllSound.get : ∀ {F : List Fact}, AllSound env F → ∀ (i : Nat) {f : Fact}, F[i]? = some f → f.Sound env
   | _ :: _, h, 0, _, e => by cases e; exact h.1
   | _ :: _, h, i + 1, _, e => AllSound.get h.2 i e
@@ -104,7 +95,6 @@ theorem runFacts_ok {cv : Conv} (hcv : cv.Sound env) :
     · unfold Fact.Sound; rw [← hTf]; exact hT
     · exact hG g hg
 
-/-- An accepted batch proves its facts from its seeds. -/
 theorem batchOk_sound {cv : Conv} (hcv : cv.Sound env) {S G : List Fact} (hS : ∀ f ∈ S, f.Sound env)
     (h : batchOk env cv S G = true) : ∀ f ∈ G, f.Sound env := by
   unfold batchOk at h
@@ -116,12 +106,10 @@ theorem batchOk_sound {cv : Conv} (hcv : cv.Sound env) {S G : List Fact} (hS : �
       exact (runFacts_ok (Conv.bare_sound hcv) G _ _ p.2 (seedCache_sound hS cv.work) hrun).2
   · cases h
 
-/-- `batchOk_sound` in the form the generated batch theorems cite. -/
 theorem AllSound.of_batch {cv : Conv} (hcv : cv.Sound env) {S G : List Fact} (hS : AllSound env S)
     (h : batchOk env cv S G = true) : AllSound env G :=
   allSound_iff.mpr (batchOk_sound hcv (allSound_iff.mp hS) h)
 
-/-- A run from a seeded cache: its answer satisfies what `Ok` promises (as `Ok.run_empty` for a fresh cache). -/
 theorem Ok.run_seed {α} {P : α → Prop} {x : CM α} {a : α} {S : List Fact} {w : Nat} (hx : Ok env 0 P x)
     (hS : ∀ f ∈ S, f.Sound env) (h : x.run' (seedCache S w) = .ok a) : P a := by
   cases hr : x.run (seedCache S w) with

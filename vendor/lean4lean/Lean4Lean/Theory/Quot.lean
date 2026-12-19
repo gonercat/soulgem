@@ -1,5 +1,10 @@
-import Lean4Lean.Theory.VEnv
-import Lean4Lean.Theory.Meta
+module
+
+public import Lean4Lean.Theory.VEnv
+public meta import Lean4Lean.Theory.Meta
+import all Init.Prelude
+
+@[expose] public section
 
 namespace Lean4Lean
 

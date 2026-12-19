@@ -1,11 +1,14 @@
-import Sgcheck.U.EtaN
+module
 
-/-! # S1: today's projection `projV` equals `projVM 0` (the lemma `projV_defeq_projVM0`)
+public import Sgcheck.U.EtaN
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
 
-Both read field `i` of a major `y` through the block's recursor and differ in the motive's body only: `motV` (today's)
-against `Mmot`'s `ty.subst (rhoF ..)` (`projVM 0`). The proof is a strong induction on `i` showing the motives equal
-(`mot_defeq`), then congruence of the recursor application in the motive. A field that `projV` computes through
-`etaFieldTy` (D2) is converted to the substituted type by η on the motive's variable (S1's rule), ι and β. -/
+@[expose] public section
+
+/-! # `projV` equals `projVM 0` (`projV_defeq_projVM0`) -/
 
 namespace Lean4Lean.VEnv.EtaTyped
 open Lean4Lean VExpr Soulgem Lean4Lean.VEnv.Infer Lean4Lean.VEnv.Glued
@@ -33,7 +36,6 @@ theorem TelArgsEq.append {tel1 tel2 : List VExpr} {σ σ' σ'' : Subst} {ts1 ts1
   | nil => exact h2
   | cons ht _ ih => exact .cons ht (ih h2)
 
-/-- Congruence of an application in all its arguments. -/
 theorem defeq_appN_args {f f' res : VExpr} {tel : List VExpr} {σ σ' : Subst} {ts ts' : List VExpr}
     (htel : TelArgsEq E U Γ tel σ ts ts' σ') :
     E.IsDefEq U Γ f f' ((forallTel tel res).subst σ) →
@@ -54,7 +56,6 @@ open Lean Lean4Lean Lean4Lean.VEnv Lean4Lean.VEnv.Glued Lean4Lean.VEnv.EtaTyped 
 
 variable {b : SBlock} {c : SCtor}
 
-/-- The recursor of an η block applied to the parameters, congruent in the motive and the major. -/
 theorem recCongr {E : VEnv} (henv : E.Ordered) (F : EtaFacts b c) (hc : b.etaCtor? = some c)
     (hrec : E.constants (b.recName 0) = some ⟨b.recUvars, b.recType 0⟩) {Γ : List VExpr} {d : Nat}
     (hΓ : b.ParamCtx Γ d)
@@ -103,7 +104,7 @@ theorem recCongr {E : VEnv} (henv : E.Ordered) (F : EtaFacts b c) (hc : b.etaCto
 
 theorem Sd_subst_ps {d : Nat} (hd : b.nparams ≤ d) (rest : List VExpr) :
     (b.Sd (b.nparams + rest.length)).subst (tσ .id (vars d 0 b.nparams ++ rest)) = b.Sd d := by
-  simp only [Sd, VExpr.subst]
+  simp only [Sd]
   rw [subst_appN']
   have := subst_vars_ps hd rest
   rw [this]
@@ -115,8 +116,6 @@ theorem telArgs_mono {E E' : VEnv} (hle : E ≤ E') {U : Nat} {Γ : List VExpr} 
   | nil => exact .nil
   | cons ht _ ih => exact .cons (ht.mono hle) ih
 
-/-- The environment facts S1's structure-η rule `rS` needs: the block's η facts at a stage `env₁`, the rule in a
-larger ordered environment `env`, its typing at `env₁`. -/
 structure S1Ctx (env₁ env : VEnv) (b : SBlock) (c : SCtor) (rS : VDefEq) : Prop where
   H : EtaEnv env₁ b c
   hle : env₁ ≤ env
@@ -126,7 +125,6 @@ structure S1Ctx (env₁ env : VEnv) (b : SBlock) (c : SCtor) (rS : VDefEq) : Pro
   hwf : rS.WF env₁
   hctx : CtxOK env₁ b b.params.reverse b.nparams
 
-/-- A parameter variable has the parameter's declared (annotated) type. -/
 theorem param_var_ann {E : VEnv} (H : EtaBase E b c) {Γ : List VExpr} {d : Nat} (hΓ : b.ParamCtx Γ d)
     {k : Nat} (hk : k < b.nparams) :
     E.HasType b.uvars Γ (var d k) ((b.params[k]!).liftN (d - k) 0) := by
@@ -145,7 +143,6 @@ theorem paramArgs_ann {E : VEnv} (H : EtaBase E b c) {Γ : List VExpr} {d : Nat}
   have := param_var_ann H hΓ ha
   simpa using this
 
-/-- S1's η rule at a major `y` in any parameter context: `y ≡ mk ps (projVM 0 y 0) … (projVM 0 y (nf-1))`. -/
 theorem eta_inst {env₁ env : VEnv} {rS : VDefEq} (C : S1Ctx env₁ env b c rS) {Γ : List VExpr} {d : Nat}
     (hΓ : b.ParamCtx Γ d) (hok : OnCtx Γ (env₁.IsType b.uvars)) {y : VExpr}
     (hy : env₁.HasType b.uvars Γ y (b.Sd d)) :

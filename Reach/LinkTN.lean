@@ -1,43 +1,48 @@
-import Reach.Chain
-/-! # `linkB`'s run with an indexed state
+module
 
-`linkB` decides the closure chain by running Spec_K's step over every entry with readers that walk the state: the
-definitions of `E` (`defValOf`, a fold over every entry), the inductive declarations of `E` (`hasCoreDecl`,
-`indParamsOf`, `smallRec`), the records (`iotaOf`, `ctorParamsOf`, `siteInfo`, scans over every record), and the
-environment's constants (a chain of closures, one per `addConst`). Under `decide +kernel` each step therefore costs
-work proportional to the stage it runs at.
+public import Reach.Chain
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Repr
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Name
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.WFExtrinsicFix
+import all Lean.Data.KVMap
+import all Lean.Expr
+import all Lean.Level
 
-`runT` runs the same steps over a state `LT` that carries, beside the chain's `LS`, an index `Ix`: search trees
-keyed by a hash of the name, one per reader, each bucket in the order the chain's reader meets its entries. After
-every step the environment's `constants` field is read through the index (`reix`). `linkT_sound` (LinkT.lean) shows
-that a true `linkT` is a true `linkB`: each `runT` stage's `LS` is `runB`'s stage, exactly, and every index reader
-equals the chain's reader at that stage. No definition of the chain or of Spec_K changes. -/
+@[expose] public section
+
+/-! # `linkB`'s run with an indexed state -/
 
 namespace Soulgem.SpecK.Transfer
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK
 
 /-! ## Search trees keyed by a name hash -/
 
-/-- 2^61 - 1, out of line (Fast.lean `khMod`: an inlined literal above 2^32 is parsed at every call). -/
-@[noinline] def mersenne61T : Nat := 2305843009213693951
-
-/-- NatOps/Table.lean's `mixK` and `nameK`, copied (that module is outside the chain's imports). -/
-def mixKT (h x : Nat) : Nat := (h * 1000003 + x + 1) % mersenne61T
+def mixKT (h x : Nat) : Nat := (h * 1000003 + x + 1) % 4294967291
 
 def nameKT : Name → Nat
   | .anonymous => 7
   | .str p s => mixKT (mixKT (nameKT p) 11) (s.toList.foldl (fun h c => mixKT h c.toNat) 13)
   | .num p n => mixKT (mixKT (nameKT p) 17) n
 
-/-- The tree key: `nameKT` through a multiply-xorshift avalanche, so that names differing in one late character
-(whose `nameKT` differ by a small amount, `mixKT` being affine) land far apart and the tree stays shallow. Any
-function works for soundness: a lookup and an insertion at one name follow the same path. -/
 def keyT (c : Name) : Nat :=
-  let y := (nameKT c * 11400714819323198485) % 18446744073709551616
-  (y ^^^ (y >>> 29)) * 13787848793156543929 % 18446744073709551616
+  let y := nameKT c * 998244353 % 4294967291
+  (y ^^^ (y >>> 15)) * 1000000007 % 4294967291
 
-/-- A binary tree over keys with a bucket of (name, value) pairs per key, newest first. No ordering invariant is
-needed: `find?` and `insert` at one key follow the same path. -/
 inductive NT (α : Type) where
   | nil : NT α
   | node : NT α → Nat → List (Name × α) → NT α → NT α
@@ -68,13 +73,9 @@ def mkZ (ns : List Name) : NT Unit := ns.foldl (fun t n => t.insert n ()) .nil
 
 /-! ## The index -/
 
-/-- `con`: the constants added since `base`; `dv`: each name's last definition or theorem of `E` (`defValOf`);
-`ind`: per type name, the inductive declarations of `E` that declare it (`hasCoreDecl`, `indParamsOf`,
-`smallRec`); `rc`: per name, the records that answer for it (`blkKeys`); `dq`: the run's equations by the head
-constant of their left-hand side; `ik`: per type name, its last inductive entry as `elimK` reads it (`indKOf`). -/
 structure Ix where
   con : NT VConstant
-  dv : NT (List Name × Expr)
+  dv : NT (List Name × Thunk Expr)
   ind : NT (List (Nat × List InductiveType))
   rc : NT (List RBlock)
   dq : NT (List VDefEq)
@@ -82,10 +83,6 @@ structure Ix where
 
 def Ix.empty : Ix := ⟨.nil, .nil, .nil, .nil, .nil, .nil⟩
 
-/-- Every name at which a record reader can answer from this record: `siteOfBlock` and `smallRec` (its types),
-`RBlock.find` and `msiteOfBlock` (its user types, read as `types[d]!`), `iotaOfPlain` (its recursors),
-`iotaOfNested` (its user recursors and auxiliary recursors), `ctorParamsOf` (its user constructors). Each reader's
-own test names the key, so a record outside a name's bucket answers `none` there (LinkT.lean, part 3). -/
 def blkKeys (r : RBlock) : List Name :=
   r.b.types.map (·.name) ++ (List.range r.nuser).map (fun d => (r.b.types[d]!).name) ++
     (List.range r.b.ntypes).map r.b.recName ++ (List.range r.nuser).map r.b.recName ++
@@ -115,17 +112,33 @@ def ikOf (lps : List Name) (nps : Nat) (tys : List InductiveType) (t : Inductive
 def ikAdd (lps : List Name) (nps : Nat) (tys : List InductiveType) (ik : NT IndK) : NT IndK :=
   tys.foldr (fun t m => m.insert t.name (ikOf lps nps tys t)) ik
 
-def Ix.addE (ix : Ix) (k : KDecl) : Ix :=
+/-- `addE` with the value of a definition or theorem read through `th`. -/
+def Ix.addEWith (ix : Ix) (k : KDecl) (th : Thunk Expr) : Ix :=
   match k.decl with
-  | .defnDecl v => { ix with dv := ix.dv.insert v.name (v.levelParams, v.value) }
-  | .thmDecl v => { ix with dv := ix.dv.insert v.name (v.levelParams, v.value) }
+  | .defnDecl v => { ix with dv := ix.dv.insert v.name (v.levelParams, th) }
+  | .thmDecl v => { ix with dv := ix.dv.insert v.name (v.levelParams, th) }
   | .inductDecl lps nps tys _ => { ix with ind := (tys.map (·.name)).foldl (fun t n => t.push n (nps, tys)) ix.ind,
                                             ik := ikAdd lps nps tys ix.ik }
   | _ => ix
 
+/-- The value a definition or theorem record carries. -/
+def kValE (k : KDecl) : Expr :=
+  match k.decl with
+  | .defnDecl v => v.value
+  | .thmDecl v => v.value
+  | _ => default
+
+def Ix.addE (ix : Ix) (k : KDecl) : Ix := ix.addEWith k (Thunk.pure (kValE k))
+
+theorem Thunk.ext' {α : Type} {a b : Thunk α} (h : a.get = b.get) : a = b := by
+  cases a; cases b; congr; funext u; cases u; exact h
+
+theorem Ix.addEWith_eq (ix : Ix) (k : KDecl) {th : Thunk Expr} (h : th.get = kValE k) : ix.addEWith k th = ix.addE k := by
+  rw [Ix.addE, Thunk.ext' (b := Thunk.pure (kValE k)) h]
+
 /-! ## The index's readers (each equals the chain's at the stage, LinkT.lean part 4) -/
 
-def Ix.look (ix : Ix) (c : Name) : Option (List Name × Expr) := ix.dv.find? c
+def Ix.look (ix : Ix) (c : Name) : Option (List Name × Expr) := (ix.dv.find? c).map fun p => (p.1, p.2.get)
 
 def Ix.hasCore (ix : Ix) (n : Name) : Bool := (ix.inds n).any fun p => p.2.length == 1
 
@@ -143,8 +156,6 @@ def Ix.small (ix : Ix) (c : Name) : Bool :=
 /-- `isRecK` over the index: the first inductive declaration of `E` that declares `J` (the bucket's head). -/
 def Ix.isRec (ix : Ix) (J : Name) : Bool := ((ix.inds J).head?.map fun p => isRecTys p.2).getD true
 
-/-- `iotaOfNested` over the records naming `c`, its container's facts read over the records naming the container
-(`indFactsOf`, C-(i)). -/
 def iotaOfNestedT (ix : Ix) (small : Name → Bool) (isRec : Name → Bool) (c : Name) : Option IotaK :=
   (ix.rl c).findSome? fun r =>
     if r.tr.aux.isEmpty then none else
@@ -199,8 +210,6 @@ def reix (base : VEnv) (con : NT VConstant) (env : VEnv) : VEnv :=
 def conAdd (con : NT VConstant) (env : VEnv) (names : List Name) : NT VConstant :=
   names.foldl (fun t n => match env.constants n with | some v => t.insert n v | none => t) con
 
-/-- The names `SBlock.add` declares: its types (`withTypes`), constructors (`ctorConsts`), recursors
-(`recConsts`). -/
 def plainNames (b : SBlock) : List Name :=
   b.types.map (·.name) ++ b.ctors.map (·.name) ++ (List.range b.ntypes).map b.recName
 
@@ -314,13 +323,7 @@ def stepPlainT (base : VEnv) (zI : NT Unit) (t : LT) (lps : List Name) (nps : Na
 
 end Soulgem.SpecK.Transfer
 
-/-! # Nested-chain tail: the nested block step, the run and the link
-
-The nested chain's `stepB` tries the plain block step and, when that fails, the nested one. `stepBT` here runs the
-plain step only when `notNestedP` holds: when it fails, `stepPlain` fails at its own `notNested` test, but only
-after a `buildK` that is costly on a nested declaration. The nested step reads
-the container views elimination needs through printed seeds when every printed view equals the index's (reading them
-from the records is costly). -/
+/-! # Route T, nested-chain tail (nestreach): the nested block step, the run and the link (DESIGN section 8) -/
 
 namespace Soulgem.SpecK.Transfer
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK
@@ -412,14 +415,7 @@ def linkT (base : VEnv) (zE : List KDecl) (zConsts : List (Name × VConstant))
 
 end Soulgem.SpecK.Transfer
 
-/-! # `linkT_sound`: a true `linkT` is a true `linkB`
-
-`runT` and `runB` take the same steps; `runT` reads the state through the index. The invariant `IxInv base ix s`
-says that each index tree holds exactly what the chain's readers read of the stage `s`: the last definition of every
-name, the inductive declarations and records per name in the chain's order (with multiplicity), equations of the
-stage only, and the constants added since `base`. Under it every index reader equals the chain's (part 4), `reix`
-returns the stage's own environment, and each T step returns the chain step's state with the invariant again
-(part 6). The trees need no ordering invariant: `find?` and `insert` at one key follow one path (part 1). -/
+/-! # `linkT_sound`: a true `linkT` is a true `linkB` (a file that this repository does not hold section 7) -/
 
 namespace Soulgem.SpecK.Transfer
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK
@@ -534,16 +530,11 @@ theorem conAdd_find? (env : VEnv) : ∀ (ns : List Name) (con : NT VConstant) (c
       · have hn : c ∉ n :: ns := fun hm => (List.mem_cons.mp hm).elim (fun h' => h h'.symm) hc
         rw [ite_eq_right h, ite_eq_right hn]
 
-/-- Boundary examples (METHOD P-H). A key path that a search-tree order would forbid (key 5 left of 3): `ins` and
-`findK` at 5 both go right and ignore it. -/
 example : NT.findK 5 (NT.ins 5 `a 1 (.node (.node .nil 5 [(`b, 2)] .nil) 3 [] .nil)) = [(`a, 1)] := by decide
-/-- A second insertion at one name shadows the first; another name in the same bucket is untouched. -/
 example : ((NT.nil.insert `a 1).insert `a 2).find? `a = some 2 := by decide
 example : NT.findK 4 (NT.ins 4 `b 2 (NT.ins 4 `a 1 .nil)) = [(`b, 2), (`a, 1)] := by decide
-/-- A repeated key in one fold appends twice (the multiplicity the record buckets carry). -/
 example : (([`a, `b, `a] : List Name).foldl (fun t n => t.push n 0) (NT.nil : NT (List Nat))).get `a = [0, 0] := by
   decide
-/-- `conAdd` skips a name the environment lacks. -/
 example : (conAdd .nil ({ constants := fun n => if n = `a then some ⟨0, .sort .zero⟩ else none, defeqs := fun _ => False }
     : VEnv) [`a, `b]).find? `b = none := by decide
 
@@ -600,7 +591,7 @@ theorem any_bk {α : Type} {keys : α → List Name} {f : α → Bool} {c : Name
 /-! ## Part 3: the invariant -/
 
 structure IxInv (base : VEnv) (ix : Ix) (s : LS) : Prop where
-  dv : ∀ c, ix.dv.find? c = defValOf s.E c
+  dv : ∀ c, ix.look c = defValOf s.E c
   ind : ∀ n, ix.ind.get n = bkE n s.E
   rc : ∀ c, ix.rc.get c = bk blkKeys s.rs c
   dq : ∀ h d, d ∈ ix.dq.get h → d ∈ s.ds
@@ -609,7 +600,6 @@ structure IxInv (base : VEnv) (ix : Ix) (s : LS) : Prop where
 
 /-! ## Part 4: the index's readers are the chain's -/
 
-/-- Induction from the right (the run appends one entry per step). -/
 theorem snoc_ind {α : Type} {P : List α → Prop} (h0 : P []) (h1 : ∀ l x, P l → P (l ++ [x])) : ∀ l, P l := by
   have : ∀ l : List α, P l.reverse := by
     intro l
@@ -649,7 +639,6 @@ theorem bkE_any_core (n : Name) : ∀ E : List KDecl, (bkE n E).any (fun p => p.
     rw [hasCoreDecl_cons, ← bkE_any_core n E, ← indEntry_any_core]
     simp only [bkE, List.flatMap_cons, List.any_append]
 
-/-- The inductive bucket's head is the first declaration of `n`, whose `isRecTys` `isRecK` reads. -/
 theorem bkE_isRec (n : Name) : ∀ E : List KDecl,
     ((bkE n E).head?.map fun p => isRecTys p.2).getD true = isRecK E n
   | [] => rfl
@@ -700,7 +689,6 @@ theorem bkE_np (c : Name) : ∀ E : List KDecl,
   rw [bkE_snoc, List.getLast?_append, Option.map_or, ih, List.map_append, List.map_cons, List.map_nil,
     indParamsOf_snoc, indEntry_np]
 
-/-- The record test `smallRec` makes, as `smallOf` makes it. -/
 theorem smallOf_eq (rs : List RBlock) (nps : Nat) (tys : List InductiveType) :
     smallOf rs nps tys = rs.any fun r => r.tr.types.isEmpty && r.tr.aux.isEmpty && r.b.large &&
       r.b.types.map (·.name) == tys.map (·.name) && rawSmall r.b tys nps := rfl
@@ -816,8 +804,6 @@ theorem IxInv.neOk (hI : IxInv base ix s) (d : Declaration) : neOkT ix s.env d =
   unfold neOkT Transfer.neOk
   rw [hI.hasCore]
 
-/-- The container's facts (C-(i)) read over the records naming the container: `RBlock.find` looks only at user
-types, which `blkKeys` names. -/
 theorem IxInv.indFacts (hI : IxInv base ix s) (isRec : Name → Bool) (C : Name) :
     indFactsOf isRec (ix.rl C) C = indFactsOf isRec s.rs C := by
   unfold indFactsOf RBlock.find Ix.rl
@@ -889,7 +875,6 @@ theorem siteOfBlock_none {r : RBlock} {c : Name} (hr : c ∉ blkKeys r) : siteOf
     · rfl
   · rfl
 
-/-- No user member of `r` is named `c` when `c` is not one of `r`'s keys. -/
 theorem find_member_none {r : RBlock} {c : Name} (hr : c ∉ blkKeys r) :
     (List.range r.nuser).find? (fun j => (r.b.types[j]?.map (·.name)) == some c) = none := by
   rw [List.find?_eq_none]; intro j _ h
@@ -979,8 +964,8 @@ theorem find?_foldr_insert {α : Type} (f : InductiveType → α) (m : NT α) (c
   | t :: l => by
     rw [List.foldr_cons, NT.find?_insert, List.find?_cons, find?_foldr_insert f m c l]
     by_cases h : t.name = c
-    · rw [if_pos h, h, beq_self_eq_true]
-    · rw [if_neg h, beq_false_of_ne h]
+    · rw [ite_eq_left h, h, beq_self_eq_true]
+    · rw [ite_eq_right h, beq_false_of_ne h]
 
 theorem ikAdd_find (lps : List Name) (nps : Nat) (tys : List InductiveType) (m : NT IndK) (c : Name) :
     (ikAdd lps nps tys m).find? c = match tys.find? (·.name == c) with
@@ -999,7 +984,7 @@ theorem IxInv.addE {base : VEnv} {ix : Ix} {s : LS} (hI : IxInv base ix s) (k : 
     rw [defValOf_snoc, ← hI.dv c]
     cases d <;> try rfl
     all_goals
-      show (NT.insert _ _ _).find? c = _
+      show ((NT.insert _ _ _).find? c).map _ = _
       rw [NT.find?_insert]
       simp only [defValOf, List.map_cons, List.map_nil, List.foldl_cons, List.foldl_nil]
       split <;> rfl
@@ -1037,8 +1022,8 @@ theorem IxInv.addCore {base : VEnv} {ix : Ix} {s : LS} (hI : IxInv base ix s) (k
   unfold Ix.addCore
   rw [coreRecK_eq]
   by_cases hd : isNonemptyDecl k.decl = true
-  · rw [if_pos hd, if_pos hd]; exact (hI.addE k).addR neR
-  · rw [if_neg hd, if_neg hd]; exact hI.addE k
+  · rw [ite_eq_left hd, ite_eq_left hd]; exact (hI.addE k).addR neR
+  · rw [ite_eq_right hd, ite_eq_right hd]; exact hI.addE k
 
 theorem IxInv.addConst {base : VEnv} {ix : Ix} {E : List KDecl} {env env₁ : VEnv} {rs : List RBlock}
     {ds : List VDefEq} {n : Name} {ci : VConstant} (hI : IxInv base ix ⟨E, env, rs, ds⟩)
@@ -1145,8 +1130,6 @@ variable {base : VEnv} {zI : NT Unit} {zNs : List Name}
   (hz : ∀ c, (zI.find? c).isSome = zNs.contains c)
 include hz
 
-/-- The common end of a T step: the closedness check at the new stage, read through the new index, is the chain's,
-and the environment read through it is the stage's own. -/
 theorem stepT_end {ix' : Ix} {s' : LS} {cs : List Name} (hI' : IxInv base ix' s')
     (hc : checkAtT zI ix' (reix base ix'.con s'.env) cs = true) :
     (if checkAt zNs s'.E s'.env s'.rs cs then some s' else none) = some ⟨s'.E, reix base ix'.con s'.env, s'.rs, s'.ds⟩ ∧
@@ -1280,8 +1263,7 @@ theorem stepPlainT_sim {t t' : LT} {lps : List Name} {nps : Nat} {tys : List Ind
 
 end
 
-/-! ## Edge examples for the trees (METHOD P-H): `.anonymous`, a repeated name (newest wins, as `defValOf`'s fold
-and `indParamsOf`'s), an absent name, two names in one bucket, an absent list bucket. -/
+/-! ## Edge examples for the trees (METHOD P-H): `.anonymous`, a repeated name (newest wins, as `defValOf`'s fold -/
 
 example : (((NT.nil : NT Nat).insert .anonymous 1).insert .anonymous 2).find? .anonymous = some 2 := by decide
 example : (((NT.nil : NT Nat).insert `a 1).insert `a 2).find? `a = some 2 := by decide
@@ -1293,10 +1275,7 @@ example : ((NT.nil : NT (List Nat)).push `a 1).get `b = [] := by decide
 
 end Soulgem.SpecK.Transfer
 
-/-! # `linkT_sound`, nested-chain tail: the nested step, the run and the link
-
-The nested chain's `runB_sound` rests on `stepNested_sound` (Chain.lean), so this file reads the final
-stage's entries from its own `runB_E` and uses no lemma of the chain about its steps. -/
+/-! # `linkT_sound`, nested-chain tail: the nested step, the run and the link (DESIGN section 8) -/
 
 namespace Soulgem.SpecK.Transfer
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK
@@ -1379,7 +1358,6 @@ theorem IxInv.nested {base : VEnv} {ix : Ix} {E : List KDecl} {env env₁ : VEnv
 
 /-! ## The step simulation -/
 
-/-- A nested declaration fails the plain step at its `notNested` test. -/
 theorem stepPlain_nested {zNs : List Name} {s : LS} {lps : List Name} {nps : Nat} {tys : List InductiveType}
     {recs : List KRec} (h : notNested s.E nps tys = false) : stepPlain zNs s lps nps tys recs = none := by
   unfold stepPlain
@@ -1391,14 +1369,12 @@ section
 variable {base : VEnv} {zI : NT Unit} {zNs : List Name} (hz : ∀ c, (zI.find? c).isSome = zNs.contains c)
 include hz
 
-/-- A T step whose check through the new index fails: the chain's check at the stage fails too. -/
 theorem stepT_none {ix' : Ix} {s' : LS} {cs : List Name} (hI' : IxInv base ix' s')
     (hc : ¬ checkAtT zI ix' (reix base ix'.con s'.env) cs = true) :
     (if checkAt zNs s'.E s'.env s'.rs cs then some s' else none) = none := by
   rw [hI'.reix, hI'.checkAtT hz] at hc
   rw [ite_eq_right hc]
 
-/-- The plain T step fails exactly when the chain's does (`stepBT` then tries the nested step, as `stepB` does). -/
 theorem stepPlainT_none {t : LT} {lps : List Name} {nps : Nat} {tys : List InductiveType} {recs : List KRec}
     (hI : IxInv base t.ix t.s) (h : stepPlainT base zI t lps nps tys recs = none) :
     stepPlain zNs t.s lps nps tys recs = none := by

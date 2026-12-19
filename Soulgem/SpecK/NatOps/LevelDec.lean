@@ -1,11 +1,15 @@
-import Soulgem.Spec.WF
-import Soulgem.Model.Level
+module
 
-/-! # Deciding level inequality and equivalence
+public import Soulgem.Spec.WF
+public meta import Soulgem.Model.Level
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
 
-Eval-preserving simplification of levels (`lnorm`) and a sound decision of `LevelLE` (`leN`), used
-by the verified checkers: `infer` to match sorts up to equivalence at an application, `hasSortB`
-and the level clauses of `checkWF`. -/
+@[expose] public section
+
+/-! # Deciding level inequality and equivalence -/
 
 namespace Soulgem.SpecK.NatOps
 open Lean4Lean Soulgem.Spec
@@ -79,8 +83,6 @@ theorem eval_lnorm : ∀ (l : VLevel) (ls : List Nat), (lnorm l).eval ls = l.eva
   | .max a b, ls => by simp [lnorm, VLevel.eval, eval_mkMax, eval_lnorm a ls, eval_lnorm b ls]
   | .imax a b, ls => by simp [lnorm, VLevel.eval, eval_imaxN, eval_lnorm a ls, eval_lnorm b ls]
 
-/-- A sound approximation of `a ≤ b` under every assignment, by structural recursion on fuel
-(so the kernel can evaluate it in `decide`). -/
 def leBf : Nat → VLevel → VLevel → Bool
   | 0, a, b => decide (a = b) || decide (a = .zero)
   | n + 1, a, b =>
@@ -142,14 +144,12 @@ theorem leBf_sound : ∀ (n : Nat) {a b : VLevel}, leBf n a b = true → LevelLE
 
 theorem leB_sound {a b : VLevel} (h : leB a b = true) : LevelLE a b := leBf_sound _ h
 
-/-- The parameters a level mentions. -/
 def lparams : VLevel → List Nat
   | .zero => []
   | .param i => [i]
   | .succ l => lparams l
   | .max a b | .imax a b => lparams a ++ lparams b
 
-/-- Replace parameter `p` by `v`. -/
 def substP (p : Nat) (v : VLevel) : VLevel → VLevel
   | .zero => .zero
   | .param i => if i = p then v else .param i
@@ -180,9 +180,6 @@ theorem eval_substP_zero {p : Nat} {ls : List Nat} (h0 : ls.getD p 0 = 0) :
   | .max a b | .imax a b => by
     simp [substP, VLevel.eval, eval_substP_zero h0 a, eval_substP_zero h0 b]
 
-/-- `leB` after `lnorm`, after splitting each listed parameter into `0` and `p + 1`. With every
-parameter split, each `imax` has a right side that `lnorm` sees as zero or never zero, so
-`imax 1 u` against `u` is decided (registry: design v3 2.1). -/
 def leSplit : List Nat → VLevel → VLevel → Bool
   | [], a, b => leB (lnorm a) (lnorm b)
   | p :: ps, a, b =>
@@ -199,7 +196,6 @@ theorem leSplit_sound : ∀ (ps : List Nat) {a b : VLevel}, leSplit ps a b = tru
       have := leSplit_sound ps h.1 ls
       rwa [eval_substP_zero hx, eval_substP_zero hx] at this
     | succ y =>
-      -- a `match` on the decision, not `by_cases`/`simp`, keeps the witnesses free of choice
       have hp : p < ls.length :=
         match Nat.decLt p ls.length with
         | .isTrue h => h
@@ -218,13 +214,10 @@ theorem leSplit_sound : ∀ (ps : List Nat) {a b : VLevel}, leSplit ps a b = tru
       rw [eval_substP hp', eval_substP hp', hv, List.set_set, hls] at this
       exact this
 
-/-- A sound decision of `a ≤ b` under every assignment: `lnorm` and `leB` after splitting every
-parameter either side mentions. -/
 def leN (a b : VLevel) : Bool := leSplit (lparams a ++ lparams b).eraseDups a b
 
 theorem leN_sound {a b : VLevel} (h : leN a b = true) : LevelLE a b := leSplit_sound _ h
 
-/-- Level equivalence, decided soundly: equal after `lnorm`, or `leN` both ways. -/
 def levelEqB (a b : VLevel) : Bool := decide (lnorm a = lnorm b) || (leN a b && leN b a)
 
 theorem levelEqB_sound {a b : VLevel} (h : levelEqB a b = true) : a ≈ b := by

@@ -1,11 +1,18 @@
-import Examples.Checker.LevelDec
-import Checks.KReduce
-import Examples.Checker.Restored
-import Soulgem.Spec.WF
-import Soulgem.Model.Level
+module
 
-/-! # A verified checker for `SBlock.WF` without conversion (`checkWF_sound`), and with given judgments
-(`checkWFWith_sound`) for the judgments that need conversion -/
+public import Examples.Checker.LevelDec
+public import Checks.KReduce
+public import Examples.Checker.Restored
+public import Soulgem.Spec.WF
+public meta import Soulgem.Model.Level
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
+
+/-! # A verified checker for `SBlock.WF` without conversion (`checkWF_sound`), and with given judgments -/
 
 namespace Soulgem.Checker
 open Lean4Lean Soulgem.Spec Soulgem.Checks
@@ -130,16 +137,8 @@ theorem eval_of_isAlwaysZero' : ∀ {l : VLevel}, l.isAlwaysZero = true → ∀ 
     simp [VLevel.eval, Lean.Nat.imax, eval_of_isAlwaysZero' h ls]
   | .succ _, h, _ | .param _, h, _ => by simp [VLevel.isAlwaysZero] at h
 
-/-! ## Judgments decided another way
+/-! ## Judgments decided another way -/
 
-The decider above has no conversion, so it refuses a block whose judgments need one (for example
-  binder domains
-under `outParam`). Each check below falls back to an oracle whose `true` answers hold in `env`
-(`Oracle.Sound`): a list of judgments proved elsewhere (`Oracle.ofList`), or a checker with conversion certificates
-(`convOracle`, Examples/Checker/CheckWFConv.lean). One decision then covers the block. -/
-
-/-- A typing judgment of `SBlock.WF`. `AnnOK` is the `defEqTy` judgment against `consumeAnn`, `e : Sort u` the
-`hasType` one. -/
 inductive WJ where
   | isType (Γ : List VExpr) (A : VExpr)
   | hasType (Γ : List VExpr) (e A : VExpr)
@@ -175,7 +174,6 @@ def sortOfJ (Γ : List VExpr) (e : VExpr) : WJ → Option VLevel
   | .hasType Γ' e' (.sort u) => if Γ' = Γ ∧ e' = e then some u else none
   | _ => none
 
-/-- A list of judgments as an oracle: membership. -/
 def Oracle.ofList (fs : List WJ) : Oracle where
   isType Γ A := fs.contains (.isType Γ A)
   hasType Γ e A := fs.contains (.hasType Γ e A)
@@ -257,7 +255,6 @@ theorem hasSortW_sound {o : Oracle} (hf : o.Sound env U) {Γ : List VExpr} {e : 
   · exact hasSortB_sound h
   · exact hf.hasType h
 
-/-- Some sort `u` of `e` with `ok u`: the inferred one, else the oracle's. -/
 def sortWithW (o : Oracle) (Γ : List VExpr) (e : VExpr) (ok : VLevel → Bool) : Bool :=
   (match sortOfInfer env U Γ e with
     | some u => ok u
@@ -308,8 +305,6 @@ def ctorB (env : VEnv) (o : Oracle) (j : Nat) (c : SCtor) : Bool :=
     (b.level.isAlwaysZero || leN (c.fields[a]!).sort b.level) &&
     b.fieldB env o (b.fieldCtx c a) (b.nparams + a) (c.fields[a]!)
 
-/-- `SBlock.WF` decided, each judgment by the conversion-free checks or by the oracle `o` (judgments in `env`) or
-`o₁ env₁` (judgments in `env₁ = b.withTypes env`, where the constructors are checked). -/
 def checkWFBy (env : VEnv) (o : Oracle) (o₁ : VEnv → Oracle) : Bool :=
   decide b.Syn && decide (b.level.WF b.uvars) &&
   (List.range b.nparams).all (fun i =>
@@ -324,7 +319,6 @@ def checkWFBy (env : VEnv) (o : Oracle) (o₁ : VEnv → Oracle) : Bool :=
   | some env₁ => (List.range b.ntypes).all fun j => (b.types[j]!).ctors.all (b.ctorB env₁ (o₁ env₁) j ·)
   | none => false
 
-/-- With given judgments: `fs` in `env`, `fs₁` in `b.withTypes env`. -/
 def checkWFWith (env : VEnv) (fs fs₁ : List WJ) : Bool := b.checkWFBy env (.ofList fs) fun _ => .ofList fs₁
 
 def checkWF (env : VEnv) : Bool := b.checkWFWith env [] []
@@ -359,9 +353,6 @@ theorem ctorB_sound {env : VEnv} {o : Oracle} (hf : o.Sound env b.uvars) {j : Na
   simp only [Bool.or_eq_true] at g3
   exact g3.imp id leN_sound
 
-/-- The decision with oracles: `o` sound in `env`, `o₁ env₁` in the environment with the block's types. The decision
-asks `o₁` only after the block's types are checked, so `o₁` need be sound only where they are types (an environment
-declaring an unchecked type has no `VEnv.Ordered` derivation, and a hypothesis about all of them is false). -/
 theorem checkWFBy_sound {env : VEnv} {o : Oracle} {o₁ : VEnv → Oracle} (hf : o.Sound env b.uvars)
     (hf₁ : ∀ env₁, b.withTypes env = some env₁ → (∀ t ∈ b.types, env.IsType b.uvars [] t.type) →
       (o₁ env₁).Sound env₁ b.uvars)
@@ -383,7 +374,6 @@ theorem checkWFBy_sound {env : VEnv} {o : Oracle} {o₁ : VEnv → Oracle} (hf :
       exact ⟨env₁, hw, fun j hj c hc' => b.ctorB_sound (hf₁ env₁ hw hT) (hc j hj c hc')⟩
     · cases hc
 
-/-- The decision with given judgments: `fs` must hold in `env`, `fs₁` in the environment with the block's types. -/
 theorem checkWFWith_sound {env : VEnv} {fs fs₁ : List WJ} (hf : AllHold env b.uvars fs)
     (hf₁ : ∀ env₁, b.withTypes env = some env₁ → AllHold env₁ b.uvars fs₁)
     (h : b.checkWFWith env fs fs₁ = true) : b.WF env :=

@@ -1,4 +1,24 @@
-import Soulgem.Spec.Nested
+module
+
+public import Soulgem.Spec.Nested
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Name
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.WFExtrinsicFix
+
+@[expose] public section
 
 /-! # Nested elimination in the model -/
 
@@ -162,7 +182,6 @@ theorem elim_prefix {u : UDecl} {tr : Translated} (h : elim ind? contains u = .o
     have := hk i hi
     rwa [← Array.getElem!_toList] at this
 
-/-- `elim`'s translation extends its user declaration (`Admits.nested`'s premise). -/
 theorem elim_trExtends {u : UDecl} {tr : Translated} (h : elim ind? contains u = .ok tr) : TrExtends u tr :=
   elim_prefix ind? contains h
 

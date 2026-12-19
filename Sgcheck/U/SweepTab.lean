@@ -1,11 +1,27 @@
-import Sgcheck.U.Meta
-import Sgcheck.U.Compact
-import Sgcheck.U.Block
+module
 
-/-! # The sweep's tables against the chain
+public import Sgcheck.U.Meta
+public import Sgcheck.U.Compact
+public import Sgcheck.U.Block
+import all Init.Data.Array.Basic
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Nat.Power2.Basic
+import all Init.Data.Range.Basic
+import all Init.Data.Repr
+import all Init.Grind.Lemmas
+import all Init.Prelude
+import all Lean.Data.Name
+import all Lean.Level
+import all Std.Data.DHashMap.Basic
+import all Std.Data.DHashMap.Internal.AssocList.Basic
+import all Std.Data.DHashMap.Internal.Defs
+import all Std.Data.DHashMap.Internal.Index
+import all Std.Data.DHashMap.Raw
 
-`CxOK` is stated at one environment; the chain grows, and the tables only ever name facts of earlier environments, so it
-passes to every larger one. A compaction keeps the ids below its mark, which is every id the tables hold. -/
+@[expose] public section
+
+/-! # The sweep's tables against the chain -/
 
 namespace Sgcheck.U
 open Lean Lean4Lean Soulgem Soulgem.SpecK Soulgem.SpecK.Transfer Lean4Lean.VEnv
@@ -34,7 +50,6 @@ theorem CxOK.mono {env env' : VEnv} (hle : env ≤ env') {cx : Cx} {st : St} (hx
   btrue := hx.btrue
   dbl := hx.dbl
 
-/-- `st'` keeps the ids of `st` with their terms (and the four fixed ids): what a compaction to `st`'s size leaves. -/
 structure StPre (st st' : St) : Prop where
   size : st.s.size ≤ st'.s.size
   tm : ∀ i, i < st.s.size → st'.s.tm i = st.s.tm i
@@ -59,7 +74,6 @@ theorem CxOK.pre {env : VEnv} {cx : Cx} {st st' : St} (hx : CxOK env cx st) (h :
   btrue := h.btrue ▸ ⟨Nat.lt_of_lt_of_le hx.btrue.1 h.size, (h.tm _ hx.btrue.1).trans hx.btrue.2⟩
   dbl := h.dbl ▸ ⟨Nat.lt_of_lt_of_le hx.dbl.1 h.size, (h.tm _ hx.dbl.1).trans hx.dbl.2⟩
 
-/-- A compaction to the size of the state a row started from leaves that row's tables true. -/
 theorem compactTo_pre {env : VEnv} {U : Nat} {st0 st st' : St} {roots rs : Array Nat}
     (hS : st.s.Inv) (hm : st0.s.size ≤ st.s.size) (hpre : ∀ i, i < st0.s.size → st.s.tm i = st0.s.tm i)
     (hz : st.zero = st0.zero) (hsu : st.succ = st0.succ) (hb : st.btrue = st0.btrue) (hd : st.dbl = st0.dbl)

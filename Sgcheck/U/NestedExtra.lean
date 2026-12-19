@@ -1,14 +1,36 @@
-import Examples.Checker.CheckWF
-import Sgcheck.U.NestedContView
-import Sgcheck.U.NestedKindL
-import Sgcheck.U.Gen
+module
 
-/-! # The nested step's sweep facts
+public import Examples.Checker.CheckWF
+public meta import Sgcheck.U.NestedContView
+public meta import Sgcheck.U.NestedKindL
+public import Sgcheck.U.Gen
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Name
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.WFExtrinsicFix
+import all Lean.Level
+public import Sgcheck.U.GluedBlock
+public import Sgcheck.U.Infer
+public import Sgcheck.U.NestedAuxRule
+public import Sgcheck.U.NestedIota
+public import Sgcheck.U.NestedProp
+public import Sgcheck.U.NestedUser
 
-`nestedAuxB` decides the syntactic facts that link each auxiliary member of a large nested block to a container: a
-plain block of the walk (`plainConts rec`). `AuxRuleFacts` takes them with the walk's invariants (the container's
-block at the stage, fresh and unshared names). The user view's well-formedness is asked of U (`userWFB`), not decided
-here. -/
+@[expose] public section
+
+/-! # The nested step's sweep facts -/
 
 namespace Lean4Lean.VEnv.Glued
 open VExpr Soulgem Soulgem.Spec Soulgem.Nested Sgcheck.U
@@ -55,8 +77,6 @@ def nestedAuxB (tr : Translated) (b : SBlock) (nuser : Nat) (conts : List SBlock
       (List.range (b.types[d]!).ctors.length).all (auxCleanB tr b nuser d)
 
 
-/-- Why `nestedAuxB` fails, per auxiliary member: the key's head constant, how many container blocks declare it, whether
-a declaring block links and whether the member's rules are clean (a refusal's attribution; untrusted). -/
 def nestedAuxWhy (tr : Translated) (b : SBlock) (nuser : Nat) (conts : List SBlock) : List String :=
   (List.range b.ntypes).filterMap fun d =>
     if d < nuser then none else
@@ -93,7 +113,6 @@ theorem auxLinkB_sound {tr : Translated} {b : SBlock} {nuser d : Nat} {bJ : SBlo
   refine ⟨hj, hq, fun q hq' => (hall q hq').1.1.1.1, fun q hq' => (hall q hq').1.1.1.2,
     fun q hq' => (hall q hq').1.1.2, fun q hq' => (hall q hq').1.2, fun q hq' => (hall q hq').2, hz⟩
 
-/-- `nestedAuxB`'s facts for member `d`. -/
 theorem nestedAuxB_sound {tr : Translated} {b : SBlock} {nuser : Nat} {conts : List SBlock}
     (h : nestedAuxB tr b nuser conts = true) {d : Nat} (hu : nuser ≤ d) (hd : d < b.ntypes) :
     ∃ bJ ∈ conts, ∃ jJ, AuxLink tr b nuser d bJ jJ ∧
@@ -105,10 +124,7 @@ theorem nestedAuxB_sound {tr : Translated} {b : SBlock} {nuser : Nat} {conts : L
   · exact ⟨bJ, hb, jJ, auxLinkB_sound hl, fun q hq => auxCleanB_sound (hc q hq)⟩
 
 
-/-! ### The user view's constructor facts, asked of U (c34u log 91)
-
-`(userView ..).WF` is false on a block that nests a field (the view keeps the field's `.recursive` cert at an auxiliary
-index); `CtorFacts` needs only the typings below. The shape, the parameter count and the index count are syntactic. -/
+/-! ### The user view's constructor facts, asked of U -/
 
 def userCtorB (ub : SBlock) (o : Soulgem.Checker.Oracle) (j : Nat) (c : SCtor) : Bool :=
   decide ((c.paramTys ub.nparams).length = ub.nparams) &&
@@ -124,13 +140,10 @@ def userCtorB (ub : SBlock) (o : Soulgem.Checker.Oracle) (j : Nat) (c : SCtor) :
     o.hasType (ub.fieldCtx c a) (c.fields[a]!).ty (.sort (c.fields[a]!).sort) &&
     o.defEqTy (ub.fieldCtx c a) (c.fields[a]!).ty (consumeAnn (c.fields[a]!).ty)
 
-/-- The user members' constructors of the view with sorts `srtB b`, as the oracle `o` (sound where the user types are
-declared) answers. -/
 def userFactsB (tr : Translated) (b : SBlock) (nuser : Nat) (o : Soulgem.Checker.Oracle) : Bool :=
   let ub := userView tr b nuser (srtB b)
   (List.range nuser).all fun j => ((ub.types[j]!).ctors).all (userCtorB ub o j)
 
-/-- `userFactsB`'s answers are the user view's constructor facts at `E` (the environment with the user types declared). -/
 theorem userFacts_of_B {tr : Translated} {b : SBlock} {nu : Nat} {env₀ E : VEnv} {o : Soulgem.Checker.Oracle}
     (hwf : b.WF env₀) (hle : env₀ ≤ E) (hu : nu ≤ b.ntypes) (hf : o.Sound E b.uvars)
     (h : userFactsB tr b nu o = true) {d q : Nat} (hd : d < nu) (hdb : d < b.ntypes)
@@ -161,14 +174,10 @@ theorem userFacts_of_B {tr : Translated} {b : SBlock} {nu : Nat} {env₀ E : VEn
     exact ⟨u, by simpa [List.reverse_append, userView] using h.mono hle⟩
 
 
-/-- The user views of the walk's large nested records: a later nested block may nest through one of their types
-(`InfoTree` through `PersistentArrayNode`). -/
 def nestedUserConts (rec : List RBlock) : List SBlock :=
   rec.filterMap fun r =>
     if !r.tr.aux.isEmpty && r.b.large then some (userView r.tr r.b r.nuser (srtB r.b)) else none
 
-/-- The containers an auxiliary member may nest through: the walk's plain blocks and the user views of its large
-nested blocks. -/
 def allConts (rec : List RBlock) : List SBlock := plainConts rec ++ nestedUserConts rec
 
 theorem mem_nestedUserConts {rec : List RBlock} {u : SBlock} (h : u ∈ nestedUserConts rec) :
@@ -189,15 +198,10 @@ theorem nestedUserConts_plain (b : SBlock) : nestedUserConts [RBlock.plain b] = 
   simp [nestedUserConts, RBlock.plain]
 
 open Soulgem.SpecK Soulgem.SpecK.Transfer in
-/-- What the sweep refuses so that `Kind.nested` covers every rule a nested step adds: no hidden-projection site and no
-certified typing (`certTypings` and `piGen` empty). -/
 def NestedRefused (tys : List Lean.InductiveType) (tr : Translated) (b : SBlock) (nu : Nat) (rec : List RBlock)
     (fams : List Fam) : Prop :=
   piGen tys { b, nuser := nu, tr } = [] ∧ certTypings tr b nu rec fams = []
 
-/-- The nested step's facts the sweep asks of U and of the walk's records (large blocks): each auxiliary member has a
-container among the walk's plain blocks and links to it, and the user view's constructor facts hold at the environment
-with the user types declared. -/
 def NestedExtra (tr : Translated) (b : SBlock) (nu : Nat) (rec : List RBlock) (env : VEnv) : Prop :=
   b.large = true → nestedAuxB tr b nu (allConts rec) = true ∧
     ∃ env₁, addFold env (nTypeConsts b nu) = some env₁ ∧

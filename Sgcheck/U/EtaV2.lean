@@ -1,6 +1,14 @@
-import Sgcheck.U.EtaV
+module
 
-/-! # S1, part 2: the minor of `etaFieldTy` at the constructor's fields -/
+public import Sgcheck.U.EtaV
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
+
+/-! # The minor of `etaFieldTy` at the constructor's fields -/
 
 namespace Soulgem.Spec
 namespace SBlock
@@ -8,7 +16,6 @@ open Lean Lean4Lean Lean4Lean.VEnv Lean4Lean.VEnv.Glued Lean4Lean.VEnv.EtaTyped 
 
 variable {b : SBlock} {c : SCtor}
 
-/-- The body of `etaFieldTy`'s minor premise is field `i`'s type under the fields' variables. -/
 theorem place_psiA (F : EtaFacts b c) {d : Nat} (hd : b.nparams ≤ d) {i : Nat} (hi : i < c.fields.length) :
     b.place' (b.nparams + i) d (d + c.fields.length) (c.fields[i]!).ty = (c.fields[i]!).ty.subst (b.psiA c d i) := by
   have hcl := F.fclosed i hi
@@ -17,8 +24,8 @@ theorem place_psiA (F : EtaFacts b c) {d : Nat} (hd : b.nparams ≤ d) {i : Nat}
   refine Lean4Lean.VEnv.Glued.subst_congr_closed hcl fun k hk => ?_
   simp only [psiA, σ1]
   by_cases hka : k < i
-  · rw [if_pos hka, if_neg (by omega)]; congr 1; omega
-  · rw [if_neg hka, if_pos (by omega)]; congr 1; omega
+  · rw [ite_eq_left hka, ite_eq_right (by omega)]; congr 1; omega
+  · rw [ite_eq_right hka, ite_eq_left (by omega)]; congr 1; omega
 
 
 theorem tsub_e' (F : EtaFacts b c) {d : Nat} (hd : b.nparams ≤ d) {a : Nat} (ha : a < c.fields.length)
@@ -31,16 +38,15 @@ theorem tsub_e' (F : EtaFacts b c) {d : Nat} (hd : b.nparams ≤ d) {a : Nat} (h
   simp only [VExpr.Subst.comp]
   rw [liftN_subst_apply, tσ_ps]
   by_cases hka : k < a
-  · rw [if_pos hka, dif_pos (by omega)]
+  · rw [ite_eq_left hka, dite_eq_left (by omega)]
     simp only [VExpr.subst]
-    rw [tσ_apply, dif_pos (by omega)]
-  · rw [if_neg hka, dif_neg (by omega), if_pos (by omega)]
-    simp only [shiftS, VExpr.liftN, liftVar, VExpr.subst]
-    rw [if_neg (Nat.not_lt_zero _), tσ_apply, dif_neg (by omega)]
+    rw [tσ_apply, dite_eq_left (by omega)]
+  · rw [ite_eq_right hka, dite_eq_right (by omega), ite_eq_left (by omega)]
+    simp only [VExpr.liftN, liftVar, VExpr.subst]
+    rw [ite_eq_right (Nat.not_lt_zero _), tσ_apply, dite_eq_right (by omega)]
     simp only [var, hl, VExpr.Subst.id]
     congr 1; omega
 
-/-- `projVM 0` is typed at the field's type with its annotations consumed (the binders of `etaFields` carry none). -/
 theorem projVM_ann {E : VEnv} (H : EtaEnv E b c) {Γ : List VExpr} {d : Nat} {y : VExpr}
     (hΓ : b.ParamCtx Γ d) (hok : OnCtx Γ (E.IsType b.uvars)) (hy : E.HasType b.uvars Γ y (b.Sd d))
     {a : Nat} (ha : a < c.fields.length) :
@@ -53,7 +59,6 @@ theorem projVM_ann {E : VEnv} (H : EtaEnv E b c) {Γ : List VExpr} {d : Nat} {y 
   have hsub := hret.substDF H.ordered W.wf hok W
   exact .defeqDF hsub h1
 
-/-- The fields' substitution `tσ` at the projections agrees with `rhoH` on a field's type. -/
 theorem tσ_rhoH {d : Nat} (hd : b.nparams ≤ d) (y : VExpr) {a : Nat} (ha : a ≤ c.fields.length) :
     ∀ k < b.nparams + a, tσ .id (vars d 0 b.nparams ++
       (((List.range c.fields.length).map (b.projVM 0 c d y)).take a)) k = b.rhoH c d y a k := by
@@ -62,14 +67,13 @@ theorem tσ_rhoH {d : Nat} (hd : b.nparams ≤ d) (y : VExpr) {a : Nat} (ha : a 
   rw [tσ_ps]
   simp only [rhoH]
   by_cases hka : k < a
-  · rw [dif_pos (by omega), if_pos hka, List.getElem_reverse]
+  · rw [dite_eq_left (by omega), ite_eq_left hka, List.getElem_reverse]
     simp only [List.getElem_take, List.getElem_map, List.getElem_range, List.length_take, List.length_map,
       List.length_range]
     congr 2; omega
-  · rw [dif_neg (by omega), if_neg hka, hl, if_pos (by omega)]
+  · rw [dite_eq_right (by omega), ite_eq_right hka, hl, ite_eq_left (by omega)]
     simp only [var]; congr 1; omega
 
-/-- The constructor's fields at the projections of `y` are arguments for the `etaFields` telescope. -/
 theorem projArgs {E : VEnv} (H : EtaEnv E b c) {Γ : List VExpr} {d : Nat} {y : VExpr}
     (hΓ : b.ParamCtx Γ d) (hok : OnCtx Γ (E.IsType b.uvars)) (hy : E.HasType b.uvars Γ y (b.Sd d)) :
     TelArgs E b.uvars Γ (b.etaFields c d) .id ((List.range c.fields.length).map (b.projVM 0 c d y))
@@ -94,7 +98,7 @@ theorem res_subst2 {d : Nat} (hd : b.nparams ≤ d) (M : VExpr) (ts : List VExpr
   congr 1
   · rw [Lean4Lean.VEnv.Glued.subst_liftN_skip]
     have : (fun i => tσ .id ts (i + c.fields.length)) = VExpr.Subst.id := by
-      funext i; rw [tσ_apply, dif_neg (by omega), hlen]; simp [VExpr.Subst.id]
+      funext i; rw [tσ_apply, dite_eq_right (by omega), hlen]; simp [VExpr.Subst.id]
     rw [this, VExpr.subst_id]
   · unfold mkTm
     rw [subst_appN']
@@ -108,7 +112,7 @@ theorem res_subst2 {d : Nat} (hd : b.nparams ≤ d) (M : VExpr) (ts : List VExpr
       rw [vars_getElem _ _ _ _ (by simpa [vars] using h1), vars_getElem _ _ _ _ (by simpa [vars] using h1)]
       have hk : k < b.nparams := by simpa [vars] using h1
       simp only [var, Nat.zero_add]
-      rw [VExpr.subst, tσ_apply, dif_neg (by omega), hlen]
+      rw [VExpr.subst, tσ_apply, dite_eq_right (by omega), hlen]
       simp only [VExpr.Subst.id]; congr 1; omega
     · apply List.ext_getElem (by simp [vars, hlen])
       intro k h1 h2
@@ -116,7 +120,7 @@ theorem res_subst2 {d : Nat} (hd : b.nparams ≤ d) (M : VExpr) (ts : List VExpr
       rw [vars_getElem _ _ _ _ (by simpa [vars] using h1)]
       have hk : k < c.fields.length := by simpa [vars] using h1
       simp only [var]
-      rw [VExpr.subst, tσ_apply, dif_pos (by omega), List.getElem_reverse]
+      rw [VExpr.subst, tσ_apply, dite_eq_left (by omega), List.getElem_reverse]
       congr 1; omega
 
 theorem body_subst (F : EtaFacts b c) {d : Nat} (hd : b.nparams ≤ d) (y : VExpr) {i : Nat} (hi : i < c.fields.length) :
@@ -127,14 +131,12 @@ theorem body_subst (F : EtaFacts b c) {d : Nat} (hd : b.nparams ≤ d) (y : VExp
   refine Lean4Lean.VEnv.Glued.subst_congr_closed (F.fclosed i hi) fun k hk => ?_
   simp only [VExpr.Subst.comp, psiA, rhoH]
   by_cases hka : k < i
-  · rw [if_pos hka, if_pos hka, VExpr.subst, tσ_apply, dif_pos (by omega), List.getElem_reverse]
+  · rw [ite_eq_left hka, ite_eq_left hka, VExpr.subst, tσ_apply, dite_eq_left (by omega), List.getElem_reverse]
     simp only [List.getElem_map, List.getElem_range, hlen]
     congr 1; omega
-  · rw [if_neg hka, if_neg hka, VExpr.subst, tσ_apply, dif_neg (by omega), hlen]
+  · rw [ite_eq_right hka, ite_eq_right hka, VExpr.subst, tσ_apply, dite_eq_right (by omega), hlen]
     simp only [VExpr.Subst.id]; congr 1; omega
 
-/-- (D2) A field's type read by recursion on the major equals the type with the earlier projections substituted:
-η on the major (S1's rule), then ι, then β on the minor. -/
 theorem etaFieldTy_conv {env₁ env : VEnv} {rS : VDefEq} (C : S1Ctx env₁ env b c rS) {Γ : List VExpr} {d : Nat}
     {y : VExpr} (hΓ : b.ParamCtx Γ d) (hok : OnCtx Γ (env₁.IsType b.uvars))
     (hy : env₁.HasType b.uvars Γ y (b.Sd d)) {i : Nat} (hi : i < c.fields.length) :
@@ -225,7 +227,7 @@ theorem projV_eq (F : EtaFacts b c) (y : VExpr) (d i : Nat) :
     b.projV c d y i = appN (.const (b.recName 0) ((c.fields[i]!).sort :: ownLevels b.uvars))
       (vars d 0 b.nparams ++ [.lam (b.Sd d) (b.motV c d i), b.mnTm c d i, y]) := by
   rw [projV]
-  simp only [F.large, if_true, motV, mnTm, Sd, dite_eq_ite]
+  simp only [F.large, ite_true, motV, mnTm, Sd, dite_eq_ite]
 
 /-- The substitution of field `i`'s context by `projV` of the earlier fields. -/
 def rhoV (b : SBlock) (c : SCtor) (D : Nat) (y : VExpr) (a : Nat) : VExpr.Subst := fun k =>
@@ -235,8 +237,8 @@ theorem rhoV_tail (D : Nat) (y : VExpr) (a : Nat) : (b.rhoV c D y (a + 1)).tail 
   funext k
   simp only [VExpr.Subst.tail, rhoV]
   by_cases h : k < a
-  · rw [if_pos (by omega), if_pos h, show a + 1 - 1 - (k + 1) = a - 1 - k by omega]
-  · rw [if_neg (by omega), if_neg h]; congr 1; omega
+  · rw [ite_eq_left (by omega), ite_eq_left h, show a + 1 - 1 - (k + 1) = a - 1 - k by omega]
+  · rw [ite_eq_right (by omega), ite_eq_right h]; congr 1; omega
 
 /-- `projV` of field `j` is `projVM 0` of it, at every context and major. -/
 def PV (env₁ env : VEnv) (b : SBlock) (c : SCtor) (j : Nat) : Prop :=
@@ -265,10 +267,9 @@ theorem seV {env₁ env : VEnv} {rS : VDefEq} (C : S1Ctx env₁ env b c rS) {i :
     have h1 := IH a (by omega) hΓ hok hy
     have hsub := ((C.H.hFt a ha).1.mono C.hle).substDF C.henv W.wf hok' W
     simp only [rhoV, rhoH, VExpr.Subst.head]
-    rw [if_pos (by omega), if_pos (by omega), show a + 1 - 1 - 0 = a by omega]
+    rw [ite_eq_left (by omega), ite_eq_left (by omega), show a + 1 - 1 - 0 = a by omega]
     exact .defeqDF hsub.symm h1
 
-/-- S1 (b, c): today's projection equals `projVM 0`, in the environment holding S1's rule. -/
 theorem projV_conv {env₁ env : VEnv} {rS : VDefEq} (C : S1Ctx env₁ env b c rS) :
     ∀ i, i < c.fields.length → PV env₁ env b c i := by
   intro i
@@ -287,7 +288,6 @@ theorem projV_conv {env₁ env : VEnv} {rS : VDefEq} (C : S1Ctx env₁ env b c r
   have hPe : ∀ k < b.nparams, env.IsType b.uvars (b.params.take k).reverse b.params[k]! ∧
       AnnOK env b.uvars (b.params.take k).reverse b.params[k]! := fun k hk =>
     ⟨(H.hP k hk).1.elim fun u hu => ⟨u, hu.mono C.hle⟩, (H.hP k hk).2.elim fun u hu => ⟨u, hu.mono C.hle⟩⟩
-  -- the motives agree
   have eF : (c.fields[i]!).ty.subst (b.rhoF c d i) = (c.fields[i]!).ty.subst (b.rhoH c (d + 1) (var (d + 1) d) i) := by
     rw [rhoF_eq, subst_rhoG_eq_rhoH (by omega) _ (H.facts.fclosed i hi)]
   have hmot : env.IsDefEq b.uvars (b.Sd d :: Γ) (b.motV c d i) ((c.fields[i]!).ty.subst (b.rhoF c d i))
@@ -295,15 +295,15 @@ theorem projV_conv {env₁ env : VEnv} {rS : VDefEq} (C : S1Ctx env₁ env b c r
     unfold motV
     by_cases hdep : c.fieldDep i = false
     · have e := F_eq d i c hnd (H.facts.fclosed i hi)
-      simp only [hdep, Bool.not_false, if_true] at e ⊢
+      simp only [hdep, Bool.not_false, ite_true] at e ⊢
       rw [e]
       exact hF.mono C.hle
     · by_cases hD2 : (b.large && b.level.isNeverZero && !c.substField i) = true
-      · simp only [hdep, hD2, Bool.not_eq_false, if_true]
+      · simp only [hdep, hD2, ite_true]
         rw [eF]
         exact etaFieldTy_conv C (paramCtx_cons _ hΓ) hcons.2.1 hz hi
       · have hd2 : (b.large && b.level.isNeverZero && !c.substField i) = false := by simpa using hD2
-        simp only [hdep, hd2, if_false, Bool.false_eq_true, Bool.not_eq_false]
+        simp only [hdep, hd2, ite_false, Bool.false_eq_true]
         have W := seV C (i := i) (by omega) (fun j hj => ih j hj (by omega)) (paramCtx_cons _ hΓ) hcons.2.1 hz
         have hok'' : OnCtx (b.Sd d :: Γ) (env.IsType b.uvars) := OnCtx.mono (fun ⟨u, hu⟩ => ⟨u, hu.mono C.hle⟩) hcons.2.1
         have hsub := ((H.hFt i hi).1.mono C.hle).substDF C.henv W.wf hok'' W
@@ -314,8 +314,8 @@ theorem projV_conv {env₁ env : VEnv} {rS : VDefEq} (C : S1Ctx env₁ env b c r
           refine Lean4Lean.VEnv.Glued.subst_congr_closed (H.facts.fclosed i hi) fun k hk => ?_
           simp only [rhoV, var]
           by_cases hki : k < i
-          · rw [if_pos hki, if_pos hki]
-          · rw [if_neg hki, if_neg hki]; congr 1; omega
+          · rw [ite_eq_left hki, ite_eq_left hki]
+          · rw [ite_eq_right hki, ite_eq_right hki]; congr 1; omega
         rw [e1, eF]
         simpa using hsub
   have hMot : env.IsDefEq b.uvars Γ (.lam (b.Sd d) (b.motV c d i)) (b.Mmot c d i)

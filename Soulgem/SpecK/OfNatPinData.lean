@@ -1,6 +1,11 @@
 /- GENERATED from 4.36.0's Init; do not edit. -/
-import Lean
-import Lean4Lean.Theory.VEnv
+module
+
+public import Lean
+public import Lean4Lean.Theory.VEnv
+
+@[expose] public section
+
 namespace Soulgem.SpecK
 open Lean Lean4Lean
 

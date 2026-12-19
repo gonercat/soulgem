@@ -1,5 +1,10 @@
-/- GENERATED from the Init environment, FuelCoreData and FuelHoleData; do not edit. -/
-import Soulgem.SpecK.NatOps.Table
+/- GENERATED from rc3's Init, FuelCoreData and FuelHoleData; do not edit. -/
+module
+
+public import Soulgem.SpecK.NatOps.Table
+
+@[expose] public section
+
 namespace Soulgem.SpecK.NatOps
 open Lean Lean4Lean
 

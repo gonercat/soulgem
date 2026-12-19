@@ -1,4 +1,9 @@
-import Lean4Lean.Theory.VExpr
+module
+
+public import Lean4Lean.Theory.VExpr
+import all Init.Prelude
+
+@[expose] public section
 
 namespace Lean4Lean
 

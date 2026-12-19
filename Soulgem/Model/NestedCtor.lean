@@ -1,5 +1,18 @@
-import Soulgem.Model.NestedOp
-import Soulgem.Model.NestedRRU
+module
+
+public import Soulgem.Model.NestedOp
+public import Soulgem.Model.NestedRRU
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Lean.Level
+public import ConLeche.SetTheory.Derive.LfpTuple
+public import Soulgem.Model.BlockSetting
+public import Soulgem.Model.BlockSize
+public import Soulgem.Model.BlockTypes
+
+@[expose] public section
 
 /-! # Nested blocks: an auxiliary member's constructors correspond to its container's -/
 

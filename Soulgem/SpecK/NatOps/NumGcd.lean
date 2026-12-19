@@ -1,15 +1,23 @@
-import Soulgem.SpecK.NatOps.NumBits
+module
 
-/-! The gcd family: `Nat.gcd a b := _unary ⟨a, b⟩` through `WellFounded.Nat.fix` on
-the shared fix layer (NumFix, at `P = []`), with body `if h : a = 0 then b else a' ⟨b % a, a⟩ (_proof_1 a b h)`: one
-test and a tail call. As for bits, every fact is a checked row or an existing family's. -/
+public import Soulgem.SpecK.NatOps.NumBits
+import all Init.Control.State
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Repr
+import all Init.Prelude
+import all Init.Util
+import all Lean.Level
+
+@[expose] public section
+
+/-! The gcd family (a file that this repository does not hold §14) -/
 
 namespace Soulgem.SpecK.NatOps
 open Lean4Lean VExpr VEnv
 
 variable {env : VEnv}
 
-/-- The body's obligations at a step `(k, a, b, q)`, over any fix layer `D` (one test). -/
 structure GcdBody (env : VEnv) (U : Nat) (D : FixGo env U) where
   B : Nat → Nat → Nat → VExpr → VExpr
   E : Nat → Nat → Nat → VExpr → VExpr
@@ -22,7 +30,6 @@ structure GcdBody (env : VEnv) (U : Nat) (D : FixGo env U) where
     env.HasType U [] p (D.lt (D.stX X1 X2) (unary a)) ∧
     env.IsDefEq U [] (E k a b q) (.app (.app (D.recF (unary k) a b q) (D.stX X1 X2)) p) natTy
 
-/-- The body computes `Nat.gcd` (cases as `Nat.gcd.eq_1`), given the recursive call. -/
 theorem GcdBody.bodyU {U : Nat} {D : FixGo env U} (W : GcdBody env U D) : D.Body Nat.gcd := by
   intro k a b q hk hq ih
   refine (W.iota k a b q hq).trans ?_
@@ -39,8 +46,6 @@ theorem GcdBody.bodyU {U : Nat} {D : FixGo env U} (W : GcdBody env U D) : D.Body
 namespace GcdHoles
 variable (h : GcdHoles)
 
-/-- The step telescope `[K, a, b, q]` (NumFix's step row at `P = []`; indices q 0, b 1, a 2, K 3) and the test's child
-telescopes. -/
 def S : List VExpr := [natTy, natTy, natTy, h.fx.ltH (h.fx.stE (.bvar 1) (.bvar 0)) (natSucc (.bvar 2))]
 def S1 (c : Bool) : List VExpr := h.S ++ [h.t.rt.inst (boolV c)]
 /-- The tail call in the else leaf (telescope `S1 false`: r 0, q 1, b 2, a 3, K 4): `recT ⟨b % a, a⟩ kp`. -/
@@ -68,7 +73,7 @@ theorem fx_ok {h : GcdHoles} (hr : RowsOk env h.allRows) :
     RowsOk env (h.fx.rows []) :=
   fun r hm => mem_ok hr (by simp [allRows, hm])
 
-theorem argsS (hc : Closed env) (F : Op.AddFacts env) {h : GcdHoles}
+theorem argsS (hc : Closed env) (F : Op.NatBase env) {h : GcdHoles}
     (hr : RowsOk env h.allRows) {k a b : Nat} {q : VExpr}
     (hq : env.HasType 0 [] q (h.fx.ltH (h.fx.stE (unary a) (unary b)) (unary (k + 1)))) :
     Args env 0 h.S (a4 k a b q) [] := by
@@ -86,8 +91,7 @@ theorem argsS (hc : Closed env) (F : Op.AddFacts env) {h : GcdHoles}
         closed_lift cmk, closed_lift chm, FixHoles.ltH, FixHoles.stE, ltT, natTy, unary, natSucc] using hq)
   simpa [S, a4] using A
 
-/-- The test at a step: its discriminant is `a == 0`, and each branch's row gives the leaf. -/
-theorem stepT (hc : Closed env) (F : Op.AddFacts env) (G : Op.BeqFacts env)
+theorem stepT (hc : Closed env) (F : Op.NatBase env) (G : Op.BeqFacts env)
     {h : GcdHoles} (hr : RowsOk env h.allRows) {k a b : Nat} {q : VExpr}
     (hq : env.HasType 0 [] q (h.fx.ltH (h.fx.stE (unary a) (unary b)) (unary (k + 1)))) (c : Bool)
     (hb : (a == 0) = c) :
@@ -122,8 +126,7 @@ theorem stepT (hc : Closed env) (F : Op.AddFacts env) (G : Op.BeqFacts env)
       (mem_ok hr (by simp [allRows, rows, S1])) hd'
     exact ⟨by simpa [l4, a5] using h1, by simpa [S1, a5, l4] using h2⟩
 
-/-- The rows give the body's obligations over the fix layer at `P = []`. -/
-def toGcdBody (hc : Closed env) (F : Op.AddFacts env) (G : Op.BeqFacts env)
+def toGcdBody (hc : Closed env) (F : Op.NatBase env) (G : Op.BeqFacts env)
     (Dv : Op.ModFacts env) {h : GcdHoles} (hr : RowsOk env h.allRows) :
     GcdBody env 0 (h.fx.toFixGo [] [] hc F .nil (fx_ok hr)) where
   B k a b q := instArgs (a4 k a b q) 4 h.t.dt
@@ -179,8 +182,7 @@ def toGcdBody (hc : Closed env) (F : Op.AddFacts env) (G : Op.BeqFacts env)
     rw [e]
     exact hcall.hasType.1
 
-/-- `Nat.gcd a b ≡ gcd a b` on numerals: the entry row, and the fix layer's entry with the body. -/
-theorem gcdU (hc : Closed env) (F : Op.AddFacts env) (G : Op.BeqFacts env)
+theorem gcdU (hc : Closed env) (F : Op.NatBase env) (G : Op.BeqFacts env)
     (Dv : Op.ModFacts env) {h : GcdHoles} (hr : RowsOk env h.allRows) (a b : Nat) :
     env.IsDefEq 0 [] (app2 ``Nat.gcd (unary a) (unary b)) (unary (Nat.gcd a b)) natTy := by
   have tU : ∀ {Γ} n, env.HasType 0 Γ (unary n) natTy := unary_typed F.zero F.succ
@@ -195,7 +197,7 @@ theorem gcdU (hc : Closed env) (F : Op.AddFacts env) (G : Op.BeqFacts env)
   have v1 : instArgs [unary a, unary b] 2 (.bvar 1) = unary a := by
     simp [instArgs, VExpr.inst, instVar, closed_lift (cU _), closed_inst (cU _)]
   have v0 : instArgs [unary a, unary b] 2 (.bvar 0) = unary b := by
-    simp [instArgs, VExpr.inst, instVar, closed_lift (cU _), closed_inst (cU _)]
+    simp [instArgs, VExpr.inst, instVar, closed_lift (cU _)]
   simp only [List.nil_append, List.length_cons, List.length_nil, Nat.reduceAdd, instArgs_app, instArgs_const,
     app2, FixHoles.stE, instArgs_closedE cmk, mfx, v0, v1, natTy] at H
   exact H.trans e
@@ -205,8 +207,7 @@ end GcdHoles
 def certifyGcd (env : VEnv) (cv : Conv) (h : GcdHoles) : Bool :=
   constIs env ``Nat.gcd natFn2 && h.allRows.all (checkRow env cv)
 
-/-- `Nat.gcd`'s facts from the narrow bundles (natops-wf: what closure(`Nat.gcd`) holds). -/
-theorem certifyGcdOnly_sound {cv : Conv} (hcv : cv.Sound env) (hc : Closed env) (F : Op.AddFacts env)
+theorem certifyGcdOnly_sound {cv : Conv} (hcv : cv.Sound env) (hc : Closed env) (F : Op.NatBase env)
     (G : Op.BeqFacts env) (Dv : Op.ModFacts env) {h : GcdHoles} (hb : certifyGcd env cv h = true) :
     Op.GcdFacts env := by
   simp only [certifyGcd, Bool.and_eq_true] at hb
@@ -215,11 +216,5 @@ theorem certifyGcdOnly_sound {cv : Conv} (hcv : cv.Sound env) (hc : Closed env) 
     simp [app2, VExpr.instL, unary_instL]
   exact ⟨constIs_sound hG rfl,
     fun a b => lift0 hc (hL a b) (unary_instL _ _) (GcdHoles.gcdU hc F G Dv (RowsOk.of_check hcv hr) a b)⟩
-
-theorem certifyGcd_sound {cv : Conv} (hcv : cv.Sound env) (hc : Closed env) (F : NatFacts env)
-    (G : NatFacts2 env) (Dv : NatFactsDiv env) {h : GcdHoles} (hb : certifyGcd env cv h = true) :
-    NatFactsGcd env :=
-  have R := certifyGcdOnly_sound hcv hc F.toAdd (NatFacts2.toBeq F G) Dv.toMod hb
-  ⟨R.ty, R.eqn⟩
 
 end Soulgem.SpecK.NatOps

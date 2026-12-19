@@ -1,14 +1,7 @@
 import Lean
-/-! # Kernel probes
-
-Declarations sent to the kernel with `addDecl`, each with the verdict expected of the pinned
-toolchain's kernel. A verdict that differs from its expectation is an error, so `lake build Checks`
-fails.
--/
+/-! # Kernel probes -/
 open Lean
 
--- Kernel checks of `addDecl` run asynchronously by default, and an asynchronous kernel error does
--- not reach the `try` below; with this option the kernel verdict is the result of `addDecl`.
 set_option Elab.async false
 
 def verdictAs (yes no item nm : String) (want ok : Bool) (why : String := "") : MetaM Unit := do
@@ -62,12 +55,10 @@ def kfStmt : Prop := ∀ {α : Type} (a : α) (P : (b : α) → (n : Nat) → KF
   let u := Level.param `u
   let one := Level.succ .zero
   let nat := Expr.const ``Nat []
-  -- Control: the kernel refuses a false equation proved by `Eq.refl`.
   probe "control" "true = false by Eq.refl" false (thm `boolBad []
     (eqE one (.const ``Bool []) (.const ``Bool.true []) (.const ``Bool.false []))
     (mkApp2 (.const ``Eq.refl [one]) (.const ``Bool []) (.const ``Bool.true [])))
 
-  -- 1. Projections (`infer_proj`).
   let pbox (e : Expr) := Expr.app (.const `PBox [u]) e
   probe "proj" "PBox" true (ind [`u] 1 [(`PBox, pi `α (.sort u) (.sort u),
     [(`PBox.mk, pi `α (.sort u) (pi `v (.bvar 0) (pbox (.bvar 1))))])])
@@ -92,7 +83,6 @@ def kfStmt : Prop := ∀ {α : Type} (a : α) (P : (b : α) → (n : Nat) → KF
       (pi `α (.sort one) (pi `x (boxP (.bvar 0)) (.bvar 1)))
     (lam `α (.sort one) (lam `x (boxP (.bvar 0)) (.proj `BoxP 0 (.bvar 0)))))
 
-  -- 2. Structure and unit eta (`is_non_rec_structure`).
   let etaEq (l : Level) (tel : List (Name × Expr)) (S rhs : Expr) : Expr :=
     let close (b : Expr) (mk : Name → Expr → Expr → Expr) := tel.foldr
         (fun (n, t) acc => mk n t acc) b
@@ -127,7 +117,6 @@ def kfStmt : Prop := ∀ {α : Type} (a : α) (P : (b : α) → (n : Nat) → KF
     (mkApp2 (.const `Rec1.mk []) (.proj `Rec1 0 (.bvar 0)) (.proj `Rec1 1 (.bvar 0))))
   probeRfl "eta" "Bool_unit_eta (control)" false [] (allEq (.const ``Bool []))
 
-  -- 3. Nesting (`is_nested_inductive_app`).
   let nn := Expr.const `NestNonempty []
   probe "nest" "NestNonempty" true (ind [] 0 [(`NestNonempty, .sort .zero,
     [(`NestNonempty.mk, pi `h (.app (.const ``Nonempty [.zero]) nn) nn)])])
@@ -136,7 +125,6 @@ def kfStmt : Prop := ∀ {α : Type} (a : α) (P : (b : α) → (n : Nat) → KF
         (.bvar 0) (.bvar 0))
       (.const `NestEqLocal [])))])])
 
-  -- 4. Level instantiation in the nested translation (`update_max`): a shared `u` keeps `max u u`.
   let uu := Level.succ (Level.succ u)
   probe "level" "J" true (ind [`u] 1 [(`J, pi `α (.sort uu) (.sort uu),
     [(`J.mk, pi `α (.sort uu) (pi `a (.bvar 0) (pi `A (.sort (.max u u))
@@ -153,7 +141,6 @@ def kfStmt : Prop := ∀ {α : Type} (a : α) (P : (b : α) → (n : Nat) → KF
   verdictAs "yes" "no" "level" "T1.rec has max" true (← hasMax `T1.rec)
   verdictAs "yes" "no" "level" "T2.rec has max (control)" false (← hasMax `T2.rec)
 
-  -- 5. K-like reduction (`to_cnstr_when_K`): a Prop inductive whose one constructor has no fields.
   let some (.defnInfo k2) := (← getEnv).find? ``k2Stmt | throwError "k2Stmt"
   let some (.defnInfo kf) := (← getEnv).find? ``kfStmt | throwError "kfStmt"
   probeRfl "K" "K2_rec_refl" true [] k2.value

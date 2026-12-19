@@ -1,10 +1,14 @@
-import Sgcheck.U.GluedIota
+module
 
-/-! # Constructor values in the glued model (backward ι)
+public import Sgcheck.U.GluedIota
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
 
-A constructor applied to typed fields observes the chain of its field entries, and that chain is realizable at
-the inductive type: its end is the type's head (a type-former row), each field's observations are realizable at
-the type's view of that field (`fty` rows). These lemmas build the rows the backward half of ι needs. -/
+@[expose] public section
+
+/-! # Constructor values in the glued model -/
 
 namespace Lean4Lean
 namespace VEnv
@@ -23,7 +27,6 @@ theorem chain_mkChain_cnil (I c : Name) (ls : List VLevel) :
     show ((f.1, f.2.1, f.2.2) :: (mkChain fE (.cnil I c ls)).chain.1, (mkChain fE (.cnil I c ls)).chain.2) = _
     rw [chain_mkChain_cnil I c ls fE]
 
-/-- The later fields of a chain, each realizable at the type's view of it after its prefix. -/
 theorem realCh_mkChain {P : Tok → Prop} {I c : Name} {ls : List VLevel} :
     ∀ (rest acc : List (VExpr × VExpr × List Tok)),
     (∀ k (h : k < rest.length), RealAtL K (fun y => P (.fty (mkChain (acc.reverse ++ rest.take k) (.cnil I c ls))
@@ -40,8 +43,6 @@ theorem realCh_mkChain {P : Tok → Prop} {I c : Name} {ls : List VLevel} :
     · have := H (k + 1) (by simp; omega)
       simpa [List.reverse_cons, List.append_assoc] using this
 
-/-- A chain is realizable when its end is (`ChainOK`) and each field's observations are realizable at the
-type's view of that field. -/
 theorem real_mkChain {P : Tok → Prop} {m T : VExpr} {I c : Name} {ls : List VLevel}
     {fE : List (VExpr × VExpr × List Tok)} (hok : ChainOK K P m T fE (.cnil I c ls))
     (hf : ∀ k (h : k < fE.length), RealAtL K (fun y => P (.fty (mkChain (fE.take k) (.cnil I c ls))
@@ -65,7 +66,6 @@ section Conv
 variable {K : Base} {O : Oracle} (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U))
 include henv hΓ₀
 
-/-- Realizability for a term moves along a closed conversion of its type. -/
 theorem real_conv_closed {E : VEnv} (hE : E.Ordered) (hv : Valid K O E) {A B : VExpr} {u : VLevel}
     (h : E.IsDefEq K.U [] A B (.sort u)) {m : VExpr} (hm : K.env.HasType K.U K.Γ m B) {τ : Tok}
     (hτ : RealAt K (Obs K O A .id ρnil) m A τ) : RealAt K (Obs K O B .id ρnil) m B τ := by
@@ -74,8 +74,6 @@ theorem real_conv_closed {E : VEnv} (hE : E.Ordered) (hv : Valid K O E) {A B : V
   refine RealAt.move (fun τ hτ => (e τ).1 hτ) (tyReal_closed henv hΓ₀ hE hv (IsDefEq.hasType h).2 .id ρnil)
     (.inr (.one ((h.mono hv.le).weak0 henv))) hm τ hτ
 
-/-- A curried token over a telescope is realizable for `m` at any closed type converting to the
-telescope's Π-type, when its output is realizable for `m` applied to the entries. -/
 theorem real_lamN_closed {E : VEnv} (hE : E.Ordered) (hv : Valid K O E) {T res : VExpr} {tel : List VExpr}
     {u : VLevel} (hT : E.IsDefEq K.U [] (forallTel tel res) T (.sort u)) {m : VExpr}
     (hm : K.env.HasType K.U K.Γ m T) {es : List (VExpr × VExpr × List Tok)} {σ' : Subst} {ρ' : SEnv}
@@ -98,7 +96,6 @@ inductive TelConvT (E : VEnv) (U : Nat) : List VExpr → List VExpr → List VEx
   | cons {Γ0 : List VExpr} {A A' : VExpr} {tel tel' : List VExpr} {u : VLevel} :
     E.IsDefEq U Γ0 A A' (.sort u) → TelConvT E U (A' :: Γ0) tel tel' → TelConvT E U Γ0 (A :: tel) (A' :: tel')
 
-/-- One entry moved across a conversion of its binder type. -/
 theorem entry_conv {E : VEnv} (hE : E.Ordered) (hv : Valid K O E) {Γ0 : List VExpr} {A A' : VExpr}
     {u : VLevel} (hΓ : OnCtx Γ0 (E.IsType K.U)) (h : E.IsDefEq K.U Γ0 A A' (.sort u)) {σ : Subst} {ρ : SEnv}
     (hf : Fits K O Γ0 σ σ ρ) {t : VExpr} {x : List Tok} (ht : K.env.HasType K.U K.Γ t (A.subst σ))
@@ -185,8 +182,6 @@ theorem telRaw_of_telAt : ∀ {tel : List VExpr} {σ : Subst} {ρ : SEnv} {es : 
     exact .cons h2 h3 (telRaw_of_telAt ⟨by simpa using hl, fun p hp hq => h (p + 1) (by simpa using hp)
       (by simpa using hq)⟩)
 
-/-- Moving a term from under `d0` binders to under `es.length`, binder `L` going to `m L`, and reading it
-under the entries `es` is reading the original under the selected entries. -/
 theorem Raw_place_ent {d0 : Nat} {m : Nat → Nat} {e : VExpr} (he : e.ClosedN d0)
     {es : List (VExpr × VExpr × List Tok)} (hm : ∀ L < d0, m L < es.length) (σ : Subst) (ρ : SEnv) (τ : Tok) :
     Raw K O (Spec.place d0 m es.length e) (entσ σ es) (entρ ρ es) τ ↔
@@ -194,7 +189,7 @@ theorem Raw_place_ent {d0 : Nat} {m : Nat → Nat} {e : VExpr} (he : e.ClosedN d
         (entρ ρ ((List.range d0).map fun L => es[m L]!)) τ := by
   have hre : Spec.place d0 m es.length e = e.subst (ren fun i => es.length - 1 - m (d0 - 1 - i)) := by
     have := remap_subst (fun i => es.length - 1 - m (d0 - 1 - i)) e 0 .id
-    simp only [subst_id, Nat.not_lt_zero, if_false, Nat.sub_zero, Nat.add_zero] at this
+    simp only [subst_id, Nat.not_lt_zero, ite_false, Nat.sub_zero, Nat.add_zero] at this
     exact this
   rw [hre, Raw_ren]
   have key : ∀ i < d0, ∃ (h1 : es.length - 1 - (es.length - 1 - m (d0 - 1 - i)) < es.length)
@@ -213,16 +208,15 @@ theorem Raw_place_ent {d0 : Nat} {m : Nat → Nat} {e : VExpr} (he : e.ClosedN d
     intro i hi
     obtain ⟨_, h2, h3⟩ := key i hi
     have h1 := hm (d0 - 1 - i) (by omega)
-    rw [entσ_apply, dif_pos (by omega), entσ_apply, dif_pos (by simpa using h2), h3]
+    rw [entσ_apply, dite_eq_left (by omega), entσ_apply, dite_eq_left (by simpa using h2), h3]
   have hρ : ∀ i < d0, entρ ρ es (es.length - 1 - m (d0 - 1 - i)) =
       entρ ρ ((List.range d0).map fun L => es[m L]!) i := by
     intro i hi
     obtain ⟨_, h2, h3⟩ := key i hi
     have h1 := hm (d0 - 1 - i) (by omega)
-    rw [entρ_apply, dif_pos (by omega), entρ_apply, dif_pos (by simpa using h2), h3]
+    rw [entρ_apply, dite_eq_left (by omega), entρ_apply, dite_eq_left (by simpa using h2), h3]
   exact ⟨Raw_closed he hσ hρ τ, Raw_closed he (fun i hi => (hσ i hi).symm) (fun i hi => (hρ i hi).symm) τ⟩
 
-/-- A telescope whose binder `m k` is binder `k` of `tel'` placed: the selected entries fit `tel'`. -/
 theorem TelAt.select {tel tel' : List VExpr} {σ : Subst} {ρ : SEnv} {es : List (VExpr × VExpr × List Tok)}
     (h : TelAt K O tel σ ρ es) (m : Nat → Nat) (hm : ∀ k < tel'.length, m k < tel.length)
     (hmono : ∀ L k, L < k → k < tel'.length → m L < m k)

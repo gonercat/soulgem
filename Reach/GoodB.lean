@@ -1,22 +1,33 @@
-import Reach.Transfer
-/-! # The closure half of `Agree` as one Bool decision per item
+module
 
-`defImage_transfer` (gate/Transfer.lean) needs, at the closure's data, that every value `look` returns, every iota
-rule, every constant type and every site's constructor use names of `P`, and that the item's statement and value do
-(`Agree.lookGood`, `iotaGood`, `typeOfGood`, `siteGood`, `hty`, `hval`). Here `P` is the closure's constant names
-(`zConsts`), and `closureGoodB` checks all six over the printed closure data. -/
+public import Reach.Transfer
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Repr
+import all Init.Prelude
+public import Lean.Declaration
+public import Lean.Expr
+public import Lean.Level
+public import Lean4Lean.Theory.VEnv
+public import Lean4Lean.Theory.VExpr
+public import Lean4Lean.Theory.VLevel
+public import Soulgem.Spec.Nested
+public import Soulgem.SpecK.Defs
+
+@[expose] public section
+
+/-! # The closure half of `Agree` as one Bool decision per item -/
 namespace Soulgem.CheckerReach.GoodB
 open Lean Lean4Lean Soulgem.Spec Soulgem.SpecK
 
 def inPB (P : List Name) (c : Name) : Bool := P.contains c
 
-/-- `Transfer.GoodL`'s names. -/
 def goodLB (P : List Name) : Literal → Bool
   | .natVal _ => [``Nat, ``Nat.zero, ``Nat.succ].all (inPB P)
   | .strVal _ => [``Nat, ``Nat.zero, ``Nat.succ, ``String, ``Char, ``List.nil, ``List.cons, ``String.ofList,
       ``Char.ofNat].all (inPB P)
 
-/-- `Transfer.Good` as a Bool. -/
 def goodB (P : List Name) : Expr → Bool
   | .const c _ => inPB P c
   | .app f a => goodB P f && goodB P a
@@ -28,7 +39,6 @@ def goodB (P : List Name) : Expr → Bool
   | .lit l => goodLB P l
   | _ => true
 
-/-- A constant type's names (`typeOfEnvV` returns `toExprK` of it, which keeps every constant's name). -/
 def goodVB (P : List Name) : VExpr → Bool
   | .const c us => match litC? c us with
     | some s => goodLB P (.strVal s)
@@ -40,8 +50,6 @@ def goodVB (P : List Name) : VExpr → Bool
   | .forallE t b => goodVB P t && goodVB P b
   | _ => true
 
-/-- The six closure fields over printed data: `E`'s definition and theorem values, each closure constant's type,
-iota rules and site, and the item's statement and value. -/
 def closureGoodB (P : List Name) (E : List KDecl) (rcs : List RBlock) (kv : RecView)
     (consts : List (Name × VConstant)) (ty val : Expr) : Bool :=
   (E.all fun k => match k.decl with

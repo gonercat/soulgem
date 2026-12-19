@@ -1,5 +1,14 @@
-import Sgcheck.U.NestedAuxSound
-import Sgcheck.U.NestedAuxEta13
+module
+
+public import Sgcheck.U.NestedAuxSound
+public import Sgcheck.U.NestedAuxEta13
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
 
 /-! # The key's arguments of an auxiliary member are closed over the block's parameters -/
 
@@ -10,7 +19,6 @@ theorem headArgs_args_closed {n : Nat} {e : VExpr} (h : e.ClosedN n) : ∀ a ∈
   have h' : (Spec.appN (headArgs e).1 (headArgs e).2).ClosedN n := by rw [Soulgem.appN_headArgs]; exact h
   exact (Soulgem.Nested.closedN_appN_inv h').2
 
-/-- `AuxParsPre` for an auxiliary rule, from the key being closed over the block's parameters. -/
 theorem auxParsPre_of_key {tr : Translated} {b : SBlock} {nuser d q : Nat} (hcl : AuxClean tr b nuser d q)
     (hk : (auxOf tr b nuser d).key.ClosedN b.nparams) : AuxParsPre (auxRuleC tr b nuser d q) b.nparams := by
   obtain ⟨Ic, Ils, Ds, hk'⟩ := hcl.keyHead
@@ -30,11 +38,7 @@ theorem auxParsPre_of_key {tr : Translated} {b : SBlock} {nuser d q : Nat} (hcl 
 #print axioms auxParsPre_of_key
 end Lean4Lean.VEnv.Glued
 
-/-! # The kind of a nested block that eliminates into any sort
-
-Names: the user types, user constructors and every restored recursor. Rows: the user view's rows at the user
-members (`userRows`), the recursor rows of the auxiliary members, and at the containers' type formers and
-constructors (`deps`) the rows of their blocks. -/
+/-! # The kind of a nested block that eliminates into any sort (M0 rules) -/
 
 namespace Lean4Lean.VEnv.Glued
 open VExpr Soulgem Soulgem.Spec Soulgem.Nested
@@ -90,6 +94,7 @@ include hN hu
 
 theorem nestedRows_auxRec {d : Nat} (hd : nuser ≤ d) (hdb : d < b.ntypes) (O : Oracle) (ls : List VLevel) :
     nestedRows tr b nuser conts K O (nrecName b nuser d) ls = recRowA K (auxRules tr b nuser d) O ls := by
+  let _ := hu
   funext τ
   refine propext ⟨fun h => ?_, fun h => .inl ⟨mem_nestedNames_rec hdb, .inr ⟨d, hd, hdb, rfl, h⟩⟩⟩
   rcases h with ⟨-, hr | ⟨j, hj, hjb, hc, h⟩⟩ | ⟨hn, -⟩
@@ -126,6 +131,7 @@ theorem nestedRows_user_ctor {d q : Nat} (hd : d < nuser) (hdb : d < b.ntypes)
 theorem nestedRows_user_rec {d : Nat} (hd : d < nuser) (hdb : d < b.ntypes) (O : Oracle) (ls : List VLevel) :
     nestedRows tr b nuser conts K O (b.recName d) ls =
       userRows tr b nuser (auxRecTable b nuser) K O (b.recName d) ls := by
+  let _ := hu
   have hm : b.recName d ∈ nestedNames tr b nuser := by
     rw [← nrecName_user hd]; exact mem_nestedNames_rec hdb
   funext τ
@@ -178,9 +184,6 @@ theorem nestedRows_dep {tr : Translated} {b : SBlock} {nuser : Nat} {conts : Lis
 #print axioms nestedRows_user_rec
 #print axioms nestedRows_auxRec
 
-/-- The stage facts and sweep facts of an auxiliary member's rule (a plain, non-η container `bJ` of `conts`): the
-container's link to the member, its block at the stage, fresh names, and that no other container block declares
-the container's type former or constructor. -/
 structure AuxRuleFacts (tr : Translated) (b : SBlock) (nuser : Nat) (conts : List SBlock) (E : VEnv) (d q : Nat)
     (bJ : SBlock) (jJ : Nat) : Prop where
   aux : nuser ≤ d
@@ -195,8 +198,6 @@ structure AuxRuleFacts (tr : Translated) (b : SBlock) (nuser : Nat) (conts : Lis
   oneC : ∀ b' ∈ conts, BlockHas b' (iCtor bJ jJ q).name → b' = bJ
   wfb : ∃ env₀, b.WF env₀
 
-/-- The rules of a large nested step: restored ι rules of user members (from the user view) and of auxiliary
-members (through their container). -/
 def NestedLargeRule (tr : Translated) (b : SBlock) (nuser : Nat) (conts : List SBlock) (E : VEnv)
     (df : VDefEq) : Prop :=
   b.large = true ∧ NestedUserData tr b nuser ∧ NestedStage tr b nuser E ∧
@@ -218,22 +219,18 @@ theorem mem_contNames_ctor {conts : List SBlock} {bJ : SBlock} (h : bJ ∈ conts
   refine List.mem_flatMap.2 ⟨bJ, h, List.mem_append_right _ (List.mem_map_of_mem (List.mem_flatMap.2 ⟨_, ?_, iCtor_mem hq⟩))⟩
   rw [getElem!_pos bJ.types jJ hj]; exact List.getElem_mem hj
 
-/-- The rules of a nested step, for a block with `¬ large`: restored ι rules at the declared or the certified keys,
-and refl rules. -/
 def NestedPropRule (tr : Translated) (b : SBlock) (nuser : Nat) (rec : List RBlock) (fams : List Fam)
     (df : VDefEq) : Prop :=
   (b.large = false ∧ (∃ env₀, b.WF env₀) ∧ ∃ trx, (trx = tr ∨ trx = certTr tr rec fams) ∧
     ∃ d q, d < b.ntypes ∧ q < (b.types[d]!).ctors.length ∧
       df = restoredIota (nestedTr trx b) (auxRecTable b nuser) b d q) ∨ df.lhs = df.rhs
 
-/-- Every rule `addNested` adds is a rule of the kind. -/
 theorem nestedPropRule_addNested {tr : Translated} {b : SBlock} {nuser : Nat} (rec : List RBlock) (fams : List Fam)
     (hl : b.large = false) (hwb : ∃ env₀, b.WF env₀) {df : VDefEq}
     (h : df ∈ (nestedRecs tr b nuser).flatMap (·.iota)) : NestedPropRule tr b nuser rec fams df := by
   obtain ⟨d, q, hd, hq, rfl⟩ := mem_nestedRecs_iota tr b nuser h
   exact .inl ⟨hl, hwb, tr, .inl rfl, d, q, hd, hq, rfl⟩
 
-/-- Every typing `addCertified` adds is a rule of the kind. -/
 theorem nestedPropRule_certTypings {tr : Translated} {b : SBlock} {nuser : Nat} (rec : List RBlock) (fams : List Fam)
     (hl : b.large = false) (hwb : ∃ env₀, b.WF env₀) {df : VDefEq}
     (h : df ∈ certTypings tr b nuser rec fams) : NestedPropRule tr b nuser rec fams df := by
@@ -304,7 +301,7 @@ def Kind.nested (tr : Translated) (b : SBlock) (nuser : Nat) (rec : List RBlock)
               (auxRuleC tr b nuser d q).recRes⟩ := by
           rw [hcR, userRuleP_recType (nestedTr tr b) (auxRecTable b nuser) b d q]; rfl
         rcases Classical.em (K.etaT (bJ.types[jJ]!).name) with hηJ | hηJ
-        · -- the container is an η type
+        ·
           obtain ⟨b', hb', -, c, hc, hn, -, E', hle', H, hctx⟩ := (hdeta _ (mem_contNames_type hmem hL.jj)).1 hηJ
           obtain ⟨t, ht, -, -, hcs, -⟩ := SBlock.etaCtor_facts hc
           have h1 : b'.ntypes = 1 := by simp [SBlock.ntypes, ht]
@@ -350,7 +347,6 @@ def NestedAuxFacts (tr : Translated) (b : SBlock) (nuser : Nat) (conts : List SB
   ∀ d q, nuser ≤ d → d < b.ntypes → q < (b.types[d]!).ctors.length →
     ∃ bJ jJ, AuxRuleFacts tr b nuser conts E d q bJ jJ
 
-/-- Every rule `addNested` adds, for a large block whose facts hold at the stage, is a rule of the kind. -/
 theorem nestedLargeRule_addNested {tr : Translated} {b : SBlock} {nuser : Nat} (rec : List RBlock) (fams : List Fam)
     (conts : List SBlock) {E : VEnv} (hl : b.large = true) (hD : NestedUserData tr b nuser)
     (hS : NestedStage tr b nuser E) (hA : NestedAuxFacts tr b nuser conts E) {df : VDefEq}
@@ -361,7 +357,6 @@ theorem nestedLargeRule_addNested {tr : Translated} {b : SBlock} {nuser : Nat} (
   · exact .inl hu
   · exact .inr (hA d q (by omega) hd hq)
 
-/-- The refl typings `certTypings` adds for a block with ¬large are rules of the kind (as for `Kind.nestedProp`). -/
 theorem nestedRule_certTypings_prop {tr : Translated} {b : SBlock} {nuser : Nat} (rec : List RBlock) (fams : List Fam)
     (conts : List SBlock) {E : VEnv} (hl : b.large = false) (hwb : ∃ env₀, b.WF env₀) {df : VDefEq}
     (h : df ∈ certTypings tr b nuser rec fams) : (Kind.nested tr b nuser rec fams conts).rule E df :=

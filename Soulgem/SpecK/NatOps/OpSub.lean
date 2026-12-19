@@ -1,20 +1,25 @@
-import Soulgem.SpecK.NatOps.OpCommon
-import Soulgem.SpecK.NatOps.SubPinData
-import Soulgem.SpecK.NatOps.OpClosed
-/-!
-# `Nat.sub`'s native step from its own closure's pins
+module
 
-The pins `subConsts` and `subDefs` are generated (SubPinData.lean, roots `[Nat.sub]`; closure(`Nat.sub`) holds
-`Nat.pred` and neither `Nat.add` nor `Nat.mul` itself). The four equations of `pred` and `sub` come from the
-recorded certificate table cut to those pins' rules, link by link (SubLinks*.lean). The facts are `NatFactsSub`.
--/
+public import Soulgem.SpecK.NatOps.OpCommon
+public import Soulgem.SpecK.NatOps.SubPinData
+public import Soulgem.SpecK.NatOps.OpClosed
+import all Init.Control.State
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Repr
+import all Init.Prelude
+import all Init.Util
+import all Lean.Level
+
+@[expose] public section
+
+/-! # `Nat.sub`'s native step from its own closure's pins -/
 namespace Soulgem.SpecK.NatOps.Op
 open Lean Lean4Lean VExpr
 
 noncomputable section
 set_option maxRecDepth 100000
 
-/-- The four equations of `pred` and `sub` (`subEqns`). -/
 def subEqnsOp : Eqns := subEqns
 
 theorem subPins_ok : subConsts.all (fun p => (subConsts.lookup p.1).any (constEqB p.2)) = true := by decide +kernel
@@ -41,7 +46,6 @@ theorem subFacts_pinEnv (h : ∀ i, i < 4 → eqnOk subConsts subDefs subEqnsOp 
   · num_simpa citeO hc tU e3 _ 0
   · num_simpa citeO hc tU e4 _ _
 
-/-- N3 at `Nat.sub`, from closure(`Nat.sub`)'s pins and the `Nat` block only. -/
 theorem sub_step_of {env : VEnv} {U : Nat} {Γ : List VExpr}
     (hE : ∀ i, i < 4 → eqnOk subConsts subDefs subEqnsOp i = true) (hB : PinCore subConsts subDefs env)
     (hN : Soulgem.SpecK.NatIn env) (a b : Nat) :

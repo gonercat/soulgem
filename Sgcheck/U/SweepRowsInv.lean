@@ -1,34 +1,50 @@
-import Sgcheck.U.SweepRows
-import Sgcheck.U.SweepCert
+module
+
+public import Sgcheck.U.SweepRows
+public import Sgcheck.U.SweepCert
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Nat.Power2.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Repr
+import all Init.Data.String.Defs
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Slice
+import all Init.Data.String.TakeDrop
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Lean.Data.Name
+import all Lean.Level
+import all Std.Data.DHashMap.Basic
+import all Std.Data.DHashMap.Internal.AssocList.Basic
+import all Std.Data.DHashMap.Internal.Defs
+import all Std.Data.DHashMap.Internal.Index
+import all Std.Data.DHashMap.Raw
+
+@[expose] public section
 
 /-! # The block and core rows against the chain: table updates -/
 
 namespace Sgcheck.U.Sweep
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK Soulgem.SpecK.Transfer Soulgem.Checker Soulgem.BlockModel Soulgem.Nested
 
-/-- Interning a closed term keeps the structural part of the state and every id, and gives the term an id. -/
 theorem sok_ofV_run {ts : TSt} (h : SOk ts.u) {e : VExpr} {j : Nat} {ts' : TSt}
     (hr : runTM ts (TM.u (M.ofV e)) = (.ok j, ts')) :
-    SOk ts'.u ∧ StPre ts.u ts'.u ∧ j < ts'.u.s.size ∧ ts'.u.s.tm j = normLvE e ∧ ts'.src = ts.src := by
+    SOk ts'.u ∧ StPre ts.u ts'.u ∧ j < ts'.u.s.size ∧ ts'.u.s.tm j = (fun _ _ => normLvE e) ∧ ts'.src = ts.src := by
   obtain ⟨hm, hs⟩ := runTM_u hr
-  obtain ⟨h1, h2, h3, h4⟩ := Store.ofV_spec h.store e
+  obtain ⟨h1, h2, h3, h4, -⟩ := Store.ofV_spec h.store e
   have e1 : M.ofV e ts.u = .ok (ts.u.s.ofV e).2 { ts.u with s := (ts.u.s.ofV e).1 } := rfl
   rw [e1] at hm
   obtain ⟨hj, hu⟩ := EStateM.Result.ok.inj hm
   subst hj
-  refine ⟨?_, ?_, ?_, ?_, hs⟩
-  · rw [← hu]
-    exact ⟨h1, h.cx0, fun hc h0 => by
-      obtain ⟨hA, hp⟩ := h.ctx hc h0
-      exact ⟨Nat.lt_of_lt_of_le hA h2.size, hp⟩⟩
-  · rw [← hu]; exact ⟨h2.size, fun i hi => h2.tm i hi, rfl, rfl, rfl, rfl⟩
-  · rw [← hu]; exact h3
-  · rw [← hu]; exact h4
+  rw [← hu]
+  exact ⟨⟨h1⟩, ⟨h2.size, fun i hi => h2.tm i hi, rfl, rfl, rfl, rfl⟩, h3, funext fun L => funext fun k => h4 L k, hs⟩
 
 theorem runTM_ofV (ts : TSt) (e : VExpr) : ∃ j ts', runTM ts (TM.u (M.ofV e)) = (.ok j, ts') :=
   ⟨_, _, rfl⟩
 
-/-- Declaring a constant of the chain in U's table (its type interned) keeps the tables faithful. -/
 theorem addTyTS_inv {cfg : Cfg} {st : SwSt} {env : VEnv} (h : SwInv cfg st env) {n : Name} {ci : VConstant}
     (hc : env.constants n = some ci) :
     SwInv cfg { st with ts := (addTyTS st.ts st.cty n ci).1, cty := (addTyTS st.ts st.cty n ci).2 } env := by

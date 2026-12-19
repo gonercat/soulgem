@@ -1,15 +1,17 @@
-import Soulgem.Model.NestedLe
-import Soulgem.Model.NestedData
-import Soulgem.Model.CertEnv
-import Soulgem.Spec.Eta
+module
 
-/-! # Restore-safety under renaming and substitution
+public import Soulgem.Model.NestedLe
+public import Soulgem.Model.NestedData
+public import Soulgem.Model.CertEnv
+public import Soulgem.Spec.Eta
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
 
-A nested record's hidden projection has a type and an iota rule built from its field types by `place'`, `subst`,
-`liftN` and `consumeAnn`. `RestoreSafe` checks the field types; these lemmas carry the check through those
-operations when every parameter variable goes to the same parameter variable and every other variable to a term
-naming nothing in `ms`. The projections' names are no restored name, so the terms a field variable
-becomes qualify. -/
+@[expose] public section
+
+/-! # Restore-safety under renaming and substitution (G2 obligation N) -/
 
 namespace Soulgem.Nested
 open Lean4Lean Spec
@@ -44,7 +46,6 @@ theorem mentions_subst {f : Nat → VExpr} (hf : ∀ i, mentions ns (f i) = fals
     simp only [mentions, Bool.or_eq_false_iff] at h
     simp [subst, mentions, mentions_subst hf g _ h.1, mentions_subst hf a _ h.2]
 
-/-- A term naming nothing in `ns` is restore-safe at any depth. -/
 theorem restoreSafe_of_not_mentions : ∀ {e : VExpr} {d : Nat}, mentions ns e = false →
     restoreSafe ns ms us n e d = true
   | .bvar _, _, _ | .sort _, _, _ => by simp [restoreSafe]
@@ -65,7 +66,6 @@ theorem restoreSafe_of_not_mentions : ∀ {e : VExpr} {d : Nat}, mentions ns e =
     simp only [restoreSafe, restoreSafe_of_not_mentions (d := d) h.1,
       restoreSafe_of_not_mentions (d := d + 1) h.2, Bool.and_self]
 
-/-- An application whose head is no `ns` constant is restore-safe when its two parts are. -/
 theorem restoreSafe_app_of_head {g a : VExpr} {D : Nat}
     (hh : ∀ c us', (headArgs (.app g a)).1 = .const c us' → ns.contains c = false) :
     restoreSafe ns ms us n (.app g a) D = (restoreSafe ns ms us n g D && restoreSafe ns ms us n a D) := by
@@ -84,7 +84,6 @@ theorem headArgs_subst_const {f : Nat → VExpr} {k : Nat} {e : VExpr} {c : Name
   rw [← this, subst_appN]
   exact headArgs_appN_of_not_app (h := .const c us') (fun _ _ h => by cases h) _
 
-/-- The head of a substituted spine is the old head, or the head of a substituted term. -/
 theorem subst_head_not_ns {f : Nat → VExpr} (hf : ∀ i, mentions ns (f i) = false) {k : Nat} {e : VExpr}
     (he : ∀ c us', (headArgs e).1 = .const c us' → ns.contains c = false)
     {c : Name} {us' : List VLevel} (hh : (headArgs (subst f e k)).1 = .const c us') : ns.contains c = false := by
@@ -113,8 +112,6 @@ theorem subst_var {f : Nat → VExpr} {d d' k p : Nat} (hd : p < d) (hd' : p < d
   rw [ite_eq_right (by omega)]
   congr 1; omega
 
-/-- `restoreSafe` survives a substitution that keeps each parameter variable and sends every other variable to
-a term naming nothing in `ms`. -/
 theorem restoreSafe_subst (hns : ∀ c ∈ ns, c ∈ ms) {f : Nat → VExpr} (hf : ∀ i, mentions ms (f i) = false)
     {d d' : Nat} (hd : n ≤ d) (hd' : n ≤ d') (hpar : ∀ p < n, f (d - 1 - p) = .bvar (d' - 1 - p)) :
     ∀ (e : VExpr) (k : Nat), restoreSafe ns ms us n e (d + k) = true →
@@ -179,7 +176,6 @@ theorem restoreSafe_remap (hns : ∀ c ∈ ns, c ∈ ms) {g : Nat → Nat} {d d'
   rw [remap_eq_subst]
   exact restoreSafe_subst hns (fun _ => rfl) hd hd' (fun p hp => by rw [hpar p hp]) e k h
 
-/-- `place` keeps restore-safety when it fixes the parameter levels. -/
 theorem restoreSafe_place (hns : ∀ c ∈ ns, c ∈ ms) {d0 D : Nat} {σ : Nat → Nat} (h0 : n ≤ d0) (hD : n ≤ D)
     (hσ : ∀ p < n, σ p = p) {e : VExpr} (h : restoreSafe ns ms us n e d0 = true) :
     restoreSafe ns ms us n (place d0 σ D e) D = true := by
@@ -210,7 +206,6 @@ theorem restoreSafe_var_mem {D L m d : Nat} {a : VExpr} (ha : a ∈ vars D L m) 
   obtain ⟨_, _, rfl⟩ := List.mem_map.mp ha
   exact restoreSafe_bvar
 
-/-- An argument of a restore-safe application of a constant is restore-safe. -/
 theorem restoreSafe_arg (hns : ∀ c ∈ ns, c ∈ ms) {d : Nat} {c : Name} {u : List VLevel} :
     ∀ (e : VExpr) (args : List VExpr), restoreSafe ns ms us n e d = true →
       headArgs e = (.const c u, args) → ∀ a ∈ args, restoreSafe ns ms us n a d = true
@@ -254,15 +249,13 @@ theorem restoreSafe_appN_head {d : Nat} :
     refine restoreSafe_appN_head as (.app h a) hH ?_ fun b hb => ha b (.tail _ hb)
     rw [restoreSafe_app_of_head hH, hh, ha a (.head _), Bool.and_self]
 
-/-- An application of a constant outside `ns` is restore-safe when its arguments are. -/
 theorem restoreSafe_appN_of_not_ns {x : Name} {u : List VLevel} (hx : ns.contains x = false) {d : Nat}
     (as : List VExpr) (h : ∀ a ∈ as, restoreSafe ns ms us n a d = true) :
     restoreSafe ns ms us n (appN (.const x u) as) d = true :=
   restoreSafe_appN_head as _ (fun c u' e => by cases e; exact hx)
     (by simp only [restoreSafe, hx, Bool.not_false, Bool.true_or]) h
 
-/-- A constant applied to the parameter variables and then to `ms`-free terms is restore-safe. -/
-theorem restoreSafe_appN_vars (hns : ∀ c ∈ ns, c ∈ ms) {x : Name} {D : Nat} (hD : n ≤ D) {rest : List VExpr}
+theorem restoreSafe_appN_vars (hns : ∀ c ∈ ns, c ∈ ms) {x : Name} {D : Nat} (_hD : n ≤ D) {rest : List VExpr}
     (hr : ∀ a ∈ rest, mentions ms a = false) :
     restoreSafe ns ms us n (appN (.const x us) (vars D 0 n ++ rest)) D = true := by
   cases hx : ns.contains x
@@ -351,7 +344,7 @@ theorem fieldTyPM_restoreSafe (hns : ∀ c ∈ ns, c ∈ ms) {m D' L i : Nat} (h
         · exact mentions_var)
       (d := b.nparams + i) (d' := D') (by omega) hD
       (fun p hp => by
-        rw [if_neg (by omega)]
+        rw [ite_eq_right (by omega)]
         simp only [var]
         congr 1
         omega)
@@ -387,7 +380,6 @@ theorem etaFields_restoreSafe (hns : ∀ c ∈ ns, c ∈ ms) {k : Nat} (hk : k <
   exact restoreSafe_consumeAnn hns _
     (restoreSafe_place hns (by omega) (by omega) (fun p hp => σ1_par hp) hfld)
 
-/-- Each part of the projection-iota rule of field `i` is restore-safe. -/
 theorem projIotaPM_restoreSafeTop (hns : ∀ c ∈ ns, c ∈ ms) {i : Nat} (hi : i < c.fields.length)
     (hpar : ∀ A ∈ b.params, mentions ms A = false) (hcidx : ∀ t ∈ c.idx, mentions ms t = false)
     (hnm : nm i ∉ ms)
@@ -440,10 +432,7 @@ theorem projIotaPM_restoreSafeTop (hns : ∀ c ∈ ns, c ∈ ms) {i : Nat} (hi :
 
 end Proj
 
-/-! ## Restoring a term that names no auxiliary recursor
-
-`RBlock.restoreP` restores with `auxRecTable`; on a term naming none of its keys that is restoring with `[]`, which
-`NestCanon.restore` describes. -/
+/-! ## Restoring a term that names no auxiliary recursor -/
 
 section NoRec
 variable {tr : Translated} {auxRec : List (Name × Name)} {n : Nat}

@@ -1,16 +1,36 @@
-import Sgcheck.U.SweepRows
-import Sgcheck.U.SweepCert
+module
 
-/-! # The literal phase against the chain
+public import Sgcheck.U.SweepRows
+public import Sgcheck.U.SweepCert
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Nat.Power2.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Repr
+import all Init.Data.String.Defs
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Slice
+import all Init.Data.String.TakeDrop
+import all Init.Grind.Lemmas
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Lean.Data.Name
+import all Lean.Level
+import all Std.Data.DHashMap.Basic
+import all Std.Data.DHashMap.Internal.AssocList.Basic
+import all Std.Data.DHashMap.Internal.Defs
+import all Std.Data.DHashMap.Internal.Index
+import all Std.Data.DHashMap.Raw
 
-`declLitsS` (the walk over the source store's node ids) lists exactly Spec_K's `declLits` (as a set), and `litRow`
-introduces them as `LitsPre` does. -/
+@[expose] public section
+
+/-! # The literal phase against the chain -/
 
 namespace Sgcheck.U.Sweep
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK Soulgem.SpecK.Transfer Soulgem.Checker Soulgem.BlockModel Soulgem.Nested
 
-/-- The walk's state is consistent: every visited node but the open ones (the ones whose children are being walked)
-has its literals recorded, and every recorded literal belongs to a visited node. -/
 def LI (s : SStore) (A : List Nat) (st : Std.HashSet Nat × Array String) : Prop :=
   (∀ x, st.1.contains x = true → x ∉ A → ∀ y ∈ exprLits (s.tm x), y ∈ st.2.toList) ∧
   (∀ y ∈ st.2.toList, ∃ x, st.1.contains x = true ∧ y ∈ exprLits (s.tm x))
@@ -37,7 +57,6 @@ theorem litsId_tm {s : SStore} (hs : s.Inv) {i : Nat} {x : SNode} (h : s.nodes[i
   unfold SStore.tm tmOfE
   rw [hv]; rfl
 
-/-- The walk keeps what it has and records the node's literals. -/
 theorem litsId_spec {s : SStore} (hs : s.Inv) : ∀ (fuel i : Nat) (st : Std.HashSet Nat × Array String) (A : List Nat),
     i < fuel → i < s.size → (∀ a ∈ A, i < a) → LI s A st →
     LI s A (litsId s fuel i st) ∧ (∀ y ∈ exprLits (s.tm i), y ∈ (litsId s fuel i st).2.toList) ∧
@@ -73,7 +92,7 @@ theorem litsId_spec {s : SStore} (hs : s.Inv) : ∀ (fuel i : Nat) (st : Std.Has
         rcases List.mem_cons.mp ha with rfl | ha
         · exact hj
         · exact Nat.lt_trans hj (hA a ha)
-      have hnode : ∃ x, s.nodes[i]? = some x := TArr.exists_of_lt (a := s.nodes) hsz
+      have hnode : ∃ x, s.nodes[i]? = some x := NTab.exists_of_lt (a := s.nodes) hsz
       obtain ⟨x, hx⟩ := hnode
       obtain ⟨hB, htm⟩ := litsId_tm hs hx
       rw [hx]
@@ -203,7 +222,6 @@ theorem declLits_val {d : Declaration} {ty val : Expr} (h : valTV d = some (ty, 
     y ∈ declLits d ↔ y ∈ exprLits ty ∨ y ∈ exprLits val := by
   cases d <;> simp [valTV] at h <;> obtain ⟨rfl, rfl⟩ := h <;> simp [declLits, declTerms, List.mem_eraseDups]
 
-/-- The walk over the source store lists Spec_K's `declLits` (as a set). -/
 theorem declLitsS_mem {s : SStore} (hs : s.Inv) {d : Declaration} {eid : Array Nat}
     (hl : ∀ a b ty val, eid[0]? = some a → eid[1]? = some b → valTV d = some (ty, val) →
       s.tm a = ty ∧ s.tm b = val ∧ a < s.size ∧ b < s.size) (y : String) :
@@ -231,18 +249,14 @@ theorem declLitsS_mem {s : SStore} (hs : s.Inv) {d : Declaration} {eid : Array N
 
 /-! ## The literal tables against the chain -/
 
-/-- What the sweep's literal tables say of the chain environment: the introduced literals are exactly the chain's `_lit`
-constants (of type `String`, their equations in the chain), the string type's store id is faithful, and no definition's
-table entry uses a literal name (so `withLazy` never overrides a literal's constant). -/
 structure SwLit (cfg : Cfg) (st : SwSt) (env : VEnv) : Prop where
   mirror : ∀ s, st.litIn.contains s = true ↔ (env.constants (litName s)).isSome = true
   ty : ∀ s, st.litIn.contains s = true → env.constants (litName s) = some ⟨0, strTy⟩
   eq : ∀ s, st.litIn.contains s = true → env.defeqs (litRule s)
   pend : ∀ s ∈ st.litPend.toList, st.litIn.contains s = true
-  strTP : cfg.strTP < st.ts.u.s.size ∧ st.ts.u.s.tm cfg.strTP = normLvE strTy
+  strTP : cfg.strTP < st.ts.u.s.size ∧ st.ts.u.s.tm cfg.strTP = (fun _ _ => normLvE strTy)
   lzNone : ∀ s, st.lz.find? (litName s) = none
-  /-- a literal's `dfsV` entry, when present, is the literal's own equation -/
-  dfsLit : ∀ s, st.dfsV[litName s]? = none ∨ st.dfsV[litName s]? = some (Thunk.pure (some (litRule s)))
+  dfsLit : ∀ s, st.dfsV[litName s]? = none ∨ st.dfsV[litName s]? = some (Thunk.mk fun _ => some (litRule s))
 
 theorem nt_foldl_insert (V : VConstant) : ∀ (ls : List String) (t : NT VConstant) (c : Name),
     (ls.foldl (fun m sl => m.insert (litName sl) V) t).find? c = if ∃ sl ∈ ls, litName sl = c then some V else t.find? c := by
@@ -306,20 +320,18 @@ theorem arr_foldl_push : ∀ (ls : List String) (a : Array String), (ls.foldl (f
   | nil => intro a; simp
   | cons x l ih => intro a; simp [List.foldl_cons, ih]
 
-/-- A constant's type entry added (the families are those of the new environment). -/
 theorem cxOK_cty {env env' : VEnv} (hle : env ≤ env') {cty defs rules etas kenv shapes fams cap projs} {st : St}
     (hx : CxOK env (cxOf cty defs rules etas kenv shapes fams cap projs) st) {nm : Name} {u t : Nat}
-    (ht : t < st.s.size ∧ ∃ ci, env'.constants nm = some ci ∧ ci.uvars = u ∧ st.s.tm t = normLvE ci.type)
+    (ht : t < st.s.size ∧ ∃ ci, env'.constants nm = some ci ∧ ci.uvars = u ∧ st.s.tm t = (fun _ _ => normLvE ci.type))
     (hf : ∀ f ∈ fams, f.Facts env') :
     CxOK env' (cxOf (cty.insert nm (u, t)) defs rules etas kenv shapes fams cap projs) st :=
   cxOK_commit hle hx ⟨Nat.le_refl _, fun _ _ => rfl, rfl, rfl, rfl, rfl⟩ ht (ent := none) (fun w hw => by cases hw) hf
 
-/-- An equation entry added for a name (a definition or literal): the checker's δ reads it. -/
 theorem cxOK_def {env : VEnv} {cty defs rules etas kenv shapes fams cap projs} {st0 st1 : St}
     (hx : CxOK env (cxOf cty defs rules etas kenv shapes fams cap projs) st0) (hp : StPre st0 st1) {nm : Name}
     {w : Nat × Nat × Nat}
     (he : w.2.1 < st1.s.size ∧ w.2.2 < st1.s.size ∧ ∃ df, env.defeqs df ∧ df.uvars = w.1 ∧
-      st1.s.tm w.2.1 = normLvE df.lhs ∧ st1.s.tm w.2.2 = normLvE df.rhs) :
+      st1.s.tm w.2.1 = (fun _ _ => normLvE df.lhs) ∧ st1.s.tm w.2.2 = (fun _ _ => normLvE df.rhs)) :
     CxOK env (cxOf cty (defs.insert nm w) rules etas kenv shapes fams cap projs) st1 := by
   have hx' := hx.pre hp
   refine ⟨fun {n u' t'} h => ?_, fun {n u' l r} h => ?_, fun {r q u' l rr} h => ?_,
@@ -345,9 +357,7 @@ theorem litName_ne_V (s t : String) : litName s ≠ litNameV t := by
 /-- What the chain's literal phase and the sweep's tables say of a declaration's new literals. -/
 structure NewLits (st : SwSt) (envP envL : VEnv) (N : List String) : Prop where
   mem : ∀ x, x ∈ N → envL.constants (litName x) = some ⟨0, strTy⟩ ∧ envL.defeqs (litRule x) ∧ st.litIn.contains x = false
-  /-- a name that is no new literal's keeps its constant -/
   keep : ∀ c, (∀ x ∈ N, c ≠ litName x) → envL.constants c = envP.constants c
-  /-- every declared literal is old or new -/
   all : ∀ x, envL.constants (litName x) ≠ none → st.litIn.contains x = true ∨ x ∈ N
 
 theorem newLits_of {st : SwSt} {cfg : Cfg} {envP envL : VEnv} {E : List KDecl} {d : Declaration} {eid : Array Nat}
@@ -414,7 +424,7 @@ theorem litS2_constants {cfg : Cfg} {st : SwSt} {envP : VEnv} (hinv : SwInv cfg 
     rfl
 
 theorem cxOK_intro {env : VEnv} {defs rules etas kenv shapes fams cap projs} {st : St} {tP : Nat}
-    (htP : tP < st.s.size ∧ st.s.tm tP = normLvE strTy) (hf : ∀ f ∈ fams, f.Facts env) :
+    (htP : tP < st.s.size ∧ st.s.tm tP = (fun _ _ => normLvE strTy)) (hf : ∀ f ∈ fams, f.Facts env) :
     ∀ (ls : List String) (cty : Std.HashMap Name (Nat × Nat)),
       (∀ x ∈ ls, env.constants (litName x) = some ⟨0, strTy⟩) →
       CxOK env (cxOf cty defs rules etas kenv shapes fams cap projs) st →
@@ -486,7 +496,7 @@ theorem litS2_inv {cfg : Cfg} {st : SwSt} {envP envL : VEnv} {N : List String} (
   · intro c hc
     obtain ⟨ci, hci⟩ := Option.isSome_iff_exists.1 (hinv.dfsKeys c hc)
     simp [hle.1 hci]
-  · exact hinv.famsOK_of_grows hgrow rfl
+  · exact hinv.famsOK_mono hle
   · intro k hk
     obtain ⟨ci, hci⟩ := Option.isSome_iff_exists.1 (hinv.etaKeys k hk)
     simp [hle.1 hci]
@@ -561,16 +571,17 @@ theorem litEquate_inv {cfg : Cfg} {st : SwSt} {envL : VEnv} {sl : String} (hinv 
       obtain ⟨hm1, hs1⟩ := runTM_u h1
       obtain ⟨hm2, hs2⟩ := runTM_u h2
       have hSf : StOK envL 0 (fresh st.ts).u := SOk.fresh hinv.su envL 0
-      obtain ⟨hS1, hE1, hl1, hl1tm⟩ := ok_ofV hSf (.const (litName sl) []) l ts1.u hm1
-      obtain ⟨hS2, hE2, hr2, hr2tm⟩ := ok_ofV hS1 (strC sl) rr ts2.u hm2
+      obtain ⟨hS1, hE1, hl1, hl1tm, -⟩ := ok_ofV hSf (.const (litName sl) []) l ts1.u hm1
+      obtain ⟨hS2, hE2, hr2, hr2tm, -⟩ := ok_ofV hS1 (strC sl) rr ts2.u hm2
       have hP : StPre st.ts.u ts2.u := (show StPre st.ts.u (fresh st.ts).u from ⟨Nat.le_refl _, fun _ _ => rfl, rfl, rfl, rfl, rfl⟩).trans ((StPre.of_ext hE1).trans (StPre.of_ext hE2))
       have hsrc : ts2.src = st.ts.src := by rw [hs2, hs1]; rfl
       have heq := hlit.eq sl hsl
       have he : (0, l, rr).2.1 < ts2.u.s.size ∧ (0, l, rr).2.2 < ts2.u.s.size ∧ ∃ df, envL.defeqs df ∧ df.uvars = (0, l, rr).1 ∧
-          ts2.u.s.tm (0, l, rr).2.1 = normLvE df.lhs ∧ ts2.u.s.tm (0, l, rr).2.2 = normLvE df.rhs :=
+          ts2.u.s.tm (0, l, rr).2.1 = (fun _ _ => normLvE df.lhs) ∧ ts2.u.s.tm (0, l, rr).2.2 = (fun _ _ => normLvE df.rhs) :=
         ⟨Nat.lt_of_lt_of_le hl1 hE2.store.size, hr2, litRule sl, heq, rfl,
-          (hE2.store.tm l hl1).trans hl1tm, hr2tm⟩
-      have hdk : ∀ c, c ≠ litName sl → (st.dfsV.insert (litName sl) (Thunk.pure (some (litRule sl))))[c]? = st.dfsV[c]? := by
+          (hE2.store.tm l hl1).trans (funext fun L => funext fun k => hl1tm L k),
+          funext fun L => funext fun k => hr2tm L k⟩
+      have hdk : ∀ c, c ≠ litName sl → (st.dfsV.insert (litName sl) (Thunk.mk fun _ => some (litRule sl)))[c]? = st.dfsV[c]? := by
         intro c hc
         have : ¬ (litName sl == c) = true := fun h => hc (beq_iff_eq.1 h).symm
         simp [Std.HashMap.getElem?_insert, this]
@@ -591,14 +602,7 @@ theorem litEquate_inv {cfg : Cfg} {st : SwSt} {envL : VEnv} {sl : String} (hinv 
           exact (hlit.mirror sl).1 hsl
         · rw [hdk c (Ne.symm hk)] at hc
           exact hinv.dfsKeys c hc
-      · refine hinv.famsOK_of_grows ⟨fun c ci h => h, ?_⟩ rfl
-        intro c df h
-        refine ⟨c, dsNow_mono' (st := st) (st' := { st with dfsV := st.dfsV.insert (litName sl) (Thunk.pure (some (litRule sl))) }) (nm := litName sl) rfl rfl (fun c' hc' => hdk c' hc') ?_ c df h⟩
-        intro df hdf
-        simp only [Std.HashMap.getElem?_insert, beq_self_eq_true, if_true, Option.bind_some]
-        rcases hlit.dfsLit sl with h0 | h0
-        · rw [h0] at hdf; simp at hdf
-        · rw [h0] at hdf; simpa using hdf
+      · exact hinv.famsOK
       · refine ⟨hlit.mirror, hlit.ty, hlit.eq, hlit.pend, ⟨Nat.lt_of_lt_of_le hlit.strTP.1 hP.size, (hP.tm _ hlit.strTP.1).trans hlit.strTP.2⟩, hlit.lzNone, fun s => ?_⟩
         by_cases hs : litName sl = litName s
         · have : sl = s := litName_injective hs
@@ -625,7 +629,6 @@ theorem litFold_inv {cfg : Cfg} {envL : VEnv} : ∀ (xs : List String) (b0 : Boo
     refine ih (b0 && (litEquate st x).1) (litEquate st x).2 i1 l1 fun y hy => ?_
     rw [hl]; exact hx y (List.mem_cons_of_mem _ hy)
 
-/-- The literal row keeps the sweep-to-chain relation at the entry's `LitPhase` environment `envL`. -/
 theorem litRow_sound {cfg : Cfg} {st : SwSt} {envP envL : VEnv} {e : KDecl} {eid : Array Nat}
     (hinv : SwInv cfg st envP) (hlit : SwLit cfg st envP) (hle : envP ≤ envL)
     (hn : NewLits st envP envL ((declLitsS st.ts.src e.decl eid).filter (!st.litIn.contains ·))) :

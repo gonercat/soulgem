@@ -1,13 +1,16 @@
-import Examples.Checker.CheckNested
-import Examples.Checker.CheckWFConv
+module
 
-/-! # `famsOKB` with an oracle for the arguments
+public import Examples.Checker.CheckNested
+public import Examples.Checker.CheckWFConv
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Lean.Level
 
-`argTypedB` decides an argument's typing with `typedAsB`, which has no conversion: it refuses `compare : String → String → Ordering`
-against `autoParam (String → String → Ordering) _` (Lean.Json, Lean.PrefixTreeNode through `Std.TreeMap.Raw`) and `Nat × Nat × Cert`
-against `Type` (Mathlib.Tactic.Primality.Cert through `List`), blocks the kernel accepts. `argTypedU` also accepts what an oracle sound
-in the environment with the block's types declared answers (`o.hasType`); `HasType` there is `HasType` in the block's environment `envT`,
-which extends it. -/
+@[expose] public section
+
+/-! # `famsOKB` with an oracle for the arguments -/
 
 namespace Soulgem.Checker
 open Lean4Lean Soulgem.Spec
@@ -73,7 +76,6 @@ theorem foldl_le_of {α : Type} (f : VEnv → α → VEnv) (hf : ∀ e a, e ≤ 
   | [], _ => VEnv.LE.rfl
   | a :: l, e => (hf e a).trans (foldl_le_of f hf l _)
 
-/-- The block's types declared, then everything else the block adds: `add` extends `withTypes`. -/
 theorem withTypes_le_add {env envT : VEnv} (h : b.add env = some envT) :
     ∃ env₁, b.withTypes env = some env₁ ∧ env₁ ≤ envT := by
   unfold SBlock.add at h

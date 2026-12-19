@@ -22,7 +22,6 @@ import sys
 
 SYMBOLS = [r"\bP\b", r"\bB_K\b", r"\bInPolicy\b", r"\bpolicyB\b", r"K-replay", r"[Cc]lause [0-9]", r"\bbaseline\b",
            r"O-IND", r"\bK\.P\b"]
-# Fields of Lean's ConstantInfo structures (Lean/Declaration.lean), the universe the accessor regex draws from.
 FIELDS = {"levelParams", "type", "value", "hints", "safety", "all", "isUnsafe", "kind", "numParams", "numIndices",
           "ctors", "numNested", "isRec", "isReflexive", "induct", "cidx", "numFields", "numMotives", "numMinors",
           "rules", "k", "ctor", "nfields", "rhs"}

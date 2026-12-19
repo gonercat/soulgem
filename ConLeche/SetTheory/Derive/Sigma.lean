@@ -4,18 +4,7 @@ public import ConLeche.SetTheory.Derive.Univ
 
 @[expose] public section
 
-/-!
-# Dependent pairs, with the level-0 truncation
-
-`sigmaSet w A B` is, for `w ≠ 0`, the raw pair set `sigmaPairs A B`
-(Kuratowski pairs `⟨a, b⟩` with `a ∈ A`, `b ∈ B a`); for `w = 0` the
-truth value `[∃ a ∈ A, B a inhabited]` (the `Prop` collapse).
-
-`spair` is the Kuratowski pair; `sfst`/`ssnd` extract the components
-classically (well-defined by `kpair_inj`) and default to `pt` on
-non-pairs — in particular on `pt` itself, which is never a pair, so
-`sfst pt = ssnd pt = pt` holds by the tag.
--/
+/-! # Dependent pairs, with the level-0 truncation -/
 
 namespace ConLeche.SetTheory
 
@@ -32,12 +21,10 @@ noncomputable def sigmaSet (w : Nat) (A : V) (B : V → V) : V :=
 noncomputable def spair (a b : V) : V := kpair a b
 
 open Classical in
-/-- First projection, `pt` on non-pairs. -/
 noncomputable def sfst (p : V) : V :=
   if h : ∃ a b, p = kpair a b then Classical.choose h else pt
 
 open Classical in
-/-- Second projection, `pt` on non-pairs. -/
 noncomputable def ssnd (p : V) : V :=
   if h : ∃ a b, p = kpair a b then Classical.choose (Classical.choose_spec h)
   else pt
@@ -114,7 +101,6 @@ theorem ssnd_pt : ssnd (pt : V) = pt := by
   rintro ⟨a, b, h⟩
   exact pt_ne_kpair a b h
 
-/-- Formation along the tower, at the joint level `max u v`. -/
 theorem sigma_mem_univ {u v : Nat} {A : V} {B : V → V}
     (hA : A ∈ˢ (univ u : V)) (hB : ∀ x, x ∈ˢ A → B x ∈ˢ (univ v : V)) :
     sigmaSet (Nat.max u v) A B ∈ˢ (univ (Nat.max u v) : V) := by
@@ -127,7 +113,6 @@ theorem sigma_mem_univ {u v : Nat} {A : V} {B : V → V}
       (univ_mono (Nat.le_max_left u v) A hA)
       (fun x hx => univ_mono (Nat.le_max_right u v) _ (hB x hx))
 
-/- Opaque interface operators (see `Derive/Empty.lean`). -/
 attribute [irreducible] sigmaSet spair sfst ssnd
 
 end ConLeche.SetTheory

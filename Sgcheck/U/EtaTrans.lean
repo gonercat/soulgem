@@ -1,9 +1,14 @@
-import Sgcheck.U.EtaFty
+module
 
-/-! # Structure η: a chain's field-type tokens at the canonical entries (layer 6, part 11)
+public import Sgcheck.U.EtaFty
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
 
-`fty_trans`: tokens of the declared field type observed at a chain's own row (`fty_data`) are tokens of the
-same type observed at the rule's canonical entries, when the chain's row entries convert to them (`RelE`). -/
+@[expose] public section
+
+/-! # Structure η: a chain's field-type tokens at the canonical entries -/
 
 namespace Lean4Lean
 namespace VEnv
@@ -24,12 +29,10 @@ theorem isType_forallTel {E : VEnv} {U : Nat} (hE : E.Ordered) : ∀ (tel : List
 theorem entρ_append : ∀ (l1 l2 : List (VExpr × VExpr × List Tok)) (ρ : SEnv),
     entρ ρ (l1 ++ l2) = entρ (entρ ρ l1) l2
   | [], _, _ => rfl
-  | e :: l1, l2, ρ => entρ_append l1 l2 _
+  | _e :: l1, l2, _ρ => entρ_append l1 l2 _
 
 variable {K : Base} {O : Oracle} {b : SBlock} {c : SCtor} {E : VEnv}
 
-/-- The fit of a canonical field-entry prefix against a plain list of entries (a chain's row and field prefix) over
-the declared field context at `ls`. -/
 theorem canon_fit (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hE : E.Ordered)
     (hv : Valid K O E) (H : EtaBase E b c) {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U)
     {k : Nat} (hk : k < c.fields.length)
@@ -54,7 +57,6 @@ theorem canon_fit (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U))
     simp [fieldCtx, List.map_reverse, List.map_append, List.map_take]
   have hk0 : 0 < c.fields.length := by omega
   have hF0 := (H.hFt 0 hk0).1
-  -- the base fit over the parameters
   have hT1 : E.IsType K.U [] (Soulgem.forallTel (b.params.map (VExpr.instL ls)) ((c.fields[0]!).ty.instL ls)) := by
     refine isType_forallTel hE _ (by simpa [List.map_reverse] using hΓp) ?_
     have e0 : (b.fieldCtx c 0).map (VExpr.instL ls) = (b.params.map (VExpr.instL ls)).reverse := by

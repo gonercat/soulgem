@@ -1,9 +1,14 @@
-import Sgcheck.U.EtaSound
+module
 
-/-! # Structure η: a chain entailed by a list of chains (layer 6, part 8)
+public import Sgcheck.U.EtaSound
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
 
-`ent_join`: a chain `z` whose field `k` converts to the field `k` of each chain of a nonempty list `Cs`, with its
-field tokens below the join of theirs, is entailed by `Cs`. -/
+@[expose] public section
+
+/-! # Structure η: a chain entailed by a list of chains -/
 
 namespace Lean4Lean
 namespace VEnv
@@ -11,7 +16,6 @@ namespace Glued
 open VExpr
 variable {K : Base}
 
-/-- The `carg`s of the heads of all chains of `Cs` at the field `t : D`, as one `CJ`. -/
 theorem cj_all {D : VExpr} {t : VExpr} {I c : Name} (x : List Tok) :
     ∀ (Cs0 : List (List (VExpr × VExpr × List Tok) × List VLevel)),
     (∀ f ∈ Cs0, ∃ g fs, f.1 = g :: fs ∧ .carg g.1 g.2.1 g.2.2 (mkChain fs (.cnil I c f.2)) ∈ x ∧
@@ -22,7 +26,7 @@ theorem cj_all {D : VExpr} {t : VExpr} {I c : Name} (x : List Tok) :
     obtain ⟨g, fs, hf, hm, h1, h2⟩ := h f (.head _)
     have := cj_all x Cs0 (fun f' hf' => h f' (.tail _ hf'))
     have e : mkChain f.1.tail (.cnil I c f.2) = mkChain fs (.cnil I c f.2) := by rw [hf]; rfl
-    simp only [List.flatMap_cons, List.map_cons, hf, e, List.headD_cons]
+    simp only [List.flatMap_cons, List.map_cons, hf, List.headD_cons]
     exact .cons hm h1 h2 this
 
 theorem ent_join {I c : Name} {L : List VLevel} :
@@ -63,7 +67,7 @@ theorem ent_join {I c : Name} {L : List VLevel} :
           exact hL p0 hp0)
         (fun p hp => by
           obtain ⟨p0, hp0, rfl⟩ := List.mem_map.1 hp
-          simpa [List.length_tail, hl p0 hp0])
+          simp [List.length_tail, hl p0 hp0])
         (fun p hp k hk hk' => by
           obtain ⟨p0, hp0, rfl⟩ := List.mem_map.1 hp
           obtain ⟨g, fs, hg⟩ := hCs p0 hp0

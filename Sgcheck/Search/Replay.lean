@@ -1,7 +1,47 @@
-import Sgcheck.Search.Base
-import Sgcheck.Search.ShareS
-import Examples.Checker.CheckWFConv
-import Soulgem.SpecK.NatOps.NumFams
+module
+
+public import Sgcheck.Search.Base
+public import Sgcheck.Search.ShareS
+public import Examples.Checker.CheckWFConv
+public meta import Soulgem.SpecK.NatOps.NumFams
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Nat.Power2.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Range.Basic
+import all Init.Data.Repr
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Iterate
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Name
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.System.IO
+import all Init.System.IOError
+import all Init.System.ST
+import all Init.Util
+import all Init.WFExtrinsicFix
+import all Lean.Data.Name
+import all Lean.Data.PersistentHashMap
+import all Lean.Declaration
+import all Lean.Expr
+import all Lean.Level
+import all Std.Data.DHashMap.Basic
+import all Std.Data.DHashMap.Internal.AssocList.Basic
+import all Std.Data.DHashMap.Internal.Defs
+import all Std.Data.DHashMap.Internal.Index
+import all Std.Data.DHashMap.Raw
+
+@[expose] public section
 
 /-!
 # Untrusted conversion search for the certified checker
@@ -56,7 +96,7 @@ The budget is spent per node visited either way, so what the search refuses is u
 input as a tree, copying a shared subterm once per occurrence (and `instVar` copies the argument at each one), so a
 small term with sharing expands without bound when substituted into.
 Callers count the node budget first (`liftCost`/`instCost`, `buildC`) and build only a substitution that fits. -/
-partial def liftK (n k : Nat) : VExpr → VExpr
+@[no_expose] partial def liftK (n k : Nat) : VExpr → VExpr
   | e@(.bvar i) => let i' := liftVar n i k; if i' = i then e else .bvar i'
   | e@(.app f a) => keep2 e .app f a (liftK n k f) (liftK n k a)
   | e@(.lam A b) => keep2 e .lam A b (liftK n k A) (liftK n (k + 1) b)
@@ -64,7 +104,7 @@ partial def liftK (n k : Nat) : VExpr → VExpr
   | e => e
 
 /-- `VExpr.inst b e k`, keeping unchanged nodes (`liftN 0 e = e` is not copied); counted first, as `liftK`. -/
-partial def instK (e : VExpr) (k : Nat) : VExpr → VExpr
+@[no_expose] partial def instK (e : VExpr) (k : Nat) : VExpr → VExpr
   | x@(.bvar i) => if i < k then x else if i = k then (if k = 0 then e else liftK k 0 e) else .bvar (i - 1)
   | x@(.app f a) => keep2 x .app f a (instK e k f) (instK e k a)
   | x@(.lam A b) => keep2 x .lam A b (instK e k A) (instK e (k + 1) b)
@@ -764,7 +804,7 @@ partial def step (cx : Ctx) (eqc : VExpr → VExpr → SM Cert) (e : VExpr) : SM
   -- native steps, as the kernel's reduce_nat: each argument is reduced to a numeral first; the
   -- operation's step and family come from the checker's one map (`NatStep.ofOp?`)
   if let (.const op [], [x, y]) := spine e then
-    if let some q0 := NatStep.ofOp? op 0 0 then if cx.fams.contains q0.fam then
+    if let some q0 := NatStep.ofOp? op 0 0 then if certifiedN cx.fams q0 then
       let w0 := (← get).work
       let r ← attemptWithin cx.natAllow (do pure (← argNum cx eqc x, ← argNum cx eqc y))
       let w1 := (← get).work

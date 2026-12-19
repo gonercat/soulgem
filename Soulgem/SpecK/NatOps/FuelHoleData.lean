@@ -1,5 +1,13 @@
-/- GENERATED from Init through Spec_K's own images; do not edit. -/
-import Soulgem.SpecK.NatOps.NumFams
+/- GENERATED from rc3's Init through Spec_K's own images; do not edit. -/
+module
+
+public meta import Soulgem.SpecK.NatOps.NumFams
+public import Lean4Lean.Theory.VExpr
+public import Lean4Lean.Theory.VLevel
+public import Soulgem.SpecK.NatOps.Num2
+
+@[expose] public section
+
 namespace Soulgem.SpecK.NatOps
 open Lean Lean4Lean
 

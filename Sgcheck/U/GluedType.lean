@@ -1,12 +1,16 @@
-import Sgcheck.U.GluedCtor
-import Sgcheck.U.GluedIota
-import Soulgem.Model.EtaProjCore
+module
 
-/-! # The block's rows are rows of the oracle (backward ι)
+public meta import Sgcheck.U.GluedCtor
+public import Sgcheck.U.GluedIota
+public meta import Soulgem.Model.EtaProjCore
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
 
-The type former of a member observes its head token `ind` at every entry list of its parameter-then-index
-telescope, and each constructor observes its chain at every entry list of its own telescope. Each lemma shows the
-row passes `rowStep`'s realizability filter, so the token is in `rowO`. -/
+@[expose] public section
+
+/-! # The block's rows are rows of the oracle -/
 
 namespace Lean4Lean
 namespace VEnv
@@ -62,7 +66,6 @@ theorem piInst_forallTel : ∀ (tel : List VExpr) (res : VExpr) (σ : Subst) (es
   | [], _, _, _ :: _, h => nomatch h
   | _ :: _, _, _, [], h => nomatch h
 
-/-- Peeling a prefix of a telescope's binders leaves the rest of the telescope under the entries. -/
 theorem piInst_forallTel_append : ∀ (tel1 tel2 : List VExpr) (res : VExpr) (σ : Subst)
     (es : List (VExpr × VExpr × List Tok)), es.length = tel1.length →
     piInst (Soulgem.forallTel (tel1 ++ tel2) res) σ (entArgs es) =
@@ -86,7 +89,6 @@ theorem entσ_eq_tσ : ∀ (σ : Subst) (es : List (VExpr × VExpr × List Tok))
   | _, [] => rfl
   | σ, e :: es => entσ_eq_tσ (σ.cons e.2.1) es
 
-/-- Entries with empty token lists for terms typed at a telescope's binders. -/
 theorem telRaw_of_types {K : Base} {O : Oracle} : ∀ (tel ts : List VExpr) (σ : Subst) (ρ : SEnv),
     ts.length = tel.length →
     (∀ k (h1 : k < tel.length) (h2 : k < ts.length),
@@ -129,7 +131,6 @@ theorem tσ_apply : ∀ (σ : Subst) (ts : List VExpr) (i : Nat),
   rw [ha] at e
   rw [e]; simp [List.getElem_reverse]
 
-/-- A telescope typed binder by binder is a typed λ-telescope with body `Sort 0`. -/
 theorem telTyped_of_get {E : VEnv} {U : Nat} : ∀ {Γ tel : List VExpr},
     (∀ i (hi : i < tel.length), E.IsType U ((tel.take i).reverse ++ Γ) tel[i]) →
     Infer.TelTyped E U Γ tel (.sort .zero) (.sort (.succ .zero))
@@ -187,9 +188,9 @@ theorem liftSN_lift (f : Nat → VExpr) (k : Nat) : (liftSN f k).lift = liftSN f
   | succ i =>
     simp only [Subst.lift, liftSN]
     by_cases h : i < k
-    · rw [if_pos h, if_pos (by omega)]
+    · rw [ite_eq_left h, ite_eq_left (by omega)]
       simp [VExpr.lift, VExpr.liftN]
-    · rw [if_neg h, if_neg (by omega), VExpr.liftN_succ]
+    · rw [ite_eq_right h, ite_eq_right (by omega), VExpr.liftN_succ]
       congr 3; omega
 
 theorem spec_subst (f : Nat → VExpr) : ∀ (e : VExpr) (k : Nat), Spec.subst f e k = e.subst (liftSN f k)
@@ -217,9 +218,6 @@ section TyTel
 variable {K : Base} {O : Oracle} (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U))
 include henv hΓ₀
 
-/-- From entries of the block's parameters-then-fields telescope, entries of member `d`'s
-parameters-then-indices telescope: the parameter entries kept, each index entry the constructor's index argument
-with no tokens. The entries are the type's arguments in the constructor's result type. -/
 theorem tyTel_of_mid {E : VEnv} (hE : E.Ordered) (hv : Valid K O E) {b : SBlock} {d q : Nat}
     (hF : CtorFacts E b d q) (hidx : (iCtor b d q).idx.length = (b.types[d]!).indices.length)
     {L : List VLevel} (hls : ∀ l ∈ L, l.WF K.U)
@@ -265,16 +263,16 @@ theorem tyTel_of_mid {E : VEnv} (hE : E.Ordered) (hv : Valid K O E) {b : SBlock}
       rw [spec_subst0, instL_subst_subst L _ (fun i => if i < k then (iCtor b d q).idx[k - 1 - i]! else
         .bvar ((iCtor b d q).fields.length + (i - k))) σM]
       refine subst_congr_closed ((hF.idx_closed hE hk').instL) fun i hi => ?_
-      simp only [tσ_apply, List.length_take, Nat.min_def, if_pos (Nat.le_of_lt h2)]
+      simp only [tσ_apply, List.length_take, Nat.min_def, ite_eq_left (Nat.le_of_lt h2)]
       by_cases hik : i < k
-      · rw [dif_pos hik, if_pos hik]
+      · rw [dite_eq_left hik, ite_eq_left hik]
         simp only [List.getElem_reverse, List.getElem_take, List.length_take, List.getElem_map]
         rw [getElem!_pos _ (k - 1 - i) (by omega)]
         congr 3; omega
-      · rw [dif_neg hik, if_neg hik]
+      · rw [dite_eq_right hik, ite_eq_right hik]
         show (VExpr.bvar ((iCtor b d q).fields.length + (i - k))).subst σM = σP (i - k)
-        rw [VExpr.subst_bvar, hσM, hσP, entσ_apply, entσ_apply, dif_pos (by omega),
-          dif_pos (by simp; omega)]
+        rw [VExpr.subst_bvar, hσM, hσP, entσ_apply, entσ_apply, dite_eq_left (by omega),
+          dite_eq_left (by simp; omega)]
         simp only [List.getElem_reverse, List.getElem_take, List.length_take, hMl]
         congr 2
         simp only [Nat.min_eq_left (Nat.le_add_right _ _)]
@@ -311,7 +309,6 @@ section TypeRow
 variable {K : Base} {P : RowKind} (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U))
 include henv hΓ₀
 
-/-- Member `d`'s type former at `ls` observes its head with its arguments at any entries of its telescope. -/
 theorem typeRow_ind (hP : P.Mono) {b : SBlock} {d : Nat}
     (hT : ∀ O ls, P O (b.types[d]!).name ls = typeRow K b d O ls)
     (hc : K.env.constants (b.types[d]!).name = some ⟨b.uvars, (b.types[d]!).type⟩)

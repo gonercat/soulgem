@@ -1,35 +1,41 @@
-import Reach.StepInv
-import Soulgem.SpecK.LitReady
+module
 
-/-!
-# A step's prefix reads from a static table at a bound
+public import Reach.StepInv
+public import Soulgem.SpecK.LitReady
+import all Init.Control.State
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Order.Factories
+import all Init.Data.Repr
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Name
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.Util
+import all Init.WFExtrinsicFix
+import all Lean.Data.KVMap
+import all Lean.Expr
+import all Lean.Level
 
-`AdmitsK`'s `defn`, `thm` and `opaq` steps read the prefix `E.take k` through folds (`defValOf`, `declaredK`,
-`recViewG`) and read the environment `env` the chain has built. A kernel that evaluates those reads walks the whole
-prefix per read. Here every read is a lookup into one static table `T` over the whole log, restricted to rows whose
-log position is below the literal bound `k`; `TInv` states that the table's reads equal the prefix's, as functions,
-and each step carries it one entry further.
+@[expose] public section
 
-A step's certificate is then checked at the table's functions (`T.lookT k`, `T.kvOf k`, `T.envT base k`,
-`T.recOf k`): the kernel looks up only the names the certificate cites. `defImage_of_tinv` moves the certificate to the
-prefix by rewriting, and `defImage_transfer` at `P := True` moves it from `T.envT base k` to `env`, whose constants
-are the table's by `TInv`. No closure is printed or replayed, so `item_image_at_prefix`'s `hN`, `hL` and `hcov` do not
-arise.
-
-The table's only static obligation is `TabSound`: a row at position `p` names something entry `p` declares. Every
-other fact is per step and local: the new name's row, its position `k`, and the certificate.
--/
+/-! # A step's prefix reads from a static table at a bound -/
 
 namespace Soulgem.SpecK.Transfer
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK
 open Soulgem.SpecK.NatOps hiding natTy
 
-/-! ## The inductive sublog
-
-Every read of the prefix other than `defValOf`, `declaredK` and its literals (`declLits`) reads only its inductive
-and quotient entries: the record view (`smallRec`, `isRecK`, `hasCoreDecl`, `quotInK`), `indParamsOf` and `indKOf`.
-The table carries that sublog per bound (`Tab.indOf`, at most a few hundred entries on Init), so a view read scans it
-and not the whole prefix. -/
+/-! ## The inductive sublog -/
 
 /-- An inductive or quotient declaration. -/
 def isIndQ : Declaration → Bool
@@ -56,7 +62,6 @@ theorem map_decl_indSub (E : List KDecl) :
     simp only [indSub, List.filter_cons, List.map_cons] at ih ⊢
     split <;> simp [ih]
 
-/-- A fold that skips the entries outside the sublog. -/
 theorem any_filter_of {l : List Declaration} {f : Declaration → Bool}
     (hf : ∀ d, isIndQ d = false → f d = false) : (l.filter isIndQ).any f = l.any f := by
   induction l with
@@ -74,7 +79,7 @@ theorem findSome?_filter_of {α : Type} {l : List Declaration} {f : Declaration 
   | cons d l ih =>
     rw [List.filter_cons]
     cases hd : isIndQ d
-    · simp [ih, List.findSome?_cons, hf d hd]
+    · simp [ih, hf d hd]
     · simp [ih, List.findSome?_cons]
 
 theorem foldl_filter_of {α : Type} {l : List Declaration} {f : α → Declaration → α}
@@ -124,24 +129,18 @@ theorem indKOf_indSub (E : List KDecl) :
   funext I; unfold indKOf; rw [map_decl_indSub]
   exact foldl_filter_of (fun a d hd => by cases d <;> simp_all [isIndQ]) none
 
-/-- One name's row: the log position of the entry that declares it, and what the prefix reads of it once that entry
-is in (`defValOf`, `declaredK`, the environment's constant). -/
 structure Row where
   pos : Nat
   dval : Option (List Name × Expr)
   decl : Bool
   const : Option VConstant
 
-/-- A static table over a whole log: the rows by name, and by position the inductive sublog and records before it
-(they change only at inductive, quotient and core entries) and the equations each entry adds, its literals' before
-its check (`LitsPre`) and its own after. -/
 structure Tab where
   find : Name → Option Row
   indOf : Nat → List KDecl
   recOf : Nat → List RBlock
   ldqAt : Nat → List VDefEq
   dqAt : Nat → List VDefEq
-  /-- The names entry `j` brings (its declared names, its literals' constants, and what Spec adds with them). -/
   namesAt : Nat → List Name
 
 namespace Tab
@@ -175,8 +174,6 @@ def envT (T : Tab) (base : VEnv) (k : Nat) : VEnv where
   constants := T.constT base k
   defeqs d := base.defeqs d ∨ T.dqBelow k d
 
-/-- The constants a step's certificate reads at `k`: the rows below `k`, and the literal rows at `k` (the entry's
-literals are introduced before its own check, `LitsPre`). -/
 def constL (T : Tab) (base : VEnv) (k : Nat) (c : Name) : Option VConstant :=
   match T.find c with
   | some r => if r.pos < k ∨ (r.pos = k ∧ IsLitNameG c = true) then r.const else base.constants c
@@ -207,7 +204,7 @@ theorem mem_filterMap_newLit {T : Tab} {k : Nat} {L : List String} {dd : VDefEq}
     | some rs =>
       rw [hf] at h
       by_cases hp : rs.pos = k
-      · simp only [hp, if_true] at h; cases h; exact ⟨s, hs, ⟨rs, hf, hp⟩, rfl⟩
+      · simp only [hp, ite_true] at h; cases h; exact ⟨s, hs, ⟨rs, hf, hp⟩, rfl⟩
       · simp [hp] at h
   · rintro ⟨s, hs, ⟨rs, hf, hp⟩, rfl⟩
     exact ⟨s, hs, by simp [Tab.newLit, hf, hp]⟩
@@ -231,8 +228,6 @@ theorem venv_ext {a b : VEnv} (hc : ∀ c, a.constants c = b.constants c) (hd : 
   · funext c; exact hc c
   · funext d; exact propext (hd d)
 
-/-- The table's one static obligation: a row sits at a position that lists its name. Each step checks that its
-position lists only names it brings. -/
 def TabSound (T : Tab) : Prop := ∀ c r, T.find c = some r → c ∈ T.namesAt r.pos
 
 /-- The table's reads are the prefix's after `k` entries, with environment `env` and records `rec`. -/
@@ -322,7 +317,6 @@ def isSlotB : Name → Bool
 /-- A name whose addition changes no literal's readiness: decided per step. -/
 def templFreeB (n : Name) : Bool := !(templNames.contains n) && !IsLitNameG n && !isSlotB n
 
-/-- Readiness reads only names that are not template-free. -/
 theorem litReadyG_congr {env env' : VEnv} (hc : ∀ c, templFreeB c = false → env'.constants c = env.constants c)
     (s : String) : litReadyG env' s = litReadyG env s := by
   have hT : ∀ c, c ∈ templNames → templFreeB c = false := fun c h => by
@@ -383,7 +377,7 @@ theorem litReadyG_addConst {env env' : VEnv} {n : Name} {ci : VConstant} (hadd :
   unfold VEnv.addConst at hadd
   split at hadd
   · cases hadd
-  · cases hadd; exact if_neg (Ne.symm hcn)
+  · cases hadd; exact ite_eq_right (Ne.symm hcn)
 
 theorem litsNew_nil_of_ready {E : List KDecl} {d : Declaration} {envA envB : VEnv}
     (h : ∀ s, litReadyG envB s = litReadyG envA s) : litsNew E d envA envB = [] := by
@@ -445,14 +439,11 @@ theorem constT_succ {T : Tab} {base : VEnv} {k : Nat} {c : Name} (h : ∀ r, T.f
     have : (r.pos < k + 1) ↔ r.pos < k := by omega
     simp [this]
 
-/-- Entry `k` of `E` is `e`: the prefix grows by it. -/
 theorem take_succ_of {E : List KDecl} {k : Nat} {e : KDecl} (hk : E[k]? = some e) :
     E.take (k + 1) = E.take k ++ [e] := by
   rw [List.take_add_one, hk]; rfl
 
-/-! ## One entry further, for any entry: the invariant from the entry's rows
-
-`N` is the set of names whose rows sit at position `k`; every other name reads at `k + 1` what it read at `k`. -/
+/-! ## One entry further, for any entry: the invariant from the entry's rows -/
 
 theorem tinv_succ {T : Tab} {base : VEnv} {E : List KDecl} {k : Nat} {e : KDecl} (hk : E[k]? = some e)
     (N : Name → Prop) (hN : ∀ c r, T.find c = some r → r.pos = k → N c)
@@ -533,7 +524,6 @@ theorem strCNames_sub {s : String} {c : Name} (hc : c ∈ strCNames s) : c ∈ t
       · exact List.mem_append_right _ h
       · exact List.mem_append_left _ (List.mem_append_right _ h)
 
-/-- Under the template a literal is ready exactly when its constant is in. -/
 theorem litReady_templ {env : VEnv} (hT : TemplCore env) (s : String) :
     litReady env s = (env.constants (litName s)).isSome := by
   rw [litReady_eq_fast]; unfold litReadyFast
@@ -543,7 +533,6 @@ theorem TemplCore.mono {env env' : VEnv} (h : TemplCore env) (hle : env ≤ env'
   ⟨h.1.trans hle, ⟨fun p hp => hle.1 (h.2.1.1 p hp), fun p hp => hle.2 (h.2.1.2 p hp)⟩,
     fun p hp => hle.1 (h.2.2.1 p hp), fun p hp => hle.2 (h.2.2.2 p hp)⟩
 
-/-- Under the template a step's literals are introduced under `_lit`: each absent one gets its constant. -/
 theorem litsIntroP_templ : ∀ (ss : List String) {env : VEnv}, TemplCore env →
     ∃ envI, LitsIntroP env ss envI ∧ env ≤ envI ∧ envI.defeqs = env.defeqs ∧
       (∀ c, (∀ s ∈ ss, c ≠ litName s) → envI.constants c = env.constants c) ∧
@@ -566,11 +555,11 @@ theorem litsIntroP_templ : ∀ (ss : List String) {env : VEnv}, TemplCore env �
       have hle₁ := VEnv.addConst_le hadd
       have hc₁ := addConst_const hadd
       obtain ⟨envI, hI, hle, hd, hc, hn⟩ := litsIntroP_templ ss (TemplCore.mono hT hle₁)
-      have hin : env₁.constants (litName s) = some ⟨0, strTy⟩ := by rw [hc₁]; exact if_pos rfl
+      have hin : env₁.constants (litName s) = some ⟨0, strTy⟩ := by rw [hc₁]; exact ite_eq_left rfl
       refine ⟨envI, .new hs (litVal_typed_of_templ hT.core0 s) hadd hI, hle₁.trans hle,
         by rw [hd, addConst_defeqs hadd], ?_, ?_⟩
       · intro c hc'
-        rw [hc c fun s' hs' => hc' s' (List.mem_cons_of_mem _ hs'), hc₁, if_neg]
+        rw [hc c fun s' hs' => hc' s' (List.mem_cons_of_mem _ hs'), hc₁, ite_eq_right]
         exact fun h => hc' s (List.mem_cons_self ..) h.symm
       · intro s' hs' hnone
         by_cases he : s' = s
@@ -578,9 +567,8 @@ theorem litsIntroP_templ : ∀ (ss : List String) {env : VEnv}, TemplCore env �
         · rcases List.mem_cons.mp hs' with h | hs'
           · exact absurd h he
           · have hne : (litVal s).name ≠ litName s' := fun h => he (Name.str.inj h).2.symm
-            exact hn s' hs' (by rw [hc₁, if_neg hne]; exact hnone)
+            exact hn s' hs' (by rw [hc₁, ite_eq_right hne]; exact hnone)
 
-/-- Under the template any list of present literals is equated with its expansions. -/
 theorem litsEqP_templ : ∀ (L : List String) {env : VEnv}, TemplCore env →
     (∀ s ∈ L, env.constants (litName s) = some ⟨0, strTy⟩) →
     ∃ env', LitsEqP env L env' ∧ env'.constants = env.constants ∧ env ≤ env' ∧ (∀ s ∈ L, env'.defeqs (litRule s)) ∧
@@ -609,8 +597,6 @@ theorem litsEqP_templ : ∀ (L : List String) {env : VEnv}, TemplCore env →
           · exact Or.inl (Or.inl hh)
           · exact Or.inr ⟨s', hs', hh⟩
 
-/-- A step's literal work under the template: `LitsPre` from `env` to `envL`, which adds exactly the step's absent
-literals, each with its equation. -/
 theorem litsPre_templ {E : List KDecl} {d : Declaration} {env : VEnv} (hT : TemplCore env) (hI : LitInvK env) :
     ∃ envL, LitsPre E d env envL ∧ env ≤ envL ∧
       (∀ c, (∀ s ∈ declLits d, c ≠ litName s) → envL.constants c = env.constants c) ∧
@@ -709,14 +695,11 @@ theorem valStepK_opaq {base : VEnv} {E : List KDecl} {ov : OpaqueVal} {ci : VDef
     ValStepK base E (.opaqueDecl ov) ov.name ov.levelParams ov.type ov.value ci none :=
   fun hA himg hwf hadd hst hP hn hQ => AdmitsK.opaq hA hu himg hwf hadd hst hP hn hQ
 
-/-- A one-name entry other than a definition or theorem leaves `defValOf` as it was at other names. -/
 theorem defValOf_append_ne {E : List KDecl} {d : Declaration} {n c : Name}
     (hdn : declNamesK ⟨d, []⟩ = [n]) (hc : n ≠ c) : defValOf (E ++ [⟨d, []⟩]) c = defValOf E c := by
   rw [defValOf_append]
   cases d <;> simp_all [declNamesK]
 
-/-- The state carried along the log: the table invariant; below the first literal entry `kL` no literal; from `kL` on
-the template's pins (TemplCore). -/
 structure TI (T : Tab) (base : VEnv) (E : List KDecl) (kL k : Nat) (env : VEnv) (rec : List RBlock) : Prop where
   tinv : TInv T base E k env rec
   nolit : k ≤ kL → ((E.take k).map KDecl.decl).flatMap declLits = []
@@ -726,7 +709,6 @@ theorem ti_zero {T : Tab} {base : VEnv} {E : List KDecl} {kL : Nat} (hkL : 0 < k
     (hi : T.indOf 0 = []) (hr : T.recOf 0 = []) : TI T base E kL 0 base [] :=
   ⟨tinv_zero hi hr, fun _ => by simp, fun h => absurd h (by omega)⟩
 
-/-- The template's pins read at the table make `TemplCore` of the prefix's environment. -/
 theorem templCore_of_tinv {T : Tab} {base : VEnv} {E : List KDecl} {k : Nat} {env : VEnv} {rec : List RBlock}
     (h : TInv T base E k env rec) (hA : AdmitsK base (E.take k) env rec) (hcore : Soulgem.Core.coreEnv ≤ base)
     (hc : (natCoreConsts ++ templConsts).all (Soulgem.SpecK.constB (T.envT base k)) = true)
@@ -738,10 +720,6 @@ theorem templCore_of_tinv {T : Tab} {base : VEnv} {E : List KDecl} {k : Nat} {en
     ⟨fun p hp => hc' p (List.mem_append_left _ hp), fun p hp => hle.2 (hd p (List.mem_append_left _ hp))⟩,
     fun p hp => hc' p (List.mem_append_right _ hp), fun p hp => hle.2 (hd p (List.mem_append_right _ hp))⟩
 
-/-- The literal phase of a step at `k`, read at the table: `LitsPre` over the entry's literals reaches exactly
-`T.envL base k`, the prefix's environment plus the literal rows at `k` and their equations (`T.ldqAt k`). Below `kL`
-the entry has no literal; from `kL` on `TemplCore` makes every literal ready under `_lit`. Shared by `tab_val` and
-`tab_plain`. -/
 theorem lit_phase {T : Tab} {base : VEnv} {E : List KDecl} {kL k : Nat} {env : VEnv} {rec : List RBlock}
     {d : Declaration} (hTI : TI T base E kL k env rec) (hI : LitInvK env)
     (hlit : k < kL ∧ declLits d = [] ∨ kL ≤ k)
@@ -763,7 +741,6 @@ theorem lit_phase {T : Tab} {base : VEnv} {E : List KDecl} {kL k : Nat} {env : V
     · exact ⟨env, litsPre_of_nil (E := E.take k) hl, .rfl, fun _ _ => rfl, fun s hs => by simp [hl] at hs,
         fun dd => by simp [hl]⟩
     · exact litsPre_templ (hTI.templ hkL) hI
-  -- the entry's literals: absent from `env` exactly when their row is at `k`
   have hold : ∀ s ∈ declLits d, ∀ rs, T.find (litName s) = some rs → rs.pos < k →
       env.constants (litName s) = rs.const := by
     intro s _ rs hf hp; rw [hT.consts]; simp [Tab.constT, hf, hp]
@@ -822,9 +799,6 @@ theorem lit_phase {T : Tab} {base : VEnv} {E : List KDecl} {kL k : Nat} {env : V
   subst hEq
   exact ⟨hP, hleL, hcL⟩
 
-/-- A definition, theorem or opaque entry at position `k`, from its row, its literals' rows and its certificate at
-the table (`T.envL base k`: the prefix's constants and the entry's own literals). Below `kL` the entry has no
-literal; from `kL` on its name is template-free and its literals come under `_lit`. -/
 theorem tab_val {T : Tab} {base : VEnv} {E : List KDecl} {kL k : Nat} (hS : TabSound T)
     {d : Declaration} {n : Name} {lps : List Name} {ty val : Expr} {ci : VDefVal} {dq : Option VDefEq} {r : Row}
     (hstep : ValStepK base (E.take k) d n lps ty val ci dq)
@@ -851,7 +825,6 @@ theorem tab_val {T : Tab} {base : VEnv} {E : List KDecl} {kL k : Nat} (hS : TabS
   have htk := take_succ_of hk
   have hatk : ∀ c rc, T.find c = some rc → rc.pos = k → c ∈ T.namesAt k := fun c rc hf hp => hp ▸ hS c rc hf
   have hnl : ∀ s, n ≠ litName s := fun s h => by rw [h, isLitNameG_litName] at hnG; cases hnG
-  -- the literal phase
   have hlitrow : ∀ c rc, T.find c = some rc → rc.pos = k → IsLitNameG c = true →
       ∃ s ∈ declLits d, c = litName s := by
     intro c rc hf hp hl
@@ -862,7 +835,6 @@ theorem tab_val {T : Tab} {base : VEnv} {E : List KDecl} {kL k : Nat} (hS : TabS
   have hold : ∀ s ∈ declLits d, ∀ rs, T.find (litName s) = some rs → rs.pos < k →
       env.constants (litName s) = rs.const := by
     intro s _ rs hf hp; rw [hT.consts]; simp [Tab.constT, hf, hp]
-  -- the constant and its equation
   have hfresh : (T.envL base k).constants ci.name = none := by
     rw [hname, hcL n (fun s _ => hnl s), hT.consts]; unfold Tab.constT; rw [hrow]; simp [hpos, hbase]
   obtain ⟨env', hadd⟩ : ∃ env', (T.envL base k).addConst ci.name ci.toVConstant = some env' :=
@@ -886,7 +858,6 @@ theorem tab_val {T : Tab} {base : VEnv} {E : List KDecl} {kL k : Nat} (hS : TabS
   have hle'' : (T.envL base k) ≤ addDq env' dq := (VEnv.addConst_le hadd).trans (le_addDq env' dq)
   have hcon : ∀ c, (addDq env' dq).constants c = if n = c then some ci.toVConstant else (T.envL base k).constants c := by
     intro c; rw [addDq_constants, addConst_const hadd c, hname]
-  -- the invariant one entry further
   have hT' : TInv T base E (k + 1) (addDq env' dq) rec := by
     refine tinv_succ hk (fun c => ∃ rc, T.find c = some rc ∧ rc.pos = k) (fun c rc hf hp => ⟨rc, hf, hp⟩) hT
       ?_ ?_ ?_ ?_ ?_ ?_ ?_
@@ -922,11 +893,11 @@ theorem tab_val {T : Tab} {base : VEnv} {E : List KDecl} {kL k : Nat} (hS : TabS
       rw [hcon, (constT_at hf hp).1]
       rcases hnames c (hatk c rc hf hp) with rfl | ⟨s, hs, rfl⟩
       · rw [hrow] at hf; cases hf; simp [hconst]
-      · rw [if_neg (hnl s)]
+      · rw [ite_eq_right (hnl s)]
         simp [Tab.envL, Tab.constL, hf, hp, isLitNameG_litName]
     · rintro c hc
       have hcn : n ≠ c := fun h => hc ⟨r, h ▸ hrow, hpos⟩
-      rw [hcon, if_neg hcn]
+      rw [hcon, ite_eq_right hcn]
       by_cases hl : ∃ s ∈ declLits d, c = litName s
       · obtain ⟨s, hs, rfl⟩ := hl
         obtain ⟨rs, hf, hcst, -, -, hp⟩ := hrows s hs
@@ -959,11 +930,7 @@ theorem tab_val {T : Tab} {base : VEnv} {E : List KDecl} {kL k : Nat} (hS : TabS
     · obtain ⟨hcore, hc, hd⟩ := hTk (by omega)
       exact templCore_of_tinv hT' (htk ▸ hA') hcore hc hd
 
-/-! ## Not vacuous: a one-entry log through `tab_val`
-
-`foo : Type := Prop` over the empty core, with a one-row table and no literal (`kL` past the log). The base case, the
-table's soundness, the step's row facts and its certificate are decided or built here, so `TI`, `tab_val` and
-`acceptsK_of_steps` meet on a real log. -/
+/-! ## Not vacuous: a one-entry log through `tab_val` -/
 
 def exDv : DefinitionVal :=
   { name := `foo, levelParams := [], type := .sort (.succ .zero), value := .sort .zero, hints := .opaque,

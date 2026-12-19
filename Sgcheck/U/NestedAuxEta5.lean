@@ -1,4 +1,12 @@
-import Sgcheck.U.NestedAuxEta3
+module
+
+public import Sgcheck.U.NestedAuxEta3
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
 
 /-! # η containers, forward direction: parameters read only the first entries -/
 
@@ -44,8 +52,7 @@ theorem introPar_subst_pre {p : RuleP} {n : Nat} (hD : AuxParsPre p n) (hn : n �
 
 end Lean4Lean.VEnv.Glued
 
-/-! # η containers, forward direction: the constructor application's arguments are typed at the container's
-constructor type, in the rule's context -/
+/-! # η containers, forward direction: the constructor application's arguments are typed at the container's -/
 
 namespace Lean4Lean.VEnv.Glued
 open VExpr Soulgem Soulgem.Spec Soulgem.Nested Lean4Lean.VEnv.Infer
@@ -53,7 +60,7 @@ open VExpr Soulgem Soulgem.Spec Soulgem.Nested Lean4Lean.VEnv.Infer
 section ArgsTyped
 variable {K : Base}
 
-theorem aux_argsTyped {p : RuleP} (hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
+theorem aux_argsTyped {p : RuleP} (_hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
     (hnC : p.ctorC = (iCtor bJ jJ qJ).name)
     (hnp : p.introPar.length = bJ.nparams) (hnf : p.nf = (iCtor bJ jJ qJ).fields.length)
     (hLs : p.ctorLs.length = bJ.uvars)
@@ -62,7 +69,7 @@ theorem aux_argsTyped {p : RuleP} (hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
     (hF : CtorFacts E bJ jJ qJ)
     (hTT : TelTyped E p.uvars [] p.tel p.lb p.res)
     {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U)
-    {ls' : List VLevel} (hls'wf : ∀ l ∈ ls', l.WF K.U) (hbl : blockLs bJ ls' = p.ctorLs.map (VLevel.inst ls)) :
+    {ls' : List VLevel} (_hls'wf : ∀ l ∈ ls', l.WF K.U) (hbl : blockLs bJ ls' = p.ctorLs.map (VLevel.inst ls)) :
     OnCtx (p.tel.map (VExpr.instL ls)).reverse (E.IsType K.U) ∧
     ∀ k (hk : k < (p.asArgs (p.pre + p.nf) ls).length) (A : VExpr), (ctorTel bJ jJ qJ ls')[k]? = some A →
       E.HasType K.U (p.tel.map (VExpr.instL ls)).reverse ((p.asArgs (p.pre + p.nf) ls)[k]'hk)
@@ -112,8 +119,6 @@ theorem aux_argsTyped {p : RuleP} (hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
   exact this
 
 
-/-- The first arguments of the constructor application are a typed substitution from the rule's context into the
-container's parameters. -/
 theorem aux_spineW {p : RuleP} {bJ : SBlock} {jJ qJ : Nat} {E : VEnv} (hE : E.Ordered)
     (hF : CtorFacts E bJ jJ qJ) {ls ls' : List VLevel} (hls'wf : ∀ l ∈ ls', l.WF K.U)
     (hnp : p.introPar.length = bJ.nparams)
@@ -136,10 +141,10 @@ theorem aux_spineW {p : RuleP} {bJ : SBlock} {jJ qJ : Nat} {E : VEnv} (hE : E.Or
     have hasl : k < (p.asArgs (p.pre + p.nf) ls).length := by
       simp [RuleP.asArgs, hnp, Spec.vars]; omega
     have e : (bJ.params.take (k + 1)).reverse = bJ.params[k]! :: (bJ.params.take k).reverse := by
-      rw [List.take_succ, List.getElem?_eq_getElem hkp, getElem!_pos bJ.params k hkp]; simp
+      rw [List.take_add_one, List.getElem?_eq_getElem hkp, getElem!_pos bJ.params k hkp]; simp
     have eT : (p.asArgs (p.pre + p.nf) ls).take (k + 1) =
         (p.asArgs (p.pre + p.nf) ls).take k ++ [(p.asArgs (p.pre + p.nf) ls)[k]'hasl] := by
-      rw [List.take_succ, List.getElem?_eq_getElem hasl]; rfl
+      rw [List.take_add_one, List.getElem?_eq_getElem hasl]; rfl
     rw [e, List.map_cons, eT, ← Soulgem.Spec.SBlock.tσ_snoc]
     obtain ⟨u, hu⟩ := (hF.params k hk).1
     refine .cons (u := u.inst (blockLs bJ ls')) hW (hu.instL hlsB) ?_

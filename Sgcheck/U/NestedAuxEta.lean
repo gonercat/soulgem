@@ -1,18 +1,19 @@
-import Sgcheck.U.NestedAuxSound
-import Sgcheck.U.EtaInj
+module
 
-/-! # Auxiliary members whose container is an η type
+public import Sgcheck.U.NestedAuxSound
+public import Sgcheck.U.EtaInj
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
 
-The container `J` of an auxiliary member is a structure the kernel eta-expands (`Array`, `Prod`, ...). Its constructor
-application `J.mk Ds fs` then observes the chain of the fields only when some field entry carries a token. When none
-does, the recursor row is the constructor-form M2 row (`recRowP2`): the major is the constructor at the row's own
-entries, the field entries carry no tokens. -/
+@[expose] public section
+
+/-! # Auxiliary members whose container is an η type -/
 
 namespace Lean4Lean.VEnv.Glued
 open VExpr Soulgem Soulgem.Spec Soulgem.Nested Lean4Lean.VEnv.Infer
 
-/-- M2 for an auxiliary member whose container is an η type: on a major that is the container's constructor at the
-row's own entries (the field entries carrying only tokens true of everything), the recursor observes the rule's right side. -/
 def recRowP2 (K : Base) (ps : List RuleP) (O : Oracle) (ls : List VLevel) (τ : Tok) : Prop :=
   ∃ p ∈ ps, K.etaT p.ctorI ∧ ∃ (esPre esIdx : List (VExpr × VExpr × List Tok)) (maj : VExpr × VExpr × List Tok)
     (fE : List (VExpr × VExpr × List Tok)) (y : Tok) (σ' : Subst) (ρ' : SEnv),
@@ -38,7 +39,6 @@ theorem recRowA_mono (K : Base) (ps : List RuleP) {O O' : Oracle} (hO : ∀ c ls
     {ls : List VLevel} {τ : Tok} : recRowA K ps O ls τ → recRowA K ps O' ls τ :=
   Or.imp (recRowP_mono K ps hO) (recRowP2_mono K ps hO)
 
-/-- When no rule's container is an η type, the recursor row is the M0 row. -/
 theorem recRowA_eq_of_noEta (K : Base) (ps : List RuleP) (hn : ∀ p ∈ ps, ¬K.etaT p.ctorI) (O : Oracle)
     (ls : List VLevel) : recRowA K ps O ls = recRowP K ps O ls := by
   funext τ
@@ -49,9 +49,6 @@ section BwdA
 variable {K : Base} {P : RowKind} (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U))
 include henv hΓ₀
 
-/-- Backward ι for an auxiliary member whose container may be an η type: the constructor application either observes
-the chain of the field entries (M0), or the container is an η type and the field entries carry only universal tokens
-(the M2 row). `hintroTy` types the constructor application at the container's type. -/
 theorem iota_bwdA (hP : P.Mono) {p : RuleP} (hp : p.Wf) {ps : List RuleP} (hmem : p ∈ ps)
     (hR : ∀ O ls, P O p.recC ls = recRowA K ps O ls)
     {E : VEnv} (hE : E.Ordered) (hI : E.InjChain) (hv : Valid K (rowO K P) E)
@@ -91,11 +88,11 @@ theorem iota_bwdA (hP : P.Mono) {p : RuleP} (hp : p.Wf) {ps : List RuleP} (hmem 
       obtain ⟨x, hx, he⟩ := hFR 0 b (by simpa using hb)
       refine Ent.weaken (fun c hc => ?_) he
       have := hx c hc
-      rw [entρ_apply, dif_pos (by omega)] at this
+      rw [entρ_apply, dite_eq_left (by omega)] at this
       simpa [List.getElem_reverse, List.getLast_eq_getElem] using this
     refine ⟨es.take p.pre, esR.dropLast, esR.getLast hne, es.drop p.pre, y, σ', ρ', ?_, ?_, ?_, ?_, hEnt, hy⟩
     · rw [List.append_assoc, ← hlast]
-    · simp [hp.preLen] <;> omega
+    · simp <;> omega
     · simp [hlenR, hAl]
     · rw [List.take_append_drop]; exact htel
   · obtain ⟨esR, hlenR, hts, hFR, hSs, hty, hHT, hclose⟩ := iota_bwd_coreP henv hΓ₀ hP hp hR hE hI hv hcR hTT hls hlen
@@ -117,7 +114,7 @@ theorem iota_bwdA (hP : P.Mono) {p : RuleP} (hp : p.Wf) {ps : List RuleP} (hmem 
     refine ⟨es.take p.pre, esR.dropLast, esR.getLast hne, es.drop p.pre, y, σ', ρ', ?_, ?_, ?_, ?_, htaut, ?_,
       hmaj1, ?_, hy⟩
     · rw [List.append_assoc, ← hlast]
-    · simp [hp.preLen] <;> omega
+    · simp <;> omega
     · simp [hlenR, hAl]
     · rw [List.take_append_drop]; exact htel
     · rw [List.getLast_eq_getElem]; exact (hHT (esR.length - 1) hjl).1

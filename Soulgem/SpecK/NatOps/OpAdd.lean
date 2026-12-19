@@ -1,22 +1,26 @@
-import Soulgem.SpecK.NatOps.OpCommon
-import Soulgem.SpecK.NatOps.NumFacts
-import Soulgem.SpecK.NatOps.AddPinData
-import Soulgem.SpecK.NatOps.OpClosed
-/-!
-# KN r6: `Nat.add`'s native step from its own closure's pins
+module
 
-The pins `addConsts` and `addDefs` are generated (AddPinData.lean, GenPin with roots `[Nat.add]`): Spec_K's images
-over closure(`Nat.add`) alone. The two equations of `add` come from the recorded certificate table cut to those
-pins' rules (`OpCommon`), link by link (AddLinks*.lean). `add_step` holds in every environment holding the pins
-and a `Nat` block, and names no other operation.
--/
+public import Soulgem.SpecK.NatOps.OpCommon
+public import Soulgem.SpecK.NatOps.NumFacts
+public import Soulgem.SpecK.NatOps.AddPinData
+public import Soulgem.SpecK.NatOps.OpClosed
+import all Init.Control.State
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Repr
+import all Init.Prelude
+import all Init.Util
+import all Lean.Level
+
+@[expose] public section
+
+/-! # `Nat.add`'s native step from its own closure's pins -/
 namespace Soulgem.SpecK.NatOps.Op
 open Lean Lean4Lean VExpr
 
 noncomputable section
 set_option maxRecDepth 100000
 
-/-- `add`'s two equations: `add a 0 = a`, `add a (succ b) = succ (add a b)` (`natEqns`' first two). -/
 def addEqns : Eqns := natEqns.take 2
 
 theorem addEqns_length : addEqns.length = 2 := by decide
@@ -31,7 +35,6 @@ theorem addPins_defs : addDefs.all (fun p => natCoreDefs.any (fun q => defEqB q.
 
 theorem addEnv_closed : Closed (pinEnv addConsts addDefs) := pinEnv_closed addPins_core addPins_defs
 
-/-- The facts at the pins' environment, from the two certified equations. -/
 theorem addFacts_pinEnv (h : ∀ i, i < 2 → eqnOk addConsts addDefs addEqns i = true) :
     AddFacts (pinEnv addConsts addDefs) := by
   have hc := addEnv_closed
@@ -47,8 +50,6 @@ theorem addFacts_pinEnv (h : ∀ i, i < 2 → eqnOk addConsts addDefs addEqns i 
   · num_simpa citeO hc tU e1 _ 0
   · num_simpa citeO hc tU e2 _ _
 
-/-- The native step at `Nat.add` holds, from closure(`Nat.add`)'s pins and the `Nat` block (`NatIn`)
-  only. -/
 theorem add_step_of {env : VEnv} {U : Nat} {Γ : List VExpr} (hE : ∀ i, i < 2 → eqnOk addConsts addDefs addEqns i = true)
     (hB : PinCore addConsts addDefs env) (hN : Soulgem.SpecK.NatIn env) (a b : Nat) :
     env.IsDefEq U Γ (NatStep.add a b).lhsB (NatStep.add a b).rhsB (NatStep.add a b).ty := by

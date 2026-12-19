@@ -1,5 +1,16 @@
 /- GENERATED then sed (Op.linkAt etc -> Op.shl*, the fuel table); do not edit. -/
-import Soulgem.SpecK.NatOps.OpShl
+module
+
+public import Soulgem.SpecK.NatOps.OpShl
+import all Init.Control.State
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Repr
+import all Init.Prelude
+import all Init.Util
+
+@[expose] public section
+
 namespace Soulgem.SpecK.NatOps
 set_option maxRecDepth 100000
 

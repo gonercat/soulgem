@@ -1,15 +1,18 @@
-import Soulgem.SpecK.NatOps.WF.Land.Env
-import Soulgem.SpecK.NatOps.WF.Lor.Env
-import Soulgem.SpecK.NatOps.WF.Xor.Env
-import Soulgem.SpecK.NatOps.NumFams
-/-!
-# `Nat.land`, `Nat.lor` and `Nat.xor`'s facts, each at its own closure
+module
 
-Each operation's facts at its environment (Spec_K's `Eq` group and closure(op)'s pins), from its own rows (held
-at its environment), the shared fix and body rows (held at closure(`Nat.bitwise`), WF/Bits/Run.lean, and lifted) and the add, beq, div and mod facts there. WF/Land/Run.lean (and Lor, Xor) prove the rows by
-replay; div's and mod's facts and the shared rows come from smaller environments (`WFOp.liftOp`). The three share
-this file because they share `bitsOp_rows_sound`; each is stated at its own `Env`.
--/
+public import Soulgem.SpecK.NatOps.WF.Land.Env
+public import Soulgem.SpecK.NatOps.WF.Lor.Env
+public import Soulgem.SpecK.NatOps.WF.Xor.Env
+public import Soulgem.SpecK.NatOps.NumFams
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Init.Util
+import all Lean.Level
+
+@[expose] public section
+
+/-! # `Nat.land`, `Nat.lor` and `Nat.xor`'s facts, each at its own closure -/
 namespace Soulgem.SpecK.NatOps.Op
 open Lean Lean4Lean VExpr
 

@@ -1,19 +1,15 @@
-import Soulgem.CoreModel
-import Soulgem.Model.BlockMinor
+module
 
-/-!
-# The identity quotient
+public import Soulgem.CoreModel
+public import Soulgem.Model.BlockMinor
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
 
-`Admits.quot` adds Lean4Lean's `addQuot` over an environment's own `Eq` (`VEnv.QuotReady`). Its model extends any
-model `M` of that environment by the identity quotient: `Quot α r := α`, `Quot.mk r a := a`,
-`Quot.lift f h q := f q`, and `Quot.ind` as the proof point. Neither membership nor `quotDefEq` reads what `M` gives
-`Eq`, so the extension needs no fact about the log's `Eq`.
+@[expose] public section
 
-Soundness: the identity quotient does not model `Quot.sound`. It is sound for Spec because
-Spec has no axiom step: an environment holds `Quot.sound` only from a base that holds the quotient too, and then
-`addQuot` fails on the taken names. A step that admits an axiom over a quotient `Admits.quot` added needs the
-canonical quotient (`Core.coreM`'s) instead.
--/
+/-! # The identity quotient (G28, Q-id) -/
 
 namespace Soulgem.QuotId
 open ConLeche ConLeche.SetTheory Lean4Lean Soulgem Soulgem.Core
@@ -26,7 +22,6 @@ variable {V : Type u} [SetTheory V]
 /-- The four names `addQuot` adds. -/
 def quotNames : List Name := [`Quot, `Quot.mk, `Quot.lift, `Quot.ind]
 
-/-- What `addQuot` does: the four names were absent, and it adds them with Lean4Lean's types and `quotDefEq`. -/
 theorem addQuot_spec {env env' : VEnv} (h : env.addQuot = some env') :
     (∀ c ∈ quotNames, env.constants c = none) ∧
     (∀ n, env'.constants n =
@@ -72,7 +67,6 @@ theorem addQuot_le {env env' : VEnv} (h : env.addQuot = some env') : env ≤ env
   simp only [quotNames, List.mem_cons, List.not_mem_nil, or_false, not_or] at hn'
   rw [hc, ite_eq_right hn'.2.2.2, ite_eq_right hn'.2.2.1, ite_eq_right hn'.2.1, ite_eq_right hn'.1, hn]
 
-/-- The names `addQuot` adds are the quotient's four, none of them a reserved literal name. -/
 theorem addQuot_new {env env' : VEnv} (h : env.addQuot = some env') :
     ∀ c, Dom env' c → ¬ Dom env c → c ∈ quotNames := by
   obtain ⟨-, hc, -⟩ := addQuot_spec h
@@ -109,21 +103,21 @@ theorem qModel_stage {c : Name} (h1 : c ≠ `Quot.lift) (h2 : c ≠ `Quot.ind) :
 theorem qModel_quot (ls : List Nat) :
     qModel M `Quot ls = lamTel (qModel M) ls quotTel (fun ρ => ρ.getD 1 pt) [] := by
   simp only [qModel, qStage, ite_eq_right (by decide : (`Quot : Name) ≠ `Quot.lift),
-    ite_eq_right (by decide : (`Quot : Name) ≠ `Quot.ind), ite_eq_left rfl]
-  exact lamTel_congrM fun A hA => by simp [quotTel, relTy, ConstsIn] at hA ⊢; rcases hA with rfl | rfl <;> trivial
+    ite_eq_right (by decide : (`Quot : Name) ≠ `Quot.ind)]
+  exact lamTel_congrM fun A hA => by simp [quotTel, relTy] at hA ⊢; rcases hA with rfl | rfl <;> trivial
 
 theorem qModel_mk (ls : List Nat) :
     qModel M `Quot.mk ls = lamTel (qModel M) ls quotMkTel (fun ρ => ρ.getD 0 pt) [] := by
   simp only [qModel, qStage, ite_eq_right (by decide : (`Quot.mk : Name) ≠ `Quot.lift),
     ite_eq_right (by decide : (`Quot.mk : Name) ≠ `Quot.ind), ite_eq_right (by decide : (`Quot.mk : Name) ≠ `Quot),
-    ite_eq_left rfl]
+    ]
   exact lamTel_congrM fun A hA => by
-    simp [quotMkTel, relTy, ConstsIn] at hA ⊢; rcases hA with rfl | rfl | rfl <;> trivial
+    simp [quotMkTel, relTy] at hA ⊢; rcases hA with rfl | rfl | rfl <;> trivial
 
 theorem qModel_lift (ls : List Nat) :
     qModel M `Quot.lift ls =
       lamTel (qModel M) ls quotLiftTel (fun ρ => app (ρ.getD 2 pt) (ρ.getD 0 pt)) [] := by
-  simp only [qModel, ite_eq_left rfl]
+  simp only [qModel]
   refine lamTel_congrM fun A hA => ?_
   simp only [quotLiftTel, relTy, cTy, List.mem_cons, List.not_mem_nil, or_false] at hA
   rcases hA with rfl | rfl | rfl | rfl | rfl | rfl <;>
@@ -207,7 +201,6 @@ theorem mem_ind (ls : List Nat) (hl : ls.length = 1) (ρ : List V) :
   rw [app_mk hα hr hq] at h1
   exact pt_mem_of_mem_prop (app_mem_cpi hmot hq) h1
 
-/-- `quotDefEq` holds: `Quot.lift f h (Quot.mk r a)` and `f a` are both `app f a`. -/
 theorem iota_quot (ls : List Nat) (hl : ls.length = 2) (ρ : List V) :
     interp (qModel M) ls quotDefEq.lhs ρ = interp (qModel M) ls quotDefEq.rhs ρ ∧
     interp (qModel M) ls quotDefEq.lhs ρ ∈ˢ interp (qModel M) ls quotDefEq.type ρ := by
@@ -237,8 +230,6 @@ theorem iota_quot (ls : List Nat) (hl : ls.length = 2) (ρ : List V) :
 theorem quotReady_dom {env : VEnv} (hq : env.QuotReady) : Dom env `Eq := by
   unfold Dom; rw [hq]; nofun
 
-/-- Q-1 without `LitInv` and the records (`Admits.model`'s `quot` case adds those): the identity quotient models
-`addQuot` over any good modelled environment whose `Eq` is Lean4Lean's. -/
 theorem addQuot_model {M : CInterp V} {env env' : VEnv} (hM : IsModel M env) (hG : Good env)
     (hq : env.QuotReady) (h : env.addQuot = some env') :
     IsModel (qModel M) env' ∧ Good env' ∧ env ≤ env' ∧ ∀ c, Dom env c → qModel M c = M c := by
@@ -253,7 +244,6 @@ theorem addQuot_model {M : CInterp V} {env env' : VEnv} (hM : IsModel M env) (hG
       rcases hm with rfl | rfl | rfl | rfl <;> simp
     · exact Dom.mono hle hc'
   have hEq := quotReady_dom hq
-  -- The constants the new types and `quotDefEq` name: `Eq` and the quotient's own.
   have hcn : ∀ e : VExpr, (∀ c ∈ Core.cnames e, c ∈ `Eq :: quotNames) → ConstsIn (Dom env') e :=
     fun e he => Core.constsIn_of_cnames fun c hc' => by
       rcases List.mem_cons.mp (he c hc') with rfl | hm

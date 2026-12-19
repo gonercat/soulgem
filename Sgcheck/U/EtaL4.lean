@@ -1,6 +1,14 @@
-import Sgcheck.U.EtaL3
+module
 
-/-! # Structure η: the major's projections observe the join of the chains' fields (layer 6, part 15) -/
+public import Sgcheck.U.EtaL3
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
+
+/-! # Structure η: the major's projections observe the join of the chains' fields -/
 
 namespace Lean4Lean
 namespace VEnv
@@ -25,7 +33,6 @@ open Lean Lean4Lean Lean4Lean.VEnv Lean4Lean.VEnv.Glued Soulgem.BlockModel Soulg
 
 variable {K : Base} {O : Oracle} {E : VEnv} {b : SBlock} {c : SCtor} {ls : List VLevel}
 
-/-- `canon_fit` for the whole field telescope too (`k ≤ nf`), at one list of entries: the result type is a sort. -/
 theorem canon_fit_le (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hE : E.Ordered)
     (hv : Valid K O E) (H : EtaBase E b c) (hls : ∀ l ∈ ls, l.WF K.U)
     {k : Nat} (hk : k ≤ c.fields.length)
@@ -86,7 +93,6 @@ def chainLs : Tok → List VLevel
   | _ => []
 
 
-/-- A chain below the join of the chains of `X`, field by field, is entailed by `X`. -/
 theorem ent_of_chain {esP : List (VExpr × VExpr × List Tok)} {σP : VExpr.Subst} {ρP : SEnv}
     (R : RuleCtx K O E b c ls esP σP ρP) (hη : K.etaT (b.types[0]!).name) {Pt : Tok → Prop} {m : VExpr}
     {T : VExpr} {X : List Tok} (hX : ∀ y ∈ X, ChainPkg K E b c ls σP m Pt T y)
@@ -158,8 +164,6 @@ theorem ent_of_chain {esP : List (VExpr × VExpr × List Tok)} {σP : VExpr.Subs
 abbrev EtaPt (K : Base) (O : Oracle) (b : SBlock) (ls : List VLevel) (σP : VExpr.Subst) (ρP : SEnv) : Tok → Prop :=
   Down K (Raw K O ((b.Sd b.nparams).instL ls) σP ρP)
 
-/-- The setting of the η rule's soundness: a rule context, a major `m` typed at the type former, and the tokens `X`
-of its entry, each realizable at the type former. -/
 structure EtaX (K : Base) (O : Oracle) (E : VEnv) (b : SBlock) (c : SCtor) (ls : List VLevel)
     (esP : List (VExpr × VExpr × List Tok)) (σP : VExpr.Subst) (ρP : SEnv) (m : VExpr) (X : List Tok) : Prop where
   R : RuleCtx K O E b c ls esP σP ρP
@@ -193,17 +197,16 @@ structure RowCtx (K : Base) (P : RowKind) (b : SBlock) : Prop where
 
 theorem lsOf_wf (F : EtaFacts b c) {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U) : ∀ l ∈ b.lsOf ls, l.WF K.U := by
   intro l hl
-  simp only [lsOf, F.large, if_true, List.mem_cons] at hl
+  simp only [lsOf, F.large, ite_true, List.mem_cons] at hl
   rcases hl with rfl | hl
   · exact trivial
   · exact hls l hl
 
-/-- The constructor's row at the canonical entries: a chain of the canonical field entries. -/
 theorem eta_ctor_row {P : RowKind} (RC : RowCtx K P b)
     (H : EtaX K (rowO K P) E b c ls esP σP ρP m X) {y0 : Tok} (hy0 : y0 ∈ X) :
     ∃ esC : List (VExpr × VExpr × List Tok),
       esC.map (·.2) = (esP ++ (List.range c.fields.length).map (b.canonE c ls σP m X)).map (·.2) ∧
-      (∀ k (hk : k < c.fields.length) (h : b.nparams + k < esC.length),
+      (∀ k (_hk : k < c.fields.length) (h : b.nparams + k < esC.length),
         esC[b.nparams + k]'h = b.canonE c ls σP m X k) ∧
       rowO K P c.name ls (lamN esC (mkChain (esC.drop b.nparams) (.cnil (b.types[0]!).name c.name ls))) := by
   have R := H.R
@@ -277,11 +280,10 @@ theorem eta_ctor_row {P : RowKind} (RC : RowCtx K P b)
 
 
 
-/-- Every chain of `X` is entailed by the canonical chain the constructor's row observes. -/
 theorem eta_out_ent {P : RowKind} (H : EtaX K (rowO K P) E b c ls esP σP ρP m X)
     {esC : List (VExpr × VExpr × List Tok)}
     (hCl : esC.length = b.nparams + c.fields.length)
-    (hfld : ∀ k (hk : k < c.fields.length) (h : b.nparams + k < esC.length),
+    (hfld : ∀ k (_hk : k < c.fields.length) (h : b.nparams + k < esC.length),
         esC[b.nparams + k]'h = b.canonE c ls σP m X k) {y : Tok} (hy : y ∈ X) :
     Ent K [mkChain (esC.drop b.nparams) (.cnil (b.types[0]!).name c.name ls)] y := by
   have R := H.R
@@ -313,8 +315,6 @@ theorem eta_out_ent {P : RowKind} (H : EtaX K (rowO K P) E b c ls esP σP ρP m 
   simpa using key
 
 
-/-- A chain realizable at the major's type makes the major convertible to the constructor applied to the rule's
-parameters and projections of the major. -/
 theorem mconv {esP : List (VExpr × VExpr × List Tok)} {σP : VExpr.Subst} {ρP : SEnv}
     (R : RuleCtx K O E b c ls esP σP ρP) {m : VExpr} {as : List (VExpr × VExpr)}
     {fE : List (VExpr × VExpr × List Tok)} (hD : ChainData K E b c ls σP m as fE) :
@@ -344,7 +344,6 @@ theorem mconv {esP : List (VExpr × VExpr × List Tok)} {σP : VExpr.Subst} {ρP
   exact h1.trans (hTy.defeq hI2)
 
 
-/-- The whole field telescope's canonical entries, with the substitution and semantic environment they reach. -/
 theorem EtaX.full (H : EtaX K O E b c ls esP σP ρP m X) :
     ∃ (σC : VExpr.Subst) (ρC : SEnv),
       TelRaw K O ((b.params ++ c.fields.map (·.ty)).map (VExpr.instL ls)) .id ρnil
@@ -355,7 +354,6 @@ theorem EtaX.full (H : EtaX K O E b c ls esP σP ρP m X) :
   rw [List.take_of_length_le (by simp)] at this
   simpa [List.map_append] using this
 
-/-- A field variable, read at the canonical entries, observes the join of the chains' tokens of that field. -/
 theorem raw_canon_var (H : EtaX K O E b c ls esP σP ρP m X) {a : Nat} (ha : a < c.fields.length)
     {σC : VExpr.Subst} {ρC : SEnv}
     (hcan : TelRaw K O (((c.fields.map (·.ty)).take c.fields.length).map (VExpr.instL ls)) σP ρP
@@ -377,8 +375,6 @@ theorem raw_canon_var (H : EtaX K O E b c ls esP σP ρP m X) {a : Nat} (ha : a 
   rw [hv, List.getElem_append_right (by simp [R.hesP])]
   simp [R.hesP, canonE]
 
-/-- The iota instance at the canonical entries: the projection of the constructor applied to the field variables
-observes the join of the chains' field tokens. -/
 theorem proj_join (H : EtaX K O E b c ls esP σP ρP m X) {a : Nat} (ha : a < c.fields.length)
     {σC : VExpr.Subst} {ρC : SEnv}
     (hcan : TelRaw K O (((c.fields.map (·.ty)).take c.fields.length).map (VExpr.instL ls)) σP ρP
@@ -398,7 +394,6 @@ theorem proj_join (H : EtaX K O E b c ls esP σP ρP m X) {a : Nat} (ha : a < c.
   rw [hraw]
 
 
-/-- The rule's projection of a major with the constructor application as the major, against the iota side. -/
 theorem proj_subst (H : EtaX K O E b c ls esP σP ρP m X) {a : Nat} (ha : a < c.fields.length)
     {σC : VExpr.Subst} {ρC : SEnv}
     (hcan : TelRaw K O (((c.fields.map (·.ty)).take c.fields.length).map (VExpr.instL ls)) σP ρP
@@ -417,12 +412,12 @@ theorem proj_subst (H : EtaX K O E b c ls esP σP ρP m X) {a : Nat} (ha : a < c
   have hρ : ρC = entρ ρP ((List.range c.fields.length).map (b.canonE c ls σP m X)) := (TelRaw.ent hcan).2
   have hnf : ((List.range c.fields.length).map (b.canonE c ls σP m X)).length = c.fields.length := by simp
   have hσ' : ∀ j, j < b.nparams → σC (c.fields.length + j) = σP j := fun j _ => by
-    rw [hσ, entσ_apply, dif_neg (by rw [hnf]; omega), hnf]; congr 1; omega
+    rw [hσ, entσ_apply, dite_eq_right (by rw [hnf]; omega), hnf]; congr 1; omega
   have hρ' : ∀ j, j < b.nparams → ρC (c.fields.length + j) = ρP j := fun j _ => by
-    rw [hρ, entρ_apply, dif_neg (by rw [hnf]; omega), hnf]; congr 1; omega
+    rw [hρ, entρ_apply, dite_eq_right (by rw [hnf]; omega), hnf]; congr 1; omega
   have hτ : ∀ j, j < b.nparams → (tσ .id (vars (b.nparams + c.fields.length) 0 b.nparams ++
       [b.mkTm c b.nparams])) (j + 1) = var (b.nparams + c.fields.length) (b.nparams - 1 - j) := fun j hj => by
-    rw [tσ_ps]; simp only [List.length_singleton]; rw [dif_neg (by omega), if_pos (by omega)]; congr 1
+    rw [tσ_ps]; simp only [List.length_singleton]; rw [dite_eq_right (by omega), ite_eq_left (by omega)]; congr 1
   have hτ0 : (tσ .id (vars (b.nparams + c.fields.length) 0 b.nparams ++ [b.mkTm c b.nparams])) 0 =
       b.mkTm c b.nparams := by rw [tσ_ps]; simp
   generalize hτ1 : (fun i => ((tσ .id (vars (b.nparams + c.fields.length) 0 b.nparams ++
@@ -463,17 +458,16 @@ theorem proj_subst (H : EtaX K O E b c ls esP σP ρP m X) {a : Nat} (ha : a < c
   rw [hRaw]
 
 
-/-- The canonical entries leave the parameters' substitution and environment as they were, shifted by the fields. -/
-theorem canon_shift (H : EtaX K O E b c ls esP σP ρP m X) {σC : VExpr.Subst} {ρC : SEnv}
+theorem canon_shift (_H : EtaX K O E b c ls esP σP ρP m X) {σC : VExpr.Subst} {ρC : SEnv}
     (hcan : TelRaw K O (((c.fields.map (·.ty)).take c.fields.length).map (VExpr.instL ls)) σP ρP
       ((List.range c.fields.length).map (b.canonE c ls σP m X)) σC ρC) :
     (∀ j, σC (c.fields.length + j) = σP j) ∧ (∀ j, ρC (c.fields.length + j) = ρP j) := by
   have hnf : ((List.range c.fields.length).map (b.canonE c ls σP m X)).length = c.fields.length := by simp
   constructor
   · intro j
-    rw [(TelRaw.ent hcan).1, entσ_apply, dif_neg (by rw [hnf]; omega), hnf]; congr 1; omega
+    rw [(TelRaw.ent hcan).1, entσ_apply, dite_eq_right (by rw [hnf]; omega), hnf]; congr 1; omega
   · intro j
-    rw [(TelRaw.ent hcan).2, entρ_apply, dif_neg (by rw [hnf]; omega), hnf]; congr 1; omega
+    rw [(TelRaw.ent hcan).2, entρ_apply, dite_eq_right (by rw [hnf]; omega), hnf]; congr 1; omega
 
 theorem liftN_shiftS (e : VExpr) (n : Nat) : e.liftN n 0 = e.subst (shiftS n) := liftN_eq_subst e n
 
@@ -484,7 +478,6 @@ theorem sd_shift (ls : List VLevel) :
   rw [← h, liftN_shiftS, instL_subst]
   rfl
 
-/-- The type former at the rule's parameters, read at the canonical entries, is read at the parameters' entries. -/
 theorem sd_raw (H : EtaX K O E b c ls esP σP ρP m X) {σC : VExpr.Subst} {ρC : SEnv}
     (hcan : TelRaw K O (((c.fields.map (·.ty)).take c.fields.length).map (VExpr.instL ls)) σP ρP
       ((List.range c.fields.length).map (b.canonE c ls σP m X)) σC ρC) :
@@ -509,7 +502,6 @@ theorem sd_raw (H : EtaX K O E b c ls esP σP ρP m X) {σC : VExpr.Subst} {ρC 
       show σC (i + c.fields.length) = _; rw [Nat.add_comm]; exact hs i
 
 
-/-- Soundness of the type former at the rule's parameters, and the fit of the parameters. -/
 theorem params_fit (H : EtaX K O E b c ls esP σP ρP m X) :
     Sound K O (b.params.reverse.map (VExpr.instL ls)) ((b.Sd b.nparams).instL ls) ((b.Sd b.nparams).instL ls)
       (.sort (H.R.hctx.2.2.choose.inst ls)) ∧
@@ -527,7 +519,6 @@ theorem params_fit (H : EtaX K O E b c ls esP σP ρP m X) :
       (esC := []) (σC := σP) (ρC := ρP) (by simpa using TelRaw.nil)
     simpa [fieldCtx, List.map_reverse] using this
 
-/-- The tokens of the constructor application's raw observations are realizable at the type former. -/
 theorem Mtok_real (H : EtaX K O E b c ls esP σP ρP m X) {σC : VExpr.Subst} {ρC : SEnv}
     (hcan : TelRaw K O (((c.fields.map (·.ty)).take c.fields.length).map (VExpr.instL ls)) σP ρP
       ((List.range c.fields.length).map (b.canonE c ls σP m X)) σC ρC)
@@ -551,7 +542,6 @@ theorem Mtok_real (H : EtaX K O E b c ls esP σP ρP m X) {σC : VExpr.Subst} {�
   rw [← hraw]; exact hτ
 
 
-/-- The major, and the constructor application at the canonical entries, fit the type former and the parameters. -/
 theorem fits_major (H : EtaX K O E b c ls esP σP ρP m X) {σC : VExpr.Subst} {ρC : SEnv}
     (hcan : TelRaw K O (((c.fields.map (·.ty)).take c.fields.length).map (VExpr.instL ls)) σP ρP
       ((List.range c.fields.length).map (b.canonE c ls σP m X)) σC ρC)
@@ -568,8 +558,6 @@ theorem fits_major (H : EtaX K O E b c ls esP σP ρP m X) {σC : VExpr.Subst} {
     simpa [List.map_reverse, VExpr.instL] using this
   exact Fits.cons' R.hKo R.hΓ₀ fitP hA sSd hconvm (fun t ht => Mtok_real H hcan hconvm t ht)
 
-/-- The rule's projection of the major observes the join of the chains' field tokens, given that the constructor
-application's observations and the major's tokens entail each other. -/
 theorem proj_obs (H : EtaX K O E b c ls esP σP ρP m X) {σC : VExpr.Subst} {ρC : SEnv}
     (hcan : TelRaw K O (((c.fields.map (·.ty)).take c.fields.length).map (VExpr.instL ls)) σP ρP
       ((List.range c.fields.length).map (b.canonE c ls σP m X)) σC ρC)
@@ -611,8 +599,6 @@ theorem mkArgs_get (b : SBlock) (c : SCtor) {i : Nat} (hi : i < b.nparams + c.fi
   · rw [List.getElem_append_right (by simpa [vars] using h'), vars_getElem _ _ _ _ (by simp [vars]; omega)]
     simp [vars]; congr 1; omega
 
-/-- The constructor row's chain is a raw observation of the constructor applied to the field variables, read at
-the canonical entries. -/
 theorem out_mem {P : RowKind} (RC : RowCtx K P b) (H : EtaX K (rowO K P) E b c ls esP σP ρP m X) {y0 : Tok}
     (hy0 : y0 ∈ X) {σC : VExpr.Subst} {ρC : SEnv}
     (hcan : TelRaw K (rowO K P) (((c.fields.map (·.ty)).take c.fields.length).map (VExpr.instL ls)) σP ρP
@@ -651,7 +637,6 @@ theorem out_mem {P : RowKind} (RC : RowCtx K P b) (H : EtaX K (rowO K P) E b c l
   simpa [Spec.var, VExpr.instL] using hread
 
 
-/-- What a constructor row token says: a chain of the entries after the parameters. -/
 theorem ctor_row_inv {P : RowKind} (RC : RowCtx K P b) (F : EtaFacts b c) {ls : List VLevel}
     {es : List (VExpr × VExpr × List Tok)} {t : Tok} (hlen : es.length = b.nparams + c.fields.length)
     (hf : rowO K P c.name ls (lamN es t)) :
@@ -665,8 +650,6 @@ theorem ctor_row_inv {P : RowKind} (RC : RowCtx K P b) (F : EtaFacts b c) {ls : 
   obtain ⟨hes, rfl⟩ := lamN_inj hτ hl2
   exact ⟨esP', esF', ls0, hes, h1, h2, rfl⟩
 
-/-- A raw observation of the constructor applied to the field variables is a chain whose field tokens lie below the
-join of the chains' tokens. -/
 theorem raw_mk_inv {P : RowKind} (RC : RowCtx K P b) (H : EtaX K (rowO K P) E b c ls esP σP ρP m X)
     {σC : VExpr.Subst} {ρC : SEnv}
     (hcan : TelRaw K (rowO K P) (((c.fields.map (·.ty)).take c.fields.length).map (VExpr.instL ls)) σP ρP
@@ -702,8 +685,6 @@ theorem raw_mk_inv {P : RowKind} (RC : RowCtx K P b) (H : EtaX K (rowO K P) E b 
   exact hr.2 u hu
 
 
-/-- A chain realizable at the major's type makes the major convertible to the constructor application read at the
-canonical entries. -/
 theorem hconvm_of_data (H : EtaX K O E b c ls esP σP ρP m X) {σC : VExpr.Subst} {ρC : SEnv}
     (hcan : TelRaw K O (((c.fields.map (·.ty)).take c.fields.length).map (VExpr.instL ls)) σP ρP
       ((List.range c.fields.length).map (b.canonE c ls σP m X)) σC ρC)
@@ -713,7 +694,6 @@ theorem hconvm_of_data (H : EtaX K O E b c ls esP σP ρP m X) {σC : VExpr.Subs
   rw [hσ]
   exact mconv H.R hD
 
-/-- Every raw observation of the constructor application at the canonical entries is entailed by the major's tokens. -/
 theorem M_ent {P : RowKind} (RC : RowCtx K P b) (H : EtaX K (rowO K P) E b c ls esP σP ρP m X)
     {σC : VExpr.Subst} {ρC : SEnv}
     (hcan : TelRaw K (rowO K P) (((c.fields.map (·.ty)).take c.fields.length).map (VExpr.instL ls)) σP ρP
@@ -748,7 +728,6 @@ def ruleMk (b : SBlock) (c : SCtor) : VExpr :=
   Glued.appN (.const c.name (ownLevels b.uvars))
     (vars (b.nparams + 1) 0 b.nparams ++ (List.range c.fields.length).map (b.projB c))
 
-/-- The rule's right side observes the constructor row's chain of the canonical entries. -/
 theorem out_rule {P : RowKind} (RC : RowCtx K P b) (H : EtaX K (rowO K P) E b c ls esP σP ρP m X) {y0 : Tok}
     (hy0 : y0 ∈ X) {σC : VExpr.Subst} {ρC : SEnv}
     (hcan : TelRaw K (rowO K P) (((c.fields.map (·.ty)).take c.fields.length).map (VExpr.instL ls)) σP ρP
@@ -799,7 +778,7 @@ theorem out_rule {P : RowKind} (RC : RowCtx K P b) (H : EtaX K (rowO K P) E b c 
     have hA : ((vars (b.nparams + 1) 0 b.nparams ++ (List.range c.fields.length).map (b.projB c)).map
         (VExpr.instL ls))[b.nparams + j] = (b.projB c j).instL ls := by
       simp only [List.getElem_map]
-      rw [List.getElem_append_right (by simpa [vars] using hi)]
+      rw [List.getElem_append_right (by simp [vars])]
       simp [vars]
     rw [hA]
     have he := hfld j hj (by omega)
@@ -808,7 +787,6 @@ theorem out_rule {P : RowKind} (RC : RowCtx K P b) (H : EtaX K (rowO K P) E b c 
     exact (proj_obs H hcan hconvm hXM hMX hj u).2 (Down.self hu)
 
 
-/-- The type former's observations at the rule's parameters are among the type former row's tokens. -/
 theorem etaPt_TT {P : RowKind} (RC : RowCtx K P b) {esP : List (VExpr × VExpr × List Tok)} {σP : VExpr.Subst}
     {ρP : SEnv} (R : RuleCtx K (rowO K P) E b c ls esP σP ρP) :
     ∀ τ, EtaPt K (rowO K P) b ls σP ρP τ → Down K (TT K (rowO K P) b (b.types[0]!).name c.name ls
@@ -827,7 +805,6 @@ theorem etaPt_TT {P : RowKind} (RC : RowCtx K P b) {esP : List (VExpr × VExpr �
   rw [hσ, hρ] at h'
   exact raw_typeRow_TT RC.hP R.H.hc RC.hT (by simp [Spec.vars, R.hesP]) h'
 
-/-- The rule's telescope's entries: the parameters' entries and the major. -/
 theorem rule_tel {es : List (VExpr × VExpr × List Tok)} {σ' : VExpr.Subst} {ρ' : SEnv}
     (htel : TelRaw K O ((b.params ++ [b.Sd b.nparams]).map (VExpr.instL ls)) .id ρnil es σ' ρ') :
     ∃ (esP : List (VExpr × VExpr × List Tok)) (σP : VExpr.Subst) (ρP : SEnv) (m : VExpr) (X : List Tok),
@@ -849,7 +826,6 @@ theorem sd_closed (R : RuleCtx K O E b c ls esP σP ρP) : ((b.Sd b.nparams).ins
   have := huS.closedN R.H.ordered (VEnv.CtxWF.closed R.H.ordered R.hctx.2.1)
   simpa [nparams] using this.instL (ls := ls)
 
-/-- The type former over the parameters and one more variable is read at the parameters. -/
 theorem sd_raw_cons (R : RuleCtx K O E b c ls esP σP ρP) (m : VExpr) (S : Tok → Prop) :
     Raw K O ((b.Sd (b.nparams + 1)).instL ls) (σP.cons m) (ρP.cons S) = Raw K O ((b.Sd b.nparams).instL ls) σP ρP ∧
     ((b.Sd (b.nparams + 1)).instL ls).subst (σP.cons m) = ((b.Sd b.nparams).instL ls).subst σP := by
@@ -868,7 +844,6 @@ theorem sd_raw_cons (R : RuleCtx K O E b c ls esP σP ρP) (m : VExpr) (S : Tok 
   · rw [VExpr.subst_subst]
     exact subst_congr_closed hcl fun i _ => rfl
 
-/-- Forward direction of the η rule: a token of the major is a token of the constructor of the projections. -/
 theorem eta_fwd {P : RowKind} (RC : RowCtx K P b) (hv : Valid K (rowO K P) E) (hKo : K.env.Ordered)
     (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (H : EtaEnv E b c) (hctx : CtxOK E b b.params.reverse b.nparams)
     (hη : K.etaT (b.types[0]!).name) {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U) (hlen : ls.length = b.uvars)
@@ -889,8 +864,6 @@ theorem eta_fwd {P : RowKind} (RC : RowCtx K P b) (hv : Valid K (rowO K P) E) (h
   exact ⟨[out], fun t ht => by rw [List.mem_singleton.1 ht]; exact hout, hent y hyX⟩
 
 
-/-- Backward direction of the η rule: a realizable token of the constructor of the projections is a token of the
-major. -/
 theorem eta_bwd {P : RowKind} (RC : RowCtx K P b) (hv : Valid K (rowO K P) E) (hKo : K.env.Ordered)
     (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (H : EtaEnv E b c) (hctx : CtxOK E b b.params.reverse b.nparams)
     (hη : K.etaT (b.types[0]!).name) {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U) (hlen : ls.length = b.uvars)
@@ -905,7 +878,6 @@ theorem eta_bwd {P : RowKind} (RC : RowCtx K P b) (hv : Valid K (rowO K P) E) (h
   have H' : EtaX K (rowO K P) E b c ls esP σP ρP m X := ⟨R, hη, etaPt_TT RC R, hm, (realAtL_iff _).1 hx⟩
   have hvar : (Spec.var (b.nparams + 1) b.nparams).instL ls = .bvar 0 := by simp [Spec.var, VExpr.instL]
   obtain ⟨hraw, hsub⟩ := sd_raw_cons R m (· ∈ X)
-  -- the token is realizable at the type former
   have hreal' : RealAt K (EtaPt K (rowO K P) b ls σP ρP) m (((b.Sd b.nparams).instL ls).subst σP) z := by
     rw [hvar] at hreal
     have e1 : Obs K (rowO K P) ((b.Sd (b.nparams + 1)).instL ls) (σP.cons m) (ρP.cons (· ∈ X)) =
@@ -955,8 +927,6 @@ theorem eta_bwd {P : RowKind} (RC : RowCtx K P b) (hv : Valid K (rowO K P) E) (h
   exact ⟨X, fun t ht => ht, hent⟩
 
 
-/-- The structure-η rule `λ ps x, x ≡ λ ps x, c ps (proj_0 x) … (proj_(nf-1) x)` of a one-member block is sound in the
-row model, at a stage `E` that carries the block's η facts. -/
 theorem etaSound_rS {P : RowKind} (RC : RowCtx K P b) (hv : Valid K (rowO K P) E) (hKo : K.env.Ordered)
     (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (H : EtaEnv E b c) (hctx : CtxOK E b b.params.reverse b.nparams)
     (hη : K.etaT (b.types[0]!).name) {rS : VDefEq} (hS : b.etaRuleS = some rS) (hdf : K.env.defeqs rS)

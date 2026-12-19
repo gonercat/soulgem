@@ -1,10 +1,36 @@
-import Sgcheck.U.SweepMono
-import Sgcheck.U.Block
+module
 
-/-! # `SBlock.checkWFBy`'s shortcuts are monotone in the environment's constants
+public import Sgcheck.U.SweepMono
+public import Sgcheck.U.Block
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Nat.Power2.Basic
+import all Init.Data.Range.Basic
+import all Init.Data.Repr
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Name
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.WFExtrinsicFix
+import all Lean.Data.Name
+import all Std.Data.DHashMap.Basic
+import all Std.Data.DHashMap.Internal.AssocList.Basic
+import all Std.Data.DHashMap.Internal.Defs
+import all Std.Data.DHashMap.Internal.Index
+import all Std.Data.DHashMap.Raw
 
-The sweep decides `checkWFU` in its lazily typed environment `st.env`, whose constants are a subset of the chain's.
-Every shortcut (`infer`, `isTypeB`, ...) that says yes in the smaller environment says yes in the larger. -/
+@[expose] public section
+
+/-! # `SBlock.checkWFBy`'s shortcuts are monotone in the environment's constants -/
 
 namespace Soulgem.Checks
 open Lean4Lean Soulgem.Spec
@@ -35,7 +61,7 @@ theorem infer_mono {a b : VEnv} (h : CLe a b) {U : Nat} :
       | forallE A B =>
         simp only [] at hr ⊢
         split at hr
-        · rename_i hx; rw [ihx Γ A hx]; simp only [if_true]; exact hr
+        · rename_i hx; rw [ihx Γ A hx]; simp only [ite_true]; exact hr
         · exact nomatch hr
       | _ => exact nomatch hr
   | lam A body ihA ihb =>
@@ -177,7 +203,7 @@ theorem addConst_cle {e1 e2 r1 r2 : VEnv} {n : Name} {ci : VConstant} (h : CLe e
   rw [Soulgem.addConst_constants h2]
   by_cases hn : n = c
   · simpa [hn] using hc
-  · simp only [hn, if_false] at hc ⊢; exact h c cc hc
+  · simp only [hn, ite_false] at hc ⊢; exact h c cc hc
 
 theorem foldlM_addConst_cle {α : Type} (g : α → Name × VConstant) :
     ∀ (ts : List α) {e1 e2 r1 r2 : VEnv}, CLe e1 e2 →

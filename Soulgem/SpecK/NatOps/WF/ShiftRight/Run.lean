@@ -1,9 +1,21 @@
-/- `Nat.shiftRight`'s rows: proved by replay (`replay_rows`, Replay.lean). -/
-import Soulgem.SpecK.NatOps.Replay
-import Soulgem.SpecK.NatOps.OpShiftRight
-import Soulgem.SpecK.NatOps.WFStep
-import Soulgem.SpecK.NatOps.OpAddRun
-import Soulgem.SpecK.NatOps.WF.Div.Run
+module
+
+public import Soulgem.SpecK.NatOps.Replay
+public import Soulgem.SpecK.NatOps.OpShiftRight
+public import Soulgem.SpecK.NatOps.WFStep
+public import Soulgem.SpecK.NatOps.OpAddRun
+public import Soulgem.SpecK.NatOps.WF.Div.Run
+import all Init.Control.State
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Repr
+import all Init.Prelude
+import all Init.Util
+import all Lean.Level
+public meta import Soulgem.SpecK.NatOps.WFEnv
+
+@[expose] public section
+
 namespace Soulgem.SpecK.NatOps.Op
 open Lean Lean4Lean
 set_option maxRecDepth 100000
@@ -21,7 +33,6 @@ theorem shiftRight_facts : ShrFacts shiftRightEnv :=
     (shiftRightOp.addFacts shiftRightPins_ok (by decide +kernel) add_eqns_ok)
     (div_facts.mono (shiftRightOp.liftOp (o' := divOp) shiftRightPins_ok rfl (by decide +kernel)))
 
-/-- N3 at `Nat.shiftRight`, from `[.eq]`, closure(`Nat.shiftRight`)'s pins and the `Nat` block only. -/
 theorem shiftRight_step {env : VEnv} {U : Nat} {Γ : List VExpr} (hG : Core.coreEnvOf [.eq] ≤ env)
     (hB : PinCore shiftRightConsts shiftRightDefs env) (hN : Soulgem.SpecK.NatIn env) (a b : Nat) :
     env.IsDefEq U Γ (NatStep.shr a b).lhsB (NatStep.shr a b).rhsB (NatStep.shr a b).ty :=

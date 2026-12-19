@@ -1,11 +1,25 @@
-import Sgcheck.U.SweepPlain
+module
 
-/-! # A block row's tables keep `SwInv`
+public import Sgcheck.U.SweepPlain
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Repr
+import all Init.Data.String.Defs
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Slice
+import all Init.Data.String.TakeDrop
+import all Init.Prelude
+import all Lean.Data.Name
+import all Lean.Level
+import all Std.Data.DHashMap.Basic
+import all Std.Data.DHashMap.Internal.AssocList.Basic
+import all Std.Data.DHashMap.Internal.Defs
+import all Std.Data.DHashMap.Internal.Index
 
-The part of `SwInv` after a block step that does not read the block's kind: the index gains the block's names
-(`N`), every other constant is the chain's, the lazy table and the definition table are untouched. The caller supplies
-the checker-table fields (`cx`, `su`, `src`), the offered equations (`rul`, `eta`, `etaKeys`) and the preservation of
-the old equations (`hds`). -/
+@[expose] public section
+
+/-! # A block row's tables keep `SwInv` -/
 
 namespace Sgcheck.U.Sweep
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK Soulgem.SpecK.Transfer Soulgem.Checker Soulgem.BlockModel Soulgem.Nested
@@ -71,7 +85,7 @@ theorem blockTables_inv {cfg : Cfg} {st stF : SwSt} {env envF : VEnv} (N : List 
     exact Option.isSome_iff_exists.2 ⟨ci, hle.1 hci⟩
   · intro f hf
     rw [hfams] at hf
-    exact Soulgem.SpecK.NatOps.NumFam.Facts.mono (certEnv_le cfg hgrows) (hinv.famsOK f hf)
+    exact Soulgem.SpecK.NatOps.NumFam.Facts.mono hle (hinv.famsOK f hf)
 
 end Sgcheck.U.Sweep
 

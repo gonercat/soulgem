@@ -1,10 +1,16 @@
-import Sgcheck.U.GluedCtorRow
-import Sgcheck.U.EtaFwd
-import Soulgem.Model.BlockFit
+module
 
-/-! # Forward ι and M3
+public import Sgcheck.U.GluedCtorRow
+public import Sgcheck.U.EtaFwd
+public import Soulgem.Model.BlockFit
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
 
-Facts about proposition-sorted fields and the forward direction of the ι rule for both recursor rows. -/
+@[expose] public section
+
+/-! # Forward ι and M3 -/
 
 namespace Lean4Lean
 namespace VEnv
@@ -21,8 +27,6 @@ section FieldProp
 variable {K : Base} {O : Oracle} (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U))
 include henv hΓ₀
 
-/-- A field whose sort is always zero has a proposition as its type, at the entries of the block's
-parameters-then-fields telescope, and its entry has no tokens. -/
 theorem midTgt_field_prop {E : VEnv} (hE : E.Ordered) (hv : Valid K O E) {b : SBlock} {d q : Nat}
     (hF : CtorFacts E b d q) {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U)
     {esM : List (VExpr × VExpr × List Tok)} {σM : Subst} {ρM : SEnv}
@@ -73,8 +77,6 @@ theorem midTgt_field_prop {E : VEnv} (hE : E.Ordered) (hv : Valid K O E) {b : SB
         exact absurd ((realAtL_iff _).1 hx τ (.head _))
           (not_real_prop henv hΓ₀ hE hv hctx hP0 hfit τ)
 
-/-- The same at the ι telescope's entries: a field whose sort is always zero has a proposition as the type of
-its entry, which has no tokens. -/
 theorem iota_field_prop {E : VEnv} (hE : E.Ordered) (hv : Valid K O E) {b : SBlock} {d q : Nat}
     (hF : CtorFacts E b d q) {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U)
     {es : List (VExpr × VExpr × List Tok)} {σ' : Subst} {ρ' : SEnv}
@@ -91,7 +93,6 @@ theorem iota_field_prop {E : VEnv} (hE : E.Ordered) (hv : Valid K O E) {b : SBlo
     simp only [List.length_append, List.length_take, List.length_drop]; omega
   have hlt' : b.nparams + a < esM.length := by
     have := congrArg List.length hM2; simp only [List.length_map] at this; omega
-  -- the selected entry is the ι telescope's entry
   have hsel : (es.take b.nparams ++ es.drop b.pre)[b.nparams + a]'hlt = es[b.pre + a]'(by omega) := by
     rw [List.getElem_append_right (by simp; omega), List.getElem_drop]
     simp only [List.length_take]; congr 1; omega
@@ -134,7 +135,7 @@ theorem iIdx_var {b : SBlock} {d q a j : Nat} (ha : a < (iCtor b d q).fields.len
   congr 1
   simp only [Spec.var, Spec.place, Spec.remap, SBlock.sh]
   have := σ1_ge (b := b) (a := a)
-  simp only [Nat.not_lt_zero, if_false, Nat.sub_zero, Nat.add_zero]
+  simp only [Nat.not_lt_zero, ite_false, Nat.sub_zero, Nat.add_zero]
   have h2 : b.nparams + (iCtor b d q).fields.length - 1 -
       (b.nparams + (iCtor b d q).fields.length - 1 - (b.nparams + a)) = b.nparams + a := by omega
   rw [h2, this]; rfl
@@ -144,8 +145,6 @@ variable {K : Base} {P : RowKind} (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K
 include henv hΓ₀
 
 open Soulgem.Spec in
-/-- The end of forward ι, common to both recursor rows: the row's arguments, related to the rule's, fit the
-rule's telescope up to the level change the row allows, and soundness of the right side does the rest. -/
 theorem iota_fwd_tail {b : SBlock} {d q : Nat} {envC : VEnv} (hC : envC.Ordered)
     (hvC : Valid K (rowO K P) envC) {res : VExpr}
     (hTr : TelTyped envC b.recUvars [] (iotaTel b d q) (iotaRhs b d q) res)
@@ -171,10 +170,6 @@ theorem iota_fwd_tail {b : SBlock} {d q : Nat} {envC : VEnv} (hC : envC.Ordered)
   exact ((s σ'' σ' ρ' hf.swap).1 y).1 hy1
 
 open Soulgem.Spec in
-/-- Forward ι: a token of the left side at the rule's telescope arguments is one of the right side's. The
-recursor's row matched some constructor (M0: the major's chain fixes it; M3: the member has one constructor, and
-its fields are propositions or index variables tied to the index arguments), and the row's arguments then fit the
-telescope's, up to the level change the row allows. -/
 theorem iota_fwd (hP : P.Mono) {b : SBlock} {d q : Nat}
     (hnd : ((b.types[d]!).ctors.map (·.name)).Nodup) (hq : q < (b.types[d]!).ctors.length)
     (hidx : (iIdx b d q).length = (b.types[d]!).indices.length)
@@ -190,7 +185,6 @@ theorem iota_fwd (hP : P.Mono) {b : SBlock} {d q : Nat}
   have hesl : es.length = b.pre + (iCtor b d q).fields.length := by
     rw [TelRaw.length_eq htel, List.length_map, iotaTel_length]
   obtain ⟨hσ, hρ⟩ := TelRaw.ent htel
-  -- the left side as a spine of the recursor
   have hlb : (iotaLb b d q).instL ls = appN (.const (b.recName d) ls)
       ((Spec.vars es.length 0 b.pre ++ (iIdx b d q).map (VExpr.instL ls)) ++ [(iIntro b d q).instL ls]) := by
     rw [appN_snoc, hesl]
@@ -202,7 +196,6 @@ theorem iota_fwd (hP : P.Mono) {b : SBlock} {d q : Nat}
   obtain ⟨es', hf, hF⟩ := (raw_appN _ _ _).1 hy
   obtain ⟨⟨ls0, hls0, e0, hp⟩, -⟩ := (rowO_fix hP _ _ _).1 hf
   rw [hR] at hp
-  -- the row arguments against the telescope's (shared by both rows)
   have e1 : ∀ L (h : L < es.length), (Spec.var es.length L).subst σ' = (es[L]'h).2.1 := fun L h => by
     rw [hσ]; exact var_entσ h _
   have e2 : ∀ L (h : L < es.length), Raw K (rowO K P) (Spec.var es.length L) σ' ρ' = (· ∈ (es[L]'h).2.2) :=
@@ -226,7 +219,6 @@ theorem iota_fwd (hP : P.Mono) {b : SBlock} {d q : Nat}
     obtain ⟨hFpre, -⟩ := forall₂_append_split hF1 (by simp [Spec.vars, hlP])
     cases hFm with
     | cons hmaj _ =>
-      -- the major's chain fixes the constructor and its fields
       obtain ⟨X, hX, hXe⟩ := Down.ent henv hΓ₀ hmaj.2 hent
       have hintro : (iIntro b d q).instL ls = appN (.const (iCtor b d q).name (b.blockLevels.map (VLevel.inst ls)))
           (Spec.vars es.length 0 b.nparams ++ Spec.vars es.length b.pre (iCtor b d q).fields.length) := by

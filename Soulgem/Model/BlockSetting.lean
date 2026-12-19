@@ -1,4 +1,13 @@
-import Soulgem.Model.BlockFields
+module
+
+public import Soulgem.Model.BlockFields
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+public import Soulgem.Spec.WF
+
+@[expose] public section
 
 /-! # The setting of a block extension -/
 

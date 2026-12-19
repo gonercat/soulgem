@@ -1,15 +1,14 @@
-import Lean4Lean.Theory.Typing.Strong
+module
 
-/-! # Π-injectivity: the statement that discharges `PiInjK`
+public import Lean4Lean.Theory.Typing.Strong
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
 
-`PiInjK` (Meta.lean) asks for upstream's `IsDefEq.uniq` and `IsDefEqU.forallE_inv` at every Spec_K typing environment.
-Upstream lean4lean (Theory/Typing/UniqueTyping.lean at 23fd034) proves `uniq` by induction on stratified typing from
-two open lemmas of Theory/Typing/Injectivity.lean, `IsDefEqU.sort_inv` and `IsDefEqU.forallE_inv_stratified`, and
-`forallE_inv` from the second. `InjFacts env` holds those two at one environment, plus `sort_forallE_inv`, the third
-open lemma there (the blueprint's five targets are these three, `forallE_inv` and `uniq`). `InjFacts.uniq` below is
-upstream's proof with `VEnv.WF env` weakened to `Ordered env` and the two lemmas read from `InjFacts`; the text is
-otherwise upstream's. So `PiInjK` follows from `InjFacts` and `Ordered` at the Spec_K environments
-(`piInjK_of_injFacts`), and those two are the whole obligation. -/
+@[expose] public section
+
+/-! # Π-injectivity: the statement that discharges `PiInjK` -/
 
 namespace Lean4Lean
 namespace VEnv
@@ -33,7 +32,6 @@ structure InjFacts (env : VEnv) : Prop where
       env.HasTypeStratified U (A::Γ) B (.sort u) true n ∧
       env.HasTypeStratified U (A'::Γ) B' (.sort u) true n'
 
-/-- Upstream's `IsDefEqU.forallE_inv`, from the stratified form. -/
 theorem InjFacts.forallE_inv (H : InjFacts env) (henv : Ordered env) {Γ : List VExpr} {A A' B B' : VExpr}
     (hΓ : OnCtx Γ (env.IsType U)) (h1 : env.IsDefEqU U Γ (.forallE A B) (.forallE A' B')) :
     (∃ u, env.IsDefEq U Γ A A' (.sort u)) ∧ ∃ u, env.IsDefEq U (A::Γ) B B' (.sort u) :=

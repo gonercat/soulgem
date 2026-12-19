@@ -1,15 +1,19 @@
-import Soulgem.SpecK.NatOps.OpCommon
-import Soulgem.SpecK.NatOps.CertifySound
-/-! `pinEnv_closed` reads `natCoreClosedB_true` and
-`exprClosedB_sound`, which live in `CertifySound`, whose closure holds `Soulgem.SpecK.Defs`. `OpCommon` stays below
-the layer root, so the well-founded tier's decision modules (WF/<Op>/F_*, Links*), which import it through `WFEnv`, do
-too. -/
+module
+
+public import Soulgem.SpecK.NatOps.OpCommon
+public import Soulgem.SpecK.NatOps.CertifySound
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Prelude
+import all Init.Util
+
+@[expose] public section
+
+/-! `pinEnv_closed`. -/
 namespace Soulgem.SpecK.NatOps.Op
 open Lean Lean4Lean VExpr
 
 noncomputable section
 
-/-- The pins are among `natCore`'s (a decided check), hence closed: weakening and substitution apply. -/
 theorem pinEnv_closed {C D} (hc : C.all (fun p => natCoreConsts.any (fun q => constEqB q.2 p.2)) = true)
     (hd : D.all (fun p => natCoreDefs.any (fun q => defEqB q.2 p.2)) = true) : Closed (pinEnv C D) := by
   have h := natCoreClosedB_true

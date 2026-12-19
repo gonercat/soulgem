@@ -1,18 +1,51 @@
-import Sgcheck.U.SweepPlain
-import Sgcheck.U.SweepMonoWF
-import Sgcheck.U.NestedUserB
+module
 
-/-! # The nested row against the chain
+public import Sgcheck.U.SweepPlain
+public import Sgcheck.U.SweepMonoWF
+public import Sgcheck.U.NestedUserB
+import all Init.Data.Array.Basic
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Nat.Power2.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Range.Basic
+import all Init.Data.Repr
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Name
+import all Init.Grind.Lemmas
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.Util
+import all Init.WFExtrinsicFix
+import all Lean.Data.KVMap
+import all Lean.Data.Name
+import all Lean.Expr
+import all Lean.Level
+import all Std.Data.DHashMap.Basic
+import all Std.Data.DHashMap.Internal.AssocList.Basic
+import all Std.Data.DHashMap.Internal.Defs
+import all Std.Data.DHashMap.Internal.Index
+import all Std.Data.DHashMap.Raw
 
-`nestedRow_pass`'s parts. The sweep runs Spec's readers in its lazily typed environment `st.env`, a sub-environment of the
-chain's `env` (`EnvLE`); `elimK`'s freshness test is read from the index (`idxP`), which `IxDom` makes the chain's. -/
+@[expose] public section
+
+/-! # The nested row against the chain -/
 
 namespace Sgcheck.U.Sweep
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK Soulgem.SpecK.Transfer Soulgem.Checker Soulgem.BlockModel Soulgem.Nested
 
 
-/-! ## `SpecPass`'s index lemmas at any environment (as `SpecPassEnv`: the reading depends on the environment only through
-`typeOfEnvV` and `isSome`; the invariant is about the index's own `reix` environment) -/
+/-! ## `SpecPass`'s index lemmas at any environment -/
 
 theorem _root_.Soulgem.SpecK.Transfer.IxInv.nestedR_env {base : VEnv} {ix : Ix} {s : LS} (hI : IxInv base ix s) (env₂ : VEnv)
     (lps : List Name) (nps : Nat) (tys : List InductiveType) (recs : List KRec) :
@@ -75,8 +108,6 @@ theorem nestedSpecB_sound_env {base : VEnv} {ix : Ix} {s : LS} {sp : SpS} (hI : 
   exact ⟨levelPinT_sound_env hI env₂ hc h1, by rw [← nestedPinT_eq_env hI env₂ hc]; exact h2, h3,
     by rw [← stagesNestedB_eq_env hI env₂ hS]; exact h4, blockNamesNestedB_sound h5⟩
 
-/-- `nestedTP` at a larger environment's types returns what it returns at the smaller (`nestedE_monoT` with the freshness
-test fixed). -/
 theorem nestedTP_monoT (p : Name → Bool) (ix : Ix) {env env' : VEnv} (rec : List RBlock)
     (hT : TyLE (typeOfEnvV ix.kv.small env) (typeOfEnvV ix.kv.small env'))
     (lps : List Name) (nps : Nat) (tys : List InductiveType) (recs : List KRec) :
@@ -93,7 +124,6 @@ theorem nestedTP_monoT (p : Name → Bool) (ix : Ix) {env env' : VEnv} (rec : Li
   omono
   all_goals first | exact hT | exact hT.ext _ _
 
-/-- The index's constants are the chain's (`IxInv.con`, `IxDom`). -/
 theorem idxP_eq {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDecl} {rec : List RBlock} {ds : List VDefEq} {d : Declaration}
     (R : RowEnv cfg st envP env E rec ds d) : st.idxP cfg = fun c => (env.constants c).isSome := by
   funext c
@@ -102,7 +132,6 @@ theorem idxP_eq {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDecl} {rec 
   rw [Bool.eq_iff_iff, Bool.or_eq_true]
   exact or_comm.trans h.symm
 
-/-- A passing sweep-side `nestedTP` is the chain's `nestedE`. -/
 theorem nestedTP_chain {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDecl} {rec : List RBlock} {ds : List VDefEq} {d : Declaration}
     (R : RowEnv cfg st envP env E rec ds d) {lps : List Name} {nps : Nat} {tys : List InductiveType} {recs : List KRec}
     {X : UDecl × Translated × SBlock × List Fam}
@@ -179,7 +208,6 @@ theorem nestedSpecBP_mono {p : Name → Bool} {n : Nat} {ix : Ix} {sp : SpS} {en
   exact ⟨⟨⟨⟨levelPinT_mono hle h1, nestedPinT_mono hle h2⟩, h3⟩, h4⟩, h5⟩
 
 
-/-- The sweep's passing `nestedSpecBP` gives `nestedSpecB_sound`'s facts at the chain. -/
 theorem nestedSpec_chain {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDecl} {rec : List RBlock} {ds : List VDefEq} {d : Declaration}
     (R : RowEnv cfg st envP env E rec ds d) {spP : SpS} (hsp : spP.Inv E) {lps : List Name} {nps : Nat}
     {tys : List InductiveType} {recs : List KRec} {tr : Translated} {b : SBlock} {nu : Nat}
@@ -413,7 +441,6 @@ theorem addRestored_exists (tr : Translated) (b : SBlock) (nu : Nat) {env : VEnv
 
 
 open Soulgem.Checker in
-/-- `nestedWFU_sound` with the types' environment's `ProjInj` asked after the types are known to be types there. -/
 theorem nestedWFU_sound' {tr : Translated} {b : SBlock} {nuser : Nat} {rec : List RBlock} {env : VEnv}
     {u : UDecl} {fams : List Fam} {cx : Cx} {st : St}
     (hP : PiInjK) (hE : TypingEnvK env) (hI : ProjInj env cx)
@@ -452,8 +479,6 @@ theorem ctorNames_mem {b : SBlock} {nu : Nat} {c : SCtor} (hc : c ∈ (b.types.d
   simp only [List.map_append, List.mem_append, List.mem_map]
   exact .inl (.inr ⟨(c.name, _), List.mem_map.2 ⟨c, this, rfl⟩, rfl⟩)
 
-/-- A nested block whose names are fresh and distinct and whose `nestedWFU` passes at the sweep's tables: the chain's
-`addNested`, `add` and `withTypes` exist, `NestedWF` holds, and the types' environment is a checking environment. -/
 theorem nested_chain {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDecl} {rec : List RBlock} {ds : List VDefEq}
     {d : Declaration} (R : RowEnv cfg st envP env E rec ds d) {tr : Translated} {b : SBlock} {nu : Nat} {ud : UDecl}
     {fams : List Fam}
@@ -510,7 +535,6 @@ theorem typeConstsOf_userView (tr : Translated) (b : SBlock) (nu : Nat) (srt : N
   simp [typeConstsOf, Lean4Lean.VEnv.Glued.userView, nTypeConsts, List.map_map, Function.comp_def]
 
 open Lean4Lean.VEnv.Glued in
-/-- The user view's constructor facts of a passing nested row, at the environment with the user types declared. -/
 theorem userFacts_chain {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDecl} {rec : List RBlock} {ds : List VDefEq}
     {d : Declaration} (R : RowEnv cfg st envP env E rec ds d) {tr : Translated} {b : SBlock} {nu : Nat} {ud : UDecl}
     {fams : List Fam}
@@ -644,7 +668,7 @@ theorem hasProjE_instE (v : Expr) (hv : hasProjE v = false) : ∀ (e : Expr) (k 
     · simp [h1, hasProjE]
     · by_cases h2 : i = k
       · subst h2
-        rw [if_neg h1, if_pos rfl]
+        rw [ite_eq_right h1, ite_eq_left rfl]
         exact hasProjE_liftE _ v 0 hv
       · simp [h1, h2, hasProjE]
   all_goals simp_all [instE, instE.go, hasProjE]
@@ -763,8 +787,6 @@ def udTO (lps : List Name) (tys : List InductiveType) (typeOf : Name → Option 
     Name → Option (List Name × Expr) := fun c =>
   match tys.find? (·.name == c) with | some t => some (lps, t.type) | none => typeOf c
 
-/-- `udOfK`'s record: the types and constructor types are `trF` of the stated ones, with the block's own kernel types
-visible to `typeOf`. -/
 theorem udOfK_struct {n : Nat} {look : Name → Option (List Name × Expr)} {kv : RecView}
     {typeOf : Name → Option (List Name × Expr)} {rec : List RBlock} {lps : List Name} {nps : Nat}
     {tys : List InductiveType} {ud : UDecl} (h : udOfK n look kv typeOf rec lps nps tys = some ud) :
@@ -781,21 +803,19 @@ theorem udOfK_struct {n : Nat} {look : Name → Option (List Name × Expr)} {kv 
   obtain ⟨hl, hk⟩ := mapM_some_get _ hty
   refine ⟨rfl, rfl, hl.trans rfl, fun k hk' => ?_⟩
   have h1 := hk k hk'
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h1
+  simp only [Option.bind_eq_some_iff, Option.some.injEq] at h1
   obtain ⟨ty, hty1, cs, hcs, he⟩ := h1
   obtain ⟨hcl, hcm⟩ := mapM_some_get _ hcs
   refine ⟨types[k]'(hl ▸ hk'), by simp, ?_⟩
   rw [← he]
   refine ⟨rfl, hty1, hcl, fun m hm => ?_⟩
   have h2 := hcm m hm
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h2
+  simp only [Option.bind_eq_some_iff, Option.some.injEq] at h2
   obtain ⟨cty, hc1, he2⟩ := h2
   refine ⟨cs[m]'(hcl ▸ hm), by simp, ?_, ?_⟩
   · rw [← he2]
   · rw [← he2]; exact hc1
 
-/-- The sweep's typed images of a nested block's stated types give `UDeclImage` at the larger environment (projection-free
-terms only: `udOfK` reads the block's raw types where `TrK`'s projection reads the image environment). -/
 theorem udImage_of {look : Name → Option (List Name × Expr)} {kv : RecView} {rec : List RBlock} {lps : List Name}
     {nps : Nat} {tys : List InductiveType} {ud : UDecl} {env envC envI : VEnv}
     (hud : udOfK linkFuel look kv (typeOfEnvV kv.small env) rec lps nps tys = some ud)

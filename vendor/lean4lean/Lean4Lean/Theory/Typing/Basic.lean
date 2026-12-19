@@ -1,4 +1,13 @@
-import Lean4Lean.Theory.VEnv
+module
+
+public import Lean4Lean.Theory.VEnv
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+public import Batteries.Data.List.Basic
+
+@[expose] public section
 
 namespace Lean4Lean
 open Lean4Lean

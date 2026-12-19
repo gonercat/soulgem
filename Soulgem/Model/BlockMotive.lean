@@ -1,5 +1,13 @@
-import Soulgem.Model.BlockPlace
-import Soulgem.Model.BlockSetting
+module
+
+public import Soulgem.Model.BlockPlace
+public import Soulgem.Model.BlockSetting
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
 
 /-! # Motives -/
 

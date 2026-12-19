@@ -1,5 +1,14 @@
-import Soulgem.Model.NestedFrame
-import ConLeche.SetModel.HoleClose
+module
+
+public import Soulgem.Model.NestedFrame
+public import ConLeche.SetModel.HoleClose
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
 
 /-! # Nested blocks: the auxiliary carriers are the containers' carriers at the keys -/
 
@@ -15,9 +24,6 @@ variable {M : CInterp V} {env env₁ envT : VEnv} {b : SBlock} {rec : List RBloc
   (N : NWF M env env₁ envT b rec tr nuser fams MJf envJf envJ₁f)
 include N
 
-/-- The carrier is at most `zTuple K` once the families below `K` have their arguments: the frames of those families
-read `zTuple K`, which is `allKeys` only at the auxiliary types they cover (R1: replaces a global bound whose frames
-needed every family's arguments). -/
 theorem le_step {ls : List Nat} {ps : List V} (hl : ls.length = b.uvars)
     (hps : Ext M ls b.params [] ps) {K : Nat} (hX : ExtUpTo M b rec fams MJf K) :
     TupleLe b.ntypes (Is M ls b ps.reverse) (carrier M ls b ps.reverse)
@@ -90,8 +96,6 @@ theorem le_step {ls : List Nat} {ps : List V} (hl : ls.length = b.uvars)
   · exact hon g hg hG
   · rw [zTuple_of_not hG]; exact FamLe.refl _ _
 
-/-- `ge_step`'s bound: from the container's carrier, at slot `m'`, what every auxiliary type key-related to `m'` holds.
-The kernel may give one slot several auxiliary types (`X1`), so no single one of ours stands for the slot. -/
 noncomputable def keyMeet (M : CInterp V) (ls : List Nat) (b : SBlock) (ps : List V) (tr : Translated)
     (nuser : Nat) (F : Fam) (r : RBlock) (MJ : CInterp V) (ρJ : List V) : Nat → V :=
   sepTuple (lev (F.lv.map (VLevel.eval ls)) r.b) r.b.ntypes (Is MJ (F.lv.map (VLevel.eval ls)) r.b ρJ)
@@ -132,7 +136,6 @@ theorem ge_step {ls : List Nat} {ps : List V} (hl : ls.length = b.uvars)
       z ∈ˢ app (carrier (MJf r) lsJ r.b ρJ m') i ∧ ∀ g, KeyRel tr fams[j].lv fams[j].Ds r g m' →
         z ∈ˢ app (carrier M ls b ps.reverse (nuser + g)) i := fun m' i hi z => by
     rw [hY]; unfold sepTuple; rw [app_graph hi, mem_sep]; rfl
-  -- the container's carrier at a slot is every key-related auxiliary type's `allKeys`
   have hCJ : ∀ m' g', m' < r.b.ntypes → KeyRel tr fams[j].lv fams[j].Ds r g' m' →
       allKeys M b rec tr nuser fams MJf ls ps (nuser + g') = carrier (MJf r) lsJ r.b ρJ m' :=
     fun m' g' hm' hk => by rw [N.allKeys_slotK hl hps hX hj hr hm' hk, hlsJ, hρJ]
@@ -140,7 +143,6 @@ theorem ge_step {ls : List Nat} {ps : List V} (hl : ls.length = b.uvars)
       Is M ls b ps.reverse (nuser + g') = Is (MJf r) lsJ r.b ρJ m' := fun m' g' hm' hk => by
     obtain ⟨_, _, hsp⟩ := N.slotSpec hj hr hm' hk
     rw [← hlsJ, ← hρJ]; exact aux_Is S cJ hsp hm' _ ls ps.reverse
-  -- `Y` reads only the key class of a slot
   have hYcongr : ∀ m₁ m₂ g', m₁ < r.b.ntypes → m₂ < r.b.ntypes →
       KeyRel tr fams[j].lv fams[j].Ds r g' m₁ → KeyRel tr fams[j].lv fams[j].Ds r g' m₂ →
       Y m₁ = Y m₂ := fun m₁ m₂ g' h1 h2 k1 k2 => by
@@ -151,7 +153,6 @@ theorem ge_step {ls : List Nat} {ps : List V} (hl : ls.length = b.uvars)
     refine famSpace_ext (hYmem m₁ h1) (eI ▸ hYmem m₂ h2) fun i hi => SetTheory.ext fun z => ?_
     rw [hYapp m₁ i hi, hYapp m₂ i (eI ▸ hi), eC]
     exact and_congr_right fun _ => forall_congr' fun g => imp_congr_left (eP g)
-  -- our tuple: `Y` at the auxiliary types key-related to a slot of `r`, the carrier elsewhere
   let X : Nat → V := fun s =>
     if h : nuser ≤ s ∧ ∃ m', m' < r.b.ntypes ∧ KeyRel tr fams[j].lv fams[j].Ds r (s - nuser) m'
     then Y h.2.choose else carrier M ls b ps.reverse s
@@ -212,7 +213,6 @@ theorem ge_step {ls : List Nat} {ps : List V} (hl : ls.length = b.uvars)
     unfold auxAt at h; split at h
     · simp at h
     · omega
-  -- `Y` is closed under the container's functor
   have hclosed : TupleLe r.b.ntypes (Is (MJf r) lsJ r.b ρJ) (Φ (MJf r) lsJ r.b ρJ Y) Y := by
     intro m' hm' i hi z hz
     obtain ⟨g₀, hk₀⟩ := (hslots m' hm').1

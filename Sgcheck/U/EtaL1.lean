@@ -1,7 +1,15 @@
-import Sgcheck.U.EtaTrans
-import Sgcheck.U.EtaCanon3
+module
 
-/-! # Structure η: relations of a chain's row to the canonical entries (layer 6, part 12) -/
+public import Sgcheck.U.EtaTrans
+public import Sgcheck.U.EtaCanon3
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
+
+/-! # Structure η: relations of a chain's row to the canonical entries -/
 
 namespace Soulgem.Spec
 namespace SBlock
@@ -9,7 +17,6 @@ open Lean Lean4Lean Lean4Lean.VEnv Lean4Lean.VEnv.Glued Soulgem.BlockModel Soulg
 
 variable {b : SBlock} {c : SCtor} {K : Base} {E : VEnv}
 
-/-- The type former row's parameter entries, against the rule's, as `RelE`: types, terms, tokens. -/
 theorem paramsRelE (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
     (H : EtaBase E b c) {ls ls0 : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U) (hwf0 : ∀ l ∈ ls0, l.WF K.U)
     (eL0 : List.Forall₂ (· ≈ ·) ls0 ls) {O : Oracle}
@@ -49,7 +56,7 @@ theorem paramsRelE (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)
   have htl : i < (b.params.map (VExpr.instL ls)).length := by simpa using hil
   have hS0 := TelRaw.entry_type hT0' i h0 htl0
   have hSP := TelRaw.entry_type hTP i hP htl
-  simp only [List.getElem_map, getElem!_pos b.params i hil] at hS0 hSP
+  simp only [List.getElem_map] at hS0 hSP
   have hi' : i < b.nparams := by simpa [nparams] using hil
   obtain ⟨u, hu⟩ := (H.hP i hi').1
   have hΓi := onCtx_params H i (Nat.le_of_lt (by simpa [nparams] using hil))
@@ -66,8 +73,6 @@ theorem paramsRelE (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)
   exact TyEq.trans e1 e2
 
 
-/-- The chain's field prefix, as entailed by the type former's `fty` tokens (`FieldEnt`), against the canonical
-field entries: types, terms and tokens. -/
 theorem fields_relE (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
     (H : EtaEnv E b c) (hctx : CtxOK E b b.params.reverse b.nparams) {ls rls : List VLevel}
     (hls : ∀ l ∈ ls, l.WF K.U) (hrls : blockLs b rls = ls) {σP : VExpr.Subst}

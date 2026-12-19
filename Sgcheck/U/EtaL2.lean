@@ -1,6 +1,14 @@
-import Sgcheck.U.EtaL1
+module
 
-/-! # Structure η: the field tokens of one chain at the canonical entries (layer 6, part 13) -/
+public import Sgcheck.U.EtaL1
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
+
+/-! # Structure η: the field tokens of one chain at the canonical entries -/
 
 namespace Soulgem.Spec
 namespace SBlock
@@ -34,8 +42,6 @@ theorem RuleCtx.W0 (R : RuleCtx K O E b c ls esP σP ρP) :
     show esP.take b.nparams = esP from List.take_of_length_le (by have := R.hesP; omega)] at this
 
 
-/-- A `fty` token of a realizable chain's prefix (`Pt`-realizable) lies in the declared field type's raw
-observations at the canonical entries, and the entries fit a row of the chain. -/
 theorem fty_rel (R : RuleCtx K O E b c ls esP σP ρP) {Pt : Tok → Prop}
     (hPt : ∀ τ, Pt τ → Down K (TT K O b (b.types[0]!).name c.name ls (Spec.vars esP.length 0 b.nparams)
       (entσ .id esP) (entρ ρnil esP)) τ)
@@ -60,7 +66,6 @@ theorem fty_rel (R : RuleCtx K O E b c ls esP σP ρP) {Pt : Tok → Prop}
     fty_trans R.hKo R.hΓ₀ R.H.ordered R.hv R.H.toEtaBase R.hls hk R.hTelP hTelC hwf0 hls0 hrelP hrelF hd⟩
 
 
-/-- The canonical prefix's substitution is the earlier projections' substitution. -/
 theorem canon_σ {m : VExpr} {k : Nat} {esC : List (VExpr × VExpr × List Tok)} {σC : VExpr.Subst} {ρC : SEnv}
     (hTelC : TelRaw K O (((c.fields.map (·.ty)).take k).map (VExpr.instL ls)) σP ρP esC σC ρC)
     (hC1 : esC.length = k)
@@ -72,7 +77,6 @@ theorem canon_σ {m : VExpr} {k : Nat} {esC : List (VExpr × VExpr × List Tok)}
   simp only [entArgs, List.getElem_map, projms, List.getElem_range]
   exact hC2 j (by simpa [entArgs] using h1)
 
-/-- One chain's field-`k` tokens are realizable at the canonical entry's projection and type. -/
 theorem chain_field_real (R : RuleCtx K O E b c ls esP σP ρP) {Pt : Tok → Prop}
     (hPt : ∀ τ, Pt τ → Down K (TT K O b (b.types[0]!).name c.name ls (Spec.vars esP.length 0 b.nparams)
       (entσ .id esP) (entρ ρnil esP)) τ)

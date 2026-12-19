@@ -1,38 +1,24 @@
 name = "soulgem"
-defaultTargets = ["Soulgem", "SoulgemReach", "ConLeche", "Lean4Lean", "Batteries"]
+defaultTargets = ["Soulgem", "ConLeche", "Lean4Lean", "Batteries"]
 
-# Vendored sources build as libraries of this package, so the build needs no network and no other lakefile.
-# Module names are the upstream ones, so every declaration keeps its upstream name.
+# batteries @ 66e469188fe07963e5cf666c7d4433f45b8131c5, lean4lean @ 23fd0341e823a332ce5df21a1897c8afcbf34471,
+# con-leche @ 65e74db49e89ad2bbd1e90aa4f784954db41fa3a: vendored sources, upstream module names.
 
-# batteries @ 66e469188fe07963e5cf666c7d4433f45b8131c5; its lakefile sets this option package-wide.
 [[lean_lib]]
 name = "Batteries"
 srcDir = "vendor/batteries"
 globs = ["Batteries.+"]
 leanOptions = {linter.missingDocs = true}
 
-# lean4lean @ 23fd0341e823a332ce5df21a1897c8afcbf34471
 [[lean_lib]]
 name = "Lean4Lean"
 srcDir = "vendor/lean4lean"
 globs = ["Lean4Lean.+"]
 
-# con-leche @ 65e74db49e89ad2bbd1e90aa4f784954db41fa3a
 [[lean_lib]]
 name = "ConLeche"
 globs = ["ConLeche.+"]
 
-# The default target is the headline closure (and SoulgemReach, below), buildable on an
-# ordinary machine: Standard (soundness), SpecK.Sound (the Spec_K theorems) and what they import (81 modules of
-# `Soulgem`; one, SpecK.NatOps.LevelDec, is SoulgemNatOps' by glob and enters through SpecK.Defs for U1's
-# `pinEq`), plus ProjM, SubBase, Escape, Derivable and NatAdmitted, which the roots' axiom check reads.
-# Lake builds a module only when some library's globs match it, so the globs of the two libraries below
-# partition `Soulgem.*`: this one takes the directories and files of the closure, SoulgemNatOps the rest.
-# Both own the root `Soulgem` (one source tree); an import resolves through either. The gate builds both and
-# compares the built modules with `git ls-files` (COVERAGE), so a module in neither fails there.
-# A plain `lake build` is wider than this closure: SoulgemReach, also a default target, imports Soulgem.SpecK.Templ
-# (Reach.StepInv) and LitReady (Reach.Tab), so the default targets' import closure holds 158 SoulgemNatOps modules
-# (an import scan of this tree: 287 tracked modules in all, 158 of them SoulgemNatOps; release checklist 2026-12-12).
 [[lean_lib]]
 name = "Soulgem"
 globs = ["Soulgem.Base", "Soulgem.Collapse", "Soulgem.CoreDecls", "Soulgem.CoreModel", "Soulgem.Extend",
@@ -40,45 +26,32 @@ globs = ["Soulgem.Base", "Soulgem.Collapse", "Soulgem.CoreDecls", "Soulgem.CoreM
          "Soulgem.Standard", "Soulgem.Tel", "Soulgem.Model.+", "Soulgem.Spec.+", "Soulgem.SpecK.Defs",
          "Soulgem.SpecK.Escape", "Soulgem.SpecK.ProjM", "Soulgem.SpecK.Sound", "Soulgem.SpecK.SubBase"]
 
-# Not a default target: `lake build SoulgemNatOps` builds the rest of `Soulgem` (the NatOps proof, the literal
-# template Templ and OfNat* built on it, KNTable, the litReady theorems). Measured need (natops-compact, natc-meas):
-# 300 modules (with Checks.NatOps*Roots), 8,591 s serial module wall, largest module 11.8 GB (a Bridge LinkX
-# control); before the per-closure facts were removed, 2,292 modules, 8,471 s wall on 5 cpus (warm-gate-2).
-# CI job `natops` in .github/workflows/ci.yml.
 [[lean_lib]]
 name = "SoulgemNatOps"
 roots = ["Soulgem"]
 globs = ["Soulgem.SpecK.NatOps.+", "Soulgem.SpecK.Templ", "Soulgem.SpecK.TemplQ", "Soulgem.SpecK.TemplCertData",
          "Soulgem.SpecK.TemplPinData", "Soulgem.SpecK.TemplOfNat", "Soulgem.SpecK.OfNatCore",
          "Soulgem.SpecK.OfNatCertData", "Soulgem.SpecK.OfNatPinData", "Soulgem.SpecK.OfNatQ",
-         "Soulgem.SpecK.KNTable", "Soulgem.SpecK.LitNames", "Soulgem.SpecK.LitNamesQ", "Soulgem.SpecK.LitReady",
-         "Checks.NatOpsRoots", "Checks.NatOpsWFRoots"]
+         "Soulgem.SpecK.KNTable", "Soulgem.SpecK.LitNames", "Soulgem.SpecK.LitNamesQ", "Soulgem.SpecK.LitReady"]
 
-# Kernel probes and the roots' axiom check; not a default target: `lake build Checks`. The two NatOps roots checks
-# (Checks.NatOpsRoots, Checks.NatOpsWFRoots) belong to SoulgemNatOps above: they import 285 and 230 of its modules, so
-# a glob `Checks.+` made `lake build Checks` build the whole NatOps proof (CI's "build" job; the same OOM v0.1.2 hit at 4 and 7 GB).
 [[lean_lib]]
 name = "Checks"
 globs = ["Checks.CoreTie", "Checks.KDerive", "Checks.KReduce", "Checks.Kernel", "Checks.LevelPin", "Checks.NPBeta",
-         "Checks.PolicyCore", "Checks.Roots", "Checks.SpecKGaps", "Checks.SpecProbes", "Checks.StandInK4"]
+         "Checks.PolicyCore", "Checks.ReleaseCond", "Checks.Roots", "Checks.SpecKGaps", "Checks.SpecProbes",
+         "Checks.StandInK4"]
 
-# Examples.Checker.*: the typed WF, Tr and Level checkers that Sgcheck.U imports (the admitted-example modules were removed,
-# v0.2.0 chainsaw item 4); not a default target: `lake build Examples`.
 [[lean_lib]]
 name = "Examples"
 globs = ["Examples.+"]
 
-# The consumers of Spec_K that its claims rest on (W7 audit B2, route R2): the checker-reach chain (TrCN = Transfer,
-# GoodB, NestAgree, Chain; LinkTN = LinkTDefs, LinkTDefsN, LinkT, LinkTN), moved from soulgem design/checker-reach2/gate
-# and design/linkt/gate, where closure-batch/chain.sh assembled each half into one module by grep -v ^import. A
-# default target, so every plain lake build and the release build it (an unbuilt consumer is re-established by no release step).
 [[lean_lib]]
 name = "SoulgemReach"
 globs = ["Reach.+"]
 
-# C6: the input policy P over the official checker's own parse (Policy/Defs.lean); not a default target.
-# `lake build policy` builds the evaluator, which imports only the toolchain's LeanExport; Checks/PolicyCore.lean ties
-# P's core-name list to Core.coreConsts.
+[[lean_lib]]
+name = "Release"
+roots = ["Checks.ReleaseRoots"]
+
 [[lean_lib]]
 name = "Policy"
 globs = ["Policy.Defs", "Policy.Struct", "Policy.ReplayModel", "Policy.ReplayVendored", "Policy.Pin436", "Policy.Pinned", "Policy.Excl", "Policy.Run"]
@@ -87,9 +60,6 @@ globs = ["Policy.Defs", "Policy.Struct", "Policy.ReplayModel", "Policy.ReplayVen
 name = "policy"
 root = "Policy.Main"
 
-# Instruments for P against K-replay item 1 (k-policy436 r2): `account` replays an honest export through the kernel
-# and compares R's final environment with E; `mutants` runs P and Replay's own code over a model kernel on mutants of
-# an honest export, and runs no kernel.
 [[lean_exe]]
 name = "account"
 root = "Policy.Account"
@@ -98,19 +68,30 @@ root = "Policy.Account"
 name = "mutants"
 root = "Policy.Mutants"
 
-# The compiled Spec_K checker's library (C3/C4). Its own library, outside the K roots:
-# it imports them, they never import it. Only the untyped claim line (Sgcheck.U.*) and what it imports remain;
-# the typed checker's executable and its Sound, Sweep and Diag modules were removed (v0.2.0 chainsaw, item 4).
 [[lean_lib]]
 name = "Sgcheck"
 globs = ["Sgcheck.+"]
 
-# The C3/C4 claim binary: usweep only; its trusted base is `tools/census.py run --module Sgcheck.U.Main`.
 [[lean_exe]]
 name = "sgcheck-u"
 root = "Sgcheck.U.Main"
+moreLinkArgs = ["Sgcheck/U/stack_init.c"]
 
-# N4 card r3: sizes of B_K's entries, and Policy/Pin436.lean (B_K's entries as Lean literals), which it generates.
+[[lean_exe]]
+name = "soulgem-claim"
+root = "Sgcheck.U.ClaimMain"
+moreLinkArgs = ["Sgcheck/U/stack_init.c"]
+
+[[lean_exe]]
+name = "sgcheck-fixtures"
+root = "Sgcheck.U.VerdictFixtures"
+moreLinkArgs = ["Sgcheck/U/stack_init.c"]
+
+[[lean_exe]]
+name = "sgarena"
+root = "Sgcheck.U.Arena"
+moreLinkArgs = ["-Wl,--wrap=lean_initialize", "Sgcheck/U/arena_init.c", "Sgcheck/U/stack_init.c"]
+
 [[lean_exe]]
 name = "pingen"
 root = "Policy.PinGen"

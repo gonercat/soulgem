@@ -1,15 +1,22 @@
-import Sgcheck.U.SweepLit
+module
 
-/-! # The template-core row: `templChk` decides `TemplCore` at the chain environment
+public import Sgcheck.U.SweepLit
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Init.Util
+import all Std.Data.DHashMap.Basic
+import all Std.Data.DHashMap.Internal.AssocList.Basic
+import all Std.Data.DHashMap.Internal.Defs
+import all Std.Data.DHashMap.Internal.Index
 
-`TemplCore` is stated at the chain environment, the sweep decides it over its own exact constants and the equations it
-holds. `SwInv` says the sweep's constants are the chain's (`EnvLE`) and every equation it offers is the chain's, so a
-passing `templChk` gives `TemplCore` at the chain environment, given the core below it. -/
+@[expose] public section
+
+/-! # The template-core row: `templChk` decides `TemplCore` at the chain environment -/
 
 namespace Sgcheck.U.Sweep
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK Soulgem.SpecK.Transfer Soulgem.Checker Soulgem.BlockModel Soulgem.Nested Soulgem.SpecK.NatOps
 
-/-- `templCoreB_sound` with the Bool decided in `env` and the conclusion in a larger `envC`. -/
 theorem templCoreB_sound2 {env envC : VEnv} {avail : VDefEq → List VDefEq} (hle : Soulgem.Core.coreEnv ≤ envC)
     (hcons : ∀ {c ci}, env.constants c = some ci → envC.constants c = some ci)
     (hav : ∀ d q, q ∈ avail d → envC.defeqs q) (h : templCoreB env avail = true) : TemplCore envC := by

@@ -1,6 +1,26 @@
-import Lean.Structure
-import Lean4Lean.Expr
-import Lean4Lean.Environment.Basic
+module
+
+public import Lean.Structure
+public import Lean4Lean.Expr
+public import Lean4Lean.Environment.Basic
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Range.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Data.PersistentHashMap
+import all Lean.Data.SMap
+import all Lean.Declaration
+import all Lean.Environment
+import all Lean.Expr
+import all Lean.Level
+import all Lean.Util.InstantiateLevelParams
+import all Lean.Util.ReplaceExpr
+import all Std.Data.DHashMap.Basic
+import all Std.Data.DHashMap.Internal.AssocList.Basic
+import all Std.Data.DHashMap.Internal.Defs
+import all Std.Data.DHashMap.Internal.Index
+
+@[expose] public section
 
 namespace Lean4Lean
 open Lean hiding Environment

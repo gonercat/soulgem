@@ -1,9 +1,14 @@
-import Sgcheck.U.EtaJoin
+module
 
-/-! # Structure η: the fit of a plain entry list against a telescope's entries (layer 6, part 9)
+public import Sgcheck.U.EtaJoin
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
 
-`TelRaw.fits2E` is `TelRaw.fits2P` with the second side a plain list of entries (a chain's fields, which are
-realizable one by one and not a `TelRaw` of the rule's substitution) and only the `TmEq` branch. -/
+@[expose] public section
+
+/-! # Structure η: the fit of a plain entry list against a telescope's entries -/
 
 namespace Lean4Lean
 namespace VEnv
@@ -52,11 +57,7 @@ end Glued
 end VEnv
 end Lean4Lean
 
-/-! # Structure η: the tokens of a chain's field types (layer 6, part 10)
-
-`fty_data`: a token `y'` that is the next-field type's observation of a realizable chain's prefix (a `fty` token
-the chain's own realizability requires) lies in the raw observations of the declared field type at a row of the
-type former, whose field entries are `FieldEnt`-related to the chain's own. -/
+/-! # Structure η: the tokens of a chain's field types -/
 
 namespace Lean4Lean
 namespace VEnv

@@ -1,8 +1,19 @@
 /- GENERATED (soulgem natops-wf) for Nat.div; do not edit. -/
-import Soulgem.SpecK.NatOps.Bridge.LinkTN
-import Soulgem.SpecK.NatOps.Bridge.ILOrd
-import Soulgem.SpecK.NatOps.WF.Div.ZData
-import Soulgem.SpecK.NatOps.Bridge.DivLinkD
+module
+
+public import Reach.LinkTN
+public import Soulgem.SpecK.NatOps.Bridge.ILOrd
+public import Soulgem.SpecK.NatOps.WF.Div.ZData
+public import Soulgem.SpecK.NatOps.Bridge.DivLinkD
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+
+@[expose] public section
+
 namespace Soulgem.SpecK.NatOps.Bridge.Div.O1
 open Lean Lean4Lean Soulgem.Spec Soulgem.SpecK Soulgem.CheckerReach
 open Soulgem.SpecK.NatOps.ZDiv (zConsts zDefs)

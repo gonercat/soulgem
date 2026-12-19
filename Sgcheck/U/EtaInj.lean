@@ -1,11 +1,14 @@
-import Sgcheck.U.EtaFwd
+module
 
-/-! # η blocks at entries given without an ι telescope (nested containers)
+public import Sgcheck.U.EtaFwd
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
 
-`iotaK` and `m2_fields` read the rule's entries from the η block's own ι telescope. A container of a nested block
-meets the η structure at the entries of `J.c Ds fs`: the parameters are terms and there are no motive and minor
-binders. These versions take the entries `es` (a list whose `take n ++ drop (n+2)` is the declared context's
-substitution, the two middle entries unread) and the substitution's typing. -/
+@[expose] public section
+
+/-! # η blocks at entries given without an ι telescope (nested containers) -/
 
 namespace Soulgem.Spec
 namespace SBlock
@@ -13,7 +16,6 @@ open Lean Lean4Lean Lean4Lean.VEnv Lean4Lean.VEnv.Glued Soulgem.BlockModel Soulg
 
 variable {b : SBlock} {c : SCtor} {K : Base} {E : VEnv}
 
-/-- The projection of a constructor value is the field, at declared-context entries: `iotaK` without the telescope. -/
 theorem iotaD (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
     (H : EtaEnv E b c) (hctx : CtxOK E b b.params.reverse b.nparams) {ls : List VLevel}
     (hls : ∀ l ∈ ls, l.WF K.U) {es : List (VExpr × VExpr × List Tok)}
@@ -37,7 +39,6 @@ theorem iotaD (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hl
   rw [eT] at h1
   exact .defeqDF hconv h1
 
-/-- The field's type under the major's projections, at the entries, is the declared type at the earlier fields. -/
 theorem fieldTy_decl (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
     (H : EtaEnv E b c) (hctx : CtxOK E b b.params.reverse b.nparams) {ls : List VLevel}
     (hls : ∀ l ∈ ls, l.WF K.U) {es : List (VExpr × VExpr × List Tok)}
@@ -59,9 +60,7 @@ theorem fieldTy_decl (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.
   rw [← eT, ← fieldTy_tau H ls hctx hes ha] at hconv
   exact ⟨_, hconv⟩
 
-/-- Two lists of entries whose parameters are paired (`Wp`) and whose first `a` fields are convertible at the declared
-types are a pair of substitutions of the declared fields' context. -/
-theorem pairPrefix (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
+theorem pairPrefix (_hKo : K.env.Ordered) (_hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
     (H : EtaBase E b c) {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U)
     {es1 es2 : List (VExpr × VExpr × List Tok)} (h1 : es1.length = b.nparams + 2 + c.fields.length)
     (h2 : es2.length = b.nparams + 2 + c.fields.length)
@@ -90,14 +89,12 @@ theorem pairPrefix (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)
         l.take b.nparams ++ (l.drop (b.nparams + 2)).take (a + 1) =
         (l.take b.nparams ++ (l.drop (b.nparams + 2)).take a) ++ [l[b.nparams + 2 + a]] := by
       intro l hl
-      rw [List.take_succ, List.getElem?_eq_getElem (by simp; omega), Option.toList_some, List.getElem_drop]
+      rw [List.take_add_one, List.getElem?_eq_getElem (by simp; omega), Option.toList_some, List.getElem_drop]
       simp
     rw [fieldCtx_succ b c ha', List.map_cons, e1 es1 hesr, e1 es2 hese, entσ_snoc, entσ_snoc]
     exact .cons (u := ((c.fields[a]!).sort).inst (blockLs b ls)) hW
       (((H.hFt a ha').1.instL hlsB).mono hle) (hFa a (by omega))
 
-/-- Constructor injectivity for an η structure, up to conversion: two constructor applications convertible at the
-major's type have convertible fields (strong induction on the field index, as `m2_fields`). -/
 theorem ctor_inj (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
     (H : EtaEnv E b c) (hctx : CtxOK E b b.params.reverse b.nparams) {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U)
     {es1 es2 : List (VExpr × VExpr × List Tok)} (h1 : es1.length = b.nparams + 2 + c.fields.length)

@@ -1,10 +1,12 @@
-import Lean4Lean.Theory.VDecl
-import Lean4Lean.Theory.Typing.Basic
-/-!
-# Base definitions shared by the specification and the model
+module
 
-Restated from upstream lean4lean's `Lean4Lean.Theory.Typing.Env`, which this repo does not vendor.
--/
+public import Lean4Lean.Theory.VDecl
+public import Lean4Lean.Theory.Typing.Basic
+import all Init.Prelude
+
+@[expose] public section
+
+/-! # Base definitions shared by the specification and the model -/
 
 namespace Soulgem
 open Lean4Lean

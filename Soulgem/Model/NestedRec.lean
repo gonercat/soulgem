@@ -1,5 +1,14 @@
-import Soulgem.Model.NestedAdd
-import Soulgem.Model.NestedVal
+module
+
+public import Soulgem.Model.NestedAdd
+public import Soulgem.Model.NestedVal
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
 
 /-! # The nested model -/
 

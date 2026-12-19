@@ -1,15 +1,18 @@
-import Sgcheck.U.NestedUser
+module
 
-/-! # Auxiliary members of a nested block: the presentation of their restored ι rules
+public import Sgcheck.U.NestedUser
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
 
-The restored rule of an auxiliary member `d` reads its recursor under the table's name `r` and its constructor
-through the container: `Aux.c params fields` restores to `J.c Ds fields`, `Ds` the key's arguments placed at the
-rule's depth. -/
+@[expose] public section
+
+/-! # Auxiliary members of a nested block: the presentation of their restored ι rules -/
 
 namespace Soulgem.Nested
 open Lean4Lean Soulgem Soulgem.Spec
 
-/-- A spine headed by a recursor name of the table: restoration renames the head and acts on the arguments. -/
 theorem rb_appN_rec {T : Translated} {ar : List (Name × Name)} {c r : Name} {p : Name × Name}
     (hp : ar.find? (·.1 == c) = some p) (hpr : p.2 = r) (h2 : T.aux.find? (·.name == c) = none)
     (h3 : T.auxOfCtor? c = none) (n : Nat) (ls : List VLevel) (args : List VExpr) (d : Nat) :
@@ -42,9 +45,6 @@ end Soulgem.Nested
 namespace Lean4Lean.VEnv.Glued
 open VExpr Soulgem Soulgem.Spec Soulgem.Nested
 
-/-- The presentation of the restored ι rule `(d, q)` of an auxiliary member: the user presentation's binders, the
-recursor under the table's name `r`, and the constructor `Ic`-side: `Aux.c` restores to the container's constructor
-at the key's levels `Ils`, applied to the key's arguments `Ds` placed at the rule's depth. -/
 def auxRuleP (T : Translated) (ar : List (Name × Name)) (b : SBlock) (d q : Nat) (r : Name) (a : Aux)
     (Ic : Name) (Ils : List VLevel) (Ds : List VExpr) : RuleP :=
   let u := userRuleP T ar b d q
@@ -62,7 +62,6 @@ theorem appN_ne_const : ∀ (xs : List VExpr) (f x : VExpr) (c : Name) (ls : Lis
     have := appN_ne_const xs (f.app x) y c ls
     simpa [appN] using this
 
-/-- The restored constructor application of an auxiliary member. -/
 theorem rb_intro_aux (T : Translated) (ar : List (Name × Name)) (b : SBlock) {d q : Nat} {r : Name} {a : Aux}
     {Ic : Name} {Ils : List VLevel} {Ds : List VExpr}
     (h1 : ar.find? (·.1 == (iCtor b d q).name) = none) (h2 : T.aux.find? (·.name == (iCtor b d q).name) = none)
@@ -90,7 +89,6 @@ theorem rb_intro_aux (T : Translated) (ar : List (Name × Name)) (b : SBlock) {d
   rw [hdrop]
   rfl
 
-/-- The restored ι rule of an auxiliary member is the presentation's rule. -/
 theorem restoredIota_aux (T : Translated) (ar : List (Name × Name)) (b : SBlock) {d q : Nat}
     (hd : d < b.ntypes) {r : Name} {p0 : Name × Name} {a : Aux} {Ic : Name} {Ils : List VLevel} {Ds : List VExpr}
     (hrec : ar.find? (·.1 == b.recName d) = some p0) (hpr : p0.2 = r)
@@ -147,8 +145,6 @@ def auxRuleC (tr : Translated) (b : SBlock) (nuser d q : Nat) : RuleP :=
   auxRuleP (nestedTr tr b) (auxRecTable b nuser) b d q (auxRecTable b nuser)[d - nuser]!.2 (auxOf tr b nuser d)
     h.1 h.2.1 h.2.2
 
-/-- What the sweep decides of an auxiliary member's names (the aux part of `NestedData`): the recursor is in the
-table and clean of aux names, the constructor is an auxiliary one, and the key is a constant applied to arguments. -/
 structure AuxClean (tr : Translated) (b : SBlock) (nuser d q : Nat) : Prop where
   recFind : (auxRecTable b nuser).find? (·.1 == b.recName d) = some (b.recName d, (auxRecTable b nuser)[d - nuser]!.2)
   recAux : (nestedTr tr b).aux.find? (·.name == b.recName d) = none

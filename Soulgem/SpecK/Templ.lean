@@ -1,30 +1,29 @@
-import Soulgem.SpecK.NatOps.CertifyRun
-import Soulgem.SpecK.NatOps.Weaken
-import Soulgem.SpecK.NatOps.NumDiv
-import Soulgem.SpecK.TemplPinData
-import Soulgem.SpecK.TemplQ
-import Soulgem.SpecK.TemplCertData
-import Soulgem.Model.BlockFinal
-import Soulgem.NatAdmitted
-/-!
-# The string-literal template types and equals the kernel's expansion (G29)
+module
 
-`TemplCore env` says `env` holds Spec_K's core environment, 3b's numeral pins (`NatCore`) and the template's pins
-(`templConsts`, `templDefs`; generated). `templEnv` is the least such
-environment. Its generic questions (TemplQ.lean: a character's `UInt32` value at a code point and bound proof,
-the template at a character list, the list constructors, `templLe`'s head, the validity proof's heads at two
-propositions; no numeral above 32) are checked by
-NatOps' certified conversion on a recorded run of the certificate search (`templCertTable`,
-  generated; untrusted, every certificate re-checked by the kernel here). The numerals
-enter by NatOps' native steps (`natStep_derivable`, `natB_succ`) and by substitution (`HasType.instNC`); the results
-hold at `templEnv` and, by monotonicity, at every environment holding the pins.
+public meta import Soulgem.SpecK.NatOps.CertifyRun
+public import Soulgem.SpecK.NatOps.Weaken
+public import Soulgem.SpecK.NatOps.NumDiv
+public import Soulgem.SpecK.TemplPinData
+public import Soulgem.SpecK.TemplQ
+public meta import Soulgem.SpecK.TemplCertData
+public import Soulgem.Model.BlockFinal
+public meta import Soulgem.NatAdmitted
+import all Init.Control.State
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Order.Factories
+import all Init.Data.Repr
+import all Init.Prelude
+import all Init.Util
+import all Lean.Level
+public import Soulgem.CoreModel
+public import Soulgem.SpecK.NatOps.CertifySound
+public import Soulgem.SpecK.NatOps.NatCoreData
 
-The pins split in two. `String.ofList` and its proof auxiliary are pinned only for `strC_defeq_templ` (`TemplCore`,
-at `templEnvS`); the template itself names neither, and `templ_hasType` asks `TemplCore0`, the pins without them
-(`templEnv`). So a literal introduced before `String.ofList` is declared (the kernel types it there, `infer_lit`) has its
-typing too. String's own closure holds every `TemplCore0` name (the template's pins outside it
-are exactly `String.ofList` and `String.ofList._proof_1`; natCore's pins are all inside it).
--/
+@[expose] public section
+
+/-! # The string-literal template types and equals the kernel's expansion -/
 namespace Soulgem.SpecK
 open Lean Lean4Lean VExpr Soulgem.Spec Soulgem.BlockModel
 open Soulgem.SpecK.NatOps hiding natTy
@@ -47,8 +46,6 @@ def templEnv : VEnv where
     | none => templPins.lookup n
   defeqs d := Soulgem.Core.coreEnv.defeqs d ∨ ∃ p ∈ templRules, p.2 = d
 
-/-- `env` holds the core environment, 3b's numeral pins and the template's pins but `String.ofList`'s: what
-`templ_hasType` reads. -/
 def TemplCore0 (env : VEnv) : Prop :=
   Soulgem.Core.coreEnv ≤ env ∧ NatCore env ∧
     (∀ p ∈ templConsts0, env.constants p.1 = some p.2) ∧ ∀ p ∈ templDefs0, env.defeqs p.2
@@ -109,7 +106,6 @@ theorem natCore_templEnv : NatCore templEnv :=
   ⟨fun p hp => constB_sound (List.all_eq_true.mp natCorePins_templEnv p hp),
    fun p hp => Or.inr ⟨p, List.mem_append_left _ hp, rfl⟩⟩
 
-/-- `templEnv` is the least environment holding the pins. -/
 theorem templEnv_le {env : VEnv} (h : TemplCore0 env) : templEnv ≤ env :=
   ⟨fun {n a} hn => by
     simp only [templEnv] at hn
@@ -199,7 +195,6 @@ def templConv : Conv := TemplCert.templCertTable.convX (fun n => templRules.look
 theorem templConv_sound : templConv.Sound templEnv :=
   TemplCert.templCertTable.convX_sound _ fun c df h => Or.inr ⟨(c, df), lookup_mem h, rfl⟩
 
--- each question of `templTypings` and `templRows`, one kernel run each
 theorem q_u : inferC templEnv 0 templConv uCtx uvalB = some u32Ty := by decide +kernel
 theorem q_mk : inferC templEnv 0 templConv [] (.const ``Char.mk []) = some charMkTy := by decide +kernel
 theorem q_templ : inferC templEnv 0 templConv [listCharTy] (templOf (.bvar 0)) = some strTy := by decide +kernel
@@ -259,7 +254,6 @@ theorem templBnd_inst (e : VExpr) (k : Nat) : templBnd.inst e k = templBnd :=
 theorem inst_closed {x : VExpr} (cx : x.ClosedN) (e : VExpr) (k : Nat) : x.inst e k = x :=
   cx.instN_eq (Nat.zero_le _)
 
-/-- The residue `inst` leaves of a closed term substituted under one binder. -/
 theorem lift0_inst {y : VExpr} (cy : y.ClosedN) (e : VExpr) : ((VExpr.bvar 0).lift.inst y (0 + 1)).inst e = y := by
   have : (VExpr.bvar 0).lift.inst y (0 + 1) = y.lift := rfl
   rw [this, cy.lift_eq, inst_closed cy]
@@ -292,12 +286,10 @@ theorem validV_inst (x e : VExpr) (k : Nat) : (validV x).inst e k = validV (x.in
   show (appN (.const ``Or []) [vA x, vB x]).inst e k = appN (.const ``Or []) [vA (x.inst e k), vB (x.inst e k)]
   simp only [appN_inst, List.map_cons, List.map_nil, vA_inst, vB_inst, VExpr.inst]
 
-/-- Substitute a closed term for the one variable of a context. -/
 theorem defeq_inst1 {A e₁ e₂ T x : VExpr} (hx : templEnv.HasType 0 [] x A) (h : templEnv.IsDefEq 0 [A] e₁ e₂ T) :
     templEnv.IsDefEq 0 [] (e₁.inst x) (e₂.inst x) (T.inst x) :=
   IsDefEq.instNC templEnv_closed hx .zero h
 
-/-- Substitute closed terms for the two variables of a context whose inner type is closed. -/
 theorem defeq_inst2 {A B e₁ e₂ T x y : VExpr} (cB : B.ClosedN) (hx : templEnv.HasType 0 [] x A)
     (hy : templEnv.HasType 0 [] y B) (h : templEnv.IsDefEq 0 [B, A] e₁ e₂ T) :
     templEnv.IsDefEq 0 [] ((e₁.inst x 1).inst y) ((e₂.inst x 1).inst y) ((T.inst x 1).inst y) := by
@@ -306,7 +298,6 @@ theorem defeq_inst2 {A B e₁ e₂ T x y : VExpr} (cB : B.ClosedN) (hx : templEn
     rwa [inst_closed cB] at this
   exact IsDefEq.instNC templEnv_closed hy .zero (IsDefEq.instNC templEnv_closed hx W h)
 
-/-- Congruence of a binary family over a closed domain. -/
 theorem cong2 {Γ : List VExpr} {F A S a a' b b' : VExpr} (hF : templEnv.HasType 0 Γ F (.forallE A (.forallE A S)))
     (cA : A.ClosedN) (cS : S.ClosedN) (ha : templEnv.IsDefEq 0 Γ a a' A) (hb : templEnv.IsDefEq 0 Γ b b' A) :
     templEnv.IsDefEq 0 Γ (.app (.app F a) b) (.app (.app F a') b') S := by
@@ -385,13 +376,13 @@ theorem le_ty {x y : VExpr} (hx : templEnv.HasType 0 [] x natTy) (hy : templEnv.
   have cx := (closed0 hx).1
   have cy := (closed0 hy).1
   have h2 := defeq_inst2 (by trivial) hx hy t_leb
-  simp only [VExpr.inst, appN_inst, List.map_cons, List.map_nil, ltV_inst, leV_inst, natSuccV_inst, natBleV_inst,
-      eqTrueV_inst, vA_inst, vB_inst, vC_inst, vD_inst, validV_inst, natB_inst, templBnd_inst, VExpr.instVar_zero,
-      VExpr.instVar_succ, VExpr.instVar_upper, VExpr.instVar_lower, inst_closed cx, inst_closed cy, cx.lift_eq, cy.lift_eq] at h2
+  simp only [VExpr.inst, appN_inst, List.map_cons, List.map_nil, leV_inst, natBleV_inst,
+      eqTrueV_inst, VExpr.instVar_zero,
+      VExpr.instVar_succ, VExpr.instVar_lower, inst_closed cx, cx.lift_eq] at h2
   have hr : templEnv.HasType 0 [] (appN (.const ``Eq.refl [.succ .zero]) [boolT, trueV]) (eqTrueV (natBleV x y)) :=
     VEnv.IsDefEq.defeq (cong2 t_eqF (by trivial) (by trivial) hb.symm (VEnv.IsDefEq.hasType hb).2) t_refl
   have h3 := VEnv.HasType.app h2 hr
-  simp only [leV_inst, inst_closed cx, inst_closed cy, lift0_inst cy] at h3
+  simp only [leV_inst, inst_closed cx, lift0_inst cy] at h3
   exact h3
 
 theorem lt_ty {a : Nat} {y : VExpr} (hy : templEnv.HasType 0 [] y natTy)
@@ -402,9 +393,9 @@ theorem lt_ty {a : Nat} {y : VExpr} (hy : templEnv.HasType 0 [] y natTy)
   have hs : templEnv.IsDefEq 0 [] (leV (natB (a + 1)) y) (leV (natSuccV (natB a)) y) (.sort .zero) :=
     cong2 t_leF (by trivial) (by trivial) (natB_succ natIn_templEnv a).symm (VEnv.IsDefEq.hasType hy).1
   have hr := defeq_inst2 (by trivial) (natB_ty a) hy r_lt
-  simp only [VExpr.inst, appN_inst, List.map_cons, List.map_nil, ltV_inst, leV_inst, natSuccV_inst, natBleV_inst,
-      eqTrueV_inst, vA_inst, vB_inst, vC_inst, vD_inst, validV_inst, natB_inst, templBnd_inst, VExpr.instVar_zero,
-      VExpr.instVar_succ, VExpr.instVar_upper, VExpr.instVar_lower, inst_closed cy, (natB_closed a).lift_eq, cy.lift_eq] at hr
+  simp only [VExpr.inst, ltV_inst, leV_inst, natSuccV_inst, 
+      natB_inst, VExpr.instVar_zero,
+      VExpr.instVar_succ, VExpr.instVar_lower, (natB_closed a).lift_eq] at hr
   exact VEnv.IsDefEq.defeq (hs.trans hr.symm) h1
 
 /-! ## `Nat.isValidChar` at a code point -/
@@ -412,7 +403,7 @@ theorem lt_ty {a : Nat} {y : VExpr} (hy : templEnv.HasType 0 [] y natTy)
 theorem ofN_eq (n : Nat) : templEnv.IsDefEq 0 [] (ofNatV (natB n)) (natB n) natTy := by
   have h := defeq_inst1 (natB_ty n) r_ofNat
   simp only [ofNatV, VExpr.inst, appN_inst, List.map_cons, List.map_nil, natTy, VExpr.instVar_zero,
-    (natB_closed n).lift_eq] at h
+    ] at h
   exact h
 
 /-- `Nat.isValidChar`'s body as its pinned equation writes it (numerals through `OfNat.ofNat`). -/
@@ -451,7 +442,7 @@ theorem ivc_eq {x : VExpr} (hx : templEnv.HasType 0 [] x natTy) :
   have e3 : bodyO.inst x = appN (.const ``Or []) [ltV x (ofNatV (natB 0xd800)),
       appN (.const ``And []) [ltV (ofNatV (natB 0xdfff)) x, ltV x (ofNatV (natB 0x110000))]] := by
     simp only [bodyO, ofNatV, VExpr.inst, appN_inst, List.map_cons, List.map_nil, ltV_inst, natTy, natB_inst,
-      VExpr.instVar_zero, cx.lift_eq]
+      VExpr.instVar_zero]
   rw [e3] at h3
   have lt := t_ltF
   have h5 := cong2 t_orF (by trivial) (by trivial) (cong2 lt (by trivial) (by trivial) hx (ofN_eq 0xd800))
@@ -465,10 +456,8 @@ theorem ivc_eq {x : VExpr} (hx : templEnv.HasType 0 [] x natTy) :
 def uvalAt (x p : VExpr) : VExpr :=
   .app (.const ``UInt32.ofBitVec []) (appN (.const ``BitVec.ofFin []) [natB 32, appN (.const ``Fin.mk []) [templBnd, x, p]])
 
-/-- `templChar`'s body at a code point and its two proofs. -/
 def charAt (x p q : VExpr) : VExpr := appN (.const ``Char.mk []) [uvalAt x p, q]
 
-/-- `templChar`'s validity proof. -/
 def qTerm (n : Nat) : VExpr :=
   let ln := natB n
   if n < 0xd800 then appN (.const ``Or.inl []) [vA ln, vB ln, templLe (natB (n + 1)) (natB 0xd800)]
@@ -478,22 +467,21 @@ def qTerm (n : Nat) : VExpr :=
 theorem templChar_eq (n : Nat) : templChar n = charAt (natB n) (templLe (natB (n + 1)) templBnd) (qTerm n) := by
   unfold templChar charAt uvalAt qTerm; split <;> rfl
 
-/-- Substitute the code point and its bound proof into a statement over `uCtx`. -/
 theorem inst_uCtx {x p e₁ e₂ T : VExpr} (hx : templEnv.HasType 0 [] x natTy) (hp : templEnv.HasType 0 [] p (ltV x templBnd))
     (h : templEnv.IsDefEq 0 uCtx e₁ e₂ T) :
     templEnv.IsDefEq 0 [] ((e₁.inst x 1).inst p) ((e₂.inst x 1).inst p) ((T.inst x 1).inst p) := by
   have e2 : (ltV (.bvar 0) templBnd).inst x 0 = ltV x templBnd := by
-    simp only [ltV_inst, templBnd_inst, VExpr.inst, VExpr.instVar_zero, (closed0 hx).1.lift_eq]
+    simp only [ltV_inst, templBnd_inst, VExpr.inst, VExpr.instVar_zero]
   have W1 : Ctx.InstN [] x natTy 1 uCtx [ltV x templBnd] := by
     have := Ctx.InstN.succ (A := ltV (.bvar 0) templBnd) (k := 0)
       (Ctx.InstN.zero (Γ₀ := []) (e₀ := x) (A₀ := natTy))
     rwa [e2] at this
   exact IsDefEq.instNC templEnv_closed hp .zero (IsDefEq.instNC templEnv_closed hx W1 h)
 
-theorem uvalB_inst {x p : VExpr} (cx : x.ClosedN) (cp : p.ClosedN) : (uvalB.inst x 1).inst p = uvalAt x p := by
+theorem uvalB_inst {x p : VExpr} (cx : x.ClosedN) (_cp : p.ClosedN) : (uvalB.inst x 1).inst p = uvalAt x p := by
   simp only [uvalB, uvalAt, VExpr.inst, appN_inst, List.map_cons, List.map_nil, natB_inst, templBnd_inst,
-    VExpr.instVar_zero, VExpr.instVar_succ, VExpr.instVar_upper, VExpr.instVar_lower, inst_closed cx, cx.lift_eq,
-    cp.lift_eq]
+    VExpr.instVar_zero, VExpr.instVar_succ, VExpr.instVar_lower, inst_closed cx, cx.lift_eq,
+    ]
 
 theorem charAt_ty {x p q : VExpr} (hx : templEnv.HasType 0 [] x natTy) (hp : templEnv.HasType 0 [] p (ltV x templBnd))
     (hq : templEnv.HasType 0 [] q (validV x)) : templEnv.HasType 0 [] (charAt x p q) charTy := by
@@ -502,11 +490,11 @@ theorem charAt_ty {x p q : VExpr} (hx : templEnv.HasType 0 [] x natTy) (hp : tem
   have hu := inst_uCtx hx hp t_u
   have ru := inst_uCtx hx hp r_u
   rw [uvalB_inst cx cp] at hu
-  simp only [u32Ty, VExpr.inst, VExpr.instVar_succ, VExpr.instVar_zero, VExpr.instVar_upper, VExpr.instVar_lower,
+  simp only [u32Ty, VExpr.inst, VExpr.instVar_succ, VExpr.instVar_zero, 
     uvalB_inst cx cp, inst_closed cx, cx.lift_eq] at hu ru
   have cu := (closed0 hu).1
   have a1 := VEnv.HasType.app t_mk hu
-  simp only [charMkTy, charTy, VExpr.inst, VExpr.instVar_zero, cu.lift_eq] at a1
+  simp only [charTy, VExpr.inst, VExpr.instVar_zero] at a1
   have hq' := VEnv.IsDefEq.defeq (ru.trans (ivc_eq hx)).symm hq
   exact VEnv.HasType.app a1 hq'
 
@@ -519,7 +507,6 @@ theorem vD_ty {x : VExpr} (hx : templEnv.HasType 0 [] x natTy) : templEnv.HasTyp
 theorem vB_ty {x : VExpr} (hx : templEnv.HasType 0 [] x natTy) : templEnv.HasType 0 [] (vB x) (.sort .zero) :=
   cong2 t_andF (by trivial) (by trivial) (vC_ty hx) (vD_ty hx)
 
-/-- A two-proposition head (`Or.inl`, `Or.inr`, `And.intro`) at two closed propositions. -/
 theorem head_inst {a b e T : VExpr} (ha : templEnv.HasType 0 [] a (.sort .zero)) (hb : templEnv.HasType 0 [] b (.sort .zero))
     (h : templEnv.HasType 0 [.sort .zero, .sort .zero] e T) :
     templEnv.HasType 0 [] ((e.inst a 1).inst b) ((T.inst a 1).inst b) :=
@@ -538,25 +525,25 @@ theorem qTerm_ty {n : Nat} (hv : n < 0xd800 ∨ (0xdfff < n ∧ n < 0x110000)) :
     dsimp only
     have hf := head_inst (vA_ty hx) (vB_ty hx) t_inl
     simp only [VExpr.inst, appN_inst, List.map_cons, List.map_nil, VExpr.instVar_zero, VExpr.instVar_succ,
-      VExpr.instVar_upper, VExpr.instVar_lower, inst_closed ca, ca.lift_eq, cb.lift_eq] at hf
+      VExpr.instVar_lower, inst_closed ca, ca.lift_eq] at hf
     have h := VEnv.HasType.app hf (lt_ty (a := n) (natB_ty 0xd800) (ble_true (by omega)))
-    simp only [VExpr.inst, appN_inst, List.map_cons, List.map_nil, inst_closed ca, inst_closed cb, lift0_inst ca, lift0_inst cb] at h
+    simp only [VExpr.inst, appN_inst, List.map_cons, List.map_nil, inst_closed ca, lift0_inst cb] at h
     exact h
   · rename_i hn
     dsimp only
     have ha := head_inst (vC_ty hx) (vD_ty hx) t_and
     simp only [VExpr.inst, appN_inst, List.map_cons, List.map_nil, VExpr.instVar_zero, VExpr.instVar_succ,
-      VExpr.instVar_upper, VExpr.instVar_lower, inst_closed cc, cc.lift_eq, cd.lift_eq] at ha
+      VExpr.instVar_lower, inst_closed cc, cc.lift_eq] at ha
     have h1 := VEnv.HasType.app ha (lt_ty (a := 0xdfff) hx (ble_true (by omega)))
-    simp only [VExpr.inst, appN_inst, List.map_cons, List.map_nil, VExpr.instVar_zero, VExpr.instVar_succ,
-      VExpr.instVar_upper, VExpr.instVar_lower, inst_closed cc, inst_closed cd, cd.lift_eq, lift0_inst cc, lift0_inst cd] at h1
+    simp only [VExpr.inst, appN_inst, List.map_cons, List.map_nil, 
+      inst_closed cc, lift0_inst cd] at h1
     have h2 := VEnv.HasType.app h1 (lt_ty (a := n) (natB_ty 0x110000) (ble_true (by omega)))
-    simp only [VExpr.inst, appN_inst, List.map_cons, List.map_nil, inst_closed cc, inst_closed cd, lift0_inst cc, lift0_inst cd, lift1_inst cd] at h2
+    simp only [VExpr.inst, appN_inst, List.map_cons, List.map_nil, inst_closed cc, lift1_inst cd] at h2
     have hf := head_inst (vA_ty hx) (vB_ty hx) t_inr
     simp only [VExpr.inst, appN_inst, List.map_cons, List.map_nil, VExpr.instVar_zero, VExpr.instVar_succ,
-      VExpr.instVar_upper, VExpr.instVar_lower, inst_closed ca, ca.lift_eq, cb.lift_eq] at hf
+      VExpr.instVar_lower, inst_closed ca, ca.lift_eq] at hf
     have h := VEnv.HasType.app hf h2
-    simp only [VExpr.inst, appN_inst, List.map_cons, List.map_nil, inst_closed ca, inst_closed cb, lift0_inst ca, lift0_inst cb] at h
+    simp only [VExpr.inst, appN_inst, List.map_cons, List.map_nil, inst_closed ca, lift0_inst cb] at h
     exact h
 
 /-! ## The template -/
@@ -578,19 +565,17 @@ theorem templChars_ty : ∀ (l : List Char),
     have cc := (closed0 hc).1
     have cl := (closed0 hl).1
     have h := defeq_inst2 (by trivial) hc hl t_cons
-    simp only [VExpr.inst, appN_inst, List.map_cons, List.map_nil, ltV_inst, leV_inst, natSuccV_inst, natBleV_inst,
-      eqTrueV_inst, vA_inst, vB_inst, vC_inst, vD_inst, validV_inst, natB_inst, templBnd_inst, VExpr.instVar_zero,
-      VExpr.instVar_succ, VExpr.instVar_upper, VExpr.instVar_lower, inst_closed cc, inst_closed cl, cc.lift_eq] at h
+    simp only [VExpr.inst, appN_inst, List.map_cons, List.map_nil, 
+      VExpr.instVar_zero,
+      VExpr.instVar_succ, VExpr.instVar_lower, inst_closed cc, cc.lift_eq] at h
     simp only [List.foldr_cons]
     exact h
 
-theorem templOf_inst {l : VExpr} (cl : l.ClosedN) : (templOf (.bvar 0)).inst l = templOf l := by
-  simp only [templOf, VExpr.inst, appN_inst, List.map_cons, List.map_nil, ltV_inst, leV_inst, natSuccV_inst, natBleV_inst,
-      eqTrueV_inst, vA_inst, vB_inst, vC_inst, vD_inst, validV_inst, natB_inst, templBnd_inst, VExpr.instVar_zero,
-      VExpr.instVar_succ, VExpr.instVar_upper, VExpr.instVar_lower]
+theorem templOf_inst {l : VExpr} (_cl : l.ClosedN) : (templOf (.bvar 0)).inst l = templOf l := by
+  simp only [templOf, VExpr.inst, appN_inst, List.map_cons, List.map_nil, 
+      VExpr.instVar_zero,
+      ]
 
-/-- Card section 6: the template of every string types at `String` in every environment holding the pins, with or
-without `String.ofList`. -/
 theorem templ_hasType {env : VEnv} (hT : TemplCore0 env) (s : String) : DefWF env (litVal s) := by
   have hl := templChars_ty s.toList
   have cl := (closed0 hl).1
@@ -603,7 +588,6 @@ theorem templ_hasType {env : VEnv} (hT : TemplCore0 env) (s : String) : DefWF en
 def templPinsS : List (Name × VConstant) := natCoreConsts ++ templConsts
 def templRulesS : List (Name × VDefEq) := natCoreDefs ++ templDefs
 
-/-- `templEnv` with `String.ofList`'s pins. -/
 def templEnvS : VEnv where
   constants n := match Soulgem.Core.coreEnv.constants n with
     | some c => some c
@@ -671,14 +655,13 @@ theorem r_str : templEnvS.IsDefEq 0 [listCharTy] (.app (.const ``String.ofList [
     strTy :=
   checkRow_sound templConvS_sound q_rowStr
 
-/-- Card section 6: `String.ofList` at the template's characters equals the template. -/
 theorem strC_defeq_templ {env : VEnv} (hT : TemplCore env) (s : String) :
     env.IsDefEq 0 [] (strC s) (templ s) strTy := by
   have hl₀ := templChars_ty s.toList
   have cl := (closed0 hl₀).1
   have h := IsDefEq.instNC templEnvS_closed (VEnv.HasType.mono templEnv_le_S hl₀) .zero r_str
   rw [templOf_inst cl] at h
-  simp only [VExpr.inst, VExpr.instVar_zero, strTy, cl.lift_eq] at h
+  simp only [VExpr.inst, VExpr.instVar_zero, strTy] at h
   exact VEnv.IsDefEq.mono (templEnvS_le hT) h
 
 
@@ -688,8 +671,6 @@ theorem templCore0_mono {env env' : VEnv} (h : TemplCore0 env) (hle : env ≤ en
   ⟨h.1.trans hle, ⟨fun p hp => hle.1 (h.2.1.1 p hp), fun p hp => hle.2 (h.2.1.2 p hp)⟩,
     fun p hp => hle.1 (h.2.2.1 p hp), fun p hp => hle.2 (h.2.2.2 p hp)⟩
 
-/-- In an environment holding the template's pins with no constant under `_litq` or `_litv` (K's Env_t^A), a step's
-literal work is G29's both ways, and it leaves no such constant. -/
 theorem LitsPre.toP_templ {Ed : List KDecl} {d : Declaration} {envP env : VEnv} (hT : TemplCore0 envP)
     (hN : NoNewRoots envP) (h : LitsPre Ed d envP env) : LitsPreP Ed d envP env ∧ NoNewRoots env :=
   h.toP (templ_hasType hT) hN

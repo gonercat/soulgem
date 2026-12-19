@@ -1,4 +1,13 @@
-import Sgcheck.U.NestedUser
+module
+
+public import Sgcheck.U.NestedUser
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
 
 /-! # The names a nested step adds, and their disjointness -/
 
@@ -39,7 +48,6 @@ theorem restoreCtorU_ty (n : Nat) (c : SCtor) {k : Nat} (hk : k < c.fields.lengt
   rw [getElem!_pos _ k (by simpa using hk), getElem!_pos _ k hk]
   simp
 
-/-- The type row of a user member does not read the fields' sorts. -/
 theorem typeRow_srt (K : Base) {j : Nat} (hj : j < nuser) (hjb : j < b.ntypes) (O : Oracle) (ls : List VLevel) :
     typeRow K (userView tr b nuser srt) j O ls = typeRow K (userView tr b nuser srt') j O ls := by
   have e := fun s => userView_type (tr := tr) (b := b) (srt := s) hj hjb

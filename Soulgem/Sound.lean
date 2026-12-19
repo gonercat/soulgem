@@ -1,5 +1,17 @@
-import Soulgem.Collapse
-import Lean4Lean.Theory.Typing.Basic
+module
+
+public import Soulgem.Collapse
+public import Lean4Lean.Theory.Typing.Basic
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+public import ConLeche.SetTheory.Core
+public import ConLeche.SetTheory.Derive.Graphs
+public import ConLeche.SetTheory.Derive.Pt
+public import ConLeche.SetTheory.Derive.Univ
+
+@[expose] public section
 
 /-! # Soundness of lean4lean's typing judgment in the collapse model -/
 

@@ -1,5 +1,10 @@
-import ConLeche.SetTheory.Basic
-import Lean.Level
+module
+
+public meta import ConLeche.SetTheory.Basic
+public import Lean.Level
+import all Lean.Level
+
+@[expose] public section
 
 /-! # Collapsed function spaces -/
 

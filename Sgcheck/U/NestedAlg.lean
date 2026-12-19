@@ -1,20 +1,21 @@
-import Sgcheck.U.NestedRestore
-import Soulgem.Model.NestedScope
-import Soulgem.Model.NestedShift
-import Sgcheck.U.GluedCtor
+module
 
-/-! # Restoration commutes with placement
+public import Sgcheck.U.NestedRestore
+public import Soulgem.Model.NestedScope
+public import Soulgem.Model.NestedShift
+public import Sgcheck.U.GluedCtor
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
 
-A nested rule's field binders are the translated fields restored at their depth in the rule's telescope
-(`restoreBody` at depth `pre + a`), while the user constructor's field types are restored at depth `np + a` and placed
-past the shared binders. The two agree when every auxiliary key is closed over the parameters and the placement fixes
-the parameters (`restore_remap`). -/
+@[expose] public section
+
+/-! # Restoration commutes with placement -/
 
 namespace Soulgem.Nested
 open Lean4Lean Soulgem Soulgem.Spec
 
-/-- Placing a key closed over the parameters at depth `F + k`, then renaming past `k` binders, is placing it at depth
-`F' + k`, when the renaming carries the parameters from depth `F` to depth `F'`. -/
 theorem remap_place_key {n F F' k : Nat} (hF : n ≤ F) (hF' : n ≤ F') (g : Nat → Nat)
     (hg : ∀ i < n, g (F - n + i) = F' - n + i) :
     ∀ (key : VExpr) (j : Nat), key.ClosedN (n + j) →
@@ -26,8 +27,8 @@ theorem remap_place_key {n F F' k : Nat} (hF : n ≤ F) (hF' : n ≤ F') (g : Na
     · simp [remap, hi, show i < k + j by omega]
     · have h1 : (F + k) - 1 - (n - 1 - (i - j)) = F - n + (i - j) + k := by omega
       have h2 : (F' + k) - 1 - (n - 1 - (i - j)) = F' - n + (i - j) + k := by omega
-      simp only [remap, hi, if_false, id, h1, h2]
-      rw [if_neg (by omega), show F - n + (i - j) + k + j - (k + j) = F - n + (i - j) by omega, hg _ (by omega)]
+      simp only [remap, hi, ite_false, id, h1, h2]
+      rw [ite_eq_right (by omega), show F - n + (i - j) + k + j - (k + j) = F - n + (i - j) by omega, hg _ (by omega)]
       congr 1; omega
   | .sort _, _, _ => rfl
   | .const _ _, _, _ => rfl
@@ -73,7 +74,7 @@ theorem restoreNode_app (f x : VExpr) (d : Nat) :
       | _ => none := by
   unfold Translated.restoreNode tailNode
   rcases hh : headArgs (.app f x) with ⟨h, args⟩
-  cases h <;> simp only [hh] <;> rfl
+  cases h <;> simp only <;> rfl
 
 theorem restoreNode_nonconst (t : VExpr) (hc : ∀ c ls, t ≠ .const c ls) (hl : ∀ f x, t ≠ .app f x) (d : Nat) :
     tr.restoreNode ar n d t = none := by
@@ -87,7 +88,7 @@ theorem tailNode_remap {g : Nat → Nat} {k D D' : Nat}
   cases hf : tr.aux.find? (·.name == c) with
   | some a =>
     have ha := List.mem_of_find?_eq_some hf
-    simp [hf, remap_appN, hkey a ha, List.map_drop]
+    simp [remap_appN, hkey a ha, List.map_drop]
   | none =>
     cases hct : tr.auxOfCtor? c with
     | none => rfl
@@ -142,8 +143,6 @@ theorem restoreNode_remap {g : Nat → Nat} {k D D' : Nat}
   | forallE => simp [remap, restoreNode_nonconst]
 
 
-/-- Restoration commutes with renaming that carries the parameters from depth `F` to depth `F'`: restoring a renamed
-term at the new depth is renaming the restored term. Every auxiliary key is closed over the parameters. -/
 theorem restore_remap (hkc : ∀ a ∈ tr.aux, a.key.ClosedN n) {F F' : Nat} (hF : n ≤ F) (hF' : n ≤ F')
     (g : Nat → Nat) (hg : ∀ i < n, g (F - n + i) = F' - n + i) :
     ∀ (e : VExpr) (k : Nat),
@@ -239,7 +238,6 @@ theorem restoreNode_instL (ls : List VLevel) (t : VExpr) :
   | lam => simp [VExpr.instL, restoreNode_nonconst]
   | forallE => simp [VExpr.instL, restoreNode_nonconst]
 
-/-- Restoration commutes with level instantiation, when the keys are instantiated alike. -/
 theorem restoreBody_instL (ls : List VLevel) :
     ∀ (e : VExpr) (d : Nat), (shiftTr tr ls).restoreBody ar n (e.instL ls) d = (tr.restoreBody ar n e d).instL ls
   | e, d => by

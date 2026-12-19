@@ -1,15 +1,33 @@
-import Sgcheck.U.WalkPlain
-import Sgcheck.U.NestedKindL
-import Sgcheck.U.NestedContView
+module
 
-/-! # The nested block step of the walk (`NestedStepOwed`, `NestedStageOwed`)
+public import Sgcheck.U.WalkPlain
+public import Sgcheck.U.NestedKindL
+public import Sgcheck.U.NestedContView
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Repr
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Name
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.WFExtrinsicFix
+import all Lean.Data.KVMap
+import all Lean.Expr
+import all Lean.Level
 
-A large or small nested block adds its user types, constructors and every restored recursor as constants, then the
-restored ι rules (`nestedGen`; the sweep refuses certified typings and hidden projections, `NestedRefused`). With
-`Kind.nested tr b nuser rec fams conts` in the table, `conts` the walk's plain blocks, each rule is a rule of that
-kind at its stage. The kind's `deps` are the containers' names, owned by their `Kind.block`s (`dep_owner`); the
-walk's name disjointness (`PlainDisj`) gives the one-owner facts. The facts that no premise of `AdmitsKT` gives come
-from `NestedExtra` (`nestedAuxB`, the user view's constructor facts), asked of U by the sweep. -/
+@[expose] public section
+
+/-! # The nested block step of the walk (`NestedStepOwed`, `NestedStageOwed`) -/
 
 namespace Sgcheck.U.Walk
 open Lean Lean4Lean Soulgem Soulgem.Core Soulgem.Spec Soulgem.Nested Soulgem.BlockModel Soulgem.SpecK Lean4Lean.VEnv
@@ -22,7 +40,6 @@ theorem addFold_append' (env : VEnv) (l1 l2 : List (Name × VConstant)) :
   simp only [addFold, List.foldlM_append]
   rfl
 
-/-- A fold over `l1 ++ l2` passes through the fold over `l1`. -/
 theorem addFold_prefix {env e' : VEnv} {l1 l2 : List (Name × VConstant)} (h : addFold env (l1 ++ l2) = some e') :
     ∃ e1, addFold env l1 = some e1 ∧ e1 ≤ e' := by
   rw [addFold_append', Option.bind_eq_some_iff] at h
@@ -42,7 +59,6 @@ theorem typed_consts_wf : ∀ {cs : List (Name × VConstant)} {e e' : VEnv}, Typ
 
 theorem getElem!_mem_types {b : SBlock} {j : Nat} (hj : j < b.ntypes) : b.types[j]! ∈ b.types := types_mem hj
 
-/-- `BlockHas` from membership in the names of a block's types and constructors. -/
 theorem blockHas_of_names {b : SBlock} {c : Name} (h : c ∈ (Kind.block b).names) : BlockHas b c := by
   rcases List.mem_append.1 h with h | h
   · rcases List.mem_append.1 h with h | h
@@ -75,7 +91,6 @@ theorem restoredIota_not_delta (tr : Translated) (ar : List (Name × Name)) (b :
   | nil => exact hne (List.length_eq_zero_iff.1 hr.symm)
   | cons A As => simp [lamTelE] at h
 
-/-- `Inv0.addKind` for a kind with dependencies: each is owned by a kind already in the table. -/
 theorem Inv0.addKindDeps {tbl : List Kind} {env : VEnv} (h : Inv0 tbl env) (k : Kind)
     (hown : ∀ c ∈ k.deps, ∃ k' ∈ tbl, c ∈ k'.names ∧ (∀ K O ls, k.rows K O c ls = k'.rows K O c ls) ∧
       ∀ env, k.depEta env c ↔ k'.eta env c)
@@ -126,7 +141,6 @@ abbrev nCs (tr : Translated) (b : SBlock) (nu : Nat) : List (Name × VConstant) 
 section Stage
 variable {tr : Translated} {b : SBlock} {nu : Nat} {rec : List RBlock} {env env₃ E : VEnv}
 
-/-- The user view's constructor facts at a stage `E` that holds the step's constants. -/
 theorem nestedUF (hext : NestedExtra tr b nu rec env) (hl : b.large = true)
     (hT : Typed env (constGens (nCs tr b nu)) env₃) (hle : env₃ ≤ E) :
     ∀ d q, d < nu → d < b.ntypes → q < (b.types[d]!).ctors.length →
@@ -138,7 +152,6 @@ theorem nestedUF (hext : NestedExtra tr b nu rec env) (hl : b.large = true)
   obtain rfl : e1 = env₁ := Option.some.inj (h3.symm.trans h1)
   exact fun d q hd hdb hq => (hCF d q hd hdb hq).mono ((h3le.trans h2le).trans hle)
 
-/-- `NestedStage` at a stage `E` that holds the step's constants. -/
 theorem nestedStage_of (hwb : b.WF env) (hext : NestedExtra tr b nu rec env) (hl : b.large = true)
     (hT : Typed env (constGens (nCs tr b nu)) env₃) (hle : env₃ ≤ E) : NestedStage tr b nu E := by
   have hfold := typed_consts_fold _ hT
@@ -147,12 +160,9 @@ theorem nestedStage_of (hwb : b.WF env) (hext : NestedExtra tr b nu rec env) (hl
 
 variable {tbl : List Kind}
 
-/-- The kind's containers: the walk's plain blocks and the user views of its large nested blocks, `isPlain` the
-plain ones. -/
 abbrev nestedKind (tr : Translated) (b : SBlock) (nu : Nat) (rec : List RBlock) (fams : List Fam) : Kind :=
   Kind.nested tr b nu rec fams (allConts rec) (fun x => x ∈ plainConts rec)
 
-/-- Every auxiliary member's rules have their container among the walk's containers. -/
 theorem auxFacts_of (hI : Inv0 tbl env) (hW : WInv tbl rec env) (hwb : b.WF env)
     (hfresh : ∀ c ∈ nestedNames tr b nu, env.constants c = none) (hext : NestedExtra tr b nu rec env)
     (hl : b.large = true) (hAM : AuxMembers tr b nu = true) (hkeys : ∀ a ∈ tr.aux, a.key.ClosedN b.nparams)
@@ -192,8 +202,6 @@ theorem auxFacts_of (hI : Inv0 tbl env) (hW : WInv tbl rec env) (hwb : b.WF env)
 end Stage
 
 
-/-- A nested block's user view as a container: the rows of the nested kind at the view's names are the view's block
-rows. -/
 theorem nestedRows_userView_conts {tr : Translated} {b : SBlock} {nu : Nat} {conts : List SBlock} {K : Base}
     (hN : UNames b nu) (hu : nu ≤ b.ntypes) (hBN : BlockNames (userView tr b nu (srtB b))) {c : Name}
     (hc : c ∈ (userView tr b nu (srtB b)).types.map (·.name) ++ (userView tr b nu (srtB b)).ctors.map (·.name))
@@ -237,7 +245,6 @@ theorem nestedRows_userView_conts {tr : Translated} {b : SBlock} {nu : Nat} {con
 section Stage2
 variable {tr : Translated} {b : SBlock} {nu : Nat} {rec : List RBlock} {env env₃ E : VEnv} {tbl : List Kind}
 
-/-- The rules of a nested step are rules of `Kind.nested` at every stage holding the step's constants. -/
 theorem nestedRule_stage (hwb : b.WF env) (hext : NestedExtra tr b nu rec env)
     (hD : NestedUserData tr b nu) (hfa : ∀ E, env₃ ≤ E → b.large = true → NestedAuxFacts tr b nu (allConts rec) E)
     (hT : Typed env (constGens (nCs tr b nu)) env₃) {fams : List Fam} {df : VDefEq}
@@ -254,8 +261,6 @@ theorem blockHas_of_conts {c : Name} {b' : SBlock} (h : c ∈ b'.types.map (·.n
 
 end Stage2
 
-/-- The nested step at every typed prefix of what it generates: the invariant, with the step's kind once its constants
-are declared. -/
 theorem nested_stage {tbl : List Kind} {E : List KDecl} {envP env env' envπ envm : VEnv} {rec : List RBlock}
     {lps : List Name} {nps : Nat} {tys : List InductiveType} {recs : List KRec} {n : Nat} {ud : UDecl} {b : SBlock}
     {tr : Translated} {fams : List Fam} {gs : List Gen}
@@ -346,9 +351,8 @@ theorem nested_stage {tbl : List Kind} {E : List KDecl} {envP env env' envπ env
       obtain ⟨d, q, hd, hq, rfl⟩ := mem_nestedRecs_iota tr b ud.types.length (hds.subset hdf)
       exact restoredIota_not_delta _ _ b hd c
 
-/-- `NestedStepOwed`, proved. -/
 theorem nestedStep_proved : NestedStepOwed := by
-  intro tbl E envP env env' envπ rec lps nps tys recs n ud b tr fams hA hI hW hpr hty hdata hRef hExt
+  intro ax tbl E envP env env' envπ rec lps nps tys recs n ud b tr fams hA hI hW hpr hty hdata hRef hExt
   obtain ⟨-, -, -, hWF, -, -, -, -, -, -, -, -, hlit, -⟩ := id hpr
   obtain ⟨-, hwb, -, -, hAM, -, -⟩ := hWF
   have hND := nestedData_of_B hdata
@@ -369,9 +373,8 @@ theorem nestedStep_proved : NestedStepOwed := by
   exact ⟨⟨rec, fams, allConts rec, fun x => x ∈ plainConts rec, hK⟩, ⟨hND.1, hND.2.1, hND⟩,
     nestedStage_of hwb hExt hl hT1 hle3, nestedUF hExt hl hT1 hle3⟩
 
-/-- `NestedStageOwed`, proved. -/
 theorem nestedStage_proved : NestedStageOwed := by
-  intro tbl E envP env env' envπ envm rec lps nps tys recs n ud b tr fams gs hA hI hW hpr hp hT hdata hRef hExt
+  intro ax tbl E envP env env' envπ envm rec lps nps tys recs n ud b tr fams gs hA hI hW hpr hp hT hdata hRef hExt
   obtain ⟨tbl', hs, hI', -⟩ := nested_stage hI hW hpr hdata hRef hExt hp hT
   exact ⟨tbl', hs, hI'⟩
 

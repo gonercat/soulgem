@@ -1,14 +1,21 @@
-import Examples.Checker.CheckNested
-import Soulgem.Spec.Cert
-import Soulgem.SpecK.NatOps.Conv
-import Soulgem.Model.EtaProjCore
+module
 
-/-! # A verified checker for `NestedWF` with certified families (G43)
+public import Examples.Checker.CheckNested
+public import Soulgem.Spec.Cert
+public import Soulgem.SpecK.NatOps.Conv
+public import Soulgem.Model.EtaProjCore
+import all Init.Control.State
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.Util
+import all Lean.Level
 
-`nestedWFB` (CheckNested) admits no certified family. `nestedWFCB` reads `FamsOK` on `certTr` and decides `CertsOK`:
-each certified family's kernel arguments convert to its certificate in `certEnv`, by the verified conversion checker
-`checkEq` (SpecK/NatOps/Conv.lean) over `certEnv`'s auxiliary equations (`certDs`). The certificates `checkEq` reads
-come from a small untrusted search (`certSearch`); a wrong one costs admission only. -/
+@[expose] public section
+
+/-! # A verified checker for `NestedWF` with certified families -/
 
 namespace Soulgem.Checker
 open Lean4Lean Soulgem.Spec Soulgem.SpecK.NatOps
@@ -83,8 +90,6 @@ theorem certDs_mem {E : VEnv} (hE : certEnv tr b nuser rec fams envT = some E) {
 
 end
 
-/-- An untrusted certificate search for `A ≡ B` over equations `ds` (unfolding a constant to its equation's right
-side), congruence on applications and beta on the left; `.refl` where it finds nothing. -/
 def certSearch (ds : Name → Option VDefEq) : Nat → VExpr → VExpr → Cert
   | 0, _, _ => .refl
   | n + 1, A, B =>
@@ -109,7 +114,6 @@ def certConv (ds : Name → Option VDefEq) : Conv :=
 
 theorem certConv_sound {ds : Name → Option VDefEq} {E : VEnv} (hds : ∀ c df, ds c = some df → E.defeqs df) :
     (certConv ds).Sound E :=
-  -- the fields other than `ds` are `Conv.empty`'s
   ⟨hds, (Conv.empty_sound E).2⟩
 
 /-- One run of `checkEq` from a fresh cache. -/
@@ -120,7 +124,6 @@ theorem runEq_sound {E : VEnv} {U : Nat} {cv : Conv} (hcv : cv.Sound E) {Γ : Li
     {c : Cert} (h : runEq E U cv Γ l r c = some T) : E.IsDefEq U Γ l r T :=
   Ok.run_empty ((conv_sound hcv cv.fuel).2 Γ l r c) (ok_of_toOption h)
 
-/-- `K ≡ D : T` by the certificate `c`, retyped to `T` when the inferred type differs. -/
 def certArgWith (E : VEnv) (U : Nat) (cv : Conv) (Γ : List VExpr) (K D T : VExpr) (c : Cert) : Bool :=
   match runEq E U cv Γ K D c with
   | some T₁ => T₁ == T || runEq E U cv Γ K D (.conv T (cv.eq Γ T₁ T) c) == some T
@@ -136,9 +139,6 @@ theorem certArgWith_sound {E : VEnv} {U : Nat} {cv : Conv} (hcv : cv.Sound E) {�
     · exact runEq_sound hcv (beq_iff_eq.mp h)
   · cases h
 
-/-- `K ≡ D : T` by the search's certificate, else by proof irrelevance (`Cert.pirr`: both sides typed in `E` at one
-proposition; `checkEq` infers and checks both types, so a definitional-subsingleton position at a proposition is
-decided here ). -/
 def certArgB (E : VEnv) (U : Nat) (cv : Conv) (Γ : List VExpr) (K D T : VExpr) : Bool :=
   certArgWith E U cv Γ K D T (cv.eq Γ K D) || certArgWith E U cv Γ K D T .pirr
 
@@ -152,7 +152,6 @@ theorem certArgB_sound {E : VEnv} {U : Nat} {cv : Conv} (hcv : cv.Sound E) {Γ :
 section
 variable (tr : Translated) (b : SBlock) (nuser : Nat)
 
-/-- `CertOK` decided at a family `F` with kernel arguments `Ks` and its record `r`. -/
 def certOKB (E : VEnv) (cv : Conv) (F : Fam) (Ks : List VExpr) (r : RBlock) : Bool :=
   let Ps := r.b.params.map (·.instL F.lv)
   Ks.length == Ps.length &&
@@ -173,7 +172,6 @@ theorem certOKB_sound {E : VEnv} {cv : Conv} (hcv : cv.Sound E) {F : Fam} {Ks : 
 
 variable (rec : List RBlock) (fams : List Fam) (envT : VEnv)
 
-/-- `CertsOK` decided: every certified family's certificate (`certOKB`) and witness slots, in `certEnv`. -/
 def certsOKB (ds₀ : Name → Option VDefEq) : Bool :=
   (List.range fams.length).all fun j => match fams[j]? with
     | some F => match F.kernelDs with
@@ -201,7 +199,6 @@ theorem certsOKB_sound {ds₀ : Name → Option VDefEq} (h₀ : ∀ c df, ds₀ 
       envT hE h₀ h) hok, fun p hp => ⟨(hslots p hp).1, keyRelB_sound tr (hslots p hp).2⟩⟩
   · cases this
 
-/-- `nestedWFB` with certified families: `FamsOK` on `certTr`, and `CertsOK` decided (`certsOKB`). -/
 def nestedWFCB (ds₀ : Name → Option VDefEq) (u : UDecl) (env : VEnv) : Bool :=
   decide (b.Certifies u.uvars u.nparams tr.types) && b.checkWF env && RestoreSafe tr b nuser &&
   ((b.types.drop nuser).all fun t => t.ctors.all fun c => (env.constants c.name).isNone) &&

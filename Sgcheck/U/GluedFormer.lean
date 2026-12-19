@@ -1,20 +1,20 @@
-import Sgcheck.U.GluedWalk
+module
 
-/-! # Injectivity of a walk's type formers
+public import Sgcheck.U.GluedWalk
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
 
-`FormerInjK` (Meta.lean) asks, for each type former `S` of a block that a `plain` step of the
-walk added: two applications of `S`, convertible at a sort, have pairwise convertible arguments (`InjAt`). In the
-walk's model the former's row observes `ind S l args` at the entries of its telescope. The left application observes
-it at its own arguments; the conversion moves it to the right application's observations, where `Ent.ind` finds an
-`ind` token of the right side's row whose arguments agree with the left ones (`ArgsEq`), and the row's entries are the
-right arguments. -/
+@[expose] public section
+
+/-! # Injectivity of a walk's type formers -/
 
 namespace Lean4Lean
 namespace VEnv
 namespace Glued
 open VExpr Soulgem Soulgem.Core
 
-/-- A spine at a sort over a head typed at a Π-telescope ending in a sort applies the head to the whole telescope. -/
 theorem appN_sort_arity {env : VEnv} (hI : env.InjChain) (henv : env.Ordered) {U : Nat} {Γ : List VExpr}
     (hΓ : OnCtx Γ (env.IsType U)) : ∀ (as tel : List VExpr) (f : VExpr) (l : VLevel) (σ : Subst) {u : VLevel},
     env.HasType U Γ (appN f as) (.sort u) → env.HasType U Γ f ((forallTel tel (.sort l)).subst σ) →
@@ -38,7 +38,6 @@ theorem appN_sort_arity {env : VEnv} (hI : env.InjChain) (henv : env.Ordered) {U
       have := IsDefEq.appDF hf ha'; rwa [inst_subst_lift] at this
     simpa using appN_sort_arity hI henv hΓ as tel (.app f a) l (σ.cons a) h hfa
 
-/-- Two terms each equal or convertible to a middle one are convertible, at some type. -/
 theorem defeqU_of_tmEq {env : VEnv} (hI : env.InjChain) (henv : env.Ordered) {U : Nat} {Γ : List VExpr}
     (hΓ : OnCtx Γ (env.IsType U)) {t m t' D D' T : VExpr} (ht : env.HasType U Γ t T)
     (h1 : t = m ∨ env.IsDefEq U Γ t m D) (h2 : m = t' ∨ env.IsDefEq U Γ m t' D') : env.IsDefEqU U Γ t t' := by
@@ -54,8 +53,6 @@ theorem forall₂_self_map {α β : Type} {R : α → β → Prop} {f : α → �
   | _ :: _, H => .cons (H _ (.head _)) (forall₂_self_map fun x hx => H x (.tail _ hx))
 
 open Soulgem.Spec in
-/-- Member `d`'s type former, typed at its declared telescope, at well-formed levels: the former applied to `as` at
-a sort has `as` typed at the telescope's binders. -/
 theorem former_head {env : VEnv} (henv : env.Ordered) {U : Nat} {Γ : List VExpr} {b : SBlock} {d : Nat}
     (hc : env.constants (b.types[d]!).name = some ⟨b.uvars, (b.types[d]!).type⟩)
     (htys : DefEqTy env b.uvars [] (b.types[d]!).type
@@ -71,8 +68,6 @@ theorem former_head {env : VEnv} (henv : env.Ordered) {U : Nat} {Γ : List VExpr
   exact .defeqDF (h'.weak0 henv) (.constDF hc hls hls hlen (lvs_refl ls))
 
 open Soulgem.Spec in
-/-- Former injectivity in a walk: for a former whose rows in the table are its `typeRow`, two
-applications convertible at a sort have pairwise convertible arguments. -/
 theorem injAt_of_staged {tbl : List Kind} {env : VEnv} (h : OrdS (RuleAt tbl) env) (ht : TableOK tbl env)
     {k : Kind} (hk : k ∈ tbl) {b : SBlock} {d : Nat} (hS : (b.types[d]!).name ∈ k.names)
     (hrow : ∀ K O ls, k.rows K O (b.types[d]!).name ls = typeRow K b d O ls)
@@ -91,7 +86,6 @@ theorem injAt_of_staged {tbl : List Kind} {env : VEnv} (h : OrdS (RuleAt tbl) en
   have hP := tblRows_mono tbl (tblBase tbl env U Γ)
   have hT : ∀ O ls, tblRows tbl (tblBase tbl env U Γ) O (b.types[d]!).name ls = typeRow _ b d O ls :=
     fun O ls => (tblRows_kind ht hk hS O ls).trans (hrow _ O ls)
-  -- Both sides are spines of the former over its whole telescope, at well-formed levels.
   have spine : ∀ {ls : List VLevel} {as : List VExpr},
       env.HasType U Γ (appN (.const (b.types[d]!).name ls) as) (.sort u) →
       (∀ l ∈ ls, l.WF U) ∧ ls.length = b.uvars ∧
@@ -108,7 +102,6 @@ theorem injAt_of_staged {tbl : List Kind} {env : VEnv} (h : OrdS (RuleAt tbl) en
     exact ⟨hls, hlen, har, hasType_appN_inv hI henv hΓ as _ _ _ _ (Nat.le_of_eq har) hX hh⟩
   obtain ⟨hls, hlen, har, hty⟩ := spine hX.hasType.1
   obtain ⟨-, -, har', -⟩ := spine hX.hasType.2
-  -- The left side observes the former's `ind` token at its own arguments.
   obtain ⟨es, ρ', htel, hent, hx⟩ := telRaw_of_types (K := tblBase tbl env U Γ)
     (O := rowO (tblBase tbl env U Γ) (tblRows tbl (tblBase tbl env U Γ))) _ as .id ρnil har fun k h1 h2 => hty k h2 h1
   have hrowX := typeRow_ind (K := tblBase tbl env U Γ) henv hΓ hP hT hc henv hv htys hls hlen htel
@@ -118,7 +111,6 @@ theorem injAt_of_staged {tbl : List Kind} {env : VEnv} (h : OrdS (RuleAt tbl) en
     refine (raw_appN as _ _).2 ⟨es, hrowX, ?_⟩
     rw [← hent]
     exact forall₂_self_map fun e he => ⟨Or.inl VExpr.subst_id.symm, fun t ht => by rw [hx e he] at ht; cases ht⟩
-  -- The conversion moves it to the right side's observations.
   have fits : Fits (tblBase tbl env U Γ) (rowO (tblBase tbl env U Γ) (tblRows tbl (tblBase tbl env U Γ))) Γ .id .id ρnil :=
     ⟨Ctx.SubstEq.id henv hΓ, Ctx.SubstEq.id henv hΓ, fun _ _ hb => hb.elim⟩
   have hobs := ((sound (K := tblBase tbl env U Γ) henv hΓ hv (hX.strong henv hΓ) _ _ _ fits).1 _).1
@@ -126,7 +118,6 @@ theorem injAt_of_staged {tbl : List Kind} {env : VEnv} (h : OrdS (RuleAt tbl) en
   obtain ⟨x, hxr, hE⟩ := hobs
   cases hE with
   | ind hm _ hargs =>
-    -- The right side's `ind` token comes from the former's row at the right arguments.
     obtain ⟨es', hf', hF'⟩ := (raw_appN as' _ _).1 (hxr _ hm)
     obtain ⟨⟨ls0, -, -, hp⟩, -⟩ := (rowO_fix hP _ _ _).1 hf'
     rw [hT] at hp

@@ -1,12 +1,19 @@
-import Soulgem.CoreDecls
-import Soulgem.Quot
+module
 
-/-!
-# A model of Lean's core logic
+public import Soulgem.CoreDecls
+public import Soulgem.Quot
+import all Init.Data.Array.Basic
+import all Init.Data.Format.Basic
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.Tactics
+import all Lean.Level
 
-The constants `Eq`, `Iff`, `Nonempty`, the quotient primitives and the axioms `propext`,
-`Classical.choice`, `Quot.sound`.
--/
+@[expose] public section
+
+/-! # A model of Lean's core logic -/
 
 namespace Soulgem.Core
 open ConLeche ConLeche.SetTheory Lean4Lean Soulgem
@@ -777,13 +784,8 @@ theorem coreEnv_good : Good coreEnv := by
     exact ⟨⟨core_constsIn (by decide), core_constsIn (by decide)⟩, core_constsIn (by decide),
       core_constsIn (by decide)⟩
 
-/-! ## Sub-bases
+/-! ## Sub-bases (G28) -/
 
-The kernel reads a log as declared: a log may declare `Eq`, `Iff`, `Nonempty` or the quotient itself, or leave a core
-group out. Spec_K's environments start at `coreEnvOf S` for a closed set `S` of core groups. -/
-
-/-- The seven groups of `coreConsts`: an inductive with its constructor and recursor, the quotient's four, and each
-axiom. -/
 inductive CoreGroup | eq | iff | nonempty | quot | propext | choice | quotSound
   deriving DecidableEq, Repr
 
@@ -834,16 +836,15 @@ theorem lookupC_filter {p : Name × VConstant → Bool} : ∀ {l : List (Name ×
     · rw [List.filter_cons_of_pos hp] at h
       unfold lookupC at h
       split at h
-      · rw [if_pos ‹_›]; exact h
-      · rw [if_neg ‹_›]; exact ih h
+      · rw [ite_eq_left ‹_›]; exact h
+      · rw [ite_eq_right ‹_›]; exact ih h
     · rw [List.filter_cons_of_neg hp] at h
       have hl := ih h
       have hn : n ≠ k := fun e => hk (e ▸ List.mem_map.mpr ⟨_, lookupC_mem hl, rfl⟩)
-      rw [if_neg hn]; exact hl
+      rw [ite_eq_right hn]; exact hl
 
 theorem coreConsts_nodup : (coreConsts.map Prod.fst).Nodup := by decide +kernel
 
-/-- B-2. -/
 theorem coreEnvOf_le (S : List CoreGroup) : coreEnvOf S ≤ coreEnv := by
   refine ⟨fun h => lookupC_filter coreConsts_nodup h, fun {df} h => ?_⟩
   obtain ⟨g, -, h⟩ := h
@@ -852,7 +853,6 @@ theorem coreEnvOf_le (S : List CoreGroup) : coreEnvOf S ≤ coreEnv := by
   simp only [coreDefeqs, List.mem_cons, List.not_mem_nil, or_false]
   rcases h with ⟨h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩ <;> simp [h]
 
-/-- B-1. Every name of `coreConsts` has a group, and the full group set gives `coreEnv` back. -/
 theorem coreEnvOf_all : coreEnvOf CoreGroup.all = coreEnv := by
   have hall : coreConsts.all (fun p => inGroups CoreGroup.all p.1) = true := by decide +kernel
   have hf : coreConsts.filter (fun p => inGroups CoreGroup.all p.1) = coreConsts :=
@@ -901,7 +901,6 @@ theorem depOK_dom {S : List CoreGroup} (hS : Closed S) {g : CoreGroup} (hgS : g 
     · exact List.contains_iff_mem.mpr (hS _ hgS _ h)
   · cases h
 
-/-- B-4. A closed group set is a good base: closed terms, and every constant a type names is in it. -/
 theorem coreEnvOf_good (S : List CoreGroup) (hS : Closed S) : Good (coreEnvOf S) := by
   have hle := coreEnvOf_le S
   refine ⟨coreEnv_good.1.mono hle id, ⟨fun {n ci} h => ⟨.zero, ?_, trivial⟩, fun {df} h => ?_⟩⟩

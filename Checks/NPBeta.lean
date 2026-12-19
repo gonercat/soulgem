@@ -1,10 +1,6 @@
 import Checks.KDerive
 import Lean.Util.CollectAxioms
-/-! # Spec admits `NPBeta := mk (f : ∀ x : (fun _ : Type => Nat) NPBeta, NPBeta)`; the kernel refuses it
-
-The kernel's positivity check reads the field's binder domain without reducing it; Spec's `FieldOK`
-asks only that the field be definitionally equal to `∀ x : Nat, NPBeta`.
--/
+/-! # Spec admits `NPBeta := mk (f : ∀ x : (fun _ : Type => Nat) NPBeta, NPBeta)`; the kernel refuses it -/
 namespace Soulgem.Checks.NPBetaProbe
 open Lean Lean4Lean Soulgem Soulgem.Spec
 
@@ -37,7 +33,6 @@ theorem hNat (Γ : List VExpr) (h : infer e₁ 0 Γ nat = some (.sort (.succ .ze
     e₁.HasType 0 Γ nat (.sort (.succ .zero)) :=
   infer_sound h
 
-/-- The field is `∀ x : Nat, NPBeta` up to one beta step in the binder domain. -/
 theorem field_defEq : DefEqTy e₁ 0 [] fty (.forallE nat np) := by
   have hb : e₁.IsDefEq 0 [] dom nat (.sort (.succ .zero)) :=
     .beta (hNat [.sort (.succ .zero)]) (hNP [])
@@ -81,7 +76,6 @@ theorem npBlock_WF : npBlock.WF envN := by
 
 theorem np_add_isSome : (npBlock.add envN).isSome = true := by decide
 
-/-- Spec admits core, then `Nat`, then `NPBeta`. -/
 theorem np_admitted : ∃ env, Admits Core.coreEnv env [.plain Nested.natBlock, .plain npBlock] :=
   ⟨_, .plain (.plain .base Nested.natBlock_WF (Option.eq_some_of_isSome nat_add_isSome)
       (Nested.newNotLit_plain (Option.eq_some_of_isSome nat_add_isSome) (by decide)))

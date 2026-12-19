@@ -1,22 +1,33 @@
 /- GENERATED from links_counts.txt; do not edit. -/
-import Soulgem.SpecK.NatOps.CertifySound
-import Soulgem.SpecK.NatOps.NatLinks0
-import Soulgem.SpecK.NatOps.NatLinks1
-import Soulgem.SpecK.NatOps.NatLinks2
-import Soulgem.SpecK.NatOps.NatLinks3
-import Soulgem.SpecK.NatOps.NatLinks4
-import Soulgem.SpecK.NatOps.NatLinks5
-import Soulgem.SpecK.NatOps.NatLinks6
-import Soulgem.SpecK.NatOps.NatLinks7
-import Soulgem.SpecK.NatOps.NatLinks8
-import Soulgem.SpecK.NatOps.NatLinks9
-import Soulgem.SpecK.NatOps.NatLinks10
-import Soulgem.SpecK.NatOps.NatLinks11
-import Soulgem.SpecK.NatOps.NatLinks12
-import Soulgem.SpecK.NatOps.NatLinks13
-import Soulgem.SpecK.NatOps.NatLinks14
-import Soulgem.SpecK.NatOps.NatLinks15
-import Soulgem.SpecK.NatOps.NatLinks16
+module
+
+public import Soulgem.SpecK.NatOps.CertifySound
+public import Soulgem.SpecK.NatOps.NatLinks0
+public import Soulgem.SpecK.NatOps.NatLinks1
+public import Soulgem.SpecK.NatOps.NatLinks2
+public import Soulgem.SpecK.NatOps.NatLinks3
+public import Soulgem.SpecK.NatOps.NatLinks4
+public import Soulgem.SpecK.NatOps.NatLinks5
+public import Soulgem.SpecK.NatOps.NatLinks6
+public import Soulgem.SpecK.NatOps.NatLinks7
+public import Soulgem.SpecK.NatOps.NatLinks8
+public import Soulgem.SpecK.NatOps.NatLinks9
+public import Soulgem.SpecK.NatOps.NatLinks10
+public import Soulgem.SpecK.NatOps.NatLinks11
+public import Soulgem.SpecK.NatOps.NatLinks12
+public import Soulgem.SpecK.NatOps.NatLinks13
+public import Soulgem.SpecK.NatOps.NatLinks14
+public import Soulgem.SpecK.NatOps.NatLinks15
+public import Soulgem.SpecK.NatOps.NatLinks16
+import all Init.Control.State
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Repr
+import all Init.Prelude
+import all Init.Util
+
+@[expose] public section
+
 namespace Soulgem.SpecK.NatOps
 set_option maxRecDepth 100000
 

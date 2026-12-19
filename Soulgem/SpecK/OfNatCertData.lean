@@ -1,5 +1,10 @@
-/- GENERATED from NatCoreData, TemplPinData and OfNatPinData; do not edit. -/
-import Soulgem.SpecK.NatOps.Table
+/- GENERATED from NatCoreData, TemplPinData (rc3's Init) and OfNatPinData (v4.36.0's Init), through a file that this repository does not hold; do not edit. -/
+module
+
+public import Soulgem.SpecK.NatOps.Table
+
+@[expose] public section
+
 namespace Soulgem.SpecK.OfNatCert
 open Lean Lean4Lean Soulgem.SpecK.NatOps
 

@@ -1,21 +1,20 @@
-import Soulgem.SpecK.NatOps.Num
-/-!
-# Native subtraction
+module
 
-The kernel reduces `Nat.sub` on literals natively; `Nat.div` and `Nat.mod` recurse through it
-(`div.go`: `dite (y ≤ x) (go (x - y) + 1) 0`). As for the other families (`NatFacts2`), the
-checker certifies the environment's own equations once, stated at closed unary arguments so they
-are monotone, and a native step is a derivation by induction on the meta-level numbers.
-Prelude: `Nat.pred zero = zero`, `Nat.pred (succ n) = n`, `Nat.sub a 0 = a`,
-`Nat.sub a (succ b) = Nat.pred (Nat.sub a b)`.
--/
+public import Soulgem.SpecK.NatOps.Num
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
+
+/-! # Native subtraction -/
 namespace Soulgem.SpecK.NatOps
 open Lean4Lean VExpr
 
 def natPred (a : VExpr) : VExpr := .app (.const ``Nat.pred []) a
 def natSub (a b : VExpr) : VExpr := .app (.app (.const ``Nat.sub []) a) b
 
-/-- What the checker knows about `Nat.pred` and `Nat.sub` once their equations are certified. -/
 structure NatFactsSub (env : VEnv) : Prop where
   pred : ∀ {U Γ}, env.HasType U Γ (.const ``Nat.pred []) (.forallE natTy natTy)
   sub : ∀ {U Γ}, env.HasType U Γ (.const ``Nat.sub []) (.forallE natTy (.forallE natTy natTy))

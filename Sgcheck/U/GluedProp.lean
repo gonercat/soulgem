@@ -1,12 +1,14 @@
-import Sgcheck.U.GluedM3Bwd
+module
 
-/-! # The ι rules of a block that eliminates only into `Prop`
+public import Sgcheck.U.GluedM3Bwd
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
 
-A block with `¬ b.large` has a motive of type `... → Sort 0`, so the ι rule's result type `motive idx (ctor ...)`
-is a proposition under the rule's telescope, and the rule is sound by `propRule_sound` for every level of the block
-(a level that is never zero is the other kind). This file types the result: the result type of a spine over a head
-typed at a Π-telescope (`hasType_appN_res`), a variable looked up in a reversed telescope, and the motive's type
-ending in `Sort 0`. -/
+@[expose] public section
+
+/-! # The ι rules of a block that eliminates only into `Prop` -/
 
 namespace Lean4Lean
 namespace VEnv
@@ -15,7 +17,6 @@ open VExpr Soulgem Lean4Lean.VEnv.Infer
 
 /-! ## The type of a whole spine -/
 
-/-- A spine over a head typed at a Π-telescope has the telescope's result as its type. -/
 theorem hasType_appN_res {env : VEnv} (hI : env.InjChain) (henv : env.Ordered) {U : Nat} {Γ : List VExpr}
     (hΓ : OnCtx Γ (env.IsType U)) : ∀ (as tel : List VExpr) (f res : VExpr) (σ : Subst) {R : VExpr},
     as.length = tel.length → env.HasType U Γ (appN f as) R →
@@ -38,7 +39,6 @@ theorem hasType_appN_res {env : VEnv} (hI : env.InjChain) (henv : env.Ordered) {
 
 /-! ## Types that end in `Sort 0` -/
 
-/-- `T` is a Π-telescope of `m` binders ending in `Sort 0`. -/
 def EndsProp (m : Nat) (T : VExpr) : Prop := ∃ tel, tel.length = m ∧ T = forallTel tel (.sort .zero)
 
 theorem liftN_forallTel_sort (n : Nat) : ∀ (tel : List VExpr) (k : Nat),
@@ -64,7 +64,6 @@ theorem lookup_shift {P : VExpr → Prop} (hP : ∀ A, P A → P A.lift) : ∀ (
     have : (x :: l).length + i = (l.length + i) + 1 := by simp; omega
     rw [this]; exact .succ h'
 
-/-- Entry `j` of a telescope is looked up, in the reversed telescope over `Γ0`, at index `len - 1 - j`. -/
 theorem lookup_rev {P : VExpr → Prop} (hP : ∀ A, P A → P A.lift) : ∀ (tel Γ0 : List VExpr) (j : Nat)
     (hj : j < tel.length), P tel[j] → ∃ T, Lookup (tel.reverse ++ Γ0) (tel.length - 1 - j) T ∧ P T
   | [], _, _, hj, _ => absurd hj (by simp)
@@ -114,7 +113,6 @@ theorem iotaTel_motive (b : SBlock) {d : Nat} (q : Nat) (hd : d < b.ntypes) :
   simp only [List.getElem_map, List.getElem_range, List.length_map, List.length_range, Nat.add_sub_cancel_left]
 
 open Soulgem.Spec in
-/-- The ι rule's result type is a proposition under the rule's telescope, for a block with `¬ large`. -/
 theorem iotaRes_prop {b : SBlock} {d q : Nat} (hl : b.large = false) (hd : d < b.ntypes)
     (hidx : (iCtor b d q).idx.length = (b.types[d]!).indices.length) {E : VEnv} (hE : E.Ordered)
     (hI : E.InjChain) (hwf : (b.iota d q).WF E) :

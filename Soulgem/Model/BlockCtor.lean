@@ -1,4 +1,12 @@
-import Soulgem.Model.BlockBound
+module
+
+public import Soulgem.Model.BlockBound
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
 
 /-! # Constructor typing -/
 

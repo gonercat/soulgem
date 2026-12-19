@@ -1,12 +1,46 @@
-import Sgcheck.U.SweepRowsInv
-import Sgcheck.U.SweepRow
-import Sgcheck.U.SweepMonoWF
+module
 
-/-! # The core row against the chain
+public import Sgcheck.U.SweepRowsInv
+public import Sgcheck.U.SweepRow
+public import Sgcheck.U.SweepMonoWF
+import all Init.Data.Array.Basic
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Nat.Power2.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Range.Basic
+import all Init.Data.Repr
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Extra
+import all Init.Data.ToString.Name
+import all Init.Grind.Lemmas
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.Util
+import all Init.WFExtrinsicFix
+import all Lean.Data.KVMap
+import all Lean.Data.Name
+import all Lean.Expr
+import all Lean.Level
+import all Std.Data.DHashMap.Basic
+import all Std.Data.DHashMap.Internal.AssocList.Basic
+import all Std.Data.DHashMap.Internal.Defs
+import all Std.Data.DHashMap.Internal.Index
+import all Std.Data.DHashMap.Raw
 
-`coreRow_pass`: a passing core row gives `core_of_checks`' typing facts (`TrK` images of the entry's stated types) and
-the Spec check, and the tables after the row are faithful to the same chain environment (a core entry leaves it
-unchanged). -/
+@[expose] public section
+
+/-! # The core row against the chain -/
 
 namespace Sgcheck.U.Sweep
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK Soulgem.SpecK.Transfer Soulgem.Checker Soulgem.BlockModel Soulgem.Nested
@@ -21,7 +55,6 @@ theorem trStated_genv (ts : TSt) (sb : Nat) (tcx : TCx) (g : VEnv) (e : Expr) :
   unfold trStated
   simp only [TM.tr_genv]
 
-/-- A stated term that translates and checks: its `TrK` image, and the state after (the source store cut back). -/
 theorem ext_prefix_le {a b s : SStore} (hab : SStore.Ext a s) (hbs : SStore.Ext b s) (hle : a.size ≤ b.size) :
     SStore.Ext a b :=
   ⟨hle, fun {i} hi => by rw [← hab.nodes hi, ← hbs.nodes (Nat.lt_of_lt_of_le hi hle)],
@@ -113,8 +146,6 @@ theorem trFold_mono (srcBase : Nat) (key tag : String) :
     simp only [trStep, Bool.and_eq_true] at this
     exact this.1
 
-/-- A list of stated terms that all translate and check: each has its `TrK` image, and the final state is a
-structural extension of the first (store, ids), with the source store cut back. -/
 theorem trFold_sound {env : VEnv} (hM : MetaK env) {sb : Nat} {key tag : String} {ts0 : TSt} :
     ∀ (items : List (Name × TCx × Expr)) (p : Bool × TSt × Tr),
     (∀ it ∈ items, ProjInj env it.2.1.u ∧ (it.2.1.natRec = true → NatRec it.2.1.recs) ∧
@@ -176,17 +207,14 @@ theorem _root_.Sgcheck.U.CxOK.congr {env : VEnv} {cx cx' : Cx} {st : St} (h : Cx
   btrue := h.btrue
   dbl := h.dbl
 
-/-- The pre-step (the search's environment, Spec's log state, the recursor shapes) touches no table the invariant reads. -/
 theorem preRow_inv {cfg : Cfg} {st : SwSt} {env : VEnv} (h : SwInv cfg st env) (e : KDecl) :
     SwInv cfg (preRow st e) env :=
   { h with cx := h.cx.congr rfl rfl rfl rfl }
 
-/-- A new translation state with the same structural facts and an extended store. -/
 theorem SwInv.of_ts {cfg : Cfg} {st : SwSt} {env : VEnv} (h : SwInv cfg st env) {ts' : TSt} (hso : SOk ts'.u)
     (hs : ts'.src.Inv) (hp : StPre st.ts.u ts'.u) : SwInv cfg { st with ts := ts' } env :=
   { h with cx := h.cx.pre hp, su := hso, src := hs }
 
-/-- A new index with the same constant table (and new records): the invariant is untouched. -/
 theorem SwInv.setIx {cfg : Cfg} {st : SwSt} {env : VEnv} (h : SwInv cfg st env) {ix' : Ix} (hc : ix'.con = st.ix.con)
     (rs : List RBlock) (Erev : List KDecl) {rcl : Bool} (hcl : rcl = true → ∀ r ∈ rs, recClB r = true) :
     SwInv cfg { st with ix := ix', rs := rs, Erev := Erev, rcl := rcl, rclOK := hcl } env :=
@@ -194,10 +222,9 @@ theorem SwInv.setIx {cfg : Cfg} {st : SwSt} {env : VEnv} (h : SwInv cfg st env) 
            dom := by intro c; have := h.dom c; rw [hc]; exact this }
 
 theorem Ix.addCore_con (ix : Ix) (k : KDecl) : (ix.addCore k).con = ix.con := by
-  unfold Ix.addCore Ix.addE Ix.addR
+  unfold Ix.addCore Ix.addE Ix.addEWith Ix.addR
   split <;> (try split) <;> rfl
 
-/-- Declaring chain constants in U's table one at a time keeps the tables faithful. -/
 theorem addTyAll_inv {cfg : Cfg} {env : VEnv} :
     ∀ (cs : List (Name × VConstant)) (st : SwSt), SwInv cfg st env → (∀ c ∈ cs, env.constants c.1 = some c.2) →
       SwInv cfg { st with ts := (addTyAll st.ts st.cty cs).1, cty := (addTyAll st.ts st.cty cs).2 } env := by
@@ -269,8 +296,6 @@ theorem coreRecPinB_mono {tr tr' : List Name → Expr → Option VExpr} (h : ∀
   | _ => exact hb
 
 
-/-- Declaring a constant of `env'` in U's table keeps the tables faithful to `env'` (a larger environment than the
-tables were faithful to). -/
 theorem cxOK_addTyTS {env env' : VEnv} (hle : env ≤ env') {cty defs rules etas kenv shapes fams cap projs}
     {ts : TSt} (hx : CxOK env (cxOf cty defs rules etas kenv shapes fams cap projs) ts.u) (hso : SOk ts.u)
     {n : Name} {ci : VConstant} (hc : env'.constants n = some ci) :
@@ -285,7 +310,6 @@ theorem cxOK_addTyTS {env env' : VEnv} (hle : env ≤ env') {cty defs rules etas
     (fams := fams) (cap := cap) (projs := projs) hx hpre (nm := n) (u := ci.uvars) (t := j) ⟨hj, ci, hc, rfl, hjt⟩
     (ent := none) (fun w hw => by cases hw) (fun g hg => NatOps.NumFam.Facts.mono hle (hx.fams g hg))
 
-/-- The same for a list of constants of `env'` (tables already faithful to `env'`). -/
 theorem cxOK_addTyAll' {env' : VEnv} {defs rules etas kenv shapes fams cap projs} :
     ∀ (cs : List (Name × VConstant)) (ts : TSt) (cty : Std.HashMap Name (Nat × Nat)),
     CxOK env' (cxOf cty defs rules etas kenv shapes fams cap projs) ts.u → SOk ts.u →
@@ -320,9 +344,6 @@ theorem coreSpecB_mono {senv genv : VEnv} (h : EnvLE senv genv) (n : Nat) (ix : 
   exact ⟨⟨⟨coreMatchB_mono h n ix rs base k.decl h1,
     coreRecPinB_mono (fun _ _ _ ht => trF_mono_env h ht) base k.decl k.recs h2⟩, h3⟩, h4⟩
 
-/-- A passing core row: the typed images of the stated types and the Spec check at the chain's environment, and the
-tables after the row (the entry's constants of `base` in U's table, its stated types translated) faithful to the same
-environment. -/
 theorem coreRow_pass {cfg : Cfg} {st : SwSt} {env : VEnv} {E : List KDecl} {rec : List RBlock} {ds : List VDefEq}
     {e : KDecl} {spP : SpS}
     (hinv : SwInv cfg st env) (hM : MetaK env) (hI : ProjInj env (st.cx cfg))

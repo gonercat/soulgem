@@ -1,9 +1,14 @@
-import Sgcheck.U.GluedCore
+module
 
-/-! # The core environment is `Ordered` (T's first piece)
+public import Sgcheck.U.GluedCore
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
 
-`coreEnv` (`baseU`) is built constant by constant and then equation by equation, each typed in the
-environment before it. The typings come from `Infer.infer`, evaluated by the kernel per declaration list. -/
+@[expose] public section
+
+/-! # The core environment is `Ordered` -/
 
 namespace Lean4Lean
 namespace VEnv
@@ -59,8 +64,8 @@ theorem lookupC_eq_lookupR : ∀ (l : List (Name × VConstant)) (n : Name), look
   | (k, c) :: l, n => by
     simp only [lookupC, lookupR]
     by_cases h : n = k
-    · rw [if_pos h, if_pos h.symm]
-    · rw [if_neg h, if_neg (Ne.symm h), lookupC_eq_lookupR l n]
+    · rw [ite_eq_left h, ite_eq_left h.symm]
+    · rw [ite_eq_right h, ite_eq_right (Ne.symm h), lookupC_eq_lookupR l n]
 
 theorem lookupR_some : ∀ {l : List (Name × VConstant)}, (l.map Prod.fst).Nodup →
     ∀ {n c}, lookupR l n = some c ↔ (n, c) ∈ l
@@ -70,13 +75,13 @@ theorem lookupR_some : ∀ {l : List (Name × VConstant)}, (l.map Prod.fst).Nodu
     simp only [lookupR, List.mem_cons, Prod.mk.injEq]
     by_cases h : k = n
     · subst h
-      rw [if_pos rfl]
+      rw [ite_eq_left rfl]
       constructor
       · intro e; cases e; exact .inl ⟨rfl, rfl⟩
       · rintro (⟨-, rfl⟩ | hm)
         · rfl
         · exact absurd (List.mem_map_of_mem (f := Prod.fst) hm) hnd.1
-    · rw [if_neg h, lookupR_some hnd.2]
+    · rw [ite_eq_right h, lookupR_some hnd.2]
       constructor
       · exact .inr
       · rintro (⟨rfl, -⟩ | hm)
@@ -108,7 +113,6 @@ theorem coreEnv_eq :
       fun h => by rcases h with h | h | h | h <;> simp [h]⟩
 
 
-/-- Add the constants of `l` in order, each new and typed in the environment before it. -/
 def chkConsts : List (Name × VConstant) → List (Name × VConstant) → Bool
   | _, [] => true
   | cs, (n, ci) :: l => (lookupR cs n).isNone && isTypeB (envR cs []) ci.uvars ci.type &&
@@ -122,7 +126,6 @@ theorem ordered_consts : ∀ (l cs : List (Name × VConstant)), (envR cs []).Ord
     have := ordered_consts l _ (ordered_const H h.1.1 h.1.2) h.2
     simpa [List.reverse_cons, List.append_assoc] using this
 
-/-- Add the equations of `l` in order, each typed in the environment before it. -/
 def chkDefeqs (cs : List (Name × VConstant)) : List VDefEq → List VDefEq → Bool
   | _, [] => true
   | ds, df :: l => hasTypeB (envR cs ds) df.uvars df.lhs df.type &&
@@ -144,13 +147,11 @@ theorem coreEnv_ordered : coreEnv.Ordered := by
   rw [coreEnv_eq]
   simpa [coreDefeqs] using h2
 
-/-- Chain inversion for the core environment every `CheckEnvK` environment starts from. -/
 theorem injChain_baseU : (Core.coreEnvOf Core.CoreGroup.all).InjChain := by
   rw [coreEnvOf_all]; exact Glued.injChain_coreEnv coreEnv_ordered
 
 
-/-! Controls: the checker refuses the core constants out of dependency order, and an equation given another
-equation's type. -/
+/-! Controls -/
 example : chkConsts [] coreConsts.reverse = false := by decide +kernel
 example : chkDefeqs coreConsts.reverse [] [{ Eq_rec_iota0 with type := Iff_rec_iota0.type }] = false := by
   decide +kernel

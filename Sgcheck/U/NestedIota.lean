@@ -1,21 +1,30 @@
-import Sgcheck.U.GluedIotaBwd
-import Sgcheck.U.GluedFwd
-import Sgcheck.U.NestedProp
+module
 
-/-! # ι rules of nested blocks (M0), over a presentation of the rule
+public meta import Sgcheck.U.GluedIotaBwd
+public meta import Sgcheck.U.GluedFwd
+public import Sgcheck.U.NestedProp
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+public import Lean4Lean.Theory.VEnv
+public import Lean4Lean.Theory.VExpr
+public import Lean4Lean.Theory.VLevel
+public import Sgcheck.U.Glued
+public import Sgcheck.U.GluedCore
+public import Sgcheck.U.GluedRows
+public import Soulgem.Spec.Induct
+public import Soulgem.Tel
 
-A restored ι rule keeps the translated block's shape (`NestedProp.restoredIota_eq`) but its constructor is read
-through the user type or a container, so `iota_fwd` and `iota_bwd_core`, which take an `SBlock`, are restated over a
-`RuleP`: the data those proofs read of a rule. -/
+@[expose] public section
+
+/-! # ι rules of nested blocks (M0), over a presentation of the rule -/
 
 namespace Lean4Lean
 namespace VEnv
 namespace Glued
 open VExpr Soulgem Soulgem.Spec Lean4Lean.VEnv.Infer
 
-/-- One ι rule of a recursor: the shared binders (`pre` of them), the constructor's field binders (`nf`), the index
-arguments (`nidx`) and the constructor application (`ctorC` at levels `ctorLs`, parameter arguments `introPar`, then
-the fields), the right side. `mot` is the motive's variable among the shared binders. -/
 structure RuleP where
   recC : Name
   uvars : Nat
@@ -66,7 +75,6 @@ theorem recTel_length (h : p.Wf) : p.recTel.length = p.pre + p.nidx + 1 := by
 theorem args_length (h : p.Wf) : p.args.length = p.pre + p.nidx + 1 := by
   simp [args, Spec.vars, h.idxLen]; omega
 
-/-- The rule's result type is the recursor's result type at the recursor's arguments. -/
 theorem res_eq (h : p.Wf) (ls : List VLevel) :
     p.res.instL ls = (p.recRes.instL ls).subst (tσ .id (p.args.map (VExpr.instL ls))) := by
   have hm := h.mot
@@ -87,7 +95,7 @@ theorem res_eq (h : p.Wf) (ls : List VLevel) :
   congr 1
   · congr 1
     · rw [hv _ (by omega)]
-      simp only [args, List.map_append, List.getElem_map]
+      simp only [args, List.map_append]
       rw [List.getElem_append_left (by simp [Spec.vars, hil]; omega),
         List.getElem_append_left (by simp [Spec.vars]; omega)]
       simp [Spec.vars, Spec.var]
@@ -98,12 +106,12 @@ theorem res_eq (h : p.Wf) (ls : List VLevel) :
         have := h1; simp only [List.length_map, hil] at this; exact this
       simp only [List.getElem_map, Spec.vars, List.getElem_range]
       rw [hv _ (by rw [hl]; omega)]
-      simp only [args, List.map_append, List.getElem_map]
+      simp only [args, List.map_append]
       rw [List.getElem_append_left (by simp [Spec.vars, hil]; omega),
         List.getElem_append_right (by simp [Spec.vars])]
       simp [Spec.vars]
   · rw [hv _ (by omega)]
-    simp only [args, List.map_append, List.getElem_map]
+    simp only [args, List.map_append]
     rw [List.getElem_append_right (by simp [Spec.vars, hil])]
     simp [Spec.vars, hil]
 
@@ -113,8 +121,6 @@ end RuleP
 def ctorRowG (I c : Name) (np nf : Nat) (ls : List VLevel) (τ : Tok) : Prop :=
   ∃ esP esF, τ = lamN (esP ++ esF) (mkChain esF (.cnil I c ls)) ∧ esP.length = np ∧ esF.length = nf
 
-/-- The M0 row of a recursor with rules `ps` (one per constructor): when the major entails the chain of a
-constructor's field entries `fE`, it observes the rule's right side at the shared entries and `fE`. -/
 def recRowP (K : Base) (ps : List RuleP) (O : Oracle) (ls : List VLevel) (τ : Tok) : Prop :=
   ∃ p ∈ ps, ∃ (esPre esIdx : List (VExpr × VExpr × List Tok)) (maj : VExpr × VExpr × List Tok)
     (fE : List (VExpr × VExpr × List Tok)) (y : Tok) (σ' : Subst) (ρ' : SEnv),
@@ -132,7 +138,6 @@ section IotaFwdP
 variable {K : Base} {P : RowKind} (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U))
 include henv hΓ₀
 
-/-- The end of forward ι (`iota_fwd_tail`). -/
 theorem iota_fwd_tailP {p : RuleP} {envC : VEnv} (hC : envC.Ordered)
     (hvC : Valid K (rowO K P) envC) {res : VExpr}
     (hTr : TelTyped envC p.uvars [] p.tel p.rhs res)
@@ -157,9 +162,6 @@ theorem iota_fwd_tailP {p : RuleP} {envC : VEnv} (hC : envC.Ordered)
   rw [List.map_append, List.map_reverse] at s
   exact ((s σ'' σ' ρ' hf.swap).1 y).1 hy1
 
-/-- Forward ι (M0): a token of the left side at the rule's telescope arguments is one of the right side's. The
-recursor's row matched some constructor; the major's chain fixes it, and the row's arguments fit the rule's, up to the
-level change the row allows. -/
 theorem iota_fwdP (hP : P.Mono) {p : RuleP} (hp : p.Wf) {ps : List RuleP} (hmem : p ∈ ps)
     (hnd : (ps.map (·.ctorC)).Nodup) (hsame : ∀ p' ∈ ps, p'.pre = p.pre ∧ p'.nidx = p.nidx)
     (hCq : ∀ O ls, P O p.ctorC ls = ctorRowG p.ctorI p.ctorC p.introPar.length p.nf ls)
@@ -195,7 +197,6 @@ theorem iota_fwdP (hP : P.Mono) {p : RuleP} (hp : p.Wf) {ps : List RuleP} (hmem 
   obtain ⟨hFpre, -⟩ := forall₂_append_split hF1 (by simp [Spec.vars, hlP, hpre'])
   cases hFm with
   | cons hmaj _ =>
-    -- the row arguments against the telescope's
     have e1 : ∀ L (h : L < es.length), (Spec.var es.length L).subst σ' = (es[L]'h).2.1 := fun L h => by
       rw [hσ]; exact var_entσ h _
     have e2 : ∀ L (h : L < es.length), Raw K (rowO K P) (Spec.var es.length L) σ' ρ' = (· ∈ (es[L]'h).2.2) :=
@@ -210,7 +211,6 @@ theorem iota_fwdP (hP : P.Mono) {p : RuleP} (hp : p.Wf) {ps : List RuleP} (hmem 
         List.Forall₂ (RelP K) (esPre ++ fE) es := fun h1 h2 => by
       have := forall₂_append_intro h1 h2
       rwa [← esplit] at this
-    -- the major's chain fixes the constructor and its fields
     obtain ⟨X, hX, hXe⟩ := Down.ent henv hΓ₀ hmaj.2 hent
     have hintro : p.intro.instL ls = appN (.const p.ctorC (p.ctorLs.map (VLevel.inst ls)))
         (p.introPar.map (VExpr.instL ls) ++ Spec.vars es.length p.pre p.nf) := by
@@ -228,7 +228,7 @@ theorem iota_fwdP (hP : P.Mono) {p : RuleP} (hp : p.Wf) {ps : List RuleP} (hmem 
       rw [hCq] at hp2
       obtain ⟨esP, esF, heq2, hlP2, hlF2⟩ := hp2
       obtain ⟨rfl, rfl⟩ := lamN_inj heq2 (by rw [forall₂_len hF2]; simp [Spec.vars, hlP2, hlF2])
-      obtain ⟨-, hF2'⟩ := forall₂_append_split hF2 (by simp [Spec.vars, hlP2])
+      obtain ⟨-, hF2'⟩ := forall₂_append_split hF2 (by simp [hlP2])
       exact ⟨esF, _, rfl, ⟨L0, rfl⟩, hF2'⟩
     obtain ⟨⟨_, -, ⟨L', hz⟩⟩, hfields⟩ := ent_chain_inv henv hΓ₀ (fun e a h => h.2)
       (fun z ⟨L, hz⟩ D t x r h => by rw [hz] at h; exact nomatch h) fE _ X hmem' hXe
@@ -257,10 +257,6 @@ section IotaBwdP
 variable {K : Base} {P : RowKind} (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U))
 include henv hΓ₀
 
-/-- Backward ι, the part both recursor rows share (`iota_bwd_core`): a raw token of the ι rule's right side at the
-rule's telescope entries, realizable at the rule's result type, with a finite demand `D` on the recursor's index and
-major arguments, gets entries `esR` for these arguments that make any recursor row at them a token of the left side.
-`Rrow` is the recursor's row at the oracle. -/
 theorem iota_bwd_coreP (hP : P.Mono) {p : RuleP} (hp : p.Wf) {Rrow : Oracle → List VLevel → Tok → Prop}
     (hR : ∀ O ls, P O p.recC ls = Rrow O ls)
     {E : VEnv} (hE : E.Ordered) (hI : E.InjChain) (hv : Valid K (rowO K P) E)
@@ -292,7 +288,6 @@ theorem iota_bwd_coreP (hP : P.Mono) {p : RuleP} (hp : p.Wf) {Rrow : Oracle → 
     rw [TelRaw.length_eq htel, List.length_map]; exact p.tel_length hp
   obtain ⟨hσ, hρ⟩ := TelRaw.ent htel
   have hcRK : K.env.constants p.recC = some ⟨p.uvars, Soulgem.forallTel p.recTel p.recRes⟩ := hv.le.constants hcR
-  -- names for the pieces
   let tI := p.tel.map (VExpr.instL ls)
   let R := (p.recIdx ++ [p.recMaj]).map (VExpr.instL ls)
   let asR := p.asR ls
@@ -300,7 +295,6 @@ theorem iota_bwd_coreP (hP : P.Mono) {p : RuleP} (hp : p.Wf) {Rrow : Oracle → 
   let θ := tσ .id V
   have hRl : R.length = p.nidx + 1 := by simp [R, hp.recIdxLen]
   have hasRl : asR.length = p.nidx + 1 := by simp [asR, RuleP.asR, hp.idxLen]
-  -- the left side is the recursor's spine
   have hVl : V.length = p.pre := by simp [V, Spec.vars]
   have hlb : p.lb.instL ls = appN (.const p.recC ls) (V ++ asR) := by
     show (appN (.const p.recC (VLevel.params p.uvars))
@@ -312,24 +306,20 @@ theorem iota_bwd_coreP (hP : P.Mono) {p : RuleP} (hp : p.Wf) {Rrow : Oracle → 
     show VExpr.app (appN (.const _ ((VLevel.params p.uvars).map (VLevel.inst ls))) _) _ = _
     show _ = appN _ (_ ++ (p.idx.map (VExpr.instL ls) ++ [p.intro.instL ls]))
     rw [VLevel.inst_map_id hlen, ← List.append_assoc, appN_snoc]
-  -- the recursor's telescope is the shared one, then `R`
   have hrecTel : p.recTel.map (VExpr.instL ls) = (p.preTel.map (VExpr.instL ls)) ++ R := by
     simp [RuleP.recTel, R, List.map_append, List.append_assoc]
   have hpl : (p.preTel.map (VExpr.instL ls)).length = p.pre := by simp [hp.preLen]
-  -- the ι context and its fit
   have hTTl := hTT.instL hls
   have hΓf : OnCtx tI.reverse (E.IsType K.U) ∧ Fits K (rowO K P) tI.reverse σ' σ' ρ' := by
     have hTy := TelTyped.isType hE hTTl trivial
     have := TelRaw.fitsR henv hΓ₀ hE hv htel (Γ0 := []) trivial hTy (fits_nil _ _ _)
     simpa using this
-  -- the shared entries
   have htel' : TelRaw K (rowO K P) (p.preTel.map (VExpr.instL ls) ++ (p.fs.map (VExpr.instL ls)))
       .id ρnil es σ' ρ' := by
     rw [← List.map_append]; exact htel
   obtain ⟨σp, ρp, h1, -⟩ := TelRaw.split htel'
   rw [hpl] at h1
   obtain ⟨hσp, hρp⟩ := TelRaw.ent h1
-  -- the recursor's type, closed, as a telescope
   have hrtype : (Soulgem.forallTel p.recTel p.recRes).instL ls =
       Soulgem.forallTel (p.recTel.map (VExpr.instL ls)) (p.recRes.instL ls) := by
     rw [instL_forallTel]
@@ -370,7 +360,6 @@ theorem iota_bwd_coreP (hP : P.Mono) {p : RuleP} (hp : p.Wf) {Rrow : Oracle → 
     exact (pre_agree (by omega) hi).2
   have hideal := telIdeal_of_typed henv hΓ₀ hE hv hΓf.1 hΓf.2 R asR p.pre θ σp ρp
     (by rw [hRl, hasRl]) hθσ hθρ hspine
-  -- the demand: `y` stays realizable at the recursor's result type, and `D` is met
   let SsR := asR.map fun a => Raw K (rowO K P) a σ' ρ'
   let ρI := idealρ ρp SsR
   let σR := tσ σp (asR.map (VExpr.subst · σ'))
@@ -401,7 +390,7 @@ theorem iota_bwd_coreP (hP : P.Mono) {p : RuleP} (hp : p.Wf) {Rrow : Oracle → 
       have hi' : i < SsR.length := by simp only [SsR, List.length_map]; exact hi
       have : ρI i = Raw K (rowO K P) (asR[asR.length - 1 - i]'(by omega)) σ' ρ' := by
         simp only [ρI, idealρ_apply, SsR, List.getElem_reverse, List.getElem_map, List.length_map]
-        exact dif_pos hi
+        exact dite_eq_left hi
       rw [this]; exact hr
   obtain ⟨G, hG, H⟩ := telRaw_cover henv hΓ₀ hideal F hFd
   obtain ⟨esR, σR', ρR, htelR, hts, hSs, hFR⟩ := H ρp (fun i c hc => Down.self (hG i c hc))
@@ -409,7 +398,6 @@ theorem iota_bwd_coreP (hP : P.Mono) {p : RuleP} (hp : p.Wf) {Rrow : Oracle → 
   rw [entσ_eq_tσ, hts] at hσR
   subst hσR
   have hRlen : esR.length = R.length := TelRaw.length_eq htelR
-  -- the recursor's whole telescope
   have htelF : TelRaw K (rowO K P) (p.recTel.map (VExpr.instL ls)) .id ρnil (es.take p.pre ++ esR) σR ρR := by
     rw [hrecTel]; exact TelRaw.append h1 htelR
   have hargsF : entArgs (es.take p.pre ++ esR) = (V ++ asR).map (VExpr.subst · σ') := by
@@ -420,7 +408,6 @@ theorem iota_bwd_coreP (hP : P.Mono) {p : RuleP} (hp : p.Wf) {Rrow : Oracle → 
       have hi : i < p.pre := by simp at h; omega
       simp only [V, Spec.vars, List.getElem_map, List.getElem_range, Nat.zero_add]
       rw [hσ, var_entσ (by omega)]
-  -- the token stays realizable at the recursor's result type in the entries' final environment
   have hyR : RealAt K (Obs K (rowO K P) (p.recRes.instL ls) σR ρR)
       (appN (.const p.recC ls) (entArgs (es.take p.pre ++ esR))) ((p.recRes.instL ls).subst σR) y := by
     have hm : (p.lb.instL ls).subst σ' = appN (.const p.recC ls) (entArgs (es.take p.pre ++ esR)) := by
@@ -439,7 +426,7 @@ theorem iota_bwd_coreP (hP : P.Mono) {p : RuleP} (hp : p.Wf) {Rrow : Oracle → 
   have hasRl' : esR.length = asR.length := by rw [hRlen, hRl, hasRl]
   refine ⟨esR, hasRl', hts, fun i c hc => ?_, hSs, fun j hj hj' T hT => ?_, fun j hj => ?_, fun hrr => ?_⟩
   · rw [← hρp, ← hρR]; exact hFR i c (List.mem_append_right _ hc)
-  · -- the type of an index argument: any type the rule's context gives it is the entry's, up to conversion
+  ·
     have hspj := (hspine j hj' (by omega)).2
     obtain ⟨u, hd⟩ := hI.uniq hE hΓf.1 hT hspj
     have hd' := subst_defeq henv hΓ₀ hΓf.2 (hd.mono hv.le)
@@ -474,7 +461,6 @@ theorem iota_bwd_coreP (hP : P.Mono) {p : RuleP} (hp : p.Wf) {Rrow : Oracle → 
       · show RealAt K (Obs K _ ((Soulgem.forallTel p.recTel p.recRes).instL ls) .id _) _
           ((Soulgem.forallTel p.recTel p.recRes).instL ls) _
         rw [hrtype]; exact hrow
-    -- the left side's raw token
     rw [hlb]
     refine (raw_appN _ _ _).2 ⟨es.take p.pre ++ esR, hrowO, forall₂_append_intro ?_ ?_⟩
     · refine forall₂_of_get (by simp [hVl]; omega) fun i h h' => ?_
@@ -489,7 +475,6 @@ theorem iota_bwd_coreP (hP : P.Mono) {p : RuleP} (hp : p.Wf) {Rrow : Oracle → 
       simp only [List.getElem_map] at hs
       exact ⟨Or.inl ht, fun c hc => Down.self (hs c hc)⟩
 
-/-- Backward ι (M0), from the constructor chain of the rule's field entries (`hchain`). -/
 theorem iota_bwdP (hP : P.Mono) {p : RuleP} (hp : p.Wf) {ps : List RuleP} (hmem : p ∈ ps)
     (hR : ∀ O ls, P O p.recC ls = recRowP K ps O ls)
     {E : VEnv} (hE : E.Ordered) (hI : E.InjChain) (hv : Valid K (rowO K P) E)
@@ -526,11 +511,11 @@ theorem iota_bwdP (hP : P.Mono) {p : RuleP} (hp : p.Wf) {ps : List RuleP} (hmem 
     obtain ⟨x, hx, he⟩ := hFR 0 b (by simpa using hb)
     refine Ent.weaken (fun c hc => ?_) he
     have := hx c hc
-    rw [entρ_apply, dif_pos (by omega)] at this
+    rw [entρ_apply, dite_eq_left (by omega)] at this
     simpa [List.getElem_reverse, List.getLast_eq_getElem] using this
   refine ⟨es.take p.pre, esR.dropLast, esR.getLast hne, es.drop p.pre, y, σ', ρ', ?_, ?_, ?_, ?_, hEnt, hy⟩
   · rw [List.append_assoc, ← hlast]
-  · simp [hp.preLen]; omega
+  · simp; omega
   · simp [hlenR, hAl]
   · rw [List.take_append_drop]; exact htel
 
@@ -540,8 +525,6 @@ section IotaSoundP
 variable {K : Base} {P : RowKind} (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U))
 include henv hΓ₀
 
-/-- A nested rule's soundness (M0), from its presentation, the rows of its recursor and constructor, and the chain of
-its constructor application (`hchain`). -/
 theorem iota_soundP (hP : P.Mono) {p : RuleP} (hp : p.Wf) {ps : List RuleP} (hmem : p ∈ ps)
     (hnd : (ps.map (·.ctorC)).Nodup) (hsame : ∀ p' ∈ ps, p'.pre = p.pre ∧ p'.nidx = p.nidx)
     (hCq : ∀ O ls, P O p.ctorC ls = ctorRowG p.ctorI p.ctorC p.introPar.length p.nf ls)

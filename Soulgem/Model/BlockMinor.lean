@@ -1,5 +1,13 @@
-import Soulgem.Model.BlockMotive
-import Soulgem.Model.BlockCtor
+module
+
+public import Soulgem.Model.BlockMotive
+public import Soulgem.Model.BlockCtor
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
 
 /-! # Minor premises -/
 

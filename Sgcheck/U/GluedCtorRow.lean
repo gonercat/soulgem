@@ -1,12 +1,14 @@
-import Sgcheck.U.GluedType
+module
 
-/-! # A constructor's chain is in the oracle (backward ι)
+public import Sgcheck.U.GluedType
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
 
-At entries of a constructor's own telescope that also fit the block's parameters-then-fields telescope,
-the constructor observes the chain of its field entries. The row passes `rowStep`'s filter through
-`real_mkChain`: `ChainOK` takes the type former's `ind` token (`typeRow_ind`) and each field's realizability
-takes the type former's `fty` token (`typeRow_fty`), whose own filter is the field type's soundness at its
-prefix. -/
+@[expose] public section
+
+/-! # A constructor's chain is in the oracle -/
 
 namespace Lean4Lean
 namespace VEnv
@@ -38,8 +40,6 @@ section CtorRow
 variable {K : Base} {P : RowKind} (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U))
 include henv hΓ₀
 
-/-- Member `d`'s type former at `ls` observes, at any entries of its telescope, the type of a constructor's
-field after a chain prefix, at each observation of that field type realizable at a universe. -/
 theorem typeRow_fty (hP : P.Mono) {b : SBlock} {d : Nat}
     (hT : ∀ O ls, P O (b.types[d]!).name ls = typeRow K b d O ls)
     (hc : K.env.constants (b.types[d]!).name = some ⟨b.uvars, (b.types[d]!).type⟩)
@@ -74,8 +74,6 @@ theorem typeRow_fty (hP : P.Mono) {b : SBlock} {d : Nat}
     show (∃ l, _) ∧ ∃ l', _
     exact ⟨⟨_, (obs_sort ..).2 ⟨_, rfl, lv_refl⟩⟩, hreal⟩
 
-/-- Constructor `q` of member `d` at the block levels of `ls` observes the chain of its field entries, at
-entries of its own telescope that also fit the block's parameters-then-fields telescope. -/
 theorem ctorRow_chain (hP : P.Mono) {b : SBlock} {d q : Nat}
     (hT : ∀ O ls, P O (b.types[d]!).name ls = typeRow K b d O ls)
     (hC : ∀ O ls, P O (iCtor b d q).name ls = ctorRow b d (iCtor b d q) ls)
@@ -103,7 +101,6 @@ theorem ctorRow_chain (hP : P.Mono) {b : SBlock} {d q : Nat}
   obtain ⟨hσC, hρC⟩ := TelRaw.ent hCt
   obtain ⟨esT, σT, ρT, hTt, hTa, hTtake⟩ := tyTel_of_mid henv hΓ₀ hE hv hF hidx hLwf hM
   have hind := typeRow_ind henv hΓ₀ hP hT hcT hE hv hF.types hLwf hLlen hTt
-  -- the constructor's type, as a Π-telescope
   have e : (iCtor b d q).type.instL (blockLs b ls) = Soulgem.forallTel (ctorTel b d q ls)
       ((b.indApp d (b.nparams + (iCtor b d q).fields.length) (iCtor b d q).idx).instL (blockLs b ls)) := by
     rw [hF.shape, ← BlockModel.forallTel_append, spec_forallTel_eq, instL_forallTel, ctorTel]
@@ -114,7 +111,6 @@ theorem ctorRow_chain (hP : P.Mono) {b : SBlock} {d q : Nat}
     unfold SBlock.indApp
     rw [spec_appN_eq, instL_appN]
     simp only [VExpr.instL, ownLevels_inst hLlen]
-  -- the chain's arguments are the constructor telescope's terms
   have hpa : piArity (iCtor b d q).type = b.nparams + (iCtor b d q).fields.length := by
     rw [hF.shape, spec_forallTel_eq, spec_forallTel_eq, piArity_forallTel, piArity_forallTel, hF.plen]
     unfold SBlock.indApp
@@ -169,14 +165,14 @@ theorem ctorRow_chain (hP : P.Mono) {b : SBlock} {d q : Nat}
         (chainArgs ⟨b.uvars, (iCtor b d q).type⟩ _ _)) _
       rw [hca]
       exact hasType_appN_tel hCt (by rw [subst_id]; exact hm)
-    · -- an η type's chain has exactly the constructor's fields
+    ·
       have hi0 := hηI ‹_›
       have hTl : esT.length = b.nparams := by
         rw [TelRaw.length_eq hTt, List.length_map, tyTel, List.length_append, hi0]; rfl
       show (esC.drop b.nparams).length + (esT.map fun e => (e.1, e.2.1)).length ≤ piArity (iCtor b d q).type
       rw [hpa, List.length_drop, hCl, List.length_map]
       omega
-    · -- each field's stated type is the constructor's field type at the earlier entries
+    ·
       intro k hk
       have hk' : k < (iCtor b d q).fields.length := by simp at hk; omega
       have hp : b.nparams + k < esC.length := by omega
@@ -213,7 +209,6 @@ theorem ctorRow_chain (hP : P.Mono) {b : SBlock} {d q : Nat}
     rw [eget]
     rw [hct] at hD hx
     rw [hD]
-    -- the field type's soundness at its prefix
     have hMu : TelRaw K (rowO K P) ((midTgt b d q ls).take (b.nparams + k) ++
         (midTgt b d q ls).drop (b.nparams + k)) .id ρnil esM σM ρM := by
       rw [List.take_append_drop]; exact hM
@@ -249,8 +244,6 @@ theorem ctorRow_chain (hP : P.Mono) {b : SBlock} {d q : Nat}
 end CtorRow
 
 open Soulgem.Spec Soulgem.Nested Soulgem.BlockModel in
-/-- The stage at which `b`'s ι rules are typed: `E` holds the block's types, constructors and recursors as
-`b.add` declares them (`add_spec`'s first three steps), over a prefix `env₀` the block is well-formed at. -/
 def BlockAt (b : SBlock) (E : VEnv) : Prop :=
   ∃ env₀ envT env₂ env₃, b.WF env₀ ∧ b.withTypes env₀ = some envT ∧ addFold envT (ctorConsts b) = some env₂ ∧
     addFold env₂ (recConsts b) = some env₃ ∧ env₃ ≤ E

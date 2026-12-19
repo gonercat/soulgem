@@ -1,16 +1,20 @@
-import Soulgem.Model.EtaProjCore
-import Soulgem.Model.CertEnv
-import Soulgem.Model.BlockCongr
-import Soulgem.Model.BlockEtaM
-import Soulgem.Model.CoreNonempty
-import Soulgem.Model.SmallProjN
+module
 
-/-!
-# Every admitted environment has a model
+public import Soulgem.Model.EtaProjCore
+public import Soulgem.Model.CertEnv
+public import Soulgem.Model.BlockCongr
+public import Soulgem.Model.BlockEtaM
+public import Soulgem.Model.CoreNonempty
+public import Soulgem.Model.SmallProjN
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Lean.Level
 
-`Admits base env rec` builds `env` from `base` by definitions, opaque constants, plain mutual
-blocks, structure eta through projection functions and nested blocks; `rec` records the blocks.
--/
+@[expose] public section
+
+/-! # Every admitted environment has a model -/
 
 namespace Soulgem.Nested
 open ConLeche ConLeche.SetTheory ConLeche.SetTheory.Tower Lean4Lean Spec BlockSem BlockModel
@@ -19,8 +23,6 @@ universe u
 
 variable {V : Type u} [SetTheory V]
 
-/-- A user slot's key reads, under `M`, the value `M₁` gives the user type, given `M` agrees with it at the block's
-level lists (`userSlot` for a function equation). -/
 theorem userSlotL {M MJ : CInterp V} {env : VEnv} {r : RBlock} {σ : Nat} (hσ : σ < r.nuser)
     (hnu : r.nuser ≤ r.b.ntypes) (hdom : Dom env (r.b.types[σ]!).name)
     (ht : ∀ ls, ls.length = r.b.uvars →
@@ -49,8 +51,6 @@ theorem userSlot {M MJ : CInterp V} {env : VEnv} {r : RBlock} {σ : Nat} (hσ : 
             (r.b.types[σ]!).name ls) :=
   userSlotL hσ hnu hdom fun ls _ => congrFun ht ls
 
-/-- A user slot's constructor key reads the constructor value, given `M` agrees with it at the block's level lists
-(`userSlotCtor` for a function equation). -/
 theorem userSlotCtorL {M MJ : CInterp V} {env : VEnv} {r : RBlock} {σ : Nat} (hσ : σ < r.nuser)
     (hnu : r.nuser ≤ r.b.ntypes) {q : Nat} {c : SCtor}
     (hc : Dom env c.name ∧ ∀ ls, ls.length = r.b.uvars →
@@ -169,7 +169,6 @@ theorem addConst_dom_other {env env' : VEnv} {n c : Name} {ci : VConstant}
     unfold Dom at hc ⊢
     simpa [Ne.symm hne] using hc
 
-/-- A constant `addFold` adds is one of its list's names. -/
 theorem addFold_new {e e' : VEnv} {cs : List (Name × VConstant)} (h : addFold e cs = some e')
     {x : Name} (hx : Dom e' x) (hn : ¬ Dom e x) : x ∈ cs.map (·.1) := by
   obtain ⟨ci, hci⟩ := Option.ne_none_iff_exists'.mp hx
@@ -187,7 +186,6 @@ theorem addFold3_new {e e₁ e₂ e₃ : VEnv} {c₁ c₂ c₃ : List (Name × V
     · exact .inl (.inr (addFold_new h2 d₂ d₁))
   · exact .inr (addFold_new h3 hx d₂)
 
-/-- The constants a plain block adds are its types', constructors' and recursors' names. -/
 theorem plain_new_names {b : SBlock} {env env' : VEnv} (h : b.add env = some env') {x : Name}
     (hx : Dom (b.addEta env') x) (hn : ¬ Dom env x) :
     x ∈ (typeConsts b ++ ctorConsts b ++ recConsts b).map (·.1) := by
@@ -197,13 +195,11 @@ theorem plain_new_names {b : SBlock} {env env' : VEnv} (h : b.add env = some env
   unfold Dom at hx ⊢
   rwa [SBlock.addEta, constants_foldl_addDefEq, constants_iotaFold] at hx
 
-/-- A plain block whose names are outside the reserved root adds no reserved name. -/
 theorem newNotLit_plain {b : SBlock} {env env' : VEnv} (h : b.add env = some env')
     (hn : ∀ x ∈ (typeConsts b ++ ctorConsts b ++ recConsts b).map (·.1), IsLitNameG x = false) :
     NewNotLit env (b.addEta env') := fun c hc hnone =>
   hn c (plain_new_names h (Option.isSome_iff_ne_none.mp hc) fun hd => hd hnone)
 
-/-- `plainNoEta`'s environment has `plain`'s constants (eta adds rules only). -/
 theorem newNotLit_plainNoEta {b : SBlock} {env env' : VEnv} (h : b.add env = some env')
     (hn : ∀ x ∈ (typeConsts b ++ ctorConsts b ++ recConsts b).map (·.1), IsLitNameG x = false) :
     NewNotLit env env' := fun c hc hnone => by
@@ -211,7 +207,6 @@ theorem newNotLit_plainNoEta {b : SBlock} {env env' : VEnv} (h : b.add env = som
     unfold Dom; rw [SBlock.addEta, constants_foldl_addDefEq]; exact Option.isSome_iff_ne_none.mp hc
   exact hn c (plain_new_names h hd fun hd => hd hnone)
 
-/-- The constants a nested block adds are its user types', constructors' and recursors' names. -/
 theorem nested_new_names {tr : Translated} {b : SBlock} {nuser : Nat} {rec : List RBlock}
     {fams : List Fam} {env env' : VEnv} (h : addNested tr b nuser env = some env') {x : Name}
     (hx : Dom (addCertified tr b nuser rec fams env') x) (hn : ¬ Dom env x) :
@@ -230,14 +225,9 @@ theorem newNotLit_nested {tr : Translated} {b : SBlock} {nuser : Nat} {rec : Lis
 
 /-! ### String literals (G29): the reserved constant reads as its template -/
 
-/-- The literal constant `n` of template `t`, if `env` has it, reads under `M` as `t`, whose constants are in
-`env`. -/
 def LitInvAt (M : CInterp V) (env : VEnv) (n : Name) (t : VExpr) : Prop :=
   Dom env n → ConstsIn (Dom env) t ∧ M n [] = interp M [] t []
 
-/-- Every reserved-name constant of `env` reads, under `M`, as its template (`templ s` at `_lit`, `templQ s` at
-`_litq`, G33), and the template's constants are in `env`. `Admits.opaque` is the only step that adds a reserved
-name, and only at `litVal s` or `litValQ s`. -/
 def LitInv (M : CInterp V) (env : VEnv) : Prop :=
   ∀ s, LitInvAt M env (litName s) (templ s) ∧ LitInvAt M env (litNameQ s) (templQ s)
 
@@ -256,19 +246,15 @@ theorem LitInvAt.mono {M M' : CInterp V} {env env' : VEnv} {n : Name} {t : VExpr
     exact interp_congr (hc.mono fun c hc => (hag c hc).symm) []
   · exact (hnew hs h).elim
 
-/-- Preservation under a step that keeps `M` on the old domain and adds no reserved name. -/
 theorem LitInv.mono {M M' : CInterp V} {env env' : VEnv} (hI : LitInv M env) (hle : env ≤ env')
     (hag : ∀ c, Dom env c → M' c = M c)
     (hnew : ∀ c, Dom env' c → ¬ Dom env c → IsLitNameG c = false) : LitInv M' env' := fun s =>
   ⟨(hI s).1.mono hle hag (fun h1 h2 => nomatch (isLitNameG_litName s).symm.trans (hnew _ h1 h2)),
     (hI s).2.mono hle hag (fun h1 h2 => nomatch (isLitNameG_litNameQ s).symm.trans (hnew _ h1 h2))⟩
 
-/-- The step adds a rule and no constant, and keeps `M`. -/
 theorem LitInv.addDefEq {M : CInterp V} {env : VEnv} {df : VDefEq} (hI : LitInv M env) :
     LitInv M (env.addDefEq df) := hI
 
-/-- `IsModel.addConst`'s extension reads the new constant as its value, which is the template `t` whenever the
-new constant is `n`. -/
 theorem LitInvAt.addConst {M : CInterp V} {env env' : VEnv} {ci : VDefVal} {n : Name} {t : VExpr}
     (hI : LitInvAt M env n t) (hG : Good env) (hci : DefWF env ci)
     (hadd : env.addConst ci.name ci.toVConstant = some env') (hval : n = ci.name → ci.value = t) :
@@ -291,8 +277,6 @@ theorem LitInvAt.addConst {M : CInterp V} {env env' : VEnv} {ci : VDefVal} {n : 
     simp only [h, ite_false, hv]
     exact interp_congr (hc.mono fun c hc => (hag c hc).symm) []
 
-/-- The `opaque` and `def` steps: a new reserved constant is `litVal s` or `litValQ s` by the step's reservation
-premise, so it reads as its template. -/
 theorem LitInv.addConst {M : CInterp V} {env env' : VEnv} {ci : VDefVal} (hI : LitInv M env)
     (hG : Good env) (hci : DefWF env ci) (hadd : env.addConst ci.name ci.toVConstant = some env')
     (hres : IsLitNameG ci.name = true → (∃ s, ci = litVal s) ∨ ∃ s, ci = litValQ s) :
@@ -308,8 +292,6 @@ theorem LitInv.addConst {M : CInterp V} {env env' : VEnv} {ci : VDefVal} (hI : L
       · obtain rfl : s = t := litNameQ_injective h
         rfl)⟩
 
-/-- The `litEq` step's rule holds in a model whose literal constants read as their templates: the literal reads as
-`templ s`, and `strC s ≡ templ s` is sound. -/
 theorem litEq_law {M : CInterp V} {env : VEnv} {s : String} (hM : IsModel M env) (hG : Good env)
     (hI : LitInv M env) (hc : env.constants (litName s) = some ⟨0, strTy⟩)
     (h : env.IsDefEq 0 [] (strC s) (templ s) strTy) :
@@ -329,7 +311,6 @@ theorem litEq_law {M : CInterp V} {env : VEnv} {s : String} (hM : IsModel M env)
   rw [hlit, interp_closed M [] hcS ρ, interp_closed M [] hcA ρ]
   exact hm
 
-/-- `litEq_law` at the `_litq` root (G33): the `litEqQ` step's rule holds, by the same argument. -/
 theorem litEqQ_law {M : CInterp V} {env : VEnv} {s : String} (hM : IsModel M env) (hG : Good env)
     (hI : LitInv M env) (hc : env.constants (litNameQ s) = some ⟨0, strTy⟩)
     (h : env.IsDefEq 0 [] (strCQ s) (templQ s) strTy) :
@@ -355,7 +336,6 @@ theorem RSyn.plain (b : SBlock) (envJ : VEnv) : RSyn (RBlock.plain b) envJ where
   ctor := fun c => by simp [RBlock.plain, SBlock.ntypes, Translated.auxOfCtor?]
   fresh := by simp [RBlock.plain, SBlock.ntypes]
 
-/-- The canonical model of a plain block's declaration and the block's `CanonR` over it. -/
 theorem plain_canon {M : CInterp V} {env env' : VEnv} (hM : IsModel M env) (hG : Good env) {b : SBlock}
     (hwf : b.WF env) (hadd : b.add env = some env') :
     ∃ env₁, CanonR (M₃ M b) env' (RBlock.plain b) M env env₁ ∧ IsModel (M₃ M b) env' ∧ Good env' ∧
@@ -402,7 +382,6 @@ theorem step_plain {M : CInterp V} {env env' : VEnv} {rec : List RBlock}
   exact ⟨_, _, _, _, hMe, hGe, (I.push hle hag C).mono (BlockModel.addEta_le b _) fun _ _ => rfl,
     VEnv.LE.trans hle (BlockModel.addEta_le b _), hag⟩
 
-/-- `step_plain` before its last step, the eta rules (`Admits.plainNoEta`, G4). -/
 theorem step_plainNoEta {M : CInterp V} {env env' : VEnv} {rec : List RBlock}
     {MJf : RBlock → CInterp V} {envJf envJ₁f : RBlock → VEnv} (hM : IsModel M env) (hG : Good env)
     (I : RecInv M env rec MJf envJf envJ₁f) {b : SBlock} (hwf : b.WF env)
@@ -413,11 +392,6 @@ theorem step_plainNoEta {M : CInterp V} {env env' : VEnv} {rec : List RBlock}
   obtain ⟨_, C, hM', hG', hle, hag⟩ := plain_canon hM hG hwf hadd
   exact ⟨_, _, _, _, hM', hG', I.push hle hag C, hle, hag⟩
 
-/-- `Nonempty`'s record in every model of an environment that holds it (`Admits.coreRecord`, G23).
-  Its slot and constructor are read at level lists of length 1, where every model takes Core's
-  values
-(`valid_nonempty_canon`), which are the canonical ones (`coreM_Nonempty_canon`, `nb_ctorVal`); the block is not large,
-so `recs` and `agreeAll` ask nothing. -/
 theorem nb_canonR {M : CInterp V} {env : VEnv} (hM : IsModel M env) (h : Core.NonemptyIn env) :
     CanonR M env (RBlock.plain Core.nonemptyBlock) M VEnv.empty nbEnv₁ := by
   obtain ⟨hN, hI, hR⟩ := nonemptyIn_consts h
@@ -609,9 +583,6 @@ theorem auxOfCtor_slot_certTr {M : CInterp V} {env env₁ envT : VEnv} {b : SBlo
       (List.mem_map.mpr ⟨c, by rw [getElem_eq_getElem! hib]; exact hc, rfl⟩)
     omega
 
-/-- No auxiliary type or constructor of a nested block is declared by the environment the block is added to:
-`env` lacks them, and the user types, user constructors and recursors added after are distinct names (`Syn.nodup`,
-`RecNames`). -/
 theorem auxNs_not_final {b : SBlock} {nuser : Nat} {tr : Translated} {env e₁ e₂ e₃ : VEnv}
     (hnd : (b.names ++ b.ctors.map (·.name)).Nodup) (hRN : RecNames b nuser = true)
     (hdn : (b.types.drop nuser).map (·.name) = tr.aux.map (·.name))
@@ -1001,8 +972,6 @@ theorem quot_newNotLit {env env' : VEnv} (h : env.addQuot = some env') :
   simp only [QuotId.quotNames, List.mem_cons, List.not_mem_nil, or_false] at hm
   rcases hm with rfl | rfl | rfl | rfl <;> rfl
 
-/-- G2 (`Admits.smallProj`): the hidden projections of a recorded block's small member are read as the decoder
-(Model/SmallProj.lean). A nested record goes through `SmallProj.smallProj_model_nested`. -/
 theorem step_smallProj {env env' : VEnv} {rec : List RBlock} {M : CInterp V} {MJf : RBlock → CInterp V}
     {envJf envJ₁f : RBlock → VEnv} (hM : IsModel M env) (hG : Good env)
     (I : RecInv M env rec MJf envJf envJ₁f) (hI : LitInv M env) {r : RBlock} (hr : r ∈ rec) {j : Nat}
@@ -1026,9 +995,6 @@ theorem step_smallProj {env env' : VEnv} {rec : List RBlock} {M : CInterp V} {MJ
     obtain ⟨i, hi, rfl⟩ := hnew x h1 h2
     exact hnl i hi
 
-/-- G15 (`Admits.smallEta`): structure eta through a small member's hidden projections holds in the model already
-built, since its projections satisfy their iota rules (`SmallProj.Setting.smallEta_law`). A nested record
-goes through `SmallProj.smallEta_model_nested`. -/
 theorem step_smallEta {env : VEnv} {rec : List RBlock} {M : CInterp V} {MJf : RBlock → CInterp V}
     {envJf envJ₁f : RBlock → VEnv} (hM : IsModel M env) (hG : Good env)
     (I : RecInv M env rec MJf envJf envJ₁f) {r : RBlock} (hr : r ∈ rec) {j : Nat} (hjn : j < r.nuser)
@@ -1057,8 +1023,6 @@ theorem step_smallEta {env : VEnv} {rec : List RBlock} {M : CInterp V} {MJf : RB
       Good.addDefEq hG hlS hrS htS⟩
   · exact SmallProj.smallEta_model_nested hM hG hC htr hjn hcs hidx hrn hk hδ
 
-/-- An admitted environment over a good modelled base whose literal constants read as their templates has a
-model extending the base's, in which they still do. -/
 theorem Admits.model {base env : VEnv} {rec : List RBlock} {M : CInterp V} (hM : IsModel M base)
     (hb : Good base) (hL : LitInv M base) (H : Admits base env rec) :
     ∃ (M' : CInterp V) (MJf : RBlock → CInterp V) (envJf envJ₁f : RBlock → VEnv),
@@ -1163,7 +1127,6 @@ theorem Admits.model {base env : VEnv} {rec : List RBlock} {M : CInterp V} (hM :
       VEnv.LE.trans hle hle', fun c hc => (hag c (Dom.mono hle hc)).trans (hfr₀ c hc)⟩
 
 
-/-- No core constant has a reserved name. -/
 theorem Core.not_dom_litName (s : String) : ¬ Dom Core.coreEnv (litName s) := fun hs => by
   obtain ⟨ci, hci⟩ := Option.ne_none_iff_exists'.mp hs
   have := Core.lookupC_mem hci
@@ -1180,43 +1143,35 @@ theorem Core.not_dom_litNameQ (s : String) : ¬ Dom Core.coreEnv (litNameQ s) :=
     ⟨h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩ <;>
     simp [litNameQ] at h
 
-/-- So the core model satisfies `LitInv` vacuously. -/
 theorem Core.litInv_coreM : LitInv (Core.coreM (V := V)) Core.coreEnv :=
   fun s => ⟨fun hs => absurd hs (Core.not_dom_litName s), fun hs => absurd hs (Core.not_dom_litNameQ s)⟩
 
-/-- B-5. The same on every sub-base. -/
 theorem Core.litInv_coreEnvOf (S : List Core.CoreGroup) : LitInv (Core.coreM (V := V)) (Core.coreEnvOf S) :=
   fun s => ⟨fun hs => absurd (Dom.mono (Core.coreEnvOf_le S) hs) (Core.not_dom_litName s),
     fun hs => absurd (Dom.mono (Core.coreEnvOf_le S) hs) (Core.not_dom_litNameQ s)⟩
 
-/-- B-3. A model of an environment models every smaller one (`IsModel` reads the environment by membership). -/
 theorem isModel_anti {M : CInterp V} {env env' : VEnv} (h : env' ≤ env) (hM : IsModel M env) :
     IsModel M env' :=
   ⟨fun hc ls hl ρ => hM.const (h.constants hc) ls hl ρ, fun hd ls hl ρ => hM.defeq (h.defeqs hd) ls hl ρ⟩
 
-/-- `Admits.model` over Core: `Core.coreEnv`, `coreM` and `Core.litInv_coreM`. -/
 theorem Admits.model_core {env : VEnv} {rec : List RBlock} (H : Admits Core.coreEnv env rec) :
     ∃ (M' : CInterp V) (MJf : RBlock → CInterp V) (envJf envJ₁f : RBlock → VEnv),
       IsModel M' env ∧ Good env ∧ RecInv M' env rec MJf envJf envJ₁f ∧ LitInv M' env ∧
         Core.coreEnv ≤ env ∧ ∀ c, Dom Core.coreEnv c → M' c = Core.coreM c :=
   Admits.model (Core.coreM_model (V := V)) Core.coreEnv_good Core.litInv_coreM H
 
-/-- **Consistency** of every admitted extension of a modelled base environment whose literal constants read as
-their templates (`LitInv`; vacuous when the base has no reserved names, as Core has none). -/
 theorem consistency_admits {base env : VEnv} {rec : List RBlock} {M : CInterp V}
     (hM : IsModel M base) (hb : Good base) (hL : LitInv M base) (H : Admits base env rec) (U : Nat) :
     ¬ ∃ e, env.HasType U [] e VExpr.false :=
   let ⟨_, _, _, _, hM', _⟩ := Admits.model hM hb hL H
   no_false_of_model hM'
 
-/-- B-6. No environment admitted over a closed sub-base of `Core.coreEnv` has a closed proof of `∀ p : Prop, p`. -/
 theorem Core.consistency_sub (V : Type u) [SetTheory V] (S : List Core.CoreGroup) (hS : Core.Closed S)
     {env : VEnv} {rec : List RBlock} (H : Admits (Core.coreEnvOf S) env rec) (U : Nat) :
     ¬ ∃ e, env.HasType U [] e VExpr.false :=
   consistency_admits (isModel_anti (Core.coreEnvOf_le S) (Core.coreM_model (V := V))) (Core.coreEnvOf_good S hS)
     (Core.litInv_coreEnvOf S) H U
 
-/-- No environment admitted over `Core.coreEnv` has a closed proof of `∀ p : Prop, p`. -/
 theorem Core.consistency_nested (V : Type u) [SetTheory V] {env : VEnv} {rec : List RBlock}
     (H : Admits Core.coreEnv env rec) (U : Nat) : ¬ ∃ e, env.HasType U [] e VExpr.false :=
   consistency_admits (Core.coreM_model (V := V)) Core.coreEnv_good Core.litInv_coreM H U

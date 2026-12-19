@@ -2,68 +2,10 @@ module
 
 public import ConLeche.SetTheory.Derive.LfpFam
 import ConLeche.SetTheory.Derive.Pt
+public import ConLeche.SetTheory.Core
 @[expose] public section
 
-/-!
-# Recursion from induction: the recursor family's GRAPH as a least fixed point
-
-Every recursor accepted by the syntactic primitive-recursion check is
-implemented by nested INDUCTION alone — one mechanism for every sort,
-covering the three proof regimes (IND / WF / SQ).
-
-This module is the abstract core.  Over an arbitrary set
-`U` of MAJORS (the tagged union of the family's classes), a recursor
-family is presented by four data:
-
-* `Dec u d` — the major `u` DECODES as the datum `d`, of any type `R`
-  (at a block: the class, the constructor and the fields; the decoding
-  carries the fields' fit at the carrier).  The datum is the
-  DECODING's spelling, independent of the value's encoding: at a
-  `Prop` block every value is `pt`, its decodings are not;
-* `pred d` — the majors of the RECURSIVE CALLS the rule matching `d`
-  makes (a set, by replacement over the fields' telescopes);
-* `B u` — the bound: the recursor's conclusion at the major;
-* `st d g` — the STEP: the rule's right-hand side at the decoded
-  fields, with every `ih` read off the choice function `g` of
-  recursive values over `pred d`.
-
-**The graph** `gGraph` is the least family over `U` closed under
-"if `u` decodes as `d` and `g` picks a value of the graph at every
-predecessor of `d`, then `st d g` is a value at `u`" — the rules read
-as closure conditions on a relation.  The recursor is the graph's
-selector, and the ι laws are the closure conditions read backwards
-(`GraphRecKit.rec_eq`).
-
-**The theorem** (`GraphRecKit.exu`): the graph has EXACTLY ONE value at
-every major.  Its proof is the kit's `ind` — an induction principle
-over the majors, the only fact ever asked of the carriers — with the
-predicate "the graph's fibre is a singleton".  Existence needs the
-step's typing (`hst`); uniqueness needs ONE sort-dependent fact,
-`huniq`: at every major, two decodings are EQUAL, or the bound is a
-subsingleton.  That disjunction is exactly the three regimes' three
-reasons, and it is discharged three ways with NOTHING ELSE changing:
-
-* `ℓ = 0` (regime IND): the bound is a truth value —
-  `huniq_of_prop`; decodings need not be unique at all;
-* `w ≠ 0` (regime WF): the encoding `inj j (mkTower fs)` is injective
-  — `huniq_of_dec`; no regularity, no subterm relation;
-* `w = 0, ℓ ≠ 0` (regime SQ): the major is the point, and the
-  subsingleton criterion (every field a proof or an index) makes the
-  decoding a function of the INDEX — `huniq_of_dec` again.
-
-The negative control — a two-constructor `Prop` with a large motive —
-is where `huniq` fails: the graph has two values there.  The block's instance is
-`Semantics/Tower/BlockRecTower.lean` and the run's
-`Model/Inductives/BlockRecGraph.lean`.
-
-No choice: existence uses the SELECTOR of a singleton (a description,
-`recSel`), and the choice function over the predecessors is the graph
-of that selector (replacement).  No regularity: the only induction is
-the block's (and its containers') own least-fixed-point induction,
-which is what `ind` is instantiated with in every test case.
-
-Everything here is over the bare `SetTheory` interface; no syntax.
--/
+/-! # Recursion from induction: the recursor family's graph as a least fixed point -/
 
 namespace ConLeche.SetTheory
 
@@ -88,9 +30,6 @@ section Graph
 variable {R : Type u} (ℓ : Nat) (U : V) (Dec : V → R → Prop) (pred : R → V) (B : V → V)
   (st : R → V → V)
 
-/-- The graph functor's fibre at the major `u` over the family `S`:
-the values of some rule at some decoding of `u`, at a choice of
-`S`-values over that decoding's predecessors. -/
 noncomputable def gFibre (S u : V) : V :=
   sep (B u) fun v => ∃ d, Dec u d ∧ ∃ g, g ∈ˢ piSet (pred d) (fun j => app S j) ∧ v = st d g
 
@@ -98,8 +37,6 @@ noncomputable def gFibre (S u : V) : V :=
 noncomputable def gStep : V :=
   graph (fun S => graph (fun u => gFibre Dec pred B st S u) U) (famSpace ℓ U)
 
-/-- **The recursor family's graph**: the least fixed point of the graph
-functor. -/
 noncomputable def gGraph : V := lfpFamSet ℓ U (gStep ℓ U Dec pred B st)
 
 variable {ℓ U Dec pred B st}
@@ -142,7 +79,6 @@ theorem gStep_closed (hB : ∀ u, u ∈ˢ U → B u ∈ˢ (univ ℓ : V)) :
   rw [app_graph hu]
   exact (mem_gFibre.mp hv).1
 
-/-- **The fixed-point equation**, fibrewise. -/
 theorem app_gGraph_eq (hB : ∀ u, u ∈ˢ U → B u ∈ˢ (univ ℓ : V))
     (hpred : ∀ u, u ∈ˢ U → ∀ d, Dec u d → pred d ⊆ˢ U) {u : V} (hu : u ∈ˢ U) :
     app (gGraph ℓ U Dec pred B st) u = gFibre Dec pred B st (gGraph ℓ U Dec pred B st) u := by
@@ -150,7 +86,6 @@ theorem app_gGraph_eq (hB : ∀ u, u ∈ˢ U → B u ∈ˢ (univ ℓ : V))
   rw [← app_lfpFamSet_eq ⟨_, gStep_closed hB⟩ (gStep_mono hpred) (gStep_maps hB) hu,
     app_app_gStep (lfpFamSet_mem _ _ _) hu]
 
-/-- Every value of the graph lies in the bound. -/
 theorem gGraph_mem_B (hB : ∀ u, u ∈ˢ U → B u ∈ˢ (univ ℓ : V))
     (hpred : ∀ u, u ∈ˢ U → ∀ d, Dec u d → pred d ⊆ˢ U) {u v : V} (hu : u ∈ˢ U)
     (hv : v ∈ˢ app (gGraph ℓ U Dec pred B st) u) : v ∈ˢ B u := by
@@ -159,47 +94,31 @@ theorem gGraph_mem_B (hB : ∀ u, u ∈ˢ U → B u ∈ˢ (univ ℓ : V))
 
 end Graph
 
-/-- A family's fibre at `u` is a singleton. -/
 def Single (G u : V) : Prop :=
   (∃ v, v ∈ˢ app G u) ∧ ∀ v v', v ∈ˢ app G u → v' ∈ˢ app G u → v = v'
 
 /-! ## The kit -/
 
-/-- **The recursion data of a family over its majors** — and the ONE
-induction principle it asks of them. -/
 structure GraphRecKit (ℓ : Nat) (U : V) (R : Type u) where
-  /-- `u` decodes as `d`. -/
   Dec : V → R → Prop
-  /-- the recursive calls' majors at a decoding -/
   pred : R → V
-  /-- the bound: the conclusion at the major -/
   B : V → V
-  /-- the step: the rule's right-hand side at a decoding, the `ih`s read off `g` -/
   st : R → V → V
-  /-- the predecessors are majors -/
   hpred : ∀ u, u ∈ˢ U → ∀ d, Dec u d → pred d ⊆ˢ U
-  /-- the bound is a set of the eliminating level -/
   hB : ∀ u, u ∈ˢ U → B u ∈ˢ (univ ℓ : V)
-  /-- the step lands in the bound (the rule's certified typing) -/
   hst : ∀ u, u ∈ˢ U → ∀ d, Dec u d → ∀ g,
     g ∈ˢ piSet (pred d) (fun j => app (gGraph ℓ U Dec pred B st) j) → st d g ∈ˢ B u
-  /-- **the sort-dependent fact**: decodings are unique, or the bound is a subsingleton -/
   huniq : ∀ u, u ∈ˢ U → ∀ d d', Dec u d → Dec u d' →
     d = d' ∨ ∀ v v', v ∈ˢ B u → v' ∈ˢ B u → v = v'
-  /-- **the induction principle of the majors**: a property that holds
-  at a major whenever it holds at the predecessors of SOME decoding
-  holds everywhere -/
   ind : ∀ P : V → Prop,
     (∀ u, u ∈ˢ U → (∃ d, Dec u d ∧ ∀ j, j ∈ˢ pred d → P j) → P u) → ∀ u, u ∈ˢ U → P u
 
-/-- `huniq` from unique decodings (regimes WF and SQ). -/
 theorem huniq_of_dec {R : Type u} {U : V} {Dec : V → R → Prop} {B : V → V}
     (h : ∀ u, u ∈ˢ U → ∀ d d', Dec u d → Dec u d' → d = d') :
     ∀ u, u ∈ˢ U → ∀ d d', Dec u d → Dec u d' →
       d = d' ∨ ∀ v v', v ∈ˢ B u → v' ∈ˢ B u → v = v' :=
   fun u hu d d' hd hd' => Or.inl (h u hu d d' hd hd')
 
-/-- `huniq` from a propositional bound (regime IND, `ℓ = 0`). -/
 theorem huniq_of_prop {R : Type u} {U : V} {Dec : V → R → Prop} {B : V → V}
     (h : ∀ u, u ∈ˢ U → B u ∈ˢ (univ 0 : V)) :
     ∀ u, u ∈ˢ U → ∀ d d', Dec u d → Dec u d' →
@@ -212,10 +131,8 @@ namespace GraphRecKit
 
 variable {ℓ : Nat} {U : V} {R : Type u} (K : GraphRecKit ℓ U R)
 
-/-- The kit's graph. -/
 noncomputable def G : V := gGraph ℓ U K.Dec K.pred K.B K.st
 
-/-- The kit's recursor: the graph's selector. -/
 noncomputable def recAt (u : V) : V := recSel K.G u
 
 theorem app_G_eq {u : V} (hu : u ∈ˢ U) :
@@ -225,12 +142,9 @@ theorem app_G_eq {u : V} (hu : u ∈ˢ U) :
 theorem graph_mem_B {u v : V} (hu : u ∈ˢ U) (hv : v ∈ˢ app K.G u) : v ∈ˢ K.B u :=
   gGraph_mem_B K.hB K.hpred hu hv
 
-/-- **The recursion theorem, from induction**: the graph has exactly
-one value at every major. -/
 theorem exu : ∀ u, u ∈ˢ U → Single K.G u := by
   refine K.ind (fun u => Single K.G u) ?_
   intro u hu ⟨d, hd, hP⟩
-  -- the choice function over the decoding's predecessors
   have hg : graph (fun j => recSel K.G j) (K.pred d)
       ∈ˢ piSet (K.pred d) (fun j => app K.G j) :=
     graph_mem_piSet fun j hj => recSel_mem (hP j hj).1
@@ -253,19 +167,13 @@ theorem exu : ∀ u, u ∈ˢ U → Single K.G u := by
 theorem rec_mem_G {u : V} (hu : u ∈ˢ U) : K.recAt u ∈ˢ app K.G u :=
   recSel_mem (K.exu u hu).1
 
-/-- **Typing**: the recursor's value lies in the bound. -/
 theorem rec_mem_B {u : V} (hu : u ∈ˢ U) : K.recAt u ∈ˢ K.B u :=
   K.graph_mem_B hu (K.rec_mem_G hu)
 
-/-- The recursor's graph over a decoding's predecessors is a choice of
-graph values. -/
 theorem recGraph_mem_piSet {u : V} {d : R} (hu : u ∈ˢ U) (hd : K.Dec u d) :
     graph (fun j => K.recAt j) (K.pred d) ∈ˢ piSet (K.pred d) (fun j => app K.G j) :=
   graph_mem_piSet fun j hj => K.rec_mem_G (K.hpred u hu d hd j hj)
 
-/-- **The ι law, at ANY decoding**: the recursor at a major is the
-step at that decoding, the `ih`s being the recursor at the
-predecessors. -/
 theorem rec_eq {u : V} {d : R} (hu : u ∈ˢ U) (hd : K.Dec u d) :
     K.recAt u = K.st d (graph (fun j => K.recAt j) (K.pred d)) := by
   have hv := K.rec_mem_G hu

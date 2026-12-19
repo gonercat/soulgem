@@ -1,12 +1,26 @@
-import Soulgem.Spec.Induct
+module
 
-/-!
-# Specification of nested inductive blocks
+public import Soulgem.Spec.Induct
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Name
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.WFExtrinsicFix
 
-The kernel translates a nested block to a mutual block with auxiliary types
-(`elim_nested_inductive_fn`), checks that block, and restores the nested occurrences
-(`restore_nested`, inductive.cpp).
--/
+@[expose] public section
+
+/-! # Specification of nested inductive blocks -/
 
 namespace Soulgem.Spec
 open Lean Lean4Lean
@@ -14,7 +28,6 @@ open Lean Lean4Lean
 /-- An inductive type of the environment, as nested elimination reads it. -/
 structure IndInfo where
   nparams : Nat
-  /-- the members of its block -/
   all : List Name
   type : VExpr
   ctors : List (Name × VExpr)
@@ -62,7 +75,6 @@ def instParams : VExpr → List VExpr → Option VExpr
   | _, _ => none
 
 structure Aux where
-  /-- the nested occurrence `J Ds`, over the `n` parameters -/
   key : VExpr
   name : Name
   deriving Inhabited
@@ -94,7 +106,7 @@ def uniqueName (base : Name) : NM Name := do
   set { s with nextIdx := i + 1 }
   return r
 
-/-- `replace_if_nested` at a node `e` under `d` binders, with parameter binders `Ps`. -/
+-- inductive.cpp: replace_if_nested
 def replaceIfNested (Ps : List VExpr) (d : Nat) (e : VExpr) : NM (Option VExpr) := do
   let (h, args) := headArgs e
   if args.isEmpty then return none
@@ -127,7 +139,7 @@ def replaceIfNested (Ps : List VExpr) (d : Nat) (e : VExpr) : NM (Option VExpr) 
     modify fun s => { s with newTypes := s.newTypes.push newType }
   return result
 
-/-- `replace_all_nested`: `replace`'s order; a replaced node is not entered. -/
+-- inductive.cpp:1121 replace_all_nested
 def replaceAll (Ps : List VExpr) : VExpr → Nat → NM VExpr
   | e, d => do
     if let some r ← replaceIfNested ind? contains lvls n Ps d e then return r
@@ -137,7 +149,7 @@ def replaceAll (Ps : List VExpr) : VExpr → Nat → NM VExpr
     | .forallE A b => return .forallE (← replaceAll Ps A d) (← replaceAll Ps b (d + 1))
     | e => return e
 
-/-- Main loop of `elim_nested_inductive_fn`: process every type, the auxiliary types it adds too. -/
+-- inductive.cpp:973 elim_nested_inductive_fn
 def elimLoop : Nat → Nat → NM Unit
   | 0, _ => throw "deep recursion: ElimNestedInductive.run.loop"
   | fuel + 1, i => do
@@ -152,7 +164,6 @@ def elimLoop : Nat → Nat → NM Unit
       elimLoop fuel (i + 1)
     else return
 
-/-- The translated block, and the auxiliary types in the order they were added. -/
 structure Translated where
   types : List UType
   aux : List Aux
@@ -163,9 +174,6 @@ def elim (u : UDecl) (fuel := 100000) : Except String Translated := do
   let (_, s) ← (elimLoop ind? contains lvls u.nparams fuel 0).run { newTypes := u.types.toArray }
   return { types := s.newTypes.toList, aux := s.aux.toList }
 
-/-- `tr` extends the user declaration `u`: its first `u.types.length` types are `u`'s, name and type. This is
-what the nested step reads of a translation (`Admits.nested`); the translation itself is data that `NestedWF`
-certifies. `elim` gives it (`elim_trExtends`), and so does Spec_K's `elimK`, which keeps the kernel's lets. -/
 def TrExtends (u : UDecl) (tr : Translated) : Prop :=
   u.types.length ≤ tr.types.length ∧ ∀ i (hi : i < u.types.length),
     (tr.types[i]!).name = u.types[i].name ∧ (tr.types[i]!).type = u.types[i].type
@@ -173,11 +181,10 @@ def TrExtends (u : UDecl) (tr : Translated) : Prop :=
 namespace Translated
 variable (tr : Translated)
 
-/-- The auxiliary type a constructor belongs to, if it is an auxiliary constructor. -/
 def auxOfCtor? (c : Name) : Option Aux :=
   tr.aux.find? fun a => (tr.types.find? (·.name == a.name)).any (·.ctors.any (·.1 == c))
 
-/-- `restore_nested`'s replacement at one node under `d` binders (`n` parameters outermost). -/
+-- inductive.cpp:915 restore_nested
 def restoreNode (auxRec : List (Name × Name)) (n d : Nat) (t : VExpr) : Option VExpr := do
   if let .const c ls := t then
     if let some (_, r) := auxRec.find? (·.1 == c) then return .const r ls
@@ -199,7 +206,6 @@ def restoreBody (auxRec : List (Name × Name)) (n : Nat) : VExpr → Nat → VEx
       | .forallE A b => .forallE (restoreBody auxRec n A d) (restoreBody auxRec n b (d + 1))
       | t => t
 
-/-- `restore_nested`: keep the `n` parameter binders and restore the body under them. -/
 def restore (auxRec : List (Name × Name)) (n : Nat) (e : VExpr) : VExpr :=
   let rec strip : Nat → VExpr → List VExpr × VExpr
     | 0, e => ([], e)
@@ -213,19 +219,16 @@ def restore (auxRec : List (Name × Name)) (n : Nat) (e : VExpr) : VExpr :=
 
 end Translated
 
-/-- A declared block: its certified block, the number of user members, and its translation. -/
 structure RBlock where
   b : SBlock
   nuser : Nat
   tr : Translated
   deriving Inhabited
 
-/-- The recorded block declaring the user type `J`, and `J`'s position in it. -/
 def RBlock.find (rec : List RBlock) (J : Name) : Option (RBlock × Nat) :=
   rec.findSome? fun r =>
     ((List.range r.nuser).find? fun d => (r.b.types[d]!).name == J).map (r, ·)
 
-/-- `J` as nested elimination reads it. -/
 def RBlock.info (r : RBlock) (d : Nat) : IndInfo where
   nparams := r.b.nparams
   all := (List.range r.nuser).map fun d => (r.b.types[d]!).name
@@ -235,7 +238,6 @@ def RBlock.info (r : RBlock) (d : Nat) : IndInfo where
 def indOf (rec : List RBlock) (J : Name) : Option IndInfo :=
   (RBlock.find rec J).map fun (r, d) => r.info d
 
-/-- Restoration preserves meaning on `e` (under `d` binders, the `n` outermost the parameters). -/
 def restoreSafe (ns ms : List Name) (us : List VLevel) (n : Nat) : VExpr → Nat → Bool
   | .app f a, d =>
     match headArgs (.app f a) with
@@ -249,7 +251,6 @@ def restoreSafe (ns ms : List Name) (us : List VLevel) (n : Nat) : VExpr → Nat
   | .lam A b, d | .forallE A b, d => restoreSafe ns ms us n A d && restoreSafe ns ms us n b (d + 1)
   | _, _ => true
 
-/-- `restoreSafe` for a term whose `n` outer binders are the parameters, naming nothing in `ms`. -/
 def restoreSafeTop (ns ms : List Name) (us : List VLevel) (n : Nat) (e : VExpr) : Bool :=
   let rec go : Nat → VExpr → Nat → Bool
     | 0, e, d => restoreSafe ns ms us n e d
@@ -257,19 +258,16 @@ def restoreSafeTop (ns ms : List Name) (us : List VLevel) (n : Nat) (e : VExpr) 
     | _, e, d => restoreSafe ns ms us n e d
   go n e 0
 
-/-- A restored recursor: its final name, type, stored rules `(constructor, rhs)` and iota rules. -/
 structure RecOut where
   name : Name
   type : VExpr
   rules : List (Name × VExpr)
   iota : List VDefEq
 
-/-- The auxiliary recursors of a nested block and their final names (`T.rec_1`, ...). -/
 def auxRecTable (b : SBlock) (nuser : Nat) : List (Name × Name) :=
   (List.range (b.ntypes - nuser)).map fun i =>
     (b.recName (nuser + i), appendIdx (Name.str (b.types[0]!).name "rec") (i + 1))
 
-/-- The recursors of a nested block, given its certified translated block `b`, restored. -/
 def nestedRecs (tr : Translated) (b : SBlock) (nuser : Nat) : List RecOut :=
   let tr : Translated := { tr with aux := tr.aux.map fun (a : Aux) => { a with key := b.sh a.key } }
   let auxRec := auxRecTable b nuser

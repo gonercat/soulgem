@@ -1,8 +1,19 @@
 /- GENERATED (soulgem natops-wf) for Nat.lor; do not edit. -/
-import Soulgem.SpecK.NatOps.Bridge.LinkTN
-import Soulgem.SpecK.NatOps.Bridge.ILOrd
-import Soulgem.SpecK.NatOps.WF.Lor.ZData
-import Soulgem.SpecK.NatOps.Bridge.LorLinkD
+module
+
+public import Reach.LinkTN
+public import Soulgem.SpecK.NatOps.Bridge.ILOrd
+public import Soulgem.SpecK.NatOps.WF.Lor.ZData
+public import Soulgem.SpecK.NatOps.Bridge.LorLinkD
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+
+@[expose] public section
+
 namespace Soulgem.SpecK.NatOps.Bridge.Lor.O1
 open Lean Lean4Lean Soulgem.Spec Soulgem.SpecK Soulgem.CheckerReach
 open Soulgem.SpecK.NatOps.ZLor (zConsts zDefs)

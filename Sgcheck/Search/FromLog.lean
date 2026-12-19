@@ -1,29 +1,31 @@
-import Sgcheck.Search.Base
-import Soulgem.SpecK.Defs
-/-!
-# The search's environment from the decoded log
+module
 
-`KEnv` entries and recursor shapes from `KDecl`s, the reads an earlier `Gen/Eqns.lean` made of a Lean
-`Environment`. Untrusted, like the search: a wrong count here costs a certificate, which the checker refuses.
-The fields the search reads are the ones built with care (`hints`, `induct`, `numParams`, `numIndices`, the types);
-the rest are filled from the record or left empty.
--/
+public import Sgcheck.Search.Base
+public import Soulgem.SpecK.Defs
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Prelude
+import all Lean.Expr
+import all Std.Data.DHashMap.Basic
+import all Std.Data.DHashMap.Internal.AssocList.Basic
+import all Std.Data.DHashMap.Internal.Defs
+import all Std.Data.DHashMap.Internal.Index
+
+@[expose] public section
+
+/-! # The search's environment from the decoded log -/
 
 namespace Sgcheck.Search
 open Lean Soulgem.SpecK
 
-/-- The number of leading `∀` binders. -/
 def arity : Expr → Nat
   | .forallE _ _ b _ => arity b + 1
   | _ => 0
 
-/-- The kernel's K-like flag: a `Prop` type with one constructor and no fields. -/
 def kLike (nps : Nat) (t : InductiveType) : Bool :=
   t.type.getForallBody.isProp && match t.ctors with
     | [c] => arity c.type == nps
     | _ => false
 
-/-- Add one log entry's constants. -/
 def KEnv.addDecl (env : KEnv) (e : KDecl) : KEnv :=
   match e.decl with
   | .defnDecl v => ⟨env.m.insert v.name (.defnInfo v)⟩
@@ -50,8 +52,6 @@ def KEnv.addDecl (env : KEnv) (e : KDecl) : KEnv :=
       m.insert r.name (.recInfo rv)⟩
   | _ => env
 
-/-- The recursors' shapes of an inductive entry: motives one per recursor of the record, minors one per rule of any
-of them, indices what the recursor's type has after those and before the major. -/
 def recShapes (e : KDecl) : List (Name × RecShape) :=
   match e.decl with
   | .inductDecl _ nps tys _ =>

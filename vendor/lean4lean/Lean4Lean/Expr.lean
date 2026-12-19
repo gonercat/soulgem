@@ -1,4 +1,23 @@
-import Lean.Environment
+module
+
+public import Lean.Environment
+import all Init.Data.Hashable
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Power2.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Data.PersistentHashMap
+import all Lean.Data.SMap
+import all Lean.Environment
+import all Lean.Expr
+import all Lean.Util.PtrSet
+import all Std.Data.DHashMap.Basic
+import all Std.Data.DHashMap.Internal.AssocList.Basic
+import all Std.Data.DHashMap.Internal.Defs
+import all Std.Data.DHashMap.Internal.Index
+import all Std.Data.DHashMap.Raw
+
+@[expose] public section
 
 namespace Lean
 namespace Expr

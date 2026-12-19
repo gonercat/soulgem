@@ -1,10 +1,49 @@
-import Sgcheck.U.SweepUsweep
-import Sgcheck.U.SweepPlainRow
-import Sgcheck.U.SweepFreeze
+module
 
-/-! # The plain-block entry
+public import Sgcheck.U.SweepUsweep
+public import Sgcheck.U.SweepPlainRow
+public import Sgcheck.U.SweepFreeze
+import all Init.Control.State
+import all Init.Data.Array.Basic
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Nat.Power2.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Range.Basic
+import all Init.Data.Repr
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Extra
+import all Init.Data.ToString.Name
+import all Init.Grind.Lemmas
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.ShareCommon
+import all Init.Util
+import all Init.WFExtrinsicFix
+import all Lean.Data.KVMap
+import all Lean.Data.Name
+import all Lean.Declaration
+import all Lean.Expr
+import all Lean.Level
+import all Std.Data.DHashMap.Basic
+import all Std.Data.DHashMap.Internal.AssocList.Basic
+import all Std.Data.DHashMap.Internal.Defs
+import all Std.Data.DHashMap.Internal.Index
+import all Std.Data.DHashMap.Raw
 
-`entryRow` on a plain inductive block is `templRow`, `natRow`, `litRow`, the store freeze, then `plainRow`. -/
+@[expose] public section
+
+/-! # The plain-block entry -/
 
 namespace Sgcheck.U.Sweep
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK Soulgem.SpecK.Transfer Soulgem.Checker Soulgem.BlockModel Soulgem.Nested Soulgem.SpecK.NatOps
@@ -24,12 +63,14 @@ theorem projPhase_projs_get {cfg : Cfg} {st : SwSt} {ts : TSt} {b : SBlock} {env
   split at h
   · split at h
     · rename_i hnn
-      dsimp only at h
       split at h
-      · rw [Std.HashMap.getElem?_insert] at h
-        by_cases hr : (b.recName 0 == r) = true
-        · right; exact ⟨(beq_iff_eq.1 hr).symm, bne_iff_ne.1 hnn⟩
-        · left; rw [if_neg hr] at h; exact h
+      · dsimp only at h
+        split at h
+        · rw [Std.HashMap.getElem?_insert] at h
+          by_cases hr : (b.recName 0 == r) = true
+          · right; exact ⟨(beq_iff_eq.1 hr).symm, bne_iff_ne.1 hnn⟩
+          · left; rw [ite_eq_right hr] at h; exact h
+        · exact Or.inl h
       · exact Or.inl h
     · exact Or.inl h
   · exact Or.inl h
@@ -42,7 +83,6 @@ theorem freezeTs_ix (st : SwSt) : (freezeTs st).ix = st.ix := rfl
 
 theorem freezeTs_ts (st : SwSt) : (freezeTs st).ts = { st.ts with u := freezeSt st.ts.u } := rfl
 
-/-- The states and verdict of a plain block entry's `entryRow`. -/
 theorem entryRow_plain (cfg : Cfg) (st0 : SwSt) (e : KDecl) (eid : Array Nat) {lps : List Name} {nps : Nat}
     {tys : List InductiveType} (hcore : coreLikeB cfg.base e.decl = false) (hvp : valParts e eid = none)
     (hd : e.decl = .inductDecl lps nps tys false) (hnn : notNestedP st0.ix.np nps tys = true)
@@ -63,7 +103,6 @@ theorem entryRow_plain (cfg : Cfg) (st0 : SwSt) (e : KDecl) (eid : Array Nat) {l
   exact ⟨rfl, rfl⟩
 
 
-/-- What a passing plain block leaves of the sweep's state apart from the tables `plainBlock_pass` covers. -/
 theorem plainBlock_fields {cfg : Cfg} {st : SwSt} {e : KDecl} {spP : SpS} {lps : List Name} {nps : Nat}
     {tys : List InductiveType} {b : SBlock}
     (hrow : (plainBlock cfg st e spP lps nps tys b).1 = true) :
@@ -110,7 +149,6 @@ theorem FormerOf.snoc {rec : List RBlock} {S : Name} (h : FormerOf rec S) (r : R
   obtain ⟨b, hm, ht, hne⟩ := h
   exact ⟨b, List.mem_append_left _ hm, ht, hne⟩
 
-/-- A passing plain block entry (the `EntryLemmaP` at the plain kind). -/
 theorem plain_entry {cfg : Cfg} {d : Dec} {kL : Nat} (hP : PiInjK) (hbase : cfg.base = Core.coreEnv) :
     EntryLemmaP cfg d kL (PlainP cfg) := by
   intro E rec st env e eid hpk hrecs hR hA hF hon hk0 hk1 hEid hrow
@@ -121,10 +159,10 @@ theorem plain_entry {cfg : Cfg} {d : Dec} {kL : Nat} (hP : PiInjK) (hbase : cfg.
   have hBU : baseU = cfg.base := by rw [hbase]; exact Core.coreEnvOf_all
   have hc : coreAt cfg.base = fun _ => true := by rw [hbase]; exact coreAt_coreEnv
   have hbe : cfg.base ≤ env := by
-    have hs := Soulgem.SpecK.Transfer.AdmitsK.steps (hbase ▸ hbase_coreEnv) hA.toAdmitsK
+    have hs := AdmitsKT.steps (hbase ▸ hbase_coreEnv) hA
     exact hs.inv.le
   obtain ⟨i3, l3, x_ix, x_ts, x_rs, x_pr, x_er, x_sp, x_li, x_on, x_nat⟩ :=
-    pre3_facts hR.inv hR.lit (fun h => natLitFacts (Soulgem.SpecK.AdmitsK.natIn hA.toAdmitsK (hR.rs ▸ h))) ⟨.inductDecl lps nps tys false, recs⟩ eid
+    pre3_facts hR.inv hR.lit (fun h => natLitFacts (AdmitsKT.natIn hA (hR.rs ▸ h))) ⟨.inductDecl lps nps tys false, recs⟩ eid
   have hsrc3 : (pre3 st ⟨.inductDecl lps nps tys false, recs⟩ eid).ts.src = st.ts.src := by rw [x_ts]
   have hmem : ∀ y, y ∈ declLitsS st.ts.src (.inductDecl lps nps tys false) eid ↔ y ∈ declLits (.inductDecl lps nps tys false) :=
     declLitsS_mem hR.inv.src (fun a b ty' val' h0 h1 hv' => hEid a b ty' val' h0 h1 hv')
@@ -145,7 +183,7 @@ theorem plain_entry {cfg : Cfg} {d : Dec} {kL : Nat} (hP : PiInjK) (hbase : cfg.
     litRow_same cfg (pre3 st ⟨.inductDecl lps nps tys false, recs⟩ eid) ⟨.inductDecl lps nps tys false, recs⟩ eid
   obtain ⟨hv1, hv2⟩ := entryRow_plain cfg st ⟨.inductDecl lps nps tys false, recs⟩ eid hcore hvp rfl hnn x_ix
   generalize st4eq : (litRow cfg (pre3 st ⟨.inductDecl lps nps tys false, recs⟩ eid) ⟨.inductDecl lps nps tys false, recs⟩ eid).2.1 = st4 at *
-  have hCE : CheckEnvKR envL rec := Or.inl ⟨E, env, .inductDecl lps nps tys false, by rw [hBU]; exact hA, hL.1⟩
+  have hCE : CheckEnvKR envL rec := Or.inl ⟨_, E, env, .inductDecl lps nps tys false, by rw [hBU]; exact hA, hL.1⟩
   have hsrc4' : st4.ts.src =
       st.ts.src := by rw [hsrc4, hsrc3]
   have hpc : ∀ r, ((freezeTs st4).cx cfg).projs r =
@@ -159,7 +197,7 @@ theorem plain_entry {cfg : Cfg} {d : Dec} {kL : Nat} (hP : PiInjK) (hbase : cfg.
     { inv := i4.freeze
       P := hP
       PI := fun envX hX {r u fns} h => hP.2 envX rec hX r.getPrefix (hR.projF r u fns (by rw [← hpc r]; exact h))
-      A := ⟨by rw [hBU]; exact hA, hL.1⟩
+      A := ⟨⟨_, by rw [hBU]; exact hA⟩, hL.1⟩
       bU := hBU.symm
       Ix := by
         have : IxInvR cfg.base { st.ix with con := con4 } E rec := hR.ix.setCon con4
@@ -190,7 +228,7 @@ theorem plain_entry {cfg : Cfg} {d : Dec} {kL : Nat} (hP : PiInjK) (hbase : cfg.
   have hS : (entryRow cfg st ⟨.inductDecl lps nps tys false, recs⟩ eid).2.1 =
       (plainBlock cfg (freezeTs st4) ⟨.inductDecl lps nps tys false, recs⟩ st.sp lps nps tys b).2.1 := by
     rw [hv2]; unfold plainRow; simp only [hbk]
-  obtain ⟨env', envπ, env₁, env₂, hA', hPrem, hRef, hw1, hw2, hTy, hinvπ, hV, hFl, hleπ, hfrN, hlitN, hpreS, hsrcx⟩ :=
+  obtain ⟨env', envπ, env₁, env₂, -, hPrem, hRef, hw1, hw2, hTy, hinvπ, hV, hFl, hleπ, hfrN, hlitN, hpreS, hsrcx⟩ :=
     plainBlock_pass RE hR.sp hbk hrowP
   obtain ⟨fl_litIn, fl_pend, fl_lz, fl_dfs, fl_nat, fl_sp, fl_on, fl_rs, fl_er, fl_pj, c, fl_ix⟩ := plainBlock_fields hrowP
   have hl4 : SwLit cfg (freezeTs st4) envL := l4.freeze
@@ -210,7 +248,7 @@ theorem plain_entry {cfg : Cfg} {d : Dec} {kL : Nat} (hP : PiInjK) (hbase : cfg.
   have hspS : S.sp = st.sp.add ⟨.inductDecl lps nps tys false, recs⟩ := by
     rw [fl_sp]; show st4.sp = _; rw [hsp4, x_sp]
   refine ⟨envπ, rec ++ [RBlock.plain b], ⟨hinvπ, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, fun hTk => ?_⟩
-  · -- lit
+  ·
     refine ⟨fun s => ?_, fun s hs => ?_, fun s hs => ?_, fun s hs => ?_, ?_, fun s => ?_, fun s => ?_⟩
     · rw [fl_litIn, hfrN _ (hlitN s).1, ← hl4.mirror s]
     · rw [fl_litIn] at hs; rw [hfrN _ (hlitN s).1]; exact hl4.ty s hs
@@ -219,7 +257,7 @@ theorem plain_entry {cfg : Cfg} {d : Dec} {kL : Nat} (hP : PiInjK) (hbase : cfg.
     · exact ⟨Nat.lt_of_lt_of_le hl4.strTP.1 hpreS.size, by rw [hpreS.tm _ hl4.strTP.1]; exact hl4.strTP.2⟩
     · rw [fl_lz]; exact hl4.lzNone s
     · rw [fl_dfs]; exact hl4.dfsLit s
-  · -- ix
+  ·
     have h0 : IxInvR cfg.base { st.ix with con := con4 } E rec := hR.ix.setCon con4
     rw [fl_ix, hix']
     exact ((h0.addE _).addR _).setCon c
@@ -229,7 +267,7 @@ theorem plain_entry {cfg : Cfg} {d : Dec} {kL : Nat} (hP : PiInjK) (hbase : cfg.
     rw [hnat4]; intro h; rcases x_nat h with h | h
     · exact NatRec.snoc (hR.nat h) _
     · rw [hR.rs] at h; exact NatRec.snoc h _
-  · rw [fl_er]; show (_ :: st4.Erev).reverse = _; rw [hEr4, x_er, List.reverse_cons, hR.erev]
+  · rw [fl_er]; show (_ :: st4.Erev).reverse = _; rw [hEr4, x_er, List.reverse_cons, hR.erev, List.filter_append]; rfl
   · have hsz : (freezeTs st4).ts.src.size = cfg.srcBase := by
       show st4.ts.src.size = _; rw [hsrc4']; exact hR.src.2.1
     obtain ⟨e1, e2⟩ := hsrcx hsz
@@ -245,7 +283,8 @@ theorem plain_entry {cfg : Cfg} {d : Dec} {kL : Nat} (hP : PiInjK) (hbase : cfg.
       | cons t ts => simp
   · exact hbe.trans (hL.2.1.trans hleπ)
   · rw [fl_on, List.length_append]; simpa using hon'
-  · obtain ⟨hAd, hFr⟩ := plain_step (base := baseU) (kL := kL) hA' hF hL hPrem hRef ⟨env₁, env₂, hw1, hw2, hTy⟩ hV hlit hTk
+  · have hAU : AdmitsKT cfg.axs baseU E env rec := by rw [hBU]; exact hA
+    obtain ⟨hAd, hFr⟩ := plain_step (base := baseU) (kL := kL) hAU hF hL hPrem hRef ⟨env₁, env₂, hw1, hw2, hTy⟩ hV hlit hTk
     rw [hBU] at hAd
     exact ⟨hAd, hFr⟩
 

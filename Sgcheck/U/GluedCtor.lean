@@ -1,12 +1,16 @@
-import Sgcheck.U.GluedIntro
-import Soulgem.Model.BlockSetting
-import Soulgem.Model.BlockScope
+module
 
-/-! # A constructor's telescope inside its ι rule (backward ι)
+public import Sgcheck.U.GluedIntro
+public import Soulgem.Model.BlockSetting
+public import Soulgem.Model.BlockScope
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
 
-The ι rule of constructor `c` binds the parameters (annotation-free), the motives and minors, then `c`'s fields
-placed past them. Selecting the parameter and field entries and converting the parameter binders gives the
-entries of `c`'s own telescope (`T_mid`: the block's parameters, then the fields). -/
+@[expose] public section
+
+/-! # A constructor's telescope inside its ι rule -/
 
 namespace Lean4Lean
 namespace VEnv
@@ -31,10 +35,9 @@ theorem place_instL (d0 : Nat) (m : Nat → Nat) (d : Nat) (ls : List VLevel) (e
 
 theorem remap_eq_subst (g : Nat → Nat) (e : VExpr) : Spec.remap g e 0 = e.subst fun i => .bvar (g i) := by
   have := remap_subst g e 0 .id
-  simp only [subst_id, Nat.not_lt_zero, if_false, Nat.sub_zero, Nat.add_zero] at this
+  simp only [subst_id, Nat.not_lt_zero, ite_false, Nat.sub_zero, Nat.add_zero] at this
   exact this
 
-/-- Placing a term closed below `k` at depth `k`, its binders kept in place, does nothing. -/
 theorem place_self {k : Nat} {m : Nat → Nat} {e : VExpr} (he : e.ClosedN k) (hm : ∀ L < k, m L = L) :
     Spec.place k m k e = e := by
   rw [Spec.place, remap_eq_subst]
@@ -100,8 +103,6 @@ theorem σ1_lt {b : SBlock} {k : Nat} (hk : k < b.nparams) : b.σ1 b.pre k = k :
 theorem σ1_ge {b : SBlock} {a : Nat} : b.σ1 b.pre (b.nparams + a) = b.pre + a := by
   simp only [SBlock.σ1]; split <;> omega
 
-/-- `tel` is an ι telescope of constructor `q` of member `d` with `pre` shared binders: the parameters then the
-constructor's fields placed past the `pre` binders. -/
 structure IotaShape (b : SBlock) (d q : Nat) (pre : Nat) (tel : List VExpr) : Prop where
   np : b.nparams ≤ pre
   len : tel.length = pre + (iCtor b d q).fields.length
@@ -145,7 +146,6 @@ end IotaShape
 section Chain
 variable {K : Base} {O : Oracle} {b : SBlock} {d q pre : Nat} {tel : List VExpr}
 
-/-- The telescope's parameter and field entries fit `midSrc` (`telAt_midSrc`). -/
 theorem telAt_midSrcG (hS : IotaShape b d q pre tel) {ls : List VLevel} {es : List (VExpr × VExpr × List Tok)}
     {σ' : Subst} {ρ' : SEnv} (htel : TelRaw K O (tel.map (VExpr.instL ls)) .id ρnil es σ' ρ')
     (hPc : ∀ k < b.nparams, (b.params[k]!).ClosedN k)
@@ -206,7 +206,6 @@ end Chain
 
 variable {K : Base} {O : Oracle}
 
-/-- The ι telescope's parameter and field entries fit `midSrc`. -/
 theorem telAt_midSrc {b : SBlock} {d q : Nat} {ls : List VLevel} {es : List (VExpr × VExpr × List Tok)}
     {σ' : Subst} {ρ' : SEnv} (htel : TelRaw K O ((iotaTel b d q).map (VExpr.instL ls)) .id ρnil es σ' ρ')
     (hPc : ∀ k < b.nparams, (b.params[k]!).ClosedN k)
@@ -315,7 +314,6 @@ theorem ctorFacts {b : SBlock} {d q : Nat} {env₀ envT E : VEnv} (hwf : b.WF en
 section Mid
 variable {E : VEnv} {b : SBlock} {d q : Nat}
 
-/-- The parameters then the fields, each typed after the earlier ones. -/
 theorem CtorFacts.midOK (hF : CtorFacts E b d q) :
     ∀ i (hi : i < (b.params ++ (iCtor b d q).fields.map (·.ty)).length),
     E.IsType b.uvars (((b.params ++ (iCtor b d q).fields.map (·.ty)).take i).reverse ++ [])
@@ -361,7 +359,7 @@ theorem midTgt_take_params {ls : List VLevel} {k : Nat} (hk : k ≤ b.nparams) :
   rw [midTgt, List.append_nil, ← List.map_take, List.take_append_of_le_length (by simpa [SBlock.nparams] using hk),
     List.map_reverse]
 
-theorem midTgt_take_fields {ls : List VLevel} {a : Nat} (ha : a ≤ (iCtor b d q).fields.length) :
+theorem midTgt_take_fields {ls : List VLevel} {a : Nat} (_ha : a ≤ (iCtor b d q).fields.length) :
     ((midTgt b d q ls).take (b.nparams + a)).reverse ++ [] =
       (b.fieldCtx (iCtor b d q) a).map (VExpr.instL (blockLs b ls)) := by
   rw [midTgt, List.append_nil, ← List.map_take, SBlock.fieldCtx, List.map_reverse, List.take_append,
@@ -388,7 +386,7 @@ theorem midSrc_param {ls : List VLevel} {k : Nat} (hk : k < b.nparams) (h : k < 
   simp only [midSrc]
   rw [List.getElem_append_left (by simpa using hk), List.getElem_map, List.getElem_range]
 
-theorem midSrc_field {ls : List VLevel} {a : Nat} (ha : a < (iCtor b d q).fields.length)
+theorem midSrc_field {ls : List VLevel} {a : Nat} (_ha : a < (iCtor b d q).fields.length)
     (h : b.nparams + a < (midSrc b d q ls).length) :
     (midSrc b d q ls)[b.nparams + a] = ((iCtor b d q).fields[a]!).ty.instL (blockLs b ls) := by
   simp only [midSrc]
@@ -400,7 +398,6 @@ theorem blockLs_wf {ls : List VLevel} {U : Nat} (hls : ∀ l ∈ ls, l.WF U) : �
   obtain ⟨l0, -, rfl⟩ := List.mem_map.1 hl
   exact VLevel.WF.inst hls
 
-/-- The annotation-free parameter binders convert to the declared ones. -/
 theorem CtorFacts.convMid (hF : CtorFacts E b d q) {ls : List VLevel} {U : Nat} (hls : ∀ l ∈ ls, l.WF U) :
     TelConvT E U [] (midSrc b d q ls) (midTgt b d q ls) := by
   refine telConvT_of_get (by rw [midSrc_length, midTgt_length]) fun k h h' => ?_
@@ -421,7 +418,6 @@ theorem ctorTel_length (ls : List VLevel) (hF : CtorFacts E b d q) :
     (ctorTel b d q ls).length = b.nparams + (iCtor b d q).fields.length := by
   simp [ctorTel, hF.plen]
 
-/-- The declared parameter binders convert to the constructor's own. -/
 theorem CtorFacts.convCtor (hF : CtorFacts E b d q) {ls : List VLevel} {U : Nat} (hls : ∀ l ∈ ls, l.WF U) :
     TelConvS E U [] (midTgt b d q ls) (ctorTel b d q ls) := by
   refine telConvS_of_get (by rw [midTgt_length, ctorTel_length ls hF]) fun k h h' => ?_
@@ -450,7 +446,6 @@ section Tels
 variable {K : Base} {O : Oracle} (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U))
 include henv hΓ₀
 
-/-- `telRaw_ctor` over an ι-shaped telescope. -/
 theorem telRaw_ctorG {E : VEnv} (hE : E.Ordered) (hv : Valid K O E) {b : SBlock} {d q pre : Nat}
     {tel : List VExpr} (hS : IotaShape b d q pre tel)
     (hF : CtorFacts E b d q) {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U)
@@ -464,8 +459,6 @@ theorem telRaw_ctorG {E : VEnv} (hE : E.Ordered) (hv : Valid K O E) {b : SBlock}
   obtain ⟨esC, hC, hC2⟩ := TelRaw.convS henv hΓ₀ hE hv hM (hF.convCtor hls) trivial (fits_nil _ _ _)
   exact ⟨esM, esC, _, _, hM, hC, hM2, hC2⟩
 
-/-- The ι telescope's parameter and field entries give entries of the block's parameters-then-fields
-telescope and of the constructor's own telescope, with the same terms and token lists. -/
 theorem telRaw_ctor {E : VEnv} (hE : E.Ordered) (hv : Valid K O E) {b : SBlock} {d q : Nat}
     (hF : CtorFacts E b d q) {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U)
     {es : List (VExpr × VExpr × List Tok)} {σ' : Subst} {ρ' : SEnv}

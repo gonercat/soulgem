@@ -1,22 +1,49 @@
-import Sgcheck.Decode
-import Sgcheck.U.Src
+module
 
-/-! # The decoder's records form a well-formed source store
+public import Sgcheck.Decode
+public import Sgcheck.U.Src
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Format.Basic
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Power2.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Repr
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Iterate
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Basic
+import all Init.Data.ToString.Extra
+import all Init.Data.ToString.Name
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.WFExtrinsicFix
+import all Lean.Expr
+import all Lean.Level
+import all Std.Data.DHashMap.Basic
+import all Std.Data.DHashMap.Internal.Defs
+import all Std.Data.DHashMap.Raw
 
-`Dec.exprs` and `Dec.snodes` are pushed together by `Rd.record`'s expression branch, each node over earlier ids and
-`exprs[i] = snodes[i].denote exprs` (`DecInv`). It gives `Inv` of the source store `srcOf d` (`Sweep.lean`), which the
-translator's `instE`/`ofE` specs (`Src.lean`) assume. The other branches change other fields only: `frozen` restores the
-tables after the helpers that read them. -/
+@[expose] public section
+
+/-! # The decoder's records form a well-formed source store -/
 
 namespace Sgcheck
 open Lean Soulgem.SpecK Sgcheck.U Sgcheck.Rd
 
 /-- The tables of a decoder state, as the source store reads them. -/
 structure DecInv (d : Dec) : Prop where
-  sz : d.snodes.size = d.exprs.size
+  sz : d.kids.size = d.exprs.size
   node : ∀ {i} {x : SNode}, d.snodes[i]? = some x → x.Below i ∧ d.exprs[i]? = some (x.denote d.exprs)
 
-theorem DecInv.empty : DecInv {} := ⟨rfl, fun h => by simp at h⟩
+theorem DecInv.empty : DecInv {} := ⟨rfl, fun h => absurd (KTab.lt_size_of_getElem? h) (Nat.not_lt_zero _)⟩
 
 theorem bind_inv {α β : Type} {m : DM α} {f : α → DM β} {s : Dec} {r : β × Dec} (h : (m >>= f) s = .ok r) :
     ∃ a s1, m s = .ok (a, s1) ∧ f a s1 = .ok r := by
@@ -38,13 +65,13 @@ theorem at_inv {α : Type} [Inhabited α] {a : Array α} {i : Nat} {w : String} 
   · rename_i hi; cases h; exact ⟨rfl, hi, rfl⟩
   · cases h
 
-theorem keeps_nat (j : Json) (k : String) : Keeps (nat j k) := by
+theorem keeps_nat (j : JV) (k : String) : Keeps (nat j k) := by
   intro s a s' h
   unfold nat at h
   cases hn : j.getObjValAs? Nat k <;> simp only [hn] at h <;> cases h
   rfl
 
-theorem eid_spec {j : Json} {k : String} {s s' : Dec} {i : Nat} {e : Expr} (h : eid j k s = .ok ((i, e), s')) :
+theorem eid_spec {j : JV} {k : String} {s s' : Dec} {i : Nat} {e : Expr} (h : eid j k s = .ok ((i, e), s')) :
     s' = s ∧ i < s.exprs.size ∧ e = tmOfE s.exprs i := by
   unfold eid at h
   obtain ⟨i', s1, h1, h2⟩ := bind_inv h
@@ -70,11 +97,11 @@ theorem keeps_bind {α β : Type} {m : DM α} {f : α → DM β} (hm : Keeps m) 
   have := hm s a s1 h1; subst this
   exact hf a s1 b s'' h2
 
-theorem keeps_pure {α : Type} (a : α) : Keeps (pure a : DM α) := fun s b s' h => (pure_inv h).2
+theorem keeps_pure {α : Type} (a : α) : Keeps (pure a : DM α) := fun _s _b _s' h => (pure_inv h).2
 theorem keeps_throw {α : Type} (e : String) : Keeps (throw e : DM α) := fun s b s' h => by cases h
-theorem keeps_get : Keeps (get : DM Dec) := fun s b s' h => (get_inv h).2
+theorem keeps_get : Keeps (get : DM Dec) := fun _s _b _s' h => (get_inv h).2
 theorem keeps_at' {α : Type} [Inhabited α] (a : Array α) (i : Nat) (w : String) : Keeps (at! a i w) :=
-  fun s b s' h => (at_inv h).1
+  fun _s _b _s' h => (at_inv h).1
 
 theorem keeps_listMapM {α β : Type} {f : α → DM β} (hf : ∀ a, Keeps (f a)) : ∀ l : List α, Keeps (l.mapM f)
   | [] => by simp only [List.mapM_nil]; exact keeps_pure _
@@ -82,20 +109,20 @@ theorem keeps_listMapM {α β : Type} {f : α → DM β} (hf : ∀ a, Keeps (f a
     simp only [List.mapM_cons]
     exact keeps_bind (hf a) fun _ => keeps_bind (keeps_listMapM hf l) fun _ => keeps_pure _
 
-theorem keeps_name (j : Json) (k : String) : Keeps (name j k) := by
+theorem keeps_name (j : JV) (k : String) : Keeps (name j k) := by
   unfold name; exact keeps_bind keeps_get fun _ => keeps_bind (keeps_nat _ _) fun _ => keeps_at' _ _ _
 
-theorem keeps_idxs (j : Json) (k : String) : Keeps (idxs j k) := by
+theorem keeps_idxs (j : JV) (k : String) : Keeps (idxs j k) := by
   intro s a s' h
   unfold idxs at h
   cases hn : j.getObjValAs? (Array Nat) k <;> simp only [hn] at h <;> cases h
   rfl
 
-theorem keeps_levelsOf (j : Json) (k : String) : Keeps (levelsOf j k) := by
+theorem keeps_levelsOf (j : JV) (k : String) : Keeps (levelsOf j k) := by
   unfold levelsOf
   exact keeps_bind keeps_get fun _ => keeps_bind (keeps_idxs _ _) fun _ => keeps_listMapM (fun _ => keeps_at' _ _ _) _
 
-theorem keeps_bool (j : Json) (k : String) : Keeps (Rd.bool j k) := by
+theorem keeps_bool (j : JV) (k : String) : Keeps (Rd.bool j k) := by
   intro s a s' h
   unfold Rd.bool at h
   cases hn : j.getObjValAs? Bool k <;> simp only [hn] at h <;> cases h
@@ -104,12 +131,12 @@ theorem keeps_bool (j : Json) (k : String) : Keeps (Rd.bool j k) := by
 theorem keeps_binfo (str : String) : Keeps (binfo str) := by
   unfold binfo; split <;> first | exact keeps_pure _ | exact keeps_throw _
 
-theorem keeps_binderI (j : Json) : Keeps (binderI j) := by
+theorem keeps_binderI (j : JV) : Keeps (binderI j) := by
   unfold binderI
   exact keeps_bind (keeps_name _ _) fun _ => keeps_bind (fun s a s' h => (eid_spec (i := a.1) (e := a.2) h).1)
     fun _ => keeps_bind (fun s a s' h => (eid_spec (i := a.1) (e := a.2) h).1) fun _ => keeps_bind (keeps_binfo _) fun _ => keeps_pure _
 
-theorem binderI_spec {j : Json} {s s' : Dec} {n : Name} {it ib : Nat} {t b : Expr} {bi : BinderInfo}
+theorem binderI_spec {j : JV} {s s' : Dec} {n : Name} {it ib : Nat} {t b : Expr} {bi : BinderInfo}
     (h : binderI j s = .ok ((n, (it, t), (ib, b), bi), s')) :
     s' = s ∧ it < s.exprs.size ∧ t = tmOfE s.exprs it ∧ ib < s.exprs.size ∧ b = tmOfE s.exprs ib := by
   unfold binderI at h
@@ -126,7 +153,6 @@ theorem binderI_spec {j : Json} {s s' : Dec} {n : Name} {it ib : Nat} {t b : Exp
   obtain ⟨rfl, ⟨rfl, rfl⟩, ⟨rfl, rfl⟩, rfl⟩ := hr
   exact ⟨hs, hi1, he1, hi2, he2⟩
 
-/-- The closing step of a branch: `pure (e, x)` from the state, with `x`'s Below and denotation facts given. -/
 theorem fin {s s' s1 : Dec} {e e0 : Expr} {x x0 : SNode} (hs : s1 = s) (h : (pure (e0, x0) : DM (Expr × SNode)) s1 = .ok ((e, x), s'))
     (hb : x0.Below s.exprs.size) (hd : e0 = x0.denote s.exprs) : s' = s ∧ x.Below s.exprs.size ∧ e = x.denote s.exprs := by
   obtain ⟨hr, hs'⟩ := pure_inv h
@@ -134,7 +160,7 @@ theorem fin {s s' s1 : Dec} {e e0 : Expr} {x x0 : SNode} (hs : s1 = s) (h : (pur
   obtain ⟨rfl, rfl⟩ := hr
   exact ⟨hs'.trans hs, hb, hd⟩
 
-theorem exprOf_spec {j : Json} {s s' : Dec} {e : Expr} {x : SNode} (h : exprOf j s = .ok ((e, x), s')) :
+theorem exprOf_spec {j : JV} {s s' : Dec} {e : Expr} {x : SNode} (h : exprOf j s = .ok ((e, x), s')) :
     s' = s ∧ x.Below s.exprs.size ∧ e = x.denote s.exprs := by
   unfold exprOf at h
   rcases hb : j.getObjValAs? Nat "bvar" with _ | v
@@ -224,10 +250,10 @@ theorem exprOf_spec {j : Json} {s s' : Dec} {e : Expr} {x : SNode} (h : exprOf j
 
 /-- A computation leaves the expression tables alone. -/
 @[irreducible] def Pres {α : Type} (m : DM α) : Prop :=
-  ∀ s a s', m s = .ok (a, s') → s'.exprs = s.exprs ∧ s'.snodes = s.snodes
+  ∀ s a s', m s = .ok (a, s') → s'.exprs = s.exprs ∧ s'.kids = s.kids
 
 theorem Pres.run {α : Type} {m : DM α} (hp : Pres m) {s : Dec} {a : α} {s' : Dec} (h : m s = .ok (a, s')) :
-    s'.exprs = s.exprs ∧ s'.snodes = s.snodes := by unfold Pres at hp; exact hp s a s' h
+    s'.exprs = s.exprs ∧ s'.kids = s.kids := by unfold Pres at hp; exact hp s a s' h
 
 theorem Pres_pure {α : Type} (a : α) : Pres (pure a : DM α) := by
   unfold Pres; intro s a' s' h; cases h; exact ⟨rfl, rfl⟩
@@ -242,7 +268,7 @@ theorem Pres_bind {α β : Type} {m : DM α} {f : α → DM β} (hm : Pres m) (h
   obtain ⟨e1, n1⟩ := hm s a s1 h1
   obtain ⟨e2, n2⟩ := hf a s1 b s'' h2
   exact ⟨e2.trans e1, n2.trans n1⟩
-theorem Pres_modify (f : Dec → Dec) (hf : ∀ s, (f s).exprs = s.exprs ∧ (f s).snodes = s.snodes) :
+theorem Pres_modify (f : Dec → Dec) (hf : ∀ s, (f s).exprs = s.exprs ∧ (f s).kids = s.kids) :
     Pres (modify f : DM Unit) := by
   unfold Pres; intro s a s' h; cases h; exact hf s
 theorem Pres_ite {α : Type} {c : Prop} [Decidable c] {m n : DM α} (hm : Pres m) (hn : Pres n) : Pres (if c then m else n) := by
@@ -258,28 +284,38 @@ theorem Pres_frozen {α : Type} (m : DM α) : Pres (frozen m) := by
   cases h5
   rw [hs]; exact ⟨rfl, rfl⟩
 
-theorem DecInv.congr {d d' : Dec} (e : d'.exprs = d.exprs) (n : d'.snodes = d.snodes) (h : DecInv d) : DecInv d' :=
-  ⟨by rw [e, n]; exact h.sz, fun {i x} hx => by rw [n] at hx; rw [e]; exact h.node hx⟩
+theorem DecInv.congr {d d' : Dec} (e : d'.exprs = d.exprs) (n : d'.kids = d.kids) (h : DecInv d) : DecInv d' := by
+  have hn : d'.snodes = d.snodes := by simp only [Dec.snodes, e, n]
+  exact ⟨by rw [e, n]; exact h.sz, fun {i x} hx => by rw [hn] at hx; rw [e]; exact h.node hx⟩
 
 theorem DecInv.push {d : Dec} (h : DecInv d) {e : Expr} {x : SNode} (hb : x.Below d.exprs.size)
-    (he : e = x.denote d.exprs) : DecInv { d with exprs := d.exprs.push e, snodes := d.snodes.push x } := by
+    (he : e = x.denote d.exprs) :
+    DecInv { d with exprs := d.exprs.push e, kids := d.kids.push (x.pack d.kids.size) } := by
   have hsz := h.sz
+  have hb' : x.Below d.snodes.size := by simp only [Dec.snodes, KTab.size]; rw [hsz]; exact hb
+  have hk : ({ d with exprs := d.exprs.push e, kids := d.kids.push (x.pack d.kids.size) } : Dec).snodes =
+      d.snodes.push (x.denote d.snodes.ex) (x.pack d.snodes.size) := by
+    simp only [Dec.snodes, KTab.push, KTab.size, he]
   refine ⟨by simp only [Array.size_push]; rw [hsz], fun {i y} hy => ?_⟩
-  simp only [Array.getElem?_push] at hy ⊢
-  split at hy
-  · rename_i hi; cases hy; subst hi
+  rw [hk, KTab.getElem?_push (by simp only [Dec.snodes, KTab.size]; exact hsz.symm) hb'] at hy
+  simp only [Array.getElem?_push]
+  by_cases hi : i = d.snodes.size
+  · rw [ite_eq_left hi] at hy; cases hy
+    have hi' : i = d.kids.size := hi
+    subst hi'
     refine ⟨?_, ?_⟩
     · rw [hsz]; exact hb
     · simp only [hsz, ite_true]; rw [SStore.denote_push d.exprs e hb (by omega), he]
-  · rename_i hi
-    have hlt : i < d.snodes.size := (Array.getElem?_eq_some_iff.1 hy).1
+  · rw [ite_eq_right hi] at hy
     obtain ⟨h1, h2⟩ := h.node hy
+    have hlt : i < d.kids.size := KTab.lt_size_of_getElem? hy
+    have hi : i ≠ d.kids.size := hi
     refine ⟨h1, ?_⟩
     simp only [show i ≠ d.exprs.size by omega, ite_false, SStore.denote_push d.exprs e h1 (by omega)]; exact h2
 
 macro "pres" : tactic => `(tactic| (repeat' (first | apply Pres_frozen | apply Pres_pure | apply Pres_throw | apply Pres_get | apply Pres_ite | apply Pres_bind | apply Pres_modify | (intro _; exact ⟨rfl, rfl⟩) | intro _)))
 
-theorem record_inv {j : Json} {s s' : Dec} (hI : DecInv s) (h : Rd.record j s = .ok ((), s')) : DecInv s' := by
+theorem record_inv {j : JV} {s s' : Dec} (hI : DecInv s) (h : Rd.record j s = .ok ((), s')) : DecInv s' := by
   unfold Rd.record at h
   simp only at h
   rcases hin : (j.getObjValAs? Nat "in").toOption with _ | i
@@ -330,68 +366,74 @@ theorem range_congr {r1 r2 : Array Nat} {n : Nat} {x : SNode} (hb : x.Below n)
   · rw [h _ hb.1, h _ hb.2.1, h _ hb.2.2]
   · rw [h _ hb]
 
-theorem rfold (l : List SNode) : ∀ acc : Array Nat, (∀ (t : Nat) (x : SNode), l[t]? = some x → x.Below (acc.size + t)) →
-    (l.foldl (fun r x => r.push (x.range r)) acc).size = acc.size + l.length ∧
-    (∀ i, i < acc.size → (l.foldl (fun r x => r.push (x.range r)) acc)[i]? = acc[i]?) ∧
-    (∀ (t : Nat) (x : SNode), l[t]? = some x → (l.foldl (fun r x => r.push (x.range r)) acc)[acc.size + t]? =
-      some (x.range (l.foldl (fun r x => r.push (x.range r)) acc))) := by
-  induction l with
-  | nil => intro acc _; exact ⟨rfl, fun _ _ => rfl, fun t x h => by simp at h⟩
-  | cons x l ih =>
-    intro acc hB
-    simp only [List.foldl_cons]
-    have hB' : ∀ (t : Nat) (y : SNode), l[t]? = some y → y.Below ((acc.push (x.range acc)).size + t) := fun t y hy => by
-      have := hB (t + 1) y (by simpa using hy)
-      simp only [Array.size_push]; rw [show acc.size + 1 + t = acc.size + (t + 1) by omega]; exact this
-    obtain ⟨h1, h2, h3⟩ := ih (acc.push (x.range acc)) hB'
-    generalize List.foldl (fun r x => r.push (x.range r)) (acc.push (x.range acc)) l = res at h1 h2 h3 ⊢
-    simp only [Array.size_push] at h1 h2 h3
-    refine ⟨by simp only [List.length_cons]; omega, fun i hi => ?_, fun t y hy => ?_⟩
-    · rw [h2 i (by omega)]; simp only [Array.getElem?_push, show i ≠ acc.size by omega, ite_false]
-    · cases t with
-      | zero =>
-        have hyx : x = y := by simpa using hy
-        subst hyx
-        have hb0 := hB 0 x (by simp)
-        simp only [Nat.add_zero] at hb0 ⊢
-        have hr : SNode.range res x = SNode.range acc x := by
-          refine range_congr hb0 fun c hc => ?_
-          rw [h2 c (by omega)]; simp only [Array.getElem?_push, show c ≠ acc.size by omega, ite_false]
-        rw [h2 acc.size (by omega), hr]
-        simp only [Array.getElem?_push, ite_true]
-      | succ t' =>
-        simp only [List.getElem?_cons_succ] at hy
-        have := h3 t' y hy
-        rwa [show acc.size + (t' + 1) = acc.size + 1 + t' by omega]
-
 /-- The source store over the decoder's records: their nodes and expressions, ranges computed once. -/
 def U.srcOf (d : Dec) : SStore :=
-  let r := d.snodes.foldl (fun r x => r.push (x.range r)) (Array.mkEmpty d.snodes.size)
-  { nodes := ⟨d.snodes, #[]⟩, v := ⟨d.exprs, #[]⟩, r := ⟨r, #[]⟩ }
+  let r := d.kids.foldl (fun r k => r.push ((nodeAt (d.exprs[r.size]?.getD default) k r.size).range r))
+    (Array.mkEmpty d.kids.size)
+  { nodes := ⟨d.snodes, #[]⟩, r := ⟨r, #[]⟩, den := gden (tmOfE d.exprs) }
 
-theorem srcOf_v (d : Dec) : (U.srcOf d).v = ⟨d.exprs, #[]⟩ := rfl
+theorem srcOf_v (d : Dec) : (U.srcOf d).v = ⟨tmOfE d.exprs, d.kids.size⟩ := by
+  simp only [U.srcOf, SStore.v, NTab.size, Dec.snodes, KTab.size, Array.size_empty, Nat.add_zero]
+  congr 1
+  funext i
+  exact epsilon_gden _ i
 theorem srcOf_nodes (d : Dec) : (U.srcOf d).nodes = ⟨d.snodes, #[]⟩ := rfl
 
 theorem srcOf_inv {d : Dec} (hI : DecInv d) : (U.srcOf d).Inv := by
   unfold U.srcOf
-  have hB : ∀ (t : Nat) (x : SNode), d.snodes.toList[t]? = some x → x.Below ((#[] : Array Nat).size + t) := by
-    intro t x hx
-    rw [Array.getElem?_toList] at hx
-    simpa using (hI.node hx).1
-  obtain ⟨h1, h2, h3⟩ := rfold d.snodes.toList #[] hB
-  simp only [Array.mkEmpty_eq, ← Array.foldl_toList] at *
-  refine ⟨?_, ?_, fun {i x} hx => ?_⟩
-  · simp only [TArr.size, Array.size_empty, Nat.add_zero]; exact hI.sz.symm
-  · dsimp only; simp only [Array.size_empty, Array.length_toList] at h1
-    simp only [TArr.size, Array.size_empty, Nat.add_zero]; omega
-  · rw [TArr.getElem?_base] at hx
-    rw [TArr.getElem?_base, TArr.getElem?_base, SNode.denote_base, SNode.range_base]
-    obtain ⟨hb, hv⟩ := hI.node hx
-    refine ⟨hb, hv, ?_⟩
-    have := h3 i x (by rw [Array.getElem?_toList]; exact hx)
-    simpa using this
+  simp only [Array.mkEmpty_eq]
+  have hf := Array.foldl_induction (as := d.kids)
+    (motive := fun i (r : Array Nat) => r.size = i ∧ ∀ j x, j < i → d.snodes[j]? = some x → r[j]? = some (x.range r))
+    (init := #[]) (f := fun r k => r.push ((nodeAt (d.exprs[r.size]?.getD default) k r.size).range r))
+    ⟨rfl, fun j x hj _ => absurd hj (Nat.not_lt_zero _)⟩ (fun i r ⟨hs, hr⟩ => by
+      have hy : d.snodes[i.1]? = some (nodeAt (d.exprs[r.size]?.getD default) d.kids[i] r.size) := by
+        rw [KTab.getElem?_def, dite_eq_left (show (i : Nat) < d.snodes.size from i.2)]; simp only [KTab.get, hs]; rfl
+      have hbi := (hI.node hy).1
+      have hag : ∀ {j} (c : Nat), c < j → j ≤ i.1 → ∀ w : Nat, (r.push w)[c]?.getD 0 = r[c]?.getD 0 :=
+        fun c hc hj w => by rw [Array.getElem?_push, ite_eq_right (by omega)]
+      refine ⟨by simp only [Array.size_push, hs], fun j x hj hx => ?_⟩
+      by_cases hji : j = i.1
+      · subst hji
+        rw [hy] at hx; cases hx
+        rw [Array.getElem?_push, ite_eq_left hs.symm,
+          range_congr hbi fun c hc => hag (j := i.1) c hc (Nat.le_refl _) _]
+      · have hji' : j < i.1 := by omega
+        rw [Array.getElem?_push, ite_eq_right (by omega), hr j x hji' hx,
+          range_congr (hI.node hx).1 fun c hc => hag c hc (Nat.le_of_lt hji') _])
+  obtain ⟨h1, h2⟩ := hf
+  have hv := srcOf_v d
+  unfold U.srcOf at hv
+  simp only [Array.mkEmpty_eq] at hv
+  have vget : ∀ {i}, i < d.kids.size →
+      (SStore.v { nodes := ⟨d.snodes, #[]⟩, r := ⟨_, #[]⟩, den := gden (tmOfE d.exprs) })[i]? =
+        some (tmOfE d.exprs i) := fun hi => by rw [hv, GTab.getElem?_def, ite_eq_left hi]
+  refine ⟨?_, fun {i x} hx => ?_, fun {i e} he => ?_⟩
+  · simp only [TArr.size, NTab.size, Dec.snodes, KTab.size, Array.size_empty, Nat.add_zero]; exact h1
+  · rw [NTab.getElem?_base] at hx
+    have hlt := KTab.lt_size_of_getElem? hx
+    obtain ⟨hb, hd⟩ := hI.node hx
+    refine ⟨hb, ?_, by rw [TArr.getElem?_base, SNode.range_base]; exact h2 i x hlt hx⟩
+    rw [vget hlt]
+    refine congrArg some ?_
+    rw [SStore.denote_congr (v := d.exprs) hb fun c hc => ?_]
+    · simp only [tmOfE, hd, Option.getD_some]
+    · rw [tmOfE, vget (Nat.lt_trans hc hlt), Option.getD_some]
+  · unfold NTab.cellE at he
+    dsimp only at he
+    split at he
+    · rename_i hi
+      have hi' : i < d.kids.size := hi
+      rw [vget hi']
+      cases ho : d.exprs[i]? with
+      | none => simp only [Dec.snodes, ho] at he; cases he
+      | some e0 =>
+        simp only [Dec.snodes, ho] at he
+        split at he
+        · cases he
+        · cases he; simp only [tmOfE, ho, Option.getD_some]
+    · cases he
 
-theorem decodeLine_inv {s s' : Dec} {l : String} (hI : DecInv s) (h : decodeLine s l = .ok s') : DecInv s' := by
+theorem decodeLine_inv {s s' : Dec} {l : ByteArray} (hI : DecInv s) (h : decodeLine s l = .ok s') : DecInv s' := by
   unfold decodeLine at h
   simp only at h
   split at h
@@ -404,7 +446,7 @@ theorem decodeLine_inv {s s' : Dec} {l : String} (hI : DecInv s) (h : decodeLine
       exact record_inv (s := { s with line := s.line + 1 }) (DecInv.congr (d := s) rfl rfl hI) hp
     · cases h
 
-theorem decodeLines_inv {ls : List String} {s : Dec} {s0 : Dec} (hI : DecInv s0)
+theorem decodeLines_inv {ls : List ByteArray} {s : Dec} {s0 : Dec} (hI : DecInv s0)
     (h : ls.foldlM decodeLine s0 = .ok s) : DecInv s := by
   induction ls generalizing s0 with
   | nil => simp only [List.foldlM_nil] at h; cases h; exact hI

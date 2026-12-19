@@ -1,13 +1,16 @@
-import Soulgem.Model.NestedPlain
-import Soulgem.Model.NestedScope
+module
 
-/-! # Nested blocks: a container's plain field read through the container's own restoration
+public import Soulgem.Model.NestedPlain
+public import Soulgem.Model.NestedScope
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Lean.Level
 
-`FieldCorr`'s second plain disjunct (spec Spec/WF.lean) lets our field be the container field's restoration at the
-key, when every occurrence of a container user type in the container's field is uniform (`uniformOcc`). The model
-reads it in four moves: our restoration, the key, the container's restoration in `contOverride` (its auxiliary types
-read as the container's carriers, `CanonR.restoreHyp`), and the uniform occurrences read through `CanonR.slots`
-(`contOverride_uniform`). -/
+@[expose] public section
+
+/-! # Nested blocks: a container's plain field read through the container's own restoration (G24) -/
 
 namespace Soulgem.Nested
 open ConLeche ConLeche.SetTheory ConLeche.SetTheory.Tower Lean4Lean Spec BlockSem BlockModel
@@ -40,8 +43,6 @@ theorem aux_slot {i : Nat} {a : Aux} (ha : r.tr.aux[i]? = some a) :
   · unfold RBlock.slotKey
     rw [ite_eq_right (by omega), Nat.add_sub_cancel_left, ha]; rfl
 
-/-- An auxiliary type of the container is a slot: its key is closed, `appN`-headed, over the environment's
-constants, and reads as the container's carrier there. -/
 theorem aux_key {a : Aux} (ha : a ∈ r.tr.aux) :
     a.key.ClosedN r.b.nparams ∧ ConstsIn (Dom env) a.key ∧ (∃ c us as, a.key = appN (.const c us) as) ∧
       ∀ ls ρ, ls.length = r.b.uvars → Ext MJ ls r.b.params [] ρ →
@@ -110,8 +111,6 @@ theorem user_find_none {c : Name} (hc : c ∈ r.userNames) : r.tr.aux.find? (·.
 theorem user_name {c : Name} (hc : c ∈ r.userNames) : c ∈ r.b.names := by
   rw [C.names_split]; exact List.mem_append_left _ hc
 
-/-- The container's restoration hypotheses with every predicate trivial: `scoped_restoreBody` then gives the
-closedness of a restored field. -/
 theorem scopeHyp :
     ScopeHyp r.tr [] (auxNames r.tr r.b r.nuser)
       (auxNames r.tr r.b r.nuser ++ (List.range (r.b.ntypes - r.nuser)).map fun i => r.b.recName (r.nuser + i))
@@ -134,9 +133,6 @@ section Override
 variable {M M' MJ : CInterp V} {env envJ envJ₁ : VEnv} {r : RBlock} {lsJ : List Nat} {psJ : List V}
 
 open Classical in
-/-- The container's side, on `canonOverride`'s pattern: the container's model at its auxiliary type names, the
-restored constructor at its auxiliary constructors (`ctorTarget`, read at the one key-argument tuple `psJ`), `M'`
-elsewhere. -/
 noncomputable def contOverride (M' MJ : CInterp V) (r : RBlock) (lsJ : List Nat) (psJ : List V) :
     CInterp V := fun c lvls =>
   if (r.tr.aux.find? (·.name == c)).isSome then M₁ MJ r.b (carrierFn MJ r.b) c lvls
@@ -152,8 +148,6 @@ theorem contOverride_other {c : Name} (h1 : r.tr.aux.find? (·.name == c) = none
     (h2 : r.tr.auxOfCtor? c = none) : contOverride M' MJ r lsJ psJ c = M' c := by
   funext lvls; simp [contOverride, h1, h2]
 
-/-- The container's restoration in `contOverride`: `other` by definition, `aux` by `CanonR.slots` at
-`psJ`, `ctor` by construction (`apps_lamTel`). `hM'`: `M'` is `M` on the environment's names. -/
 theorem CanonR.restoreHyp (C : CanonR M env r MJ envJ envJ₁) (hl : lsJ.length = r.b.uvars)
     (hpsJ : Ext MJ lsJ r.b.params [] psJ) (hM' : ∀ c, Dom env c → M' c = M c) :
     RestoreHyp (contOverride M' MJ r lsJ psJ) M' lsJ r.tr [] (auxNames r.tr r.b r.nuser)
@@ -185,9 +179,6 @@ theorem CanonR.restoreHyp (C : CanonR M env r MJ envJ envJ₁) (hl : lsJ.length 
     rw [apps_lamTel hpsJ]
     simp only [ctorTarget, hc, hkey]
 
-/-- Two models that agree off the watched names `ns`, and on each watched name applied to the parameter tuple `ps`,
-interpret alike every term whose watched names occur only uniformly (`uniformOcc`), under any binders whose
-outermost `n` hold `ps`. -/
 theorem interp_uniform {X Y : CInterp V} {ls : List Nat} {ns : List Name} {us : List VLevel} {n : Nat}
     {P : Name → Prop} {ps : List V} (hps : ps.length = n)
     (hc : ∀ c, c ∉ ns → P c → X c = Y c)
@@ -246,9 +237,6 @@ theorem interp_uniform {X Y : CInterp V} {ls : List Nat} {ns : List Name} {us : 
     congr 1; funext x
     exact interp_uniform hps hc ho b (d + 1) (x :: zs) hu.2 hP.2 (by simp; omega)
 
-/-- `contOverride` reads a term of the container's (constants in `Dom envJ₁`, user names uniform) as the
-container's own model does: auxiliary type names by definition, `Dom envJ` names by `CanonR.agree` and `hM'`, the
-container's user names at `psJ` by `CanonR.slots`. -/
 theorem contOverride_uniform (C : CanonR M env r MJ envJ envJ₁) (hl : lsJ.length = r.b.uvars)
     (hpsJ : Ext MJ lsJ r.b.params [] psJ) (hM' : ∀ c, Dom env c → M' c = M c) {e : VExpr} {d : Nat}
     (hP : ConstsIn (Dom envJ₁) e)
@@ -291,7 +279,6 @@ theorem contOverride_uniform (C : CanonR M env r MJ envJ envJ₁) (hl : lsJ.leng
 
 end Override
 
-/-- `fdom` reads the tuple only at the slot its certificate names. -/
 theorem fdom_congr_cert {M : CInterp V} {ls : List Nat} {X X' : Nat → V} {f : SField}
     (h : ∀ xs s idx, f.cert = .recursive xs s idx → X s = X' s) (ρ : List V) :
     fdom M ls X f ρ = fdom M ls X' f ρ := by
@@ -306,8 +293,6 @@ variable {M : CInterp V} {env env₁ : VEnv} {b : SBlock} {MJ : CInterp V} {envJ
   {rec : List RBlock} {n : Nat} {tr : Translated} {a : Aux} {J : Name} {lv : List VLevel}
   {Ds : List VExpr} {r : RBlock} {m d : Nat} {ns ms : List Name} {us : List VLevel}
 
-/-- `field_restored` for RRU: our field, restored, is the container field's restoration at the key; the container's
-restoration and its uniform occurrences take it to the container's own model. -/
 theorem field_restoredRR (C : CanonR M env r MJ envJ envJ₁)
     (hs : Slot rec n tr b nuser fams a J lv Ds r m d) (hm : m < r.b.ntypes) {q : Nat}
     (hq : q < (b.types[d]!).ctors.length) {k : Nat}
@@ -355,8 +340,6 @@ theorem field_restoredRR (C : CanonR M env r MJ envJ envJ₁)
     (by simp only [List.reverse_append, List.reverse_reverse]; exact List.take_left' hpJl) hsafeJ]
   exact contOverride_uniform C hlJ hpsJ hM' hsc.2 huni ys.reverse (by simp [hys]; omega)
 
-/-- RRU's field case: `fdom_plain_corr` with our side read at `XB` throughout, so no `hagX` and no `hagr`. The
-caller moves `X` to `XB` by `fdom_congr_cert` and the fit by `fdom_mono`. -/
 theorem fdom_plainRR_corr (S : Setting M env env₁ b) (C : CanonR M env r MJ envJ envJ₁)
     (hs : Slot rec n tr b nuser fams a J lv Ds r m d)
     (hn : n = b.nparams) (hm : m < r.b.ntypes) {q : Nat} (hq : q < (b.types[d]!).ctors.length)

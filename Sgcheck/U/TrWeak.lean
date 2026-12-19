@@ -1,11 +1,18 @@
-import Sgcheck.U.TypeOfMono
+module
 
-/-! # `TrK` of a projection-free term under weakening
+public import Sgcheck.U.TypeOfMono
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Lean.Level
+public import Lean4Lean.Theory.Typing.Lemmas
 
-A `TrK` image in Spec context `Γ` lifts to an image of the lifted term in any `Γ'` that inserts binders
-(`Ctx.LiftN`): each typing premise moves by `HasType.weakN`, a `let` body by `liftE`/`instE` commutation. The kernel
-context `Γk` is read only by a projection's `inferK`, so for a projection-free term it is arbitrary. `TM.tr` uses
-this to translate a term once in an outer context and lift the image (`trLow`). -/
+@[expose] public section
+
+/-! # `TrK` of a projection-free term under weakening -/
 
 namespace Sgcheck.U
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK
@@ -50,19 +57,19 @@ theorem liftE_instE_go (n j : Nat) (v : Expr) : ∀ (b : Expr) (k c : Nat), c = 
     by_cases h1 : i < k
     · have h2 : i < j + k + 1 := by omega
       have h3 : i < j + k := by omega
-      simp only [h1, h2, h3, ↓reduceIte, instE.go, liftE]
+      simp only [h1, h2, h3, ↓reduceIte, liftE]
     · by_cases h2 : i = k
       · subst h2
         have h3 : i < j + i + 1 := by omega
-        simp only [h1, h3, ↓reduceIte, instE.go]
+        simp only [h1, h3, ↓reduceIte]
         exact liftE_liftE_comm n i v 0 j (j + i) (Nat.zero_le _) rfl
       · by_cases h3 : i < j + k + 1
         · have h4 : i - 1 < j + k := by omega
-          simp only [h1, h2, h3, h4, ↓reduceIte, instE.go, liftE]
+          simp only [h1, h2, h3, h4, ↓reduceIte, liftE]
         · have h4 : ¬ i - 1 < j + k := by omega
           have h5 : ¬ i + n < k := by omega
           have h6 : ¬ i + n = k := by omega
-          simp only [h1, h2, h3, h4, h5, h6, ↓reduceIte, instE.go, liftE, Expr.bvar.injEq]
+          simp only [h1, h2, h3, h4, h5, h6, ↓reduceIte, liftE, Expr.bvar.injEq]
           omega
   | .app f a, k, c, hc => by
     simp only [instE.go, liftE, liftE_instE_go n j v f k c hc, liftE_instE_go n j v a k c hc]
@@ -78,7 +85,6 @@ theorem liftE_instE_go (n j : Nat) (v : Expr) : ∀ (b : Expr) (k c : Nat), c = 
   | .fvar _, _, _, _ | .mvar _, _, _, _ | .sort _, _, _, _ | .const .., _, _, _ | .lit _, _, _, _ => by
     simp only [instE.go, liftE]
 
-/-- A `let` body after substitution, lifted. -/
 theorem liftE_instE (n j : Nat) (b v : Expr) :
     liftE n (instE b v) j = instE (liftE n b (j + 1)) (liftE n v j) := by
   simp only [instE]
@@ -103,7 +109,6 @@ theorem getElem?_liftN {n : Nat} : ∀ {k : Nat} {Γ Γ' : List VExpr}, Ctx.Lift
       rw [e]
       simpa using h'
 
-/-- `TrK` of a projection-free term moves to a context with binders inserted, the term and image lifted. -/
 theorem trK_weakN {look : Name → Option (List Name × Expr)} {kv : RecView} {env : VEnv} {rec : List RBlock}
     {Us : List Name} {U : Nat} (hO : env.Ordered) {Γk : List Expr} {Γ : List VExpr} {e : Expr} {img : VExpr}
     (h : TrK look kv env rec Us U Γk Γ e img) :

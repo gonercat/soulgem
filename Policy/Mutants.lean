@@ -2,30 +2,7 @@ import Lean
 import Policy.Defs
 import Policy.ReplayVendored
 
-/-!
-# `mutants`: P against the replay property on generated mutants
-
-The property: for every safe, non-partial name `n` of E, R's final environment holds `n` with E's record. This
-instrument measures it on the exports P admits, on mutants of an honest export H
-(the 4.36 Init export), without any kernel:
-
-- each mutant perturbs one field of one declaration (every field of every `ConstantInfo` kind; the field list is
-  checked at build time against Lean's own structure definitions, and the run prints the fields no mutant reached), or
-  copies, renames, erases or re-kinds a declaration, or swaps `all`/`ctors` between two blocks;
-- P decides it (`clause1..5`, with `B_K` computed once from B = H);
-- when P admits it, MR runs: Replay's own code (`Policy/ReplayVendored.lean`, generated from the toolchain's source)
-  over the model kernel of `Policy/ReplayModel.lean`, then `checkExport`'s quotient post-check (LeanChecker.lean:79-89);
-- the property is scored on MR's final environment. A violation is *certain* when the model knows the kernel's record
-  (taken from H's own replay, or built from the declaration as the kernel builds it); otherwise it is *unknown*.
-
-A **missed shape** is a mutant P admits, MR completes, and the property fails with certainty: an export in P that R, if it
-accepts it, mishandles. Since the model accepts more than the kernel does, a missed shape reads "if R accepts".
-
-`mutants B.ndjson OUT.tsv [--per N [--shard I M [--sub BIG.ndjson]]]` (N targets per shape class, default 2). H is B,
-or with `--sub` the closed sub-export of BIG that `subExport` builds: Init has no mutual block outside `B_K`, so the
-mutual class needs another honest export (Mathlib's).
-Controls printed first: MR on H without and with the table (0 violations; every block known with the table).
--/
+/-! # `mutants`: P and Replay over a model kernel on mutants of an honest export -/
 
 namespace Soulgem.Policy.Mutants
 
@@ -43,7 +20,6 @@ def mutFields : List (Name × List String) :=
    (``RecursorVal, ["all", "numParams", "numIndices", "numMotives", "numMinors", "rules", "k", "isUnsafe"]),
    (``RecursorRule, ["ctor", "nfields", "rhs"])]
 
--- The build fails if Lean's structures have a field this list lacks, or if `ConstantInfo` has another kind.
 run_meta do
   let env ← getEnv
   for (s, listed) in mutFields do
@@ -80,8 +56,6 @@ def exprMuts (e other : Expr) : List (String × Expr) := changed e [("sort0", .s
 def tagged (field : String) (ms : List (String × α)) (f : α → ConstantInfo) : List (String × ConstantInfo) :=
   ms.map fun (t, x) => (s!"{field}.{t}", f x)
 
-/-- Declaration-level field mutations of `c`; `o` is another declaration of the same kind (for swaps), `oInd` and
-`oCtor` an inductive and a constructor of another block. -/
 def fieldMuts (c o : ConstantInfo) (oInd oCtor : Name) : List (String × ConstantInfo) :=
   let cv := c.toConstantVal
   let base :=
@@ -154,8 +128,6 @@ def fieldMuts (c o : ConstantInfo) (oInd oCtor : Name) : List (String × Constan
       tagged "RecursorRule.rhs" (exprMuts r.rhs (oRules.head?.map (·.rhs) |>.getD (.sort .zero)))
         (fun e => setRule { r with rhs := e })
 
-/-- Map-level mutations of the declaration named `n`: rename, copies under fresh names (three, since R's order over
-names is a hash order), for an inductive also copies without constructors, erase, re-kind. -/
 def declMuts (E : Env) (n : Name) (c : ConstantInfo) : List (String × Env × List Name) :=
   let cv := c.toConstantVal
   let copy (suffix : String) (c' : ConstantInfo) : Env × List Name :=
@@ -178,10 +150,6 @@ def kindOf : ConstantInfo → String
 
 /-- Shape classes of inductives (each gets `per` targets, the first by name). -/
 def inductClasses : List (String × (InductiveVal → Bool)) :=
-  -- A hygienic name (macro scopes): Lean's `Name.append` moves the scopes, the kernel's `mk_rec_name` does not
-  -- (so `n ++ `rec` is the wrong name for it). First, because a class skips names an
-  -- earlier class took, and every hygienic inductive of the Mathlib sub-export is a structure (`struct` would
-  -- take both seeds and `hygienic` would read []).
   [("hygienic", (·.name.hasMacroScopes)),
    ("nested", (·.numNested > 0)), ("mutual", (·.all.length > 1)), ("indexed", (·.numIndices > 0)),
    ("reflexive", (·.isReflexive)), ("rec", fun v => v.isRec && !v.isReflexive),
@@ -230,8 +198,6 @@ def item1 (E : Env) (fin : ModelEnv) : Array (Name × String) × Nat := Id.run d
 def tableOf (H : Env) (fin : ModelEnv) : Std.HashMap DeclKey (Array ConstantInfo) :=
   fin.sent.foldl (init := {}) fun t (key, names) => t.insert key (names.filterMap (H[·]?))
 
-/-- The closure in `big` of `seeds`, with every recursor of every inductive in it (`I.rec`, `I.rec_1`, ...: the
-kernel's names, inductive.cpp `mk_rec_name`), closed again; `none` if the fuel runs out (not observed). -/
 def subClosure (big : Env) (seeds : List Name) : Option (Std.HashSet Name) := do
   let close (s : List Name) := closureFuel big (big.size + s.length + 1)
     (s.foldl (·.insert ·) ({} : Std.HashSet Name)) s.toArray
@@ -241,9 +207,6 @@ def subClosure (big : Env) (seeds : List Name) : Option (Std.HashSet Name) := do
     | _ => []
   close (c.toList ++ recs.filter big.contains)
 
-/-- An honest sub-export of the honest export `big`: the closure of `B_K` and of the first `per` inductives (by name,
-outside `B_K`) of the mutual, nested and hygienic classes. Every declaration of a closed subset of an export R accepts is one R
-accepts, so H stays honest; it is built in memory and never written out or sent to any checker. -/
 def subExport (big : Env) (k : Std.HashSet Name) (per : Nat) : Option (Env × List Name) := do
   let sorted := big.toArray.qsort (fun a b => Name.lt a.1 b.1)
   let pick (p : InductiveVal → Bool) := (sorted.filterMap fun ((n, c) : Name × ConstantInfo) => match c with
@@ -253,18 +216,7 @@ def subExport (big : Env) (k : Std.HashSet Name) (per : Nat) : Option (Env × Li
   let s ← subClosure big (k.toList ++ picks)
   return (s.fold (init := {}) fun m n => match big[n]? with | some c => m.insert n c | none => m, picks)
 
-/-! ## Derived families
-
-A generator that changes one field at a time cannot build a shape that needs three coordinated edits: a dodge of
-the precondition of the Replay action one of P's readings rests on, and a change of what that action would vouch
-for. These families come from P's readings (Policy/Defs.lean). Each reading rests on one of four actions: Replay
-compared a constructor or recursor, sent a declaration as given, built an inductive from a sent block, or
-checkExport post-checked a quotient. A record dodges an action by being skipped (unsafe, partial: Replay.lean:182), by
-being erased as a member of a sent block's `all` (:106-108), or by not being there under its name (renamed, erased).
-`joint` pairs every dodge on every record of a block with every change the block's readings vouch for. `pairs` and
-`triples` take every single-field edit of the block's inductive, recursor and first constructor (`fieldMuts`) two and
-three at a time. Mutants are change lists applied to H one at a time (an `Env` per mutant held at once would copy H's
-bucket array per mutant). -/
+/-! ## Derived families -/
 
 /-- A mutant as changes to H: `some c` inserts, `none` erases. -/
 abbrev Change := List (Name × Option ConstantInfo)
@@ -300,8 +252,6 @@ def dodges (get : Name → Option ConstantInfo) (n y : Name) : List (String × C
     [("rename", [(n, none), (renamed, some (setCV c { c.toConstantVal with name := renamed }))]),
      ("erase", [(n, none)])]
 
-/-- The changes the readings of block `n` vouch for (clause 3's four computed fields, read off `n.rec`; each with and
-without the matching change to the recursor), and no change. -/
 def vouchedEdits (H : Env) (n : Name) : List (String × Change) :=
   match H[n]? with
   | some (.inductInfo I) =>
@@ -333,7 +283,6 @@ def jointMuts (H : Env) (n y : Name) : List (String × Change) :=
     (blockRoles H n).flatMap fun (role, x) =>
       (dodges get x y).map fun (dTag, d) => (s!"joint.{dTag}@{role}+{eTag}", e ++ d)
 
-/-- `fieldMuts` of each role of block `n`, with `o` the same role's record in block `y` when it has one. -/
 def roleMuts (H : Env) (n y : Name) (oInd oCtor : Name) : List (String × List (String × ConstantInfo) × Name) :=
   let yRoles := blockRoles H y
   (blockRoles H n).filterMap fun (role, x) => do
@@ -362,7 +311,6 @@ end Soulgem.Policy.Mutants
 
 open Soulgem.Policy Soulgem.Policy.Mutants Lean
 
-/-- Print a line and flush (stdout to a file is buffered, and a job killed at its time limit loses the buffer). -/
 def out (s : String) : IO Unit := do
   IO.println s
   (← IO.getStdout).flush
@@ -389,15 +337,12 @@ def main (args : List String) : IO UInt32 := do
   let sub := flags.get? "sub"
   let family := flags.getD "family" "single"
   let nBlocks := (flags.getD "blocks" "1000000").toNat!
-  -- `--family single,joint,pairs,triples` runs several families
-  -- over one parse.
   let fams := family.splitOn ","
   unless fams.all (["single", "joint", "pairs", "triples"].contains ·) do
     IO.eprintln s!"unknown family {family}; {usage}"; return 2
   out s!"MUTANTS family {family}, per {per}, shard {shard}/{shards}, blocks {nBlocks}"
   let parse (p : String) : IO Env := do
     return (← IO.FS.withFile p .read fun h => LeanExport.parseStream (.ofHandle h)).constMap
-  -- B is the baseline export; H, the honest export mutated, is B itself or (`--sub`) a closed sub-export of BIG.
   let B ← parse hPath
   let some k := bk B | out "MUTANTS B_K does not close"; return 1
   let H ← match sub with
@@ -408,10 +353,7 @@ def main (args : List String) : IO UInt32 := do
       pure H
   out s!"MUTANTS H {H.size} declarations, |B_K| {k.size}, P(H) {pHolds H}"
   unless pHolds H do out "MUTANTS control: P refuses H"; return 1
-  -- Controls: MR on H reproduces the property (0 violations), first with no table (every block built from E), then with
-  -- the table H's run gives (every block known).
   let t0 ← IO.monoMsNow
-  -- One memo for P's trace and MR: `usedConsts` (Policy/Struct.lean) of every record of H.
   let used := H.fold (init := ({} : Std.HashMap Name NameSet)) fun m n c => m.insert n (usedConsts c)
   out s!"MUTANTS used-constant cache {used.size} sets, {(← IO.monoMsNow) - t0} ms"
   let .ok fin0 ← runModel H H {} used [] | out "MUTANTS control: MR fails on H"; return 1
@@ -424,7 +366,6 @@ def main (args : List String) : IO UInt32 := do
   let blocks := fin1.sent.size
   let unknownBlocks := fin1.sent.filter (fun (_, ns) => ns.any fin1.unknown.contains) |>.size
   out s!"MUTANTS control MR(H) no table: certain {c0.size} {c0.toList.take 5} unknown {u0}; with table: certain {c1.size} {c1.toList.take 5} unknown {u1}; inductive blocks {blocks}, unknown with table {unknownBlocks}"
-  -- Targets.
   let sorted := H.toArray.qsort (fun a b => Name.lt a.1 b.1)
   let safeOut := sorted.filter fun (n, c) => !c.isUnsafe && !c.isPartial && !k.contains n
   let mut inds : Array Name := #[]
@@ -444,8 +385,6 @@ def main (args : List String) : IO UInt32 := do
       (kd == "quot" || !k.contains n)).toList.take per |>.map (·.1)
   let all := inds.toList ++ inds.toList.flatMap ctorsOf ++ inds.toList.flatMap recsOf ++ others
   let targets := (all.zip (List.range all.length)).filterMap fun (n, i) => if i % shards == shard then some n else none
-  -- The mutants of this run: for `single`, the family over every target of this shard; for the derived families, over
-  -- the first `nBlocks` inductive targets, the mutants sharded by index.
   let oCtorFor (n : Name) := ((inds.toList.filter (· != n)).flatMap ctorsOf).head?.getD n
   let otherInd (n : Name) := (inds.toList.find? (· != n)).getD n
   let mut muts : Array (String × Name × Change) := #[]
@@ -453,7 +392,6 @@ def main (args : List String) : IO UInt32 := do
       out s!"MUTANTS targets {all.length}, this shard {shard}/{shards}: {targets.length}"
       for n in targets do
         let some c := H[n]? | continue
-        -- the swap partner comes from every target, not this shard's, so the family does not depend on the sharding
         let same := all.filter fun m => (H[m]?.map kindOf) == some (kindOf c) && m != n
         let o := (same.head?.bind (H[·]?)).getD c
         let oInd := otherInd n
@@ -482,8 +420,6 @@ def main (args : List String) : IO UInt32 := do
       muts := muts ++ ((all.zip (List.range all.length)).filterMap fun (m, i) =>
         if i % shards == shard then some m else none).toArray
   out s!"MUTANTS this shard: {muts.size} mutants"
-  -- Mutate, decide, score. P is decided through the memo (`replayTraceCached`); every 50th mutant is also decided by
-  -- `policyL` with no memo, and the two must agree (memo control).
   let mut lines : Array String := #["tag\ttarget\tP\tMR\tcertain\tunknown"]
   let mut perField : Std.HashMap String Nat := {}
   let mut total := 0
@@ -491,10 +427,7 @@ def main (args : List String) : IO UInt32 := do
   let mut missed : Array String := #[]
   let mut memoChecked := 0
   let mut memoDiffer : Array String := #[]
-  -- per family (the tag's first component): mutants, admitted, missed
   let mut perFam : Std.HashMap String (Nat × Nat × Nat) := {}
-  -- admitted by P, refused by MR: Replay's own comparison fails against the kernel's records of H, so R refuses too
-  -- and the claim says nothing (P's model takes a compared record from E and cannot refuse there)
   let mut mrRefuses : Std.HashMap String Nat := {}
   for (tag, n, ch) in muts do
     let E := applyChange H ch

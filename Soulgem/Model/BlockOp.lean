@@ -1,5 +1,23 @@
-import Soulgem.Model.Tele
-import ConLeche.SetModel.Access
+module
+
+public meta import Soulgem.Model.Tele
+public meta import ConLeche.SetModel.Access
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+public import ConLeche.SetModel.TaggedSum
+public import ConLeche.SetModel.TupleTower
+public import ConLeche.SetTheory.Core
+public import ConLeche.SetTheory.Derive.Omega
+public import ConLeche.SetTheory.Derive.Pair
+public import Lean4Lean.Theory.VExpr
+public import Lean4Lean.Theory.VLevel
+public import Soulgem.Sound
+public import Soulgem.Spec.Induct
+public import Soulgem.Tel
+
+@[expose] public section
 
 /-! # The operator of a certified block -/
 

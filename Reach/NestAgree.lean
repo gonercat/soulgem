@@ -1,12 +1,31 @@
-import Reach.ElimK
-/-!
-# The nested step's record at a closure's data is the prefix's
+module
 
-`nestedE` (Defs.lean) is `udOfK`, then `elim`, then `buildNested` (= `buildK` on the rendered translation), then
-`familiesForK`. The first three stages read the closure's data only through `Agree`'s readers, `indOf rec` and the
-presence of the auxiliary names `elim` may choose. The families name blocks by position in `rec`, so they are left
-free.
--/
+public import Reach.ElimK
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Repr
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Name
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.WFExtrinsicFix
+import all Lean.Data.KVMap
+import all Lean.Expr
+import all Lean.Level
+
+@[expose] public section
+
+/-! # The nested step's record at a closure's data is the prefix's -/
 namespace Soulgem.SpecK.Transfer
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK
 
@@ -15,26 +34,19 @@ open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK
 def nestedCore (r : Option (UDecl × Translated × SBlock × List Fam)) : Option (UDecl × Translated × SBlock) :=
   r.map fun x => (x.1, x.2.1, x.2.2.1)
 
-/-- `indKOf` is closed at `P` over the log `E`: a name of `P` with an inductive entry
-has its block's members, its type and its constructor types, as stated, over `P`. `elimK` reads `indK` at the members
-(`elimLoopK`) and at the heads of the constructor bodies it instantiates (`replaceIfNestedK`). -/
 def IndKClosed (P : Name → Prop) (E : List KDecl) : Prop :=
   ∀ c, P c → ∀ info, indKOf (E.map KDecl.decl) c = some info →
     (∀ J ∈ info.all, P J) ∧ Good P info.type ∧ ∀ ct ∈ info.ctors, Good P ct.2
 
-/-- An auxiliary key's head is the user type `C` of a record of `rec` (`iotaOfNested` reads `C.rec`). -/
 def AuxHeadIn (rec : List RBlock) (a : Aux) : Prop :=
   ∃ C us, (headArgs a.key).1 = .const C us ∧ (RBlock.find rec C).isSome
 
-/-- Every reader `buildNested`'s `whnfK` and `elim` consult reads nothing at `x` (the
-rendered block names its auxiliary types, and `whnfS` reads `look` then `iota` at a constant head). -/
 def ReadersNone (core : Name → Bool) (E : List KDecl) (env : VEnv) (rec : List RBlock) (x : Name) : Prop :=
   defValOf E x = none ∧ (recViewG core E rec).iota x = none ∧ (recViewG core E rec).ctor x = none ∧
     (recViewG core E rec).small x = false ∧ typeOfEnvV (recViewG core E rec).small env x = none ∧
     siteOfAll core rec x = none ∧
     indOf rec x = none ∧ indKOf (E.map KDecl.decl) x = none
 
-/-- Every auxiliary key's head is a record's user type: `nestedE`'s last guard. -/
 theorem nestedE_auxHeads {core : Name → Bool} {n : Nat} {E : List KDecl} {env : VEnv} {rec : List RBlock} {lps : List Name} {nps : Nat}
     {tys : List InductiveType} {recs : List KRec} {ud : UDecl} {tr : Translated} {b : SBlock} {fams : List Fam}
     (h : nestedE core n E env rec lps nps tys recs = some (ud, tr, b, fams)) : ∀ a ∈ tr.aux, AuxHeadIn rec a := by
@@ -56,7 +68,6 @@ theorem nestedE_auxHeads {core : Name → Bool} {n : Nat} {E : List KDecl} {env 
 
 /-! ### The stated constructor names are the record's: `buildK`, `udOfK` and `elim` keep them -/
 
-/-- `buildK`'s record has the kernel declaration's constructor names. -/
 theorem buildK_ctorNames {look : Name → Option (List Name × Expr)} {kv : RecView}
     {typeOf : Name → Option (List Name × Expr)} {rec : List RBlock} {lps : List Name} {nps : Nat}
     {tys : List InductiveType} {b : SBlock} {n : Nat} (h : buildK n look kv typeOf rec lps nps tys = some b) :
@@ -79,7 +90,6 @@ theorem buildK_ctorNames {look : Name → Option (List Name × Expr)} {kv : RecV
     obtain ⟨-, -, ⟨-, -⟩, -, -, -, rfl⟩ := e
     rfl
 
-/-- `udOfK`'s user declaration has the kernel declaration's constructor names. -/
 theorem udOfK_ctorNames {n : Nat} {look : Name → Option (List Name × Expr)} {kv : RecView}
     {typeOf : Name → Option (List Name × Expr)} {rec : List RBlock} {lps : List Name} {nps : Nat}
     {tys : List InductiveType} {ud : UDecl} (h : udOfK n look kv typeOf rec lps nps tys = some ud) :
@@ -95,8 +105,6 @@ theorem udOfK_ctorNames {n : Nat} {look : Name → Option (List Name × Expr)} {
   obtain ⟨-, -, rfl⟩ := e
   rfl
 
-/-- A nested step's user types carry the kernel declaration's constructor names: `buildK` keeps `elimK`'s, which
-keeps the user's. -/
 theorem nestedE_ctorNames {core : Name → Bool} {n : Nat} {E : List KDecl} {env : VEnv} {rec : List RBlock} {lps : List Name}
     {nps : Nat} {tys : List InductiveType} {recs : List KRec} {ud : UDecl} {tr : Translated} {b : SBlock} {fams : List Fam}
     (h : nestedE core n E env rec lps nps tys recs = some (ud, tr, b, fams)) :
@@ -121,8 +129,6 @@ theorem nestedE_ctorNames {core : Name → Bool} {n : Nat} {E : List KDecl} {env
     have := (hnm i (by simpa using h2)).2
     rwa [getElem!_pos et.types i (by simp at h1; omega)] at this
 
-/-- A nested step's user types carry the kernel declaration's type names (`buildK` keeps `elimK`'s, which keeps the
-user's). -/
 theorem nestedE_names {core : Name → Bool} {n : Nat} {E : List KDecl} {env : VEnv} {rec : List RBlock} {lps : List Name}
     {nps : Nat} {tys : List InductiveType} {recs : List KRec} {ud : UDecl} {tr : Translated} {b : SBlock} {fams : List Fam}
     (h : nestedE core n E env rec lps nps tys recs = some (ud, tr, b, fams)) :

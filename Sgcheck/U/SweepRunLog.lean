@@ -1,8 +1,11 @@
-import Sgcheck.U.SweepRun
-import Sgcheck.U.SweepUsweep
+module
 
-/-! The printer's log is the claim's: `Sweep.run` (SweepRun.lean) walks `runLog d`, and `usweep_sound_final` folds over
-`claimLog d` (the run's `FOLD` line reads `hacc` only over the claim's own log). -/
+public import Sgcheck.U.SweepRun
+public import Sgcheck.U.SweepUsweep
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Prelude
+
+@[expose] public section
 
 namespace Sgcheck.U.Sweep
 

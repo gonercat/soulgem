@@ -1,13 +1,17 @@
-import Sgcheck.U.EtaCanon2
+module
 
-/-! # Structure η: the uniform projections of a major (layer 6, part 7)
+public import Sgcheck.U.EtaCanon2
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
 
-For the rule's major `m` and parameter entries, `projm a` is the rule's `a`-th projection of the major. Its type is
-the field type at the earlier projections: the sort of fact the canonical field entries of `etaSound` need. -/
+@[expose] public section
+
+/-! # Structure η: the uniform projections of a major -/
 
 
 open Lean4Lean Lean4Lean.VEnv in
-/-- A substitution pair of a declared context read at equivalent level lists: the same pair works at either. -/
 theorem seLvl {env : VEnv} {U U' : Nat} (hE : env.Ordered) {Γ₀ : List VExpr} (h0 : OnCtx Γ₀ (env.IsType U))
     {ls0 ls : List VLevel} (hwf0 : ∀ l ∈ ls0, l.WF U) (hwf : ∀ l ∈ ls, l.WF U)
     (eq : List.Forall₂ (· ≈ ·) ls0 ls) :
@@ -42,12 +46,12 @@ open Lean4Lean Lean4Lean.VEnv in
 theorem onCtx_levelWF {env : VEnv} {U : Nat} : ∀ {Γ : List VExpr}, OnCtx Γ (env.IsType U) →
     OnCtx Γ fun _ A => A.LevelWF U
   | [], _ => trivial
-  | A :: Γ, ⟨h, u, hu⟩ => ⟨onCtx_levelWF h, (hu.levelWF (onCtx_levelWF h)).1⟩
+  | _A :: _Γ, ⟨h, _u, hu⟩ => ⟨onCtx_levelWF h, (hu.levelWF (onCtx_levelWF h)).1⟩
 
 open Lean4Lean Lean4Lean.VEnv in
 theorem levelWF_appN_const : ∀ (as : List VExpr) (f : VExpr) {U : Nat},
     (Glued.appN f as).LevelWF U → f.LevelWF U
-  | [], f, _, h => h
+  | [], _f, _, h => h
   | a :: as, f, _, h => (levelWF_appN_const as (.app f a) h).1
 
 namespace Soulgem.Spec
@@ -67,9 +71,7 @@ def projms (b : SBlock) (c : SCtor) (ls : List VLevel) (σ : VExpr.Subst) (a : N
 theorem projms_length (ls : List VLevel) (σ : VExpr.Subst) (a : Nat) : (b.projms c ls σ a).length = a := by
   simp [projms]
 
-/-- The declared field context's substitution of the earlier projections is the substitution of the earlier
-projections read at the parameters-then-major substitution. -/
-theorem rhoH_projm (F : EtaFacts b c) (ls : List VLevel) (σP : VExpr.Subst) (m : VExpr) (a : Nat) :
+theorem rhoH_projm (_F : EtaFacts b c) (ls : List VLevel) (σP : VExpr.Subst) (m : VExpr) (a : Nat) :
     ∀ k < b.nparams + a, (((b.rhoH c (b.nparams + 1) (var (b.nparams + 1) b.nparams) a) k).instL ls).subst
         (σP.cons m) = tσ σP (b.projms c ls (σP.cons m) a) k := by
   intro k hk
@@ -77,14 +79,13 @@ theorem rhoH_projm (F : EtaFacts b c) (ls : List VLevel) (σP : VExpr.Subst) (m 
   rw [tσ_apply]
   simp only [hl, rhoH]
   by_cases h : k < a
-  · simp only [h, if_true, dif_pos h, projms]
+  · simp only [h, ite_true, dite_eq_left h, projms]
     simp [List.getElem_reverse, List.getElem_map, List.getElem_range, projm]
-  · simp only [h, if_false, dif_neg h]
+  · simp only [h, ite_false]
     simp only [VExpr.instL, VExpr.subst, VExpr.Subst.cons]
     rw [show k - a + (b.nparams + 1 - b.nparams) = (k - a) + 1 by omega]
     rfl
 
-/-- The `a`-th projection of a major is typed at the field type at the earlier projections. -/
 theorem projm_typed (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
     (H : EtaEnv E b c) (hctx : CtxOK E b b.params.reverse b.nparams) {ls : List VLevel}
     (hls : ∀ l ∈ ls, l.WF K.U) {σP : VExpr.Subst}
@@ -103,8 +104,6 @@ theorem projm_typed (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U
   exact hr1
 
 
-/-- Entries standing for a chain's parameters, two dummies, and field terms: `entσ` of the parameters then fields
-is the chain's substitution `tσ .id (as ++ ts)`. -/
 def chainEnts (as : List (VExpr × VExpr)) (ts : List VExpr) : List (VExpr × VExpr × List Tok) :=
   as.map (fun p => (p.1, p.2, [])) ++ [(.sort .zero, .sort .zero, []), (.sort .zero, .sort .zero, [])] ++
     ts.map (fun t => (t, t, []))
@@ -114,7 +113,7 @@ theorem chainEnts_length (as : List (VExpr × VExpr)) (ts : List VExpr) :
 
 theorem chainEnts_take {as : List (VExpr × VExpr)} {ts : List VExpr} {n : Nat} (h : as.length = n) :
     (chainEnts as ts).take n = as.map (fun p => (p.1, p.2, [])) := by
-  subst h; simp [chainEnts, List.take_append_of_le_length]
+  subst h; simp [chainEnts]
 
 theorem chainEnts_drop {as : List (VExpr × VExpr)} {ts : List VExpr} {n : Nat} (h : as.length = n) :
     (chainEnts as ts).drop (n + 2) = ts.map (fun t => (t, t, [])) := by
@@ -139,8 +138,6 @@ theorem chainEnts_σP {as : List (VExpr × VExpr)} {ts : List VExpr} {n : Nat} (
 def mkAt (b : SBlock) (c : SCtor) (ls : List VLevel) (as : List (VExpr × VExpr)) (ts : List VExpr) : VExpr :=
   ((b.mkTm c b.nparams).instL ls).subst (tσ .id (as.map Prod.snd ++ ts))
 
-/-- `proj_a` of the constructor applied to a chain's terms: the projection read at the chain's parameters and
-constructor application is the `projVM` of the constructor at the chain's substitution of the declared context. -/
 theorem projm_mk (H : EtaEnv E b c) (hctx : CtxOK E b b.params.reverse b.nparams) {ls rls : List VLevel}
     (hrls : blockLs b rls = ls) {as : List (VExpr × VExpr)} {ts : List VExpr} (hA : as.length = b.nparams)
     (hT : ts.length = c.fields.length) {a : Nat} (ha : a < c.fields.length) :
@@ -160,9 +157,7 @@ theorem projms_succ (ls : List VLevel) (σ : VExpr.Subst) (a : Nat) :
     b.projms c ls σ (a + 1) = b.projms c ls σ a ++ [b.projm c ls σ a] := by
   simp [projms, List.range_succ]
 
-/-- The earlier projections of a major, once each is convertible to the chain's field term, are a substitution of
-the declared fields' context related to the chain's. -/
-theorem projs_se (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
+theorem projs_se (_hKo : K.env.Ordered) (_hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
     (H : EtaEnv E b c) {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U) {σP : VExpr.Subst}
     (W0 : Ctx.SubstEq K.env K.U K.Γ σP σP (b.params.reverse.map (VExpr.instL ls))) {m : VExpr} {ts : List VExpr}
     (hts : ts.length = c.fields.length) {n : Nat} (hn : n ≤ c.fields.length)
@@ -175,7 +170,7 @@ theorem projs_se (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) 
   | succ n ihn =>
     have hW := ihn (by omega) (fun j hj => ih j (by omega))
     have hnf : n < c.fields.length := by omega
-    rw [fieldCtx_succ b c hnf, List.map_cons, projms_succ, ← tσ_snoc, List.take_succ,
+    rw [fieldCtx_succ b c hnf, List.map_cons, projms_succ, ← tσ_snoc, List.take_add_one,
       List.getElem?_eq_getElem (by omega), Option.toList_some, ← tσ_snoc]
     exact .cons (u := ((c.fields[n]!).sort).inst ls) hW (((H.hFt n hnf).1.instL hls).mono hle) (ih n (by omega))
 
@@ -186,8 +181,6 @@ theorem chainEnts_psiA {as : List (VExpr × VExpr)} {ts : List VExpr} {n : Nat} 
   rw [chainEnts_take h, chainEnts_drop h, entσ_eq_tσ, ← List.map_take]
   simp [entArgs, Function.comp_def]
 
-/-- The rule's `a`-th projection of a major that is convertible to the constructor applied to a chain's terms is
-convertible to the chain's `a`-th field term, at the field type at the earlier projections. -/
 theorem projm_chain (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
     (H : EtaEnv E b c) (hctx : CtxOK E b b.params.reverse b.nparams) {ls rls : List VLevel}
     (hls : ∀ l ∈ ls, l.WF K.U) (hrls : blockLs b rls = ls) {σP : VExpr.Subst}
@@ -220,7 +213,7 @@ theorem projm_chain (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U
   have hr3 := substK hKo hΓ₀ hle hls (iotaAt_raw H hctx ha) hse
   have e3 : ((var (b.nparams + c.fields.length) (b.nparams + a)).instL ls).subst (tσ σP ts) = ts[a]'(by omega) := by
     simp only [var, VExpr.instL, VExpr.subst]
-    rw [tσ_apply, dif_pos (by omega)]
+    rw [tσ_apply, dite_eq_left (by omega)]
     simp only [List.getElem_reverse]
     congr 1; omega
   rw [e3, instL_subst_subst] at hr3
@@ -244,10 +237,6 @@ theorem projm_chain (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U
   exact hr1.trans h3
 
 
-/-- What a chain of an η type says at the rule, all read at the rule's levels `ls`: its parameters `as` and field
-terms `ts` give the substitution of the declared fields' context related to the rule's parameter entries `σP` and
-its own field terms, the major converts to the constructor applied to them, and each field is typed at a type equal to
-the declared field type at the earlier field terms. -/
 structure ChainData (K : Base) (E : VEnv) (b : SBlock) (c : SCtor) (ls : List VLevel) (σP : VExpr.Subst) (m : VExpr)
     (as : List (VExpr × VExpr)) (fE : List (VExpr × VExpr × List Tok)) : Prop where
   hA : as.length = b.nparams
@@ -260,7 +249,6 @@ structure ChainData (K : Base) (E : VEnv) (b : SBlock) (c : SCtor) (ls : List VL
     TyEq K K.Γ (fE[k]).1 (((c.fields[k]!).ty.instL ls).subst (tσ .id (as.map Prod.snd ++ (fE.map (·.2.1)).take k)))
   hlev : ¬b.level.inst ls ≈ .zero
 
-/-- The chain's field type is the declared field type at the rule's earlier projections. -/
 theorem chain_ty (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
     (H : EtaEnv E b c) (hctx : CtxOK E b b.params.reverse b.nparams) {ls rls : List VLevel}
     (hls : ∀ l ∈ ls, l.WF K.U) (hrls : blockLs b rls = ls) {σP : VExpr.Subst}
@@ -306,9 +294,9 @@ theorem mkAt_eq {ls : List VLevel} (hls : ls.length = b.uvars) {as : List (VExpr
   have e1 : ((var (b.nparams + c.fields.length) i).instL ls).subst (tσ .id (List.map Prod.snd as ++ ts)) =
       (List.map Prod.snd as ++ ts)[i]'(by omega) := by
     simp only [var, VExpr.instL, VExpr.subst]
-    rw [tσ_apply, dif_pos (by omega), List.getElem_reverse]
+    rw [tσ_apply, dite_eq_left (by omega), List.getElem_reverse]
     congr 1; omega
-  simp only [hv, VExpr.instL] at *
+  simp only [hv] at *
   exact e1
 
 
@@ -318,9 +306,8 @@ def lsOf (b : SBlock) (L : List VLevel) : List VLevel := if b.large then .zero :
 theorem blockLs_lsOf {L : List VLevel} (hL : L.length = b.uvars) : blockLs b (b.lsOf L) = L := by
   refine List.ext_getElem (by simp [blockLs, blockLevels, hL]) fun i h1 h2 => ?_
   simp only [blockLs, blockLevels, lsOf, List.getElem_map, List.getElem_range]
-  by_cases hl : b.large <;> simp [hl, VLevel.inst, List.getD_eq_getElem?_getD, hL] <;> simp [List.getElem?_eq_getElem h2]
+  by_cases hl : b.large <;> simp [hl, VLevel.inst, List.getD_eq_getElem?_getD] <;> simp [List.getElem?_eq_getElem h2]
 
-/-- The constructor applied to a chain's terms at the chain's levels converts to the same at the rule's levels. -/
 theorem mk_lvl (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
     (H : EtaEnv E b c) (hctx : CtxOK E b b.params.reverse b.nparams) {ls L : List VLevel}
     (hls : ∀ l ∈ ls, l.WF K.U) (hL : ∀ l ∈ L, l.WF K.U) (hlen : ls.length = b.uvars)
@@ -350,12 +337,11 @@ theorem mk_lvl (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (h
   exact (TyEq.trans t1 t2).defeq hI3
 
 
-/-- A token realizable at the major's type is a chain whose data are `ChainData` at the rule. -/
 theorem chain_pack (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
     (H : EtaEnv E b c) (hctx : CtxOK E b b.params.reverse b.nparams) {O : Oracle} {ls : List VLevel}
     (hls : ∀ l ∈ ls, l.WF K.U) (hlen : ls.length = b.uvars) {esP : List (VExpr × VExpr × List Tok)}
     (hesP : esP.length = b.nparams)
-    (W0 : Ctx.SubstEq K.env K.U K.Γ (entσ .id esP) (entσ .id esP) (b.params.reverse.map (VExpr.instL ls)))
+    (_W0 : Ctx.SubstEq K.env K.U K.Γ (entσ .id esP) (entσ .id esP) (b.params.reverse.map (VExpr.instL ls)))
     (hη : K.etaT (b.types[0]!).name) {Pt : Tok → Prop}
     (hPt : ∀ τ, Pt τ → Down K (TT K O b (b.types[0]!).name c.name ls (Spec.vars esP.length 0 b.nparams)
       (entσ .id esP) (entρ ρnil esP)) τ)

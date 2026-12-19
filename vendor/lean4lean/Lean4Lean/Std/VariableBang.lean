@@ -1,4 +1,11 @@
-import Lean
+module
+
+public import Lean
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Meta.Defs
+import all Init.Prelude
+
+@[expose] public section
 
 macro "variable!" args:(ppSpace colGt bracketedBinder)+ " in"
     cmd:ppDedent(command) : command => do

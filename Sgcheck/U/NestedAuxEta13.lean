@@ -1,4 +1,12 @@
-import Sgcheck.U.NestedAuxEta12
+module
+
+public import Sgcheck.U.NestedAuxEta12
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
 
 /-! # η containers: the constructor application is typed at the container's type -/
 
@@ -8,7 +16,7 @@ open VExpr Soulgem Soulgem.Spec Soulgem.Nested Lean4Lean.VEnv.Infer
 section IntroTy
 variable {K : Base} {P : RowKind}
 
-theorem aux_introTy {p : RuleP} (hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
+theorem aux_introTy {p : RuleP} (_hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
     (hnI : p.ctorI = (bJ.types[jJ]!).name) (hnC : p.ctorC = (iCtor bJ jJ qJ).name)
     (hnp : p.introPar.length = bJ.nparams) (hnf : p.nf = (iCtor bJ jJ qJ).fields.length)
     (hLs : p.ctorLs.length = bJ.uvars) (hid : (iCtor bJ jJ qJ).idx = [])
@@ -72,9 +80,6 @@ section SoundA
 variable {K : Base} {P : RowKind} (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U))
 include henv hΓ₀
 
-/-- Soundness of the restored ι rule of an auxiliary member whose container is an η type (`K.etaT` holds at it):
-forward by the constructor-form M2 row (`iota_fwdA`), backward through the chain or, when no field has a token,
-the M2 row (`iota_bwdA`). -/
 theorem iota_soundA (hP : P.Mono) {p : RuleP} (hp : p.Wf) {ps : List RuleP} (hmem : p ∈ ps)
     (hnd : (ps.map (·.ctorC)).Nodup) (hsame : ∀ p' ∈ ps, p'.pre = p.pre ∧ p'.nidx = p.nidx)
     (hone : ∀ p' ∈ ps, K.etaT p'.ctorI → p' = p)

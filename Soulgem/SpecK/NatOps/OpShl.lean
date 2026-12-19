@@ -1,17 +1,21 @@
-import Soulgem.SpecK.NatOps.OpMul
-import Soulgem.SpecK.NatOps.NumShift
-import Soulgem.SpecK.NatOps.ShlCertData
-import Soulgem.SpecK.NatOps.ShlPinData
-import Soulgem.SpecK.NatOps.OpClosed
-/-!
-# `Nat.shiftLeft`'s native step from its own closure's pins
+module
 
-closure(`Nat.shiftLeft`) holds `Nat.mul`'s (so `add`'s). `shiftLeft`'s first two equations (`shiftEqns`) are not in
-the `Nat` table: the recorded search for them is `shlCertTable` (a recorded run on the fuel
-environment), so the check here is `OpCommon`'s with that table cut to the shl pins' rules: a certificate citing a
-rule outside the closure fails its link (ShlLinks*.lean). No holes, no seeds: only the table's own certificates.
-`shl_step` holds in every environment holding the pins and a `Nat` block.
--/
+public import Soulgem.SpecK.NatOps.OpMul
+public import Soulgem.SpecK.NatOps.NumShift
+public import Soulgem.SpecK.NatOps.ShlCertData
+public import Soulgem.SpecK.NatOps.ShlPinData
+public import Soulgem.SpecK.NatOps.OpClosed
+import all Init.Control.State
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Repr
+import all Init.Prelude
+import all Init.Util
+import all Lean.Level
+
+@[expose] public section
+
+/-! # `Nat.shiftLeft`'s native step from its own closure's pins -/
 namespace Soulgem.SpecK.NatOps.Op
 open Lean Lean4Lean VExpr
 
@@ -58,8 +62,6 @@ theorem shlEqn_isDefEq {C D E i l r T} (hE : E[i]? = some (l, r, T)) (h : shlEqn
 theorem shlPins_ok : shlConsts.all (fun p => (shlConsts.lookup p.1).any (constEqB p.2)) = true := by
   decide +kernel
 
-/-- The pins are closed (a decided check, as `fuelClosedB`): weakening and substitution apply. The pins are not
-among `natCore`'s, which holds the structural operations only. -/
 def shlClosedB : Bool :=
   shlConsts.all (fun p => exprClosedB p.2.type 0) &&
     shlDefs.all fun p => exprClosedB p.2.lhs 0 && exprClosedB p.2.rhs 0 && exprClosedB p.2.type 0
@@ -82,7 +84,6 @@ theorem shlPins_mul_consts : mulConsts.all (fun p => (shlConsts.lookup p.1).any 
 theorem shlPins_mul_defs : mulDefs.all (fun p => shlDefs.any (fun q => defEqB q.2 p.2)) = true := by
   decide +kernel
 
-/-- Closure(`Nat.shiftLeft`)'s pins hold closure(`Nat.mul`)'s. -/
 theorem PinCore.of_shl {env : VEnv} (h : PinCore shlConsts shlDefs env) : PinCore mulConsts mulDefs env :=
   h.mono shlPins_mul_consts shlPins_mul_defs
 
@@ -94,7 +95,6 @@ structure ShlFacts (env : VEnv) : Prop where
 theorem ShlFacts.mono {env env' : VEnv} (F : ShlFacts env) (le : env ≤ env') : ShlFacts env' :=
   ⟨F.shl.mono le, fun a b => (F.shlU a b).mono le⟩
 
-/-- The facts at the pins' environment, from the two certified equations and `mul`'s facts there. -/
 theorem shlFacts_pinEnv (F : NatFacts (pinEnv shlConsts shlDefs))
     (h : ∀ i, i < 2 → shlEqnOk shlConsts shlDefs shlEqns i = true) : ShlFacts (pinEnv shlConsts shlDefs) := by
   have hc := shlEnv_closed
@@ -117,8 +117,6 @@ theorem shlFacts_pinEnv (F : NatFacts (pinEnv shlConsts shlDefs))
         (app2 ``Nat.shiftLeft (unary (2 * a)) (unary b)) natTy := NatFacts.app2 hl' (F.mulU 2 a) (tU b)
     simpa [Nat.shiftLeft_succ_inside] using E.trans (C.trans (ih (2 * a)))
 
-/-- The native step at `Nat.shiftLeft` holds, from closure(`Nat.shiftLeft`)'s pins and the `Nat`
-  block (`NatIn`) only. -/
 theorem shl_step_of {env : VEnv} {U : Nat} {Γ : List VExpr}
     (hA : ∀ i, i < 2 → eqnOk addConsts addDefs addEqns i = true)
     (hM : ∀ i, i < 2 → eqnOk mulConsts mulDefs mulEqns i = true)

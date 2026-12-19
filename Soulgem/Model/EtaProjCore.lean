@@ -1,9 +1,18 @@
-import Soulgem.Model.NestedElim
-import Soulgem.Model.BlockEta
-import Soulgem.CoreModel
-import Soulgem.Spec.Env
-import Soulgem.Model.NestedModel
-import Soulgem.Model.QuotId
+module
+
+public import Soulgem.Model.NestedElim
+public import Soulgem.Model.BlockEta
+public import Soulgem.CoreModel
+public import Soulgem.Spec.Env
+public import Soulgem.Model.NestedModel
+public import Soulgem.Model.QuotId
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
 
 /-! # Structure eta through projection functions: the model lemmas -/
 
@@ -76,7 +85,6 @@ theorem add_le {b : SBlock} {env env' : VEnv} (hadd : b.add env = some env') : e
   exact (((addFold_spec h1).2.2.1.trans (addFold_spec h2).2.2.1).trans (addFold_spec h3).2.2.1).trans
     (le_iotaFold b e₃)
 
-/-- `addPiProj` is a batch of fresh constants, then their iota rules. -/
 theorem addPiProj_spec {r : RBlock} {nm : Nat → Name} {j : Nat} {c : SCtor} {env env' : VEnv}
     (h : r.addPiProj nm j c env = some env') :
     ∃ e, addFold env (r.piConsts nm j c) = some e ∧
@@ -94,7 +102,6 @@ theorem addPiProj_le {r : RBlock} {nm : Nat → Name} {j : Nat} {c : SCtor} {env
   obtain ⟨e, he, rfl⟩ := addPiProj_spec h
   exact (addFold_spec he).2.2.1.trans (le_foldl_addDefEq _ _)
 
-/-- The environment only grows along `Admits`. -/
 theorem admits_le {base env : VEnv} {rec : List RBlock} (H : Admits base env rec) : base ≤ env := by
   induction H with
   | base => exact VEnv.LE.rfl
@@ -114,7 +121,6 @@ theorem admits_le {base env : VEnv} {rec : List RBlock} (H : Admits base env rec
   | smallProj _ _ _ _ _ _ hadd ih => exact ih.trans (addPiProj_le hadd)
   | smallEta _ _ _ _ _ _ _ _ _ ih => exact ih.trans VEnv.addDefEq_le
 
-/-- A block's type constants, at its own types, in the environment its declaration made. -/
 theorem add_type_const {b : SBlock} {env env' : VEnv} (hadd : b.add env = some env') {t : SType}
     (ht : t ∈ b.types) : env'.constants t.name = some ⟨b.uvars, t.type⟩ := by
   obtain ⟨e₁, e₂, e₃, h1, h2, h3, rfl⟩ := add_spec hadd
@@ -122,7 +128,6 @@ theorem add_type_const {b : SBlock} {env env' : VEnv} (hadd : b.add env = some e
   exact (((addFold_spec h2).2.2.1.trans (addFold_spec h3).2.2.1).trans (le_iotaFold b e₃)).constants
     (addFold_get h1 (List.mem_map.mpr ⟨t, ht, rfl⟩))
 
-/-- A block's recursor constants, at their `recType`, in the environment its declaration made. -/
 theorem add_rec_const {b : SBlock} {env env' : VEnv} (hadd : b.add env = some env') {d : Nat}
     (hd : d < b.ntypes) : env'.constants (b.recName d) = some ⟨b.recUvars, b.recType d⟩ := by
   obtain ⟨e₁, e₂, e₃, h1, h2, h3, rfl⟩ := add_spec hadd

@@ -1,12 +1,34 @@
-import Sgcheck.U.TrWeakK
-import Reach.Chain
+module
 
-/-! # Where the tables' closedness comes from
+public meta import Sgcheck.U.TrWeakK
+public import Reach.Chain
+public import Sgcheck.U.GenAdm
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Repr
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Name
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.WFExtrinsicFix
+import all Lean.Data.KVMap
+import all Lean.Expr
+import all Lean.Level
+public import Sgcheck.U.WhnfLift
 
-`TOK.cl` asks for closed tables before `TM.tr` lowers a node with projections. A definition's value is closed because
-Spec translated it in the empty context (`DefImage`, `trK_closedE`), so `LookClosed (defValOf E)` holds under
-`AdmitsK`. A record's iota rules and projection functions are checked when the sweep adds the record (`recClB`, the
-sweep's `rcl` flag), and the core's are closed by computation. -/
+@[expose] public section
+
+/-! # Where the tables' closedness comes from -/
 
 namespace Sgcheck.U
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK
@@ -28,10 +50,6 @@ theorem vclosed_sound : ∀ (v : VExpr) (k : Nat), vclosed v k = true → v.Clos
   | .forallE t b, k, h => by
     simp only [vclosed, Bool.and_eq_true] at h; exact ⟨vclosed_sound t k h.1, vclosed_sound b (k + 1) h.2⟩
 
-/-- A record's terms that `whnfS` and `TrK.proj` splice in are closed: its iota rules (plain and restored nested)
-and the projection functions of the sites `siteOfBlock`/`msiteOfBlock` return for its types. Checked once, when the
-sweep adds the record. Only the returned sites are built: a projection function substitutes the projections of the
-earlier fields its type depends on, so it grows exponentially along dependency chains. -/
 def recClB (r : RBlock) : Bool :=
   ((List.range r.b.ntypes).all fun d => (List.range (r.b.types[d]!).ctors.length).all fun q =>
     vclosed (r.b.ruleRhs d q) 0) &&
@@ -74,7 +92,6 @@ theorem closedE_of_instE_go (v : Expr) : ∀ (b : Expr) (k m : Nat), closedE (in
   | .fvar _, _, _, _, _ | .mvar _, _, _, _, _ | .sort _, _, _, _, _ | .const .., _, _, _, _
   | .lit _, _, _, _, _ => by simp only [closedE]
 
-/-- A term with a `TrK` image in `Γ` is closed below `Γ`'s length. -/
 theorem trK_closedE {look : Name → Option (List Name × Expr)} {kv : RecView} {env : VEnv} {rec : List RBlock}
     {Us : List Name} {U : Nat} {Γk : List Expr} {Γ : List VExpr} {e : Expr} {img : VExpr}
     (h : TrK look kv env rec Us U Γk Γ e img) : closedE e Γ.length = true := by
@@ -92,9 +109,43 @@ theorem trK_closedE {look : Name → Option (List Name × Expr)} {kv : RecView} 
   | projM _ _ _ _ _ _ _ _ _ _ _ _ ihe _ => simp only [closedE]; exact ihe
   | projPi _ _ _ _ _ _ _ _ _ _ _ ihe _ => simp only [closedE]; exact ihe
 
-/-- Spec's admitted definitions and theorems have closed values. -/
 theorem lookClosed_of_admitsK {base : VEnv} {E : List KDecl} {env : VEnv} {rec : List RBlock}
     (h : AdmitsK base E env rec) : LookClosed (defValOf E) := by
+  induction h with
+  | base => intro c p hp; simp [defValOf] at hp
+  | @core E env rec k n _ hcm _ _ _ ih =>
+    intro c p hp
+    have hcl := Soulgem.SpecK.Transfer.CoreMatches.coreLike hcm
+    unfold defValOf at hp
+    rw [List.map_append, List.foldl_append] at hp
+    simp only [List.map_cons, List.map_nil, List.foldl_cons, List.foldl_nil] at hp
+    rcases hcl with hd | ⟨v, hd⟩ | ⟨lps, nps, t, hd, -⟩ <;> rw [hd] at hp <;> exact ih c p hp
+  | @defn E envP env env' envQ rec dv ci _ _ hdi _ _ _ _ _ _ ih =>
+    intro c p hp
+    unfold defValOf at hp
+    rw [List.map_append, List.foldl_append] at hp
+    simp only [List.map_cons, List.map_nil, List.foldl_cons, List.foldl_nil] at hp
+    split at hp
+    · cases hp; exact trK_closedE hdi.2.2.2
+    · exact ih c p hp
+  | @thm E envP env env' envQ rec tv ci _ hdi _ _ _ _ _ _ ih =>
+    intro c p hp
+    unfold defValOf at hp
+    rw [List.map_append, List.foldl_append] at hp
+    simp only [List.map_cons, List.map_nil, List.foldl_cons, List.foldl_nil] at hp
+    split at hp
+    · cases hp; exact trK_closedE hdi.2.2.2
+    · exact ih c p hp
+  | opaq | plain | nested | quotU | quotAgain =>
+    rename_i ih
+    intro c p hp
+    unfold defValOf at hp
+    rw [List.map_append, List.foldl_append] at hp
+    simp only [List.map_cons, List.map_nil, List.foldl_cons, List.foldl_nil] at hp
+    exact ih c p hp
+
+theorem lookClosed_of_admitsKT {ax : List Name} {base : VEnv} {E : List KDecl} {env : VEnv} {rec : List RBlock}
+    (h : AdmitsKT ax base E env rec) : LookClosed (defValOf E) := by
   induction h with
   | base => intro c p hp; simp [defValOf] at hp
   | @core E env rec k n _ hcm _ _ _ ih =>
@@ -281,8 +332,8 @@ theorem iotaClosed_of_recs {core : Name → Bool} {E : List KDecl} {rec : List R
   | none =>
     rw [h1] at hI; simp only [Option.orElse] at hI
     cases h2 : iotaOfNested (smallRec E rec) (isRecK E) rec c with
-    | some I2 => rw [h2] at hI; simp only [Option.orElse] at hI; cases hI; exact iotaNested_closed hr h2
-    | none => rw [h2] at hI; simp only [Option.orElse] at hI; exact coreIota_closed hI
+    | some I2 => rw [h2] at hI; simp only at hI; cases hI; exact iotaNested_closed hr h2
+    | none => rw [h2] at hI; simp only at hI; exact coreIota_closed hI
 
 theorem siteOf_closed {core : Name → Bool} {rec : List RBlock} (hr : ∀ r ∈ rec, recClB r = true) {S : Name}
     {st : PSite} (h : siteOf core rec S = some st) : ∀ i, i < st.nfields → (st.fn i).ClosedN := by
@@ -315,7 +366,6 @@ theorem siteClosed_of_recs {core : Name → Bool} {rec : List RBlock} (hr : ∀ 
     SiteClosed core rec :=
   ⟨fun _ _ h i hi => siteOf_closed hr h i hi, fun _ _ h i hi => msite_closed hr h i hi⟩
 
-/-- `TOK.cl`'s facts for the sweep's index over an admitted prefix whose records were checked. -/
 theorem tabs_closed {base : VEnv} {E : List KDecl} {env : VEnv} {rec : List RBlock} {core : Name → Bool}
     {look : Name → Option (List Name × Expr)} {kv : RecView} (hA : AdmitsK base E env rec)
     (hlook : look = defValOf E) (hkv : kv = recViewG core E rec) (hr : ∀ r ∈ rec, recClB r = true) :

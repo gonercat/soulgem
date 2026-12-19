@@ -1,5 +1,14 @@
-import Soulgem.Model.BlockIota
-import Soulgem.Model.NestedLe
+module
+
+public import Soulgem.Model.BlockIota
+public import Soulgem.Model.NestedLe
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
 
 /-! # Restoration of whole declarations -/
 

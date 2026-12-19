@@ -1,4 +1,12 @@
-import Sgcheck.U.NestedAuxEta7
+module
+
+public import Sgcheck.U.NestedAuxEta7
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
 
 /-! # η containers, forward direction: the row's fields are the left side's -/
 

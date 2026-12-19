@@ -34,8 +34,6 @@ import tempfile
 
 sys.stdout.reconfigure(encoding="utf-8", newline="\n")
 
-# The walk itself, in Lean. `partial` is fine here: the census's correctness is shown by the planted selftest, and
-# no theorem reads this code.
 WALK = r'''
 open Lean IR in
 partial def censusCallees (b : FnBody) (acc : Array Name) : Array Name :=
@@ -155,7 +153,6 @@ def lean_file(imports: list[str], body: str, root: str) -> str:
 
 
 def run_lean(text: str) -> str:
-    """Run `lake env lean` on `text` from the current directory (a built Lake project); fail loudly."""
     fd, path = tempfile.mkstemp(suffix=".lean", prefix=".census-", dir=".")
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:

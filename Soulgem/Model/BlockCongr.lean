@@ -1,5 +1,18 @@
-import Soulgem.Model.NestedOp
-import Soulgem.Model.BlockFinal
+module
+
+public import Soulgem.Model.NestedOp
+public import Soulgem.Model.BlockFinal
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+public import Lean4Lean.Theory.VEnv
+public import Soulgem.Main
+public import Soulgem.Model.BlockSetting
+public import Soulgem.Spec.Induct
+public import Soulgem.Spec.WF
+
+@[expose] public section
 
 /-! # The block's semantics depends on the base model only through the environment -/
 

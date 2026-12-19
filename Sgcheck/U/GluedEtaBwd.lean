@@ -1,10 +1,14 @@
-import Sgcheck.U.GluedIotaBwd
+module
 
-/-! # Backward ι for η blocks
+public import Sgcheck.U.GluedIotaBwd
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
 
-An η block's ι rule, at entries whose field entries carry no tokens, is a row of the recursor at the same entries:
-the major is the constructor application, and each field entry is the projection of the major, by the model's
-ι for the projections (`iotaK`). When some field entry carries a token, the major's chain is entailed. -/
+@[expose] public section
+
+/-! # Backward ι for η blocks -/
 
 namespace Lean4Lean
 namespace VEnv
@@ -14,8 +18,6 @@ open VExpr Soulgem Lean4Lean.VEnv.Infer
 section Maj
 open Soulgem.Spec
 
-/-- The recursor's major binder at the rule's shared entries is the type former at the parameters (an η block has no
-indices). -/
 theorem recMaj_eq {b : SBlock} (hI : (b.types[0]!).indices.length = 0) (ls : List VLevel)
     {P : List (VExpr × VExpr × List Tok)} (hP : P.length = b.pre) :
     ((recMaj b 0).instL ls).subst (entσ .id P) =
@@ -46,8 +48,6 @@ open Soulgem.Spec
 variable {K : Base} {P : RowKind} (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U))
 include henv hΓ₀
 
-/-- Backward ι for an η block whose level is never zero: with a token on some field entry, the major's chain is
-entailed; otherwise the entries are a row of the recursor with the major the constructor application. -/
 theorem iota_bwd_eta (hP : P.Mono) {b : SBlock} {d q : Nat} (hd : d < b.ntypes)
     (hq : q < (b.types[d]!).ctors.length)
     (hT : ∀ O ls, P O (b.types[d]!).name ls = typeRow K b d O ls)
@@ -109,7 +109,7 @@ theorem iota_bwd_eta (hP : P.Mono) {b : SBlock} {d q : Nat} (hd : d < b.ntypes)
       (entσ .id ((es.take b.pre).take b.nparams)) := by
     obtain ⟨hjR, he⟩ := (hentR 0 (by simp)).2
     have hrI : recIdx b 0 = [] := by unfold recIdx; rw [hI0]; rfl
-    simp only [hrI, List.nil_append, List.getElem_cons_zero, List.take_zero, List.getElem_singleton] at he
+    simp only [hrI, List.nil_append, List.getElem_cons_zero, List.take_zero] at he
     have := recMaj_eq hI0 ls (P := es.take b.pre) (by simp; omega)
     simp only [entσ] at he
     rw [he, this]; rfl

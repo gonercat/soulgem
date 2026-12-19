@@ -1,10 +1,32 @@
-import Sgcheck.U.TypeOfMono
+module
 
-/-! # Spec_K's readers are monotone in the constants' types
+public import Sgcheck.U.TypeOfMono
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Repr
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Name
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.WFExtrinsicFix
+import all Lean.Data.KVMap
+import all Lean.Expr
+import all Lean.Level
+public import Soulgem.Spec.Lit
 
-`buildK`, `udOfK`, `certK` and `nestedE` with a larger `typeOf` (every `some` kept, the literal constants' presence
-equal) return what they return with the smaller. The sweep's lazily typed environment is the smaller one, the chain's
-the larger (`EnvLE`). Same proofs as the fuel-monotone lemmas of Sound.lean, with `*_monoT` for the readers. -/
+@[expose] public section
+
+/-! # Spec_K's readers are monotone in the constants' types -/
 
 namespace Soulgem.SpecK
 open Lean Lean4Lean Soulgem Soulgem.Spec
@@ -16,8 +38,7 @@ structure TyLE (typeOf typeOf' : Name → Option (List Name × Expr)) : Prop whe
       (typeOf (litNameQ s)).isSome = (typeOf' (litNameQ s)).isSome ∧
       (typeOf (litNameV s)).isSome = (typeOf' (litNameV s)).isSome
 
-/-- The block's own types added to `typeOf`, as `buildK` and `udOfK` do. -/
-def TyLE.ext {typeOf typeOf' : Name → Option (List Name × Expr)} (h : TyLE typeOf typeOf') (lps : List Name)
+theorem TyLE.ext {typeOf typeOf' : Name → Option (List Name × Expr)} (h : TyLE typeOf typeOf') (lps : List Name)
     (tys : List InductiveType) :
     TyLE (fun c => match tys.find? (·.name == c) with | some t => some (lps, t.type) | none => typeOf c)
       (fun c => match tys.find? (·.name == c) with | some t => some (lps, t.type) | none => typeOf' c) where
@@ -31,7 +52,7 @@ def TyLE.ext {typeOf typeOf' : Name → Option (List Name × Expr)} (h : TyLE ty
       | some t => rfl
       | none => simp only []; first | exact (h.lit s).1 | exact (h.lit s).2.1 | exact (h.lit s).2.2
 
-def TyLE.ctor {typeOf typeOf' : Name → Option (List Name × Expr)} (h : TyLE typeOf typeOf') (lps : List Name)
+theorem TyLE.ctor {typeOf typeOf' : Name → Option (List Name × Expr)} (h : TyLE typeOf typeOf') (lps : List Name)
     (tys : List InductiveType) : TyLE (ctorTypeOfK tys lps typeOf) (ctorTypeOfK tys lps typeOf') where
   le c := by
     unfold ctorTypeOfK
@@ -118,8 +139,6 @@ theorem certK_monoT {look : Name → Option (List Name × Expr)} {kv : RecView}
   omono
   all_goals first | exact hE | exact hT
 
-/-- `nestedE` at a larger environment's types. The names `elimK` asks to be fresh (`contains`) are a negative test, so
-the two environments must hold the same constant names (`hc`); only the types may differ. -/
 theorem nestedE_monoT {core : Name → Bool} (n : Nat) (E : List KDecl) {env env' : VEnv} (rec : List RBlock)
     (hT : TyLE (typeOfEnvV (recViewG core E rec).small env) (typeOfEnvV (recViewG core E rec).small env'))
     (hc : ∀ c, (env.constants c).isSome = (env'.constants c).isSome)

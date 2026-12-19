@@ -1,12 +1,49 @@
-import Sgcheck.U.Sweep
-import Sgcheck.U.SweepTab
-import Sgcheck.U.TabClosed
+module
 
-/-! # The sweep as a pure fold
+public import Sgcheck.U.Sweep
+public meta import Sgcheck.U.SweepTab
+public import Sgcheck.U.TabClosed
+import all Init.Data.Array.Basic
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Nat.Power2.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Range.Basic
+import all Init.Data.Repr
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Name
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.ShareCommon
+import all Init.Util
+import all Init.WFExtrinsicFix
+import all Lean.Data.Name
+import all Lean.Declaration
+import all Lean.Expr
+import all Lean.Level
+import all Std.Data.DHashMap.Basic
+import all Std.Data.DHashMap.Internal.AssocList.Basic
+import all Std.Data.DHashMap.Internal.Defs
+import all Std.Data.DHashMap.Internal.Index
+import all Std.Data.DHashMap.Raw
+public import Soulgem.SpecK.NatOps.NumBits
+public import Soulgem.SpecK.NatOps.NumEntry
+public import Soulgem.SpecK.NatOps.NumGcd
+public import Soulgem.SpecK.NatOps.NumShift
 
-The claim is a fold over the kept log, not an IO loop: `SwSt` is `Sweep.run`'s locals, each row a pure function of the
-state that returns a verdict, the next state and a trace (printed by the shell). A row that fails keeps the walk going
-(every refusal is counted); the claim needs every verdict true. -/
+@[expose] public section
+
+/-! # The sweep as a pure fold -/
 
 namespace Sgcheck.U.Sweep
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK Soulgem.SpecK.Transfer Soulgem.Checker Soulgem.BlockModel Soulgem.Nested
@@ -17,14 +54,11 @@ abbrev Tr := Array String
 structure Cfg where
   base : VEnv
   cap : Nat
-  /-- the id of `String`'s type in the store -/
   strTP : Nat
-  /-- the store's source size at the walk's start: a row's derived source nodes are dropped after it -/
   srcBase : Nat
-  /-- the search memo of the family certification (speed only: a memo never changes an answer) -/
   memoR : IO.Ref Search.MemoTbl
-  /-- the log's declared names (`mkZ`), read by `stepNestedT` -/
   zI : NT Unit
+  axs : List Name := []
 
 /-- `Sweep.run`'s locals. -/
 structure SwSt where
@@ -34,7 +68,7 @@ structure SwSt where
   env : VEnv
   rs : List RBlock
   Erev : List KDecl
-  kenv : Search.KEnv
+  kenv : MetaEnv
   shapes : Std.HashMap Name Search.RecShape
   cty : Std.HashMap Name (Nat × Nat)
   defs : Std.HashMap Name (Nat × Nat × Nat)
@@ -49,15 +83,10 @@ structure SwSt where
   litIn : Std.HashSet String
   litPend : Array String
   natIn : Bool
-  /-- Every record of `rs` passed `recClB` (its iota rules and projection functions are closed), so the value
-  rows' translation may lower nodes with projections (`TCx.cl`, `TOK.cl`) -/
   rcl : Bool
-  /-- `rcl`'s meaning, carried with the state so each step that extends `rs` proves it where it acts -/
   rclOK : rcl = true → ∀ r ∈ rs, recClB r = true
-  /-- a literal-bearing entry has been reached (the IO shell's `litStart.isSome`): the template-free stage check runs -/
   litOn : Bool
 
-/-- Extending the records keeps `rclOK` when the flag also takes the new records' check. -/
 theorem rclOK_append {rs xs : List RBlock} {a : Bool} (h : a = true → ∀ r ∈ rs, recClB r = true) :
     (a && xs.all recClB) = true → ∀ r ∈ rs ++ xs, recClB r = true := by
   intro hb r hr
@@ -91,11 +120,8 @@ def valTerms (d : Declaration) : Expr × Expr :=
   | .defnDecl v => (v.type, v.value) | .thmDecl v => (v.type, v.value) | .opaqueDecl v => (v.type, v.value)
   | _ => (default, default)
 
-/-- The lazy exact type of a definition: `TrK`'s image of its stated type, read by `trF` from the tables as they are
-before the row (a thunk keeps the environment it was made in). -/
 def lazyTy (st : SwSt) (lps : List Name) (tyE : Expr) : Thunk (Option VExpr) :=
   let (lk, kvk, envk, rsk) := (st.ix.look, st.ix.kv, st.env, st.rs)
-  -- `shareCommon'` (the identity): a forced type is kept for the rest of the run; see `rulesVAdd`
   Thunk.mk fun _ => ShareCommon.shareCommon' (trF lk kvk (typeOfEnvV kvk.small envk) rsk lps linkFuel [] tyE)
 
 /-- The equations the search is offered, by name: ι rules (`_rule`/`_iota` by position), η rules, definitions and literals. -/
@@ -104,99 +130,126 @@ def SwSt.dsNow (st : SwSt) : Name → Option VDefEq := fun c => match c with
   | .str k "_eta" => st.etasV[k]?
   | _ => (st.dfsV[c]?).bind (·.get)
 
-/-- The environment the family certification runs in: the sweep's constants (the only thing the
-certification reads of its environment) with the equations it is offered, so that `Conv.Sound` holds of its search by
-construction and the certified families' facts are those of this environment, which every chain environment extends. -/
 def certEnv (cfg : Cfg) (st : SwSt) : VEnv :=
   { st.env with defeqs := fun df => cfg.base.defeqs df ∨ ∃ c, st.dsNow c = some df }
 
-/-- The search context over the tables as they now are, and the conversion the certification runs. -/
-def certConv (cfg : Cfg) (st : SwSt) : NatOps.Conv :=
-  let (ixc, lzc) := (st.ix, st.lz)
-  let cxS : Search.Ctx :=
-    { Search.replayCtx st.kenv st.dsNow
-        (fun c => match lzc.find? c with | some (u, th) => (th.get).map fun ty => ⟨u, ty⟩ | none => ixc.con.find? c)
-        (fun c => st.shapes[c]?) with
-      fams := [], etaMajor := true, kRed := true, cmpEta := true, majEta := true, whnfMaj := true,
-      majDep := true, whnfMemo := true, pirrFirst := true, cycleCut := true, failMemo := true, okMemo := true,
-      o2 := true, memoRef := some cfg.memoR }
-  let c0 := Search.ctxConv cxS
-  { c0 with
-    cap := 10000, fams := [], holes := NatOps.fuelDivModHoles, bitsHoles := NatOps.fuelBitsHoles
-    gcdHoles := NatOps.fuelGcdHoles }
+/-- Whether a `KDecl` is an inductive declaration (the only entries `indKClosedB` inspects). -/
+@[inline] def isInductK (k : KDecl) : Bool :=
+  match k.decl with | .inductDecl .. => true | _ => false
 
-/-- The family certification after a definition `nm` joins. -/
+theorem indKClosedB_filter_induct (p : Name → Bool) (E : List KDecl) :
+    indKClosedB p (E.filter isInductK) = indKClosedB p E := by
+  simp only [indKClosedB, List.all_filter, isInductK]
+  congr 1; funext k; cases k.decl <;> simp
+
+def uCheckRow (cx : Cx) (st : St) (r : List VExpr × VExpr × VExpr × VExpr) : Bool :=
+  uDefEq cx st r.1.reverse r.2.1 r.2.2.1 r.2.2.2
+
+def certEqnsU (env : VEnv) (cx : Cx) (st : St) (consts : List (Name × VExpr))
+    (eqns : List (VExpr × VExpr × VExpr)) : Bool :=
+  consts.all (fun p => NatOps.constIs env p.1 p.2) && eqns.all fun e => uDefEq cx st NatOps.Γ2 e.1 e.2.1 e.2.2
+
+def baseConsts : List (Name × VExpr) :=
+  [(``Nat, .sort (.succ .zero)), (``Nat.zero, NatOps.natTy), (``Nat.succ, NatOps.natFn)]
+
+def unitOwn (dm : NatOps.DivModHoles) (bh : NatOps.BitsHoles) (gh : NatOps.GcdHoles) :
+    NatOps.NumFam → List (Name × VExpr) × List (VExpr × VExpr × VExpr) × List (List VExpr × VExpr × VExpr × VExpr)
+  | .succ => ([], [], [])
+  | .add => ([(``Nat.add, NatOps.natFn2)], NatOps.natEqns.take 2, [])
+  | .mul => ([(``Nat.mul, NatOps.natFn2)], NatOps.natEqns.drop 2, [])
+  | .pow => ([(``Nat.pow, NatOps.natFn2)], NatOps.cmpEqns.take 2, [])
+  | .ble => ([(``Nat.ble, NatOps.boolFn2)], (NatOps.cmpEqns.drop 2).take 3, [])
+  | .beq => ([(``Nat.beq, NatOps.boolFn2)], NatOps.cmpEqns.drop 5, [])
+  | .sub => ([(``Nat.pred, NatOps.natFn), (``Nat.sub, NatOps.natFn2)], NatOps.subEqns, [])
+  | .div => ([(``Bool, .sort (.succ .zero)), (``Nat.div, NatOps.natFn2)], [],
+      dm.div.eqns false ++ NatOps.entryEqns dm.div dm.eDiv false)
+  | .mod => ([(``Bool, .sort (.succ .zero)), (``Nat.mod, NatOps.natFn2)], [],
+      dm.modc.eqns true ++ NatOps.entryEqns dm.modc dm.eMod true ++ NatOps.modEqns dm.mTest)
+  | .shl => ([(``Nat.shiftLeft, NatOps.natFn2)], NatOps.shiftEqns.take 2, [])
+  | .shr => ([(``Nat.shiftRight, NatOps.natFn2)], NatOps.shiftEqns.drop 2, [])
+  | .land => ([(``Nat.land, NatOps.natFn2)], [], bh.allRows ++ NatOps.BitsHoles.opRows ``Nat.land bh.gAnd and)
+  | .lor => ([(``Nat.lor, NatOps.natFn2)], [], bh.allRows ++ NatOps.BitsHoles.opRows ``Nat.lor bh.gOr or)
+  | .xor => ([(``Nat.xor, NatOps.natFn2)], [], bh.allRows ++ NatOps.BitsHoles.opRows ``Nat.xor bh.gXor bne)
+  | .gcd => ([(``Nat.gcd, NatOps.natFn2)], [], gh.allRows)
+  | .lit => ([], [], [])
+
+def unitNames (f : NatOps.NumFam) : List Name :=
+  let u := unitOwn default default default f
+  u.1.flatMap (fun p => p.1 :: vconstNames p.2) ++
+    u.2.1.flatMap (fun e => vconstNames e.1 ++ vconstNames e.2.1 ++ vconstNames e.2.2) ++
+    u.2.2.flatMap fun r => r.1.flatMap vconstNames ++ vconstNames r.2.1 ++ vconstNames r.2.2.1 ++ vconstNames r.2.2.2
+
+def unitNeeds (f : NatOps.NumFam) : List NatOps.NumFam :=
+  NatOps.NumFam.all.filter fun g => g != f && (unitNames f).any fun c => (NatOps.NatStep.ofOp? c 0 0).map (·.fam) == some g
+
+def certFamU (cfg : Cfg) (st : SwSt) (f : NatOps.NumFam) : Bool :=
+  let u := unitOwn NatOps.fuelDivModHoles NatOps.fuelBitsHoles NatOps.fuelGcdHoles f
+  f != .lit && certEqnsU st.env (st.cx cfg) (fresh st.ts).u (baseConsts ++ u.1) u.2.1 &&
+    u.2.2.all (uCheckRow (st.cx cfg) (fresh st.ts).u)
+
+def unitTrigger (f : NatOps.NumFam) (nm : Name) : Bool := f == .succ || (NatOps.NatStep.ofOp? nm 0 0).isSome
+
+def addFamU (cfg : Cfg) (st : SwSt) (nm : Name) (fams : List NatOps.NumFam) (f : NatOps.NumFam) : List NatOps.NumFam :=
+  if unitTrigger f nm && !fams.contains f && (unitNeeds f).all fams.contains && certFamU cfg st f
+  then f :: fams else fams
+
 def certNow (cfg : Cfg) (st : SwSt) (nm : Name) : List NatOps.NumFam :=
-  NatOps.certifyFams (certEnv cfg st) (certConv cfg st) st.fams nm
+  NatOps.NumFam.all.foldl (addFamU cfg st nm) st.fams
 
-/-- A refused type or value row: the scratch nodes are dropped and the constant stays out. -/
 def dropScratch (cfg : Cfg) (ts : TSt) (mark : Nat) (roots : Array Nat) : Option (Array Nat × TSt) :=
   match runTM ts (TM.u (M.compactTo mark roots)) with
   | (.ok rs, ts1) => some (rs, ts1.truncSrc cfg.srcBase)
   | (.error _, _) => none
 
-/-- The tables after a value row whose runs passed (`vI` is the kept value image of a passing definition): the
-constant's type id, a definition's equation, the lazy exact type, the families certified over the new tables. -/
 def insOpt (defs : Std.HashMap Name (Nat × Nat × Nat)) (nm : Name) : Option (Nat × Nat × Nat) → Std.HashMap Name (Nat × Nat × Nat)
   | none => defs
   | some w => defs.insert nm w
 
-/-- The tables once the row's state is `tsF`: the constant's type id, the optional equation, the definition's thunk, the
-index's constant (the store's own term), the lazy exact type, the log. -/
-def valueTablesWith (cfg : Cfg) (st : SwSt) (e : KDecl) (nm : Name) (lps : List Name) (tsF : TSt) (tyI' : Nat)
-    (ent : Option (Nat × Nat × Nat)) (dfs' : Std.HashMap Name (Thunk (Option VDefEq))) : SwSt :=
-  let tyT := lazyTy st lps (valTerms e.decl).1
-  let ix' := { st.ix.addE e with con := st.ix.con.insert nm { uvars := lps.length, type := tsF.u.s.tm tyI' } }
-  let lz' := st.lz.insert nm (lps.length, tyT)
-  { st with ts := tsF, cty := st.cty.insert nm (lps.length, tyI'), defs := insOpt st.defs nm ent, dfsV := dfs', ix := ix', lz := lz', env := withLazy (reix cfg.base ix'.con cfg.base) lz', Erev := e :: st.Erev }
-
-/-- A definition's equation, built on demand. The closure holds only the prefix's tables it reads (`lk`, `kvk`, `envk`,
-`rsk`), never the walk's state: a closure over `st` kept every earlier state's source store alive, so each store write
-copied it (2x on Init's first 3000 entries). -/
 def dfThunk (lk : Name → Option (List Name × Expr)) (kvk : RecView) (envk : VEnv) (rsk : List RBlock) (nm : Name)
     (lps : List Name) (tyT : Thunk (Option VExpr)) (valE : Expr) : Thunk (Option VDefEq) :=
-  -- `shareCommon'` (the identity): a forced equation is kept for the rest of the run, so it is shared; see
-  -- `rulesVAdd`
   Thunk.mk fun _ => ShareCommon.shareCommon'
     (match tyT.get, trF lk kvk (typeOfEnvV kvk.small envk) rsk lps linkFuel [] valE with
     | some ty, some x => some ⟨lps.length, .const nm (ownLevels lps.length), x, ty⟩
     | _, _ => none)
 
+def valueTablesWith (cfg : Cfg) (st : SwSt) (e : KDecl) (nm : Name) (lps : List Name) (tsF : TSt) (tyI' : Nat)
+    (ent : Option (Nat × Nat × Nat)) (dfOpt : Option (Thunk (Option VDefEq))) : SwSt :=
+  let tyT := lazyTy st lps (valTerms e.decl).1
+  let ix' := { st.ix.addE e with con := st.ix.con.insert nm { uvars := lps.length, type := .bvar 0 } }
+  let lz' := st.lz.insert nm (lps.length, tyT)
+  let env' := withLazy (reix cfg.base ix'.con cfg.base) lz'
+  match st with
+  | ⟨_, _, sp, _, rs, Erev, kenv, shapes, cty, defs, rules, etas, projs, dfsV, _, rulesV, etasV, fams, litIn, litPend, natIn, rcl, rclOK, litOn⟩ =>
+    let dfs' := match dfOpt with | some th => dfsV.insert nm th | none => dfsV
+    ⟨tsF, ix', sp, env', rs, Erev, kenv, shapes, cty.insert nm (lps.length, tyI'), insOpt defs nm ent,
+      rules, etas, projs, dfs', lz', rulesV, etasV, fams, litIn, litPend, natIn, rcl, rclOK, litOn⟩
+
 def valueTables (cfg : Cfg) (st : SwSt) (e : KDecl) (nm : Name) (lps : List Name) (ts3 : TSt) (tyI' : Nat)
     (vI : Option Nat) : SwSt :=
-  let (tyE, valE) := valTerms e.decl
-  let tyT := lazyTy st lps tyE
   match vI with
-  | none => valueTablesWith cfg st e nm lps ts3 tyI' none st.dfsV
+  | none => valueTablesWith cfg st e nm lps ts3 tyI' none none
   | some v =>
     match runTM ts3 (TM.u (M.ofV (.const nm (ownLevels lps.length)))) with
     | (.ok lhs, ts4) =>
-      valueTablesWith cfg st e nm lps ts4 tyI' (some (lps.length, lhs, v)) (st.dfsV.insert nm (dfThunk st.ix.look st.ix.kv st.env st.rs nm lps tyT valE))
-    | (.error _, _) => valueTablesWith cfg st e nm lps ts3 tyI' none st.dfsV
+      let (tyE, valE) := valTerms e.decl
+      let tyT := lazyTy st lps tyE
+      valueTablesWith cfg st e nm lps ts4 tyI' (some (lps.length, lhs, v))
+        (some (dfThunk st.ix.look st.ix.kv st.env st.rs nm lps tyT valE))
+    | (.error _, _) => valueTablesWith cfg st e nm lps ts3 tyI' none none
 
-/-- The tables after a value row: `valueTables`, the families certified over them. -/
 def valueCommit (cfg : Cfg) (st : SwSt) (e : KDecl) (nm : Name) (lps : List Name) (ts3 : TSt) (tyI' : Nat)
     (vI : Option Nat) : SwSt :=
   let s := valueTables cfg st e nm lps ts3 tyI' vI
   { s with fams := certNow cfg s nm }
 
-/-- The tables after a row do not read the state's translation state (it is replaced by the row's). -/
 theorem valueCommit_ts (cfg : Cfg) (st : SwSt) (t : TSt) (e : KDecl) (nm : Name) (lps : List Name) (ts3 : TSt) (tyI' : Nat)
     (vI : Option Nat) : valueCommit cfg { st with ts := t } e nm lps ts3 tyI' vI = valueCommit cfg st e nm lps ts3 tyI' vI := rfl
 
-/-- A value row's TSV line (after `k`): the run's verdict, step count, store and source sizes. -/
 def valRowLine (e : KDecl) (nm : Name) (valR : Except String Nat) (ts2 : TSt) : String :=
   s!"#row {kindOf e.decl}\t{nm}\t{match valR with | .ok _ => "pass" | .error m => s!"fail:{m}"}\t@US@\t{ts2.u.steps}\t{ts2.u.s.size}\t{ts2.src.size}"
 
-/-- The empty translation state: what a failed compaction leaves in the row's result (the row's verdict is false and the
-sweep stops). -/
 def TSt.blank : TSt := { u := {}, src := {} }
 
-/-- A value row after its value run: the compaction to the row's start (`mark`) keeping the type image and a definition's
-value image, the tables, the verdict. `st` carries no translation state (`TSt.blank`): the row's stores have one owner
-while they are written, so the compaction's `truncate` and the runs write in place (a second reference to the source
-store would make each write copy its ids). The row's TSV line is built
-before the compaction consumes `ts2`. -/
 def valueTail (cfg : Cfg) (st : SwSt) (mark : Nat) (e : KDecl) (nm : Name) (lps : List Name) (okS : Bool) (tyI : Nat)
     (valR : Except String Nat) (ts2 : TSt) : Bool × SwSt × Tr :=
   let keepV := match e.decl with | .defnDecl _ => true | _ => false
@@ -209,40 +262,39 @@ def valueTail (cfg : Cfg) (st : SwSt) (mark : Nat) (e : KDecl) (nm : Name) (lps 
     (okS && valR matches .ok _, valueCommit cfg st e nm lps ts3 rs'[0]! vI,
       bumpT #[] s!"{kindOf e.decl}-{if valR matches .ok _ then "pass" else "fail"}" ++ #[line])
 
-/-- The translation context of a value row. -/
 def SwSt.tcx (st : SwSt) (cfg : Cfg) (lps : List Name) : TCx :=
   { look := st.ix.look, kv := st.ix.kv, env := st.env, recs := st.rs, Us := lps, natRec := st.natIn, u := st.cx cfg }
 
-/-- A value row's translation context: `cl` from the records' check. -/
 def SwSt.tcxV (st : SwSt) (cfg : Cfg) (lps : List Name) : TCx := { st.tcx cfg lps with cl := st.rcl }
 
-/-- A definition, theorem or opaque row. `spP` is the log's Spec state before the row's declaration. The verdict is
-true when the Spec checks, the type's and the value's runs all pass. The translation state is taken out of `st` before
-the runs (see `valueTail`). -/
+@[noinline] def tyRunWithMark (mark : Nat) (d : Declaration) (tcx : TCx) (tyS : Nat) (ts0 : TSt) :
+    Nat × Except String Nat × TSt :=
+  (mark, tyRunK d tcx tyS ts0)
+
+def axRowB (cfg : Cfg) (e : KDecl) (nm : Name) (tyS valS : Nat) : Bool :=
+  (e.decl matches .opaqueDecl _) && tyS == valS && cfg.axs.contains nm
+
 def valueRow (cfg : Cfg) (st : SwSt) (e : KDecl) (spP : SpS) (nm : Name) (lps : List Name) (tyS valS : Nat) :
     Bool × SwSt × Tr :=
   let okS := valSpecS st.ts.src spP e.decl nm tyS valS && namesAbsentB st.ix cfg.base [nm]
-  let mark := st.ts.u.s.size
   let tcx := st.tcxV cfg lps
   let ts0 := st.ts
   let st0 : SwSt := { st with ts := TSt.blank }
-  match tyRun tcx tyS ts0 with
-  | (.error m, ts1) =>
+  let mark := ts0.u.s.size
+  let (mark, tyR, ts1) := tyRunWithMark mark e.decl tcx tyS ts0
+  match tyR with
+  | .error m =>
     let line := s!"#row {kindOf e.decl}\t{nm}\tfail:type {m}\t0\t{ts1.u.steps}\t{ts1.u.s.size}\t{ts1.src.size}"
     match dropScratch cfg ts1 mark #[] with
     | some (_, ts2) => (false, { st0 with ts := ts2 }, bumpT #[] "type-refused" ++ #[line])
     | none => (false, st0, #["STOP compaction"])
-  | (.ok tyI, ts1) =>
+  | .ok tyI =>
+    if axRowB cfg e nm tyS valS then valueTail cfg st0 mark e nm lps okS tyI (.ok tyI) ts1 else
     match valRun tcx valS tyI ts1 with
     | (valR, ts2) => valueTail cfg st0 mark e nm lps okS tyI valR ts2
 
-/-! ## A declaration's string literals over the source store
+/-! ## A declaration's string literals over the source store -/
 
-`declLits` (Spec_K) walks a term as a tree; a theorem's value can be exponentially large as a tree. For a definition, theorem or
-opaque the sweep walks the decoder's store instead, each node once (the visited set is keyed by node id, so no
-reasoning rests on `Expr`'s native `BEq`); other declarations are small and use `declLits` itself. -/
-
-/-- The literals under node `i`, each node once; `fuel` bounds the depth (a child's id is below its parent's). -/
 def litsId (s : SStore) : Nat → Nat → Std.HashSet Nat × Array String → Std.HashSet Nat × Array String
   | 0, _, st => st
   | fuel + 1, i, st =>
@@ -256,8 +308,6 @@ def litsId (s : SStore) : Nat → Nat → Std.HashSet Nat × Array String → St
     | some (.proj _ _ e) => litsId s fuel e st
     | _ => st
 
-/-- The string literals of a declaration: a value declaration's type and value by their store ids, anything else by Spec_K's
-`declLits`. -/
 def declLitsS (s : SStore) (d : Declaration) (eid : Array Nat) : List String :=
   match d, eid[0]?, eid[1]? with
   | .defnDecl _, some a, some b | .thmDecl _, some a, some b | .opaqueDecl _, some a, some b =>

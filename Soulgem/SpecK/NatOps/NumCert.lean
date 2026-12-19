@@ -1,17 +1,17 @@
-import Soulgem.SpecK.NatOps.Split
-/-!
-# Certifying the numeral facts
+module
 
-`certifyNat` establishes `NatFacts` for an environment: it reads the types of `Nat`, `Nat.zero`,
-`Nat.succ`, `Nat.add` and `Nat.mul`, and checks four equations open in `Γ2 = [Nat, Nat]` (`a` is
-`bvar 1`, `b` is `bvar 0`) with the verified `checkEq`, through certificates the untrusted search
-proposes: `add a zero ≡ a`, `add a (succ b) ≡ succ (add a b)`, `mul a zero ≡ zero`,
-`mul a (succ b) ≡ add (mul a b) a`. The comparison and subtraction families work the same way.
+public import Soulgem.SpecK.NatOps.Split
+import all Init.Control.State
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Repr
+import all Init.Prelude
+import all Init.Util
+import all Lean.Level
 
-The soundness proofs cite an equation at numerals by two substitutions under closedness (`instNC`)
-and one weakening (`weak0C`): no λ, no β, no hand-written typing (`citeO`). Nothing is assumed
-about which definitions the operations are: they are whatever satisfies the equations.
--/
+@[expose] public section
+
+/-! # Certifying the numeral facts -/
 namespace Soulgem.SpecK.NatOps
 open Lean4Lean VExpr VEnv
 
@@ -65,14 +65,11 @@ macro "num_simpa " t:term : tactic => `(tactic| simpa [VEnv.HasType, natAdd, nat
   natTy, natPred, natSub, natPow, natBle, natBeq, boolTy, boolFn, boolFn2, boolV, unary, VExpr.inst,
   VExpr.instL, instVar, unary_liftN, unary_inst1, Γ2] using $t)
 
-/-- An equation the checker accepted at `U = 0`, open in any telescope `Δ` (M2a-divmod MD-8). -/
 theorem certEq_sound {cv : Conv} (hcv : cv.Sound env) {Δ : List VExpr} {l r T : VExpr} {c : Cert} {n w : Nat}
     (h : (((checkEq env 0 cv n Δ l r c).run' { work := w }).toOption == some T) = true) :
     env.IsDefEq 0 Δ l r T :=
   Ok.run_empty ((conv_sound hcv n).2 Δ l r c) (ok_of_toOption (beq_iff_eq.mp h))
 
-/-- A telescope written outermost first, its outermost binder instantiated by `a`: the context
-`instNC` leaves. -/
 def Ctx.instOut (a : VExpr) : List VExpr → List VExpr
   | [] => []
   | B :: Δ => B.inst a Δ.length :: Ctx.instOut a Δ
@@ -81,24 +78,19 @@ theorem Ctx.instOut_length (a : VExpr) : ∀ Δ, (Ctx.instOut a Δ).length = Δ.
   | [] => rfl
   | _ :: Δ => congrArg (· + 1) (Ctx.instOut_length a Δ)
 
-/-- The `W` argument of `instNC` for the outermost binder (MD-3). -/
 theorem Ctx.instOut_W (a A : VExpr) : ∀ Δ, Ctx.InstN [] a A Δ.length (Δ ++ [A]) (Ctx.instOut a Δ)
   | [] => .zero
   | _ :: Δ => .succ (Ctx.instOut_W a A Δ)
 
-/-- Closed arguments for a telescope `D` (outermost first), each typed in `[]` at its binder's type
-with the outer arguments substituted; `R` is what is left free (citeN's partial form). -/
 inductive Args (env : VEnv) (U : Nat) : List VExpr → List VExpr → List VExpr → Prop where
   | nil {D : List VExpr} : Args env U D [] D
   | cons {D as R : List VExpr} {a A : VExpr} : env.HasType U [] a A →
     Args env U (Ctx.instOut a D.reverse).reverse as R → Args env U (A :: D) (a :: as) R
 
-/-- The arguments substituted outermost first; `n` is the telescope's current length. -/
 def instArgs : List VExpr → Nat → VExpr → VExpr
   | [], _, e => e
   | a :: as, n, e => instArgs as (n - 1) (e.inst a (n - 1))
 
-/-- `citeN`: an equation open in `D` at closed arguments, in the telescope they leave free. -/
 theorem citeN (hc : Closed env) {D as R : List VExpr} (hA : Args env U D as R) {l r T : VExpr}
     (H : env.IsDefEq U D.reverse l r T) :
     env.IsDefEq U R.reverse (instArgs as D.length l) (instArgs as D.length r) (instArgs as D.length T) := by
@@ -110,14 +102,12 @@ theorem citeN (hc : Closed env) {D as R : List VExpr} (hA : Args env U D as R) {
     have := ih (by simpa using H1)
     simpa [instArgs, Ctx.instOut_length] using this
 
-/-- An equation of `Γ2` at numerals `a` and `b`, in any context: two substitutions under
-closedness and one weakening. -/
 theorem citeO (hc : Closed env) (hu : ∀ {U Γ} n, env.HasType U Γ (unary n) natTy) {l r : VExpr} {c : Name}
     (H : env.IsDefEq 0 Γ2 l r (.const c [])) (a b : Nat) :
     env.IsDefEq U Γ ((l.instL []).inst (unary b) |>.inst (unary a))
       ((r.instL []).inst (unary b) |>.inst (unary a)) (.const c []) := by
   have H := H.instL (U' := U) (ls := []) nofun
-  simp only [Γ2, natTy, List.map, VExpr.instL, VLevel.inst] at H
+  simp only [Γ2, natTy, List.map, VExpr.instL] at H
   have H1 := IsDefEq.instNC hc (hu (Γ := [natTy]) b) .zero H
   have H2 := IsDefEq.instNC hc (hu (Γ := []) a) .zero (by simpa [VExpr.inst] using H1)
   exact IsDefEq.weak0C hc (by simpa [VExpr.inst] using H2)
@@ -137,9 +127,6 @@ theorem certifyNat_sound {cv : Conv} (hcv : cv.Sound env) (hc : Closed env)
   · num_simpa citeO hc tU (chainOk_sound hcv' e3) _ 0
   · num_simpa citeO hc tU (chainOk_sound hcv' e4) _ _
 
-/-- The comparison and power equations (Prelude), open in `Γ2`: `pow a 0 = 1`,
-`pow a (succ b) = mul (pow a b) a`, `ble 0 b = true`, `ble (succ a) 0 = false`,
-`ble (succ a) (succ b) = ble a b`, and `beq`'s four cases. -/
 def cmpEqns : List (VExpr × VExpr × VExpr) :=
   [(natPow (.bvar 1) natZero, natSucc natZero, natTy),
    (natPow (.bvar 1) (natSucc (.bvar 0)), natMul (natPow (.bvar 1) (.bvar 0)) (.bvar 1), natTy),
@@ -175,8 +162,6 @@ theorem certifyCmp_sound {cv : Conv} (hcv : cv.Sound env) (hc : Closed env) (F :
   · num_simpa citeO hc tU (chainOk_sound hcv' e8) _ 0
   · num_simpa citeO hc tU (chainOk_sound hcv' e9) _ _
 
-/-- The predecessor and subtraction equations (Prelude), open in `Γ2`: `pred 0 = 0`,
-`pred (succ a) = a`, `sub a 0 = a`, `sub a (succ b) = pred (sub a b)`. -/
 def subEqns : List (VExpr × VExpr × VExpr) :=
   [(natPred natZero, natZero, natTy),
    (natPred (natSucc (.bvar 1)), .bvar 1, natTy),

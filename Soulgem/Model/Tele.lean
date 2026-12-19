@@ -1,6 +1,14 @@
-import Soulgem.Tel
-import ConLeche.SetModel.TupleTower
-import Soulgem.Spec.Induct
+module
+
+public import Soulgem.Tel
+public import ConLeche.SetModel.TupleTower
+public import Soulgem.Spec.Induct
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
 
 /-! # Telescopes as sets -/
 

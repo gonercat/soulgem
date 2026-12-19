@@ -1,5 +1,45 @@
-import Lean.Environment
-import Batteries.Tactic.OpenPrivate
+module
+
+public import Lean.Environment
+public import Batteries.Tactic.OpenPrivate
+import all Init.Data.Array.Subarray
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Power2.Basic
+import all Init.Data.Range.Basic
+import all Init.Data.Range.Polymorphic.Iterators
+import all Init.Data.Range.Polymorphic.RangeIterator
+import all Init.Data.Repr
+import all Init.Data.Stream
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Name
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.WFExtrinsicFix
+import all Init.While
+import all Lean.Data.Name
+import all Lean.Data.NameMap.Basic
+import all Lean.Data.PersistentHashMap
+import all Lean.Data.SMap
+import all Lean.Declaration
+import all Lean.Environment
+import all Lean.Expr
+import all Lean.Level
+import all Std.Data.DHashMap.Basic
+import all Std.Data.DHashMap.Internal.AssocList.Basic
+import all Std.Data.DHashMap.Internal.Defs
+import all Std.Data.DHashMap.Internal.Index
+import all Std.Data.DHashMap.Raw
+
+@[expose] public section
 
 namespace Lean.Kernel.Environment
 
@@ -62,7 +102,7 @@ def checkName (env : Environment) (n : Name)
 open private subsumesInfo Kernel.Environment.mk EnvironmentHeader.mk moduleNames
   moduleNameMap parts toEffectiveImport getData? from Lean.Environment
 
-def empty (mainModule : Name) (stage₁ := false) (trustLevel : UInt32 := 0) : Environment :=
+@[no_expose] def empty (mainModule : Name) (stage₁ := false) (trustLevel : UInt32 := 0) : Environment :=
   Kernel.Environment.mk
     (constants := { stage₁ })
     (quotInit := false)
@@ -84,14 +124,14 @@ def empty (mainModule : Name) (stage₁ := false) (trustLevel : UInt32 := 0) : E
       (importAllModules := #[])
       (moduleData := #[]))
 
-def throwAlreadyImported (s : ImportState) (const2ModIdx : Std.HashMap Name ModuleIdx)
+@[no_expose] def throwAlreadyImported (s : ImportState) (const2ModIdx : Std.HashMap Name ModuleIdx)
     (modIdx : Nat) (cname : Name) : Except Exception α := do
   let modName := (moduleNames s)[modIdx]!
   let constModName := (moduleNames s)[const2ModIdx[cname]!.toNat]!
   throw <| .other
     s!"import {modName} failed, environment already contains '{cname}' from {constModName}"
 
-def finalizeImport (s : ImportState) (imports : Array Import) (mainModule : Name)
+@[no_expose] def finalizeImport (s : ImportState) (imports : Array Import) (mainModule : Name)
     (trustLevel : UInt32 := 0) : Except Exception Environment := do
   let modules := (moduleNames s).filterMap ((moduleNameMap s)[·]?)
   let moduleData ← modules.mapM fun mod => do

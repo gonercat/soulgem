@@ -1,8 +1,143 @@
-import Batteries.Lean.Expr
-import Lean4Lean.Std.Control
-import Lean4Lean.Std.ToExpr
-import Lean4Lean.Theory.VEnv
-import Lean4Lean.Inductive.Reduce
+module
+
+public import Batteries.Lean.Expr
+public import Lean4Lean.Std.Control
+public import Lean4Lean.Std.ToExpr
+public import Lean4Lean.Theory.VEnv
+public import Lean4Lean.Inductive.Reduce
+public meta import Batteries.Lean.Expr
+public meta import Lean4Lean.Std.Control
+public meta import Lean4Lean.Std.ToExpr
+public meta import Lean4Lean.Theory.VEnv
+public meta import Lean4Lean.Inductive.Reduce
+import all Batteries.Lean.Expr
+import all Init.Control.Reader
+import all Init.Control.State
+import all Init.Control.StateRef
+import all Init.Data.Array.Basic
+import all Init.Data.Array.BinSearch
+import all Init.Data.Array.InsertionSort
+import all Init.Data.Array.QSort.Basic
+import all Init.Data.Array.Subarray
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Format.Basic
+import all Init.Data.Format.Syntax
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Iterators.Consumers.Monadic.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Control
+import all Init.Data.Nat.Power2.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Range.Polymorphic.Iterators
+import all Init.Data.Range.Polymorphic.RangeIterator
+import all Init.Data.Repr
+import all Init.Data.Slice.Operations
+import all Init.Data.Stream
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Iterate
+import all Init.Data.String.Modify
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Subslice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Name
+import all Init.Dynamic
+import all Init.Meta.Defs
+import all Init.MetaTypes
+import all Init.Prelude
+import all Init.System.IO
+import all Init.System.IOError
+import all Init.System.ST
+import all Init.WFExtrinsicFix
+import all Init.While
+import all Lean.Attributes
+import all Lean.AuxRecursor
+import all Lean.Class
+import all Lean.Compiler.MetaAttr
+import all Lean.CoreM
+import all Lean.Data.Json.Basic
+import all Lean.Data.KVMap
+import all Lean.Data.LOption
+import all Lean.Data.Lsp.Utf16
+import all Lean.Data.Name
+import all Lean.Data.NameMap.Basic
+import all Lean.Data.Options
+import all Lean.Data.PersistentArray
+import all Lean.Data.PersistentHashMap
+import all Lean.Data.PersistentHashSet
+import all Lean.Data.Position
+import all Lean.Data.SMap
+import all Lean.Declaration
+import all Lean.DocString.Links
+import all Lean.Elab.Binders
+import all Lean.Elab.Config
+import all Lean.Elab.Exception
+import all Lean.Elab.InfoTree.Main
+import all Lean.Elab.InfoTree.Types
+import all Lean.Elab.Term.TermElabM
+import all Lean.Elab.Util
+import all Lean.EnvExtension
+import all Lean.Environment
+import all Lean.Exception
+import all Lean.Expr
+import all Lean.ExtraModUses
+import all Lean.InternalExceptionId
+import all Lean.Level
+import all Lean.LocalContext
+import all Lean.Log
+import all Lean.Message
+import all Lean.Meta.AbstractMVars
+import all Lean.Meta.AppBuilder
+import all Lean.Meta.Basic
+import all Lean.Meta.Check
+import all Lean.Meta.Coe
+import all Lean.Meta.CollectMVars
+import all Lean.Meta.CtorRecognizer
+import all Lean.Meta.DecLevel
+import all Lean.Meta.DiscrTree.Basic
+import all Lean.Meta.DiscrTree.Main
+import all Lean.Meta.DiscrTree.Types
+import all Lean.Meta.DiscrTree.Util
+import all Lean.Meta.GetUnfoldableConst
+import all Lean.Meta.InferType
+import all Lean.Meta.Instances
+import all Lean.Meta.LitValues
+import all Lean.Meta.Match.MatchPatternAttr
+import all Lean.Meta.Match.MatcherInfo
+import all Lean.Meta.Sorry
+import all Lean.Meta.SynthInstance
+import all Lean.Meta.Transform
+import all Lean.Meta.WHNF
+import all Lean.MetavarContext
+import all Lean.MonadEnv
+import all Lean.OriginalConstKind
+import all Lean.PrivateName
+import all Lean.ProjFns
+import all Lean.ReducibilityAttrs
+import all Lean.ScopedEnvExtension
+import all Lean.ToExpr
+import all Lean.Util.CollectFVars
+import all Lean.Util.FindExpr
+import all Lean.Util.InstantiateLevelParams
+import all Lean.Util.MonadBacktrack
+import all Lean.Util.MonadCache
+import all Lean.Util.PPExt
+import all Lean.Util.Profile
+import all Lean.Util.ReplaceExpr
+import all Lean.Util.Sorry
+import all Lean.Util.Trace
+import all Std.Data.DHashMap.Basic
+import all Std.Data.DHashMap.Internal.AssocList.Basic
+import all Std.Data.DHashMap.Internal.Defs
+import all Std.Data.DHashMap.Internal.Index
+import all Std.Data.DHashMap.Raw
+
+@[expose] public meta section
 
 namespace Lean4Lean
 

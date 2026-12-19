@@ -14,8 +14,6 @@ from pathlib import Path
 
 sys.stdout.reconfigure(encoding="utf-8", newline="\n")
 
-# Name literals the kernel builds that are not constants it trusts, each with its reason (K-plan §3.3 at 470d5ce,
-# re-read at 611c117b).
 NOT_KEYED = {
     "_kernel_fresh": "prefix of free-variable names, never a constant (type_checker.cpp:1243)",
     "_ind_fresh": "prefix of fresh names in inductive elaboration (inductive.cpp:1374)",
@@ -49,7 +47,6 @@ def cpp_literals(text):
 
 
 def blank_comments(text):
-    """Lean comments replaced by spaces (newlines kept, so line numbers hold): doc spans like `Environment` are prose."""
     out, i, depth = [], 0, 0
     while i < len(text):
         two = text[i:i + 2]
@@ -74,7 +71,6 @@ def blank_comments(text):
 
 
 def lean_literals(text):
-    # A name literal `A.b, not a code span `A.b` (closing backtick) and not a string's content.
     for m in re.finditer(r"`([A-Za-z_][A-Za-z0-9_.']*)(?![A-Za-z0-9_.'`])", blank_comments(text)):
         yield m.group(1), text.count("\n", 0, m.start()) + 1
 
@@ -93,7 +89,7 @@ def main():
     src = Path(sys.argv[1])
     defs = Path(sys.argv[2]) if len(sys.argv) == 3 else Path(__file__).with_name("Defs.lean")
     keyed = keyed_from_defs(defs)
-    found = {}  # name -> list of "file:line"
+    found = {}
     read = []
 
     def add(name, where):
@@ -106,8 +102,6 @@ def main():
         read.append(f"kernel/{f.name}")
         for n, line in cpp_literals(f.read_text(encoding="utf-8", errors="replace")):
             add(n, f"kernel/{f.name}:{line}")
-    # util.cpp: only the two helpers the kernel calls (type_checker.cpp:600-601, 665), whose names come from
-    # library/constants.cpp's get_bool_true_name / get_bool_false_name.
     util = (src / "library" / "util.cpp")
     if util.exists():
         read.append("library/util.cpp (mk_bool_true/false)")

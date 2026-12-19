@@ -1,14 +1,18 @@
-import Soulgem.SpecK.NatOps.WFEnv
-import Soulgem.SpecK.NatOps.CertifySound
-/-! Closedness of a well-founded operation's environment, moved out of `WFEnv` with the warm split (trunk a19a400): it
-reads `exprClosedB` and `exprClosedB_sound`, now in `CertifySound`, whose closure holds `Soulgem.SpecK.Defs`. `WFEnv`,
-which every WF facts and links module imports, stays below the layer root (gen/defspath.py). -/
+module
+
+public import Soulgem.SpecK.NatOps.WFEnv
+public import Soulgem.SpecK.NatOps.CertifySound
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Prelude
+
+@[expose] public section
+
+/-! Closedness of a well-founded operation's environment. -/
 namespace Soulgem.SpecK.NatOps.Op
 open Lean Lean4Lean VExpr
 
 noncomputable section
 
-/-- Every pinned type and equation is closed, decided. -/
 def pinsClosedB (C : Consts) (D : Defs) : Bool :=
   C.all (fun p => exprClosedB p.2.type 0) &&
     D.all fun p => exprClosedB p.2.lhs 0 && exprClosedB p.2.rhs 0 && exprClosedB p.2.type 0

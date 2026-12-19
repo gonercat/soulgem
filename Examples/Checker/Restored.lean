@@ -1,11 +1,19 @@
-import Soulgem.Spec.Cert
+module
+
+public import Soulgem.Spec.Cert
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+
+@[expose] public section
 
 /-! Spec facts the checker uses that no root reaches. -/
 
 namespace Soulgem.Spec.SBlock
 variable (b : SBlock)
 
-instance (f : SField) : Decidable (b.FieldSyn f) := by
+@[no_expose] instance (f : SField) : Decidable (b.FieldSyn f) := by
   unfold FieldSyn; split <;> infer_instance
 
 instance (j : Nat) (c : SCtor) : Decidable (b.CtorSyn j c) :=

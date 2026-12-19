@@ -1,14 +1,13 @@
-import Soulgem.SpecK.LitNames
-/-!
-# The `_litq` literal's readiness without its expansion
+module
 
-`strCQ s` is `strC s` with the template's proof positions replaced by slot constants: per character `n`,
-`_litp.fin.n` (the `Fin` bound) and `_litp.chr.n` (the validity proof), with the bound `2 ^ 32` replaced by
-`_litp.bnd`. Its constants are `strCQNames s`: three names always, eight more once `s` has a character, `Nat.rec` and
-`Nat` once a code point is at or above `natUnaryBelow` (256: below it `natB` is unary), and the two slot names of each
-code point of `s`. The set depends on the code points themselves, so a readiness check reads one entry per character
-(`ConstsOf.mem_strCQ`); it builds no term.
--/
+public import Soulgem.SpecK.LitNames
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+
+@[expose] public section
+
+/-! # The `_litq` literal's readiness without its expansion (G33) -/
 namespace Soulgem.SpecK
 open Lean Lean4Lean Soulgem.Spec
 
@@ -39,7 +38,6 @@ theorem ConstsOf.zero_mem_repeat (hf : ConstsOf f) (n : Nat) :
   | zero => simp [Nat.repeat, natZeroV, hf.const]
   | succ n ih => simp only [Nat.repeat, natSuccV, hf.app, List.mem_append]; exact Or.inr ih
 
-/-- Below `natUnaryBelow` a numeral names only the constructors. -/
 theorem ConstsOf.natB_lo (hf : ConstsOf f) {n : Nat} (h : n < natUnaryBelow) :
     ∀ c ∈ f (natB n), c ∈ [``Nat.succ, ``Nat.zero] := by
   cases n with
@@ -57,7 +55,6 @@ theorem ConstsOf.templCharWith_names (hf : ConstsOf f) (n : Nat) :
       [``Fin.mk, bndName] ++ f (natB n) ++ [(Slot.fin n).name, (Slot.chr n).name] := by
   simp [templCharWith, templValWith, slotPf, hf.appN_names, hf.app, hf.const]
 
-/-- The constants of one slotted template character. -/
 theorem ConstsOf.mem_templCharWith (hf : ConstsOf f) (n : Nat) (c : Name) :
     c ∈ f (templCharWith slotPf n) ↔ c ∈ charNamesQ ∨
       (natUnaryBelow ≤ n ∧ c ∈ [``Nat.rec, ``Nat]) ∨ c = (Slot.fin n).name ∨ c = (Slot.chr n).name := by
@@ -174,7 +171,6 @@ theorem mem_strCQNames (s : String) (c : Name) :
     · exact Or.inr (List.mem_flatMap.2 ⟨x, hx, by simp [h]⟩)
     · exact Or.inr (List.mem_flatMap.2 ⟨x, hx, by simp [h]⟩)
 
-/-- The constants of `strCQ s` are `strCQNames s`. -/
 theorem ConstsOf.mem_strCQ (hf : ConstsOf f) (s : String) (c : Name) :
     c ∈ f (strCQ s) ↔ c ∈ strCQNames s := by
   rw [hf.strCQ_eq, mem_strCQNames]
@@ -197,7 +193,6 @@ theorem ConstsOf.mem_strCQ (hf : ConstsOf f) (s : String) (c : Name) :
     · exact Or.inr (Or.inl ⟨x, hx, Or.inr (Or.inr (Or.inl h))⟩)
     · exact Or.inr (Or.inl ⟨x, hx, Or.inr (Or.inr (Or.inr h))⟩)
 
-/-- The form a readiness check uses: `strCQNames s` in place of the expansion, for any test `p` of a name. -/
 theorem ConstsOf.all_strCQ (hf : ConstsOf f) (s : String) (p : Name → Bool) :
     (f (strCQ s)).all p = (strCQNames s).all p := by
   apply Bool.eq_iff_iff.2

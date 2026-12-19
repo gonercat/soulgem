@@ -1,13 +1,14 @@
-import Lean4Lean.Theory.Typing.Lemmas
-/-!
-# Weakening under closedness
+module
 
-lean4lean states weakening (`IsDefEq.weakN`, `weakR`, `weak0`) under `Ordered env`, but its proof
-reads only two facts from it: every constant type is closed and every defeq rule is closed. Those
-are `Closed env` below, which is the first conjunct of `Good` (`Main.lean`), the invariant
-`Admits.model` returns. The checker uses `weak0` to cite a closed equation, certified once in the
-empty context, inside a binder (condition (ii)); `Ordered` is never available there.
--/
+public import Lean4Lean.Theory.Typing.Lemmas
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
+
+/-! # Weakening under closedness -/
 namespace Soulgem.SpecK.NatOps
 open Lean4Lean VExpr
 
@@ -49,15 +50,12 @@ theorem IsDefEq.weakRC (hΓ : CtxClosed Γ) (H : env.IsDefEq U Γ e1 e2 A) (Γ')
   have ⟨h1, h2, h3⟩ := H.closedN' hc hΓ
   simpa [h1.liftN_eq, h2.liftN_eq, h3.liftN_eq] using IsDefEq.weakNC hc (.right hΓ Γ') H
 
-/-- A derivation in the empty context holds in every context. -/
 theorem IsDefEq.weak0C (H : env.IsDefEq U [] e1 e2 A) : env.IsDefEq U Γ e1 e2 A :=
   IsDefEq.weakRC hc (Γ := []) ⟨⟩ H _
 
 theorem HasType.weak0C (H : env.HasType U [] e A) : env.HasType U Γ e A :=
   IsDefEq.weak0C hc H
 
-/-- Substitution under closedness: lean4lean's `IsDefEq.instN`, whose proof reads from `Ordered`
-only weakening and the two closedness facts. -/
 theorem IsDefEq.instNC (h₀ : env.HasType U Γ₀ e₀ A₀) (W : Ctx.InstN Γ₀ e₀ A₀ k Γ₁ Γ)
     (H : env.IsDefEq U Γ₁ e1 e2 A) : env.IsDefEq U Γ (e1.inst e₀ k) (e2.inst e₀ k) (A.inst e₀ k) := by
   induction H generalizing Γ k with

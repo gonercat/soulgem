@@ -1,20 +1,49 @@
-import Sgcheck.U.SpecStep
+module
 
-/-! # From the sweep's Bool checks to a chain step
+public import Sgcheck.U.SpecStep
+import all Init.Control.State
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Nat.Power2.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Repr
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Name
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.Util
+import all Init.WFExtrinsicFix
+import all Lean.Data.KVMap
+import all Lean.Declaration
+import all Lean.Expr
+import all Lean.Level
+import all Std.Data.DHashMap.Basic
+import all Std.Data.DHashMap.Internal.AssocList.Basic
+import all Std.Data.DHashMap.Internal.Defs
+import all Std.Data.DHashMap.Internal.Index
+import all Std.Data.DHashMap.Raw
 
-One theorem per kind: the index invariant `IxInv base ix s` (the sweep's index against the chain stage `s`, whose
-`env` is the environment after the entry's literal phase), `SpS.Inv`, the entry's Bool checks, and the typing facts at
-that environment give the `AdmitsKT` step and the next frame. The typing facts (`WF`, `LetTyped`, `Typed`,
-`UDeclImage`, `NestedWF`, `DefImage`, `DefWF`, `addConst`) are hypotheses: the U checker's side (`TM.tr_sound` and its
-siblings) discharges them. -/
+@[expose] public section
+
+/-! # From the sweep's Bool checks to a chain step -/
 
 namespace Sgcheck.U
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK Soulgem.SpecK.Transfer Soulgem.SpecK.NatOps Soulgem.BlockModel
 
-theorem plain_of_checks {base : VEnv} {kL : Nat} {ix : Ix} {s : LS} {sp : SpS} {envP env' envπ : VEnv}
+theorem plain_of_checks {ax : List Name} {base : VEnv} {kL : Nat} {ix : Ix} {s : LS} {sp : SpS} {envP env' envπ : VEnv}
     {lps : List Name} {nps : Nat} {tys : List InductiveType} {recs : List KRec} {b : SBlock}
     (hI : IxInv base ix s) (hS : sp.Inv s.E) (hc : coreAt base = fun _ => true)
-    (hA : AdmitsKT base s.E envP s.rs) (hF : Frame kL s.E envP)
+    (hA : AdmitsKT ax base s.E envP s.rs) (hF : Frame kL s.E envP)
     (hL : LitPhase s.E (.inductDecl lps nps tys false) envP s.env)
     (hb : buildK linkFuel ix.look ix.kv (typeOfEnvV ix.kv.small s.env) s.rs lps nps tys = some b)
     (hspec : plainSpecB linkFuel ix sp s.env s.rs lps nps tys recs b = true)
@@ -28,18 +57,18 @@ theorem plain_of_checks {base : VEnv} {kL : Nat} {ix : Ix} {s : LS} {sp : SpS} {
     (hlit : s.E.length < kL ∧ declLits (.inductDecl lps nps tys false) = [] ∨
       kL ≤ s.E.length ∧ blockFreeB b = true)
     (hTk : s.E.length + 1 = kL → TemplCore envπ) :
-    AdmitsKT base (s.E ++ [⟨.inductDecl lps nps tys false, recs⟩]) envπ (s.rs ++ [RBlock.plain b]) ∧
+    AdmitsKT ax base (s.E ++ [⟨.inductDecl lps nps tys false, recs⟩]) envπ (s.rs ++ [RBlock.plain b]) ∧
       Frame kL (s.E ++ [⟨.inductDecl lps nps tys false, recs⟩]) envπ := by
   obtain ⟨hnn, hpin, hu, hst, hnames⟩ := plainSpecB_sound hI hS hc hspec
   have hbE : buildE (coreAt base) linkFuel s.E s.env s.rs lps nps tys = some b := by
     rw [hc, ← hI.buildK]; exact hb
   exact plain_step hA hF hL ⟨hbE, hnn, hwf, hadd, hpin, hlet, hu, hst, hL.1, hnames, hπ⟩ hRef hTy hv hlit hTk
 
-theorem nested_of_checks {base : VEnv} {kL : Nat} {ix : Ix} {s : LS} {sp : SpS} {envP env' envπ : VEnv}
+theorem nested_of_checks {ax : List Name} {base : VEnv} {kL : Nat} {ix : Ix} {s : LS} {sp : SpS} {envP env' envπ : VEnv}
     {lps : List Name} {nps : Nat} {tys : List InductiveType} {recs : List KRec} {ud : UDecl} {b : SBlock}
     {tr : Translated} {fams : List Fam}
     (hI : IxInv base ix s) (hS : sp.Inv s.E) (hc : coreAt base = fun _ => true)
-    (hA : AdmitsKT base s.E envP s.rs) (hF : Frame kL s.E envP)
+    (hA : AdmitsKT ax base s.E envP s.rs) (hF : Frame kL s.E envP)
     (hL : LitPhase s.E (.inductDecl lps nps tys false) envP s.env)
     (hn : nestedT ix s.env s.rs lps nps tys recs = some (ud, tr, b, fams)) (haux : tr.aux ≠ [])
     (hnn : notNested s.E nps tys = false)
@@ -61,7 +90,7 @@ theorem nested_of_checks {base : VEnv} {kL : Nat} {ix : Ix} {s : LS} {sp : SpS} 
     (hlit : s.E.length < kL ∧ declLits (.inductDecl lps nps tys false) = [] ∨
       kL ≤ s.E.length ∧ nestFreeB tr b ud.types.length = true)
     (hTk : s.E.length + 1 = kL → TemplCore envπ) :
-    AdmitsKT base (s.E ++ [⟨.inductDecl lps nps tys false, recs⟩]) envπ
+    AdmitsKT ax base (s.E ++ [⟨.inductDecl lps nps tys false, recs⟩]) envπ
         (s.rs ++ [{ b, nuser := ud.types.length, tr }]) ∧
       Frame kL (s.E ++ [⟨.inductDecl lps nps tys false, recs⟩]) envπ := by
   obtain ⟨hlev, hpin, hu, hst, hnames⟩ := nestedSpecB_sound hI hS hc hspec
@@ -71,35 +100,30 @@ theorem nested_of_checks {base : VEnv} {kL : Nat} {ix : Ix} {s : LS} {sp : SpS} 
     hData hRef hExt hv hlit hTk
 
 
-theorem core_of_checks {base : VEnv} {kL : Nat} {ix : Ix} {s : LS} {sp : SpS} {k : KDecl}
+theorem core_of_checks {ax : List Name} {base : VEnv} {kL : Nat} {ix : Ix} {s : LS} {sp : SpS} {k : KDecl}
     (hI : IxInv base ix s) (hS : sp.Inv s.E) (hc : coreAt base = fun _ => true) (hN : Core.NonemptyIn base)
-    (hA : AdmitsKT base s.E s.env s.rs) (hF : Frame kL s.E s.env)
+    (hA : AdmitsKT ax base s.E s.env s.rs) (hF : Frame kL s.E s.env)
     (hT : ∀ c ∈ declConsts k.decl, ∃ img, TrK (defValOf s.E) (recViewG (coreAt base) s.E s.rs) s.env s.rs c.2.1
       c.2.1.length [] [] c.2.2 img)
     (hspec : coreSpecB linkFuel ix sp s.env s.rs base k = true)
     (hl0 : s.E.length < kL → declLits k.decl = []) (hTk : s.E.length + 1 = kL → TemplCore s.env) :
-    AdmitsKT base (s.E ++ [k]) s.env (coreRecK k.decl s.rs) ∧ Frame kL (s.E ++ [k]) s.env := by
+    AdmitsKT ax base (s.E ++ [k]) s.env (coreRecK k.decl s.rs) ∧ Frame kL (s.E ++ [k]) s.env := by
   obtain ⟨h1, h2, h3, h4⟩ := coreSpecB_sound hI hS hc hN hT hspec
   exact core_step hA hF h1 h2 h3 h4 hl0 hTk
 
-/-- A definition, theorem or opaque entry: the stage check and the literal-name facts from `valSpecS`, over the source
-store `st` whose ids `tyId` and `valId` denote the entry's type and value. -/
 theorem val_checks {st : SStore} {sp : SpS} {E : List KDecl} {d : Declaration} {n : Name} {tyId valId : Nat}
     (hs : SStore.Inv st) (hS : sp.Inv E) (hty : ∀ tv, valTV d = some tv → st.tm tyId = tv.1 ∧ st.tm valId = tv.2)
     (hb : valSpecS st sp d n tyId valId = true) :
     stagesK E d = true ∧ IsLitNameG n = false ∧ isLitVB n = false :=
   valSpecS_sound hs hS hty hb
 
-/-- The log through the steps: `Frame` and `AdmitsKT` by induction over the entries, one step lemma per position.
-`R` is the sweep-to-chain relation (it carries `IxInv`, `SpS.Inv` and the typing
-facts). -/
-theorem admitsKT_of_sweep {base : VEnv} {kL : Nat} {E : List KDecl} (R : Nat → VEnv → List RBlock → Prop)
+theorem admitsKT_of_sweep {ax : List Name} {base : VEnv} {kL : Nat} {E : List KDecl} (R : Nat → VEnv → List RBlock → Prop)
     (hkL : 0 < kL) (hbase : LitInvK base) (h0 : R 0 base [])
-    (step : ∀ k, k < E.length → ∀ env rec, AdmitsKT base (E.take k) env rec → Frame kL (E.take k) env →
-      R k env rec → ∃ env' rec', AdmitsKT base (E.take (k + 1)) env' rec' ∧ Frame kL (E.take (k + 1)) env' ∧
+    (step : ∀ k, k < E.length → ∀ env rec, AdmitsKT ax base (E.take k) env rec → Frame kL (E.take k) env →
+      R k env rec → ∃ env' rec', AdmitsKT ax base (E.take (k + 1)) env' rec' ∧ Frame kL (E.take (k + 1)) env' ∧
         R (k + 1) env' rec') :
-    ∃ env rec, AdmitsKT base E env rec := by
-  have key : ∀ k, k ≤ E.length → ∃ env rec, AdmitsKT base (E.take k) env rec ∧ Frame kL (E.take k) env ∧ R k env rec := by
+    ∃ env rec, AdmitsKT ax base E env rec := by
+  have key : ∀ k, k ≤ E.length → ∃ env rec, AdmitsKT ax base (E.take k) env rec ∧ Frame kL (E.take k) env ∧ R k env rec := by
     intro k
     induction k with
     | zero =>

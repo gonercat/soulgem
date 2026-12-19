@@ -1,6 +1,14 @@
-import Soulgem.Model.BlockRecTy
-import Soulgem.Model.BlockMinor
-import Soulgem.Model.BlockUniq
+module
+
+public import Soulgem.Model.BlockRecTy
+public import Soulgem.Model.BlockMinor
+public import Soulgem.Model.BlockUniq
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
 
 /-! # The recursor -/
 

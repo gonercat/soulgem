@@ -1,9 +1,14 @@
-import Sgcheck.U.EtaL2
+module
 
-/-! # Structure η: the canonical field entries (layer 6, part 14)
+public import Sgcheck.U.EtaL2
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
 
-`canon_telraw`: the entries `(A_j at the earlier projections, j-th projection of the major, join of the chains'
-j-th field tokens)` form a `TelRaw` over the constructor's field telescope. -/
+@[expose] public section
+
+/-! # Structure η: the canonical field entries -/
 
 namespace Lean4Lean
 namespace VEnv
@@ -88,7 +93,7 @@ theorem canon_telraw (R : RuleCtx K O E b c ls esP σP ρP) {Pt : Tok → Prop}
     refine ⟨σC.cons (b.projm c ls (σP.cons m) k), ρC.cons (· ∈ X.flatMap fun y => fldToks y k), ?_⟩
     have e1 : ((c.fields.map (·.ty)).take (k + 1)).map (VExpr.instL ls) =
         ((c.fields.map (·.ty)).take k).map (VExpr.instL ls) ++ [(c.fields[k]!).ty.instL ls] := by
-      rw [List.take_succ, List.getElem?_eq_getElem (by simpa using hkf)]
+      rw [List.take_add_one, List.getElem?_eq_getElem (by simpa using hkf)]
       simp [getElem!_pos c.fields k hkf]
     have e2 : (List.range (k + 1)).map (b.canonE c ls σP m X) = (List.range k).map (b.canonE c ls σP m X) ++
         [(((c.fields[k]!).ty.instL ls).subst σC, b.projm c ls (σP.cons m) k, X.flatMap fun y => fldToks y k)] := by

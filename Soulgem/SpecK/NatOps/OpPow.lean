@@ -1,13 +1,19 @@
-import Soulgem.SpecK.NatOps.OpMul
-import Soulgem.SpecK.NatOps.PowPinData
-import Soulgem.SpecK.NatOps.OpClosed
-/-!
-# KN r6: `Nat.pow`'s native step from its own closure's pins
+module
 
-closure(`Nat.pow`) holds `Nat.mul`'s and `Nat.add`'s, so the pins `powConsts` and `powDefs` (generated, roots
-`[Nat.pow]`) hold `mul`'s (`powPins_mul_*`, decided), and `add`'s and `mul`'s equations come from `OpAdd` and
-`OpMul`. `pow`'s own two equations are certified here at the `pow` pins' environment, link by link (PowLinks*.lean).
--/
+public import Soulgem.SpecK.NatOps.OpMul
+public import Soulgem.SpecK.NatOps.PowPinData
+public import Soulgem.SpecK.NatOps.OpClosed
+import all Init.Control.State
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Repr
+import all Init.Prelude
+import all Init.Util
+import all Lean.Level
+
+@[expose] public section
+
+/-! # `Nat.pow`'s native step from its own closure's pins -/
 namespace Soulgem.SpecK.NatOps.Op
 open Lean Lean4Lean VExpr
 
@@ -27,11 +33,9 @@ theorem powPins_mul_consts : mulConsts.all (fun p => (powConsts.lookup p.1).any 
 
 theorem powPins_mul_defs : mulDefs.all (fun p => powDefs.any (fun q => defEqB q.2 p.2)) = true := by decide +kernel
 
-/-- Closure(`Nat.pow`)'s pins hold closure(`Nat.mul`)'s. -/
 theorem PinCore.of_pow {env : VEnv} (h : PinCore powConsts powDefs env) : PinCore mulConsts mulDefs env :=
   h.mono powPins_mul_consts powPins_mul_defs
 
-/-- What a native `Nat.pow` step needs beyond `NatFacts`. -/
 structure PowFacts (env : VEnv) : Prop where
   pow : ∀ {U Γ}, env.HasType U Γ (.const ``Nat.pow []) (.forallE natTy (.forallE natTy natTy))
   pow_zero : ∀ {U Γ a}, env.IsDefEq U Γ (natPow (unary a) natZero) (unary 1) natTy
@@ -60,7 +64,6 @@ theorem powFacts_pinEnv (h : ∀ i, i < 2 → eqnOk powConsts powDefs powEqns i 
   · num_simpa citeO hc tU e1 _ 0
   · num_simpa citeO hc tU e2 _ _
 
-/-- The native step at `Nat.pow` holds, from closure(`Nat.pow`)'s pins and the `Nat` block only. -/
 theorem pow_step_of {env : VEnv} {U : Nat} {Γ : List VExpr}
     (hA : ∀ i, i < 2 → eqnOk addConsts addDefs addEqns i = true)
     (hM : ∀ i, i < 2 → eqnOk mulConsts mulDefs mulEqns i = true)

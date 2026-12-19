@@ -1,5 +1,13 @@
-import Lean4Lean.Theory.Typing.Basic
-import Lean4Lean.Std.VariableBang
+module
+
+public import Lean4Lean.Theory.Typing.Basic
+public meta import Lean4Lean.Std.VariableBang
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
 
 namespace Lean4Lean
 

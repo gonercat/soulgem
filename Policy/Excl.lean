@@ -1,29 +1,43 @@
-import Policy.Pinned
+module
 
-/-!
-# The exclusions: one table, one theorem
+public import Policy.Pinned
+import all Init.Data.Array.Basic
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Power2.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Repr
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Modify
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Name
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.System.IOError
+import all Init.WFExtrinsicFix
+import all Lean.Data.Name
+import all Lean.Data.NameMap.Basic
+import all Lean.Declaration
+import all Lean.Expr
+import all Lean.Level
+import all Std.Data.DHashMap.Basic
+import all Std.Data.DHashMap.Internal.AssocList.Basic
+import all Std.Data.DHashMap.Internal.Defs
+import all Std.Data.DHashMap.Internal.Index
+import all Std.Data.DHashMap.Raw
+import all Std.Data.DHashMap.RawDef
 
-A kernel rule counts as covered when P excludes the exports on which the rule would act differently from Spec_K.
-Each excluded row is one entry here: the row's name and the roots of the class P excludes for it,
-"`E` differs from the 4.36 Init baseline at a name reachable from the roots" (`PinExcl`, Policy/Pinned.lean). The
-table lives in the trusted base, beside P, and `exclTable_excl` is the one theorem that states every exclusion.
+@[expose] public section
 
-`exclTable_rootsOk` is decided by the kernel: every row names at least one root and every root is pinned, so no row's
-class is empty (`PinExcl.nonvacuous`) and no row names a constant the literal lacks (a typo, a private name in source
-spelling, `String.append`). Why each root list is its row's class is a reading, given with the row; the reach of each
-list is what the kernel unfolds from the roots' entries.
-
-The rows are the `reverse` admit paths that only an exclusion can close (the kernel accepts, Spec_K refuses,
-and the kernel's acceptance outside P is unsound: a literal at an empty `String`). There is no row for a redeclared
-base name: Spec_K admits a log that redeclares one, so an exclusion would be redundant. A literal at a user `String`
-with a model and no closed term has a row: its class needs a `String` other than Init's, so its exports differ from
-Init inside `String`'s reach, as the empty-`String` class's do. That class is read at the literal's environment. There
-`String` is declared (the kernel types no literal before it), and Init's `String` closure holds every name of the
-literal's template, so `_lit` admits. Hence such an export differs from Init inside `String`'s reach, and declarations
-are final. A literal placed before its expansion's names (`String.ofList`, `Char.ofNat`) with Init's `String` is not
-in that class: `_lit` admits it and its equation waits for them, and where the kernel reaches an expansion site with
-one missing it refuses.
--/
+/-! # C5's exclusions: one table, one theorem -/
 
 namespace Soulgem.Policy
 
@@ -31,27 +45,70 @@ open Lean
 
 /-- The excluded rows: a row's name, and the roots of the class P excludes for it. -/
 def exclTable : List (String × List Name) := [
-  -- A `Nat` literal's type, its constructor expansion and Nat iota read `Nat`, `Nat.zero`, `Nat.succ` and `Nat.rec`;
-  -- the reach of these roots is exactly those four.
   ("G14/nat-literal", [`Nat, `Nat.rec]),
-  -- A string literal unfolds to `String.ofList` applied to a list of `Char.ofNat`s; the reach of `String.ofList` (322
-  -- names) holds its body's unfolding, `List.utf8Encode` among them. `Char.ofNat` is outside it: a changed
-  -- `Char.ofNat` is closed by refusal, so it needs no row.
-  ("G32/R-body-model", [`String.ofList]),
-  -- An export whose `String` is empty in every model; `String`'s reach (320 names) holds its constructor's field
-  -- types, so such an export differs inside it.
+  ("G14/empty-Nat", [`Nat]),
+  ("G14/by-name-ops", keyedNames),
+  ("G32/R-body-model", [`String.ofList, `Char.ofNat]),
+  ("G32/R-body-loop", [`String.ofList, `Char.ofNat]),
   ("G33/R1a", [`String]),
-  -- A user `String` with a model and no closed term: not Init's `String`, so
-  -- such an export differs inside `String`'s reach, as R1a's.
-  ("G33/R1b", [`String])]
+  ("G33/R1b", [`String]),
+  ("G33/R1b-ax", [`String])]
 
-/-- Every row's roots are non-empty and pinned. -/
 theorem exclTable_rootsOk : exclTable.all (fun r => RootsOk r.2) = true := by decide +kernel
 
-/-- Every row of the table is an exclusion: the one theorem that states every excluded row. -/
 theorem exclTable_excl : ∀ r ∈ exclTable, PinExcl r.2 :=
   fun r hr => pinExcl r.2 (List.all_eq_true.1 exclTable_rootsOk r hr)
 
 end Soulgem.Policy
 
+/-! # R1b-ax: no semi-decidable relation is sound and kernel-complete on a diagonal family -/
+
+namespace Soulgem.R1bAx
+
+structure Machine where
+  Code : Type
+  run : Code → Code → Nat → Bool
+
+def Machine.Halts (M : Machine) (a x : M.Code) : Prop := ∃ t, M.run a x t = true
+
+structure Logs (M : Machine) where
+  Log : Type
+  enc : Log → M.Code
+  HasModel : Log → Prop
+  KAccepts : Log → Prop
+
+structure DiagFamily (M : Machine) (X : Logs M) where
+  fam : M.Code → X.Log
+  accepted : ∀ e, X.KAccepts (fam e)
+  model_iff : ∀ e, X.HasModel (fam e) ↔ ¬ M.Halts e e
+  precomp : ∀ a, ∃ a', ∀ e, M.Halts a' e ↔ M.Halts a (X.enc (fam e))
+
+def Matches {M : Machine} (X : Logs M) (Adm : X.Log → Prop) : Prop :=
+  (∀ L, Adm L → X.HasModel L) ∧ ∀ L, X.KAccepts L → X.HasModel L → Adm L
+
+def MatchesOn {M : Machine} {X : Logs M} (F : DiagFamily M X) (Adm : X.Log → Prop) : Prop :=
+  ∀ e, Adm (F.fam e) ↔ X.HasModel (F.fam e)
+
+theorem no_semidecidable_match_on {M : Machine} {X : Logs M} (F : DiagFamily M X) :
+    ¬ ∃ a : M.Code, MatchesOn F (fun L => M.Halts a (X.enc L)) := by
+  intro ⟨a, hm⟩
+  obtain ⟨d, hd⟩ := F.precomp a
+  have h : M.Halts d d ↔ ¬ M.Halts d d := ((hd d).trans (hm d)).trans (F.model_iff d)
+  have hn : ¬ M.Halts d d := fun p => h.1 p p
+  exact hn (h.2 hn)
+
+theorem no_semidecidable_match {M : Machine} {X : Logs M} (F : DiagFamily M X) :
+    ¬ ∃ a : M.Code, Matches X (fun L => M.Halts a (X.enc L)) :=
+  fun ⟨a, hs, hc⟩ => no_semidecidable_match_on F ⟨a, fun e => ⟨hs _, hc _ (F.accepted e)⟩⟩
+
+def selfFamily (M : Machine) : DiagFamily M ⟨M.Code, id, fun e => ¬ M.Halts e e, fun _ => True⟩ where
+  fam := id
+  accepted := fun _ => trivial
+  model_iff := fun _ => Iff.rfl
+  precomp := fun a => ⟨a, fun _ => Iff.rfl⟩
+
+end Soulgem.R1bAx
+
 #print axioms Soulgem.Policy.exclTable_excl
+#print axioms Soulgem.R1bAx.no_semidecidable_match
+#print axioms Soulgem.R1bAx.no_semidecidable_match_on

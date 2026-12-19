@@ -1,17 +1,36 @@
-import Sgcheck.U.SweepTempl
-import Sgcheck.U.SpecCompose
-import Sgcheck.U.DecEids
+module
 
-/-! # The sweep-to-chain relation of the fold, and the value entry
+public import Sgcheck.U.SweepTempl
+public import Sgcheck.U.SpecCompose
+public import Sgcheck.U.DecEids
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Power2.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Repr
+import all Init.Data.String.Defs
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Slice
+import all Init.Data.String.TakeDrop
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Lean.Data.Name
+import all Lean.Expr
+import all Lean.Level
+import all Std.Data.DHashMap.Basic
+import all Std.Data.DHashMap.Internal.AssocList.Basic
+import all Std.Data.DHashMap.Internal.Defs
+import all Std.Data.DHashMap.Internal.Index
+import all Std.Data.DHashMap.Raw
 
-`Rr` is what the fold carries between entries: the sweep's state against the chain's environment, the index and Spec
-state against the log prefix, the source store against the decoder's. The entry lemmas take one passing entry from
-`Rr` at the prefix to `AdmitsKT`, `Frame` and `Rr` at the prefix plus the entry. -/
+@[expose] public section
+
+/-! # The sweep-to-chain relation of the fold, and the value entry -/
 
 namespace Sgcheck.U.Sweep
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK Soulgem.SpecK.Transfer Soulgem.Checker Soulgem.BlockModel Soulgem.Nested Soulgem.SpecK.NatOps
 
-/-- The index against the log prefix (the environment is the index's own, `reix`). -/
 def IxInvR (base : VEnv) (ix : Ix) (E : List KDecl) (rec : List RBlock) : Prop :=
   IxInv base { ix with dq := .nil } ⟨E, reix base ix.con base, rec, []⟩
 
@@ -25,7 +44,6 @@ theorem IxInvR.addE {base : VEnv} {ix : Ix} {E : List KDecl} {rec : List RBlock}
   obtain ⟨d, recs⟩ := k
   cases d <;> exact h1
 
-/-- The fold's relation after a prefix `E` of the log, in the chain environment `env` with records `rec`. -/
 structure Rr (cfg : Cfg) (d : Dec) (E : List KDecl) (st : SwSt) (env : VEnv) (rec : List RBlock) : Prop where
   inv : SwInv cfg st env
   lit : SwLit cfg st env
@@ -33,29 +51,25 @@ structure Rr (cfg : Cfg) (d : Dec) (E : List KDecl) (st : SwSt) (env : VEnv) (re
   sp : st.sp.Inv E
   rs : st.rs = rec
   nat : st.natIn = true → NatRec rec
-  erev : st.Erev.reverse = E
+  erev : st.Erev.reverse = E.filter isInductK
   src : SStore.Ext (srcOf d) st.ts.src ∧ st.ts.src.size = cfg.srcBase ∧ cfg.srcBase = (srcOf d).size
-  /-- every projection template's former is a plain former of the walk (`ProjInj` is derived from `FormerInjK`) -/
   projF : ∀ r u fns, (st.cx cfg).projs r = some (u, fns) → FormerOf rec r.getPrefix
-  /-- the chain environment holds the base (every row's typing reads it) -/
   base : cfg.base ≤ env
 
 
 /-! ## Fields the invariants do not read: the pre-step, the stage flag, the log -/
 
-theorem SwInv.bookkeep {cfg : Cfg} {st : SwSt} {env : VEnv} (h : SwInv cfg st env) (a : Search.KEnv)
+theorem SwInv.bookkeep {cfg : Cfg} {st : SwSt} {env : VEnv} (h : SwInv cfg st env) (a : MetaEnv)
     (b : Std.HashMap Name Search.RecShape) (c : SpS) (d : Bool) (f : List KDecl) :
     SwInv cfg ({ st with kenv := a, shapes := b, sp := c, litOn := d, Erev := f } : SwSt) env :=
   ⟨⟨h.cx.cty, h.cx.ds, h.cx.iota, h.cx.projs, h.cx.fams, h.cx.zero, h.cx.succ, h.cx.btrue, h.cx.dbl⟩,
     h.su, h.src, h.envEq, h.le, h.dom, h.dfs, h.rul, h.eta, h.dfsKeys, h.famsOK, h.etaKeys⟩
 
-theorem SwLit.bookkeep {cfg : Cfg} {st : SwSt} {env : VEnv} (h : SwLit cfg st env) (a : Search.KEnv)
+theorem SwLit.bookkeep {cfg : Cfg} {st : SwSt} {env : VEnv} (h : SwLit cfg st env) (a : MetaEnv)
     (b : Std.HashMap Name Search.RecShape) (c : SpS) (d : Bool) (f : List KDecl) :
     SwLit cfg ({ st with kenv := a, shapes := b, sp := c, litOn := d, Erev := f } : SwSt) env :=
   ⟨h.mirror, h.ty, h.eq, h.pend, h.strTP, h.lzNone, h.dfsLit⟩
 
-/-- `natIn` joins the family list with `lit`, whose facts are the literal facts of the chain environment
-(`NatIn env`, from `NatRec` of the records: the caller supplies them). -/
 theorem SwInv.setNat {cfg : Cfg} {st : SwSt} {env : VEnv} (h : SwInv cfg st env) (hL : NatOps.LitFacts env) :
     SwInv cfg ({ st with natIn := true } : SwSt) env :=
   { h with
@@ -70,7 +84,6 @@ theorem SwInv.setNat {cfg : Cfg} {st : SwSt} {env : VEnv} (h : SwInv cfg st env)
 
 /-! ## What the literal row changes: the index's constants, the checker's state and the equation tables -/
 
-/-- The fields a literal row leaves alone. -/
 structure SameIx (st st' : SwSt) : Prop where
   ix : ∃ con, st'.ix = { st.ix with con := con }
   rs : st'.rs = st.rs

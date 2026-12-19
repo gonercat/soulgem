@@ -1,9 +1,49 @@
-import Reach.NestAgree
-import Reach.CertAgree
-/-! # `chain_agree`: the closure's data agrees with `AdmitsK`'s prefix
+module
 
-Appended to Transfer.lean (build: gate/chain_build.sh). Part 1: a `trF` result is `TrK`'s image (`trF_trK_eq`), so a
-closure-side `trF` image that `trF_agree` carries to the prefix is the image `AdmitsK`'s `DefImage` fixed. -/
+public import Reach.NestAgree
+public meta import Reach.CertAgree
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Repr
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Name
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.WFExtrinsicFix
+import all Lean.Data.KVMap
+import all Lean.Declaration
+import all Lean.Expr
+import all Lean.Level
+public import Lean4Lean.Theory.Typing.Basic
+public import Lean4Lean.Theory.VDecl
+public import Lean4Lean.Theory.VEnv
+public import Lean4Lean.Theory.VExpr
+public import Lean4Lean.Theory.VLevel
+public import Soulgem.Base
+public import Soulgem.Model.EnvExt
+public import Soulgem.Spec.Cert
+public import Soulgem.Spec.CoreBlock
+public import Soulgem.Spec.Env
+public import Soulgem.Spec.Eta
+public import Soulgem.Spec.Induct
+public import Soulgem.Spec.Lit
+public import Soulgem.Spec.Nested
+public import Soulgem.Spec.WF
+public import Soulgem.SpecK.Defs
+
+@[expose] public section
+
+/-! # `chain_agree`: the closure's data agrees with `AdmitsK`'s prefix -/
 
 namespace Soulgem.SpecK.Transfer
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK
@@ -14,8 +54,6 @@ theorem bind_eq_some' {α β : Type} {a : Option α} {f : α → Option β} {r :
   | none => exact nomatch h
   | some x => exact ⟨x, rfl, h⟩
 
-/-- `trF` at any fuel gives `TrK`'s image, when both exist. The projection's `inferK` and `whnfK` agree across fuels
-(`inferK_mono`, `whnfK_mono`); the string literal's image is its constructor form's (`trCore_strLit`). -/
 theorem trF_trK_eq {look : Name → Option (List Name × Expr)} {kv : RecView} {env : VEnv} {rec : List RBlock}
     {Us : List Name} {U : Nat} {Γk : List Expr} {Γ : List VExpr} {e : Expr} {e' : VExpr}
     (h : TrK look kv env rec Us U Γk Γ e e') :
@@ -110,7 +148,7 @@ theorem trF_trK_eq {look : Name → Option (List Name × Expr)} {kv : RecView} {
       obtain rfl : Tk₁ = Tk := OLe.eq_of_mono (fun hnm => inferK_mono hnm Γk e) hTk hinf
       obtain rfl : T₁ = T := OLe.eq_of_mono (fun hnm => whnfK_mono hnm Γk Tk₁) hT hwh
       obtain rfl := ihT hTi
-      simp only [hsp, siteOfAll_of_siteOf hst, hi, hls, hps, BEq.rfl, decide_true, Bool.and_self, Bool.true_and,
+      simp only [hsp, siteOfAll_of_siteOf hst, hi, hls, hps, BEq.rfl, decide_true, Bool.and_self, 
         guard, ↓reduceIte, Option.pure_def, Option.bind_eq_bind, Option.bind_some, Option.some.injEq] at hx
       exact hx.symm
   | @projM Γk Γ S i e e' Tk T Timg ls args A n s _ hinf hwh _ hsp hst hi hls hps _ _ _ ihe ihT =>
@@ -126,7 +164,7 @@ theorem trF_trK_eq {look : Name → Option (List Name × Expr)} {kv : RecView} {
       obtain rfl : Tk₁ = Tk := OLe.eq_of_mono (fun hnm => inferK_mono hnm Γk e) hTk hinf
       obtain rfl : T₁ = T := OLe.eq_of_mono (fun hnm => whnfK_mono hnm Γk Tk₁) hT hwh
       obtain rfl := ihT hTi
-      simp only [hsp, hst, hi, hls, hps, BEq.rfl, decide_true, Bool.and_self, Bool.true_and,
+      simp only [hsp, hst, hi, hls, hps, BEq.rfl, decide_true, Bool.and_self, 
         guard, ↓reduceIte, Option.pure_def, Option.bind_eq_bind, Option.bind_some, Option.some.injEq] at hx
       exact hx.symm
   | @projPi Γk Γ S i e e' Tk T Timg ls args A n s _ hinf hwh _ hsp hps hi hls hargs _ _ ihe ihT =>
@@ -143,23 +181,16 @@ theorem trF_trK_eq {look : Name → Option (List Name × Expr)} {kv : RecView} {
       obtain rfl : T₁ = T := OLe.eq_of_mono (fun hnm => whnfK_mono hnm Γk Tk₁) hT hwh
       obtain rfl := ihT hTi
       simp only [hsp, siteOfAll_none_of_piSiteOf hps, hps, hi, hls, hargs, BEq.rfl, decide_true, Bool.and_self,
-        Bool.true_and, guard, ↓reduceIte, Option.pure_def, Option.bind_eq_bind, Option.bind_some,
+        guard, ↓reduceIte, Option.pure_def, Option.bind_eq_bind, Option.bind_some,
         Option.some.injEq] at hx
       exact hx.symm
 
-/-! ## Part 2: chain shape. `Step` is one `AdmitsK` step without its typing premises and image functions: what each
-step adds to the log, the environment and the records. Both the prefix (`AdmitsK`) and the closure (GenItem's log)
-are `Steps` chains from `base`; the readers' locality is proved once over `Step`. -/
+/-! ## Chain shape -/
 
-/-- The constants a record adds: its user types, their constructors, and its recursors (a plain record's
-`recName`s, a nested record's restored `nestedRecs`). -/
 def rbNames (r : RBlock) : List Name :=
   (r.b.types.take r.nuser).map (·.name) ++ ((r.b.types.take r.nuser).flatMap (·.ctors)).map (·.name) ++
     (if r.tr.aux.isEmpty then (List.range r.b.ntypes).map r.b.recName else (nestedRecs r.tr r.b r.nuser).map (·.name))
 
-/-- What the step lemmas read of a core entry: the quotient, an axiom, or a single-type inductive of `coreShape`
-whose type is a constant of `base`. `CoreMatches` gives it (`CoreMatches.coreLike`), and a closure's core entry is
-checked for it (it is decidable). -/
 def CoreLike (base : VEnv) (d : Declaration) : Prop :=
   d = .quotDecl ∨ (∃ v, d = .axiomDecl v) ∨
     ∃ lps nps t, d = .inductDecl lps nps [t] false ∧ (t.name, nps, t.ctors.map (·.name)) ∈ coreShape ∧
@@ -199,17 +230,12 @@ def coreNames : List Name :=
   [`Eq, `Eq.refl, `Eq.rec, `Iff, `Iff.intro, `Iff.rec, `Nonempty, `Nonempty.intro, `Nonempty.rec]
 
 
-/-- The core entry `d` is the first of its name (`AdmitsK.core`'s `freshK`): `indKOf`, which `elimE` reads, then
-keeps its value at a core name a closure already holds (`Step.indKOf_eq`; a second `Eq` entry could state another
-`Expr` type, which `CoreLike` does not pin). -/
 def coreFirstP (has : Name → Bool) : Declaration → Bool
   | .inductDecl _ _ [t] _ => !has t.name
   | _ => true
 
 abbrev coreFirst (E : List KDecl) : Declaration → Bool := coreFirstP (hasCoreDecl E)
 
-/-- A core entry is the first of its name, and at a `Nonempty` entry `Nonempty`'s names are present (`AdmitsK.core`'s
-`freshK`, `HBase`). -/
 def neOk (E : List KDecl) (env : VEnv) (d : Declaration) : Bool :=
   coreFirst E d && (!isNonemptyDecl d || (!hasCoreDecl E `Nonempty && neNames.all fun y => (env.constants y).isSome))
 
@@ -222,9 +248,6 @@ theorem neOk_spec {E : List KDecl} {env : VEnv} {d : Declaration} (h : neOk E en
 theorem neOk_first {E : List KDecl} {env : VEnv} {d : Declaration} (h : neOk E env d = true) : coreFirst E d = true := by
   simp only [neOk, Bool.and_eq_true] at h; exact h.1
 
-/-- A step: a core entry records `Nonempty`'s block (`coreRecK`) when it is the first `Nonempty` entry
-(`AdmitsK.core`'s `freshK`); a plain block's environment gains its eta rules only when it is not recursive
-(`plainEnvK`). -/
 inductive Step (base : VEnv) : List KDecl → VEnv → List RBlock → List KDecl → VEnv → List RBlock → Prop where
   | core {E env rec k} : CoreLike base k.decl → neOk E env k.decl = true →
       Step base E env rec (E ++ [k]) env (coreRecK k.decl rec)
@@ -245,10 +268,7 @@ inductive Step (base : VEnv) : List KDecl → VEnv → List RBlock → List KDec
       nuser ≤ b.ntypes → addNested tr b nuser env = some env₁ → Step base E env rec (E ++ [⟨.inductDecl lps nps tys false, recs⟩])
         (addCertified tr b nuser rec fams env₁) (rec ++ [({ b := b, nuser := nuser, tr := tr } : RBlock)])
 
-/-! `AdmitsK`'s `LitsPre` and `LitsEq` grow the environment around a step by literal constants and
-equations, and its block steps' `piEnvK` by hidden projections and their equations. `LitGrow` is
-that growth: the environment only grows, and every constant it gains is a stand-in (`IsStandIn`: a name under a root
-of `standIns`: `_lit`, `_litq`, `_litv`, `_litp` and `_litj`). -/
+/-! G29 R3 -/
 
 /-- A name under a stand-in family's root (`standIns`). -/
 def IsStandIn (x : Name) : Bool :=
@@ -294,7 +314,7 @@ theorem addConst_new {e e' : VEnv} {n x : Name} {ci : VConstant} (h : e.addConst
   · exact hne
   · exfalso; apply hx'
     show (if n = x then some ci else e.constants x) = none
-    rw [if_neg (Ne.symm hne)]; exact hx
+    rw [ite_eq_right (Ne.symm hne)]; exact hx
 
 def LitGrow (env env' : VEnv) : Prop :=
   env ≤ env' ∧ ∀ x, env'.constants x ≠ none → env.constants x = none → IsStandIn x = true
@@ -307,7 +327,6 @@ theorem LitGrow.trans {a b c : VEnv} (h1 : LitGrow a b) (h2 : LitGrow b c) : Lit
   | none => exact h2.2 x hc hb
   | some _ => exact h1.2 x (by rw [hb]; exact Option.some_ne_none _) ha
 
-/-- One literal-step constant added. -/
 theorem LitGrow.addConst {env env' : VEnv} {n : Name} {ci : VConstant} (hadd : env.addConst n ci = some env')
     (hn : IsLitStep n = true) : LitGrow env env' :=
   ⟨VEnv.addConst_le hadd, fun x hc ha => by rw [addConst_new hadd ha hc]; exact isStandIn_of_litStep hn⟩
@@ -354,7 +373,6 @@ theorem foldl_addDefEq_constants (dfs : List VDefEq) (e : VEnv) : (dfs.foldl VEn
   | nil => rfl
   | cons d ds ih => exact ih (e.addDefEq d)
 
-/-- A member's hidden projections: constants under `_litj`, then equations. -/
 theorem addPiProj_grow {r : RBlock} {j : Nat} {c : SCtor} {env env' : VEnv}
     (h : r.addPiProj (piNames r j) j c env = some env') : LitGrow env env' := by
   obtain ⟨e, he, rfl⟩ := Nested.addPiProj_spec h
@@ -414,8 +432,6 @@ theorem nIotaFold_constants (tr : Translated) (b : SBlock) (nuser : Nat) (e : VE
     (Nested.nIotaFold tr b nuser e).constants = e.constants :=
   foldl_addDefEq_constants _ e
 
-/-- A step's environment: below the next, and every constant it gains is fresh before. The gained names of a
-record step are its `rbNames`; of a constant step its name. -/
 theorem Step.le {base : VEnv} {E env rec E' env' rec'} (h : Step base E env rec E' env' rec') : env ≤ env' := by
   cases h with
   | core => exact .rfl
@@ -432,12 +448,8 @@ theorem Step.le {base : VEnv} {E env rec E' env' rec'} (h : Step base E env rec 
     refine (((addFold_spec h1).2.2.1.trans (addFold_spec h2).2.2.1).trans (addFold_spec h3).2.2.1).trans ?_
     exact (Nested.le_foldl_addDefEq _ _).trans (Nested.le_foldl_addDefEq _ _)
 
-/-! ## Part 3: a step keeps every reader at a name present before it
+/-! ## Part 3: a step keeps every reader at a name present before it -/
 
-The step's new names are fresh in its environment (`addConst`, `addFold`), so a name present before is none of them;
-each reader below finds, at such a name, what it found before. -/
-
-/-- Induction from the right end of a list (core has no `List.reverseRecOn`). -/
 theorem list_snoc_induction {α : Type} {motive : List α → Prop} (l : List α) (nil : motive [])
     (snoc : ∀ l a, motive l → motive (l ++ [a])) : motive l := by
   have h : ∀ m : List α, motive m.reverse := by
@@ -497,7 +509,6 @@ theorem nested_fresh {env env₁ : VEnv} {b : SBlock} {tr : Translated} {nuser :
   · intro o ho
     exact fresh_of_le s1.2.2.1 (fresh_of_le s2.2.2.1 (s3.1 _ (List.mem_map.mpr ⟨o, ho, rfl⟩)))
 
-/-- What a step adds to the entries and records: one entry `k`; no record, or one fresh record. -/
 theorem RFresh.rbNames {env : VEnv} {r : RBlock} (hr : RFresh env r) :
     ∀ y ∈ rbNames r, env.constants y = none := by
   intro y hy
@@ -518,7 +529,6 @@ theorem RFresh.rbNames {env : VEnv} {r : RBlock} (hr : RFresh env r) :
       · obtain ⟨o, ho', rfl⟩ := List.mem_map.mp hy
         exact ho o ho'
 
-/-- A record's shape: plain (no translation, every type a user type) or nested (auxiliary types, so `RBlock.find` never reads `types[d]!` past the end). -/
 def RShape (r : RBlock) : Prop :=
   (r.tr.types = [] ∧ r.tr.aux = [] ∧ r.nuser = r.b.ntypes) ∨ (r.tr.aux ≠ [] ∧ r.nuser ≤ r.b.ntypes)
 
@@ -539,7 +549,6 @@ theorem coreDep_neNames {x : Name} (hx : x ∈ neNames) : coreDep x = some `None
 theorem RFresh.not_mem {env : VEnv} {r : RBlock} (hr : RFresh env r) {x : Name} (hx : env.constants x ≠ none) :
     x ∉ Transfer.rbNames r := fun hm => hx (hr.rbNames x hm)
 
-/-- A kept name is none of an appended record's names. -/
 theorem RNew.not_mem {E : List KDecl} {env : VEnv} {r : RBlock} (hr : RNew E env r) {x : Name}
     (hx : Kept E env x) : x ∉ rbNames r := by
   rcases hr.2 with hr | ⟨rfl, hne⟩
@@ -551,7 +560,6 @@ theorem RNew.not_mem {E : List KDecl} {env : VEnv} {r : RBlock} (hr : RNew E env
 theorem coreRecK_eq (d : Declaration) (rec : List RBlock) :
     coreRecK d rec = if isNonemptyDecl d then rec ++ [neR] else rec := rfl
 
-/-- A core step's records: the old ones and `coreRecK d []` (`[neR]` or nothing). -/
 theorem coreRecK_split (d : Declaration) (rec : List RBlock) : coreRecK d rec = rec ++ coreRecK d [] := by
   unfold coreRecK; split <;> simp
 
@@ -608,7 +616,6 @@ theorem defValOf_append (E : List KDecl) (k : KDecl) (x : Name) :
   rcases k with ⟨d, rs⟩
   cases d <;> rfl
 
-/-- The constant a definition, theorem or opaque step adds is fresh; other steps add no `defValOf` entry. -/
 theorem Step.defValOf_eq {base : VEnv} {E env rec E' env' rec'} (h : Step base E env rec E' env' rec') {x : Name}
     (hx : env.constants x ≠ none) : defValOf E' x = defValOf E x := by
   cases h with
@@ -621,10 +628,10 @@ theorem Step.defValOf_eq {base : VEnv} {E env rec E' env' rec'} (h : Step base E
     next => rfl
   | defn hn hadd =>
     rw [defValOf_append]; dsimp only
-    rw [if_neg (by rw [← hn]; exact ne_of_fresh hx (addConst_fresh hadd))]
+    rw [ite_eq_right (by rw [← hn]; exact ne_of_fresh hx (addConst_fresh hadd))]
   | thm hn hadd _ =>
     rw [defValOf_append]; dsimp only
-    rw [if_neg (by rw [← hn]; exact ne_of_fresh hx (addConst_fresh hadd))]
+    rw [ite_eq_right (by rw [← hn]; exact ne_of_fresh hx (addConst_fresh hadd))]
   | opaq => rw [defValOf_append]
   | plain => rw [defValOf_append]
   | nested => rw [defValOf_append]
@@ -644,15 +651,11 @@ theorem RFresh.plain_take {env : VEnv} {r : RBlock} (hr : RFresh env r) (ha : r.
   · exact take_nuser h
   · exact absurd ha h
 
-/-- The invariants of a chain from `base`: the environment holds `base`; every inductive entry's types are
-present; every record is plain or nested, and its user types are present and not in `base`. -/
 structure Inv (base : VEnv) (E : List KDecl) (env : VEnv) (rec : List RBlock) : Prop where
   le : base ≤ env
   ent : ∀ k ∈ E, ∀ lps nps tys u, k.decl = .inductDecl lps nps tys u → ∀ t ∈ tys, env.constants t.name ≠ none
   recs : ∀ r ∈ rec, RShape r ∧
     ∀ t ∈ r.b.types.take r.nuser, (base.constants t.name = none ∨ r = neR) ∧ env.constants t.name ≠ none
-  /-- Each auxiliary key's head is a user type of an earlier record (`iotaOfNested` reads
-  that type's recursor, so it is present before any later step). -/
   auxHead : ∀ i (hi : i < rec.length), ∀ a ∈ (rec[i]'hi).tr.aux, AuxHeadIn (rec.take i) a
 
 /-- The constant a definition, theorem or opaque entry declares. -/
@@ -663,8 +666,6 @@ def declDefName : Declaration → Option Name
   | _ => none
 
 structure Inv2 (base : VEnv) (E : List KDecl) (env : VEnv) (rec : List RBlock) : Prop where
-  /-- A record's names are present and not in `base`, except `Nonempty`'s core record, which only a
-  `Nonempty` entry adds. -/
   names : ∀ r ∈ rec, ∀ y ∈ rbNames r, env.constants y ≠ none ∧
     (base.constants y = none ∨ (r = neR ∧ hasCoreDecl E `Nonempty = true))
   defs : ∀ k ∈ E, ∀ y, declDefName k.decl = some y → env.constants y ≠ none ∧ base.constants y = none
@@ -707,7 +708,6 @@ theorem nested_present {env env₁ : VEnv} {b : SBlock} {tr : Translated} {nuser
     hle.1 hci
   rw [hn] at h'; cases h'
 
-/-- The user constructors `addNested` declares are constants after the step. -/
 theorem nested_ctor_present {env env₁ : VEnv} {b : SBlock} {tr : Translated} {nuser : Nat}
     (hadd : addNested tr b nuser env = some env₁) (rec : List RBlock) (fams : List Fam) :
     ∀ c ∈ (b.types.take nuser).flatMap (·.ctors), (addCertified tr b nuser rec fams env₁).constants c.name ≠ none := by
@@ -720,7 +720,6 @@ theorem nested_ctor_present {env env₁ : VEnv} {b : SBlock} {tr : Translated} {
     hle.1 hci
   rw [hn] at h'; cases h'
 
-/-- Constructors that are constants of an environment with no new literal roots are `QVName`s. -/
 theorem qvFreeC_of_present {env : VEnv} (hN : NoNewRoots env) {tys : List InductiveType}
     (hp : ∀ t ∈ tys, ∀ c ∈ t.ctors, env.constants c.name ≠ none) : QVFreeC tys := fun t ht c hc s =>
   have hx := hp t ht c hc
@@ -743,8 +742,6 @@ theorem present_of_le {e e' : VEnv} (h : e ≤ e') {x : Name} (hx : e.constants 
   obtain ⟨ci, hci⟩ := Option.ne_none_iff_exists'.mp hx
   rw [h.1 hci] at hn; cases hn
 
-/-- `Inv.auxHead` after a step: an appended plain record has no aux; a nested one's aux
-heads are found in the old `rec` (`Step.nested`'s premise), which is a prefix of the new. -/
 theorem Step.auxHead {base : VEnv} {E env rec E' env' rec'} (h : Step base E env rec E' env' rec')
     (hI : Inv base E env rec) : ∀ i (hi : i < rec'.length), ∀ a ∈ (rec'[i]'hi).tr.aux, AuxHeadIn (rec'.take i) a := by
   have old : ∀ (r : RBlock) i (hi : i < (rec ++ [r]).length), i < rec.length →
@@ -871,7 +868,6 @@ theorem Steps.inv {base : VEnv} {E env rec} (h : Steps base E env rec) : Inv bas
 
 /-! ### `toExprK` and `smallRec` -/
 
-/-- `toExprK` reads `small` only at the constants of its result. -/
 theorem toExprK_congr {s s' : Name → Bool} {Q : Name → Prop} (hs : ∀ y, Q y → s' y = s y) :
     ∀ {v : VExpr}, Good Q (toExprK s v) → toExprK s' v = toExprK s v
   | .bvar _, _ => rfl
@@ -906,7 +902,6 @@ theorem any_congr' {α : Type} {l : List α} {f g : α → Bool} (h : ∀ a ∈ 
   | nil => rfl
   | cons a l ih => simp only [List.any_cons, h a (.head _), ih fun b hb => h b (.tail _ hb)]
 
-/-- The record test of `smallRec`: true only for a plain record whose types are named as `tys`. -/
 theorem smallCond_true {r : RBlock} {tys : List InductiveType} {nps : Nat}
     (hc : (r.tr.types.isEmpty && r.tr.aux.isEmpty && r.b.large && r.b.types.map (·.name) == tys.map (·.name) &&
       rawSmall r.b tys nps) = true) :
@@ -985,13 +980,11 @@ theorem isNonemptyDecl_single {lps : List Name} {nps : Nat} {t : InductiveType} 
 theorem neR_types {t : SType} (ht : t ∈ neR.b.types) : t.name = `Nonempty := by
   simp [neR, RBlock.plain, Core.nonemptyBlock] at ht; rw [ht]
 
-/-- An entry declaring a single type named `n` makes `hasCoreDecl` true at `n`. -/
 theorem hasCoreDecl_of_mem {E : List KDecl} {k : KDecl} (hk : k ∈ E) {lps : List Name} {nps : Nat}
     {t : InductiveType} {u : Bool} (hd : k.decl = .inductDecl lps nps [t] u) : hasCoreDecl E t.name = true := by
   unfold hasCoreDecl
   exact List.any_eq_true.mpr ⟨k.decl, List.mem_map_of_mem hk, by rw [hd]; simp⟩
 
-/-- Before `Nonempty`'s core entry no entry declares a type named `Nonempty` (`Inv2.entCore`). -/
 theorem ne_undeclared {base : VEnv} {E env rec} (hJ : Inv2 base E env rec) (hE : hasCoreDecl E `Nonempty = false)
     (hb : base.constants `Nonempty ≠ none) :
     ∀ k' ∈ E, ∀ lps nps tys u, k'.decl = .inductDecl lps nps tys u → ∀ t ∈ tys, t.name ≠ `Nonempty := by
@@ -1000,7 +993,6 @@ theorem ne_undeclared {base : VEnv} {E env rec} (hJ : Inv2 base E env rec) (hE :
   have := hasCoreDecl_of_mem hk' hd
   rw [he, hE] at this; cases this
 
-/-- Before `Nonempty`'s core entry `neR` is no record (`Inv2.names`). -/
 theorem neR_not_mem {base : VEnv} {E env rec} (hJ : Inv2 base E env rec) (hE : hasCoreDecl E `Nonempty = false)
     (hb : base.constants `Nonempty ≠ none) : neR ∉ rec := fun hr => by
   rcases (hJ.names neR hr `Nonempty (by rw [rbNames_neR]; exact .head _)).2 with h | ⟨-, h⟩
@@ -1010,7 +1002,6 @@ theorem neR_not_mem {base : VEnv} {E env rec} (hJ : Inv2 base E env rec) (hE : h
 theorem Step.smallRec_eq {base : VEnv} {E env rec E' env' rec'} (h : Step base E env rec E' env' rec')
     (hI : Inv base E env rec) (hJ : Inv2 base E env rec) {x : Name} (hx : Kept E env x) :
     smallRec E' rec' x = smallRec E rec x := by
-  -- an old entry's types are present, so a fresh plain record never matches them
   have hold : ∀ {r : RBlock}, RFresh env r → ∀ k ∈ E, ∀ lps nps tys u, k.decl = .inductDecl lps nps tys u →
       ∀ t ∈ tys, (r.tr.types.isEmpty && r.tr.aux.isEmpty && r.b.large &&
         r.b.types.map (·.name) == tys.map (·.name) && rawSmall r.b tys nps) = false := by
@@ -1024,7 +1015,6 @@ theorem Step.smallRec_eq {base : VEnv} {E env rec E' env' rec'} (h : Step base E
       apply hI.ent k hk lps nps tys u hd t ht
       rw [← he]
       exact hf.types t' (by rw [hf.plain_take ha]; exact ht')
-  -- an old record's types are present and not in `base`
   have hrec : ∀ r ∈ rec, ∀ {tys : List InductiveType} {nps : Nat}, (∃ t ∈ tys,
       (base.constants t.name ≠ none ∧ t.name ≠ `Nonempty) ∨
       env.constants t.name = none) → (r.tr.types.isEmpty && r.tr.aux.isEmpty && r.b.large &&
@@ -1115,7 +1105,6 @@ theorem findSome?_ext {α β : Type} {f g : α → Option β} :
   | a :: l, h => by
     rw [List.findSome?_cons, List.findSome?_cons, h a (.head _), findSome?_ext fun b hb => h b (.tail _ hb)]
 
-/-- `findSome?` agrees when `g` is `none` wherever `f` is, and gives `f`'s result wherever `f` gives it. -/
 theorem findSome?_congr' {α β : Type} {f g : α → Option β} :
     ∀ {l : List α}, (∀ a ∈ l, f a = none → g a = none) →
       (∀ b, l.findSome? f = some b → ∀ a ∈ l, f a = some b → g a = some b) → l.findSome? g = l.findSome? f
@@ -1131,7 +1120,6 @@ theorem findSome?_congr' {α β : Type} {f g : α → Option β} :
       refine findSome?_congr' (fun c hc => h1 c (.tail _ hc)) fun b hb c hc => h2 b ?_ c (.tail _ hc)
       rw [List.findSome?_cons, hf]; exact hb
 
-/-- A nested record never names a recursor of `iotaOfNested` other than its restored ones. -/
 theorem iotaOfNested_none {s ir : Name → Bool} {rec : List RBlock} {x : Name}
     (h : ∀ r ∈ rec, r.tr.aux ≠ [] → ∀ o ∈ nestedRecs r.tr r.b r.nuser, o.name ≠ x) :
     iotaOfNested s ir rec x = none := by
@@ -1152,11 +1140,9 @@ theorem iotaOfNested_none {s ir : Name → Bool} {rec : List RBlock} {x : Name}
       | some o =>
         simp only [guard]
         have hne := h r hr (by simpa using ha) o (List.mem_of_getElem? ho)
-        rw [if_neg (by simp only [beq_iff_eq]; exact hne)]
+        rw [ite_eq_right (by simp only [beq_iff_eq]; exact hne)]
         rfl
 
-/-- The body of `iotaOfPlain` at one record, as a function of `small` and `isRec` (`isRec` is read at the found
-type's name). -/
 theorem iotaOfPlain_congr {s s' ir ir' : Name → Bool} {Q : Name → Prop} (hs : ∀ y, Q y → s' y = s y) {x : Name}
     (hx : s' x = s x) {rec : List RBlock} (hir : ∀ r ∈ rec, r.tr.aux = [] → ∀ t ∈ r.b.types, ir' t.name = ir t.name)
     (hg : ∀ I, iotaOfPlain s ir rec x = some I → ∀ r ∈ I.rules, Good Q r.2.2) :
@@ -1165,14 +1151,14 @@ theorem iotaOfPlain_congr {s s' ir ir' : Name → Bool} {Q : Name → Prop} (hs 
   apply findSome?_congr'
   · intro r _ hn
     split at hn
-    · rw [if_pos (by assumption)]
-    · rw [if_neg (by assumption)]
+    · rw [ite_eq_left (by assumption)]
+    · rw [ite_eq_right (by assumption)]
       rw [List.findSome?_eq_none_iff] at hn ⊢
       intro d hd
       have := hn d hd
       split at this
       · cases this
-      · rw [if_neg (by assumption)]
+      · rw [ite_eq_right (by assumption)]
   · intro I hI r hrm hr
     split at hr
     · cases hr
@@ -1181,20 +1167,20 @@ theorem iotaOfPlain_congr {s s' ir ir' : Name → Bool} {Q : Name → Prop} (hs 
         cases ha : r.tr.aux with
         | nil => rfl
         | cons a l => simp [ha] at hne
-      rw [if_neg (by assumption)]
+      rw [ite_eq_right (by assumption)]
       have hr' := hr
       rw [← hr]
       apply findSome?_congr'
       · intro d _ hn
         split at hn
         · cases hn
-        · rw [if_neg (by assumption)]
+        · rw [ite_eq_right (by assumption)]
       · intro J hJ d _ hd
         rw [hr'] at hJ
         cases hJ
         split at hd
         · next hrn =>
-          rw [if_pos hrn]
+          rw [ite_eq_left hrn]
           have hgI := hg _ hI
           simp only [Option.some.injEq] at hd
           subst hd
@@ -1216,11 +1202,7 @@ theorem Step.natRec {base : VEnv} {E env rec E' env' rec'} (h : Step base E env 
   · subst hr; exact id
   · exact fun hn => List.mem_append_left _ hn
 
-/-! ## Part 4: more invariants, and what every reader finds at a name a step keeps
-
-`Inv2` adds what the readers at a foreign name need: every name of a record and every definition's name is present
-and not in `base`, and an inductive entry with a type in `base` is a single-type `coreShape` entry. A name that is
-no record's and no definition's (`Foreign`: a fresh name, or a name of `base`) is found by no reader of records. -/
+/-! ## Part 4: more invariants, and what every reader finds at a name a step keeps -/
 
 theorem addFold_present {e e' e'' : VEnv} {cs : List (Name × VConstant)} (h : addFold e cs = some e')
     (hle : e' ≤ e'') : ∀ x ∈ cs, e''.constants x.1 ≠ none := by
@@ -1240,7 +1222,7 @@ theorem plain_rb_present {env env₁ : VEnv} {b : SBlock} (tys : List InductiveT
     simp [RBlock.plain, SBlock.ntypes]
   intro y hy
   unfold Transfer.rbNames at hy
-  rw [if_pos (show (RBlock.plain b).tr.aux.isEmpty = true from rfl), hnt] at hy
+  rw [ite_eq_left (show (RBlock.plain b).tr.aux.isEmpty = true from rfl), hnt] at hy
   simp only [List.mem_append, List.mem_map, List.mem_flatMap] at hy
   rcases hy with (⟨t, ht, rfl⟩ | ⟨c, ⟨t, ht, hc⟩, rfl⟩) | ⟨d, hd, rfl⟩
   · exact addFold_present h1 l1 _ (List.mem_map.mpr ⟨t, ht, rfl⟩)
@@ -1258,7 +1240,7 @@ theorem nested_rb_present {env env₁ : VEnv} {b : SBlock} {tr : Translated} {nu
   have l1 := (addFold_spec h2).2.2.1.trans l2
   intro y hy
   unfold Transfer.rbNames at hy
-  rw [if_neg (by simpa using haux)] at hy
+  rw [ite_eq_right (by simpa using haux)] at hy
   simp only [List.mem_append, List.mem_map, List.mem_flatMap] at hy
   rcases hy with (⟨t, ht, rfl⟩ | ⟨c, ⟨t, ht, hc⟩, rfl⟩) | ⟨o, ho, rfl⟩
   · exact addFold_present h1 l1 _ (List.mem_map.mpr ⟨t, ht, rfl⟩)
@@ -1427,14 +1409,14 @@ theorem defValOf_foreign {E : List KDecl} {x : Name} (h : ∀ k ∈ E, declDefNa
     have ih := ih fun k' hk' => h k' (List.mem_append_left _ hk')
     rw [defValOf_append]
     split
-    · next v hv => rw [if_neg (fun e => hk (by rw [hv]; simp [declDefName, e]))]; exact ih
-    · next v hv => rw [if_neg (fun e => hk (by rw [hv]; simp [declDefName, e]))]; exact ih
+    · next v hv => rw [ite_eq_right (fun e => hk (by rw [hv]; simp [declDefName, e]))]; exact ih
+    · next v hv => rw [ite_eq_right (fun e => hk (by rw [hv]; simp [declDefName, e]))]; exact ih
     · exact ih
 
 theorem mem_rbNames_rec {r : RBlock} (ha : r.tr.aux = []) {j : Nat} (hj : j < r.b.ntypes) :
     r.b.recName j ∈ rbNames r := by
   unfold Transfer.rbNames
-  rw [if_pos (List.isEmpty_iff.mpr ha)]
+  rw [ite_eq_left (List.isEmpty_iff.mpr ha)]
   exact List.mem_append_right _ (List.mem_map.mpr ⟨j, List.mem_range.mpr hj, rfl⟩)
 
 theorem mem_rbNames_type {r : RBlock} {t : SType} (ht : t ∈ r.b.types.take r.nuser) :
@@ -1450,7 +1432,7 @@ theorem mem_rbNames_ctor {r : RBlock} {t : SType} (ht : t ∈ r.b.types.take r.n
 theorem mem_rbNames_nested {r : RBlock} (ha : r.tr.aux ≠ []) {o : RecOut} (ho : o ∈ nestedRecs r.tr r.b r.nuser) :
     o.name ∈ rbNames r := by
   unfold Transfer.rbNames
-  rw [if_neg (by simpa using ha)]
+  rw [ite_eq_right (by simpa using ha)]
   exact List.mem_append_right _ (List.mem_map.mpr ⟨o, ho, rfl⟩)
 
 theorem smallRec_foreign {E : List KDecl} {rec : List RBlock} {x : Name} (hx : ∀ r ∈ rec, x ∉ rbNames r) :
@@ -1484,7 +1466,7 @@ theorem iotaOfPlain_foreign {s ir : Name → Bool} {rec : List RBlock} {x : Name
       cases h1 : r.tr.types.isEmpty <;> cases h2 : r.tr.aux.isEmpty <;> simp_all
     rw [List.findSome?_eq_none_iff]
     intro d hd
-    rw [if_neg]
+    rw [ite_eq_right]
     intro he
     apply hx r hr
     rw [← beq_iff_eq.mp he]
@@ -1492,7 +1474,7 @@ theorem iotaOfPlain_foreign {s ir : Name → Bool} {rec : List RBlock} {x : Name
 
 theorem iotaOfNested_foreign {s ir : Name → Bool} {rec : List RBlock} {x : Name} (hx : ∀ r ∈ rec, x ∉ rbNames r) :
     iotaOfNested s ir rec x = none :=
-  iotaOfNested_none fun r hr ha o ho he => hx r hr (he ▸ mem_rbNames_nested ha ho)
+  iotaOfNested_none fun r hr ha _o ho he => hx r hr (he ▸ mem_rbNames_nested ha ho)
 
 theorem iotaOf_foreign {s ir : Name → Bool} {rec : List RBlock} {x : Name} (hx : ∀ r ∈ rec, x ∉ rbNames r) :
     iotaOf s ir rec x = none := by
@@ -1503,7 +1485,7 @@ theorem ctorParamsOf_foreign {rec : List RBlock} {x : Name} (hx : ∀ r ∈ rec,
   unfold ctorParamsOf
   rw [List.findSome?_eq_none_iff]
   intro r hr
-  rw [if_neg]
+  rw [ite_eq_right]
   intro hc
   obtain ⟨t, ht, hc⟩ := List.any_eq_true.mp hc
   obtain ⟨c, hc, he⟩ := List.any_eq_true.mp hc
@@ -1545,7 +1527,7 @@ theorem msiteOfBlock_foreign {r : RBlock} {S : Name} (hx : S ∉ rbNames r) : ms
       apply hx
       rw [← htn]
       apply mem_rbNames_type
-      have : (r.b.types.take r.nuser)[j]? = some t := by rw [List.getElem?_take, if_pos hjr, htj]
+      have : (r.b.types.take r.nuser)[j]? = some t := by rw [List.getElem?_take, ite_eq_left hjr, htj]
       exact List.mem_of_getElem? this
     · rfl
 
@@ -1561,18 +1543,16 @@ theorem piSiteOfBlock_foreign {r : RBlock} {S : Name} (hx : S ∉ rbNames r) : p
     apply hx
     rw [← htn]
     apply mem_rbNames_type
-    have : (r.b.types.take r.nuser)[j]? = some t := by rw [List.getElem?_take, if_pos hjr, htj]
+    have : (r.b.types.take r.nuser)[j]? = some t := by rw [List.getElem?_take, ite_eq_left hjr, htj]
     exact List.mem_of_getElem? this
   · rfl
 
-/-- `piSiteOf` moves with `siteOfAll` and the records' π sites. -/
 theorem piSiteOf_congr {rec rec' : List RBlock} {S : Name}
     (hsa : siteOfAll (fun _ => true) rec' S = siteOfAll (fun _ => true) rec S)
     (hf : rec'.findSome? (piSiteOfBlock S) = rec.findSome? (piSiteOfBlock S)) :
     piSiteOf (fun _ => true) rec' S = piSiteOf (fun _ => true) rec S := by
   unfold piSiteOf; rw [hsa, hf]
 
-/-- Records that do not name `S` add no π site for it. -/
 theorem piFind_append_foreign {rec l : List RBlock} {S : Name} (hx : ∀ r ∈ rec, S ∉ rbNames r) :
     (rec ++ l).findSome? (piSiteOfBlock S) = l.findSome? (piSiteOfBlock S) := by
   rw [List.findSome?_append, List.findSome?_eq_none_iff.mpr fun r hr => piSiteOfBlock_foreign (hx r hr)]
@@ -1586,7 +1566,6 @@ theorem piFind_snoc_foreign {rec : List RBlock} {r : RBlock} {S : Name} (hx : S 
 theorem piSiteOf_nil (S : Name) : piSiteOf (fun _ => true) [] S = none := by
   unfold piSiteOf; split <;> rfl
 
-/-- No record has `x` as a user type (`indOf`'s `RBlock.find`), so none has a π site for it. -/
 theorem piSiteOf_none_of_indOf {rec : List RBlock} {x : Name} (h : indOf rec x = none) :
     piSiteOf (fun _ => true) rec x = none := by
   have hf : rec.findSome? (piSiteOfBlock x) = none := by
@@ -1653,9 +1632,6 @@ theorem piSiteOf_foreign {rec : List RBlock} {S : Name} (hs : ∀ r ∈ rec, RSh
 
 /-! ### Core names -/
 
-/-- The core inductives a base name's type mentions, for the base names outside `coreNames` whose `Core.coreEnv`
-type mentions one (`propext : (a ↔ b) → a = b`, `Classical.choice : Nonempty α → α`, `Quot.lift`'s and
-`Quot.sound`'s equations). Such a name enters `PAt` only once these are declared, so its type is closed there. -/
 def typeDeps (c : Name) : List Name :=
   if c = `propext then [`Iff, `Eq]
   else if c = `Classical.choice then [`Nonempty]
@@ -1675,25 +1651,18 @@ theorem typeDeps_mem {c m : Name} (h : m ∈ typeDeps c) : c ∈ gatedNames := b
   · next hc => rcases hc with rfl | rfl <;> decide
   · nomatch h
 
-/-- `base` holds every core name and every gated name, and no auxiliary name (`Core.coreEnv` does:
-`hbase_coreEnv`). The second part lets a core entry's names, which are `base` constants (`CoreMatches`), be no
-auxiliary name. -/
 def HBase (base : VEnv) : Prop :=
   (∀ c ∈ coreNames ++ gatedNames, base.constants c ≠ none) ∧ ∀ x, AuxName x → base.constants x = none
 
-/-- The base gate is open on a base with `HBase`: it holds every name in `gateNames`. -/
 theorem coreAt_of_hbase {base : VEnv} (hb : HBase base) : coreAt base = fun _ => true :=
   coreAt_of_holds fun n hn => hb.1 n (by
     simp only [gateNames, List.mem_cons, List.not_mem_nil, or_false] at hn
     rcases hn with rfl | rfl | rfl | rfl <;> decide)
 
-/-- The open-gate view is `recView`: unfolding a gated function at `fun _ => true` leaves `recViewG`, which this
-folds back. -/
 theorem recViewG_open {E : List KDecl} {rec : List RBlock} : recViewG (fun _ => true) E rec = recView E rec := rfl
 
 theorem recView_core {E : List KDecl} {rec : List RBlock} : (recView E rec).core = fun _ => true := rfl
 
-/-- `quotU` and `quotAgain` need a base without the quotient, and `HBase` holds `Quot.lift`. -/
 theorem hbase_quot {base : VEnv} (hb : HBase base) (hq : ∀ c ∈ quotNamesK, base.constants c = none) : False :=
   hb.1 `Quot.lift (by decide) (hq _ (by decide))
 
@@ -1809,7 +1778,6 @@ theorem indParamsOf_append (ds : List Declaration) (d : Declaration) (c : Name) 
   rw [List.foldl_append]
   cases d <;> rfl
 
-/-- At a name of `base`, `indParamsOf` is `coreShape`'s count exactly when the core entry is there. -/
 theorem indParamsOf_base {base : VEnv} {E : List KDecl}
     (hJ : ∀ k ∈ E, ∀ lps nps tys u, k.decl = .inductDecl lps nps tys u → ∀ t ∈ tys,
       base.constants t.name ≠ none → tys = [t] ∧ (t.name, nps, t.ctors.map (·.name)) ∈ coreShape)
@@ -1832,7 +1800,7 @@ theorem indParamsOf_base {base : VEnv} {E : List KDecl}
           (by rw [he]; exact hc)
         rw [he] at hrow
         have hh : hasCoreDecl [⟨.inductDecl lps nps [t] u, rs⟩] c = true := by simp [hasCoreDecl, he]
-        rw [hh, Bool.or_true, if_pos rfl, (coreShape_row hrow).1]
+        rw [hh, Bool.or_true, ite_eq_left rfl, (coreShape_row hrow).1]
       · next hany =>
         have h1 : hasCoreDecl [⟨.inductDecl lps nps tys u, rs⟩] c = false := by
           rcases tys with _ | ⟨t, _ | ⟨t2, tl⟩⟩
@@ -1855,7 +1823,6 @@ theorem indKOf_append (ds : List Declaration) (d : Declaration) (c : Name) :
   rw [List.foldl_append]
   cases d <;> rfl
 
-/-- An entry that declares no type named `c` leaves `indKOf` at `c`. -/
 theorem indKOf_append_other (ds : List Declaration) (d : Declaration) {c : Name}
     (h : ∀ lps nps tys u, d = .inductDecl lps nps tys u → (tys.any fun t => t.name == c) = false) :
     indKOf (ds ++ [d]) c = indKOf ds c := by
@@ -1889,11 +1856,8 @@ structure Same (P : Name → Prop) (E : List KDecl) (rec : List RBlock) (E' : Li
   site : ∀ c, P c → siteOf (fun _ => true) rec' c = siteOf (fun _ => true) rec c
   siteAll : ∀ c, P c → siteOfAll (fun _ => true) rec' c = siteOfAll (fun _ => true) rec c
   np : ∀ c, P c → indParamsOf (E'.map KDecl.decl) c = indParamsOf (E.map KDecl.decl) c
-  /-- `elim`'s `ind?` field. -/
   ind : ∀ c, P c → indOf rec' c = indOf rec c
-  /-- `elimE`'s container reader: the log's last inductive entry declaring the name. -/
   indK : ∀ c, P c → indKOf (E'.map KDecl.decl) c = indKOf (E.map KDecl.decl) c
-  /-- The π site: `TrK.projPi`'s and `trGo`'s third site kind. -/
   piSite : ∀ c, P c → piSiteOf (fun _ => true) rec' c = piSiteOf (fun _ => true) rec c
 
 theorem Same.refl (P : Name → Prop) (E : List KDecl) (rec : List RBlock) : Same P E rec E rec :=
@@ -1951,7 +1915,6 @@ theorem Step.newShape {base : VEnv} {E env rec E' env' rec'} (h : Step base E en
   obtain ⟨_, _, h⟩ := h.shape
   exact h
 
-/-- Below `nuser`, a shaped record's type is one of its user types. -/
 theorem RShape.getElem_mem_take {r : RBlock} (hs : RShape r) {d : Nat} (hd : d < r.nuser) :
     r.b.types[d]! ∈ r.b.types.take r.nuser := by
   have hle : r.nuser ≤ r.b.types.length := by
@@ -1962,7 +1925,6 @@ theorem RShape.getElem_mem_take {r : RBlock} (hs : RShape r) {d : Nat} (hd : d <
   rw [getElem!_pos r.b.types d (by omega)]
   exact hm
 
-/-- What `RBlock.find` returns: a record of `rec`, a position below its `nuser`, whose type is named `x`. -/
 theorem find_some_spec {rec : List RBlock} {x : Name} {r : RBlock} {d : Nat}
     (h : RBlock.find rec x = some (r, d)) : r ∈ rec ∧ d < r.nuser ∧ (r.b.types[d]!).name = x := by
   unfold RBlock.find at h
@@ -1972,7 +1934,6 @@ theorem find_some_spec {rec : List RBlock} {x : Name} {r : RBlock} {d : Nat}
   have hn := List.find?_some hd'
   exact ⟨hr', List.mem_range.mp (List.mem_of_find?_eq_some hd'), beq_iff_eq.mp hn⟩
 
-/-- `findSome?` equal when each element's value is, given a property of the found value. -/
 theorem findSome?_congr'' {α β : Type} {f g : α → Option β} {P : β → Prop} {l : List α}
     (h : ∀ a ∈ l, (∀ b, f a = some b → P b) → g a = f a) (hP : ∀ b, l.findSome? f = some b → P b) :
     l.findSome? g = l.findSome? f :=
@@ -1992,8 +1953,6 @@ theorem filterMap_congr_good {α : Type} {Q : Name → Prop} {f g : α → Optio
       have hy : Good Q y.2.2 := h3 y (by rw [List.filterMap_cons, hf]; exact .head _)
       rw [h1 a (.head _) y hf hy, ih fun q hq => h3 q (by rw [List.filterMap_cons, hf]; exact .tail _ hq)]
 
-/-- `iotaOfNested` with `small` and `isRec` changed and records appended that do not name `x`: equal when the rules'
-constants agree on `small`, the user types agree on `isRec`, and the containers' facts (`indFactsOf`) agree. -/
 theorem iotaOfNested_congr {s s' ir ir' : Name → Bool} {R T : List RBlock} {Q : Name → Prop}
     (hs : ∀ y, Q y → s' y = s y) {x : Name}
     (hir : ∀ r ∈ R, ∀ d < r.nuser, ∀ t, r.b.types[d]? = some t → ir' t.name = ir t.name)
@@ -2021,7 +1980,7 @@ theorem iotaOfNested_congr {s s' ir ir' : Name → Bool} {R T : List RBlock} {Q 
           simp only [guard]
           have hne : o.name ≠ x := fun he => hT r hr (he ▸ mem_rbNames_nested (by simpa using ha)
             (List.mem_of_getElem? ho))
-          rw [if_neg (by simp only [beq_iff_eq]; exact hne)]
+          rw [ite_eq_right (by simp only [beq_iff_eq]; exact hne)]
           rfl
   refine findSome?_congr'' (P := fun I => ∀ q ∈ I.rules, Good Q q.2.2) ?_ hg
   intro r hr hP
@@ -2029,11 +1988,11 @@ theorem iotaOfNested_congr {s s' ir ir' : Name → Bool} {R T : List RBlock} {Q 
   · rfl
   · next ha =>
     dsimp only at hP ⊢
-    rw [if_neg (by simpa using ha)] at hP
+    rw [ite_eq_right (by simpa using ha)] at hP
     split
     · rfl
     · next hn =>
-      rw [if_neg hn] at hP
+      rw [ite_eq_right hn] at hP
       refine findSome?_congr'' (P := fun I => ∀ q ∈ I.rules, Good Q q.2.2) ?_ hP
       intro d hd hPd
       simp only [bind, Option.bind] at hPd ⊢
@@ -2119,7 +2078,6 @@ theorem iotaOfNested_congr {s s' ir ir' : Name → Bool} {R T : List RBlock} {Q 
                           | some sc => intro hy; cases hy
                 | _ => intro; rfl
 
-/-- A container named by an aux key of an old record is present (`Inv.auxHead`, `Inv.recs`). -/
 theorem Inv.auxHead_present {base : VEnv} {E : List KDecl} {env : VEnv} {rec : List RBlock} (hI : Inv base E env rec)
     {r : RBlock} (hr : r ∈ rec) {a : Aux} (ha : a ∈ r.tr.aux) {C : Name} {us : List VLevel}
     (hh : (headArgs a.key).1 = .const C us) : env.constants C ≠ none := by
@@ -2133,7 +2091,6 @@ theorem Inv.auxHead_present {base : VEnv} {E : List KDecl} {env : VEnv} {rec : L
   have := ((hI.recs r1 hr1').2 _ ((hI.recs r1 hr1').1.getElem_mem_take hd)).2
   rwa [hn] at this
 
-/-- `isRecK` after an entry that declares no type named `J`. -/
 theorem isRecK_append_foreign (E : List KDecl) (k : KDecl) {J : Name}
     (h : ∀ lps nps tys u, k.decl = .inductDecl lps nps tys u → ∀ t ∈ tys, t.name ≠ J) :
     isRecK (E ++ [k]) J = isRecK E J := by
@@ -2148,13 +2105,11 @@ theorem isRecK_append_foreign (E : List KDecl) (k : KDecl) {J : Name}
       ↓reduceIte]
   | _ => simp
 
-/-- `findSome?` over an appended list, when the left part finds something. -/
 theorem findSome?_append_isSome {α β : Type} {f : α → Option β} {l₁ l₂ : List α} (h : (l₁.findSome? f).isSome) :
     (l₁ ++ l₂).findSome? f = l₁.findSome? f := by
   obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp h
   rw [List.findSome?_append, hv]; rfl
 
-/-- `isRecK` after an entry, at a name `E` already declares as a core type: the first declaration wins. -/
 theorem isRecK_append_core (E : List KDecl) (k : KDecl) {J : Name} (h : hasCoreDecl E J = true) :
     isRecK (E ++ [k]) J = isRecK E J := by
   unfold isRecK
@@ -2166,7 +2121,6 @@ theorem isRecK_append_core (E : List KDecl) (k : KDecl) {J : Name} (h : hasCoreD
   · simp_all
   · cases hdJ
 
-/-- A step keeps `isRecK` at a present name, unless it is the core entry of a type `E` has not declared. -/
 theorem Step.isRecK_of {base : VEnv} {E env rec E' env' rec'} (h : Step base E env rec E' env' rec') {J : Name}
     (hp : env.constants J ≠ none) (hc : base.constants J ≠ none → coreDep J = some J → hasCoreDecl E J = true) :
     isRecK E' J = isRecK E J := by
@@ -2194,7 +2148,6 @@ theorem Step.isRecK_of {base : VEnv} {E env rec E' env' rec'} (h : Step base E e
     apply hp; rw [← hJ, ← he]
     exact (nested_fresh haux hadd).types t' ht'
 
-/-- A step keeps `isRecK` at a user type of an old record. -/
 theorem Step.isRecK_rec {base : VEnv} {E env rec E' env' rec'} (h : Step base E env rec E' env' rec')
     (hI : Inv base E env rec) (hJ : Inv2 base E env rec) {r : RBlock} (hr : r ∈ rec) {t : SType}
     (ht : t ∈ r.b.types.take r.nuser) : isRecK E' t.name = isRecK E t.name :=
@@ -2203,13 +2156,11 @@ theorem Step.isRecK_rec {base : VEnv} {E env rec E' env' rec'} (h : Step base E 
     · exact absurd hb' hb
     · rw [neR_types (List.mem_of_mem_take ht)]; exact hc
 
-/-- `RBlock.find` at a record list extended on the right, when the left part finds the name. -/
 theorem find_append_some {R T : List RBlock} {x : Name} {p : RBlock × Nat} (h : RBlock.find R x = some p) :
     RBlock.find (R ++ T) x = some p := by
   unfold RBlock.find at h ⊢
   rw [List.findSome?_append, h]; rfl
 
-/-- A step keeps the container facts `iotaOfNested` reads at the head of an old record's auxiliary key. -/
 theorem Step.indFactsOf_aux {base : VEnv} {E env rec E' env' rec'} (h : Step base E env rec E' env' rec')
     (hI : Inv base E env rec) (hJ : Inv2 base E env rec) {r : RBlock} (hr : r ∈ rec) {a : Aux} (ha : a ∈ r.tr.aux)
     {C : Name} {us : List VLevel} (hh : (headArgs a.key).1 = .const C us) (T : List RBlock) :
@@ -2229,7 +2180,6 @@ theorem Step.indFactsOf_aux {base : VEnv} {E env rec E' env' rec'} (h : Step bas
   unfold indFactsOf
   rw [find_append_some h1, h1, hir]
 
-/-- A step keeps `iotaOf` at a kept name whose rules name kept names only. -/
 theorem Step.iotaOf_eq {base : VEnv} {E env rec E' env' rec'} (h : Step base E env rec E' env' rec')
     (hI : Inv base E env rec) (hJ : Inv2 base E env rec) {x : Name} (hx : Kept E env x) {Q : Name → Prop}
     (hQ : ∀ y, Q y → Kept E env y)
@@ -2241,7 +2191,6 @@ theorem Step.iotaOf_eq {base : VEnv} {E env rec E' env' rec'} (h : Step base E e
     fun I hI' => hg I (by unfold iotaOf; rw [hI']; rfl)
   have hirP : ∀ r ∈ rec, r.tr.aux = [] → ∀ t ∈ r.b.types, isRecK E' t.name = isRecK E t.name :=
     fun r hr ha t ht => h.isRecK_rec hI hJ hr (by rw [(hI.recs r hr).1.plain_take ha]; exact ht)
-  -- `rec'` is `rec ++ T`, `T` empty or one new record
   obtain ⟨T, hT, hTn⟩ : ∃ T, rec' = rec ++ T ∧ ∀ r ∈ T, RNew E env r := by
     rcases h.newShape with rfl | ⟨r, rfl, hrn⟩
     · exact ⟨[], (List.append_nil _).symm, fun _ h => nomatch h⟩
@@ -2288,8 +2237,6 @@ theorem find_none_foreign {rec : List RBlock} {x : Name} (hs : ∀ r ∈ rec, RS
     rec.findSome? (fun r => ((List.range r.nuser).find? fun d => (r.b.types[d]!).name == x).map (r, ·)) = none :=
   List.findSome?_eq_none_iff.mpr fun r hr => by rw [find_none_of_foreign (hs r hr) (hx r hr)]; rfl
 
-/-- A step keeps `indOf` at a present name: the appended record is fresh, and
-`RBlock.find` returns the first match. -/
 theorem Step.indOf_eq {base : VEnv} {E env rec E' env' rec'} (h : Step base E env rec E' env' rec')
     {x : Name} (hx : Kept E env x) : indOf rec' x = indOf rec x := by
   rcases h.newShape with rfl | ⟨r, rfl, hrn⟩
@@ -2300,7 +2247,6 @@ theorem Step.indOf_eq {base : VEnv} {E env rec E' env' rec'} (h : Step base E en
     unfold indOf RBlock.find
     rw [findSome?_append_none hn rec]
 
-/-- A step keeps `indFactsOf` at a kept name (C-(i)): `RBlock.find` and `isRecK` are kept there. -/
 theorem Step.indFactsOf_eq {base : VEnv} {E env rec E' env' rec'} (h : Step base E env rec E' env' rec')
     {x : Name} (hx : Kept E env x) : indFactsOf (isRecK E') rec' x = indFactsOf (isRecK E) rec x := by
   have hir := h.isRecK_of hx.1 fun _ hd => hx.2 x hd
@@ -2315,14 +2261,11 @@ theorem Step.indFactsOf_eq {base : VEnv} {E env rec E' env' rec'} (h : Step base
   unfold indFactsOf
   rw [hfind, hir]
 
-/-- A name in no record's `rbNames` names no record's user type. `RShape` bounds `nuser`, so
-`RBlock.find` reads only the user types `rbNames` lists (without it, `.anonymous`). -/
 theorem indOf_foreign {rec : List RBlock} {x : Name} (hs : ∀ r ∈ rec, RShape r) (hx : ∀ r ∈ rec, x ∉ rbNames r) :
     indOf rec x = none := by
   unfold indOf RBlock.find
   rw [find_none_foreign hs hx]; rfl
 
-/-- At a name of no old record, `indOf` reads only the appended records. -/
 theorem indOf_append_foreign {rec : List RBlock} {x : Name} (hs : ∀ r ∈ rec, RShape r) (hx : ∀ r ∈ rec, x ∉ rbNames r)
     (l : List RBlock) :
     indOf (rec ++ l) x = indOf l x := by
@@ -2346,7 +2289,7 @@ theorem Step.coreCtorParams_eq {base : VEnv} {E env rec E' env' rec'} (h : Step 
   coreCtorParams_congr fun m hm => by rw [hcore m hm, h.hasCoreDecl_mono (hcore m hm)]
 
 theorem Step.indParamsOf_eq {base : VEnv} {E env rec E' env' rec'} (h : Step base E env rec E' env' rec')
-    (hI : Inv base E env rec) (hJ : Inv2 base E env rec) {x : Name} (hx : env.constants x ≠ none)
+    (_hI : Inv base E env rec) (hJ : Inv2 base E env rec) {x : Name} (hx : env.constants x ≠ none)
     (hcore : ∀ m, coreDep x = some m → hasCoreDecl E m = true) :
     indParamsOf (E'.map KDecl.decl) x = indParamsOf (E.map KDecl.decl) x := by
   have hfresh : ∀ (tys : List InductiveType) (ns : List Name), tys.map (·.name) = ns →
@@ -2369,7 +2312,7 @@ theorem Step.indParamsOf_eq {base : VEnv} {E env rec E' env' rec'} (h : Step bas
       · next hany =>
         have htx : t.name = x := by simpa using hany
         obtain ⟨hnps, hdep⟩ := coreShape_row hrow
-        rw [indParamsOf_base hJ.entCore (htx ▸ hb), if_pos (hcore _ (htx ▸ hdep)), ← htx, hnps]
+        rw [indParamsOf_base hJ.entCore (htx ▸ hb), ite_eq_left (hcore _ (htx ▸ hdep)), ← htx, hnps]
       · rfl
   | defn => rw [List.map_append, List.map_singleton, indParamsOf_append]
   | thm => rw [List.map_append, List.map_singleton, indParamsOf_append]
@@ -2389,8 +2332,6 @@ theorem Step.indParamsOf_eq {base : VEnv} {E env rec E' env' rec'} (h : Step bas
       exact (nested_fresh haux hadd).types t ht)]
     rfl
 
-/-- A step keeps `indKOf` at a present name whose core declaration is taken: a core entry is the first of its name
-(`neOk`), and every other new type name is fresh. -/
 theorem Step.indKOf_eq {base : VEnv} {E env rec E' env' rec'} (h : Step base E env rec E' env' rec')
     {x : Name} (hx : env.constants x ≠ none) (hcore : ∀ m, coreDep x = some m → hasCoreDecl E m = true) :
     indKOf (E'.map KDecl.decl) x = indKOf (E.map KDecl.decl) x := by
@@ -2437,8 +2378,6 @@ theorem Step.indKOf_eq {base : VEnv} {E env rec E' env' rec'} (h : Step base E e
       obtain ⟨t, ht, rfl⟩ := List.mem_map.mp hn'
       exact (nested_fresh haux hadd).types t ht)
 
-/-- A step keeps every reader at the names of `P`: present before it, their core declarations already taken, no
-nested record restoring them, and their iota rules naming `P` only. -/
 theorem Step.same {base : VEnv} {E env rec E' env' rec'} (h : Step base E env rec E' env' rec')
     (hI : Inv base E env rec) (hJ : Inv2 base E env rec) {P : Name → Prop}
     (hpres : ∀ c, P c → env.constants c ≠ none)
@@ -2468,12 +2407,12 @@ theorem good_mono {P Q : Name → Prop} (h : ∀ c, P c → Q c) : ∀ {e : Expr
   | .mvar _, _ => trivial
   | .sort _, _ => trivial
   | .const c _, hc => h c hc
-  | .app f a, ⟨h1, h2⟩ => ⟨good_mono h h1, good_mono h h2⟩
-  | .lam _ t b _, ⟨h1, h2⟩ => ⟨good_mono h h1, good_mono h h2⟩
-  | .forallE _ t b _, ⟨h1, h2⟩ => ⟨good_mono h h1, good_mono h h2⟩
-  | .letE _ t v b _, ⟨h1, h2, h3⟩ => ⟨good_mono h h1, good_mono h h2, good_mono h h3⟩
+  | .app _f _a, ⟨h1, h2⟩ => ⟨good_mono h h1, good_mono h h2⟩
+  | .lam _ _t _b _, ⟨h1, h2⟩ => ⟨good_mono h h1, good_mono h h2⟩
+  | .forallE _ _t _b _, ⟨h1, h2⟩ => ⟨good_mono h h1, good_mono h h2⟩
+  | .letE _ _t _v _b _, ⟨h1, h2, h3⟩ => ⟨good_mono h h1, good_mono h h2, good_mono h h3⟩
   | .mdata _ e, h1 => good_mono h (e := e) h1
-  | .proj S _ e, ⟨h1, h2⟩ => ⟨h S h1, good_mono h h2⟩
+  | .proj S _ _e, ⟨h1, h2⟩ => ⟨h S h1, good_mono h h2⟩
   | .lit (.natVal _), ⟨h1, h2, h3⟩ => ⟨h _ h1, h _ h2, h _ h3⟩
   | .lit (.strVal _), ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ =>
     ⟨h _ h1, h _ h2, h _ h3, h _ h4, h _ h5, h _ h6, h _ h7, h _ h8, h _ h9⟩
@@ -2484,12 +2423,10 @@ theorem nested_names {E : List KDecl} {env : VEnv} {rec : List RBlock} {lps : Li
     (b.types.take ud.types.length).map (·.name) = tys.map (·.name) :=
   nestedE_names hne
 
-/-- The user types fit in the block. `udOfK` maps `tys` one to one,
-so `ud.types.length = tys.length`, and `nested_names` puts that many names in `b.types.take ud.types.length`. -/
 theorem nested_nuser_le {E : List KDecl} {env : VEnv} {rec : List RBlock} {lps : List Name} {nps n : Nat}
     {tys : List InductiveType} {recs : List KRec} {ud : UDecl} {b : SBlock} {tr : Translated} {fams : List Fam}
     (hne : nestedE (fun _ => true) n E env rec lps nps tys recs = some (ud, tr, b, fams))
-    (hnwf : NestedWF tr b ud.types.length rec env ud fams)
+    (_hnwf : NestedWF tr b ud.types.length rec env ud fams)
     {env' : VEnv} (himg : UDeclImage (defValOf E) (recView E rec) env' rec lps nps tys ud) :
     ud.types.length ≤ b.ntypes := by
   have h := congrArg List.length (nested_names hne)
@@ -2510,7 +2447,6 @@ theorem isNonemptyDecl_of_hasCoreDecl {k : KDecl} (h : hasCoreDecl [k] `Nonempty
   unfold isNonemptyDecl
   split at h <;> simp_all
 
-/-- A core declaration declares its type's name (`freshK` reads `declaredK`). -/
 theorem hasCoreDecl_declared {E : List KDecl} {n : Name} (h : hasCoreDecl E n = true) : declaredK E n = true := by
   obtain ⟨d, hd, hdn⟩ := List.any_eq_true.mp h
   obtain ⟨k, hk, rfl⟩ := List.mem_map.mp hd
@@ -2522,7 +2458,6 @@ theorem hasCoreDecl_declared {E : List KDecl} {n : Name} (h : hasCoreDecl E n = 
     simp [beq_iff_eq.mp hdn]
   · cases hdn
 
-/-- A plain block's names are constants of the environment `add` gives. -/
 theorem add_rb_present {env env₁ : VEnv} {b : SBlock} (hadd : b.add env = some env₁) :
     ∀ y ∈ rbNames (RBlock.plain b), env₁.constants y ≠ none := by
   intro y hy
@@ -2532,8 +2467,6 @@ theorem add_rb_present {env env₁ : VEnv} {b : SBlock} (hadd : b.add env = some
   · exact h
   · rwa [addEta_constants] at h
 
-/-- `AdmitsK.core`'s premises give `Step.core`'s `neOk`: `freshK` refuses a second `Nonempty` entry, and
-`Core.NonemptyIn base` puts `Nonempty`'s names in `base`. -/
 theorem coreLogK_neOk {base env : VEnv} {E : List KDecl} {rec : List RBlock} {k : KDecl} (hle : base ≤ env)
     (hlog : coreLogK E k = true)
     (hne : isNonemptyDecl k.decl = true → Core.NonemptyIn base ∧ recNamedK rec `Nonempty = false) :
@@ -2622,11 +2555,6 @@ def PAt (zN : Name → Prop) (E : List KDecl) (env : VEnv) (c : Name) : Prop :=
 def CG (zN : Name → Prop) (E : List KDecl) (env : VEnv) (rec : List RBlock) : Prop :=
   ClosedAt (PAt zN E env) (defValOf E) (recView E rec) (typeOfEnvV (recView E rec).small env) (siteInfo (fun _ => true) rec)
 
-/-- The closure's chain: `AdmitsK`'s steps with Spec_K's own image functions at the closure's states, the kernel
-terms each step translates over the state's names, no typing premise, and closedness after each step. A definition
-or theorem enters with its type (and a definition with its value and equation); GenItem adds theorems and opaques
-without equation. A nested block enters with `nestedE`'s record and `addNested`'s constants and no certified typings
-(`fams = []`: `addCertified` adds none, and `zenv ≤ env` still holds against a prefix that adds its own). -/
 inductive ZSteps (base : VEnv) (zN : Name → Prop) : List KDecl → VEnv → List RBlock → Prop where
   | base : CG zN [] base [] → ZSteps base zN [] base []
   | core {E env rec k} : ZSteps base zN E env rec → CoreLike base k.decl → neOk E env k.decl = true →
@@ -2699,14 +2627,9 @@ structure Rel (zN : Name → Prop) (zE : List KDecl) (zenv : VEnv) (zrec : List 
   le : zenv ≤ env
   core : ∀ m, hasCoreDecl zE m = true → hasCoreDecl E m = true
   nat : NatRec zrec → NatRec rec
-  /-- The container facts `iotaOfNested` reads (`indFactsOf`, from a plain or a nested record's user type)
-  at a closure name. `Same` does not hold them: they read `isRecK`, which no reader of `Agree` exposes. -/
   facts : ∀ C, PAt zN zE zenv C → indFactsOf (isRecK E) rec C = indFactsOf (isRecK zE) zrec C
 
-/-! #### Literal roots at a prefix with no new root
-
-`Agree.rootEq` holds between two environments that hold no `_litq` and no `_litv` constant: both read every literal
-under `_lit`. A prefix with `NoNewRoots` passes it down to every environment below it, the closure's included. -/
+/-! #### Literal roots at a prefix with no new root -/
 
 theorem NoNewRoots.of_le {e e' : VEnv} (h : NoNewRoots e') (hle : e ≤ e') : NoNewRoots e :=
   fun s => ⟨fresh_of_le hle (h s).1, fresh_of_le hle (h s).2⟩
@@ -2717,8 +2640,6 @@ theorem rootEq_of_nnr {sm sm' : Name → Bool} {env env' : VEnv} (h : NoNewRoots
   rootEq_of_qv (fun s => by simp only [typeOfEnvV_isSome, (h s).1, (h s).2, Option.isSome_none, and_self])
     (fun s => by simp only [typeOfEnvV_isSome, (h' s).1, (h' s).2, Option.isSome_none, and_self]) s
 
-/-- A block whose type names are constants of an environment with `NoNewRoots` declares no `_litq` or `_litv`
-name. -/
 theorem qvFree_of_names {env : VEnv} (hN : NoNewRoots env) {tys : List InductiveType} {L : List Name}
     (h : L = tys.map (·.name)) (hp : ∀ x ∈ L, env.constants x ≠ none) : QVFree tys := fun t ht s =>
   have hx := hp t.name (h ▸ List.mem_map_of_mem ht)
@@ -2778,7 +2699,6 @@ theorem readers_base {base : VEnv} {E env rec} (hI : Inv base E env rec) (hJ : I
   · show ((ctorParamsOf rec c).orElse fun _ => coreCtorParams (fun _ => true) E c) = coreCtorParams (fun _ => true) E c
     rw [ctorParamsOf_foreign hf.names]; rfl
 
-/-- Two states agree at a name of `base` once they agree on its core declaration. -/
 theorem same_base {base : VEnv} {E env rec E' env' rec'} (hI : Inv base E env rec) (hJ : Inv2 base E env rec)
     (hI' : Inv base E' env' rec') (hJ' : Inv2 base E' env' rec') {c : Name} (hc : base.constants c ≠ none)
     (hcd : ∀ m, coreDep c = some m → hasCoreDecl E' m = hasCoreDecl E m)
@@ -2821,7 +2741,7 @@ theorem indParamsOf_fresh {E : List KDecl} {env : VEnv}
     cases d with
     | inductDecl lps nps tys u =>
       dsimp only
-      rw [if_neg, ih]
+      rw [ite_eq_right, ih]
       intro hany
       obtain ⟨t, ht, he⟩ := List.any_eq_true.mp hany
       exact hent _ (List.mem_append_right _ (.head _)) lps nps tys u rfl t ht (beq_iff_eq.mp he ▸ hx)
@@ -2842,7 +2762,6 @@ theorem coreCtorParams_fresh {x : Name} (hx : x ∉ coreNames) (E : List KDecl) 
     exfalso; apply hx
     rcases coreCtorParams_some h with rfl | rfl | rfl <;> decide
 
-/-- A prefix step the closure does not take keeps `Rel`. -/
 theorem Rel.stepA {base : VEnv} {zN : Name → Prop} {zE : List KDecl} {zenv : VEnv} {zrec : List RBlock}
     {E : List KDecl} {env : VEnv} {rec : List RBlock} {E' env' rec'} (hR : Rel zN zE zenv zrec E env rec)
     (hcg : CG zN zE zenv zrec) (hI : Inv base E env rec) (hJ : Inv2 base E env rec)
@@ -2871,8 +2790,8 @@ theorem addConst_mono {e f e' f' : VEnv} {n : Name} {ci : VConstant} (hle : e �
   refine ⟨fun {x a} h => ?_, fun h => hle.2 h⟩
   dsimp only at h ⊢
   by_cases hnx : n = x
-  · rw [if_pos hnx] at h ⊢; exact h
-  · rw [if_neg hnx] at h ⊢; exact hle.1 h
+  · rw [ite_eq_left hnx] at h ⊢; exact h
+  · rw [ite_eq_right hnx] at h ⊢; exact hle.1 h
 
 theorem addDefEq_mono {e f : VEnv} (hle : e ≤ f) (d : VDefEq) : e.addDefEq d ≤ f.addDefEq d :=
   ⟨fun h => hle.1 h, fun h => Or.imp id hle.2 h⟩
@@ -2911,7 +2830,6 @@ theorem plainEnvK_mono (tys : List InductiveType) (b : SBlock) {e f : VEnv} (hle
   · exact hle
   · exact addEta_mono b hle
 
-/-- A name a plain block adds is one of its record's names. -/
 theorem plain_new {env env₁ : VEnv} {b : SBlock} (hadd : b.add env = some env₁) {x : Name}
     (hx : env.constants x = none) (hx' : (b.addEta env₁).constants x ≠ none) : x ∈ rbNames (RBlock.plain b) := by
   obtain ⟨e₁, e₂, e₃, h1, h2, h3, rfl⟩ := BlockModel.add_spec hadd
@@ -2921,7 +2839,7 @@ theorem plain_new {env env₁ : VEnv} {b : SBlock} (hadd : b.add env = some env�
   have hnt : (RBlock.plain b).b.types.take (RBlock.plain b).nuser = b.types := by
     simp [RBlock.plain, SBlock.ntypes]
   unfold Transfer.rbNames
-  rw [if_pos (show (RBlock.plain b).tr.aux.isEmpty = true from rfl), hnt]
+  rw [ite_eq_left (show (RBlock.plain b).tr.aux.isEmpty = true from rfl), hnt]
   simp only [List.mem_append, List.mem_map, List.mem_flatMap]
   rcases (addFold_spec h3).2.2.2.1 x ci hci with ⟨y, hy, hyx, -⟩ | h
   · obtain ⟨d, hd, rfl⟩ := List.mem_map.mp hy
@@ -2990,7 +2908,6 @@ theorem smallRec_single_drop {k : KDecl} {rec l : List RBlock} {x : Name}
         (rw [h lps nps tys u hdk t ht (beq_iff_eq.mp hx) r hr] at hc; cases hc), Bool.false_or]
   · rfl
 
-/-- `smallRec` at a name fresh before a non-nested step: the old entries and records read nothing there. -/
 theorem Step.fresh_small {base : VEnv} {E env rec E' env' rec'} (h : Step base E env rec E' env' rec')
     (hI : Inv base E env rec) (hJ : Inv2 base E env rec) {x : Name} (hf : Foreign E rec x) {k : KDecl}
     {l : List RBlock} (hE : E' = E ++ [k]) (hr : rec' = rec ++ l) (hpl : ∀ r ∈ l, r.tr.aux = []) :
@@ -3064,8 +2981,6 @@ theorem iotaOfPlain_append_foreign {s ir : Name → Bool} {rec l : List RBlock} 
   unfold iotaOfPlain at h0 ⊢
   rw [List.findSome?_append, h0]; rfl
 
-/-- Every reader at a name foreign to the records and definitions before a non-nested step reads only the step's own
-entry and record, and the core readers. -/
 theorem post_foreign {E : List KDecl} {rec : List RBlock} {k : KDecl} {l : List RBlock} {x : Name}
     (hf : Foreign E rec x) (hnp : indParamsOf (E.map KDecl.decl) x = none)
     (hpl : ∀ r ∈ l, r.tr.aux = []) (hs1 : smallRec E (rec ++ l) x = false)
@@ -3106,7 +3021,6 @@ theorem post_foreign {E : List KDecl} {rec : List RBlock} {k : KDecl} {l : List 
     rw [indParamsOf_append, show [k.decl] = [] ++ [k.decl] from rfl, indParamsOf_append, hnp]
     rfl
 
-/-- `post_foreign` at a name fresh before the step: no core reader reads it. -/
 theorem post_fresh {E : List KDecl} {rec : List RBlock} {k : KDecl} {l : List RBlock} {x : Name}
     (hf : Foreign E rec x) (hxc : x ∉ coreNames) (hnp : indParamsOf (E.map KDecl.decl) x = none)
     (hpl : ∀ r ∈ l, r.tr.aux = []) (hs1 : smallRec E (rec ++ l) x = false)
@@ -3121,8 +3035,6 @@ theorem post_fresh {E : List KDecl} {rec : List RBlock} {k : KDecl} {l : List RB
   rw [coreCtorParams_fresh hxc, orElse_none'] at a4
   exact ⟨a1, a2, a3, a4, a5, a6, a7⟩
 
-/-- Every reader but `small` and `iota` at a name fresh before any step reads only the step's own entry and record
-(`post_fresh` without its plain-record premises). -/
 theorem post_freshN {E : List KDecl} {rec : List RBlock} {k : KDecl} {l : List RBlock} {x : Name}
     (hf : Foreign E rec x) (hxc : x ∉ coreNames) (hnp : indParamsOf (E.map KDecl.decl) x = none) :
     defValOf (E ++ [k]) x = defValOf [k] x ∧
@@ -3152,8 +3064,6 @@ theorem post_freshN {E : List KDecl} {rec : List RBlock} {k : KDecl} {l : List R
     rw [indParamsOf_append, show [k.decl] = [] ++ [k.decl] from rfl, indParamsOf_append, hnp]
     rfl
 
-/-- At a name fresh before a nested step `smallRec` reads `false`: the nested record matches no entry, and an old
-plain record that matched would list `x` among its recursors. -/
 theorem smallRec_fresh_nested {E : List KDecl} {rec : List RBlock} {x : Name} (hf : Foreign E rec x) {k : KDecl}
     {r : RBlock} (haux : r.tr.aux ≠ []) : smallRec (E ++ [k]) (rec ++ [r]) x = false := by
   rw [smallRec_rec_append fun _ _ _ _ _ _ _ _ _ => smallCond_nested haux, smallRec_append,
@@ -3188,9 +3098,8 @@ theorem iotaOfPlain_single_nested {s ir : Name → Bool} {r : RBlock} (haux : r.
     | nil => exact absurd h haux
     | cons _ _ => rfl
   dsimp only
-  rw [if_pos (by rw [ha, Bool.and_false]; rfl)]
+  rw [ite_eq_left (by rw [ha, Bool.and_false]; rfl)]
 
-/-- At a name fresh before a nested step, `iota` reads only `iotaOfNested`. -/
 theorem iota_fresh_nested {E : List KDecl} {rec : List RBlock} {x : Name} (hf : Foreign E rec x)
     (hxc : x ∉ coreNames) {k : KDecl} {r : RBlock} (haux : r.tr.aux ≠ []) :
     (recView (E ++ [k]) (rec ++ [r])).iota x =
@@ -3202,8 +3111,6 @@ theorem iota_fresh_nested {E : List KDecl} {rec : List RBlock} {x : Name} (hf : 
   rw [iotaOfPlain_append_foreign hf.names, iotaOfPlain_single_nested haux]
   rfl
 
-/-- `iotaOfNested`'s body at one record, reading the whole list `rec` (Defs.lean 1297-1323, copied so that
-`iotaOfNested_eq` is `rfl`). -/
 def nestedAt (small : Name → Bool) (isRec : Name → Bool) (rec : List RBlock) (c : Name) (r : RBlock) :
     Option IotaK :=
     if r.tr.aux.isEmpty then none else
@@ -3255,11 +3162,9 @@ theorem nestedAt_foreign {s ir : Name → Bool} {W : List RBlock} {x : Name} {r 
         simp only [guard]
         have hne : o.name ≠ x := fun he => hx (he ▸ mem_rbNames_nested (by simpa using ha)
           (List.mem_of_getElem? ho))
-        rw [if_neg (by simp only [beq_iff_eq]; exact hne)]
+        rw [ite_eq_right (by simp only [beq_iff_eq]; exact hne)]
         rfl
 
-/-- `nestedAt` with `small`, `isRec` and the whole list changed: equal when the rules' constants agree on `small`,
-the user types on `isRec`, and the containers' facts (`indFactsOf`) agree. -/
 theorem nestedAt_congr {s s' ir ir' : Name → Bool} {W W' : List RBlock} {Q : Name → Prop}
     (hs : ∀ y, Q y → s' y = s y) {x : Name} {r : RBlock}
     (hir : ∀ d < r.nuser, ∀ t, r.b.types[d]? = some t → ir' t.name = ir t.name)
@@ -3271,11 +3176,11 @@ theorem nestedAt_congr {s s' ir ir' : Name → Bool} {W W' : List RBlock} {Q : N
   · rfl
   · next ha =>
     dsimp only at hP ⊢
-    rw [if_neg (by simpa using ha)] at hP
+    rw [ite_eq_right (by simpa using ha)] at hP
     split
     · rfl
     · next hn =>
-      rw [if_neg hn] at hP
+      rw [ite_eq_right hn] at hP
       refine findSome?_congr'' (P := fun I => ∀ q ∈ I.rules, Good Q q.2.2) ?_ hP
       intro d hd hPd
       simp only [bind, Option.bind] at hPd ⊢
@@ -3361,7 +3266,6 @@ theorem nestedAt_congr {s s' ir ir' : Name → Bool} {W W' : List RBlock} {Q : N
                           | some sc => intro hy; cases hy
                 | _ => intro; rfl
 
-/-- `iotaOfNested` at a name of the last record only, over two lists that differ before it. -/
 theorem iotaOfNested_congr2 {s s' ir ir' : Name → Bool} {L L' : List RBlock} {r : RBlock} {Q : Name → Prop}
     (hs : ∀ y, Q y → s' y = s y) {x : Name} (hL : ∀ r ∈ L, x ∉ rbNames r) (hL' : ∀ r ∈ L', x ∉ rbNames r)
     (hir : ∀ d < r.nuser, ∀ t, r.b.types[d]? = some t → ir' t.name = ir t.name)
@@ -3378,7 +3282,6 @@ theorem iotaOfNested_congr2 {s s' ir ir' : Name → Bool} {L L' : List RBlock} {
   rw [hz, iotaOfNested_eq, List.findSome?_append, h2, Option.none_or, findSome?_single]
   exact nestedAt_congr hs hir hin fun I hI => hg I (hz ▸ hI)
 
-/-- `isRecK` after an entry, at a name no earlier entry declares as a type: the entry's own. -/
 theorem isRecK_undeclared {E : List KDecl} {x : Name}
     (h : ∀ k' ∈ E, ∀ lps nps tys u, k'.decl = .inductDecl lps nps tys u → ∀ t ∈ tys, t.name ≠ x) (k : KDecl) :
     isRecK (E ++ [k]) x = isRecK [k] x := by
@@ -3418,7 +3321,6 @@ theorem find_none_of_types {rec : List RBlock} {x : Name} (hs : ∀ r ∈ rec, R
   unfold RBlock.find
   exact List.findSome?_eq_none_iff.mpr fun r hr => by rw [hf r hr]; rfl
 
-/-- At a name of `base` other than `Nonempty`, no record has a user type (`Inv2.names`). -/
 theorem find_base_none {base : VEnv} {E env rec} (hI : Inv base E env rec) (hJ : Inv2 base E env rec) {c : Name}
     (hb : ¬base.constants c = none) (hcN : c ≠ `Nonempty) : RBlock.find rec c = none :=
   find_none_of_types (fun r hr => (hI.recs r hr).1) fun r hr t ht he => by
@@ -3426,7 +3328,6 @@ theorem find_base_none {base : VEnv} {E env rec} (hI : Inv base E env rec) (hJ :
     · exact hb (he ▸ h)
     · exact hcN (he ▸ neR_types (List.mem_of_mem_take ht))
 
-/-- Before `Nonempty`'s core entry no record has a user type named `Nonempty`. -/
 theorem find_ne_none {base : VEnv} {E env rec} (hI : Inv base E env rec) (hJ : Inv2 base E env rec)
     (hE : hasCoreDecl E `Nonempty = false) (hb : base.constants `Nonempty ≠ none) :
     RBlock.find rec `Nonempty = none :=
@@ -3448,8 +3349,6 @@ theorem indFactsOf_none {ir : Name → Bool} {rec : List RBlock} {x : Name} (h :
     indFactsOf ir rec x = none := by
   unfold indFactsOf; rw [h]; rfl
 
-/-- A `Nonempty` entry is the first one and records exactly `neR` (`neOk`); no other step declares `Nonempty`,
-which `base` holds. -/
 theorem Step.ne_new {base : VEnv} {E env rec E' env' rec'} (h : Step base E env rec E' env' rec') {k : KDecl}
     {l : List RBlock} (hE : E' = E ++ [k]) (hr : rec' = rec ++ l) (hI : Inv base E env rec)
     (hk : isNonemptyDecl k.decl = true) (hb : base.constants `Nonempty ≠ none) :
@@ -3459,7 +3358,7 @@ theorem Step.ne_new {base : VEnv} {E env rec E' env' rec'} (h : Step base E env 
   | core _ hne =>
     obtain rfl := List.singleton_inj.mp (List.append_cancel_left hE.symm)
     refine ⟨(neOk_spec hne hk).1, ?_⟩
-    rw [coreRecK_eq, if_pos hk] at hr
+    rw [coreRecK_eq, ite_eq_left hk] at hr
     exact (List.append_cancel_left hr).symm
   | defn | thm | opaq =>
     obtain rfl := List.singleton_inj.mp (List.append_cancel_left hE.symm)
@@ -3479,7 +3378,6 @@ theorem Step.ne_new {base : VEnv} {E env rec E' env' rec'} (h : Step base E env 
     apply hb; rw [← ht₀, ← he]
     exact fresh_of_le hI.le ((nested_fresh haux hadd).types t' ht')
 
-/-- `Rel.facts` after a step both chains take with the same records `l`. -/
 theorem Rel.facts_step {base : VEnv} (hbase : HBase base) {zN : Name → Prop} {zE : List KDecl} {zenv : VEnv}
     {zrec : List RBlock} {E : List KDecl} {env : VEnv} {rec : List RBlock} {k : KDecl} {l : List RBlock}
     {zenv' env' : VEnv} (hR : Rel zN zE zenv zrec E env rec)
@@ -3528,8 +3426,6 @@ theorem Rel.facts_step {base : VEnv} (hbase : HBase base) {zN : Name → Prop} {
     · rw [indFactsOf_none (find_base_none (hs.inv hI) hJ' hb hcN),
         indFactsOf_none (find_base_none (hzs.inv hzI) hzJ' hb hcN)]
 
-/-- `isRecK` at a plain record a step appends reads only the step's own entry: the record's types are fresh, or it is
-`neR` before any `Nonempty` entry. -/
 theorem Step.isRecK_new {base : VEnv} {E env rec E' env' rec'} (h : Step base E env rec E' env' rec')
     (hI : Inv base E env rec) (hJ : Inv2 base E env rec) (hb : base.constants `Nonempty ≠ none) {k : KDecl}
     {l : List RBlock} (hr : rec' = rec ++ l) :
@@ -3549,8 +3445,6 @@ theorem Step.isRecK_new {base : VEnv} {E env rec E' env' rec'} (h : Step base E 
 
 /-! ### `indKOf` after a step both chains take -/
 
-/-- Appending one entry to both logs keeps `indKOf` at `c` when it kept it before, unless the entry declares `c`, where
-both read the entry. -/
 theorem indKOf_snoc_congr {ds ds' : List Declaration} (d : Declaration) {c : Name}
     (h : (∀ lps nps tys u, d = .inductDecl lps nps tys u → (tys.any fun t => t.name == c) = false) →
       indKOf ds' c = indKOf ds c) :
@@ -3567,7 +3461,6 @@ theorem indKOf_snoc_congr {ds ds' : List Declaration} (d : Declaration) {c : Nam
         exact List.any_eq_false.mpr fun t ht he => (List.find?_eq_none.mp hf t ht) he
   | _ => exact h fun _ _ _ _ he => by cases he
 
-/-- At a name of `base` that is no core inductive, no entry declares a type (`Inv2.entCore`). -/
 theorem indKOf_base_none {base : VEnv} {E : List KDecl}
     (hJ : ∀ k ∈ E, ∀ lps nps tys u, k.decl = .inductDecl lps nps tys u → ∀ t ∈ tys,
       base.constants t.name ≠ none → tys = [t] ∧ (t.name, nps, t.ctors.map (·.name)) ∈ coreShape)
@@ -3583,8 +3476,6 @@ theorem indKOf_base_none {base : VEnv} {E : List KDecl}
     obtain ⟨-, hr⟩ := hJ k (List.mem_append_right _ (.head _)) lps nps tys u hd t ht (htc ▸ hc)
     exact hrow _ _ (htc ▸ hr)
 
-/-- A step both chains take keeps `indKOf` at a closure name of `base`: the entry declares it on both sides, or the
-closure held its core entry before (`typeDeps` is empty at a core inductive), or no entry declares it. -/
 theorem indKOf_step_base {base : VEnv} {zN : Name → Prop} {zE E : List KDecl} {zenv zenv' : VEnv} {k : KDecl}
     (hzJ : ∀ k ∈ zE, ∀ lps nps tys u, k.decl = .inductDecl lps nps tys u → ∀ t ∈ tys,
       base.constants t.name ≠ none → tys = [t] ∧ (t.name, nps, t.ctors.map (·.name)) ∈ coreShape)
@@ -3618,7 +3509,6 @@ theorem indKOf_step_base {base : VEnv} {zN : Name → Prop} {zE E : List KDecl} 
   · have hrow' : ∀ a l, (c, a, l) ∉ coreShape := fun a l h => hrow ⟨a, l, h⟩
     rw [indKOf_base_none hJ hb hrow', indKOf_base_none hzJ hb hrow']
 
-/-- A step both chains take keeps `indKOf` at a name absent before on both sides: only the entry can declare it. -/
 theorem indKOf_step_fresh {zE E : List KDecl} {zenv env : VEnv} {k : KDecl}
     (hzent : ∀ k ∈ zE, ∀ lps nps tys u, k.decl = .inductDecl lps nps tys u → ∀ t ∈ tys, zenv.constants t.name ≠ none)
     (hent : ∀ k ∈ E, ∀ lps nps tys u, k.decl = .inductDecl lps nps tys u → ∀ t ∈ tys, env.constants t.name ≠ none)
@@ -3627,8 +3517,6 @@ theorem indKOf_step_fresh {zE E : List KDecl} {zenv env : VEnv} {k : KDecl}
   rw [List.map_append, List.map_singleton, List.map_append, List.map_singleton]
   exact indKOf_snoc_congr _ fun _ => by rw [indKOf_fresh hent hx, indKOf_fresh hzent hz]
 
-/-- Two states after the same non-nested entry and records agree at a name foreign to both prefixes, once they agree
-on its core readers and on `smallRec` where the closure's iota rules read. -/
 theorem same_post {base : VEnv} {Q : Name → Prop} {zE E : List KDecl} {zenv env zenv' env' : VEnv}
     {zrec rec : List RBlock} {k : KDecl} {l : List RBlock} {c : Name}
     (hzI : Inv base zE zenv zrec) (hzJ : Inv2 base zE zenv zrec) (hI : Inv base E env rec)
@@ -3662,7 +3550,6 @@ theorem same_post {base : VEnv} {Q : Name → Prop} {zE E : List KDecl} {zenv en
   · exact hK
   · rw [piSiteOf_congr a6 (piFind_append_foreign hfp.names), piSiteOf_congr b6 (piFind_append_foreign hfz.names)]
 
-/-- No entry before `Nonempty`'s core entry makes `hasCoreDecl` true at a name of `neNames`. -/
 theorem hasCoreDecl_neNames {base : VEnv} {E env rec} (hJ : Inv2 base E env rec)
     (hE : hasCoreDecl E `Nonempty = false) {c : Name} (hc : c ∈ neNames) (hb : base.constants c ≠ none) :
     hasCoreDecl E c = false := by
@@ -3677,8 +3564,6 @@ theorem typeDeps_neNames {c : Name} (hc : c ∈ neNames) : typeDeps c = [] := by
   simp only [neNames, List.mem_cons, List.not_mem_nil, or_false] at hc
   rcases hc with rfl | rfl | rfl <;> decide
 
-/-- A step both chains take keeps `Rel`, given the closure's closedness after it, the same entry and records on both
-sides, and that a name the closure adds is fresh on the prefix side. -/
 theorem Rel.stepB {base : VEnv} (hbase : HBase base) {zN : Name → Prop} {zE : List KDecl} {zenv : VEnv}
     {zrec : List RBlock} {E : List KDecl} {env : VEnv} {rec : List RBlock} {k : KDecl} {l : List RBlock}
     {zenv' env' : VEnv} (hR : Rel zN zE zenv zrec E env rec) (hcg : CG zN zE zenv zrec)
@@ -3711,8 +3596,6 @@ theorem Rel.stepB {base : VEnv} (hbase : HBase base) {zN : Name → Prop} {zE : 
   have hKB : ∀ c, PAt zN (zE ++ [k]) zenv' c → base.constants c ≠ none →
       indKOf ((E ++ [k]).map KDecl.decl) c = indKOf ((zE ++ [k]).map KDecl.decl) c :=
     fun c hc hb => indKOf_step_base hzJ.entCore hJ.entCore hzI.le hR.same.indK hb hc
-  -- a name of `base`: kept before on the closure (`hSB`), `Nonempty`'s names at its first entry (`same_post`), or a
-  -- name no record holds on either side (`same_base`)
   have hcase : ∀ c, PAt zN (zE ++ [k]) zenv' c → base.constants c ≠ none →
       (c ∈ neNames ∧ hasCoreDecl zE `Nonempty = true ∧ PAt zN zE zenv c) ∨
       (c ∈ neNames ∧ isNonemptyDecl k.decl = true ∧ hasCoreDecl E `Nonempty = false ∧
@@ -3839,7 +3722,6 @@ theorem hasNestedK_congr {np np' : Name → Option Nat} {Q : Name → Prop} (h :
   | .const _ _, _ => rfl
   | .lit _, _ => rfl
 
-/-- The route test reads its parameter counts only at the constants of the constructor types. -/
 theorem notNestedP_congr {np np' : Name → Option Nat} {Q : Name → Prop} (h : ∀ c, Q c → np' c = np c)
     {nps : Nat} {tys : List InductiveType} (htys : ∀ t ∈ tys, ∀ c ∈ t.ctors, Good Q c.type) :
     notNestedP np' nps tys = notNestedP np nps tys := by
@@ -3858,7 +3740,6 @@ theorem siteOfAll_nil_none {x : Name} (hx : x ∉ coreNames) : siteOfAll (fun _ 
   unfold siteOfAll siteOf
   rw [h1, h2]; rfl
 
-/-- At a name fresh in a state's environment every reader reads nothing. -/
 theorem readers_fresh {base : VEnv} (hbase : HBase base) {E env rec} (hI : Inv base E env rec)
     (hJ : Inv2 base E env rec) {x : Name} (hx : env.constants x = none) :
     defValOf E x = none ∧ (recView E rec).iota x = none ∧ (recView E rec).ctor x = none ∧
@@ -3872,7 +3753,6 @@ theorem readers_fresh {base : VEnv} (hbase : HBase base) {E env rec} (hI : Inv b
     rw [ctorParamsOf_foreign hf.names, coreCtorParams_fresh hxc]; rfl
   · rw [siteOfAll_foreign hf.shape hf.names, siteOfAll_nil_none hxc]
 
-/-- `Agree` extends to names fresh on both sides. -/
 theorem agree_extend_fresh {base : VEnv} (hbase : HBase base) {zE : List KDecl} {zenv : VEnv} {zrec : List RBlock}
     {E : List KDecl} {env : VEnv} {rec : List RBlock} (hzI : Inv base zE zenv zrec) (hzJ : Inv2 base zE zenv zrec)
     (hI : Inv base E env rec) (hJ : Inv2 base E env rec) {P F : Name → Prop}
@@ -4005,10 +3885,6 @@ theorem vconstant_ext {a b : VConstant} (h1 : a.uvars = b.uvars) (h2 : a.type = 
   dsimp only at h1 h2
   subst h1 h2; rfl
 
-/-- A nested step both chains take with the same record keeps `Rel`: `Rel.stepB`'s proof with
-`Step.fresh_small` and `post_fresh` at a nested record, whose `iotaOfNested` reads the container's recursor in the
-whole `rec` (`iotaOfPlain small rec (.str C "rec")`); the container's recursor is a closure name present before the
-step, so `Same` gives it on both sides. The certified typings differ (`fams` against `[]`); `hle` carries that. -/
 theorem Rel.stepN {base : VEnv} (hbase : HBase base) {zN : Name → Prop} {zE : List KDecl} {zenv : VEnv}
     {zrec : List RBlock} {E : List KDecl} {env : VEnv} {rec : List RBlock} {k : KDecl} {r : RBlock}
     {zenv' env' : VEnv} (hR : Rel zN zE zenv zrec E env rec) (hcg : CG zN zE zenv zrec)
@@ -4052,8 +3928,6 @@ theorem Rel.stepN {base : VEnv} (hbase : HBase base) {zN : Name → Prop} {zE : 
   have hKB : ∀ c, PAt zN (zE ++ [k]) zenv' c → base.constants c ≠ none →
       indKOf ((E ++ [k]).map KDecl.decl) c = indKOf ((zE ++ [k]).map KDecl.decl) c :=
     fun c hc hb => indKOf_step_base hzJ.entCore hJ.entCore hzI.le hR.same.indK hb hc
-  -- a name of `base`: `Nonempty`'s names are kept before on the closure (a nested step is no `Nonempty` entry), any
-  -- other is in no record on either side (`same_base`)
   have hSA : ∀ c, PAt zN (zE ++ [k]) zenv' c → base.constants c ≠ none →
       Same (· = c) (zE ++ [k]) (zrec ++ [r]) (E ++ [k]) (rec ++ [r]) := fun c hc hb => by
     by_cases hn : c ∈ neNames
@@ -4098,7 +3972,7 @@ theorem Rel.stepN {base : VEnv} (hbase : HBase base) {zN : Name → Prop} {zE : 
           refine iotaOfNested_congr2 (Q := PAt zN (zE ++ [k]) zenv') hsmall hfz.names hfp.names
             (fun d hd t ht => ?_) (fun a ha C us hh => ?_) (fun I hI'' q hq => ?_)
           · have htk : t ∈ r.b.types.take r.nuser := by
-              have : (r.b.types.take r.nuser)[d]? = some t := by rw [List.getElem?_take, if_pos hd, ht]
+              have : (r.b.types.take r.nuser)[d]? = some t := by rw [List.getElem?_take, ite_eq_left hd, ht]
               exact List.mem_of_getElem? this
             rw [isRecK_fresh hI.ent (hrfp.types t htk) k, isRecK_fresh hzI.ent (hrfz.types t htk) k]
           · obtain ⟨C', us', hh', hC⟩ := hrecs a ha
@@ -4120,26 +3994,17 @@ theorem Rel.stepN {base : VEnv} (hbase : HBase base) {zN : Name → Prop} {zE : 
     · exact List.mem_append_left _ (hR.nat h)
     · exact List.mem_append_right _ h
 
-/-- `addCertified` with no families adds nothing (`certTypings _ _ _ _ [] = []`). -/
 theorem addCertified_nil {tr : Translated} {b : SBlock} {nuser : Nat} {rec : List RBlock} {env : VEnv} :
     addCertified tr b nuser rec [] env = env := rfl
 
-/-- `addCertified` only adds equations. -/
 theorem addCertified_le {tr : Translated} {b : SBlock} {nuser : Nat} {rec : List RBlock} {fams : List Fam}
     {env : VEnv} : env ≤ addCertified tr b nuser rec fams env :=
   Nested.le_foldl_addDefEq _ _
 
-/-- The names a log entry declares: `Declaration.getNames` (types, recursors, constructors) and its printed
-recursors (a nested block's `T.rec_i`). -/
 def kNames (k : KDecl) : List Name := k.decl.getNames ++ k.recs.map (·.name)
 
-/-- Every entry of the prefix that declares an auxiliary name is a closure entry (so the closure and the prefix hold the same auxiliary names). The consumer is applied at the
-prefix `E` that ends at the item's own entry: `auxCarry` carries every `_nested` constant before the item, and an
-entry after the item is in no closure. -/
 def AuxCover (zE E : List KDecl) : Prop := ∀ k ∈ E, (∃ x ∈ kNames k, AuxName x) → k ∈ zE
 
-/-- A record list holding a nested record. The cover is asked only of such closures, so a plain item's consumer
-takes no new hypothesis. -/
 def NestedIn (rec : List RBlock) : Prop := ∃ r ∈ rec, r.tr.aux ≠ []
 
 theorem NestedIn.snoc {rec : List RBlock} {r : RBlock} (h : r.tr.aux ≠ []) : NestedIn (rec ++ [r]) :=
@@ -4149,13 +4014,8 @@ theorem not_nestedIn {rec : List RBlock} (h : rec.all (fun r => r.tr.aux.isEmpty
   rintro ⟨r, hr, ha⟩
   exact ha (List.isEmpty_iff.mp (List.all_eq_true.mp h r hr))
 
-/-! #### A log that declares no auxiliary name covers every closure
+/-! #### A log that declares no auxiliary name covers every closure -/
 
-`AuxCover` asks only about entries declaring an `AuxName`. A log with none covers every closure, and `auxFreeB`
-decides it one entry at a time, so a whole-log composition carries it as it carries the entries. -/
-
-/-- The root strings an auxiliary name can have start with `_nested` (`_nested` itself, or `_nested_i` when `J` is
-anonymous). -/
 def nestedRootB (r : String) : Bool := r.toList.take 7 == "_nested".toList
 
 /-- No auxiliary name has this name's root. -/
@@ -4199,7 +4059,6 @@ theorem not_auxName_of_free {x : Name} (h : auxFreeNameB x = true) : ¬ AuxName 
   simp only [auxFreeNameB, hr, hn, Bool.not_true] at h
   cases h
 
-/-- A log whose every entry passes `auxFreeB` gives `item_image_at_prefix`'s cover premise for every closure. -/
 theorem auxCover_of_free {E : List KDecl} (h : E.all auxFreeB = true) (zE : List KDecl) : AuxCover zE E :=
   fun k hk ⟨x, hx, ha⟩ =>
     absurd ha (not_auxName_of_free (List.all_eq_true.mp (List.all_eq_true.mp h k hk) x hx))
@@ -4208,8 +4067,6 @@ theorem cov_skip {zrec : List RBlock} {zE E : List KDecl} {k : KDecl}
     (h : NestedIn zrec → AuxCover zE (E ++ [k])) : NestedIn zrec → AuxCover zE E :=
   fun hn k' hk' ha => h hn k' (List.mem_append_left _ hk') ha
 
-/-- No auxiliary name of an entry is a name of an earlier entry (`Step` alone allows a
-repeated `AuxName` axiom or definition). -/
 def AuxNoRepeat (E : List KDecl) : Prop :=
   ∀ E₁ k E₂, E = E₁ ++ k :: E₂ → ∀ x ∈ kNames k, AuxName x → ∀ k' ∈ E₁, x ∉ kNames k'
 
@@ -4220,8 +4077,6 @@ theorem AuxNoRepeat.last {E : List KDecl} {k : KDecl} (h : AuxNoRepeat (E ++ [k]
 theorem AuxNoRepeat.init {E : List KDecl} {k : KDecl} (h : AuxNoRepeat (E ++ [k])) : AuxNoRepeat E :=
   fun E₁ k₁ E₂ he => h E₁ k₁ (E₂ ++ [k]) (by rw [he]; simp)
 
-/-- A cover of both logs after an entry both take covers them before it: under no-repeat the entry
-is no earlier entry of `E`. -/
 theorem AuxCover.pop {zE E : List KDecl} {k : KDecl} (hnr : ∀ x ∈ kNames k, AuxName x → ∀ k' ∈ E, x ∉ kNames k')
     (h : AuxCover (zE ++ [k]) (E ++ [k])) : AuxCover zE E := by
   intro k' hk' ⟨x, hx, ha⟩
@@ -4236,7 +4091,6 @@ theorem cov_take {zrec0 zrec : List RBlock} {zE E : List KDecl} {k : KDecl}
     NestedIn zrec0 → AuxCover zE E :=
   fun ⟨r, hr, ha⟩ => (h ⟨r, hsub r hr, ha⟩).pop hnr
 
-/-- An absent name names no record's user type: `Inv.recs` has every user type present. -/
 theorem indOf_absent {base : VEnv} {E : List KDecl} {env : VEnv} {rec : List RBlock} (hI : Inv base E env rec)
     {x : Name} (hx : env.constants x = none) : indOf rec x = none := by
   have hn : rec.findSome? (fun r => ((List.range r.nuser).find? fun d => (r.b.types[d]!).name == x).map (r, ·))
@@ -4259,10 +4113,9 @@ theorem indOf_absent {base : VEnv} {E : List KDecl} {env : VEnv} {rec : List RBl
   unfold indOf RBlock.find
   rw [hn]; rfl
 
-/-- The prefix and the closure name the same inductive at a closure name. -/
 theorem Rel.indOf_agree {base : VEnv} {zN : Name → Prop} {zE : List KDecl} {zenv : VEnv} {zrec : List RBlock}
     {E : List KDecl} {env : VEnv} {rec : List RBlock} (hR : Rel zN zE zenv zrec E env rec)
-    (hcg : CG zN zE zenv zrec) (hzI : Inv base zE zenv zrec) (hI : Inv base E env rec) {tys : List InductiveType}
+    (_hcg : CG zN zE zenv zrec) (hzI : Inv base zE zenv zrec) (hI : Inv base E env rec) {tys : List InductiveType}
     (hF : ∀ c, c ∈ tys.map (·.name) → zenv.constants c = none ∧ env.constants c = none) :
     ∀ c, PAt zN zE zenv c ∨ c ∈ tys.map (·.name) → indOf rec c = indOf zrec c := by
   rintro c (hc | hc)
@@ -4279,10 +4132,6 @@ theorem Rel.indKOf_agree {base : VEnv} {zN : Name → Prop} {zE : List KDecl} {z
   · exact hR.same.indK c hc
   · rw [indKOf_fresh hI.ent (hF c hc).2, indKOf_fresh hzI.ent (hF c hc).1]
 
-/-- An absent name names no record's user type (restated over absent names: present auxiliary names
-are closure names by the cover). `RShape` bounds `nuser`, so `Inv.recs` puts every name `indOf` can return in `env`.
-No `small` conjunct: `Inv` does not put a record's recursors in `env` (only `Inv2.names` does), so at `Inv` alone a
-plain large record whose kernel declaration reads as small (`rawSmall`) makes an absent `T.rec` small; `readers_fresh` gives `small` from `Inv2`. -/
 theorem readers_absent {base : VEnv} {E : List KDecl} {env : VEnv} {rec : List RBlock} (hI : Inv base E env rec)
     {x : Name} (hx : env.constants x = none) : indOf rec x = none := by
   unfold indOf
@@ -4295,7 +4144,6 @@ theorem readers_absent {base : VEnv} {E : List KDecl} {env : VEnv} {rec : List R
     rw [hn] at this
     exact absurd hx this
 
-/-- Every reader reads nothing at an absent name: `readers_fresh` and the absent-name fact above. -/
 theorem readersNone_fresh {base : VEnv} (hbase : HBase base) {E : List KDecl} {env : VEnv} {rec : List RBlock}
     (hI : Inv base E env rec) (hJ : Inv2 base E env rec) {x : Name} (hx : env.constants x = none) :
     ReadersNone (fun _ => true) E env rec x :=
@@ -4304,16 +4152,12 @@ theorem readersNone_fresh {base : VEnv} (hbase : HBase base) {E : List KDecl} {e
 
 /-! ### `nestedE_agree`: the nested record at the closure's data is the prefix's -/
 
-/-! A literal step's name is no auxiliary name (an auxiliary name's root component is `_nested`, a
-literal step's `_lit`, `_litq`, `_litv` or `_litp`), so literal growth keeps `AuxPres` and the relation. `rootS` is in
-Transfer.lean. -/
+/-! G29 R3, G33 -/
 
 
 theorem isStandIn_of_rootP {x : Name} (h : rootP x = some "_nested") : IsStandIn x = false := by
   unfold IsStandIn; rw [h]; rfl
 
-/-- An auxiliary name is no stand-in: its root, where it has two components, is `_nested` (`standIns`' roots are
-`_lit`, `_litq`, `_litv`, `_litp` and `_litj`). -/
 theorem auxName_not_standIn {x : Name} (h : AuxName x) : IsStandIn x = false := by
   obtain ⟨J, i, rfl⟩ := h
   have hr := rootS_nested J
@@ -4349,8 +4193,6 @@ theorem udOfK_agree {P : Name → Prop} {look look' : Name → Option (List Name
   refine Ag.bind (Ag.mapM (G := fun _ => True) t.ctors fun c hc => ?_) fun _ _ => Ag.true _
   exact Ag.bind (htr c.type hnil ((htys t ht).2 c hc)) fun _ _ => Ag.true _
 
-/-- `Agree` extends to names where every reader reads nothing on both sides (`agree_extend_fresh` with
-`ReadersNone` in place of `Inv`). -/
 theorem agree_extend_none {zE E : List KDecl} {zenv env : VEnv} {zrec rec : List RBlock} {P F : Name → Prop}
     (hA : Agree P (defValOf zE) (defValOf E) (recView zE zrec) (recView E rec)
       (typeOfEnvV (recView zE zrec).small zenv) (typeOfEnvV (recView E rec).small env) (siteInfo (fun _ => true) zrec) (siteInfo (fun _ => true) rec))
@@ -4432,13 +4274,6 @@ theorem piHead?_some {f : VExpr} {I : Name} {i : Nat} (h : piHead? f = some (I, 
       · cases h; exact ⟨c, n, k, rfl, hd⟩
       · cases h
 
-/-- The nested record at the closure's data is the prefix's, families aside. The unprimed side is the closure.
-`P` holds the closure's names and the block's own.
-- `hind`: `indOf` agrees on `P`; `nestedE`'s last guard reads `RBlock.find` at the auxiliary keys' heads.
-- `hindK` and `hindKG`: the logs' `indKOf` agrees on `P`, and `P` is closed under what `elimK` reads through it.
-- `haux`: the two environments hold the same auxiliary names (equal presence).
-- `hauxR`: at an auxiliary name absent from both, every reader reads nothing on both sides.
-- `hhead`: the closure's auxiliary keys have their heads in `P` (`ZSteps.nested`'s decided premise). -/
 theorem nestedE_agree {P : Name → Prop} {E E' : List KDecl} {env env' : VEnv} {rec rec' : List RBlock}
     {n : Nat} {lps : List Name} {nps : Nat} {tys : List InductiveType} {recs : List KRec}
     (hA : Agree P (defValOf E) (defValOf E') (recView E rec) (recView E' rec')
@@ -4473,15 +4308,12 @@ theorem nestedE_agree {P : Name → Prop} {E E' : List KDecl} {env env' : VEnv} 
   obtain ⟨ud₀, hu, et, he, b₀, hb, u, hg1, Ps, hPs, aux, haux', u', hg2, certs, hcerts, hq⟩ := hN
   simp only [pure, Option.some.injEq, Prod.mk.injEq] at hq
   obtain ⟨rfl, rfl, rfl, -⟩ := hq
-  -- the auxiliary names absent from both sides
   let F : Name → Prop := fun c => AuxName c ∧ env.constants c = none ∧ env'.constants c = none
   have hF : ∀ x, F x → ReadersNone (fun _ => true) E env rec x ∧ ReadersNone (fun _ => true) E' env' rec' x :=
     fun x hx => hauxR x hx.1 hx.2.1 hx.2.2
   obtain ⟨hA', hsa', hpa'⟩ := agree_extend_none (F := F) hA hsiteAll hpi hF
   have hmono : ∀ c, P c → P c ∨ F c := fun c h => .inl h
-  -- `udOfK`
   have hu' := (udOfK_agree hA hsiteAll hpi htys htq ud₀ hu).1
-  -- `elimE`
   have hE : ECongK (fun c => P c ∨ F c) (indKOf (E.map KDecl.decl)) (indKOf (E'.map KDecl.decl))
       (fun c => (env.constants c).isSome) (fun c => (env'.constants c).isSome) := by
     refine ⟨?_, ?_, fun x hx => haux x hx, ?_⟩
@@ -4511,9 +4343,7 @@ theorem nestedE_agree {P : Name → Prop} {E E' : List KDecl} {env env' : VEnv} 
   have he' : elimE E' env' lps nps tys recs = some et := by
     unfold elimE; rw [helim, hel]; rfl
   obtain ⟨hgT, hgA, hgQ⟩ := hgel et hel
-  -- `buildK` on the translation
   have hb' := (buildK_agree hA' hsa' hpa' (n := n) (lps := lps) (nps := nps) hgT hgQ b₀ hb).1
-  -- the parameters and the auxiliary keys
   obtain ⟨t0, ht0, hp0⟩ := hPs
   have hPs0 : (tys.head?.bind fun t => paramsK nps t.type) = some Ps := by rw [ht0]; exact hp0
   have hPsG : ∀ p ∈ Ps.1, Good (fun c => P c ∨ F c) p.2.1 :=
@@ -4525,11 +4355,9 @@ theorem nestedE_agree {P : Name → Prop} {E E' : List KDecl} {env env' : VEnv} 
   unfold nestedCore nestedE
   simp only [Option.bind_eq_bind, recViewG_open]
   rw [hu', Option.bind_some, he', Option.bind_some, hb', Option.bind_some]
-  -- the keys
   have hkeys := Ag.mapM (G := fun _ => True) et.aux fun p hp =>
     Ag.bind (trF_agree (Us := lps) hA2 hsa' hpa' n _ p.1 hΓ (hgA p hp).1)
       fun r _ => Ag.true (pure ({ key := r, name := p.2 } : Aux))
-  -- the last guard: the heads are names of `P`, where the records agree
   have hheads : ∀ a ∈ aux, ∃ C us, (headArgs a.key).fst = .const C us ∧ (RBlock.find rec' C).isSome = true := by
     simp only [guard] at hg2
     split at hg2
@@ -4544,7 +4372,6 @@ theorem nestedE_agree {P : Name → Prop} {E E' : List KDecl} {env env' : VEnv} 
       simp only [Option.isSome_map] at h2
       exact ⟨C, us, hC, h2 ▸ h1'⟩
     · exact nomatch hg2
-  -- the certificates: `certK` reads what `Agree` relates, and `indOf` at the keys' heads
   have hindQ : ∀ c, P c ∨ F c → indOf rec' c = indOf rec c := by
     rintro c (hc | hc)
     · exact hind c hc
@@ -4555,14 +4382,13 @@ theorem nestedE_agree {P : Name → Prop} {E E' : List KDecl} {env env' : VEnv} 
   rw [hg1, Option.bind_some, hPs0, Option.bind_some]
   erw [(hkeys aux haux').1]
   simp only [Option.bind_some, guard]
-  rw [if_pos (List.all_eq_true.mpr fun a ha => ?_)]
+  rw [ite_eq_left (List.all_eq_true.mpr fun a ha => ?_)]
   · erw [(hcertsAg certs hcerts).1]
     rfl
   · obtain ⟨C, us, hC, h⟩ := hheads a ha
     rw [hC]
     exact h
 
-/-- `nestedE`'s record does not depend on the fuel it succeeds at (`nestedE_eq`, SpecK/Sound.lean). -/
 theorem nestedE_fuel {n n' : Nat} {E : List KDecl} {env : VEnv} {rec : List RBlock} {lps : List Name} {nps : Nat}
     {tys : List InductiveType} {recs : List KRec} {x y : UDecl × Translated × SBlock}
     (h : nestedCore (nestedE (fun _ => true) n E env rec lps nps tys recs) = some x)
@@ -4591,7 +4417,7 @@ theorem nested_new {env env₁ : VEnv} {b : SBlock} {tr : Translated} {nuser : N
   rw [Nested.nIotaFold, foldl_addDefEq_constants] at hx'
   obtain ⟨ci, hci⟩ := Option.ne_none_iff_exists'.mp hx'
   unfold Transfer.rbNames
-  rw [if_neg (by simpa using haux)]
+  rw [ite_eq_right (by simpa using haux)]
   simp only [List.mem_append, List.mem_map, List.mem_flatMap]
   rcases (addFold_spec h3).2.2.2.1 x ci hci with ⟨y, hy, hyx, -⟩ | h
   · obtain ⟨o, ho, rfl⟩ := List.mem_map.mp hy
@@ -4605,7 +4431,6 @@ theorem nested_new {env env₁ : VEnv} {b : SBlock} {tr : Translated} {nuser : N
     exact .inl (.inl ⟨t, ht, hyx⟩)
   · rw [hx] at h; cases h
 
-/-- `Rel.stepB` for a step that adds no record. -/
 theorem Rel.stepB0 {base : VEnv} (hbase : HBase base) {zN : Name → Prop} {zE : List KDecl} {zenv : VEnv}
     {zrec : List RBlock} {E : List KDecl} {env : VEnv} {rec : List RBlock} {k : KDecl} {zenv' env' : VEnv}
     (hR : Rel zN zE zenv zrec E env rec) (hcg : CG zN zE zenv zrec) (hcg' : CG zN (zE ++ [k]) zenv' zrec)
@@ -4618,8 +4443,6 @@ theorem Rel.stepB0 {base : VEnv} (hbase : HBase base) {zN : Name → Prop} {zE :
     (by rw [List.append_nil]; exact hzs) (by rw [List.append_nil]; exact hs) (fun _ h => nomatch h) hnew hle
   rwa [List.append_nil, List.append_nil] at h
 
-/-- The data a definition-like step translates agrees on both sides: `Rel.agree`, `trF_agree`, then `TrK`'s
-functionality through `trF_trK_eq`. -/
 theorem Rel.tr_eq {zN : Name → Prop} {zE : List KDecl} {zenv : VEnv} {zrec : List RBlock} {E : List KDecl}
     {env : VEnv} {rec : List RBlock} (hR : Rel zN zE zenv zrec E env rec) (hcg : CG zN zE zenv zrec)
     {n : Nat} {Us : List Name} {e : Expr} {x x' : VExpr} (hg : Good (PAt zN zE zenv) e)
@@ -4679,7 +4502,7 @@ theorem coreRecPinB_name {tr : List Name → Expr → Option VExpr} {base : VEnv
   | r0 :: r1 :: rs, h =>
     revert h
     unfold coreRecPinB
-    cases hb : base.constants (.str t.name "rec") <;> cases hc : coreRecRule t.name <;> simp [hb, hc]
+    cases hb : base.constants (.str t.name "rec") <;> cases hc : coreRecRule t.name <;> simp
   | [r0], h =>
     simp only [List.mem_singleton] at hr
     subst hr
@@ -4696,8 +4519,6 @@ theorem coreRecPinB_name {tr : List Name → Expr → Option VExpr} {base : VEnv
         intro h
         exact h.1.1.1
 
-/-- A core entry declares no auxiliary name: its names are `base` constants (`CoreMatches`, `coreRecPinB`) or the
-quotient's and recursors' names, and `base` holds none (`HBase`). -/
 theorem core_noAux {base : VEnv} (hbase : HBase base) {k : KDecl} {tr : List Name → Expr → Option VExpr}
     {look : Name → Option (List Name × Expr)} {kv : RecView} {env : VEnv} {rec : List RBlock}
     (hcm : CoreMatches look kv env rec base k.decl) (hpin : coreRecPinB tr base k.decl k.recs = true) :
@@ -4772,8 +4593,6 @@ theorem flatMap_ctors_names' (ts : List InductiveType) :
   | nil => rfl
   | cons t ts ih => simp only [List.flatMap_cons, List.map_append, ih, List.map_cons, List.flatten_cons]
 
-/-- Under `AuxName`, an inductive entry's names are its record's: the types, the constructors, and the recursors
-the pin names (`R`). -/
 theorem kNames_ind {lps : List Name} {nps : Nat} {tys : List InductiveType} {recs : List KRec} {ts : List SType}
     {R : List Name} (hnm : ts.map (·.name) = tys.map (·.name))
     (hcn : ts.map (fun t => t.ctors.map (·.name)) = tys.map (fun t => t.ctors.map (·.name)))
@@ -4885,7 +4704,6 @@ theorem CoreLike.declDefName {base : VEnv} {d : Declaration} (h : CoreLike base 
 theorem rs_nil {rec rs : List RBlock} (h : rec = rec ++ rs) : rs = [] :=
   (List.append_cancel_left ((List.append_nil rec).trans h)).symm
 
-/-- What a step gains: a name is present after it iff it was present before or the step declares it. -/
 theorem Step.gain_iff {base : VEnv} {E env rec E' env' rec'} (hs : Step base E env rec E' env' rec')
     (hI : Inv base E env rec) (hJ : Inv2 base E env rec) {k : KDecl} {rs : List RBlock} (hE : E' = E ++ [k])
     (hR : rec' = rec ++ rs) (x : Name) : env'.constants x ≠ none ↔ env.constants x ≠ none ∨ gainOf k rs x := by
@@ -4921,7 +4739,6 @@ theorem Step.gain_iff {base : VEnv} {E env rec E' env' rec'} (hs : Step base E e
     · exact (hJ'.names r (by rw [hR]; exact List.mem_append_right _ hr) x hx).1
     · exact (hJ'.defs k (by rw [hE]; exact List.mem_append_right _ (List.mem_singleton_self _)) x hd).1
 
-/-- An auxiliary name a step gains is fresh before it (`Nonempty`'s core record holds no auxiliary name). -/
 theorem Step.gain_fresh {base : VEnv} {E env rec E' env' rec'} (hs : Step base E env rec E' env' rec')
     {k : KDecl} {rs : List RBlock} (hE : E' = E ++ [k]) (hR : rec' = rec ++ rs) {x : Name} (ha : AuxName x)
     (hg : gainOf k rs x) : env.constants x = none := by
@@ -4978,7 +4795,6 @@ theorem AuxNoRepeat.snoc {E : List KDecl} {k : KDecl} (h : AuxNoRepeat E)
     obtain ⟨hE, -⟩ := List.append_inj' he' rfl
     exact h E₁ k₁ L hE x hx ha k' hk'
 
-/-- The no-repeat invariant across one admitted step: the entry's auxiliary names are what the step gains. -/
 theorem auxNR_step {base : VEnv} {E : List KDecl} {env : VEnv} {rec : List RBlock} {k : KDecl} {env' : VEnv}
     {rec' rs : List RBlock} (hs : Step base E env rec (E ++ [k]) env' rec') (hI : Inv base E env rec)
     (hJ : Inv2 base E env rec) (hR : rec' = rec ++ rs) (hk : ∀ x ∈ kNames k, AuxName x → gainOf k rs x)
@@ -4991,8 +4807,6 @@ theorem auxNR_step {base : VEnv} {E : List KDecl} {env : VEnv} {rec : List RBloc
     · obtain rfl := List.mem_singleton.mp hk'
       exact (hs.gain_iff hI hJ rfl hR x).mpr (Or.inr (hk x hx ha))
 
-/-- A core entry's gained auxiliary names are its own (it gains none: `Nonempty`'s record holds no auxiliary
-name, and a core entry declares no definition). -/
 theorem kgain_core {k : KDecl} {x : Name} (ha : AuxName x) (hg : gainOf k (coreRecK k.decl []) x) : x ∈ kNames k := by
   rcases hg with ⟨r, hr, hx⟩ | hd
   · unfold coreRecK at hr; split at hr
@@ -5092,8 +4906,6 @@ theorem auxPres_both {zenv env zenv' env' : VEnv} {G : Name → Prop} (h : AuxPr
     (hz : ∀ x, zenv'.constants x ≠ none ↔ zenv.constants x ≠ none ∨ G x) : AuxPres zenv' env' := fun x hx => by
   rw [he x, hz x, h x hx]
 
-/-- A step only the prefix takes gains no auxiliary name: an entry declaring one is a closure entry (the cover),
-and the closure is a sublist of the prefix before the entry, which the no-repeat rule excludes. -/
 theorem cr_skip {base : VEnv} {P Q : Prop} {zE E : List KDecl} {k : KDecl} {zenv env env' : VEnv}
     {rec rec' rs : List RBlock} (ih : P ∧ (AuxCover zE E → AuxPres zenv env)) (hq : P → Q)
     (hs : Step base E env rec (E ++ [k]) env' rec') (hI : Inv base E env rec) (hJ : Inv2 base E env rec)
@@ -5107,7 +4919,6 @@ theorem cr_skip {base : VEnv} {P Q : Prop} {zE E : List KDecl} {k : KDecl} {zenv
   have hkz := hc k (List.mem_append_right _ (List.mem_singleton_self _)) ⟨x, hx, ha⟩
   exact hnr.last x hx ha k (hsub.subset hkz) hx
 
-/-- A step both take gains the same names on both sides. -/
 theorem cr_both {base : VEnv} {zE E : List KDecl} {k : KDecl} {zenv env zenv' env' : VEnv}
     {zrec rec zrec' rec' rs : List RBlock} (ihP : AuxCover zE E → AuxPres zenv env) (hnr : AuxNoRepeat (E ++ [k]))
     (hs : Step base E env rec (E ++ [k]) env' rec') (hI : Inv base E env rec) (hJ : Inv2 base E env rec)
@@ -5121,16 +4932,10 @@ theorem auxPres_isSome {zenv env : VEnv} (h : AuxPres zenv env) :
   have := h x hx
   cases h1 : env.constants x <;> cases h2 : zenv.constants x <;> simp_all
 
-/-- An admitted log repeats no auxiliary name. A non-core entry's names are fresh at its step
-(`addConst`, `SBlock.add`, `addNested` fail on a present name) and every earlier entry's names are present
-(`Inv.ent`, `Inv2.defs`, the records' names); a core entry's names are `base` constants (`CoreMatches`, Defs.lean
-1084-1091) and `base` holds no auxiliary name (`HBase`'s second part, `base_auxFree` at `Core.coreEnv`). -/
 theorem AdmitsK.auxNoRepeat {base : VEnv} (hbase : HBase base) {E : List KDecl} {env : VEnv} {rec : List RBlock}
     (hA : AdmitsK base E env rec) : AuxNoRepeat E :=
   (AdmitsK.auxNR hbase hA).1
 
-/-- Both chains, one `AdmitsK` and one closure, related at every closure state whose entries are a sublist of the
-prefix's. -/
 theorem chain_rel_nr {base : VEnv} (hbase : HBase base) {zN : Name → Prop} {E : List KDecl} {env : VEnv}
     {rec : List RBlock} (hA : AdmitsK base E env rec) : AuxNoRepeat E → NoNewRoots env →
     ∀ {zE zenv zrec}, ZSteps base zN zE zenv zrec → zE.Sublist E → (NestedIn zrec → AuxCover zE E) →
@@ -5476,22 +5281,14 @@ theorem chain_rel {base : VEnv} (hbase : HBase base) {zN : Name → Prop} {E : L
       Rel zN zE zenv zrec E env rec :=
   fun hz hsub hax => (chain_rel_nr hbase hA (AdmitsK.auxNoRepeat hbase hA) hN hz hsub hax).1
 
-/-- Equal presence of the auxiliary names: an auxiliary name present in the prefix was
-declared by an entry of `E` (none is in `base`), the cover puts that entry in the closure, and the closure's step
-declares the same names. -/
 theorem aux_presence {base : VEnv} (hbase : HBase base) {zN : Name → Prop} {zE : List KDecl} {zenv : VEnv}
     {zrec : List RBlock} {E : List KDecl} {env : VEnv} {rec : List RBlock} (hA : AdmitsK base E env rec)
-    (hz : ZSteps base zN zE zenv zrec) (hsub : zE.Sublist E) (hcov : AuxCover zE E) (hle : zenv ≤ env)
+    (hz : ZSteps base zN zE zenv zrec) (hsub : zE.Sublist E) (hcov : AuxCover zE E) (_hle : zenv ≤ env)
     (hN : NoNewRoots env) : ∀ x, AuxName x → (env.constants x).isSome = (zenv.constants x).isSome :=
   auxPres_isSome ((chain_rel_nr hbase hA (AdmitsK.auxNoRepeat hbase hA) hN hz hsub (fun _ => hcov)).2 hcov)
 
 
-/-! ## The link: one Bool over the printed closure data whose truth gives `ZSteps`
-
-`linkB` runs the closure's own stages with Spec_K's functions (`trClosed`, `buildE`, `notNested`, `addConst`,
-`SBlock.add`, `addEta`) at each stage's own environment and records, so each `ZSteps` premise is a value the run
-computed. Closedness (`CG`) is checked at each stage only at the names that enter `PAt` there (the step's own names
-and the core names); `CG.step` carries it at the others by `Step.same`. -/
+/-! ## Part 10: the link, one Bool over the printed closure data whose truth gives `ZSteps` -/
 
 #check @List.contains_iff_mem
 #check @List.elem_iff
@@ -5634,7 +5431,6 @@ theorem checkAt_sound {zNs : List Name} {E : List KDecl} {env : VEnv} {rec : Lis
 /-- The names a stage's closedness check reads besides the step's own: those that can enter `PAt` while present. -/
 def checkNames : List Name := coreNames ++ gatedNames
 
-/-- A name new to `PAt` after a step is a core or gated name, or was absent before it. -/
 theorem newPAt {zN : Name → Prop} {E E' : List KDecl} {env env' : VEnv} {c : Name} (hc : PAt zN E' env' c)
     (hold : ¬ PAt zN E env c) : c ∈ checkNames ∨ env.constants c = none := by
   by_cases hp : env.constants c = none
@@ -5648,7 +5444,6 @@ theorem newPAt {zN : Name → Prop} {E E' : List KDecl} {env env' : VEnv} {c : N
           (fun m hm => by rw [ht] at hm; cases hm)⟩ hold
       | cons m ms => exact List.mem_append_right _ (typeDeps_mem (m := m) (by rw [ht]; exact List.mem_cons_self))
 
-/-- Closedness after a step, from closedness before it and at the names new to `PAt`. -/
 theorem CG.step {base : VEnv} {zN : Name → Prop} {E env rec E' env' rec'} (hS : Steps base E env rec)
     (h : Step base E env rec E' env' rec') (hcg : CG zN E env rec)
     (hnew : ∀ c, PAt zN E' env' c → ¬ PAt zN E env c →
@@ -5693,8 +5488,6 @@ theorem CG.step {base : VEnv} {zN : Name → Prop} {E env rec E' env' rec'} (hS 
 /-- The fuel the link runs Spec_K's functions at; `ZSteps` binds any fuel. -/
 def linkFuel : Nat := 4096
 
-/-- A stage of the run: the entries, environment and records so far, and equations known to be in the
-environment. -/
 structure LS where
   E : List KDecl
   env : VEnv
@@ -5782,7 +5575,7 @@ def stepOpaq (zNs : List Name) (s : LS) (ov : OpaqueVal) : Option LS :=
 def iotaList (b : SBlock) : List VDefEq :=
   (List.range b.ntypes).flatMap fun d => (List.range (b.types[d]!).ctors.length).map (b.iota d)
 
-/-- The eta rules `plainEnvK` adds: none for a recursive stated declaration. -/
+/-- The eta rules `plainEnvK` adds: none for a recursive stated declaration (G4). -/
 def plainEtas (tys : List InductiveType) (b : SBlock) : List VDefEq :=
   if isRecTys tys then [] else b.etaRules
 
@@ -5820,9 +5613,7 @@ def auxRecsB (p : Name → Bool) (tr : Translated) : Bool :=
     | .const C _ => p C
     | _ => false
 
-/-! The caller's closedness. `ZSteps` leaves `zN` free, so `IndKClosed` and the
-aux heads' recursors cannot follow from the chain; `stepNested` decides them at
-the closure's own stage, and these lemmas turn the decisions into `ZSteps.nested`'s premises. -/
+/-! The caller's closedness. -/
 
 theorem indKOf_some {ds : List Declaration} {c : Name} {info : IndK} (h : indKOf ds c = some info) :
     ∃ lps nps tys u, .inductDecl lps nps tys u ∈ ds ∧ ∃ t ∈ tys, t.name = c ∧
@@ -5875,8 +5666,6 @@ theorem auxRecsB_sound {p : Name → Bool} {tr : Translated} (h : auxRecsB p tr 
   | const C us => exact fun h1 => ⟨C, us, rfl, h1⟩
   | _ => intro h1; cases h1
 
-/-- A nested block: `nestedE`'s record at the stage's own data, `addNested`, and no certified typings (`fams = []`,
-so `addCertified` adds nothing; the prefix's own typings only grow its environment). -/
 def stepNested (zNs : List Name) (s : LS) (lps : List Name) (nps : Nat) (tys : List InductiveType)
     (recs : List KRec) : Option LS :=
   match nestedE (fun _ => true) linkFuel s.E s.env s.rs lps nps tys recs with
@@ -5947,12 +5736,12 @@ theorem plainK_defeqs {env env₁ : VEnv} {b : SBlock} {tys : List InductiveType
   unfold plainEnvK plainEtas at *
   split
   · next hr =>
-    rw [if_pos hr, List.append_nil] at hd
+    rw [ite_eq_left hr, List.append_nil] at hd
     obtain ⟨e₁, e₂, e₃, -, -, -, rfl⟩ := BlockModel.add_spec hadd
     rw [BlockModel.iotaFold_eq]
     exact foldl_addDefEq_new _ hd
   · next hr =>
-    rw [if_neg hr] at hd
+    rw [ite_eq_right hr] at hd
     exact plain_defeqs hadd hd
 
 theorem LInv.cg_step {base : VEnv} {zNs : List Name} {s : LS} (hL : LInv base zNs s) {E' : List KDecl}
@@ -6087,8 +5876,6 @@ theorem stepPlain_sound {base : VEnv} {zNs : List Name} {s s' : LS} {lps : List 
     · cases h
   · cases h
 
-/-- `stepPlain_sound`'s pattern, ending in `ZSteps.nested`; the equations are
-`addNested`'s (`Nested.addNested_spec`) and `addCertified_nil`. -/
 theorem stepNested_sound {base : VEnv} {zNs : List Name} {s s' : LS} {lps : List Name} {nps : Nat}
     {tys : List InductiveType} {recs : List KRec} (hL : LInv base zNs s)
     (h : stepNested zNs s lps nps tys recs = some s') :
@@ -6174,11 +5961,7 @@ theorem runB_sound {base : VEnv} {zNs : List Name} :
       exact ⟨hL', by rw [hE', hE₁, List.append_assoc, List.singleton_append]⟩
     · cases h
 
-/-! ## The link over the printed data, `chain_agree`, `closureGoodB_sound`, and the consumer
-
-`linkB` is the per-closure kernel decision: it runs the closure's entries in order (`runB`) and compares the final
-stage with the printed `zRcs`, `zConsts` and `zDefs`. `chain_agree` needs nothing else of the closure: the
-closedness of every stage, the final one included, is part of the run. -/
+/-! ## Part 11: the link over the printed data, `chain_agree`, `closureGoodB_sound`, and the consumer -/
 
 /-- A pinned constant is the environment's. -/
 def constB (env : VEnv) (n : Name) (ci : VConstant) : Bool :=
@@ -6204,9 +5987,6 @@ theorem defEqB_sound {d d' : VDefEq} (h : defEqB d d' = true) : d = d' := by
   obtain ⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩ := h
   rfl
 
-/-- The closure check over the printed data: the closure's names are closed at the base, each entry is Spec_K's
-step at its stage (`runB`), and the last stage's records, constants and equations are the printed ones, with every
-printed name's core declaration among the entries. -/
 def linkB (base : VEnv) (zE : List KDecl) (zConsts : List (Name × VConstant)) (zDefs : List (Name × VDefEq))
     (zRcs : List RBlock) : Bool :=
   checkAt (zConsts.map Prod.fst) [] base [] (zConsts.map Prod.fst) &&
@@ -6264,8 +6044,6 @@ theorem lookup_append {α : Type} {n : Name} {l₂ : List (Name × α)} :
     · exact lookup_append
     · rfl
 
-/-- `linkB` gives the closure chain at the printed records, an environment holding the printed one, and every printed
-name in `PAt` at the last stage. -/
 theorem linkB_sound {base : VEnv} {zE : List KDecl} {zConsts : List (Name × VConstant)}
     {zDefs : List (Name × VDefEq)} {zRcs : List RBlock} (h : linkB base zE zConsts zDefs zRcs = true) :
     ∃ zenv, ZSteps base (zNames zConsts) zE zenv zRcs ∧ zEnvOf zConsts zDefs ≤ zenv ∧
@@ -6311,10 +6089,6 @@ theorem Agree.congr_typeOf {P : Name → Prop} {look look' : Name → Option (Li
     fun c hc p hp => h.typeOfGood c hc p ((he c hc).symm.trans hp), h.siteEq, h.siteGood,
     fun s => (h.rootEq s).trans (hr s).symm⟩
 
-/-- The closure's data agrees with any `AdmitsK` prefix holding the closure's entries in order, read at any
-environment `env` above the prefix's `envP` (a step checks its declaration after `LitsPre` grows `envP`): the
-hypotheses of `defImage_transfer` at the printed closure data, from the one decision `linkB`. `hN`: `env`
-holds no `_litq` or `_litv` constant, so both sides read every literal under `_lit`. -/
 theorem chain_agree {base : VEnv} (hbase : HBase base) {zE : List KDecl} {zConsts : List (Name × VConstant)}
     {zDefs : List (Name × VDefEq)} {zRcs : List RBlock} (hlink : linkB base zE zConsts zDefs zRcs = true)
     {E : List KDecl} {envP env : VEnv} {rec : List RBlock} (hA : AdmitsK base E envP rec) (hle' : envP ≤ env)
@@ -6341,10 +6115,7 @@ theorem chain_agree {base : VEnv} (hbase : HBase base) {zE : List KDecl} {zConst
   exact ⟨hAg.congr_typeOf hty (rootEq_of_nnr hNz (NoNewRoots.of_le hNz hle)), hle.trans hR.le, hR.nat, fun S hS => hR.same.site S (hP S hS),
     fun S hS => hR.same.siteAll S (hP S hS), fun S hS => hR.same.piSite S (hP S hS)⟩
 
-/-! ### `closureGoodB` (gate/GoodB.lean): the final closure's closedness and the item's `Good` facts
-
-`Agree`'s closedness fields take `P c` (gate/Transfer.lean), so the iota and site parts need no check of
-`kv.iota`'s or `siteInfo`'s domain against the names: `closureGoodB` reads them at the closure's names only. -/
+/-! ### `closureGoodB`: the final closure's closedness and the item's `Good` facts -/
 
 theorem inPB_sound {P : List Name} {c : Name} (h : CheckerReach.GoodB.inPB P c = true) : c ∈ P :=
   List.contains_iff_mem.mp h
@@ -6383,7 +6154,6 @@ theorem goodB_sound {P : List Name} : ∀ {e : Expr}, CheckerReach.GoodB.goodB P
     exact ⟨inPB_sound h1, inPB_sound h2, inPB_sound h3, inPB_sound h4, inPB_sound h5, inPB_sound h6,
       inPB_sound h7, inPB_sound h8, inPB_sound h9⟩
 
-/-- A spine's head constant passes `goodVB`'s constant test, so a hidden projection's structure is in `P`. -/
 theorem goodVB_constArity {P : List Name} {f : VExpr} {c : Name} {n : Nat} {I : Name} {k i : Nat}
     (h : CheckerReach.GoodB.goodVB P f = true) (hc : constArity? f = some (c, n))
     (hd : piDecode? c = some (I, k, i)) : I ∈ P := by
@@ -6457,16 +6227,15 @@ theorem defValOf_good {P : Name → Prop} {c : Name} (E : List KDecl)
     | defnDecl v =>
       dsimp only at hp hk
       by_cases hn : v.name = c
-      · rw [if_pos hn] at hp; cases hp; exact hk
-      · rw [if_neg hn] at hp; exact ih' p hp
+      · rw [ite_eq_left hn] at hp; cases hp; exact hk
+      · rw [ite_eq_right hn] at hp; exact ih' p hp
     | thmDecl v =>
       dsimp only at hp hk
       by_cases hn : v.name = c
-      · rw [if_pos hn] at hp; cases hp; exact hk
-      · rw [if_neg hn] at hp; exact ih' p hp
+      · rw [ite_eq_left hn] at hp; cases hp; exact hk
+      · rw [ite_eq_right hn] at hp; exact ih' p hp
     | _ => exact ih' p hp
 
-/-- `closureGoodB` gives the closedness fields at the closure's names and the item's `Good` facts. -/
 theorem closureGoodB_sound {zE : List KDecl} {zConsts : List (Name × VConstant)} {zDefs : List (Name × VDefEq)}
     {zRcs : List RBlock} {ty val : Expr}
     (h : CheckerReach.GoodB.closureGoodB (zConsts.map Prod.fst) zE zRcs (recView zE zRcs) zConsts ty val = true) :
@@ -6508,9 +6277,6 @@ theorem closureGoodB_sound {zE : List KDecl} {zConsts : List (Name × VConstant)
     rw [recView_core, hr] at this
     exact inPB_sound this
 
-/-- The item's own literal constants, as `TrK.litStr` reads them: the printed strings `zLits` the
-item's image reaches, and the item's environment is `zEnvOf (zConsts ++ litConsts zLits) zDefs`. The closure's run
-adds no literal constant, so these are looked up at the prefix (`hL` of `item_image_at_prefix`). -/
 def litConsts (zLits : List String) : List (Name × VConstant) := zLits.map fun s => (litName s, ⟨0, strTy⟩)
 
 theorem zEnvOf_lits_le {zConsts : List (Name × VConstant)} {zDefs : List (Name × VDefEq)} {zLits : List String}
@@ -6530,11 +6296,6 @@ theorem zEnvOf_lits_le {zConsts : List (Name × VConstant)} {zDefs : List (Name 
     cases he
     exact hL s hs
 
-/-- The consumer: the generated `zDefImage` (`DefImage zLook zKv zEnv zRcs …` with
-`zLook := defValOf zE`, `zKv := recView zE zRcs`) moves to the environment at which `AdmitsK`'s step checks the
-item, `env` after `LitsPre E d envP env` from the prefix's `envP`, and that environment holds the printed
-closure environment (`ZCore`'s content, for `zItem_typed`). The item's own literals are `zLits`, looked up at the
-prefix (`hL`); the closure's literals need no constant, since both sides read them under `_lit` (`hN`). -/
 theorem item_image_at_prefix {base : VEnv} (hbase : HBase base) {zE : List KDecl}
     {zConsts : List (Name × VConstant)} {zDefs : List (Name × VDefEq)} {zRcs : List RBlock}
     (hlink : linkB base zE zConsts zDefs zRcs = true) {n : Name} {lps : List Name} {ty val : Expr} {ci : VDefVal}
@@ -6561,7 +6322,6 @@ theorem item_image_at_prefix {base : VEnv} (hbase : HBase base) {zE : List KDecl
     (rootEq_of_nnr (NoNewRoots.of_le hN hle) (NoNewRoots.of_le hN hleL))
   exact ⟨defImage_transfer hAgL hleL hnat hs hsa hpa hty hval hz, hleL⟩
 
-/-- `ZCore`'s two halves from `zEnvOf ≤ env`, given distinct printed names (`zConsts_nodup`, ZCoreSat.lean). -/
 theorem zcore_of_le {zConsts : List (Name × VConstant)} {zDefs : List (Name × VDefEq)} {env : VEnv}
     (hnd : (zConsts.map Prod.fst).Nodup) (h : zEnvOf zConsts zDefs ≤ env) :
     (∀ p ∈ zConsts, env.constants p.1 = some p.2) ∧ ∀ p ∈ zDefs, env.defeqs p.2 :=
@@ -6571,8 +6331,6 @@ theorem zcore_of_le {zConsts : List (Name × VConstant)} {zDefs : List (Name × 
 theorem coreConsts_noUnderscore :
     (Core.coreConsts.map (·.1)).all (fun n => !(lastStr n).toList.contains '_') = true := by decide
 
-/-- `Core.coreEnv` declares no auxiliary name. An `AuxName`'s root component starts with
-`_nested` (`appendIdx (`_nested ++ J) i`), and none of `Core.coreEnv`'s names does: a `decide` over its names. -/
 theorem base_auxFree : ∀ x, AuxName x → Core.coreEnv.constants x = none := by
   rintro x ⟨J, i, rfl⟩
   show Core.lookupC Core.coreConsts _ = none
@@ -6584,7 +6342,6 @@ theorem base_auxFree : ∀ x, AuxName x → Core.coreEnv.constants x = none := b
     have h3 : (lastStr (appendIdx (`_nested ++ J) i)).toList.contains '_' = true := List.elem_eq_true_of_mem h2
     rw [h3] at this; cases this
 
-/-- `Core.coreEnv` holds the core names and no auxiliary name (`HBase`). -/
 theorem hbase_coreEnv : HBase Core.coreEnv := by
   refine ⟨fun c hc => ?_, base_auxFree⟩
   simp only [coreNames, gatedNames, List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil,

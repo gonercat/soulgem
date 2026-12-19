@@ -1,10 +1,14 @@
-import Sgcheck.U.EtaCanon
+module
 
-/-! # Structure η: substitutions of the declared fields' context along a chain (layer 6, part 6)
+public import Sgcheck.U.EtaCanon
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
 
-`paramsSE`: the rule's parameter entries (a `TelRaw` over the block's parameter binders) are a substitution of the
-parameters' context. `fieldsSE`: extended by field terms typed at the constructor's field types at the earlier terms,
-a substitution of the declared fields' context. -/
+@[expose] public section
+
+/-! # Structure η: substitutions of the declared fields' context along a chain -/
 
 
 open Lean4Lean Lean4Lean.VEnv in
@@ -26,7 +30,7 @@ open Lean Lean4Lean Lean4Lean.VEnv Lean4Lean.VEnv.Glued Soulgem.BlockModel Soulg
 
 variable {b : SBlock} {c : SCtor} {K : Base} {E : VEnv}
 
-theorem paramsSE (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
+theorem paramsSE (_hKo : K.env.Ordered) (_hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
     (H : EtaBase E b c) {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U) {O : Oracle}
     {es : List (VExpr × VExpr × List Tok)} {σ' : VExpr.Subst} {ρ' : SEnv}
     (htel : TelRaw K O (b.params.map (VExpr.instL ls)) .id ρnil es σ' ρ') :
@@ -43,17 +47,17 @@ theorem paramsSE (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) 
     have hies : i < es.length := by omega
     have hP := H.hP i (by omega)
     have e : (b.params.take (i + 1)).reverse = b.params[i]! :: (b.params.take i).reverse := by
-      rw [List.take_succ, List.getElem?_eq_getElem hil, getElem!_pos b.params i hil]; simp
+      rw [List.take_add_one, List.getElem?_eq_getElem hil, getElem!_pos b.params i hil]; simp
     rw [e, List.map_cons, entσ_take_succ es hies]
     obtain ⟨u, hu⟩ := hP.1
     refine .cons (u := u.inst ls) hW (((hu.instL hls).mono hle)) ?_
     have htyp := TelRaw.entry_typed htel i hies
-    have hty := TelRaw.entry_type htel i hies (by simp [TelRaw.length_eq htel]; omega)
+    have hty := TelRaw.entry_type htel i hies (by simp; omega)
     rw [hty] at htyp
     simp only [List.getElem_map, getElem!_pos b.params i hil] at htyp ⊢
     exact htyp
 
-theorem fieldsSE (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
+theorem fieldsSE (_hKo : K.env.Ordered) (_hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
     (H : EtaBase E b c) {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U) {σa σb : VExpr.Subst}
     (W0 : Ctx.SubstEq K.env K.U K.Γ σa σb (b.params.reverse.map (VExpr.instL ls))) (ts : List VExpr)
     (hts : ∀ k (hk : k < ts.length),
@@ -81,7 +85,7 @@ theorem fieldsSE (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) 
       have := hts k (by omega) hWk
       simpa [List.take_take, Nat.min_eq_left (Nat.le_of_lt hk')] using this) (by omega)
     have hsplit : ts = ts.take a ++ [ts[a]'(by omega)] := by
-      have := List.take_succ (l := ts) (i := a)
+      have := List.take_add_one (l := ts) (i := a)
       rw [List.getElem?_eq_getElem (by omega), Option.toList_some, show a + 1 = ts.length by omega,
         List.take_length] at this
       exact this
@@ -92,8 +96,7 @@ theorem fieldsSE (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) 
     refine .cons (u := ((c.fields[a]!).sort).inst ls) hW (((H.hFt a hnf).1.instL hls).mono hle) ?_
     exact hts a (by omega) hW
 
-/-- The type former row's parameter entries are convertible, one by one, to the rule's. -/
-theorem paramsRel (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
+theorem paramsRel (_hKo : K.env.Ordered) (_hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
     (H : EtaBase E b c) {ls0 : List VLevel} (hwf0 : ∀ l ∈ ls0, l.WF K.U) {O : Oracle}
     {es0 : List (VExpr × VExpr × List Tok)} {σ0 : VExpr.Subst} {ρ0 : SEnv}
     (hT0 : TelRaw K O ((b.params ++ (b.types[0]!).indices).map (VExpr.instL ls0)) .id ρnil es0 σ0 ρ0)
@@ -117,7 +120,7 @@ theorem paramsRel (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U))
     have hiP : i < esP.length := by omega
     have hP := H.hP i (by omega)
     have e : (b.params.take (i + 1)).reverse = b.params[i]! :: (b.params.take i).reverse := by
-      rw [List.take_succ, List.getElem?_eq_getElem hil, getElem!_pos b.params i hil]; simp
+      rw [List.take_add_one, List.getElem?_eq_getElem hil, getElem!_pos b.params i hil]; simp
     rw [e, List.map_cons, entσ_take_succ es0 hi0, entσ_take_succ esP hiP]
     obtain ⟨u, hu⟩ := hP.1
     refine .cons (u := u.inst ls0) hW (((hu.instL hwf0).mono hle)) ?_
@@ -136,8 +139,6 @@ theorem paramsRel (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U))
     · rw [← h]; exact htyp
     · exact h
 
-/-- A chain's parameters `as` (its `ind` token's arguments, `ArgsEq` to the type former row's entries) are a
-substitution of the parameters' context, related to the row's entries term by term. -/
 theorem asSE0 (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
     (H : EtaBase E b c) {ls0 : List VLevel} (hwf0 : ∀ l ∈ ls0, l.WF K.U) {O : Oracle}
     {es0 : List (VExpr × VExpr × List Tok)} {σ0 : VExpr.Subst} {ρ0 : SEnv}
@@ -159,9 +160,9 @@ theorem asSE0 (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hl
     have hiA : i < as.length := by omega
     have hP := H.hP i (by omega)
     have e : (b.params.take (i + 1)).reverse = b.params[i]! :: (b.params.take i).reverse := by
-      rw [List.take_succ, List.getElem?_eq_getElem hil, getElem!_pos b.params i hil]; simp
+      rw [List.take_add_one, List.getElem?_eq_getElem hil, getElem!_pos b.params i hil]; simp
     have hsplit : tσ .id ((as.map Prod.snd).take (i + 1)) = (tσ .id ((as.map Prod.snd).take i)).cons (as[i]'hiA).2 := by
-      rw [List.take_succ, List.getElem?_eq_getElem (by simpa using hiA)]
+      rw [List.take_add_one, List.getElem?_eq_getElem (by simpa using hiA)]
       simp only [Option.toList_some, List.getElem_map]
       unfold tσ; rw [List.foldl_append]; rfl
     rw [e, List.map_cons, entσ_take_succ es0 hi0, hsplit]
@@ -171,7 +172,6 @@ theorem asSE0 (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hl
     have htyp := TelRaw.entry_typed hT0 i hi0
     have ha := forall₂_getElem hargs i hiA (by simpa using hi0)
     simp only [List.getElem_map] at ha
-    -- the stated type of the row's entry, and the convertibility of the two substitutions into the type
     have hconv : K.env.IsDefEq K.U K.Γ ((VExpr.instL ls0 b.params[i]!).subst (tσ .id ((as.map Prod.snd).take i)))
         ((VExpr.instL ls0 b.params[i]!).subst (entσ .id (es0.take i))) (.sort (u.inst ls0)) := by
       simpa [VExpr.instL] using substK hKo hΓ₀ hle hwf0 hu hW
@@ -186,9 +186,6 @@ theorem asSE0 (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hl
     rw [getElem!_pos b.params i hil] at hconv
     exact .defeqDF hconv.symm h1
 
-/-- A chain's parameters and field terms, read at the type former's levels, against the rule's parameter entries
-followed by the same field terms: a substitution of the declared fields' context. The chain's field types are at
-its own levels `L`, equivalent to the row's. -/
 theorem chain_se (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
     (H : EtaBase E b c) {ls0 L : List VLevel} (hwf0 : ∀ l ∈ ls0, l.WF K.U) (hL : ∀ l ∈ L, l.WF K.U)
     (eL : List.Forall₂ (· ≈ ·) L ls0) {O : Oracle}

@@ -1,6 +1,14 @@
-import Sgcheck.U.EtaSound
+module
 
-/-! # Structure η: the model's reading of the projections (layer 6, part 4) -/
+public import Sgcheck.U.EtaSound
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
+
+/-! # Structure η: the model's reading of the projections -/
 
 namespace Lean4Lean
 namespace VEnv
@@ -11,8 +19,6 @@ section Obs
 open Soulgem.Spec
 variable {K : Base} {P : RowKind}
 
-/-- What the raw observations of an η type at parameters are: its head, or the type of its constructor's next
-field after a chain of the constructor, at a level list equivalent to the type's. -/
 theorem raw_typeRow_TT (hP : P.Mono) {b : SBlock} {c : SCtor} (hc : b.etaCtor? = some c)
     (hT : ∀ O ls, P O (b.types[0]!).name ls = typeRow K b 0 O ls)
     {L : List VLevel} {as : List VExpr} (hlen : as.length = b.nparams) {σ : Subst} {ρ : SEnv} {τ : Tok}
@@ -42,10 +48,7 @@ end Glued
 end VEnv
 end Lean4Lean
 
-/-! # Structure η: a realizable chain is canonical (layer 6, part 5)
-
-`chain_facts` unpacks `ChainOK` at an η type's constructor: the chain has the constructor's fields, its parameters
-`as` number the block's, and each field is typed at the constructor's field type at the earlier field terms. -/
+/-! # Structure η: a realizable chain is canonical -/
 
 namespace Lean4Lean
 namespace VEnv
@@ -76,7 +79,7 @@ namespace Soulgem.Spec
 namespace SBlock
 open Lean Lean4Lean Lean4Lean.VEnv Lean4Lean.VEnv.Glued Soulgem.BlockModel Soulgem.Nested
 
-theorem ctor_type_eta {E : VEnv} {b : SBlock} {c : SCtor} (F : EtaFacts b c) (hc : b.etaCtor? = some c)
+theorem ctor_type_eta {E : VEnv} {b : SBlock} {c : SCtor} (F : EtaFacts b c) (_hc : b.etaCtor? = some c)
     (hF : CtorFacts E b 0 0) :
     c.type = Soulgem.forallTel (c.paramTys b.nparams ++ c.fields.map (·.ty))
       (b.indApp 0 (b.nparams + c.fields.length) c.idx) := by
@@ -84,8 +87,6 @@ theorem ctor_type_eta {E : VEnv} {b : SBlock} {c : SCtor} (F : EtaFacts b c) (hc
   rw [iCtor_eta F] at h
   rw [h, ← BlockModel.forallTel_append, spec_forallTel_eq]
 
-/-- What an η type's realizable chain says (`ChainOK` unpacked): its parameters number the block's, its fields the
-constructor's, and each field is typed at the constructor's field type at the earlier field terms. -/
 theorem chain_facts {K : Base} {E : VEnv} {b : SBlock} {c : SCtor} (F : EtaFacts b c) (hc : b.etaCtor? = some c)
     (hF : CtorFacts E b 0 0) (hle : E ≤ K.env) (hcC : E.constants c.name = some ⟨b.uvars, c.type⟩)
     {P : Tok → Prop} {m T : VExpr} {fs : List (VExpr × VExpr × List Tok)} {I : Name} {L : List VLevel}
@@ -128,11 +129,11 @@ theorem chain_facts {K : Base} {E : VEnv} {b : SBlock} {c : SCtor} (F : EtaFacts
   have hpi' : piInst (c.type.instL L) .id (as.map Prod.snd ++ fs.map (·.2.1)) = some R := by
     rw [← hca]; exact hpi
   have hts : (as.map Prod.snd ++ fs.map (·.2.1)).length = as.length + fs.length := by simp
-  rw [hinst, piInst_prefix _ _ _ _ (by rw [hpa] at hlen; simp [hntel]; omega)] at hpi'
+  rw [hinst, piInst_prefix _ _ _ _ (by rw [hpa] at hlen; simp; omega)] at hpi'
   have hsum : as.length + fs.length = b.nparams + c.fields.length := by
     refine Classical.byContradiction fun hne => ?_
     have hlt : (as.map Prod.snd ++ fs.map (·.2.1)).length < ((c.paramTys b.nparams ++ c.fields.map (·.ty)).map
-        (VExpr.instL L)).length := by simp [hntel]; rw [hpa] at hlen; omega
+        (VExpr.instL L)).length := by simp; rw [hpa] at hlen; omega
     obtain ⟨x, rest, hxr⟩ : ∃ x rest, ((c.paramTys b.nparams ++ c.fields.map (·.ty)).map (VExpr.instL L)).drop
         (as.map Prod.snd ++ fs.map (·.2.1)).length = x :: rest :=
       ⟨_, _, List.drop_eq_getElem_cons hlt⟩
@@ -141,14 +142,14 @@ theorem chain_facts {K : Base} {E : VEnv} {b : SBlock} {c : SCtor} (F : EtaFacts
     simp [Soulgem.forallTel, VExpr.subst, spine] at hsp
   have hdrop : ((c.paramTys b.nparams ++ c.fields.map (·.ty)).map (VExpr.instL L)).drop
       (as.map Prod.snd ++ fs.map (·.2.1)).length = [] := by
-    rw [List.drop_eq_nil_iff]; simp [hntel]; omega
+    rw [List.drop_eq_nil_iff]; simp; omega
   rw [hdrop] at hpi'
   obtain rfl := (Option.some.inj hpi')
   have hargs : args.length = b.nparams := by
     simp only [Soulgem.forallTel] at hsp
     rw [hres, Glued.subst_appN, spine_appN] at hsp
     have h2 := congrArg Prod.snd hsp
-    simp only [spine] at h2
+    simp only at h2
     rw [← h2]
     simp [F.idx, spine, Spec.vars]
   have hal : as.length = b.nparams := by rw [← hargs]; exact forall₂_len hforall

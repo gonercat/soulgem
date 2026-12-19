@@ -1,12 +1,11 @@
-/-!
-# A first-order finite map
+module
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
 
-`FMap` replaces `Std.HashMap` in the fold so the checker stays in the translator's first-order fragment: a binary
-trie of fixed depth on the key's hash bits, with association lists at the leaves, built lazily (no arrays). Proofs use
-it only through `m[k]?`, `insert`, `{}` and `getElem?_insert` (`{}` is the structure's default, the empty trie), the
-same interface `Std.HashMap` offered them. An arena implementation can refine the lookup function (a table in the
-arena), which changes speed, not results.
--/
+@[expose] public section
+
+/-! # A first-order finite map -/
 namespace Soulgem.SpecK.NatOps
 
 inductive FMap.T (α β : Type) where
@@ -76,10 +75,6 @@ theorem getElem?_insert (m : FMap α β) (k c : α) (v : β) :
 
 end FMap
 
-/-- The typing cache's maps (`TCache`, Conv.lean): `FMap`'s trie under `BEq` keys, as
-`Std.HashMap` had, with the number of distinct keys, so `TCache.insertM` and `bInsertW` clear at the moments the
-`Std.HashMap` versions cleared. An insert prepends, and counts the key only when no equal key is present, so `size`
-is `Std.HashMap.size` for the same inserts. `FMap` stays as it is: `St`'s fields put it in the claim's statements. -/
 structure CMap (α β : Type) where
   t : FMap.T α β := .emp
   size : Nat := 0
@@ -91,22 +86,12 @@ def getL : List (α × β) → α → Option β
   | [], _ => none
   | (a, b) :: t, k => if a == k then some b else getL t k
 
-/-- The walk's hash: the low 16 bits of `hash k`, the only bits a walk of depth `FMap.depth` reads, as a Nat
-(`FMap.depth_le_hashN_bits` ties the two: a deeper trie would read bits this hash no longer has). -/
 def hashN (k : α) : Nat := (hash k).toUInt16.toNat
 
-/-- `hashN` keeps 16 bits, so the walk's depth may not exceed 16 (raising `FMap.depth` would
-leave every lemma true and send every key left below level 16). -/
 theorem _root_.Soulgem.SpecK.NatOps.FMap.depth_le_hashN_bits : FMap.depth ≤ 16 := by decide
 
-/-- Bit `d` of a walk hash. `FMap.bit` reads the same bit of the `UInt64` (`d < 16`), but under kernel evaluation each
-of its tests unfolds many `UInt64`/`BitVec` declarations; the Nat operations here reduce as GMP literals, and the
-16-bit hash is a scalar in compiled code. -/
 def bit (h d : Nat) : Bool := Nat.beq ((h >>> d) % 2) 1
 
-/-- At every depth below 16 the walk reads the bit `FMap.bit` reads. This is one level; the induction over the depth
-that makes every lookup and insert equal to the `UInt64` walk's (`CMap.get?_eq_old`, `CMap.insert_eq_old`) is not in
-this repository. -/
 theorem bit_toNat_toUInt16 (h : UInt64) (d : Nat) (hd : d < 16) :
     bit h.toUInt16.toNat d = FMap.bit h d := by
   have hk : d.toUInt64.toNat % 64 = d := by
@@ -138,9 +123,6 @@ def get? (m : CMap α β) (k : α) : Option β := getT (hashN k) k FMap.depth m.
 
 def contains (m : CMap α β) (k : α) : Bool := (m.get? k).isSome
 
-/-- The size is computed before the walk, so `m.t`'s last use is `insT` and an unshared trie is updated in place
-(Lean's reset/reuse). With the size second, `m` was live during `insT`, `t` was shared, and every insert copied its
-16-node path: 58% of the port's +24.5% on T0. -/
 def insert (m : CMap α β) (k : α) (v : β) : CMap α β :=
   let s := if m.contains k then m.size else m.size + 1
   ⟨insT (hashN k) k v FMap.depth m.t, s⟩
@@ -186,7 +168,6 @@ theorem getT_insT [LawfulHashable α] (k c : α) (v : β) : ∀ (d : Nat) (t : F
     · by_cases hk : bit (hashN k) d <;> by_cases hc : bit (hashN c) d <;>
         simp_all [insT, getT]
 
-/-- `Std.HashMap.getElem?_insert`'s statement. -/
 theorem getElem?_insert [LawfulHashable α] (m : CMap α β) (k c : α) (v : β) :
     (m.insert k v)[c]? = if (k == c) = true then some v else m[c]? :=
   getT_insT k c v FMap.depth m.t
@@ -205,8 +186,7 @@ theorem size_insert_le (m : CMap α β) (k : α) (v : β) : (m.insert k v).size 
   show (if m.contains k then m.size else m.size + 1) ≤ m.size + 1
   split <;> omega
 
-/-! `Std.HashMap`'s membership and size lemmas under the same statements, so a proof written against the
-`Std.HashMap` cache re-points by renaming. -/
+/-! `Std.HashMap`'s membership and size lemmas under the same statements. -/
 
 instance : Membership α (CMap α β) := ⟨fun m k => m.contains k = true⟩
 
@@ -214,14 +194,15 @@ instance (m : CMap α β) (k : α) : Decidable (k ∈ m) := inferInstanceAs (Dec
 
 theorem mem_iff_isSome_getElem? {m : CMap α β} {k : α} : k ∈ m ↔ m[k]?.isSome = true := Iff.rfl
 
-@[simp] theorem size_empty : ({} : CMap α β).size = 0 := rfl
+@[simp] theorem size_empty : ({} : CMap α β).size = 0 := by
+  let _ := ‹BEq α›; let _ := ‹Hashable α›; rfl
 
 theorem size_insert (m : CMap α β) (k : α) (v : β) :
     (m.insert k v).size = if k ∈ m then m.size else m.size + 1 := by
   show (if m.contains k then m.size else m.size + 1) = _
   by_cases h : m.contains k = true
-  · rw [if_pos h, if_pos (show k ∈ m from h)]
-  · rw [if_neg h, if_neg (show ¬ k ∈ m from h)]
+  · rw [ite_eq_left h, ite_eq_left (show k ∈ m from h)]
+  · rw [ite_eq_right h, ite_eq_right (show ¬ k ∈ m from h)]
 
 end CMap
 end Soulgem.SpecK.NatOps

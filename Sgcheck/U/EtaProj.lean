@@ -1,7 +1,14 @@
-import Soulgem.Spec.Env
-import Lean4Lean.Theory.Typing.Strong
-import Sgcheck.U.GluedCtorRow
-import Sgcheck.U.Infer
+module
+
+public import Soulgem.Spec.Env
+public import Lean4Lean.Theory.Typing.Strong
+public import Sgcheck.U.GluedCtorRow
+public import Sgcheck.U.Infer
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+
+@[expose] public section
 
 namespace Soulgem.Spec
 namespace SBlock
@@ -32,8 +39,6 @@ theorem etaCtor_facts (hc : b.etaCtor? = some c) :
     · cases hc
   · cases hc
 
-/-- The substitution turning field `i`'s type into the motive body `F`: earlier fields through the projections of the
-motive's own variable, parameters by their variables one binder deeper. -/
 def rhoF (c : SCtor) (d i : Nat) : VExpr.Subst := fun k =>
   if k < i then b.projVM 0 c (d + 1) (var (d + 1) d) (i - 1 - k) else var (d + 1) (b.nparams - 1 - (k - i))
 
@@ -81,7 +86,6 @@ theorem recFields_nil (hc : b.etaCtor? = some c) : c.recFields = [] := by
   revert this
   cases (c.fields[a]'hlt).cert <;> simp
 
-/-- The recursor's binders for an η block: parameters, motive, minor, major. -/
 theorem recType_eta (hc : b.etaCtor? = some c) :
     b.recType 0 = forallTel ((List.range b.nparams).map (fun i => b.binder b.params[i]!) ++
       [b.motiveTy 0, b.minorTy 0 c (b.nparams + 1)] ++
@@ -94,14 +98,13 @@ theorem recType_eta (hc : b.etaCtor? = some c) :
   simp [recType, preTel, pre, h1, h2, h3, ht, hi, hcs, List.range_succ]
   simp [vars, appN]
 
-/-- A large block's `sh` undone by the recursor's levels `u :: own`. -/
 theorem blockLevels_inst (hl : b.large = true) (u : VLevel) :
     b.blockLevels.map (VLevel.inst (u :: ownLevels b.uvars)) = ownLevels b.uvars := by
   unfold blockLevels ownLevels
   rw [List.map_map]
   refine List.map_congr_left fun i hi => ?_
   have hi' := List.mem_range.1 hi
-  simp [hl, VLevel.inst, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range, hi']
+  simp [hl, VLevel.inst, List.getD_eq_getElem?_getD, hi']
 
 theorem sh_instL (hl : b.large = true) (u : VLevel) {e : VExpr} (he : e.LevelWF b.uvars) :
     (b.sh e).instL (u :: ownLevels b.uvars) = e := by
@@ -109,7 +112,6 @@ theorem sh_instL (hl : b.large = true) (u : VLevel) {e : VExpr} (he : e.LevelWF 
   rw [VExpr.instL_instL, blockLevels_inst hl u]
   exact he.instL_id
 
-/-- `consumeAnn` commutes with a map that is an homomorphism on application and keeps constant heads. -/
 theorem consumeAnn_map (g : VExpr → VExpr)
     (happ : ∀ f a, g (.app f a) = .app (g f) (g a))
     (hconst : ∀ c us, ∃ us', g (.const c us) = .const c us')
@@ -176,12 +178,12 @@ theorem liftN_remap (g g' : Nat → Nat) (m s' : Nat)
     simp only [remap]
     by_cases hi : i < k
     · simp [hi, VExpr.liftN, liftVar]; omega
-    · simp only [hi, if_false, VExpr.liftN, liftVar]
+    · simp only [hi, ite_false, VExpr.liftN, liftVar]
       have hx : i - k < m := by simp [VExpr.ClosedN] at h; omega
       rcases hg _ hx with ⟨h1, h2⟩ | ⟨h1, h2⟩
       · simp [h2]; omega
       · simp [h2]
-        rw [if_neg (by omega)]; omega
+        rw [ite_eq_right (by omega)]; omega
   | .sort _, _, _ => rfl
   | .const _ _, _, _ => rfl
   | .app f a, k, h => by
@@ -213,7 +215,7 @@ theorem subst_congr_hasVar : ∀ (e : VExpr) (k : Nat) (σ τ : VExpr.Subst),
     simp only [VExpr.subst, liftSN_eq, liftSN]
     by_cases hj : j < k
     · simp [hj]
-    · simp only [hj, if_false]
+    · simp only [hj, ite_false]
       rw [h (j - k) (by simp [hasVar]; omega)]
   | .sort _, _, _, _, _ => rfl
   | .const _ _, _, _, _, _ => rfl
@@ -233,7 +235,6 @@ theorem subst_congr_hasVar : ∀ (e : VExpr) (k : Nat) (σ τ : VExpr.Subst),
     exact congrArg _ this
 
 open Lean4Lean.VEnv.Glued in
-/-- The motive body, however field `i` depends on the earlier fields, is field `i`'s type under `rhoF`. -/
 theorem F_eq (d i : Nat) (c : SCtor) (hd : b.nparams ≤ d) (hcl : (c.fields[i]!).ty.ClosedN (b.nparams + i)) :
     (if !c.fieldDep i then b.place' (b.nparams + i) d (d + 1) (c.fields[i]!).ty
       else subst (fun k => if h : k < i then
@@ -245,7 +246,7 @@ theorem F_eq (d i : Nat) (c : SCtor) (hd : b.nparams ≤ d) (hcl : (c.fields[i]!
   · rename_i hnd
     have hnd' : ∀ j < i, hasVar (c.fields[i]!).ty j = false := by
       intro j hj
-      simp [SCtor.fieldDep, List.any_eq_true] at hnd
+      simp [SCtor.fieldDep] at hnd
       simpa using hnd j hj
     unfold place' Spec.place
     rw [remap_eq_subst]
@@ -254,8 +255,8 @@ theorem F_eq (d i : Nat) (c : SCtor) (hd : b.nparams ≤ d) (hcl : (c.fields[i]!
         rw [Nat.add_zero] at hv
         have hv1 : ¬ v < i := fun h => by rw [hnd' v h] at hv; cases hv
         have hv2 := hasVar_lt _ _ _ hcl hv
-        simp only [rhoF, hv1, if_false, var, σ1]
-        rw [if_pos (by omega)]
+        simp only [rhoF, hv1, ite_false, var, σ1]
+        rw [ite_eq_left (by omega)]
         congr 1; omega)
     rw [spec_subst0]
     exact this
@@ -305,7 +306,7 @@ theorem liftTel_of_get (t : Nat) : ∀ (tys tys' : List VExpr), tys'.length = ty
 
 theorem liftN_var (d L t : Nat) (h : t + (L + 1) ≤ d) : (var d L).liftN 1 t = var (d + 1) L := by
   simp [var, VExpr.liftN, liftVar]
-  rw [if_neg (by omega)]; omega
+  rw [ite_eq_right (by omega)]; omega
 
 theorem vars_lift (d n t : Nat) (h : t + n ≤ d) :
     (vars d 0 n).map (VExpr.liftN 1 · t) = vars (d + 1) 0 n := by
@@ -315,7 +316,7 @@ theorem vars_lift (d n t : Nat) (h : t + n ≤ d) :
   simp only [Function.comp, Nat.zero_add]
   exact liftN_var d i t (by omega)
 
-theorem etaFields_lift (hc : b.etaCtor? = some c) (hFc : ∀ a < c.fields.length, (c.fields[a]!).ty.ClosedN (b.nparams + a))
+theorem etaFields_lift (_hc : b.etaCtor? = some c) (hFc : ∀ a < c.fields.length, (c.fields[a]!).ty.ClosedN (b.nparams + a))
     (d t : Nat) (h : t + b.nparams ≤ d) :
     b.etaFields c (d + 1) = liftTel t (b.etaFields c d) := by
   apply liftTel_of_get
@@ -330,12 +331,11 @@ theorem etaFields_lift (hc : b.etaCtor? = some c) (hFc : ∀ a < c.fields.length
       (fun x hx => by
         simp only [σ1]
         by_cases hL : b.nparams + a - 1 - x < b.nparams
-        · rw [if_pos hL, if_pos hL]; right; omega
-        · rw [if_neg hL, if_neg hL]; left; omega) (c.fields[a]!).ty 0 (by simpa using hFc a ha)
+        · rw [ite_eq_left hL, ite_eq_left hL]; right; omega
+        · rw [ite_eq_right hL, ite_eq_right hL]; left; omega) (c.fields[a]!).ty 0 (by simpa using hFc a ha)
     simpa using this.symm
 
 
-/-- Naturality: the function part of `projVM 0` one binder deeper is the same term lifted. -/
 theorem projFn_succ (hc : b.etaCtor? = some c)
     (hFc : ∀ a < c.fields.length, (c.fields[a]!).ty.ClosedN (b.nparams + a)) :
     ∀ i, i < c.fields.length → ∀ d t, t + b.nparams ≤ d →
@@ -359,19 +359,19 @@ theorem projFn_succ (hc : b.etaCtor? = some c)
     refine Lean4Lean.VEnv.Glued.subst_congr_closed hFi fun k hk => ?_
     simp only [VExpr.Subst.lift_r, rhoF]
     by_cases hki : k < i
-    · simp only [hki, if_true]
+    · simp only [hki, ite_true]
       rw [projVM_eq hc (d + 1) _ (by omega) (hFc _ (by omega)), projVM_eq hc (d + 2) _ (by omega) (hFc _ (by omega))]
       simp only [VExpr.lift'_consN_skipN, VExpr.liftN, var]
       rw [ih (i - 1 - k) (by omega) (by omega) (d + 1) (t + 1) (by omega)]
       simp [liftVar]
-    · simp only [hki, if_false]
+    · simp only [hki, ite_false]
       rw [VExpr.lift'_consN_skipN]
       exact liftN_var (d + 1) _ (t + 1) (by omega)
   rw [hF]
   have hb : (var (d + c.fields.length) (d + i)).liftN 1 (t + (b.etaFields c d).length) =
       var (d + 1 + c.fields.length) (d + 1 + i) := by
     simp [etaFields, var, VExpr.liftN, liftVar]
-    rw [if_pos (by omega)]
+    rw [ite_eq_left (by omega)]
     omega
   simp only [etaFields, List.length_map, List.length_range] at hb
   simp only [etaFields, List.length_map, List.length_range, hb]

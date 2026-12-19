@@ -1,13 +1,17 @@
-import Soulgem.Model.SmallProj
-import Soulgem.Model.RestoreSafe
-import Soulgem.Model.NestedRRU
+module
 
-/-! # Hidden projections of a nested record (G2)
+public import Soulgem.Model.SmallProj
+public import Soulgem.Model.RestoreSafe
+public import Soulgem.Model.NestedRRU
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Lean.Level
 
-A nested record's hidden projections are stated over its translated block and restored (`RBlock.restoreP`). The
-value model `canonX M' MJ r` reads the translated block as the block's own model does (`hall`), so section 2-3 of
-Model/SmallProj.lean apply to it unchanged; `restore_read` carries their conclusions to the restored statements in
-the final model `M'`, which agrees with `canonX M' MJ r` off the auxiliary names. -/
+@[expose] public section
+
+/-! # Hidden projections of a nested record -/
 
 namespace Soulgem.Nested
 open ConLeche ConLeche.SetTheory ConLeche.SetTheory.Tower Lean4Lean Spec BlockSem BlockModel
@@ -15,8 +19,6 @@ open ConLeche ConLeche.SetTheory ConLeche.SetTheory.Tower Lean4Lean Spec BlockSe
 universe u
 variable {V : Type u} [SetTheory V]
 
-/-- A nested record's restoration survives a later model that agrees on `env`, where the keys and the restored
-constructors live: `canonX` changes only off the auxiliary names. -/
 theorem NestCanon.mono {M M' : CInterp V} {env env' : VEnv} {r : RBlock} {MJ : CInterp V}
     (Nc : NestCanon M env r MJ) (hkey : ∀ a ∈ r.tr.aux, ConstsIn (Dom env) a.key) (hle : env ≤ env')
     (hag : ∀ c, Dom env c → M' c = M c) : NestCanon M' env' r MJ where
@@ -34,7 +36,7 @@ theorem NestCanon.mono {M M' : CInterp V} {env env' : VEnv} {r : RBlock} {MJ : C
       · rfl
       · exact hag c hc
     have hN : ∀ c ∈ auxNames r.tr r.b r.nuser, canonX M' MJ r c = canonX M MJ r c := fun c hc => by
-      unfold canonX; rw [if_pos hc, if_pos hc]
+      unfold canonX; rw [ite_eq_left hc, ite_eq_left hc]
     exact
     { ns_iff := H.ns_iff, ms_ns := H.ms_ns, ms_rec := H.ms_rec, rec_ns := H.rec_ns, key_head := H.key_head,
       other := fun _ _ => rfl, closed := H.closed,
@@ -57,7 +59,6 @@ variable {M MJ : CInterp V} {env envJ envJ₁ : VEnv} {r : RBlock} (C : CanonR M
   {e₂ e₃ : VEnv} (h2 : addFold envJ₁ (ctorConsts r.b) = some e₂) (h3 : addFold e₂ (recConsts r.b) = some e₃)
 include C
 
-/-- A restored name is a block name or absent from the block's `env₁`. -/
 theorem ms_cases {x : Name} (h2 : addFold envJ₁ (ctorConsts r.b) = some e₂)
     (h3 : addFold e₂ (recConsts r.b) = some e₃) (hx : x ∈ r.restoredNames) :
     x ∈ r.b.names ∨ ¬ Dom envJ₁ x := by
@@ -84,7 +85,6 @@ theorem ms_not_dom {x : Name} (h2 : addFold envJ₁ (ctorConsts r.b) = some e₂
   · exact fun hd => C.setting.not_name hd h
   · exact fun hd => h (Dom.mono C.setting.le₁ hd)
 
-/-- Who is declared by the translated block's constructor fold. -/
 theorem dom_e₂_cases {x : Name} (h2 : addFold envJ₁ (ctorConsts r.b) = some e₂) (hx : Dom e₂ x) :
     x ∈ auxNames r.tr r.b r.nuser ∨ Dom envJ x ∨ (∃ d < r.nuser, (r.b.types[d]!).name = x) ∨
       ∃ d < r.nuser, ∃ (q : Nat) (c : SCtor), (ctorsOf r.b d)[q]? = some c ∧ c.name = x := by
@@ -125,7 +125,6 @@ theorem dom_e₂_cases {x : Name} (h2 : addFold envJ₁ (ctorConsts r.b) = some 
         by rw [List.getElem_drop]; congr 1; omega⟩, rfl⟩
   · exact .inr (.inl (by unfold Dom; rw [hci]; nofun))
 
-/-- `canonX` over a model agreeing with `M` on `env` reads the translated block as the block's own model. -/
 theorem canonX_e₂ (h2 : addFold envJ₁ (ctorConsts r.b) = some e₂)
     (h3 : addFold e₂ (recConsts r.b) = some e₃) (Nc : NestCanon M env r MJ) {M' : CInterp V}
     (hag : ∀ x, Dom env x → M' x = M x) : ∀ x, Dom e₂ x → canonX M' MJ r x = M₃ MJ r.b x := by
@@ -152,9 +151,6 @@ open ConLeche ConLeche.SetTheory ConLeche.SetTheory.Tower Lean4Lean Spec BlockSe
 universe u
 variable {V : Type u} [SetTheory V]
 
-/-- Reading a restored statement in `M` as the unrestored one in `canonX M MJ r`: a statement over the record's
-parameters, restore-safe, whose constants name no auxiliary recursor (`hrk`) and lie in `env` off the auxiliary names
-(`hPe`). -/
 theorem restoreP_read {M MJ : CInterp V} {env envJ envJ₁ : VEnv} {r : RBlock}
     (S : Setting MJ envJ envJ₁ r.b) (hsyn : RSyn r envJ) (Nc : NestCanon M env r MJ)
     (hkey : ∀ a ∈ r.tr.aux, ConstsIn (Dom env) a.key) (hJ : ∀ x, Dom envJ x → canonX M MJ r x = MJ x)
@@ -169,7 +165,7 @@ theorem restoreP_read {M MJ : CInterp V} {env envJ envJ₁ : VEnv} {r : RBlock}
     Scoped (fun x => Dom env x ∧ x ∉ auxNames r.tr r.b r.nuser) 0 (r.restoreP E) ∧
       ∀ ρ, interp M ls (r.restoreP E) ρ = interp (canonX M MJ r) ls E ρ := by
   have hoff : ∀ x, x ∉ auxNames r.tr r.b r.nuser → canonX M MJ r x = M x := fun x hx => by
-    unfold canonX; rw [if_neg hx]
+    unfold canonX; rw [ite_eq_right hx]
   obtain ⟨Rest, X, hE⟩ := hE
   by_cases ha : r.tr.aux = []
   · have hnil : auxNames r.tr r.b r.nuser = [] := by
@@ -184,7 +180,7 @@ theorem restoreP_read {M MJ : CInterp V} {env envJ envJ₁ : VEnv} {r : RBlock}
     refine ⟨⟨hsc.1, hsc.2.mono fun x hx => ⟨hPe x hx (by simp [hnil]), by simp [hnil]⟩⟩, fun ρ => ?_⟩
     exact interp_congr (hsc.2.mono fun x _ => (hoff x (by simp [hnil])).symm) ρ
   have hres : r.restoreP E = r.tr.restore [] r.b.nparams E := by
-    simp only [RBlock.restoreP, List.isEmpty_iff, ha, if_false]
+    simp only [RBlock.restoreP, List.isEmpty_iff, ha, ite_false]
     exact restore_noRec (hrk hsc)
   rw [hres]
   have H := Nc.restore ls hl
@@ -210,7 +206,6 @@ theorem restoreP_read {M MJ : CInterp V} {env envJ envJ₁ : VEnv} {r : RBlock}
   rw [← hv ρ]
   exact interp_congr (hsc'.2.mono fun x hx => (hoff x hx.2).symm) ρ
 
-/-- Obligation N for `Admits.smallProj`: the hidden projections of a nested record's small user member. -/
 theorem smallProj_model_nested {M MJ : CInterp V} {env env' envJ envJ₁ : VEnv} {r : RBlock}
     (hM : IsModel M env) (hG : Good env) (C : CanonR M env r MJ envJ envJ₁) (htr : r.tr.types ≠ [])
     {j : Nat} (hjn : j < r.nuser) (hnz : r.b.level.isAlwaysZero = false) {c : SCtor} (hcs : ctorsOf r.b j = [c])
@@ -242,9 +237,8 @@ theorem smallProj_model_nested {M MJ : CInterp V} {env env' envJ envJ₁ : VEnv}
   let Mv := canonX M' MJ r
   have hoff : ∀ x, x ∉ auxNames r.tr r.b r.nuser → Mv x = M' x := fun x hx => by
     show canonX M' MJ r x = M' x
-    unfold canonX; rw [if_neg hx]
+    unfold canonX; rw [ite_eq_right hx]
   have hall : ∀ x, Dom e₂ x → Mv x = M₃ MJ r.b x := C.canonX_e₂ h2 h3 Nc hag
-  -- The member telescope names `envJ` and the member's own type, where `M` and `Mv` agree.
   have hJ : ∀ x, Dom envJ x → M x = Mv x := fun x hx => by
     rw [hoff x fun h => C.ms_not_dom h2 h3 (List.mem_append_left _ h) hx, hag x (Dom.mono C.le hx)]
   have hTJ : M (r.b.types[j]!).name = Mv (r.b.types[j]!).name := by
@@ -266,7 +260,6 @@ theorem smallProj_model_nested {M MJ : CInterp V} {env env' envJ envJ₁ : VEnv}
     show piModel M r.b nm j c.fields.length (nm k) ls = _
     rw [piModel_nm hnd' hk]
     exact lamTel_congrM' (P := fun x => M x = Mv x) (fun _ h => h) htel
-  -- Restore-safety and scoping of the projections' statements.
   have hns : ∀ x ∈ auxNs r.tr r.b r.nuser, x ∈ auxMs r.tr r.b r.nuser := fun x h => List.mem_append_left _ h
   have hpar : ∀ A ∈ r.b.params, mentions (auxMs r.tr r.b r.nuser) A = false := fun A hA =>
     mentions_eq_false_of_constsIn (fun _ hx hd => C.ms_not_dom h2 h3 hx hd) (S.params_consts' A hA)
@@ -374,9 +367,6 @@ theorem smallProj_model_nested {M MJ : CInterp V} {env env' envJ envJ₁ : VEnv}
     exact ⟨i, List.mem_range.mp hi, rfl⟩
   · exact absurd (by unfold Dom; rw [hold]; nofun) hn
 
-/-- Obligation N for `Admits.smallEta`: structure eta through a nested record's hidden projections. Their iota rules
-hold restored in `M`, hence unrestored in `canonX M MJ r` (`restoreP_read`), where `smallEta_law` gives eta; the rule
-names no auxiliary type, so `M` reads it as `canonX M MJ r` does. -/
 theorem smallEta_model_nested {M MJ : CInterp V} {env envJ envJ₁ : VEnv} {r : RBlock}
     (hM : IsModel M env) (hG : Good env) (C : CanonR M env r MJ envJ envJ₁) (htr : r.tr.types ≠ [])
     {j : Nat} (hjn : j < r.nuser) {c : SCtor} (hcs : ctorsOf r.b j = [c])
@@ -399,7 +389,7 @@ theorem smallEta_model_nested {M MJ : CInterp V} {env envJ envJ₁ : VEnv} {r : 
   let Mv := canonX M MJ r
   have hoff : ∀ x, x ∉ auxNames r.tr r.b r.nuser → Mv x = M x := fun x hx => by
     show canonX M MJ r x = M x
-    unfold canonX; rw [if_neg hx]
+    unfold canonX; rw [ite_eq_right hx]
   have hall : ∀ x, Dom e₂ x → Mv x = M₃ MJ r.b x := C.canonX_e₂ h2 h3 Nc fun _ _ => rfl
   have hJ : ∀ x, Dom envJ x → M x = Mv x := fun x hx =>
     (hoff x fun h => C.ms_not_dom h2 h3 (List.mem_append_left _ h) hx).symm

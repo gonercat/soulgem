@@ -1,6 +1,13 @@
-/- The WF operation for the bitwise shared rows: core groups, closure pins and rows (WFEnv.lean). -/
-import Soulgem.SpecK.NatOps.WFEnv
-import Soulgem.SpecK.NatOps.BitsPinData
+module
+
+public import Soulgem.SpecK.NatOps.WFEnv
+public import Soulgem.SpecK.NatOps.BitsPinData
+import all Init.Prelude
+public import Soulgem.CoreModel
+public import Soulgem.SpecK.NatOps.NumBits
+
+@[expose] public section
+
 namespace Soulgem.SpecK.NatOps
 open Lean Lean4Lean Op
 

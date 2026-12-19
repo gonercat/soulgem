@@ -1,23 +1,27 @@
-import Sgcheck.U.NestedIota
-import Sgcheck.U.GluedRec
+module
 
-/-! # Auxiliary members of a nested block: the chain of `J.c Ds fs`
+public import Sgcheck.U.NestedIota
+public import Sgcheck.U.GluedRec
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+public import Sgcheck.U.GluedIntro
 
-An auxiliary member's ι rule has the container's constructor `J.c` as its major, applied to parameter terms `Ds`
-(not variables) and the rule's fields. -/
+@[expose] public section
+
+/-! # Auxiliary members of a nested block: the chain of `J.c Ds fs` -/
 
 namespace Lean4Lean
 namespace VEnv
 namespace Glued
 open VExpr Soulgem Soulgem.Spec Lean4Lean.VEnv.Infer
 
-/-- Conversion of source into target telescopes gives conversion of target into source ones. -/
 theorem TelConvS.symmT {E : VEnv} {U : Nat} : ∀ {Γ0 tel tel' : List VExpr},
     TelConvS E U Γ0 tel tel' → TelConvT E U Γ0 tel' tel
   | _, _, _, .nil => .nil
   | _, _, _, .cons h hc => .cons (IsDefEq.symm h) hc.symmT
 
-/-- Every list of levels is the block levels of some recursor levels. -/
 theorem blockLs_surj {b : SBlock} {U : Nat} {Ls : List VLevel} (hwf : ∀ l ∈ Ls, l.WF U)
     (hlen : Ls.length = b.uvars) :
     ∃ ls, (∀ l ∈ ls, l.WF U) ∧ ls.length = b.recUvars ∧ blockLs b ls = Ls := by
@@ -30,20 +34,18 @@ theorem blockLs_surj {b : SBlock} {U : Nat} {Ls : List VLevel} (hwf : ∀ l ∈ 
     · simp [SBlock.recUvars, hl, hlen]
     · apply List.ext_getElem (by simp [blockLs, SBlock.blockLevels, hlen])
       intro i h1 h2
-      simp [blockLs, SBlock.blockLevels, hl, VLevel.inst, List.getD_eq_getElem?_getD, hlen] at h1 ⊢
+      simp [blockLs, SBlock.blockLevels, hl, VLevel.inst, List.getD_eq_getElem?_getD] at h1 ⊢
       rw [List.getElem?_eq_getElem h2]; rfl
   · refine ⟨Ls, hwf, ?_, ?_⟩
     · simp [SBlock.recUvars, hl, hlen]
     · apply List.ext_getElem (by simp [blockLs, SBlock.blockLevels, hlen])
       intro i h1 h2
-      simp [blockLs, SBlock.blockLevels, hl, VLevel.inst, List.getD_eq_getElem?_getD, hlen] at h1 ⊢
+      simp [blockLs, SBlock.blockLevels, hl, VLevel.inst, List.getD_eq_getElem?_getD] at h1 ⊢
       rw [List.getElem?_eq_getElem h2]; rfl
 
 section EntChain
 variable {K : Base}
 
-/-- A chain entails the chain of fields it converts to: same end token, each field's type and term equal up to
-conversion, and each target field's tokens entailed by the source field's. -/
 theorem ent_mkChain {e : Tok} : ∀ {fs fs' : List (VExpr × VExpr × List Tok)},
     List.Forall₂ (fun f f' => TyEq K K.Γ f.1 f'.1 ∧ TmEq K f.1 f.2.1 f'.2.1 ∧
       ∀ b ∈ f.2.2, Ent K f'.2.2 b) fs fs' →
@@ -60,9 +62,6 @@ section Cover
 variable {K : Base} {O : Oracle} (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U))
 include henv hΓ₀
 
-/-- Arguments of a closed head, typed in a context a substitution fits, have entries for the head's telescope:
-the arguments' terms and raw observations, covering any finite demand on the final environment. This is the
-recursor spine's cover of `iota_bwd_coreP`, without shared binders. -/
 theorem spine_cover {E : VEnv} (hE : E.Ordered) (hI : E.InjChain) (hv : Valid K O E) {Γι : List VExpr}
     (hΓ : OnCtx Γι (E.IsType K.U)) {σ' : Subst} {ρ' : SEnv} (hf : Fits K O Γι σ' σ' ρ')
     {f res T : VExpr} {R as : List VExpr} (hl : as.length = R.length)
@@ -126,7 +125,7 @@ theorem getElem_append_vars (A : List VExpr) (D pre nf i : Nat) (hi : i < nf) (h
   omega
 
 omit henv hΓ₀ in
-theorem getElem_append_vars_fwd (A : List VExpr) (n D pre nf j : Nat) (hA : A.length = n) (hj : j < nf)
+theorem getElem_append_vars_fwd (A : List VExpr) (n D pre nf j : Nat) (hA : A.length = n) (_hj : j < nf)
     (h : n + j < (A ++ Spec.vars D pre nf).length) :
     (A ++ Spec.vars D pre nf)[n + j]'h = Spec.var D (pre + j) := by
   rw [List.getElem_append_right (by omega)]
@@ -135,7 +134,6 @@ theorem getElem_append_vars_fwd (A : List VExpr) (n D pre nf j : Nat) (hA : A.le
   omega
 
 omit henv hΓ₀ in
-/-- A constructor's type at block levels, as a telescope. -/
 theorem ctor_type_instL {E : VEnv} {b : SBlock} {d q : Nat} (hF : CtorFacts E b d q) (ls : List VLevel) :
     (iCtor b d q).type.instL (blockLs b ls) = Soulgem.forallTel (ctorTel b d q ls)
       ((b.indApp d (b.nparams + (iCtor b d q).fields.length) (iCtor b d q).idx).instL (blockLs b ls)) := by
@@ -147,9 +145,6 @@ theorem RuleP.lb_app (p : RuleP) :
   simp only [RuleP.lb, RuleP.args]
   rw [appN_snoc]
 
-/-- The constructor application `J.c Ds fs` of an auxiliary member's rule observes the chain of the rule's field
-entries (container `J` not an η type). The chain is entailed, not equal: the container's field types are the
-rule's up to conversion. -/
 theorem aux_chainA (hP : P.Mono) {p : RuleP} (hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
     (hnI : p.ctorI = (bJ.types[jJ]!).name) (hnC : p.ctorC = (iCtor bJ jJ qJ).name)
     (hnp : p.introPar.length = bJ.nparams) (hnf : p.nf = (iCtor bJ jJ qJ).fields.length)
@@ -187,7 +182,6 @@ theorem aux_chainA (hP : P.Mono) {p : RuleP} (hp : p.Wf) {bJ : SBlock} {jJ qJ : 
     have hTy := TelTyped.isType hE hTTl trivial
     have := TelRaw.fitsR henv hΓ₀ hE hv htel (Γ0 := []) trivial hTy (fits_nil _ _ _)
     simpa using this
-  -- the constructor application, typed in the rule's context
   let as : List VExpr := p.introPar.map (VExpr.instL ls) ++ Spec.vars es.length p.pre p.nf
   have hasl' : as.length = bJ.nparams + p.nf := by simp [as, hnp, Spec.vars]
   have hasl : as.length = bJ.nparams + (iCtor bJ jJ qJ).fields.length := by rw [hasl', hnf]
@@ -203,7 +197,6 @@ theorem aux_chainA (hP : P.Mono) {p : RuleP} (hp : p.Wf) {bJ : SBlock} {jJ qJ : 
     rw [hintroE] at hi
     exact ⟨_, hi⟩
   obtain ⟨A0, hintroT⟩ := hintroT
-  -- the constructor's type, as a telescope
   have hresJ := ctor_type_instL hF ls'
   rw [hbl] at hresJ
   have hc0 : (Soulgem.forallTel (ctorTel bJ jJ qJ ls')
@@ -216,7 +209,6 @@ theorem aux_chainA (hP : P.Mono) {p : RuleP} (hp : p.Wf) {bJ : SBlock} {jJ qJ : 
       ((Soulgem.forallTel (ctorTel bJ jJ qJ ls')
         ((bJ.indApp jJ (bJ.nparams + (iCtor bJ jJ qJ).fields.length) (iCtor bJ jJ qJ).idx).instL lsJ)).subst .id) := by
     rw [subst_id, ← hresJ]; exact HasType.const hcC hlsJwf hlsJlen
-  -- the demand: the rule's field tokens
   let Fd : Nat → List Tok := fun i =>
     if h : i < p.nf then (es[p.pre + (p.nf - 1 - i)]'(by omega)).2.2 else []
   have hFd : ∀ i, ∀ c ∈ Fd i, idealρ ρnil (as.map fun a => Raw K (rowO K P) a σ' ρ') i c := by
@@ -226,7 +218,7 @@ theorem aux_chainA (hP : P.Mono) {p : RuleP} (hp : p.Wf) {bJ : SBlock} {jJ qJ : 
       · exact h
       · simp [Fd, h] at hc
     have hc' : c ∈ (es[p.pre + (p.nf - 1 - i)]'(by omega)).2.2 := by simpa [Fd, hi] using hc
-    rw [idealρ_apply, dif_pos (by simp only [List.length_map]; omega)]
+    rw [idealρ_apply, dite_eq_left (by simp only [List.length_map]; omega)]
     simp only [List.getElem_reverse, List.getElem_map, List.length_map]
     have hel : as[as.length - 1 - i]'(by omega) = Spec.var es.length (p.pre + (p.nf - 1 - i)) :=
       getElem_append_vars _ _ _ _ _ hi _
@@ -241,7 +233,6 @@ theorem aux_chainA (hP : P.Mono) {p : RuleP} (hp : p.Wf) {bJ : SBlock} {jJ qJ : 
     rw [TelRaw.length_eq htelR]; simp [ctorTel, hF.plen, hnf]
   have htl : tI.length = es.length := (TelRaw.length_eq htel).symm
   have htl' : tI.length = p.pre + p.nf := by rw [htl, hesl]
-  -- the container's chain
   obtain ⟨esM, hMtel, hM2⟩ := TelRaw.convT henv hΓ₀ hE hv htelR (hF.convCtor hls'wf).symmT trivial
     (fits_nil _ _ _)
   have hl' : ¬bJ.level.inst (blockLs bJ ls') ≈ .zero := by rw [hbl]; exact hl
@@ -253,7 +244,7 @@ theorem aux_chainA (hP : P.Mono) {p : RuleP} (hp : p.Wf) {bJ : SBlock} {jJ qJ : 
     rw [List.getElem_drop] at ht
     have hd := hFR (p.nf - 1 - i) t (by
       simp only [Fd]
-      rw [dif_pos (by omega)]
+      rw [dite_eq_left (by omega)]
       simpa [show p.nf - 1 - (p.nf - 1 - i) = i by omega] using ht)
     rw [hρR, show p.nf - 1 - i = esR.length - 1 - (bJ.nparams + i) by omega, var_entρ (by omega)] at hd
     obtain ⟨x', hx', he⟩ := hd
@@ -311,13 +302,12 @@ theorem aux_chainA (hP : P.Mono) {p : RuleP} (hp : p.Wf) {bJ : SBlock} {jJ qJ : 
   · rw [ef]; exact hty'
   · have hd := hFR (p.nf - 1 - j) b (by
       simp only [Fd]
-      rw [dif_pos (by omega)]
+      rw [dite_eq_left (by omega)]
       simpa [show p.nf - 1 - (p.nf - 1 - j) = j by omega] using hb)
     rw [hρR, show p.nf - 1 - j = esR.length - 1 - (bJ.nparams + j) by omega, var_entρ (by omega)] at hd
     obtain ⟨x', hx', he⟩ := hd
     exact Ent.weaken hx' he
 
-/-- `aux_chainA` for a container that is not an η type. -/
 theorem aux_chain (hP : P.Mono) {p : RuleP} (hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
     (hnI : p.ctorI = (bJ.types[jJ]!).name) (hnC : p.ctorC = (iCtor bJ jJ qJ).name)
     (hnp : p.introPar.length = bJ.nparams) (hnf : p.nf = (iCtor bJ jJ qJ).fields.length)
@@ -345,8 +335,6 @@ section SoundAux
 variable {K : Base} {P : RowKind} (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U))
 include henv hΓ₀
 
-/-- Soundness of the restored ι rule of an auxiliary member (M0), from its presentation, the container's rows and
-constants, and the rows of the recursor. The container is not an η type (`hnη`). -/
 theorem iota_soundAux (hP : P.Mono) {p : RuleP} (hp : p.Wf) {ps : List RuleP} (hmem : p ∈ ps)
     (hnd : (ps.map (·.ctorC)).Nodup) (hsame : ∀ p' ∈ ps, p'.pre = p.pre ∧ p'.nidx = p.nidx)
     {bJ : SBlock} {jJ qJ : Nat}

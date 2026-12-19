@@ -1,27 +1,12 @@
 module
 
 public import ConLeche.SetTheory.Derive.Pt
+public import ConLeche.SetTheory.Core
+public import ConLeche.SetTheory.Derive.Pair
 
 @[expose] public section
 
-/-!
-# Function graphs, application, and the raw dependent-function set
-
-* `graph F A = {⟨x, F x⟩ : x ∈ A}` — the set-theoretic function graph
-  (replacement); never equal to `pt`, since `pt`'s element `ptTag` has
-  an empty member and so is not a Kuratowski pair.
-* `app f a = ⋃ {y : ⟨a, y⟩ ∈ f}` — untagged application on non-`pt`
-  arguments; `app pt a = pt` is the tag that makes proofs degenerate
-  (`app_pt` in the `SetTheory` interface).
-* `sigmaPairs A B = {⟨x, y⟩ : x ∈ A, y ∈ B x}` — the raw dependent
-  pair set (also the `w ≠ 0` sigma).
-* `piSet A B ⊆ power (sigmaPairs A B)` — the total single-valued
-  graphs: the `v ≠ 0` dependent product.
-
-The level-`0` truncations (`lam 0 = pt`, `pi 0` a truth value) live
-in the *annotation-driven* `piR`/`lamR` (`SetModel/Ops.lean`), which
-dispatch on the annotation.
--/
+/-! # Function graphs, application, and the raw dependent-function set -/
 
 namespace ConLeche.SetTheory
 
@@ -47,16 +32,12 @@ theorem graph_congr {F F' : V → V} {A : V} (h : ∀ x, x ∈ˢ A → F x = F' 
   image_congr fun x hx => by rw [h x hx]
 
 open Classical in
-/-- Tagged set-theoretic application: the union of the values paired
-with `a` in `f` — except at the proof point, which applies to `pt`
-again. -/
 noncomputable def app (f a : V) : V :=
   if f = pt then pt else sUnion (sep (sUnion (sUnion f)) (fun y => kpair a y ∈ˢ f))
 
 theorem app_pt (a : V) : app (pt : V) a = pt := by
   unfold app; exact ite_eq_left rfl
 
-/-- Application computes on single-valued positions. -/
 theorem app_eq_of_unique {f a b : V} (hf : f ≠ pt) (hab : kpair a b ∈ˢ f)
     (huniq : ∀ y, kpair a y ∈ˢ f → y = b) : app f a = b := by
   unfold app
@@ -72,7 +53,6 @@ theorem app_eq_of_unique {f a b : V} (hf : f ≠ pt) (hab : kpair a b ∈ˢ f)
         mem_upair_right a z⟩
   rw [this, sUnion_sing]
 
-/-- Beta on graphs. -/
 theorem app_graph {F : V → V} {A a : V} (ha : a ∈ˢ A) :
     app (graph F A) a = F a := by
   refine app_eq_of_unique graph_ne_pt (mem_graph.mpr ⟨a, ha, rfl⟩) ?_
@@ -111,8 +91,6 @@ theorem _root_.ConLeche.IsTGUniverse.sigmaPairs_mem {U A : V} {B : V → V}
     hU.image_mem (hB x hx) fun _y hy =>
       hU.kpair_mem hA (hU.transitive hA hx) (hU.transitive (hB x hx) hy)
 
-/-- The set of total single-valued dependent graphs on `A` with fibres
-`B`: the `v ≠ 0` dependent product. -/
 noncomputable def piSet (A : V) (B : V → V) : V :=
   sep (power (sigmaPairs A B))
     (fun f => ∀ x, x ∈ˢ A → ∃ y, kpair x y ∈ˢ f ∧ ∀ y', kpair x y' ∈ˢ f → y' = y)
@@ -163,7 +141,6 @@ theorem app_mem_of_mem_piSet {A f a : V} {B : V → V}
   obtain ⟨rfl, rfl⟩ := kpair_inj hp
   exact hy'
 
-/-- Eta: a member of `piSet A B` is the graph of its own application. -/
 theorem eq_graph_app_of_mem_piSet {A f : V} {B : V → V}
     (hf : f ∈ˢ piSet A B) : graph (fun x => app f x) A = f := by
   obtain ⟨hsub, htot⟩ := mem_piSet.mp hf
@@ -179,8 +156,6 @@ theorem eq_graph_app_of_mem_piSet {A f : V} {B : V → V}
     refine ⟨x, hx, ?_⟩
     rw [app_eq_of_unique (ne_pt_of_mem_piSet hf) hy' huniq, huniq y hp]
 
-/-- Members of `piSet A' B` that are graphs over `A` pin the domain:
-every `x ∈ A'` lies in `A`. -/
 theorem graph_dom_of_mem_piSet {A A' : V} {B F : V → V}
     (hf : graph F A ∈ˢ piSet A' B) : ∀ x, x ∈ˢ A' → x ∈ˢ A := by
   intro x hx
@@ -189,15 +164,7 @@ theorem graph_dom_of_mem_piSet {A A' : V} {B F : V → V}
   obtain ⟨rfl, rfl⟩ := kpair_inj hp
   exact hx'
 
-/-! ### Off-domain and junk behavior of `app`
-
-`app` is total: on a non-`pt` value with no pair at the argument —
-in particular off a graph's domain, or on the canonical junk value
-`empty` itself — it returns `empty`.  These lemmas record that a
-graph's off-domain behavior is *canonical*: two graphs over the same
-domain that agree on the domain agree everywhere, which is what makes
-a **total** equality between interpreted function towers equivalent to
-pointwise agreement on fitting inputs (`eq_of_mem_piSet_app_eq`). -/
+/-! ### Off-domain and junk behavior of `app` -/
 
 theorem app_eq_empty_of_not_mem {f a : V} (hf : f ≠ pt)
     (h : ∀ y, ¬ kpair a y ∈ˢ f) : app f a = empty := by
@@ -207,7 +174,6 @@ theorem app_eq_empty_of_not_mem {f a : V} (hf : f ≠ pt)
   obtain ⟨y, hy, -⟩ := mem_sUnion.mp hz
   exact h y (mem_sep.mp hy).2
 
-/-- `app` off a graph's domain is the canonical junk value. -/
 theorem app_graph_of_not_mem {F : V → V} {A a : V} (ha : ¬ a ∈ˢ A) :
     app (graph F A) a = empty := by
   refine app_eq_empty_of_not_mem graph_ne_pt fun y hy => ?_
@@ -215,28 +181,20 @@ theorem app_graph_of_not_mem {F : V → V} {A a : V} (ha : ¬ a ∈ˢ A) :
   obtain ⟨rfl, rfl⟩ := kpair_inj hp
   exact ha hx
 
-/-- `app` on the canonical junk value returns junk: junk propagates
-through applications. -/
 theorem app_empty (a : V) : app (empty : V) a = empty :=
   app_eq_empty_of_not_mem (Ne.symm pt_ne_empty)
     (fun _y hy => not_mem_empty _ hy)
 
-/-- A member of `piSet` applied off the domain is junk. -/
 theorem app_off_dom_of_mem_piSet {A f a : V} {B : V → V}
     (hf : f ∈ˢ piSet A B) (ha : ¬ a ∈ˢ A) : app f a = empty := by
   rw [← eq_graph_app_of_mem_piSet hf, app_graph_of_not_mem ha]
 
-/-- Function extensionality for members of the raw dependent product:
-two total single-valued graphs over the same domain that agree under
-application on every domain member are equal (off the domain both
-apply to canonical junk, so nothing else distinguishes them). -/
 theorem eq_of_mem_piSet_app_eq {A f g : V} {B B' : V → V}
     (hf : f ∈ˢ piSet A B) (hg : g ∈ˢ piSet A B')
     (h : ∀ x, x ∈ˢ A → app f x = app g x) : f = g := by
   rw [← eq_graph_app_of_mem_piSet hf, ← eq_graph_app_of_mem_piSet hg]
   exact graph_congr h
 
-/- Opaque interface operator (see `Derive/Empty.lean`). -/
 attribute [irreducible] app
 
 end ConLeche.SetTheory

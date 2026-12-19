@@ -1,12 +1,48 @@
-import Sgcheck.U.SweepEntry
-import Sgcheck.U.DecEids
+module
 
-/-! # The whole-log induction over the sweep's entries
+public import Sgcheck.U.SweepEntry
+public import Sgcheck.U.DecEids
+import all Init.Control.State
+import all Init.Data.Array.Basic
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Nat.Power2.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Range.Basic
+import all Init.Data.Repr
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Extra
+import all Init.Data.ToString.Name
+import all Init.Grind.Lemmas
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.ShareCommon
+import all Init.Util
+import all Init.WFExtrinsicFix
+import all Lean.Data.KVMap
+import all Lean.Data.Name
+import all Lean.Declaration
+import all Lean.Expr
+import all Lean.Level
+import all Std.Data.DHashMap.Basic
+import all Std.Data.DHashMap.Internal.AssocList.Basic
+import all Std.Data.DHashMap.Internal.Defs
+import all Std.Data.DHashMap.Internal.Index
+import all Std.Data.DHashMap.Raw
 
-`stAtE` is the sweep's state after `k` entries (`entryRow` per entry). `EntryLemma` is the shape every entry kind's
-soundness theorem has (`value_entry` for definitions, theorems and opaques; the core, plain and nested rows' theorems);
-`fold_admits` composes them: a log whose every row passes is admitted by `AdmitsKT`. The `TemplCore` premise of the step
-at `kL - 1` (about the first literal's entry) comes from the next row's own template check (`entry_templ`). -/
+@[expose] public section
+
+/-! # The whole-log induction over the sweep's entries -/
 
 namespace Sgcheck.U.Sweep
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK Soulgem.SpecK.Transfer Soulgem.Checker Soulgem.BlockModel Soulgem.Nested Soulgem.SpecK.NatOps
@@ -22,31 +58,27 @@ def stAtE (cfg : Cfg) (log : List (KDecl × Array Nat)) (st0 : SwSt) : Nat → S
 def AllPassE (cfg : Cfg) (log : List (KDecl × Array Nat)) (st0 : SwSt) : Prop :=
   ∀ (k : Nat) (x : KDecl × Array Nat), log[k]? = some x → (entryRow cfg (stAtE cfg log st0 k) x.1 x.2).1 = true
 
-/-- The shape of an entry kind's soundness theorem: from the relation at the prefix, an admitted prefix with its literal
-frame, the stage flag and the entry's literal facts, a passing row gives the relation after the entry and, once the next
-entry's `TemplCore` premise is given, the chain's step. -/
 def EntryLemmaP (cfg : Cfg) (d : Dec) (kL : Nat) (P : SwSt → KDecl → Array Nat → Prop) : Prop :=
   ∀ (E : List KDecl) (rec : List RBlock) (st : SwSt) (env : VEnv) (e : KDecl) (eid : Array Nat),
     P st e eid → ((valTV e.decl).isSome = true → e.recs = []) →
-    Rr cfg d E st env rec → AdmitsKT cfg.base E env rec → Frame kL E env →
+    Rr cfg d E st env rec → AdmitsKT cfg.axs cfg.base E env rec → Frame kL E env →
     (st.litOn = true ↔ kL < E.length) → (E.length < kL → declLits e.decl = []) → (E.length = kL → declLits e.decl ≠ []) →
     (∀ a b ty val, eid[0]? = some a → eid[1]? = some b → valTV e.decl = some (ty, val) →
       st.ts.src.tm a = ty ∧ st.ts.src.tm b = val ∧ a < st.ts.src.size ∧ b < st.ts.src.size) →
     (entryRow cfg st e eid).1 = true →
     ∃ env' rec', Rr cfg d (E ++ [e]) (entryRow cfg st e eid).2.1 env' rec' ∧
       ((entryRow cfg st e eid).2.1.litOn = true ↔ kL < (E ++ [e]).length) ∧
-      ((E.length + 1 = kL → TemplCore env') → AdmitsKT cfg.base (E ++ [e]) env' rec' ∧ Frame kL (E ++ [e]) env')
+      ((E.length + 1 = kL → TemplCore env') → AdmitsKT cfg.axs cfg.base (E ++ [e]) env' rec' ∧ Frame kL (E ++ [e]) env')
 
 /-- The lemma for every entry. -/
 abbrev EntryLemma (cfg : Cfg) (d : Dec) (kL : Nat) : Prop := EntryLemmaP cfg d kL fun _ _ _ => True
 
 theorem take_succ_log (log : List (KDecl × Array Nat)) {k : Nat} {x : KDecl × Array Nat} (h : log[k]? = some x) :
     (log.map Prod.fst).take (k + 1) = (log.map Prod.fst).take k ++ [x.1] := by
-  rw [List.take_succ]
+  rw [List.take_add_one]
   have : (log.map Prod.fst)[k]? = some x.1 := by simp [h]
   rw [this]; rfl
 
-/-- The sweep accepts the log: the log is admitted. -/
 theorem fold_admits {cfg : Cfg} {d : Dec} {kL : Nat} {log : List (KDecl × Array Nat)} {st0 : SwSt}
     (hbase : cfg.base = Core.coreEnv) (hlit0 : LitInvK cfg.base)
     (h0 : Rr cfg d [] st0 cfg.base []) (hon0 : st0.litOn = true ↔ kL < 0)
@@ -57,10 +89,10 @@ theorem fold_admits {cfg : Cfg} {d : Dec} {kL : Nat} {log : List (KDecl × Array
         S.tm a = ty ∧ S.tm b = val ∧ a < S.size ∧ b < S.size)
     (hlogQ : ∀ (k : Nat) (x : KDecl × Array Nat), log[k]? = some x → (valTV x.1.decl).isSome = true → x.1.recs = [])
     (hkn : log.length ≠ kL) (hentry : EntryLemma cfg d kL) (hall : AllPassE cfg log st0) :
-    ∃ env rec, AdmitsKT cfg.base (log.map Prod.fst) env rec := by
+    ∃ env rec, AdmitsKT cfg.axs cfg.base (log.map Prod.fst) env rec := by
   have key : ∀ k, k ≤ log.length → ∃ env rec, Rr cfg d ((log.map Prod.fst).take k) (stAtE cfg log st0 k) env rec ∧
       ((stAtE cfg log st0 k).litOn = true ↔ kL < k) ∧
-      ((k = kL → TemplCore env) → AdmitsKT cfg.base ((log.map Prod.fst).take k) env rec ∧
+      ((k = kL → TemplCore env) → AdmitsKT cfg.axs cfg.base ((log.map Prod.fst).take k) env rec ∧
         Frame kL ((log.map Prod.fst).take k) env) := by
     intro k
     induction k with
@@ -81,7 +113,7 @@ theorem fold_admits {cfg : Cfg} {d : Dec} {kL : Nat} {log : List (KDecl × Array
         declLitsS_mem hR.inv.src (fun a b ty val h0 h1 hv => hEid' a b ty val h0 h1 hv)
       have hk1' : ((log.map Prod.fst).take k).length = kL → declLits x.1.decl ≠ [] := fun h => hk1 k x hx (by omega)
       have hk0' : ((log.map Prod.fst).take k).length < kL → declLits x.1.decl = [] := fun h => hk0 k x hx (by omega)
-      have hQ' : AdmitsKT cfg.base ((log.map Prod.fst).take k) env rec ∧ Frame kL ((log.map Prod.fst).take k) env :=
+      have hQ' : AdmitsKT cfg.axs cfg.base ((log.map Prod.fst).take k) env rec ∧ Frame kL ((log.map Prod.fst).take k) env :=
         hQ (fun hkk => entry_templ hbase hR.inv hR.base (by rw [hlen]; exact hon) (by rw [hlen] at hk1' ⊢; exact hk1' ) hmem
           hrow (by rw [hlen]; exact hkk.symm ▸ rfl))
       obtain ⟨env', rec', hR', hon', hstep⟩ :=
@@ -96,12 +128,11 @@ theorem fold_admits {cfg : Cfg} {d : Dec} {kL : Nat} {log : List (KDecl × Array
   have := (hQ fun h => absurd h hkn).1
   rw [List.take_of_length_le (by simp)] at this
   exact ⟨env, rec, this⟩
-/-- The value case of `EntryLemma`: a non-core entry with a value and no recursor data. -/
 theorem entryLemma_value {cfg : Cfg} {d : Dec} {kL : Nat} (hP : PiInjK) (hbase : cfg.base = Core.coreEnv)
     {E : List KDecl} {rec : List RBlock} {st : SwSt} {env : VEnv} {e : KDecl} {eid : Array Nat} {nm : Name}
     {lps : List Name} {tyS valS : Nat} (hcore : coreLikeB cfg.base e.decl = false)
     (hvp : valParts e eid = some (nm, lps, tyS, valS)) (hrecs : e.recs = [])
-    (hR : Rr cfg d E st env rec) (hA : AdmitsKT cfg.base E env rec) (hF : Frame kL E env)
+    (hR : Rr cfg d E st env rec) (hA : AdmitsKT cfg.axs cfg.base E env rec) (hF : Frame kL E env)
     (hon : st.litOn = true ↔ kL < E.length) (hk0 : E.length < kL → declLits e.decl = [])
     (hk1 : E.length = kL → declLits e.decl ≠ [])
     (hEid : ∀ a b ty val, eid[0]? = some a → eid[1]? = some b → valTV e.decl = some (ty, val) →
@@ -109,11 +140,10 @@ theorem entryLemma_value {cfg : Cfg} {d : Dec} {kL : Nat} (hP : PiInjK) (hbase :
     (hrow : (entryRow cfg st e eid).1 = true) :
     ∃ env' rec', Rr cfg d (E ++ [e]) (entryRow cfg st e eid).2.1 env' rec' ∧
       ((entryRow cfg st e eid).2.1.litOn = true ↔ kL < (E ++ [e]).length) ∧
-      ((E.length + 1 = kL → TemplCore env') → AdmitsKT cfg.base (E ++ [e]) env' rec' ∧ Frame kL (E ++ [e]) env') := by
+      ((E.length + 1 = kL → TemplCore env') → AdmitsKT cfg.axs cfg.base (E ++ [e]) env' rec' ∧ Frame kL (E ++ [e]) env') := by
   obtain ⟨-, env', h1, h2, h3⟩ := value_entry hP hbase hR hA hF hcore hvp hrecs hEid hon hk0 hk1 hrow
   exact ⟨env', rec, h1, h2, h3⟩
 
-/-- `foldRows` is the fold of `stAtE`: its verdict is the conjunction of the rows' verdicts. -/
 theorem foldRows_take (cfg : Cfg) (log : List (KDecl × Array Nat)) (st0 : SwSt) : ∀ k, k ≤ log.length →
     (((log.take k).foldl (fun (p : Bool × SwSt) x => let r := entryRow cfg p.2 x.1 x.2; (p.1 && r.1, r.2.1)) (true, st0)).2 =
       stAtE cfg log st0 k) ∧
@@ -127,7 +157,7 @@ theorem foldRows_take (cfg : Cfg) (log : List (KDecl × Array Nat)) (st0 : SwSt)
     obtain ⟨ih1, ih2⟩ := ih (by omega)
     obtain ⟨x, hx⟩ : ∃ x, log[k]? = some x := ⟨log[k], List.getElem?_eq_getElem (by omega)⟩
     have ht : log.take (k + 1) = log.take k ++ [x] := by
-      rw [List.take_succ, hx]; rfl
+      rw [List.take_add_one, hx]; rfl
     rw [ht, List.foldl_append]
     simp only [List.foldl_cons, List.foldl_nil]
     refine ⟨?_, fun hall j y hj hy => ?_⟩
@@ -140,20 +170,19 @@ theorem foldRows_take (cfg : Cfg) (log : List (KDecl × Array Nat)) (st0 : SwSt)
         rw [hx] at hy; cases hy
         rw [← ih1]; exact hall.2
 
-/-- The decoder's recorded ids of an entry name its type and value in every extension of the source store. -/
-theorem eidFacts {d : Dec} (hE : Sgcheck.EidInv d) (hI : (srcOf d).Inv) {x : KDecl × Array Nat}
+theorem eidFacts {d : Dec} (hE : Sgcheck.EidInv d) (hD : DecInv d) {x : KDecl × Array Nat}
     (hx : ∃ n : Nat, d.out[n]? = some x.1 ∧ d.eids[n]? = some x.2) :
     ∀ S : SStore, SStore.Ext (srcOf d) S → ∀ a b ty val, x.2[0]? = some a → x.2[1]? = some b →
       valTV x.1.decl = some (ty, val) → S.tm a = ty ∧ S.tm b = val ∧ a < S.size ∧ b < S.size := by
   intro S hS a b ty val h0 h1 hv
   obtain ⟨n, h1', h2'⟩ := hx
   have hl := Sgcheck.srcOf_link hE h1' h2'
-  have hsz := hI.vsz
-  simp only [srcOf_v, srcOf_nodes, TArr.size, Array.size_empty, Nat.add_zero] at hsz
   have hlt : ∀ i, i < d.exprs.size → i < (srcOf d).size := fun i hi => by
-    simp only [SStore.size, srcOf_nodes, TArr.size, Array.size_empty, Nat.add_zero]; omega
+    simp only [SStore.size, srcOf_nodes, NTab.size, KTab.size, Dec.snodes, Array.size_empty, Nat.add_zero, hD.sz]
+    exact hi
   have key : ∀ i, i < d.exprs.size → S.tm i = tmOfE d.exprs i := fun i hi => by
-    rw [hS.tm (hlt i hi)]; simp only [SStore.tm, srcOf_v, tmOfE_base]
+    rw [hS.tm (hlt i hi)]; simp only [SStore.tm, srcOf_v]; simp only [tmOfE, GTab.getElem?_def]
+    rw [if_pos (by rw [hD.sz]; exact hi)]; simp only [Option.getD_some]
   unfold Sgcheck.EidLink at hl
   obtain ⟨k, c⟩ := x
   simp only at h0 h1 hv hl

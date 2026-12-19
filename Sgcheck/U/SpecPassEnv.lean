@@ -1,11 +1,19 @@
-import Sgcheck.U.SpecPass
+module
 
-/-! # The index lemmas of the Spec checks, at any environment
+public import Sgcheck.U.SpecPass
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.Util
+import all Lean.Data.KVMap
+import all Lean.Expr
 
-`IxInv` ties the index's constants to its own environment (`con`), and the sweep's index keeps a placeholder type
-for a definition (the exact type is built on demand), so the chain's environment is not the index's. The checks read
-the environment only through `typeOfEnvV` and `isSome`; their proofs use `look`, `kv` and `np` of the invariant. These
-are `SpecPass`'s lemmas with the environment a parameter. -/
+@[expose] public section
+
+/-! # The index lemmas of the Spec checks, at any environment -/
 
 namespace Sgcheck.U
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK Soulgem.SpecK.Transfer Soulgem.BlockModel Soulgem.Nested

@@ -1,21 +1,19 @@
-import Soulgem.SpecK.Sound
+module
 
-/-! # Spec_K step 5, part H1 (PROJM): member sites of a plain record, their meaning
+public import Soulgem.SpecK.Sound
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Lean.Level
 
-`projVR` (Defs.lean) reads field `i` of a major of member `j` through the member's recursor, with the induction
-hypotheses of the recursive minors and the major's indices. This file proves what the member image means:
-* `projVR_eq_projVM`: where step 1's eta reading applies (no recursive field, no index) the two terms are equal;
-* `rec_iotaR`, `rec_valR`, `projVR_val`, `projVR_scoped`, `body_val_mem`, `mImage_val_core`: the recursor's value on a
-  constructor with induction hypotheses, the projection's value, and its constants;
-* `mImage_val_plain`: in a model of the whole environment carrying `RecInv` (`CanonR.agreeAll` gives the agreement
-  with the block's `M₃`), the image of field `i` of a major equal to the constructor value `enc fs` is `fs`'s entry;
-* `mImage_proof_val`: the image at a member site whose type is a proposition denotes `pt`.
-It is generated from parts the dev loop builds; no declaration here is
-read by `Defs.lean` or `Sound.lean`. -/
+@[expose] public section
+
+/-! # Member sites of a plain record, their meaning -/
 
 
 namespace Soulgem
-/-! # PROJM H1 proofs (a file that this repository does not hold) -/
+/-! # Proofs of the member sites' meaning -/
 namespace SpecK
 open Lean Lean4Lean Soulgem Soulgem.Spec
 
@@ -23,8 +21,6 @@ theorem ihTel_nil {b : SBlock} {motive : Nat → VExpr} {c : SCtor} (h : c.recFi
     b.ihTel motive c d = [] := by
   unfold SBlock.ihTel; rw [h]; rfl
 
-/-- `projVR` is `projVM` where `projVM` applies (no recursive field in the block, no index at member
-  `j`). -/
 theorem projVR_eq_projVM (b : SBlock) (j : Nat) (c : SCtor) (hnr : b.nonRec = true) (hj : j < b.ntypes)
     (hc : c ∈ (b.types[j]!).ctors)
     (hix : (b.types[j]!).indices = []) :
@@ -39,7 +35,7 @@ theorem projVR_eq_projVM (b : SBlock) (j : Nat) (c : SCtor) (hnr : b.nonRec = tr
       fun k hk d' y' => ih _ (by omega) d' y'
     have key2 : ∀ k d' y' (h : k < i), b.projVR j c d' [] y' (i - 1 - k) = b.projVM j c d' y' (i - 1 - k) :=
       fun k d' y' h => key k h d' y'
-    simp (config := {contextual := true}) only [key2, dite_false]
+    simp (config := {contextual := true}) only [key2]
     congr 1
     congr 1
     congr 1
@@ -57,13 +53,7 @@ theorem projVR_eq_projVM (b : SBlock) (j : Nat) (c : SCtor) (hnr : b.nonRec = tr
 end SpecK
 end Soulgem
 
-/-! # Meaning of a member projection, part A: the induction-hypothesis binders of a member
-  projection's minors
-
-`SBlock.ihTel` (the skeleton) writes the induction-hypothesis binders of a minor premise as terms under the
-projection's own `d` binders. `SBlock.minorTy` writes them over the recursor's `D = n + K + base +
-  q`
-binders with the motives as variables. `ihBinder_eq` says the two read the same set. -/
+/-! # PROJM H1 meaning, part A: the induction-hypothesis binders of a member projection's minors -/
 
 namespace Soulgem
 open ConLeche ConLeche.SetTheory ConLeche.SetTheory.Tower Lean4Lean Spec
@@ -117,7 +107,6 @@ variable {env₂ env₃ : VEnv} (h2 : addFold env₁ (ctorConsts b) = some env�
   (h3 : addFold env₂ (recConsts b) = some env₃)
 include h2 h3
 
-/-- **The induction-hypothesis binders agree.** -/
 theorem ihBinder_eq {k q : Nat} {c' : SCtor} (hcq : (ctorsOf b k)[q]? = some c') {ls : List Nat}
     (hl : ls.length = b.uvars) (lv : VLevel) {ps zs mots mins₀ : List V} (hps : Ext M ls b.params [] ps)
     {d : Nat} (hd : b.nparams + zs.length = d) (hmotl : mots.length = b.ntypes)
@@ -130,6 +119,7 @@ theorem ihBinder_eq {k q : Nat} {c' : SCtor} (hcq : (ctorsOf b k)[q]? = some c')
     interp (M₃ M b) (if b.large then lv.eval ls :: ls else ls)
       ((b.minorIhs c' (b.nparams + b.ntypes + b.ctorBase k + q)).getD r (.bvar 0))
       ((xs ++ ihs).reverse ++ (ps ++ mots ++ mins₀).reverse) := by
+  let _ := h2; let _ := h3
   have hc : c' ∈ (b.types[k]!).ctors := List.mem_of_getElem? hcq
   have hk : k < b.ntypes := lt_of_ctor hcq
   have hplen : ps.length = b.nparams := by rw [Ext.length_eq M _ hps]; rfl
@@ -158,7 +148,7 @@ theorem ihBinder_eq {k q : Nat} {c' : SCtor} (hcq : (ctorsOf b k)[q]? = some c')
       have hm : min a c'.fields.length = a := Nat.min_eq_left (Nat.le_of_lt ha)
       have hm' : min e xsR.length = e := Nat.min_eq_left (Nat.le_of_lt he)
       simp only [fctx, List.length_append, List.length_reverse, List.length_map, List.length_take,
-        List.length_range, hm, hm']
+        hm, hm']
       simp only [SBlock.nparams]; omega
     have := hcl'.2.1
     rwa [hlen] at this
@@ -250,10 +240,7 @@ end Setting
 end BlockModel
 end Soulgem
 
-/-! # PROJM H1 meaning, part B: a member projection's minor premise read in the recursor's own binders
-
-`minor_interp_eq`: the term `λ fields ihs, H` (the projection's minor, `etaFields ++ ihTel`) denotes the abstraction
-over `minorTy`'s binders (`minorFlds ++ minorIhs`) of `H` read at the same values. -/
+/-! # PROJM H1 meaning, part B: a member projection's minor premise read in the recursor's own binders -/
 
 namespace Soulgem
 open ConLeche ConLeche.SetTheory ConLeche.SetTheory.Tower Lean4Lean Spec
@@ -270,7 +257,6 @@ variable {env₂ env₃ : VEnv} (h2 : addFold env₁ (ctorConsts b) = some env�
   (h3 : addFold env₂ (recConsts b) = some env₃)
 include h2 h3
 
-/-- Values that fit `minorTy`'s field binders (read in the recursor's own context) fit the constructor's fields. -/
 theorem fit_of_minorFlds {k q : Nat} {c' : SCtor} (hcq : (ctorsOf b k)[q]? = some c') {ls : List Nat}
     (hl : ls.length = b.uvars) (lv : VLevel) {ps mots mins₀ : List V} (hps : Ext M ls b.params [] ps)
     (hmotl : mots.length = b.ntypes) (hmin0 : mins₀.length = b.ctorBase k + q) {xs : List V}
@@ -304,7 +290,6 @@ theorem fit_of_minorFlds {k q : Nat} {c' : SCtor} (hcq : (ctorsOf b k)[q]? = som
   have := (S.ffit_iff_sat (carrier_tupleFn M b) hl hk hc_mem hps c'.fields.length (Nat.le_refl _) xs hxl).mpr hsatc
   simpa using this
 
-/-- **The projection's minor premise in the recursor's binders.** -/
 theorem minor_interp_eq {k q : Nat} {c' : SCtor} (hcq : (ctorsOf b k)[q]? = some c') {ls : List Nat}
     (hl : ls.length = b.uvars) (lv : VLevel) {ps zs mots mins₀ : List V} (hps : Ext M ls b.params [] ps)
     {d : Nat} (hd : b.nparams + zs.length = d) (hmotl : mots.length = b.ntypes)
@@ -365,10 +350,7 @@ end Setting
 end BlockModel
 end Soulgem
 
-/-! # PROJM H1 meaning, part C: iota for any constructor of any member, with its induction hypotheses
-
-`ihVals_ext` is `minor_apply`'s induction-hypothesis step as a statement; `rec_iotaR` is `rec_iotaNR` without
-the no-recursive-field and the index-free hypotheses, plus the induction hypotheses' membership. -/
+/-! # PROJM H1 meaning, part C: iota for any constructor of any member, with its induction hypotheses -/
 
 namespace Soulgem
 open ConLeche ConLeche.SetTheory ConLeche.SetTheory.Tower Lean4Lean Spec
@@ -386,7 +368,6 @@ variable {env₂ env₃ : VEnv} (h2 : addFold env₁ (ctorConsts b) = some env�
 include h2 h3
 
 omit h2 h3 in
-/-- The induction hypotheses read off a recursor's graph lie in `minorTy`'s induction-hypothesis binders. -/
 theorem ihVals_ext {M' : CInterp V} (hag : ∀ x, Dom env₁ x → M' x = Mc M b x) (hM' : IsModel M' env₁)
     {ls' : List Nat} {ps : List V} (hps : Ext M (blev b ls') b.params [] ps)
     {j : Nat} (hj : j < b.ntypes) {q : Nat} {c : SCtor} (hcq : (ctorsOf b j)[q]? = some c)
@@ -399,9 +380,9 @@ theorem ihVals_ext {M' : CInterp V} (hag : ∀ x, Dom env₁ x → M' x = Mc M b
   have hfl : fsv.length = c.fields.length := hfit.length_eq
   let R := c.recFields
   let ihv := R.map (ihVal M (blev b ls') ps.reverse g fsv)
-  refine Ext.of_get (by simp [ihv, SBlock.minorIhs]) fun r h1 h2' => ?_
+  refine Ext.of_get (by simp [SBlock.minorIhs]) fun r h1 h2' => ?_
   have hr : r < R.length := by simpa [SBlock.minorIhs] using h2'
-  simp only [SBlock.minorIhs, List.getElem_map, List.getElem_range, ihv]
+  simp only [SBlock.minorIhs, List.getElem_map, List.getElem_range]
   have hR : R[r]! = R[r] := by
     rw [List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem hr]; rfl
   rw [hR]
@@ -417,9 +398,6 @@ theorem ihVals_ext {M' : CInterp V} (hag : ∀ x, Dom env₁ x → M' x = Mc M b
   rw [hrev]
   exact S.ih_mem hag hM' hps hj hcq hD hmidl hmid hfit hg hmem _ (by rw [htk, hfl])
 
-/-- **Iota for any constructor of any member**, at motives and minors typed as `pre_facts` reads them: the
-recursor at the constructor is the minor applied to the fields and the induction hypotheses read off the
-recursor's own graph, in the motive at the constructor's indices; the induction hypotheses lie in their binders. -/
 theorem rec_iotaR {j q : Nat} {c : SCtor} (hcq : (ctorsOf b j)[q]? = some c)
     {ls : List Nat} (hl : ls.length = b.recUvars) {ps mots mins : List V}
     (hP : Ext (M₃ M b) ls ((List.range b.nparams).map fun i => b.binder b.params[i]!) [] ps)
@@ -501,11 +479,7 @@ end Setting
 end BlockModel
 end Soulgem
 
-/-! # PROJM H1 meaning, part D: member `j`'s motive, the dummy motives and minors with induction hypotheses
-
-`interp_motiveJ` is `interp_dummyMotive` for member `j`'s motive `λ is z, F` (the projection's field type, read at
-`z` and the indices). `dummy_motive_mem'` and `dummy_minor_mem'` are BlockEtaM's O3 lemmas without the structure-eta
-hypotheses: the other members' minors take the induction-hypothesis binders and ignore them. -/
+/-! # PROJM H1 meaning, part D: member `j`'s motive, the dummy motives and minors with induction hypotheses -/
 
 namespace Soulgem
 open ConLeche ConLeche.SetTheory ConLeche.SetTheory.Tower Lean4Lean Spec
@@ -516,7 +490,6 @@ variable {V : Type u} [SetTheory V]
 namespace BlockModel
 open BlockSem
 
-/-- A motive's value applied to indices and a major: `app_clam` through `apps_lamTel`. -/
 theorem app_motive {M : CInterp V} {b : SBlock} {j : Nat} {ls : List Nat} {ps iv : List V}
     (B : List V → V → V) (hiv : Ext M ls (b.types[j]!).indices ps.reverse iv) {z : V}
     (hz : z ∈ˢ app (carrier M ls b ps.reverse j) (mkTower iv)) :
@@ -529,7 +502,6 @@ theorem app_motive {M : CInterp V} {b : SBlock} {j : Nat} {ls : List Nat} {ps iv
     (List.take_append_of_le_length (by simp [hivl])).trans (List.take_of_length_le (by simp [hivl]))
   rw [htk, List.reverse_reverse, app_clam hz]
 
-/-- Member `j`'s motive `λ is z, F` of a projection, in the model. -/
 theorem interp_motiveJ {M : CInterp V} {env env₁ : VEnv} {b : SBlock} (S : Setting M env env₁ b)
     {env₂ env₃ : VEnv} (h2 : addFold env₁ (ctorConsts b) = some env₂)
     (h3 : addFold env₂ (recConsts b) = some env₃)
@@ -570,7 +542,7 @@ theorem interp_motiveJ {M : CInterp V} {env env₁ : VEnv} {b : SBlock} (S : Set
     have htk : (ys.reverse ++ ps.reverse).take (b.types[k]!).indices.length = ys.reverse :=
       (List.take_append_of_le_length (by simp [hm])).trans (List.take_of_length_le (by simp [hm]))
     rw [htk, List.reverse_reverse]
-    simp only [Soulgem.lamTel, interp]
+    simp only [Soulgem.lamTel]
     have hrev : ys.reverse ++ (ps ++ zs).reverse = (ps ++ zs ++ ys).reverse := by simp
     have hmaj : interp (M₃ M b) ls (appN (.const (b.types[k]!).name (ownLevels b.uvars))
         (vars (d + (b.types[k]!).indices.length) 0 b.nparams ++
@@ -592,8 +564,6 @@ theorem interp_motiveJ {M : CInterp V} {env env₁ : VEnv} {b : SBlock} (S : Set
       rw [e1, e2, apps_former hps hys]
     rw [hmaj]
 
-/-- Member `k`'s dummy motive is a member of the motive's type (`dummy_motive_mem` without the structure-eta
-hypotheses, which its proof never used). -/
 theorem dummy_motive_mem' {M : CInterp V} {env env₁ : VEnv} {b : SBlock} (S : Setting M env env₁ b)
     {env₂ env₃ : VEnv} (h2 : addFold env₁ (ctorConsts b) = some env₂)
     (h3 : addFold env₂ (recConsts b) = some env₃)
@@ -624,9 +594,6 @@ variable {env₂ env₃ : VEnv} (h2 : addFold env₁ (ctorConsts b) = some env�
   (h3 : addFold env₂ (recConsts b) = some env₃)
 include h2 h3
 
-/-- **A minor premise built from a body `H`** (member `k`'s minor `λ fields ihs, H`) lies in `minorTy` when `H`'s
-value lies in the motive at the constructor's indices and value, for every fitting fields and every
-induction-hypothesis values in their binders. -/
 theorem minorG_mem {k q : Nat} {c' : SCtor} (hcq : (ctorsOf b k)[q]? = some c') {ls : List Nat}
     (hl : ls.length = b.uvars) (lv : VLevel) {ps zs mots mins₀ : List V} (hps : Ext M ls b.params [] ps)
     {d : Nat} (hd : b.nparams + zs.length = d) (hmotl : mots.length = b.ntypes)
@@ -736,7 +703,6 @@ theorem minorG_mem {k q : Nat} {c' : SCtor} (hcq : (ctorsOf b k)[q]? = some c') 
   rw [hidx']
 
 omit h2 h3 in
-/-- A constructor value and its result indices lie where the carrier puts them. -/
 theorem ctor_enc {j q : Nat} {c : SCtor} (hcq : (ctorsOf b j)[q]? = some c) {ls : List Nat}
     (hl : ls.length = b.uvars) {ps : List V} (hps : Ext M ls b.params [] ps) {xs : List V}
     (hfit : FFit M ls (carrier M ls b ps.reverse) c.fields ps.reverse xs) :
@@ -747,9 +713,6 @@ theorem ctor_enc {j q : Nat} {c : SCtor} (hcq : (ctorsOf b j)[q]? = some c) {ls 
   exact ⟨hiv, enc_mem S.hK (S.hSmall hl hps) (S.hBound hl hps) (lt_of_ctor hcq) hcq hfit
     (mkTower_mem_extSet M _ hiv)⟩
 
-/-- The recursor of member `j` at projection-shaped motives and minors, with indices and induction
-hypotheses (`rec_valM` for any block): member `j`'s motive `λ is z, G` and minor `λ fs ihs, H`, every other
-member's dummy motive and minors at `T`. -/
 theorem rec_valR {j : Nat} {c : SCtor} (hcs : ctorsOf b j = [c]) {ls : List Nat}
     (hl : ls.length = b.uvars) {ps zs : List V} (hps : Ext M ls b.params [] ps) {d : Nat}
     (hd : b.nparams + zs.length = d) (lv : VLevel) (hlv : b.large = false → lv.eval ls = 0)
@@ -823,7 +786,7 @@ theorem rec_valR {j : Nat} {c : SCtor} (hcs : ctorsOf b j = [c]) {ls : List Nat}
     by_cases hlj : l = j
     · subst hlj
       rw [S.interp_motiveTy' hag (by rw [hbl]; exact hps) hl1 hm0, hbl, hel]
-      simp only [ev, hmot, if_true, ite_true, eq_self_iff_true]
+      simp only [ev, hmot, ite_true]
       rw [interp_motiveJ S h2 h3 hl1 hl hps hd G]
       unfold motSp
       refine lamTel_mem_piTel fun ys hys => clam_mem_cpi fun z hz => ?_
@@ -834,7 +797,7 @@ theorem rec_valR {j : Nat} {c : SCtor} (hcs : ctorsOf b j = [c]) {ls : List Nat}
       have := hG ys z hys (by simpa only [htk, List.reverse_reverse] using hz)
       simpa using this
     · have := dummy_motive_mem' S h2 h3 hl1 hl hps hd hm0 lv hlv T hT
-      simp only [ev, hmot, if_neg hlj]
+      simp only [ev, hmot, ite_eq_right hlj]
       rw [hls']; exact this
   have hGj : Gm j = [ev (mn j c)] := by
     simp only [Gm]; rw [show (b.types[j]!).ctors = [c] from hcs]; simp
@@ -875,9 +838,9 @@ theorem rec_valR {j : Nat} {c : SCtor} (hcs : ctorsOf b j = [c]) {ls : List Nat}
       have hc0 : (b.types[k]!).ctors[0] = c := by
         have := hcq'; rw [hcq] at this; exact (Option.some.inj this).symm
       rw [hc0] at hiv henc hxf hil ⊢
-      simp only [if_true]
+      simp only [ite_true]
       rw [hmotg k hk]
-      simp only [ev, hmot, if_true]
+      simp only [ev, hmot, ite_true]
       rw [interp_motiveJ S h2 h3 hk hl hps hd G, app_motive _ hiv henc]
       have := hH xs ihs hxf hil
       have htk : ((c.idx.map (interp M ls · (xs.reverse ++ ps.reverse))).reverse ++ ps.reverse).take
@@ -887,9 +850,9 @@ theorem rec_valR {j : Nat} {c : SCtor} (hcs : ctorsOf b j = [c]) {ls : List Nat}
         exact (List.take_append_of_le_length (by simp [hl2])).trans (List.take_of_length_le (by simp [hl2]))
       rw [htk]
       exact this
-    · simp only [if_neg hkj]
+    · simp only [ite_eq_right hkj]
       rw [hmotg k hk]
-      simp only [ev, hmot, if_neg hkj]
+      simp only [ev, hmot, ite_eq_right hkj]
       rw [interp_dummyMotive S h2 h3 hk hl hps hd T, app_motive _ hiv henc]
       have hll : ihs.length = ((b.types[k]!).ctors[q]).recFields.length := hil
       have hLT : interp (M₃ M b) ls (T.liftN ((b.types[k]!).ctors[q].fields.length +
@@ -954,7 +917,7 @@ theorem rec_valR {j : Nat} {c : SCtor} (hcs : ctorsOf b j = [c]) {ls : List Nat}
   rw [hy, hconst, h1, hmj0]
   have hmj : ev (mn j c) = interp (M₃ M b) ls (Spec.lamTel (b.etaFields c d ++ b.ihTel mot c d) H)
       (ps ++ zs).reverse := by
-    simp only [ev]; rw [hmin j c hc_mem]; simp only [if_true]
+    simp only [ev]; rw [hmin j c hc_mem]; simp only [ite_true]
   have hext : Ext (M₃ M b) ls' (b.minorFlds c (b.nparams + b.ntypes + b.ctorBase j + 0) ++
       b.minorIhs c (b.nparams + b.ntypes + b.ctorBase j + 0))
       (ps ++ mots ++ mins.take (b.ctorBase j)).reverse (fs ++ ihv) := by
@@ -969,9 +932,6 @@ theorem rec_valR {j : Nat} {c : SCtor} (hcs : ctorsOf b j = [c]) {ls : List Nat}
   rw [htk, show (fs ++ ihv).reverse ++ (ps ++ zs).reverse = (ps ++ zs ++ fs ++ ihv).reverse by simp]
 
 
-/-- **The projection's value** (`projVM_val` for any block): member `j`'s single constructor `c`; a major `y`
-whose value is `enc fs` read at indices `is` whose values are the constructor's result indices at `fs`
-gives field `i` of `fs`, through `rec_valR`. -/
 theorem projVR_val {j : Nat} {c : SCtor} (hcs : ctorsOf b j = [c]) (hlg : b.large = true) {ls : List Nat}
     (hl : ls.length = b.uvars) {ps : List V} (hps : Ext M ls b.params [] ps) (i : Nat) :
     ∀ {d : Nat} {zs fs : List V} (is : List VExpr) (y : VExpr), b.nparams + zs.length = d →
@@ -1037,7 +997,6 @@ theorem projVR_val {j : Nat} {c : SCtor} (hcs : ctorsOf b j = [c]) (hlg : b.larg
     else var d (b.nparams - 1 - (k - i))
   let F := if !c.fieldDep i then b.place' (b.nparams + i) d (d + m + 1) ty else subst gF ty
   let T := if !c.fieldDep i then b.place' (b.nparams + i) d d ty else subst gT ty
-  -- the projection is the recursor at projection-shaped motives and minors
   let mot : Nat → VExpr := fun k => if k = j then
       Spec.lamTel (((List.range m).map fun a => b.place' (b.nparams + a) d (d + a) (b.types[j]!).indices[a]!) ++
         [appN (.const (b.types[j]!).name (ownLevels b.uvars))
@@ -1055,7 +1014,6 @@ theorem projVR_val {j : Nat} {c : SCtor} (hcs : ctorsOf b j = [c]) (hlg : b.larg
     rw [SBlock.projVR]
   have hplen' : ∀ rest : List V, (ps ++ rest).length = b.nparams + rest.length := fun rest => by
     simp [hplen]
-  -- field `i`'s type, read at a constructor value `z = enc fz` behind its result indices `iv`
   have hFval : ∀ fz, FFit M ls (carrier M ls b ps.reverse) c.fields ps.reverse fz →
       interp (M₃ M b) ls F (enc ls b 0 fz ::
         ((c.idx.map (interp M ls · (fz.reverse ++ ps.reverse))).reverse ++ (ps ++ zs).reverse)) =
@@ -1177,7 +1135,6 @@ variable {env₂ env₃ : VEnv} (h2 : addFold env₁ (ctorConsts b) = some env�
   (h3 : addFold env₂ (recConsts b) = some env₃)
 
 omit h2 h3 in
-/-- The induction-hypothesis binders `ihTel` are scoped when the motives are (`minorTy_scoped`'s binders). -/
 theorem ihTel_scoped' {P : Name → Prop} (hP : ∀ x, Dom env₁ x → P x) {motive : Nat → VExpr} {j : Nat}
     {c : SCtor} (hj : j < b.ntypes) (hc : c ∈ (b.types[j]!).ctors) {d : Nat} (hd : b.nparams ≤ d)
     (hm : ∀ k, k < b.ntypes → Scoped P d (motive k)) :
@@ -1225,8 +1182,6 @@ theorem ihTel_scoped {P : Name → Prop} (hP : ∀ x, Dom env₁ x → P x) {mot
   fun r hr => S.ihTel_scoped' hP hj hc hd hm r _ (List.getElem?_eq_getElem hr)
 
 include h2 h3 in
-/-- Member `j`'s motive of a projection is scoped when the field type `G` is, one binder deeper than the indices
-and the major. -/
 theorem motiveJ_scoped {j : Nat} (hj : j < b.ntypes) {d : Nat} (hd : b.nparams ≤ d) {G : VExpr}
     (hG : Scoped (Dom env₃) (d + (b.types[j]!).indices.length + 1) G) :
     Scoped (Dom env₃) d (Spec.lamTel (((List.range (b.types[j]!).indices.length).map fun a =>
@@ -1255,7 +1210,6 @@ theorem motiveJ_scoped {j : Nat} (hj : j < b.ntypes) {d : Nat} (hd : b.nparams �
       List.length_nil, Nat.add_assoc] using hG
 
 include h2 h3 in
-/-- Member `j`'s projections are scoped (as `projVM_scoped'`), at any indices and major that are. -/
 theorem projVR_scoped {j : Nat} {c : SCtor} (hcs : ctorsOf b j = [c]) (i : Nat) :
     ∀ {d : Nat} {is : List VExpr} {y : VExpr}, b.nparams ≤ d → 0 < d → i < c.fields.length →
     (∀ a ∈ is, Scoped (Dom env₃) d a) → Scoped (Dom env₃) d y →
@@ -1399,9 +1353,6 @@ variable {env₂ env₃ : VEnv} (h2 : addFold env₁ (ctorConsts b) = some env�
   (h3 : addFold env₂ (recConsts b) = some env₃)
 include h2 h3
 
-/-- A member site's body in the block's model (`body_val_tel` for any member): the values that fit the telescope
-are the parameters, the indices and a constructor value `enc fs` whose result indices they are, and field `i`'s
-body at them is `fs`'s entry `i`, through `projVR_val`. -/
 theorem body_val_mem {j : Nat} {c : SCtor} (hcs : ctorsOf b j = [c]) (hlg : b.large = true) {L : List Nat}
     (hL : L.length = b.uvars) {ps ivv : List V} {x : V} (hpl : ps.length = b.nparams)
     (hiv : ivv.length = (b.types[j]!).indices.length)
@@ -1498,8 +1449,6 @@ open ConLeche.SetTheory ConLeche.SetTheory.Tower
 
 universe u
 
-/-- A member image's value: the site's body at the structure's levels, read at the arguments' values
-(`interp_projImage` for a member site). -/
 theorem interp_mImage {V : Type u} [SetTheory V] (M : CInterp V) (ls : List Nat) (s : MSite) (i : Nat)
     (us : List VLevel) (pv iv : List VExpr) (e : VExpr) (ρ : List V)
     (hlen : pv.length + iv.length + 1 = s.tel.length) (hpl : s.r.tr.aux = []) :
@@ -1509,9 +1458,6 @@ theorem interp_mImage {V : Type u} [SetTheory V] (M : CInterp V) (ls : List Nat)
   unfold mImage
   rw [MSite.fn_plain s i hpl, lamTel_instL, interp_appBeta_lamTel M ls _ _ _ ρ (by have := hlen; simp at this ⊢; omega), interp_instL]
 
-/-- Row 1 at a member site of a plain record, in a model `M` that agrees with the block's `M₃` on the block's
-constants (`hall`; `CanonR.agreeAll` supplies it): the major is a constructor value `enc fs` and the image of
-field `i` is `fs`'s entry `i`. -/
 theorem mImage_val_core {V : Type u} [SetTheory V] {M MJ : CInterp V} {envJ envJ₁ env₂ env₃ : VEnv}
     (s : MSite) (S : Setting MJ envJ envJ₁ s.r.b) (h2 : addFold envJ₁ (ctorConsts s.r.b) = some env₂)
     (h3 : addFold env₂ (recConsts s.r.b) = some env₃) (hall : ∀ c, Dom env₃ c → M c = M₃ MJ s.r.b c)
@@ -1567,15 +1513,12 @@ open ConLeche.SetTheory ConLeche.SetTheory.Tower
 
 universe u
 
-/-- What `msiteOfBlock` finds: the record itself, a user member of it, with one constructor. (PROJM H2 nested sites,
-soulgem speck-projm-h2s: `msiteOfBlock` reads nested records too, so the record is not asserted plain here;
-`mImage_val_plain` takes that as its hypothesis `hpl`.) -/
 theorem msiteOfBlock_spec {S : Name} {r : RBlock} {s : MSite} (h : msiteOfBlock S r = some s) :
     s.r = r ∧ s.j < r.b.ntypes ∧ ctorsOf r.b s.j = [s.c] := by
   unfold msiteOfBlock at h
   by_cases hg : (siteOfBlock S r).isSome = true
-  · simp only [hg, if_true] at h; cases h
-  simp only [hg, if_false] at h
+  · simp only [hg, ite_true] at h; cases h
+  simp only [hg] at h
   cases hf : (List.range r.nuser).find? (fun j => (r.b.types[j]?.map (·.name)) == some S) with
   | none => simp [hf] at h
   | some j =>
@@ -1592,14 +1535,13 @@ theorem msiteOfBlock_spec {S : Name} {r : RBlock} {s : MSite} (h : msiteOfBlock 
         | nil =>
           simp only [hc] at h
           cases hp : (r.b.piCtor? j).isSome <;>
-            simp only [hp, Bool.false_eq_true, if_true, if_false, reduceCtorEq] at h
+            simp only [hp, Bool.false_eq_true, ite_true, ite_false, reduceCtorEq] at h
           cases h
           refine ⟨rfl, (List.getElem?_eq_some_iff.mp ht).1, ?_⟩
           unfold ctorsOf
           have : r.b.types[j]! = t := by simp [List.getElem!_eq_getElem?_getD, ht]
           simp [this, hc]
 
-/-- A member site of an admitted log comes from a record of the log. -/
 theorem siteOfAll_inr {core : Name → Bool} {rec : List RBlock} {S : Name} {s : MSite} (h : siteOfAll core rec S = some (.inr s)) :
     ∃ r ∈ rec, msiteOfBlock S r = some s := by
   unfold siteOfAll at h
@@ -1611,9 +1553,6 @@ theorem siteOfAll_inr {core : Name → Bool} {rec : List RBlock} {S : Name} {s :
     cases he
     exact List.exists_of_findSome?_eq_some hs'
 
-/-- Row 1 at a member site of a plain record (`hpl`), in a model of the whole environment carrying `RecInv`
-(the model `Admits.model` builds does). A nested record's member site is a separate statement
-(`mImage_val_nested`), not proved here. -/
 theorem mImage_val_plain {core : Name → Bool} {V : Type u} [SetTheory V] {env : VEnv}
     {rec : List RBlock} {M : CInterp V} {MJf : RBlock → CInterp V} {envJf envJ₁f : RBlock → VEnv}
     (I : RecInv M env rec MJf envJf envJ₁f)
@@ -1637,10 +1576,6 @@ theorem mImage_val_plain {core : Name → Bool} {V : Type u} [SetTheory V] {env 
   obtain ⟨fs, hx, hv⟩ := mImage_val_core s hS h2' h3' hall' hpl.2 hcs' hlarge hl hpv hiv hws
   exact ⟨0, fs, hx, hv⟩
 
-/-- Row 1 at a member site whose type is a proposition (the small, proof-only case of `mImage_val_plain`): the image
-denotes `pt` in every model, the only element of a proposition's set. Same two facts as `projImage_proof_val`
-(`mem_univ_zero` over the image's type and its type's sort); the proof reads neither `mImage` nor the site's record, so
-it holds at plain and nested member sites alike. -/
 theorem mImage_proof_val {V : Type u} [SetTheory V] {M : CInterp V} {env : VEnv} (hM : IsModel M env)
     {U : Nat} {Γ : List VExpr} {s : MSite} {i : Nat} {us : List VLevel} {ps is : List VExpr} {e A : VExpr}
     (ht : env.HasType U Γ (mImage s i us ps is e) A) (hA : env.HasType U Γ A (.sort .zero))

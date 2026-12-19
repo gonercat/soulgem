@@ -1,23 +1,26 @@
-import Soulgem.SpecK.NatOps.OpCommon
-import Soulgem.SpecK.NatOps.NumFacts
-import Soulgem.SpecK.NatOps.BeqPinData
-import Soulgem.SpecK.NatOps.OpClosed
-/-!
-# KN r6: `Nat.beq`'s native step from its own closure's pins
+module
 
-The pins `beqConsts` and `beqDefs` are generated (BeqPinData.lean, GenPin with roots `[Nat.beq]`): Spec_K's images
-over closure(`Nat.beq`) alone. The four equations of `beq` come from the recorded certificate table cut to those
-pins' rules (`OpCommon`), link by link (OpBeqLinks*.lean). `beq_step` holds in every environment holding the pins
-and a `Nat` block, and names no other operation (`n3_step` asked for the cmp family).
-`BeqCore env` is the pins' hypothesis `beq_step` takes (an alias of `Op.PinCore`).
--/
+public import Soulgem.SpecK.NatOps.OpCommon
+public import Soulgem.SpecK.NatOps.NumFacts
+public import Soulgem.SpecK.NatOps.BeqPinData
+public import Soulgem.SpecK.NatOps.OpClosed
+import all Init.Control.State
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Repr
+import all Init.Prelude
+import all Init.Util
+import all Lean.Level
+
+@[expose] public section
+
+/-! # `Nat.beq`'s native step from its own closure's pins -/
 namespace Soulgem.SpecK.NatOps.Op
 open Lean Lean4Lean VExpr
 
 noncomputable section
 set_option maxRecDepth 100000
 
-/-- `beq`'s four equations (Prelude): `cmpEqns`' last four. -/
 def beqEqns : Eqns := cmpEqns.drop 5
 
 theorem beqEqns_length : beqEqns.length = 4 := by decide
@@ -25,7 +28,6 @@ theorem beqEqns_length : beqEqns.length = 4 := by decide
 theorem beqEnv_closed : Closed (pinEnv beqConsts beqDefs) :=
   pinEnv_closed (by decide +kernel) (by decide +kernel)
 
-/-- The facts at the pins' environment, from the four certified equations. -/
 theorem beqFacts_pinEnv (h : ∀ i, i < 4 → eqnOk beqConsts beqDefs beqEqns i = true) :
     BeqFacts (pinEnv beqConsts beqDefs) := by
   have hc := beqEnv_closed
@@ -45,8 +47,6 @@ theorem beqFacts_pinEnv (h : ∀ i, i < 4 → eqnOk beqConsts beqDefs beqEqns i 
   · num_simpa citeO hc tU e3 _ 0
   · num_simpa citeO hc tU e4 _ _
 
-/-- The native step at `Nat.beq` holds, from closure(`Nat.beq`)'s pins and the `Nat` block (`NatIn`)
-  only. -/
 theorem beq_step_of {env : VEnv} {U : Nat} {Γ : List VExpr}
     (hE : ∀ i, i < 4 → eqnOk beqConsts beqDefs beqEqns i = true) (hB : PinCore beqConsts beqDefs env)
     (hN : Soulgem.SpecK.NatIn env) (a b : Nat) :
@@ -58,6 +58,5 @@ end
 end Soulgem.SpecK.NatOps.Op
 
 namespace Soulgem.SpecK.NatOps
-/-- `env` holds the pins of closure(`Nat.beq`): the hypothesis of `beq_step`. -/
 abbrev BeqCore (env : Lean4Lean.VEnv) : Prop := Op.PinCore beqConsts beqDefs env
 end Soulgem.SpecK.NatOps

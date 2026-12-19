@@ -1,6 +1,15 @@
-import Soulgem.Model.NestedAssemble
-import Soulgem.Model.Rekey
-import Soulgem.Spec.Cert
+module
+
+public import Soulgem.Model.NestedAssemble
+public import Soulgem.Model.Rekey
+public import Soulgem.Spec.Cert
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
 
 /-! # The certificate checking environment is sound in `Mrec` -/
 

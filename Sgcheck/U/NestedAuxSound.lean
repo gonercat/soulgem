@@ -1,11 +1,19 @@
-import Sgcheck.U.NestedUserSound
-import Sgcheck.U.NestedAux
-import Sgcheck.U.NestedAuxRule
+module
 
-/-! # Soundness of the restored ι rules of auxiliary members (M0)
+public import Sgcheck.U.NestedUserSound
+public import Sgcheck.U.NestedAux
+public import Sgcheck.U.NestedAuxRule
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Lean.Level
+public import Sgcheck.U.GluedCtor
+public import Sgcheck.U.GluedWalk
 
-The container `J` of the auxiliary member is a plain block `bJ` of the environment (`BlockAt bJ E`); its type
-former and constructor rows are `typeRow`/`ctorRow` of `bJ` by `blockRows_type/ctor`. -/
+@[expose] public section
+
+/-! # Soundness of the restored ι rules of auxiliary members (M0) -/
 
 namespace Lean4Lean.VEnv.Glued
 open VExpr Soulgem Soulgem.Spec Soulgem.Nested Soulgem.BlockModel
@@ -15,8 +23,6 @@ variable {bJ : SBlock} {jJ qJ : Nat} {E : VEnv} (hb : BlockAt bJ E) (hj : jJ < b
   (hq : qJ < (bJ.types[jJ]!).ctors.length)
 include hb hj hq
 
-/-- What a plain container block gives the rule of an auxiliary member: its constants at the stage, its
-constructor facts, the index count. -/
 theorem blockAt_container :
     E.constants (bJ.types[jJ]!).name = some ⟨bJ.uvars, (bJ.types[jJ]!).type⟩ ∧
     E.constants (iCtor bJ jJ qJ).name = some ⟨bJ.uvars, (iCtor bJ jJ qJ).type⟩ ∧
@@ -35,9 +41,6 @@ theorem blockAt_container :
 
 end Container
 
-/-- The syntactic facts that link the rules of auxiliary member `d` to its container block `bJ` (member `jJ`):
-the key's head is the container's type former, constructor `q` of the member restores to the container's
-constructor `q` applied to the key's arguments, the counts agree, and the container's level is never zero. -/
 structure AuxLink (tr : Translated) (b : SBlock) (nuser d : Nat) (bJ : SBlock) (jJ : Nat) : Prop where
   jj : jJ < bJ.ntypes
   nq : (b.types[d]!).ctors.length = (bJ.types[jJ]!).ctors.length
@@ -69,8 +72,6 @@ theorem blockAt_ctors_nodup {bJ : SBlock} {jJ : Nat} {E : VEnv} (hb : BlockAt bJ
   rw [SBlock.ctors, List.flatMap_def]
   exact List.sublist_flatten_of_mem (List.mem_map_of_mem htm)
 
-/-- What a container block (a plain block, or the user view of an earlier nested block) gives the rule of an
-auxiliary member at stage `E`: distinct names, its constants, constructor facts, index counts, constructor names. -/
 structure ContAt (bJ : SBlock) (E : VEnv) : Prop where
   names : BlockNames bJ
   consts : ∀ j q, j < bJ.ntypes → q < (bJ.types[j]!).ctors.length →
@@ -82,9 +83,9 @@ structure ContAt (bJ : SBlock) (E : VEnv) : Prop where
   nodup : ∀ j, j < bJ.ntypes → ((bJ.types[j]!).ctors.map (·.name)).Nodup
 
 theorem ContAt.of_blockAt {bJ : SBlock} {E : VEnv} (hb : BlockAt bJ E) : ContAt bJ E :=
-  ⟨hb.names, fun j q hj hq => ⟨(blockAt_container hb hj hq).1, (blockAt_container hb hj hq).2.1⟩,
-    fun j q hj hq => (blockAt_container hb hj hq).2.2.1, fun j q hj hq => (blockAt_container hb hj hq).2.2.2,
-    fun j hj => blockAt_ctors_nodup hb hj⟩
+  ⟨hb.names, fun _j _q hj hq => ⟨(blockAt_container hb hj hq).1, (blockAt_container hb hj hq).2.1⟩,
+    fun _j _q hj hq => (blockAt_container hb hj hq).2.2.1, fun _j _q hj hq => (blockAt_container hb hj hq).2.2.2,
+    fun _j hj => blockAt_ctors_nodup hb hj⟩
 
 
 theorem auxRules_nodup {tr : Translated} {b : SBlock} {nuser d : Nat} {bJ : SBlock} {jJ : Nat} {E : VEnv}
@@ -109,10 +110,7 @@ variable {K : Base} {P : RowKind} (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K
   {tr : Translated} {b : SBlock} {nuser d q : Nat} {bJ : SBlock} {jJ : Nat}
 include henv hΓ₀
 
-/-- The restored ι rule `(d, q)` of an auxiliary member of a nested block is sound (M0): its container is the plain
-block `bJ` of the environment and is not an η type; the rows at the container's type former and constructor are
-`bJ`'s, the rows at the member's recursor are the recursor row of the member's rules. -/
-theorem auxRule_sound (hP : P.Mono) (hd : nuser ≤ d) (hdb : d < b.ntypes) (hq : q < (b.types[d]!).ctors.length)
+theorem auxRule_sound (hP : P.Mono) (_hd : nuser ≤ d) (hdb : d < b.ntypes) (hq : q < (b.types[d]!).ctors.length)
     (hL : AuxLink tr b nuser d bJ jJ) (hcl : AuxClean tr b nuser d q)
     (hPT : ∀ O ls, P O (bJ.types[jJ]!).name ls = typeRow K bJ jJ O ls)
     (hPC : ∀ O ls, P O (iCtor bJ jJ q).name ls = ctorRow bJ jJ (iCtor bJ jJ q) ls)

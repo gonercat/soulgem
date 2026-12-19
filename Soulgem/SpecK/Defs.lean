@@ -1,7 +1,47 @@
-import Soulgem.Standard
-import Lean4Lean.Expr
-import Soulgem.SpecK.NatOps.LevelDec
-/-! # Spec_K: the translation front end
+module
+
+public meta import Soulgem.Standard
+public import Lean4Lean.Expr
+public import Soulgem.SpecK.NatOps.LevelDec
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Repr
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Name
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.WFExtrinsicFix
+import all Lean.Data.KVMap
+import all Lean.Data.Name
+import all Lean.Expr
+import all Lean.Level
+public import Lean4Lean.Theory.Quot
+public import Lean4Lean.Theory.VDecl
+public import Soulgem.Base
+public import Soulgem.CoreDecls
+public import Soulgem.Model.BlockFinal
+public import Soulgem.Model.BlockTypes
+public import Soulgem.Model.NestedAdd
+public import Soulgem.NatBlock
+public import Soulgem.Spec.Cert
+public import Soulgem.Spec.CoreBlock
+public import Soulgem.Spec.Env
+public import Soulgem.Spec.Eta
+public import Soulgem.Spec.Lit
+
+@[expose] public section
+
+/-! # Spec_K: the translation front end (a file that this repository does not hold 7.R)
 
 Spec_K admits a log of the Lean kernel's own declarations by translating each into Spec's term language and
 admitting the image with the matching `Admits` step. "The kernel" below is v4.36.0's (leanprover/lean4 611c117b),

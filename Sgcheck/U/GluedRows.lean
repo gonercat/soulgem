@@ -1,13 +1,14 @@
-import Sgcheck.U.Glued
+module
 
-/-! # Oracles built from rows (blueprint layer 5)
+public import Sgcheck.U.Glued
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
 
-A constant's rows are given by a row kind `P` at some well-formed level list equivalent to the requested one,
-filtered by realizability at the constant's declared type (the blueprint's positive filter). The filter makes
-every constant realizable at its type by construction, and the level closure makes rows stable under level
-equivalence once the type is typed in a valid prefix. So every constant step of an `Ordered` environment keeps
-the oracle valid with no work per constant (`valid_rowO`), and what remains is each declared defeq
-(`DefeqSound`). Delta rows are the first instance (`deltaSound`). -/
+@[expose] public section
+
+/-! # Oracles built from rows -/
 
 namespace Lean4Lean
 namespace VEnv
@@ -21,8 +22,6 @@ def lamN : List (VExpr × VExpr × List Tok) → Tok → Tok
   | [], y => y
   | (D, t, x) :: es, y => .lam D t x (lamN es y)
 
-/-- The entries `es` are arguments a λ-telescope over `tel` accepts under `σ, ρ`: each typed at its domain, its
-observations realizable there. The telescope then sits at `σ', ρ'`. -/
 inductive TelRaw (K : Base) (O : Oracle) :
     List VExpr → Subst → SEnv → List (VExpr × VExpr × List Tok) → Subst → SEnv → Prop where
   | nil {σ : Subst} {ρ : SEnv} : TelRaw K O [] σ ρ [] σ ρ
@@ -69,11 +68,8 @@ theorem raw_lamTel : ∀ (tel : List VExpr) (b : VExpr) (σ : Subst) (ρ : SEnv)
       | cons ht hx htel =>
         exact ⟨_, _, _, rfl, ht, hx, (raw_lamTel tel b _ _ _).2 ⟨_, _, _, _, rfl, htel, hb⟩⟩
 
-/-- The arguments a telescope's entries carry. -/
 def entArgs (es : List (VExpr × VExpr × List Tok)) : List VExpr := es.map (·.2.1)
 
-/-- A curried token is realizable for `m` at a Π-telescope when its result is realizable for `m` applied to
-the entries' arguments. -/
 theorem real_lamN {res : VExpr} {y : Tok} : ∀ {tel : List VExpr} {σ σ' : Subst} {ρ ρ' : SEnv}
     {es : List (VExpr × VExpr × List Tok)} {m : VExpr}, TelRaw K O tel σ ρ es σ' ρ' →
     RealAt K (Obs K O res σ' ρ') (appN m (entArgs es)) (res.subst σ') y →
@@ -86,7 +82,6 @@ theorem real_lamN {res : VExpr} {y : Tok} : ∀ {tel : List VExpr} {σ σ' : Sub
       RealAt.mono (fun y' hy' => Down.self (raw_cod ht hx hy')) _
         (real_lamN (m := .app m t) htel h)⟩
 
-/-- A curried token whose output lies below a set, as a join of curried tokens. -/
 theorem Down.lamN {P Q : Tok → Prop} : ∀ (es : List (VExpr × VExpr × List Tok)) {y : Tok},
     (∀ y', Q y' → P (lamN es y')) → Down K Q y → Down K P (lamN es y)
   | [], _, H, h => Down.mono H h
@@ -99,15 +94,11 @@ end Spine
 
 /-! ## Row oracles -/
 
-/-- A row kind: the rows of each constant at each level list, given the oracle (rows may read other
-constants). -/
 abbrev RowKind := Oracle → Name → List VLevel → Tok → Prop
 
 def RowKind.Mono (P : RowKind) : Prop :=
   ∀ O O' : Oracle, (∀ c ls τ, O c ls τ → O' c ls τ) → ∀ c ls τ, P O c ls τ → P O' c ls τ
 
-/-- One round: `c`'s rows at `ls` are its `P`-rows at an equivalent well-formed level list, realizable at
-`c`'s type. -/
 def rowStep (K : Base) (P : RowKind) (O : Oracle) : Oracle := fun c ls τ =>
   (∃ ls', (∀ l ∈ ls', l.WF K.U) ∧ List.Forall₂ (· ≈ ·) ls' ls ∧ P O c ls' τ) ∧
   ∃ ci, K.env.constants c = some ci ∧
@@ -121,7 +112,6 @@ theorem rowO_fix {K : Base} {P : RowKind} (hP : P.Mono) (c : Name) (ls : List VL
     ⟨⟨ls', h1, h2, hP O O' hO c ls' τ h3⟩, ci, h4, RealAt.mono ?_ τ h5⟩) c ls τ
   exact fun τ' h => Down.mono (Raw_monoO hO _ _ _) h
 
-/-- A declared defeq holds in the model at every valid ordered prefix that has it typed. -/
 def DefeqSound (K : Base) (O : Oracle) (df : VDefEq) : Prop :=
   ∀ {E : VEnv}, E.Ordered → Valid K O E → E ≤ K.env → df.WF E →
     ∀ {ls : List VLevel}, (∀ l ∈ ls, l.WF K.U) → ls.length = df.uvars → ∀ σ₁ σ₂ ρ τ,
@@ -131,8 +121,6 @@ section Valid
 variable {K : Base} {P : RowKind} (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U))
 include henv hΓ₀
 
-/-- A constant step keeps a row oracle valid: the new constant's row tokens are realizable at its type, and its
-level-equivalent instances share their rows. -/
 theorem Valid.addConst_rowO (hP : P.Mono) {E E' : VEnv} {n : Name} {ci : VConstant} (hE : E.Ordered)
     (hv : Valid K (rowO K P) E) (hci : ci.WF E) (hadd : E.addConst n ci = some E') (hle' : E' ≤ K.env) :
     Valid K (rowO K P) E' := by
@@ -153,7 +141,6 @@ theorem Valid.addConst_rowO (hP : P.Mono) {E E' : VEnv} {n : Name} {ci : VConsta
       (tyReal_closed henv hΓ₀ hE hv (hT.instL hls') .id _) (.inr (.one eK))
       (IsDefEq.defeqDF eK (IsDefEq.constDF hK hls hls' hlen heq)) τ h2
 
-/-- An ordered prefix of `K.env` whose declared defeqs are sound is valid for a row oracle. -/
 theorem valid_rowO_le (hP : P.Mono) {E : VEnv} (hE : E.Ordered) (hle : E ≤ K.env)
     (hdf : ∀ df, E.defeqs df → DefeqSound K (rowO K P) df) : Valid K (rowO K P) E := by
   revert hle hdf
@@ -169,7 +156,6 @@ theorem valid_rowO_le (hP : P.Mono) {E : VEnv} (hE : E.Ordered) (hle : E ≤ K.e
     exact hv.addDefEq hle (fun hls hlen σ₁ σ₂ ρ τ =>
       hdf df addDefEq_self hE hv (addDefEq_le.trans hle) hdfw hls hlen σ₁ σ₂ ρ τ)
 
-/-- `K.env` is valid for a row oracle once its declared defeqs are sound. -/
 theorem valid_rowO (hP : P.Mono) (hdf : ∀ df, K.env.defeqs df → DefeqSound K (rowO K P) df) :
     Valid K (rowO K P) K.env :=
   valid_rowO_le henv hΓ₀ hP henv .rfl hdf
@@ -178,7 +164,6 @@ end Valid
 
 /-! ## Delta rows -/
 
-/-- A constant observes the right sides of its delta rows in `K.env`. -/
 def deltaRows (K : Base) : RowKind := fun O c ls τ =>
   ∃ df, K.env.defeqs df ∧ DeltaRow df c ∧ ls.length = df.uvars ∧
     Raw K O (df.rhs.instL ls) .id (fun _ _ => False) τ
@@ -190,8 +175,6 @@ section Delta
 variable {K : Base} {P : RowKind} (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U))
 include henv hΓ₀
 
-/-- A delta row is sound when `c`'s rows are exactly its delta rows, `df` is `c`'s only delta row, and `df`'s
-type is `c`'s declared type. -/
 theorem deltaSound (hP : P.Mono) {df : VDefEq} {c : Name} {ci : VConstant} (hrow : DeltaRow df c)
     (hK : K.env.defeqs df) (hc : K.env.constants c = some ci) (hty : ci.type = df.type)
     (hrows : ∀ O, P O c = deltaRows K O c)
@@ -223,7 +206,6 @@ theorem deltaSound (hP : P.Mono) {df : VDefEq} {c : Name} {ci : VConstant} (hrow
 end Delta
 
 open Glued in
-/-- Chain inversion for an ordered environment whose declared defeqs are sound for a row oracle. -/
 theorem injChain_of_rows {env : VEnv} (eta : Name → Prop) (henv : env.Ordered) (P : Base → RowKind)
     (hP : ∀ K, (P K).Mono)
     (hdf : ∀ {U : Nat} {Γ : List VExpr}, OnCtx Γ (env.IsType U) → ∀ df, env.defeqs df →

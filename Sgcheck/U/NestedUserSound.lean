@@ -1,7 +1,17 @@
-import Sgcheck.U.NestedRows
-import Sgcheck.U.GluedRec
-import Sgcheck.U.Gen
-import Sgcheck.U.Gen
+module
+
+public import Sgcheck.U.NestedRows
+public import Sgcheck.U.GluedRec
+public import Sgcheck.U.Gen
+public import Sgcheck.U.Gen
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Lean.Level
+public import Sgcheck.U.GluedCtor
+
+@[expose] public section
 
 /-! # Soundness of the restored ι rules of user members (M0) -/
 
@@ -21,7 +31,7 @@ theorem rtelP_take_eq {Δ Δ' : List VExpr} {m : Nat} (hm : n ≤ m) (hl : m ≤
   simp only [List.getElem_take]
   have hΔ : Δ[i]'(by omega) = Δ'[i]'(by omega) := by
     have := congrArg (fun l => l[i]?) h
-    simp only [List.getElem?_take, if_pos (show i < m by omega)] at this
+    simp only [List.getElem?_take, ite_eq_left (show i < m by omega)] at this
     rw [List.getElem?_eq_getElem (by omega), List.getElem?_eq_getElem (by omega)] at this
     exact Option.some.inj this
   by_cases hi : i < n
@@ -76,7 +86,6 @@ theorem rb_recRes : tr.restoreBody ar b.nparams (recRes b d) (recTel b d).length
   rw [e, ← spec_appN_eq, Translated.rb_appN_bvar, List.map_append, rb_vars]
   simp [Soulgem.restoreBody_bvar, Spec.var]
 
-/-- The restored recursor type of a user member is the presentation's. -/
 theorem userRuleP_recType :
     tr.restore ar b.nparams (b.recType d) =
       Soulgem.forallTel (userRuleP tr ar b d q).recTel (userRuleP tr ar b d q).recRes := by
@@ -135,8 +144,6 @@ theorem userView_typeConsts (tr : Translated) (b : SBlock) (nuser : Nat) (srt : 
     BlockModel.typeConsts (userView tr b nuser srt) = nTypeConsts b nuser := by
   simp [BlockModel.typeConsts, nTypeConsts, userView, List.map_map, Function.comp_def]
 
-/-- The user view's constructor facts at `E`, from the user declaration's well-formedness below `E` and its type
-constants at `E` (`ctorFacts` for the user view). -/
 theorem userView_ctorFacts {tr : Translated} {b : SBlock} {nuser d q : Nat} {srt : Name → Nat → VLevel}
     {env₀ E : VEnv} (hwU : (userView tr b nuser srt).WF env₀) (h0E : env₀ ≤ E)
     (hT : ∀ x ∈ nTypeConsts b nuser, E.constants x.1 = some x.2) (hd : d < nuser) (hdb : d < b.ntypes)
@@ -155,8 +162,6 @@ theorem userView_ctorFacts {tr : Translated} {b : SBlock} {nuser d q : Nat} {srt
     rw [userView_type hd hdb]; simpa using hq
   exact ctorFacts hwU hwt hle hdU hqU
 
-/-- What `Kind.nested`'s user rules read of a nested step's output: the sweep's `NestedData` (keys closed, clean user
-names, field restoration), the member counts, and distinct names. -/
 structure NestedUserData (tr : Translated) (b : SBlock) (nuser : Nat) : Prop where
   members : 1 ≤ nuser ∧ nuser < b.ntypes
   names : (nestedNames tr b nuser).Nodup
@@ -189,13 +194,8 @@ theorem fld : ∀ a < (iCtor b d q).fields.length,
 
 end NestedUserData
 
-/-- The typing half the checker supplies at a stage `E`: the block's well-formedness below `E`, each
-constant the step adds typed at `E`, and the user view's constructor facts. -/
 structure NestedStage (tr : Translated) (b : SBlock) (nuser : Nat) (E : VEnv) : Prop where
   wB : ∃ env₀, b.WF env₀ ∧ env₀ ≤ E
-  /-- The user view's constructor facts at `E`. Not `(userView ..).WF`: the view keeps each field's `cert`, and a field
-  that nests an auxiliary type is `.recursive` at an auxiliary index (out of the view's range), so that WF is false on
-  `Lean.Syntax`. The sweep asks U the constituents instead (`userFactsB`). -/
   uf : ∃ srt, ∀ d q, d < nuser → d < b.ntypes → q < (b.types[d]!).ctors.length →
     CtorFacts E (userView tr b nuser srt) d q
   consts : ∀ x ∈ nTypeConsts b nuser ++ nCtorConsts tr b nuser ++ nRecConsts tr b nuser,

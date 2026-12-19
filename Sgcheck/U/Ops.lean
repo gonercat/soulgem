@@ -1,171 +1,217 @@
-import Sgcheck.U.Store
+module
 
-/-! # Term operations on store ids
+public import Sgcheck.U.Store
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Power2.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Std.Data.DHashMap.Basic
+import all Std.Data.DHashMap.Internal.AssocList.Basic
+import all Std.Data.DHashMap.Internal.Defs
+import all Std.Data.DHashMap.Internal.Index
+import all Std.Data.DHashMap.Raw
+public import Std.Data.HashMap.Basic
 
-`liftN`, `inst` and `instL` of `VExpr`, computed on ids: a node whose loose range is at most the cutoff is returned
-as is (`ClosedN.liftN_eq`, `ClosedN.instN_eq`: the kernel's `looseBVarRange` test), and each call memoizes its
-results by (id, cutoff), so a shared subterm is rebuilt once per cutoff. Recursion is on the id: a child id is
-checked below its parent at run time (`Node.Below`, which `Store.Inv` guarantees), so termination needs no
-invariant and a broken store gives `none`. -/
+@[expose] public section
+
+/-! # Term operations on store ids -/
 
 namespace Sgcheck.U
 open Lean Lean4Lean
 
-/-- A store, one call's memo table, and its `liftN` memo by (amount, id, cutoff). The state threads through
-`EStateM`, so a failure keeps the store, and the store is never referenced from outside while an operation changes
-it (c34u log 5: an operation on a store the caller's state still held copied all of it at every new node). -/
-abbrev MS := Store × Std.HashMap (Nat × Nat) Nat × Std.HashMap (Nat × Nat × Nat) Nat
+@[inline] def lt32 (i : Nat) : Bool := decide (i ≤ 4294967295)
+
+theorem lt32_iff (i : Nat) : lt32 i = true ↔ i < 4294967296 := by
+  simp only [lt32, decide_eq_true_eq]; omega
+
+/-- Pack `(i, k)` into an unboxed `UInt64` (injective for `i < 2^32`, `k < 2^32`). -/
+@[inline] def pack2 (i k : Nat) : UInt64 := (i.toUInt64 <<< 32) + k.toUInt64
+
+/-- Pack `(n, i, k)` into an unboxed `UInt64` (injective for `n < 2^16`, `i < 2^32`, `k < 2^16`). -/
+@[inline] def pack3 (n i k : Nat) : UInt64 :=
+  (i.toUInt64 <<< 32) + (n.toUInt64 <<< 16) + k.toUInt64
+
+abbrev MS := Store × Std.HashMap UInt64 Nat × Std.HashMap UInt64 Nat
 
 abbrev OpM := EStateM Unit MS
 
 @[inline] def mkM (x : Node) : OpM Nat := fun (s, m, l) => let (s', j) := s.intern x; .ok j (s', m, l)
 
-/-- A read of the operation's state. Unlike `get`, the state never has a second reference, so the next change to
-the store happens in place (log 5: reads by `get` before `mkM` copied the store at every new node). -/
 @[inline] def rd {α : Type} (f : MS → α) : OpM α := fun st => .ok (f st) st
 
-/-- `liftN n e k` of id `i`; `none` if the store is broken. -/
-def liftGo (n : Nat) (i k : Nat) : OpM Nat := do
-  if (← rd (·.1.rng i)) ≤ k then return i
-  if let some j := (← rd (·.2.2[(n, i, k)]?)) then return j
-  let j ← match (← rd (·.1.nodes[i]?)) with
-    | some (.bvar b) => (mkM (.bvar (liftVar n b k)))
-    | some (.app f a) =>
-      if hb : f < i ∧ a < i then do
-        let f' ← liftGo n f k; let a' ← liftGo n a k; (mkM (.app f' a'))
-      else throw ()
-    | some (.lam A b) =>
-      if hb : A < i ∧ b < i then do
-        let A' ← liftGo n A k; let b' ← liftGo n b (k + 1); (mkM (.lam A' b'))
-      else throw ()
-    | some (.pi A b) =>
-      if hb : A < i ∧ b < i then do
-        let A' ← liftGo n A k; let b' ← liftGo n b (k + 1); (mkM (.pi A' b'))
-      else throw ()
-    | some (.sort _) | some (.const ..) => pure i
-    | none => throw ()
-  modify fun (s, m, l) => (s, m, l.insert (n, i, k) j)
-  return j
-termination_by i
-decreasing_by all_goals omega
-
-/-- `inst e a k` of ids `i`, `a`: `a` substituted for variable `k`, lifted by `k`. -/
+/-- `inst e a k` of ids `i`, `a`: `a` substituted for variable `k`, lifted by `k`. Leaves skip memoization. -/
 def instGo (a : Nat) (i k : Nat) : OpM Nat := do
   if (← rd (·.1.rng i)) ≤ k then return i
-  if let some j := (← rd (·.2.1[(i, k)]?)) then return j
-  let j ← match (← rd (·.1.nodes[i]?)) with
-    | some (.bvar b) =>
-      if b < k then pure i
-      else if b = k then liftGo k a 0
-      else (mkM (.bvar (b - 1)))
-    | some (.app f x) =>
-      if hb : f < i ∧ x < i then do
-        let f' ← instGo a f k; let x' ← instGo a x k; (mkM (.app f' x'))
-      else throw ()
-    | some (.lam A b) =>
-      if hb : A < i ∧ b < i then do
-        let A' ← instGo a A k; let b' ← instGo a b (k + 1); (mkM (.lam A' b'))
-      else throw ()
-    | some (.pi A b) =>
-      if hb : A < i ∧ b < i then do
-        let A' ← instGo a A k; let b' ← instGo a b (k + 1); (mkM (.pi A' b'))
-      else throw ()
-    | some (.sort _) | some (.const ..) => pure i
-    | none => throw ()
-  modify fun (s, m, l) => (s, m.insert (i, k) j, l)
-  return j
+  match (← rd (·.1.nodes[i]?)) with
+  | some (.bvar b) =>
+    if b < k then pure i
+    else if b = k then (if (← rd (·.1.rng a)) = 0 then pure a else throw ())
+    else mkM (.bvar (b - 1))
+  | some (.sort _) | some (.const ..) | some (.fvar ..) => pure i
+  | some (.app f x) =>
+    if hb : f < i ∧ x < i then
+      let useMemo := lt32 i && lt32 k
+      if useMemo then
+        if let some j := (← rd (·.2.1[pack2 i k]?)) then return j
+      let f' ← instGo a f k; let x' ← instGo a x k; let j ← mkM (.app f' x')
+      if useMemo then modify fun (s, m, l) => (s, m.insert (pack2 i k) j, l)
+      return j
+    else throw ()
+  | some (.lam A b) =>
+    if hb : A < i ∧ b < i then
+      let useMemo := lt32 i && lt32 k
+      if useMemo then
+        if let some j := (← rd (·.2.1[pack2 i k]?)) then return j
+      let A' ← instGo a A k; let b' ← instGo a b (k + 1); let j ← mkM (.lam A' b')
+      if useMemo then modify fun (s, m, l) => (s, m.insert (pack2 i k) j, l)
+      return j
+    else throw ()
+  | some (.pi A b) =>
+    if hb : A < i ∧ b < i then
+      let useMemo := lt32 i && lt32 k
+      if useMemo then
+        if let some j := (← rd (·.2.1[pack2 i k]?)) then return j
+      let A' ← instGo a A k; let b' ← instGo a b (k + 1); let j ← mkM (.pi A' b')
+      if useMemo then modify fun (s, m, l) => (s, m.insert (pack2 i k) j, l)
+      return j
+    else throw ()
+  | none => throw ()
 termination_by i
 decreasing_by all_goals omega
 
-/-- A whole telescope's arguments substituted in one walk, the kernel's `instantiate`: `rs` holds them innermost
-first, so variable `k + t` (`t < rs.size`) becomes `rs[t]` lifted by `k` and the variables above drop by `rs.size`
-(spec `instSeq`, the one-argument passes in order). `betaGo` substituted one argument per pass, walking a k-argument
-body k times: 25 of 30 backtrace samples on Mathlib's heaviest value (c34u log 34). -/
+/-- A whole telescope's arguments substituted in one walk, the kernel's `instantiate`. Leaves skip memoization. -/
 def instManyGo (rs : Array Nat) (i k : Nat) : OpM Nat := do
   if (← rd (·.1.rng i)) ≤ k then return i
-  if let some j := (← rd (·.2.1[(i, k)]?)) then return j
-  let j ← match (← rd (·.1.nodes[i]?)) with
-    | some (.bvar b) =>
-      if b < k then pure i
-      else if h : b - k < rs.size then liftGo k rs[b - k] 0
-      else (mkM (.bvar (b - rs.size)))
-    | some (.app f x) =>
-      if hb : f < i ∧ x < i then do
-        let f' ← instManyGo rs f k; let x' ← instManyGo rs x k; (mkM (.app f' x'))
-      else throw ()
-    | some (.lam A b) =>
-      if hb : A < i ∧ b < i then do
-        let A' ← instManyGo rs A k; let b' ← instManyGo rs b (k + 1); (mkM (.lam A' b'))
-      else throw ()
-    | some (.pi A b) =>
-      if hb : A < i ∧ b < i then do
-        let A' ← instManyGo rs A k; let b' ← instManyGo rs b (k + 1); (mkM (.pi A' b'))
-      else throw ()
-    | some (.sort _) | some (.const ..) => pure i
-    | none => throw ()
-  modify fun (s, m, l) => (s, m.insert (i, k) j, l)
-  return j
+  match (← rd (·.1.nodes[i]?)) with
+  | some (.bvar b) =>
+    if b < k then pure i
+    else if h : b - k < rs.size then (if (← rd (·.1.rng rs[b - k])) = 0 then pure rs[b - k] else throw ())
+    else mkM (.bvar (b - rs.size))
+  | some (.sort _) | some (.const ..) | some (.fvar ..) => pure i
+  | some (.app f x) =>
+    if hb : f < i ∧ x < i then
+      let useMemo := lt32 i && lt32 k
+      if useMemo then
+        if let some j := (← rd (·.2.1[pack2 i k]?)) then return j
+      let f' ← instManyGo rs f k; let x' ← instManyGo rs x k; let j ← mkM (.app f' x')
+      if useMemo then modify fun (s, m, l) => (s, m.insert (pack2 i k) j, l)
+      return j
+    else throw ()
+  | some (.lam A b) =>
+    if hb : A < i ∧ b < i then
+      let useMemo := lt32 i && lt32 k
+      if useMemo then
+        if let some j := (← rd (·.2.1[pack2 i k]?)) then return j
+      let A' ← instManyGo rs A k; let b' ← instManyGo rs b (k + 1); let j ← mkM (.lam A' b')
+      if useMemo then modify fun (s, m, l) => (s, m.insert (pack2 i k) j, l)
+      return j
+    else throw ()
+  | some (.pi A b) =>
+    if hb : A < i ∧ b < i then
+      let useMemo := lt32 i && lt32 k
+      if useMemo then
+        if let some j := (← rd (·.2.1[pack2 i k]?)) then return j
+      let A' ← instManyGo rs A k; let b' ← instManyGo rs b (k + 1); let j ← mkM (.pi A' b')
+      if useMemo then modify fun (s, m, l) => (s, m.insert (pack2 i k) j, l)
+      return j
+    else throw ()
+  | none => throw ()
 termination_by i
 decreasing_by all_goals omega
 
-/-- `instL ls` of id `i` (memo by id; key `(i, 0)`). -/
+/-- `instL ls` of id `i` (memo by packed `UInt64` id; `.bvar`/`.sort` skip memoization). -/
 def instLGo (ls : List VLevel) (i : Nat) : OpM Nat := do
-  if let some j := (← rd (·.2.1[(i, 0)]?)) then return j
-  let j ← match (← rd (·.1.nodes[i]?)) with
-    | some (.bvar _) => pure i
-    | some (.sort u) => (mkM (.sort (u.inst ls)))
-    | some (.const c us) => (mkM (.const c (us.map (VLevel.inst ls))))
-    | some (.app f x) =>
-      if hb : f < i ∧ x < i then do
-        let f' ← instLGo ls f; let x' ← instLGo ls x; (mkM (.app f' x'))
-      else throw ()
-    | some (.lam A b) =>
-      if hb : A < i ∧ b < i then do
-        let A' ← instLGo ls A; let b' ← instLGo ls b; (mkM (.lam A' b'))
-      else throw ()
-    | some (.pi A b) =>
-      if hb : A < i ∧ b < i then do
-        let A' ← instLGo ls A; let b' ← instLGo ls b; (mkM (.pi A' b'))
-      else throw ()
-    | none => throw ()
-  modify fun (s, m, l) => (s, m.insert (i, 0) j, l)
-  return j
+  match (← rd (·.1.nodes[i]?)) with
+  | some (.bvar _) => pure i
+  | some (.fvar ..) => throw ()
+  | some (.sort u) => mkM (.sort (u.inst ls))
+  | some (.const c us) =>
+    let useMemo := lt32 i
+    if useMemo then
+      if let some j := (← rd (·.2.1[i.toUInt64]?)) then return j
+    let j ← mkM (.const c (us.map (VLevel.inst ls)))
+    if useMemo then modify fun (s, m, l) => (s, m.insert i.toUInt64 j, l)
+    return j
+  | some (.app f x) =>
+    if hb : f < i ∧ x < i then
+      let useMemo := lt32 i
+      if useMemo then
+        if let some j := (← rd (·.2.1[i.toUInt64]?)) then return j
+      let f' ← instLGo ls f; let x' ← instLGo ls x; let j ← mkM (.app f' x')
+      if useMemo then modify fun (s, m, l) => (s, m.insert i.toUInt64 j, l)
+      return j
+    else throw ()
+  | some (.lam A b) =>
+    if hb : A < i ∧ b < i then
+      let useMemo := lt32 i
+      if useMemo then
+        if let some j := (← rd (·.2.1[i.toUInt64]?)) then return j
+      let A' ← instLGo ls A; let b' ← instLGo ls b; let j ← mkM (.lam A' b')
+      if useMemo then modify fun (s, m, l) => (s, m.insert i.toUInt64 j, l)
+      return j
+    else throw ()
+  | some (.pi A b) =>
+    if hb : A < i ∧ b < i then
+      let useMemo := lt32 i
+      if useMemo then
+        if let some j := (← rd (·.2.1[i.toUInt64]?)) then return j
+      let A' ← instLGo ls A; let b' ← instLGo ls b; let j ← mkM (.pi A' b')
+      if useMemo then modify fun (s, m, l) => (s, m.insert i.toUInt64 j, l)
+      return j
+    else throw ()
+  | none => throw ()
+termination_by i
+decreasing_by all_goals omega
+
+def absGo (d : Nat) (i k : Nat) : OpM Nat := do
+  if (← rd (·.1.lvl i)) ≤ d then return i
+  match (← rd (·.1.nodes[i]?)) with
+  | some (.fvar l _) => if l = d then mkM (.bvar k) else throw ()
+  | some (.app f x) =>
+    if hb : f < i ∧ x < i then
+      let useMemo := lt32 i && lt32 k
+      if useMemo then
+        if let some j := (← rd (·.2.1[pack2 i k]?)) then return j
+      let f' ← absGo d f k; let x' ← absGo d x k; let j ← mkM (.app f' x')
+      if useMemo then modify fun (s, m, l) => (s, m.insert (pack2 i k) j, l)
+      return j
+    else throw ()
+  | some (.lam A b) =>
+    if hb : A < i ∧ b < i then
+      let useMemo := lt32 i && lt32 k
+      if useMemo then
+        if let some j := (← rd (·.2.1[pack2 i k]?)) then return j
+      let A' ← absGo d A k; let b' ← absGo d b (k + 1); let j ← mkM (.lam A' b')
+      if useMemo then modify fun (s, m, l) => (s, m.insert (pack2 i k) j, l)
+      return j
+    else throw ()
+  | some (.pi A b) =>
+    if hb : A < i ∧ b < i then
+      let useMemo := lt32 i && lt32 k
+      if useMemo then
+        if let some j := (← rd (·.2.1[pack2 i k]?)) then return j
+      let A' ← absGo d A k; let b' ← absGo d b (k + 1); let j ← mkM (.pi A' b')
+      if useMemo then modify fun (s, m, l) => (s, m.insert (pack2 i k) j, l)
+      return j
+    else throw ()
+  | _ => throw ()
 termination_by i
 decreasing_by all_goals omega
 
 namespace Store
 
-/-- Run one memoized operation from fresh tables; the store comes back either way (`none`: a broken store). -/
 @[inline] def runOp (s : Store) (x : OpM Nat) : Option Nat × Store :=
   match x.run (s, {}, {}) with
   | .ok j (s', _) => (some j, s')
   | .error _ (s', _) => (none, s')
 
-/-- `runOp` with the `liftN` memo carried in and out: an argument lifted at one depth is lifted again at the next
-β step (c34u log 48: 28 of 50 samples in `liftGo`). -/
-@[inline] def runOpL (s : Store) (l0 : Std.HashMap (Nat × Nat × Nat) Nat) (x : OpM Nat) :
-    Option Nat × Store × Std.HashMap (Nat × Nat × Nat) Nat :=
-  match x.run (s, {}, l0) with
-  | .ok j (s', _, l') => (some j, s', l')
-  | .error _ (s', _, l') => (none, s', l')
-
-def liftL (s : Store) (l0 : Std.HashMap (Nat × Nat × Nat) Nat) (n i k : Nat) :=
-  if n = 0 then (some i, s, l0) else s.runOpL l0 (liftGo n i k)
-def instLm (s : Store) (l0 : Std.HashMap (Nat × Nat × Nat) Nat) (i a : Nat) (k : Nat := 0) :=
-  s.runOpL l0 (instGo a i k)
-def instManyL (s : Store) (l0 : Std.HashMap (Nat × Nat × Nat) Nat) (i : Nat) (rs : Array Nat) :=
-  s.runOpL l0 (instManyGo rs i 0)
-/-- `instManyL` under `k` binders: the variables below `k` kept (lowering at a cutoff, one walk). -/
-def instManyAtL (s : Store) (l0 : Std.HashMap (Nat × Nat × Nat) Nat) (i : Nat) (rs : Array Nat) (k : Nat) :=
-  s.runOpL l0 (instManyGo rs i k)
-
-def lift (s : Store) (n i k : Nat) : Option Nat × Store := if n = 0 then (some i, s) else s.runOp (liftGo n i k)
 def inst (s : Store) (i a : Nat) (k : Nat := 0) : Option Nat × Store := s.runOp (instGo a i k)
 def instMany (s : Store) (i : Nat) (rs : Array Nat) : Option Nat × Store := s.runOp (instManyGo rs i 0)
+def instManyAt (s : Store) (i : Nat) (rs : Array Nat) (k : Nat) : Option Nat × Store := s.runOp (instManyGo rs i k)
+def abs (s : Store) (i d : Nat) : Option Nat × Store := s.runOp (absGo d i 0)
 def instL (s : Store) (ls : List VLevel) (i : Nat) : Option Nat × Store :=
   if ls.isEmpty then (some i, s) else s.runOp (instLGo ls i)
 
-/-- Head and arguments of an application spine (outermost argument last). -/
 def spine (s : Store) (i : Nat) : Nat × List Nat := go i [] (s.size + 1)
 where
   go (i : Nat) (acc : List Nat) : Nat → Nat × List Nat
@@ -174,12 +220,10 @@ where
       | some (.app f a) => go f (a :: acc) n
       | _ => (i, acc)
 
-/-- `f a₁ … aₙ`. -/
 def mkApps (s : Store) (f : Nat) : List Nat → Store × Nat
   | [] => (s, f)
   | a :: as => let (s', g) := s.intern (.app f a); s'.mkApps g as
 
-/-- The ids of a `VExpr`, interned bottom-up (for terms built outside the store: Spec tables, `natB`). -/
 def ofV (s : Store) : VExpr → Store × Nat
   | .bvar i => s.intern (.bvar i)
   | .sort u => s.intern (.sort u)

@@ -1,4 +1,13 @@
-import Soulgem.Model.NestedModel
+module
+
+public import Soulgem.Model.NestedModel
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
 
 /-! # Assembling the model of a nested block -/
 

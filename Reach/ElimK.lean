@@ -1,13 +1,33 @@
-import Reach.GoodB
-/-!
-# `elimK` as the reach chain reads it
+module
 
-`nestedE` (Defs.lean) translates a nested declaration with `elimK`, the kernel's `elim_nested_inductive_fn` on the
-kernel's `Expr` with lets kept, its containers read from the log by `indKOf`. The chain needs two facts about it:
-it keeps the user types' constructor names (`elimK_ctorNames`, read by `nestedE_ctorNames`), and it runs equal at
-two container readers and two freshness tests that agree where it reads (`elimK_cg`, read by `nestedE_agree`). They
-replace the lemmas the chain proved of Spec's `elim` on `VExpr`, which `nestedE` no longer runs.
--/
+public import Reach.GoodB
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Repr
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Name
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.WFExtrinsicFix
+import all Lean.Data.KVMap
+import all Lean.Expr
+public import Lean.Declaration
+public import Soulgem.Spec.Nested
+public import Soulgem.SpecK.Defs
+
+@[expose] public section
+
+/-! # `elimK` as the reach chain reads it -/
 namespace Soulgem.SpecK.Transfer
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK
 
@@ -80,7 +100,6 @@ theorem PresK.forIn' {α β : Type} {f : α → β → EMK (ForInStep β)} (hf :
     | done b => exact PresK.pure' b
     | yield b => exact PresK.forIn' hf l b
 
-/-- `uniqueNameK` changes only `nextIdx`. -/
 theorem uniqueNameK_pres (hI : ∀ s k, I s → I { s with nextIdx := k }) (contains : Name → Bool) (base : Name) :
     PresK I (uniqueNameK contains base) := fun s hs => by
   unfold uniqueNameK
@@ -211,7 +230,6 @@ theorem elimLoopK_presC : ∀ (fuel i : Nat), PresK (CInvK ts) (elimLoopK indK c
     · exact PresK.pure' _
 end
 
-/-- `elimK` keeps the user types first, with their constructor names. -/
 theorem elimK_ctorNames {indK : Name → Option IndK} {contains : Name → Bool} {lps : List Name} {nps : Nat}
     {tys : List InductiveType} {ov : List Expr × List Expr} {fuel : Nat} {et : ElimK}
     (h : elimK indK contains lps nps tys ov fuel = .ok et) :
@@ -232,11 +250,7 @@ theorem elimK_ctorNames {indK : Name → Option IndK} {contains : Name → Bool}
     have := hp.2 i hi
     rwa [← Array.getElem!_toList] at this
 
-/-! ## `elimK` runs equal at two readers that agree where it reads (`elimK_cg`)
-
-The port of the chain's congruence for Spec's `elim` (Chain.lean, `elim_cg`) to `elimK` on `Expr`: the state's
-types, auxiliary keys and auxiliary names stay over `Q`, the two container readers agree on `Q` and are closed there,
-and the two freshness tests agree at the auxiliary names, where an absent one is in `Q`. -/
+/-! ## `elimK` runs equal at two readers that agree where it reads (`elimK_cg`) -/
 
 /-- The names `uniqueNameK` asks about: `appendIdx (`_nested ++ J) i`. -/
 def AuxName (x : Name) : Prop := ∃ J i, x = appendIdx (`_nested ++ J) i
@@ -276,7 +290,6 @@ theorem rootS_nested (J : Name) : rootS (`_nested ++ J) = some "_nested" := by
     · exact rootS_foldl_mkNum (rootS_str (rootS_appendCore (rootS_appendCore
         (rootS_str (rootS_appendCore rfl _) _) _) _) _) _
 
-/-- An auxiliary name is no `_litq` or `_litv` name: its root is `_nested` (`EIK`'s names). -/
 theorem auxName_qv {x : Name} (h : AuxName x) : QVName x := by
   obtain ⟨J, i, rfl⟩ := h
   have hr := rootS_nested J
@@ -340,7 +353,7 @@ theorem good_vars (d n : Nat) : ∀ x ∈ (List.range n).reverse.map fun j => Ex
   obtain ⟨j, -, rfl⟩ := List.mem_map.mp hx
   trivial
 
-/-! The kernel's levels (`ovTypeK`, g39 r3) change levels only, and `Good` reads no level. -/
+/-! The kernel's levels change levels only, and `Good` reads no level. -/
 
 theorem good_ovK : ∀ {e : Expr} {k : Expr}, Good P e → Good P (ovK e k) := by
   intro e
@@ -388,8 +401,6 @@ end
 section
 variable (Q : Name → Prop)
 
-/-- What `elimK`'s state carries: every type and constructor type, every auxiliary key and name, over `Q`; and no
-type named under `_litq` or `_litv` (`agree_withTys` reads it). -/
 def EIK (s : ElimStK) : Prop :=
   (∀ t ∈ s.types.toList, Good Q t.type ∧ ∀ c ∈ t.ctors, Good Q c.type) ∧ (∀ a ∈ s.aux.toList, Good Q a.1 ∧ Q a.2) ∧
     QVFree s.types.toList
@@ -481,8 +492,6 @@ theorem EIK.setT {s : ElimStK} (h : EIK Q s) {i : Nat} {t : InductiveType} (ht :
 
 end
 
-/-- What `elimK` needs of two container readers and two freshness tests to run equal: the readers agree on `Q` and
-are closed there, and the tests agree at the auxiliary names, where an absent one is in `Q`. -/
 structure ECongK (Q : Name → Prop) (indK indK' : Name → Option IndK) (contains contains' : Name → Bool) : Prop where
   ind : ∀ c, Q c → indK' c = indK c
   cl : ∀ c, Q c → ∀ info, indK c = some info →
@@ -694,7 +703,6 @@ theorem elimLoopK_cg (hE : ECongK Q indK indK' contains contains') : ∀ (fuel i
 
 end
 
-/-- `elimK` at two reader pairs agreeing where it reads: equal, and its types and auxiliary keys are over `Q`. -/
 theorem elimK_cg {Q : Name → Prop} {indK indK' : Name → Option IndK} {contains contains' : Name → Bool}
     (hE : ECongK Q indK indK' contains contains') {lps : List Name} {nps : Nat} {tys : List InductiveType}
     (htys : ∀ t ∈ tys, Good Q t.type ∧ ∀ c ∈ t.ctors, Good Q c.type) (htq : QVFree tys) (ov : List Expr × List Expr)

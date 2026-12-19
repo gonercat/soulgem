@@ -1,10 +1,14 @@
-import Sgcheck.U.SpecStep
+module
 
-/-! # A step's additions succeed when its names are absent and distinct
+public import Sgcheck.U.SpecStep
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
 
-`AdmitsKT` asks `env.addConst`, `b.add env` and `addNested` to return `some`. They fail only on a present name, or
-on a name the same addition already added. The sweep checks absence against the index (`namesAbsentB`) and
-distinctness of the step's own names (`namesNodupB`). -/
+@[expose] public section
+
+/-! # A step's additions succeed when its names are absent and distinct -/
 
 namespace Sgcheck.U
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK Soulgem.SpecK.Transfer Soulgem.BlockModel Soulgem.Nested
@@ -24,7 +28,7 @@ theorem addFold_exists : ∀ (cs : List (Name × VConstant)) (env : VEnv), (cs.m
     have := addFold_exists cs e1 hnd' (fun y hy => by
       rw [addConst_constants he1]
       have hne : x.1 ≠ y.1 := fun h => hx (h ▸ List.mem_map_of_mem hy)
-      simp only [if_neg hne]
+      simp only [ite_eq_right hne]
       exact habs y (List.mem_cons_of_mem _ hy))
     obtain ⟨e, he⟩ := this
     exact ⟨e, by rw [addFold_cons, he1]; exact he⟩
@@ -39,7 +43,6 @@ theorem addFold_absent {env e : VEnv} {cs : List (Name × VConstant)} (hf : addF
     · exact absurd (hyc ▸ List.mem_map_of_mem hy) hc
     · rw [h0] at h; cases h
 
-/-- `b.add` succeeds when the block's type, constructor and recursor names are absent and distinct. -/
 theorem plain_add_exists (b : SBlock) (env : VEnv)
     (hnd : ((typeConsts b ++ ctorConsts b ++ recConsts b).map (·.1)).Nodup)
     (habs : ∀ c ∈ (typeConsts b ++ ctorConsts b ++ recConsts b).map (·.1), env.constants c = none) :
@@ -74,7 +77,6 @@ theorem plain_add_exists (b : SBlock) (env : VEnv)
   rw [h3']
   rfl
 
-/-- `addNested` succeeds when the user types', constructors' and recursors' names are absent and distinct. -/
 theorem nested_add_exists (tr : Translated) (b : SBlock) (nuser : Nat) (env : VEnv)
     (hnd : ((nTypeConsts b nuser ++ nCtorConsts tr b nuser ++ nRecConsts tr b nuser).map (·.1)).Nodup)
     (habs : ∀ c ∈ (nTypeConsts b nuser ++ nCtorConsts tr b nuser ++ nRecConsts tr b nuser).map (·.1),

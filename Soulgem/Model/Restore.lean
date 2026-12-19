@@ -1,5 +1,14 @@
-import Soulgem.Model.Subst
-import Soulgem.Model.TeleSat
+module
+
+public import Soulgem.Model.Subst
+public import Soulgem.Model.TeleSat
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
 
 /-! # Restoration commutes with interpretation -/
 
@@ -155,6 +164,11 @@ end Node
 
 /-! ## The induction -/
 
+theorem closedN_appN_args.closedN_appN_head {h : VExpr} {k : Nat} :
+    ∀ {as : List VExpr}, (appN h as).ClosedN k → h.ClosedN k
+  | [], hc => hc
+  | b :: as, hc => (closedN_appN_head (h := .app h b) (as := as) hc).1
+
 theorem closedN_appN_args {h : VExpr} {k : Nat} :
     ∀ {as : List VExpr}, (appN h as).ClosedN k → ∀ a ∈ as, a.ClosedN k
   | [], _, _, ha => by simp at ha
@@ -163,12 +177,8 @@ theorem closedN_appN_args {h : VExpr} {k : Nat} :
     have h' := closedN_appN_args (h := .app h b) hc
     rcases List.mem_cons.mp ha with rfl | ha
     · have : (appN (.app h a) as).ClosedN k := hc
-      exact (closedN_appN_head this).2
+      exact (closedN_appN_args.closedN_appN_head this).2
     · exact h' a ha
-where
-  closedN_appN_head {h : VExpr} {k : Nat} : ∀ {as : List VExpr}, (appN h as).ClosedN k → h.ClosedN k
-    | [], hc => hc
-    | b :: as, hc => (closedN_appN_head (h := .app h b) (as := as) hc).1
 
 theorem restoreNode_nonapp {t : VExpr} (ht : ∀ f a, t ≠ .app f a) (hc : ∀ c us, t ≠ .const c us)
     (tr : Translated) (auxRec : List (Name × Name)) (n d : Nat) :

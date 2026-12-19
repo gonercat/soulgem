@@ -1,4 +1,12 @@
-import Soulgem.Model.NestedField
+module
+
+public import Soulgem.Model.NestedField
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
 
 /-! # Nested blocks: auxiliary fields read as container fields -/
 

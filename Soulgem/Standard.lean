@@ -1,5 +1,15 @@
-import Soulgem.Model.Admits
-import Soulgem.NatBlock
+module
+
+public import Soulgem.Model.Admits
+public import Soulgem.NatBlock
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
+
 /-! # Soundness, and the model's natural numbers are the true ones -/
 namespace Soulgem.Nested
 open ConLeche ConLeche.SetTheory ConLeche.SetTheory.Tower Lean4Lean Spec BlockSem BlockModel
@@ -132,7 +142,6 @@ theorem CanonR.stdNat {M : CInterp V} {env : VEnv} {r : RBlock} {MJ : CInterp V}
 def eqNat (s t : VExpr) : VExpr :=
   .app (.app (.app (.const `Eq [.succ .zero]) (.const `Nat [])) s) t
 
-/-- `eqNat_sound` from the two sides' membership in the model's `Nat`, not from their typings. -/
 theorem _root_.Soulgem.IsModel.eqNat_sound_mem {M : CInterp V} {env : VEnv} (hM : IsModel M env)
     (hEq : M `Eq = coreM `Eq)
     (hc : env.constants `Nat = some { uvars := 0, type := .sort (.succ .zero) })
@@ -155,7 +164,6 @@ theorem _root_.Soulgem.IsModel.eqNat_sound {M : CInterp V} {env : VEnv} (hM : Is
   hM.eqNat_sound_mem hEq hc (by simpa [interp] using (hM.sound hs [] [] trivial).2)
     (by simpa [interp] using (hM.sound ht [] [] trivial).2) he
 
-/-- A recorded `natBlock` declares `Nat : Type`. -/
 theorem nat_const_of_admits {env : VEnv} {rec : List RBlock} (H : Admits Core.coreEnv env rec)
     {r : RBlock} (hr : r ∈ rec) (hb : r.b = natBlock) (hn : 0 < r.nuser) :
     env.constants `Nat = some { uvars := 0, type := .sort (.succ .zero) } := by
@@ -166,7 +174,6 @@ theorem nat_const_of_admits {env : VEnv} {rec : List RBlock} (H : Admits Core.co
   rw [hb] at this
   simpa [natBlock] using this
 
-/-- Each environment admitted over `Core.coreEnv` with a `Nat` block has a standard-`Nat` model. -/
 theorem Core.sound_standard (V : Type u) [SetTheory V] {env : VEnv} {rec : List RBlock}
     (H : Admits Core.coreEnv env rec) {r : RBlock} (hr : r ∈ rec) (hb : r.b = natBlock)
     (hn : 0 < r.nuser) :
@@ -182,7 +189,6 @@ theorem Core.sound_standard (V : Type u) [SetTheory V] {env : VEnv} {rec : List 
   exact ⟨M, hM, fun he ls => hM.prop_inhabited he ls, (I.canon r hr).stdNat hb hn,
     fun hs ht he => hM.eqNat_sound hEq (nat_const_of_admits H hr hb hn) hs ht he⟩
 
-/-- Under `sound_standard`'s hypotheses, `Nat.succ Nat.zero = Nat.zero` is not provable. -/
 theorem Core.not_succ_zero_eq_zero (V : Type u) [SetTheory V] {env : VEnv} {rec : List RBlock}
     (H : Admits Core.coreEnv env rec) {r : RBlock} (hr : r ∈ rec) (hb : r.b = natBlock)
     (hn : 0 < r.nuser) {U : Nat} :

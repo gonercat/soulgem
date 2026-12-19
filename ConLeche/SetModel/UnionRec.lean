@@ -3,19 +3,6 @@ module
 public import ConLeche.SetModel.TaggedSum
 @[expose] public section
 
-/-!
-# The disjoint union of a block's values (task #315)
-
-A block of `k` families has ONE recursion: its recursors are the
-components of a single function on the **disjoint union of the
-block's values**, `unionSet k Is L = { ⟨c, i, x⟩ | c < k, i ∈ Is c,
-x ∈ app (L c) i }`.  This module holds that union and its tagged
-elements (`tagged`, `unionSet`, `mem_unionSet`); the recursion over it
-is `SetModel/GraphRec.lean`'s graph route.
-
-Everything here is over the bare `SetTheory` interface; no syntax.
--/
-
 namespace ConLeche.SetTheory
 
 open Tower (natFibre natFibre_vnat)
@@ -24,9 +11,6 @@ universe u
 
 variable {V : Type u} [SetTheory V]
 
-/-! ## The disjoint union of a tuple's values -/
-
-/-- A value of the union: class `c`, index tuple `i`, value `x`. -/
 noncomputable def tagged (c : Nat) (i x : V) : V := kpair (vnat c) (kpair i x)
 
 theorem tagged_inj {c c' : Nat} {i x i' x' : V} (h : tagged c i x = tagged c' i' x') :
@@ -36,8 +20,6 @@ theorem tagged_inj {c c' : Nat} {i x i' x' : V} (h : tagged c i x = tagged c' i'
   obtain ⟨h3, h4⟩ := kpair_inj h2
   exact ⟨vnat_inj h1, h3, h4⟩
 
-/-- **The disjoint union** of the values of the first `k` components of
-a tuple of families. -/
 noncomputable def unionSet (k : Nat) (Is : Nat → V) (X : Nat → V) : V :=
   sigmaPairs (sep omega fun c => ∃ n, n < k ∧ c = vnat n)
     (natFibre fun c => sigmaPairs (Is c) fun i => app (X c) i)

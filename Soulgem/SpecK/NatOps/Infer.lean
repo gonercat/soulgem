@@ -1,16 +1,16 @@
-import Lean4Lean.Theory.Typing.Basic
-import Soulgem.Spec.Induct
-import Soulgem.SpecK.NatOps.LevelDec
+module
 
-/-!
-# A certified type inference for the conversion-free fragment
+public import Lean4Lean.Theory.Typing.Basic
+public import Soulgem.Spec.Induct
+public import Soulgem.SpecK.NatOps.LevelDec
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
 
-`infer` computes a type for variables, sorts, constants, applications whose argument type is
-syntactically the domain, λ and Π. `infer_sound` turns a successful run into a derivation of
-lean4lean's typing judgment, so the typing obligations of `SBlock.WF` for small concrete
-blocks become computations (`by decide`). Nothing here is trusted: every use is checked by
-`infer_sound`.
--/
+@[expose] public section
+
+/-! # A certified type inference for the conversion-free fragment -/
 
 namespace Soulgem.SpecK.NatOps
 open Lean4Lean
@@ -60,7 +60,6 @@ def infer : List VExpr → VExpr → Option VExpr
     | some (.forallE A B), some A' =>
       if A' = A then some (B.inst a) else
       match A', A with
-      -- a type argument whose sort equals the domain's up to level equivalence
       | .sort l', .sort l => if wfB U l' && wfB U l && levelEqB l' l then some (B.inst a) else none
       | _, _ => none
     | _, _ => none
@@ -122,7 +121,6 @@ theorem infer_sound : ∀ {Γ : List VExpr} {e T : VExpr}, infer env U Γ e = so
       exact .forallEDF (infer_sound hA) (infer_sound hB)
     · cases h
 
-/-- `A` is a type, by inference. -/
 theorem isType_of_infer {Γ : List VExpr} {A : VExpr} {u : VLevel}
     (h : infer env U Γ A = some (.sort u)) : env.IsType U Γ A := ⟨u, infer_sound env U h⟩
 

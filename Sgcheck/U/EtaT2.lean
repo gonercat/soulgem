@@ -1,10 +1,15 @@
-import Sgcheck.U.EtaV2
-import Sgcheck.U.EtaKind
+module
 
-/-! # The Spec-side lemmas of `EtaS1.lean`, proved (part 2)
+public import Sgcheck.U.EtaV2
+public import Sgcheck.U.EtaKind
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
 
-The statements are those of `EtaS1.lean`, with the two facts the walk holds at the rule's stage added
-as hypotheses (`env₁.Ordered`, `env₁.InjChain`). -/
+@[expose] public section
+
+/-! # The Spec-side lemmas of `EtaS1.lean` -/
 
 namespace Soulgem.Spec
 open Lean Lean4Lean Lean4Lean.VEnv Lean4Lean.VEnv.Glued Lean4Lean.VEnv.EtaTyped Soulgem.BlockModel Soulgem.Nested
@@ -12,7 +17,6 @@ namespace SBlock
 
 variable {b : SBlock} {c : SCtor}
 
-/-- At the stage `b.add` builds, with S1's rule present in a larger ordered environment, the context S1's lemmas read. -/
 theorem s1ctx_of_add {env₀ env₁ env : VEnv} {rS : VDefEq} (hwf : b.WF env₀) (hadd : b.add env₀ = some env₁)
     (hle : env₁ ≤ env) (hc : b.etaCtor? = some c) (hS : b.etaRuleS = some rS) (hS' : env.defeqs rS)
     (henv : env.Ordered) (henv₁ : env₁.Ordered) (hI : env₁.InjChain) : S1Ctx env₁ env b c rS := by
@@ -27,7 +31,6 @@ theorem s1ctx_of_add {env₀ env₁ env : VEnv} {rS : VDefEq} (hwf : b.WF env₀
 end SBlock
 
 open SBlock in
-/-- (b, c) With S1's rule present, today's projection equals S1's at field `i`'s type. -/
 theorem projV_defeq_projVM0 {env₀ env₁ env : VEnv} {b : SBlock} {c : SCtor} {rS : VDefEq}
     (henv₁ : env₁.Ordered) (hI : env₁.InjChain)
     (henv : env.Ordered) (hwf : b.WF env₀) (hadd : b.add env₀ = some env₁) (hle : env₁ ≤ env)
@@ -46,10 +49,7 @@ theorem projV_defeq_projVM0 {env₀ env₁ env : VEnv} {b : SBlock} {c : SCtor} 
 
 end Soulgem.Spec
 
-/-! # S1, part 3: today's rule is derivable from S1's (`etaRule_derivable`)
-
-Both rules are `λ ps x, x ≡ λ ps x, mk ps (proj_a x)_a`; they differ in the projection (`projV` against `projVM 0`),
-which `projV_defeq_projVM0` equates. -/
+/-! # `etaRule_derivable`: the `projV` η rule is derivable from the `projVM 0` rule -/
 
 namespace Lean4Lean.VEnv.EtaTyped
 open Lean4Lean VExpr Soulgem Lean4Lean.VEnv.Infer Lean4Lean.VEnv.Glued
@@ -94,7 +94,6 @@ open Lean Lean4Lean Lean4Lean.VEnv Lean4Lean.VEnv.Glued Lean4Lean.VEnv.EtaTyped 
 
 variable {b : SBlock} {c : SCtor}
 
-/-- The constructor applied to the parameters is congruent in its field arguments (`ctorApp_typed` for two lists). -/
 theorem ctorApp_defeq {env₁ env : VEnv} (H : EtaEnv env₁ b c) (hle : env₁ ≤ env) {Γ : List VExpr} {D : Nat}
     (hΦ1 : b.ParamCtx Γ D) (ts ts' : List VExpr) (hlen : ts.length = c.fields.length)
     (hlen' : ts'.length = c.fields.length)
@@ -187,7 +186,6 @@ theorem etaRule_eq {b : SBlock} {c : SCtor} (hc : b.etaCtor? = some c) : b.etaRu
   rw [hc]
   rfl
 
-/-- S1's rule's right side equals today's, in the closed context at the block's own levels. -/
 theorem etaRule_rhs_defeq_ctx {env₁ env : VEnv} {b : SBlock} {c : SCtor} {rO rS : VDefEq}
     (C : S1Ctx env₁ env b c rS) (hc : b.etaCtor? = some c) (hO : b.etaRule = some rO) :
     env.IsDefEq b.uvars [] rS.rhs rO.rhs rS.type := by
@@ -244,7 +242,6 @@ theorem etaRule_rhs_defeq_ctx {env₁ env : VEnv} {b : SBlock} {c : SCtor} {rO r
   simp only [spec_forallTel_eq]
   exact hloc
 
-/-- S1's rule's right side equals today's (at a stage of the walk, as `etaRule_rhs_defeq_ctx`). -/
 theorem etaRule_rhs_defeq {env₀ env₁ env : VEnv} {b : SBlock} {c : SCtor} {rO rS : VDefEq}
     (henv₁ : env₁.Ordered) (hI : env₁.InjChain)
     (henv : env.Ordered) (hwf : b.WF env₀) (hadd : b.add env₀ = some env₁) (hle : env₁ ≤ env)
@@ -253,8 +250,6 @@ theorem etaRule_rhs_defeq {env₀ env₁ env : VEnv} {b : SBlock} {c : SCtor} {r
     env.IsDefEq b.uvars [] rS.rhs rO.rhs rS.type :=
   etaRule_rhs_defeq_ctx (s1ctx_of_add hwf hadd hle hc hS hS' henv henv₁ hI) hc hO
 
-/-- (T2) Today's rule is derivable from S1's, in a context holding S1's facts (`S1Ctx`): every instance of its two
-sides, in any context, at any well-formed levels. -/
 theorem etaRule_derivable_ctx {env₁ env : VEnv} {b : SBlock} {c : SCtor} {rO rS : VDefEq} {U : Nat}
     (C : S1Ctx env₁ env b c rS) (hc : b.etaCtor? = some c) (hO : b.etaRule = some rO)
     {Γ : List VExpr} {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF U) (hlen : ls.length = rO.uvars) :
@@ -269,8 +264,6 @@ theorem etaRule_derivable_ctx {env₁ env : VEnv} {b : SBlock} {c : SCtor} {rO r
   rw [hl, ht]
   exact h1.trans h2
 
-/-- (T2) Today's rule is derivable wherever S1's rule and the block's ι rules are: every instance of its two
-sides, in any context, at any well-formed levels. -/
 theorem etaRule_derivable {env₀ env₁ env : VEnv} {b : SBlock} {c : SCtor} {rO rS : VDefEq} {U : Nat}
     (henv₁ : env₁.Ordered) (hI : env₁.InjChain)
     (henv : env.Ordered) (hwf : b.WF env₀) (hadd : b.add env₀ = some env₁) (hle : env₁ ≤ env)
@@ -280,7 +273,6 @@ theorem etaRule_derivable {env₀ env₁ env : VEnv} {b : SBlock} {c : SCtor} {r
     env.IsDefEq U Γ (rO.lhs.instL ls) (rO.rhs.instL ls) (rO.type.instL ls) :=
   etaRule_derivable_ctx (s1ctx_of_add hwf hadd hle hc hS hS' henv henv₁ hI) hc hO hls hlen
 
-/-- Under F1, today's rule is typed in the environment that holds S1's: what `Ordered.defeq` asks of it. -/
 theorem etaRule_wf_F1 {env₀ env₁ : VEnv} {b : SBlock} {c : SCtor} {rO rS : VDefEq}
     (henv₁ : env₁.Ordered) (hI : env₁.InjChain)
     (henv : (env₁.addDefEq rS).Ordered) (hwf : b.WF env₀) (hadd : b.add env₀ = some env₁) (hc : b.etaCtor? = some c)
@@ -304,7 +296,6 @@ namespace Soulgem.Spec
 open Lean Lean4Lean Lean4Lean.VEnv Lean4Lean.VEnv.Glued Lean4Lean.VEnv.EtaTyped Soulgem.BlockModel Soulgem.Nested
 open SBlock
 
-/-- Off D2 fields `projV` and `projVM 0` are the same term (a one-member block: one motive, one minor). -/
 theorem projV_eq_projVM_off {b : SBlock} {c : SCtor} (hc : b.etaCtor? = some c) (hD2 : b.hasD2 c = false) :
     ∀ i, i < c.fields.length → ∀ (d : Nat) (y : VExpr), b.projV c d y i = b.projVM 0 c d y i := by
   obtain ⟨t, ht, -, hl, hcs, -⟩ := SBlock.etaCtor_facts hc
@@ -319,10 +310,10 @@ theorem projV_eq_projVM_off {b : SBlock} {c : SCtor} (hc : b.etaCtor? = some c) 
   intro hi d y
   have hDi := hD i hi
   rw [projV, projVM]
-  simp only [hl, ht, hcs, SBlock.ntypes, List.length_singleton, List.range_one, List.map_cons, List.map_nil,
-    List.flatMap_cons, List.flatMap_nil, List.map_append, if_true, List.append_nil]
-  simp only [show ([t] : List SType)[0]! = t from rfl, hcs, List.map_cons, List.map_nil, List.cons_append,
-    List.nil_append, List.singleton_append]
+  simp only [hl, ht, SBlock.ntypes, List.length_singleton, List.range_one, List.map_cons, List.map_nil,
+    List.flatMap_cons, List.flatMap_nil, ite_true, List.append_nil]
+  simp only [show ([t] : List SType)[0]! = t from rfl, hcs, List.map_cons, List.map_nil, 
+    ]
   by_cases hdep : c.fieldDep i = true
   · have hnD : (true && b.level.isNeverZero && !c.substField i) = false := by simpa [hdep, hl] using hDi
     have hsub : (fun j => if h : j < i then b.projV c (d + 1) (var (d + 1) d) (i - 1 - j)
@@ -331,12 +322,12 @@ theorem projV_eq_projVM_off {b : SBlock} {c : SCtor} (hc : b.etaCtor? = some c) 
         else var (d + 1) (b.nparams - 1 - (k - i))) := by
       funext j
       by_cases hj : j < i
-      · simp only [hj, dif_pos]
+      · simp only [hj, dite_eq_left]
         exact ih (i - 1 - j) (by omega) (by omega) _ _
       · simp [hj]
-    simp only [hdep, hnD, Bool.not_true, Bool.false_eq_true, if_false]
+    simp only [hdep, hnD, Bool.not_true, Bool.false_eq_true, ite_false]
     rw [hsub]
-    simp only [List.append_assoc, List.singleton_append, List.cons_append, List.nil_append]
+    simp only [List.append_assoc, List.cons_append, List.nil_append]
   · simp [hdep, List.append_assoc]
 
 theorem etaRuleS_eq_etaRule {b : SBlock} {c : SCtor} (hc : b.etaCtor? = some c) (hD2 : b.hasD2 c = false) :

@@ -1,12 +1,18 @@
-import Soulgem.Sound
-import Soulgem.Base
-import Lean4Lean.Theory.Typing.Lemmas
+module
 
-/-!
-# Extending a model by a single constant, and consistency from a model
+public import Soulgem.Sound
+public import Soulgem.Base
+public import Lean4Lean.Theory.Typing.Lemmas
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+public import ConLeche.SetTheory.Core
+public import ConLeche.SetTheory.Derive.Graphs
 
-Provides `Good`, `IsModel.addConst`, and `no_false_of_model`.
--/
+@[expose] public section
+
+/-! # Extending a model by a single constant, and consistency from a model -/
 
 namespace Soulgem
 open ConLeche ConLeche.SetTheory Lean4Lean
@@ -182,7 +188,6 @@ theorem IsModel.addConst {M : CInterp V} {env env' : VEnv} (hM : IsModel M env)
     rw [hagree _ hl', hagree _ hr', hagree _ hT']
     exact hM.defeq h' ls hl ρ
 
-/-- An environment with a model proves no closed inhabitant of `∀ p : Prop, p`. -/
 theorem no_false_of_model {M : CInterp V} {env : VEnv} (hM : IsModel M env) {U : Nat} :
     ¬ ∃ e, env.HasType U [] e VExpr.false := by
   rintro ⟨e, he⟩

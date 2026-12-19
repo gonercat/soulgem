@@ -1,12 +1,15 @@
-import Lean4Lean.Theory.Typing.Lemmas
-import Soulgem.Spec.WF
-/-! # Syntactic typing and beta spines for concrete `IsDefEq` derivations
+module
 
-`infer` reads a type off a term with no conversion, so each result it returns is a typing that the
-rules of `IsDefEq` give directly (`infer_sound`); the `…B` checks below read `SBlock.WF`'s typing
-conditions off it. `betaSpine` applies a lambda telescope to
-arguments and beta-reduces, checking each step's premises with `infer` (`betaSpine_sound`).
--/
+public import Lean4Lean.Theory.Typing.Lemmas
+public import Soulgem.Spec.WF
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
+
+/-! # Syntactic typing and beta spines for concrete `IsDefEq` derivations -/
 namespace Soulgem.Checks
 open Lean4Lean Soulgem.Spec
 
@@ -102,7 +105,6 @@ theorem defEqTyB_sound {env : VEnv} {U : Nat} {Γ : List VExpr} {A B : VExpr}
   obtain ⟨rfl, h⟩ := h
   exact isTypeB_sound h
 
-/-- `A` is a type in `Γ` and has no annotation to strip. -/
 def annB (env : VEnv) (U : Nat) (Γ : List VExpr) (A : VExpr) : Bool :=
   defEqTyB env U Γ A (consumeAnn A)
 
@@ -116,7 +118,6 @@ theorem hasTypeB_sound {env : VEnv} {U : Nat} {Γ : List VExpr} {e A : VExpr}
     (h : hasTypeB env U Γ e A = true) : env.HasType U Γ e A :=
   infer_sound (of_decide_eq_true h)
 
-/-- Apply `G : T` to `xs`, beta-reducing each step; `none` when a premise fails to check. -/
 def betaSpine (env : VEnv) (U : Nat) (Γ : List VExpr) :
     VExpr → VExpr → List VExpr → Option (VExpr × VExpr)
   | G, T, [] => some (G, T)

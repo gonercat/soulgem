@@ -1,8 +1,34 @@
 -- Placed from a generated file (sha256 95f5f7e2cdee3a4e),
--- (edited in place for core entries: this file is the source, and
--- re-placing an earlier copy would drop the core-entry cases.)
-import Soulgem.SpecK.NatOps.Bridge.ILPerm
-/-! # The closure chain in any order
+-- then edited here in place for core entries (natops-wf ilcore, spec eb94354): this file is the source now, and
+-- the soulgem r7 copy is history; re-placing it would drop the core-entry cases.
+module
+
+public import Soulgem.SpecK.NatOps.Bridge.ILPerm
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Repr
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Name
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.WFExtrinsicFix
+import all Lean.Data.KVMap
+import all Lean.Expr
+import all Lean.Level
+
+@[expose] public section
+
+/-! # IL in any order (kname r8, H2 route R1c)
 
 `beq_pins_inOrder` (inorder.lean) carries the decided closure chain to an admitted log that lists the closure as a
 sublist in GenItem's order. An export lists it in its own dependencies-first order, interleaved with other entries.
@@ -721,8 +747,8 @@ theorem notNested_eq {S : List KDecl} {Q : Name → Prop} {nps : Nat} {tys : Lis
   refine notNestedP_congr (fun c hc => ?_) htys
   unfold npX
   by_cases h : c ∈ tys.map (·.name)
-  · rw [hfr c h, if_pos h]
-  · rw [if_neg h, hsame c (hc.resolve_right h)]
+  · rw [hfr c h, ite_eq_left h]
+  · rw [ite_eq_right h, hsame c (hc.resolve_right h)]
 
 /-- A plain block declares an entry's own names. -/
 theorem own_mem_plain {b : SBlock} {lps : List Name} {nps : Nat} {tys : List InductiveType} {u : Bool}
@@ -1109,7 +1135,7 @@ theorem good_tys (hF : Fine base zNs X xenv xrec) {E : List KDecl} {lps : List N
       ∀ c ∈ t.ctors, Good (fun d => PrE zNs X E d ∨ d ∈ tys.map (·.name)) c.type := fun t ht =>
   have hg := good_pre hF hord hkX
   ⟨hg _ (List.mem_flatMap.mpr ⟨t, ht, .head _⟩),
-    fun c hc => hg _ (List.mem_flatMap.mpr ⟨t, ht, .tail _ (List.mem_map_of_mem hc)⟩)⟩
+    fun _c hc => hg _ (List.mem_flatMap.mpr ⟨t, ht, .tail _ (List.mem_map_of_mem hc)⟩)⟩
 
 theorem real_plain (hbase : HBase base) (hF : Fine base zNs X xenv xrec) {E : List KDecl} {env env₁ : VEnv}
     {rec : List RBlock} (hR : InvR base zNs X xenv xrec E env rec) (hI : Inv base E env rec)

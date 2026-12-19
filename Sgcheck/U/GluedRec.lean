@@ -1,14 +1,26 @@
-import Sgcheck.U.GluedCtorRow
+module
 
-/-! # Backward ι: the recursor's token
+public meta import Sgcheck.U.GluedCtorRow
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+public import Lean4Lean.Theory.Typing.Basic
+public import Lean4Lean.Theory.Typing.Lemmas
+public import Lean4Lean.Theory.VEnv
+public import Lean4Lean.Theory.VExpr
+public import Lean4Lean.Theory.VLevel
+public import Sgcheck.U.Glued
+public import Sgcheck.U.GluedBlock
+public import Sgcheck.U.GluedIota
+public import Sgcheck.U.GluedType
+public import Sgcheck.U.PiInjChain
+public import Soulgem.Spec.Induct
+public import Soulgem.Tel
 
-Backward ι builds a recursor token from the rule's own entries. Two generic pieces come first.
-- `hasType_appN_inv`: the arguments of a typed spine are typed at the head's binder types, where Π-injectivity
-  holds (the block's prefix, by the walk).
-- `telRaw_cover`: a telescope's argument terms with ideal (possibly infinite) observation sets, each set realizable
-  at its binder under the ideal environment, give finite entries meeting any finite demand on the final
-  environment. Realizability reads finitely many tokens (`RealAt.finite`) and observations are continuous
-  (`cont_list`), so the demand moves back binder by binder. -/
+@[expose] public section
+
+/-! # Backward ι: the recursor's token -/
 
 namespace Lean4Lean
 namespace VEnv
@@ -17,7 +29,6 @@ open VExpr Soulgem
 
 /-! ## Spine inversion -/
 
-/-- The head of a typed spine is typed. -/
 theorem appN_head_typed {env : VEnv} (henv : env.Ordered) {U : Nat} {Γ : List VExpr}
     (hΓ : OnCtx Γ (env.IsType U)) : ∀ (as : List VExpr) (f : VExpr) {R : VExpr},
     env.HasType U Γ (appN f as) R → ∃ T, env.HasType U Γ f T
@@ -27,8 +38,6 @@ theorem appN_head_typed {env : VEnv} (henv : env.Ordered) {U : Nat} {Γ : List V
     obtain ⟨A, B, hf, -⟩ := HasType.app_inv henv hΓ hT
     exact ⟨_, hf⟩
 
-/-- Each argument of a typed spine is typed at its binder of the head's Π-telescope, instantiated with the
-earlier arguments. -/
 theorem hasType_appN_inv {env : VEnv} (hI : env.InjChain) (henv : env.Ordered) {U : Nat} {Γ : List VExpr}
     (hΓ : OnCtx Γ (env.IsType U)) : ∀ (as tel : List VExpr) (f res : VExpr) (σ : Subst) {R : VExpr},
     as.length ≤ tel.length → env.HasType U Γ (appN f as) R →
@@ -54,8 +63,6 @@ theorem hasType_appN_inv {env : VEnv} (hI : env.InjChain) (henv : env.Ordered) {
 
 /-! ## Covering a telescope by finite entries -/
 
-/-- Ideal arguments of a telescope: terms typed at their binders, each with an observation set realizable at its
-binder under the ideal environment of the earlier sets. -/
 inductive TelIdeal (K : Base) (O : Oracle) : List VExpr → Subst → SEnv → List VExpr → List (Tok → Prop) → Prop where
   | nil {σ : Subst} {ρ : SEnv} : TelIdeal K O [] σ ρ [] []
   | cons {A : VExpr} {tel : List VExpr} {σ : Subst} {ρ : SEnv} {t : VExpr} {S : Tok → Prop}
@@ -73,9 +80,6 @@ section Cover
 variable {K : Base} {O : Oracle} (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U))
 include henv hΓ₀
 
-/-- Finite entries for ideal arguments: any finite demand `F` on the final ideal environment comes from a finite
-demand `G` on the starting one, and from any actual start meeting `G` there are entries with the ideal terms,
-tokens drawn from the ideal sets, whose final environment meets `F`. -/
 theorem telRaw_cover {tel : List VExpr} {σ : Subst} {ρI : SEnv} {ts : List VExpr} {Ss : List (Tok → Prop)}
     (h : TelIdeal K O tel σ ρI ts Ss) :
     ∀ F : Nat → List Tok, (∀ i, ∀ b ∈ F i, idealρ ρI Ss i b) →
@@ -89,7 +93,6 @@ theorem telRaw_cover {tel : List VExpr} {σ : Subst} {ρI : SEnv} {ts : List VEx
   | @cons A tel σ ρI t S ts Ss ht hS _ ih =>
     intro F hF
     obtain ⟨G', hG', H⟩ := ih F hF
-    -- the first entry's tokens are the rest's demand at the first binder
     have hx : RealAtL K (Down K (Raw K O A σ ρI)) t (A.subst σ) (G' 0) :=
       (realAtL_iff _).2 fun b hb => hS b (hG' 0 b hb)
     obtain ⟨L, hL, rL⟩ := RealAtL.finite _ hx
@@ -108,9 +111,6 @@ theorem telRaw_cover {tel : List VExpr} {σ : Subst} {ρI : SEnv} {ts : List VEx
     exact ⟨_, σ', ρ', .cons ht hxr htel, by simp [entArgs] at hts ⊢; exact hts,
       .cons (fun b hb => hG' 0 b hb) hSs, hF'⟩
 
-/-- Arguments typed in a context `Γι` the substitution `σ'` fits are ideal arguments: the term is the argument
-under `σ'`, its set the argument's raw observations. The telescope's binders sit over `P` outer variables, which
-`θ` sends into `Γι` and which `σ0`, `ρ0` read as `θ` then `σ'`, `ρ'` do. -/
 theorem telIdeal_of_typed {E : VEnv} (hE : E.Ordered) (hv : Valid K O E) {Γι : List VExpr}
     (hΓ : OnCtx Γι (E.IsType K.U)) {σ' : Subst} {ρ' : SEnv} (hf : Fits K O Γι σ' σ' ρ') :
     ∀ (tel as : List VExpr) (P : Nat) (θ σ0 : Subst) (ρ0 : SEnv), as.length = tel.length →
@@ -163,7 +163,6 @@ theorem getElem_map_snd_eq {l l' : List (VExpr × VExpr × List Tok)} (h : l.map
   rwa [List.getElem_map, List.getElem_map] at e
 
 omit henv hΓ₀ in
-/-- `ctor_fields_eq` over an ι-shaped telescope. -/
 theorem ctor_fields_eqG {E : VEnv} (hE : E.Ordered) {b : SBlock} {d q pre : Nat} {tel : List VExpr}
     (hS : IotaShape b d q pre tel) (hF : CtorFacts E b d q)
     {ls : List VLevel} {O : Oracle} {es esC : List (VExpr × VExpr × List Tok)} {σ' σM : Subst} {ρ' ρM : SEnv}
@@ -214,7 +213,7 @@ theorem ctor_fields_eqG {E : VEnv} (hE : E.Ordered) {b : SBlock} {d q pre : Nat}
   rw [hsnd _ (by omega)]
   by_cases hi : i < b.nparams
   · rw [List.getElem_append_left (by simp; omega), List.getElem_take,
-      getElem!_pos _ _ (by simp only [SBlock.σ1, hi, if_true]; simp; omega)]
+      getElem!_pos _ _ (by simp only [SBlock.σ1, hi, ite_true]; simp; omega)]
     simp [SBlock.σ1, hi]
   · obtain ⟨a, rfl⟩ : ∃ a, i = b.nparams + a := ⟨i - b.nparams, by omega⟩
     have hσ : b.σ1 pre (b.nparams + a) = pre + a := by simp only [SBlock.σ1]; split <;> omega
@@ -224,8 +223,6 @@ theorem ctor_fields_eqG {E : VEnv} (hE : E.Ordered) {b : SBlock} {d q pre : Nat}
     congr 2; simp; omega
 
 omit henv hΓ₀ in
-/-- The constructor telescope's field entries are the ι telescope's field entries: same terms and tokens, and the
-same binder types, since both are the field type at the selected entries. -/
 theorem ctor_fields_eq {E : VEnv} (hE : E.Ordered) {b : SBlock} {d q : Nat} (hF : CtorFacts E b d q)
     {ls : List VLevel} {O : Oracle} {es esC : List (VExpr × VExpr × List Tok)} {σ' σM : Subst} {ρ' ρM : SEnv}
     (htel : TelRaw K O ((iotaTel b d q).map (VExpr.instL ls)) .id ρnil es σ' ρ')
@@ -235,7 +232,6 @@ theorem ctor_fields_eq {E : VEnv} (hE : E.Ordered) {b : SBlock} {d q : Nat} (hF 
   ctor_fields_eqG hE (iotaShape_iotaTel b d q) hF htel hCt hmap
 
 omit henv hΓ₀ in
-/-- A variable of the ι telescope, read at the telescope's entries: its entry's term and tokens. -/
 theorem var_ent_read {O : Oracle} {es : List (VExpr × VExpr × List Tok)} {σ' : Subst} {ρ' : SEnv}
     (hσ : σ' = entσ .id es) (hρ : ρ' = entρ ρnil es) {L : Nat} (hL : L < es.length)
     {e : VExpr × VExpr × List Tok} (he : e.2 = (es[L]'hL).2) :
@@ -247,8 +243,6 @@ theorem var_ent_read {O : Oracle} {es : List (VExpr × VExpr × List Tok)} {σ' 
   show c ∈ (es[L]'hL).2.2
   rw [← he]; exact hc
 
-/-- `intro_chain` over an ι-shaped telescope: the constructor applied to the parameters and fields observes the
-chain of the field entries. The level hypothesis `hl` replaces `b.level.isNeverZero`. -/
 theorem intro_chainG (hP : P.Mono) {b : SBlock} {d q pre : Nat} {tel : List VExpr}
     (hS : IotaShape b d q pre tel)
     (hT : ∀ O ls, P O (b.types[d]!).name ls = typeRow K b d O ls)
@@ -305,8 +299,6 @@ theorem intro_chainG (hP : P.Mono) {b : SBlock} {d q pre : Nat} {tel : List VExp
 
 #print axioms intro_chainG
 
-/-- The ι rule's constructor application, read at the rule's telescope entries, observes the chain of the
-field entries (at a level instance where the block's level is not zero and no member is an η type). -/
 theorem intro_chain (hP : P.Mono) {b : SBlock} {d q : Nat}
     (hT : ∀ O ls, P O (b.types[d]!).name ls = typeRow K b d O ls)
     (hC : ∀ O ls, P O (iCtor b d q).name ls = ctorRow b d (iCtor b d q) ls)
@@ -356,7 +348,6 @@ theorem recTel_length (b : SBlock) (d : Nat) :
     (recTel b d).length = b.pre + (b.types[d]!).indices.length + 1 := by
   simp [recTel, recIdx, preTel_length b d 0]; omega
 
-/-- The binders of a closed Π-telescope are closed over the earlier ones. -/
 theorem forallTel_closed : ∀ (tel : List VExpr) (res : VExpr) (k : Nat), (Soulgem.forallTel tel res).ClosedN k →
     (∀ p (hp : p < tel.length), (tel[p]'hp).ClosedN (k + p)) ∧ res.ClosedN (k + tel.length)
   | [], _, _, h => ⟨fun p hp => absurd hp (Nat.not_lt_zero _), h⟩
@@ -372,7 +363,7 @@ theorem tσ_append (σ : Subst) (l1 l2 : List VExpr) : tσ σ (l1 ++ l2) = tσ (
 
 theorem var_tσ (σ : Subst) {ts : List VExpr} {L : Nat} (h : L < ts.length) :
     (Spec.var ts.length L).subst (tσ σ ts) = ts[L] := by
-  simp only [Spec.var, subst_bvar, tσ_apply, dif_pos (show ts.length - 1 - L < ts.length by omega),
+  simp only [Spec.var, subst_bvar, tσ_apply, dite_eq_left (show ts.length - 1 - L < ts.length by omega),
     List.getElem_reverse, show ts.length - 1 - (ts.length - 1 - L) = L by omega]
 
 theorem idealρ_apply : ∀ (ρ : SEnv) (Ss : List (Tok → Prop)) (i : Nat),
@@ -383,13 +374,13 @@ theorem idealρ_apply : ∀ (ρ : SEnv) (Ss : List (Tok → Prop)) (i : Nat),
     rw [idealρ_apply]
     simp only [List.length_cons, List.reverse_cons]
     by_cases h : i < Ss.length
-    · rw [dif_pos h, dif_pos (by omega), List.getElem_append_left (by simpa using h)]
-    · rw [dif_neg h]
+    · rw [dite_eq_left h, dite_eq_left (by omega), List.getElem_append_left (by simpa using h)]
+    · rw [dite_eq_right h]
       by_cases h' : i = Ss.length
       · subst h'
-        rw [dif_pos (by omega), List.getElem_append_right (by simp)]
+        rw [dite_eq_left (by omega), List.getElem_append_right (by simp)]
         simp [SEnv.cons]
-      · rw [dif_neg (by omega)]
+      · rw [dite_eq_right (by omega)]
         obtain ⟨k, rfl⟩ : ∃ k, i = Ss.length + 1 + k := ⟨i - Ss.length - 1, by omega⟩
         rw [show Ss.length + 1 + k - Ss.length = k + 1 by omega,
           show Ss.length + 1 + k - (Ss.length + 1) = k by omega]
@@ -404,7 +395,6 @@ theorem iIdx_length (b : SBlock) (d q : Nat) : (iIdx b d q).length = (iCtor b d 
 
 theorem app_instL (f a : VExpr) (ls : List VLevel) : (VExpr.app f a).instL ls = .app (f.instL ls) (a.instL ls) := rfl
 
-/-- The ι rule's result type is the recursor's result type at the recursor's arguments. -/
 theorem iotaRes_eq (b : SBlock) (d q : Nat) (hd : d < b.ntypes)
     (hidx : (iCtor b d q).idx.length = (b.types[d]!).indices.length) (ls : List VLevel) :
     (iotaRes b d q).instL ls =
@@ -428,7 +418,7 @@ theorem iotaRes_eq (b : SBlock) (d q : Nat) (hd : d < b.ntypes)
   congr 1
   · congr 1
     · rw [hv _ (by omega)]
-      simp only [recArgs, List.map_append, List.getElem_map]
+      simp only [recArgs, List.map_append]
       rw [List.getElem_append_left (by simp [Spec.vars, iIdx_length, hidx]; omega),
         List.getElem_append_left (by simp [Spec.vars]; omega)]
       simp [Spec.vars, Spec.var]
@@ -439,12 +429,12 @@ theorem iotaRes_eq (b : SBlock) (d q : Nat) (hd : d < b.ntypes)
         have := h1; simp only [List.length_map, iIdx_length] at this; rw [hidx] at this; exact this
       simp only [List.getElem_map, Spec.vars, List.getElem_range]
       rw [hv _ (by rw [hl]; omega)]
-      simp only [recArgs, List.map_append, List.getElem_map]
+      simp only [recArgs, List.map_append]
       rw [List.getElem_append_left (by simp only [List.length_append, List.length_map, hpl, iIdx_length, hidx]; omega),
         List.getElem_append_right (by simp [Spec.vars])]
       simp [Spec.vars]
   · rw [hv _ (by omega)]
-    simp only [recArgs, List.map_append, List.getElem_map]
+    simp only [recArgs, List.map_append]
     rw [List.getElem_append_right (by simp [Spec.vars, iIdx_length, hidx])]
     simp [Spec.vars, iIdx_length, hidx]
 

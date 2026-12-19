@@ -1,13 +1,16 @@
-import Sgcheck.U.Meta
-import Sgcheck.U.Det
+module
 
-/-! # Typing an equation instance's arguments from the reduct's typing
+public import Sgcheck.U.Meta
+public import Sgcheck.U.Det
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Init.Util
+import all Lean.Level
 
-The ι, η and δ moves build `betaHead (lhs as)` and compare it with the term being reduced, without typing `as`.
-`apps_defeq_of_closed` (Sound.lean) needs `lhs as` well typed. Part A (syntax): when every variable of the λ telescope of
-`lhs` occurs as an argument of a constant-headed spine in the body (`Det`), each argument `aᵢ` occurs in the β-reduct
-`seqB Cs b as` at a known domain. Part B (typing): that occurrence types `aᵢ` (app inversion, uniqueness of typing,
-Π-injectivity: `MetaK`), and the typed arguments type `lhs as` (`lamTel_apps_wf`). No hypothesis beyond `MetaK`. -/
+@[expose] public section
+
+/-! # Typing an equation instance's arguments from the reduct's typing -/
 
 namespace Sgcheck.U
 open Lean Lean4Lean
@@ -16,7 +19,6 @@ open Soulgem.SpecK.NatOps (lnorm mkMax imaxN succN imaxGen eval_lnorm)
 section
 variable {env : VEnv} {U : Nat}
 
-/-- A well-typed spine has a well-typed head and well-typed arguments. -/
 theorem VExpr.WF.apps_inv (hM : MetaK env) {Γ : List VExpr} (hΓ : OnCtx Γ (env.IsType U)) :
     ∀ {as : List VExpr} {f : VExpr}, VExpr.WF env U Γ (as.foldl .app f) →
       VExpr.WF env U Γ f ∧ ∀ a ∈ as, VExpr.WF env U Γ a
@@ -30,8 +32,6 @@ theorem VExpr.WF.apps_inv (hM : MetaK env) {Γ : List VExpr} (hΓ : OnCtx Γ (en
     · exact has b hb
 
 
-/-- In a well-typed spine `f q₁ … qₙ a` whose head has type `T`, the argument `a` has `T`'s domain at `qs`
-(app inversion, uniqueness of typing and Π-injectivity). -/
 theorem spine_arg_typed (hM : MetaK env) {Γ : List VExpr} (hΓ : OnCtx Γ (env.IsType U)) :
     ∀ {qs : List VExpr} {f T a D : VExpr}, env.HasType U Γ f T → domAt T qs = some D →
       VExpr.WF env U Γ ((qs ++ [a]).foldl .app f) → env.HasType U Γ a D
@@ -53,7 +53,6 @@ theorem spine_arg_typed (hM : MetaK env) {Γ : List VExpr} (hΓ : OnCtx Γ (env.
       obtain ⟨⟨_, hAA⟩, _⟩ := hM.forallE_inv hΓ ⟨_, hTT⟩
       exact spine_arg_typed hM hΓ (f := .app f q) (.appDF hf (.defeqDF hAA.symm hqT)) hd hw
 
-/-- A head of type `T` applied to arguments each typed at `T`'s domain at the arguments before it is well typed. -/
 theorem apps_wf_of_dom {Γ : List VExpr} :
     ∀ {as : List VExpr} {f T : VExpr}, env.HasType U Γ f T →
       (∀ i (h : i < as.length), ∃ D, domAt T (as.take i) = some D ∧ env.HasType U Γ as[i] D) →
@@ -164,7 +163,6 @@ theorem Det.occ (hO : env.Ordered) : ∀ {Cs : List VExpr} {b : VExpr} {as : Lis
 
 /-! ### Part B: typing the arguments from the reduced term's typing -/
 
-/-- A well-typed λ telescope has a Π telescope type over the same binders (`lam_inv`, then the λ rule). -/
 theorem lamTel_typed (hM : MetaK env) : ∀ {Cs : List VExpr} {Γ : List VExpr} {b : VExpr},
     OnCtx Γ (env.IsType U) → VExpr.WF env U Γ (lamTel Cs b) → ∃ B, env.HasType U Γ (lamTel Cs b) (forallTel Cs B)
   | [], _, _, _, ⟨B, h⟩ => ⟨B, h⟩
@@ -207,7 +205,6 @@ theorem Sub.wf (hM : MetaK env) {Γ : List VExpr} (hΓ : OnCtx Γ (env.IsType U)
   | fn _ ih => intro hw; obtain ⟨_, _, hf, _⟩ := hw.app_inv hM.ordered hΓ; exact ih ⟨_, hf⟩
   | arg _ ih => intro hw; obtain ⟨_, _, _, ha⟩ := hw.app_inv hM.ordered hΓ; exact ih ⟨_, ha⟩
 
-/-- An occurrence in a well-typed term types its argument at its domain. -/
 theorem Occ.typed (hM : MetaK env) {Γ : List VExpr} (hΓ : OnCtx Γ (env.IsType U)) {t x D : VExpr}
     (h : Occ env U t x D) (ht : VExpr.WF env U Γ t) : env.HasType U Γ x D := by
   obtain ⟨h, T, qs, rest, hh, hs, hd⟩ := h
@@ -215,8 +212,6 @@ theorem Occ.typed (hM : MetaK env) {Γ : List VExpr} (hΓ : OnCtx Γ (env.IsType
   rw [List.append_cons, List.foldl_append] at hw
   exact spine_arg_typed hM hΓ (hh.weak0 hM.ordered) hd (VExpr.WF.apps_inv hM hΓ hw).1
 
-/-- If every telescope variable occurs determinately in `b` and the β-reduct `seqB Cs b as` is well
-typed, then so is the unreduced application `lamTel Cs b as`, given the telescope itself is well typed. -/
 theorem lamTel_apps_wf (hM : MetaK env) {Γ : List VExpr} (hΓ : OnCtx Γ (env.IsType U)) {Cs as : List VExpr}
     {b : VExpr} (hl : as.length = Cs.length) (hD : Det env U Cs b) (hlam : VExpr.WF env U Γ (lamTel Cs b))
     (hw : VExpr.WF env U Γ (seqB Cs b as)) : VExpr.WF env U Γ (as.foldl .app (lamTel Cs b)) := by
@@ -257,7 +252,6 @@ theorem forall₂_lnorm : ∀ ls : List VLevel, List.Forall₂ (· ≈ ·) ls (l
   | [] => .nil
   | l :: ls => .cons (equiv_lnorm l) (forall₂_lnorm ls)
 
-/-- A term and its `lnorm` form are equal up to levels. -/
 theorem eqUpToLevels_normLvE : ∀ {e : VExpr}, e.LevelWF U → VEnv.EqUpToLevels U e (normLvE e)
   | .bvar _, _ => .bvar
   | .sort _, h => .sort h (lnorm_wf h) (equiv_lnorm _)
@@ -271,7 +265,6 @@ theorem onCtx_levelWF : ∀ {Γ : List VExpr}, OnCtx Γ (env.IsType U) → OnCtx
   | [], _ => trivial
   | _ :: _, ⟨hΓ, _, hA⟩ => ⟨onCtx_levelWF hΓ, (hA.levelWF (onCtx_levelWF hΓ)).1⟩
 
-/-- A well-typed term's `lnorm` form has the same type (levels are compared semantically). -/
 theorem HasType.normLvE (hO : env.Ordered) {Γ : List VExpr} (hΓ : OnCtx Γ (env.IsType U)) {e T : VExpr}
     (h : env.HasType U Γ e T) : env.HasType U Γ (normLvE e) T := by
   have he := VEnv.IsDefEq.eqUpToLevels hO hΓ h (eqUpToLevels_normLvE (h.levelWF (onCtx_levelWF hΓ)).1)
@@ -289,35 +282,46 @@ theorem lamTel_lamSplit : ∀ e : VExpr, lamTel (lamSplit e).1 (lamSplit e).2 = 
   | .lam A b => by simp only [lamSplit, lamTel]; rw [lamTel_lamSplit b]
   | .bvar _ | .sort _ | .const _ _ | .app _ _ | .forallE _ _ => rfl
 
-theorem hitB_sound {uv : Nat} {x D t : VExpr} (h : hitB env uv x D t = true) : Occ env uv t x D := by
+theorem hitB_sound (hO : env.Ordered) {uv : Nat} {x D t : VExpr} (h : hitB env uv x D t = true) :
+    Occ env uv t x D := by
   unfold hitB at h
   split at h
   · rename_i c ls args heq
     split at h
     · rename_i ci hc
-      simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, List.any_eq_true, List.mem_range] at h
+      simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, beq_iff_eq, List.any_eq_true,
+        List.mem_range] at h
       obtain ⟨⟨hls, hlen⟩, j, hj, hx, hd⟩ := h
       obtain ⟨hj', rfl⟩ := List.getElem?_eq_some_iff.1 hx
-      refine ⟨.const c ls, _, args.take j, args.drop (j + 1), VEnv.HasType.const hc hls hlen, ?_, hd⟩
-      rw [← List.drop_eq_getElem_cons hj', List.take_append_drop, appSpine_spec heq]
-      exact .refl
+      have hh : env.HasType uv [] (.const c ls) (ci.type.instL ls) := VEnv.HasType.const hc hls hlen
+      rcases hd with hd | hd
+      · refine ⟨.const c ls, _, args.take j, args.drop (j + 1), hh, ?_, hd⟩
+        rw [← List.drop_eq_getElem_cons hj', List.take_append_drop, appSpine_spec heq]
+        exact .refl
+      · have h0 : OnCtx ([] : List VExpr) (env.IsType uv) := trivial
+        obtain ⟨u, hT⟩ := hh.isType hO h0
+        have hTT := VEnv.IsDefEq.eqUpToLevels hO h0 hT (eqUpToLevels_normLvE (hT.levelWF trivial).1)
+        refine ⟨.const c ls, _, args.take j, args.drop (j + 1), .defeqDF hTT hh, ?_, hd⟩
+        rw [← List.drop_eq_getElem_cons hj', List.take_append_drop, appSpine_spec heq]
+        exact .refl
     · exact absurd h (by simp)
   · exact absurd h (by simp)
 
-theorem occB_sound {uv : Nat} {x D : VExpr} : ∀ {t : VExpr}, occB env uv x D t = true → Occ env uv t x D
+theorem occB_sound (hO : env.Ordered) {uv : Nat} {x D : VExpr} :
+    ∀ {t : VExpr}, occB env uv x D t = true → Occ env uv t x D
   | .app f a, h => by
     simp only [occB, Bool.or_eq_true] at h
     rcases h with (h | h) | h
-    · exact hitB_sound h
-    · obtain ⟨hd, T, qs, rest, hh, hs, hdm⟩ := occB_sound h; exact ⟨hd, T, qs, rest, hh, .fn hs, hdm⟩
-    · obtain ⟨hd, T, qs, rest, hh, hs, hdm⟩ := occB_sound h; exact ⟨hd, T, qs, rest, hh, .arg hs, hdm⟩
-  | .bvar _, h | .sort _, h | .const _ _, h | .lam _ _, h | .forallE _ _, h => hitB_sound h
+    · exact hitB_sound hO h
+    · obtain ⟨hd, T, qs, rest, hh, hs, hdm⟩ := occB_sound hO h; exact ⟨hd, T, qs, rest, hh, .fn hs, hdm⟩
+    · obtain ⟨hd, T, qs, rest, hh, hs, hdm⟩ := occB_sound hO h; exact ⟨hd, T, qs, rest, hh, .arg hs, hdm⟩
+  | .bvar _, h | .sort _, h | .const _ _, h | .lam _ _, h | .forallE _ _, h => hitB_sound hO h
 
-theorem detB_sound {df : VDefEq} (h : detB env df = true) :
+theorem detB_sound (hO : env.Ordered) {df : VDefEq} (h : detB env df = true) :
     Det env df.uvars (lamSplit df.lhs).1 (lamSplit df.lhs).2 := by
   intro i hi
   simp only [detB, List.all_eq_true, List.mem_range] at h
-  have := occB_sound (h i hi)
+  have := occB_sound hO (h i hi)
   rwa [List.getElem?_eq_getElem hi, Option.getD_some] at this
 
 /-! ### Transport: `Det` of an environment rule carries to the store's instance of it -/

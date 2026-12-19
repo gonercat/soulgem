@@ -1,4 +1,12 @@
-import Soulgem.Model.BlockFit
+module
+
+public import Soulgem.Model.BlockFit
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
 
 /-! # The operator's size hypotheses from the specification -/
 

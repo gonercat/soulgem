@@ -1,16 +1,33 @@
-import Sgcheck.U.GenAdm
-import Sgcheck.U.GluedFormer
+module
 
-/-! # The walk: `AdmitsK` states carry the staged derivation `OrdS` and a table of kinds
+public import Sgcheck.U.GenAdm
+public import Sgcheck.U.GluedFormer
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Repr
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Name
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.WFExtrinsicFix
+import all Lean.Data.KVMap
+import all Lean.Expr
+import all Lean.Level
+public import Sgcheck.U.NestedKindL
 
-`Inv0 tbl env` is the Π-injectivity line's walk invariant (`OrdS (RuleAt tbl) env`, `TableOK tbl env`) with the
-facts the checker's own steps need to extend it: every kind's names are declared constants and no literal roots,
-every delta row is on a declared constant, and a delta row on a literal root is that literal's rule.
+@[expose] public section
 
-This file proves the steps that are not a block's: base, core, definitions, theorems, opaque constants, the
-literal introduction and equations (`LitsPre`, `LitsEq`), the quotient steps. A plain block and a nested block are
-the Π-injectivity line's kinds: their steps are the hypotheses `PlainStepOwed` and `NestedStepOwed`, stated here as
-Lean signatures. -/
+/-! # The walk: `AdmitsK` states carry the staged derivation `OrdS` and a table of kinds -/
 
 namespace Sgcheck.U.Walk
 open Lean Lean4Lean Soulgem Soulgem.Core Soulgem.Spec Soulgem.Nested Soulgem.BlockModel Soulgem.SpecK Lean4Lean.VEnv Lean4Lean.VEnv.Glued
@@ -61,8 +78,6 @@ theorem Inv0.addConst {tbl : List Kind} {env env' : VEnv} {n : Name} {ci : VCons
 theorem deltaRow_name {df : VDefEq} {c c' : Name} (h : DeltaRow df c) (h' : DeltaRow df c') : c = c' := by
   unfold DeltaRow at h h'; rw [h] at h'; injection h'
 
-/-- Adding a delta row on a declared constant `c`: no kind owns `c`, it is not core, no other delta row sits on it, and
-a literal root keeps its own rule. -/
 theorem Inv0.addDelta {tbl : List Kind} {env : VEnv} {df : VDefEq} {c : Name} (h : Inv0 tbl env)
     (hwf : df.WF env) (hrow : DeltaRow df c) (hty : ∃ ci, env.constants c = some ci ∧ ci.type = df.type)
     (hnc : c ∉ coreNames) (hnk : ∀ k ∈ tbl, c ∉ k.names)
@@ -110,14 +125,12 @@ theorem coreNames_nolit : ∀ c ∈ coreNames, IsLitNameG c = false := by decide
 theorem coreNames_declared : ∀ c ∈ coreNames, Sgcheck.U.baseU.constants c ≠ none := by
   intro c hc; rw [baseU_eq]; revert c; decide
 
-/-- A constant declared as a literal root is not a core name nor a kind's. -/
 theorem Inv0.litName_free {tbl : List Kind} {env : VEnv} (h : Inv0 tbl env) {c : Name} (hc : IsLitNameG c = true) :
     c ∉ coreNames ∧ ∀ k ∈ tbl, c ∉ k.names := by
   refine ⟨fun hm => ?_, fun k hk hm => ?_⟩
   · have := coreNames_nolit c hm; rw [this] at hc; cases hc
   · have := h.nolit k hk c hm; rw [this] at hc; cases hc
 
-/-- A fresh constant is not a core name nor a kind's. -/
 theorem Inv0.free_of_fresh {tbl : List Kind} {env : VEnv} (h : Inv0 tbl env) {c : Name} (hc : env.constants c = none)
     (hb : Sgcheck.U.baseU ≤ env) : c ∉ coreNames ∧ ∀ k ∈ tbl, c ∉ k.names := by
   refine ⟨fun hm => ?_, fun k hk hm => h.fresh k hk c hm hc⟩
@@ -125,7 +138,6 @@ theorem Inv0.free_of_fresh {tbl : List Kind} {env : VEnv} (h : Inv0 tbl env) {c 
   obtain ⟨ci, hci⟩ := Option.ne_none_iff_exists'.1 (coreNames_declared c hm)
   rw [hmem hci] at hc; cases hc
 
-/-- A delta row of a definition added at a fresh name. -/
 theorem Inv0.defn {tbl : List Kind} {env env₁ : VEnv} {ci : VDefVal} (h : Inv0 tbl env) (hwf : DefWF env ci) (hadd : env.addConst ci.name ci.toVConstant = some env₁)
     (hl : IsLitNameG ci.name = false) :
     Inv0 tbl (env₁.addDefEq ci.toDefEq) := by
@@ -173,7 +185,6 @@ theorem Inv0.litsIntro {tbl : List Kind} {env env' : VEnv} {ss : List String}
     exact fun h => let ⟨v, hv⟩ := hv
       ih (h.addConst (ci := ⟨0, strTy⟩) (VEnv.IsDefEq.isType h.ord.ordered trivial hv) hadd)
 
-/-- A literal's rule: `litRule s` is a delta row on `_lit s`, typed by the constants and the equation's premises. -/
 theorem Inv0.litRule {tbl : List Kind} {env : VEnv} {s : String} (h : Inv0 tbl env)
     (hc : env.constants (litName s) = some ⟨0, strTy⟩) (hd : env.IsDefEq 0 [] (strC s) (templ s) strTy) :
     Inv0 tbl (env.addDefEq (litRule s)) := by
@@ -247,7 +258,7 @@ theorem foldl_le {α : Type} (g : VEnv → α → VEnv) (hg : ∀ e x, e ≤ g e
   | x :: xs, e => (hg e x).trans (foldl_le g hg xs _)
 
 theorem le_iotaFold (b : SBlock) (env : VEnv) : env ≤ iotaFold b env :=
-  foldl_le _ (fun e d => foldl_le _ (fun e' q => addDefEq_le) _ e) _ env
+  foldl_le _ (fun e _d => foldl_le _ (fun _e' _q => addDefEq_le) _ e) _ env
 
 theorem blockAt_mono {b : SBlock} {E E' : VEnv} (h : BlockAt b E) (hle : E ≤ E') : BlockAt b E' :=
   let ⟨e0, eT, e2, e3, h0, h1, h2, h3, h4⟩ := h
@@ -260,18 +271,12 @@ theorem le_add {b : SBlock} {env env' : VEnv} (h : b.add env = some env') : env 
   obtain ⟨e1, e2, e3, h1, h2, h3, rfl⟩ := add_spec h
   exact (le_withTypes h1).trans ((addFold_spec h2).2.2.1.trans ((addFold_spec h3).2.2.1.trans (le_iotaFold b e3)))
 
-/-- The block added by `b.add env` sits at the resulting environment. -/
 theorem blockAt_add {b : SBlock} {env env' : VEnv} (hwf : b.WF env) (hadd : b.add env = some env') :
     BlockAt b env' := by
   obtain ⟨e1, e2, e3, h1, h2, h3, rfl⟩ := add_spec hadd
   exact ⟨env, e1, e2, e3, hwf, h1, h2, h3, le_iotaFold b e3⟩
 
-/-! ## The walk over `AdmitsK`
-
-The two block steps are the Π-injectivity line's kinds (`Kind.block`, and the nested kind). Each is stated as a
-hypothesis the line proves: from the invariant at the step's `env` (after `LitsPre`), the block's own premises, to a
-table with the block's kind added and the invariant at the step's end environment `envπ` (before `LitsEq`), the
-environment only grown. -/
+/-! ## The walk over `AdmitsK` -/
 
 theorem typed_le {e e' : VEnv} {gs : List Gen} (h : Typed e gs e') : e ≤ e' := by
   induction h with
@@ -279,13 +284,10 @@ theorem typed_le {e e' : VEnv} {gs : List Gen} (h : Typed e gs e') : e ≤ e' :=
   | const _ hadd _ ih => exact (addConst_le hadd).trans ih
   | rule _ _ ih => exact addDefEq_le.trans ih
 
-/-- The plain step: from the invariant at the step's `env` (after `LitsPre`), `AdmitsK.plain`'s premises that read the
-block (`PlainPrem`) and the typing of everything it generates (`Typed`: recursors, ι, η, π), a table with the block's kind
-and the invariant at the step's end environment `envπ` (before `LitsEq`), the environment only grown. -/
 def PlainStepOwed : Prop :=
-  ∀ {tbl : List Kind} {E : List KDecl} {envP env env' envπ : VEnv} {rec : List RBlock} {lps : List Name} {nps : Nat}
+  ∀ {ax : List Name} {tbl : List Kind} {E : List KDecl} {envP env env' envπ : VEnv} {rec : List RBlock} {lps : List Name} {nps : Nat}
     {tys : List InductiveType} {recs : List KRec} {n : Nat} {b : SBlock},
-    AdmitsKT Sgcheck.U.baseU E envP rec → Inv0 tbl env →
+    AdmitsKT ax Sgcheck.U.baseU E envP rec → Inv0 tbl env →
     PlainPrem Sgcheck.U.baseU E envP env env' envπ rec lps nps tys recs n b →
     plainRefusedB tys b = true →
     (∃ env₁ env₂, b.withTypes env = some env₁ ∧ addFold env₁ (ctorConsts b) = some env₂ ∧
@@ -294,9 +296,9 @@ def PlainStepOwed : Prop :=
 
 /-- The plain step's stages: the invariant at each typed prefix of what the step generates (`PlainStage`). -/
 def PlainStageOwed : Prop :=
-  ∀ {tbl : List Kind} {E : List KDecl} {envP env env' envπ env₁ env₂ envm : VEnv} {rec : List RBlock}
+  ∀ {ax : List Name} {tbl : List Kind} {E : List KDecl} {envP env env' envπ env₁ env₂ envm : VEnv} {rec : List RBlock}
     {lps : List Name} {nps : Nat} {tys : List InductiveType} {recs : List KRec} {n : Nat} {b : SBlock} {gs : List Gen},
-    AdmitsKT Sgcheck.U.baseU E envP rec → Inv0 tbl env →
+    AdmitsKT ax Sgcheck.U.baseU E envP rec → Inv0 tbl env →
     PlainPrem Sgcheck.U.baseU E envP env env' envπ rec lps nps tys recs n b →
     plainRefusedB tys b = true → b.withTypes env = some env₁ → addFold env₁ (ctorConsts b) = some env₂ →
     gs <+: plainGen tys b →
@@ -316,8 +318,6 @@ theorem PlainIn.nested {tbl : List Kind} {rec : List RBlock} {env : VEnv} (h : P
   · exact h b hb hne
   · exact absurd (congrArg (·.tr.aux) (List.mem_singleton.1 hb).symm) hr
 
-/-- A large nested record's facts once its step is done: its kind (with the records and containers it was given), the
-sweep's user data, its stage facts and the user view's constructor facts at the environment. -/
 def NestedOne (tbl : List Kind) (env : VEnv) (r : RBlock) : Prop :=
   (∃ rec0 fams0 conts0 isP, Kind.nested r.tr r.b r.nuser rec0 fams0 conts0 isP ∈ tbl) ∧
   NestedUserData r.tr r.b r.nuser ∧ NestedStage r.tr r.b r.nuser env ∧
@@ -341,10 +341,10 @@ structure WInv (tbl : List Kind) (rec : List RBlock) (env : VEnv) : Prop where
 
 /-- The nested step: as `PlainStepOwed`, no kind of its own is named (no former of a nested record is asked for). -/
 def NestedStepOwed : Prop :=
-  ∀ {tbl : List Kind} {E : List KDecl} {envP env env' envπ : VEnv} {rec : List RBlock} {lps : List Name} {nps : Nat}
+  ∀ {ax : List Name} {tbl : List Kind} {E : List KDecl} {envP env env' envπ : VEnv} {rec : List RBlock} {lps : List Name} {nps : Nat}
     {tys : List InductiveType} {recs : List KRec} {n : Nat} {ud : UDecl} {b : SBlock} {tr : Translated}
     {fams : List Fam},
-    AdmitsKT Sgcheck.U.baseU E envP rec → Inv0 tbl env → WInv tbl rec env →
+    AdmitsKT ax Sgcheck.U.baseU E envP rec → Inv0 tbl env → WInv tbl rec env →
     NestedPrem Sgcheck.U.baseU E envP env env' envπ rec lps nps tys recs n ud b tr fams →
     Typed env (nestedGen tys tr b ud.types.length rec fams) envπ → nestedDataB tr b ud.types.length = true →
     NestedRefused tys tr b ud.types.length rec fams → NestedExtra tr b ud.types.length rec env →
@@ -354,10 +354,10 @@ def NestedStepOwed : Prop :=
 
 /-- The nested step's stages (`NestedStage`). -/
 def NestedStageOwed : Prop :=
-  ∀ {tbl : List Kind} {E : List KDecl} {envP env env' envπ envm : VEnv} {rec : List RBlock} {lps : List Name}
+  ∀ {ax : List Name} {tbl : List Kind} {E : List KDecl} {envP env env' envπ envm : VEnv} {rec : List RBlock} {lps : List Name}
     {nps : Nat} {tys : List InductiveType} {recs : List KRec} {n : Nat} {ud : UDecl} {b : SBlock} {tr : Translated}
     {fams : List Fam} {gs : List Gen},
-    AdmitsKT Sgcheck.U.baseU E envP rec → Inv0 tbl env → WInv tbl rec env →
+    AdmitsKT ax Sgcheck.U.baseU E envP rec → Inv0 tbl env → WInv tbl rec env →
     NestedPrem Sgcheck.U.baseU E envP env env' envπ rec lps nps tys recs n ud b tr fams →
     gs <+: nestedGen tys tr b ud.types.length rec fams → Typed env gs envm →
     nestedDataB tr b ud.types.length = true → NestedRefused tys tr b ud.types.length rec fams →
@@ -379,7 +379,6 @@ theorem block_names {b : SBlock} :
     (Kind.block b).names = (typeConsts b ++ ctorConsts b ++ recConsts b).map (·.1) := by
   simp [Kind.block, typeConsts, ctorConsts, recConsts, List.map_map, Function.comp_def]
 
-/-- A block's names are fresh in the environment its step starts from. -/
 theorem block_names_fresh {b : SBlock} {env env' : VEnv} (hadd : b.add env = some env') :
     ∀ c ∈ (Kind.block b).names, env.constants c = none := by
   obtain ⟨e₁, e₂, e₃, h1, h2, h3, -⟩ := add_spec hadd
@@ -476,7 +475,6 @@ theorem WInv.mono {tbl tbl' : List Kind} {rec : List RBlock} {env env' : VEnv} (
     (hs : ∀ k ∈ tbl, k ∈ tbl') (hle : env ≤ env') : WInv tbl' rec env' :=
   ⟨h.plain.mono hs hle, fun r hr h1 h2 => (h.nested r hr h1 h2).mono hs hle, h.disj⟩
 
-/-- The names of a nested block's user view are among the step's names. -/
 theorem userView_names_sub {tr : Translated} {b : SBlock} {nu : Nat} {srt : Name → Nat → VLevel} (hu : nu ≤ b.ntypes)
     {c : Name} (h : BlockHas (userView tr b nu srt) c) : c ∈ nestedNames tr b nu := by
   have h' : c ∈ (userView tr b nu srt).types.map (·.name) ++ (userView tr b nu srt).ctors.map (·.name) ++
@@ -493,7 +491,6 @@ theorem userView_names_sub {tr : Translated} {b : SBlock} {nu : Nat} {srt : Name
     rw [userView_recName hdn (by omega)]
     exact List.mem_append_right _ (List.mem_map.2 ⟨d, List.mem_range.2 (by omega), nrecName_user hdn⟩)
 
-/-- The containers' names are declared constants. -/
 theorem conts_declared {tbl : List Kind} {rec : List RBlock} {env : VEnv} (hI : Inv0 tbl env) (hW : WInv tbl rec env) :
     ∀ z ∈ allConts rec, ∀ c, BlockHas z c → env.constants c ≠ none := by
   intro z hz c hc
@@ -599,8 +596,8 @@ theorem contsDisj_nested {tbl : List Kind} {rec : List RBlock} {env : VEnv} {r :
         .inl ⟨0, hn, rfl⟩
       exact key _ (List.mem_append_left _ hx) _ hBH hl hBH
 
-theorem walk_of_admitsK (hO : Owed) {E : List KDecl} {env : VEnv}
-    {rec : List RBlock} (h : AdmitsKT Sgcheck.U.baseU E env rec) :
+theorem walk_of_admitsK (hO : Owed) {ax : List Name} {E : List KDecl} {env : VEnv}
+    {rec : List RBlock} (h : AdmitsKT ax Sgcheck.U.baseU E env rec) :
     ∃ tbl, Inv0 tbl env ∧ WInv tbl rec env := by
   induction h with
   | base =>
@@ -632,7 +629,7 @@ theorem walk_of_admitsK (hO : Owed) {E : List KDecl} {env : VEnv}
   | opaq _ _ himg hwf hadd _ hpre hl hleq ih =>
     obtain ⟨tbl, h, hW⟩ := ih
     have h1 := Inv0.litsPre hpre h
-    have h2 := h1.addConst (isType_of_defWF h1.ord.ordered hwf) hadd
+    have h2 := h1.addConst (hwf.elim (isType_of_defWF h1.ord.ordered) fun h => h.2.2) hadd
     exact ⟨tbl, Inv0.litsEq hleq h2, hW.mono (fun _ => id)
       ((le_litsPre hpre).trans ((addConst_le hadd).trans (le_litsEq hleq)))⟩
   | plain hA hp hR hty hleq ih =>

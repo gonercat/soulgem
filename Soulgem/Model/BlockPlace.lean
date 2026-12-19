@@ -1,6 +1,14 @@
-import Soulgem.Model.BlockOp
-import Soulgem.Model.Level
-import Soulgem.Model.Subst
+module
+
+public import Soulgem.Model.BlockOp
+public import Soulgem.Model.Level
+public import Soulgem.Model.Subst
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
 
 /-! # Placed fragments -/
 

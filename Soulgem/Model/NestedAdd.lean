@@ -1,5 +1,16 @@
-import Soulgem.Model.BlockFinal
-import Soulgem.Model.Restore
+module
+
+public import Soulgem.Model.BlockFinal
+public meta import Soulgem.Model.Restore
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+public import Soulgem.Model.EnvExt
+public import Soulgem.Spec.Nested
+public import Soulgem.Spec.WF
+
+@[expose] public section
 
 /-! # The environment a nested declaration produces -/
 

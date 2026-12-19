@@ -1,20 +1,17 @@
-import Sgcheck.U.GluedProp
-import Sgcheck.U.CoreOrdered
-import Sgcheck.U.EtaKind
-import Sgcheck.U.EtaT2
+module
 
-/-! # Staged derivations and a table of kinds
+public import Sgcheck.U.GluedProp
+public import Sgcheck.U.CoreOrdered
+public import Sgcheck.U.EtaKind
+public import Sgcheck.U.EtaT2
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
 
-The walk that admits a log hands this line, for each environment it checks a typing in, a derivation
-`OrdS`: an `Ordered` derivation from the core base whose rule steps carry the facts at the rule's stage. With it
-comes a table of `Kind`s, one per step that added constants with rows (a block). A kind names its constants, gives
-their rows and its η types, and proves each of its rules sound from the facts at the rule's stage.
-`injChain_of_staged` assembles chain inversion once, for every kind.
+@[expose] public section
 
-Stage facts are needed because `VEnv.defeqs` is a predicate: an `Ordered` derivation of the final environment may
-interleave unrelated steps in any order, so at a block rule's stage typing inversion recovers only the constants the
-rule mentions, never the block's whole prefix (`CtorFacts` types the block's parameters and fields there). Rows come
-from the table, not from the environment's shape, which would admit phantom blocks. -/
+/-! # Staged derivations and a table of kinds -/
 
 namespace Lean4Lean
 namespace VEnv
@@ -46,18 +43,12 @@ theorem OrdS.base_le {S : VEnv → VDefEq → Prop} {E : VEnv} (h : OrdS S E) : 
 def BaseRule (E : VEnv) (df : VDefEq) : Prop :=
   df ∈ coreDefeqs ∨ ∃ c ci, DeltaRow df c ∧ E.constants c = some ci ∧ ci.type = df.type
 
-/-- A table entry: the constants a step of the walk added, their rows and η types, and the step's rules with the
-facts at each rule's stage, each proved sound from them. -/
 structure Kind where
   names : List Name
-  /-- Constants of other kinds whose rows this kind's rules read (a nested block's containers): `rows` answers at
-  them with their owner's rows (`TableOK.dep_owner`). -/
   deps : List Name
-  /-- The η types among `deps`, in an environment: the owner's `eta` there (`TableOK.dep_owner`). -/
   depEta : VEnv → Name → Prop
   rows : Base → RowKind
   mono : ∀ K, (rows K).Mono
-  /-- The block's η types in an environment: those whose η rule the environment holds. -/
   eta : VEnv → Name → Prop
   eta_names : ∀ env n, eta env n → n ∈ names
   rule : VEnv → VDefEq → Prop
@@ -69,15 +60,12 @@ structure Kind where
 /-- A rule of the walk at stage `E`: a base rule, or a rule of a tabled kind with its stage facts. -/
 def RuleAt (tbl : List Kind) (E : VEnv) (df : VDefEq) : Prop := BaseRule E df ∨ ∃ k ∈ tbl, k.rule E df
 
-/-- The table's names are its own: no two kinds share one, none is a core name or heads a delta row, and delta
-rows are unique per constant and absent at core names. Closed under prefixes (`TableOK.le`). -/
 structure TableOK (tbl : List Kind) (env : VEnv) : Prop where
   disj : ∀ k ∈ tbl, ∀ k' ∈ tbl, ∀ c ∈ k.names, c ∈ k'.names → k = k'
   core : ∀ k ∈ tbl, ∀ c ∈ k.names, c ∉ coreNames
   noDelta : ∀ k ∈ tbl, ∀ c ∈ k.names, ∀ df, env.defeqs df → ¬DeltaRow df c
   coreNoDelta : ∀ df, env.defeqs df → ∀ c, DeltaRow df c → c ∉ coreNames
   deltaUniq : ∀ df df' c, env.defeqs df → env.defeqs df' → DeltaRow df c → DeltaRow df' c → df' = df
-  /-- Every constant a kind reads the rows of has an owner kind in the table, with the same rows there. -/
   dep_owner : ∀ k ∈ tbl, ∀ c ∈ k.deps, ∃ k' ∈ tbl, c ∈ k'.names ∧ (∀ K O ls, k.rows K O c ls = k'.rows K O c ls) ∧
     ∀ env, k.depEta env c ↔ k'.eta env c
 
@@ -145,7 +133,6 @@ theorem tblBase_quot : ¬(tblBase tbl env U Γ).etaT `Quot :=
 
 end Rows
 
-/-- A rule of the walk is sound in the walk's model, from the facts at its stage. -/
 theorem ruleAt_sound {tbl : List Kind} {env : VEnv} {U : Nat} {Γ : List VExpr} (henv : env.Ordered)
     (hΓ : OnCtx Γ (env.IsType U)) (ht : TableOK tbl env) (hb : Sgcheck.U.baseU ≤ env) {E : VEnv} {df : VDefEq}
     (hr : RuleAt tbl E df) (hE : E.Ordered) (hI : E.InjChain)
@@ -164,7 +151,6 @@ theorem ruleAt_sound {tbl : List Kind} {env : VEnv} {U : Nat} {Γ : List VExpr} 
       (fun O c ls hc => tblRows_dep ht hk hc O ls) (fun n hn => tblBase_eta ht hk hn) (fun n hn => tblBase_depEta ht hk hn) h hE hI hv hle hwf hd
       h1 h2 h3 h4 hls hlen
 
-/-- Every stage of a walk whose earlier stages have chain inversion is valid for the walk's rows. -/
 theorem valid_staged {tbl : List Kind} {env : VEnv} {U : Nat} {Γ : List VExpr} (henv : env.Ordered)
     (hΓ : OnCtx Γ (env.IsType U)) (ht : TableOK tbl env) (hb : Sgcheck.U.baseU ≤ env) {E : VEnv}
     (h : OrdS (fun E df => RuleAt tbl E df ∧ E.InjChain) E) (hle : E ≤ env) :
@@ -188,13 +174,11 @@ theorem valid_staged {tbl : List Kind} {env : VEnv} {U : Nat} {Γ : List VExpr} 
       ruleAt_sound henv hΓ ht hb hr.1 hS.ordered hr.2 hv hle' hwf (hle.2 addDefEq_self) hS.ordered hv hle' hwf
         hls hlen σ₁ σ₂ ρ τ
 
-/-- Chain inversion for a walk whose rule stages have chain inversion. -/
 theorem injChain_strong {tbl : List Kind} {env : VEnv} (h : OrdS (fun E df => RuleAt tbl E df ∧ E.InjChain) env)
     (ht : TableOK tbl env) : env.InjChain :=
   injChain_of_valid (fun n => ∃ k ∈ tbl, k.eta env n) h.ordered fun {U Γ} hΓ =>
     ⟨_, valid_staged (U := U) (Γ := Γ) h.ordered hΓ ht h.base_le h .rfl⟩
 
-/-- A walk's derivation carries chain inversion at each rule's stage. -/
 theorem OrdS.strong {tbl : List Kind} {env : VEnv} (h : OrdS (RuleAt tbl) env) (ht : TableOK tbl env) :
     OrdS (fun E df => RuleAt tbl E df ∧ E.InjChain) env := by
   suffices H : ∀ {E : VEnv}, OrdS (RuleAt tbl) E → E ≤ env →
@@ -208,12 +192,10 @@ theorem OrdS.strong {tbl : List Kind} {env : VEnv} (h : OrdS (RuleAt tbl) env) (
     have h' := ih (addDefEq_le.trans hle)
     exact .defeq h' hwf ⟨hr, injChain_strong h' (ht.le (addDefEq_le.trans hle))⟩
 
-/-- R-D's exit: an environment the walk derived, with its table in order, has chain inversion. -/
 theorem injChain_of_staged {tbl : List Kind} {env : VEnv} (h : OrdS (RuleAt tbl) env) (ht : TableOK tbl env) :
     env.InjChain :=
   injChain_strong (h.strong ht) ht
 
-/-- Control: the core base with the empty table is a walk in order, and the exit gives its chain inversion. -/
 theorem tableOK_baseU : TableOK [] Sgcheck.U.baseU where
   disj := nofun
   dep_owner := nofun
@@ -227,11 +209,7 @@ theorem tableOK_baseU : TableOK [] Sgcheck.U.baseU where
 
 example : Sgcheck.U.baseU.InjChain := injChain_of_staged (tbl := []) .base tableOK_baseU
 
-/-! ## The kind of a plain block whose level is never zero (M0/M1)
-
-Its ι rules are sound by `iota_sound`. The rows at its names are `blockRows K [b]`, which at member `d`'s type
-former, constructor `q` and recursor are exactly `typeRow`, `ctorRow` and `recRow`: the block's names are distinct,
-by `Syn.nodup` for types and constructors and by `b.add`'s freshness for the recursors (`BlockAt`). -/
+/-! ## The kind of a plain block whose level is never zero (M0/M1) -/
 
 theorem eq_of_mem_nodup_map {α β : Type} {f : α → β} :
     ∀ {l : List α} {x y : α}, (l.map f).Nodup → x ∈ l → y ∈ l → f x = f y → x = y
@@ -250,7 +228,6 @@ theorem nodup_of_nodup_map {α β : Type} {f : α → β} : ∀ {l : List α}, (
     rw [List.map_cons, List.nodup_cons] at h
     exact List.nodup_cons.2 ⟨fun ha => h.1 (List.mem_map_of_mem ha), nodup_of_nodup_map h.2⟩
 
-/-- In a duplicate-free `flatMap`, an element lies in the image of one position only. -/
 theorem flatMap_nodup_idx {α β : Type} {f : α → List β} :
     ∀ {l : List α} {i j : Nat} (hi : i < l.length) (hj : j < l.length), (l.flatMap f).Nodup →
       ∀ {x : β}, x ∈ f l[i] → x ∈ f l[j] → i = j
@@ -350,11 +327,6 @@ theorem blockRows_rec (O : Oracle) (ls : List VLevel) :
 end BlockRows
 
 open Soulgem.Spec in
-/-- The kind of a plain block: its constants, `blockRows`, and its ι rules typed at a stage holding the block's
-constants (`BlockAt`). A rule is sound by `iota_sound` when the block's level is never zero (M0/M1, and M2 at an η
-type) or the block is large with a level that may be zero (M3), and by `propRule_sound` when the block eliminates only
-into `Prop` (`¬ large`: both sides observe nothing). A type is η when its η rule is in the environment
-(`SBlock.EtaIn`). Nested blocks are another kind. -/
 def Kind.block (b : SBlock) : Kind where
   names := b.types.map (·.name) ++ b.ctors.map (·.name) ++ (List.range b.ntypes).map b.recName
   deps := []

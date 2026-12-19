@@ -1,8 +1,34 @@
 -- Placed from a generated file (sha256 b97f9364d3ae1eed),
 -- then edited here in place for core entries (natops-wf ilcore, spec eb94354): this file is the source now, and
 -- the soulgem r7 copy is history; re-placing it would drop the core-entry cases.
-import Soulgem.SpecK.NatOps.Bridge.ILAny
-/-! # The order premise from `AdmitsK`
+module
+
+public import Soulgem.SpecK.NatOps.Bridge.ILAny
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Repr
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Name
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.WFExtrinsicFix
+import all Lean.Data.KVMap
+import all Lean.Expr
+import all Lean.Level
+
+@[expose] public section
+
+/-! # The order premise from `AdmitsK` (kname r9)
 
 `il_any`'s order premise `OrdOK` (a closure entry's direct references are declared by earlier closure entries of the
 log) follows from the admitted log itself. Every `AdmitsK` step carries G27's `stagesK` (Defs.lean `stagesKP`): each
@@ -497,11 +523,11 @@ theorem ipo_aux {p : Nat} {c : Name} :
     | inductDecl lps nps tys u =>
       dsimp only at h
       by_cases hany : tys.any (·.name == c) = true
-      · rw [if_pos hany] at h
+      · rw [ite_eq_left hany] at h
         rcases ipo_aux ds _ h with h1 | ⟨d', hd', hd'p⟩
         · exact .inr ⟨_, .head _, lps, tys, u, by rw [Option.some.inj h1], hany⟩
         · exact .inr ⟨d', .tail _ hd', hd'p⟩
-      · rw [if_neg hany] at h
+      · rw [ite_eq_right hany] at h
         rcases ipo_aux ds _ h with h1 | ⟨d', hd', hd'p⟩
         · exact .inl h1
         · exact .inr ⟨d', .tail _ hd', hd'p⟩
@@ -541,9 +567,9 @@ theorem ipo_unique {c : Name} {d0 : Declaration} {p : Nat} (hd0 : ∃ lps tys u,
       · have := hu _ (.head _) ⟨lps, nps, tys, u, rfl, hany⟩
         rw [hd0e] at this
         simp only [Declaration.inductDecl.injEq] at this
-        simp only [if_pos hany]
+        simp only [ite_eq_left hany]
         exact .inl (by rw [this.2.1])
-      · simp only [if_neg hany]
+      · simp only [ite_eq_right hany]
         rcases h with h | ⟨h, hm⟩
         · exact .inl h
         · refine .inr ⟨h, ?_⟩
@@ -609,7 +635,7 @@ theorem nested_closure_false {base : VEnv} {zNs : List Name} {X E : List KDecl} 
           exact ⟨t, ht, by simp⟩))
       exact absurd hci' (hNR E₁ _ E₂ hE (by simp [kindN, kindOK, isIndK]) c hcj _ hi')
     · unfold npX
-      rw [if_neg hown']
+      rw [ite_eq_right hown']
       have hcr : c ∈ refsN zNs ⟨.inductDecl lps nps tys false, recs⟩ :=
         hc.resolve_right (by simpa [ownT] using hown')
       obtain ⟨i, hiX, hci⟩ := hF.cover c (List.mem_filter.mp hcr).1

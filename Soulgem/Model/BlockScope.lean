@@ -1,4 +1,15 @@
-import Soulgem.Model.BlockRecVal
+module
+
+public meta import Soulgem.Model.BlockRecVal
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+public import Lean4Lean.Theory.VExpr
+public import Lean4Lean.Theory.VLevel
+public import Soulgem.Spec.Induct
+
+@[expose] public section
 
 /-! # Scoping of the generated terms -/
 

@@ -1,9 +1,14 @@
-import Sgcheck.U.EtaL4
+module
 
-/-! # Structure η: the block kind's η rules (layer 6, part 16)
+public import Sgcheck.U.EtaL4
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
 
-`etaStage`: at any stage that holds the block (`BlockAt`) and its first ι rule, an η block has the facts the η soundness
-proof reads (`EtaEnv`, `CtxOK`). -/
+@[expose] public section
+
+/-! # Structure η: the block kind's η rules -/
 
 namespace Soulgem.Spec
 namespace SBlock

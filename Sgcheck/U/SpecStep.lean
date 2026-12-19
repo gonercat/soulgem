@@ -1,16 +1,36 @@
-import Sgcheck.U.SpecPass
-import Reach.TabInd
+module
 
-/-! # Literal phase and step frame for `AdmitsKT`
+public import Sgcheck.U.SpecPass
+public import Reach.TabInd
+import all Init.Control.State
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Order.Factories
+import all Init.Data.Repr
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Name
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.Util
+import all Init.WFExtrinsicFix
+import all Lean.Data.KVMap
+import all Lean.Expr
+import all Lean.Level
+public import Soulgem.SpecK.NatOps.NatCoreData
 
-`Frame` is the literal part of the chain invariant: the literal
-invariant of the environment, no literal in the log before position `kL`, and `TemplCore` from `kL` on. `kL` is the
-first log position whose entry has a literal (or past the log): the sweep checks `TemplCore` at the environment
-before that entry, and names template-free from there on (`templFreeB`).
+@[expose] public section
 
-`LitPhase E d envP env` is what `litsPre_templ` returns for an entry's literal phase: `env` is `envP` with the
-entry's absent literals added under `_lit` and their equations. The typing facts of the step (`DefImage`, `DefWF`,
-`Typed`) are stated at any such `env`; `litPhase_exists` shows one exists. -/
+/-! # Literal phase and step frame for `AdmitsKT` -/
 
 namespace Sgcheck.U
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK Soulgem.SpecK.Transfer Soulgem.SpecK.NatOps Soulgem.BlockModel
@@ -39,9 +59,18 @@ theorem litPhase_exists {kL : Nat} {E : List KDecl} {envP : VEnv} (d : Declarati
   · obtain ⟨env, h1, h2, h3, h4, h5⟩ := litsPre_templ (E := E) (d := d) (hF.templ hk) hF.lit
     exact ⟨env, h1, h2, h3, h4, h5⟩
 
-/-- A step's literal bookkeeping for a declaration that adds the constants of `names` (all by `addConst`, in `envπ`
-form), leaves `LitsEq` empty and the frame one entry on. `ready` says the step's added constants do not change which
-literals are ready: they are template-free. -/
+theorem lit_close_val_Q {kL : Nat} {E : List KDecl} {envP env env' : VEnv} {d : Declaration}
+    {n : Name} {ci : VConstant} {dq : Option VDefEq} (hF : Frame kL E envP)
+    (hadd : env.addConst n ci = some env')
+    (hlit : E.length < kL ∧ declLits d = [] ∨ kL ≤ E.length ∧ templFreeB n = true) :
+    LitsEq (addDq env' dq) (litsNew E d env (addDq env' dq)) (addDq env' dq) := by
+  have hnil : litsNew E d env (addDq env' dq) = [] := by
+    rcases hlit with ⟨hkL, hl⟩ | ⟨-, hfree⟩
+    · unfold litsNew; rw [hF.nolit (Nat.le_of_lt hkL), hl]; rfl
+    · exact litsNew_nil_of_ready fun s =>
+        (litReadyG_addDq env' dq s).trans (litReadyG_addConst hadd hfree s)
+  exact hnil ▸ .nil
+
 theorem lit_close_val {kL : Nat} {E : List KDecl} {envP env env' : VEnv} {d : Declaration} {recs : List KRec}
     {n : Name} {ci : VConstant} {dq : Option VDefEq} (hF : Frame kL E envP) (hL : LitPhase E d envP env)
     (hadd : env.addConst n ci = some env') (hnG : IsLitNameG n = false) (hv : isLitVB n = false)
@@ -85,7 +114,6 @@ theorem consts_of_adds {env env' : VEnv} {cs : List (Name × VConstant)} {ds : L
     obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hm
     rw [hfree x hx] at hc; cases hc
 
-/-- `LitsEq` is empty at a block step's end environment, and the frame moves one entry on. -/
 theorem lit_close_blk {kL : Nat} {E : List KDecl} {envP env envπ : VEnv} {d : Declaration} {recs : List KRec}
     (hF : Frame kL E envP) (hL : LitPhase E d envP env) (hle : env ≤ envπ) (hI : LitInvK envπ)
     (hlit : E.length < kL ∧ declLits d = [] ∨ kL ≤ E.length ∧ ∀ c, templFreeB c = false → envπ.constants c = env.constants c)
@@ -108,11 +136,7 @@ theorem lit_close_blk {kL : Nat} {E : List KDecl} {envP env envπ : VEnv} {d : D
     · exact hTk (by omega)
 
 
-/-! ## `TemplCore` as a Bool over the sweep's exact constants and equations
-
-`env` is the environment the sweep hands the Spec readers (exact constant types through `withLazy`); `avail d` the
-equations the sweep holds under `d`'s head (δ by name, ι by recursor, η by its right side's head). The proof
-obligation on the sweep side is `hav`: every equation it offers is in the chain's environment. -/
+/-! ## `TemplCore` as a Bool over the sweep's exact constants and equations -/
 
 def templCoreB (env : VEnv) (avail : VDefEq → List VDefEq) : Bool :=
   (natCoreConsts ++ templConsts).all (Soulgem.SpecK.constB env) &&
@@ -159,9 +183,9 @@ theorem Frame.succ {kL : Nat} {E : List KDecl} {envP env envQ : VEnv} {d : Decla
     · exact TemplCore.mono (hF.templ hkk) (hL.2.1.trans hle)
     · exact hTk (by omega)
 
-theorem plain_step {base : VEnv} {kL : Nat} {E : List KDecl} {envP env env' envπ : VEnv} {rec : List RBlock}
+theorem plain_step {ax : List Name} {base : VEnv} {kL : Nat} {E : List KDecl} {envP env env' envπ : VEnv} {rec : List RBlock}
     {lps : List Name} {nps : Nat} {tys : List InductiveType} {recs : List KRec} {n : Nat} {b : SBlock}
-    (hA : AdmitsKT base E envP rec) (hF : Frame kL E envP)
+    (hA : AdmitsKT ax base E envP rec) (hF : Frame kL E envP)
     (hL : LitPhase E (.inductDecl lps nps tys false) envP env)
     (hPrem : PlainPrem base E envP env env' envπ rec lps nps tys recs n b)
     (hRef : plainRefusedB tys b = true)
@@ -171,7 +195,7 @@ theorem plain_step {base : VEnv} {kL : Nat} {E : List KDecl} {envP env env' env�
     (hlit : E.length < kL ∧ declLits (.inductDecl lps nps tys false) = [] ∨
       kL ≤ E.length ∧ (blockCs b).all (fun x => templFreeB x.1) = true)
     (hTk : E.length + 1 = kL → TemplCore envπ) :
-    AdmitsKT base (E ++ [⟨.inductDecl lps nps tys false, recs⟩]) envπ (rec ++ [RBlock.plain b]) ∧
+    AdmitsKT ax base (E ++ [⟨.inductDecl lps nps tys false, recs⟩]) envπ (rec ++ [RBlock.plain b]) ∧
       Frame kL (E ++ [⟨.inductDecl lps nps tys false, recs⟩]) envπ := by
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11⟩ := hPrem
   have hAd := ((adds_add h4).trans (adds_plainEnvK tys b env')).trans (adds_piEnvK h11)
@@ -222,7 +246,6 @@ theorem adds_addCertified (tr : Translated) (b : SBlock) (nuser : Nat) (rec : Li
     (env : VEnv) : Adds env (addCertified tr b nuser rec fams env) [] (certTypings tr b nuser rec fams) :=
   adds_foldl_addDefEq _ env
 
-/-- `addNested` only adds. -/
 theorem addNested_le' {tr : Translated} {b : SBlock} {nuser : Nat} {env env' : VEnv}
     (h : addNested tr b nuser env = some env') : env ≤ env' := by
   obtain ⟨e₁, e₂, e₃, h1, h2, h3, rfl⟩ := Nested.addNested_spec h
@@ -232,10 +255,10 @@ theorem addNested_le' {tr : Translated} {b : SBlock} {nuser : Nat} {env env' : V
 def blockFreeB (b : SBlock) : Bool := (blockCs b).all fun x => templFreeB x.1
 def nestFreeB (tr : Translated) (b : SBlock) (nuser : Nat) : Bool := (nestCs tr b nuser).all fun x => templFreeB x.1
 
-theorem nested_step {base : VEnv} {kL : Nat} {E : List KDecl} {envP env env' envπ : VEnv} {rec : List RBlock}
+theorem nested_step {ax : List Name} {base : VEnv} {kL : Nat} {E : List KDecl} {envP env env' envπ : VEnv} {rec : List RBlock}
     {lps : List Name} {nps : Nat} {tys : List InductiveType} {recs : List KRec} {n : Nat} {ud : UDecl} {b : SBlock}
     {tr : Translated} {fams : List Fam}
-    (hA : AdmitsKT base E envP rec) (hF : Frame kL E envP)
+    (hA : AdmitsKT ax base E envP rec) (hF : Frame kL E envP)
     (hL : LitPhase E (.inductDecl lps nps tys false) envP env)
     (hPrem : NestedPrem base E envP env env' envπ rec lps nps tys recs n ud b tr fams)
     (hTy : Typed env (nestedGen tys tr b ud.types.length rec fams) envπ)
@@ -247,7 +270,7 @@ theorem nested_step {base : VEnv} {kL : Nat} {E : List KDecl} {envP env env' env
     (hlit : E.length < kL ∧ declLits (.inductDecl lps nps tys false) = [] ∨
       kL ≤ E.length ∧ nestFreeB tr b ud.types.length = true)
     (hTk : E.length + 1 = kL → TemplCore envπ) :
-    AdmitsKT base (E ++ [⟨.inductDecl lps nps tys false, recs⟩]) envπ
+    AdmitsKT ax base (E ++ [⟨.inductDecl lps nps tys false, recs⟩]) envπ
         (rec ++ [{ b, nuser := ud.types.length, tr }]) ∧
       Frame kL (E ++ [⟨.inductDecl lps nps tys false, recs⟩]) envπ := by
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14⟩ := hPrem
@@ -279,58 +302,58 @@ theorem nested_step {base : VEnv} {kL : Nat} {E : List KDecl} {envP env env' env
 
 /-! ## Definitions, theorems, opaques, and the quotient -/
 
-theorem defn_step {base : VEnv} {kL : Nat} {E : List KDecl} {envP env env' : VEnv} {rec : List RBlock}
+theorem defn_step {ax : List Name} {base : VEnv} {kL : Nat} {E : List KDecl} {envP env env' : VEnv} {rec : List RBlock}
     {dv : DefinitionVal} {ci : VDefVal}
-    (hA : AdmitsKT base E envP rec) (hF : Frame kL E envP) (hL : LitPhase E (.defnDecl dv) envP env)
+    (hA : AdmitsKT ax base E envP rec) (hF : Frame kL E envP) (hL : LitPhase E (.defnDecl dv) envP env)
     (hsafe : dv.safety = .safe)
     (himg : DefImage (defValOf E) (recViewG (coreAt base) E rec) env rec dv.name dv.levelParams dv.type dv.value ci)
     (hwf : DefWF env ci) (hadd : env.addConst ci.name ci.toVConstant = some env') (hname : ci.name = dv.name)
     (hst : stagesK E (.defnDecl dv) = true) (hnG : IsLitNameG dv.name = false) (hv : isLitVB dv.name = false)
     (hlit : E.length < kL ∧ declLits (.defnDecl dv) = [] ∨ kL ≤ E.length ∧ templFreeB dv.name = true)
     (hTk : E.length + 1 = kL → TemplCore (addDq env' (some ci.toDefEq))) :
-    AdmitsKT base (E ++ [⟨.defnDecl dv, []⟩]) (addDq env' (some ci.toDefEq)) rec ∧
+    AdmitsKT ax base (E ++ [⟨.defnDecl dv, []⟩]) (addDq env' (some ci.toDefEq)) rec ∧
       Frame kL (E ++ [⟨.defnDecl dv, []⟩]) (addDq env' (some ci.toDefEq)) := by
   obtain ⟨hQ, hFr⟩ := lit_close_val (recs := []) (dq := some ci.toDefEq) hF hL hadd (hname ▸ hnG) (hname ▸ hv)
     (hlit.imp id (fun ⟨h, h'⟩ => ⟨h, hname ▸ h'⟩)) hTk
   exact ⟨AdmitsKT.defn hA hsafe himg hwf hadd hst hL.1 hnG hQ, hFr⟩
 
-theorem thm_step {base : VEnv} {kL : Nat} {E : List KDecl} {envP env env' : VEnv} {rec : List RBlock}
+theorem thm_step {ax : List Name} {base : VEnv} {kL : Nat} {E : List KDecl} {envP env env' : VEnv} {rec : List RBlock}
     {tv : TheoremVal} {ci : VDefVal}
-    (hA : AdmitsKT base E envP rec) (hF : Frame kL E envP) (hL : LitPhase E (.thmDecl tv) envP env)
+    (hA : AdmitsKT ax base E envP rec) (hF : Frame kL E envP) (hL : LitPhase E (.thmDecl tv) envP env)
     (himg : DefImage (defValOf E) (recViewG (coreAt base) E rec) env rec tv.name tv.levelParams tv.type tv.value ci)
     (hwf : DefWF env ci) (hadd : env.addConst ci.name ci.toVConstant = some env') (hname : ci.name = tv.name)
     (hst : stagesK E (.thmDecl tv) = true) (hnG : IsLitNameG tv.name = false) (hv : isLitVB tv.name = false)
     (hlit : E.length < kL ∧ declLits (.thmDecl tv) = [] ∨ kL ≤ E.length ∧ templFreeB tv.name = true)
     (hTk : E.length + 1 = kL → TemplCore (addDq env' (some ci.toDefEq))) :
-    AdmitsKT base (E ++ [⟨.thmDecl tv, []⟩]) (addDq env' (some ci.toDefEq)) rec ∧
+    AdmitsKT ax base (E ++ [⟨.thmDecl tv, []⟩]) (addDq env' (some ci.toDefEq)) rec ∧
       Frame kL (E ++ [⟨.thmDecl tv, []⟩]) (addDq env' (some ci.toDefEq)) := by
   obtain ⟨hQ, hFr⟩ := lit_close_val (recs := []) (dq := some ci.toDefEq) hF hL hadd (hname ▸ hnG) (hname ▸ hv)
     (hlit.imp id (fun ⟨h, h'⟩ => ⟨h, hname ▸ h'⟩)) hTk
   exact ⟨AdmitsKT.thm hA himg hwf hadd hst hL.1 hnG hQ, hFr⟩
 
-theorem opaq_step {base : VEnv} {kL : Nat} {E : List KDecl} {envP env env' : VEnv} {rec : List RBlock}
+theorem opaq_step {ax : List Name} {base : VEnv} {kL : Nat} {E : List KDecl} {envP env env' : VEnv} {rec : List RBlock}
     {ov : OpaqueVal} {ci : VDefVal}
-    (hA : AdmitsKT base E envP rec) (hF : Frame kL E envP) (hL : LitPhase E (.opaqueDecl ov) envP env)
+    (hA : AdmitsKT ax base E envP rec) (hF : Frame kL E envP) (hL : LitPhase E (.opaqueDecl ov) envP env)
     (hu : ov.isUnsafe = false)
     (himg : DefImage (defValOf E) (recViewG (coreAt base) E rec) env rec ov.name ov.levelParams ov.type ov.value ci)
-    (hwf : DefWF env ci) (hadd : env.addConst ci.name ci.toVConstant = some env') (hname : ci.name = ov.name)
+    (hwf : DefWF env ci ∨ AxWF ax ov env ci) (hadd : env.addConst ci.name ci.toVConstant = some env')
+    (hname : ci.name = ov.name)
     (hst : stagesK E (.opaqueDecl ov) = true) (hnG : IsLitNameG ov.name = false) (hv : isLitVB ov.name = false)
     (hlit : E.length < kL ∧ declLits (.opaqueDecl ov) = [] ∨ kL ≤ E.length ∧ templFreeB ov.name = true)
     (hTk : E.length + 1 = kL → TemplCore env') :
-    AdmitsKT base (E ++ [⟨.opaqueDecl ov, []⟩]) env' rec ∧ Frame kL (E ++ [⟨.opaqueDecl ov, []⟩]) env' := by
+    AdmitsKT ax base (E ++ [⟨.opaqueDecl ov, []⟩]) env' rec ∧ Frame kL (E ++ [⟨.opaqueDecl ov, []⟩]) env' := by
   obtain ⟨hQ, hFr⟩ := lit_close_val (recs := []) (dq := none) hF hL hadd (hname ▸ hnG) (hname ▸ hv)
     (hlit.imp id (fun ⟨h, h'⟩ => ⟨h, hname ▸ h'⟩)) hTk
   exact ⟨AdmitsKT.opaq hA hu himg hwf hadd hst hL.1 hnG hQ, hFr⟩
 
-/-- A core entry: the environment and the frame stay, `kL` not yet reached by a literal. -/
-theorem core_step {base : VEnv} {kL : Nat} {E : List KDecl} {env : VEnv} {rec : List RBlock} {k : KDecl} {n : Nat}
-    (hA : AdmitsKT base E env rec) (hF : Frame kL E env)
+theorem core_step {ax : List Name} {base : VEnv} {kL : Nat} {E : List KDecl} {env : VEnv} {rec : List RBlock} {k : KDecl} {n : Nat}
+    (hA : AdmitsKT ax base E env rec) (hF : Frame kL E env)
     (h1 : CoreMatches (defValOf E) (recViewG (coreAt base) E rec) env rec base k.decl)
     (h2 : coreRecPinB (trClosed n E (recViewG (coreAt base) E rec) env rec) base k.decl k.recs = true)
     (h3 : coreLogK E k = true) (h4 : isNonemptyDecl k.decl = true → Core.NonemptyIn base ∧ recNamedK rec `Nonempty = false)
     (hl0 : E.length < kL → declLits k.decl = [])
     (hTk : E.length + 1 = kL → TemplCore env) :
-    AdmitsKT base (E ++ [k]) env (coreRecK k.decl rec) ∧ Frame kL (E ++ [k]) env := by
+    AdmitsKT ax base (E ++ [k]) env (coreRecK k.decl rec) ∧ Frame kL (E ++ [k]) env := by
   refine ⟨AdmitsKT.core hA h1 h2 h3 h4, hF.lit, fun hk => ?_, fun hk => ?_⟩
   · simp only [List.length_append, List.length_singleton] at hk
     rw [List.map_append, List.flatMap_append, hF.nolit (by omega)]
@@ -341,11 +364,11 @@ theorem core_step {base : VEnv} {kL : Nat} {E : List KDecl} {env : VEnv} {rec : 
     · exact hTk (by omega)
 
 
-theorem quotU_step {base : VEnv} {kL : Nat} {E : List KDecl} {env env' : VEnv} {rec : List RBlock}
-    (hA : AdmitsKT base E env rec) (hF : Frame kL E env) (h1 : ∀ c ∈ quotNamesK, base.constants c = none)
+theorem quotU_step {ax : List Name} {base : VEnv} {kL : Nat} {E : List KDecl} {env env' : VEnv} {rec : List RBlock}
+    (hA : AdmitsKT ax base E env rec) (hF : Frame kL E env) (h1 : ∀ c ∈ quotNamesK, base.constants c = none)
     (h2 : base.constants `Eq = none) (h3 : quotInK E = false) (h4 : quotK E = true) (h5 : env.QuotReady)
     (hadd : env.addQuot = some env') (hTk : E.length + 1 = kL → TemplCore env') :
-    AdmitsKT base (E ++ [⟨.quotDecl, []⟩]) env' rec ∧ Frame kL (E ++ [⟨.quotDecl, []⟩]) env' := by
+    AdmitsKT ax base (E ++ [⟨.quotDecl, []⟩]) env' rec ∧ Frame kL (E ++ [⟨.quotDecl, []⟩]) env' := by
   refine ⟨AdmitsKT.quotU hA h1 h2 h3 h4 h5 hadd, hF.lit.quot hadd, fun hk => ?_, fun hk => ?_⟩
   · simp only [List.length_append, List.length_singleton] at hk
     rw [List.map_append, List.flatMap_append, hF.nolit (by omega)]
@@ -355,10 +378,10 @@ theorem quotU_step {base : VEnv} {kL : Nat} {E : List KDecl} {env env' : VEnv} {
     · exact TemplCore.mono (hF.templ hkk) (QuotId.addQuot_le hadd)
     · exact hTk (by omega)
 
-theorem quotAgain_step {base : VEnv} {kL : Nat} {E : List KDecl} {env : VEnv} {rec : List RBlock}
-    (hA : AdmitsKT base E env rec) (hF : Frame kL E env) (h1 : ∀ c ∈ quotNamesK, base.constants c = none)
+theorem quotAgain_step {ax : List Name} {base : VEnv} {kL : Nat} {E : List KDecl} {env : VEnv} {rec : List RBlock}
+    (hA : AdmitsKT ax base E env rec) (hF : Frame kL E env) (h1 : ∀ c ∈ quotNamesK, base.constants c = none)
     (h2 : quotInK E = true) (hTk : E.length + 1 = kL → TemplCore env) :
-    AdmitsKT base (E ++ [⟨.quotDecl, []⟩]) env rec ∧ Frame kL (E ++ [⟨.quotDecl, []⟩]) env := by
+    AdmitsKT ax base (E ++ [⟨.quotDecl, []⟩]) env rec ∧ Frame kL (E ++ [⟨.quotDecl, []⟩]) env := by
   refine ⟨AdmitsKT.quotAgain hA h1 h2, hF.lit, fun hk => ?_, fun hk => ?_⟩
   · simp only [List.length_append, List.length_singleton] at hk
     rw [List.map_append, List.flatMap_append, hF.nolit (by omega)]

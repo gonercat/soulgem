@@ -1,5 +1,14 @@
-import Soulgem.Model.NestedEq
-import Soulgem.Model.NestedTel
+module
+
+public import Soulgem.Model.NestedEq
+public import Soulgem.Model.NestedTel
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
 
 /-! # Nested blocks: every family's arguments lie in its container's parameter types -/
 
@@ -10,9 +19,6 @@ universe u
 variable {V : Type u} [SetTheory V]
 
 open Classical in
-/-- `M₃`, except that an auxiliary type `ready` does not hold reads as its key, and an auxiliary constructor as its
-container's constructor, both over the parameters. A constructor type that names only `ready` auxiliary types reads
-here as in `M₃`, and its restored type reads in `M₃` as it reads here (R1: the restored environment of `ArgTyped`). -/
 noncomputable def readyOv (M : CInterp V) (b : SBlock) (tr : Translated) (ls : List Nat) (ready : Nat → Prop) :
     CInterp V := fun c lvls =>
   match tr.aux.find? (·.name == c) with
@@ -66,7 +72,6 @@ theorem readyOv_ready {ls : List Nat} {ready : Nat → Prop} {g : Nat} {a : Aux}
   unfold readyOv
   rw [N.aux_find ha]; dsimp only; rw [ite_eq_right hn]
 
-/-- `M₃` reads the constants of `env₁` and the user constructors as the carrier model does. -/
 theorem m3_agree {c : Name}
     (hc : Dom env₁ c ∨ c ∈ ((b.types.take nuser).flatMap (·.ctors)).map (·.name)) :
     M₁ M b (carrierFn M b) c = M₃ M b c := by
@@ -79,8 +84,6 @@ theorem m3_agree {c : Name}
     rw [M₁_other hnn, BlockModel.Setting.hag₃ h3 c (BlockModel.Setting.ctor_dom h2 hcm)]
     exact N.base c hcm
 
-/-- Restoration against `M₃` for the auxiliary types the families below `j` stand for, at every valuation of the
-parameters: those carry their keys by `fam_eq`, the rest read as their keys by `readyOv`. -/
 theorem restoreHypR {j : Nat} (hX : ExtUpTo M b rec fams MJf j) {ls : List Nat} (hl : ls.length = b.uvars) :
     RestoreHyp (readyOv M b tr ls (Covered tr rec (fams.take j))) (M₃ M b) ls tr [] (auxNs tr b nuser)
       (auxMs tr b nuser) (ownLevels b.uvars) b.nparams (fun xs => Ext M ls b.params [] xs) where
@@ -131,7 +134,6 @@ theorem restoreHypR {j : Nat} (hX : ExtUpTo M b rec fams MJf j) {ls : List Nat} 
     rw [hc]; dsimp only; rw [hkey]; dsimp only
     rw [apps_lamTel hxs, List.append_nil]
 
-/-- The restored environment of user constructors that the families below `j` make ready has `M₃` as a model. -/
 theorem model_envR {j : Nat} (hX : ExtUpTo M b rec fams MJf j) {cs : List SCtor} {envR : VEnv}
     (hcs : ∀ c ∈ cs, c ∈ (b.types.take nuser).flatMap (·.ctors) ∧
       CtorReady tr (Covered tr rec (fams.take j)) c)
@@ -212,8 +214,6 @@ theorem model_envR {j : Nat} (hX : ExtUpTo M b rec fams MJf j) {cs : List SCtor}
     rw [E, interp_congr hagc []]
     exact hmem []
 
-/-- A family's arguments, read in the carrier model, read as in `M₃`: they name constants of `env₁` and user
-constructors only. -/
 theorem famArgs_agree {j : Nat} (hj : j < fams.length) :
     ∀ D ∈ fams[j].Ds, ConstsIn (fun c => M₁ M b (carrierFn M b) c = M₃ M b c) D := by
   obtain ⟨r, -, ⟨-, -, -, hhid, -⟩, hargs⟩ := N.famsOK.1 j hj
@@ -226,9 +226,6 @@ theorem famArgs_agree {j : Nat} (hj : j < fams.length) :
   · exact N.m3_agree (Or.inl hc)
   · exact N.m3_agree (Or.inr (NWF.user_of_key hc hnh))
 
-/-- Family `j`'s arguments lie in its container's parameter types once the families below it have theirs: each
-argument is typed in `envT` or in a restored environment of constructors those families make ready, and `M₃` models
-both. -/
 theorem extFam {j : Nat} (hX : ExtUpTo M b rec fams MJf j) (hj : j < fams.length) {r : RBlock}
     (hr : rec[fams[j].ri]? = some r) : SlotExt M b MJf fams[j].lv fams[j].Ds r := by
   intro ls ps _ hps
@@ -242,7 +239,6 @@ theorem extFam {j : Nat} (hX : ExtUpTo M b rec fams MJf j) (hj : j < fams.length
     · exact ⟨envR, N.model_envR hX hcs hR, hT⟩
   exact keyArgs_ext N.S (N.canon r (List.mem_of_getElem? hr)) N.envT_agree hkt (N.famArgs_agree hj) hps
 
-/-- Every family's arguments lie in its container's parameter types, by induction over the families. -/
 theorem extAll : ExtUpTo M b rec fams MJf fams.length := by
   suffices h : ∀ K, K ≤ fams.length → ExtUpTo M b rec fams MJf K from h _ (Nat.le_refl _)
   intro K
@@ -254,7 +250,6 @@ theorem extAll : ExtUpTo M b rec fams MJf fams.length := by
     · exact ih (by omega) j h hjl hr
     · exact N.extFam (ih (by omega)) hjl hr
 
-/-- A slot's arguments lie in the container's parameter types at the parameters `ps`. -/
 theorem keyExt {a : Aux} {J : Name} {lv : List VLevel} {Ds : List VExpr} {r : RBlock}
     {m d : Nat} (hs : Slot rec b.nparams tr b nuser fams a J lv Ds r m d) {ls : List Nat} {ps : List V}
     (hl : ls.length = b.uvars) (hps : Ext M ls b.params [] ps) :
@@ -263,7 +258,6 @@ theorem keyExt {a : Aux} {J : Name} {lv : List VLevel} {Ds : List VExpr} {r : RB
   obtain ⟨j, hj, rfl, rfl, hr, -, -, -⟩ := hs.link
   exact N.extAll j hj hj hr hl hps
 
-/-- `keyExt` read through any tuple that is the carrier at the user types. -/
 theorem keyExt_at {a : Aux} {J : Name} {lv : List VLevel} {Ds : List VExpr} {r : RBlock}
     {m d : Nat} (hs : Slot rec b.nparams tr b nuser fams a J lv Ds r m d) {ls : List Nat} {ps : List V}
     (hl : ls.length = b.uvars) (hps : Ext M ls b.params [] ps) {X : List Nat → List V → Nat → V}
@@ -341,8 +335,6 @@ theorem carrier_slot {ls : List Nat} {ps : List V} (hl : ls.length = b.uvars)
       (keyArgs (M₁ M b (carrierFn M b)) ls Ds ps.reverse) m := by
   rw [N.carrier_allKeys hl hps hs.hd, N.allKeys_aux hl hps hs]
 
-/-- Two auxiliary types with level-equal keys have one carrier, the container's at the slot either is key-related
-to, however the kernel grouped occurrences into auxiliary types (grouping invariance, G39). -/
 theorem carrier_keyEq {ls : List Nat} {ps : List V} (hl : ls.length = b.uvars)
     (hps : Ext M ls b.params [] ps) {g g' : Nat} {a a' : Aux} (ha : tr.aux[g]? = some a)
     (ha' : tr.aux[g']? = some a') (h : a.key.EqL a'.key) :

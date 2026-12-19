@@ -1,12 +1,14 @@
-import Soulgem.Model.BlockEta
+module
 
-/-! # Structure eta beyond one large member
+public import Soulgem.Model.BlockEta
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
 
-Model obligations of `etaRuleM` (members of blocks with two or more members), and the
-step lemma for `addEta`'s fold.
-The member-general recursor facts here (`rec_iotaNR`, `rec_valM`, `Ext.range_flatMap`) read any member and
-any motives and minors in `pre_facts`'s form, for reuse by the projection items.
--/
+@[expose] public section
+
+/-! # Structure eta beyond one large member -/
 
 namespace Soulgem
 open ConLeche ConLeche.SetTheory ConLeche.SetTheory.Tower Lean4Lean Spec
@@ -17,9 +19,6 @@ variable {V : Type u} [SetTheory V]
 namespace BlockModel
 open BlockSem
 
-/-- What the eta model reads about member `j`'s eta constructor `c`: a non-recursive block, no indices, `c` the only
-constructor, and a recursor that types every projection. `etaCtorM?` gives it at every member of a larger block, and
-`etaCtor?` at member 0 of a one-member block (S1's rule, `etaRuleS`). -/
 def EtaFacts (b : SBlock) (j : Nat) (c : SCtor) : Prop :=
   b.nonRec = true ∧ j < b.ntypes ∧ (b.types[j]!).indices = [] ∧ ctorsOf b j = [c] ∧
     (b.large = true ∨ ∀ f ∈ c.fields, f.sort.isAlwaysZero = true)
@@ -38,30 +37,30 @@ theorem etaCtorM_spec {b : SBlock} {j : Nat} {c : SCtor} (h : b.etaCtorM? j = so
     EtaFacts b j c := by
   unfold SBlock.etaCtorM? at h
   by_cases hg : (b.ntypes < 2 || !b.nonRec) = true
-  · rw [if_pos hg] at h; cases h
-  rw [if_neg hg] at h
+  · rw [ite_eq_left hg] at h; cases h
+  rw [ite_eq_right hg] at h
   simp only [Bool.or_eq_true, decide_eq_true_eq, Bool.not_eq_true', not_or, Bool.not_eq_false] at hg
   match ht : b.types[j]?, h with
   | some t, h =>
     have hj : j < b.ntypes := (List.getElem?_eq_some_iff.mp ht).1
     have ht' : b.types[j]! = t := by rw [List.getElem!_eq_getElem?_getD, ht]; rfl
-    simp only [ht] at h
+    simp only at h
     by_cases hi : (!t.indices.isEmpty) = true
-    · rw [if_pos hi] at h; cases h
-    rw [if_neg hi] at h
+    · rw [ite_eq_left hi] at h; cases h
+    rw [ite_eq_right hi] at h
     simp only [Bool.not_eq_true', Bool.not_eq_false, List.isEmpty_iff] at hi
     match hc : t.ctors, h with
     | [c'], h =>
-      simp only [hc] at h
+      simp only at h
       by_cases hz : (b.large || c'.fields.all (·.sort.isAlwaysZero)) = true
-      · rw [if_pos hz] at h
+      · rw [ite_eq_left hz] at h
         cases h
         simp only [Bool.or_eq_true, List.all_eq_true] at hz
         exact ⟨hg.2, hj, by rw [ht', hi], by simp [ctorsOf, ht', hc], hz⟩
-      · rw [if_neg hz] at h; cases h
-    | [], h => simp [hc] at h
-    | _ :: _ :: _, h => simp [hc] at h
-  | none, h => simp [ht] at h
+      · rw [ite_eq_right hz] at h; cases h
+    | [], h => simp [] at h
+    | _ :: _ :: _, h => simp at h
+  | none, h => simp at h
 
 theorem etaCtor_etaFacts {b : SBlock} {c : SCtor} (h : b.etaCtor? = some c) : EtaFacts b 0 c := by
   obtain ⟨t, ht, hidx, hlg, hcs, hf⟩ := etaCtor_spec h
@@ -73,11 +72,9 @@ theorem etaCtor_etaFacts {b : SBlock} {c : SCtor} (h : b.etaCtor? = some c) : Et
   obtain ⟨⟨w, hw⟩, hm⟩ := hf f hf'
   exact ⟨by rw [hw], hm⟩
 
-/-- S1's rule is member 0's rule at its constructor. -/
 theorem etaRuleS_eq {b : SBlock} {c : SCtor} (h : b.etaCtor? = some c) : b.etaRuleS = some (ruleM b 0 c) := by
   unfold SBlock.etaRuleS; rw [h]; rfl
 
-/-- Member `j`'s rule of a larger block is its rule at its constructor. -/
 theorem etaRuleM_eq {b : SBlock} {j : Nat} {c : SCtor} (h : b.etaCtorM? j = some c) :
     b.etaRuleM j = some (ruleM b j c) := by
   unfold SBlock.etaRuleM; rw [h]; rfl
@@ -219,8 +216,6 @@ theorem interp_dummyMotive {M : CInterp V} {env env₁ : VEnv} {b : SBlock} (S :
       simpa using this
     rw [hL2]
 
-/-- Holds for arbitrary `d = b.nparams + zs.length` and `mots₀` of length `k`,
-matching `pre_facts` (`BlockIota.lean:160`) and `projVM_val`. -/
 theorem dummy_motive_mem {M : CInterp V} {env env₁ : VEnv} {b : SBlock} (S : Setting M env env₁ b)
     {env₂ env₃ : VEnv} (h2 : addFold env₁ (ctorConsts b) = some env₂)
     (h3 : addFold env₂ (recConsts b) = some env₃)
@@ -245,8 +240,6 @@ theorem dummy_motive_mem {M : CInterp V} {env env₁ : VEnv} {b : SBlock} (S : S
     unfold Lean.Nat.imax; split <;> simp [*]
   rwa [himax] at hcpi
 
-/-- Holds for arbitrary `d = b.nparams + zs.length`, `mots` of length `b.ntypes`,
-and `mins₀` of length `b.ctorBase k + q`, matching `pre_facts` (`BlockIota.lean:161, 177-179`). -/
 theorem dummy_minor_mem {M : CInterp V} {env env₁ : VEnv} {b : SBlock} (S : Setting M env env₁ b)
     {env₂ env₃ : VEnv} (h2 : addFold env₁ (ctorConsts b) = some env₂)
     (h3 : addFold env₂ (recConsts b) = some env₃)
@@ -397,8 +390,6 @@ theorem dummy_minor_mem {M : CInterp V} {env env₁ : VEnv} {b : SBlock} (S : Se
   exact clam_mem_cpi fun t ht => ht
 
 
-/-- `interp_place_nodep` at any depth `D` and field level `d`: a field type that reads no earlier field, placed
-under `D` binders, reads the parameters only. -/
 theorem interp_place_nodepD {M' : CInterp V} {ls' : List Nat} {b : SBlock} {c : SCtor} {i : Nat}
     (hnd : c.fieldDep i = false) (hcl : (c.fields[i]!).ty.ClosedN (b.nparams + i))
     {ps rest : List V} (hp : ps.length = b.nparams) {d D : Nat} (hD : b.nparams + rest.length = D)
@@ -436,14 +427,12 @@ variable {env₂ env₃ : VEnv} (h2 : addFold env₁ (ctorConsts b) = some env�
   (h3 : addFold env₂ (recConsts b) = some env₃)
 include h2 h3
 
-/-- The parameters of member `j` in the model, from their `Ext` under the base. -/
 theorem ext_params₃ {ls : List Nat} {ps : List V} (hps : Ext M ls b.params [] ps) :
     Ext (M₃ M b) ls b.params [] ps :=
-  (Ext.congrM (fun x h => h) fun A hA => ((S.free₀ (C := fun ls ρp => carrier M ls b ρp)
+  (Ext.congrM (fun _x h => h) fun A hA => ((S.free₀ (C := fun ls ρp => carrier M ls b ρp)
     (S.params_consts' A hA)).and ((S.params_consts' A hA).mono fun _ => Dom.mono S.le₁)).mono
       fun x ⟨e1, e2⟩ => e1.symm.trans (BlockModel.Setting.hag₃₁ h2 h3 x e2).symm).mp hps
 
-/-- An `Ext` over `etaFields c d` (under `ps ++ mid`) is an `Ext` over the field types (under `ps`). -/
 theorem ext_etaFields {j : Nat} (hj : j < b.ntypes) {c : SCtor} (hc' : c ∈ (b.types[j]!).ctors)
     {ls : List Nat} (hl : ls.length = b.uvars) {ps mid : List V} (hps : Ext M ls b.params [] ps)
     {d : Nat} (hd : ps.length + mid.length = d) (xs : List V) :
@@ -464,7 +453,6 @@ theorem ext_etaFields {j : Nat} (hj : j < b.ntypes) {c : SCtor} (hc' : c ∈ (b.
     consumeAnn_instL, interp_instL, SBlock.place']
   rw [show b.blockLevels.map (VLevel.eval (if b.large then 0 :: ls else ls)) = ls from hb]
 
-/-- Parameters and member `j`'s type over them: the telescope's scoping. -/
 theorem telS_scoped {j : Nat} (hj : j < b.ntypes) :
     ∀ i (h : i < (b.params ++ [appN (.const (b.types[j]!).name (ownLevels b.uvars))
       (vars b.nparams 0 b.nparams)]).length), Scoped (Dom env₃) (0 + i)
@@ -486,7 +474,6 @@ theorem telS_scoped {j : Nat} (hj : j < b.ntypes) :
     simp only [hpl, Nat.sub_self, List.getElem_cons_zero, Nat.zero_add]
     exact Scoped.appN (Scoped.const (hle _ (S.type_dom hj))) (Scoped.vars (by omega))
 
-/-- The field telescope `etaFields c d` is scoped. -/
 theorem etaFields_scoped {j : Nat} (hj : j < b.ntypes) {c : SCtor} (hc' : c ∈ (b.types[j]!).ctors)
     {d : Nat} (hd : b.nparams ≤ d) :
     ∀ i (h : i < (b.etaFields c d).length), Scoped (Dom env₃) (d + i) (b.etaFields c d)[i] := by
@@ -512,7 +499,6 @@ theorem type_appsAt {j : Nat} (hj : j < b.ntypes) (hidx : (b.types[j]!).indices 
       (is := []) hps (by rw [e, hidx']; exact .nil)
   simpa using this
 
-/-- A field's type lies in its sort (as `field_mem_sort`, any constructor of any member). -/
 theorem field_mem_sortAt {j : Nat} {c : SCtor} (hj : j < b.ntypes) (hc' : c ∈ (b.types[j]!).ctors)
     {ls : List Nat} (hl : ls.length = b.uvars) {ps : List V} (hps : Ext M ls b.params [] ps) {a : Nat}
     (ha : a < c.fields.length) {fs : List V} (hfs : fs.length = a)
@@ -528,7 +514,6 @@ theorem field_mem_sortAt {j : Nat} {c : SCtor} (hj : j < b.ntypes) (hc' : c ∈ 
   rw [interp_congr (hct.mono fun x hx => BlockModel.Setting.hag₃₁ h2 h3 x hx)]
   simpa [interp] using hs
 
-/-- Fitting fields form an `Ext` over the field types (as `ffit_ext`). -/
 theorem ffit_extAt {j : Nat} {c : SCtor} (hj : j < b.ntypes) (hc' : c ∈ (b.types[j]!).ctors)
     {ls : List Nat} (hl : ls.length = b.uvars) {ps : List V} (hps : Ext M ls b.params [] ps)
     {xs : List V} (hx : FFit M ls (carrier M ls b ps.reverse) c.fields ps.reverse xs) :
@@ -544,9 +529,6 @@ theorem ffit_extAt {j : Nat} {c : SCtor} (hj : j < b.ntypes) (hc' : c ∈ (b.typ
   rw [e] at hsat3
   exact (Ext.of_sat (by simp [hxl]) hsat3).2
 
-/-- Iota for a constructor without recursive fields, any member `j` and constructor `q`, at any motives
-and minors typed as `pre_facts` reads them: the recursor at the constructor is the minor applied to the
-fields, in the motive at the constructor's indices. -/
 theorem rec_iotaNR {j q : Nat} {c : SCtor} (hcq : (ctorsOf b j)[q]? = some c) (hrf : c.recFields = [])
     {ls : List Nat} (hl : ls.length = b.recUvars) {ps mots mins : List V}
     (hP : Ext (M₃ M b) ls ((List.range b.nparams).map fun i => b.binder b.params[i]!) [] ps)
@@ -602,9 +584,6 @@ theorem rec_iotaNR {j q : Nat} {c : SCtor} (hcq : (ctorsOf b j)[q]? = some c) (h
   rw [hstep] at hrec
   exact ⟨rfl, hrec⟩
 
-/-- A minor `λ fs, H` for constructor `q` of index-free member `j` (no recursive fields) lies in its minor
-type at any motives and earlier minors, when `H` at fitting fields lies in the motive at the constructor
-(as `dummy_minor_mem`, with the body and the motive general). -/
 theorem minor_mem {j q : Nat} {c : SCtor} (hcq : (ctorsOf b j)[q]? = some c) (hrf : c.recFields = [])
     (hidx : (b.types[j]!).indices = []) {ls : List Nat} (hl : ls.length = b.uvars)
     {ps zs mots mins₀ : List V} (hps : Ext M ls b.params [] ps) {d : Nat}
@@ -731,8 +710,6 @@ theorem minor_mem {j q : Nat} {c : SCtor} (hcq : (ctorsOf b j)[q]? = some c) (hr
   rw [hintro, show xs.reverse ++ (ps ++ zs).reverse = (ps ++ zs ++ xs).reverse by simp]
   exact hH xs hfit
 
-/-- The recursor of member `j` at projection-shaped motives and minors (as `rec_val`): member `j`'s motive
-`λ z, G` and minor `λ fs, H`, every other member's dummy motive and minors at `T`. -/
 theorem rec_valM {j : Nat} {c : SCtor} (hc : EtaFacts b j c) {ls : List Nat}
     (hl : ls.length = b.uvars) {ps zs : List V} (hps : Ext M ls b.params [] ps) {d : Nat}
     (hd : b.nparams + zs.length = d) (lv : VLevel) (hlv : b.large = false → lv.eval ls = 0)
@@ -786,7 +763,6 @@ theorem rec_valM {j : Nat} {c : SCtor} (hc : EtaFacts b j c) {ls : List Nat}
     have hi := mkTower_mem_extSet M _ (S.ctor_result hl hcq hps hx)
     have := enc_mem S.hK (S.hSmall hl hps) (S.hBound hl hps) hj hcq hx hi
     simpa [cidx, hcidx] using this
-  -- the motive and minor values, as one list each
   let ev : VExpr → V := fun e => interp (M₃ M b) ls e (ps ++ zs).reverse
   let mE : Nat → VExpr := fun k => if k = j then
       .lam (appN (.const (b.types[j]!).name (ownLevels b.uvars)) (vars d 0 b.nparams)) G
@@ -802,7 +778,7 @@ theorem rec_valM {j : Nat} {c : SCtor} (hc : EtaFacts b j c) {ls : List Nat}
     intro k hk; simp [hmv, hk]
   have hmotj : ev (mE j) = clam (app (carrier M ls b ps.reverse j) (mkTower []))
       (fun z => interp (M₃ M b) ls G (z :: (ps ++ zs).reverse)) := by
-    simp only [ev, mE, if_pos rfl, interp]; rw [hSv]
+    simp only [ev, mE, ite_eq_left rfl, interp]; rw [hSv]
   have hP : Ext (M₃ M b) ls' ((List.range b.nparams).map fun i => b.binder b.params[i]!) [] ps :=
     (S.ext_params hag hM3 ps).mpr (by rw [hbl]; exact hps)
   have hT' : Ext (M₃ M b) ls' ((List.range b.ntypes).map b.motiveTy) (ps.reverse ++ []) mots := by
@@ -819,7 +795,7 @@ theorem rec_valM {j : Nat} {c : SCtor} (hc : EtaFacts b j c) {ls : List Nat}
       simp only [motSp, hidx, piTel, List.length_nil, List.take_zero, List.reverse_nil]
       exact clam_mem_cpi fun z hz => hG z hz
     · have := dummy_motive_mem S h2 h3 hc hl1 hlj hl hps hd hm0 lv hlv T hT
-      simp only [ev, mE, if_neg hlj]
+      simp only [ev, mE, ite_eq_right hlj]
       rw [hls']; exact this
   have hN : Ext (M₃ M b) ls' (minorList b) ((ps ++ mots).reverse ++ []) mins := by
     rw [hminv]
@@ -850,13 +826,13 @@ theorem rec_valM {j : Nat} {c : SCtor} (hc : EtaFacts b j c) {ls : List Nat}
       subst hq0
       have hc0 : (b.types[k]!).ctors[0] = c := by
         have := hcq'; rw [hcq] at this; exact (Option.some.inj this).symm
-      rw [hc0, if_pos rfl, hls']
+      rw [hc0, ite_eq_left rfl, hls']
       refine S.minor_mem h2 h3 hcq hrf hidx hl hps hd hmotl hmin0 lv H (hmotk k hk) fun xs hx => ?_
       rw [hmotj, app_clam (henc xs hx)]
       exact hH xs hx
-    · rw [if_neg hkj, hls']
+    · rw [ite_eq_right hkj, hls']
       exact dummy_minor_mem S h2 h3 hc hk hkj hcq' hl hps hd hmotl hmin0 lv T
-        (by rw [hmotk k hk]; simp only [ev, mE, if_neg hkj])
+        (by rw [hmotk k hk]; simp only [ev, mE, ite_eq_right hkj])
   have hfit' : FFit M (blev b ls') (carrier M (blev b ls') b ps.reverse) c.fields ps.reverse fs := by
     rw [hbl]; exact hfit
   obtain ⟨h1, -⟩ := S.rec_iotaNR h2 h3 hcq hrf hl' hP hT' hN hfit'
@@ -893,7 +869,6 @@ theorem rec_valM {j : Nat} {c : SCtor} (hc : EtaFacts b j c) {ls : List Nat}
   rw [hy, hconst, h1, hmj0, hval]
   exact ⟨rfl, hH fs hfit⟩
 
-/-- The projection's value (as `proj_val'`). -/
 theorem projVM_val {j : Nat} {c : SCtor} (hc : EtaFacts b j c) {ls : List Nat}
     (hl : ls.length = b.uvars) {ps : List V} (hps : Ext M ls b.params [] ps) (i : Nat) :
     ∀ {d : Nat} {zs fs : List V}, b.nparams + zs.length = d →
@@ -949,7 +924,6 @@ theorem projVM_val {j : Nat} {c : SCtor} (hc : EtaFacts b j c) {ls : List Nat}
         univ ((c.fields[i]!).sort.eval ls) := fun fz hfz =>
     S.field_mem_sortAt h2 h3 hj hc' hl hps hi (fs := fz.take i)
       (by rw [List.length_take, hlen_of fz hfz]; omega) (hpre_of fz hfz)
-  -- field `i`'s type with earlier fields read through `projVM`, at fields `fz` behind `rest`
   have hsubv : ∀ (rest : List V) (g : Nat → VExpr) (fz : List V), fz.length = c.fields.length →
       (∀ k, k < i → interp (M₃ M b) ls (g k) (ps ++ rest).reverse = fz.getD (i - 1 - k) pt) →
       (∀ k, i ≤ k → g k = var (ps ++ rest).length (b.nparams - 1 - (k - i))) →
@@ -1063,7 +1037,6 @@ theorem projVM_val {j : Nat} {c : SCtor} (hc : EtaFacts b j c) {ls : List Nat}
   simp only [List.length_append, List.length_cons, List.length_nil, hplen]
   rw [show d + 1 + i - (b.nparams + (zs.length + (0 + 1))) = i by omega]
 
-/-- The eta law for member `j` (as `eta_core`). -/
 theorem etaM_core {j : Nat} {c : SCtor} (hc : EtaFacts b j c) {ls : List Nat}
     (hl : ls.length = b.uvars) {ws : List V}
     (hws : Ext (M₃ M b) ls (b.params ++
@@ -1161,7 +1134,6 @@ theorem etaM_core {j : Nat} {c : SCtor} (hc : EtaFacts b j c) {ls : List Nat}
     (List.take_append_of_le_length (by simp [hfl])).trans (List.take_of_length_le (by simp [hfl]))
   rw [htk, List.reverse_reverse]
 
-/-- Member `k`'s dummy motive under `d` binders is scoped when `T` is. -/
 theorem dummyMotive_scoped {k : Nat} (hk : k < b.ntypes) {d : Nat} (hd : b.nparams ≤ d) {T : VExpr}
     (hT : Scoped (Dom env₃) d T) : Scoped (Dom env₃) d (b.dummyMotive k d T) := by
   have hle : ∀ x, Dom env₁ x → Dom env₃ x := fun x hx =>
@@ -1188,7 +1160,6 @@ theorem dummyMotive_scoped {k : Nat} (hk : k < b.ntypes) {d : Nat} (hd : b.npara
     exact Scoped.forallE ⟨hT.1.liftN.mono (by omega), constsIn_liftN.mpr hT.2⟩
       ⟨hT.1.liftN.mono (by omega), constsIn_liftN.mpr hT.2⟩
 
-/-- A dummy minor under `d` binders is scoped when `T` is. -/
 theorem dummyMinor_scoped {k : Nat} (hk : k < b.ntypes) {c' : SCtor} (hc' : c' ∈ (b.types[k]!).ctors)
     {d : Nat} (hd : b.nparams ≤ d) {T : VExpr} (hT : Scoped (Dom env₃) d T) :
     Scoped (Dom env₃) d (b.dummyMinor c' d T) := by
@@ -1198,7 +1169,6 @@ theorem dummyMinor_scoped {k : Nat} (hk : k < b.ntypes) {c' : SCtor} (hc' : c' �
   rw [hl]
   exact Scoped.lam ⟨hT.1.liftN, constsIn_liftN.mpr hT.2⟩ ⟨show 0 < _ by omega, trivial⟩
 
-/-- Member `j`'s projections are scoped (as `projV_scoped'`). -/
 theorem projVM_scoped' {j : Nat} {c : SCtor} (hc : EtaFacts b j c) (i : Nat) :
     ∀ {d : Nat}, b.nparams ≤ d → i < c.fields.length →
     Scoped (Dom env₃) (d + 1) (b.projVM j c (d + 1) (var (d + 1) d) i) := by
@@ -1294,7 +1264,6 @@ theorem projVM_scoped' {j : Nat} {c : SCtor} (hc : EtaFacts b j c) (i : Nat) :
     · simp only [hkj, ite_false]; exact S.dummyMinor_scoped h2 h3 hk' hc'' (by omega) hTs
   · exact Scoped.var (by omega)
 
-/-- Scoping of the rule (as `etaRule_scoped`). -/
 theorem ruleM_scoped {j : Nat} {c : SCtor} (hc : EtaFacts b j c) :
     Scoped (Dom env₃) 0 (ruleM b j c).lhs ∧ Scoped (Dom env₃) 0 (ruleM b j c).rhs ∧
       Scoped (Dom env₃) 0 (ruleM b j c).type := by
@@ -1319,7 +1288,6 @@ theorem ruleM_scoped {j : Nat} {c : SCtor} (hc : EtaFacts b j c) :
   · rw [hDl, Nat.zero_add]
     exact Scoped.appN (Scoped.const (hle _ (S.type_dom hj))) (Scoped.vars (by omega))
 
-/-- The rule's law (as `eta_law`). -/
 theorem ruleM_law {j : Nat} {c : SCtor} (hc : EtaFacts b j c) {ls : List Nat}
     (hl : ls.length = (ruleM b j c).uvars) (ρ : List V) :
     interp (M₃ M b) ls (ruleM b j c).lhs ρ = interp (M₃ M b) ls (ruleM b j c).rhs ρ ∧
@@ -1333,7 +1301,6 @@ theorem ruleM_law {j : Nat} {c : SCtor} (hc : EtaFacts b j c) {ls : List Nat}
   · have := (S.etaM_core h2 h3 hc hl hws).1; simpa using this
   · have := (S.etaM_core h2 h3 hc hl hws).2; simpa using this
 
-/-- Every eta rule of the block is scoped and valid. -/
 theorem etaRules_good {r : VDefEq} (hr : r ∈ b.etaRules) :
     (Scoped (Dom env₃) 0 r.lhs ∧ Scoped (Dom env₃) 0 r.rhs ∧ Scoped (Dom env₃) 0 r.type) ∧
     ∀ {ls : List Nat}, ls.length = r.uvars → ∀ ρ : List V,
@@ -1367,7 +1334,6 @@ namespace Setting
 variable {M : CInterp V} {env env₁ : VEnv} {b : SBlock} (S : Setting M env env₁ b)
 include S
 
-/-- The plain step's eta (`Admits.model`'s plain case): every rule of `etaRules` in turn. -/
 theorem eta_model {env' : VEnv} (hadd : b.add env = some env') (hM' : IsModel (M₃ M b) env')
     (hG' : Good env') : IsModel (M₃ M b) (b.addEta env') ∧ Good (b.addEta env') := by
   obtain ⟨e₁, e₂, e₃, h1, h2, h3, rfl⟩ := add_spec hadd

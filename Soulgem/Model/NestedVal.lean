@@ -1,4 +1,13 @@
-import Soulgem.Model.NestedExt
+module
+
+public import Soulgem.Model.NestedExt
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
 
 /-! # Auxiliary constructors read as their container constructors -/
 

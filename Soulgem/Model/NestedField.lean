@@ -1,4 +1,12 @@
-import Soulgem.Model.NestedData
+module
+
+public import Soulgem.Model.NestedData
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+
+@[expose] public section
 
 /-! # Nested blocks: auxiliary constructors field by field -/
 

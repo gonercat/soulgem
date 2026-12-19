@@ -1,10 +1,46 @@
-import Sgcheck.U.SweepPlain
-import Sgcheck.U.SweepBlockTab
+module
 
-/-! # The plain row's passing theorem
+public import Sgcheck.U.SweepPlain
+public import Sgcheck.U.SweepBlockTab
+import all Init.Data.Array.Basic
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Nat.Power2.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Range.Basic
+import all Init.Data.Repr
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Extra
+import all Init.Data.ToString.Name
+import all Init.Grind.Lemmas
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.ShareCommon
+import all Init.Util
+import all Init.WFExtrinsicFix
+import all Lean.Data.KVMap
+import all Lean.Data.Name
+import all Lean.Expr
+import all Lean.Level
+import all Std.Data.DHashMap.Basic
+import all Std.Data.DHashMap.Internal.AssocList.Basic
+import all Std.Data.DHashMap.Internal.Defs
+import all Std.Data.DHashMap.Internal.Index
+import all Std.Data.DHashMap.Raw
 
-The pieces: environments of the sweep's `b.add` against the chain's, `detB` at the sweep's environment read at the
-chain's, the projection templates' soundness, the tables after the row, `plainRow_pass`. -/
+@[expose] public section
+
+/-! # The plain row's passing theorem -/
 
 namespace Sgcheck.U.Sweep
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK Soulgem.SpecK.Transfer Soulgem.Checker Soulgem.BlockModel Soulgem.Nested
@@ -18,7 +54,7 @@ theorem hitB_cons {a b : VEnv} (h : ∀ c ci, a.constants c = some ci → b.cons
   · rename_i c ls args hs
     cases hc : a.constants c with
     | none => simp only [hc] at ht; exact absurd ht (by simp)
-    | some ci => simp only [hc] at ht; simp only [hs, h c ci hc]; exact ht
+    | some ci => simp only [hc] at ht; simp only [h c ci hc]; exact ht
   · exact absurd ht (by simp)
 
 theorem occB_cons {a b : VEnv} (h : ∀ c ci, a.constants c = some ci → b.constants c = some ci) {uv : Nat} {x D : VExpr} :
@@ -37,10 +73,9 @@ theorem detB_cons {a b : VEnv} (h : ∀ c ci, a.constants c = some ci → b.cons
   simp only [List.all_eq_true] at ht ⊢
   exact fun i hi => occB_cons h (ht i hi)
 
-/-- A passing `detB` at a smaller environment gives determinacy at a larger one (`detB_sound` after `detB_cons`). -/
-theorem detB_det {a b : VEnv} (h : ∀ c ci, a.constants c = some ci → b.constants c = some ci) {df : VDefEq}
-    (ht : detB a df = true) : Det b df.uvars (lamSplit df.lhs).1 (lamSplit df.lhs).2 :=
-  detB_sound (detB_cons h ht)
+theorem detB_det {a b : VEnv} (hO : b.Ordered) (h : ∀ c ci, a.constants c = some ci → b.constants c = some ci)
+    {df : VDefEq} (ht : detB a df = true) : Det b df.uvars (lamSplit df.lhs).1 (lamSplit df.lhs).2 :=
+  detB_sound hO (detB_cons h ht)
 
 /-! ## The block's environments, sweep against chain -/
 
@@ -93,9 +128,9 @@ open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK Soulgem.SpecK.Transfer So
 theorem projChkStep_sound {env : VEnv} {U : Nat} (hM : MetaK env) {pcx : Cx} (hI : ProjInj env pcx) {b : SBlock}
     {mark : Nat} {ts1 : TSt} (hm : mark = ts1.u.s.size) (hcx : CxOK env pcx ts1.u)
     {p : Array (Option Nat) × TSt × Tr} (hso : SOk p.2.1.u) (hpre : StPre ts1.u p.2.1.u) {j? : Option Nat}
-    (hj : ∀ j, j? = some j → j < mark ∧ LevelsWF U (ts1.u.s.tm j)) :
+    (hj : ∀ j, j? = some j → j < mark ∧ LevelsWF U (ts1.u.s.tm j 0 0)) :
     ∃ x? : Option Nat, (projChkStep b pcx mark p j?).1 = p.1.push x? ∧
-      (∀ x, x? = some x → j? = some x ∧ ∃ T, env.HasType U [] (ts1.u.s.tm x) T) ∧
+      (∀ x, x? = some x → j? = some x ∧ ∃ T, env.HasType U [] (ts1.u.s.tm x 0 0) T) ∧
       SOk (projChkStep b pcx mark p j?).2.1.u ∧ StPre ts1.u (projChkStep b pcx mark p j?).2.1.u ∧
       (projChkStep b pcx mark p j?).2.1.src = p.2.1.src := by
   unfold projChkStep
@@ -103,6 +138,12 @@ theorem projChkStep_sound {env : VEnv} {U : Nat} (hM : MetaK env) {pcx : Cx} (hI
   | none => exact ⟨none, rfl, (fun _ h => nomatch h), hso, hpre, rfl⟩
   | some j =>
     obtain ⟨hjm, hjl⟩ := hj j rfl
+    dsimp only
+    by_cases hcl : (fresh p.2.1).u.s.rng j ≠ 0 ∨ (fresh p.2.1).u.s.lvl j ≠ 0
+    · rw [if_pos hcl]; exact ⟨none, rfl, (fun _ h => nomatch h), hso, hpre, rfl⟩
+    rw [if_neg hcl]
+    simp only [not_or, Decidable.not_not] at hcl
+    obtain ⟨hr0, hl0⟩ := hcl
     rcases hr : runTM (fresh p.2.1) (TM.u (M.check pcx M.depth 0 j)) with ⟨r1, tsC⟩
     cases r1 with
     | error m => simp only [hr]; exact ⟨none, rfl, (fun _ h => nomatch h), hso, hpre, trivial⟩
@@ -112,8 +153,11 @@ theorem projChkStep_sound {env : VEnv} {U : Nat} (hM : MetaK env) {pcx : Cx} (hI
       have hS := hso.fresh env U
       have hcx1 : CxOK env pcx (fresh p.2.1).u := (hcx.pre hpre).pre hfr
       have hjs : j < (fresh p.2.1).u.s.size := Nat.lt_of_lt_of_le hjm (hm ▸ hpre.size)
-      have hok := (checksOK hM M.depth pcx hI).check 0 j (fresh p.2.1).u hS hcx1 hso.cx0 hjs _ _ hrun
-      obtain ⟨hS1, hE1, hq⟩ := hok
+      have hP0 : StPre ts1.u (fresh p.2.1).u := hpre.trans hfr
+      have hv : LevelsWF U ((fresh p.2.1).u.s.tm j 0 0) := by rw [hP0.tm j (hm ▸ hjm)]; exact hjl
+      have hImg : ImgAt (fresh p.2.1).u.s [] j ((fresh p.2.1).u.s.tm j 0 0) :=
+        ImgAt.of_closed hS.store hjs hr0 hl0 rfl
+      obtain ⟨hS1, hE1, -, hty⟩ := ok_check_at hM hI M.depth 0 hS hcx1 hImg hv trivial _ _ hrun
       have hP1 : StPre ts1.u tsC.u := (hpre.trans hfr).trans (StPre.of_ext hE1)
       rcases hc : runTM tsC (TM.u (M.compactTo mark #[])) with ⟨r2, ts2⟩
       cases r2 with
@@ -122,11 +166,7 @@ theorem projChkStep_sound {env : VEnv} {U : Nat} (hM : MetaK env) {pcx : Cx} (hI
         obtain ⟨hcp, hsrc2⟩ := runTM_u hc
         obtain ⟨hS3, hP3, -, -⟩ := compactTo_pre (env := env) (U := U) (st0 := ts1.u) (roots := #[]) hS1.store
           hP1.size hP1.tm hP1.zero hP1.succ hP1.btrue hP1.dbl (by rw [← hm]; exact hcp)
-        have hT : ∃ T, env.HasType U [] (ts1.u.s.tm j) T := by
-          have hjt : tsC.u.s.tm j = ts1.u.s.tm j := hP1.tm j (hm ▸ hjm)
-          have := CheckQ.base hq [] (by rw [Γx_zero]; trivial) (by rw [hjt]; exact hjl)
-          rw [Γx_zero, hjt] at this
-          exact ⟨_, this⟩
+        have hT : ∃ T, env.HasType U [] (ts1.u.s.tm j 0 0) T := ⟨_, by rw [← hP0.tm j (hm ▸ hjm)]; exact hty⟩
         simp only [hr, hc]
         exact ⟨some j, rfl, fun x hx => by cases hx; exact ⟨rfl, hT⟩, hS3.sok, hP3, by rw [hsrc2, hsrc]; rfl⟩
 
@@ -137,10 +177,8 @@ open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK Soulgem.SpecK.Transfer So
 
 /-! ## The projection templates: interning -/
 
-/-- An interned template: in the store, with levels well formed, determinate variables (at the sweep's environment) and
-the shape `CxOK.projs` reads. -/
 def IdOK (U : Nat) (S : Name) (envS : VEnv) (ts : TSt) (j : Nat) : Prop :=
-  j < ts.u.s.size ∧ ∃ fe, ts.u.s.tm j = normLvE fe ∧ levelsWFB U fe = true ∧
+  j < ts.u.s.size ∧ ∃ fe, ts.u.s.tm j = (fun _ _ => normLvE fe) ∧ levelsWFB U fe = true ∧
     detB envS { uvars := U, lhs := fe, rhs := fe, type := default } = true ∧ projShapeB S U fe = true
 
 theorem IdOK.pre {U S envS} {ts ts' : TSt} {j : Nat} (h : IdOK U S envS ts j) (hp : StPre ts.u ts'.u) :
@@ -172,7 +210,7 @@ open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK Soulgem.SpecK.Transfer So
 
 /-! ## The projection templates: the two folds -/
 
-theorem projId_fold_sound (b : SBlock) (ps : PSite) (env₁ : VEnv) {ts0 : TSt} (h0 : SOk ts0.u) :
+theorem projId_fold_sound (b : SBlock) (ps : PSite) (env₁ : VEnv) {ts0 : TSt} (_h0 : SOk ts0.u) :
     ∀ (xs : List Nat) (p : Array (Option Nat) × TSt × Tr), SOk p.2.1.u → StPre ts0.u p.2.1.u → p.2.1.src = ts0.src →
       (∀ x, some x ∈ p.1.toList → IdOK b.uvars (b.types[0]!).name env₁ p.2.1 x) →
       let q := xs.foldl (projIdStep b ps env₁) p
@@ -193,13 +231,13 @@ theorem projId_fold_sound (b : SBlock) (ps : PSite) (env₁ : VEnv) {ts0 : TSt} 
 
 theorem projChk_fold_sound {env : VEnv} {U : Nat} (hM : MetaK env) {pcx : Cx} (hI : ProjInj env pcx) {b : SBlock}
     {S : Name} {envS : VEnv} {ts1 : TSt} {mark : Nat} (hm : mark = ts1.u.s.size) (hcx : CxOK env pcx ts1.u)
-    (hU : ∀ j, IdOK U S envS ts1 j → LevelsWF U (ts1.u.s.tm j)) :
+    (hU : ∀ j, IdOK U S envS ts1 j → LevelsWF U (ts1.u.s.tm j 0 0)) :
     ∀ (xs : List (Option Nat)) (p : Array (Option Nat) × TSt × Tr), SOk p.2.1.u → StPre ts1.u p.2.1.u →
-      p.2.1.src = ts1.src → (∀ x, some x ∈ p.1.toList → ∃ T, env.HasType U [] (ts1.u.s.tm x) T) →
+      p.2.1.src = ts1.src → (∀ x, some x ∈ p.1.toList → ∃ T, env.HasType U [] (ts1.u.s.tm x 0 0) T) →
       (∀ j, some j ∈ xs → IdOK U S envS ts1 j) →
       let q := xs.foldl (projChkStep b pcx mark) p
       SOk q.2.1.u ∧ StPre ts1.u q.2.1.u ∧ q.2.1.src = ts1.src ∧
-        (∀ x, some x ∈ q.1.toList → (some x ∈ p.1.toList ∨ some x ∈ xs) ∧ ∃ T, env.HasType U [] (ts1.u.s.tm x) T) := by
+        (∀ x, some x ∈ q.1.toList → (some x ∈ p.1.toList ∨ some x ∈ xs) ∧ ∃ T, env.HasType U [] (ts1.u.s.tm x 0 0) T) := by
   intro xs
   induction xs with
   | nil => intro p h1 h2 h3 h4 _; exact ⟨h1, h2, h3, fun x hx => ⟨Or.inl hx, h4 x hx⟩⟩
@@ -209,7 +247,7 @@ theorem projChk_fold_sound {env : VEnv} {U : Nat} (hM : MetaK env) {pcx : Cx} (h
       (fun j hj => by
         have := h5 j (by rw [hj]; exact List.mem_cons_self ..)
         exact ⟨hm ▸ this.1, hU j this⟩)
-    have h4' : ∀ x, some x ∈ (projChkStep b pcx mark p j?).1.toList → ∃ T, env.HasType U [] (ts1.u.s.tm x) T := by
+    have h4' : ∀ x, some x ∈ (projChkStep b pcx mark p j?).1.toList → ∃ T, env.HasType U [] (ts1.u.s.tm x 0 0) T := by
       intro x hx
       rw [hf] at hx
       simp only [Array.toList_push, List.mem_append, List.mem_singleton] at hx
@@ -238,8 +276,8 @@ open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK Soulgem.SpecK.Transfer So
 theorem cxOK_projs_insert {env : VEnv} {cty defs rules etas kenv shapes fams cap projs} {st st' : St}
     (hx : CxOK env (cxOf cty defs rules etas kenv shapes fams cap projs) st) (hp : StPre st st') (k : Name) (u : Nat)
     (ids : Array (Option Nat))
-    (hn : ∀ f, some f ∈ ids.toList → f < st'.s.size ∧ ∃ fe Cs, st'.s.tm f = normLvE fe ∧
-      (∃ T, env.HasType u [] (st'.s.tm f) T) ∧
+    (hn : ∀ f, some f ∈ ids.toList → f < st'.s.size ∧ ∃ fe Cs, st'.s.tm f = (fun _ _ => normLvE fe) ∧
+      (∃ T, env.HasType u [] (st'.s.tm f 0 0) T) ∧
       (lamSplit fe).1 = Cs ++ [(varsL Cs.length).foldl .app (.const k.getPrefix ((List.range u).map .param))] ∧
       Det env u (lamSplit fe).1 (lamSplit fe).2) :
     CxOK env (cxOf cty defs rules etas kenv shapes fams cap (projs.insert k (u, ids))) st' := by
@@ -249,7 +287,7 @@ theorem cxOK_projs_insert {env : VEnv} {cty defs rules etas kenv shapes fams cap
   rw [Std.HashMap.getElem?_insert] at hpr'
   by_cases hk : k = r
   · subst hk
-    simp only [beq_self_eq_true, if_true, Option.some.injEq, Prod.mk.injEq] at hpr'
+    simp only [beq_self_eq_true, ite_true, Option.some.injEq, Prod.mk.injEq] at hpr'
     obtain ⟨rfl, rfl⟩ := hpr'
     exact hn f hf
   · have hkb : (k == r) = false := by simpa using hk
@@ -285,39 +323,41 @@ theorem projPhase_sound {cfg : Cfg} {st : SwSt} {ts : TSt} {b : SBlock} {env₁ 
   · rename_i b' c' hsite
     split
     · rename_i hnn
-      dsimp only
-      generalize hid : (List.range (PSite.block b' c').nfields).foldl (projIdStep b (PSite.block b' c') env₁) (#[], ts, #[]) = q1
-      obtain ⟨ids, ts1, tr1⟩ := q1
-      dsimp only
-      have hId := projId_fold_sound b (PSite.block b' c') env₁ hso (List.range (PSite.block b' c').nfields)
-        (#[], ts, #[]) hso (StPre.refl _) rfl (fun x hx => by simp at hx)
-      rw [hid] at hId
-      obtain ⟨hs1, hp1, hsrc1, hids⟩ := hId
-      simp only [] at hs1 hp1 hsrc1 hids
-      have hcx1 : CxOK env (st.cx cfg) ts1.u := hcx.pre hp1
-      have hU : ∀ j, IdOK b.uvars (b.types[0]!).name env₁ ts1 j → LevelsWF b.uvars (ts1.u.s.tm j) := by
-        intro j hj
-        obtain ⟨-, fe, h1, h2, -, -⟩ := hj
-        rw [h1]; exact levelsWF_normLvE (levelsWFB_sound h2)
-      generalize hch : ids.foldl (projChkStep b (st.cx cfg) ts1.u.s.size) (#[], ts1, #[]) = q2
-      obtain ⟨ids', ts2, tr2⟩ := q2
-      dsimp only
-      have hCh := projChk_fold_sound (b := b) hM hI (S := (b.types[0]!).name) (envS := env₁) (U := b.uvars)
-        (mark := ts1.u.s.size) rfl hcx1 hU ids.toList (#[], ts1, #[]) hs1 (StPre.refl _) rfl (fun x hx => by simp at hx)
-        (fun j hj => hids j hj)
-      simp only [Array.foldl_toList] at hCh
-      rw [hch] at hCh
-      obtain ⟨hs2, hp2, hsrc2, hmem⟩ := hCh
       split
-      · refine ⟨hs2, hp1.trans hp2, hsrc2.trans hsrc1, ?_⟩
-        refine cxOK_projs_insert hcx0 (hp1.trans hp2) (b.recName 0) b.uvars ids' fun f hf => ?_
-        obtain ⟨hm1, hT⟩ := hmem f hf
-        have hf1 : some f ∈ ids.toList := by simpa using hm1
-        obtain ⟨hlt, fe, h1, -, h3, h4⟩ := hids f hf1
-        obtain ⟨Cs, hCs⟩ := projShapeB_sound h4
-        refine ⟨Nat.lt_of_lt_of_le hlt hp2.size, fe, Cs, (hp2.tm f hlt).trans h1, ?_, hCs, detB_det hle h3⟩
-        rw [hp2.tm f hlt]; exact hT
-      · exact ⟨hs2, hp1.trans hp2, hsrc2.trans hsrc1, hcx.pre (hp1.trans hp2)⟩
+      · dsimp only
+        generalize hid : (List.range (PSite.block b' c').nfields).foldl (projIdStep b (PSite.block b' c') env₁) (#[], ts, #[]) = q1
+        obtain ⟨ids, ts1, tr1⟩ := q1
+        dsimp only
+        have hId := projId_fold_sound b (PSite.block b' c') env₁ hso (List.range (PSite.block b' c').nfields)
+          (#[], ts, #[]) hso (StPre.refl _) rfl (fun x hx => by simp at hx)
+        rw [hid] at hId
+        obtain ⟨hs1, hp1, hsrc1, hids⟩ := hId
+        simp only [] at hs1 hp1 hsrc1 hids
+        have hcx1 : CxOK env (st.cx cfg) ts1.u := hcx.pre hp1
+        have hU : ∀ j, IdOK b.uvars (b.types[0]!).name env₁ ts1 j → LevelsWF b.uvars (ts1.u.s.tm j 0 0) := by
+          intro j hj
+          obtain ⟨-, fe, h1, h2, -, -⟩ := hj
+          rw [h1]; exact levelsWF_normLvE (levelsWFB_sound h2)
+        generalize hch : ids.foldl (projChkStep b (st.cx cfg) ts1.u.s.size) (#[], ts1, #[]) = q2
+        obtain ⟨ids', ts2, tr2⟩ := q2
+        dsimp only
+        have hCh := projChk_fold_sound (b := b) hM hI (S := (b.types[0]!).name) (envS := env₁) (U := b.uvars)
+          (mark := ts1.u.s.size) rfl hcx1 hU ids.toList (#[], ts1, #[]) hs1 (StPre.refl _) rfl (fun x hx => by simp at hx)
+          (fun j hj => hids j hj)
+        simp only [Array.foldl_toList] at hCh
+        rw [hch] at hCh
+        obtain ⟨hs2, hp2, hsrc2, hmem⟩ := hCh
+        split
+        · refine ⟨hs2, hp1.trans hp2, hsrc2.trans hsrc1, ?_⟩
+          refine cxOK_projs_insert hcx0 (hp1.trans hp2) (b.recName 0) b.uvars ids' fun f hf => ?_
+          obtain ⟨hm1, hT⟩ := hmem f hf
+          have hf1 : some f ∈ ids.toList := by simpa using hm1
+          obtain ⟨hlt, fe, h1, -, h3, h4⟩ := hids f hf1
+          obtain ⟨Cs, hCs⟩ := projShapeB_sound h4
+          refine ⟨Nat.lt_of_lt_of_le hlt hp2.size, fe, Cs, (hp2.tm f hlt).trans h1, ?_, hCs, detB_det hM.ordered hle h3⟩
+          rw [hp2.tm f hlt]; exact hT
+        · exact ⟨hs2, hp1.trans hp2, hsrc2.trans hsrc1, hcx.pre (hp1.trans hp2)⟩
+      · exact ⟨hso, StPre.refl _, rfl, hcx0⟩
     · exact ⟨hso, StPre.refl _, rfl, hcx0⟩
   · exact ⟨hso, StPre.refl _, rfl, hcx0⟩
 
@@ -339,11 +379,11 @@ theorem rulesVAdd_get (dqs : List VDefEq) : ∀ (m : Std.HashMap Name (Array VDe
     rcases h' with h' | h'
     · by_cases hr : vhead (lamBody dq.lhs) = r
       · subst hr
-        simp only [Std.HashMap.getD_insert, beq_self_eq_true, if_true, Array.getElem?_push] at h'
+        simp only [Std.HashMap.getD_insert, beq_self_eq_true, ite_true, Array.getElem?_push] at h'
         split at h'
         · rename_i hi; cases h'; exact Or.inr (List.mem_cons_self ..)
         · exact Or.inl h'
-      · simp only [Std.HashMap.getD_insert, show ¬ (vhead (lamBody dq.lhs) == r) = true by simpa using hr, if_false] at h'
+      · simp only [Std.HashMap.getD_insert, show ¬ (vhead (lamBody dq.lhs) == r) = true by simpa using hr] at h'
         exact Or.inl h'
     · exact Or.inr (List.mem_cons_of_mem _ h')
 
@@ -357,11 +397,11 @@ theorem rulesVAdd_pres (dqs : List VDefEq) : ∀ (m : Std.HashMap Name (Array VD
     apply ih
     by_cases hr : vhead (lamBody dq.lhs) = r
     · subst hr
-      simp only [Std.HashMap.getD_insert, beq_self_eq_true, if_true, Array.getElem?_push]
+      simp only [Std.HashMap.getD_insert, beq_self_eq_true, ite_true, Array.getElem?_push]
       have : i ≠ (m.getD (vhead (lamBody dq.lhs)) #[]).size := by
         intro hi; rw [hi] at h; simp at h
-      rw [if_neg this]; exact h
-    · simp only [Std.HashMap.getD_insert, show ¬ (vhead (lamBody dq.lhs) == r) = true by simpa using hr, if_false]
+      rw [ite_eq_right this]; exact h
+    · simp only [Std.HashMap.getD_insert, show ¬ (vhead (lamBody dq.lhs) == r) = true by simpa using hr]
       exact h
 
 
@@ -383,17 +423,17 @@ theorem etaFold_get (cfg : Cfg) (st : SwSt) (ctyI : Std.HashMap Name (Nat × Nat
       · by_cases hk : vhead (lamBody dq.rhs) = k
         · simp only [plainEtaStep] at h'
           rw [Std.HashMap.getElem?_insert] at h'
-          simp only [hk, beq_self_eq_true, if_true] at h'
+          simp only [hk, beq_self_eq_true, ite_true] at h'
           cases h'; exact Or.inr ⟨List.mem_cons_self .., hk⟩
         · simp only [plainEtaStep] at h'
           rw [Std.HashMap.getElem?_insert] at h'
-          simp only [show ¬ (vhead (lamBody dq.rhs) == k) = true by simpa using hk, if_false] at h'
+          simp only [show ¬ (vhead (lamBody dq.rhs) == k) = true by simpa using hk] at h'
           exact Or.inl h'
       · exact Or.inr ⟨List.mem_cons_of_mem _ h'.1, h'.2⟩
     · apply i2 (fun d hd => hne d (List.mem_cons_of_mem _ hd))
       simp only [plainEtaStep]
       rw [Std.HashMap.getElem?_insert]
-      simp only [show ¬ (vhead (lamBody dq.rhs) == k) = true by simpa using hne dq (List.mem_cons_self ..), if_false]
+      simp only [show ¬ (vhead (lamBody dq.rhs) == k) = true by simpa using hne dq (List.mem_cons_self ..)]
       exact h
 
 theorem plainEtas_head {tys : List InductiveType} {b : SBlock} (hM : (List.range b.ntypes).filterMap b.etaRuleM = [])
@@ -407,7 +447,7 @@ theorem plainEtas_head {tys : List InductiveType} {b : SBlock} (hM : (List.range
     simp [plainNames, SBlock.ctors, ht, hct]
   unfold SBlock.etaRules at hd
   rw [hM] at hd
-  simp only [List.append_nil, List.mem_append, Option.mem_toList, Option.mem_def] at hd
+  simp only [List.append_nil, List.mem_append, Option.mem_toList] at hd
   rcases hd with hd | hd
   · unfold SBlock.etaRuleS at hd
     cases hc : b.etaCtor? with
@@ -452,7 +492,7 @@ theorem plainBlock_pass {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDec
     (R : RowEnv cfg st envP env E rec ds (.inductDecl lps nps tys false)) (hsp : spP.Inv E)
     (hbk : buildK linkFuel st.ix.look st.ix.kv (typeOfEnvV st.ix.kv.small st.env) st.rs lps nps tys = some b)
     (hrow : (plainBlock cfg st ⟨.inductDecl lps nps tys false, recs⟩ spP lps nps tys b).1 = true) :
-    ∃ env' envπ env₁ env₂, AdmitsKT baseU E envP rec ∧
+    ∃ env' envπ env₁ env₂, (∃ ax, AdmitsKT ax baseU E envP rec) ∧
       PlainPrem baseU E envP env env' envπ rec lps nps tys recs linkFuel b ∧ plainRefusedB tys b = true ∧
       b.withTypes env = some env₁ ∧ addFold env₁ (ctorConsts b) = some env₂ ∧ Typed env₂ (plainGen tys b) envπ ∧
       SwInv cfg (plainBlock cfg st ⟨.inductDecl lps nps tys false, recs⟩ spP lps nps tys b).2.1 envπ ∧
@@ -470,14 +510,14 @@ theorem plainBlock_pass {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDec
   obtain ⟨⟨hg1, hio⟩, hge⟩ := hG
   have hRef : plainRefusedB tys b = true := genConsts_ok_mono _ _ hg1
   obtain ⟨⟨hNa, hNd⟩, hV⟩ := hN
-  obtain ⟨env', env₁, env₂, hA, hPrem, hadd', hw1, hw2, hCE, hinv1, hsb1, hpl, hxl⟩ :=
+  obtain ⟨env', env₁, env₂, ⟨ax, hA⟩, hPrem, hadd', hw1, hw2, hCE, hinv1, hsb1, hpl, hxl⟩ :=
     plain_prem R hsp hbk hS hNa hNd hV hW hL hRef
   have hP := R.P
   obtain ⟨e1, e2, e3, h1, h2, h3, hen⟩ := BlockModel.add_spec hadd'
   obtain rfl : env₁ = e1 := (Option.some.inj (h1.symm.trans hw1)).symm
   obtain rfl : env₂ = e2 := (Option.some.inj (h2.symm.trans hw2)).symm
   have hSt : ∀ done envX, done <+: plainGen tys b → Typed env₂ done envX → CheckEnvKR envX rec := fun done envX hp hT =>
-    Or.inr (Or.inr (Or.inl ⟨E, envP, env, env', plainEnvK tys b env', env₁, env₂, lps, nps, tys, recs, linkFuel, b, done,
+    Or.inr (Or.inr (Or.inl ⟨_, E, envP, env, env', plainEnvK tys b env', env₁, env₂, lps, nps, tys, recs, linkFuel, b, done,
       hA, hPrem, hRef, hw1, hw2, hp, hT⟩))
   have hle12 : env ≤ env₂ := (addFold_spec (by rwa [BlockModel.withTypes_eq] at hw1)).2.2.1.trans (addFold_spec hw2).2.2.1
   have hcs : ∀ c ∈ typeConsts b ++ ctorConsts b, env₂.constants c.1 = some c.2 := by
@@ -489,7 +529,7 @@ theorem plainBlock_pass {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDec
   let st1 : SwSt := { st with ts := (letPhase cfg st lps tys b).2.1 }
   let g0 : GenSt := { ts := (addTyAll st1.ts st.cty (typeConsts b ++ ctorConsts b)).1, cty := (addTyAll st1.ts st.cty (typeConsts b ++ ctorConsts b)).2, ok := plainRefusedB tys b, tr := #[] }
   have hT1 := genConsts_sound (st := st1) hP R.PI (shapes := plainShapesNo st1 b) (kind := "rec") (gensAll := plainGen tys b) (env₂ := env₂) hSt
-    (recConsts b) g0 [] Typed.nil (by simpa [plainGen, constGens] using List.prefix_append _ _) h3 (hcxA.congr rfl rfl rfl rfl) hsoA
+    (recConsts b) g0 [] Typed.nil (by simp [plainGen, constGens]) h3 (hcxA.congr rfl rfl rfl rfl) hsoA
     (by rw [hsrcA]; exact hinv1.src) hg1
   obtain ⟨hTc, hcx3, hso3, hsrc3, hpre3, hsrceq3⟩ := hT1
   have pf1 : constGens (recConsts b) <+: plainGen tys b := by
@@ -504,13 +544,15 @@ theorem plainBlock_pass {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDec
   have hdf : ∀ dq ∈ iotaList b, env'.defeqs dq := fun dq hdq => by
     rw [henv']; exact foldl_addDefEq_new _ hdq
   have hle3 : e3 ≤ env' := by rw [henv']; exact BlockModel.foldl_addDefEq_le _ _
-  have hT3 := iotaSlots_sound (envR := senv₁) (envF := env') (cty := (plainG1 cfg st1 tys b).cty) (defs := st.defs)
-    (etas := st.etas) (kenv := st.kenv) (shapes := plainShapesNo st1 b) (fams := st.famL) (cap := cfg.cap)
-    (projs := st.projs) (dqs := iotaList b) hdf (fun dq _ hd => detB_det hcons hd)
-    ((plainG1 cfg st1 tys b).ts, st1.rules, #[]) (hcx3.mono hle3) hso3
-  obtain ⟨hcx4, hso4, hpre4, hsrc4⟩ := hT3
   have hT2' : Typed e3 (ruleGens (iotaList b)) env' := by rw [henv']; exact hT2
   have hTc2 : Typed env₂ (constGens (recConsts b) ++ ruleGens (iotaList b)) env' := hTc.append hT2'
+  have hO' : env'.Ordered := (R.P.1 _ ⟨rec, hSt _ _ (by
+    simp only [plainGen, List.append_assoc]; exact (List.prefix_append_right_inj _).2 (List.prefix_append _ _)) hTc2⟩).ordered
+  have hT3 := iotaSlots_sound (envR := senv₁) (envF := env') (cty := (plainG1 cfg st1 tys b).cty) (defs := st.defs)
+    (etas := st.etas) (kenv := st.kenv) (shapes := plainShapesNo st1 b) (fams := st.famL) (cap := cfg.cap)
+    (projs := st.projs) (dqs := iotaList b) hdf (fun dq _ hd => detB_det hO' hcons hd)
+    ((plainG1 cfg st1 tys b).ts, st1.rules, #[]) (hcx3.mono hle3) hso3
+  obtain ⟨hcx4, hso4, hpre4, hsrc4⟩ := hT3
   have hpg : piGen tys (RBlock.plain b) = [] := (plainRefusedB_sound hRef).2
   have hCEe : ∀ k, k < (plainEtas tys b).length → ∀ e, Typed env' (ruleGens ((plainEtas tys b).take k)) e →
       CheckEnvKR e rec := by
@@ -529,7 +571,7 @@ theorem plainBlock_pass {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDec
   have hTall : Typed env₂ (plainGen tys b) (plainEnvK tys b env') := by
     rw [hfoldE]; unfold plainGen; rw [hpg, List.append_nil]
     simpa [List.append_assoc] using hTc2.append hT4.1
-  refine ⟨env', plainEnvK tys b env', env₁, env₂, hA, hPrem, hRef, hw1, hw2, hTall, ?_⟩
+  refine ⟨env', plainEnvK tys b env', env₁, env₂, ⟨ax, hA⟩, hPrem, hRef, hw1, hw2, hTall, ?_⟩
   obtain ⟨hcx5, hso5, hpre5, hsrc5⟩ := hT4.2
   have hCEπ : CheckEnvKR (plainEnvK tys b env') rec := hSt _ _ (List.prefix_refl _) hTall
   have hMπ : MetaK (plainEnvK tys b env') := R.P.1 _ ⟨rec, hCEπ⟩
@@ -554,7 +596,7 @@ theorem plainBlock_pass {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDec
     obtain ⟨v, hv⟩ := hsenv c hc
     refine ⟨v, ?_, by rw [hconsπ]; exact hcons c v hv⟩
     simp only [plainSt2]
-    rw [conAdd_find?, if_pos hc, plainEnvK_constants, hv]; rfl
+    rw [conAdd_find?, ite_eq_left hc, plainEnvK_constants, hv]; rfl
   have hhd : ∀ dq ∈ plainEtas tys b, vhead (lamBody dq.rhs) ∈ plainNames b := fun dq hd =>
     plainEtas_head (plainRefusedB_sound hRef).1 hd
   have hrulesπ : ∀ df ∈ iotaList b ++ plainEtas tys b, (plainEnvK tys b env').defeqs df := fun df hd =>
@@ -593,7 +635,7 @@ theorem plainBlock_pass {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDec
       (plainSt2 cfg st1 ⟨.inductDecl lps nps tys false, recs⟩ senv₁ tys b).ix.con.find? c = st1.ix.con.find? c := by
     intro c hc
     show (conAdd _ _ _).find? c = _
-    rw [conAdd_find?, if_neg hc]; rfl
+    rw [conAdd_find?, ite_eq_right hc]; rfl
   have hfrN : ∀ c, c ∉ plainNames b → (plainEnvK tys b env').constants c = env.constants c := by
     intro c hc
     have := plain_frame hadd' hc

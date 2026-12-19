@@ -5,24 +5,7 @@ public import ConLeche.SetTheory.Derive.Omega
 
 @[expose] public section
 
-/-!
-# The universe tower
-
-`univ 0` is the set of truth values (`univZero`, the `U₀` of Mario
-Carneiro, *The Type Theory of Lean*, master's thesis, Carnegie Mellon
-University, 2019);
-`univ (n+1)` is the chain universe `univChain (n+2)`.  The tower
-starts two levels up the chain so that every positive level has the
-inductive set `univChain 1` as a member — which is what puts `ω`
-inside every positive level (a bare universe need not contain `ω`;
-`V_ω` is one — and `univChain 0` need not be inhabited, the empty set
-satisfying `IsTGUniverse` vacuously, so `univChain 1` is the first chain
-member known to be inductive).  `univ 0 ∈ univ 1` because `univZero`
-is built from `∅` by pairing/power closure inside the inhabited
-universe `univChain 1 ∈ univChain 2`.  Cumulativity holds because
-positive levels are transitive and each level is a member of the
-next.
--/
+/-! # The universe tower -/
 
 namespace ConLeche.SetTheory
 
@@ -30,14 +13,12 @@ universe u
 
 variable {V : Type u} [SetTheory V]
 
-/-- The universe tower interpreting `Sort n`. -/
 noncomputable def univ : Nat → V
   | 0 => univZero
   | n + 1 => univChain (n + 2)
 
 theorem univ_zero : (univ 0 : V) = univZero := by rfl
 
-/-- Positive levels are Grothendieck universes. -/
 theorem univ_isTGUniverse {n : Nat} (hn : n ≠ 0) :
     IsTGUniverse (Mem (V := V)) (univ n) := by
   match n, hn with
@@ -78,7 +59,6 @@ theorem unitSet_mem_univ : ∀ n : Nat, (unitSet : V) ∈ˢ univ n
   | n + 1 =>
     (univ_isTGUniverse (Nat.succ_ne_zero n)).unitSet_mem (univChain_one_mem_univ_succ n)
 
-/- Opaque interface operator (see `Derive/Empty.lean`). -/
 attribute [irreducible] univ
 
 end ConLeche.SetTheory

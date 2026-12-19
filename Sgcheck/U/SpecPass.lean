@@ -1,15 +1,43 @@
-import Sgcheck.U.GenAdm
-import Reach.LinkTN
-import Reach.StepInv
-import Sgcheck.U.Src
+module
 
-/-! # The Spec-premise checks of `AdmitsKT` that read only the log
+public meta import Sgcheck.U.GenAdm
+public import Reach.LinkTN
+public import Reach.StepInv
+public import Sgcheck.U.Src
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Power2.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Repr
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Name
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.Util
+import all Init.WFExtrinsicFix
+import all Lean.Data.KVMap
+import all Lean.Declaration
+import all Lean.Expr
+import all Std.Data.DHashMap.Basic
+import all Std.Data.DHashMap.Internal.AssocList.Basic
+import all Std.Data.DHashMap.Internal.Defs
+import all Std.Data.DHashMap.Internal.Index
+import all Std.Data.DHashMap.Raw
+public import Sgcheck.U.Infer
+public import Soulgem.Model.BlockTypes
 
-The sweep runs these inline, one call per entry, over a small state `SpS` (the declared names as a tree, whether the
-log holds a `.quotDecl`, the entry that declares `Eq`). `SpS.Inv s E` says that each field is what Spec_K's log
-readers (`declaredK E`, `quotInK E`, `eqShapeK E`) read of the log `E`; under it every check equals Spec_K's own
-Bool at `E` (`stagesB_eq`, `freshB_eq`, `quotB_eq`, `coreLogB_eq`). The checks that read the environment or the
-records go through `IxInv` and live in the later parts of this file. -/
+@[expose] public section
+
+/-! # The Spec-premise checks of `AdmitsKT` that read only the log -/
 
 namespace Sgcheck.U
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK Soulgem.SpecK.Transfer Soulgem.BlockModel Soulgem.Nested
@@ -228,11 +256,7 @@ theorem nestedSpecB_sound {base : VEnv} {ix : Ix} {s : LS} {sp : SpS} (hI : IxIn
     by rw [← stagesNestedB_eq hI hS]; exact h4, blockNamesNestedB_sound h5⟩
 
 
-/-! ## The core step's Bool premises over the index
-
-`CoreMatches` asks for typed images (`TrK` carries `HasType`): the sweep types each stated type of the entry with
-`TM.tr`, which gives the existence hypothesis `hT`; the Bool part here is that Spec's translator `trF` returns
-`base`'s own type, so the typed image (equal to `trF`'s by `trF_trK_eq`) is `base`'s. -/
+/-! ## The core step's Bool premises over the index -/
 
 def coreImgB (n : Nat) (ix : Ix) (env : VEnv) (rs : List RBlock) (base : VEnv) (c : Name × List Name × Expr) : Bool :=
   match base.constants c.1 with
@@ -337,8 +361,6 @@ theorem coreSpecB_sound {base : VEnv} {ix : Ix} {s : LS} {sp : SpS} (hI : IxInv 
 
 /-! ## Definitions, theorems and opaques -/
 
-/-- `AdmitsK.defn/thm/opaq`'s log-only premises: the declaration's stages, a safe flag, and a name that is no
-literal's (`IsLitNameG`, and `isLitVB` for `LitInvK`). -/
 def valSpecB (sp : SpS) (d : Declaration) (n : Name) : Bool :=
   stagesB sp d && !IsLitNameG n && !isLitVB n &&
     match d with
@@ -355,12 +377,7 @@ theorem valSpecB_stages {sp : SpS} {E : List KDecl} (h : sp.Inv E) {d : Declarat
   exact ⟨by rw [← stagesB_eq h]; exact h1, h2, h3⟩
 
 
-/-! ## The stage check over the source store
-
-`scopeKP` walks an `Expr` as a tree, and the export's terms are DAGs (a theorem's value can be
-  exponentially
-larger as a tree). `scopeS` walks the source
-store's nodes once each (a set of visited ids), and its result is `scopeKP` of the denoted term. -/
+/-! ## The stage check over the source store -/
 
 /-- `r`, then `k` on its set. -/
 def thenS (r : Option (Std.HashSet Nat)) (k : Std.HashSet Nat → Option (Std.HashSet Nat)) :
@@ -418,8 +435,8 @@ theorem scopeS_sound {s : SStore} (hs : SStore.Inv s) {ok : Name → Bool} :
     intro i S S' hS h
     unfold scopeS at h
     by_cases hc : S.contains i = true
-    · rw [if_pos hc] at h; cases h; exact ⟨hS i hc, hS⟩
-    · rw [if_neg hc] at h
+    · rw [ite_eq_left hc] at h; cases h; exact ⟨hS i hc, hS⟩
+    · rw [ite_eq_right hc] at h
       cases hn : s.nodes[i]? with
       | none => simp [hn] at h
       | some x =>
@@ -431,11 +448,11 @@ theorem scopeS_sound {s : SStore} (hs : SStore.Inv s) {ok : Name → Bool} :
         | const c us =>
           dsimp only at h
           by_cases hok : ok c = true
-          · rw [if_pos hok] at h
+          · rw [ite_eq_left hok] at h
             cases h
             have : scopeKP ok [] (s.tm i) = true := by rw [htm]; simp [SNode.denote, scopeKP, hok]
             exact ⟨this, hS.insert this⟩
-          · rw [if_neg hok] at h; cases h
+          · rw [ite_eq_right hok] at h; cases h
         | app f a =>
           dsimp only at h
           obtain ⟨S1, h1, h2⟩ := thenS_some h
@@ -481,14 +498,14 @@ theorem scopeS_sound {s : SStore} (hs : SStore.Inv s) {ok : Name → Bool} :
         | proj st idx e =>
           dsimp only at h
           by_cases hok : ok st = true
-          · rw [if_pos hok] at h
+          · rw [ite_eq_left hok] at h
             obtain ⟨S1, h1, h2⟩ := thenS_some h
             obtain ⟨p1, c1⟩ := ih e hS h1
             cases h2
             have : scopeKP ok [] (s.tm i) = true := by
               rw [htm]; simp only [SNode.denote, scopeKP, Bool.and_eq_true]; exact ⟨hok, p1⟩
             exact ⟨this, c1.insert this⟩
-          · rw [if_neg hok] at h; cases h
+          · rw [ite_eq_right hok] at h; cases h
         | bvar j =>
           dsimp only at h
           cases h
@@ -512,7 +529,6 @@ def valTV : Declaration → Option (Expr × Expr)
   | .opaqueDecl v => some (v.type, v.value)
   | _ => none
 
-/-- `valSpecB` with the stage check over the source store (`tyId`, `valId` are the type's and value's ids). -/
 def valSpecS (s : SStore) (sp : SpS) (d : Declaration) (n : Name) (tyId valId : Nat) : Bool :=
   (match valTV d with
     | some _ => (thenS (scopeS s sp.ok s.size tyId {}) fun S => scopeS s sp.ok s.size valId S).isSome
@@ -549,13 +565,7 @@ theorem valSpecS_sound {s : SStore} (hs : SStore.Inv s) {sp : SpS} {E : List KDe
       (try cases hv)
 
 
-/-! ## Freshness of the names a step adds
-
-`addConst` needs the name absent from the chain's environment. The chain environment's constants are the index's
-`con` (non-lazy: every name the run added since `base`) over `base`'s; `IxDom` is that domain fact, stated for the
-chain environment by the sweep-to-chain relation. `freshB` over `SpS.dn` covers the log's declared names only (types,
-constructors and the kernel's recursors), not Spec's generated names or the `_lit` constants, so the check reads the
-index. -/
+/-! ## Freshness of the names a step adds -/
 
 def namesAbsentB (ix : Ix) (base : VEnv) (ns : List Name) : Bool :=
   ns.all fun c => (ix.con.find? c).isNone && (base.constants c).isNone

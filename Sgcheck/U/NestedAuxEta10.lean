@@ -1,4 +1,12 @@
-import Sgcheck.U.NestedAuxEta9
+module
+
+public import Sgcheck.U.NestedAuxEta9
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
 
 /-! # η containers, forward direction: the level change of the constructor application -/
 
@@ -27,7 +35,6 @@ theorem indApp_tσ (b : SBlock) {j L : Nat} (ls : List VLevel) {as : List VExpr}
   simp only [Spec.var] at hv ⊢
   exact hv
 
-/-- `hasType_appN_res` with the equality stated at a sort. -/
 theorem hasType_appN_res_sort {env : VEnv} (hI : env.InjChain) (henv : env.Ordered) {U : Nat} {Γ : List VExpr}
     (hΓ : OnCtx Γ (env.IsType U)) : ∀ (as tel : List VExpr) (f res : VExpr) (σ : Subst) {R : VExpr},
     as.length = tel.length → env.HasType U Γ (appN f as) R →
@@ -52,8 +59,6 @@ section IntroLvl
 variable {K : Base} {P : RowKind} (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U))
 include henv hΓ₀
 
-/-- The rule's constructor application at the row's levels is convertible to the same application at the lhs's
-levels, at the container's type applied to the key's arguments: the level change `ls0 ≈ ls`. -/
 theorem aux_introLvl {p : RuleP} (hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
     (hnC : p.ctorC = (iCtor bJ jJ qJ).name)
     (hnp : p.introPar.length = bJ.nparams) (hnf : p.nf = (iCtor bJ jJ qJ).fields.length)
@@ -64,7 +69,7 @@ theorem aux_introLvl {p : RuleP} (hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
     (hTT : TelTyped E p.uvars [] p.tel p.lb p.res)
     {ls ls0 : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U) (hls0 : ∀ l ∈ ls0, l.WF K.U)
     (e0 : List.Forall₂ (· ≈ ·) ls0 ls)
-    {ls' : List VLevel} (hls'wf : ∀ l ∈ ls', l.WF K.U) (hbl : blockLs bJ ls' = p.ctorLs.map (VLevel.inst ls0))
+    {ls' : List VLevel} (_hls'wf : ∀ l ∈ ls', l.WF K.U) (hbl : blockLs bJ ls' = p.ctorLs.map (VLevel.inst ls0))
     {es0 : List (VExpr × VExpr × List Tok)} {σ0 : Subst} {ρ0 : SEnv}
     (htel0 : TelRaw K (rowO K P) (p.tel.map (VExpr.instL ls0)) .id ρnil es0 σ0 ρ0) :
     K.env.IsDefEq K.U K.Γ ((p.intro.instL ls0).subst σ0) ((p.intro.instL ls).subst σ0)
@@ -84,7 +89,6 @@ theorem aux_introLvl {p : RuleP} (hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
   have hΓ0 : OnCtx tI.reverse (E.IsType K.U) := by
     have := TelTyped.ctx hTTl trivial
     simpa using this
-  -- the poly-level typing of the constructor application and the level change in E
   have hΓP : OnCtx p.tel.reverse (E.IsType p.uvars) := by
     have := TelTyped.ctx hTT trivial
     simpa using this

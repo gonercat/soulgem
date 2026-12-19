@@ -1,4 +1,8 @@
-import Soulgem.Tel
+module
+
+public import Soulgem.Tel
+
+@[expose] public section
 
 /-! # Declarations of Lean's core logic -/
 

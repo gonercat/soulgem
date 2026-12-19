@@ -4,20 +4,7 @@ public import ConLeche.SetTheory.Derive.Pair
 
 @[expose] public section
 
-/-!
-# Grothendieck universes: the diagonal argument and the closure laws
-
-The engine room, recovering the Grothendieck-universe closure laws
-(SGA 4, Exp. I, Appendix) from the Axiom-A matrix `IsTGUniverse`
-(Tarski 1938) — applied downstream to the chain members `univChain n`.
-The inaccessibility clause offers, for any subset `S ⊆ u`, the
-disjunction `S ≈ u ∨ S ∈ u`; the single lemma `covered_mem` turns it
-into a closure property by refuting the first disjunct with Cantor's
-diagonal whenever `S` is covered by a function from a *member* of `u`.
-Everything else — pairing, power, binary union, replacement images,
-`⋃` of a member — reduces to it (`⋃` via a two-step surjection
-argument ending in a membership 2-cycle).
--/
+/-! # Grothendieck universes: the diagonal argument and the closure laws -/
 
 namespace ConLeche.SetTheory
 
@@ -44,16 +31,11 @@ theorem _root_.ConLeche.IsTGUniverse.power_mem {y : V} (hy : y ∈ˢ U) : power 
   obtain ⟨p, hp, hsub⟩ := hU.2.2.1 y hy
   exact hU.mem_of_subset_mem hp fun z hz => hsub z (mem_power.mp hz)
 
-/-- Cantor's diagonal, in the form everything downstream uses: a subset
-of `U` covered by the image of a *member* of `U` is itself a member.
-The equinumerosity disjunct is refuted by diagonalizing the covering
-composed with the would-be surjection onto `U`. -/
 theorem _root_.ConLeche.IsTGUniverse.covered_mem {I S : V} {F : V → V}
     (hI : I ∈ˢ U) (hS : S ⊆ˢ U)
     (hcov : ∀ b, b ∈ˢ S → ∃ x, x ∈ˢ I ∧ F x = b) : S ∈ˢ U := by
   rcases hU.2.2.2 S hS with ⟨f, -, -, hsurj⟩ | hmem
-  · -- `f : S ↠ U`; diagonalize `x ↦ f (F x) : I ↠ U` at
-    -- `D := {x ∈ I : x ∉ f (F x)}`.
+  ·
     exfalso
     have hDU : sep I (fun x => ¬ x ∈ˢ f (F x)) ∈ˢ U :=
       hU.mem_of_subset_mem hI sep_subset
@@ -73,8 +55,6 @@ theorem _root_.ConLeche.IsTGUniverse.covered_mem {I S : V} {F : V → V}
     · exact hj (hiff.mpr hj)
   · exact hmem
 
-/-- Replacement closure: the image of a member under a fibre-wise
-member-valued function is a member. -/
 theorem _root_.ConLeche.IsTGUniverse.image_mem {A : V} {F : V → V}
     (hA : A ∈ˢ U) (hF : ∀ x, x ∈ˢ A → F x ∈ˢ U) : image F A ∈ˢ U :=
   hU.covered_mem hA
@@ -89,8 +69,6 @@ theorem _root_.ConLeche.IsTGUniverse.empty_mem {y : V} (hy : y ∈ˢ U) : (empty
   hU.mem_of_subset_mem hy (empty_subset y)
 
 open Classical in
-/-- Pairing closure, via `covered_mem` from the two-element member
-`power (power ∅) = {∅, {∅}}`. -/
 theorem _root_.ConLeche.IsTGUniverse.upair_mem {a b y : V} (hy : y ∈ˢ U)
     (ha : a ∈ˢ U) (hb : b ∈ˢ U) : upair a b ∈ˢ U := by
   have h2 : power (power (empty : V)) ∈ˢ U :=
@@ -109,23 +87,17 @@ theorem _root_.ConLeche.IsTGUniverse.upair_mem {a b y : V} (hy : y ∈ˢ U)
 theorem _root_.ConLeche.IsTGUniverse.sing_mem {a y : V} (hy : y ∈ˢ U) (ha : a ∈ˢ U) :
     sing a ∈ˢ U := hU.upair_mem hy ha ha
 
-/-- `⋃` closure.  A surjection `f : ⋃s ↠ U` would make `U` the union
-of the member `S = {f-image of w : w ∈ s}`, putting `S ∈ U ⊆ ⋃S` — a
-2-cycle. -/
 theorem _root_.ConLeche.IsTGUniverse.sUnion_mem {s : V} (hs : s ∈ˢ U) : sUnion s ∈ˢ U := by
   have hsub : sUnion s ⊆ˢ U := fun z hz => by
     obtain ⟨y, hy, hzy⟩ := mem_sUnion.mp hz
     exact hU.transitive (hU.transitive hs hy) hzy
   rcases hU.2.2.2 (sUnion s) hsub with ⟨f, hinto, -, hsurj⟩ | hmem
   · exfalso
-    -- For each `w ∈ s`, the `f`-image of `w` is a member of `U` …
     have himg : ∀ w, w ∈ˢ s → image f w ∈ˢ U := fun w hw =>
       hU.image_mem (hU.transitive hs hw) fun x hx =>
         hinto x (mem_sUnion.mpr ⟨w, hw, hx⟩)
-    -- … so the set of all these images is a member too …
     have hS : image (fun w => image f w) s ∈ˢ U :=
       hU.image_mem hs fun w hw => himg w hw
-    -- … but `U ⊆ ⋃(that set)`, giving `S ∈ U ⊆ ⋃S`: a 2-cycle.
     obtain ⟨x, hx, hfx⟩ := hsurj _ hS
     obtain ⟨w, hw, hxw⟩ := mem_sUnion.mp hx
     have : image (fun w => image f w) s ∈ˢ image f w :=
@@ -145,7 +117,6 @@ theorem _root_.ConLeche.IsTGUniverse.sep_mem {a : V} {p : V → Prop} (ha : a �
     sep a p ∈ˢ U :=
   hU.mem_of_subset_mem ha sep_subset
 
-/-- Union of a member-indexed family of members. -/
 theorem _root_.ConLeche.IsTGUniverse.famUnion_mem {A : V} {F : V → V}
     (hA : A ∈ˢ U) (hF : ∀ x, x ∈ˢ A → F x ∈ˢ U) :
     sUnion (image F A) ∈ˢ U :=
@@ -153,8 +124,6 @@ theorem _root_.ConLeche.IsTGUniverse.famUnion_mem {A : V} {F : V → V}
 
 end IsTGUniverse
 
-/-- Chain membership generalizes along the ordering, by transitivity
-of the higher universe. -/
 theorem univChain_mem_of_lt {m n : Nat} (h : m < n) :
     (univChain m : V) ∈ˢ univChain n := by
   induction n with

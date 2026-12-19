@@ -1,15 +1,22 @@
-import Soulgem.SpecK.NatOps.NumCert
-import Soulgem.SpecK.NatOps.NumTest
-import Soulgem.SpecK.NatOps.NumFacts
+module
 
-/-!
-# `Nat.div` / `Nat.mod` family: templates (a file that this repository does not hold §5 item 3)
+public import Soulgem.SpecK.NatOps.NumCert
+public meta import Soulgem.SpecK.NatOps.NumTest
+public meta import Soulgem.SpecK.NatOps.NumFacts
+import all Init.Control.State
+import all Init.Data.Array.Basic
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.Tactics
+import all Init.Util
+import all Lean.Level
 
-The family's equations are checked once, open in a telescope, on templates built from the environment's own
-compiled terms (the holes). `citeN` instantiates them at closed arguments. Every `FuelGo` field is *defined* as
-an instantiation of a template, so its laws are `citeN` of a checked equation plus the substitution lemmas here:
-`instArgs` passes through `app` and fixes constants; a variable becomes its argument.
--/
+@[expose] public section
+
+/-! # `Nat.div` / `Nat.mod` family: templates -/
 
 namespace Soulgem.SpecK.NatOps
 open Lean4Lean VExpr VEnv
@@ -17,7 +24,7 @@ open Lean4Lean VExpr VEnv
 theorem instArgs_app : ∀ (as : List VExpr) (n : Nat) (f a : VExpr),
     instArgs as n (.app f a) = .app (instArgs as n f) (instArgs as n a)
   | [], _, _, _ => rfl
-  | _ :: as, n, f, a => instArgs_app as (n - 1) _ _
+  | _ :: as, n, _f, _a => instArgs_app as (n - 1) _ _
 
 theorem instArgs_const : ∀ (as : List VExpr) (n : Nat) (c : Name) (ls : List VLevel),
     instArgs as n (.const c ls) = .const c ls
@@ -37,7 +44,6 @@ theorem instArgs_forallE : ∀ (as : List VExpr) (n : Nat) (A B : VExpr), as.len
     simp only [instArgs, VExpr.inst, Nat.add_sub_cancel]
     rw [instArgs_forallE as (n - 1) _ _ (by simp at h; omega), hn]
 
-/-- A lift by `bs.length` at `k`, instantiated by `bs` from the top of the gap down, is undone. -/
 theorem instArgs_liftN_selfK : ∀ (bs : List VExpr) (k : Nat) (e : VExpr),
     instArgs bs (bs.length + k) (e.liftN bs.length k) = e
   | [], k, e => by simp [instArgs]
@@ -46,7 +52,6 @@ theorem instArgs_liftN_selfK : ∀ (bs : List VExpr) (k : Nat) (e : VExpr),
     have h : bs.length + 1 + k - 1 = bs.length + k := by omega
     rw [h, inst_liftN_lo']; exact instArgs_liftN_selfK bs k e
 
-/-- The middle lift (§9): outer arguments, then `bs` for the binders a lift inserted below `k` inner ones. -/
 theorem instArgs_liftN_mid : ∀ (as bs : List VExpr) (k : Nat) (e : VExpr),
     instArgs (as ++ bs) (as.length + bs.length + k) (e.liftN bs.length k) = instArgs as (as.length + k) e
   | [], bs, k, e => by
@@ -60,7 +65,6 @@ theorem instArgs_liftN_mid : ∀ (as bs : List VExpr) (k : Nat) (e : VExpr),
       show bs.length + (as.length + k) = as.length + bs.length + k by omega]
     exact instArgs_liftN_mid as bs k _
 
-/-- Outer arguments commute with an inner instantiation (the innermost binder of `e`). -/
 theorem instArgs_inst0 : ∀ (as : List VExpr) (n : Nat) (e X : VExpr), as.length ≤ n →
     instArgs as n (e.inst X) = (instArgs as (n + 1) e).inst (instArgs as n X)
   | [], _, _, _, _ => rfl
@@ -70,12 +74,10 @@ theorem instArgs_inst0 : ∀ (as : List VExpr) (n : Nat) (e X : VExpr), as.lengt
     rw [show (e.inst X).inst a (n - 1) = (e.inst a (n - 1 + 1)).inst (X.inst a (n - 1)) from inst0_inst_hi ..,
       instArgs_inst0 as (n - 1) _ _ (by simp at h; omega), hn]
 
-/-- A term closed but for its innermost variable is fixed by instantiating that variable with itself. -/
 theorem inst_bvar0_self {e : VExpr} (h : e.ClosedN 1) : e.inst (.bvar 0) = e := by
   have := instN_bvar0 e 0
   rwa [h.liftN_eq (Nat.le_refl 1)] at this
 
-/-- A term typed in the empty context of a closed environment is closed. -/
 theorem typed_closed (hc : Closed env) {e T : VExpr} (h : env.HasType U [] e T) : e.ClosedN :=
   (IsDefEq.closedN' hc h trivial).1
 
@@ -120,8 +122,6 @@ def eqns : List (List VExpr × VExpr × VExpr × VExpr) :=
 
 end DivHoles
 
-/-- One template equation `(Δ, l, r, T)` (Δ outermost first), accepted with native steps off, link by link
-(`chainOk`: Split.lean; a link's type may differ from `T` by a conversion, which `leafCheck` checks at a sort). -/
 def checkRow (env : VEnv) (cv : Conv) : List VExpr × VExpr × VExpr × VExpr → Bool
   | (Δ, l, r, T) => chainOk env cv Δ.reverse l r T
 
@@ -129,10 +129,6 @@ theorem checkRow_sound {env : VEnv} {cv : Conv} (hcv : cv.Sound env) {Δ : List 
     (h : checkRow env cv (Δ, l, r, T) = true) : env.IsDefEq 0 Δ.reverse l r T :=
   chainOk_sound ⟨hcv.1, (fun _ h => nomatch h), hcv.2.2⟩ h
 
-/-- A row `(Δ, l, r, T)` holds in `env`: `Δ.reverse ⊢ l ≡ r : T`. The families read their rows through this
-proposition, which is monotone in the environment (`RowsOk.mono`), so rows proved at one
-closure serve every larger one. Two ways establish it: a `checkRow` certificate (`RowsOk.of_check`, the checker's)
-and a derivation replayed at elaboration time (`replay_rows`, Replay.lean). -/
 def RowOk (env : VEnv) : List VExpr × VExpr × VExpr × VExpr → Prop
   | (Δ, l, r, T) => env.IsDefEq 0 Δ.reverse l r T
 
@@ -160,7 +156,6 @@ def certifyDiv (h : DivHoles) (mod : Bool) : Bool :=
   constIs env ``Nat (.sort (.succ .zero)) && constIs env ``Bool (.sort (.succ .zero)) &&
     (h.eqns mod).all (checkRow env cv)
 
-/-- What `certifyDiv_goU` reads, from the checked form. -/
 theorem certifyDiv_rows {cv : Conv} (hcv : cv.Sound env) {h : DivHoles} {mod : Bool}
     (hd : certifyDiv env cv h mod = true) :
     env.HasType 0 [] natTy (.sort (.succ .zero)) ∧ env.HasType 0 [] boolTy (.sort (.succ .zero)) ∧
@@ -168,15 +163,12 @@ theorem certifyDiv_rows {cv : Conv} (hcv : cv.Sound env) {h : DivHoles} {mod : B
   simp only [certifyDiv, Bool.and_eq_true] at hd
   exact ⟨constIs_sound hd.1.1 rfl, constIs_sound hd.1.2 rfl, RowsOk.of_check hcv hd.2⟩
 
-/-- The normal form every template fact is read in: telescopes' lengths, shapes unfolded, `instArgs` unfolded
-(after the structural rewrites), closed arguments fixed by lifts and instantiations. -/
 macro "div_simpa " "[" xs:Lean.Parser.Tactic.simpLemma,* "]" " using " t:term : tactic => `(tactic| simpa [DivHoles.Δ6, DivHoles.Δ5,
   DivHoles.Δ3, DivHoles.rT, DivHoles.goT, VEnv.HasType, DivHoles.goP, DivHoles.stepF, DivHoles.csTyT, instArgs, VExpr.inst,
   instVar, natSucc, natTy, natZero, natBle, natSub, boolTy, boolV, ltT, unary, unary_liftN, unary_inst1, $xs,*]
   using $t)
 
-/-- The family's result: `go y hy f x q ≡ x / y` (or `x % y`) for every fuel above `x`. -/
-theorem certifyDiv_goU (hc : Closed env) (F : Op.AddFacts env)
+theorem certifyDiv_goU (hc : Closed env) (F : Op.NatBase env)
     (G : Op.BleFacts env) (S : NatFactsSub env) {h : DivHoles} {mod : Bool}
     (tN : env.HasType 0 [] natTy (.sort (.succ .zero))) (tB : env.HasType 0 [] boolTy (.sort (.succ .zero)))
     (hd : RowsOk env (h.eqns mod)) {y : Nat} (hy0 : 0 < y) {hy : VExpr}
@@ -190,7 +182,6 @@ theorem certifyDiv_goU (hc : Closed env) (F : Op.AddFacts env)
   have chy : hy.ClosedN := typed_closed hc hhy
   have lhy : ∀ n k, hy.liftN n k = hy := fun _ _ => chy.liftN_eq (Nat.zero_le _)
   have ihy : ∀ e k, hy.inst e k = hy := fun _ _ => chy.instN_eq (Nat.zero_le _)
-  -- the argument lists, typed at their telescopes
   have a3 : ∀ x, Args env 0 (h.Δ3 ++ [boolTy]) [unary y, hy, unary x] [boolTy] := fun x => by
     exact .cons (tU y) (.cons hhy (.cons (tU x) .nil))
   have hqT : ∀ x f q, env.HasType 0 [] q (ltT (unary x) (unary (f + 1))) →
@@ -232,7 +223,6 @@ theorem certifyDiv_goU (hc : Closed env) (F : Op.AddFacts env)
     have m := instArgs_liftN_mid [unary y, hy, unary x] [unary f, q] 1 e
     simpa using m
   have cB : CtxClosed [boolTy] := ⟨trivial, trivial⟩
-  -- the Reflects family and the casesOn type, in `[b : Bool]`
   have hrt : ∀ x, env.HasType 0 [boolTy] (instArgs [unary y, hy, unary x] 4 h.rt) (.sort h.w) := fun x => by
     have H := citeN hc (a3 x) (e5.sound)
     simpa [VEnv.HasType, DivHoles.Δ3, instArgs_sort] using H

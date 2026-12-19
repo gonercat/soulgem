@@ -1,9 +1,14 @@
-import Sgcheck.U.EtaTyped2
+module
 
-/-! # Naturality of `projVM 0` in the parameters and the major (S1 / layer 6, lemma N)
+public import Sgcheck.U.EtaTyped2
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
 
-`projVM 0 c (n+1) (var 0) a`, substituted by the parameters and a major `y`, is `projVM 0 c D y a` at any depth `D`
-holding the parameters. The model's rows (M2) read the Spec projection through this substitution. -/
+@[expose] public section
+
+/-! # Naturality of `projVM 0` in the parameters and the major -/
 
 namespace Soulgem.Spec
 namespace SBlock
@@ -15,15 +20,14 @@ theorem closedN_of_liftN1 : ∀ (e : VExpr) (j k : Nat), j ≤ k → (e.liftN 1 
   | .bvar i, j, k, hj, h => by
     simp only [VExpr.liftN, liftVar] at h
     by_cases hi : i < j
-    · simp only [hi, if_true] at h; show i < k; omega
-    · simp only [hi, if_false] at h; show i < k; simp [VExpr.ClosedN] at h; omega
+    · simp only [hi, ite_true] at h; show i < k; omega
+    · simp only [hi, ite_false] at h; show i < k; simp [VExpr.ClosedN] at h; omega
   | .sort _, _, _, _, _ => trivial
   | .const _ _, _, _, _, _ => trivial
   | .app f a, j, k, hj, h => ⟨closedN_of_liftN1 f j k hj h.1, closedN_of_liftN1 a j k hj h.2⟩
   | .lam A B, j, k, hj, h => ⟨closedN_of_liftN1 A j k hj h.1, closedN_of_liftN1 B (j + 1) (k + 1) (by omega) h.2⟩
   | .forallE A B, j, k, hj, h => ⟨closedN_of_liftN1 A j k hj h.1, closedN_of_liftN1 B (j + 1) (k + 1) (by omega) h.2⟩
 
-/-- The function part of `projVM 0` at the parameters alone only reads the parameters. -/
 theorem projFn_closed {E : VEnv} (H : EtaEnv E b c) (hc : b.etaCtor? = some c)
     (hctx : CtxOK E b b.params.reverse b.nparams) {a : Nat} (ha : a < c.fields.length) :
     (b.projFn c b.nparams a).ClosedN b.nparams := by
@@ -43,7 +47,6 @@ theorem projFn_liftN (hc : b.etaCtor? = some c) (F : EtaFacts b c) {a : Nat} (ha
     rw [← VExpr.liftN_liftN, ← projFn_liftN hc F ha k]
     exact projFn_succ hc F.fclosed a ha (b.nparams + k) 0 (by omega)
 
-/-- Lemma N. -/
 theorem projVM_subst_nat {E : VEnv} (H : EtaEnv E b c) (hc : b.etaCtor? = some c)
     (hctx : CtxOK E b b.params.reverse b.nparams) {a : Nat} (ha : a < c.fields.length) {D : Nat}
     (hD : b.nparams ≤ D) (y : VExpr) :
@@ -59,11 +62,11 @@ theorem projVM_subst_nat {E : VEnv} (H : EtaEnv E b c) (hc : b.etaCtor? = some c
         (b.projFn c b.nparams a).subst (tσ .id (vars D 0 b.nparams)) := by
       refine Lean4Lean.VEnv.Glued.subst_congr_closed hcl fun k hk => ?_
       have h0 := tσ_ps D b.nparams [] k
-      simp only [List.append_nil, List.length_nil, Nat.not_lt_zero, dif_neg, Nat.zero_add, if_pos hk] at h0
+      simp only [List.append_nil, List.length_nil, Nat.not_lt_zero, Nat.zero_add, ite_eq_left hk] at h0
       show tσ .id (vars D 0 b.nparams ++ [y]) (k + 1) = _
       rw [h0, tσ_ps]
       simp only [List.length_cons, List.length_nil]
-      rw [dif_neg (by omega), if_pos (by omega)]
+      rw [dite_eq_right (by omega), ite_eq_left (by omega)]
       congr 1
     rw [e1, subst_ps_prefix hD hcl]
     have := projFn_liftN hc hF ha (D - b.nparams)

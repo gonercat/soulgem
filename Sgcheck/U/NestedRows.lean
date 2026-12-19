@@ -1,4 +1,13 @@
-import Sgcheck.U.NestedNames
+module
+
+public import Sgcheck.U.NestedNames
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
 
 /-! # Rows of the user members of a nested block -/
 
@@ -8,11 +17,9 @@ open VExpr Soulgem Soulgem.Spec Soulgem.Nested
 /-- The sorts of the user view's fields where no one reads them (rows ignore sorts, `typeRow_srt`). -/
 def srt0 : Name → Nat → VLevel := fun _ _ => .zero
 
-/-- The presentations of the restored ι rules of user member `d`. -/
 def userRules (tr : Translated) (ar : List (Name × Name)) (b : SBlock) (d : Nat) : List RuleP :=
   (List.range (b.types[d]!).ctors.length).map (userRuleP tr ar b d)
 
-/-- The rows of the user members: type formers, constructors, recursors (M0). -/
 def userRows (tr : Translated) (b : SBlock) (nuser : Nat) (ar : List (Name × Name)) (K : Base) (O : Oracle)
     (c : Name) (ls : List VLevel) (τ : Tok) : Prop :=
   (∃ j < nuser, c = (b.types[j]!).name ∧ typeRow K (userView tr b nuser srt0) j O ls τ) ∨

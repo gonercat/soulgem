@@ -1,48 +1,53 @@
-import Sgcheck.U.SweepTab
-import Sgcheck.U.SweepInv
+module
 
-/-! # `Store.freeze` keeps the store's meaning
+public import Sgcheck.U.SweepTab
+public import Sgcheck.U.SweepInv
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Prelude
 
-The sweep freezes the store before a block row (the block oracle then copies only what it adds). Ids, terms, sizes and
-ranges are unchanged, so `SOk` and every `CxOK` carry over: `freezeSt` is a `StPre` step. -/
+@[expose] public section
+
+/-! # `Store.freeze` keeps the store's meaning -/
 
 namespace Sgcheck.U
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK
 
-theorem Node.denote_congr {v v' : TArr VExpr} (h : ∀ i, tmOf v' i = tmOf v i) (x : Node) :
+theorem Node.denote_congr {v v' : TArr Den} (h : ∀ i, tmOf v' i = tmOf v i) (x : Node) :
     x.denote v' = x.denote v := by
   cases x <;> simp [Node.denote, h]
 
 namespace Store
 
 theorem freeze_size (s : Store) : s.freeze.size = s.size := by
-  cases s; exact TArr.size_freeze _
+  cases s; exact CArr.size_freeze _
 
 theorem freeze_tm (s : Store) (i : Nat) : s.freeze.tm i = s.tm i := by
-  cases s; simp only [tm, tmOf, freeze]; rw [TArr.getElem?_freeze]
+  simp only [tm, freeze_v]
 
 theorem freeze_inv {s : Store} (h : s.Inv) : s.freeze.Inv := by
-  cases s with
-  | mk nodes v r ids bids =>
-    have hv : ∀ i, tmOf v.freeze i = tmOf v i := fun i => by simp only [tmOf]; rw [TArr.getElem?_freeze]
-    refine ⟨?_, ?_, ?_, ?_⟩
-    · simp only [freeze, TArr.size_freeze]; exact h.v_size
-    · simp only [freeze, TArr.size_freeze]; exact h.r_size
-    · intro i x hx
-      simp only [freeze, TArr.getElem?_freeze] at hx
-      obtain ⟨h1, h2⟩ := h.node i x hx
-      refine ⟨h1, ?_⟩
-      have := freeze_tm ⟨nodes, v, r, ids, bids⟩ i
-      rw [this, h2]
-      exact (Node.denote_congr hv x).symm
-    · intro i
-      have := h.closed i
-      simpa [rng, tm, tmOf, freeze, TArr.getElem?_freeze] using this
+  obtain ⟨nodes, r, lv, ids, bids⟩ := s
+  have hr : ∀ x : Node, x.range r.freeze = x.range r := fun x => by
+    cases x <;> simp only [Node.range, CArr.getElem?_freeze]
+  have hl : ∀ x : Node, x.level lv.freeze = x.level lv := fun x => by
+    cases x <;> simp only [Node.level, CArr.getElem?_freeze]
+  have hv := freeze_v ⟨nodes, r, lv, ids, bids⟩
+  simp only [freeze] at hv ⊢
+  refine ⟨by rw [hv, CArr.size_freeze]; exact h.v_size, by simp only [CArr.size_freeze]; exact h.r_size,
+    by simp only [CArr.size_freeze]; exact h.lv_size, fun i x hx => ?_, fun i x hx => ?_, fun i x hx => ?_,
+    fun i L k hL => ?_⟩
+  · rw [CArr.getElem?_freeze] at hx
+    obtain ⟨h1, h2⟩ := h.node i x hx
+    exact ⟨h1, by simp only [tm, hv]; exact h2⟩
+  · rw [CArr.getElem?_freeze] at hx
+    simp only [rng, CArr.getElem?_freeze, hr]; exact h.r_eq i x hx
+  · rw [CArr.getElem?_freeze] at hx
+    simp only [lvl, CArr.getElem?_freeze, hl]; exact h.lv_eq i x hx
+  · simp only [lvl, CArr.getElem?_freeze] at hL
+    simp only [tm, rng, hv, CArr.getElem?_freeze]; exact h.closed i L k hL
 
 end Store
 
 namespace Sweep
-/-- The state with its store frozen. -/
 def freezeSt (st : St) : St := { st with s := st.s.freeze }
 
 theorem freezeSt_pre (st : St) : StPre st (freezeSt st) :=
@@ -51,10 +56,6 @@ theorem freezeSt_pre (st : St) : StPre st (freezeSt st) :=
 
 theorem freezeSt_sok {st : St} (h : SOk st) : SOk (freezeSt st) where
   store := Store.freeze_inv h.store
-  cx0 := h.cx0
-  ctx hc hp := by
-    obtain ⟨a, b⟩ := h.ctx hc hp
-    exact ⟨by rw [show (freezeSt st).s = st.s.freeze from rfl, Store.freeze_size]; exact a, b⟩
 
 end Sweep
 end Sgcheck.U

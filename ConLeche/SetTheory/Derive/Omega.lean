@@ -1,31 +1,12 @@
 module
 
-public import ConLeche.SetTheory.Derive.Universe
+public meta import ConLeche.SetTheory.Derive.Universe
+public import ConLeche.SetTheory.Core
+public import ConLeche.SetTheory.Derive.Empty
 
 @[expose] public section
 
-/-!
-# Infinity, derived: the finite ordinals
-
-Infinity is derived from the universe chain + Replacement: an
-*inhabited* Grothendieck universe is an inductive *set* — it contains
-`∅` and is closed under the von Neumann successor `n ↦ n ∪ {n}`
-(von Neumann 1923) by the pairing/union closures — so `ω` can be
-separated out of one as the members of *every* inductive set.
-Leastness is then definitional.  The inductive universe used is
-`univChain 1`: it is inhabited by `univChain 0` (note `univChain 0`
-itself need not be — the empty set satisfies `IsTGUniverse`
-vacuously).
-
-`vnat : Nat → V` names the members of `ω` from the meta-level; every
-member of `ω` is a unique `vnat k` (`mem_omega_iff`, `vnat_inj`),
-which is what makes recursion on `ω` cheap in `Derive/Natrec.lean`.
-
-`ω` itself is a *member* of any universe that has the inductive
-universe `univChain 1` as a member — arranged for the tower in
-`Derive/Univ.lean`.  (Mere universehood does not suffice: `V_ω` is a
-Tarski universe without `ω`.)
--/
+/-! # Infinity, derived: the finite ordinals -/
 
 namespace ConLeche.SetTheory
 
@@ -48,7 +29,6 @@ theorem vsucc_ne_empty (n : V) : vsucc n ≠ empty :=
 def Inductive (I : V) : Prop :=
   (empty : V) ∈ˢ I ∧ ∀ n, n ∈ˢ I → vsucc n ∈ˢ I
 
-/-- An inhabited Grothendieck universe is an inductive set. -/
 theorem _root_.ConLeche.IsTGUniverse.inductive_self {U y : V}
     (hU : IsTGUniverse (Mem (V := V)) U) (hy : y ∈ˢ U) : Inductive U :=
   ⟨hU.empty_mem hy, fun _n hn =>
@@ -57,8 +37,6 @@ theorem _root_.ConLeche.IsTGUniverse.inductive_self {U y : V}
 theorem univChain_one_inductive : Inductive (univChain 1 : V) :=
   (univChain_tg 1).inductive_self (univChain_mem 0)
 
-/-- The finite ordinals: the members of every inductive set, separated
-from the inductive universe `univChain 1`. -/
 noncomputable def omega : V :=
   sep (univChain 1) (fun n => ∀ I : V, Inductive I → n ∈ˢ I)
 
@@ -80,7 +58,6 @@ theorem empty_mem_omega : (empty : V) ∈ˢ omega := omega_inductive.1
 theorem vsucc_mem_omega {n : V} (hn : n ∈ˢ (omega : V)) : vsucc n ∈ˢ (omega : V) :=
   omega_inductive.2 n hn
 
-/-- The `k`-th von Neumann natural. -/
 noncomputable def vnat : Nat → V
   | 0 => empty
   | k + 1 => vsucc (vnat k)
@@ -89,7 +66,6 @@ theorem vnat_mem_omega : ∀ k, (vnat k : V) ∈ˢ omega
   | 0 => empty_mem_omega
   | k + 1 => vsucc_mem_omega (vnat_mem_omega k)
 
-/-- Every finite ordinal is named by a meta-level natural. -/
 theorem mem_omega_iff {n : V} : n ∈ˢ (omega : V) ↔ ∃ k, n = vnat k := by
   constructor
   · intro hn
@@ -120,15 +96,11 @@ theorem vnat_inj {k l : Nat} (h : (vnat k : V) = vnat l) : k = l := by
 
 theorem omega_subset_univChain_one : (omega : V) ⊆ˢ univChain 1 := sep_subset
 
-/-- `ω` is a member of any universe having the inductive universe
-`univChain 1` as a member. -/
 theorem _root_.ConLeche.IsTGUniverse.omega_mem {U : V}
     (hU : IsTGUniverse (Mem (V := V)) U) (h1 : (univChain 1 : V) ∈ˢ U) :
     (omega : V) ∈ˢ U :=
   hU.mem_of_subset_mem h1 omega_subset_univChain_one
 
-/- Opaque interface operator (see `Derive/Empty.lean`).  `vsucc` stays
-reducible: `Derive/Natrec.lean` computes with it through `vnat`. -/
 attribute [irreducible] omega
 
 end ConLeche.SetTheory

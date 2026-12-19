@@ -1,13 +1,50 @@
-import Policy.Defs
+module
 
-/-!
-# P's evaluation on one export, shared by the `policy` executable and the claim binary `sgcheck-u`
+public import Policy.Defs
+import all Init.Data.Array.Basic
+import all Init.Data.Array.QSort.Basic
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Power2.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Range.Basic
+import all Init.Data.Repr
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Modify
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Extra
+import all Init.Data.ToString.Name
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.System.IO
+import all Init.System.IOError
+import all Init.System.ST
+import all Init.WFExtrinsicFix
+import all Lean.Data.Name
+import all Lean.Data.NameMap.Basic
+import all Lean.Declaration
+import all Lean.Expr
+import all Lean.Level
+import all Lean.Util.FoldConsts
+import all LeanExport.Parse
+import all Std.Data.DHashMap.Basic
+import all Std.Data.DHashMap.Internal.AssocList.Basic
+import all Std.Data.DHashMap.Internal.Defs
+import all Std.Data.DHashMap.Internal.Index
+import all Std.Data.DHashMap.Raw
+import all Std.Data.DHashMap.RawDef
 
-`parseE` refuses a binary whose Lean is not the vendored Replay's, then parses the export with R's parser; `evalOn`
-prints each clause's count, the two differentials and `P: true|false`, and returns 0 (P holds), 1 (P fails) or 3 (not
-evaluated). `verdict` is the two in a row, with no plant. P compares `E` with the literal (Policy/Defs.lean), so no baseline file is read and no child
-process is started. Policy/Main.lean keeps the plants.
--/
+@[expose] public section
+
+/-! # P's evaluation on one export (C6), shared by the `policy` executable and the C3/C4 claim binary `sgcheck-u` -/
 
 namespace Soulgem.Policy.Run
 open Lean Soulgem.Policy
@@ -126,7 +163,6 @@ def litMap : Env := Pin.pinned.foldl (fun m c => m.insert c.name c) {}
 
 /-- The toolchain refusal, then `E`'s parse; `none` once a refusal is printed. P reads no other file. -/
 def parseE (ePath : String) : IO (Option LeanExport.ExportedEnv) := do
-  -- P runs Replay's code as vendored from one toolchain; a binary built with another is not that P.
   IO.println s!"Lean githash {Lean.githash}; vendored from {Vendored.toolchainGithash}: {Lean.githash == Vendored.toolchainGithash}"
   unless Lean.githash == Vendored.toolchainGithash do
     IO.println "P: not evaluated (this binary's Lean is not the toolchain Replay was vendored from)"; return none
@@ -134,8 +170,6 @@ def parseE (ePath : String) : IO (Option LeanExport.ExportedEnv) := do
   IO.println s!"E: {ePath}"
   return some E
 
-/-- P's clauses, the differentials and the verdict on `E`'s map; `plantW` adds the planted disagreements `du`/`dc`
-of `policy --plant` (none from `verdict`). -/
 def evalOn (Em : Env) (plantW : Option String) : IO UInt32 := do
   IO.println s!"literal: {Pin.pinned.length} entries, {litMap.size} distinct names; E: {Em.size} constants"
   IO.println s!"literal closed under refs: {litClosed}"
@@ -160,11 +194,6 @@ def evalOn (Em : Env) (plantW : Option String) : IO UInt32 := do
     let safe := Em.fold (init := 0) fun n _ c => if c.isUnsafe || c.isPartial then n else n + 1
     IO.println s!"clause 6 read {safe} safe non-partial names"
     report "clause 6 (accounted)" (← time "clause 6" (pure (clause6 Em T)))
-  -- The form of P relative to B, with B = this export. The claim's P reads the literal, so the literal's
-  -- provenance ("B_K computed from the 4.36 Init export") is checked here: B_K of this export has exactly
-  -- the literal's names, and P relative to this export holds. On the Init export B is the baseline itself, so
-  -- `inPolicy_of_inPolicyB`'s hypothesis is inhabited at Init and the literal's containment is not vacuous. Plants `lx`,
-  -- `lm` and `ld` add, drop or duplicate one name of the literal in this comparison only.
   let kplan ← match bk Em with
     | none => do IO.println "B_K of this export: the closure did not converge"; pure false
     | some k => do
@@ -178,9 +207,6 @@ def evalOn (Em : Env) (plantW : Option String) : IO UInt32 := do
           | a :: _ :: rest => a :: a :: rest
           | l => l)
         | _ => lit
-      -- Compared as sets: the literal's names are distinct, as many as `B_K`'s, and each in `B_K`. A list length
-      -- stood in for the set size before, so one entry pasted over another (one name twice, one gone) kept the count
-      -- and read true (plant `ld`).
       let distinct := names.foldl (fun s n => s.insert n) ({} : Std.HashSet Name)
       let same := distinct.size == names.length && k.size == distinct.size && names.all k.contains
       let dups := if distinct.size == names.length then "" else s!" ({distinct.size} distinct)"
@@ -188,13 +214,11 @@ def evalOn (Em : Env) (plantW : Option String) : IO UInt32 := do
       report "clause 0 with B = this export" (clause0 Em k)
       report "B_K members this export lacks" (missingInB Em k)
       report "clause 2 (keyed names in B_K)" (clause2 k)
-      -- `policyB E E` (Policy/Defs.lean) on the trace computed above: `bk` gave `k`, and `policyWith` is this match.
       let kb := match trace with
         | .ok T => policyOnTrace Em Em k T
         | .error _ => false
       IO.println s!"K-plan's P with B = this export: {kb}"
       pure (same && kb)
-  -- Differential: on each pinned entry (the literal against E) and on neighbouring sorted pairs (mostly unequal).
   let kSorted := (Pin.pinned.toArray.map (·.name)).qsort (·.toString < ·.toString)
   let mut agree := 0
   let mut disagree : Array Name := #[]
@@ -210,30 +234,23 @@ def evalOn (Em : Env) (plantW : Option String) : IO UInt32 := do
         if s then eqTrue := eqTrue + 1
   if plantW == some "dc" then disagree := disagree.push `planted.dc
   IO.println s!"differential ciEq vs Expr.eqv: {agree} agree ({eqTrue} equal), {disagree.size} disagree {showFirst disagree}"
-  -- The model's used-constant sets come from `usedConsts` (Policy/Struct.lean), Replay's from the opaque
-  -- `getUsedConstantsAsSet`; the trace is R's only if they are equal sets (equal sets iterate alike).
   let (uAgree, uDiff) := Em.fold (init := (0, #[])) fun (a, d) n c =>
     if (usedConsts c).toList == c.getUsedConstantsAsSet.toList then (a + 1, d) else (a, d.push n)
   let uDiff := if plantW == some "du" then uDiff.push `planted.du else uDiff
   IO.println s!"used-constants differential: {uAgree} agree, {uDiff.size} disagree {showFirst uDiff}"
   report "X5 census (info: constructor type names a sibling constructor)" (x5Census Em)
-  -- `policyL` on this map is `policyLOnTrace` on the trace computed above, or false when there is none: evaluated
-  -- here without a second model run.
   let p := match trace with
     | .ok T => policyLOnTrace Em T
     | .error _ => false
-  -- The trace above is R's run only if P's used-constant sets are Replay's, and P's record equality is the one Replay's
-  -- comparisons use only if `ciEq` agrees with `Expr.eqv`: a disagreement in either leaves the verdict unread.
   if disagree.size + uDiff.size > 0 then
     IO.println s!"P: not evaluated (a differential disagrees: ciEq {disagree.size}, used constants {uDiff.size}; K-plan §3.2)"
     return 3
   if p && !kplan then
-    IO.println "P: not evaluated (the literal is not B_K of this export; critic n4card r3 B1)"
+    IO.println "P: not evaluated (the literal is not B_K of this export)"
     return 3
   IO.println s!"P: {p}"
   return (if p then 0 else 1)
 
-/-- P on one export file, no plant: exit 0, 1 or 3 as `evalOn`. -/
 def verdict (ePath : String) : IO UInt32 := do
   let some E ← parseE ePath | return 3
   evalOn E.constMap none

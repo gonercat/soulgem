@@ -1,4 +1,12 @@
-import Sgcheck.U.NestedAuxEta10
+module
+
+public import Sgcheck.U.NestedAuxEta10
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
 
 /-! # η containers, forward direction: the container's type at declared-context entries -/
 
@@ -37,7 +45,7 @@ theorem mkTm_entσ (b : SBlock) (c : SCtor) (ls' : List VLevel) {es : List (VExp
     rw [hes]
     by_cases hlt : i < b.nparams
     · rw [List.getElem_append_left (by simp [vars]; omega)]
-      simp [vars, hlt]
+      simp [vars]
     · rw [List.getElem_append_right (by simp [vars]; omega)]
       simp [vars]
       congr 1
@@ -69,7 +77,7 @@ theorem aux_fieldsOK {p : RuleP} (hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
     (hcC : E.constants (iCtor bJ jJ qJ).name = some ⟨bJ.uvars, (iCtor bJ jJ qJ).type⟩)
     (hF : CtorFacts E bJ jJ qJ)
     (hTT : TelTyped E p.uvars [] p.tel p.lb p.res)
-    {c : SCtor} (hc : bJ.etaCtor? = some c)
+    {c : SCtor} (_hc : bJ.etaCtor? = some c)
     (hη : K.etaT p.ctorI → ∃ E', E' ≤ K.env ∧ SBlock.EtaEnv E' bJ c ∧ SBlock.CtxOK E' bJ bJ.params.reverse bJ.nparams) :
     AuxFieldsOK K P p := by
   intro ls ls0 hls hls0 e0 es σ' ρ' htel esPre fE maj σ'' ρ'' hlP hηJ htel2 hmajT hmajC hmajTy hP1 hmaj a ha
@@ -105,7 +113,6 @@ theorem aux_fieldsOK {p : RuleP} (hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
       ((bJ.fieldCtx c 0).map (VExpr.instL (blockLs bJ ls'))) := by
     rw [entσ_take_asArgs hA1 hnp, entσ_take_asArgs hA2 hnp]
     simpa [SBlock.fieldCtx] using hWpR
-  -- the shape of the η container
   have hnt : bJ.ntypes = 1 := H.facts.ntypes
   have hj0 : jJ = 0 := by omega
   subst hj0
@@ -131,7 +138,6 @@ theorem aux_fieldsOK {p : RuleP} (hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
   rw [hic] at W1 W2
   have hWp' := hWp
   simp only [SBlock.fieldCtx, List.take_zero, List.map_nil, List.append_nil] at hWp'
-  -- the constructor application at the row's levels
   have hi0 : ∀ σ : Subst, (p.intro.instL ls0).subst σ =
       appN (.const c.name lsJ) ((p.asArgs (p.pre + p.nf) ls0).map (·.subst σ)) := by
     intro σ

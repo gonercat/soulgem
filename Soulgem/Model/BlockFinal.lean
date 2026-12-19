@@ -1,4 +1,20 @@
-import Soulgem.Model.BlockScope
+module
+
+public import Soulgem.Model.BlockScope
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+public import ConLeche.SetTheory.Core
+public import Lean4Lean.Theory.VEnv
+public import Lean4Lean.Theory.VExpr
+public import Lean4Lean.Theory.VLevel
+public import Soulgem.Main
+public import Soulgem.Model.BlockOp
+public import Soulgem.Sound
+public import Soulgem.Spec.Induct
+
+@[expose] public section
 
 /-! # The model of a block -/
 

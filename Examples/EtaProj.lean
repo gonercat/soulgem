@@ -1,10 +1,19 @@
-import Examples.Checker.CheckWF
-import Checks.KReduce
-import Examples.Blocks
-import Soulgem.CoreModel
-import Soulgem.Spec.Env
-import Soulgem.Extend
-import Soulgem.Model.Admits
+module
+
+public import Examples.Checker.CheckWF
+public import Checks.KReduce
+public import Examples.Blocks
+public import Soulgem.CoreModel
+public import Soulgem.Spec.Env
+public import Soulgem.Extend
+public import Soulgem.Model.Admits
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+import all Examples.Checker.Restored
+
+@[expose] public section
 
 /-! # Structure eta through the projections `Prod.fst` and `Prod.snd`, admitted -/
 
@@ -128,7 +137,6 @@ def fstDef : VDefVal := Prod_block.projDefVal `Prod.fst prodNm prodMk 0
 
 def sndDef : VDefVal := Prod_block.projDefVal `Prod.snd prodNm prodMk 1
 
-/-- Control: the projection's value has no type without conversion. -/
 theorem fst_infer_none : Checks.infer prodEnv 2 [] fstDef.value = none := by decide +kernel
 
 theorem fst_wf : DefWF prodEnv fstDef := hasTypeCB_sound (by decide +kernel)
@@ -164,7 +172,6 @@ theorem sndEnv_defeqs : ∀ i < prodNames.length, (prodMk.fields[i]!).sort.isAlw
   | 1, _, _ => .inl rfl
   | _ + 2, h, _ => by simp only [prodNames, List.length_cons, List.length_nil] at h; omega
 
-/-- `Prod`, its projections and the eta rule written with them, admitted. -/
 theorem prod_etaProj_admitted :
     Admits Core.coreEnv (sndEnv.addDefEq (Prod_block.etaRuleP prodNm prodMk))
       [RBlock.plain Prod_block] :=

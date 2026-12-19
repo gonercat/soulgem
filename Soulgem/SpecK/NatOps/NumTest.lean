@@ -1,24 +1,16 @@
-import Soulgem.SpecK.NatOps.Num2
-/-!
-# Decided tests and fuel recursions
+module
 
-Meta-level lemmas, stated where certification can deliver their hypotheses:
-- everything at `Γ = []`; the final weakening to any `Γ` is `weak0C`, once, outside this file;
-- `dite`'s `Bool.casesOn` motive is dependent, `fun b => Bool.Reflects b c → Nat`: the casesOn term
-  `cs b` has a
-  Π-type whose domain mentions `b`, so the test needs a dependent congruence (`congD`) and the reflected proof is
-  retyped along the decided discriminant (`TestD.reflAt`);
-- the recursive proof is the compiled one, taking the reflected `r` (no abstracted `q'`);
-- the fuel induction is generic in the result (`stepF`, `sv`, `base`, `spec`), so `Nat.div.go` and `Nat.modCore.go`
-  share it.
-Nothing here is certified: the family checks (certifyDiv) deliver each hypothesis.
--/
+public import Soulgem.SpecK.NatOps.Num2
+import all Init.Data.Nat.Bitwise.Basic
+
+@[expose] public section
+
+/-! # Decided tests and fuel recursions -/
 namespace Soulgem.SpecK.NatOps
 open Lean4Lean VExpr Soulgem.SpecK.NatOps
 
 variable {env : VEnv} {U : Nat} {Γ : List VExpr}
 
-/-- Congruence through a one-variable body whose typing is certified with that variable free (non-dependent). -/
 theorem cong1 {A body C d d' : VExpr} {u : VLevel}
     (hA : env.HasType U Γ A (.sort u)) (hb : env.HasType U (A :: Γ) body C.lift) (hd : env.IsDefEq U Γ d d' A) :
     env.IsDefEq U Γ (body.inst d) (body.inst d') C := by
@@ -28,8 +20,6 @@ theorem cong1 {A body C d d' : VExpr} {u : VLevel}
   simp only [VExpr.inst_lift] at h1 b1 b2
   exact b1.symm.trans (h1.trans b2)
 
-/-- Dependent congruence: `instDF`'s argument without `Ordered`, the type family's congruence given by `cong1` at
-sort type from its certified typing. -/
 theorem congD {A body B d d' : VExpr} {u v : VLevel}
     (hA : env.HasType U Γ A (.sort u)) (hb : env.HasType U (A :: Γ) body B)
     (hB : env.HasType U (A :: Γ) B (.sort v)) (hd : env.IsDefEq U Γ d d' A) :
@@ -39,9 +29,6 @@ theorem congD {A body B d d' : VExpr} {u v : VLevel}
     (VEnv.IsDefEq.appDF (.lamDF hA hb) hd).trans <|
       .defeqDF hi.symm (VEnv.IsDefEq.beta hb (hd.symm.trans hd))
 
-/-- A decided test, `dite` unfolded to `Bool.casesOn` with its dependent motive. `cs b : Reflects b c → Nat` is the
-casesOn term at discriminant `b`; `rflT b` is `Reflects b c`. The iota facts are open in `r`, delivered for every
-closed `r` (citeN's partial form at use). -/
 structure TestD (env : VEnv) (U : Nat) (v w : VLevel) (dite t e disc refl : VExpr) (cs rflT : VExpr → VExpr) :
     Prop where
   boolSort : env.HasType U [] boolTy (.sort (.succ .zero))
@@ -60,14 +47,12 @@ structure TestD (env : VEnv) (U : Nat) (v w : VLevel) (dite t e disc refl : VExp
 namespace TestD
 variable {v w : VLevel} {dite t e disc refl : VExpr} {cs rflT : VExpr → VExpr}
 
-/-- The reflected proof, retyped along the decided discriminant. -/
 theorem reflAt (T : TestD env U v w dite t e disc refl cs rflT) {b : Bool}
     (hb : env.IsDefEq U [] disc (boolV b) boolTy) : env.HasType U [] refl (rflT (boolV b)) := by
   have h := cong1 (C := .sort w) T.boolSort T.rflFam hb
   rw [T.rflSub, T.rflSub] at h
   exact .defeqDF h T.reflTy
 
-/-- `testU`: once the discriminant is decided, `dite` is the branch applied to the reflected proof. -/
 theorem testU (T : TestD env U v w dite t e disc refl cs rflT) {b : Bool}
     (hb : env.IsDefEq U [] disc (boolV b) boolTy) :
     env.IsDefEq U [] dite (.app (cond b t e) refl) natTy := by
@@ -82,9 +67,6 @@ theorem testU (T : TestD env U v w dite t e disc refl cs rflT) {b : Bool}
 
 end TestD
 
-/-- Atomic facts for a fuel recursion `go y hy f x q` at `Γ = []` (`Nat.div.go`: `stepF a = a + 1`, `base = 0`;
-`Nat.modCore.go`: `stepF a = a`, `base x = x`). The recursive proof `recP f x q r` is the compiled one, taking the
-reflected `r : y ≤ x`. -/
 structure FuelGo (env : VEnv) (U y : Nat) where
   go : Nat → VExpr → VExpr → VExpr
   lt : VExpr → Nat → VExpr
@@ -129,7 +111,6 @@ structure FuelGo (env : VEnv) (U y : Nat) where
 namespace FuelGo
 variable {y : Nat} (D : FuelGo env U y)
 
-/-- `goU`: `go y _ f x q ≡ spec x` for every fuel above `x`, by induction on the fuel. -/
 theorem goU (hy : 0 < y) : ∀ f x, x < f → ∀ q, env.HasType U [] q (D.lt (unary x) f) →
     env.IsDefEq U [] (D.go f (unary x) q) (unary (D.spec x)) natTy
   | 0, _, h, _, _ => absurd h (Nat.not_lt_zero _)
@@ -155,7 +136,6 @@ theorem goU (hy : 0 < y) : ∀ f x, x < f → ∀ q, env.HasType U [] q (D.lt (u
 
 end FuelGo
 
-/-- The two instances' arithmetic: `Nat.div.go` and `Nat.modCore.go` meet `spec_le`/`spec_gt`. -/
 theorem div_spec {y : Nat} (hy : 0 < y) : (∀ x, y ≤ x → x / y = (x - y) / y + 1) ∧ (∀ x, ¬ y ≤ x → x / y = 0) :=
   ⟨fun _ h => Nat.div_eq_sub_div hy h, fun _ h => Nat.div_eq_of_lt (by omega)⟩
 

@@ -1,21 +1,26 @@
-import Soulgem.SpecK.NatOps.OpCommon
-import Soulgem.SpecK.NatOps.NumFacts
-import Soulgem.SpecK.NatOps.BlePinData
-import Soulgem.SpecK.NatOps.OpClosed
-/-!
-# `Nat.ble`'s native step from its own closure's pins
+module
 
-The pins `bleConsts` and `bleDefs` are generated (BlePinData.lean, roots `[Nat.ble]`). The three equations of `ble`
-come from the recorded certificate table cut to those pins' rules, link by link (BleLinks*.lean).
--/
+public import Soulgem.SpecK.NatOps.OpCommon
+public import Soulgem.SpecK.NatOps.NumFacts
+public import Soulgem.SpecK.NatOps.BlePinData
+public import Soulgem.SpecK.NatOps.OpClosed
+import all Init.Control.State
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Repr
+import all Init.Prelude
+import all Init.Util
+import all Lean.Level
+
+@[expose] public section
+
+/-! # `Nat.ble`'s native step from its own closure's pins -/
 namespace Soulgem.SpecK.NatOps.Op
 open Lean Lean4Lean VExpr
 
 noncomputable section
 set_option maxRecDepth 100000
 
-/-- `ble`'s three equations: `ble 0 b = true`, `ble (succ a) 0 = false`, `ble (succ a) (succ b) = ble a b`
-(`cmpEqns` 2 to 4). -/
 def bleEqns : Eqns := (cmpEqns.drop 2).take 3
 
 theorem blePins_ok : bleConsts.all (fun p => (bleConsts.lookup p.1).any (constEqB p.2)) = true := by decide +kernel
@@ -39,7 +44,6 @@ theorem bleFacts_pinEnv (h : ∀ i, i < 3 → eqnOk bleConsts bleDefs bleEqns i 
   · num_simpa citeO hc tU e2 _ 0
   · num_simpa citeO hc tU e3 _ _
 
-/-- N3 at `Nat.ble`, from closure(`Nat.ble`)'s pins and the `Nat` block only. -/
 theorem ble_step_of {env : VEnv} {U : Nat} {Γ : List VExpr}
     (hE : ∀ i, i < 3 → eqnOk bleConsts bleDefs bleEqns i = true) (hB : PinCore bleConsts bleDefs env)
     (hN : Soulgem.SpecK.NatIn env) (a b : Nat) :

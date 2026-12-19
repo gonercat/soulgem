@@ -1,28 +1,24 @@
-import Soulgem.SpecK.NatOps.Infer
-import Soulgem.SpecK.NatOps.Fast
-import Soulgem.SpecK.NatOps.Num2
-import Lean4Lean.Theory.Typing.Lemmas
-import Soulgem.Spec.WF
-import Soulgem.SpecK.NatOps.Weaken
-import Soulgem.SpecK.NatOps.FMap
+module
 
-/-!
-# Certified conversion
+public import Soulgem.SpecK.NatOps.Infer
+public import Soulgem.SpecK.NatOps.Fast
+public import Soulgem.SpecK.NatOps.Num2
+public import Lean4Lean.Theory.Typing.Lemmas
+public import Soulgem.Spec.WF
+public import Soulgem.SpecK.NatOps.Weaken
+public import Soulgem.SpecK.NatOps.FMap
+import all Init.Control.State
+import all Init.Data.Format.Basic
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Repr
+import all Init.Prelude
+import all Init.Util
+import all Lean.Level
 
-`inferF` is `infer` with a conversion step at each place the typing rules compare types: an
-application's function type with a Π, its argument's type with the domain, and a binder's type
-with a sort. Where the two are not syntactically equal, an untrusted search (`Conv.whnf`,
-`Conv.eq`) proposes a target and a certificate, and `checkEq` checks the certificate against
-lean4lean's rules: congruence, level equivalence, β, δ by a named definitional equation of the
-environment, retyping, proof irrelevance, function eta, and native steps on numerals (`NatStep`).
-`conv_sound` proves that every answer is a derivation, whatever the search returned; the only
-hypothesis is `Conv.Sound`: the equations `Conv.ds` names belong to the environment, and a native
-step's family is on only when its facts hold (`NumCert.lean` certifies them). The typings each rule needs are built forward by `inferF` itself
-, so no lemma inverts a typing.
+@[expose] public section
 
-Fuel bounds the mutual recursion; `Conv.empty` has none, and with it every checker built on this
-file answers exactly as the conversion-free one does.
--/
+/-! # Certified conversion -/
 
 namespace Soulgem.SpecK.NatOps
 open Lean4Lean Soulgem.Spec
@@ -37,33 +33,20 @@ inductive Cert where
   | app (cf ca : Cert)
   | lam (cA cb : Cert)
   | pi (cA cB : Cert)
-  /-- `(λ A. e) e' ≡ e[e']`, with typing certificates for `e` and `e'`. -/
   | beta (cb ca : Cert)
-  /-- `lhs ≡ rhs` of the equation named `c`, at levels `ls`. -/
   | delta (c : Name) (ls : List VLevel)
-  /-- Retype: the pair at type `T`, through a certificate that its inferred type is `T`. -/
   | conv (T : VExpr) (cT c : Cert)
-  /-- Proof irrelevance: two proofs of one proposition. -/
   | pirr
-  /-- Function eta: `λ A. e↑ #0 ≡ e`, at `e`'s type `Π A B` (its domain retyped to the binder's). -/
   | eta
-  /-- A native step on numerals (`NatStep`), at its type (`Nat` or `Bool`). -/
   | nat (q : NatStep)
-  /-- The same step at Spec_K's literal images `natB` (`NatStep.lhsB`/`rhsB`), when the `lit` family holds (the
-  environment has the Nat block): `trF` translates a literal to `natB n`, so steps on translated terms use these. -/
   | natB (q : NatStep)
   deriving Inhabited
 
 /-- Cache misses one top-level check may spend, by default. -/
 def workBudget : Nat := 1000000
 
-/-- Entries a typing-cache generation holds by default (`Conv.cap`) before it clears: the caches keep every
-intermediate term the search produced alive. -/
 def cacheMax : Nat := 100000
 
-/-- A typing-cache entry `(Γ, a, b) ↦ T` written as a question: the inference of `a` when
-`a = b`, else the retype of `a` to `b` through `c` (`Fact.run`). Untrusted data: a fact enters a check's cache
-only as a seed (`Conv.seeds`), and `Conv.Sound` asks every seed to hold (`Fact.Sound`). -/
 structure Fact where
   Γ : List VExpr
   a : VExpr
@@ -81,49 +64,23 @@ structure Conv where
   whnf : List VExpr → VExpr → VExpr × Cert
   eq : List VExpr → VExpr → VExpr → Cert
   ds : Name → Option VDefEq
-  /-- Cache misses one top-level check may spend. -/
   work : Nat := workBudget
-  /-- Families of native numeral steps certified in the environment (`NumFam`). -/
   fams : List NumFam := []
-  /-- Division's template holes (untrusted; read only behind checked equations). -/
   holes : DivModHoles := default
-  /-- Bitwise's template holes (untrusted; read only behind checked rows). -/
   bitsHoles : BitsHoles := default
-  /-- gcd's template holes (untrusted; read only behind checked equations). -/
   gcdHoles : GcdHoles := default
-  /-- Ask a question whose terms use none of the innermost binders in the outer context, on the
-  lowered terms, and weaken the answer back: the same question
-  under different inner binders is then one cache entry. Sound when the environment is `Closed`
-  (`Conv.Sound`'s third conjunct), which weakening needs. -/
   lower : Bool := false
-  /-- Substitute through the memoized walks `instM`/`instLM`, so a term
-  shared in the DAG is walked once and the result keeps its sharing. A per-item hint, off by default: the
-  checker is then the tree-walking one, unchanged. -/
   share : Bool := false
-  /-- Infer a closed compound term in `[]`, so its type is one cache entry
-  whatever the context. A [] typing holds in every context when the environment is `Closed` (`HasType.weak0C`),
-  `Conv.Sound`'s fourth conjunct; the closedness test is search, read by no proof. -/
   closedKey : Bool := false
-  /-- The typing cache keeps its previous generation when it clears (`TCache.keep`). Any value is
-  sound; it sets the fold's fresh caches (`Conv.cache`). -/
   keep : Bool := false
-  /-- Entries one typing-cache generation holds before it clears (`TCache.cap`). Any value is
-  sound: the cache's answers are checked derivations whatever its size. It bounds the fold's memory. -/
   cap : Nat := cacheMax
-  /-- Facts a link check `runLeaf` of `Γ ⊢ l ≡ r` starts with in its typing cache
-  (`seedCache`), proved by earlier checks (`batchOk`). None by default. Sound when every seed holds
-  (`Conv.Sound`'s fifth conjunct). -/
   seeds : List VExpr → VExpr → VExpr → List Fact := fun _ _ _ => []
 
 /-- No conversion. -/
 def Conv.empty : Conv := { fuel := 0, whnf := fun _ T => (T, .refl), eq := fun _ _ _ => .refl, ds := fun _ => none }
 
-/-- `cv` without lowering and without the closed key, the two that need `Closed`: sound in every larger
-environment (`Conv.Sound.mono`). -/
 def Conv.unlowered (cv : Conv) : Conv := { cv with lower := false, closedKey := false }
 
-/-- Every equation `ds` names is one of the environment's, every certified family's facts hold,
-the environment is closed if `cv` lowers questions or asks closed ones in `[]`, and every seed holds. -/
 def Conv.Sound (cv : Conv) (env : VEnv) : Prop :=
   (∀ c df, cv.ds c = some df → env.defeqs df) ∧ (∀ f ∈ cv.fams, f.Facts env) ∧
     (cv.lower = true → Closed env) ∧ (cv.closedKey = true → Closed env) ∧
@@ -133,7 +90,6 @@ theorem Conv.empty_sound (env : VEnv) : Conv.empty.Sound env :=
   ⟨(fun _ _ h => nomatch h), (fun _ h => nomatch h), (fun h => nomatch h), (fun h => nomatch h),
     fun _ _ _ _ h => nomatch h⟩
 
-/-- `Closed` does not pass to a larger environment, so the conversion that does is the unlowered one. -/
 theorem Conv.Sound.mono {cv : Conv} {env env' : VEnv} (h : cv.Sound env) (le : env ≤ env') :
     cv.unlowered.Sound env' :=
   ⟨fun c df hd => le.defeqs (h.1 c df hd), (fun f hf => NumFam.Facts.mono le (h.2.1 f hf)), (fun h => nomatch h),
@@ -155,10 +111,6 @@ theorem levelsEqB_sound {U : Nat} : ∀ {ls ls' : List VLevel}, levelsEqB U ls l
       .cons (levelEqB_sound e) hf⟩
 
 
-/-- A cache key with its hash stored. `Hashable` returns `h`, so a lookup and the insert
-after it hash the key once, and a resize moves keys without rehashing them (Std.HashMap stores no hashes: the
-rehash was 16.9% of an omega item, 12.7% of Char.toLower._proof_1). `BEq` compares `h` first, then the key, so both
-instances are lawful whatever `h` holds: `h` is in no soundness statement, and a wrong `h` can only miss. -/
 structure HKey (κ : Type) where
   h : UInt64
   k : κ
@@ -186,45 +138,21 @@ instance {κ} [BEq κ] : LawfulHashable (HKey κ) where
 theorem HKey.eq_of_beq {κ} [BEq κ] [LawfulBEq κ] {x y : HKey κ} (h : (x == y) = true) : x.h = y.h ∧ x.k = y.k :=
   ⟨LawfulBEq.eq_of_beq (HKey.beq_iff.mp h).1, LawfulBEq.eq_of_beq (HKey.beq_iff.mp h).2⟩
 
-/-- Derivations already made: `(Γ, a, b) ↦ T` records `Γ ⊢ a ≡ b : T`, an inferred type as
-`(Γ, e, e) ↦ T` and a checked retype as `(Γ, X, Y) ↦ sort u` (`TCache.Sound`). A hit answers as a
-fresh check would: without the cache the checker re-infers the same subterms and re-checks the same
-retypes at every certificate node (80 repeats per distinct inference, 87 per conversion). -/
 structure TCache where
   m : CMap (HKey (List VExpr × VExpr × VExpr)) VExpr := {}
-  /-- The generation `m` held when it last filled, read after `m`. Empty unless
-  `keep`. -/
   m0 : CMap (HKey (List VExpr × VExpr × VExpr)) VExpr := {}
-  /-- Whether a full `m` moves to `m0` or is dropped (`Conv.keep`; any value is sound). -/
   keep : Bool := false
-  /-- Entries `m` holds before it clears (`Conv.cap`; any value is sound). -/
   cap : Nat := cacheMax
-  /-- Cache misses left: a check that runs out fails (checker incompleteness, never a
-  wrong answer), so every check ends after at most `work` typing and substitution misses; the walk memos'
-  misses do not spend, the walks being bounded by the term (structural recursion), not by `work`. -/
   work : Nat := 0
-  /-- `(e, d) ↦ lowestLoose e d`: memoized so a term shared in the DAG is walked once (FA-6). -/
   lo : CMap (HKey (VExpr × Nat)) (Option Nat) := {}
-  /-- `(false, e, k, d) ↦ lowerN k e d` and `(true, e, k, d) ↦ e.liftN k d`, memoized so the
-  results keep the input's sharing. -/
   sh : CMap (HKey (Bool × VExpr × Nat × Nat)) VExpr := {}
-  /-- `(b, a, k) ↦ b.inst a k`, memoized (`Conv.share`). -/
   ins : CMap (HKey (VExpr × VExpr × Nat)) VExpr := {}
-  /-- `(ls, e) ↦ e.instL ls`, memoized (`Conv.share`). -/
   inl : CMap (HKey (List VLevel × VExpr)) VExpr := {}
-  /-- Moved retypes checked through a lowered certificate, and those checked unmoved because the
-  certificate did not lower (FA3-1; counts only, outside `TCache.Sound`). -/
   nLowered : Nat := 0
   nFallback : Nat := 0
-  /-- `e ↦ looseRange e`, the closed key's closedness test: memoized so a term shared in
-  the DAG is walked once; unmetered, and outside `TCache.Sound`, since no proof reads it. -/
   cl : CMap (HKey VExpr) Nat := {}
 
-/-! Setters. `{ C with f := v }` builds
-`⟨C.m, C.m0, ..⟩`, so in the kernel's evaluation of a check a field that no update writes (`cap`; `m0` with `keep`
-off) becomes a chain of one projection per earlier update, re-walked at each read. A setter rebuilds the state by
-`match`, which passes each field's value on. Each is `{ C with f := v }` by structure eta (`TCache.setM_eq` and the
-rest, `rfl`). -/
+/-! Setters. -/
 
 @[inline] def TCache.setM (C : TCache) (x : CMap (HKey (List VExpr × VExpr × VExpr)) VExpr) : TCache :=
   match C with | ⟨_, m0, kp, cap, w, lo, sh, ins, inl, nl, nf, cl⟩ => ⟨x, m0, kp, cap, w, lo, sh, ins, inl, nl, nf, cl⟩
@@ -258,8 +186,6 @@ theorem TCache.setCl_eq {C : TCache} {x} : C.setCl x = { C with cl := x } := rfl
 theorem TCache.setNLowered_eq {C : TCache} {x} : C.setNLowered x = { C with nLowered := x } := rfl
 theorem TCache.setNFallback_eq {C : TCache} {x} : C.setNFallback x = { C with nFallback := x } := rfl
 
-/-- Why a check failed: a certificate refused, or the work budget or the fuel ran out. Only the
-answer `.ok` carries a proof; the reason only labels a refusal. -/
 inductive Fail | refuse | budget | fuel
   deriving Repr, BEq
 
@@ -271,24 +197,17 @@ instance : Alternative (Except Fail) where
 def TCache.spend (C : TCache) : Except Fail TCache :=
   if C.work = 0 then .error .budget else .ok (C.setWork (C.work - 1))
 
-/-- Entries a walk memo (`lo`, `sh`) holds before it is cleared. Walk misses spend no budget, so this clear, not the
-budget, bounds the memo, and a check at the default budget can clear it. -/
 def walkMax : Nat := workBudget
 
 /-- `m` with `k ↦ v`, cleared first when full at `walkMax`. -/
 def bInsertW {κ ν} [BEq κ] [Hashable κ] (m : CMap κ ν) (k : κ) (v : ν) : CMap κ ν :=
   (if m.size < walkMax then m else {}).insert k v
 
-/-- The typing cache with `k ↦ v`. A full `m` (at `C.cap`) is replaced by an empty map. Under `keep` the full map
-becomes `m0` instead of being dropped: a key from the last generation still hits. Each map holds at most `C.cap`
-entries, at least one (`TCache.insertM_size`). -/
 def TCache.insertM (C : TCache) (k : HKey (List VExpr × VExpr × VExpr)) (v : VExpr) : TCache :=
   if C.m.size < C.cap then C.setM (C.m.insert k v)
   else if C.keep then C.setM0M C.m (({} : CMap _ _).insert k v)
   else C.setM (({} : CMap _ _).insert k v)
 
-/-- The memory bound: an insert keeps the cap and each generation at `C.cap` entries
-or fewer (`C.cap ≥ 1`), so the typing cache holds at most `2 * C.cap`. -/
 theorem TCache.insertM_size {C : TCache} {k v} (h1 : 1 ≤ C.cap) (h : C.m.size ≤ C.cap ∧ C.m0.size ≤ C.cap) :
     (C.insertM k v).cap = C.cap ∧ (C.insertM k v).m.size ≤ C.cap ∧ (C.insertM k v).m0.size ≤ C.cap := by
   unfold TCache.insertM
@@ -298,15 +217,13 @@ theorem TCache.insertM_size {C : TCache} {k v} (h1 : 1 ≤ C.cap) (h : C.m.size 
     · exact ⟨rfl, Nat.le_trans (CMap.size_insert_le _ _ _) (by simpa using h1), h.1⟩
     · exact ⟨rfl, Nat.le_trans (CMap.size_insert_le _ _ _) (by simpa using h1), h.2⟩
 
-/-- (S), with `keep` off an insert never writes `m0` and keeps `keep` off. -/
 theorem TCache.insertM_of_keep_false {C : TCache} {k v} (h : C.keep = false) :
     (C.insertM k v).m0 = C.m0 ∧ (C.insertM k v).keep = false := by
   unfold TCache.insertM
   split
   · exact ⟨rfl, h⟩
-  · rw [if_neg (by simp [h])]; exact ⟨rfl, h⟩
+  · rw [ite_eq_right (by simp [h])]; exact ⟨rfl, h⟩
 
-/-- (S): with `keep` off, `insertM` is the earlier `bInsert` on `m`. -/
 theorem TCache.insertM_eq_of_keep_false {C : TCache} {k v} (h : C.keep = false) :
     C.insertM k v = { C with m := (if C.m.size < C.cap then C.m else
       ({} : CMap _ _)).insert k v } := by
@@ -319,18 +236,12 @@ theorem TCache.insertM_eq_of_keep_false {C : TCache} {k v} (h : C.keep = false) 
   | some T => some T
   | none => C.m0[key]?
 
-/-- (S), with `m0` empty a lookup is the one-generation lookup. -/
 theorem TCache.find?_of_m0_empty {C : TCache} {key} (h : C.m0 = {}) : C.find? key = C.m[key]? := by
   unfold TCache.find?
   split
   · rename_i hm; exact hm.symm
   · rename_i hm; rw [h, CMap.getElem?_empty, hm]
 
-/-- Promote on hit: `find?`, and a key found in `m0` alone is also inserted into
-`m` through `insertM`, so an entry asked at least once per generation survives every rotation instead of being
-dropped with `m0` at the next one. The cache's bound stays `insertM`'s (`TCache.findP_size`), so this is an
-eviction policy, not a larger cache. The answer is `find?`'s (`TCache.findP_fst`); with `m0` empty, which is every
-state when `keep` is off, the state is unchanged too (`TCache.findP_of_m0_empty`). -/
 @[inline] def TCache.findP (C : TCache) (key : HKey (List VExpr × VExpr × VExpr)) : Option VExpr × TCache :=
   match C.m[key]? with
   | some T => (some T, C)
@@ -339,24 +250,18 @@ state when `keep` is off, the state is unchanged too (`TCache.findP_of_m0_empty`
     | some T => (some T, C.insertM key T)
     | none => (none, C)
 
-/-- Promotion changes which entries the cache keeps, never an answer. -/
 theorem TCache.findP_fst {C : TCache} {key} : (C.findP key).1 = C.find? key := by
   unfold TCache.findP TCache.find?
   split
   · rfl
   · split <;> rename_i hm0 <;> simp [hm0]
 
-/-- (S) for promotion: with `m0` empty a promoting lookup is the one-generation lookup and leaves the state alone. With
-`keep` off `m0` stays empty: it starts empty in every checker state (`{ work, keep, cap }` at the Conv and Fold
-entry points, `{ work }` with `keep` off at the numeral sites NumCert, NumDiv and NumEntry), the only write to it is
-`insertM`'s `keep` branch (`TCache.insertM_of_keep_false`), and no other update names it. -/
 theorem TCache.findP_of_m0_empty {C : TCache} {key} (h : C.m0 = {}) : C.findP key = (C.m[key]?, C) := by
   unfold TCache.findP
   split
   · rename_i hm; rw [hm]
   · rename_i hm; rw [h, CMap.getElem?_empty, hm]
 
-/-- The memory bound holds through a promoting lookup: its state is the cache or one `insertM` of it. -/
 theorem TCache.findP_size {C : TCache} {key} (h1 : 1 ≤ C.cap) (h : C.m.size ≤ C.cap ∧ C.m0.size ≤ C.cap) :
     (C.findP key).2.cap = C.cap ∧ (C.findP key).2.m.size ≤ C.cap ∧ (C.findP key).2.m0.size ≤ C.cap := by
   unfold TCache.findP
@@ -369,23 +274,13 @@ theorem TCache.findP_size {C : TCache} {key} (h1 : 1 ≤ C.cap) (h : C.m.size �
 /-- The checker's monad: failure, and the typing cache. -/
 abbrev CM := StateT TCache (Except Fail)
 
-/-- The derivation of `a ≡ b` in `Γ` from the cache, or `x` run with one cache miss spent and its
-answer stored. A hit, promoted or not (`TCache.findP`), spends nothing: the budget counts misses
-(typing misses here, substitution misses in `instR`; a miss runs `x`), and a promotion is no miss,
-it re-files an answer already derived. Each promotion is one map insert done by a lookup the
-checker makes anyway, so promotions add no step the budget must bound. -/
 def cached (Γ : List VExpr) (a b : VExpr) (x : CM VExpr) : CM VExpr :=
   fun C => let key := HKey.of (Γ, a, b); match C.findP key with
   | (some T, C) => .ok (T, C)
   | (none, C) => C.spend.bind fun C =>
     (do let T ← x; modify fun (C : TCache) => C.insertM key T; pure T).run C
 
-/-! ## Lowering
-
-A question whose terms use none of the innermost `k` binders of `Γ` is asked in `Γ.drop k` on the
-terms lowered by `k`, and its answer weakened back (`IsDefEq.weakNC`). The walks that find `k` and
-lower and lift terms are memoized in the cache, so a term shared in the DAG is walked once; memo misses are
-free (u3w): the walks recurse on the term, and `walkMax`'s clear bounds the memos. -/
+/-! ## Lowering (a file that this repository does not hold §9) -/
 
 /-- The smaller of two optional indices (`none`: no index). -/
 def minO : Option Nat → Option Nat → Option Nat
@@ -415,14 +310,14 @@ def lowerN (k : Nat) : VExpr → Nat → VExpr
 def memoLo (e : VExpr) (d : Nat) (x : CM (Option Nat)) : CM (Option Nat) :=
   fun C => let key := HKey.of (e, d); match C.lo[key]? with
   | some r => .ok (r, C)
-  | none =>  -- a walk miss spends no budget; walks recurse on the term only
+  | none =>
     (do let r ← x; modify fun (C : TCache) => C.setLo (bInsertW C.lo key r); pure r).run C
 
 /-- `(t, e, k, d)`'s answer from the memo, or `x` run (no budget spent) and its answer remembered. -/
 def memoSh (t : Bool) (e : VExpr) (k d : Nat) (x : CM VExpr) : CM VExpr :=
   fun C => let key := HKey.of (t, e, k, d); match C.sh[key]? with
   | some r => .ok (r, C)
-  | none =>  -- a walk miss spends no budget; walks recurse on the term only
+  | none =>
     (do let r ← x; modify fun (C : TCache) => C.setSh (bInsertW C.sh key r); pure r).run C
 
 /-- `lowestLoose e d`, memoized. -/
@@ -454,7 +349,7 @@ def liftM (k : Nat) : VExpr → Nat → CM VExpr
   | .sort u, _ => pure (.sort u)
   | .const c ls, _ => pure (.const c ls)
 
-/-! ## Memoized substitution -/
+/-! ## Memoized substitution (a file that this repository does not hold §B.2) -/
 
 /-- `(b, a, k)`'s answer from the memo, or `x` run with one miss spent and its answer remembered. -/
 def memoIns (b a : VExpr) (k : Nat) (x : CM VExpr) : CM VExpr :=
@@ -470,9 +365,6 @@ def memoInl (ls : List VLevel) (e : VExpr) (x : CM VExpr) : CM VExpr :=
   | none => C.spend.bind fun C =>
     (do let r ← x; modify fun (C : TCache) => C.setInl (bInsertW C.inl key r); pure r).run C
 
-/-- `b.inst a k`, memoized. A subterm with no loose variable at or above `k` (`loM`, memoized) is returned
-itself (the matched object, by the `b@` patterns), so the result shares every such subterm with `b` by pointer;
-the argument's lift is `liftM`'s, memoized too. -/
 def instM (a : VExpr) : VExpr → Nat → CM VExpr
   | .bvar i, k => if i < k then pure (.bvar i) else if i = k then liftM k a 0 else pure (.bvar (i - 1))
   | b@(.app f x), k => do
@@ -515,9 +407,6 @@ def lowerTmM (k : Nat) (m : VExpr) (d : Nat) : CM (Option VExpr) := do
   | some j => if j < k then pure none else some <$> lowerM k m d
   | none => some <$> lowerM k m d
 
-/-- `c` with every term inside lowered by `k` at its binder depth (as `checkEq` reads it), or `none` when a term
-uses a dropped binder. A moved retype checks it in the outer context; any certificate is sound, so this is a choice
-of certificate, not an obligation. -/
 def lowerCertM (k : Nat) : Cert → Nat → CM (Option Cert)
   | .trans m c₁ c₂, d => do
       let some m' ← lowerTmM k m d | pure none
@@ -569,8 +458,6 @@ def lowerK (cv : Conv) (Γ : List VExpr) (e : VExpr) : CM Nat :=
 def lowerK2 (cv : Conv) (Γ : List VExpr) (X Y : VExpr) : CM Nat :=
   if cv.lower then do return kOf (kOf Γ.length (← loM X 0)) (← loM Y 0) else pure 0
 
-/-- The sort `S` is: syntactically, or through the search's head normal form and the certificate
-check `chk` (a type such as `(fun _ => Prop) x` is a sort only after β). -/
 def toSort (cv : Conv) (Γ : List VExpr) (S : VExpr) (chk : VExpr → VExpr → Cert → CM VExpr) :
     CM VLevel :=
   match S with
@@ -587,12 +474,7 @@ def toSort (cv : Conv) (Γ : List VExpr) (S : VExpr) (chk : VExpr → VExpr → 
 def lookupM (Γ : List VExpr) (a b : VExpr) : CM (Option VExpr) :=
   fun C => .ok (C.findP (HKey.of (Γ, a, b)))
 
-/-! ## The closed key
-
-A closed compound term's type is inferred in `[]`, whatever the context: the same term under different binders is
-then one cache entry. Lowering asks the same question at `k = |Γ|`, through metered walks; the closed key tests
-closedness through `cl`, unmetered, and only after the `(Γ, e, e)` lookup misses. The test is search: `[] ⊢ e : T`
-weakens to `Γ ⊢ e : T` (`HasType.weak0C`) whatever it answered, and an open term asked in `[]` only fails. -/
+/-! ## C1: the closed key (a file that this repository does not hold §10p, §10r) -/
 
 /-- The least `n` such that `e` has no loose bound variable at or above `n` (`0`: closed). -/
 def looseRange : VExpr → Nat
@@ -617,11 +499,8 @@ def rangeM : VExpr → CM Nat
 
 /-- The closed key's question for `inferF` on `e` in `Γ`. -/
 inductive ClosedQ
-  /-- `(Γ, e, e)` is cached: its type. -/
   | hit (T : VExpr)
-  /-- Not cached and closed: ask in `[]`. -/
   | closed
-  /-- Neither, or the closed key does not apply: the path without it. -/
   | other
 
 /-- The cached type of `e` in `Γ`, else whether `e` is closed. -/
@@ -638,20 +517,14 @@ def closedQ (cv : Conv) (Γ : List VExpr) (e : VExpr) : CM ClosedQ :=
     | _ => pure .other
   else pure .other
 
-/-- (S), with the key off, the closed key's question touches no state and takes the plain path. -/
 theorem closedQ_of_off {cv : Conv} {Γ : List VExpr} {e : VExpr} (h : cv.closedKey = false) :
     closedQ cv Γ e = pure .other := by
   simp [closedQ, h]
 
-/-- Count a moved retype checked through its lowered certificate (diagnostic, read by Gen's FOLD_EQCOST). -/
 def tallyLowered : CM Unit := modify fun C => C.setNLowered (C.nLowered + 1)
 
-/-- Count a moved retype whose certificate did not lower, checked unmoved instead. -/
 def tallyFallback : CM Unit := modify fun C => C.setNFallback (C.nFallback + 1)
 
-/-- `X ≡ Y` at a sort in `Γ` through `c`, from the cache or checked with `chk` (the answer is cached).
-`c` is a `Thunk`: the certificate, often a call into the search, is built on the first cache miss that needs it
-and cached in the thunk, so a fallback that reads it again (`movedQ` then `retyAt`) does not search twice. -/
 def retyQ (cv : Conv) (Γ : List VExpr) (X Y : VExpr) (c : Thunk Cert)
     (chk : List VExpr → VExpr → VExpr → Cert → CM VExpr) : CM VExpr :=
   cached Γ X Y (do pure (.sort (← toSort cv Γ (← chk Γ X Y c.get) (chk Γ))))
@@ -663,9 +536,6 @@ def retyAt (cv : Conv) (Γ : List VExpr) (X Y : VExpr) (c : Thunk Cert)
   | .sort _ => pure ()
   | _ => failure
 
-/-- The moved retype `X' ≡ Y'` in `Γ'`: from the cache, else through `c` lowered by `k`; `none` when `c` does not
-lower (the caller then checks `c` unmoved). The certificate is walked only on a
-miss. -/
 def movedQ (cv : Conv) (k : Nat) (Γ' : List VExpr) (X' Y' : VExpr) (c : Thunk Cert)
     (chk : List VExpr → VExpr → VExpr → Cert → CM VExpr) : CM (Option VExpr) := do
   match ← lookupM Γ' X' Y' with
@@ -680,11 +550,6 @@ def movedQ (cv : Conv) (k : Nat) (Γ' : List VExpr) (X' Y' : VExpr) (c : Thunk C
       tallyFallback
       pure none
 
-/-- `X ≡ Y` at a sort in `Γ`: syntactically, from the cache, or by checking the certificate `c`
-with `chk` (remembered with the sort). A pair that leaves `k` innermost binders unused is asked in
-`Γ.drop k` with `c` lowered (re-searching there can cycle to the step budget); a certificate
-that does not lower is checked in `Γ`. `c` is a thunk (see `retyQ`): a syntactic or cached answer never runs the
-search that builds it. -/
 def retyM (cv : Conv) (Γ : List VExpr) (X Y : VExpr) (c : Thunk Cert)
     (chk : List VExpr → VExpr → VExpr → Cert → CM VExpr) : CM Unit :=
   if X = Y then pure () else do
@@ -710,7 +575,6 @@ def inferF : Nat → List VExpr → VExpr → CM VExpr
       | .other =>
         let k ← lowerK cv Γ e
         if 0 < k then
-          -- in `Γ.drop k`, on the lowered term; the type weakened back
           let T ← inferF n (Γ.drop k) (← lowerM k e 0)
           liftM k T 0
         else
@@ -722,7 +586,6 @@ def inferF : Nat → List VExpr → VExpr → CM VExpr
           let Tf ← inferF n Γ f
           match Tf with
           | .forallE A B =>
-            -- already a Π: no search, and no retype of `Tf` to itself (a full term compare under the kernel)
             let Ta ← inferF n Γ a
             retyM cv Γ Ta A (Thunk.mk fun _ => cv.eq Γ Ta A) (checkEq n)
             instR cv B a
@@ -835,7 +698,6 @@ def checkEq : Nat → List VExpr → VExpr → VExpr → Cert → CM VExpr
     | .delta c ls =>
       match cv.ds c with
       | some df => do
-        -- the right side is substituted only when the left side matched, as the tree-walking `∧` did
         let L ← instLR cv ls df.lhs
         if e₁ = L then
           let R ← instLR cv ls df.rhs
@@ -869,15 +731,13 @@ def checkEq : Nat → List VExpr → VExpr → VExpr → Cert → CM VExpr
           | _ => failure
         else failure
       | _ => failure
-    | .nat q => if certified cv.fams q ∧ e₁ = q.lhs ∧ e₂ = q.rhs then pure q.ty else failure
+    | .nat q => if certifiedN cv.fams q ∧ e₁ = q.lhs ∧ e₂ = q.rhs then pure q.ty else failure
     | .natB q =>
       if certified cv.fams q ∧ cv.fams.contains .lit ∧ e₁ = q.lhsB ∧ e₂ = q.rhsB then pure q.ty else failure
 end
 
 /-! ## Soundness -/
 
-/-- Every cached type is a typing and every cached conversion a derivation; every memoized walk
-answers as the function it memoizes. -/
 structure TCache.Sound (C : TCache) : Prop where
   m : ∀ {h Γ a b T}, C.m[(⟨h, ((Γ : List VExpr), (a : VExpr), (b : VExpr))⟩ : HKey _)]? = some T →
     env.IsDefEq U Γ a b T
@@ -904,7 +764,6 @@ theorem TCache.Sound.spend {C C' : TCache} (hC : TCache.Sound env U C) (h : C.sp
     TCache.Sound env U C' := by
   unfold TCache.spend at h; split at h <;> cases h; exact ⟨hC.m, hC.m0, hC.lo, hC.sh, hC.ins, hC.inl⟩
 
-/-- `m` with `k ↦ T` keeps it sound when the derivation holds. -/
 theorem TCache.Sound.insertMap {m : CMap (HKey (List VExpr × VExpr × VExpr)) VExpr} {Γ a b T hk}
     (hm : ∀ {h Γ a b T}, m[(⟨h, ((Γ : List VExpr), (a : VExpr), (b : VExpr))⟩ : HKey _)]? = some T →
       env.IsDefEq U Γ a b T)
@@ -932,8 +791,6 @@ theorem TCache.Sound.insert {C : TCache} {Γ a b T hk} (hC : TCache.Sound env U 
     · exact ⟨TCache.Sound.insertMap he h, hC.m, hC.lo, hC.sh, hC.ins, hC.inl⟩
     · exact ⟨TCache.Sound.insertMap he h, hC.m0, hC.lo, hC.sh, hC.ins, hC.inl⟩
 
-/-- Promotion keeps the cache sound: a promoted entry is an `m0` entry, a derivation by `Sound.m0`, re-inserted by
-`Sound.insert`; and every answer is a derivation. -/
 theorem TCache.Sound.findP {C : TCache} {Γ a b hk} (hC : TCache.Sound env U C) :
     TCache.Sound env U (C.findP ⟨hk, (Γ, a, b)⟩).2 ∧
       ∀ T, (C.findP ⟨hk, (Γ, a, b)⟩).1 = some T → env.IsDefEq U Γ a b T := by
@@ -1025,7 +882,6 @@ theorem Ok.ite' {α} {P : α → Prop} {p : Prop} [Decidable p] {x : CM α}
   · exact h ‹_›
   · exact Ok.failure'
 
-/-- A sort the checker accepted retypes. -/
 theorem Ok.toSort' {Γ : List VExpr} {S : VExpr} {chk : VExpr → VExpr → Cert → CM VExpr}
     (hk : ∀ A B c, Ok env U (fun T => env.IsDefEq U Γ A B T) (chk A B c)) :
     Ok env U (fun u => ∀ {e e'}, env.IsDefEq U Γ e e' S → env.IsDefEq U Γ e e' (.sort u))
@@ -1041,7 +897,6 @@ theorem Ok.toSort' {Γ : List VExpr} {S : VExpr} {chk : VExpr → VExpr → Cert
       · exact Ok.failure'
     · exact Ok.failure'
 
-/-- A cached derivation is a derivation. -/
 theorem Ok.cached' {Γ : List VExpr} {a b : VExpr} {x : CM VExpr}
     (hx : Ok env U (env.IsDefEq U Γ a b) x) : Ok env U (env.IsDefEq U Γ a b) (cached Γ a b x) := by
   intro C T C' hC h
@@ -1138,7 +993,6 @@ theorem lowerTmM_ok (k : Nat) (m : VExpr) (d : Nat) : Ok env U (fun _ => True) (
     · exact Ok.bind' (lowerM_ok k m d) fun _ _ => Ok.pure' trivial
   · exact Ok.bind' (lowerM_ok k m d) fun _ _ => Ok.pure' trivial
 
-/-- Lowering a certificate keeps the cache sound (its result needs no property: any certificate is sound). -/
 theorem lowerCertM_ok (k : Nat) : ∀ (c : Cert) (d : Nat), Ok env U (fun _ => True) (lowerCertM k c d)
   | .trans m c₁ c₂, d => by
     rw [lowerCertM]
@@ -1262,7 +1116,6 @@ theorem Ok.memoInl' {ls : List VLevel} {e : VExpr} {x : CM VExpr} (hx : Ok env U
 theorem minO_eq_none {x y : Option Nat} (h : minO x y = none) : x = none ∧ y = none := by
   cases x <;> cases y <;> simp_all [minO]
 
-/-- A term with no loose variable at or above `k` is its own substitution. -/
 theorem inst_of_lowestLoose_none {e : VExpr} {k : Nat} (h : lowestLoose e k = none) (a : VExpr) :
     e.inst a k = e := by
   induction e generalizing k with
@@ -1362,16 +1215,15 @@ theorem minO_ge {x y : Option Nat} {k : Nat} (h : ∀ j, minO x y = some j → k
     | none => exact h j rfl
     | some a => exact Nat.le_trans (h _ rfl) (Nat.min_le_right _ _)
 
-/-- Lowering then lifting by `k` is the identity when the innermost `k` binders are unused. -/
 theorem lift_lowerN : ∀ {e : VExpr} {d k : Nat}, LooseGe e d k → (lowerN k e d).liftN k d = e
   | .bvar i, d, k, h => by
     simp only [LooseGe, lowestLoose] at h
     by_cases hi : d ≤ i
-    · have hk := h _ (if_pos hi)
-      simp only [lowerN, if_pos hi, VExpr.liftN, liftVar]
-      rw [if_neg (by omega)]; congr 1; omega
-    · simp only [lowerN, if_neg hi, VExpr.liftN, liftVar]
-      rw [if_pos (by omega)]
+    · have hk := h _ (ite_eq_left hi)
+      simp only [lowerN, ite_eq_left hi, VExpr.liftN, liftVar]
+      rw [ite_eq_right (by omega)]; congr 1; omega
+    · simp only [lowerN, ite_eq_right hi, VExpr.liftN, liftVar]
+      rw [ite_eq_left (by omega)]
   | .app f a, d, k, h => by
     have ⟨hf, ha⟩ := minO_ge h
     simp only [lowerN, VExpr.liftN, lift_lowerN hf, lift_lowerN ha]
@@ -1384,7 +1236,6 @@ theorem lift_lowerN : ∀ {e : VExpr} {d k : Nat}, LooseGe e d k → (lowerN k e
   | .sort _, _, _, _ => rfl
   | .const .., _, _, _ => rfl
 
-/-- The context without its innermost `k` binders lifts to it. -/
 theorem liftN_drop {Γ : List VExpr} {k : Nat} (h : k ≤ Γ.length) : Ctx.LiftN k 0 (Γ.drop k) Γ := by
   have := Ctx.LiftN.zero (n := k) (Γ := Γ.drop k) (Γ.take k) (by simp [List.length_take]; omega)
   rwa [List.take_append_drop] at this
@@ -1436,7 +1287,6 @@ theorem lookupM_ok {Γ : List VExpr} {a b : VExpr} :
   rw [hr] at hP
   exact hP
 
-/-- A walk memoized in `cl` keeps the cache sound: `TCache.Sound` does not read `cl`. -/
 theorem Ok.memoCl' {e : VExpr} {x : CM Nat} (hx : Ok env U (fun _ => True) x) :
     Ok env U (fun _ => True) (memoCl e x) := by
   intro C a C' hC h
@@ -1475,8 +1325,6 @@ theorem closedQC_ok {cv : Conv} {Γ : List VExpr} {e : VExpr} (hk : cv.closedKey
     refine Ok.bind' (rangeM_ok _) fun r _ => ?_
     exact Ok.pure' ⟨(fun T h => by split at h <;> cases h), fun _ => hk⟩
 
-/-- The closed key's answer: a hit is a typing in `Γ`; `closed` only under `cv.closedKey`. Closedness itself is
-not claimed. -/
 theorem closedQ_ok {cv : Conv} {Γ : List VExpr} {e : VExpr} :
     Ok env U (fun q => (∀ T, q = .hit T → env.HasType U Γ e T) ∧ (q = .closed → cv.closedKey = true))
       (closedQ cv Γ e) := by
@@ -1511,7 +1359,7 @@ include hk
 
 theorem Ok.retyQ' {Γ : List VExpr} {X Y : VExpr} {c : Thunk Cert} :
     Ok env U (env.IsDefEq U Γ X Y) (retyQ cv Γ X Y c chk) :=
-  Ok.cached' (Ok.bind' (hk Γ X Y c.get) fun S hS => Ok.bind' (Ok.toSort' (hk Γ)) fun u hu =>
+  Ok.cached' (Ok.bind' (hk Γ X Y c.get) fun _S hS => Ok.bind' (Ok.toSort' (hk Γ)) fun _u hu =>
     Ok.pure' (hu hS))
 
 theorem Ok.retyAt' {Γ : List VExpr} {X Y : VExpr} {c : Thunk Cert} :
@@ -1538,7 +1386,6 @@ theorem Ok.movedQ' {k : Nat} {Γ' : List VExpr} {X' Y' : VExpr} {c : Thunk Cert}
     | none => exact Ok.bind' tallyFallback_ok fun _ _ => Ok.pure' fun T' h => by cases h
 end
 
-/-- A retype the checker accepted retypes. -/
 theorem Ok.retyM' {Γ : List VExpr} {X Y : VExpr} {c : Thunk Cert}
     {chk : List VExpr → VExpr → VExpr → Cert → CM VExpr}
     (hc : cv.lower = true → Closed env)
@@ -1722,7 +1569,6 @@ theorem conv_sound (hcv : cv.Sound env) : ∀ n,
           · exact Ok.failure'
         · exact Ok.failure'
 
-/-- A run of `x` from a fresh cache that answers `a` satisfies `P`. -/
 theorem Ok.run_empty {α} {P : α → Prop} {x : CM α} {a : α} {w : Nat} {g : Bool} {c : Nat} (hx : Ok env U P x)
     (h : x.run' { work := w, keep := g, cap := c } = .ok a) : P a := by
   cases hr : x.run { work := w, keep := g, cap := c } with
@@ -1736,8 +1582,6 @@ theorem Ok.run_empty {α} {P : α → Prop} {x : CM α} {a : α} {w : Nat} {g : 
 
 variable (env U cv)
 
-/-- Inference: the conversion-free `infer` first, then the certified one; on failure, the
-checker's reason. -/
 def inferE (Γ : List VExpr) (e : VExpr) : Except Fail VExpr :=
   match infer env U Γ e with
   | some T => .ok T

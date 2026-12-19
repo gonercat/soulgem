@@ -1,5 +1,13 @@
-import Soulgem.Model.Tele
-import Soulgem.Spec.Nested
+module
+
+public import Soulgem.Model.Tele
+public import Soulgem.Spec.Nested
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
 
 /-! # Telescopes, contexts and agreement -/
 

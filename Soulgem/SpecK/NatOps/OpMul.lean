@@ -1,14 +1,19 @@
-import Soulgem.SpecK.NatOps.OpAdd
-import Soulgem.SpecK.NatOps.MulPinData
-import Soulgem.SpecK.NatOps.OpClosed
-/-!
-# `Nat.mul`'s native step from its own closure's pins
+module
 
-closure(`Nat.mul`) holds `Nat.add`'s, so the pins `mulConsts` and `mulDefs` (generated, roots `[Nat.mul]`) hold
-`add`'s (`mulPins_add_*`, decided) and `add`'s two equations come from `OpAdd`, monotone to every environment
-holding the pins. `mul`'s own two equations are certified here at the `mul` pins' environment, link by link
-(MulLinks*.lean).
--/
+public import Soulgem.SpecK.NatOps.OpAdd
+public import Soulgem.SpecK.NatOps.MulPinData
+public import Soulgem.SpecK.NatOps.OpClosed
+import all Init.Control.State
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Repr
+import all Init.Prelude
+import all Init.Util
+import all Lean.Level
+
+@[expose] public section
+
+/-! # `Nat.mul`'s native step from its own closure's pins -/
 namespace Soulgem.SpecK.NatOps.Op
 open Lean Lean4Lean VExpr
 
@@ -28,11 +33,9 @@ theorem mulPins_add_consts : addConsts.all (fun p => (mulConsts.lookup p.1).any 
 
 theorem mulPins_add_defs : addDefs.all (fun p => mulDefs.any (fun q => defEqB q.2 p.2)) = true := by decide +kernel
 
-/-- Closure(`Nat.mul`)'s pins hold closure(`Nat.add`)'s. -/
 theorem PinCore.of_mul {env : VEnv} (h : PinCore mulConsts mulDefs env) : PinCore addConsts addDefs env :=
   h.mono mulPins_add_consts mulPins_add_defs
 
-/-- What a native `Nat.mul` step needs beyond `add`'s facts. -/
 structure MulFacts (env : VEnv) : Prop where
   mul : ∀ {U Γ}, env.HasType U Γ (.const ``Nat.mul []) (.forallE natTy (.forallE natTy natTy))
   mul_zero : ∀ {U Γ a}, env.IsDefEq U Γ (natMul (unary a) natZero) natZero natTy
@@ -56,7 +59,6 @@ theorem mulFacts_pinEnv (h : ∀ i, i < 2 → eqnOk mulConsts mulDefs mulEqns i 
   · num_simpa citeO hc tU e1 _ 0
   · num_simpa citeO hc tU e2 _ _
 
-/-- `NatFacts` (add and mul) at every environment holding `mul`'s pins. -/
 theorem mul_natFacts {env : VEnv} (hA : ∀ i, i < 2 → eqnOk addConsts addDefs addEqns i = true)
     (hM : ∀ i, i < 2 → eqnOk mulConsts mulDefs mulEqns i = true) (hB : PinCore mulConsts mulDefs env) :
     NatFacts env :=
@@ -64,13 +66,12 @@ theorem mul_natFacts {env : VEnv} (hA : ∀ i, i < 2 → eqnOk addConsts addDefs
   have FM := (mulFacts_pinEnv hM).mono (pinEnv_le hB)
   ⟨FA.zero, FA.succ, FA.add, FM.mul, FA.add_zero, FA.add_succ, FM.mul_zero, FM.mul_succ⟩
 
-/-- At `Nat.mul`, from closure(`Nat.mul`)'s pins and the `Nat` block only. -/
 theorem mul_step_of {env : VEnv} {U : Nat} {Γ : List VExpr}
     (hA : ∀ i, i < 2 → eqnOk addConsts addDefs addEqns i = true)
     (hM : ∀ i, i < 2 → eqnOk mulConsts mulDefs mulEqns i = true) (hB : PinCore mulConsts mulDefs env)
     (hN : Soulgem.SpecK.NatIn env) (a b : Nat) :
     env.IsDefEq U Γ (NatStep.mul a b).lhsB (NatStep.mul a b).rhsB (NatStep.mul a b).ty :=
-  NatStep.soundB hN (.mul a b) (mul_natFacts hA hM hB)
+  NatStep.soundB hN (.mul a b) (mul_natFacts hA hM hB).toMul
 
 end
 end Soulgem.SpecK.NatOps.Op

@@ -1,14 +1,18 @@
-import Soulgem.Model.EtaProjCore
-import Soulgem.Model.BlockEtaM
-import Soulgem.Model.BlockUniq
-import Soulgem.Model.BlockSize
+module
 
-/-! # Hidden projection constants of a small block: the model
+public import Soulgem.Model.EtaProjCore
+public import Soulgem.Model.BlockEtaM
+public import Soulgem.Model.BlockUniq
+public import Soulgem.Model.BlockSize
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Lean.Level
 
-On a block whose level is not always zero, the decoder
-`dec` inverts the carrier's encoding at every valuation (section 1), so `Admits.smallProj`'s constants,
-read as `dec`, satisfy their iota rules and, through `carrier_eta`, structure eta. Section 0 holds the member
-telescope lemmas, which live here because `Model/Admits.lean` cannot import SpecK/ProjM.lean. -/
+@[expose] public section
+
+/-! # Hidden projection constants of a small block (G2, G15): the model -/
 
 namespace Soulgem
 open ConLeche ConLeche.SetTheory ConLeche.SetTheory.Tower Lean4Lean Spec
@@ -16,10 +20,8 @@ open ConLeche ConLeche.SetTheory ConLeche.SetTheory.Tower Lean4Lean Spec
 universe u
 variable {V : Type u} [SetTheory V]
 
-/-! ## 0. Member telescopes (moved from SpecK/ProjM.lean) -/
+/-! ## 0. Member telescopes -/
 
-/-- The binders a member projection is read under: the parameters, member `j`'s indices, the major
-(`MSite.tel`, by `rfl`). -/
 def _root_.Soulgem.Spec.SBlock.memberTel (b : SBlock) (j : Nat) : List VExpr :=
   let n := b.nparams
   let Ij := b.types[j]!
@@ -36,8 +38,6 @@ variable {env₂ env₃ : VEnv} (h2 : addFold env₁ (ctorConsts b) = some env�
   (h3 : addFold env₂ (recConsts b) = some env₃)
 include h2 h3
 
-/-- Member `k`'s `a`-th index, placed under `ps ++ mid`, is its index read at the parameters and the earlier
-indices (the binder step of `interp_motiveJ`). -/
 theorem idx_place_val {k : Nat} (hk : k < b.ntypes) {ls : List Nat} {ps zs ys : List V}
     (hps : Ext M ls b.params [] ps) {d : Nat} (hd : b.nparams + zs.length = d) {a : Nat}
     (ha' : a < (b.types[k]!).indices.length) (hya : ys.length = a) :
@@ -58,8 +58,6 @@ theorem idx_place_val {k : Nat} (hk : k < b.ntypes) {ls : List Nat} {ps zs ys : 
     (hci.and (S.free₀ hci)).mono fun x ⟨h1, h2⟩ => (hag x (Dom.mono S.le₁ h1)).trans h2
   rw [e, interp_congr hcongr]
 
-/-- Member `k`'s type applied to the parameters and indices `ys` is the carrier at `ys` (the `hmaj` step of
-`interp_motiveJ`). -/
 theorem maj_val {k : Nat} (hk : k < b.ntypes) {ls : List Nat} (hl : ls.length = b.uvars) {ps zs ys : List V}
     (hps : Ext M ls b.params [] ps) (hys : Ext M ls (b.types[k]!).indices ps.reverse ys) {d : Nat}
     (hd : b.nparams + zs.length = d) :
@@ -87,9 +85,6 @@ theorem maj_val {k : Nat} (hk : k < b.ntypes) {ls : List Nat} (hl : ls.length = 
     rw [← hm, show d = (ps ++ zs).length by simp [hplen]; omega, List.drop_left, List.take_length]
   rw [e1, e2, apps_former hps hys]
 
-/-- A value of member `j`'s telescope in the block's model, member `j` having the one constructor `c`: parameters
-that fit, and a major that is the encoding of fields that fit, at indices read off those fields (the first half of
-`body_val_mem`; no `large`). -/
 theorem major_inv {j : Nat} {c : SCtor} (hcs : ctorsOf b j = [c]) {L : List Nat} (hL : L.length = b.uvars)
     {ps ivv : List V} {x : V} (hpl : ps.length = b.nparams) (hiv : ivv.length = (b.types[j]!).indices.length)
     (hws : Ext (M₃ M b) L (b.memberTel j) [] (ps ++ ivv ++ [x])) :
@@ -149,8 +144,6 @@ theorem major_inv {j : Nat} {c : SCtor} (hcs : ctorsOf b j = [c]) {L : List Nat}
   have hlen := Ext.length_eq M _ (S.ctor_result hL hcq hps hfit)
   exact ⟨hps, fs, hfit, hxe, mkTower_inj_of_length hci.symm (by rw [hlen]; exact hiv)⟩
 
-/-- The converse of `major_inv`: fitting parameters and fields give a value of member `j`'s telescope, the
-constructor's encoding at the indices its fields give. -/
 theorem major_mk {j q : Nat} {c : SCtor} (hcq : (ctorsOf b j)[q]? = some c) {L : List Nat}
     (hL : L.length = b.uvars) {ps fs : List V} (hps : Ext M L b.params [] ps)
     (hfit : FFit M L (carrier M L b ps.reverse) c.fields ps.reverse fs) :
@@ -186,7 +179,6 @@ end BlockModel
 namespace SpecK
 open BlockSem BlockModel
 
-/-- The member telescope names only constants of the block's `env₁` (its types and what precedes them). -/
 theorem memberTel_consts {M : CInterp V} {env env₁ : VEnv} {b : SBlock}
     (S : Setting M env env₁ b) {P : Name → Prop} (hle1 : ∀ x, Dom env₁ x → P x) {j : Nat} (hj : j < b.ntypes) :
     ∀ A ∈ b.memberTel j, ConstsIn P A := by
@@ -202,7 +194,6 @@ theorem memberTel_consts {M : CInterp V} {env env₁ : VEnv} {b : SBlock}
   · exact (Scoped.appN (Scoped.const (hle1 _ (S.type_dom hj))) (k := b.nparams + (b.types[j]!).indices.length)
       fun a ha => (List.mem_append.mp ha).elim (Scoped.vars (by omega) a) (Scoped.vars (by omega) a)).2
 
-/-- `etaFields_scoped` over any `P` holding on `env₁`: the field telescope names no constructor or recursor. -/
 theorem etaFields_scopedP {M : CInterp V} {env env₁ : VEnv} {b : SBlock} (S : Setting M env env₁ b)
     {P : Name → Prop} (hP : ∀ x, Dom env₁ x → P x) {j : Nat} (hj : j < b.ntypes) {c : SCtor}
     (hc' : c ∈ (b.types[j]!).ctors) {d : Nat} (hd : b.nparams ≤ d) :
@@ -214,7 +205,6 @@ theorem etaFields_scopedP {M : CInterp V} {env env₁ : VEnv} {b : SBlock} (S : 
     (fun L hL => by unfold SBlock.σ1; split <;> omega)
   exact ⟨closedN_consumeAnn _ this.1, constsIn_consumeAnn _ this.2⟩
 
-/-- `telS_scoped` over any `P` holding on `env₁`. -/
 theorem telS_scopedP {M : CInterp V} {env env₁ : VEnv} {b : SBlock} (S : Setting M env env₁ b)
     {P : Name → Prop} (hP : ∀ x, Dom env₁ x → P x) {j : Nat} (hj : j < b.ntypes) :
     ∀ i (h : i < (b.params ++ [appN (.const (b.types[j]!).name (ownLevels b.uvars))
@@ -248,8 +238,6 @@ variable {V : Type u} [SetTheory V]
 
 /-! ## 1. The decoder (proved) -/
 
-/-- Field `a` of a carrier element: `pt` at a valuation where the block's level is zero (every field is then a
-proof), else component `a` of the tower under the constructor tag (`enc`, `inj`). No choice. -/
 noncomputable def dec (ls : List Nat) (b : SBlock) (a : Nat) (x : V) : V :=
   if lev ls b = 0 then pt else projS a (ssnd x)
 
@@ -265,8 +253,6 @@ namespace Setting
 variable {M : CInterp V} {env env₁ : VEnv} {b : SBlock} (S : Setting M env env₁ b)
 include S
 
-/-- At a valuation where the level is zero, every field of a constructor of a block whose level is not always
-zero is `pt`: WF bounds the field's sort by the level (`CtorOK.fields`, the kernel's field-universe check). -/
 theorem field_pt {ls : List Nat} (hl : ls.length = b.uvars) {ps : List V}
     (hps : Ext M ls b.params [] ps) (h0 : lev ls b = 0) (hnz : b.level.isAlwaysZero = false)
     {m : Nat} (hm : m < b.ntypes) {c : SCtor} (hc : c ∈ (b.types[m]!).ctors) {fs : List V}
@@ -290,7 +276,6 @@ theorem field_pt {ls : List Nat} (hl : ls.length = b.uvars) {ps : List V}
   rw [hle, BlockModel.Setting.getElem!_fields haf] at hdom
   exact mem_univ_zero hdom (hfit.get a haf ha)
 
-/-- Iota, pointwise: `dec` reads field `a` back from a constructor's encoding. -/
 theorem dec_enc {ls : List Nat} (hl : ls.length = b.uvars) {ps : List V}
     (hps : Ext M ls b.params [] ps) (hnz : b.level.isAlwaysZero = false)
     {m : Nat} (hm : m < b.ntypes) {c : SCtor} (hc : c ∈ (b.types[m]!).ctors) {q : Nat} {fs : List V}
@@ -300,8 +285,6 @@ theorem dec_enc {ls : List Nat} (hl : ls.length = b.uvars) {ps : List V}
   · unfold dec; rw [ite_eq_left h0]; exact (field_pt S hl hps h0 hnz hm hc hfit a ha).symm
   · exact dec_enc_pos h0 ha
 
-/-- Eta, pointwise: every element of member `m`'s carrier is the encoding of its decoded fields. Any member of any
-plain block (mutual, recursive, indexed): no `large`, no one-constructor premise. -/
 theorem carrier_eta {ls : List Nat} (hl : ls.length = b.uvars) {ps : List V}
     (hps : Ext M ls b.params [] ps) (hnz : b.level.isAlwaysZero = false) {m : Nat}
     (hm : m < b.ntypes) {i x : V} (hi : i ∈ˢ Is M ls b ps.reverse m)
@@ -330,7 +313,6 @@ theorem spec_forallTel_eq : ∀ (As : List VExpr) (R : VExpr), Spec.forallTel As
 
 theorem projTelM_eq_memberTel (b : SBlock) (j : Nat) : b.projTelM j = b.memberTel j := rfl
 
-/-- A value of member `j`'s telescope is parameters, indices and a major. -/
 theorem ext_memberTel_split {M : CInterp V} {ls : List Nat} {b : SBlock} {j : Nat} {xs : List V}
     (h : Ext M ls (b.memberTel j) [] xs) :
     ∃ ps ivv x, xs = ps ++ ivv ++ [x] ∧ ps.length = b.nparams ∧
@@ -345,7 +327,6 @@ theorem ext_memberTel_split {M : CInterp V} {ls : List Nat} {b : SBlock} {j : Na
     exact ⟨l.take b.nparams, l.drop b.nparams, x, by simp, by simp only [List.length_take]; omega,
       by simp only [List.length_drop]; omega⟩
 
-/-- A hidden projection applied to the parameters, indices and major of its telescope. -/
 theorem interp_projAppM {M : CInterp V} {ls : List Nat} {b : SBlock} (hl : ls.length = b.uvars)
     (nm : Nat → Name) {m k : Nat} {ps ivv : List V} {x : V} (hpl : ps.length = b.nparams)
     (hiv : ivv.length = m) :
@@ -365,8 +346,6 @@ theorem interp_projAppM {M : CInterp V} {ls : List Nat} {b : SBlock} (hl : ls.le
     simp [List.getD_eq_getElem?_getD]
   rw [e1, e2, e3]
 
-/-- Field `i`'s type over a major, earlier fields read through the projections, is the field's type at the
-values `ys` those projections take. -/
 theorem interp_fieldTyPM {M : CInterp V} {ls : List Nat} {b : SBlock} {c : SCtor} {nm : Nat → Name}
     {m i : Nat} {ps ivv ys : List V} {x : V} (hl : ls.length = b.uvars) (hpl : ps.length = b.nparams)
     (hiv : ivv.length = m) (hys : i ≤ ys.length)
@@ -393,7 +372,7 @@ theorem interp_fieldTyPM {M : CInterp V} {ls : List Nat} {b : SBlock} {c : SCtor
       rw [interp_projAppM hl nm hpl hiv, hval _ (by omega), getD_append_lt (by simp; omega),
         getD_reverse (by simp; omega)]
       simp only [List.length_take, Nat.min_eq_left hys, List.getD_eq_getElem?_getD, List.getElem?_take]
-      rw [if_pos (by omega)]
+      rw [ite_eq_left (by omega)]
     · next hki =>
       have hd : (ps ++ ivv ++ [x]).length = b.nparams + m + 1 := by simp [hpl, hiv]; omega
       rw [show x :: (ps ++ ivv).reverse = (ps ++ ivv ++ [x]).reverse by simp,
@@ -412,10 +391,6 @@ variable {MJ : CInterp V} {envJ envJ₁ e₂ e₃ : VEnv} {b : SBlock} (S : Sett
   (h2 : addFold envJ₁ (ctorConsts b) = some e₂) (h3 : addFold e₂ (recConsts b) = some e₃)
 include S h2 h3
 
-/-- Obligation T. In a model `M` that reads the block's constants as its own model does (`hall`, from
-`CanonR.agreeAll`) and each hidden projection as `piVal`, projection `i` lies in its type: the major is a
-constructor's encoding (`major_inv`), `dec` reads its fields back (`dec_enc`), and the fields fit their types
-(`ffit_extAt`). -/
 theorem piVal_mem {M : CInterp V} (hall : ∀ c, Dom e₂ c → M c = M₃ MJ b c)
     (hnz : b.level.isAlwaysZero = false) {j : Nat} {c : SCtor} (hcs : ctorsOf b j = [c])
     {nm : Nat → Name} (hpi : ∀ k < c.fields.length, ∀ ls, M (nm k) ls = piVal M ls b j k)
@@ -454,11 +429,11 @@ theorem piVal_mem {M : CInterp V} (hall : ∀ c, Dom e₂ c → M c = M₃ MJ b 
 
 /-! ## 3. Obligation I: the projection-iota rule -/
 
-/-- The rule names the block's constants and projection `i`, and is closed. -/
 theorem projIotaPM_scoped {P : Name → Prop} (hP : ∀ x, Dom e₂ x → P x) {j : Nat} {c : SCtor}
     (hcs : ctorsOf b j = [c]) {nm : Nat → Name} {i : Nat} (hi : i < c.fields.length) (hnm : P (nm i)) :
     Scoped P 0 (b.projIotaPM nm c i).lhs ∧ Scoped P 0 (b.projIotaPM nm c i).rhs ∧
       Scoped P 0 (b.projIotaPM nm c i).type := by
+  let _ := h3
   have hcq : (ctorsOf b j)[0]? = some c := by rw [hcs]; rfl
   have hj : j < b.ntypes := lt_of_ctor hcq
   have hc' : c ∈ (b.types[j]!).ctors := List.mem_of_getElem? hcq
@@ -501,8 +476,6 @@ theorem projIotaPM_scoped {P : Name → Prop} (hP : ∀ x, Dom e₂ x → P x) {
     have := h.1.liftN (n := c.fields.length - i) (j := 0)
     rwa [show b.nparams + i + (c.fields.length - i) = b.nparams + c.fields.length by omega] at this
 
-/-- The constructor applied to fitting parameters and fields is their encoding, in a model that reads the block's
-constants as the block's own model does. -/
 theorem interp_mk {M : CInterp V} (hall : ∀ c, Dom e₂ c → M c = M₃ MJ b c) {j : Nat} {c : SCtor}
     (hcs : ctorsOf b j = [c]) {ls : List Nat} (hl : ls.length = b.uvars) {ps fs : List V}
     (hplen : ps.length = b.nparams) (hfl : fs.length = c.fields.length)
@@ -540,8 +513,6 @@ theorem interp_mk {M : CInterp V} (hall : ∀ c, Dom e₂ c → M c = M₃ MJ b 
     (List.take_append_of_le_length (by simp [hfl])).trans (List.take_of_length_le (by simp [hfl]))
   rw [htk, List.reverse_reverse]
 
-/-- Obligation I. In a model as `piVal_mem`'s, projection `i` of the constructor applied to fields that fit is
-field `i`: the application is the encoding at its indices (`major_mk`), and `dec` reads the field back. -/
 theorem piIota_law {M : CInterp V} (hall : ∀ c, Dom e₂ c → M c = M₃ MJ b c)
     (hnz : b.level.isAlwaysZero = false) {j : Nat} {c : SCtor} (hcs : ctorsOf b j = [c])
     {nm : Nat → Name} (hpi : ∀ k < c.fields.length, ∀ ls, M (nm k) ls = piVal M ls b j k)
@@ -594,7 +565,7 @@ theorem piIota_law {M : CInterp V} (hall : ∀ c, Dom e₂ c → M c = M₃ MJ b
         hfl).mpr hsatc
       simpa using this
     refine ⟨ps, fs, rfl, hplen, hfl, ?_, ?_⟩
-    · -- the indices
+    ·
       obtain ⟨-, hidx⟩ := S.ctor_idx hj hc'
       have hW : (ps ++ fs).length = b.nparams + c.fields.length := by simp [hplen, hfl]
       have hidxv : (c.idx.map fun t => b.place' (b.nparams + c.fields.length) b.nparams
@@ -610,7 +581,6 @@ theorem piIota_law {M : CInterp V} (hall : ∀ c, Dom e₂ c → M c = M₃ MJ b
           List.reverse_append]
         exact interp_congr (S.free' (M' := M) (fun x hx => (hall x (hle1 x hx)).trans (hag x hx)) htd htm) _
       have hmk := interp_mk S h2 h3 hall hcs hl hplen hfl hps hfE
-      -- the projection
       have hmT := S.major_mk h2 h3 hcq hl hps hfit
       have hmT' := (Ext.congrM hall (SpecK.memberTel_consts S hle1 hj)).mpr hmT
       rw [interp_appN, List.map_append, List.map_append, interp_vars _ _ hW (by omega), hidxv,
@@ -648,9 +618,9 @@ theorem piIota_law {M : CInterp V} (hall : ∀ c, Dom e₂ c → M c = M₃ MJ b
 
 /-! ## 4. Scoping of the projections' types (obligation G) -/
 
-/-- Member `j`'s telescope is scoped. -/
 theorem memberTel_scoped {P : Name → Prop} (hP : ∀ x, Dom e₂ x → P x) {j : Nat} (hj : j < b.ntypes) :
     ∀ a (h : a < (b.memberTel j).length), Scoped P (0 + a) (b.memberTel j)[a] := by
+  let _ := h3
   have hle1 : ∀ x, Dom envJ₁ x → P x := fun x hx =>
     hP x (Dom.mono (addFold_spec h2).2.2.1 hx)
   have hpl : b.params.length = b.nparams := rfl
@@ -670,11 +640,11 @@ theorem memberTel_scoped {P : Name → Prop} (hP : ∀ x, Dom e₂ x → P x) {j
     exact Scoped.appN (Scoped.const (hle1 _ (S.type_dom hj))) fun a ha =>
       (List.mem_append.mp ha).elim (Scoped.vars (by omega) a) (Scoped.vars (by omega) a)
 
-/-- Field `i`'s type over the major, earlier fields through `nm`, is scoped when those projections are. -/
 theorem fieldTyPM_scoped {P : Name → Prop} (hP : ∀ x, Dom e₂ x → P x) {j : Nat} (hj : j < b.ntypes)
     {c : SCtor} (hc' : c ∈ (b.types[j]!).ctors) {nm : Nat → Name} {i : Nat} (hi : i < c.fields.length)
     (hnm : ∀ k < i, P (nm k)) {m D L : Nat} (hD : b.nparams + m ≤ D) (hL : L < D) :
     Scoped P D (b.fieldTyPM nm m c D L i) := by
+  let _ := h3
   have hle1 : ∀ x, Dom envJ₁ x → P x := fun x hx =>
     hP x (Dom.mono (addFold_spec h2).2.2.1 hx)
   have hf := S.field_scoped (P := P) hle1 hj hc' hi
@@ -699,7 +669,6 @@ theorem fieldTyPM_scoped {P : Name → Prop} (hP : ∀ x, Dom e₂ x → P x) {j
       (e := (c.fields[i]!).ty) (k := 0) (by rw [Nat.zero_add]; exact hf.1)
     simpa using this
 
-/-- Projection `i`'s type is closed and names the block's constants and the earlier projections. -/
 theorem projTyPM_scoped {P : Name → Prop} (hP : ∀ x, Dom e₂ x → P x) {j : Nat} {c : SCtor}
     (hcs : ctorsOf b j = [c]) {nm : Nat → Name} {i : Nat} (hi : i < c.fields.length)
     (hnm : ∀ k < i, P (nm k)) : Scoped P 0 (b.projTyPM nm j c i) := by
@@ -723,8 +692,8 @@ theorem smallCtor_spec {b : SBlock} {j : Nat} {c : SCtor} (h : b.smallCtor? j = 
     b.large = false ∧ b.level.isAlwaysZero = false ∧ j < b.ntypes ∧ ctorsOf b j = [c] := by
   unfold SBlock.smallCtor? at h
   by_cases hl : (b.large || b.level.isAlwaysZero) = true
-  · rw [if_pos hl] at h; cases h
-  · rw [if_neg hl] at h
+  · rw [ite_eq_left hl] at h; cases h
+  · rw [ite_eq_right hl] at h
     simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at hl
     cases ht : b.types[j]? with
     | none => simp [ht] at h
@@ -766,9 +735,6 @@ variable {MJ : CInterp V} {envJ envJ₁ e₂ e₃ : VEnv} {b : SBlock} (S : Sett
   (h2 : addFold envJ₁ (ctorConsts b) = some e₂) (h3 : addFold e₂ (recConsts b) = some e₃)
 include S h2 h3
 
-/-- Obligations T, I and G together: over a model of `env` that reads the block's constants as the block's own
-model does (`CanonR.agreeAll`), `addPiProj` on a record with no auxiliary type has a model extending it, and
-adds only the hidden projections. -/
 theorem smallProj_model {env env' : VEnv} {M : CInterp V} (hM : IsModel M env) (hG : Good env)
     (hall : ∀ x, Dom e₂ x → Dom env x ∧ M x = M₃ MJ b x) (hnz : b.level.isAlwaysZero = false)
     {j : Nat} {c : SCtor} (hcs : ctorsOf b j = [c]) {nm : Nat → Name} {r : RBlock} (hrb : r.b = b)
@@ -842,12 +808,12 @@ variable {MJ : CInterp V} {envJ envJ₁ e₂ e₃ : VEnv} {b : SBlock} (S : Sett
   (h2 : addFold envJ₁ (ctorConsts b) = some e₂) (h3 : addFold e₂ (recConsts b) = some e₃)
 include S h2 h3
 
-/-- The eta rule's constants: the parameters' (in `envJ`), the member, its constructor and the projections. -/
 theorem etaRulePM_scopedG {P : Name → Prop} (hJ : ∀ x, Dom envJ x → P x) {j : Nat} {c : SCtor}
     (hcs : ctorsOf b j = [c]) (hT : P (b.types[j]!).name) (hC : P c.name) {nm : Nat → Name}
     (hnm : ∀ i < c.fields.length, P (nm i)) :
     Scoped P 0 (b.etaRulePM nm j c).lhs ∧ Scoped P 0 (b.etaRulePM nm j c).rhs ∧
       Scoped P 0 (b.etaRulePM nm j c).type := by
+  let _ := h2; let _ := h3
   have hcq : (ctorsOf b j)[0]? = some c := by rw [hcs]; rfl
   have hj : j < b.ntypes := lt_of_ctor hcq
   have hpl : b.params.length = b.nparams := rfl
@@ -890,8 +856,6 @@ theorem etaRulePM_scoped {P : Name → Prop} (hP : ∀ x, Dom e₂ x → P x) {j
   exact etaRulePM_scopedG S h2 h3 (fun x hx => hle x (Dom.mono S.le₁ hx)) hcs (hle _ (S.type_dom hj))
     (hP _ (BlockModel.Setting.ctor_dom h2 (mem_ctors_name hcq))) hnm
 
-/-- Projection `i` of a constructor's encoding is field `i`, in any interpretation satisfying the projection's
-iota rule at `ls` (a member with no index). -/
 theorem proj_enc {M : CInterp V} (hall : ∀ c, Dom e₂ c → M c = M₃ MJ b c)
     {j : Nat} {c : SCtor} (hcs : ctorsOf b j = [c]) (hidx : (b.types[j]!).indices = []) {nm : Nat → Name}
     {i : Nat} (hi : i < c.fields.length) {ls : List Nat} (hl : ls.length = b.uvars)
@@ -931,9 +895,6 @@ theorem proj_enc {M : CInterp V} (hall : ∀ c, Dom e₂ c → M c = M₃ MJ b c
   rw [e1] at this
   exact this
 
-/-- Obligation E. In an interpretation satisfying member `j`'s projection-iota rules at `ls`, structure eta
-through the projections holds: a value of the member is a constructor's encoding (`mem_carrier_inv`), its
-projections are its fields (`proj_enc`), and the constructor rebuilds it (`interp_mk`). -/
 theorem smallEta_law {M : CInterp V}
     (hall : ∀ c, Dom e₂ c → M c = M₃ MJ b c) {j : Nat} {c : SCtor} (hcs : ctorsOf b j = [c])
     (hidx : (b.types[j]!).indices = []) {nm : Nat → Name} {ls : List Nat} (hl : ls.length = b.uvars)

@@ -1,5 +1,14 @@
-import Soulgem.Model.NestedCtor
-import Soulgem.Model.NestedKeys
+module
+
+public import Soulgem.Model.NestedCtor
+public import Soulgem.Model.NestedKeys
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
 
 /-! # Nested blocks: the frame of one nested declaration -/
 
@@ -17,7 +26,6 @@ theorem constsIn_of_mentions_imp {P : Name → Prop} : ∀ {e : VExpr},
     ⟨constsIn_of_mentions_imp fun c hc => h c (by simp [mentions, hc]),
      constsIn_of_mentions_imp fun c hc => h c (by simp [mentions, hc])⟩
 
-/-- The restored environment is one batch over `env`: the user types, then the chosen constructors. -/
 theorem addRestored_eq (tr : Translated) (b : SBlock) (nuser : Nat) (cs : List SCtor) (env : VEnv) :
     addRestored tr b nuser cs env = addFold env
       ((b.types.take nuser).map (fun t => (t.name, ({ uvars := b.uvars, type := t.type } : VConstant))) ++
@@ -105,8 +113,6 @@ def SlotOf (rec : List RBlock) (tr : Translated) (nuser : Nat) (fams : List Fam)
     KeyRel tr fams[js.1].lv fams[js.1].Ds r (g - nuser) js.2
 
 open Classical in
-/-- The least family with a slot that member `g` stands for: `allKeys` at a slot of family `j` then reads only the
-families up to `j`, the order in which `FamsOK` types arguments. -/
 noncomputable def slotFam (rec : List RBlock) (tr : Translated) (nuser : Nat) (fams : List Fam) (g : Nat) :
     Option Nat :=
   (List.range fams.length).find? fun j => decide (∃ s, SlotOf rec tr nuser fams g (j, s))
@@ -146,8 +152,6 @@ theorem ExtUpTo.mono {M : CInterp V} {b : SBlock} {rec : List RBlock} {fams : Li
     ExtUpTo M b rec fams MJf K := fun j hj => h j (Nat.lt_of_lt_of_le hj hK)
 
 open Classical in
-/-- `allKeys` at the auxiliary types the first `K` families stand for, the carrier elsewhere: the bound the frames of
-the families below `K` are built against. -/
 noncomputable def zTuple (M : CInterp V) (b : SBlock) (rec : List RBlock) (tr : Translated) (nuser : Nat)
     (fams : List Fam) (MJf : RBlock → CInterp V) (ls : List Nat) (ps : List V) (K : Nat) : Nat → V := fun s =>
   if nuser ≤ s ∧ Covered tr rec (fams.take K) (s - nuser) then allKeys M b rec tr nuser fams MJf ls ps s
@@ -347,7 +351,6 @@ theorem envT_agree : ∀ c, Dom env c → M₃ M b c = M c := fun c hc => by
   rw [BlockModel.Setting.hag₃₁ h2 h3 c (Dom.mono N.S.le₁ hc)]
   exact N.S.agree hc
 
-/-- `arg_dom` for an argument typed in the translated block. -/
 theorem arg_dom_T {D A : VExpr} (hT : envT.HasType b.uvars b.params.reverse D A) :
     ConstsIn (fun c => c ∉ keyHidden tr b nuser → Dom env₁ c ∨ c ∈ b.ctors.map (·.name)) D := by
   obtain ⟨e₂, e₃, h2, h3, he⟩ := N.envT_split
@@ -377,8 +380,6 @@ theorem ctor_of_user {c : Name} (h : c ∈ ((b.types.take nuser).flatMap (·.cto
   refine List.mem_map.mpr ⟨c', ?_, rfl⟩
   rw [b.ctors_split nuser]; exact List.mem_append_left _ hc'
 
-/-- An argument names, outside the hidden names, only constants of `env₁` and constructors of the block, whichever
-environment types it. -/
 theorem arg_dom {earlier : Nat → Prop} {D A : VExpr}
     (h : ArgTyped tr b nuser env envT earlier D A) :
     ConstsIn (fun c => c ∉ keyHidden tr b nuser → Dom env₁ c ∨ c ∈ b.ctors.map (·.name)) D := by
@@ -399,7 +400,6 @@ theorem arg_dom {earlier : Nat → Prop} {D A : VExpr}
         exact Or.inr (NWF.ctor_of_user (List.mem_map_of_mem (hcs c' hc').1))
     · exact Or.inl (Dom.mono N.S.le₁ (by unfold Dom; rw [h₀]; simp))
 
-/-- An argument is closed over the parameters, whichever environment types it. -/
 theorem arg_closed {earlier : Nat → Prop} {D A : VExpr}
     (h : ArgTyped tr b nuser env envT earlier D A) : D.ClosedN b.nparams := by
   rcases h with hT | ⟨-, -, -, -, -, hc, -⟩
@@ -456,7 +456,6 @@ theorem key_agree {a : Aux} {J : Name} {lv : List VLevel} {Ds : List VExpr} {r :
     rw [M₁_other hnn, BlockModel.Setting.hag₃ h3 c (BlockModel.Setting.ctor_dom h2 hcm)]
     exact N.base c hcm
 
-/-- `SlotExt` read through any tuple that is the carrier at the user types. -/
 theorem keyExt_at_of {lv : List VLevel} {Ds : List VExpr} {r : RBlock} (hE : SlotExt M b MJf lv Ds r)
     {a : Aux} {J : Name} {m d : Nat} (hs : Slot rec b.nparams tr b nuser fams a J lv Ds r m d)
     {ls : List Nat} {ps : List V}
@@ -713,13 +712,8 @@ variable {M : CInterp V} {env env₁ envT : VEnv} {b : SBlock} {rec : List RBloc
   (N : NWF M env env₁ envT b rec tr nuser fams MJf envJf envJ₁f)
 include N
 
-/-! ### One auxiliary type, several slots
+/-! ### One auxiliary type, several slots (G39) -/
 
-`FamsOK` lets one auxiliary type stand for several slots (the kernel's one auxiliary type per instantiated key). A
-slot's record carrier at the parameters `ps` reads as the auxiliary type's key (`slot_view`, from `aux_keys` with the
-auxiliary type set to that carrier), so two slots of one auxiliary type give one family (`slot_agree`). -/
-
-/-- The record carrier a slot reads lies in the family space of the auxiliary type's indices. -/
 theorem slot_mem {a : Aux} {J : Name} {lv : List VLevel} {Ds : List VExpr} {r : RBlock} {m d : Nat}
     (hs : Slot rec b.nparams tr b nuser fams a J lv Ds r m d) (ls : List Nat) (ps : List V) :
     carrier (MJf r) (lv.map (VLevel.eval ls)) r.b
@@ -728,8 +722,6 @@ theorem slot_mem {a : Aux} {J : Name} {lv : List VLevel} {Ds : List VExpr} {r : 
   rw [N.lev_aux hs.link ls, aux_Is N.S (N.canon r hs.mem) hs (NWF.m_lt hs) (carrierFn M b) ls ps.reverse]
   exact carrier_mem m (NWF.m_lt hs)
 
-/-- At the parameters `ps`, the auxiliary type of a slot set to the slot's record carrier is the interpretation of its
-key. -/
 theorem slot_view {ls : List Nat} {ps : List V} (hl : ls.length = b.uvars) (hps : Ext M ls b.params [] ps)
     {a : Aux} {J : Name} {lv : List VLevel} {Ds : List VExpr} {r : RBlock} {m d : Nat}
     (hE : SlotExt M b MJf lv Ds r) (hs : Slot rec b.nparams tr b nuser fams a J lv Ds r m d) :
@@ -762,7 +754,6 @@ theorem slot_view {ls : List Nat} {ps : List V} (hl : ls.length = b.uvars) (hps 
   · exact hu s hs' hsu ls' ρ'
   · exact absurd (hn ▸ N.aux_slot_name hs' hsu) hc
 
-/-- Two slots of one auxiliary type read one record carrier at the parameters `ps`. -/
 theorem slot_agree {ls : List Nat} {ps : List V} (hl : ls.length = b.uvars) (hps : Ext M ls b.params [] ps)
     {a : Aux} {J : Name} {lv : List VLevel} {Ds : List VExpr} {r : RBlock} {m : Nat}
     {a' : Aux} {J' : Name} {lv' : List VLevel} {Ds' : List VExpr} {r' : RBlock} {m' d : Nat}
@@ -784,8 +775,6 @@ theorem slot_agree {ls : List Nat} {ps : List V} (hl : ls.length = b.uvars) (hps
     rw [List.length_reverse, Ext.length_eq _ _ hys]; rfl
   simpa only [List.take_left' hyl, List.reverse_reverse] using e'
 
-/-- `allKeys` at an auxiliary type key-related to a slot of family `j` is that slot's record carrier, given the
-arguments of the families up to `j` (the least family it stands for may be earlier). -/
 theorem allKeys_slotK {ls : List Nat} {ps : List V} (hl : ls.length = b.uvars) (hps : Ext M ls b.params [] ps)
     {j : Nat} (hX : ExtUpTo M b rec fams MJf (j + 1))
     (hj : j < fams.length) {r : RBlock} (hr : rec[fams[j].ri]? = some r) {s g : Nat}
@@ -810,7 +799,6 @@ theorem allKeys_slotK {ls : List Nat} {ps : List V} (hl : ls.length = b.uvars) (
   obtain ⟨_, -, hs1⟩ := N.slotSpec hj hr hs hk
   exact N.slot_agree hl hps (hX j₀ (by omega) hj0 hr0) (hX j (by omega) hj hr) hs0 hs1
 
-/-- `allKeys` lies in the tuple space at every valuation: the slot it reads has the auxiliary type's index family. -/
 theorem allKeys_mem (ls : List Nat) (ps : List V) :
     InTupleSpace (lev ls b) b.ntypes (Is M ls b ps.reverse) (allKeys M b rec tr nuser fams MJf
         ls ps) := by
@@ -889,7 +877,6 @@ theorem keyArgs_patchZ {Ds : List VExpr} (hDs : ∀ D ∈ Ds, mentions (tr.aux.m
   N.keyArgs_patch_of hDs (fun s hs => zTuple_user s hs) ρ
 
 omit N in
-/-- `zTuple` is `allKeys` wherever no auxiliary type sits or an earlier family covers it. -/
 theorem zTuple_allKeys {ls : List Nat} {ps : List V} {j K s : Nat} (hjK : j ≤ K)
     (h : auxAt tr nuser s = none ∨ (nuser ≤ s ∧ Covered tr rec (fams.take j) (s - nuser))) :
     zTuple M b rec tr nuser fams MJf ls ps K s = allKeys M b rec tr nuser fams MJf ls ps s := by
@@ -951,8 +938,6 @@ theorem keyOv_full {C : List Nat → List V → Nat → V} (ls : List Nat) (ps :
   rw [List.take_of_length_le (Nat.le_refl _)]
   exact N.famsOK.2 g (List.getElem?_eq_some_iff.mp ha).1
 
-/-- The restore hypotheses for the frames of the families below `K`: an auxiliary type those families cover reads
-`allKeys`, its record carrier, which needs only their arguments; the others read their keys. -/
 theorem restoreHypK {K : Nat} (hX : ExtUpTo M b rec fams MJf K) {ls : List Nat} {ps : List V}
     (hl : ls.length = b.uvars) (hps : Ext M ls b.params [] ps) :
     RestoreHyp (keyOv M b (patch M b ls ps.reverse (zTuple M b rec tr nuser fams MJf ls ps K)) ls tr ps rec
@@ -998,7 +983,6 @@ theorem restoreHypK {K : Nat} (hX : ExtUpTo M b rec fams MJf K) {ls : List Nat} 
       rw [patch_at, zTuple_cov (Nat.le_add_right _ _) hcg,
         N.allKeys_slotK hl hps (hX.mono (by omega)) hj'l hr hσ hk, N.keyArgs_patch_of hs.dsfree zTuple_user]
 
-/-- The frame of a slot of family `j`, against `zTuple K` for any `K > j` whose families have their arguments. -/
 theorem frameK {K : Nat} (hX : ExtUpTo M b rec fams MJf K) {a : Aux} (_ha : a ∈ tr.aux) {J : Name}
     {lv : List VLevel} {Ds : List VExpr}
     {r : RBlock} {m d : Nat} (hs : Slot rec b.nparams tr b nuser fams a J lv Ds r m d)
@@ -1019,7 +1003,7 @@ theorem frameK {K : Nat} (hX : ExtUpTo M b rec fams MJf K) {a : Aux} (_ha : a �
     N.zTuple_mem ls ps K, N.restoreHypK hX hl hps, fun q hq k hk => ?_, fun q hq k hk w hw => ?_,
     by simp [(N.link_fam hf).1], ?_⟩
   · exact field_restoreSafe N.S N.safe hs.hd (getElem!_mem' hq) hk
-  · -- a plain container field mentions only auxiliary types of the families up to `j`
+  ·
     have hkJ : k < ((r.b.types[m]!).ctors[q]!).fields.length := by
       have := (ctorCorr_spec (hcc q hq)).1; omega
     have hfc := (ctorCorr_spec (hcc q hq)).2.2 k hk

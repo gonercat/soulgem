@@ -1,10 +1,14 @@
-import Sgcheck.U.EtaRow
+module
 
-/-! # M2 forward: the row's fields are the rule's (layer 6, part 2)
+public import Sgcheck.U.EtaRow
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
 
-A recursor row of an η block (M2) states its field entries as the projections of its major. Against the ι rule's
-entries at the same parameters and major, the fields agree up to conversion (strong induction on the field index),
-which is the fit `iota_fwd_tail` needs. -/
+@[expose] public section
+
+/-! # Forward: the row's fields are the rule's -/
 
 namespace Soulgem.Spec
 namespace SBlock
@@ -19,8 +23,6 @@ theorem entσ_snoc (l : List (VExpr × VExpr × List Tok)) (x : VExpr × VExpr �
 section Pair
 variable {K : Base} {E : VEnv}
 
-/-- Two lists of ι-telescope entries, the parameters' and the first `a` fields' related by `TmEq` at the first list's
-types, are a pair of substitutions of the declared fields' context. -/
 theorem entriesPair (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
     (H : EtaBase E b c) {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U) {O : Oracle}
     {er es : List (VExpr × VExpr × List Tok)} {σ1 σ2 : VExpr.Subst} {ρ1 ρ2 : SEnv}
@@ -34,7 +36,6 @@ theorem entriesPair (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U
   have hlsB := blockLs_wf (b := b) hls
   have hlr := es_length_eta H.facts H.hc hr
   have hle' := es_length_eta H.facts H.hc he
-  -- the parameters
   have WP : ∀ i ≤ b.nparams, Ctx.SubstEq K.env K.U K.Γ (entσ .id (er.take i)) (entσ .id (es.take i))
       ((b.params.take i).reverse.map (VExpr.instL (blockLs b ls))) := by
     intro i
@@ -48,7 +49,7 @@ theorem entriesPair (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U
       have hies : i < es.length := by omega
       have hP' := H.hP i (by omega)
       have e : (b.params.take (i + 1)).reverse = b.params[i]! :: (b.params.take i).reverse := by
-        rw [List.take_succ, List.getElem?_eq_getElem hil, getElem!_pos b.params i hil]; simp
+        rw [List.take_add_one, List.getElem?_eq_getElem hil, getElem!_pos b.params i hil]; simp
       rw [e, List.map_cons, entσ_take_succ er hier, entσ_take_succ es hies]
       obtain ⟨u, hu⟩ := hP'.1
       refine .cons (u := u.inst (blockLs b ls)) hW (((hu.instL hlsB).mono hle)) ?_
@@ -66,7 +67,6 @@ theorem entriesPair (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U
         rw [hty] at hh
         simp only [getElem!_pos b.params i hil] at hconv hh ⊢
         exact .defeqDF hconv.symm hh
-  -- the fields
   have WF : ∀ a ≤ c.fields.length, (∀ k < a, TmEq K (er[b.nparams + 2 + k]!).1 (er[b.nparams + 2 + k]!).2.1
         (es[b.nparams + 2 + k]!).2.1) →
       Ctx.SubstEq K.env K.U K.Γ (entσ .id (er.take b.nparams ++ (er.drop (b.nparams + 2)).take a))
@@ -90,7 +90,7 @@ theorem entriesPair (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U
           l.take b.nparams ++ (l.drop (b.nparams + 2)).take (a + 1) =
           (l.take b.nparams ++ (l.drop (b.nparams + 2)).take a) ++ [l[b.nparams + 2 + a]] := by
         intro l hl
-        rw [List.take_succ, List.getElem?_eq_getElem (by simp; omega), Option.toList_some, List.getElem_drop]
+        rw [List.take_add_one, List.getElem?_eq_getElem (by simp; omega), Option.toList_some, List.getElem_drop]
         simp
       rw [fieldCtx_succ b c ha', List.map_cons, e1 er hesr, e1 es hese, entσ_snoc, entσ_snoc]
       refine .cons (u := ((c.fields[a]!).sort).inst (blockLs b ls)) hW
@@ -114,14 +114,13 @@ end Pair
 section Types
 variable {K : Base} {E : VEnv}
 
-/-- The parameter entries read through the declared context's substitution `tau`, past the `nf` field variables. -/
 theorem tau_param {es : List (VExpr × VExpr × List Tok)} (hes : es.length = b.nparams + 2 + c.fields.length) {j : Nat}
     (hj : j < b.nparams) :
     entσ .id (es.take b.nparams ++ es.drop (b.nparams + 2)) (j + c.fields.length) =
       entσ .id (es.take b.nparams) j := by
   have hl : (es.take b.nparams ++ es.drop (b.nparams + 2)).length = b.nparams + c.fields.length := tau_len hes
   have hl2 : (es.take b.nparams).length = b.nparams := by simp; omega
-  rw [entσ_apply, entσ_apply, dif_pos (by omega), dif_pos (by omega)]
+  rw [entσ_apply, entσ_apply, dite_eq_left (by omega), dite_eq_left (by omega)]
   simp only [List.getElem_reverse]
   rw [List.getElem_append_left (by simp; omega)]
   congr 2
@@ -129,8 +128,6 @@ theorem tau_param {es : List (VExpr × VExpr × List Tok)} (hes : es.length = b.
       (es.take b.nparams).length - 1 - j := by omega
   simp only [e]
 
-/-- The declared field type under the projections of the major, read at the rule's entries: the `(n+1)`-form
-(parameters and major) and the `τ`-form (the declared fields' context) agree. -/
 theorem fieldTy_tau {E : VEnv} (H : EtaEnv E b c) (ls : List VLevel) {es : List (VExpr × VExpr × List Tok)}
     (hctx : CtxOK E b b.params.reverse b.nparams)
     (hes : es.length = b.nparams + 2 + c.fields.length) {a : Nat} (ha : a < c.fields.length) :
@@ -141,9 +138,9 @@ theorem fieldTy_tau {E : VEnv} (H : EtaEnv E b c) (ls : List VLevel) {es : List 
   rw [instL_subst_subst, instL_subst_subst]
   refine subst_congr_closed (H.facts.fclosed a ha).instL fun k hk => ?_
   by_cases hka : k < a
-  · simp only [rhoH, if_pos hka]
+  · simp only [rhoH, ite_eq_left hka]
     exact (projVM_tau H hctx ls hes (a := a - 1 - k) (by omega)).symm
-  · simp only [rhoH, if_neg hka]
+  · simp only [rhoH, ite_eq_right hka]
     have hk' : k - a < b.nparams := by
       have := (H.facts.fclosed a ha).instL (ls := blockLs b ls)
       omega
@@ -159,7 +156,6 @@ end Types
 section Major
 variable {K : Base} {E : VEnv}
 
-/-- The constructor applied to the declared fields' variables is typed in the declared fields' context. -/
 theorem mkRaw_typed (H : EtaEnv E b c) (h : CtxOK E b b.params.reverse b.nparams) :
     E.HasType b.uvars (b.fieldCtx c c.fields.length) (b.mkTm c b.nparams) (b.Sd (b.nparams + c.fields.length)) := by
   have hlen : (vars (b.nparams + c.fields.length) b.nparams c.fields.length).length = c.fields.length := by
@@ -175,7 +171,6 @@ theorem blockLs_equiv {ls ls0 : List VLevel} (e0 : List.Forall₂ (· ≈ ·) ls
   | nil => exact .nil
   | cons l ls' ih => exact .cons (VLevel.inst_congr (show l ≈ l from rfl) e0) ih
 
-/-- The major's type at the rule's entries: the block's type former applied to the parameters. -/
 theorem Sd_tau (ls : List VLevel) {es : List (VExpr × VExpr × List Tok)}
     (hes : es.length = b.nparams + 2 + c.fields.length) :
     ((b.Sd (b.nparams + c.fields.length)).instL (blockLs b ls)).subst
@@ -202,12 +197,11 @@ end Major
 section Conv
 variable {K : Base} {E : VEnv}
 
-/-- The constructor application at equivalent levels: the rule's entries at `ls0` against `ls` (same terms). -/
 theorem mkA_lvl (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
     (H : EtaEnv E b c) (hctx : CtxOK E b b.params.reverse b.nparams) {ls ls0 : List VLevel}
     (hls : ∀ l ∈ ls, l.WF K.U) (hls0 : ∀ l ∈ ls0, l.WF K.U) (e0 : List.Forall₂ (· ≈ ·) ls0 ls) {O : Oracle}
     {es es0 : List (VExpr × VExpr × List Tok)} {σ σ0 : VExpr.Subst} {ρ ρ0 : SEnv}
-    (he : TelRaw K O ((iotaTel b 0 0).map (VExpr.instL ls)) .id ρnil es σ ρ)
+    (_he : TelRaw K O ((iotaTel b 0 0).map (VExpr.instL ls)) .id ρnil es σ ρ)
     (he0 : TelRaw K O ((iotaTel b 0 0).map (VExpr.instL ls0)) .id ρnil es0 σ0 ρ0)
     (hsame : entσ .id (es0.take b.nparams ++ es0.drop (b.nparams + 2)) =
       entσ .id (es.take b.nparams ++ es.drop (b.nparams + 2))) :
@@ -222,7 +216,6 @@ theorem mkA_lvl (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (
   rw [← hsame]
   exact h2
 
-/-- The field's type under the major's projections, at the rule's entries, is the entry's type. -/
 theorem fieldTy_conv (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
     (H : EtaEnv E b c) (hctx : CtxOK E b b.params.reverse b.nparams) {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U)
     {O : Oracle} {es : List (VExpr × VExpr × List Tok)} {σ' : VExpr.Subst} {ρ' : SEnv}
@@ -252,9 +245,6 @@ theorem fieldAt_rhoH {d : Nat} (F : EtaFacts b c) (hd : b.nparams ≤ d) (y : VE
     b.fieldAt c d y a = (c.fields[a]!).ty.subst (b.rhoH c d y a) := by
   rw [fieldAt_eq d a (F.fclosed a ha) y, subst_rhoG_eq_rhoH hd y (F.fclosed a ha)]
 
-/-- M2 forward, the fields: a row's field entries, each convertible to the projection of its major, which is
-convertible to the constructor of the rule's entries, are convertible to the rule's field entries. Strong induction on
-the field index: the types of the earlier fields line up through the earlier conversions. -/
 theorem m2_fields (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
     (H : EtaEnv E b c) (hctx : CtxOK E b b.params.reverse b.nparams) {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U)
     {O : Oracle} {er es : List (VExpr × VExpr × List Tok)} {σ1 σ2 : VExpr.Subst} {ρ1 ρ2 : SEnv}
@@ -283,23 +273,19 @@ theorem m2_fields (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U))
     have W0 := entriesPair hKo hΓ₀ hle H.toEtaBase hls hr he hP (a := 0) (by omega) (fun k hk => absurd hk (by omega))
     simp only [fieldCtx, List.take_zero, List.map_nil, List.append_nil,
     ] at W0
-    -- the pair of substitutions of the parameters and the major
     have Wm : Ctx.SubstEq K.env K.U K.Γ ((entσ .id (er.take b.nparams)).cons mj)
         ((entσ .id (es.take b.nparams)).cons (b.mkA c ls es))
         ((b.Sd b.nparams :: b.params.reverse).map (VExpr.instL (blockLs b ls))) :=
       .cons (u := uS.inst (blockLs b ls)) W0 ((huS.instL hlsB).mono hle) hmj
-    -- the projection typed, read at the pair
     have hty := projVM0_typedE H hcons.1 hcons.2.1 hz ha
     have hr1 := substK hKo hΓ₀ hle hlsB hty Wm
     have hTy := (hty.isType H.ordered hcons.2.1)
     obtain ⟨uT, hT⟩ := hTy
     have hTT := substK hKo hΓ₀ hle hlsB hT Wm
     rw [fieldAt_rhoH H.facts (Nat.le_succ _) _ ha] at hr1 hTT
-    -- the types: Dr ~ De, Te ~ De
     obtain ⟨u1, hC1⟩ := fieldTy_conv hKo hΓ₀ hle H hctx hls he ha
     have hDD := substK hKo hΓ₀ hle hlsB (H.hFt a ha).1 Wa
     rw [← entry_field_type H.facts H.hc hr ha, ← entry_field_type H.facts H.hc he ha] at hDD
-    -- the rule's iota instance
     have hi := iotaK hKo hΓ₀ hle H hctx hls he ha
     have t1 : TyEq K K.Γ _ _ := .inr (.one hTT)
     have t2 : TyEq K K.Γ _ _ := .inr (.one hC1)
@@ -320,7 +306,6 @@ end Core
 section Wrap
 variable {K : Base} {E : VEnv}
 
-/-- `m2_fields` for a row's entries given as the shared prefix `esPre` and the field entries `fE`. -/
 theorem m2_row (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
     (H : EtaEnv E b c) (hctx : CtxOK E b b.params.reverse b.nparams) {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U)
     {O : Oracle} {esPre fE es : List (VExpr × VExpr × List Tok)} {σ1 σ2 : VExpr.Subst} {ρ1 ρ2 : SEnv}
@@ -373,7 +358,6 @@ theorem entσ_f2 : ∀ {l1 l2 : List (VExpr × VExpr × List Tok)} (σ : VExpr.S
     show entσ (σ.cons _) _ = entσ (σ.cons _) _
     rw [h]; exact entσ_f2 _ t
 
-/-- The rule's entries at `ls0` against the same terms at `ls` have the same declared-context substitution. -/
 theorem tau_f2 {es es0 : List (VExpr × VExpr × List Tok)}
     (hsame : List.Forall₂ (fun e0 e => e0.2 = e.2) es0 es) :
     entσ .id (es0.take b.nparams ++ es0.drop (b.nparams + 2)) =
@@ -381,7 +365,6 @@ theorem tau_f2 {es es0 : List (VExpr × VExpr × List Tok)}
   entσ_f2 _ (forall₂_append_intro (f2_take _ (forall₂_imp (fun _ _ h => by rw [h]) hsame))
     (f2_drop _ (forall₂_imp (fun _ _ h => by rw [h]) hsame)))
 
-/-- The row's major is convertible to the rule's constructor application at the rule's entries at the row's levels. -/
 theorem m2_major (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
     (H : EtaEnv E b c) (hctx : CtxOK E b b.params.reverse b.nparams) {ls ls0 : List VLevel}
     (hls : ∀ l ∈ ls, l.WF K.U) (hls0 : ∀ l ∈ ls0, l.WF K.U) (e0 : List.Forall₂ (· ≈ ·) ls0 ls) {O : Oracle}
@@ -419,14 +402,10 @@ theorem m2_major (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) 
 
 end Major2
 
-/-- The block's type `n` is an η type in `env`: the environment holds the block's η rule, and some earlier stage
-carries the η facts (`EtaEnv`) its rows read. -/
 def EtaIn (b : SBlock) (env : VEnv) (n : Name) : Prop :=
   ∃ c, b.etaCtor? = some c ∧ n = (b.types[0]!).name ∧ (∃ rS, b.etaRuleS = some rS ∧ env.defeqs rS) ∧
     ∃ E, E ≤ env ∧ EtaEnv E b c ∧ CtxOK E b b.params.reverse b.nparams
 
-/-- The η data an η block's rows read: some stage `E` of the model's environment, with the block's η facts
-(`EtaEnv`) and its parameter context well-typed. -/
 def EtaAt (K : Base) (b : SBlock) : Prop :=
   ∀ c, b.etaCtor? = some c → K.etaT (b.types[0]!).name →
     ∃ E, E ≤ K.env ∧ EtaEnv E b c ∧ CtxOK E b b.params.reverse b.nparams

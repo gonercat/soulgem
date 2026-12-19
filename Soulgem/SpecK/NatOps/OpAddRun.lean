@@ -1,7 +1,19 @@
 /- GENERATED do not edit. -/
-import Soulgem.SpecK.NatOps.OpAddLinks0
-import Soulgem.SpecK.NatOps.OpAddLinks1
-import Soulgem.SpecK.NatOps.OpBle
+module
+
+public import Soulgem.SpecK.NatOps.OpAddLinks0
+public import Soulgem.SpecK.NatOps.OpAddLinks1
+public import Soulgem.SpecK.NatOps.OpBle
+import all Init.Control.State
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Repr
+import all Init.Prelude
+import all Init.Util
+import all Lean.Level
+
+@[expose] public section
+
 namespace Soulgem.SpecK.NatOps
 open Lean Lean4Lean
 set_option maxRecDepth 100000

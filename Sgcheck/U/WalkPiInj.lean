@@ -1,34 +1,54 @@
-import Sgcheck.U.Walk
-import Sgcheck.U.PiInjMeta
+module
 
-/-! # `PiInjK` from the walk (D1)
+public import Sgcheck.U.Walk
+public import Sgcheck.U.PiInjMeta
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Repr
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Name
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.WFExtrinsicFix
+import all Lean.Data.KVMap
+import all Lean.Expr
+import all Lean.Level
 
-`walk_of_checkEnvKR`: every environment the checker types in carries the walk's invariant at its records. From it,
-chain inversion and `Ordered` (`injChain_of_staged`) give `MetaK`, and former injectivity (`injAt_of_staged`) gives
-`FormerInjK`. The two block steps enter as the hypotheses `PlainStepOwed` and `NestedStepOwed` (Walk.lean). -/
+@[expose] public section
+
+/-! # `PiInjK` from the walk (D1) -/
 
 namespace Sgcheck.U.Walk
 open Lean Lean4Lean Soulgem Soulgem.Core Soulgem.Spec Soulgem.Nested Soulgem.BlockModel Soulgem.SpecK Lean4Lean.VEnv
   Lean4Lean.VEnv.Glued
 
-/-- D1: every environment the checker types in carries the walk's invariant at its records. -/
 theorem walk_of_checkEnvKR (hO : Owed) {env : VEnv} {rec : List RBlock}
     (h : CheckEnvKR env rec) : ∃ tbl, Inv0 tbl env ∧ PlainIn tbl rec env := by
   have typing : ∀ {env : VEnv}, TypingEnvKR env rec → ∃ tbl, Inv0 tbl env ∧ PlainIn tbl rec env :=
-    fun ⟨_, _, _, hA, hL⟩ => let ⟨tbl, h, hW⟩ := walk_of_admitsK hO hA
+    fun ⟨_, _, _, _, hA, hL⟩ => let ⟨tbl, h, hW⟩ := walk_of_admitsK hO hA
       ⟨tbl, Inv0.litsPre hL h, hW.plain.mono (fun _ => id) (le_litsPre hL)⟩
   rcases h with h | ⟨env₀, b, h0, hT, hw⟩ | hS | hS
   · exact typing h
   · obtain ⟨tbl, h1, hp⟩ := typing h0
     exact ⟨tbl, Inv0.types b.types h1 hT hw, hp.mono (fun _ => id) (le_withTypes hw)⟩
-  · obtain ⟨E, envP, env₀, env', envπ, env₁, env₂, lps, nps, tys, recs, n, b, gs, hA, hp, hR, h1, h2, hgs, hty⟩ := hS
+  · obtain ⟨_, E, envP, env₀, env', envπ, env₁, env₂, lps, nps, tys, recs, n, b, gs, hA, hp, hR, h1, h2, hgs, hty⟩ := hS
     obtain ⟨tbl, hI, hW⟩ := walk_of_admitsK hO hA
     have hP := hW.plain
     obtain ⟨-, -, -, -, -, -, -, -, hpre, -, -⟩ := id hp
     obtain ⟨tbl', hs, hI'⟩ := hO.plainStage hA (Inv0.litsPre hpre hI) hp hR h1 h2 hgs hty
     exact ⟨tbl', hI', hP.mono hs ((le_litsPre hpre).trans ((le_withTypes h1).trans
       (((addFold_spec h2).2.2.1).trans (typed_le hty))))⟩
-  · obtain ⟨E, envP, env₀, env', envπ, lps, nps, tys, recs, n, ud, b, tr, fams, gs, hA, hp, hgs, hty, hD, hRef, hExt⟩ := hS
+  · obtain ⟨_, E, envP, env₀, env', envπ, lps, nps, tys, recs, n, ud, b, tr, fams, gs, hA, hp, hgs, hty, hD, hRef, hExt⟩ := hS
     obtain ⟨tbl, hI, hW⟩ := walk_of_admitsK hO hA
     have hP := hW.plain
     obtain ⟨-, -, -, -, -, -, -, -, -, -, -, hpre, -, -⟩ := id hp

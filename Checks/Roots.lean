@@ -6,11 +6,7 @@ import Soulgem.NatAdmitted
 import Soulgem.SpecK.SubBase
 import Soulgem.SpecK.LitReady
 import Soulgem.SpecK.Sound
-/-! # The roots' axioms
-
-Each root must exist and depend on no axiom outside `propext`, `Classical.choice` and `Quot.sound`
-(so on no `sorryAx`); otherwise this module is an error and `lake build Checks` fails.
--/
+/-! # The roots' axioms -/
 open Lean
 
 def roots : List Name :=

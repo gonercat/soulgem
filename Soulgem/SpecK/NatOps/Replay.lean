@@ -1,24 +1,126 @@
-import Soulgem.SpecK.NatOps.WFEnv
-import Soulgem.SpecK.NatOps.NumFix
+module
 
-/-!
-# A well-founded operation's rows, proved by a proof-producing replay
+public import Soulgem.SpecK.NatOps.WFEnv
+public import Soulgem.SpecK.NatOps.NumFix
+import all Init.Control.Reader
+import all Init.Control.StateRef
+import all Init.Data.Array.Basic
+import all Init.Data.Array.BinSearch
+import all Init.Data.Array.QSort.Basic
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Format.Basic
+import all Init.Data.Format.Syntax
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Iterators.Consumers.Monadic.Loop
+import all Init.Data.List.Control
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Fold
+import all Init.Data.Nat.Power2.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Range.Basic
+import all Init.Data.Repr
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Hashable
+import all Init.Data.String.Iterate
+import all Init.Data.String.Modify
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Subslice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Extra
+import all Init.Data.ToString.Name
+import all Init.Dynamic
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.System.CancelToken
+import all Init.System.IO
+import all Init.System.IOError
+import all Init.System.Promise
+import all Init.System.ST
+import all Init.Util
+import all Init.WFExtrinsicFix
+import all Lean.AddDecl
+import all Lean.AutoDecl
+import all Lean.AuxRecursor
+import all Lean.Compiler.MetaAttr
+import all Lean.Compiler.NoncomputableAttr
+import all Lean.Compiler.Old
+import all Lean.CoreM
+import all Lean.Data.Json.Basic
+import all Lean.Data.Name
+import all Lean.Data.NameMap.Basic
+import all Lean.Data.NameTrie
+import all Lean.Data.OpenDecl
+import all Lean.Data.Options
+import all Lean.Data.PersistentArray
+import all Lean.Data.PersistentHashMap
+import all Lean.Data.Position
+import all Lean.Data.PrefixTree
+import all Lean.Data.SMap
+import all Lean.Declaration
+import all Lean.DocString.Links
+import all Lean.Elab.Exception
+import all Lean.Elab.InfoTree.Main
+import all Lean.Elab.Tactic.Basic
+import all Lean.EnvExtension
+import all Lean.Environment
+import all Lean.Exception
+import all Lean.Expr
+import all Lean.InternalExceptionId
+import all Lean.Language.Basic
+import all Lean.Level
+import all Lean.Linter.Init
+import all Lean.LocalContext
+import all Lean.Log
+import all Lean.Message
+import all Lean.Meta.AppBuilder
+import all Lean.Meta.Basic
+import all Lean.Meta.Check
+import all Lean.Meta.Eval
+import all Lean.Meta.ForEachExpr
+import all Lean.Meta.Sorry
+import all Lean.Meta.Transform
+import all Lean.MetavarContext
+import all Lean.Modifiers
+import all Lean.MonadEnv
+import all Lean.Namespace
+import all Lean.OriginalConstKind
+import all Lean.PrivateName
+import all Lean.ReservedNameAction
+import all Lean.ResolveName
+import all Lean.Structure
+import all Lean.Util.CollectLevelParams
+import all Lean.Util.FindExpr
+import all Lean.Util.FoldConsts
+import all Lean.Util.InstantiateLevelParams
+import all Lean.Util.MonadBacktrack
+import all Lean.Util.MonadCache
+import all Lean.Util.PPExt
+import all Lean.Util.Profile
+import all Lean.Util.Recognizers
+import all Lean.Util.ReplaceExpr
+import all Lean.Util.Sorry
+import all Lean.Util.Trace
+import all Std.Data.DHashMap.Basic
+import all Std.Data.DHashMap.Internal.AssocList.Basic
+import all Std.Data.DHashMap.Internal.Defs
+import all Std.Data.DHashMap.Internal.Index
+import all Std.Data.DHashMap.Raw
+import all Std.Data.DHashMap.RawDef
+public meta import Soulgem.SpecK.NatOps.Fast
+public meta import Soulgem.SpecK.NatOps.LevelDec
+public meta import Soulgem.SpecK.NatOps.Conv
+public meta import Soulgem.CoreModel
+public import Soulgem.CoreModel
 
-`theorem NAME : RowsOk OP.env OP.rows := by replay_rows OP` proves every row `(Δ, l, r, T)` of the operation (its family's
-template equations over the compiled bodies' subterms) holds as `Δ.reverse ⊢ l ≡ r : T` in the operation's own
-environment (Spec_K's core groups and the closure pins, `wfEnv`).
+@[expose] public section
 
-The proof is a lean4lean `IsDefEq` derivation, built at elaboration time and checked by the kernel like any proof
-term. An untrusted search finds a certificate for each question (head β, the pins' definitions unfolded lazily,
-recursor and η rules matched at the head, congruence, proof irrelevance, η); `check` turns a certificate into a
-derivation, inferring every type it needs (`infer`), and fails where a certificate is wrong. Neither the search nor
-`check` is trusted: the kernel checks the emitted term against the rows' statement, and a wrong derivation is a
-rejected declaration.
-
-The rule lemmas `r_*` state each lean4lean rule with every index explicit and computed indices (`B.inst a`,
-`ci.type.instL ls`) as equations, so the emitted term carries concrete indices and the kernel evaluates each
-substitution once, at the node that makes it.
--/
+/-! # A well-founded operation's rows, proved by a proof-producing replay (natops-compact) -/
 
 namespace Soulgem.SpecK.NatOps.Replay
 open Lean4Lean Op
@@ -95,7 +197,6 @@ theorem r_extra (df : VDefEq) (ls : List VLevel) (L R T : VExpr) (hd : env.defeq
 
 end
 
-/-- An equation of the operation's pins is one of its environment's. -/
 theorem defeq_of_lookup (o : WFOp) {n : Lean.Name} {df : VDefEq} (h : o.defs.lookup n = some df) :
     o.env.defeqs df :=
   Or.inr ⟨(n, df), lookup_mem h, rfl⟩
@@ -111,6 +212,8 @@ theorem rowsOk_cons (env : VEnv) (Δ : List VExpr) (l r T : VExpr) (rs : List Ro
 
 theorem rowsOk_of_eq {env : VEnv} {rs rs' : List Row} (e : rs = rs') (h : RowsOk env rs') : RowsOk env rs :=
   e ▸ h
+
+public meta section
 
 /-! ## Certificates (the search's answers; `check` verifies each one) -/
 
@@ -129,16 +232,11 @@ def defValue? (n : Name) : MetaM (Option Expr) := do
   | some (.defnInfo d) => return some d.value
   | _ => return none
 
-/-- The head with metadata, `let`/`have` bindings and β-redexes removed (long list literals elaborate to `have`
-chains). -/
 partial def norm (e : Expr) : Expr :=
   match e.consumeMData with
   | .letE _ _ v b _ => norm (b.instantiate1 v)
   | e => if e.isHeadBetaTarget then norm e.headBeta else e
 
-/-- `e`'s value, read as data: Soulgem's `noncomputable` constants (the generated data) unfolded, the rest compiled
-and run. Core's own uncompiled definitions stay folded: `Bool.and` is `macro_inline` with no code, and unfolding it
-leaves a `Bool.rec` the compiler refuses (the land and lor rows pass `and`). -/
 unsafe def evalDataImpl (α : Type) (e : Expr) : MetaM α := do
   let env ← getEnv
   let ours (c : Name) : Bool := match env.getModuleIdxFor? c with
@@ -282,8 +380,6 @@ def betaN : Nat → VExpr → VExpr × RC
     | some (e', c) => let (e'', c') := betaN n e'; (e'', transC e e' e'' c c')
     | none => (e, .refl)
 
-/-- The pins' equations indexed for the search: definitions by constant, lambda-wrapped rules (recursor and η rules)
-by the head of their left side's body. -/
 structure EqIndex where
   unf : Std.HashMap Name (Name × VDefEq) := {}
   pats : Std.HashMap Name (List (Name × VDefEq)) := {}
@@ -292,8 +388,6 @@ def lams : VExpr → Nat × VExpr
   | .lam _ b => let (n, b') := lams b; (n + 1, b')
   | e => (0, e)
 
-/-- `e`'s node count from `n`, capped at `cap` (for the trace: shared subterms count each time, so the cap bounds
-the walk). -/
 partial def vsize (cap : Nat) (e : VExpr) (n : Nat := 0) : Nat :=
   if n ≥ cap then n else match e with
   | .app f a => vsize cap a (vsize cap f (n + 1))
@@ -307,8 +401,6 @@ def EqIndex.ofDefs (D : List (Name × VDefEq)) : EqIndex := D.foldl (init := {})
     | (.const r _, _) => { ix with pats := ix.pats.insert r ((ix.pats.getD r []) ++ [(n, df)]) }
     | _ => ix
 
-/-- First-order match of a rule body under `n` binders against a term: the binders' and level parameters'
-values. A repeated binder takes its first value; the congruence step before the rule bridges the others. -/
 partial def matchP (n : Nat) (σ : Array (Option VExpr)) (lv : Array (Option VLevel)) :
     VExpr → VExpr → Option (Array (Option VExpr) × Array (Option VLevel))
   | .bvar i, t => if i < n then
@@ -348,27 +440,20 @@ structure RState where
   vx : Std.HashMap USize (VExpr × Expr) := {}
   ctx : Std.HashMap USize (List VExpr × Expr) := {}
   nm : Std.HashMap Name Expr := {}
-  /-- `(Γ, a, b) ↦ (T, proof of Γ ⊢ a ≡ b : T)`, keyed by the canonical terms. -/
   memo : Std.HashMap (Expr × Expr × Expr) (VExpr × Expr) := {}
-  /-- The search's answers, keyed as `memo`. -/
   smemo : Std.HashMap (Expr × Expr × Expr) (Option RC) := {}
-  /-- Lookup facts already stated, by name: the free variable that stands for each (see `haves`). -/
   hc : Std.HashMap Name (VConstant × Expr) := {}
   hd : Std.HashMap Name (VDefEq × Expr) := {}
-  /-- The lookup facts, in order: free variable, its (closed) statement and its proof. `replayRows` binds them in one
-  lambda telescope applied to the proofs, so the kernel checks each once. -/
   haves : Array (FVarId × Expr × Expr) := #[]
   nodes : Nat := 0
   searches : Nat := 0
 
 structure Ctx where
-  /-- The operation (a `WFOp` constant) and its environment `op.env`. -/
   opE : Expr
   envE : Expr
   consts : Name → Option VConstant
   defs : Name → Option VDefEq
   ix : EqIndex
-  /-- Log each searched question to `$REPLAY_LOG` (`$REPLAY_TRACE` set): for a search that does not end. -/
   trace : Bool := false
 
 abbrev RM := ReaderT Ctx (StateRefT RState MetaM)
@@ -404,7 +489,7 @@ def rList {α} (ty : Expr) (f : α → RM Expr) (xs : List α) : RM Expr := do
 def vexprTy : Expr := mkConst ``VExpr
 def vlevelTy : Expr := mkConst ``VLevel
 
-partial def rx (e : VExpr) : RM Expr := do
+@[no_expose] partial def rx (e : VExpr) : RM Expr := do
   let k := ptrOf e
   if let some (e', x) := (← get).vx[k]? then
     if samePtr e e' then return x
@@ -418,7 +503,7 @@ partial def rx (e : VExpr) : RM Expr := do
   modify fun s => { s with vx := s.vx.insert k (e, x) }
   return x
 
-partial def rCtx (Γ : List VExpr) : RM Expr := do
+@[no_expose] partial def rCtx (Γ : List VExpr) : RM Expr := do
   let k := ptrOf Γ
   if let some (Γ', x) := (← get).ctx[k]? then
     if samePtr Γ Γ' then return x
@@ -494,8 +579,6 @@ def rule (n : Name) (Γ : List VExpr) (args : Array Expr) : RM Expr := do
 def trueReflOpt (T : Expr) : Expr :=
   eqRefl (mkApp (mkConst ``Option [.zero]) vexprTy) (mkApp2 (mkConst ``Option.some [.zero]) vexprTy T)
 
-/-- A progress line appended to the file `$REPLAY_LOG` (if set), flushed: a run killed for memory still shows the
-stage it was in. Not stderr: a command's streams are captured into its messages, printed when it ends. -/
 def progress (s : String) : IO Unit := do
   let some p ← IO.getEnv "REPLAY_LOG" | return
   let h ← IO.FS.Handle.mk p .append
@@ -504,8 +587,6 @@ def progress (s : String) : IO Unit := do
 
 def failR {α} (msg : String) : RM α := throwError "replay: {msg}"
 
-/-- Reduction rounds a search may take: a bound on its loops, not a tuned value (a question it cannot answer within
-the bound fails the replay, loudly). -/
 def searchBudget : Nat := 256
 
 /-! ## The replay: typing, conversion and the search, emitting the derivation -/
@@ -575,7 +656,6 @@ partial def rety (Γ : List VExpr) (a b X Y : VExpr) (h : Expr) : RM Expr := do
   let (u, hXY) ← toSort Γ X Y S hXY
   rule ``r_conv Γ #[← rx a, ← rx b, ← rx X, ← rx Y, ← rLevel u, hXY, h]
 
-/-- `Γ ⊢ e₁ ≡ e₂ : T` through the certificate `c`, with its proof (`refl` between different terms: the search's). -/
 partial def check (Γ : List VExpr) (e₁ e₂ : VExpr) (c : RC) : RM (VExpr × Expr) := do
   let key := (← rCtx Γ, ← rx e₁, ← rx e₂)
   if let some r := (← get).memo[key]? then return r
@@ -672,8 +752,6 @@ partial def check (Γ : List VExpr) (e₁ e₂ : VExpr) (c : RC) : RM (VExpr × 
   modify fun s => { s with memo := s.memo.insert key r }
   return r
 
-/-- One head step that unfolds no definition: β, or a rule of the pins (a recursor or η rule) at the head, its
-non-binder arguments (the major premise) first brought to head normal form. -/
 partial def stepCore (Γ : List VExpr) (e : VExpr) (k : Nat) : RM (Option (VExpr × RC)) := do
   if let some r := betaHead e then return some r
   let (.const r ls, as) := spine e | return none
@@ -702,30 +780,23 @@ partial def stepCore (Γ : List VExpr) (e : VExpr) (k : Nat) : RM (Option (VExpr
     return some (t4, transC e t1 t4 c01 (transC t1 t2 t4 (.symm c21) (transC t2 t3 t4 c23 c34)))
   return none
 
-/-- Head steps that unfold no definition, chained. -/
 partial def whnfCoreS (Γ : List VExpr) (e : VExpr) (k : Nat) : RM (VExpr × RC) := do
   match ← stepCore Γ e k with
   | some (e', c) => do let (e'', c') ← whnfCoreS Γ e' k; pure (e'', transC e e' e'' c c')
   | none => pure (e, .refl)
 
-/-- A head normal form: core steps, then the head definition unfolded, repeated. -/
 partial def whnfS (Γ : List VExpr) (e : VExpr) (k : Nat) : RM (VExpr × RC) := do
   let (e₁, c₁) ← whnfCoreS Γ e k
   match ← unfold1 e₁ with
   | some (e₂, c₂) => do let (e₃, c₃) ← whnfS Γ e₂ k; pure (e₃, transC e e₁ e₃ c₁ (transC e₁ e₂ e₃ c₂ c₃))
   | none => pure (e₁, c₁)
 
-/-- The head constant's definition unfolded once. -/
 partial def unfold1 (e : VExpr) : RM (Option (VExpr × RC)) := do
   let (.const c ls, as) := spine e | return none
   let some (nm, df) := (← read).ix.unf[c]? | return none
   unless ls.length == df.uvars do return none
   return some (mkSpine (df.rhs.instL ls) as, appWrap (.delta nm ls) as.length)
 
-/-- Which of two δ-heads to unfold first, as Lean's kernel orders them (`compare` on reducibility hints,
-kernel/declaration.cpp): an abbreviation first, then the greater regular height; `.lt` unfolds the left side, `.gt`
-the right, `.eq` both. The hints are the running environment's for the same names (Init's, as the pins' are). The
-order only steers the search: every certificate it yields is checked. -/
 partial def unfoldFirst (a b : VExpr) : RM Ordering := do
   let env ← getEnv
   let hint (e : VExpr) : ReducibilityHints := match spine e with
@@ -739,7 +810,6 @@ partial def unfoldFirst (a b : VExpr) : RM Ordering := do
     | .abbrev, _ => .lt
     | _, .abbrev => .gt
 
-/-- `a` is a proof: its type's type is `Prop`. -/
 partial def isProof (Γ : List VExpr) (a : VExpr) : RM Bool := do
   try
     let (T, _) ← infer Γ a
@@ -749,7 +819,6 @@ partial def isProof (Γ : List VExpr) (a : VExpr) : RM Bool := do
     | _ => pure false
   catch _ => pure false
 
-/-- A certificate for `Γ ⊢ a ≡ b`, searched with `k` reduction rounds left (`none`: not found). -/
 partial def eqS (Γ : List VExpr) (a b : VExpr) (k : Nat) : RM (Option RC) := do
   if a == b then return some .refl
   if let some c := congCert a b then return some c
@@ -766,7 +835,6 @@ partial def eqS (Γ : List VExpr) (a b : VExpr) (k : Nat) : RM (Option RC) := do
   return r
 
 partial def eqS' (Γ : List VExpr) (a b : VExpr) (k : Nat) : RM (Option RC) := do
-  -- congruence first
   match a, b with
   | .lam A x, .lam B y =>
     if let some cA ← eqS Γ A B k then
@@ -787,14 +855,12 @@ partial def eqS' (Γ : List VExpr) (a b : VExpr) (k : Nat) : RM (Option RC) := d
     if ok then return some c
   if k == 0 then return none
   let k := k - 1
-  -- reduction that unfolds no definition
   let (a', ca) ← whnfCoreS Γ a k
   let (b', cb) ← whnfCoreS Γ b k
   if a' != a || b' != b then
     let some c ← eqS Γ a' b' k | return none
     return some (transC a a' b ca (transC a' b' b c (.symm cb)))
   if ← isProof Γ a then return some .pirr
-  -- δ: unfold the side(s) with a definition at the head; of two, in the kernel's lazy δ order (`unfoldFirst`)
   match ← unfold1 a, ← unfold1 b with
   | some (a', ca), some (b', cb) =>
     match ← unfoldFirst a b with
@@ -814,7 +880,6 @@ partial def eqS' (Γ : List VExpr) (a b : VExpr) (k : Nat) : RM (Option RC) := d
     let some c ← eqS Γ a b' k | return none
     return some (transC a b' b c (.symm cb))
   | none, none =>
-    -- η: a λ against a non-λ
     match a, b with
     | .lam A _, _ =>
       let bη := VExpr.lam A (.app b.lift (.bvar 0))
@@ -827,7 +892,6 @@ partial def eqS' (Γ : List VExpr) (a b : VExpr) (k : Nat) : RM (Option RC) := d
     | _, _ => return none
 end
 
-/-- A row `(Δ, l, r, T)`: `Δ.reverse ⊢ l ≡ r : T`, with its proof. -/
 def row (Δ : List VExpr) (l r T : VExpr) : RM Expr := do
   let Γ := Δ.reverse
   let (T₁, h) ← check Γ l r .refl
@@ -835,9 +899,6 @@ def row (Δ : List VExpr) (l r T : VExpr) : RM Expr := do
 
 /-! ## The tactic -/
 
-/-- The proof of `RowsOk op.env op.rows` as one term: every row's derivation inline, the lookup facts they share bound
-once in a lambda telescope applied to their proofs. The term goes to the goal; Lean's own declaration path (the
-`theorem` that holds the tactic) adds it, so the kernel checks it and no metaprogram declares anything. -/
 def replayRows (op : Name) : MetaM Expr := do
   let t0 ← IO.monoMsNow
   let opE := mkConst op
@@ -866,7 +927,6 @@ def replayRows (op : Name) : MetaM Expr := do
     st := st'
     pfs := pfs.push pf
     logInfo s!"row {i}: replay {(← IO.monoMsNow) - ta} ms ({st.nodes - n0} rule nodes)"
-  -- `op.rows = [row₀, …]` by evaluation, and that list's `RowsOk` from the rows' derivations
   let rowTy ← inferType a[3]!
   let (lit, hs) ← (do
       let mut lit := mkApp (mkConst ``List.nil [.zero]) (mkConst ``Row)
@@ -879,7 +939,6 @@ def replayRows (op : Name) : MetaM Expr := do
       return (lit, hs) : RM _).run ctx |>.run' st
   let rowsE := mkApp (mkConst ``WFOp.rows) opE
   let body := mkAppN (mkConst ``rowsOk_of_eq) #[ctx.envE, rowsE, lit, eqRefl rowTy lit, hs]
-  -- the shared facts: `(fun h₀ … hₖ => body) p₀ … pₖ`, one telescope the kernel reads in a loop
   let hv := st.haves
   let fvs := hv.map fun (id, _, _) => mkFVar id
   let mut tel := body.abstract fvs
@@ -893,11 +952,12 @@ def replayRows (op : Name) : MetaM Expr := do
   return mkAppN tel (hv.map fun (_, _, v) => v)
 
 open Elab Tactic in
-/-- `theorem NAME : RowsOk OP.env OP.rows := by replay_rows OP`. -/
 elab "replay_rows " op:ident : tactic => do
   let g ← getMainGoal
   g.withContext do
     let o ← realizeGlobalConstNoOverloadWithInfo op
     g.assign (← replayRows o)
+
+end
 
 end Soulgem.SpecK.NatOps.Replay

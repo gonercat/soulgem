@@ -1,18 +1,18 @@
-import Soulgem.SpecK.NatOps.Num3
-import Soulgem.Spec.Lit
-/-!
-# Native comparison and power steps
+module
 
-The kernel reduces `Nat.pow`, `Nat.ble` and `Nat.beq` on literals natively. As with `NatFacts`
-(succ, add, mul), the checker certifies each operation's equations once in the environment,
-stated at closed unary arguments so they are monotone, and every native step is then a derivation
-by induction on the meta-level numbers (`bleU`, `beqU`, `powU`): no `instN`, no `Ordered`.
-Prelude: `Nat.pow m 0 = 1`, `Nat.pow m (succ n) = Nat.mul (Nat.pow m n) m`; `Nat.beq` four
-cases; `Nat.ble zero _ = true`, `ble (succ _) zero = false`, `ble (succ n) (succ m) = ble n m`.
+public import Soulgem.SpecK.NatOps.Num3
+public import Soulgem.Spec.Lit
+import all Init.Data.Format.Basic
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Repr
+import all Init.Data.String.Legacy
+import all Init.Prelude
+import all Lean.Level
 
-Operations are grouped in families (`NumFam`); a step needs only its family's facts, so the checker
-carries one list of certified families, and a new family is a constructor, not a new field.
--/
+@[expose] public section
+
+/-! # Native comparison and power steps -/
 namespace Soulgem.SpecK.NatOps
 open Lean4Lean VExpr
 
@@ -22,8 +22,6 @@ def natPow (a b : VExpr) : VExpr := .app (.app (.const ``Nat.pow []) a) b
 def natBle (a b : VExpr) : VExpr := .app (.app (.const ``Nat.ble []) a) b
 def natBeq (a b : VExpr) : VExpr := .app (.app (.const ``Nat.beq []) a) b
 
-/-- What the checker knows about `Nat.pow`, `Nat.ble`, `Nat.beq` once their equations are
-certified; stated at closed arguments, so monotone like `NatFacts`. -/
 structure NatFacts2 (env : VEnv) : Prop where
   pow : ∀ {U Γ}, env.HasType U Γ (.const ``Nat.pow []) (.forallE natTy (.forallE natTy natTy))
   ble : ∀ {U Γ}, env.HasType U Γ (.const ``Nat.ble []) (.forallE natTy (.forallE natTy boolTy))
@@ -71,8 +69,7 @@ theorem powU (a : Nat) : ∀ b, env.IsDefEq U Γ (natPow (unary a) (unary b)) (u
 end NatFacts2
 
 
-/-! ## Division and remainder: the facts and the untrusted holes (a file that this repository does not hold; the holes ride in
-`Conv`, so they are defined before it, and nothing here is proved about them) -/
+/-! ## Division and remainder: the facts and the untrusted holes (a file that this repository does not hold; the holes ride in -/
 
 def app2 (c : Name) (a b : VExpr) : VExpr := .app (.app (.const c []) a) b
 
@@ -109,32 +106,22 @@ theorem NatFactsBits.mono {env env' : VEnv} (H : NatFactsBits env) (le : env ≤
   ⟨H.land.mono le, H.lor.mono le, H.xor.mono le, fun a b => (H.landU a b).mono le,
     fun a b => (H.lorU a b).mono le, fun a b => (H.xorU a b).mono le⟩
 
-/-- The untrusted parts of the template, read off the compiled terms by Gen. Soundness never reads where they came
-from: every use is behind a checked equation, so a wrong hole only fails certification. Telescopes are written
-outermost first: Δ3 = [y, hy, x], Δ5 = Δ3 ++ [f, q], Δ6 = Δ5 ++ [r]. -/
 structure DivHoles where
-  /-- `Nat.div.go` or `Nat.modCore.go`. -/
   go : Name
-  /-- `hy`'s binder type, open in [y]. -/
   hyT : VExpr
-  /-- The unfolded step (open in Δ5), the casesOn at `b` (Δ5 ++ [b]), the two branches (Δ5). -/
   dt : VExpr
   cs : VExpr
   th : VExpr
   el : VExpr
-  /-- The discriminant, the reflected proof, `x - y` (Δ3), and `Reflects b (y ≤ x)` (Δ3 ++ [b]). -/
   dc : VExpr
   rf : VExpr
   sb : VExpr
   rt : VExpr
-  /-- The recursive call's proof (Δ6). -/
   rp : VExpr
   v : VLevel
   w : VLevel
   deriving Inhabited
 
-/-- One `dite` test open in `[Nat, Nat]`: `cs` and `rt` are open in `[Nat, Nat, Bool]`, the rest in `[Nat, Nat]`.
-The holes are untrusted (Gen reads them off the compiled terms); every use is behind a checked equation. -/
 structure TestTpl where
   dt : VExpr
   cs : VExpr
@@ -156,8 +143,6 @@ structure DivModHoles where
   mTest : TestTpl
   deriving Inhabited
 
-/-- The shared fix layer's holes (a file that this repository does not hold §11; lemmas in NumFix.lean): functions compiled through
-`WellFounded.Nat.fix` over the PSigma state. Untrusted, every use behind a checked row. -/
 structure FixHoles where
   al : VExpr
   pmk : VExpr
@@ -173,10 +158,6 @@ structure FixHoles where
   eagerT : TestTpl
   deriving Inhabited
 
-/-- The bits holes (Gen fills them from the compiled `Nat.bitwise`): the fix layer's, the five
-  tests' (T1 `n = 0`,
-C1 `f false true`, T2 `m = 0`, C2 `f true false`, K the parity test), the recursive call's proof `kp`, and the
-Bool functions `Nat.land`, `Nat.lor`, `Nat.xor` pass to `Nat.bitwise` (read off their compiled values). -/
 structure BitsHoles where
   fx : FixHoles
   t1 : TestTpl
@@ -198,90 +179,163 @@ structure NatFactsGcd (env : VEnv) : Prop where
 theorem NatFactsGcd.mono {env env' : VEnv} (H : NatFactsGcd env) (le : env ≤ env') : NatFactsGcd env' :=
   ⟨H.gcd.mono le, fun a b => (H.gcdU a b).mono le⟩
 
-/-- The gcd holes (Gen fills them from the compiled `Nat.gcd`): the fix layer's, the test `a = 0`,
-  and the tail
-call's proof `kp`. -/
 structure GcdHoles where
   fx : FixHoles
   t : TestTpl
   kp : VExpr
   deriving Inhabited
 
-/-- A literal's image `natB n` (Spec/Lit.lean) is its unary chain: what the `lit` family needs. It holds once the
-Nat block is in the environment (`natB_defeq_unary`, from `NatIn`). -/
 def LitFacts (env : VEnv) : Prop :=
   ∀ {U : Nat} {Γ : List VExpr} (n : Nat), env.IsDefEq U Γ (Soulgem.Spec.natB n) (unary n) natTy
 
-/-- Operation families the checker certifies natively. A step needs only its family's facts, so
-a new family is a new constructor here, not a new field in `Conv` or `St` (Moses). -/
-inductive NumFam where
-  | arith  -- succ, add, mul (THM-10)
-  | cmp    -- pow, ble, beq
-  | sub    -- pred, sub
-  | divmod -- div, mod (a file that this repository does not hold)
-  | shifts -- shiftLeft, shiftRight (a file that this repository does not hold)
-  | bits -- land, lor, xor (a file that this repository does not hold)
-  | gcd -- gcd (a file that this repository does not hold §14)
-  /-- Spec_K's literal image `natB n` (Spec/Lit.lean) as the steps' literal (`Cert.natB`): holds once the Nat block
-  is in the environment (`NatIn`), which the driver reads from the admitted records (`AdmitsK.natIn`), so no
-  environment check certifies it and it is not in `NumFam.all`. -/
-  | lit
-  deriving DecidableEq
+namespace Op
 
-/-- What a family needs from the environment. -/
+/-- `Nat.zero` and `Nat.succ` typed: every unit's own rows are checked against them. -/
+structure NatBase (env : VEnv) : Prop where
+  zero : ∀ {U Γ}, env.HasType U Γ natZero natTy
+  succ : ∀ {U Γ}, env.HasType U Γ (.const ``Nat.succ []) (.forallE natTy natTy)
+
+theorem NatBase.mono {env env' : VEnv} (B : NatBase env) (le : env ≤ env') : NatBase env' :=
+  ⟨B.zero.mono le, B.succ.mono le⟩
+
+/-- What a native `Nat.add` step needs. -/
+structure AddFacts (env : VEnv) : Prop where
+  zero : ∀ {U Γ}, env.HasType U Γ natZero natTy
+  succ : ∀ {U Γ}, env.HasType U Γ (.const ``Nat.succ []) (.forallE natTy natTy)
+  add : ∀ {U Γ}, env.HasType U Γ (.const ``Nat.add []) (.forallE natTy (.forallE natTy natTy))
+  add_zero : ∀ {U Γ a}, env.IsDefEq U Γ (natAdd (unary a) natZero) (unary a) natTy
+  add_succ : ∀ {U Γ a b},
+    env.IsDefEq U Γ (natAdd (unary a) (natSucc (unary b))) (natSucc (natAdd (unary a) (unary b))) natTy
+
+theorem AddFacts.mono {env env' : VEnv} (F : AddFacts env) (le : env ≤ env') : AddFacts env' :=
+  ⟨F.zero.mono le, F.succ.mono le, F.add.mono le, F.add_zero.mono le, F.add_succ.mono le⟩
+
+theorem AddFacts.addU {env : VEnv} {U : Nat} {Γ : List VExpr} (F : AddFacts env) (a : Nat) :
+    ∀ b, env.IsDefEq U Γ (natAdd (unary a) (unary b)) (unary (a + b)) natTy
+  | 0 => F.add_zero
+  | b + 1 => F.add_succ.trans (.appDF F.succ (F.addU a b))
+
+/-- What a native `Nat.ble` step needs. -/
+structure BleFacts (env : VEnv) : Prop where
+  ble : ∀ {U Γ}, env.HasType U Γ (.const ``Nat.ble []) (.forallE natTy (.forallE natTy boolTy))
+  ble_zero : ∀ {U Γ b}, env.IsDefEq U Γ (natBle natZero (unary b)) (boolV true) boolTy
+  ble_succ_zero : ∀ {U Γ a}, env.IsDefEq U Γ (natBle (natSucc (unary a)) natZero) (boolV false) boolTy
+  ble_succ_succ : ∀ {U Γ a b}, env.IsDefEq U Γ (natBle (natSucc (unary a)) (natSucc (unary b)))
+    (natBle (unary a) (unary b)) boolTy
+
+theorem BleFacts.mono {env env' : VEnv} (G : BleFacts env) (le : env ≤ env') : BleFacts env' :=
+  ⟨G.ble.mono le, G.ble_zero.mono le, G.ble_succ_zero.mono le, G.ble_succ_succ.mono le⟩
+
+theorem BleFacts.bleU {env : VEnv} {U : Nat} {Γ : List VExpr} (G : BleFacts env) :
+    ∀ a b, env.IsDefEq U Γ (natBle (unary a) (unary b)) (boolV (decide (a ≤ b))) boolTy
+  | 0, b => by simpa [unary] using G.ble_zero (b := b)
+  | a + 1, 0 => by simpa [unary] using G.ble_succ_zero (a := a)
+  | a + 1, b + 1 => by simpa [unary] using G.ble_succ_succ.trans (G.bleU a b)
+
+structure BeqFacts (env : VEnv) : Prop where
+  zero : ∀ {U Γ}, env.HasType U Γ natZero natTy
+  succ : ∀ {U Γ}, env.HasType U Γ (.const ``Nat.succ []) (.forallE natTy natTy)
+  beq : ∀ {U Γ}, env.HasType U Γ (.const ``Nat.beq []) (.forallE natTy (.forallE natTy boolTy))
+  beq_zero_zero : ∀ {U Γ}, env.IsDefEq U Γ (natBeq natZero natZero) (boolV true) boolTy
+  beq_zero_succ : ∀ {U Γ b}, env.IsDefEq U Γ (natBeq natZero (natSucc (unary b))) (boolV false) boolTy
+  beq_succ_zero : ∀ {U Γ a}, env.IsDefEq U Γ (natBeq (natSucc (unary a)) natZero) (boolV false) boolTy
+  beq_succ_succ : ∀ {U Γ a b}, env.IsDefEq U Γ (natBeq (natSucc (unary a)) (natSucc (unary b)))
+    (natBeq (unary a) (unary b)) boolTy
+
+theorem BeqFacts.mono {env env' : VEnv} (F : BeqFacts env) (le : env ≤ env') : BeqFacts env' :=
+  ⟨F.zero.mono le, F.succ.mono le, F.beq.mono le, F.beq_zero_zero.mono le, F.beq_zero_succ.mono le,
+    F.beq_succ_zero.mono le, F.beq_succ_succ.mono le⟩
+
+theorem BeqFacts.beqU {env : VEnv} {U : Nat} {Γ : List VExpr} (G : BeqFacts env) :
+    ∀ a b, env.IsDefEq U Γ (natBeq (unary a) (unary b)) (boolV (decide (a = b))) boolTy
+  | 0, 0 => by simpa [unary] using G.beq_zero_zero
+  | 0, b + 1 => by simpa [unary] using G.beq_zero_succ (b := b)
+  | a + 1, 0 => by simpa [unary] using G.beq_succ_zero (a := a)
+  | a + 1, b + 1 => by simpa [unary] using G.beq_succ_succ.trans (G.beqU a b)
+
+structure BinFacts (env : VEnv) (c : Name) (f : Nat → Nat → Nat) : Prop where
+  ty : ∀ {U Γ}, env.HasType U Γ (.const c []) (.forallE natTy (.forallE natTy natTy))
+  eqn : ∀ {U Γ} a b, env.IsDefEq U Γ (app2 c (unary a) (unary b)) (unary (f a b)) natTy
+
+theorem BinFacts.mono {env env' : VEnv} {c : Name} {f : Nat → Nat → Nat} (D : BinFacts env c f)
+    (le : env ≤ env') : BinFacts env' c f :=
+  ⟨D.ty.mono le, fun a b => (D.eqn a b).mono le⟩
+
+abbrev DivFacts (env : VEnv) : Prop := BinFacts env ``Nat.div (· / ·)
+abbrev ModFacts (env : VEnv) : Prop := BinFacts env ``Nat.mod (· % ·)
+abbrev ShrFacts (env : VEnv) : Prop := BinFacts env ``Nat.shiftRight (· >>> ·)
+abbrev GcdFacts (env : VEnv) : Prop := BinFacts env ``Nat.gcd Nat.gcd
+abbrev LandFacts (env : VEnv) : Prop := BinFacts env ``Nat.land (· &&& ·)
+abbrev LorFacts (env : VEnv) : Prop := BinFacts env ``Nat.lor (· ||| ·)
+abbrev XorFacts (env : VEnv) : Prop := BinFacts env ``Nat.xor (· ^^^ ·)
+
+end Op
+
+inductive NumFam where
+  | succ | add | mul | pow | ble | beq | sub | div | mod | shl | shr | land | lor | xor | gcd
+  | lit
+  deriving DecidableEq, Repr
+
 def NumFam.Facts (env : VEnv) : NumFam → Prop
-  | .arith => NatFacts env
-  | .cmp => NatFacts env ∧ NatFacts2 env
-  | .sub => NatFacts env ∧ NatFactsSub env
-  | .divmod => NatFacts env ∧ NatFacts2 env ∧ NatFactsSub env ∧ NatFactsDiv env
-  | .shifts => NatFacts env ∧ NatFactsShift env
-  | .bits => NatFacts env ∧ NatFactsBits env
-  | .gcd => NatFacts env ∧ NatFactsGcd env
+  | .succ => Op.NatBase env
+  | .add => Op.AddFacts env
+  | .mul => Op.BinFacts env ``Nat.mul (· * ·)
+  | .pow => Op.BinFacts env ``Nat.pow (· ^ ·)
+  | .ble => Op.BleFacts env
+  | .beq => Op.BeqFacts env
+  | .sub => NatFactsSub env
+  | .div => Op.DivFacts env
+  | .mod => Op.ModFacts env
+  | .shl => Op.BinFacts env ``Nat.shiftLeft (· <<< ·)
+  | .shr => Op.ShrFacts env
+  | .land => Op.LandFacts env
+  | .lor => Op.LorFacts env
+  | .xor => Op.XorFacts env
+  | .gcd => Op.GcdFacts env
   | .lit => LitFacts env
 
-/-- Each family's operations, the one map from operations to families: a family is certified when
-one of its operations (or `Nat.mul`, which its equations' numerals need) is admitted, and the
-fold's FAMS lines report by it. -/
-def NumFam.ops : NumFam → List Name
-  | .arith => [``Nat.add, ``Nat.mul]
-  | .cmp => [``Nat.pow, ``Nat.ble, ``Nat.beq]
-  | .sub => [``Nat.pred, ``Nat.sub]
-  | .divmod => [``Nat.div, ``Nat.mod]
-  | .shifts => [``Nat.shiftLeft, ``Nat.shiftRight]
-  | .bits => [``Nat.land, ``Nat.lor, ``Nat.xor]
-  | .gcd => [``Nat.gcd]
-  | .lit => []
+/-- The certifiable units, each after the units its rows read, so one pass of `certNow` certifies a chain. -/
+def NumFam.all : List NumFam :=
+  [.succ, .add, .mul, .pow, .ble, .beq, .sub, .div, .mod, .shl, .shr, .land, .lor, .xor, .gcd]
 
-def NumFam.all : List NumFam := [.arith, .cmp, .sub, .divmod, .shifts, .bits, .gcd]
+theorem NumFam.mem_all : ∀ f : NumFam, f ≠ .lit → f ∈ NumFam.all := by
+  intro f; cases f <;> decide
 
-/-- The families whose facts a family's certification uses (M2A-7): certified only once they hold. -/
-def NumFam.needs : NumFam → List NumFam
-  | .arith => [] | .cmp => [.arith] | .sub => [.arith] | .divmod => [.arith, .cmp, .sub]
-  | .shifts => [.arith, .divmod]
-  | .bits => [.arith, .cmp, .divmod]
-  | .gcd => [.arith, .cmp, .divmod]
-  | .lit => []
-
-def NumFam.label : NumFam → String
-  | .arith => "arith" | .cmp => "cmp" | .sub => "sub" | .divmod => "divmod" | .shifts => "shifts" | .bits => "bits"
-  | .gcd => "gcd" | .lit => "lit"
-
-/-- Whether admitting `n` should attempt to certify `f`: at any family's operation, so a family whose own operations
-were admitted before the families it needs is retried when they arrive. -/
-def NumFam.trigger (_ : NumFam) (n : Name) : Bool := NumFam.all.any (·.ops.contains n)
+def NumFam.label (f : NumFam) : String := ((toString (repr f)).splitOn ".").getLastD ""
 
 theorem NumFam.Facts.mono {env env' : VEnv} (le : env ≤ env') : ∀ {f : NumFam}, f.Facts env → f.Facts env'
-  | .arith, h => NatFacts.mono h le
-  | .cmp, h => ⟨h.1.mono le, NatFacts2.mono h.2 le⟩
-  | .sub, h => ⟨h.1.mono le, NatFactsSub.mono h.2 le⟩
-  | .divmod, h => ⟨h.1.mono le, NatFacts2.mono h.2.1 le, NatFactsSub.mono h.2.2.1 le, h.2.2.2.mono le⟩
-  | .shifts, h => ⟨h.1.mono le, h.2.mono le⟩
-  | .bits, h => ⟨h.1.mono le, h.2.mono le⟩
-  | .gcd, h => ⟨h.1.mono le, h.2.mono le⟩
+  | .succ, h => Op.NatBase.mono h le
+  | .add, h => Op.AddFacts.mono h le
+  | .ble, h => Op.BleFacts.mono h le
+  | .beq, h => Op.BeqFacts.mono h le
+  | .sub, h => NatFactsSub.mono h le
+  | .mul, h | .pow, h | .div, h | .mod, h | .shl, h | .shr, h | .land, h | .lor, h | .xor, h | .gcd, h =>
+    Op.BinFacts.mono h le
   | .lit, h => fun n => (h n).mono le
 
-/-- A native step on numerals: the literal-to-constructor step, the arithmetic, and the comparisons
-and powers, each at the price of an equality test against `num`. -/
+theorem Op.BinFacts.stepAt {env : VEnv} {U : Nat} {Γ : List VExpr} {c : Name} {f : Nat → Nat → Nat}
+    (D : Op.BinFacts env c f) {lit : Nat → VExpr} (hL : ∀ n, env.IsDefEq U Γ (lit n) (unary n) natTy)
+    (a b : Nat) : env.IsDefEq U Γ (app2 c (lit a) (lit b)) (lit (f a b)) natTy :=
+  (NatFacts.app2 D.ty (hL a) (hL b)).trans ((D.eqn a b).trans (hL _).symm)
+
+theorem NatFacts.ofUnits {env : VEnv} (A : Op.AddFacts env) (M : Op.BinFacts env ``Nat.mul (· * ·)) :
+    NatFacts env where
+  zero := A.zero
+  succ := A.succ
+  add := A.add
+  mul := M.ty
+  add_zero := A.add_zero
+  add_succ := A.add_succ
+  mul_zero := fun {U Γ a} => by
+    have h := M.eqn (U := U) (Γ := Γ) a 0
+    rw [Nat.mul_zero] at h; exact h
+  mul_succ := fun {U Γ a b} => by
+    have h1 := M.eqn (U := U) (Γ := Γ) a (b + 1)
+    have h2 := (NatFacts.app2 A.add (M.eqn (U := U) (Γ := Γ) a b) (unary_typed A.zero A.succ a)).trans
+      (A.addU (a * b) a)
+    rw [Nat.mul_add_one] at h1
+    exact h1.trans h2.symm
+
 inductive NatStep where
   | succ (n : Nat)
   | add (a b : Nat)
@@ -301,13 +355,9 @@ inductive NatStep where
   deriving Inhabited
 
 def NatStep.fam : NatStep → NumFam
-  | .succ _ | .add .. | .mul .. => .arith
-  | .sub .. => .sub
-  | .div .. | .mod .. => .divmod
-  | .shl .. | .shr .. => .shifts
-  | .land .. | .lor .. | .xor .. => .bits
-  | .gcd .. => .gcd
-  | _ => .cmp
+  | .succ _ => .succ | .add .. => .add | .mul .. => .mul | .pow .. => .pow | .ble .. => .ble | .beq .. => .beq
+  | .sub .. => .sub | .div .. => .div | .mod .. => .mod | .shl .. => .shl | .shr .. => .shr | .land .. => .land
+  | .lor .. => .lor | .xor .. => .xor | .gcd .. => .gcd
 
 def NatStep.lhs : NatStep → VExpr
   | .succ n => num (n + 1)
@@ -347,12 +397,6 @@ def NatStep.ty : NatStep → VExpr
   | .ble .. | .beq .. => boolTy
   | _ => natTy
 
-/-- The step for operation `op` on numerals `a`, `b`, if the checker has one: the single map from
-operations to steps (and so to families) that the search uses. It declines powers and shifts
-with count above 2^24, the search's cap, so it declines more than the kernel, whose bounds are a
-count up to 2^32 - 1 (type_checker.cpp 308-313; on a shift, only of a nonzero value, 651-654) and
-a result under `LEAN_NAT_MAX_SIZE` (626-656); `NatStep.ofOpB?` (Step.lean) takes the kernel's.
-Spec has no such bound: such a step is still sound. -/
 def NatStep.ofOp? (op : Name) (a b : Nat) : Option NatStep :=
   if op == ``Nat.add then some (.add a b) else if op == ``Nat.mul then some (.mul a b)
   else if op == ``Nat.sub then some (.sub a b)
@@ -366,43 +410,39 @@ def NatStep.ofOp? (op : Name) (a b : Nat) : Option NatStep :=
   else if op == ``Nat.xor then some (.xor a b)
   else if op == ``Nat.gcd then some (.gcd a b) else none
 
-/-- A step is a derivation once its family's facts hold. -/
-theorem NatStep.sound {env : VEnv} {U : Nat} {Γ : List VExpr} :
+theorem NatStep.sound {env : VEnv} {U : Nat} {Γ : List VExpr} (F : NatFacts env) :
     ∀ q : NatStep, q.fam.Facts env → env.IsDefEq U Γ q.lhs q.rhs q.ty
-  | .succ n, (F : NatFacts env) => (F.num_eq (n + 1)).trans (.appDF F.succ (F.num_eq n).symm)
-  | .add a b, (F : NatFacts env) =>
-    (NatFacts.app2 F.add (F.num_eq a) (F.num_eq b)).trans ((F.addU a b).trans (F.num_eq _).symm)
-  | .mul a b, (F : NatFacts env) =>
-    (NatFacts.app2 F.mul (F.num_eq a) (F.num_eq b)).trans ((F.mulU a b).trans (F.num_eq _).symm)
-  | .pow a b, ⟨F, G⟩ =>
-    (NatFacts.app2 G.pow (F.num_eq a) (F.num_eq b)).trans ((G.powU F a b).trans (F.num_eq _).symm)
-  | .ble a b, ⟨F, G⟩ => (NatFacts.app2 G.ble (F.num_eq a) (F.num_eq b)).trans (G.bleU a b)
-  | .beq a b, ⟨F, G⟩ => (NatFacts.app2 G.beq (F.num_eq a) (F.num_eq b)).trans (G.beqU a b)
-  | .sub a b, ⟨F, S⟩ =>
+  | .succ n, (B : Op.NatBase env) => (F.num_eq (n + 1)).trans (.appDF B.succ (F.num_eq n).symm)
+  | .add a b, (A : Op.AddFacts env) =>
+    (NatFacts.app2 A.add (F.num_eq a) (F.num_eq b)).trans ((A.addU a b).trans (F.num_eq _).symm)
+  | .ble a b, (G : Op.BleFacts env) => (NatFacts.app2 G.ble (F.num_eq a) (F.num_eq b)).trans (G.bleU a b)
+  | .beq a b, (G : Op.BeqFacts env) => (NatFacts.app2 G.beq (F.num_eq a) (F.num_eq b)).trans (G.beqU a b)
+  | .sub a b, (S : NatFactsSub env) =>
     (NatFacts.app2 S.sub (F.num_eq a) (F.num_eq b)).trans ((S.subU a b).trans (F.num_eq _).symm)
-  | .div a b, ⟨F, _, _, D⟩ =>
-    (NatFacts.app2 D.div (F.num_eq a) (F.num_eq b)).trans ((D.divU a b).trans (F.num_eq _).symm)
-  | .mod a b, ⟨F, _, _, D⟩ =>
-    (NatFacts.app2 D.mod (F.num_eq a) (F.num_eq b)).trans ((D.modU a b).trans (F.num_eq _).symm)
-  | .shl a b, ⟨F, H⟩ =>
-    (NatFacts.app2 H.shl (F.num_eq a) (F.num_eq b)).trans ((H.shlU a b).trans (F.num_eq _).symm)
-  | .shr a b, ⟨F, H⟩ =>
-    (NatFacts.app2 H.shr (F.num_eq a) (F.num_eq b)).trans ((H.shrU a b).trans (F.num_eq _).symm)
-  | .land a b, ⟨F, H⟩ =>
-    (NatFacts.app2 H.land (F.num_eq a) (F.num_eq b)).trans ((H.landU a b).trans (F.num_eq _).symm)
-  | .lor a b, ⟨F, H⟩ =>
-    (NatFacts.app2 H.lor (F.num_eq a) (F.num_eq b)).trans ((H.lorU a b).trans (F.num_eq _).symm)
-  | .xor a b, ⟨F, H⟩ =>
-    (NatFacts.app2 H.xor (F.num_eq a) (F.num_eq b)).trans ((H.xorU a b).trans (F.num_eq _).symm)
-  | .gcd a b, ⟨F, H⟩ =>
-    (NatFacts.app2 H.gcd (F.num_eq a) (F.num_eq b)).trans ((H.gcdU a b).trans (F.num_eq _).symm)
+  | .mul a b, D => D.stepAt (fun n => F.num_eq n) a b
+  | .pow a b, D => D.stepAt (fun n => F.num_eq n) a b
+  | .div a b, D => D.stepAt (fun n => F.num_eq n) a b
+  | .mod a b, D => D.stepAt (fun n => F.num_eq n) a b
+  | .shl a b, D => D.stepAt (fun n => F.num_eq n) a b
+  | .shr a b, D => D.stepAt (fun n => F.num_eq n) a b
+  | .land a b, D => D.stepAt (fun n => F.num_eq n) a b
+  | .lor a b, D => D.stepAt (fun n => F.num_eq n) a b
+  | .xor a b, D => D.stepAt (fun n => F.num_eq n) a b
+  | .gcd a b, D => D.stepAt (fun n => F.num_eq n) a b
 
-/-- The checker's view: the families certified so far (a list in `Conv`/`St`, one field). -/
+/-- The checker's view: the units certified so far (a list in `Conv`/`St`, one field). -/
 def certified (fams : List NumFam) (q : NatStep) : Bool := fams.contains q.fam
 
+/-- A step at numerals `num` also reads `add` and `mul` (for `num_eq`). -/
+def certifiedN (fams : List NumFam) (q : NatStep) : Bool :=
+  certified fams q && fams.contains .add && fams.contains .mul
+
 theorem certified_sound {env : VEnv} {fams : List NumFam} (H : ∀ f ∈ fams, f.Facts env)
-    {U Γ} {q : NatStep} (h : certified fams q = true) : env.IsDefEq U Γ q.lhs q.rhs q.ty :=
-  q.sound (H _ (by simpa [certified] using h))
+    {U Γ} {q : NatStep} (h : certifiedN fams q = true) : env.IsDefEq U Γ q.lhs q.rhs q.ty := by
+  simp only [certifiedN, certified, Bool.and_eq_true] at h
+  obtain ⟨⟨hq, ha⟩, hm⟩ := h
+  exact q.sound (NatFacts.ofUnits (H .add (List.contains_iff_mem.1 ha)) (H .mul (List.contains_iff_mem.1 hm)))
+    (H _ (List.contains_iff_mem.1 hq))
 
 /-- The left side of a step at literal images. -/
 def NatStep.lhsB : NatStep → VExpr
@@ -440,54 +480,26 @@ def NatStep.rhsB : NatStep → VExpr
   | .xor a b => Soulgem.Spec.natB (a ^^^ b)
   | .gcd a b => Soulgem.Spec.natB (Nat.gcd a b)
 
-/-- Every native step is a Spec defeq at the literals' images `natB` once its family holds and `natB n ≡ unary n`
-(`LitFacts`): `NatStep.sound` with `hL` for `num_eq`. -/
 theorem NatStep.soundL {env : VEnv} {U : Nat} {Γ : List VExpr} (hL : LitFacts env) :
     ∀ q : NatStep, q.fam.Facts env → env.IsDefEq U Γ q.lhsB q.rhsB q.ty
-  | .succ n, (F : NatFacts env) =>
-    (hL (n + 1)).trans (.appDF F.succ (hL n).symm)
-  | .add a b, (F : NatFacts env) =>
-    (NatFacts.app2 F.add (hL a) (hL b)).trans
-      ((F.addU a b).trans (hL _).symm)
-  | .mul a b, (F : NatFacts env) =>
-    (NatFacts.app2 F.mul (hL a) (hL b)).trans
-      ((F.mulU a b).trans (hL _).symm)
-  | .pow a b, ⟨F, G⟩ =>
-    (NatFacts.app2 G.pow (hL a) (hL b)).trans
-      ((G.powU F a b).trans (hL _).symm)
-  | .ble a b, ⟨F, G⟩ =>
-    (NatFacts.app2 G.ble (hL a) (hL b)).trans (G.bleU a b)
-  | .beq a b, ⟨F, G⟩ =>
-    (NatFacts.app2 G.beq (hL a) (hL b)).trans (G.beqU a b)
-  | .sub a b, ⟨F, S⟩ =>
-    (NatFacts.app2 S.sub (hL a) (hL b)).trans
-      ((S.subU a b).trans (hL _).symm)
-  | .div a b, ⟨F, _, _, D⟩ =>
-    (NatFacts.app2 D.div (hL a) (hL b)).trans
-      ((D.divU a b).trans (hL _).symm)
-  | .mod a b, ⟨F, _, _, D⟩ =>
-    (NatFacts.app2 D.mod (hL a) (hL b)).trans
-      ((D.modU a b).trans (hL _).symm)
-  | .shl a b, ⟨F, H⟩ =>
-    (NatFacts.app2 H.shl (hL a) (hL b)).trans
-      ((H.shlU a b).trans (hL _).symm)
-  | .shr a b, ⟨F, H⟩ =>
-    (NatFacts.app2 H.shr (hL a) (hL b)).trans
-      ((H.shrU a b).trans (hL _).symm)
-  | .land a b, ⟨F, H⟩ =>
-    (NatFacts.app2 H.land (hL a) (hL b)).trans
-      ((H.landU a b).trans (hL _).symm)
-  | .lor a b, ⟨F, H⟩ =>
-    (NatFacts.app2 H.lor (hL a) (hL b)).trans
-      ((H.lorU a b).trans (hL _).symm)
-  | .xor a b, ⟨F, H⟩ =>
-    (NatFacts.app2 H.xor (hL a) (hL b)).trans
-      ((H.xorU a b).trans (hL _).symm)
-  | .gcd a b, ⟨F, H⟩ =>
-    (NatFacts.app2 H.gcd (hL a) (hL b)).trans
-      ((H.gcdU a b).trans (hL _).symm)
+  | .succ n, (B : Op.NatBase env) => (hL (n + 1)).trans (.appDF B.succ (hL n).symm)
+  | .add a b, (A : Op.AddFacts env) =>
+    (NatFacts.app2 A.add (hL a) (hL b)).trans ((A.addU a b).trans (hL _).symm)
+  | .ble a b, (G : Op.BleFacts env) => (NatFacts.app2 G.ble (hL a) (hL b)).trans (G.bleU a b)
+  | .beq a b, (G : Op.BeqFacts env) => (NatFacts.app2 G.beq (hL a) (hL b)).trans (G.beqU a b)
+  | .sub a b, (S : NatFactsSub env) =>
+    (NatFacts.app2 S.sub (hL a) (hL b)).trans ((S.subU a b).trans (hL _).symm)
+  | .mul a b, D => D.stepAt (fun n => hL n) a b
+  | .pow a b, D => D.stepAt (fun n => hL n) a b
+  | .div a b, D => D.stepAt (fun n => hL n) a b
+  | .mod a b, D => D.stepAt (fun n => hL n) a b
+  | .shl a b, D => D.stepAt (fun n => hL n) a b
+  | .shr a b, D => D.stepAt (fun n => hL n) a b
+  | .land a b, D => D.stepAt (fun n => hL n) a b
+  | .lor a b, D => D.stepAt (fun n => hL n) a b
+  | .xor a b, D => D.stepAt (fun n => hL n) a b
+  | .gcd a b, D => D.stepAt (fun n => hL n) a b
 
-/-- A certified family set with the `lit` family gives every step it covers, at literal images. -/
 theorem certified_soundL {env : VEnv} {fams : List NumFam} (hL : LitFacts env)
     (H : ∀ f ∈ fams, f.Facts env) {U Γ} {q : NatStep} (h : certified fams q = true) :
     env.IsDefEq U Γ q.lhsB q.rhsB q.ty :=

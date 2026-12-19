@@ -1,5 +1,14 @@
-import Lean
-import Lean4Lean.Theory.VLevel
+module
+
+public meta import Lean
+public import Lean4Lean.Theory.VLevel
+public meta import Batteries.Tactic.Alias
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Grind.Lemmas
+import all Init.Prelude
+
+@[expose] public section
 
 namespace Lean4Lean
 open Lean4Lean

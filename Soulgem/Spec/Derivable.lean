@@ -1,5 +1,13 @@
-import Soulgem.Spec.Env
-import Soulgem.CoreModel
+module
+
+public import Soulgem.Spec.Env
+public import Soulgem.CoreModel
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+
+@[expose] public section
 
 /-! # Derivable: what an admitted environment contains for a list of wants -/
 open Lean4Lean Soulgem Soulgem.Spec
@@ -8,7 +16,6 @@ set_option autoImplicit false
 
 namespace Soulgem.Spec
 
-/-- The names the recorded block's admission declares, never its auxiliary types or constructors. -/
 def RBlock.declNames (r : RBlock) : List Lean.Name :=
   (r.b.types.take r.nuser).map (·.name) ++ ((r.b.types.take r.nuser).flatMap
       (·.ctors)).map (·.name) ++

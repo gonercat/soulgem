@@ -1,22 +1,14 @@
 import Reach.Transfer
 
-/-! # The stand-in table agrees with the direct definitions
-
-`toExprK`, `litC?` and `IsLitStep` are derived from one table (`standIns`). This file states the
-three functions directly (`isLitStep01`, `litC01?`, `toExprK01`) and proves the derived ones equal
-to them: `litC?` and `IsLitStep` on every input, and `toExprK` on every term with no π constant
-(`NoPi`, which every log term satisfies, since no log name has the root `_litj`).
-`toExprK_pi_differs` shows the restriction is needed: a full π application reads back as a projection. -/
+/-! # The stand-in table -/
 namespace Soulgem.SpecK.K4
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK Soulgem.SpecK.Transfer
 
-/-- `IsLitStep` stated directly: the four literal roots. -/
 def isLitStep01 (x : Name) : Bool :=
   match rootP x with
   | some r => r == "_lit" || r == "_litq" || r == "_litv" || r == "_litp"
   | none => false
 
-/-- `litC?` stated directly: a string literal's constant at no levels. -/
 def litC01? (c : Name) (us : List VLevel) : Option String :=
   match us with
   | [] => match c with
@@ -26,7 +18,6 @@ def litC01? (c : Name) (us : List VLevel) : Option String :=
     | _ => none
   | _ :: _ => none
 
-/-- `toExprK` stated directly, with no π constants. -/
 def toExprK01 (small : Name → Bool) : VExpr → Expr
   | .bvar i => .bvar i
   | .sort u => .sort (toLevelK u)
@@ -128,7 +119,6 @@ theorem piHead?_noPi {f : VExpr} (h : NoPi f) : piHead? f = none := by
   · next c n hf => rw [constArity?_noPi h hf]
   · rfl
 
-/-- `toExprK` equals `toExprK01` on every term with no π constant. -/
 theorem toExprK_eq (sm : Name → Bool) : ∀ {e : VExpr}, NoPi e → toExprK sm e = toExprK01 sm e
   | .bvar _, _ => rfl
   | .sort _, _ => rfl
@@ -139,8 +129,6 @@ theorem toExprK_eq (sm : Name → Bool) : ∀ {e : VExpr}, NoPi e → toExprK sm
   | .lam t b, h => by simp only [toExprK, toExprK_eq sm h.1, toExprK_eq sm h.2]; rfl
   | .forallE t b, h => by simp only [toExprK, toExprK_eq sm h.1, toExprK_eq sm h.2]; rfl
 
-/-- The restriction is needed: `π₀ Type P c` (`S`'s hidden projection at `S.{2}`) reads back as `proj S 0 c`, where
-`toExprK01` reads an application of the constant. -/
 def piS0 : VExpr := .app (.app (.app (.const (piName `S 2 0) [.succ (.succ .zero)]) (.sort (.succ .zero)))
   (.const `P [])) (.const `c [])
 theorem toExprK_pi_differs :
@@ -148,8 +136,6 @@ theorem toExprK_pi_differs :
     (match toExprK01 (fun _ => false) piS0 with | .app _ (.const `c []) => true | _ => false) = true := by
   decide +kernel
 
-/-- The four families read back as literals or a constant: `_lit`, `_litq`, `_litv` as literals,
-  `_litp` as a constant. -/
 theorem four_families :
     [litC? (.str (.str .anonymous "_lit") "a") [], litC? (.str (.str .anonymous "_litq") "a") [],
       litC? (.str (.str .anonymous "_litv") "a") []].map Option.isSome = [true, true, true] ∧

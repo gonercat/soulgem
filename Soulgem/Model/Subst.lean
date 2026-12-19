@@ -1,5 +1,16 @@
-import Soulgem.Sound
-import Soulgem.Spec.WF
+module
+
+public import Soulgem.Sound
+public import Soulgem.Spec.WF
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+public import ConLeche.SetTheory.Core
+public import ConLeche.SetTheory.Derive.Graphs
+public import ConLeche.SetTheory.Derive.Pt
+
+@[expose] public section
 
 /-! # Substitution and renaming in the model -/
 

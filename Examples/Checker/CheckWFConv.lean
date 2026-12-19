@@ -1,14 +1,18 @@
-import Examples.Checker.CheckWF
-import Soulgem.SpecK.NatOps.Conv
+module
 
-/-! # `SBlock.WF` decided with conversion certificates
+public import Examples.Checker.CheckWF
+public import Soulgem.SpecK.NatOps.Conv
+import all Init.Control.State
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Repr
+import all Init.Prelude
+import all Init.Util
+import all Lean.Level
 
-`checkWFBy` (CheckWF.lean) takes an oracle for the judgments the conversion-free checks miss. `convOracle` answers
-them with Spec's certificate checker (`inferC`, `sortOfC`, `convTyB`, sound for any `Conv` whose equations are the
-environment's: `Conv.Sound`). The certificates come from `annConv`, a small search that unfolds definitions through a
-given equation lookup `ds` and contracts beta redexes; the search is untrusted (a wrong certificate is refused by
-`checkEq`), so only `ds`'s equations are a hypothesis (`checkWFConv_sound`). Init's plain blocks that need conversion
-mostly need exactly this: `outParam`, `optParam` and other definitions in binder domains. -/
+@[expose] public section
+
+/-! # `SBlock.WF` decided with conversion certificates -/
 
 namespace Soulgem.Checker
 open Lean4Lean Soulgem.Spec Soulgem.SpecK.NatOps
@@ -67,7 +71,6 @@ def betaHead (e : VExpr) : Option (VExpr × Cert) :=
   | (.lam _ b, a :: rest) => some (rest.foldl .app (b.inst a), congN (.beta .refl .refl) rest.length)
   | _ => none
 
-/-- `n` head beta steps at most, with the certificate when a step was taken. -/
 def betaS : Nat → VExpr → VExpr × Option Cert
   | 0, e => (e, none)
   | n + 1, e => match betaHead e with
@@ -76,8 +79,6 @@ def betaS : Nat → VExpr → VExpr × Option Cert
       | (e'', none) => (e'', some c)
       | (e'', some c') => (e'', some (.trans e' c c'))
 
-/-- The name under which an equation lookup offers the `i`-th rule headed by `r` whose left side is a telescope
-`lamTel Δ (r pats)` (recursor and projection rules, Spec/Induct.lean `iota`), not `r`'s own definition. -/
 def ruleKey (r : Name) (i : Nat) : Name := .num (.str r "_rule") i
 
 def lamDepth : VExpr → Nat
@@ -88,9 +89,6 @@ def lamBody : VExpr → VExpr
   | .lam _ b => lamBody b
   | e => e
 
-/-- First-order match of a rule's pattern (its `D` telescope variables are `bvar`s below `D`) against a term:
-variables bind on first occurrence, applications and constants must agree, anything else is left to the final
-comparison. -/
 def pmatch (D : Nat) : VExpr → VExpr → Array (Option VExpr) → Option (Array (Option VExpr))
   | .bvar i, t, σ => if i < D then (if (σ[i]?).join.isSome then some σ else some (σ.set! i (some t))) else none
   | .app f a, .app g b, σ => (pmatch D f g σ).bind (pmatch D a b)
@@ -99,17 +97,13 @@ def pmatch (D : Nat) : VExpr → VExpr → Array (Option VExpr) → Option (Arra
   | .const .., _, _ => none
   | _, _, σ => some σ
 
-/-- A certificate, or reflexivity when no step was taken. -/
 def certOr : Option Cert → Cert
   | some c => c
   | none => .refl
 
-/-- The certificate of `r a₁ … aₙ ≡ r a₁' … aₙ'` from one certificate per argument (`none`: unchanged). -/
 def argsCert (cs : List (Option Cert)) : Cert :=
   cs.foldl (fun acc c => .app acc (certOr c)) .refl
 
-/-- The arguments a rule's pattern does not bind as a variable (a constructor application, a constant) put in head
-normal form by `wa`, with a certificate per argument; `none` when none of them moved. -/
 def majorsW (wa : VExpr → VExpr × Option Cert) (pats args : List VExpr) : Option (List VExpr × List (Option Cert)) :=
   let rs := (args.zip (pats ++ List.replicate (args.length - pats.length) (.bvar 0))).map fun (a, p) =>
     match p with
@@ -117,9 +111,6 @@ def majorsW (wa : VExpr → VExpr × Option Cert) (pats args : List VExpr) : Opt
     | _ => wa a
   if rs.all (·.2.isNone) then none else some (rs.map (·.1), rs.map (·.2))
 
-/-- One rule `df` at the head `r ls args`: its pattern, instantiated by matching and contracted by beta, is the
-term's head part syntactically. The certificate: back through the betas, then the rule's equation by `delta` under
-the name `nm`, carried through the remaining arguments. -/
 def ruleAt (nm : Name) (df : VDefEq) (r : Name) (ls : List VLevel) (args : List VExpr) : Option (VExpr × Cert) :=
   let D := lamDepth df.lhs
   let m := (spine (lamBody df.lhs)).2.length
@@ -139,9 +130,6 @@ def ruleAt (nm : Name) (df : VDefEq) (r : Name) (ls : List VLevel) (args : List 
     | none => none
   else none
 
-/-- A rule step at the head `r ls args`: the first rule `ruleKey r i` (`i` below `fuel`) that matches the term
-(`ruleAt`), or matches once the arguments at the pattern's non-variable positions (the majors) are put in head
-normal form by `wa`; then the certificate goes through the rewritten arguments by congruence first. -/
 def ruleStep (ds : Name → Option VDefEq) (wa : VExpr → VExpr × Option Cert) (r : Name) (ls : List VLevel)
     (args : List VExpr) : Nat → Nat → Option (VExpr × Cert)
   | 0, _ => none
@@ -159,11 +147,8 @@ def ruleStep (ds : Name → Option VDefEq) (wa : VExpr → VExpr × Option Cert)
       | some x => some x
       | none => ruleStep ds wa r ls args fuel (i + 1)
 
-/-- Rules tried per head. -/
 def ruleFuel : Nat := 64
 
-/-- One head step: beta, a definition's equation from `ds` at the occurrence's levels, or a rule (`ruleStep`,
-whose majors `wa` normalizes). -/
 def headStep (ds : Name → Option VDefEq) (wa : VExpr → VExpr × Option Cert) (e : VExpr) : Option (VExpr × Cert) :=
   match spine e with
   | (.lam _ b, a :: rest) => some (rest.foldl .app (b.inst a), congN (.beta .refl .refl) rest.length)
@@ -172,8 +157,6 @@ def headStep (ds : Name → Option VDefEq) (wa : VExpr → VExpr × Option Cert)
     | none => ruleStep ds wa c ls args ruleFuel 0
   | _ => none
 
-/-- Head normal form by `headStep`, with the certificate when a step was taken; a rule's majors are normalized at
-one less fuel. -/
 def whnfS (ds : Name → Option VDefEq) : Nat → VExpr → VExpr × Option Cert
   | 0, e => (e, none)
   | n + 1, e => match headStep ds (whnfS ds n) e with
@@ -182,14 +165,10 @@ def whnfS (ds : Name → Option VDefEq) : Nat → VExpr → VExpr × Option Cert
       | (e'', none) => (e'', some c)
       | (e'', some c') => (e'', some (.trans e' c c'))
 
-/-- Same head: one syntax, or one constant at levels `checkEq` compares up to equivalence (`.const`). -/
 def sameHead : VExpr → VExpr → Bool
   | .const c _, .const c' _ => c == c'
   | h, h' => h == h'
 
-/-- A certificate of `A ≡ B`: syntax, congruence on binders and on applications with one head, else both sides to
-head normal form; two sides that stay apart there are offered as two proofs of one proposition (`pirr`), which
-`checkEq` refuses unless they are. -/
 def eqS (ds : Name → Option VDefEq) : Nat → VExpr → VExpr → Cert
   | 0, _, _ => .refl
   | n + 1, A, B =>
@@ -208,11 +187,8 @@ def eqS (ds : Name → Option VDefEq) : Nat → VExpr → VExpr → Cert
         | (_, none), (_, none) => .pirr
         | (A', cA), (B', cB) => .trans A' (certOr cA) (.trans B' (eqS ds n A' B') (.symm (certOr cB)))
 
-/-- Rounds of head steps and of nested comparisons. Both bounds steer only the untrusted search (a low value loses
-completeness, never soundness: `checkWFConv_sound` reads only the certificate). Chosen, not derived; the depth the hardest block needs is not known. -/
 def searchFuel : Nat := 64
 
-/-- The search over the equations `ds`. -/
 def annConv (ds : Name → Option VDefEq) : Conv where
   fuel := 100000
   whnf _ e := let (e', c) := whnfS ds searchFuel e; (e', certOr c)
@@ -230,7 +206,6 @@ namespace Soulgem.Spec.SBlock
 open Lean4Lean Soulgem.Checker Soulgem.SpecK.NatOps
 variable (b : SBlock)
 
-/-- `SBlock.WF` decided with Spec's certificate checker under the search over `ds`. -/
 def checkWFConv (env : VEnv) (ds : Name → Option VDefEq) : Bool :=
   b.checkWFBy env (convOracle env b.uvars (annConv ds)) fun env₁ => convOracle env₁ b.uvars (annConv ds)
 
@@ -245,7 +220,6 @@ theorem foldlM_addConst_le {α} (g : α → Name × VConstant) : ∀ (ts : List 
 theorem withTypes_le {env env₁ : VEnv} (h : b.withTypes env = some env₁) : env ≤ env₁ :=
   foldlM_addConst_le (fun t : SType => (t.name, { uvars := b.uvars, type := t.type })) b.types h
 
-/-- Every equation `ds` gives is `env`'s: the decision is then `WF`. -/
 theorem checkWFConv_sound {env : VEnv} {ds : Name → Option VDefEq}
     (hds : ∀ c df, ds c = some df → env.defeqs df) (h : b.checkWFConv env ds = true) : b.WF env :=
   b.checkWFBy_sound (convOracle_sound (annConv_sound hds))

@@ -1,29 +1,51 @@
-import Sgcheck.U.DecInv
-import Sgcheck.U.SpecPass
+module
 
-/-! # The decoder's recorded ids name the declaration's type and value
+public import Sgcheck.U.DecInv
+public import Sgcheck.U.SpecPass
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Format.Basic
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Repr
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Iterate
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Basic
+import all Init.Data.ToString.Extra
+import all Init.Data.ToString.Name
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.WFExtrinsicFix
 
-`Dec.eids` records, per entry of `Dec.out`, the expression ids a declaration read (`exprD`, in read order). For a
-definition, theorem or opaque the first is its type and the second its value; `EidInv` says that the expressions the
-table holds there are the declaration's own. With `DecInv` it links the sweep's source-store ids to the kernel
-declaration the claim is about. -/
+@[expose] public section
+
+/-! # The decoder's recorded ids name the declaration's type and value -/
 
 namespace Sgcheck
 open Lean Soulgem.SpecK Sgcheck.U Sgcheck.Rd
 
-theorem keeps_names (j : Json) (k : String) : Keeps (Rd.names j k) := by
+theorem keeps_names (j : JV) (k : String) : Keeps (Rd.names j k) := by
   unfold Rd.names
   exact keeps_bind keeps_get fun _ => keeps_bind (keeps_idxs _ _) fun _ => keeps_listMapM (fun _ => keeps_at' _ _ _) _
 
-theorem keeps_hintsOf (d : Json) : Keeps (Rd.hintsOf d) := by
+theorem keeps_hintsOf (d : JV) : Keeps (Rd.hintsOf d) := by
   unfold Rd.hintsOf
   split
-  · exact keeps_pure _
-  · exact keeps_pure _
-  · exact keeps_bind (keeps_nat _ _) fun _ => keeps_pure _
+  · split
+    · exact keeps_pure _
+    · exact keeps_pure _
+    · exact keeps_bind (keeps_nat _ _) fun _ => keeps_pure _
   · intro s a s' h; cases h
 
-theorem exprD_spec {j : Json} {k : String} {s s' : Dec} {e : Expr} (h : Rd.exprD j k s = .ok (e, s')) :
+theorem exprD_spec {j : JV} {k : String} {s s' : Dec} {e : Expr} (h : Rd.exprD j k s = .ok (e, s')) :
     ∃ i, s' = { s with cur := s.cur.push i } ∧ i < s.exprs.size ∧ e = tmOfE s.exprs i := by
   unfold Rd.exprD at h
   obtain ⟨i, s1, h1, h2⟩ := bind_inv h
@@ -37,7 +59,7 @@ theorem exprD_spec {j : Json} {k : String} {s s' : Dec} {e : Expr} (h : Rd.exprD
   refine ⟨i, hs3, hlt, ?_⟩
   rw [he]; simp only [tmOfE, Array.getElem?_eq_getElem hlt, Option.getD_some]
 
-theorem cval_spec {d : Json} {s s' : Dec} {cv : ConstantVal} (h : Rd.cval d s = .ok (cv, s')) :
+theorem cval_spec {d : JV} {s s' : Dec} {cv : ConstantVal} (h : Rd.cval d s = .ok (cv, s')) :
     ∃ i, s' = { s with cur := s.cur.push i } ∧ i < s.exprs.size ∧ cv.type = tmOfE s.exprs i := by
   unfold Rd.cval at h
   obtain ⟨n, s1, h1, h2⟩ := bind_inv h
@@ -81,7 +103,7 @@ theorem Post_ite {α : Type} {P : α → Prop} {c : Prop} [Decidable c] {m n : D
 def IsInd (k : KDecl) : Prop := ∃ a b c d, k.decl = .inductDecl a b c d
 
 set_option maxHeartbeats 1000000 in
-theorem inductive_isInd (d : Json) : Post (Rd.inductive_ d) IsInd := by
+theorem inductive_isInd (d : JV) : Post (Rd.inductive_ d) IsInd := by
   unfold Rd.inductive_
   refine Post_bind fun _ => Post_bind fun _ => Post_bind fun _ => Post_bind fun _ => ?_
   split
@@ -89,22 +111,22 @@ theorem inductive_isInd (d : Json) : Post (Rd.inductive_ d) IsInd := by
     repeat' first | refine Post_bind fun _ => ?_ | refine Post_ite ?_ ?_ | exact Post_throw _ | (refine Post_pure ?_; exact ⟨_, _, _, _, rfl⟩)
   · exact Post_throw _
 
-theorem keeps_arr (d : Json) (k : String) : Keeps (Rd.arr d k) := by
+theorem keeps_arr (d : JV) (k : String) : Keeps (Rd.arr d k) := by
   unfold Rd.arr
   split
   · exact keeps_pure _
   · exact keeps_throw _
 
-theorem keeps_expr (j : Json) (k : String) : Keeps (Rd.expr j k) := by
+theorem keeps_expr (j : JV) (k : String) : Keeps (Rd.expr j k) := by
   unfold Rd.expr
   exact keeps_bind keeps_get fun _ => keeps_bind (keeps_nat _ _) fun _ => keeps_at' _ _ _
 
 macro "keeps" : tactic => `(tactic| (repeat' (first | exact keeps_pure _ | exact keeps_throw _ | exact keeps_get | exact keeps_nat _ _ | exact keeps_name _ _ | exact keeps_names _ _ | exact keeps_bool _ _ | exact keeps_idxs _ _ | exact keeps_at' _ _ _ | exact keeps_arr _ _ | exact keeps_expr _ _ | refine keeps_bind ?_ fun _ => ?_ | split)))
 
-theorem keeps_nameOf (j : Json) : Keeps (Rd.nameOf j) := by
+theorem keeps_nameOf (j : JV) : Keeps (Rd.nameOf j) := by
   unfold Rd.nameOf; keeps
 
-theorem keeps_levelOf (j : Json) : Keeps (Rd.levelOf j) := by
+theorem keeps_levelOf (j : JV) : Keeps (Rd.levelOf j) := by
   unfold Rd.levelOf; keeps
 
 /-- A computation that leaves the decoded declarations and their recorded ids alone. -/
@@ -128,20 +150,21 @@ theorem koe_listMapM {α β : Type} {f : α → DM β} (hf : ∀ a, KOE (f a)) :
 theorem koe_arrayMapM {α β : Type} {f : α → DM β} (hf : ∀ a, KOE (f a)) (xs : Array α) : KOE (xs.mapM f) := by
   rw [Array.mapM_eq_mapM_toList, ← bind_pure_comp]
   exact koe_bind (koe_listMapM hf _) fun _ => koe_pure _
-theorem koe_cval (d : Json) : KOE (Rd.cval d) := by
+theorem koe_cval (d : JV) : KOE (Rd.cval d) := by
   intro s a s' h
   obtain ⟨i, hi, _⟩ := cval_spec h
   rw [hi]; exact ⟨rfl, rfl⟩
 
 macro "koe" : tactic => `(tactic| (repeat' (first | exact koe_pure _ | exact koe_throw _ | exact koe_cval _ | (apply koe_listMapM; intro _) | (apply koe_arrayMapM; intro _) | refine koe_bind ?_ fun _ => ?_ | (apply Keeps.koe; keeps) | split)))
 
-theorem inductive_koe (d : Json) : KOE (Rd.inductive_ d) := by
+set_option maxHeartbeats 1000000 in
+theorem inductive_koe (d : JV) : KOE (Rd.inductive_ d) := by
   unfold Rd.inductive_
   dsimp only
   repeat' (first | exact koe_pure _ | exact koe_throw _ | exact koe_cval _ | (apply koe_listMapM; intro _) | (apply koe_arrayMapM; intro _) | refine koe_bind ?_ fun _ => ?_ | split)
   all_goals (try (apply Keeps.koe; keeps; done))
   all_goals (try (apply koe_listMapM))
-theorem declOf_spec {j : Json} {s s' : Dec} {k : KDecl} (h : Rd.declOf j s = .ok (k, s')) (hc : s.cur = #[]) :
+theorem declOf_spec {j : JV} {s s' : Dec} {k : KDecl} (h : Rd.declOf j s = .ok (k, s')) (hc : s.cur = #[]) :
     EidLink s.exprs k s'.cur ∧ s'.out = s.out ∧ s'.eids = s.eids := by
   unfold Rd.declOf at h
   rcases hd : j.getObjVal? "def" with _ | d
@@ -290,7 +313,7 @@ theorem Post_bind' {α β : Type} {m : DM α} {f : α → DM β} {Q : α → Pro
   exact hf a (hm s a s1 h1) s1 b s' h2
 
 set_option maxHeartbeats 1000000 in
-theorem declOf_recs (j : Json) : Post (Rd.declOf j) DeclRecs := by
+theorem declOf_recs (j : JV) : Post (Rd.declOf j) DeclRecs := by
   unfold Rd.declOf
   repeat' first
     | refine Post_bind fun _ => ?_
@@ -324,8 +347,8 @@ theorem frozen_keeps {α : Type} {m : DM α} (hm : Keeps m) {s s' : Dec} {a : α
   obtain ⟨hr, hs⟩ := pure_inv h6
   cases h5; rw [hs]
 
-theorem EidInv.pushE {d : Dec} (h : EidInv d) (e : Expr) (x : U.SNode) :
-    EidInv { d with exprs := d.exprs.push e, snodes := d.snodes.push x } :=
+theorem EidInv.pushE {d : Dec} (h : EidInv d) (e : Expr) (k : Nat) :
+    EidInv { d with exprs := d.exprs.push e, kids := d.kids.push k } :=
   ⟨h.sz, fun h1 h2 => (h.link h1 h2).push e, fun h1 => h.recs0 h1⟩
 
 theorem EidInv.pushDecl {d : Dec} (h : EidInv d) {k : KDecl} {c : Array Nat} (hl : EidLink d.exprs k c) (hr : DeclRecs k) :
@@ -335,10 +358,10 @@ theorem EidInv.pushDecl {d : Dec} (h : EidInv d) {k : KDecl} {c : Array Nat} (hl
     split at h1
     · rename_i hn
       have hn' : n = d.out.size := hn
-      rw [if_pos (by rw [h.sz]; exact hn')] at h2
+      rw [ite_eq_left (by rw [h.sz]; exact hn')] at h2
       cases h1; cases h2; exact hl
     · rename_i hn
-      rw [if_neg (by rw [h.sz]; exact hn)] at h2
+      rw [ite_eq_right (by rw [h.sz]; exact hn)] at h2
       exact h.link h1 h2
   · simp only [Array.getElem?_push] at h1
     split at h1
@@ -346,7 +369,7 @@ theorem EidInv.pushDecl {d : Dec} (h : EidInv d) {k : KDecl} {c : Array Nat} (hl
     · exact h.recs0 h1
 
 theorem frozen_decl {α : Type} {m : DM α} {s s3 : Dec} {a : α} (h : Rd.frozen m s = .ok (a, s3)) :
-    ∃ s4, m s = .ok (a, s4) ∧ s3 = { s4 with exprs := s.exprs, snodes := s.snodes } := by
+    ∃ s4, m s = .ok (a, s4) ∧ s3 = { s4 with exprs := s.exprs, kids := s.kids } := by
   unfold Rd.frozen at h
   obtain ⟨g, s1, h1, h2⟩ := bind_inv h
   obtain ⟨rfl, rfl⟩ := get_inv h1
@@ -357,7 +380,7 @@ theorem frozen_decl {α : Type} {m : DM α} {s s3 : Dec} {a : α} (h : Rd.frozen
   subst hr
   exact ⟨s2, h3, hs⟩
 
-theorem record_eid {j : Json} {s s' : Dec} (hI : EidInv s) (h : Rd.record j s = .ok ((), s')) : EidInv s' := by
+theorem record_eid {j : JV} {s s' : Dec} (hI : EidInv s) (h : Rd.record j s = .ok ((), s')) : EidInv s' := by
   unfold Rd.record at h
   simp only at h
   rcases hin : (j.getObjValAs? Nat "in").toOption with _ | i
@@ -396,7 +419,7 @@ theorem record_eid {j : Json} {s s' : Dec} (hI : EidInv s) (h : Rd.record j s = 
         obtain ⟨g, s2, h3, h4⟩ := bind_inv h2
         obtain ⟨rfl, rfl⟩ := get_inv h3
         split at h4
-        · cases h4; exact hI.pushE e x
+        · cases h4; exact hI.pushE e _
         · obtain ⟨u, s3, h5, h6⟩ := bind_inv h4; cases h5
     · simp only [hil] at h
       obtain ⟨n, s1, h1, h2⟩ := bind_inv h
@@ -415,7 +438,7 @@ theorem record_eid {j : Json} {s s' : Dec} (hI : EidInv s) (h : Rd.record j s = 
     · cases h4; exact hI.congr (by rfl) (by rfl) (by rfl)
     · obtain ⟨u, s3, h5, h6⟩ := bind_inv h4; cases h5
 
-theorem decodeLine_eid {s s' : Dec} {l : String} (hI : EidInv s) (h : decodeLine s l = .ok s') : EidInv s' := by
+theorem decodeLine_eid {s s' : Dec} {l : ByteArray} (hI : EidInv s) (h : decodeLine s l = .ok s') : EidInv s' := by
   unfold decodeLine at h
   simp only at h
   split at h
@@ -428,7 +451,7 @@ theorem decodeLine_eid {s s' : Dec} {l : String} (hI : EidInv s) (h : decodeLine
       exact record_eid (s := { s with line := s.line + 1 }) (EidInv.congr (d := s) rfl rfl rfl hI) hp
     · cases h
 
-theorem decodeLines_eid {ls : List String} {s s0 : Dec} (hI : EidInv s0) (h : ls.foldlM decodeLine s0 = .ok s) :
+theorem decodeLines_eid {ls : List ByteArray} {s s0 : Dec} (hI : EidInv s0) (h : ls.foldlM decodeLine s0 = .ok s) :
     EidInv s := by
   induction ls generalizing s0 with
   | nil => simp only [List.foldlM_nil] at h; cases h; exact hI
@@ -438,7 +461,6 @@ theorem decodeLines_eid {ls : List String} {s s0 : Dec} (hI : EidInv s0) (h : ls
     | error e => rw [h1] at h; cases h
     | ok s1 => rw [h1] at h; exact ih (decodeLine_eid hI h1) h
 
-/-- What the sweep reads: entry `n`'s recorded ids name its type and value in the source store (`srcOf d`). -/
 theorem srcOf_link {d : Dec} (h : EidInv d) {n : Nat} {k : KDecl} {c : Array Nat} (h1 : d.out[n]? = some k)
     (h2 : d.eids[n]? = some c) : EidLink d.exprs k c := h.link h1 h2
 

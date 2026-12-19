@@ -1,12 +1,18 @@
-import Sgcheck.U.NestedAuxEta6
+module
+
+public import Sgcheck.U.NestedAuxEta6
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
 
 /-! # Forward ι for an auxiliary member whose container may be an η type -/
 
 namespace Lean4Lean.VEnv.Glued
 open VExpr Soulgem Soulgem.Spec Soulgem.Nested Lean4Lean.VEnv.Infer
 
-/-- The field facts of the η row (M2): a row's fields are convertible to the left side's, given the shared entries are
-and the row's major is the left side's constructor application. -/
 def AuxFieldsOK (K : Base) (P : RowKind) (p : RuleP) : Prop :=
   ∀ {ls ls0 : List VLevel}, (∀ l ∈ ls, l.WF K.U) → (∀ l ∈ ls0, l.WF K.U) → List.Forall₂ (· ≈ ·) ls0 ls →
   ∀ {es : List (VExpr × VExpr × List Tok)} {σ' : Subst} {ρ' : SEnv},
@@ -62,7 +68,6 @@ theorem iota_fwdA (hP : P.Mono) {p : RuleP} (hp : p.Wf) {ps : List RuleP} (hmem 
     obtain ⟨hFpre, -⟩ := forall₂_append_split hF1 (by simp [Spec.vars, hlP, hpre'])
     cases hFm with
     | cons hmaj _ =>
-      -- the row arguments against the telescope's
       have e1 : ∀ L (h : L < es.length), (Spec.var es.length L).subst σ' = (es[L]'h).2.1 := fun L h => by
         rw [hσ]; exact var_entσ h _
       have e2 : ∀ L (h : L < es.length), Raw K (rowO K P) (Spec.var es.length L) σ' ρ' = (· ∈ (es[L]'h).2.2) :=
@@ -77,7 +82,6 @@ theorem iota_fwdA (hP : P.Mono) {p : RuleP} (hp : p.Wf) {ps : List RuleP} (hmem 
           List.Forall₂ (RelP K) (esPre ++ fE) es := fun h1 h2 => by
         have := forall₂_append_intro h1 h2
         rwa [← esplit] at this
-      -- the major's chain fixes the constructor and its fields
       obtain ⟨X, hX, hXe⟩ := Down.ent henv hΓ₀ hmaj.2 hent
       have hintro : p.intro.instL ls = appN (.const p.ctorC (p.ctorLs.map (VLevel.inst ls)))
           (p.introPar.map (VExpr.instL ls) ++ Spec.vars es.length p.pre p.nf) := by
@@ -95,7 +99,7 @@ theorem iota_fwdA (hP : P.Mono) {p : RuleP} (hp : p.Wf) {ps : List RuleP} (hmem 
         rw [hCq] at hp2
         obtain ⟨esP, esF, heq2, hlP2, hlF2⟩ := hp2
         obtain ⟨rfl, rfl⟩ := lamN_inj heq2 (by rw [forall₂_len hF2]; simp [Spec.vars, hlP2, hlF2])
-        obtain ⟨-, hF2'⟩ := forall₂_append_split hF2 (by simp [Spec.vars, hlP2])
+        obtain ⟨-, hF2'⟩ := forall₂_append_split hF2 (by simp [hlP2])
         exact ⟨esF, _, rfl, ⟨L0, rfl⟩, hF2'⟩
       obtain ⟨⟨_, -, ⟨L', hz⟩⟩, hfields⟩ := ent_chain_inv henv hΓ₀ (fun e a h => h.2)
         (fun z ⟨L, hz⟩ D t x r h => by rw [hz] at h; exact nomatch h) fE _ X hmem' hXe

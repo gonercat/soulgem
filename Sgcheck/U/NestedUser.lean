@@ -1,6 +1,14 @@
-import Sgcheck.U.NestedIota
-import Sgcheck.U.GluedRec
-import Sgcheck.U.NestedAlg
+module
+
+public import Sgcheck.U.NestedIota
+public import Sgcheck.U.GluedRec
+public meta import Sgcheck.U.NestedAlg
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+
+@[expose] public section
 
 /-! # User members of a nested block: the presentation of their restored ι rules -/
 
@@ -84,7 +92,6 @@ theorem rb_intro (T : Translated) (ar : List (Name × Name)) (b : SBlock) {d q :
   rw [iIntro_eq, ← spec_appN_eq, rb_appN_const hc]
   simp only [List.map_append, rb_vars]
 
-/-- The restored ι rule of a user member is the presentation's rule, when the recursor and constructor are clean. -/
 theorem restoredIota_user (T : Translated) (ar : List (Name × Name)) (b : SBlock) {d q : Nat}
     (hd : d < b.ntypes) (hrec : Clean T ar (b.recName d)) (hc : Clean T ar (iCtor b d q).name) :
     restoredIota T ar b d q = (userRuleP T ar b d q).df := by
@@ -174,7 +181,6 @@ theorem userView_sh (hlg : (userView tr b nuser srt).large = b.large) (e : VExpr
   simp only [SBlock.sh, SBlock.blockLevels, userView, ← hlg]
   rfl
 
-/-- The user view fits the ι telescope of a restored user rule. -/
 theorem userRuleP_shape (hd : d < nuser) (hdb : d < b.ntypes) (hq : q < (b.types[d]!).ctors.length)
     (hkc : ∀ a ∈ tr.aux, a.key.ClosedN b.nparams)
     (hfld : ∀ a < (iCtor b d q).fields.length,
@@ -222,7 +228,7 @@ theorem userRuleP_shape (hd : d < nuser) (hdb : d < b.ntypes) (hq : q < (b.types
         = b.pre + a - b.nparams + i := by
       intro i hi
       simp only [SBlock.σ1]
-      rw [if_pos (by omega)]; omega
+      rw [ite_eq_left (by omega)]; omega
     have := restore_remap (tr := tr) (ar := ar) hkc (F := b.nparams + a) (F' := b.pre + a) (by omega) (by omega)
       (fun i => b.pre + a - 1 - b.σ1 b.pre (b.nparams + a - 1 - i)) hg
       ((iCtor b d q).fields[a]!).ty 0

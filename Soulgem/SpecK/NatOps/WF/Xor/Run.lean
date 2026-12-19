@@ -1,12 +1,23 @@
-/- `Nat.xor`'s rows: proved by replay (`replay_rows`, Replay.lean). -/
-import Soulgem.SpecK.NatOps.Replay
-import Soulgem.SpecK.NatOps.OpBits
-import Soulgem.SpecK.NatOps.WFStep
-import Soulgem.SpecK.NatOps.WF.Bits.Run
-import Soulgem.SpecK.NatOps.OpAddRun
-import Soulgem.SpecK.NatOps.OpBeqRun
-import Soulgem.SpecK.NatOps.WF.Div.Run
-import Soulgem.SpecK.NatOps.WF.Mod.Run
+module
+
+public import Soulgem.SpecK.NatOps.Replay
+public import Soulgem.SpecK.NatOps.OpBits
+public import Soulgem.SpecK.NatOps.WFStep
+public import Soulgem.SpecK.NatOps.WF.Bits.Run
+public import Soulgem.SpecK.NatOps.OpAddRun
+public import Soulgem.SpecK.NatOps.OpBeqRun
+public import Soulgem.SpecK.NatOps.WF.Div.Run
+public import Soulgem.SpecK.NatOps.WF.Mod.Run
+import all Init.Control.State
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Repr
+import all Init.Prelude
+import all Init.Util
+import all Lean.Level
+
+@[expose] public section
+
 namespace Soulgem.SpecK.NatOps.Op
 open Lean Lean4Lean
 set_option maxRecDepth 100000
@@ -27,8 +38,6 @@ theorem xor_facts : XorFacts xorEnv :=
     (div_facts.mono (xorOp.liftOp (o' := divOp) xorPins_ok rfl (by decide +kernel)))
     (mod_facts.mono (xorOp.liftOp (o' := modOp) xorPins_ok rfl (by decide +kernel)))
 
-/-- The native step at `Nat.xor` holds, from `[.eq]`, closure(`Nat.xor`)'s pins and the `Nat` block
-  only. -/
 theorem xor_step {env : VEnv} {U : Nat} {Γ : List VExpr} (hG : Core.coreEnvOf [.eq] ≤ env)
     (hB : PinCore xorConsts xorDefs env) (hN : Soulgem.SpecK.NatIn env) (a b : Nat) :
     env.IsDefEq U Γ (NatStep.xor a b).lhsB (NatStep.xor a b).rhsB (NatStep.xor a b).ty :=

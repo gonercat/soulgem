@@ -1,8 +1,46 @@
-import Sgcheck.U.SweepPlainEntry
+module
 
-/-! # The core entry
+public import Sgcheck.U.SweepPlainEntry
+import all Init.Data.Array.Basic
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Nat.Power2.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Range.Basic
+import all Init.Data.Repr
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Extra
+import all Init.Data.ToString.Name
+import all Init.Grind.Lemmas
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.ShareCommon
+import all Init.Util
+import all Init.WFExtrinsicFix
+import all Lean.Data.KVMap
+import all Lean.Data.Name
+import all Lean.Declaration
+import all Lean.Expr
+import all Lean.Level
+import all Std.Data.DHashMap.Basic
+import all Std.Data.DHashMap.Internal.AssocList.Basic
+import all Std.Data.DHashMap.Internal.Defs
+import all Std.Data.DHashMap.Internal.Index
+import all Std.Data.DHashMap.Raw
 
-`entryRow` on a core entry is `templRow` then `coreRow` (no literal row, no store freeze): the chain's environment stays. -/
+@[expose] public section
+
+/-! # The core entry -/
 
 namespace Sgcheck.U.Sweep
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK Soulgem.SpecK.Transfer Soulgem.Checker Soulgem.BlockModel Soulgem.Nested Soulgem.SpecK.NatOps
@@ -11,7 +49,7 @@ theorem entryRow_core (cfg : Cfg) (st : SwSt) (e : KDecl) (eid : Array Nat) (hco
     (entryRow cfg st e eid).1 = ((templRow (preRow st e) e eid).1 && (coreRow cfg (templRow (preRow st e) e eid).2.1 e st.sp).1) ∧
     (entryRow cfg st e eid).2.1 = (coreRow cfg (templRow (preRow st e) e eid).2.1 e st.sp).2.1 := by
   unfold entryRow
-  simp only [hcore, if_true]
+  simp only [hcore, ite_true]
   constructor <;> first | trivial | rfl
 
 theorem litsPre_refl (E : List KDecl) (env : VEnv) : LitsPre E .quotDecl env env := by
@@ -27,7 +65,7 @@ theorem IxInvR.addCore {base : VEnv} {ix : Ix} {E : List KDecl} {rec : List RBlo
     IxInvR base (ix.addCore k) (E ++ [k]) (coreRecK k.decl rec) := by
   have h1 := IxInv.addCore h k
   have e : ({ ix.addCore k with dq := .nil } : Ix) = ({ ix with dq := .nil } : Ix).addCore k := by
-    unfold Ix.addCore Ix.addE Ix.addR; split <;> (try split) <;> rfl
+    unfold Ix.addCore Ix.addE Ix.addEWith Ix.addR; split <;> (try split) <;> rfl
   unfold IxInvR
   rw [e, Ix.addCore_con]
   exact h1
@@ -46,20 +84,19 @@ theorem coreRow_fields (cfg : Cfg) (st : SwSt) (e : KDecl) (spP : SpS) :
   simp only [hf]
   exact ⟨b, rfl⟩
 
-/-- A passing core entry (the `EntryLemmaP` at the core kind). -/
 theorem core_entry {cfg : Cfg} {d : Dec} {kL : Nat} (hP : PiInjK) (hbase : cfg.base = Core.coreEnv) :
     EntryLemmaP cfg d kL (CoreP cfg) := by
   intro E rec st env e eid hcore hrecs hR hA hF hon hk0 hk1 hEid hrow
   have hBU : baseU = cfg.base := by rw [hbase]; exact Core.coreEnvOf_all
   have hc : coreAt cfg.base = fun _ => true := by rw [hbase]; exact coreAt_coreEnv
   have hbe : cfg.base ≤ env := by
-    have hs := Soulgem.SpecK.Transfer.AdmitsK.steps (hbase ▸ hbase_coreEnv) hA.toAdmitsK
+    have hs := AdmitsKT.steps (hbase ▸ hbase_coreEnv) hA
     exact hs.inv.le
   obtain ⟨hv1, hv2⟩ := entryRow_core cfg st e eid hcore
   have hmem : ∀ y, y ∈ declLitsS st.ts.src e.decl eid ↔ y ∈ declLits e.decl :=
     declLitsS_mem hR.inv.src (fun a b ty' val' h0 h1 hv' => hEid a b ty' val' h0 h1 hv')
   have hon' : (templRow (preRow st e) e eid).2.1.litOn = true ↔ kL < E.length + 1 := lit_on_iff hon hk0 hk1 hmem
-  have hTy : TypingEnvKR env rec := ⟨E, env, .quotDecl, by rw [hBU]; exact hA, litsPre_refl E env⟩
+  have hTy : TypingEnvKR env rec := ⟨_, E, env, .quotDecl, by rw [hBU]; exact hA, litsPre_refl E env⟩
   have hCE : CheckEnvKR env rec := Or.inl hTy
   have hM : MetaK env := hP.1 env ⟨rec, hCE⟩
   generalize st2eq : (templRow (preRow st e) e eid).2.1 = st2 at *
@@ -91,7 +128,9 @@ theorem core_entry {cfg : Cfg} {d : Dec} {kL : Nat} (hP : PiInjK) (hbase : cfg.b
   · exact hR.sp.add e
   · show coreRecK e.decl st.rs = _; rw [hR.rs]
   · exact fun h => NatRec.core (hR.nat h) _
-  · show (e :: st.Erev).reverse = _; rw [List.reverse_cons, hR.erev]
+  · show (if isInductK e then e :: st.Erev else st.Erev).reverse = (E ++ [e]).filter isInductK
+    rw [List.filter_append]
+    cases hi : isInductK e <;> simp [hi, List.reverse_cons, hR.erev]
   · obtain ⟨e1, e2⟩ := hcpX hR.src.2.1
     exact ⟨hR.src.1.trans e1, e2, hR.src.2.2⟩
   · exact fun r u fns h => FormerOf.core (hR.projF r u fns h) _

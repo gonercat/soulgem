@@ -1,20 +1,20 @@
-import Sgcheck.U.PiInj
+module
 
-/-! # Π-injectivity in chain form: the interface a glued model's exit has to meet
+public meta import Sgcheck.U.PiInj
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+public import Lean4Lean.Theory.Typing.Basic
+public import Lean4Lean.Theory.Typing.Lemmas
+public import Lean4Lean.Theory.Typing.Strong
+public import Lean4Lean.Theory.VEnv
+public import Lean4Lean.Theory.VExpr
+public import Lean4Lean.Theory.VLevel
 
-A glued model (layer 4 of the blueprint) reads Π-injectivity off a tag that names the class of a Π's domain and
-body. The class has to be an equivalence relation that contains every conversion at a sort, and it cannot be built
-without unique typing if it is also to lie inside single conversions: those three laws force types to have unique
-sorts (S5, `tt_of_least_bot`). `TyChain`, the equivalence closure of `∃ u, Γ ⊢ A ≡ B : sort u`,
-drops the third law, so a model can use it as its class with no uniqueness, and its exit gives inversion for chains
-(`InjChain`).
+@[expose] public section
 
-This file shows the chain form is enough. `InjChain.uniqS` is uniqueness of typing up to a chain, by structural
-induction on the term over stratified typing; its application case is where chain Π-inversion is used. A chain then
-collapses to one conversion, because each middle type's two sorts are chain-related sorts, equal by chain sort
-inversion (`InjChain.collapse`). That gives upstream's `uniq`, `sort_inv`, `sort_forallE_inv` and `forallE_inv` in
-their production form (`IsDefEqU`), hence `MetaK`. Conversely `InjFacts` gives `InjChain` (`InjFacts.toChain`), so the
-chain interface is equivalent to upstream's, not weaker. -/
+/-! # Π-injectivity in chain form: the interface a glued model's exit has to meet -/
 
 namespace Lean4Lean
 namespace VEnv
@@ -58,7 +58,6 @@ theorem HasTypeStratified.refl_chain {Γ : List VExpr} {e A : VExpr} {b : Bool} 
     (H : env.HasTypeStratified U Γ e A b n) : TyChain env U Γ A A :=
   let ⟨_, h⟩ := H.isType; .one h.hasType
 
-/-- Outer conversions stripped: a syntax-directed typing whose type is chain-related to the given one. -/
 theorem HasTypeStratified.peel {Γ : List VExpr} {e A : VExpr} {b : Bool} {n : Nat}
     (H : env.HasTypeStratified U Γ e A b n) :
     ∃ A₀ m, env.HasTypeStratified U Γ e A₀ false m ∧ TyChain env U Γ A₀ A := by
@@ -72,7 +71,6 @@ theorem HasTypeStratified.peel {Γ : List VExpr} {e A : VExpr} {b : Bool} {n : N
       obtain ⟨A₀, m, h, c⟩ := ih3 rfl
       exact ⟨A₀, m, h, .trans c (.one h2)⟩
 
-/-- Uniqueness of typing up to a chain. -/
 theorem InjChain.uniqS (H : InjChain env) (henv : Ordered env) (e : VExpr) :
     ∀ {Γ : List VExpr} {A B : VExpr} {b b' : Bool} {n n' : Nat}, OnCtx Γ (env.IsType U) →
     env.HasTypeStratified U Γ e A b n → env.HasTypeStratified U Γ e B b' n' → TyChain env U Γ A B := by
@@ -126,14 +124,12 @@ theorem InjChain.uniqS (H : InjChain env) (henv : Ordered env) (e : VExpr) :
     have e2 := H.sort_inv hΓ' (ihb hΓ' a4 b4)
     exact .one (.sortDF ⟨a1, a2⟩ ⟨b1, b2⟩ (VLevel.imax_congr e1 e2))
 
-/-- A type's sorts are equal: types have unique sorts. -/
 theorem InjChain.tt (H : InjChain env) (henv : Ordered env) {Γ : List VExpr} {X : VExpr} {u v : VLevel}
     (hΓ : OnCtx Γ (env.IsType U)) (h1 : Γ ⊢ X : .sort u) (h2 : Γ ⊢ X : .sort v) : u ≈ v :=
   let ⟨_, s1⟩ := (IsDefEq.strong henv hΓ h1).hasType'.1.stratify
   let ⟨_, s2⟩ := (IsDefEq.strong henv hΓ h2).hasType'.1.stratify
   H.sort_inv hΓ (H.uniqS henv X hΓ s1 s2)
 
-/-- A chain collapses to one conversion. -/
 theorem InjChain.collapse (H : InjChain env) (henv : Ordered env) {Γ : List VExpr} {A B : VExpr}
     (hΓ : OnCtx Γ (env.IsType U)) (C : TyChain env U Γ A B) : ∃ u, Γ ⊢ A ≡ B : .sort u := by
   induction C with
@@ -144,7 +140,6 @@ theorem InjChain.collapse (H : InjChain env) (henv : Ordered env) {Γ : List VEx
     have e : u ≈ v := H.tt henv hΓ d1.hasType.2 d2.hasType.1
     exact ⟨u, d1.trans (.defeqDF (.sortDF (d2.sort_r henv hΓ) (d1.sort_r henv hΓ) e.symm) d2)⟩
 
-/-- Upstream's `IsDefEq.uniq`. -/
 theorem InjChain.uniq (H : InjChain env) (henv : Ordered env) {Γ : List VExpr} {e₁ e₂ e₃ A B : VExpr}
     (hΓ : OnCtx Γ (env.IsType U)) (h1 : Γ ⊢ e₁ ≡ e₂ : A) (h2 : Γ ⊢ e₂ ≡ e₃ : B) :
     ∃ u, Γ ⊢ A ≡ B : .sort u :=
@@ -152,7 +147,6 @@ theorem InjChain.uniq (H : InjChain env) (henv : Ordered env) {Γ : List VExpr} 
   let ⟨_, s2⟩ := (h2.strong henv hΓ).hasType'.1.stratify
   H.collapse henv hΓ (H.uniqS henv e₂ hΓ s1 s2)
 
-/-- A conversion at any type is one at another type of its left side. -/
 theorem InjChain.retype (H : InjChain env) (henv : Ordered env) {Γ : List VExpr} {e₁ e₂ T S : VExpr}
     (hΓ : OnCtx Γ (env.IsType U)) (h : Γ ⊢ e₁ ≡ e₂ : T) (hS : Γ ⊢ e₁ : S) : Γ ⊢ e₁ ≡ e₂ : S :=
   let ⟨_, d⟩ := H.uniq henv hΓ h.symm hS
@@ -170,7 +164,6 @@ theorem InjChain.sort_forallE_inv' (H : InjChain env) (henv : Ordered env) {Γ :
     have w := h.sort_inv_l henv
     H.sort_forallE_inv hΓ (.one (H.retype henv hΓ h (.sortDF w w rfl)))
 
-/-- Upstream's `IsDefEqU.forallE_inv`. -/
 theorem InjChain.forallE_inv' (H : InjChain env) (henv : Ordered env) {Γ : List VExpr} {A A' B B' : VExpr}
     (hΓ : OnCtx Γ (env.IsType U)) (h : env.IsDefEqU U Γ (.forallE A B) (.forallE A' B')) :
     (∃ u, Γ ⊢ A ≡ A' : .sort u) ∧ ∃ u, A::Γ ⊢ B ≡ B' : .sort u := by
@@ -182,7 +175,6 @@ theorem InjChain.forallE_inv' (H : InjChain env) (henv : Ordered env) {Γ : List
   obtain ⟨c1, c2⟩ := H.forallE_inv hΓ (.one (H.retype henv hΓ h (.forallEDF a3.hasType a4.hasType)))
   exact ⟨H.collapse henv hΓ c1, H.collapse henv hΓ' c2⟩
 
-/-- Upstream's open lemmas give the chain form: the two interfaces are equivalent. -/
 theorem InjFacts.collapse (H : InjFacts env) (henv : Ordered env) {Γ : List VExpr} {A B : VExpr}
     (hΓ : OnCtx Γ (env.IsType U)) (C : TyChain env U Γ A B) : ∃ u, Γ ⊢ A ≡ B : .sort u := by
   induction C with

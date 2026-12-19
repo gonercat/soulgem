@@ -1,11 +1,15 @@
-import Lean4Lean.Theory.VExpr
+module
 
-/-!
-# The kernel's level instantiation
+public import Lean4Lean.Theory.VExpr
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
 
-`instK` follows `level.cpp`'s `instantiate` with its `mk_max` and `mk_imax` simplifications, which
-the kernel skips when neither argument changed (pointer equality, `update_max`, level.cpp:268).
--/
+@[expose] public section
+
+/-! # The kernel's level instantiation -/
+-- level.cpp: instantiate; 268 update_max
 
 namespace Lean4Lean
 deriving instance DecidableEq for VLevel
@@ -26,24 +30,23 @@ def hasParam : VLevel → Bool
   | .succ l => l.hasParam
   | .max a b | .imax a b => a.hasParam || b.hasParam
 
-/-- `is_explicit`: `succ^k zero`; returns `k`. -/
+-- level.cpp:52 is_explicit
 def explicitDepth? : VLevel → Option Nat
   | .zero => some 0
   | .succ l => l.explicitDepth?.map (· + 1)
   | _ => none
 
-/-- `to_offset`: `succ^k l` with `l` not a successor, as `(l, k)`. -/
+-- level.cpp:65 to_offset
 def toOffset : VLevel → VLevel × Nat
   | .succ l => let (b, k) := l.toOffset; (b, k + 1)
   | l => (l, 0)
 
-/-- `l` is `max a b` with `x` one of `a`, `b`. -/
 def maxHas (l x : VLevel) : Bool :=
   match l with
   | .max a b => a == x || b == x
   | _ => false
 
-/-- `mk_max`, case for case. -/
+-- level.cpp:74-116 mk_max, mk_imax
 def mkMax (l1 l2 : VLevel) : VLevel :=
   match l1.explicitDepth?, l2.explicitDepth? with
   | some d1, some d2 => if d1 ≥ d2 then l1 else l2
@@ -56,7 +59,6 @@ def mkMax (l1 l2 : VLevel) : VLevel :=
     else if l1.toOffset.1 = l2.toOffset.1 then (if l1.toOffset.2 > l2.toOffset.2 then l1 else l2)
     else .max l1 l2
 
-/-- `mk_imax`, case for case (`is_not_zero` is `isNeverZero`). -/
 def mkIMax (l1 l2 : VLevel) : VLevel :=
   if l2.isNeverZero then mkMax l1 l2
   else if l2 = .zero then l2
@@ -64,7 +66,6 @@ def mkIMax (l1 l2 : VLevel) : VLevel :=
   else if l1 = l2 then l1
   else .imax l1 l2
 
-/-- `instantiate`: parameters by position, out-of-range parameters kept. -/
 def instK (ls : List VLevel) : VLevel → VLevel
   | .zero => .zero
   | .param i => ls.getD i (.param i)
@@ -75,7 +76,6 @@ def instK (ls : List VLevel) : VLevel → VLevel
 end Lean4Lean.VLevel
 
 namespace Lean4Lean.VExpr
-/-- Level instantiation of a term by `instK`. -/
 def instLK (ls : List VLevel) : VExpr → VExpr
   | .bvar i => .bvar i
   | .sort u => .sort (u.instK ls)
@@ -86,7 +86,6 @@ def instLK (ls : List VLevel) : VExpr → VExpr
 end Lean4Lean.VExpr
 
 namespace Lean4Lean.VExpr
-/-- Equal shape, corresponding levels equivalent (equal under every assignment). -/
 def EqL : VExpr → VExpr → Prop
   | .bvar i, .bvar j => i = j
   | .sort u, .sort v => u ≈ v

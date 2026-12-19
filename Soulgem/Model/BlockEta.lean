@@ -1,6 +1,16 @@
-import Soulgem.Model.BlockIota
-import Soulgem.Model.NestedData
-import Soulgem.Spec.Eta
+module
+
+public import Soulgem.Model.BlockIota
+public import Soulgem.Model.NestedData
+public import Soulgem.Spec.Eta
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+public import Soulgem.Model.BlockOp
+public import Soulgem.Model.BlockTypes
+
+@[expose] public section
 
 /-! # The structure-eta law -/
 
@@ -114,7 +124,7 @@ theorem scoped_place_any {P : Name → Prop} {d0 d : Nat} {σ : Nat → Nat} {e 
 
 theorem foldl_addDefEq_le : ∀ (rs : List VDefEq) (env : VEnv), env ≤ rs.foldl VEnv.addDefEq env
   | [], _ => VEnv.LE.rfl
-  | _ :: rs, env => VEnv.addDefEq_le.trans (foldl_addDefEq_le rs _)
+  | _ :: rs, _env => VEnv.addDefEq_le.trans (foldl_addDefEq_le rs _)
 
 theorem addEta_le (b : SBlock) (env : VEnv) : env ≤ b.addEta env :=
   foldl_addDefEq_le b.etaRules env

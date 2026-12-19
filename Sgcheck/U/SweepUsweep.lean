@@ -1,11 +1,47 @@
-import Sgcheck.U.SweepFinal
+module
 
-/-! # The claim: a log the sweep accepts is admitted
+public import Sgcheck.U.SweepFinal
+import all Init.Control.State
+import all Init.Data.Array.Basic
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Nat.Power2.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Range.Basic
+import all Init.Data.Repr
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Extra
+import all Init.Data.ToString.Name
+import all Init.Grind.Lemmas
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.ShareCommon
+import all Init.Util
+import all Init.WFExtrinsicFix
+import all Lean.Data.KVMap
+import all Lean.Data.Name
+import all Lean.Declaration
+import all Lean.Expr
+import all Lean.Level
+import all Std.Data.DHashMap.Basic
+import all Std.Data.DHashMap.Internal.AssocList.Basic
+import all Std.Data.DHashMap.Internal.Defs
+import all Std.Data.DHashMap.Internal.Index
+import all Std.Data.DHashMap.Raw
 
-`entryLemma_of_kinds` dispatches a passing `entryRow` to its kind: core, value (definition, theorem, opaque), plain block,
-nested block. The value lemma is proved (`entryLemma_value`); the other three are taken as
-  hypotheses
-(`EntryLemmaP` at each kind's predicate). `usweep_sound` composes them with `fold_admits`. -/
+@[expose] public section
+
+/-! # The claim: a log the sweep accepts is admitted -/
 
 namespace Sgcheck.U.Sweep
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK Soulgem.SpecK.Transfer Soulgem.Checker Soulgem.BlockModel Soulgem.Nested Soulgem.SpecK.NatOps
@@ -17,8 +53,8 @@ theorem entryRow_stop {cfg : Cfg} {st : SwSt} {e : KDecl} {eid : Array Nat} (hco
   simp only [hcore, hvp]
   rcases hd : e.decl with a | a | a | a | a | a | ⟨lps, nps, tys, u⟩
   all_goals first
-    | (cases u; exact absurd hd (hne _ _ _); simp [hd])
-    | simp [hd]
+    | (cases u; exact absurd hd (hne _ _ _); simp)
+    | simp
 
 /-- The kinds of entry the row function dispatches on (`entryRow`). -/
 def CoreP (cfg : Cfg) : SwSt → KDecl → Array Nat → Prop := fun _ e _ => coreLikeB cfg.base e.decl = true
@@ -53,8 +89,6 @@ theorem entryLemma_of_kinds {cfg : Cfg} {d : Dec} {kL : Nat} (hP : PiInjK) (hbas
 
 /-! ## The log and its first literal-bearing entry -/
 
-/-- The kept log the sweep folds over: the decoder's declarations with their source ids, kernel-kept entries only
-(the `limit` of the shell is not part of the claim). -/
 def claimLog (d : Dec) : List (KDecl × Array Nat) :=
   (d.out.toList.zip d.eids.toList).filter fun p => keptEntry p.1
 
@@ -85,7 +119,7 @@ theorem kLg_spec (log : List (KDecl × Array Nat)) :
     rw [this] at h2; exact Option.some.inj h2
   unfold kLg
   by_cases hany : (log.map Prod.fst).any (fun k => !(declLits k.decl).isEmpty) = true
-  · rw [if_pos hany]
+  · rw [ite_eq_left hany]
     obtain ⟨y, hy, hpy⟩ := List.any_eq_true.1 hany
     have hlt := List.findIdx_lt_length_of_exists (p := fun k : KDecl => !(declLits k.decl).isEmpty) ⟨y, hy, hpy⟩
     refine ⟨fun k x hx hk => ?_, fun k x hx hk => ?_, Nat.ne_of_gt (by rw [List.length_map] at hlt; exact hlt)⟩
@@ -98,7 +132,7 @@ theorem kLg_spec (log : List (KDecl × Array Nat)) :
       subst hk
       simp only [he] at this
       simpa using this
-  · rw [if_neg hany]
+  · rw [ite_eq_right hany]
     refine ⟨fun k x hx _ => ?_, fun k x hx hk => ?_, by simp⟩
     · obtain ⟨hl, he⟩ := hget k x hx
       have : ¬ (log.map Prod.fst).any (fun k => !(declLits k.decl).isEmpty) = true := hany
@@ -109,7 +143,15 @@ theorem kLg_spec (log : List (KDecl × Array Nat)) :
       simp at hl; omega
 
 theorem initSt_base {d : Dec} {cap : Nat} {memoR : IO.Ref Search.MemoTbl} {zI : NT Unit} {cfg : Cfg} {st0 : SwSt}
-    (h : initSt d cap memoR zI = .ok (cfg, st0)) : cfg.base = Core.coreEnv := by
+    {axs : List Name} (h : initSt d cap memoR zI axs = .ok (cfg, st0)) : cfg.base = Core.coreEnv := by
+  unfold initSt at h
+  dsimp only at h
+  split at h
+  · cases h
+  · cases h; rfl
+
+theorem initSt_axs {d : Dec} {cap : Nat} {memoR : IO.Ref Search.MemoTbl} {zI : NT Unit} {cfg : Cfg} {st0 : SwSt}
+    {axs : List Name} (h : initSt d cap memoR zI axs = .ok (cfg, st0)) : cfg.axs = axs := by
   unfold initSt at h
   dsimp only at h
   split at h
@@ -123,18 +165,15 @@ theorem foldRows_pass (cfg : Cfg) (log : List (KDecl × Array Nat)) (st0 : SwSt)
   intro k x hx
   exact this h k x (List.getElem?_eq_some_iff.1 hx).1 hx
 
-/-- The claim: a log the sweep accepts is admitted by `AdmitsKT` over the core, given `PiInjK`, the
-  start state's
-relation, and the plain, nested and core entry lemmas (the value lemma is proved). -/
 theorem usweep_sound {d : Dec} {cap : Nat} {memoR : IO.Ref Search.MemoTbl} {zI : NT Unit} {cfg : Cfg} {st0 : SwSt}
-    (hP : PiInjK) (hinit : initSt d cap memoR zI = .ok (cfg, st0)) (hE : Sgcheck.EidInv d) (hI : (srcOf d).Inv)
+    (hP : PiInjK) {axs : List Name} (hinit : initSt d cap memoR zI axs = .ok (cfg, st0)) (hE : Sgcheck.EidInv d) (hI : DecInv d)
     (hRr0 : Rr cfg d [] st0 cfg.base []) (hon0 : st0.litOn = false)
     (hrecs : ∀ (k : Nat) (x : KDecl × Array Nat), (claimLog d)[k]? = some x → (valTV x.1.decl).isSome = true → x.1.recs = [])
     (hcoreE : EntryLemmaP cfg d (kLg ((claimLog d).map Prod.fst)) (CoreP cfg))
     (hplainE : EntryLemmaP cfg d (kLg ((claimLog d).map Prod.fst)) (PlainP cfg))
     (hnestedE : EntryLemmaP cfg d (kLg ((claimLog d).map Prod.fst)) (NestedP cfg))
     (hacc : (foldRows cfg (claimLog d) st0).1 = true) :
-    ∃ env rec, AdmitsKT cfg.base ((claimLog d).map Prod.fst) env rec := by
+    ∃ env rec, AdmitsKT cfg.axs cfg.base ((claimLog d).map Prod.fst) env rec := by
   have hbase := initSt_base hinit
   obtain ⟨hk0, hk1, hkn⟩ := kLg_spec (claimLog d)
   refine fold_admits (d := d) (kL := kLg ((claimLog d).map Prod.fst)) hbase ?_ hRr0 (by simp [hon0]) hk0 hk1

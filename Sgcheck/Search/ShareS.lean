@@ -1,4 +1,23 @@
-import Soulgem.SpecK.NatOps.Fast
+module
+
+public import Soulgem.SpecK.NatOps.Fast
+import all Init.Control.State
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Power2.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Init.System.IO
+import all Init.System.IOError
+import all Init.System.ST
+import all Std.Data.DHashMap.Basic
+import all Std.Data.DHashMap.Internal.AssocList.Basic
+import all Std.Data.DHashMap.Internal.Defs
+import all Std.Data.DHashMap.Internal.Index
+import all Std.Data.DHashMap.Raw
+public import Std.Data.HashMap.Basic
+
+@[expose] public section
+
 /-!
 # Sharing-aware substitution in the search (Gen only, outside every claim)
 
@@ -43,7 +62,7 @@ structure IM where
   miss : Nat := 0
 
 /-- `e.liftN n c`, memoized by (address, n, c); every miss spends one of `cap`. -/
-unsafe def liftP (cap n : Nat) (e : VExpr) (c : Nat) : StateT IM Option VExpr := do
+@[no_expose] unsafe def liftP (cap n : Nat) (e : VExpr) (c : Nat) : StateT IM Option VExpr := do
   if let some r := (← get).lifts[(key e, n, c)]? then return r
   let s ← get; if s.miss ≥ cap then failure
   set { s with miss := s.miss + 1 }
@@ -56,7 +75,7 @@ unsafe def liftP (cap n : Nat) (e : VExpr) (c : Nat) : StateT IM Option VExpr :=
   modify fun s => { s with lifts := s.lifts.insert (key e, n, c) r }; pure r
 
 /-- `b.inst a k`, memoized by (address, k), the lift of `a` memoized as well; every miss spends one of `cap`. -/
-unsafe def instPU (cap : Nat) (a : VExpr) (b : VExpr) (k : Nat) : StateT IM Option VExpr := do
+@[no_expose] unsafe def instPU (cap : Nat) (a : VExpr) (b : VExpr) (k : Nat) : StateT IM Option VExpr := do
   if let some r := (← get).insts[(key b, k)]? then return r
   let s ← get; if s.miss ≥ cap then failure
   set { s with miss := s.miss + 1 }

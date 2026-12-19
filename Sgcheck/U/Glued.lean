@@ -1,19 +1,15 @@
-import Sgcheck.U.Gen
-import Sgcheck.U.PiInjChain
+module
 
-/-! # A glued observation model for environments with no declared defeqs (blueprint layers 1-4)
+public import Sgcheck.U.Gen
+public import Sgcheck.U.PiInjChain
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
 
-Every term is read, under a syntactic substitution `σ` into a fixed base context `K.Γ` and a semantic
-environment `ρ`, as a set of finite observation tokens. Tokens are glued to syntax: a Π-type's head token
-`pi A B` carries the domain and body themselves, and a function token `lam D t x y` carries the argument `t`
-it was applied to, so the model can name syntactic classes before unique typing is known.
+@[expose] public section
 
-Soundness (`sound`) says defeq terms have the same observations under related substitutions, and that the
-raw observations of a term are realizable at its type's observations (`RealAt`). Proof irrelevance holds
-because nothing is realizable at a type whose own observations are realizable at `Prop` (`RealAt.prop_empty`).
-At the identity substitution the head tokens give chain inversion (`injChain_of_noExtra`).
-
-This file covers the fragment with no `extra` rule: every constant is opaque and observes nothing. -/
+/-! # A glued observation model for environments with no declared defeqs -/
 
 namespace Lean4Lean
 namespace VEnv
@@ -41,12 +37,10 @@ theorem lvs_trans {a b c : List VLevel} (h1 : List.Forall₂ (· ≈ ·) a b) (h
   | nil => cases h2; exact .nil
   | cons e _ ih => cases h2 with | cons e' h2 => exact .cons (lv_trans e e') (ih h2)
 
-/-- The fixed final environment, universe count and base context the model is glued to. -/
 structure Base where
   env : VEnv
   U : Nat
   Γ : List VExpr
-  /-- The inductives with structure η: a value of one is observed only through its fields. -/
   etaT : Name → Prop
 
 variable (K : Base)
@@ -57,42 +51,27 @@ def TyEq (Γ : List VExpr) (A B : VExpr) : Prop := A = B ∨ TyChain K.env K.U �
 /-- Arguments equal syntactically or convertible at `D` in the base context. -/
 def TmEq (D t t' : VExpr) : Prop := t = t' ∨ K.env.IsDefEq K.U K.Γ t t' D
 
-/-- Observation tokens. `cod D t C x y`: the Π-type, at an argument `t : D` observed as `x`, has codomain
-`C` observed as `y`. `lam D t x y`: the function, applied to such an argument, is observed as `y`. -/
 inductive Tok where
   | sort (l : VLevel)
   | pi (A B : VExpr)
   | dom (D : VExpr) (b : Tok)
   | cod (D t C : VExpr) (x : List Tok) (y : Tok)
   | lam (D t : VExpr) (x : List Tok) (y : Tok)
-  /-- The head of an inductive type (or `Quot`) `I` in `Sort l`, applied to the arguments `as`, each a
-  (type, term) pair. -/
   | ind (I : Name) (l : VLevel) (as : List (VExpr × VExpr))
-  /-- The end of a constructor chain: constructor `c ls` of `I`. -/
   | cnil (I c : Name) (ls : List VLevel)
-  /-- One field of a constructor value, of type `D`, term `t`, observed as `x`; `rest` holds the later
-  fields. Parameters are not in the chain: they come from the type. -/
   | carg (D t : VExpr) (x : List Tok) (rest : Tok)
-  /-- At the field prefix `pre` (a chain ending at a `cnil`), the next field has type `C`, observed as `y`. -/
   | fty (pre : Tok) (C : VExpr) (y : Tok)
 
 /-- Type arguments agree: types by `TyEq`, terms by `TmEq`. -/
 def ArgsEq (as as' : List (VExpr × VExpr)) : Prop :=
   List.Forall₂ (fun a a' => TyEq K K.Γ a.1 a'.1 ∧ TmEq K a.1 a.2 a'.2) as as'
 
-/-- `CJ x D t X rs`: the `carg`s of `x` at the field `t : D`, their field observations joined in `X` and
-their rests listed in `rs`. A constructor value is entailed by the join of several of its chains. -/
 inductive CJ : List Tok → VExpr → VExpr → List Tok → List Tok → Prop where
   | nil {x : List Tok} {D t : VExpr} : CJ x D t [] []
   | cons {x : List Tok} {D D' t t' : VExpr} {x' X : List Tok} {r : Tok} {rs : List Tok} :
     .carg D' t' x' r ∈ x → TyEq K K.Γ D D' → TmEq K D t t' → CJ x D t X rs → CJ x D t (x' ++ X) (r :: rs)
 
 mutual
-/-- Entailment: `Ent x τ` says the list of tokens `x` entails `τ`. Every kind but `lam` and `carg` is
-entailed by one member of `x`; a `lam` is entailed by the join of the outputs of several `lam`s of `x` at one
-argument (`LamJ`).
-A `carg` is entailed by a join of chains (`CJ`). Inputs and field prefixes are contravariant (`cod`, `lam`,
-`fty`); fields are covariant (`carg`). -/
 inductive Ent : List Tok → Tok → Prop where
   | sort {x : List Tok} {l l' : VLevel} : .sort l' ∈ x → l ≈ l' → Ent x (.sort l)
   | pi {x : List Tok} {A A' B B' : VExpr} : .pi A' B' ∈ x → TyEq K K.Γ A A' → TyEq K (A :: K.Γ) B B' →
@@ -112,8 +91,6 @@ inductive Ent : List Tok → Tok → Prop where
     (∀ b ∈ xin, Ent X b) → Ent rs r → Ent x (.carg D t xin r)
   | fty {x : List Tok} {pre pre' : Tok} {C C' : VExpr} {y y' : Tok} : .fty pre' C' y' ∈ x → Ent [pre] pre' →
     TyEq K K.Γ C C' → Ent [y'] y → Ent x (.fty pre C y)
-/-- `LamJ x D t xin ys`: each element of `ys` is the output of a `lam` of `x` at the argument `t : D`, whose
-inputs `xin` entails. -/
 inductive LamJ : List Tok → VExpr → VExpr → List Tok → List Tok → Prop where
   | nil {x : List Tok} {D t : VExpr} {xin : List Tok} : LamJ x D t xin []
   | cons {x : List Tok} {D D' t t' : VExpr} {xin x' : List Tok} {y : Tok} {ys : List Tok} :
@@ -127,8 +104,6 @@ def Down (P : Tok → Prop) (τ : Tok) : Prop := ∃ x, (∀ b ∈ x, P b) ∧ E
 /-- The observations of `Sort l`, up to level equivalence. -/
 def Univ (l : VLevel) (τ : Tok) : Prop := ∃ l', τ = .sort l' ∧ l' ≈ l
 
-/-- `CodOK m D t C`: applying a function of type `m` at `t : D` gives a value of type `C`, uniformly in
-conversions of the function and of the argument. This is what a `cod` token says about its type. -/
 def CodOK (m D t C : VExpr) : Prop :=
   ∀ f f' s, K.env.IsDefEq K.U K.Γ f f' m → K.env.IsDefEq K.U K.Γ s t D →
     K.env.IsDefEq K.U K.Γ (.app f s) (.app f' t) C
@@ -156,8 +131,6 @@ def piArity : VExpr → Nat
   | .forallE _ B => piArity B + 1
   | _ => 0
 
-/-- Peel one `Π` binder per argument, substituting the arguments (as `TelRaw` does): the result type of a
-function of type `T` applied to `as`. -/
 def piInst : VExpr → Subst → List VExpr → Option VExpr
   | T, σ, [] => some (T.subst σ)
   | .forallE _ B, σ, a :: as => piInst B (σ.cons a) as
@@ -169,18 +142,10 @@ def spine : VExpr → Option Name × List VExpr
   | .const c _ => (some c, [])
   | _ => (none, [])
 
-/-- The arguments a chain of fields `fs` applies its constructor to, its parameters read off the type's
-arguments `as`. -/
 def chainArgs (ci : VConstant) (as : List (VExpr × VExpr)) (fs : List (VExpr × VExpr × List Tok)) :
     List VExpr :=
   (as.take (piArity ci.type - fs.length)).map Prod.snd ++ fs.map (·.2.1)
 
-/-- `ChainOK P m T fs e`: the chain of fields `fs` ending at `e` describes `m : T`. The end is a
-constructor `c ls` of an inductive `I` that `P` observes, in a universe other than `Prop`, at arguments
-`as`; the constructor's result type at the chain's arguments has arguments `as`; `m` is the constructor
-applied to them; a value of an η type shows at least one field and is a chain of exactly the constructor's
-fields (an η type has no indices, so `as` is its parameters); and each field is typed at its stated type, which is the
-constructor's field type at the earlier fields (a field with no tokens has no other tie to its type). -/
 def ChainOK (P : Tok → Prop) (m T : VExpr) (fs : List (VExpr × VExpr × List Tok)) : Tok → Prop
   | .cnil I c ls => ∃ l as ci R args, ¬l ≈ .zero ∧ P (.ind I l as) ∧ K.env.constants c = some ci ∧
       piInst (ci.type.instL ls) .id (chainArgs ci as fs) = some R ∧ spine R = (some I, args) ∧
@@ -194,8 +159,6 @@ def ChainOK (P : Tok → Prop) (m T : VExpr) (fs : List (VExpr × VExpr × List 
   | _ => False
 
 mutual
-/-- `RealAt P m T τ`: the token `τ` is realizable for the term `m : T`, at a type whose observations are `P`.
-At a universe the term is the type itself, and a `cod` token records what applying its functions gives. -/
 def RealAt (P : Tok → Prop) (m T : VExpr) : Tok → Prop
   | .sort l => P (.sort (.succ l))
   | .pi _ _ => ∃ l, P (.sort l)
@@ -213,8 +176,6 @@ def RealAt (P : Tok → Prop) (m T : VExpr) : Tok → Prop
 def RealAtL (P : Tok → Prop) (m T : VExpr) : List Tok → Prop
   | [] => True
   | b :: x => RealAt P m T b ∧ RealAtL P m T x
-/-- The later fields of a chain, each realizable at the type's observations of that field after the
-prefix `acc` (innermost first). -/
 def RealCh (P : Tok → Prop) (acc : List (VExpr × VExpr × List Tok)) : Tok → Prop
   | .carg D t x r => RealAtL (fun y => P (.fty (mkChain acc.reverse r.chain.2) D y)) t D x ∧
       RealCh P ((D, t, x) :: acc) r
@@ -298,7 +259,6 @@ theorem _root_.Lean4Lean.VEnv.TyChain.map {Γ Γ' : List VExpr} {B B' : VExpr}
   | .one h => .one (F h)
   | .trans h1 h2 => .trans (h1.map F) (h2.map F)
 
-/-- A chain's left end is a type. -/
 theorem _root_.Lean4Lean.VEnv.TyChain.isType_l {Γ : List VExpr} {A B : VExpr} :
     TyChain K.env K.U Γ A B → K.env.IsType K.U Γ A
   | .one h => ⟨_, h.hasType.1⟩
@@ -419,13 +379,11 @@ theorem LamJ.mem {x : List Tok} {D t : VExpr} {xin : List Tok} : {ys : List Tok}
     · exact ⟨_, _, _, h, e1, e2, e3⟩
     · exact LamJ.mem hj y hy
 
-/-- The outputs of `lam`s of `x` at the same argument and inputs. -/
 theorem LamJ.same {x : List Tok} {D D' t : VExpr} {xin : List Tok} (e : TyEq K K.Γ D D') :
     {ys : List Tok} → (∀ y ∈ ys, .lam D' t xin y ∈ x) → LamJ K x D t xin ys
   | [], _ => .nil
   | _ :: _, H => .cons (H _ (.head _)) e (.inl rfl) (Ent.memL xin) (LamJ.same e fun y hy => H y (.tail _ hy))
 
-/-- A function token whose output lies below a set, as a join of function tokens. -/
 theorem Down.lam {P Q : Tok → Prop} {D D' t : VExpr} {x : List Tok} {y : Tok} (e : TyEq K K.Γ D D')
     (H : ∀ y', Q y' → P (.lam D' t x y')) : Down K Q y → Down K P (.lam D t x y)
   | ⟨L, hL, hle⟩ => ⟨L.map (.lam D' t x), fun τ hτ => by
@@ -506,7 +464,6 @@ section
 variable (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U))
 include henv hΓ₀
 
-/-- Context conversion of one conversion along a conversion of the head type. -/
 theorem ctx_conv1 {A A' X Y V : VExpr} {u : VLevel} (h : K.env.IsDefEq K.U K.Γ A A' (.sort u))
     (H : K.env.IsDefEq K.U (A' :: K.Γ) X Y V) : K.env.IsDefEq K.U (A :: K.Γ) X Y V := by
   have W : Ctx.SubstEq K.env K.U (A :: K.Γ) Subst.id.lift Subst.id.lift (A' :: K.Γ) :=
@@ -528,7 +485,6 @@ theorem TyEq.ctx {A A' B B' : VExpr} :
   | .inr _, .inl rfl => .inl rfl
   | .inr h, .inr H => .inr (h.ctx henv hΓ₀ H)
 
-/-- Cut: entailment is transitive through a list. By recursion on the depth of the middle list. -/
 theorem Ent.cut : (n : Nat) → CutAt K n
   | 0, y, hy, x, c, _, h => by
     cases y with
@@ -582,7 +538,7 @@ theorem Ent.trans {x y : List Tok} {c : Tok} (H : ∀ b ∈ y, Ent K x b) (h : E
 
 theorem Down.list {P : Tok → Prop} : {x : List Tok} → (∀ b ∈ x, Down K P b) →
     ∃ X, (∀ c ∈ X, P c) ∧ ∀ b ∈ x, Ent K X b
-  | [], _ => ⟨[], by simp, by simp⟩
+  | [], _ => by let _ := henv; let _ := hΓ₀; exact ⟨[], by simp, by simp⟩
   | b :: x, H => by
     obtain ⟨X1, h1, e1⟩ := H b (.head _)
     obtain ⟨X2, h2, e2⟩ := Down.list (x := x) (fun c hc => H c (.tail _ hc))
@@ -624,7 +580,6 @@ theorem ChainOK.mono {P Q : Tok → Prop} (H : ∀ τ, P τ → Q τ) {m T : VEx
   | .sort _, h | .pi _ _, h | .dom _ _, h | .cod _ _ _ _ _, h | .lam _ _ _ _, h | .ind _ _ _, h
   | .carg _ _ _ _, h | .fty _ _ _, h => by unfold ChainOK at h; exact h.elim
 
-/-- A chain is realizable only at a type that observes an inductive head outside `Prop`. -/
 theorem ChainOK.ind {P : Tok → Prop} {m T : VExpr} {fs : List (VExpr × VExpr × List Tok)} :
     (e : Tok) → ChainOK K P m T fs e → ∃ I l as, ¬l ≈ .zero ∧ P (.ind I l as)
   | .cnil _ _ _, h => by
@@ -648,7 +603,6 @@ theorem ChainOK.retype {P : Tok → Prop} {m T T' : VExpr} {fs : List (VExpr × 
   | .sort _, h | .pi _ _, h | .dom _ _, h | .cod _ _ _ _ _, h | .lam _ _ _ _, h | .ind _ _ _, h
   | .carg _ _ _ _, h | .fty _ _ _, h => by unfold ChainOK at h; exact h.elim
 
-/-- A chain at `P` needs one token of `P`. -/
 theorem ChainOK.finite {P : Tok → Prop} {m T : VExpr} {fs : List (VExpr × VExpr × List Tok)} :
     (e : Tok) → ChainOK K P m T fs e → ∃ L : List Tok, (∀ b ∈ L, P b) ∧ ChainOK K (· ∈ L) m T fs e
   | .cnil _ _ _, h => by
@@ -707,7 +661,6 @@ theorem RealAt.nonempty : (τ : Tok) → ∀ {P : Tok → Prop} {m T : VExpr}, R
     unfold RealAt at h; obtain ⟨_, _, _, _, h⟩ := ChainOK.ind _ h.1; exact ⟨_, h⟩
   | .fty _ _ _, _, _, _, h => by unfold RealAt at h; obtain ⟨⟨_, h⟩, _⟩ := h; exact ⟨_, h⟩
 
-/-- A `cod` token's application property survives a smaller token and a conversion of the type. -/
 theorem codOK_le {m m' D D' t t' C C' : VExpr} (hm : TyEq K K.Γ m m') (e1 : TyEq K K.Γ D D')
     (e2 : TmEq K D t t') (c : TyEq K K.Γ C C') (ht' : K.env.HasType K.U K.Γ t' D')
     (H : CodOK K m' D' t' C') : CodOK K m D t C ∧ K.env.HasType K.U K.Γ t D := by
@@ -724,8 +677,6 @@ theorem codOK_le {m m' D D' t t' C C' : VExpr} (hm : TyEq K K.Γ m m') (e1 : TyE
     · exact e1.symm.defeq ht'
     · exact e2.hasType.1
 
-/-- Realizability at a universe is downward closed and invariant under conversion of the type
-(blueprint `RealAt.down_sort`). -/
 theorem RealAt.down_univ {l : VLevel} : (τ : Tok) → ∀ {x : List Tok} {m m' T : VExpr}, Ent K x τ →
     (∀ b ∈ x, RealAt K (Univ l) m' T b) → TyEq K K.Γ m m' → RealAt K (Univ l) m T τ
   | .sort _, _, _, _, _, .sort hb e, H, _ => by
@@ -766,7 +717,6 @@ theorem RealAt.down_univ {l : VLevel} : (τ : Tok) → ∀ {x : List Tok} {m m' 
     unfold RealAt at h ⊢; obtain ⟨h1, l', h2⟩ := h
     exact ⟨h1, l', RealAt.down_univ y e (Ent.single h2) c⟩
 
-/-- Every kind but `lam` and `carg` is entailed by one member. -/
 theorem Ent.pick {x : List Tok} {τ : Tok} (h : Ent K x τ) (hτ : ∀ D t xin y, τ ≠ .lam D t xin y)
     (hτ' : ∀ D t xin r, τ ≠ .carg D t xin r) :
     ∃ b ∈ x, Ent K [b] τ := by
@@ -784,7 +734,6 @@ theorem Ent.pick {x : List Tok} {τ : Tok} (h : Ent K x τ) (hτ : ∀ D t xin y
 /-- Every token of `P` is realizable at some universe for the type `T`: what `P` says about `T`. -/
 def TyReal (K : Base) (P : Tok → Prop) (T : VExpr) : Prop := ∀ τ, P τ → ∃ u, RealAt K (Univ u) T (.sort u) τ
 
-/-- Realizability is invariant under conversion of the term (the index is a class, not a term). -/
 theorem RealAt.conv : (τ : Tok) → ∀ {P : Tok → Prop} {m m' T : VExpr}, TyReal K P T →
     K.env.IsDefEq K.U K.Γ m m' T → RealAt K P m T τ → RealAt K P m' T τ
   | .sort _, _, _, _, _, _, _, h => by unfold RealAt at h ⊢; exact h
@@ -810,7 +759,6 @@ theorem RealAt.conv : (τ : Tok) → ∀ {P : Tok → Prop} {m m' T : VExpr}, Ty
     unfold RealAt at h ⊢; exact ⟨ChainOK.conv hmm.symm _ h.1, h.2⟩
   | .fty _ _ _, _, _, _, _, _, _, h => by unfold RealAt at h ⊢; exact h
 
-/-- Realizability under a conversion of the type `T` (unused by the stage-A clauses). -/
 theorem RealAt.retype : (τ : Tok) → ∀ {P : Tok → Prop} {m T T' : VExpr}, TyEq K K.Γ T T' →
     RealAt K P m T τ → RealAt K P m T' τ
   | .sort _, _, _, _, _, _, h => by unfold RealAt at h ⊢; exact h
@@ -825,8 +773,6 @@ theorem RealAt.retype : (τ : Tok) → ∀ {P : Tok → Prop} {m T T' : VExpr}, 
   | .carg _ _ _ _, _, _, _, _, e, h => by unfold RealAt at h ⊢; exact ⟨ChainOK.retype e _ h.1, h.2⟩
   | .fty _ _ _, _, _, _, _, _, h => by unfold RealAt at h ⊢; exact h
 
-/-- Nothing is realizable at a type whose observations are all realizable at `Prop`: proofs observe
-nothing (blueprint `RealAt.prop_empty`). -/
 theorem RealAt.no_sort {P : Tok → Prop} (H : ∀ τ, P τ → ∃ m T, RealAt K (Univ .zero) m T τ)
     (l : VLevel) : ¬P (.sort l) := fun h => by
   obtain ⟨_, _, this⟩ := H _ h; unfold RealAt at this; obtain ⟨m, hm, e⟩ := this; cases hm
@@ -862,7 +808,6 @@ theorem RealAt.prop_empty : (τ : Tok) → ∀ {P : Tok → Prop} {m T : VExpr},
     unfold RealAt at h; obtain ⟨⟨_, h⟩, _⟩ := h; exact RealAt.no_sort H _ h
 
 mutual
-/-- A realizability judgment reads finitely many tokens of its type (blueprint `RealAt.toFinite`). -/
 theorem RealAt.finite : (τ : Tok) → ∀ {P : Tok → Prop} {m T : VExpr}, RealAt K P m T τ →
     ∃ L : List Tok, (∀ b ∈ L, P b) ∧ RealAt K (· ∈ L) m T τ
   | .sort _, _, _, _, h => by
@@ -993,7 +938,6 @@ theorem Raw_ren (M : VExpr) : ∀ (r : Nat → Nat) (σ : Subst) (ρ : SEnv),
 theorem lift_eq_ren (N : VExpr) : N.lift = N.subst (ren Nat.succ) := by
   have := lift_subst (e := N) (σ := Subst.id); rw [subst_id] at this; rw [this]; rfl
 
-/-- Weakening: a lifted term ignores the new variable. -/
 theorem Raw_weak (N : VExpr) (σ : Subst) (t : VExpr) (ρ : SEnv) (S : Tok → Prop) :
     Raw K O N.lift (σ.cons t) (ρ.cons S) = Raw K O N σ ρ := by
   rw [lift_eq_ren, Raw_ren]; rfl
@@ -1013,7 +957,6 @@ theorem raw_lift_cons (τ σ : Subst) (t : VExpr) (ρ : SEnv) (S : Tok → Prop)
   | zero => rfl
   | succ i => exact Raw_weak (τ i) σ t ρ S
 
-/-- Substitution: substituting syntax is interpreting it in the composed environment. -/
 theorem Raw_subst (M : VExpr) : ∀ (τ σ : Subst) (ρ : SEnv),
     Raw K O (M.subst τ) σ ρ = Raw K O M (τ.comp σ) (fun i => Raw K O (τ i) σ ρ) := by
   induction M with
@@ -1033,7 +976,6 @@ theorem Raw_subst (M : VExpr) : ∀ (τ σ : Subst) (ρ : SEnv),
     simp only [VExpr.subst, Raw, hB]
     simp only [ihA, subst_subst, ihB, comp_lift_cons, raw_lift_cons]
 
-/-- Instantiation (the β contractum). -/
 theorem Raw_inst (M a : VExpr) (σ : Subst) (ρ : SEnv) :
     Raw K O (M.inst a) σ ρ = Raw K O M (σ.cons (a.subst σ)) (ρ.cons (Raw K O a σ ρ)) := by
   rw [inst_eq, Raw_subst]
@@ -1099,7 +1041,6 @@ theorem Raw_app_intro {f a : VExpr} {σ : Subst} {ρ : SEnv} {D t : VExpr} {x : 
     simp only [Raw]
     exact ⟨_, _, _, hL _ hm, (e2.symm.trans ht).conv e1, fun b hb => Down.ent henv hΓ₀ hx (e3 b hb)⟩
 
-/-- Raising the semantic environment raises the observations. -/
 theorem Raw_mono (M : VExpr) : ∀ (σ : Subst) (ρ ρ' : SEnv), (∀ i b, ρ i b → Down K (ρ' i) b) →
     ∀ τ, Raw K O M σ ρ τ → Down K (Raw K O M σ ρ') τ := by
   induction M with
@@ -1165,7 +1106,6 @@ theorem cont_list {M : VExpr} {σ : Subst} {ρ : SEnv}
   obtain ⟨F, hF, d⟩ := cont_raw henv hΓ₀ ih X hX
   exact ⟨F, hF, fun b hb => Down.ent henv hΓ₀ d (eX b hb)⟩
 
-/-- Continuity: every observation uses finitely many tokens of the environment. -/
 theorem Raw_cont (M : VExpr) : ∀ (σ : Subst) (ρ : SEnv) (τ : Tok), Raw K O M σ ρ τ →
     ∃ F : Nat → List Tok, (∀ i, ∀ b ∈ F i, ρ i b) ∧ Down K (Raw K O M σ (finEnv F)) τ := by
   induction M with
@@ -1243,9 +1183,6 @@ def Sound (Γ : List VExpr) (M N A : VExpr) : Prop :=
     (∀ τ, Raw K O M σ₁ ρ τ → RealAt K (Obs K O A σ₁ ρ) (M.subst σ₁) (A.subst σ₁) τ) ∧
     (∀ τ, Raw K O N σ₁ ρ τ → RealAt K (Obs K O A σ₁ ρ) (N.subst σ₁) (A.subst σ₁) τ)
 
-/-- The oracle's rows are sound for an environment `E ≤ K.env`: a constant's row is realizable at its
-type and stable under level equivalence, and the two sides of a declared defeq observe the same. The
-fields quantify over all `σ`, `ρ`: the terms involved are closed. -/
 structure Valid (E : VEnv) : Prop where
   le : E ≤ K.env
   const : ∀ {c ci ls}, E.constants c = some ci → (∀ l ∈ ls, l.WF K.U) → ls.length = ci.uvars →
@@ -1344,7 +1281,6 @@ theorem obs_pi_ind {A B : VExpr} {σ : Subst} {ρ : SEnv} {I : Name} {l : VLevel
   cases e with
   | ind hm => rcases hL _ hm with h | ⟨b', h, hb⟩ | ⟨t', x', y', h, ht, hx, hy⟩ <;> cases h
 
-/-- The only tokens realizable at a Π-type are function tokens. -/
 theorem real_pi_lam {A B m T : VExpr} {σ : Subst} {ρ : SEnv} {τ : Tok}
     (h : RealAt K (Obs K O (.forallE A B) σ ρ) m T τ) : ∃ D t x y, τ = .lam D t x y := by
   cases τ with
@@ -1359,7 +1295,6 @@ theorem real_pi_lam {A B m T : VExpr} {σ : Subst} {ρ : SEnv} {τ : Tok}
     unfold RealAt at h; obtain ⟨_, _, _, _, h⟩ := ChainOK.ind _ h.1; exact (obs_pi_ind h).elim
   | fty _ _ _ => unfold RealAt at h; obtain ⟨⟨_, h⟩, _⟩ := h; exact (obs_pi_sort h).elim
 
-/-- A function token realizable at a Π-type has the Π's domain class and an argument of that domain. -/
 theorem real_lam_dom {A B m T : VExpr} {σ : Subst} {ρ : SEnv} {D t : VExpr} {x : List Tok} {y : Tok}
     (h : RealAt K (Obs K O (.forallE A B) σ ρ) m T (.lam D t x y)) :
     TyEq K K.Γ D (A.subst σ) ∧ ∃ t', TmEq K D t t' ∧ K.env.HasType K.U K.Γ t' (A.subst σ) := by
@@ -1406,24 +1341,20 @@ theorem Sound.symm {Γ : List VExpr} {M N A : VExpr} (h : Sound K O Γ M N A) : 
   fun σ₁ σ₂ ρ hf =>
     ⟨fun τ => ((h σ₂ σ₁ ρ hf.swap).1 τ).symm, (h σ₁ σ₂ ρ hf).2.2, (h σ₁ σ₂ ρ hf).2.1⟩
 
-/-- A sound defeq's left side observes the same under both substitutions. -/
 theorem Sound.congr {Γ : List VExpr} {M N A : VExpr} (h : Sound K O Γ M N A) {σ₁ σ₂ : Subst}
     {ρ : SEnv} (hf : Fits K O Γ σ₁ σ₂ ρ) (τ : Tok) : Obs K O M σ₁ ρ τ ↔ Obs K O M σ₂ ρ τ :=
   ((h σ₁ σ₂ ρ hf).1 τ).trans ((h σ₂ σ₂ ρ hf.right).1 τ).symm
 
-/-- A type whose raw observations are realizable at its universe: all its observations are. -/
 theorem tyReal_of {A : VExpr} {σ : Subst} {ρ : SEnv} {u : VLevel}
     (h : ∀ τ, Raw K O A σ ρ τ → RealAt K (Obs K O (.sort u) σ ρ) (A.subst σ) ((VExpr.sort u).subst σ) τ) :
     TyReal K (Obs K O A σ ρ) (A.subst σ) := by
   rintro τ ⟨L, h', le⟩
   exact ⟨u, RealAt.down_univ τ le (fun b hb => RealAt.mono (fun _ h => obs_sort.1 h) b (h b (h' b hb))) .refl⟩
 
-/-- A sound type's observations are realizable at its universe, for the type itself. -/
 theorem Sound.tyReal {Γ : List VExpr} {A A' : VExpr} {u : VLevel} (s : Sound K O Γ A A' (.sort u))
     {σ₁ σ₂ : Subst} {ρ : SEnv} (hf : Fits K O Γ σ₁ σ₂ ρ) : TyReal K (Obs K O A σ₁ ρ) (A.subst σ₁) :=
   tyReal_of (s σ₁ σ₂ ρ hf).2.1
 
-/-- A Π's observations sliced at one argument are realizable at a universe for the codomain. -/
 theorem TyReal.cod {P : Tok → Prop} {T D t C : VExpr} {x : List Tok} (h : TyReal K P T) :
     TyReal K (fun y => P (.cod D t C x y)) C := by
   intro y hy
@@ -1432,7 +1363,6 @@ theorem TyReal.cod {P : Tok → Prop} {T D t C : VExpr} {x : List Tok} (h : TyRe
   obtain ⟨_, _, l', _, _, _, _, h3⟩ := hu
   exact ⟨l', h3⟩
 
-/-- A `cod` observation of a type records how applications of its functions compute. -/
 theorem TyReal.codOK {P : Tok → Prop} {T D t C : VExpr} {x : List Tok} {y : Tok} (h : TyReal K P T)
     (hy : P (.cod D t C x y)) : CodOK K T D t C ∧ K.env.HasType K.U K.Γ t D := by
   obtain ⟨u, hu⟩ := h _ hy
@@ -1444,7 +1374,6 @@ theorem RealAtL.retype {P : Tok → Prop} {m T T' : VExpr} (e : TyEq K K.Γ T T'
     (h : RealAtL K P m T x) : RealAtL K P m T' x :=
   (realAtL_iff x).2 fun b hb => RealAt.retype b e ((realAtL_iff x).1 h b hb)
 
-/-- Move a realizer along a larger observation set, a type conversion and a term conversion. -/
 theorem RealAt.move {P Q : Tok → Prop} {m m' T T' : VExpr} (hPQ : ∀ τ, P τ → Q τ) (TQ : TyReal K Q T')
     (eT : TyEq K K.Γ T T') (em : K.env.IsDefEq K.U K.Γ m m' T') (τ : Tok) (h : RealAt K P m T τ) :
     RealAt K Q m' T' τ :=
@@ -1485,7 +1414,6 @@ theorem subst_defeq {Γ : List VExpr} {σ₁ σ₂ : Subst} {ρ : SEnv} {a a' A 
     K.env.IsDefEq K.U K.Γ (a.subst σ₁) (a'.subst σ₂) (A.subst σ₁) :=
   h.substDF henv hf.sub12.wf hΓ₀ hf.sub12
 
-/-- Extend a fit by one argument pair, from the realizability of its observations on the left. -/
 theorem Fits.cons' {Γ : List VExpr} {σ₁ σ₂ : Subst} {ρ : SEnv} {A A' t₁ t₂ : VExpr} {u : VLevel}
     {S : Tok → Prop} (hf : Fits K O Γ σ₁ σ₂ ρ) (hA : K.env.HasType K.U Γ A (.sort u))
     (sA : Sound K O Γ A A' (.sort u)) (h12 : K.env.IsDefEq K.U K.Γ t₁ t₂ (A.subst σ₁))
@@ -1530,7 +1458,6 @@ theorem pi_fwd {Γ : List VExpr} {σ₁ σ₂ : Subst} {ρ : SEnv} {A A' body bo
       (.cod (.head _) (.inr (.one e12)) (.inl rfl) (.inr (.one (subst_defeq henv hΓ₀ hf' hb)))
         (Ent.memL x) (Ent.mem y (.head _)))
 
-/-- β for a substituted abstraction at an argument of its domain. -/
 theorem beta_subst {Γ : List VExpr} {σ : Subst} {ρ : SEnv} {A M B t : VExpr} {u : VLevel}
     (hf : Fits K O Γ σ σ ρ) (hA : K.env.HasType K.U Γ A (.sort u)) (hM : K.env.HasType K.U (A :: Γ) M B)
     (ht : K.env.HasType K.U K.Γ t (A.subst σ)) :
@@ -1543,7 +1470,6 @@ theorem beta_subst {Γ : List VExpr} {σ : Subst} {ρ : SEnv} {A M B t : VExpr} 
   rw [inst_subst_lift, inst_subst_lift] at hβ
   exact hβ.symm
 
-/-- Function terms are realizable at a Π-type whose domain class contains theirs. -/
 theorem real_lam {σ : Subst} {ρ : SEnv} {X A B M : VExpr} {u : VLevel}
     (hXA : K.env.IsDefEq K.U K.Γ (X.subst σ) (A.subst σ) (.sort u))
     (hobs : ∀ τ, Obs K O X σ ρ τ → Obs K O A σ ρ τ)
@@ -1556,6 +1482,7 @@ theorem real_lam {σ : Subst} {ρ : SEnv} {X A B M : VExpr} {u : VLevel}
         RealAt K (Obs K O B (σ.cons t) (ρ.cons (· ∈ x))) (M.subst (σ.cons t)) (B.subst (σ.cons t)) y) :
     ∀ τ, Raw K O (.lam X M) σ ρ τ →
       RealAt K (Obs K O (.forallE A B) σ ρ) ((VExpr.lam X M).subst σ) ((VExpr.forallE A B).subst σ) τ := by
+  let _ := henv; let _ := hΓ₀
   intro τ h
   obtain ⟨t, x, y, rfl, ht, hx, hy⟩ := raw_lam_iff.1 h
   have eX : TyEq K K.Γ (X.subst σ) (A.subst σ) := .inr (.one hXA)
@@ -1566,7 +1493,6 @@ theorem real_lam {σ : Subst} {ρ : SEnv} {X A B M : VExpr} {u : VLevel}
   · exact Down.one (raw_cod (IsDefEq.defeqDF hXA ht) (RealAtL.retype eX x (RealAtL.mono hobs x hx)) hy')
       (.cod (.head _) eX (.inl rfl) .refl (Ent.memL x) (Ent.mem y' (.head _)))
 
-/-- Π-types are realizable at `Sort (imax u v)`, and their `cod` observations compute applications. -/
 theorem real_pi {Γ : List VExpr} {σ : Subst} {ρ : SEnv} {X Y : VExpr} {u v : VLevel}
     (hf : Fits K O Γ σ σ ρ) (hXt : K.env.HasType K.U Γ X (.sort u))
     (hYt : K.env.HasType K.U (X :: Γ) Y (.sort v))
@@ -1593,7 +1519,6 @@ theorem real_pi {Γ : List VExpr} {σ : Subst} {ρ : SEnv} {X Y : VExpr} {u v : 
     rw [inst_subst_lift] at happ
     exact IsDefEq.defeqDF eY happ
 
-/-- Soundness of a Π from soundness of its parts (the `forallEDF` rule). -/
 theorem sound_pi {Γ : List VExpr} {A A' B B' : VExpr} {u v : VLevel}
     (hAA' : K.env.IsDefEq K.U Γ A A' (.sort u)) (hb : K.env.IsDefEq K.U (A :: Γ) B B' (.sort v))
     (hb' : K.env.IsDefEq K.U (A' :: Γ) B B' (.sort v)) (sA : Sound K O Γ A A' (.sort u))
@@ -1615,7 +1540,6 @@ theorem sound_pi {Γ : List VExpr} {A A' B B' : VExpr} {u v : VLevel}
     exact RealAt.mono (fun _ h => obs_sort.1 h) y
       ((sb' _ _ _ (Fits.cons' henv hΓ₀ hf.left hA' sA.symm ht ((realAtL_iff x).1 hx))).2.2 y hy)
 
-/-- Applications are realizable at the instantiated codomain. -/
 theorem real_app {Γ : List VExpr} {σ : Subst} {ρ : SEnv} {A B f a : VExpr} {u v : VLevel}
     (hf : Fits K O Γ σ σ ρ) (hA : K.env.HasType K.U Γ A (.sort u))
     (hB : K.env.HasType K.U (A :: Γ) B (.sort v)) (sA : Sound K O Γ A A (.sort u))
@@ -1668,7 +1592,6 @@ theorem app_fwd {Γ : List VExpr} {σ₁ σ₂ : Subst} {ρ : SEnv} {A B f f' a 
     (fun b hb => ((sa σ₁ σ₂ ρ hf).1 b).1 (hx b hb))
 
 omit henv hΓ₀ in
-/-- Nothing is observed of a proof. -/
 theorem proof_empty {Γ : List VExpr} {σ₁ σ₂ : Subst} {ρ : SEnv} {p h h' : VExpr}
     (hf : Fits K O Γ σ₁ σ₂ ρ) (sp : Sound K O Γ p p (.sort .zero)) (sh : Sound K O Γ h h' p) :
     ∀ τ, ¬Raw K O h σ₁ ρ τ := by
@@ -1678,7 +1601,6 @@ theorem proof_empty {Γ : List VExpr} {σ₁ σ₂ : Subst} {ρ : SEnv} {p h h' 
   exact ⟨_, _, RealAt.down_univ τ' hle (fun c hc => RealAt.mono (fun _ h => obs_sort.1 h) c
     ((sp σ₁ σ₂ ρ hf).2.1 c (hL c hc))) .refl⟩
 
-/-- The β-redex is realizable at the instantiated codomain. -/
 theorem real_beta {Γ : List VExpr} {σ : Subst} {ρ : SEnv} {A B e e' : VExpr} {u v : VLevel}
     (hf : Fits K O Γ σ σ ρ) (hA : K.env.HasType K.U Γ A (.sort u))
     (hB : K.env.HasType K.U (A :: Γ) B (.sort v)) (he : K.env.HasType K.U (A :: Γ) e B)
@@ -1706,7 +1628,6 @@ theorem real_beta {Γ : List VExpr} {σ : Subst} {ρ : SEnv} {A B e e' : VExpr} 
   rw [Obs_inst]
   exact Obs_mono henv hΓ₀ (cons_le (fun b hb => hx b hb)) (((sB _ _ _ hfit).1 τ).1 hτ)
 
-/-- The η-expansion of a function is realizable at its Π-type. -/
 theorem real_eta {Γ : List VExpr} {σ : Subst} {ρ : SEnv} {A B e : VExpr} {u v : VLevel}
     (hf : Fits K O Γ σ σ ρ) (hA : K.env.HasType K.U Γ A (.sort u))
     (hB : K.env.HasType K.U (A :: Γ) B (.sort v)) (he : K.env.HasType K.U Γ e (.forallE A B))
@@ -1816,7 +1737,7 @@ theorem sound {E : VEnv} (hv : Valid K O E) {Γ : List VExpr} {M N A : VExpr}
     have he := he.dk hv.le
     have he' := he'.dk hv.le
     refine ⟨eqv_of henv hΓ₀ (fun y h => ?_) (fun y h => ?_), ?_, (ihee σ₁ σ₂ ρ hf).2.1⟩
-    · -- forward
+    ·
       obtain ⟨D, t, x, hfl, htm, hx⟩ := raw_app_iff.1 h
       obtain ⟨t₀, x₀, y₀, heq, ht, hx0, hy⟩ := raw_lam_iff.1 hfl
       cases heq
@@ -1826,7 +1747,7 @@ theorem sound {E : VEnv} (hv : Valid K O E) {Γ : List VExpr} {M N A : VExpr}
       have h2 := ((ihe _ _ _ hfit).1 y).1 (Down.self hy)
       rw [Obs_inst]
       exact Obs_mono henv hΓ₀ (cons_le (fun b hb => ((ihe' σ₁ σ₂ ρ hf).1 b).1 (hx b hb))) h2
-    · -- backward
+    ·
       rw [Raw_inst] at h
       obtain ⟨F, hF, hy⟩ := Raw_cont henv hΓ₀ _ _ _ y h
       have hx : ∀ b ∈ F 0, Raw K O _ σ₂ ρ b := hF 0
@@ -1889,7 +1810,7 @@ theorem sound {E : VEnv} (hv : Valid K O E) {Γ : List VExpr} {M N A : VExpr}
 
 end Soundness2
 
-/-! ## Oracles: monotonicity, closed terms, fixed points, and the steps that keep an oracle valid -/
+/-! ## Oracles: monotonicity, closed terms, fixed points, valid steps -/
 
 section Oracles
 variable {K} {O : Oracle}
@@ -1954,7 +1875,6 @@ theorem subst_agree {e : VExpr} : ∀ {k : Nat} {σ σ' : Subst}, e.ClosedN k �
   | forallE A B ihA ihB =>
     intro k σ σ' h H; simp only [VExpr.subst, ihA h.1 H, ihB h.2 (lift_agree H)]
 
-/-- A term closed below `k` reads only the first `k` entries of `σ` and `ρ`. -/
 theorem Raw_closed {M : VExpr} : ∀ {k : Nat} {σ σ' : Subst} {ρ ρ' : SEnv}, M.ClosedN k →
     (∀ i < k, σ i = σ' i) → (∀ i < k, ρ i = ρ' i) → ∀ τ, Raw K O M σ ρ τ → Raw K O M σ' ρ' τ := by
   induction M with
@@ -2015,7 +1935,6 @@ theorem addConst_defeqs {E E' : VEnv} {c : Name} {ci : VConstant} (h : E.addCons
   unfold VEnv.addConst at h; split at h <;> cases h
   exact h'
 
-/-- Adding a constant keeps an oracle valid once the constant's own row is realizable and level-stable. -/
 theorem Valid.addConst {E E' : VEnv} {c : Name} {ci : VConstant} (hv : Valid K O E)
     (h : E.addConst c ci = some E') (hle : E' ≤ K.env)
     (hc : ∀ {ls : List VLevel}, (∀ l ∈ ls, l.WF K.U) → ls.length = ci.uvars →
@@ -2036,7 +1955,6 @@ theorem Valid.addConst {E E' : VEnv} {c : Name} {ci : VConstant} (hv : Valid K O
     · exact hv.lv h' hls hls' hlen heq
   defeq := fun hd => hv.defeq (addConst_defeqs h hd)
 
-/-- Adding a defeq keeps an oracle valid once its two sides observe the same. -/
 theorem Valid.addDefEq {E : VEnv} {df : VDefEq} (hv : Valid K O E) (hle : E.addDefEq df ≤ K.env)
     (hd : ∀ {ls : List VLevel}, (∀ l ∈ ls, l.WF K.U) → ls.length = df.uvars → ∀ σ₁ σ₂ ρ τ,
       Obs K O (df.lhs.instL ls) σ₁ ρ τ ↔ Obs K O (df.rhs.instL ls) σ₂ ρ τ) : Valid K O (E.addDefEq df) where
@@ -2059,26 +1977,21 @@ omit henv hΓ₀ in
 theorem fits_nil (σ₁ σ₂ : Subst) (ρ : SEnv) : Fits K O [] σ₁ σ₂ ρ :=
   ⟨.nil, .nil, fun h => nomatch h⟩
 
-/-- A closed typing in a valid ordered sub-environment: raw observations are realizable at the type. -/
 theorem real_closed {E : VEnv} (hE : E.Ordered) (hv : Valid K O E) {e T : VExpr}
     (h : E.HasType K.U [] e T) (σ : Subst) (ρ : SEnv) (τ : Tok) (hτ : Raw K O e σ ρ τ) :
     RealAt K (Obs K O T σ ρ) (e.subst σ) (T.subst σ) τ :=
   (sound henv hΓ₀ hv (IsDefEq.strong (Γ := []) hE trivial h) σ σ ρ (fits_nil σ σ ρ)).2.1 τ hτ
 
-/-- A closed type's observations are realizable at its universe, for the type. -/
 theorem tyReal_closed {E : VEnv} (hE : E.Ordered) (hv : Valid K O E) {T : VExpr} {u : VLevel}
     (h : E.HasType K.U [] T (.sort u)) (σ : Subst) (ρ : SEnv) : TyReal K (Obs K O T σ ρ) T := by
   have := tyReal_of (real_closed henv hΓ₀ hE hv h σ ρ)
   rwa [closed_subst (IsDefEq.closedN hE h trivial)] at this
 
-/-- A closed defeq in a valid ordered sub-environment: both sides observe the same. -/
 theorem obs_closed {E : VEnv} (hE : E.Ordered) (hv : Valid K O E) {e e' T : VExpr}
     (h : E.IsDefEq K.U [] e e' T) (σ₁ σ₂ : Subst) (ρ : SEnv) (τ : Tok) :
     Obs K O e σ₁ ρ τ ↔ Obs K O e' σ₂ ρ τ :=
   (sound henv hΓ₀ hv (IsDefEq.strong (Γ := []) hE trivial h) σ₁ σ₂ ρ (fits_nil σ₁ σ₂ ρ)).1 τ
 
-/-- A delta row: if `c`'s row is `v` (typed at `T` in a valid ordered `E`), the row is realizable at
-`T` and stable under level equivalence. -/
 theorem delta_const {E : VEnv} (hE : E.Ordered) (hv : Valid K O E) {c : Name} {n : Nat} {v T : VExpr}
     (hT : E.IsType n [] T) (hvT : E.HasType n [] v T)
     (hrow : ∀ {ls : List VLevel}, (∀ l ∈ ls, l.WF K.U) → ls.length = n →
@@ -2105,7 +2018,6 @@ theorem delta_lv {E : VEnv} (hE : E.Ordered) (hv : Valid K O E) {c : Name} {n : 
   have hlen' : ls'.length = n := (forall₂_length heq) ▸ hlen
   exact Down.mono (fun τ' h' => (hfix hlen' τ').2 h') h
 
-/-- The delta equation `c ≡ w` holds in the model when `c`'s row is `v` and `v ≡ w` in a valid `E`. -/
 theorem delta_defeq {E : VEnv} (hE : E.Ordered) (hv : Valid K O E) {c : Name} {n : Nat} {v w T : VExpr}
     (hvw : E.IsDefEq n [] v w T)
     (hfix : ∀ {ls : List VLevel}, ls.length = n → ∀ τ, O c ls τ ↔ Raw K O (v.instL ls) .id (fun _ _ => False) τ)
@@ -2126,12 +2038,11 @@ theorem delta_defeq {E : VEnv} (hE : E.Ordered) (hv : Valid K O E) {c : Name} {n
 
 end Delta
 
-/-! ## Delta environments: opaque constants and definitions, with the oracle as a least fixed point -/
+/-! ## Delta environments: opaque constants and definitions -/
 
 /-- `df` unfolds `c` at its own universe parameters. -/
 def DeltaRow (df : VDefEq) (c : Name) : Prop := df.lhs = .const c (VLevel.params df.uvars)
 
-/-- One round of the delta oracle: a constant observes the right sides of its delta rows in `K.env`. -/
 def deltaStep (K : Base) (O : Oracle) : Oracle := fun c ls τ =>
   ∃ df, K.env.defeqs df ∧ DeltaRow df c ∧ ls.length = df.uvars ∧
     Raw K O (df.rhs.instL ls) .id (fun _ _ => False) τ
@@ -2142,8 +2053,6 @@ theorem deltaO_fix (K : Base) (c : Name) (ls : List VLevel) (τ : Tok) :
     deltaO K c ls τ ↔ deltaStep K (deltaO K) c ls τ :=
   lfpO_fix (fun _ _ hO _ _ _ ⟨df, h1, h2, h3, h4⟩ => ⟨df, h1, h2, h3, Raw_monoO hO _ _ _ _ h4⟩) c ls τ
 
-/-- Prefixes of `F` built by opaque constants and definitions, each step stating which delta rows `F`
-has for its constant: none for an opaque constant, only its own for a definition. -/
 inductive DeltaTrace (F : VEnv) : VEnv → Prop where
   | empty : DeltaTrace F ∅
   | opaq {E E' : VEnv} {c : Name} {ci : VConstant} : DeltaTrace F E → ci.WF E →
@@ -2200,8 +2109,6 @@ theorem DeltaTrace.valid {K : Base} (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ 
 end Glued
 
 open Glued in
-/-- Chain inversion for every ordered environment that has, for each universe count and well-formed base
-context, an oracle whose rows are valid for the whole environment. -/
 theorem injChain_of_valid {env : VEnv} (eta : Name → Prop) (henv : env.Ordered)
     (hO : ∀ {U : Nat} {Γ : List VExpr}, OnCtx Γ (env.IsType U) → ∃ O, Valid ⟨env, U, Γ, eta⟩ O env) :
     env.InjChain := by
@@ -2231,7 +2138,6 @@ theorem injChain_of_valid {env : VEnv} (eta : Name → Prop) (henv : env.Ordered
     exact ⟨this.1.chain (K := ⟨env, U, Γ, eta⟩) hAt, this.2.chain (K := ⟨env, U, Γ, eta⟩) hBt⟩
 
 open Glued in
-/-- Chain inversion for every environment with no declared defeqs: the empty oracle is valid. -/
 theorem injChain_of_noExtra {env : VEnv} (henv : env.Ordered) (hdf : ∀ df, ¬env.defeqs df) :
     env.InjChain :=
   injChain_of_valid (fun _ => False) henv fun _ => ⟨fun _ _ _ => False,
@@ -2239,15 +2145,12 @@ theorem injChain_of_noExtra {env : VEnv} (henv : env.Ordered) (hdf : ∀ df, ¬e
 
 
 open Glued in
-/-- Chain inversion for an environment built by opaque constants and definitions. -/
 theorem injChain_of_deltaTrace {env : VEnv} (h : Glued.DeltaTrace env env) : env.InjChain :=
   injChain_of_valid (fun _ => False) h.ordered fun hΓ => ⟨_, h.valid h.ordered hΓ .rfl⟩
 
 namespace DeltaExample
 open Glued VExpr
 
-/-- Non-vacuity control for `injChain_of_deltaTrace`: an opaque `A : Sort 1` and `B := A`, whose
-environment carries the delta row `B ≡ A`. -/
 def ty1 : VExpr := .sort (.succ .zero)
 def E1 : VEnv where
   constants n := if `A = n then some ⟨0, ty1⟩ else none

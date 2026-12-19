@@ -1,4 +1,14 @@
-import Soulgem.Model.BlockSetting
+module
+
+public import Soulgem.Model.BlockSetting
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+public import Soulgem.Model.BlockOp
+public import Soulgem.Spec.WF
+
+@[expose] public section
 
 /-! # Fitting fields and satisfied contexts -/
 

@@ -1,6 +1,11 @@
 /- GENERATED (soulgem natops-wf) from the toolchain's Init (roots [Nat.bitwise], units in order [Bool, Nat, InvImage, LT, LT.lt, Nat.le, Nat.lt, instLTNat, False, False.elim, WellFounded.Nat.fix.go._proof_1, WellFounded.Nat.fix._proof_1, WellFounded.Nat.fix.go, Bool.casesOn, Bool.Reflects.match_1, Not, Bool.Reflects, Decidable, Decidable.decide, Decidable.reflects_decide, dite, ite, Eq, PUnit, PProd, Nat.below, Nat.brecOn.go, Nat.brecOn, Unit, Nat.casesOn, Unit.unit, Nat.beq.match_1, Nat.beq._f, Nat.beq, Bool.Internal.and.match_1, Bool.not, Bool.beq, Bool.decEq._proof_1, Bool.decEq, DecidableEq, instDecidableEqBool, WellFounded.Nat.eager, outParam, HAdd, HAdd.hAdd, Add, Add.add, instHAdd, Nat.add.match_1, Nat.add._f, Nat.add, instAddNat, OfNat, OfNat.ofNat, instOfNatNat, WellFounded.Nat.fix._proof_2, WellFounded.Nat.fix, PSigma, PSigma.casesOn, Nat.decEq._proof_1, Nat.decEq, instDecidableEqNat, HDiv, HDiv.hDiv, Div, Div.div, instHDiv, LE, LE.le, instLENat, Nat.ble.match_1, Nat.ble._f, Nat.ble, Nat.decLe._proof_1, Nat.decLe, Nat.decLt, Nat.le.casesOn, HEq, True, noConfusion_of_Nat, Nat.ctorIdx, Nat.div.go.match_1, HSub, HSub.hSub, Sub, Sub.sub, instHSub, Nat.mul.match_1, Nat.pow.match_1, Nat.pred, Nat.sub._f, Nat.sub, instSubNat, Nat.div_rec_fuel_lemma, Nat.div.go._f, Nat.div.go, Nat.lt_succ_self, Nat.div, Nat.instDiv, HMod, HMod.hMod, Mod, Mod.mod, instHMod, namedPattern, Nat.mod.match_1, Nat.modCore.go._f, Nat.modCore.go, Nat.modCore, Nat.mod, Nat.instMod, _private.Init.Data.Nat.Bitwise.Basic.0.Nat.bitwise._unary._proof_1, Nat.bitwise._unary, Nat.bitwise]); do not edit. Imports no soulgem module, so the search driver can read it. -/
-import Lean
-import Lean4Lean.Theory.VEnv
+module
+
+public import Lean
+public import Lean4Lean.Theory.VEnv
+
+@[expose] public section
+
 namespace Soulgem.SpecK.NatOps
 open Lean Lean4Lean
 

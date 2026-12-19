@@ -1,12 +1,20 @@
-import Reach.ElimK
-/-!
-# The certificate proposer at the closure's data is the prefix's (`certK_agree`)
+module
 
-`certK` (Defs.lean) reads the environment only through `whnfK`, `inferK` and `trF`, on terms built
-from the key's subterms, the declaration's constructor types and those functions' results, and through `indOf` at
-the key's head. Where `Agree` holds these readings agree on good terms, so `certK`'s answers agree, and `nestedE`'s
-success transfers from the closure to the prefix (`nestedE_agree`, Chain.lean).
--/
+public import Reach.ElimK
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Lean.Data.KVMap
+import all Lean.Expr
+public import Lean.Declaration
+public import Soulgem.SpecK.Defs
+
+@[expose] public section
+
+/-! # G43: the certificate proposer at the closure's data is the prefix's (`certK_agree`) -/
 namespace Soulgem.SpecK.Transfer
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK
 
@@ -17,7 +25,6 @@ def OG {α : Type} (G : α → Prop) (o : Option α) : Prop := ∀ y, o = some y
 
 theorem OG.none' {α : Type} {G : α → Prop} : OG G none := fun _ h => nomatch h
 
-/-- The answer "none found", on both sides. -/
 theorem Ag.someNone {α : Type} {G : α → Prop} : Ag (OG G) (Option.some (Option.none : Option α)) (Option.some Option.none) :=
   Ag.some OG.none'
 
@@ -303,8 +310,6 @@ theorem certArgK_agree {w w' inf inf' : List Expr → Expr → Option Expr}
 
 /-! ## `certK` -/
 
-/-- A block's constructors are under neither `_litq` nor `_litv`, so `ctorTypeOfK` keeps both sides' literal roots
-equal (as `QVFree` for `withTys`). -/
 def QVFreeC (tys : List InductiveType) : Prop := ∀ t ∈ tys, ∀ c ∈ t.ctors, QVName c.name
 
 theorem rootEq_ctorTypeOfK {tys : List InductiveType} {lps : List Name}
@@ -364,8 +369,6 @@ theorem agree_ctorTypeOfK {look look' : Name → Option (List Name × Expr)} {kv
   siteGood := hA.siteGood
   rootEq := rootEq_ctorTypeOfK htqc hA.rootEq
 
-/-- `certK` at the closure's data (unprimed) answers as at the prefix's: its readers agree on good terms, and the
-key's head reads `indOf` where the two record lists agree (`hindJ`). -/
 theorem certK_agree {look look' : Name → Option (List Name × Expr)} {kv kv' : RecView}
     {typeOf typeOf' : Name → Option (List Name × Expr)} {rec rec' : List RBlock}
     (hA : Agree P look look' kv kv' typeOf typeOf' (siteInfo kv.core rec) (siteInfo kv'.core rec'))

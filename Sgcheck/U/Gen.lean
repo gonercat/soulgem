@@ -1,11 +1,32 @@
-import Reach.Chain
+module
 
-/-! # `AdmitsKT`: Spec_K's walk with the typing facts of every generated declaration
+public import Reach.Chain
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Repr
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Name
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.WFExtrinsicFix
+import all Lean.Data.KVMap
+import all Lean.Expr
+import all Lean.Level
+public import Soulgem.CoreModel
 
-`AdmitsK` states what a block step adds; it does not say that the recursors, ι, η and π rules and, for a nested step,
-the restored declarations are well typed at their stage (`Typed`). The sweep asks each of them before it takes the step,
-so a log it accepts has an `AdmitsKT` derivation. `AdmitsKT` is `AdmitsK`'s constructors (copied) with one extra premise
-on the plain and the nested step. `toAdmitsK` forgets it. -/
+@[expose] public section
+
+/-! # `AdmitsKT`: Spec_K's walk with the typing facts of every generated declaration -/
 
 namespace Sgcheck.U
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK Soulgem.SpecK.Transfer Soulgem.BlockModel Soulgem.Nested
@@ -29,8 +50,6 @@ inductive Typed : VEnv → List Gen → VEnv → Prop where
 def constGens (cs : List (Name × VConstant)) : List Gen := cs.map fun p => .const p.1 p.2
 def ruleGens (ds : List VDefEq) : List Gen := ds.map .rule
 
-/-- What `piEnvK` adds, in its order: per member with hidden projections, the constants, their ι rules, and the
-structure-η rule when `piEnvK` adds it. -/
 def piGen (tys : List InductiveType) (r : RBlock) : List Gen :=
   (List.range r.nuser).flatMap fun j => match r.b.piCtor? j with
     | none => []
@@ -40,13 +59,9 @@ def piGen (tys : List InductiveType) (r : RBlock) : List Gen :=
       (if !isRecTys tys && r.b.nonRec && (r.b.types[j]!).indices.isEmpty
         then [.rule (r.b.etaRulePM (piNames r j) j c)] else [])
 
-/-- What a plain step adds after the block's types and constructors (`b.WF` types those): the recursors, the ι rules
-(`SBlock.add`), the η rules in `addEta`'s order, the hidden projections. -/
 def plainGen (tys : List InductiveType) (b : SBlock) : List Gen :=
   constGens (recConsts b) ++ ruleGens (iotaList b) ++ ruleGens (plainEtas tys b) ++ piGen tys (RBlock.plain b)
 
-/-- A plain block the sweep admits: no member has an `etaRuleM` rule (`Kind.block` has no
-disjunct for it) and no member has a hidden-projection (π) site. -/
 def plainRefusedB (tys : List InductiveType) (b : SBlock) : Bool :=
   ((List.range b.ntypes).filterMap b.etaRuleM).isEmpty && (piGen tys (RBlock.plain b)).isEmpty
 
@@ -55,7 +70,6 @@ theorem plainRefusedB_sound {tys : List InductiveType} {b : SBlock} (h : plainRe
   simp only [plainRefusedB, Bool.and_eq_true, List.isEmpty_iff] at h
   exact h
 
-/-- What a nested step adds, in `addNested`, `addCertified`, `piEnvK` order. -/
 def nestedGen (tys : List InductiveType) (tr : Translated) (b : SBlock) (nuser : Nat) (rec : List RBlock)
     (fams : List Fam) : List Gen :=
   constGens (nTypeConsts b nuser ++ nCtorConsts tr b nuser ++ nRecConsts tr b nuser) ++
@@ -63,7 +77,6 @@ def nestedGen (tys : List InductiveType) (tr : Translated) (b : SBlock) (nuser :
   piGen tys { b, nuser, tr }
 
 
-/-- `AdmitsK.plain`'s premises that read the block (the sweep's decisions before its typing questions). -/
 def PlainPrem (base : VEnv) (E : List KDecl) (envP env env' envπ : VEnv) (rec : List RBlock) (lps : List Name)
     (nps : Nat) (tys : List InductiveType) (recs : List KRec) (n : Nat) (b : SBlock) : Prop :=
       buildE (coreAt base) n E env rec lps nps tys = some b ∧ notNested E nps tys = true ∧ b.WF env ∧
@@ -75,7 +88,6 @@ def PlainPrem (base : VEnv) (E : List KDecl) (envP env env' envπ : VEnv) (rec :
       (∀ x ∈ (typeConsts b ++ ctorConsts b ++ recConsts b).map (·.1), IsLitNameG x = false) ∧
       piEnvK tys (RBlock.plain b) (plainEnvK tys b env') = some envπ
 
-/-- `AdmitsK.nested`'s premises that read the block. -/
 def NestedPrem (base : VEnv) (E : List KDecl) (envP env env' envπ : VEnv) (rec : List RBlock) (lps : List Name)
     (nps : Nat) (tys : List InductiveType) (recs : List KRec) (n : Nat) (ud : UDecl) (b : SBlock) (tr : Translated)
     (fams : List Fam) : Prop :=
@@ -93,12 +105,7 @@ def NestedPrem (base : VEnv) (E : List KDecl) (envP env env' envπ : VEnv) (rec 
         nRecConsts tr b ud.types.length).map (·.1), IsLitNameG x = false) ∧
       piEnvK tys { b, nuser := ud.types.length, tr } (addCertified tr b ud.types.length rec fams env') = some envπ
 
-/-! ## `NestedData`: syntactic facts about a nested step's output that `Kind.nested` reads
-
-Decidable, so the sweep decides them and `AdmitsKT.nested` records them (user members `d < nuser`): the keys are closed over the parameters; a user member's recursor and constructors are
-names that restoration leaves alone; restoring a user constructor's field with the auxiliary-recursor table is
-restoring it with `[]`. Stated for the record's translation `tr` and for the one `nestedRecs` restores with (keys shifted
-by `b.sh`): the two agree wherever the facts hold, since restoration's first case reads only the table. -/
+/-! ## `NestedData`: syntactic facts about a nested step's output -/
 
 def closedNB : VExpr → Nat → Bool
   | .bvar i, k => decide (i < k)
@@ -116,11 +123,9 @@ theorem closedNB_sound : ∀ {e : VExpr} {k : Nat}, closedNB e k = true → e.Cl
   | .forallE t b, k, h => by
     simp only [closedNB, Bool.and_eq_true] at h; exact ⟨closedNB_sound h.1, closedNB_sound h.2⟩
 
-/-- Restoration leaves the constant `c` and its applications alone (the Π-injectivity line's `Clean`). -/
 def cleanB (T : Translated) (ar : List (Name × Name)) (c : Name) : Bool :=
   (ar.find? (·.1 == c)).isNone && (T.aux.find? (·.name == c)).isNone && (T.auxOfCtor? c).isNone
 
-/-- The translation `nestedRecs` restores with. -/
 def shTr (tr : Translated) (b : SBlock) : Translated :=
   { tr with aux := tr.aux.map fun (a : Aux) => { a with key := b.sh a.key } }
 
@@ -140,7 +145,6 @@ def nestedDataB (tr : Translated) (b : SBlock) (nuser : Nat) : Bool :=
           (shTr tr b).restoreBody [] b.nparams ty (b.nparams + a)) &&
         decide (tr.restoreBody ar b.nparams ty (b.nparams + a) = tr.restoreBody [] b.nparams ty (b.nparams + a))
 
-/-- `nestedDataB`'s facts, as the Π-injectivity line states them (`nT := shTr tr b`). -/
 def NestedData (tr : Translated) (b : SBlock) (nuser : Nat) : Prop :=
   (1 ≤ nuser ∧ nuser < b.ntypes) ∧
   ((nTypeConsts b nuser ++ nCtorConsts tr b nuser ++ nRecConsts tr b nuser).map (·.1)).Nodup ∧

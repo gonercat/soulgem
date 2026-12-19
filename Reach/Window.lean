@@ -1,28 +1,41 @@
-import Reach.TabInd
-/-!
-# Window segments: the composition's statement form
+module
 
-A segment proves the step at one log position for every table `T` and log `E` that agree with its window: the
-facts its step lemma (`tab_val`, `tab_plain`, `tab_core`) reads, each a lookup at one name or one position. Its
-closure is Spec_K, these lemmas and the store constants the window names, never the whole store. The top theorem
-fixes the store's `T` and `E`, proves every window from one row fact per name (`T.find c = some r_c` does not depend
-on the position; `r_c.pos < k` is decided where it is used) and one entry fact per position, and composes the
-segments through `acceptsK_of_steps`.
+public import Reach.TabInd
+import all Init.Control.State
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Order.Factories
+import all Init.Data.Repr
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Name
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.Util
+import all Init.WFExtrinsicFix
+import all Lean.Data.KVMap
+import all Lean.Expr
+import all Lean.Level
 
-A segment's certificate reads a constant from its window by `constL_of_find`, which is cheaper than a read by `rfl`
-through the hash trie.
--/
+@[expose] public section
+
+/-! # Window segments: the composition's statement form -/
 
 namespace Soulgem.SpecK.Transfer
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK
 
-/-- A segment at position `k`: for every sound table and log satisfying the window, the invariant goes one entry
-further. -/
 def StepW (Win : Tab → List KDecl → Prop) (base : VEnv) (kL k : Nat) : Prop :=
   ∀ T E, TabSound T → Win T E → PK (TI T base E kL) base E k → PK (TI T base E kL) base E (k + 1)
 
-/-- The top: segments for every position, their windows at the store's table and log, the table's soundness and
-the start of the invariant give acceptance of the log. -/
 theorem acceptsK_of_windows {S : List Core.CoreGroup} (hS : Core.Closed S) {T : Tab} {E : List KDecl} {kL : Nat}
     (Win : Nat → Tab → List KDecl → Prop) (hT : TabSound T)
     (h0 : TI T (Core.coreEnvOf S) E kL 0 (Core.coreEnvOf S) [])
@@ -30,18 +43,14 @@ theorem acceptsK_of_windows {S : List Core.CoreGroup} (hS : Core.Closed S) {T : 
     AcceptsK E :=
   acceptsK_of_steps hS h0 fun k hk => hseg k hk T E hT (hwin k hk)
 
-/-- A constant read from a window's row fact. -/
 theorem constL_of_find {T : Tab} {base : VEnv} {k : Nat} {c : Name} {r : Row} (hf : T.find c = some r)
     (hp : r.pos < k) : (T.envL base k).constants c = r.const := by
   simp [Tab.envL, Tab.constL, hf, hp]
 
-/-- An equation read from a window's position fact. -/
 theorem defeqL_of_dqAt {T : Tab} {base : VEnv} {k j : Nat} {l : List VDefEq} {d : VDefEq} (hd : T.dqAt j = l)
     (hj : j < k) (hm : d ∈ l) : (T.envL base k).defeqs d :=
   Or.inr (Or.inl ⟨j, hj, Or.inr (hd ▸ hm)⟩)
 
-/-- Nonvacuity of the form on a real step: the one-entry log of `acceptsK_tab_one` through `acceptsK_of_windows`.
-Its window is the whole (one-row) table, so this shows the form composes; a small window is the producer's. -/
 theorem acceptsK_windows_one : AcceptsK [⟨.defnDecl exDv, []⟩] := by
   have hS : TabSound exTab := by
     intro c r hf

@@ -1,9 +1,15 @@
-import Sgcheck.U.NestedKindL
+module
 
-/-! # A nested block's user view as a container of a later block
+public import Sgcheck.U.NestedKindL
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Lean.Level
 
-A block that nests through a user type of an earlier nested block reads that type's rows (`typeRow`, `ctorRow`
-of the user view) and constructor facts. -/
+@[expose] public section
+
+/-! # A nested block's user view as a container of a later block -/
 
 namespace Lean4Lean.VEnv.Glued
 open VExpr Soulgem Soulgem.Spec Soulgem.Nested
@@ -60,7 +66,6 @@ theorem userView_blockNames (hu : nuser ≤ b.ntypes) (hn : (nestedNames tr b nu
       (by rw [← nrecName_user hd]; exact List.mem_map_of_mem (List.mem_range.2 hdb)) h.symm
 
 
-/-- The user view of a nested block is a container at the stage that types the block's constants. -/
 theorem contAt_userView {E : VEnv} (srt : Name → Nat → VLevel) (hD : NestedUserData tr b nuser)
     (hS : NestedStage tr b nuser E)
     (hUF : ∀ d q, d < nuser → d < b.ntypes → q < (b.types[d]!).ctors.length → CtorFacts E (userView tr b nuser srt) d q) :
@@ -120,8 +125,6 @@ theorem contAt_userView {E : VEnv} (srt : Name → Nat → VLevel) (hD : NestedU
 end View
 
 
-/-- The rows of a nested kind at a user type former and constructor are the rows of the user view as a block: what
-`TableOK.dep_owner` asks of a later kind that lists them in `deps`. -/
 theorem nestedRows_userView_type {conts : List SBlock} {K : Base} {d : Nat} (hN : UNames b nuser) (hu : nuser ≤ b.ntypes)
     (hBN : BlockNames (userView tr b nuser srt)) (hd : d < nuser) (hdb : d < b.ntypes) (O : Oracle) (ls : List VLevel) :
     nestedRows tr b nuser conts K O (b.types[d]!).name ls =

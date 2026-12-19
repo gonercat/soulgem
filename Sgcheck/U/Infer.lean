@@ -1,12 +1,15 @@
-import Lean4Lean.Theory.Typing.Lemmas
-import Soulgem.Tel
+module
 
-/-! # Syntactic type inference
+public import Lean4Lean.Theory.Typing.Lemmas
+public import Soulgem.Tel
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
 
-`infer` types the fragment that needs no conversion: every application's argument must infer exactly its
-function's domain. It reads constants from a lookup `cs` and is sound in every environment that agrees with
-`cs` where `cs` is defined. The core environment's declarations and the bodies of its ι equations all infer
-exactly, so their typings come from one kernel evaluation each. -/
+@[expose] public section
+
+/-! # Syntactic type inference -/
 
 namespace Lean4Lean
 namespace VEnv

@@ -1,12 +1,14 @@
-import Soulgem.Spec.Level
-import Lean4Lean.Theory.VEnv
+module
 
-/-!
-# Specification of inductive blocks (mutual families)
+public import Soulgem.Spec.Level
+public import Lean4Lean.Theory.VEnv
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
 
-A block is given with a certificate: the weak-head normal forms the kernel reads are supplied, and
-`SBlock.WF` requires each to be definitionally equal to the declared term.
--/
+@[expose] public section
+
+/-! # Specification of inductive blocks (mutual families) -/
 
 namespace Soulgem.Spec
 open Lean Lean4Lean
@@ -50,51 +52,41 @@ def consumeAnn : VExpr → VExpr
   | .app (.const ``semiOutParam _) A => consumeAnn A
   | e => e
 
-/-- `normalizes_to_zero` (level.cpp:163), Lean's `Level.isAlwaysZero`. -/
+-- level.cpp:163 normalizes_to_zero
 def _root_.Lean4Lean.VLevel.isAlwaysZero : VLevel → Bool
   | .zero => true
   | .param _ | .succ _ => false
   | .max a b => a.isAlwaysZero && b.isAlwaysZero
   | .imax _ b => b.isAlwaysZero
 
-/-- How a constructor field's type decomposes after weak-head normalization. -/
 inductive FieldCert where
-  /-- no occurrence of the block's types; `w` is the normal form -/
   | plain (w : VExpr)
-  /-- `∀ xs, I_k params idx` -/
   | recursive (xs : List VExpr) (k : Nat) (idx : List VExpr)
   deriving Inhabited
 
 structure SField where
-  /-- the binder type as written, under the parameters and the earlier fields -/
   ty : VExpr
-  /-- `ty : Sort sort` -/
   sort : VLevel
   cert : FieldCert
   deriving Inhabited
 
 structure SCtor where
   name : Name
-  /-- the declared type: `∀ (parameter binders), ∀ fields, I params idx` -/
   type : VExpr
   fields : List SField
-  /-- the result's indices, under the parameters and all fields -/
   idx : List VExpr
   deriving Inhabited
 
 structure SType where
   name : Name
   type : VExpr
-  /-- the index telescope after normalization, under the parameters -/
   indices : List VExpr
   ctors : List SCtor
   deriving Inhabited
 
 structure SBlock where
   uvars : Nat
-  /-- the parameter telescope after normalization (shared by all members) -/
   params : List VExpr
-  /-- the common sort of the members -/
   level : VLevel
   types : List SType
   deriving Inhabited
@@ -106,10 +98,9 @@ def nparams : Nat := b.params.length
 def ntypes : Nat := b.types.length
 def ctors : List SCtor := b.types.flatMap (·.ctors)
 def nctors : Nat := b.ctors.length
-/-- global index of the first constructor of member `j` -/
 def ctorBase (j : Nat) : Nat := ((b.types.take j).map (·.ctors.length)).sum
 
-/-- Not `elim_only_at_universe_zero` (inductive.cpp:510): the motive may target any universe. -/
+-- inductive.cpp:510 elim_only_at_universe_zero
 def large : Bool :=
   b.level.isNeverZero ||
   match b.types with
@@ -123,27 +114,21 @@ def large : Bool :=
     | _ => false
   | _ => false
 
-/-- Universe parameters of the recursor: the motive's level comes first when large. -/
 def recUvars : Nat := if b.large then b.uvars + 1 else b.uvars
 def recLevels : List VLevel := (List.range b.recUvars).map .param
-/-- The block's own universe parameters, as seen inside the recursor. -/
 def blockLevels : List VLevel :=
   (List.range b.uvars).map fun i => .param (if b.large then i + 1 else i)
 def elimSort : VExpr := .sort (if b.large then .param 0 else .zero)
-/-- A fragment of the declaration, with its universe parameters moved to the recursor's. -/
 def sh (e : VExpr) : VExpr := e.instL b.blockLevels
 def binder (e : VExpr) : VExpr := consumeAnn (b.sh e)
 def recName (j : Nat) : Name := .str (b.types[j]!).name "rec"
 def tconst (j : Nat) : VExpr := .const (b.types[j]!).name b.blockLevels
 
-/-- σ for a fragment over `params ++ (m locals)` placed with the locals starting at level `D`. -/
 def σ1 (D : Nat) (L : Nat) : Nat := if L < b.nparams then L else L - b.nparams + D
-/-- σ for a fragment over `params ++ fields<a ++ xs`, fields at `D`, xs at `E`. -/
 def σ2 (a D E : Nat) (L : Nat) : Nat :=
   if L < b.nparams then L else if L < b.nparams + a then L - b.nparams + D
   else L - (b.nparams + a) + E
 
-/-- Type of the motive for member `j`, placed at level `n + j`. -/
 def motiveTy (j : Nat) : VExpr :=
   let n := b.nparams
   let D := n + j
@@ -153,7 +138,6 @@ def motiveTy (j : Nat) : VExpr :=
   let major := appN (b.tconst j) (vars (D + m) 0 n ++ vars (D + m) D m)
   forallTel idx (.forallE major b.elimSort)
 
-/-- The positions of the recursive fields of `c`, with their certificates. -/
 def _root_.Soulgem.Spec.SCtor.recFields (c : SCtor) :
     List (Nat × List VExpr × Nat × List VExpr) :=
   (List.range c.fields.length).filterMap fun a =>
@@ -161,7 +145,6 @@ def _root_.Soulgem.Spec.SCtor.recFields (c : SCtor) :
     | .recursive xs k idx => some (a, xs, k, idx)
     | .plain _ => none
 
-/-- Type of the minor premise for constructor `c` of member `j`, placed at level `D`. -/
 def minorTy (j : Nat) (c : SCtor) (D : Nat) : VExpr :=
   let n := b.nparams
   let nf := c.fields.length
@@ -182,7 +165,6 @@ def minorTy (j : Nat) (c : SCtor) (D : Nat) : VExpr :=
   let intro := appN (.const c.name b.blockLevels) (vars d 0 n ++ vars d D nf)
   forallTel (fs ++ ihs) (.app (appN (var d (n + j)) idxP) intro)
 
-/-- The binders shared by every recursor of the block: parameters, motives, minor premises. -/
 def preTel : List VExpr :=
   let n := b.nparams
   let K := b.ntypes
@@ -194,7 +176,6 @@ def preTel : List VExpr :=
 
 def pre : Nat := b.nparams + b.ntypes + b.nctors
 
-/-- The type of `I_d.rec`. -/
 def recType (d : Nat) : VExpr :=
   let n := b.nparams
   let M := b.pre
@@ -206,7 +187,6 @@ def recType (d : Nat) : VExpr :=
   forallTel (b.preTel ++ idx ++ [major])
     (.app (appN (var e (n + d)) (vars e M m)) (var e (M + m)))
 
-/-- The pieces shared by the iota rule and the stored rule of the `q`-th constructor of `I_d`. -/
 def rulePieces (d q : Nat) : List VExpr × List VExpr × List VExpr × VExpr × VExpr :=
   let n := b.nparams
   let M := b.pre
@@ -227,7 +207,6 @@ def rulePieces (d q : Nat) : List VExpr × List VExpr × List VExpr × VExpr × 
   let rhs := appN (var D (n + b.ntypes + b.ctorBase d + q)) (vars D M nf ++ ihs)
   (fs, fs.map consumeAnn, idxP, intro, rhs)
 
-/-- The iota rule of `I_d.rec` for the `q`-th constructor of `I_d`, as a closed equation. -/
 def iota (d q : Nat) : VDefEq :=
   let (fs, _, idxP, intro, rhs) := b.rulePieces d q
   let D := b.pre + fs.length
@@ -236,7 +215,6 @@ def iota (d q : Nat) : VDefEq :=
   { uvars := b.recUvars, lhs := lamTel Δ lhs, rhs := lamTel Δ rhs,
     type := forallTel Δ (.app (appN (var D (b.nparams + d)) idxP) intro) }
 
-/-- The counterpart of the rule the kernel stores (`RecursorRule.rhs`). -/
 def ruleRhs (d q : Nat) : VExpr :=
   let (_, fs', _, _, rhs) := b.rulePieces d q
   lamTel (b.preTel ++ fs') rhs

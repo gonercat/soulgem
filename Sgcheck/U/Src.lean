@@ -1,15 +1,25 @@
-import Soulgem.SpecK.Defs
-import Sgcheck.U.Store
+module
 
-/-! # The source store: kernel `Expr` nodes over child ids (c34u design, log 4)
+public import Soulgem.SpecK.Defs
+public import Sgcheck.U.Store
+import all Init.Data.Array.Basic
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Power2.Basic
+import all Init.Data.Range.Basic
+import all Init.Data.Repr
+import all Init.Grind.Lemmas
+import all Init.Prelude
+import all Lean.Expr
+import all Lean.Level
+import all Std.Data.DHashMap.Basic
+import all Std.Data.DHashMap.Internal.AssocList.Basic
+import all Std.Data.DHashMap.Internal.Defs
+import all Std.Data.DHashMap.Internal.Index
+import all Std.Data.DHashMap.Raw
 
-The export's expression records are already hash-consed: record `i` is a constructor over records below `i`. The
-decoder keeps them as `SNode`s beside the `Expr`s it builds (`Dec.snodes`, `Dec.exprs`), so record `i` denotes
-`exprs[i]` by construction. The translator appends derived terms (a `let` body after substitution, a projection's
-major type) and memoizes its images by (context, id); interning gives equal derived terms one id, so a repeated
-projection type is translated once (the Init OOM, log 2).
+@[expose] public section
 
-As in `Store`, soundness never reads the hash map: `intern` re-checks a hit against the node array. -/
+/-! # The source store: kernel `Expr` nodes over child ids -/
 
 namespace Sgcheck.U
 open Lean Soulgem.SpecK
@@ -95,7 +105,205 @@ def SNode.range {C : Type} {dom : C → Nat → Prop} [GetElem? C Nat Nat dom] (
   | .letE _ t w b _ => max (max (r[t]?.getD 0) (r[w]?.getD 0)) (r[b]?.getD 0 - 1)
   | .proj _ _ e => r[e]?.getD 0
 
-/-- A table whose top is empty reads as its base (the source store as the decoder hands it over). -/
+/-- The child ids of node `n`, packed in radix `n` (each child is below `n`). -/
+def SNode.pack (n : Nat) : SNode → Nat
+  | .app f a | .lam _ f a _ | .pi _ f a _ => n * f + a
+  | .letE _ t w b _ => n * (n * t + w) + b
+  | .proj _ _ e => e
+  | _ => 0
+
+def nodeAt (e : Expr) (k n : Nat) : SNode :=
+  match e with
+  | .bvar i => .bvar i
+  | .sort u => .sort u
+  | .const c us => .const c us
+  | .lit l => .lit l
+  | .app .. => .app (k / n) (k % n)
+  | .lam x _ _ bi => .lam x (k / n) (k % n) bi
+  | .forallE x _ _ bi => .pi x (k / n) (k % n) bi
+  | .letE x _ _ _ nd => .letE x (k / n / n) (k / n % n) (k % n) nd
+  | .proj S i _ => .proj S i k
+  | .mdata .. | .fvar _ | .mvar _ => default
+
+theorem nodeAt_pack {C : Type} {dom : C → Nat → Prop} [GetElem? C Nat Expr dom] (v : C) {n : Nat} {x : SNode}
+    (hb : x.Below n) : nodeAt (x.denote v) (x.pack n) n = x := by
+  have two : ∀ {f a : Nat}, a < n → (n * f + a) / n = f ∧ (n * f + a) % n = a := fun ha =>
+    ⟨by rw [Nat.mul_add_div (by omega), Nat.div_eq_of_lt ha, Nat.add_zero], by
+      rw [Nat.mul_add_mod, Nat.mod_eq_of_lt ha]⟩
+  cases x <;> simp only [SNode.Below] at hb <;> simp only [SNode.denote, SNode.pack, nodeAt]
+  · rw [(two hb.2).1, (two hb.2).2]
+  · rw [(two hb.2).1, (two hb.2).2]
+  · rw [(two hb.2).1, (two hb.2).2]
+  · rw [(two hb.2.2).1, (two hb.2.2).2, (two hb.2.1).1, (two hb.2.1).2]
+
+/-- The decoder's node table: entry `i` is `nodeAt ex[i] kids[i] i`, 8 bytes per node beside the expressions. -/
+structure KTab where
+  ex : Array Expr := #[]
+  kids : Array Nat := #[]
+
+namespace KTab
+
+@[inline] def size (a : KTab) : Nat := a.kids.size
+
+@[inline] def get (a : KTab) (i : Nat) (h : i < a.size) : SNode := nodeAt (a.ex[i]?.getD default) a.kids[i] i
+
+instance : GetElem? KTab Nat SNode (fun a i => i < a.size) where
+  getElem a i h := a.get i h
+  getElem? a i := if h : i < a.size then some (a.get i h) else none
+  getElem! a i := if h : i < a.size then a.get i h else default
+
+@[inline] def push (a : KTab) (e : Expr) (k : Nat) : KTab := ⟨a.ex.push e, a.kids.push k⟩
+
+/-- The first `m` entries; the expressions are kept (the source store shares them). -/
+@[inline] def shrink (a : KTab) (m : Nat) : KTab := ⟨a.ex, a.kids.shrink m⟩
+
+theorem getElem?_def (a : KTab) (i : Nat) : a[i]? = if h : i < a.size then some (a.get i h) else none := rfl
+
+theorem getElem_def (a : KTab) (i : Nat) (h : i < a.size) : a[i] = a.get i h := rfl
+
+theorem getElem?_eq_getElem {a : KTab} {i : Nat} (h : i < a.size) : a[i]? = some a[i] := by
+  rw [getElem?_def, dite_eq_left h]; rfl
+
+theorem getElem?_eq_none {a : KTab} {i : Nat} (h : a.size ≤ i) : a[i]? = none := by
+  rw [getElem?_def, dite_eq_right (by omega)]
+
+theorem lt_size_of_getElem? {a : KTab} {i : Nat} {x : SNode} (h : a[i]? = some x) : i < a.size := by
+  rw [getElem?_def] at h; split at h; · assumption
+  · cases h
+
+theorem size_push (a : KTab) (e : Expr) (k : Nat) : (a.push e k).size = a.size + 1 := by
+  simp only [push, size, Array.size_push]
+
+theorem size_shrink (a : KTab) (m : Nat) : (a.shrink m).size = min m a.size := by
+  simp only [shrink, size, Array.size_shrink]
+
+theorem getElem?_shrink (a : KTab) {m i : Nat} (h : i < m) : (a.shrink m)[i]? = a[i]? := by
+  rw [getElem?_def, getElem?_def]
+  by_cases hi : i < a.size
+  · have hi' : i < (a.shrink m).size := by rw [size_shrink]; omega
+    rw [dite_eq_left hi, dite_eq_left hi']
+    simp only [get, shrink, Array.getElem_shrink]; rfl
+  · rw [dite_eq_right hi, dite_eq_right (by rw [size_shrink]; omega)]
+
+theorem getElem?_push {a : KTab} (hs : a.ex.size = a.size) {x : SNode} (hb : x.Below a.size) (i : Nat) :
+    (a.push (x.denote a.ex) (x.pack a.size))[i]? = if i = a.size then some x else a[i]? := by
+  rw [getElem?_def, getElem?_def]
+  simp only [size_push]
+  by_cases he : i = a.size
+  · subst he
+    rw [dite_eq_left (Nat.lt_succ_self _), ite_eq_left rfl]
+    simp only [get, push, size] at hs ⊢
+    rw [Array.getElem?_push, ite_eq_left hs.symm, Option.getD_some, Array.getElem_push_eq]
+    exact congrArg some (nodeAt_pack _ hb)
+  · rw [ite_eq_right he]
+    by_cases hi : i < a.size
+    · rw [dite_eq_left (by omega), dite_eq_left hi]
+      simp only [get, push, size] at hs hi ⊢
+      rw [Array.getElem?_push, ite_eq_right (by omega), Array.getElem_push_lt hi]
+    · rw [dite_eq_right (by omega), dite_eq_right hi]
+
+end KTab
+
+/-- The source store's node table: the decoder's `KTab` below derived nodes (as `TArr`). -/
+structure NTab where
+  base : KTab := {}
+  top : Array SNode := #[]
+
+namespace NTab
+
+@[inline] def size (a : NTab) : Nat := a.base.size + a.top.size
+
+@[inline] def get? (a : NTab) (i : Nat) : Option SNode :=
+  if i < a.base.size then a.base[i]? else a.top[i - a.base.size]?
+
+instance : GetElem? NTab Nat SNode (fun a i => i < a.size) where
+  getElem a i h := if hb : i < a.base.size then a.base[i] else a.top[i - a.base.size]'(by unfold size at h; omega)
+  getElem? a i := a.get? i
+  getElem! a i := (a.get? i).getD default
+
+@[inline] def push (a : NTab) (x : SNode) : NTab :=
+  match a with
+  | ⟨b, t⟩ => ⟨b, t.push x⟩
+
+def shrink (a : NTab) (m : Nat) : NTab :=
+  match a with
+  | ⟨b, t⟩ => if b.size ≤ m then ⟨b, t.shrink (m - b.size)⟩ else ⟨b.shrink m, #[]⟩
+
+theorem getElem?_def (a : NTab) (i : Nat) : a[i]? = a.get? i := rfl
+
+theorem size_push (a : NTab) (x : SNode) : (a.push x).size = a.size + 1 := by
+  cases a; simp only [push, size, Array.size_push]; omega
+
+theorem getElem?_push (a : NTab) (x : SNode) (i : Nat) :
+    (a.push x)[i]? = if i = a.size then some x else a[i]? := by
+  rw [getElem?_def, getElem?_def]
+  cases a with
+  | mk b t =>
+    simp only [get?, push, size]
+    by_cases h : i < b.size
+    · simp only [h, ite_true]; rw [ite_eq_right (by omega)]
+    · simp only [h, ite_false, Array.getElem?_push]
+      by_cases he : i = b.size + t.size
+      · rw [ite_eq_left (by omega), ite_eq_left he]
+      · rw [ite_eq_right (by omega), ite_eq_right he]
+
+theorem getElem?_eq_none {a : NTab} {i : Nat} (h : a.size ≤ i) : a[i]? = none := by
+  rw [getElem?_def]
+  cases a with
+  | mk b t =>
+    simp only [get?, size] at h ⊢
+    rw [ite_eq_right (by omega), Array.getElem?_eq_none (by omega)]
+
+theorem lt_size_of_getElem? {a : NTab} {i : Nat} {x : SNode} (h : a[i]? = some x) : i < a.size := by
+  refine Nat.lt_of_not_le fun hle => ?_
+  rw [getElem?_eq_none hle] at h; cases h
+
+theorem getElem?_eq_some {a : NTab} {i : Nat} (h : i < a.size) : a[i]? = some (a[i]'h) := by
+  rw [getElem?_def]
+  cases a with
+  | mk b t =>
+    simp only [size] at h
+    show (if i < b.size then b[i]? else t[i - b.size]?) =
+      some (if hb : i < b.size then b[i] else t[i - b.size]'(by omega))
+    by_cases hb : i < b.size
+    · rw [ite_eq_left hb, dite_eq_left hb, KTab.getElem?_eq_getElem hb]
+    · rw [ite_eq_right hb, dite_eq_right hb, Array.getElem?_eq_getElem (by omega)]
+
+theorem exists_of_lt {a : NTab} {i : Nat} (h : i < a.size) : ∃ x, a[i]? = some x := ⟨_, getElem?_eq_some h⟩
+
+theorem size_shrink (a : NTab) (m : Nat) : (a.shrink m).size = min m a.size := by
+  cases a with
+  | mk b t =>
+    simp only [shrink]
+    split
+    · simp only [size, Array.size_shrink]; omega
+    · simp only [size, KTab.size_shrink, List.size_toArray, List.length_nil]; omega
+
+theorem getElem?_shrink (a : NTab) {m i : Nat} (h : i < m) : (a.shrink m)[i]? = a[i]? := by
+  rw [getElem?_def, getElem?_def]
+  cases a with
+  | mk b t =>
+    simp only [shrink]
+    split
+    · simp only [get?]
+      split
+      · rfl
+      · rw [← Array.getElem?_toList, Array.toList_shrink, List.getElem?_take_of_lt (by omega),
+          Array.getElem?_toList]
+    · simp only [get?, KTab.size_shrink]
+      rw [ite_eq_left (by omega), ite_eq_left (by omega), KTab.getElem?_shrink b h]
+
+theorem getElem?_base (b : KTab) (i : Nat) : (⟨b, #[]⟩ : NTab)[i]? = b[i]? := by
+  rw [getElem?_def]
+  simp only [get?]
+  split
+  · rfl
+  · rename_i h
+    rw [KTab.getElem?_eq_none (Nat.le_of_not_lt h)]
+    simp
+
+end NTab
+
 theorem TArr.getElem?_base {α : Type} (a : Array α) (i : Nat) : (⟨a, #[]⟩ : TArr α)[i]? = a[i]? := by
   rw [TArr.getElem?_def]
   simp only [TArr.get?]
@@ -121,8 +329,8 @@ theorem TArr.getElem?_eq_getElem {α : Type} {a : TArr α} {i : Nat} (h : i < a.
     show (if i < b.size then b[i]? else t[i - b.size]?) =
       some (if hb : i < b.size then b[i] else t[i - b.size]'(by omega))
     by_cases hb : i < b.size
-    · rw [if_pos hb, dif_pos hb, Array.getElem?_eq_getElem hb]
-    · rw [if_neg hb, dif_neg hb, Array.getElem?_eq_getElem (by omega)]
+    · rw [ite_eq_left hb, dite_eq_left hb, Array.getElem?_eq_getElem hb]
+    · rw [ite_eq_right hb, dite_eq_right hb, Array.getElem?_eq_getElem (by omega)]
 
 theorem tmOfE_base (a : Array Expr) (i : Nat) : tmOfE (⟨a, #[]⟩ : TArr Expr) i = tmOfE a i := by
   simp only [tmOfE, TArr.getElem?_base]
@@ -133,31 +341,116 @@ theorem SNode.denote_base (a : Array Expr) (x : SNode) : x.denote (⟨a, #[]⟩ 
 theorem SNode.range_base (a : Array Nat) (x : SNode) : x.range (⟨a, #[]⟩ : TArr Nat) = x.range a := by
   cases x <;> simp only [SNode.range, TArr.getElem?_base]
 
-/-- The node of an expression whose children have ids `f`, `a`, ... (the decoder's records; `none` for `mdata`,
-`fvar`, `mvar`, which the export never writes). The three tables are two-level (`TArr`, as `Store`'s): the decoder's
-records are the base, the derived nodes of a declaration the top, so a push or a cut on a store that another value
-still holds copies the top only (a nested row's stated types copied the 107M-entry base twice: mbo log 6). -/
 structure SStore where
-  nodes : TArr SNode := {}
-  v : TArr Expr := {}
+  nodes : NTab := {}
   r : TArr Nat := {}
   ids : Std.HashMap SNode Nat := {}
+  den : Nat → Expr → Prop := fun _ _ => False
+
+/-- A proof-only table: `f` on `[0, n)`. -/
+structure GTab where
+  f : Nat → Expr
+  n : Nat
+
+instance : GetElem? GTab Nat Expr (fun a i => i < a.n) where
+  getElem a i _ := a.f i
+  getElem? a i := if i < a.n then some (a.f i) else none
+  getElem! a i := if i < a.n then a.f i else default
+
+@[inline] def GTab.size (a : GTab) : Nat := a.n
+
+theorem GTab.getElem?_def (a : GTab) (i : Nat) : a[i]? = if i < a.n then some (a.f i) else none := rfl
+
+def gden (g : Nat → Expr) : Nat → Expr → Prop := fun i e => e = g i
+
+theorem epsilon_gden (g : Nat → Expr) (i : Nat) : Classical.epsilon (gden g i) = g i :=
+  Classical.epsilon_spec (p := gden g i) ⟨g i, rfl⟩
+
+/-- The mark of a cut child; the export never writes an `mvar`. -/
+def freedE : Expr := .mvar ⟨`_sgfreed⟩
+
+def hollowApp : Expr := .app freedE freedE
+
+/-- `e` with its children cut; `nodeAt` reads it as `e` (`nodeAt_hollow`). -/
+def hollow : Expr → Expr
+  | .app .. => hollowApp
+  | .lam x _ _ bi => .lam x freedE freedE bi
+  | .forallE x _ _ bi => .forallE x freedE freedE bi
+  | .letE x _ _ _ nd => .letE x freedE freedE freedE nd
+  | .proj S i _ => .proj S i freedE
+  | e => e
+
+def isHollow : Expr → Bool
+  | .mvar _ | .app (.mvar _) _ | .lam _ (.mvar _) _ _ | .forallE _ (.mvar _) _ _ | .letE _ (.mvar _) _ _ _
+  | .proj _ _ (.mvar _) => true
+  | _ => false
+
+/-- The decoder's cell of base id `i`, unless hollowed. -/
+def NTab.cellE (a : NTab) (i : Nat) : Option Expr :=
+  if i < a.base.size then
+    match a.base.ex[i]? with
+    | some e => if isHollow e then none else some e
+    | none => none
+  else none
+
+abbrev EMemo := Std.HashMap Nat Expr
+
+/-- `m` behind the cell and the memo of id `i`; `m`'s answer is memoized. -/
+@[inline] def memoWrap (a : NTab) (i : Nat) (m : EStateM Unit EMemo Expr) : EStateM Unit EMemo Expr := fun em =>
+  match a.cellE i with
+  | some e => .ok e em
+  | none =>
+    match em[i]? with
+    | some e => .ok e em
+    | none =>
+      match m em with
+      | .ok e em' => .ok e (em'.insert i e)
+      | .error u em' => .error u em'
+
+/-- The expression of id `i`: the decoder's cell, else rebuilt from the node table and memoized. -/
+def exprGo (a : NTab) (i : Nat) : EStateM Unit EMemo Expr :=
+  memoWrap a i fun em => (match a[i]? with
+      | some (.bvar b) => pure (.bvar b)
+      | some (.sort u) => pure (.sort u)
+      | some (.const c us) => pure (.const c us)
+      | some (.lit l) => pure (.lit l)
+      | some (.app f x) => if _hb : f < i ∧ x < i then do pure (.app (← exprGo a f) (← exprGo a x)) else throw ()
+      | some (.lam y t b bi) =>
+        if _hb : t < i ∧ b < i then do pure (.lam y (← exprGo a t) (← exprGo a b) bi) else throw ()
+      | some (.pi y t b bi) =>
+        if _hb : t < i ∧ b < i then do pure (.forallE y (← exprGo a t) (← exprGo a b) bi) else throw ()
+      | some (.letE y t w b nd) =>
+        if _hb : t < i ∧ w < i ∧ b < i then do pure (.letE y (← exprGo a t) (← exprGo a w) (← exprGo a b) nd)
+        else throw ()
+      | some (.proj S k e) => if _hb : e < i then do pure (.proj S k (← exprGo a e)) else throw ()
+      | none => throw () : EStateM Unit EMemo Expr) em
+termination_by i
+decreasing_by all_goals omega
+
+def NTab.exprOf (a : NTab) (i : Nat) : Option Expr :=
+  match exprGo a i {} with
+  | .ok e _ => some e
+  | .error .. => none
+
+def KTab.exprOf (kt : KTab) (i : Nat) : Option Expr := NTab.exprOf ⟨kt, #[]⟩ i
+
+def SStore.exprOf (s : SStore) (i : Nat) : Option Expr := s.nodes.exprOf i
 
 namespace SStore
 
 @[inline] def size (s : SStore) : Nat := s.nodes.size
-@[inline] def tm (s : SStore) (i : Nat) : Expr := tmOfE s.v i
+noncomputable def v (s : SStore) : GTab := ⟨fun i => Classical.epsilon (s.den i), s.nodes.size⟩
+noncomputable def tm (s : SStore) (i : Nat) : Expr := tmOfE s.v i
 @[inline] def rng (s : SStore) (i : Nat) : Nat := s.r[i]?.getD 0
 
 /-- Append `x`; `share` also records it for `intern` (the decoder's records need not: the export shares them). -/
 @[inline] def push (s : SStore) (x : SNode) (share : Bool := true) : SStore × Nat :=
-  -- fields taken apart first, as `Store.push` (log 5)
   match s with
-  | ⟨nodes, v, r, ids⟩ =>
+  | ⟨nodes, r, ids, _⟩ =>
     let n := nodes.size
-    let d := x.denote v
     let k := x.range r
-    (⟨nodes.push x, v.push d, r.push k, if share then ids.insert x n else ids⟩, n)
+    (⟨nodes.push x, r.push k, if share then ids.insert x n else ids,
+      gden fun i => if i = n then x.denote s.v else s.v.f i⟩, n)
 
 /-- The id of `x`: an existing node equal to it, else a new one. -/
 def intern (s : SStore) (x : SNode) : SStore × Nat :=
@@ -165,18 +458,35 @@ def intern (s : SStore) (x : SNode) : SStore × Nat :=
   | some j => if s.nodes[j]? = some x then (s, j) else s.push x
   | none => s.push x
 
-/-- Drop the ids at or above `n` and their hash entries; the arrays shrink in place (`s` is taken apart, as in
-`push`). The sweep truncates to the store it walks from after each declaration: a derived node (a `let` body after
-substitution, a projection's major type) is read only through the translator's memo and contexts, which `fresh`
-resets, so no id at or above `n` is read again. -/
 def truncate (s : SStore) (n : Nat) : SStore :=
   match s with
-  | ⟨nodes, v, r, ids⟩ => Id.run do
+  | ⟨nodes, r, ids, den⟩ => Id.run do
     let mut ids := ids
     for k in [n:nodes.size] do
       if let some x := nodes[k]? then
         if ids[x]? == some k then ids := ids.erase x
-    return ⟨nodes.shrink n, v.shrink n, r.shrink n, ids⟩
+    return ⟨nodes.shrink n, r.shrink n, ids, den⟩
+
+/-- Cut the children of base id `i` (`hollow`); the node table reads the same (`free_ext`). -/
+def hollowAt (s : SStore) (i : Nat) : SStore :=
+  match s with
+  | ⟨⟨⟨ex, kids⟩, top⟩, r, ids, den⟩ =>
+    ⟨⟨⟨if i < kids.size then ex.modify i hollow else ex, kids⟩, top⟩, r, ids, den⟩
+
+/-- `hollowAt (lo + k)` for each set bit `k < fuel` of `byte`. -/
+def hollowByte (lo : Nat) (byte : UInt8) : Nat → SStore → SStore
+  | 0, s => s
+  | k + 1, s => hollowByte lo byte k (if (byte >>> k.toUInt8) &&& 1 = 1 then s.hollowAt (lo + k) else s)
+
+/-- Cut base ids `lo + j` for each set bit `j` of `mask` (bit `j % 8` of byte `j / 8`). -/
+def free (s : SStore) (lo : Nat) (mask : ByteArray) : SStore := go s 0
+where
+  go (s : SStore) (b : Nat) : SStore :=
+    if h : b < mask.size then
+      let byte := mask[b]
+      go (if byte = 0 then s else hollowByte (lo + 8 * b) byte 8 s) (b + 1)
+    else s
+  termination_by mask.size - b
 
 /-- The ids of an expression built outside the store (a projection's major type), interned bottom-up. -/
 def ofEGo : Expr → EStateM Unit SStore Nat
@@ -202,8 +512,6 @@ end SStore
 
 /-! ## `liftE` and `instE` on ids, memoized per call by (id, cutoff) -/
 
-/-- As `Ops.MS`: the store, the call's memo, its `liftE` memo by (amount, id, cutoff); `EStateM` keeps the store on
-failure. -/
 abbrev SMS := SStore × Std.HashMap (Nat × Nat) Nat × Std.HashMap (Nat × Nat × Nat) Nat
 
 abbrev SOpM := EStateM Unit SMS
@@ -220,7 +528,7 @@ def sliftGo (n : Nat) (i k : Nat) : SOpM Nat := do
   let j ← match (← srd (·.1.nodes[i]?)) with
     | some (.bvar b) => smk (.bvar (if b < k then b else b + n))
     | some (.app f a) =>
-      if hb : f < i ∧ a < i then do smk (.app (← sliftGo n f k) (← sliftGo n a k)) else throw ()
+      if _hb : f < i ∧ a < i then do smk (.app (← sliftGo n f k) (← sliftGo n a k)) else throw ()
     | some (.lam x t b bi) =>
       if hb : t < i ∧ b < i then do smk (.lam x (← sliftGo n t k) (← sliftGo n b (k + 1)) bi) else throw ()
     | some (.pi x t b bi) =>
@@ -229,7 +537,7 @@ def sliftGo (n : Nat) (i k : Nat) : SOpM Nat := do
       if hb : t < i ∧ w < i ∧ b < i then do
         smk (.letE x (← sliftGo n t k) (← sliftGo n w k) (← sliftGo n b (k + 1)) nd)
       else throw ()
-    | some (.proj S f e) => if hb : e < i then do smk (.proj S f (← sliftGo n e k)) else throw ()
+    | some (.proj S f e) => if _hb : e < i then do smk (.proj S f (← sliftGo n e k)) else throw ()
     | some (.sort _) | some (.const ..) | some (.lit _) => pure i
     | none => throw ()
   modify fun (s, m, l) => (s, m, l.insert (n, i, k) j)
@@ -237,7 +545,6 @@ def sliftGo (n : Nat) (i k : Nat) : SOpM Nat := do
 termination_by i
 decreasing_by all_goals omega
 
-/-- `instE.go v` of id `i` at cutoff `k`: variable `k` replaced by `liftE k v`. -/
 def sinstGo (v : Nat) (i k : Nat) : SOpM Nat := do
   if (← srd (·.1.rng i)) ≤ k then return i
   if let some j := (← srd (·.2.1[(i, k)]?)) then return j
@@ -247,7 +554,7 @@ def sinstGo (v : Nat) (i k : Nat) : SOpM Nat := do
       else if b = k then sliftGo k v 0
       else smk (.bvar (b - 1))
     | some (.app f a) =>
-      if hb : f < i ∧ a < i then do smk (.app (← sinstGo v f k) (← sinstGo v a k)) else throw ()
+      if _hb : f < i ∧ a < i then do smk (.app (← sinstGo v f k) (← sinstGo v a k)) else throw ()
     | some (.lam x t b bi) =>
       if hb : t < i ∧ b < i then do smk (.lam x (← sinstGo v t k) (← sinstGo v b (k + 1)) bi) else throw ()
     | some (.pi x t b bi) =>
@@ -256,7 +563,7 @@ def sinstGo (v : Nat) (i k : Nat) : SOpM Nat := do
       if hb : t < i ∧ w < i ∧ b < i then do
         smk (.letE x (← sinstGo v t k) (← sinstGo v w k) (← sinstGo v b (k + 1)) nd)
       else throw ()
-    | some (.proj S f e) => if hb : e < i then do smk (.proj S f (← sinstGo v e k)) else throw ()
+    | some (.proj S f e) => if _hb : e < i then do smk (.proj S f (← sinstGo v e k)) else throw ()
     | some (.sort _) | some (.const ..) | some (.lit _) => pure i
     | none => throw ()
   modify fun (s, m, l) => (s, m.insert (i, k) j, l)
@@ -317,9 +624,20 @@ theorem instGo_cl (v : Expr) : ∀ (e : Expr) {k : Nat}, Cl k e → instE.go v e
 
 /-- The three arrays are one table, and each node reads its children's entries. -/
 structure Inv (s : SStore) : Prop where
-  vsz : s.v.size = s.nodes.size
   rsz : s.r.size = s.nodes.size
   node : ∀ {i} {x : SNode}, s.nodes[i]? = some x → x.Below i ∧ s.v[i]? = some (x.denote s.v) ∧ s.r[i]? = some (x.range s.r)
+  cell : ∀ {i : Nat} {e : Expr}, s.nodes.cellE i = some e → s.v[i]? = some e
+
+theorem Inv.vsz {s : SStore} (_ : Inv s) : s.v.size = s.nodes.size := rfl
+
+theorem GTab.lt_of_getElem? {a : GTab} {i : Nat} {e : Expr} (h : a[i]? = some e) : i < a.n := by
+  rw [GTab.getElem?_def] at h
+  split at h
+  · assumption
+  · cases h
+
+theorem tm_of_v {s : SStore} {i : Nat} {e : Expr} (h : s.v[i]? = some e) : s.tm i = e := by
+  simp only [SStore.tm, tmOfE, h, Option.getD_some]
 
 /-- `t` extends `s`: its first `s.size` entries are `s`'s. -/
 structure Ext (s t : SStore) : Prop where
@@ -342,7 +660,7 @@ theorem Ext.rng {s t : SStore} (h : Ext s t) {i : Nat} (hi : i < s.size) : t.rng
   simp only [SStore.rng, h.r hi]
 
 theorem Inv.lt {s : SStore} {i : Nat} {x : SNode} (h : s.nodes[i]? = some x) : i < s.size :=
-  TArr.lt_size_of_getElem? h
+  NTab.lt_size_of_getElem? h
 
 theorem Inv.tm_node {s : SStore} (hs : Inv s) {i : Nat} {x : SNode} (h : s.nodes[i]? = some x) :
     s.tm i = x.denote s.v := by
@@ -352,13 +670,12 @@ theorem Inv.rng_node {s : SStore} (hs : Inv s) {i : Nat} {x : SNode} (h : s.node
     s.rng i = x.range s.r := by
   simp only [SStore.rng, (hs.node h).2.2, Option.getD_some]
 
-/-- Every entry's loose-variable bound is a bound. -/
 theorem Inv.cl {s : SStore} (hs : Inv s) : ∀ i, i < s.size → Cl (s.rng i) (s.tm i) := by
   intro i
   induction i using Nat.strongRecOn with
   | ind i ih =>
     intro hi
-    obtain ⟨x, hx⟩ : ∃ x, s.nodes[i]? = some x := TArr.exists_of_lt hi
+    obtain ⟨x, hx⟩ : ∃ x, s.nodes[i]? = some x := NTab.exists_of_lt hi
     have hb := (hs.node hx).1
     rw [hs.tm_node hx, hs.rng_node hx]
     cases x with
@@ -440,47 +757,70 @@ theorem range_pushT (r : TArr Nat) (d : Nat) {i : Nat} {x : SNode} (hb : x.Below
   · rw [key _ hb.1, key _ hb.2.1, key _ hb.2.2]
   · rw [key _ hb]
 
+theorem denote_congr {C C' : Type} {dom : C → Nat → Prop} {dom' : C' → Nat → Prop} [GetElem? C Nat Expr dom]
+    [GetElem? C' Nat Expr dom'] {v : C} {v' : C'} {i : Nat} {x : SNode} (hb : x.Below i)
+    (h : ∀ c, c < i → tmOfE v' c = tmOfE v c) : x.denote v' = x.denote v := by
+  cases x <;> simp only [SNode.Below] at hb <;> simp only [SNode.denote]
+  · rw [h _ hb.1, h _ hb.2]
+  · rw [h _ hb.1, h _ hb.2]
+  · rw [h _ hb.1, h _ hb.2]
+  · rw [h _ hb.1, h _ hb.2.1, h _ hb.2.2]
+  · rw [h _ hb]
+
+theorem push_v (s : SStore) (x : SNode) (sh : Bool) :
+    (s.push x sh).1.v = ⟨fun i => if i = s.size then x.denote s.v else s.v.f i, s.size + 1⟩ := by
+  obtain ⟨nodes, r, ids, den⟩ := s
+  simp only [SStore.push, SStore.v, SStore.size, NTab.size_push]
+  congr 1
+  funext i
+  exact epsilon_gden _ i
+
 theorem push_spec {s : SStore} (hs : Inv s) {x : SNode} (hb : x.Below s.size) (sh : Bool) :
     Inv (s.push x sh).1 ∧ (s.push x sh).2 = s.size ∧ Ext s (s.push x sh).1 ∧
       (s.push x sh).1.tm s.size = x.denote s.v := by
-  obtain ⟨nodes, v, r, ids⟩ := s
-  have hv : v.size = nodes.size := hs.vsz
-  have hr : r.size = nodes.size := hs.rsz
-  have hb' : x.Below nodes.size := hb
-  have hd : x.denote (v.push (x.denote v)) = x.denote v := denote_pushT v _ hb' (by omega)
+  have hV := push_v s x sh
+  have vnew : (s.push x sh).1.v[s.size]? = some (x.denote s.v) := by
+    simp only [hV, GTab.getElem?_def, Nat.lt_succ_self, ite_true]
+  have vold : ∀ i, i < s.size → (s.push x sh).1.v[i]? = s.v[i]? := fun i hi => by
+    simp only [hV, GTab.getElem?_def, show i < s.size + 1 by omega, show i ≠ s.size by omega,
+      show i < s.v.n from hi, ite_true, ite_false]
+  have hcong : ∀ {i} {y : SNode}, y.Below i → i ≤ s.size → y.denote (s.push x sh).1.v = y.denote s.v :=
+    fun hy hi => denote_congr hy fun c hc => by simp only [tmOfE, vold c (by omega)]
+  have hd := hcong hb (Nat.le_refl _)
+  obtain ⟨⟨b, t⟩, r, ids, den⟩ := s
+  have hr : r.size = b.size + t.size := hs.rsz
+  have hb' : x.Below (b.size + t.size) := hb
   have hrg : x.range (r.push (x.range r)) = x.range r := range_pushT r _ hb' (by omega)
-  simp only [SStore.push]
-  refine ⟨⟨?_, ?_, ?_⟩, rfl, ⟨?_, ?_, ?_, ?_⟩, ?_⟩
-  · simp only [TArr.size_push]; omega
-  · simp only [TArr.size_push]; omega
+  refine ⟨⟨?_, ?_, fun {i e} he => ?_⟩, rfl, ⟨?_, ?_, fun {i} hi => vold i hi, ?_⟩, ?_⟩
+  · simp only [SStore.push, NTab.push, TArr.size_push, NTab.size, Array.size_push]; omega
   · intro i y hy
-    simp only [TArr.getElem?_push] at hy ⊢
+    simp only [SStore.push, NTab.getElem?_push] at hy
     split at hy
     · rename_i hi; cases hy; subst hi
-      refine ⟨hb', ?_, ?_⟩
-      · simp only [← hv, ite_true, hd]
-      · simp only [← hr, ite_true, hrg]
+      refine ⟨hb', vnew.trans (congrArg some hd.symm), ?_⟩
+      simp only [SStore.push, TArr.getElem?_push, NTab.size, show r.size = b.size + t.size from hr, ite_true, hrg]
     · rename_i hi
-      have hlt : i < nodes.size := TArr.lt_size_of_getElem? hy
+      have hlt : i < b.size + t.size := NTab.lt_size_of_getElem? hy
       obtain ⟨h1, h2, h3⟩ := hs.node (x := y) hy
       refine ⟨h1, ?_, ?_⟩
-      · simp only [show i ≠ v.size by omega, ite_false, denote_pushT v _ h1 (by omega)]; exact h2
-      · simp only [show i ≠ r.size by omega, ite_false, range_pushT r _ h1 (by omega)]; exact h3
-  · simp only [SStore.size, TArr.size_push]; omega
+      · rw [vold i hlt, hcong h1 (Nat.le_of_lt hlt)]; exact h2
+      · simp only [SStore.push, TArr.getElem?_push, show i ≠ r.size by omega, ite_false,
+          range_pushT r _ h1 (by omega)]; exact h3
+  · have h := hs.cell (e := e) he
+    rw [vold i (GTab.lt_of_getElem? h)]; exact h
+  · simp only [SStore.size, SStore.push, NTab.size_push]; omega
   · intro i hi
-    simp only [SStore.size] at hi
-    simp only [TArr.getElem?_push, show i ≠ nodes.size by omega, ite_false]
+    simp only [SStore.size, NTab.size] at hi
+    simp only [SStore.push, NTab.getElem?_push, show i ≠ NTab.size ⟨b, t⟩ from (by simp only [NTab.size]; omega),
+      ite_false]
   · intro i hi
-    simp only [SStore.size] at hi
-    simp only [TArr.getElem?_push, show i ≠ v.size by omega, ite_false]
-  · intro i hi
-    simp only [SStore.size] at hi
-    simp only [TArr.getElem?_push, show i ≠ r.size by omega, ite_false]
-  · simp only [SStore.tm, tmOfE, SStore.size, TArr.getElem?_push, hv, ite_true, Option.getD_some, hd]
+    simp only [SStore.size, NTab.size] at hi
+    simp only [SStore.push, TArr.getElem?_push, show i ≠ r.size by omega, ite_false]
+  · exact tm_of_v vnew
 
 theorem push_size (s : SStore) (x : SNode) (sh : Bool) : (s.push x sh).1.size = s.size + 1 := by
-  obtain ⟨nodes, v, r, ids⟩ := s
-  simp only [SStore.push, SStore.size, TArr.size_push]
+  obtain ⟨nodes, r, ids, den⟩ := s
+  simp only [SStore.push, SStore.size, NTab.size_push]
 
 theorem intern_spec {s : SStore} (hs : Inv s) {x : SNode} (hb : x.Below s.size) :
     Inv (s.intern x).1 ∧ Ext s (s.intern x).1 ∧ (s.intern x).2 < (s.intern x).1.size ∧
@@ -493,8 +833,7 @@ theorem intern_spec {s : SStore} (hs : Inv s) {x : SNode} (hb : x.Below s.size) 
     · rw [hpush.2.1]; exact hpush.2.2.2
   unfold SStore.intern
   split
-  · rename_i j hj
-    split
+  · split
     · rename_i hn
       exact ⟨hs, Ext.refl s, Inv.lt hn, hs.tm_node hn⟩
     · exact hnew
@@ -602,7 +941,7 @@ theorem sliftGo_spec (n : Nat) : ∀ (i k : Nat) (c : SMS), SStore.Inv c.1 → M
         refine sok_bind (fun a c' => a = c.1.nodes[i]? ∧ c = c') (sok_srd _ c) ?_
         rintro a c₁ ⟨rfl, rfl⟩
         dsimp only
-        obtain ⟨x, hx⟩ : ∃ x, c.1.nodes[i]? = some x := TArr.exists_of_lt hi
+        obtain ⟨x, hx⟩ : ∃ x, c.1.nodes[i]? = some x := NTab.exists_of_lt hi
         rw [hx]
         have htm := hs.tm_node hx
         have hbl := (hs.node hx).1
@@ -769,7 +1108,7 @@ theorem sinstGo_spec (v : Nat) : ∀ (i k : Nat) (c : SMS), SStore.Inv c.1 → M
         refine sok_bind (fun a c' => a = c.1.nodes[i]? ∧ c = c') (sok_srd _ c) ?_
         rintro a c₁ ⟨rfl, rfl⟩
         dsimp only
-        obtain ⟨x, hx⟩ : ∃ x, c.1.nodes[i]? = some x := TArr.exists_of_lt hi
+        obtain ⟨x, hx⟩ : ∃ x, c.1.nodes[i]? = some x := NTab.exists_of_lt hi
         rw [hx]
         have htm := hs.tm_node hx
         have hbl := (hs.node hx).1
@@ -916,8 +1255,6 @@ theorem sinstGo_spec (v : Nat) : ∀ (i k : Nat) (c : SMS), SStore.Inv c.1 → M
             rw [ht1]
             simp only [SNode.denote, SStore.tm, Soulgem.SpecK.instE.go]
 
-/-- `instE` on ids computes `Spec_K`'s `instE` of the terms the ids denote (the store satisfies `Inv`: it is built by
-`push`/`intern` from the empty store). -/
 theorem SStore.instE_spec {s t : SStore} (hs : s.Inv) {b v j : Nat} (hb : b < s.size) (hv : v < s.size)
     (h : s.instE b v = (some j, t)) : t.tm j = Soulgem.SpecK.instE (s.tm b) (s.tm v) := by
   have := sinstGo_spec v b 0 (s, {}, {}) hs (fun hm => by simp at hm) (fun hm => by simp at hm) hv hb
@@ -936,21 +1273,26 @@ theorem shrink_get? {α : Type} (a : Array α) (n i : Nat) : (a.shrink n)[i]? = 
   by_cases hn : i < n
   · by_cases ha : i < a.size
     · have h : i < (a.shrink n).size := by rw [Array.size_shrink]; omega
-      rw [Array.getElem?_eq_getElem h, if_pos hn, Array.getElem?_eq_getElem ha, Array.getElem_shrink]
+      rw [Array.getElem?_eq_getElem h, ite_eq_left hn, Array.getElem?_eq_getElem ha, Array.getElem_shrink]
     · have h : ¬ i < (a.shrink n).size := by rw [Array.size_shrink]; omega
-      rw [Array.getElem?_eq_none (by omega), if_pos hn, Array.getElem?_eq_none (by omega)]
+      rw [Array.getElem?_eq_none (by omega), ite_eq_left hn, Array.getElem?_eq_none (by omega)]
   · have h : ¬ i < (a.shrink n).size := by rw [Array.size_shrink]; omega
-    rw [Array.getElem?_eq_none (by omega), if_neg hn]
+    rw [Array.getElem?_eq_none (by omega), ite_eq_right hn]
 
 theorem TArr.shrink_get? {α : Type} (a : TArr α) (n i : Nat) :
     (a.shrink n)[i]? = if i < n then a[i]? else none := by
   by_cases hn : i < n
-  · rw [if_pos hn, TArr.getElem?_shrink a hn]
-  · rw [if_neg hn]; exact TArr.getElem?_eq_none (by rw [TArr.size_shrink]; omega)
+  · rw [ite_eq_left hn, TArr.getElem?_shrink a hn]
+  · rw [ite_eq_right hn]; exact TArr.getElem?_eq_none (by rw [TArr.size_shrink]; omega)
+
+theorem NTab.shrink_get? (a : NTab) (n i : Nat) : (a.shrink n)[i]? = if i < n then a[i]? else none := by
+  by_cases hn : i < n
+  · rw [ite_eq_left hn, NTab.getElem?_shrink a hn]
+  · rw [ite_eq_right hn]; exact NTab.getElem?_eq_none (by rw [NTab.size_shrink]; omega)
 
 theorem SStore.truncate_eq (s : SStore) (n : Nat) :
-    ∃ ids', s.truncate n = ⟨s.nodes.shrink n, s.v.shrink n, s.r.shrink n, ids'⟩ := by
-  obtain ⟨nodes, v, r, ids⟩ := s
+    ∃ ids', s.truncate n = ⟨s.nodes.shrink n, s.r.shrink n, ids', s.den⟩ := by
+  obtain ⟨nodes, r, ids, den⟩ := s
   unfold SStore.truncate
   exact ⟨_, rfl⟩
 
@@ -958,21 +1300,25 @@ theorem SStore.truncate_inv {s : SStore} (hs : s.Inv) {n : Nat} (hn : n ≤ s.si
     (s.truncate n).Inv ∧ (s.truncate n).size = n ∧ SStore.Ext (s.truncate n) s := by
   obtain ⟨ids', he⟩ := SStore.truncate_eq s n
   rw [he]
-  obtain ⟨nodes, v, r, ids⟩ := s
-  have hv : v.size = nodes.size := hs.vsz
-  have hr : r.size = nodes.size := hs.rsz
-  have hsz : n ≤ nodes.size := hn
-  have key : ∀ (a : TArr Expr) c, c < n → tmOfE (a.shrink n) c = tmOfE a c := fun a c hc => by
-    simp only [tmOfE, TArr.shrink_get?, hc, ite_true]
+  obtain ⟨⟨b, t⟩, r, ids, den⟩ := s
+  have hr : r.size = b.size + t.size := hs.rsz
+  have hsz : n ≤ b.size + t.size := hn
+  have hns : (NTab.shrink ⟨b, t⟩ n).size = n := by rw [NTab.size_shrink]; simp only [NTab.size]; omega
+  have hvf : ∀ i, (SStore.v ⟨NTab.shrink ⟨b, t⟩ n, r.shrink n, ids', den⟩)[i]? =
+      if i < n then (SStore.v ⟨⟨b, t⟩, r, ids, den⟩)[i]? else none := fun i => by
+    rw [GTab.getElem?_def, GTab.getElem?_def]
+    show (if i < (NTab.shrink ⟨b, t⟩ n).size then _ else _) =
+      if i < n then (if i < b.size + t.size then _ else _) else none
+    rw [hns]
+    by_cases hi : i < n
+    · rw [ite_eq_left hi, ite_eq_left hi, ite_eq_left (by omega)]; rfl
+    · rw [ite_eq_right hi, ite_eq_right hi]
   have keyr : ∀ c, c < n → (r.shrink n)[c]?.getD 0 = r[c]?.getD 0 := fun c hc => by
     simp only [TArr.shrink_get?, hc, ite_true]
-  have hden : ∀ {i} {x : SNode}, x.Below i → i < n → x.denote (v.shrink n) = x.denote v := fun {i x} hb hi => by
-    cases x <;> simp only [SNode.Below] at hb <;> simp only [SNode.denote]
-    · rw [key v _ (by omega), key v _ (by omega)]
-    · rw [key v _ (by omega), key v _ (by omega)]
-    · rw [key v _ (by omega), key v _ (by omega)]
-    · rw [key v _ (by omega), key v _ (by omega), key v _ (by omega)]
-    · rw [key v _ (by omega)]
+  have hden : ∀ {i} {x : SNode}, x.Below i → i < n →
+      x.denote (SStore.v ⟨NTab.shrink ⟨b, t⟩ n, r.shrink n, ids', den⟩) =
+        x.denote (SStore.v ⟨⟨b, t⟩, r, ids, den⟩) := fun {i x} hb hi =>
+    SStore.denote_congr hb fun c hc => by simp only [tmOfE, hvf c, show c < n by omega, ite_true]
   have hrg : ∀ {i} {x : SNode}, x.Below i → i < n → x.range (r.shrink n) = x.range r := fun {i x} hb hi => by
     cases x <;> simp only [SNode.Below] at hb <;> simp only [SNode.range]
     · rw [keyr _ (by omega), keyr _ (by omega)]
@@ -980,32 +1326,206 @@ theorem SStore.truncate_inv {s : SStore} (hs : s.Inv) {n : Nat} (hn : n ≤ s.si
     · rw [keyr _ (by omega), keyr _ (by omega)]
     · rw [keyr _ (by omega), keyr _ (by omega), keyr _ (by omega)]
     · rw [keyr _ (by omega)]
-  refine ⟨⟨?_, ?_, ?_⟩, ?_, ⟨?_, ?_, ?_, ?_⟩⟩
-  · simp only [TArr.size_shrink]; omega
-  · simp only [TArr.size_shrink]; omega
+  have hold : ∀ {i e}, NTab.cellE ⟨b, t⟩ i = some e → i < n →
+      (SStore.v ⟨NTab.shrink ⟨b, t⟩ n, r.shrink n, ids', den⟩)[i]? = some e :=
+    fun hc hi => by rw [hvf, ite_eq_left hi]; exact hs.cell hc
+  refine ⟨⟨?_, ?_, fun {i e} he => ?_⟩, hns, ⟨?_, ?_, ?_, ?_⟩⟩
+  · simp only [TArr.size_shrink, hns]; omega
   · intro i x hx
-    simp only [TArr.shrink_get?] at hx
+    simp only [NTab.shrink_get?] at hx
     split at hx
     · rename_i hi
       obtain ⟨h1, h2, h3⟩ := hs.node hx
       refine ⟨h1, ?_, ?_⟩
-      · simp only [TArr.shrink_get?, hi, ite_true, hden h1 hi]; exact h2
+      · rw [hvf, ite_eq_left hi, hden h1 hi]; exact h2
       · simp only [TArr.shrink_get?, hi, ite_true, hrg h1 hi]; exact h3
     · cases hx
-  · simp only [SStore.size, TArr.size_shrink]; omega
-  · simp only [SStore.size, TArr.size_shrink]; omega
+  · have hex : (NTab.shrink ⟨b, t⟩ n).base.ex = b.ex := by simp only [NTab.shrink]; split <;> rfl
+    have hbs : (NTab.shrink ⟨b, t⟩ n).base.size = min n b.size := by
+      simp only [NTab.shrink]; split <;> simp only [KTab.size_shrink] <;> omega
+    unfold NTab.cellE at he
+    dsimp only at he
+    split at he
+    · rename_i hib
+      rw [hbs] at hib
+      rw [hex] at he
+      exact hold (by unfold NTab.cellE; dsimp only; rw [ite_eq_left (by omega)]; exact he) (by omega)
+    · cases he
+  · show (NTab.shrink ⟨b, t⟩ n).size ≤ b.size + t.size; rw [hns]; exact hsz
   · intro i hi
-    simp only [SStore.size, TArr.size_shrink] at hi
-    simp only [TArr.shrink_get?, show i < n by omega, ite_true]
+    simp only [SStore.size, hns] at hi
+    simp only [NTab.shrink_get?, hi, ite_true]
   · intro i hi
-    simp only [SStore.size, TArr.size_shrink] at hi
-    simp only [TArr.shrink_get?, show i < n by omega, ite_true]
+    simp only [SStore.size, hns] at hi
+    rw [hvf, ite_eq_left hi]
   · intro i hi
-    simp only [SStore.size, TArr.size_shrink] at hi
-    simp only [TArr.shrink_get?, show i < n by omega, ite_true]
+    simp only [SStore.size, hns] at hi
+    simp only [TArr.shrink_get?, hi, ite_true]
 
-/-- A run of `m` from `s`: its successes meet `Q`, and its failures keep the store well formed (`EStateM` hands the
-store back). -/
+theorem nodeAt_hollow (e : Expr) (k n : Nat) : nodeAt (hollow e) k n = nodeAt e k n := by
+  cases e <;> rfl
+
+theorem hollow_or (e : Expr) : hollow e = e ∨ isHollow (hollow e) = true := by
+  cases e <;> first | (left; rfl) | (right; rfl)
+
+theorem hollow_hollow (e : Expr) : hollow (hollow e) = hollow e := by
+  cases e <;> rfl
+
+/-- `ex'` is `ex` with some entries hollowed. -/
+def HollowOf (ex' ex : Array Expr) : Prop := ex'.size = ex.size ∧ ∀ i : Nat, ex'[i]? = ex[i]? ∨ ex'[i]? = ex[i]?.map hollow
+
+theorem HollowOf.refl (ex : Array Expr) : HollowOf ex ex := ⟨rfl, fun _ => Or.inl rfl⟩
+
+theorem HollowOf.trans {a b c : Array Expr} (h : HollowOf a b) (h' : HollowOf b c) : HollowOf a c := by
+  refine ⟨h.1.trans h'.1, fun i => ?_⟩
+  rcases h.2 i with h1 | h1 <;> rcases h'.2 i with h2 | h2
+  · exact Or.inl (h1.trans h2)
+  · exact Or.inr (h1.trans h2)
+  · exact Or.inr (by rw [h1, h2])
+  · refine Or.inr ?_
+    rw [h1, h2]
+    cases c[i]? <;> simp only [Option.map, hollow_hollow]
+
+theorem HollowOf.modify (ex : Array Expr) (i : Nat) : HollowOf (ex.modify i hollow) ex := by
+  refine ⟨Array.size_modify .., fun j => ?_⟩
+  rw [Array.getElem?_modify]
+  split
+  · exact Or.inr rfl
+  · exact Or.inl rfl
+
+/-- Two stores that differ only in hollowed base entries. -/
+def SStore.HollowRel (t s : SStore) : Prop :=
+  t.nodes.base.kids = s.nodes.base.kids ∧ HollowOf t.nodes.base.ex s.nodes.base.ex ∧ t.nodes.top = s.nodes.top ∧
+    t.r = s.r ∧ t.den = s.den
+
+theorem SStore.HollowRel.refl (s : SStore) : s.HollowRel s :=
+  ⟨rfl, HollowOf.refl _, rfl, rfl, rfl⟩
+
+theorem SStore.HollowRel.trans {a b c : SStore} (h : a.HollowRel b) (h' : b.HollowRel c) : a.HollowRel c :=
+  ⟨h.1.trans h'.1, h.2.1.trans h'.2.1, h.2.2.1.trans h'.2.2.1, h.2.2.2.1.trans h'.2.2.2.1,
+    h.2.2.2.2.trans h'.2.2.2.2⟩
+
+theorem KTab.getElem?_hollow {ex' ex : Array Expr} {kids : Array Nat} (h : HollowOf ex' ex) (i : Nat) :
+    (⟨ex', kids⟩ : KTab)[i]? = (⟨ex, kids⟩ : KTab)[i]? := by
+  rw [KTab.getElem?_def, KTab.getElem?_def]
+  by_cases hi : i < kids.size
+  · rw [dite_eq_left (show i < (⟨ex', kids⟩ : KTab).size from hi),
+      dite_eq_left (show i < (⟨ex, kids⟩ : KTab).size from hi)]
+    simp only [KTab.get]
+    rcases h.2 i with h1 | h1
+    · rw [h1]; rfl
+    · rw [h1]; cases ex[i]? <;> simp only [Option.map, Option.getD, nodeAt_hollow] <;> rfl
+  · rw [dite_eq_right (show ¬ i < (⟨ex', kids⟩ : KTab).size from hi),
+      dite_eq_right (show ¬ i < (⟨ex, kids⟩ : KTab).size from hi)]
+
+theorem SStore.HollowRel.nodes {t s : SStore} (h : t.HollowRel s) (i : Nat) : t.nodes[i]? = s.nodes[i]? := by
+  obtain ⟨⟨⟨ex', kids'⟩, top'⟩, r', ids', den'⟩ := t
+  obtain ⟨⟨⟨ex, kids⟩, top⟩, r, ids, den⟩ := s
+  obtain ⟨hk, hx, ht, -⟩ := h
+  simp only at hk hx ht
+  subst hk ht
+  show NTab.get? _ i = NTab.get? _ i
+  unfold NTab.get?
+  dsimp only
+  by_cases hi : i < kids'.size
+  · rw [ite_eq_left (show i < KTab.size ⟨ex', kids'⟩ from hi), ite_eq_left (show i < KTab.size ⟨ex, kids'⟩ from hi)]
+    exact KTab.getElem?_hollow hx i
+  · rw [ite_eq_right (show ¬ i < KTab.size ⟨ex', kids'⟩ from hi),
+      ite_eq_right (show ¬ i < KTab.size ⟨ex, kids'⟩ from hi)]
+    rfl
+
+theorem SStore.HollowRel.v {t s : SStore} (h : t.HollowRel s) : t.v = s.v := by
+  obtain ⟨⟨⟨ex', kids'⟩, top'⟩, r', ids', den'⟩ := t
+  obtain ⟨⟨⟨ex, kids⟩, top⟩, r, ids, den⟩ := s
+  obtain ⟨hk, -, ht, -, hd⟩ := h
+  simp only at hk ht hd
+  subst hk ht hd
+  rfl
+
+theorem SStore.HollowRel.inv {t s : SStore} (h : t.HollowRel s) (hs : s.Inv) : t.Inv := by
+  have hv := h.v
+  have hnodes := h.nodes
+  have hsz : t.nodes.size = s.nodes.size := by
+    simp only [NTab.size, KTab.size, h.1, h.2.2.1]
+  obtain ⟨hk, hx, -, hr, -⟩ := h
+  refine ⟨?_, fun {i x} hi => ?_, fun {i e} he => ?_⟩
+  · rw [hr, hsz]; exact hs.rsz
+  · rw [hnodes] at hi; rw [hv, hr]; exact hs.node hi
+  · rw [hv]
+    apply hs.cell
+    have hbs : t.nodes.base.size = s.nodes.base.size := by simp only [KTab.size, hk]
+    unfold NTab.cellE at he ⊢
+    rw [hbs] at he
+    split at he
+    · rename_i hib
+      rw [ite_eq_left hib]
+      rcases hx.2 i with h1 | h1
+      · rw [h1] at he; exact he
+      · rw [h1] at he
+        cases ho : s.nodes.base.ex[i]? with
+        | none => rw [ho] at he; cases he
+        | some e0 =>
+          rw [ho] at he
+          simp only [Option.map] at he
+          rcases hollow_or e0 with h2 | h2
+          · rw [h2] at he; exact he
+          · simp only [h2, ite_true] at he; cases he
+    · cases he
+
+theorem SStore.HollowRel.ext {t s : SStore} (h : t.HollowRel s) : SStore.Ext s t ∧ SStore.Ext t s := by
+  have hv := h.v
+  have hnodes := h.nodes
+  have hsz : t.size = s.size := by
+    simp only [SStore.size, NTab.size, KTab.size, h.1, h.2.2.1]
+  have hr := h.2.2.2.1
+  exact ⟨⟨by omega, fun _ => hnodes _, fun _ => by rw [hv], fun _ => by rw [hr]⟩,
+    ⟨by omega, fun _ => (hnodes _).symm, fun _ => by rw [hv], fun _ => by rw [hr]⟩⟩
+
+theorem SStore.hollowAt_rel (s : SStore) (i : Nat) : (s.hollowAt i).HollowRel s := by
+  obtain ⟨⟨⟨ex, kids⟩, top⟩, r, ids, den⟩ := s
+  simp only [SStore.hollowAt]
+  refine ⟨rfl, ?_, rfl, rfl, rfl⟩
+  split
+  · exact HollowOf.modify ex i
+  · exact HollowOf.refl ex
+
+theorem SStore.hollowByte_rel (lo : Nat) (byte : UInt8) :
+    ∀ (k : Nat) (s : SStore), (hollowByte lo byte k s).HollowRel s
+  | 0, s => HollowRel.refl s
+  | k + 1, s => by
+    simp only [hollowByte]
+    refine (hollowByte_rel lo byte k _).trans ?_
+    split
+    · exact hollowAt_rel s _
+    · exact HollowRel.refl s
+
+theorem SStore.free_go_rel (lo : Nat) (mask : ByteArray) (s : SStore) (b : Nat) :
+    (free.go lo mask s b).HollowRel s := by
+  unfold free.go
+  split
+  · refine (free_go_rel lo mask _ (b + 1)).trans ?_
+    split
+    · exact HollowRel.refl s
+    · exact hollowByte_rel _ _ 8 s
+  · exact HollowRel.refl s
+termination_by mask.size - b
+
+theorem SStore.free_rel (s : SStore) (lo : Nat) (mask : ByteArray) : (s.free lo mask).HollowRel s :=
+  free_go_rel lo mask s 0
+
+theorem SStore.free_inv {s : SStore} (hs : s.Inv) (lo : Nat) (mask : ByteArray) : (s.free lo mask).Inv :=
+  (s.free_rel lo mask).inv hs
+
+theorem SStore.free_ext (s : SStore) (lo : Nat) (mask : ByteArray) :
+    SStore.Ext s (s.free lo mask) ∧ SStore.Ext (s.free lo mask) s :=
+  (s.free_rel lo mask).ext
+
+theorem SStore.free_tm (s : SStore) (lo : Nat) (mask : ByteArray) : (s.free lo mask).tm = s.tm := by
+  funext i; simp only [SStore.tm, (s.free_rel lo mask).v]
+
+theorem SStore.free_size (s : SStore) (lo : Nat) (mask : ByteArray) : (s.free lo mask).size = s.size := by
+  have := (s.free_ext lo mask).1.size; have := (s.free_ext lo mask).2.size; omega
+
 def EOk {α : Type} (m : EStateM Unit SStore α) (s : SStore) (Q : α → SStore → Prop) : Prop :=
   (∀ a s', m s = .ok a s' → Q a s') ∧ (∀ s', m s = .error () s' → s'.Inv ∧ SStore.Ext s s')
 
@@ -1115,5 +1635,143 @@ theorem SStore.ofE_spec {s : SStore} (hs : s.Inv) (e : Expr) :
   | error _ s' =>
     have := h.2 s' (by cases ‹Unit›; exact hr)
     exact ⟨this.1, this.2, fun j' hj' => by simp at hj'⟩
+
+/-- `a`'s nodes and cells denote `v`. -/
+structure TabOK (a : NTab) (v : GTab) : Prop where
+  node : ∀ {i} {x : SNode}, a[i]? = some x → x.Below i ∧ v[i]? = some (x.denote v)
+  cell : ∀ {i : Nat} {e : Expr}, a.cellE i = some e → v[i]? = some e
+
+def MemoOK (v : GTab) (m : EMemo) : Prop := ∀ {i : Nat} {e : Expr}, m[i]? = some e → v[i]? = some e
+
+theorem MemoOK.empty (v : GTab) : MemoOK v {} := by
+  intro i e he; simp only [Std.HashMap.getElem?_empty, reduceCtorEq] at he
+
+theorem MemoOK.insert {v : GTab} {m : EMemo} (hm : MemoOK v m) {i : Nat} {e : Expr} (h : v[i]? = some e) :
+    MemoOK v (m.insert i e) := by
+  intro j e' he
+  rw [Std.HashMap.getElem?_insert] at he
+  split at he
+  · rename_i hj; cases he; have := Nat.eq_of_beq_eq_true hj; subst this; exact h
+  · exact hm he
+
+/-- `exprGo`'s outcome: the memo stays sound; an answer is the id's denotation, a failure is out of range. -/
+def ERes (v : GTab) (n i : Nat) : EStateM.Result Unit EMemo Expr → Prop
+  | .ok e m => MemoOK v m ∧ v[i]? = some e
+  | .error _ m => MemoOK v m ∧ n ≤ i
+
+theorem eres_bind {v : GTab} {n i j : Nat} {x : EStateM Unit EMemo Expr} {f : Expr → EStateM Unit EMemo Expr}
+    {m : EMemo} (hx : ERes v n j (x m)) (hj : j < i)
+    (hf : ∀ e m', MemoOK v m' → v[j]? = some e → ERes v n i (f e m')) : ERes v n i ((x >>= f) m) := by
+  simp only [bind, EStateM.bind]
+  split
+  · rename_i e m' h; rw [h] at hx; obtain ⟨h1, h2⟩ := hx; exact hf e m' h1 h2
+  · rename_i u m' h; rw [h] at hx; obtain ⟨h1, h2⟩ := hx; exact ⟨h1, by omega⟩
+
+theorem memoWrap_res {a : NTab} {v : GTab} (hT : TabOK a v) {i : Nat} {k : EStateM Unit EMemo Expr}
+    (hk : ∀ m, MemoOK v m → ERes v a.size i (k m)) (m : EMemo) (hm : MemoOK v m) :
+    ERes v a.size i (memoWrap a i k m) := by
+  unfold memoWrap
+  split
+  · rename_i e hc; exact ⟨hm, hT.cell hc⟩
+  · split
+    · rename_i e hq; exact ⟨hm, hm hq⟩
+    · have h := hk m hm
+      split
+      · rename_i e m' hr; rw [hr] at h; obtain ⟨h1, h2⟩ := h; exact ⟨h1.insert h2, h2⟩
+      · rename_i u m' hr; rw [hr] at h; exact h
+
+theorem exprGo_res {a : NTab} {v : GTab} (hT : TabOK a v) (i : Nat) :
+    ∀ m, MemoOK v m → ERes v a.size i (exprGo a i m) := by
+  induction i using Nat.strongRecOn with
+  | ind i ih =>
+    intro m hm
+    rw [exprGo]
+    refine memoWrap_res hT (fun m hm => ?_) m hm
+    cases hx : a[i]? with
+    | none =>
+      exact ⟨hm, Nat.le_of_not_lt fun h => by rw [NTab.getElem?_eq_some h] at hx; cases hx⟩
+    | some x =>
+      obtain ⟨hbx, hv⟩ := hT.node hx
+      cases x with
+      | bvar b => exact ⟨hm, hv⟩
+      | sort u => exact ⟨hm, hv⟩
+      | const c us => exact ⟨hm, hv⟩
+      | lit l => exact ⟨hm, hv⟩
+      | app f x =>
+        dsimp only; rw [dif_pos (show f < i ∧ x < i from hbx)]
+        refine eres_bind (ih f hbx.1 m hm) hbx.1 fun e1 m1 hm1 h1 => ?_
+        refine eres_bind (ih x hbx.2 m1 hm1) hbx.2 fun e2 m2 hm2 h2 => ⟨hm2, ?_⟩
+        rw [hv]; simp only [SNode.denote, tmOfE, h1, h2, Option.getD_some]
+      | lam y t b bi =>
+        dsimp only; rw [dif_pos (show t < i ∧ b < i from hbx)]
+        refine eres_bind (ih t hbx.1 m hm) hbx.1 fun e1 m1 hm1 h1 => ?_
+        refine eres_bind (ih b hbx.2 m1 hm1) hbx.2 fun e2 m2 hm2 h2 => ⟨hm2, ?_⟩
+        rw [hv]; simp only [SNode.denote, tmOfE, h1, h2, Option.getD_some]
+      | pi y t b bi =>
+        dsimp only; rw [dif_pos (show t < i ∧ b < i from hbx)]
+        refine eres_bind (ih t hbx.1 m hm) hbx.1 fun e1 m1 hm1 h1 => ?_
+        refine eres_bind (ih b hbx.2 m1 hm1) hbx.2 fun e2 m2 hm2 h2 => ⟨hm2, ?_⟩
+        rw [hv]; simp only [SNode.denote, tmOfE, h1, h2, Option.getD_some]
+      | letE y t w b nd =>
+        dsimp only; rw [dif_pos (show t < i ∧ w < i ∧ b < i from hbx)]
+        refine eres_bind (ih t hbx.1 m hm) hbx.1 fun e1 m1 hm1 h1 => ?_
+        refine eres_bind (ih w hbx.2.1 m1 hm1) hbx.2.1 fun e2 m2 hm2 h2 => ?_
+        refine eres_bind (ih b hbx.2.2 m2 hm2) hbx.2.2 fun e3 m3 hm3 h3 => ⟨hm3, ?_⟩
+        rw [hv]; simp only [SNode.denote, tmOfE, h1, h2, h3, Option.getD_some]
+      | proj S k e =>
+        dsimp only; rw [dif_pos (show e < i from hbx)]
+        refine eres_bind (ih e hbx m hm) hbx fun e1 m1 hm1 h1 => ⟨hm1, ?_⟩
+        rw [hv]; simp only [SNode.denote, tmOfE, h1, Option.getD_some]
+
+theorem NTab.exprOf_spec {a : NTab} {v : GTab} (hT : TabOK a v) {i : Nat} (hi : i < a.size) :
+    ∃ e, a.exprOf i = some e ∧ v[i]? = some e := by
+  have h := exprGo_res hT i {} (MemoOK.empty v)
+  unfold NTab.exprOf
+  cases hr : exprGo a i {} with
+  | ok e m => rw [hr] at h; exact ⟨e, rfl, h.2⟩
+  | error u m => rw [hr] at h; exact absurd h.2 (by omega)
+
+theorem NTab.exprOf_some {a : NTab} {v : GTab} (hT : TabOK a v) {i : Nat} {e : Expr}
+    (h : a.exprOf i = some e) : v[i]? = some e := by
+  have h0 := exprGo_res hT i {} (MemoOK.empty v)
+  unfold NTab.exprOf at h
+  cases hr : exprGo a i {} with
+  | ok e' m => rw [hr] at h h0; cases h; exact h0.2
+  | error u m => rw [hr] at h; cases h
+
+theorem SStore.Inv.tabOK {s : SStore} (hs : s.Inv) : TabOK s.nodes s.v :=
+  ⟨fun hx => ⟨(hs.node hx).1, (hs.node hx).2.1⟩, hs.cell⟩
+
+theorem SStore.exprOf_tm {s : SStore} (hs : s.Inv) {i : Nat} {e : Expr} (h : s.exprOf i = some e) :
+    s.tm i = e :=
+  tm_of_v (NTab.exprOf_some hs.tabOK h)
+
+theorem KTab.exprOf_tm {s : SStore} (hs : s.Inv) {i : Nat} (hi : i < s.nodes.base.size) :
+    s.nodes.base.exprOf i = some (s.tm i) := by
+  have hT : TabOK ⟨s.nodes.base, #[]⟩ s.v := by
+    refine ⟨fun {j x} hx => ?_, fun he => hs.cell he⟩
+    rw [NTab.getElem?_base] at hx
+    have h' : s.nodes[j]? = some x := by
+      rw [NTab.getElem?_def]; unfold NTab.get?; rw [if_pos (KTab.lt_size_of_getElem? hx)]; exact hx
+    exact ⟨(hs.node h').1, (hs.node h').2.1⟩
+  obtain ⟨e, he, hv⟩ := NTab.exprOf_spec hT (i := i) hi
+  rw [SStore.tm_of_v hv]; exact he
+
+theorem SStore.push_base (s : SStore) (x : SNode) (sh : Bool) : (s.push x sh).1.nodes.base = s.nodes.base := by
+  obtain ⟨⟨b, t⟩, r, ids, den⟩ := s; rfl
+
+theorem SStore.truncate_base {s : SStore} {n : Nat} (h : s.nodes.base.size ≤ n) :
+    (s.truncate n).nodes.base = s.nodes.base := by
+  obtain ⟨ids', he⟩ := SStore.truncate_eq s n
+  rw [he]
+  obtain ⟨⟨b, t⟩, r, ids, den⟩ := s
+  simp only [NTab.shrink]
+  split
+  · rfl
+  · exact absurd h ‹_›
+
+theorem SStore.free_base_size (s : SStore) (lo : Nat) (mask : ByteArray) :
+    (s.free lo mask).nodes.base.size = s.nodes.base.size := by
+  simp only [KTab.size, (s.free_rel lo mask).1]
 
 end Sgcheck.U

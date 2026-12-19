@@ -1,4 +1,63 @@
-import Soulgem.SpecK.Defs
+module
+
+public import Soulgem.SpecK.Defs
+import all Init.Control.StateRef
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Power2.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Repr
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Modify
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Subslice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Name
+import all Init.Dynamic
+import all Init.Meta.Defs
+import all Init.MetaTypes
+import all Init.Prelude
+import all Init.System.IO
+import all Init.System.IOError
+import all Init.System.ST
+import all Init.WFExtrinsicFix
+import all Lean.CoreM
+import all Lean.Data.KVMap
+import all Lean.Data.Name
+import all Lean.Data.NameMap.Basic
+import all Lean.Data.Options
+import all Lean.Data.PersistentHashMap
+import all Lean.Elab.Exception
+import all Lean.Elab.Tactic.Basic
+import all Lean.Environment
+import all Lean.Exception
+import all Lean.Expr
+import all Lean.InternalExceptionId
+import all Lean.Level
+import all Lean.Message
+import all Lean.Meta.Basic
+import all Lean.Meta.InferType
+import all Lean.Meta.Tactic.Util
+import all Lean.MetavarContext
+import all Lean.Util.FindExpr
+import all Lean.Util.MonadCache
+import all Lean.Util.PPExt
+import all Lean.Util.Recognizers
+import all Lean.Util.Sorry
+import all Std.Data.DHashMap.Basic
+import all Std.Data.DHashMap.Internal.Defs
+import all Std.Data.DHashMap.Raw
+public import Soulgem.CoreModel
+public import Soulgem.Model.Admits
+
+@[expose] public section
 
 /-! # Spec_K: proved facts about the translation front end (steps 0 to 2) -/
 
@@ -3210,36 +3269,36 @@ theorem natRec_succ_closed {env : VEnv} {U : Nat} (hN : NatIn env) (Γ : List VE
     simpa [VEnv.HasType, zTy1, sTy1, zeroMinorTy, succMinorTy, natTy, natZeroV, natSuccV, VExpr.inst, VExpr.instVar, lC]
       using hA1
   have hA2 := VEnv.IsDefEq.appDF hA1' (hz Γ)
-  simp [VEnv.HasType, sTy1, natTy, natSuccV, VExpr.inst, VExpr.instVar, iC] at hA2
+  simp [sTy1, natTy, natSuccV, VExpr.inst, VExpr.instVar, iC] at hA2
   have hA3 := VEnv.IsDefEq.appDF hA2 (hs Γ)
-  simp [VEnv.HasType, natTy, natSuccV, VExpr.inst, VExpr.instVar, iC] at hA3
+  simp [VExpr.inst, VExpr.instVar, iC] at hA3
   have hA4 := VEnv.IsDefEq.appDF hA3 ha
-  simp [VEnv.HasType, natSuccV, VExpr.inst, VExpr.instVar, iC] at hA4
+  simp [VExpr.inst, VExpr.instVar, iC] at hA4
   have hL1 := VEnv.IsDefEq.appDF hbL1 (hz Γ)
-  simp [VEnv.HasType, sTy1, natTy, natSuccV, VExpr.inst, VExpr.instVar, iC] at hL1
+  simp [sTy1, natTy, natSuccV, VExpr.inst, VExpr.instVar, iC] at hL1
   have hL2 := VEnv.IsDefEq.appDF hL1 (hs Γ)
-  simp [VEnv.HasType, natTy, natSuccV, VExpr.inst, VExpr.instVar, iC] at hL2
+  simp [VExpr.inst, VExpr.instVar, iC] at hL2
   have hL3 := VEnv.IsDefEq.appDF hL2 ha
-  simp [VEnv.HasType, natSuccV, VExpr.inst, VExpr.instVar, iC] at hL3
+  simp [VExpr.inst, VExpr.instVar, iC] at hL3
   have hM1 := VEnv.IsDefEq.appDF hbL2 (hs Γ)
-  simp [VEnv.HasType, natTy, natSuccV, VExpr.inst, VExpr.instVar, iC] at hM1
+  simp [natTy, natSuccV, VExpr.inst, VExpr.instVar, iC] at hM1
   have hM2 := VEnv.IsDefEq.appDF hM1 ha
-  simp [VEnv.HasType, natSuccV, VExpr.inst, VExpr.instVar, iC] at hM2
+  simp [VExpr.inst, VExpr.instVar, iC] at hM2
   have hN1 := VEnv.IsDefEq.appDF hbL3 ha
-  simp [VEnv.HasType, natSuccV, VExpr.inst, VExpr.instVar, iC] at hN1
+  simp [natSuccV, VExpr.inst, VExpr.instVar, iC] at hN1
   have hL := hL3.trans (hM2.trans (hN1.trans hbL4))
   have hR1 := VEnv.IsDefEq.appDF hbR1 (hz Γ)
-  simp [VEnv.HasType, sTy1, natTy, natSuccV, VExpr.inst, VExpr.instVar, iC] at hR1
+  simp [sTy1, natTy, natSuccV, VExpr.inst, VExpr.instVar, iC] at hR1
   have hR2 := VEnv.IsDefEq.appDF hR1 (hs Γ)
-  simp [VEnv.HasType, natTy, natSuccV, VExpr.inst, VExpr.instVar, iC] at hR2
+  simp [VExpr.inst, VExpr.instVar, iC] at hR2
   have hR3 := VEnv.IsDefEq.appDF hR2 ha
-  simp [VEnv.HasType, natSuccV, VExpr.inst, VExpr.instVar, iC] at hR3
+  simp [VExpr.inst, VExpr.instVar, iC] at hR3
   have hP1 := VEnv.IsDefEq.appDF hbR2 (hs Γ)
-  simp [VEnv.HasType, natTy, natSuccV, VExpr.inst, VExpr.instVar, iC] at hP1
+  simp [natTy, natSuccV, VExpr.inst, VExpr.instVar, iC] at hP1
   have hP2 := VEnv.IsDefEq.appDF hP1 ha
-  simp [VEnv.HasType, natSuccV, VExpr.inst, VExpr.instVar, iC] at hP2
+  simp [VExpr.inst, VExpr.instVar, iC] at hP2
   have hQ1 := VEnv.IsDefEq.appDF hbR3 ha
-  simp [VEnv.HasType, natSuccV, VExpr.inst, VExpr.instVar, iC] at hQ1
+  simp [natSuccV, VExpr.inst, VExpr.instVar, iC] at hQ1
   have hR := hR3.trans (hP2.trans (hQ1.trans hbR4))
   exact hL.symm.trans (hA4.trans hR)
 
@@ -3255,9 +3314,9 @@ theorem natB_iota_succ_closed_s {env : VEnv} {U : Nat} (hN : NatIn env) (Γ : Li
   have hsucc := natB_succ_p (U := U) hN Γ n
   have hRC : env.HasType U Γ (appN (.const `Nat.rec [u]) [C, z, s]) (.forallE natTy (.app C (.bvar 0))) := by
     have h1 := VEnv.IsDefEq.appDF (natRec_hasType (U := U) hN Γ hu) (hC Γ)
-    simp [VEnv.HasType, motTy, zeroMinorTy, succMinorTy, natTy, natZeroV, natSuccV, VExpr.inst, VExpr.instVar, lC] at h1
+    simp [zeroMinorTy, succMinorTy, natTy, natZeroV, natSuccV, VExpr.inst, VExpr.instVar, lC] at h1
     have h2 := VEnv.IsDefEq.appDF h1 (hz Γ)
-    simp [VEnv.HasType, natTy, natSuccV, VExpr.inst, VExpr.instVar, iC] at h2
+    simp [VExpr.inst, VExpr.instVar, iC] at h2
     have h3 := VEnv.IsDefEq.appDF h2 (hs Γ)
     simpa [VEnv.HasType, appN, natTy, VExpr.inst, VExpr.instVar, iC] using h3
   have hcong := VEnv.IsDefEq.appDF hRC hsucc.symm

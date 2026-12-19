@@ -1,45 +1,31 @@
-import Soulgem.SpecK.NatOps.Seed
-/-!
-# Checking a certificate link by link
+module
 
-One `decide +kernel` over a whole certificate keeps every intermediate the kernel builds until the declaration
-ends. `splitTrans` cuts a certificate at every `trans` node, so each link is a separate theorem and a separate kernel run. Soundness needs no new idea: a link is
-an ordinary checked equation, and the links chain by `IsDefEq.trans`. Every link is checked at a fresh cache state
-with the full fuel, and `Ok`-soundness does not depend on the cache or the fuel (`conv_sound`). The split check is
-not as permissive as the one top-level run: each link is retyped against the equation's type (`leafCheck`), while
-the top-level run retypes a right subtree's links against that subtree's left type, a different question to the
-search, so a certificate the top-level run accepts can fail here. Every link of the
-three families passes (`NatLinks`).
+public import Soulgem.SpecK.NatOps.Seed
+import all Init.Control.State
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Repr
+import all Init.Prelude
+import all Init.Util
+import all Lean.Level
 
-`chainOk` is the statement the generated theorems establish, link by link (`chainOk_of_links`); a link's own
-check is `leafCheck`, the top-level run of `certifyEqns` on that link.
--/
+@[expose] public section
+
+/-! # Checking a certificate link by link (SPECK-NAT section 5, chunking applied to certificates) -/
 namespace Soulgem.SpecK.NatOps
 open Lean4Lean VExpr
 
-/-- The leaves of a certificate's `trans` tree, each with its endpoints (a `trans m c₁ c₂` from `l` to `r`
-is `l ≡ m` by `c₁` and `m ≡ r` by `c₂`). -/
 def splitTrans : VExpr → VExpr → Cert → List (VExpr × VExpr × Cert)
   | l, r, .trans m c₁ c₂ => splitTrans l m c₁ ++ splitTrans m r c₂
   | l, r, c => [(l, r, c)]
 
-/-- The verified `checkEq` on one link, natives off, from a cache holding the link's seeds (`Conv.seeds`, `Seed.lean`): its inferred type, if it accepts. `checkEq` runs on `cv.bare` (natives
-and seeds dropped): seeds are read here only, so two conversions that differ only in their seeds give the same run
-once the seeds at this question agree (`leafCheck_seeds`). -/
 def runLeaf (env : VEnv) (cv : Conv) (Γ : List VExpr) (l r : VExpr) (c : Cert) : Option VExpr :=
   ((checkEq env 0 cv.bare cv.fuel Γ l r c).run' (seedCache (cv.seeds Γ l r) cv.work)).toOption
 
-/-- A certificate for `X ≡ X'` where `X'` is `X` after up to `n` head `β` steps (`trans` of `beta`, then `refl`); `refl` if
-`X` is no redex. The intermediate terms are computed here, so no data is read; a wrong guess is a refused check. -/
 def betaChain : Nat → VExpr → Cert
   | n + 1, .app (.lam _ e) a => .trans (e.inst a) (.beta .refl .refl) (betaChain n (e.inst a))
   | _, _ => .refl
 
-/-- One link's check at type `T`. A link's inferred type `T₁` may differ from `T` as a term (the top-level
-`trans` retypes the second link to the first's type through the table, and a link's type can be a `β`-redex such
-as `(fun _ => Nat) inst` for `Nat`); then the link is checked as `conv T cT c` with a certificate `cT` for
-`T₁ ≡ T`: the table's answer, or the `β` steps at the head of `T₁` (`betaChain`). Any certificate is sound (`leaf` below); the
-candidates only say which are tried. Either way the link is one accepted `checkEq` run. -/
 def leafCheck (env : VEnv) (cv : Conv) (Γ : List VExpr) (T : VExpr) : VExpr × VExpr × Cert → Bool :=
   fun (l, r, c) =>
     runLeaf env cv Γ l r c == some T ||
@@ -47,8 +33,6 @@ def leafCheck (env : VEnv) (cv : Conv) (Γ : List VExpr) (T : VExpr) : VExpr × 
       | some T₁ => [cv.eq Γ T₁ T, betaChain 16 T₁].any fun cT => runLeaf env cv Γ l r (.conv T cT c) == some T
       | none => false
 
-/-- A link's check reads the conversion only through `bare`, `fuel`, `work`, `eq` and the seeds at the link's own
-question. -/
 theorem leafCheck_seeds {env : VEnv} {cv cv' : Conv} {Γ : List VExpr} {T l r : VExpr} {c : Cert}
     (hb : cv.bare = cv'.bare) (hf : cv.fuel = cv'.fuel) (hw : cv.work = cv'.work) (he : cv.eq = cv'.eq)
     (hs : cv.seeds Γ l r = cv'.seeds Γ l r) :
@@ -63,17 +47,14 @@ def chainLeaves (cv : Conv) (Γ : List VExpr) (l r : VExpr) : List (VExpr × VEx
 def chainOk (env : VEnv) (cv : Conv) (Γ : List VExpr) (l r T : VExpr) : Bool :=
   (chainLeaves cv Γ l r).all (leafCheck env cv Γ T)
 
-/-- Element `k` of `xs` satisfies `p` (false past the end). -/
 def atOk {α : Type} (xs : List α) (p : α → Bool) (k : Nat) : Bool :=
   match xs[k]? with
   | some x => p x
   | none => false
 
-/-- Link `k` of the chain, as one boolean (the statement of a generated per-link theorem). -/
 def linkOk (env : VEnv) (cv : Conv) (Γ : List VExpr) (l r T : VExpr) (k : Nat) : Bool :=
   atOk (chainLeaves cv Γ l r) (leafCheck env cv Γ T) k
 
-/-- A link reads the conversion only through `bare`, `fuel`, `work`, `eq` and the seeds at its own question. -/
 theorem linkOk_seeds {env : VEnv} {cv cv' : Conv} {Γ : List VExpr} {l r T : VExpr} {k : Nat}
     (hb : cv.bare = cv'.bare) (hf : cv.fuel = cv'.fuel) (hw : cv.work = cv'.work) (he : cv.eq = cv'.eq)
     (hs : ∀ l' r' c, (chainLeaves cv' Γ l r)[k]? = some (l', r', c) → cv.seeds Γ l' r' = cv'.seeds Γ l' r') :
@@ -95,7 +76,6 @@ theorem all_of_links {α : Type} {xs : List α} {p : α → Bool}
   have := h k hk
   simpa [atOk, List.getElem?_eq_getElem hk] using this
 
-/-- All links accepted, given each one and their count. -/
 theorem chainOk_of_links {env : VEnv} {cv : Conv} {Γ : List VExpr} {l r T : VExpr} {N : Nat}
     (hN : (chainLeaves cv Γ l r).length = N) (h : ∀ k, k < N → linkOk env cv Γ l r T k = true) :
     chainOk env cv Γ l r T = true :=
@@ -127,8 +107,6 @@ theorem splitTrans_sound {cv : Conv} (hcv : ({ cv with fams := [] } : Conv).Soun
   | .nat _, l, r, h => leaf hcv h
   | .natB _, l, r, h => leaf hcv h
 where
-  /-- A one-link chain is one accepted top-level check (`certEq_sound`), of the table's certificate or of its
-  `conv` wrapping. -/
   leaf {cv : Conv} (hcv : ({ cv with fams := [] } : Conv).Sound env) {Γ : List VExpr} {T l r : VExpr}
       {c : Cert} (h : [(l, r, c)].all (leafCheck env cv Γ T) = true) : env.IsDefEq 0 Γ l r T := by
     have hS := hcv.2.2.2.2 Γ l r

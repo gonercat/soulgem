@@ -1,16 +1,17 @@
-import Sgcheck.U.GluedRows
-import Soulgem.CoreDecls
-import Soulgem.CoreModel
-import Sgcheck.U.Infer
+module
 
-/-! # Core rows (blueprint layer 5c)
+public import Sgcheck.U.GluedRows
+public import Soulgem.CoreDecls
+public import Soulgem.CoreModel
+public import Sgcheck.U.Infer
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
 
-The rows of the core constants every `CheckEnvK` environment starts from (`baseU`), and soundness of their
-four ι equations. Eq.rec, Iff.rec and Quot.lift pass their minor premise's observation through; Quot and
-Quot.mk build the head and constructor chain the Quot.lift row reads; every other core constant has no rows.
-Each equation is checked in one direction from the left side's row and in the other by building the row
-token from the right side's observation, which passes the row filter because the right side is realizable
-at the equation's type (`real_lamN_inv`). -/
+@[expose] public section
+
+/-! # Core rows -/
 
 namespace Lean4Lean.VEnv.EtaTyped
 open Lean4Lean VExpr Soulgem Lean4Lean.VEnv.Infer Lean4Lean.VEnv.Glued
@@ -64,7 +65,6 @@ theorem beta_substW {σ : Subst} {A M B t : VExpr} {u : VLevel} {Γ0 : List VExp
   rw [inst_subst_lift, inst_subst_lift] at hβ
   exact hβ.symm
 
-/-- A λ-telescope applied to its arguments β-reduces to its substituted body. -/
 theorem beta_tel {b res : VExpr} {tel Γ0 : List VExpr} {σ σ' : Subst} {ts : List VExpr}
     (hΓ : OnCtx Γ (E.IsType U)) (htel : TelArgs E U Γ tel σ ts σ') :
     Ctx.SubstEq E U Γ σ σ Γ0 → TelTyped E U Γ0 tel b res →
@@ -115,7 +115,6 @@ theorem TelRaw.append {K : Base} {O : Oracle} {tel1 tel2 : List VExpr} {σ σ' �
   | nil => exact h2
   | cons ht hx _ ih => exact .cons ht hx (ih h2)
 
-/-- The typing part of a `TelRaw` is a `TelArgs` over the entries' terms. -/
 theorem TelRaw.toArgs {K : Base} {O : Oracle} {tel : List VExpr} {σ σ' : Subst} {ρ ρ' : SEnv}
     {es : List (VExpr × VExpr × List Tok)} (h : TelRaw K O tel σ ρ es σ' ρ') :
     EtaTyped.TelArgs K.env K.U K.Γ tel σ (entArgs es) σ' := by
@@ -123,7 +122,6 @@ theorem TelRaw.toArgs {K : Base} {O : Oracle} {tel : List VExpr} {σ σ' : Subst
   | nil => exact .nil
   | cons ht _ _ ih => exact .cons ht ih
 
-/-- Arguments typed along a telescope type an application spine. -/
 theorem hasType_appN_tel {K : Base} {O : Oracle} {f res : VExpr} {tel : List VExpr} {σ σ' : Subst}
     {ρ ρ' : SEnv} {es : List (VExpr × VExpr × List Tok)} (htel : TelRaw K O tel σ ρ es σ' ρ') :
     K.env.HasType K.U K.Γ f ((forallTel tel res).subst σ) →
@@ -131,7 +129,6 @@ theorem hasType_appN_tel {K : Base} {O : Oracle} {f res : VExpr} {tel : List VEx
   EtaTyped.hasType_appN_tel htel.toArgs
 
 
-/-- A constant's typing in the form `hasType_appN_tel` takes. -/
 theorem hasType_const_tel {K : Base} {c : Name} {ci : VConstant} {ls : List VLevel} {tel : List VExpr}
     {res : VExpr} (hc : K.env.constants c = some ci) (hty : ci.type = forallTel tel res)
     (hls : ∀ l ∈ ls, l.WF K.U) (hlen : ls.length = ci.uvars) :
@@ -139,7 +136,6 @@ theorem hasType_const_tel {K : Base} {c : Name} {ci : VConstant} {ls : List VLev
   rw [subst_id, ← instL_forallTel, ← hty]
   exact .constDF hc hls hls hlen (lvs_refl ls)
 
-/-- Defeq functions applied to the arguments of a telescope. -/
 theorem defeq_appN_tel {K : Base} {O : Oracle} {f f' res : VExpr} {tel : List VExpr} {σ σ' : Subst}
     {ρ ρ' : SEnv} {es : List (VExpr × VExpr × List Tok)} (htel : TelRaw K O tel σ ρ es σ' ρ') :
     K.env.IsDefEq K.U K.Γ f f' ((forallTel tel res).subst σ) →
@@ -147,7 +143,6 @@ theorem defeq_appN_tel {K : Base} {O : Oracle} {f f' res : VExpr} {tel : List VE
   EtaTyped.defeq_appN_tel htel.toArgs
 
 
-/-- `real_lamN` for a closed telescope. -/
 theorem real_lamN_id {K : Base} {O : Oracle} {res m : VExpr} {y : Tok} {tel : List VExpr} {σ' : Subst}
     {ρ ρ' : SEnv} {es : List (VExpr × VExpr × List Tok)} (htel : TelRaw K O tel .id ρ es σ' ρ')
     (h : RealAt K (Obs K O res σ' ρ') (appN m (entArgs es)) (res.subst σ') y) :
@@ -159,8 +154,6 @@ section Inv
 variable {K : Base} {O : Oracle} (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U))
 include henv hΓ₀
 
-/-- The converse of `real_lamN`: a curried token realizable for a typed `m` at a telescope type is, applied to
-the arguments it records, realizable at the result. -/
 theorem real_lamN_inv {E : VEnv} (hE : E.Ordered) (hv : Valid K O E) {res : VExpr} {y : Tok}
     {tel Γ0 : List VExpr} {σ σ' : Subst} {ρ ρ' : SEnv} {es : List (VExpr × VExpr × List Tok)}
     (htel : TelRaw K O tel σ ρ es σ' ρ') : ∀ {m : VExpr},
@@ -205,7 +198,6 @@ theorem real_lamN_inv {E : VEnv} (hE : E.Ordered) (hv : Valid K O E) {res : VExp
     have hO : Obs K O (forallTel tel res) (σ.cons t') (ρ.cons (· ∈ x)) y' := Down.of_le henv hΓ₀ le hD
     exact ((sB _ _ _ hf2).1 y').1 hO
 
-/-- The context a telescope's arguments reach, with its fit. -/
 theorem TelRaw.fits {E : VEnv} (hE : E.Ordered) (hv : Valid K O E) {res : VExpr}
     {tel Γ0 : List VExpr} {σ σ' : Subst} {ρ ρ' : SEnv} {es : List (VExpr × VExpr × List Tok)}
     (htel : TelRaw K O tel σ ρ es σ' ρ') :
@@ -220,7 +212,6 @@ theorem TelRaw.fits {E : VEnv} (hE : E.Ordered) (hv : Valid K O E) {res : VExpr}
     have hΓ' : OnCtx (A :: Γ0) (E.IsType K.U) := ⟨hΓ, u, hA⟩
     exact ih hΓ' ⟨v, hB⟩ (Fits.cons' henv hΓ₀ hf (hA.mono hv.le) sA ht ((realAtL_iff x).1 hx))
 
-/-- β for a substituted abstraction, from a substitution into its context. -/
 theorem beta_substW {Γ : List VExpr} {σ : Subst} {A M B t : VExpr} {u : VLevel}
     (W : Ctx.SubstEq K.env K.U K.Γ σ σ Γ) (hA : K.env.HasType K.U Γ A (.sort u))
     (hM : K.env.HasType K.U (A :: Γ) M B) (ht : K.env.HasType K.U K.Γ t (A.subst σ)) :
@@ -228,7 +219,6 @@ theorem beta_substW {Γ : List VExpr} {σ : Subst} {A M B t : VExpr} {u : VLevel
   EtaTyped.beta_substW henv hΓ₀ W hA hM ht
 
 
-/-- A λ-telescope applied to the arguments a telescope records β-reduces to its substituted body. -/
 theorem beta_tel {b res : VExpr} {tel Γ0 : List VExpr} {σ σ' : Subst} {ρ ρ' : SEnv}
     {es : List (VExpr × VExpr × List Tok)} (htel : TelRaw K O tel σ ρ es σ' ρ') :
     Ctx.SubstEq K.env K.U K.Γ σ σ Γ0 → TelTyped K.env K.U Γ0 tel b res →
@@ -236,9 +226,6 @@ theorem beta_tel {b res : VExpr} {tel Γ0 : List VExpr} {σ σ' : Subst} {ρ ρ'
   EtaTyped.beta_tel henv hΓ₀ htel.toArgs
 
 
-/-- A declared equation between two λ-telescopes over one telescope is sound once each body's observations
-are entailed by the other's, the backward direction assuming the right body's token is realizable at the
-result type. -/
 theorem defeqSound_tel {df : VDefEq} {tel : List VExpr} {lb rb res : VExpr}
     (heq : df.lhs = lamTelE tel lb ∧ df.rhs = lamTelE tel rb ∧ df.type = forallTel tel res)
     (hdf : K.env.defeqs df) (hT : TelTyped K.env df.uvars [] tel lb res)
@@ -296,7 +283,6 @@ theorem nil_of_ent_nil {K : Base} : {x : List Tok} → (∀ b ∈ x, Ent K [] b)
   | [], _ => rfl
   | b :: _, h => absurd (h b (.head _)) (Ent.nil_false _)
 
-/-- A function token entailed by a list: some function token of the list at a converting argument. -/
 theorem Ent.lam_pick {K : Base} {L : List Tok} {D t : VExpr} {x : List Tok} {y : Tok}
     (h : Ent K L (.lam D t x y)) :
     ∃ D' t' x' y', .lam D' t' x' y' ∈ L ∧ TyEq K K.Γ D D' ∧ TmEq K D t t' := by
@@ -306,8 +292,6 @@ theorem Ent.lam_pick {K : Base} {L : List Tok} {D t : VExpr} {x : List Tok} {y :
     | nil => exact absurd e (Ent.nil_false _)
     | cons hm e1 e2 _ _ => exact ⟨_, _, _, _, hm, e1, e2⟩
 
-/-- Inversion of entailment of a constructor-field token: some chain of `x` has the same field, and the
-target's field observations lie below the joined fields of such chains. -/
 theorem Ent.carg_inv {K : Base} {x : List Tok} {D t : VExpr} {xin : List Tok} {r : Tok}
     (h : Ent K x (.carg D t xin r)) (P : Tok → Prop)
     (H : ∀ D' t' x' r', .carg D' t' x' r' ∈ x → TyEq K K.Γ D D' → TmEq K D t t' → ∀ b ∈ x', P b) :
@@ -328,7 +312,6 @@ theorem Ent.carg_inv {K : Base} {x : List Tok} {D t : VExpr} {xin : List Tok} {r
         · exact H _ _ _ _ hm f1 f2 b hb
         · exact ih H b hb
 
-/-- Tokens realizable at `Prop` stay so below a list (no function token is). -/
 theorem RealAt.down_prop {K : Base} {x : List Tok} {τ : Tok} (h : Ent K x τ)
     (H : ∀ b ∈ x, ∃ m T, RealAt K (Univ .zero) m T b) : ∃ m T, RealAt K (Univ .zero) m T τ := by
   cases τ
@@ -355,8 +338,6 @@ theorem real_univ_of_sort {K : Base} {O : Oracle} {l : VLevel} {σ : Subst} {ρ 
     ∀ b ∈ x, RealAt K (Univ l) m T b :=
   fun b hb => RealAt.mono (fun _ hz => obs_sort.1 hz) b ((realAtL_iff x).1 hx b hb)
 
-/-- A function token realizable at a two-argument Π-type: its second argument has the second domain's
-class at a typed first argument. -/
 theorem real_lam2_dom {K : Base} {O : Oracle} (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U))
     {A1 A2 B m T : VExpr} {σ : Subst} {ρ : SEnv} {D1 t1 D2 t2 : VExpr} {x1 x2 : List Tok} {y : Tok}
     (h : RealAt K (Obs K O (.forallE A1 (.forallE A2 B)) σ ρ) m T (.lam D1 t1 x1 (.lam D2 t2 x2 y))) :
@@ -371,8 +352,6 @@ theorem real_lam2_dom {K : Base} {O : Oracle} (henv : K.env.Ordered) (hΓ₀ : O
   obtain ⟨t', _, _, e1, e2, _, _, _, ht', _, _⟩ := obs_pi_cod (Down.of_le henv hΓ₀ le hy₁)
   exact ⟨t1', ht1', e1, t', e2, ht'⟩
 
-/-- A function token realizable at a three-argument Π-type: its first argument converts to a typed
-`t1'`, and its third argument's type has the third domain's class at `t1'` and some typed second argument. -/
 theorem real_lam3_dom {K : Base} {O : Oracle} (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U))
     {A1 A2 A3 B m T : VExpr} {σ : Subst} {ρ : SEnv}
     {D1 t1 D2 t2 D3 t3 : VExpr} {x1 x2 x3 : List Tok} {y : Tok}
@@ -392,7 +371,6 @@ theorem real_lam3_dom {K : Base} {O : Oracle} (henv : K.env.Ordered) (hΓ₀ : O
   obtain ⟨_, _, _, e1, _⟩ := obs_pi_cod (Down.of_le henv hΓ₀ le2 hy₂)
   exact ⟨t1', eD1, et1, ht1', t2', e1⟩
 
-/-- A function token's codomain observation at `Sort 0` is realizable at `Prop`. -/
 theorem real_lam_prop {K : Base} {O : Oracle} (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U))
     {X m T : VExpr} {σ : Subst} {ρ : SEnv} {D t : VExpr}
     {x : List Tok} {y : Tok} (h : RealAt K (Obs K O (.forallE X (.sort .zero)) σ ρ) m T (.lam D t x y)) :
@@ -414,7 +392,6 @@ theorem arrow_prop {a b : VExpr} (ha : K.env.HasType K.U K.Γ a (.sort .zero))
     (.forallEDF ha (hb.weak henv))
 
 omit henv in
-/-- Two proofs of one proposition share their class. -/
 theorem tmEq_irrel {D t t' tp P : VExpr} (eD : TyEq K K.Γ D P) (et : TmEq K D t t')
     (ht' : K.env.HasType K.U K.Γ t' P) (htp : K.env.HasType K.U K.Γ tp P)
     (hP : K.env.HasType K.U K.Γ P (.sort .zero)) : TmEq K D t tp :=
@@ -422,7 +399,6 @@ theorem tmEq_irrel {D t t' tp P : VExpr} (eD : TyEq K K.Γ D P) (et : TmEq K D t
 
 end Irrel
 
-/-- Nothing is realizable at an arrow between propositions. -/
 theorem not_real_arrow_prop {K : Base} {O : Oracle} {σ : Subst} {ρ : SEnv} {X Y m T : VExpr}
     (hX : ∀ b, Raw K O X σ ρ b → RealAt K (Univ .zero) (X.subst σ) (.sort .zero) b)
     (hY : ∀ (t : VExpr) (x : List Tok) (y : Tok), Raw K O Y.lift (σ.cons t) (ρ.cons (· ∈ x)) y →
@@ -455,8 +431,6 @@ def IffRecRow (K : Base) (τ : Tok) : Prop :=
   ∃ (e1 e2 e3 e5 : VExpr × VExpr × List Tok) (D t : VExpr) (x : List Tok) (D1 t1 D2 t2 : VExpr) (y : Tok),
     τ = lamN [e1, e2, e3, (D, t, x), e5] y ∧ Ent K x (.lam D1 t1 [] (.lam D2 t2 [] y))
 
-/-- `Quot α r` observes its head at the level of `α`, with its arguments, and the type of `Quot.mk`'s one
-field: `α`, observed as `α` is. -/
 def QuotRow (K : Base) (ls : List VLevel) (τ : Tok) : Prop :=
   ∃ (e1 e2 : VExpr × VExpr × List Tok) (u : VLevel), ls = [u] ∧
     (τ = lamN [e1, e2] (.ind `Quot u [(e1.1, e1.2.1), (e2.1, e2.2.1)]) ∨
@@ -467,8 +441,6 @@ def QuotMkRow (ls : List VLevel) (τ : Tok) : Prop :=
   ∃ (D1 t1 D2 t2 D3 t3 : VExpr) (x1 x2 x3 : List Tok) (u : VLevel), ls = [u] ∧
     τ = lamN [(D1, t1, x1), (D2, t2, x2), (D3, t3, x3)] (.carg D3 t3 x3 (.cnil `Quot `Quot.mk [u]))
 
-/-- `Quot.lift α r β f h q` applies `f`'s observation to the element `a, xa` that `q` carries: read from a
-`Quot.mk` chain `q` entails, or, when `α` is a proposition, any `a : α` observed as nothing. -/
 def QuotLiftRow (K : Base) (ls : List VLevel) (τ : Tok) : Prop :=
   ∃ (e1 e2 e3 e5 : VExpr × VExpr × List Tok) (Df tf Dq tq a : VExpr) (xf xq xa : List Tok) (y : Tok),
     τ = lamN [e1, e2, e3, (Df, tf, xf), e5, (Dq, tq, xq)] y ∧
@@ -495,19 +467,19 @@ theorem coreRow_empty {K : Base} {c : Name} (h : c ∉ [`Eq.rec, `Iff.rec, `Quot
   unfold coreRow at hc
   by_cases h1 : c = `Eq.rec
   · exact h (by simp [h1])
-  rw [if_neg h1] at hc
+  rw [ite_eq_right h1] at hc
   by_cases h2 : c = `Iff.rec
   · exact h (by simp [h2])
-  rw [if_neg h2] at hc
+  rw [ite_eq_right h2] at hc
   by_cases h3 : c = `Quot
   · exact h (by simp [h3])
-  rw [if_neg h3] at hc
+  rw [ite_eq_right h3] at hc
   by_cases h4 : c = `Quot.mk
   · exact h (by simp [h4])
-  rw [if_neg h4] at hc
+  rw [ite_eq_right h4] at hc
   by_cases h5 : c = `Quot.lift
   · exact h (by simp [h5])
-  rw [if_neg h5] at hc
+  rw [ite_eq_right h5] at hc
   exact hc
 
 /-- Rows of a base environment: core rows, and delta rows for everything else. -/
@@ -547,7 +519,6 @@ variable {K : Base} (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.
 include henv hΓ₀ hK hP hPc
 
 omit henv hΓ₀ in
-/-- A core constant whose core row is empty has no rows. -/
 theorem rowO_core_empty {c : Name} (hc : c ∈ coreNames) (hrow : ∀ ls τ, ¬coreRow K c ls τ)
     {ls : List VLevel} {τ : Tok} : ¬rowO K P c ls τ := by
   intro h
@@ -580,7 +551,7 @@ theorem eqRec_sound (hd : K.env.defeqs Eq_rec_iota0) : DefeqSound K (rowO K P) E
     obtain ⟨⟨_, _, _, hp⟩, _⟩ := (rowO_fix hP _ _ _).1 hf
     rw [hPc _ _ _ (by decide)] at hp
     rcases hp with hp | ⟨df, hd, hdr, _⟩
-    · rw [coreRow, if_pos rfl] at hp
+    · rw [coreRow, ite_eq_left rfl] at hp
       obtain ⟨_, _, _, _, _, D, t, x, y'', heq, hxy⟩ := hp
       obtain ⟨hes, rfl⟩ := lamN_inj heq rfl
       simp only [List.cons.injEq] at hes
@@ -596,13 +567,11 @@ theorem eqRec_sound (hd : K.env.defeqs Eq_rec_iota0) : DefeqSound K (rowO K P) E
     rename_i t1 x1 t2 x2 t3 x3 t4 x4
     obtain ⟨ciR, hcR, huR, htyR⟩ := hK.eqRec
     obtain ⟨ciF, hcF, huF, htyF⟩ := hK.eqRefl
-    -- the reflexivity proof `Eq.refl t1 t2` and its type
     have hreflT : TelRaw K (rowO K P) (Eq_refl_tel.map (VExpr.instL [v])) .id ρnil
         [(_, t1, []), (_, t2, [])] _ _ := .cons ht1 trivial (.cons ht2 trivial .nil)
     have hrefl := hasType_appN_tel (res := Eq_refl_res.instL [v]) hreflT
       (hasType_const_tel hcF htyF hlsv (by rw [huF]; rfl))
     let refl := appN (.const `Eq.refl [v]) [t1, t2]
-    -- the row token, realizable at Eq.rec's type
     have htelR := TelRaw.append htel0 (.cons (A := (VExpr.bvar 3).instL [u, v]) (t := t2) ht2 hx2
       (.cons (A := (VExpr.app (.app (.app (.const `Eq [.param 1]) (.bvar 4)) (.bvar 3)) (.bvar 0)).instL
         [u, v]) (t := refl) (x := []) hrefl trivial .nil))
@@ -621,7 +590,7 @@ theorem eqRec_sound (hd : K.env.defeqs Eq_rec_iota0) : DefeqSound K (rowO K P) E
       exact (raw_appN_core_empty hK hP hPc (by decide) eqRefl_empty hb').elim) y hreal)
     rw [← instL_forallTel, ← Eq_rec_ty_eq, ← htyR] at hreal'
     have hrow := (rowO_fix hP `Eq.rec [u, v] _).2 ⟨⟨[u, v], hls, lvs_refl _, hPc _ `Eq.rec _ (by decide) ▸ .inl (by
-      rw [coreRow, if_pos rfl]
+      rw [coreRow, ite_eq_left rfl]
       exact ⟨_, _, _, _, _, _, _, _, _, rfl, Ent.mem y hy⟩)⟩, ciR, hcR, hreal'⟩
     refine Down.self ?_
     rw [show Eq_rec_iota0_lhsb.instL [u, v] = appN (.const `Eq.rec [u, v]) [.bvar 3, .bvar 2, .bvar 1,
@@ -649,7 +618,7 @@ theorem iffRec_sound (hd : K.env.defeqs Iff_rec_iota0) : DefeqSound K (rowO K P)
     obtain ⟨⟨_, _, _, hp⟩, _⟩ := (rowO_fix hP _ _ _).1 hf
     rw [hPc _ _ _ (by decide)] at hp
     rcases hp with hp | ⟨df, hd, hdr, _⟩
-    · rw [coreRow, if_neg (by decide), if_pos rfl] at hp
+    · rw [coreRow, ite_eq_right (by decide), ite_eq_left rfl] at hp
       obtain ⟨_, _, _, _, D, t, x, D1, t1, D2, t2, y₁, heq, hxy⟩ := hp
       obtain ⟨hes, rfl⟩ := lamN_inj heq rfl
       simp only [List.cons.injEq] at hes
@@ -683,7 +652,6 @@ theorem iffRec_sound (hd : K.env.defeqs Iff_rec_iota0) : DefeqSound K (rowO K P)
     obtain ⟨ciI, hcI, huI, htyI⟩ := hK.iffIntro
     have ha := real_univ_of_sort hx1
     have hb := real_univ_of_sort hx2
-    -- the proofs `mp`, `mpr` are observed as nothing
     have hxp : xp = [] := by
       cases xp with
       | nil => rfl
@@ -715,7 +683,6 @@ theorem iffRec_sound (hd : K.env.defeqs Iff_rec_iota0) : DefeqSound K (rowO K P)
       cases xs' with
       | nil => rfl
       | cons b _ => obtain ⟨_, h⟩ := Down.nonempty (hxs2 b (.head _)); exact nomatch h
-    -- the major premise `Iff.intro a b mp mpr` and its type
     have hintroT : TelRaw K (rowO K P) (Iff_intro_tel.map (VExpr.instL [])) .id ρnil
         [(_, ta, []), (_, tb, []), (_, tp, []), (_, tq, [])] _ _ :=
       .cons ht1 trivial (.cons ht2 trivial (.cons ht5 trivial (.cons ht6 trivial .nil)))
@@ -737,7 +704,7 @@ theorem iffRec_sound (hd : K.env.defeqs Iff_rec_iota0) : DefeqSound K (rowO K P)
       exact (raw_appN_core_empty hK hP hPc (by decide) iffIntro_empty hb').elim) y hreal)
     rw [← instL_forallTel, ← Iff_rec_ty_eq, ← htyR] at hreal'
     have hrow := (rowO_fix hP `Iff.rec [u] _).2 ⟨⟨[u], hls, lvs_refl _, hPc _ `Iff.rec _ (by decide) ▸ .inl (by
-      rw [coreRow, if_neg (by decide), if_pos rfl]
+      rw [coreRow, ite_eq_right (by decide), ite_eq_left rfl]
       exact ⟨_, _, _, _, _, _, _, D, t, D', t', _, rfl, Ent.mem _ hf2⟩)⟩,
       ciR, hcR, hreal'⟩
     refine Down.self ?_
@@ -761,7 +728,6 @@ theorem nonemptyRec_sound (hd : K.env.defeqs Nonempty_rec_iota0) :
     simp only [Nonempty_rec_iota0_tel, List.map_cons, List.map_nil] at htel
     rcases htel with _ | ⟨ht1, hx1, _ | ⟨ht2, hx2, _ | ⟨ht3, hx3, _ | ⟨ht4, hx4, _ | _⟩⟩⟩⟩
     rename_i tα xα tm xm tf xf ta xa
-    -- the result is a proposition, so nothing is realizable at it
     refine (RealAt.prop_empty y (fun τ ⟨L, hL, le⟩ => RealAt.down_prop le fun τ' hτ' => ?_) hreal).elim
     replace hτ' := hL τ' hτ'
     rw [show Nonempty_rec_iota0_res.instL [u] = .app (.bvar 2) (appN (.const `Nonempty.intro [u])
@@ -770,7 +736,6 @@ theorem nonemptyRec_sound (hd : K.env.defeqs Nonempty_rec_iota0) :
     exact real_lam_prop henv hΓ₀ ((realAtL_iff xm).1 hx2 _ hm)
 
 omit henv hΓ₀ hK hP hPc in
-/-- Tokens realizable at a type in a universe equivalent to `Prop`'s: none. -/
 theorem nil_of_real_prop {u : VLevel} (hu : u ≈ .zero) {X mα Tα m T : VExpr} {σ : Subst} {ρ : SEnv}
     {xα x : List Tok} (hα : ∀ b ∈ xα, RealAt K (Univ u) mα Tα b)
     (hX : ∀ b, Raw K (rowO K P) X σ ρ b ↔ b ∈ xα)
@@ -801,13 +766,12 @@ theorem quotLift_sound (hd : K.env.defeqs quotDefEq) (hηQ : ¬K.etaT `Quot) :
     obtain ⟨⟨ls', _, hlv, hp⟩, _⟩ := (rowO_fix hP _ _ _).1 hf
     rw [hPc _ _ _ (by decide)] at hp
     replace hp := hp.resolve_right fun ⟨df, hd, hdr, _⟩ => hK.noDelta df hd _ hdr (by decide)
-    rw [coreRow, if_neg (by decide), if_neg (by decide), if_neg (by decide), if_neg (by decide),
-      if_pos rfl] at hp
+    rw [coreRow, ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_right (by decide),
+      ite_eq_left rfl] at hp
     obtain ⟨_, _, _, _, Df, tf0, Dq, tq0, a, xf, xq, xa, y₀, heq, hq, D, t, x, hfx, hta, hxa⟩ := hp
     obtain ⟨hes, rfl⟩ := lamN_inj heq rfl
     simp only [List.cons.injEq] at hes
     obtain ⟨-, -, -, rfl, -, rfl, -⟩ := hes
-    -- the minor premise `f`'s token, its realizability and its domain
     have hfo := Down.ent henv hΓ₀ h4 hfx
     obtain ⟨L, hL, hE⟩ := hfo
     obtain ⟨D', t', x', y'', hm, eD, et⟩ := hE.lam_pick
@@ -818,7 +782,7 @@ theorem quotLift_sound (hd : K.env.defeqs quotDefEq) (hηQ : ¬K.etaT `Quot) :
     have etf : TmEq K D t t'' := et.trans (et'.conv eD.symm)
     rw [show (VExpr.app (.bvar 2) (.bvar 0)).instL [u, v] = .app (.bvar 2) (.bvar 0) from rfl]
     rcases hq with ⟨D3, ls', hch⟩ | ⟨u', v', rfl, hu', rfl⟩
-    · -- `q` is a join of `Quot.mk` chains: read their one field
+    ·
       obtain ⟨L5, hL5, hE5⟩ := Down.ent henv hΓ₀ h6 hch
       have hmem : ∀ D' t' x' r', .carg D' t' x' r' ∈ L5 → TyEq K K.Γ D' tα ∧
           TmEq K D' t' ta ∧ ∀ b ∈ x', Down K (· ∈ xa') b := by
@@ -828,7 +792,7 @@ theorem quotLift_sound (hd : K.env.defeqs quotDefEq) (hηQ : ¬K.etaT `Quot) :
         obtain ⟨⟨_, _, _, hpm⟩, ci, hci, hrealmk⟩ := (rowO_fix hP _ _ _).1 hmk
         rw [hPc _ _ _ (by decide)] at hpm
         replace hpm := hpm.resolve_right fun ⟨df, hd, hdr, _⟩ => hK.noDelta df hd _ hdr (by decide)
-        rw [coreRow, if_neg (by decide), if_neg (by decide), if_neg (by decide), if_pos rfl] at hpm
+        rw [coreRow, ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_left rfl] at hpm
         obtain ⟨D1, t1, D2, t2, D3, t3, x1, x2, x3, u', -, heqm⟩ := hpm
         obtain ⟨hesm, hyq⟩ := lamN_inj heqm rfl
         simp only [List.cons.injEq] at hesm
@@ -853,7 +817,7 @@ theorem quotLift_sound (hd : K.env.defeqs quotDefEq) (hηQ : ¬K.etaT `Quot) :
       refine Raw_app_intro (f := .bvar 2) (a := .bvar 0) henv hΓ₀ ⟨L, hL, hE⟩
         (hta.trans (e3.conv (eD3α.trans eDα.symm))) fun b hb => ?_
       exact Down.ent henv hΓ₀ (fun c hc => Down.ent henv hΓ₀ hX (hxX c hc)) (hxa b hb)
-    · -- `α` is a proposition: any typed argument will do
+    ·
       rcases hlv with _ | ⟨hu, _⟩
       obtain rfl := nil_of_ent_nil hxa
       have hu0 : u ≈ .zero := lv_trans (lv_symm hu) hu'
@@ -873,7 +837,6 @@ theorem quotLift_sound (hd : K.env.defeqs quotDefEq) (hηQ : ¬K.etaT `Quot) :
     obtain ⟨ciQ, hcQ, huQ, htyQ⟩ := hK.quot
     rw [show (VExpr.app (.bvar 2) (.bvar 0)).instL [u, v] = .app (.bvar 2) (.bvar 0) from rfl] at hy
     obtain ⟨D, t, x, hfm, hta, hxa⟩ := raw_app_iff.1 hy
-    -- `Quot α r` observes its head
     have hQT : TelRaw K (rowO K P) (quotTel.map (VExpr.instL [u])) .id ρnil
         [(_, tα, xα), (_, tr, xr)] _ _ := .cons ht1 hx1 (.cons ht2 hx2 .nil)
     have hrealQ := real_lamN_id (res := (VExpr.sort (.param 0)).instL [u]) (m := .const `Quot [u]) hQT
@@ -882,7 +845,7 @@ theorem quotLift_sound (hd : K.env.defeqs quotDefEq) (hηQ : ¬K.etaT `Quot) :
       (by unfold RealAt; exact ⟨u, obs_sort.2 ⟨u, rfl, lv_refl⟩, lv_refl⟩)
     rw [← instL_forallTel, ← quot_ty, ← htyQ] at hrealQ
     have hQrow := (rowO_fix hP `Quot [u] _).2 ⟨⟨[u], hlsu, lvs_refl _, hPc _ `Quot _ (by decide) ▸ .inl (by
-      rw [coreRow, if_neg (by decide), if_neg (by decide), if_pos rfl]
+      rw [coreRow, ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_left rfl]
       exact ⟨_, _, u, rfl, .inl rfl⟩)⟩, ciQ, hcQ, hrealQ⟩
     have hind : ∀ {σ : Subst} {ρ : SEnv} (A R : VExpr), A.subst σ = tα → R.subst σ = tr →
         (∀ b ∈ xα, Down K (Raw K (rowO K P) A σ ρ) b) →
@@ -892,7 +855,6 @@ theorem quotLift_sound (hd : K.env.defeqs quotDefEq) (hηQ : ¬K.etaT `Quot) :
             ((relTy.instL [u]).subst (Subst.id.cons tα), tr)]) :=
       fun A R hA hR hxA hxR => Down.self ((raw_appN [A, R] (.const `Quot [u]) _).2
         ⟨_, hQrow, .cons ⟨.inl hA.symm, hxA⟩ (.cons ⟨.inl hR.symm, hxR⟩ .nil)⟩)
-    -- `Quot α r` observes the type of `Quot.mk`'s field as `α`'s observations
     have hfty : ∀ {σ : Subst} {ρ : SEnv} (A R : VExpr), A.subst σ = tα → R.subst σ = tr →
         (∀ b ∈ xα, Down K (Raw K (rowO K P) A σ ρ) b) →
         (∀ b ∈ xr, Down K (Raw K (rowO K P) R σ ρ) b) → ∀ y, Ent K xα y →
@@ -905,15 +867,14 @@ theorem quotLift_sound (hd : K.env.defeqs quotDefEq) (hηQ : ¬K.etaT `Quot) :
           exact ⟨⟨u, obs_sort.2 ⟨u, rfl, lv_refl⟩⟩, u, RealAt.down_univ y hy (real_univ_of_sort hx1) .refl⟩)
       rw [← instL_forallTel, ← quot_ty, ← htyQ] at hrealF
       have hrow := (rowO_fix hP `Quot [u] _).2 ⟨⟨[u], hlsu, lvs_refl _, hPc _ `Quot _ (by decide) ▸ .inl (by
-        rw [coreRow, if_neg (by decide), if_neg (by decide), if_pos rfl]
+        rw [coreRow, ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_left rfl]
         exact ⟨_, _, u, rfl, .inr ⟨y, hy, rfl⟩⟩)⟩, ciQ, hcQ, hrealF⟩
       exact Down.self ((raw_appN [A, R] (.const `Quot [u]) _).2
         ⟨_, hrow, .cons ⟨.inl hA.symm, hxA⟩ (.cons ⟨.inl hR.symm, hxR⟩ .nil)⟩)
-    -- the `Quot.mk α r a` chain: its one field
     let ch : Tok := .carg (((VExpr.bvar 1).instL [u]).subst ((Subst.id.cons tα).cons tr)) ta xa'
       (.cnil `Quot `Quot.mk [u])
     by_cases hu0 : u ≈ .zero
-    · -- `α` is a proposition: `a` and the chain carry nothing
+    ·
       have hxa0 : xa' = [] := nil_of_real_prop hu0 (real_univ_of_sort hx1) (fun _ => Iff.rfl) hx6
       subst hxa0
       obtain rfl : x = [] := by
@@ -932,8 +893,8 @@ theorem quotLift_sound (hd : K.env.defeqs quotDefEq) (hηQ : ¬K.etaT `Quot) :
       have hrealL := real_lamN_id (res := (VExpr.bvar 3).instL [u, v]) (m := .const `Quot.lift [u, v]) hLT hreal
       rw [← instL_forallTel, ← quotLift_ty, ← htyL] at hrealL
       have hLrow := (rowO_fix hP `Quot.lift [u, v] _).2 ⟨⟨[u, v], hls, lvs_refl _, hPc _ `Quot.lift _ (by decide) ▸ .inl (by
-        rw [coreRow, if_neg (by decide), if_neg (by decide), if_neg (by decide), if_neg (by decide),
-          if_pos rfl]
+        rw [coreRow, ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_right (by decide),
+          ite_eq_left rfl]
         exact ⟨_, _, _, _, _, _, _, _, ta, _, _, [], y, rfl, .inr ⟨u, v, rfl, hu0, rfl⟩, D, t, [],
           Ent.mem _ hfm, hta, fun b hb => nomatch hb⟩)⟩, ciL, hcL, hrealL⟩
       refine Down.self ?_
@@ -943,7 +904,7 @@ theorem quotLift_sound (hd : K.env.defeqs quotDefEq) (hηQ : ¬K.etaT `Quot) :
         fun b hb => Down.self hb⟩ (.cons ⟨.inl rfl, fun b hb => Down.self hb⟩ (.cons ⟨.inl rfl,
         fun b hb => Down.self hb⟩ (.cons ⟨.inl rfl, fun b hb => Down.self hb⟩ (.cons ⟨.inl rfl,
         fun b hb => nomatch hb⟩ .nil)))))⟩
-    · -- `α` is not a proposition: `q` observes the chain of its field
+    ·
       have hmkT : TelRaw K (rowO K P) (quotMkTel.map (VExpr.instL [u])) .id ρnil
           [(_, tα, xα), (_, tr, xr), (_, ta, xa')] _ _ := .cons ht1 hx1 (.cons ht2 hx2 (.cons ht6 hx6 .nil))
       have hmk := hasType_appN_tel (res := VExpr.instL [u]
@@ -975,7 +936,7 @@ theorem quotLift_sound (hd : K.env.defeqs quotDefEq) (hηQ : ¬K.etaT `Quot) :
         (hchreal (.bvar 2) (.bvar 1) rfl rfl (fun b hb => Down.self hb) (fun b hb => Down.self hb))
       rw [← instL_forallTel, ← quotMk_ty, ← htyM] at hrealM
       have hMrow := (rowO_fix hP `Quot.mk [u] _).2 ⟨⟨[u], hlsu, lvs_refl _, hPc _ `Quot.mk _ (by decide) ▸ .inl (by
-        rw [coreRow, if_neg (by decide), if_neg (by decide), if_neg (by decide), if_pos rfl]
+        rw [coreRow, ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_left rfl]
         exact ⟨_, _, _, _, _, _, _, _, _, u, rfl, rfl⟩)⟩, ciM, hcM, hrealM⟩
       have hLT : TelRaw K (rowO K P) (quotLiftTel.map (VExpr.instL [u, v])) .id ρnil
           [(_, tα, xα), (_, tr, xr), (_, tβ, xβ), (_, tf, xf'), (_, th, xh), (_, _, [ch])] _ _ :=
@@ -985,8 +946,8 @@ theorem quotLift_sound (hd : K.env.defeqs quotDefEq) (hηQ : ¬K.etaT `Quot) :
       have hrealL := real_lamN_id (res := (VExpr.bvar 3).instL [u, v]) (m := .const `Quot.lift [u, v]) hLT hreal
       rw [← instL_forallTel, ← quotLift_ty, ← htyL] at hrealL
       have hLrow := (rowO_fix hP `Quot.lift [u, v] _).2 ⟨⟨[u, v], hls, lvs_refl _, hPc _ `Quot.lift _ (by decide) ▸ .inl (by
-        rw [coreRow, if_neg (by decide), if_neg (by decide), if_neg (by decide), if_neg (by decide),
-          if_pos rfl]
+        rw [coreRow, ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_right (by decide),
+          ite_eq_left rfl]
         exact ⟨_, _, _, _, _, _, _, _, ta, _, _, xa', y, rfl,
           .inl ⟨_, _, Ent.mem _ (List.mem_singleton_self _)⟩, D, t, x,
           Ent.mem _ hfm, hta,
@@ -1005,7 +966,6 @@ theorem quotLift_sound (hd : K.env.defeqs quotDefEq) (hηQ : ¬K.etaT `Quot) :
 
 end Core
 
-/-- At a constant that is not a core name, the base rows are its delta rows. -/
 theorem baseRows_delta {K : Base} {c : Name} (hnc : c ∉ coreNames) (O : Oracle) :
     baseRows K O c = deltaRows K O c := by
   funext ls τ
@@ -1014,7 +974,6 @@ theorem baseRows_delta {K : Base} {c : Name} (hnc : c ∉ coreNames) (O : Oracle
     simp only [coreNames, List.mem_cons, List.mem_nil_iff, or_false]
     rcases h with rfl | rfl | rfl | rfl | rfl <;> simp)))
 
-/-- The four core equations are sound for rows that agree with the base rows at the core names. -/
 theorem coreRule_sound {K : Base} (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U))
     (hK : CoreEnv K.env) {P : RowKind} (hP : P.Mono)
     (hPc : ∀ O c ls, c ∈ coreNames → P O c ls = baseRows K O c ls) (hηQ : ¬K.etaT `Quot) {df : VDefEq}
@@ -1026,8 +985,6 @@ theorem coreRule_sound {K : Base} (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K
   · exact nonemptyRec_sound henv hΓ₀ hK hP hPc hd
   · exact quotLift_sound henv hΓ₀ hK hP hPc hd hηQ
 
-/-- 5c: chain inversion for every ordered environment whose declared defeqs are the four core ι
-equations and unique δ rows of non-core constants typed at their declared type. -/
 theorem injChain_of_core {env : VEnv} (henv : env.Ordered) (hcore : CoreEnv env)
     (hdf : ∀ df, env.defeqs df → df ∈ coreDefeqs ∨ ∃ c ci, DeltaRow df c ∧ env.constants c = some ci ∧
       ci.type = df.type ∧ ∀ df', env.defeqs df' → DeltaRow df' c → df' = df) :
@@ -1040,8 +997,6 @@ theorem injChain_of_core {env : VEnv} (henv : env.Ordered) (hcore : CoreEnv env)
       (baseRows_delta (hcore.noDelta df hd c hrow)) huniq
 
 
-/-- The core environment meets 5c's hypotheses: so chain inversion holds for `baseU` once it is shown
-ordered (c34's `checkEnvK_ordered` covers every `CheckEnvK` environment, `baseU` first). -/
 theorem coreEnv_coreEnv : CoreEnv coreEnv where
   noDelta df h c hc := by
     simp only [coreEnv, coreDefeqs, List.mem_cons, List.mem_nil_iff, or_false] at h

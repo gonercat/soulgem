@@ -1,17 +1,23 @@
-import Soulgem.SpecK.NatOps.NumFix
+module
 
-/-! The bitwise family (a file that this repository does not hold §12): `Nat.land`, `Nat.lor`, `Nat.xor` through `Nat.bitwise g`, compiled by
-`WellFounded.Nat.fix` (the fix layer, NumFix.lean) with a body of five tests. Every fact is a checked row cited at
-numerals; holes come from Gen (untrusted) and only make certification fail when wrong. -/
+public import Soulgem.SpecK.NatOps.NumFix
+import all Init.Control.State
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Repr
+import all Init.Prelude
+import all Init.Util
+import all Lean.Level
+
+@[expose] public section
+
+/-! The bitwise family (a file that this repository does not hold §12) -/
 
 namespace Soulgem.SpecK.NatOps
 open Lean4Lean VExpr VEnv
 
 variable {env : VEnv}
 
-/-- One test step over any telescope (§12 `stepΔ`): at closed arguments `as` with the discriminant computed to `b`,
-the test's `dt` reduces to the branch row's rhs at `as ++ [refl]`, and the child telescope (the parent's plus
-`rt.inst b`) has arguments for the next test. -/
 theorem TestTpl.stepΔ (T : TestTpl) (hc : Closed env)
     (hB : env.HasType 0 [] boolTy (.sort (.succ .zero))) {Δ as : List VExpr} (hA : Args env 0 Δ as [])
     (hT : RowsOk env (T.eqnsΔ Δ)) {b : Bool} {rhs : VExpr}
@@ -31,7 +37,7 @@ theorem TestTpl.stepΔ (T : TestTpl) (hc : Closed env)
   have H := citeN hc A' (RowOk.sound hrow)
   have m := instArgs_liftN_mid as [instArgs as as.length T.rf] 0 (cond b T.th T.el)
   have b0 := instArgs_snoc_bvar0 (instArgs as as.length T.rf) as
-  simp only [List.length_append, List.length_singleton, List.length_cons, List.length_nil, Nat.add_zero, hn,
+  simp only [List.length_append, List.length_cons, List.length_nil, Nat.add_zero, hn,
     instArgs_app] at H m
   rw [m, b0] at H
   cases b <;> simpa [natTy, instArgs_const] using H
@@ -80,7 +86,6 @@ def rows : List (List VExpr × VExpr × VExpr × VExpr) :=
    ([gTy, natTy, natTy], app2V (.app (.const ``Nat.bitwise []) (.bvar 2)) (.bvar 1) (.bvar 0),
       .app (h.fx.fix.liftN 2) (h.fx.stE (.bvar 1) (.bvar 0)), natTy)]
 
-/-- Everything `certifyBits` checks for the shared part: the fix layer at `P = [g]`, the body's rows, the tests. -/
 def allRows : List (List VExpr × VExpr × VExpr × VExpr) :=
   h.fx.rows [gTy] ++ h.rows ++ h.t1.eqnsΔ h.S ++ h.c1.eqnsΔ (h.S1 true) ++ h.t2.eqnsΔ (h.S1 false) ++
     h.c2.eqnsΔ (h.S2 true) ++ h.tk.eqnsΔ (h.S2 false)
@@ -93,14 +98,12 @@ def opRows (op : Name) (g : VExpr) (gf : Bool → Bool → Bool) : List (List VE
 
 end BitsHoles
 
-/-- A checked row cited at closed arguments for its whole telescope. -/
 theorem rowAt (hc : Closed env) {Δ as : List VExpr} (hA : Args env 0 Δ as [])
     {l r T : VExpr} (hrow : RowOk env (Δ, l, r, T)) :
     env.IsDefEq 0 [] (instArgs as as.length l) (instArgs as as.length r) (instArgs as as.length T) := by
   have hn : Δ.length = as.length := by have := hA.length; simp at this; omega
   simpa [hn] using citeN hc hA (RowOk.sound hrow)
 
-/-- `Bool.beq x true` computes to `x`'s value (the fix layer's `Bool.beq` rows plus the `false` row). -/
 theorem beqTrue {fx : FixHoles} {P : List VExpr} (R : FixHoles.RowsOK env fx P)
     (hf : env.IsDefEq 0 [] (FixHoles.boolBeq (boolV false) (boolV true)) (boolV false) boolTy)
     {x : VExpr} {c : Bool} (hx : env.IsDefEq 0 [] x (boolV c) boolTy) :
@@ -112,8 +115,6 @@ theorem beqTrue {fx : FixHoles} {P : List VExpr} (R : FixHoles.RowsOK env fx P)
   · exact h1'.trans hf
   · exact h1'.trans R.beqTT
 
-/-- The bits body's facts at one step `(k, n, m, q)` (`BitsBody`, at the step's own recursive function
-`D.recF k n m q`): each test as `testU` delivers it, the leaves, and the recursion split. -/
 structure BitsBody (env : VEnv) (U : Nat) (D : FixGo env U) (g : Bool → Bool → Bool) where
   B : Nat → Nat → Nat → VExpr → VExpr
   C1 : Nat → Nat → Nat → VExpr → VExpr
@@ -140,7 +141,6 @@ structure BitsBody (env : VEnv) (U : Nat) (D : FixGo env U) (g : Bool → Bool �
     env.HasType U [] p (D.lt (D.stX X1 X2) (unary n)) ∧
     env.IsDefEq U [] (R k n m q) (.app (.app (D.recF (unary k) n m q) (D.stX X1 X2)) p) natTy
 
-/-- The body computes `Nat.bitwise g` (cases as `Nat.bitwise.eq_1`), given the recursive calls. -/
 theorem BitsBody.bodyU {U : Nat} {D : FixGo env U} {g : Bool → Bool → Bool} (W : BitsBody env U D g) :
     D.Body (Nat.bitwise g) := by
   intro k n m q hk hq ih
@@ -200,7 +200,6 @@ theorem eqns_ok {h : BitsHoles} (hr : RowsOk env h.allRows) {T : TestTpl}
     {Δ : List VExpr} (hm : ∀ r ∈ T.eqnsΔ Δ, r ∈ h.allRows) : RowsOk env (T.eqnsΔ Δ) :=
   fun r h' => mem_ok hr (hm r h')
 
-/-- T1 (`n = 0`): `dt` steps to C1's or T2's `dt` at the arguments extended by T1's `refl`. -/
 theorem stepT1 (hc : Closed env) (F : Op.AddFacts env) (G : Op.BeqFacts env)
     {h : BitsHoles} {g : VExpr} (hg : env.HasType 0 [] g gTy) (hr : RowsOk env h.allRows)
     {k n m : Nat} {q : VExpr} (hq : env.HasType 0 [] q (h.fx.ltH (h.fx.stE (unary n) (unary m)) (unary (k + 1))))
@@ -247,7 +246,6 @@ def a7 (h : BitsHoles) (g : VExpr) (k n m : Nat) (q : VExpr) : List VExpr :=
 theorem a6_length (h : BitsHoles) g k n m q : (h.a6 g k n m q).length = 6 := by simp [a6, a5]
 theorem a7_length (h : BitsHoles) g k n m q : (h.a7 g k n m q).length = 7 := by simp [a7, a6, a5]
 
-/-- T2 (`m = 0`), under T1's else branch. -/
 theorem stepT2 (hc : Closed env) (F : Op.AddFacts env) (G : Op.BeqFacts env)
     {h : BitsHoles} {g : VExpr} (hr : RowsOk env h.allRows) {k n m : Nat} {q : VExpr}
     (A : Args env 0 (h.S1 false) (h.a6 g k n m q) []) (b : Bool) (hb : (m == 0) = b) :
@@ -278,25 +276,20 @@ theorem stepT2 (hc : Closed env) (F : Op.AddFacts env) (G : Op.BeqFacts env)
       (mem_ok hr (by simp [allRows, rows, S2])) hd'
     exact ⟨by simpa [a7] using h1, by simpa [S2, a7] using h2⟩
 
-/-- The discriminant `Bool.beq x true` of a test whose `x` computes to `c`, from the `Bool.beq false true` row. -/
 theorem discBeq {h : BitsHoles} (hr : RowsOk env h.allRows)
     {x : VExpr} {c : Bool} (hx : env.IsDefEq 0 [] x (boolV c) boolTy) :
     env.IsDefEq 0 [] (FixHoles.boolBeq x (boolV true)) (boolV c) boolTy :=
   beqTrue (h.fx.rows_ok [gTy] (fx_ok hr)) (RowOk.sound (mem_ok hr
     (r := ([], FixHoles.boolBeq (boolV false) (boolV true), boolV false, boolTy)) (by simp [allRows, rows]))) hx
 
-/-- `g a b` is a congruence in both Bool arguments. -/
 theorem gApp {g a a' b b' : VExpr} (hg : env.HasType 0 [] g gTy) (ha : env.IsDefEq 0 [] a a' boolTy)
     (hb : env.IsDefEq 0 [] b b' boolTy) : env.IsDefEq 0 [] (app2V g a b) (app2V g a' b') boolTy := by
   simpa [app2V, gTy, boolTy, VExpr.inst] using VEnv.IsDefEq.appDF (.appDF hg ha) hb
 
-/-- K's parity argument: `Nat.beq (n % 2) 1` computes to `decide (n % 2 = 1)`. -/
 theorem parity (F : Op.AddFacts env) (G : Op.BeqFacts env) (D : Op.ModFacts env) (n : Nat) :
     env.IsDefEq 0 [] (natBeq (natMod (unary n) (unary 2)) (unary 1)) (boolV (decide (n % 2 = 1))) boolTy :=
   (NatFacts.app2 G.beq (D.eqn n 2) (unary_typed F.zero F.succ 1)).trans (G.beqU (n % 2) 1)
 
-/-- A test's two leaves (C1, C2, K): its discriminant computes to `c`, and the branch rows give `rT`/`rE`, which
-compute (at any reflects proof `r`) to `eT`/`eE`. -/
 theorem leafC (hc : Closed env) {h : BitsHoles}
     (hr : RowsOk env h.allRows)
     {T : TestTpl} {Δ as : List VExpr} (A : Args env 0 Δ as []) (hT : ∀ r ∈ T.eqnsΔ Δ, r ∈ h.allRows)
@@ -314,8 +307,6 @@ theorem leafC (hc : Closed env) {h : BitsHoles}
   · have ⟨h1, _⟩ := T.stepΔ hc R.boolT A (eqns_ok hr hT) (b := true) (rhs := rT) (mem_ok hr hthen) hd
     simpa using h1.trans (hiT _)
 
-/-- K (the parity test), under T2's else branch: given the recursive call's value `v`, the leaves `r + r + 1` and
-`r + r` compute as `Nat.bitwise.eq_1` says. -/
 theorem stepK (hc : Closed env) (F : Op.AddFacts env) (G : Op.BeqFacts env)
     (D : Op.ModFacts env) {h : BitsHoles} {g : VExpr} {gf : Bool → Bool → Bool} (hg : env.HasType 0 [] g gTy)
     (htr : ∀ x y, env.IsDefEq 0 [] (app2V g (boolV x) (boolV y)) (boolV (gf x y)) boolTy)
@@ -349,12 +340,11 @@ theorem stepK (hc : Closed env) (F : Op.AddFacts env) (G : Op.BeqFacts env)
   · simp only [natAdd, instArgs_app, instArgs_const, e]
     exact (add hR hR).trans (F.addU v v)
 
-/-- The certified rows give the bits body over the shared fix layer at `P = [g]` (`BitsBody`). -/
 def toBitsBody (hc : Closed env) (F : Op.AddFacts env) (G : Op.BeqFacts env)
     (Dv : Op.DivFacts env) (M : Op.ModFacts env) {h : BitsHoles} {g : VExpr} {gf : Bool → Bool → Bool} (hg : env.HasType 0 [] g gTy)
     (htr : ∀ x y, env.IsDefEq 0 [] (app2V g (boolV x) (boolV y)) (boolV (gf x y)) boolTy)
     (hr : RowsOk env h.allRows) :
-    BitsBody env 0 (h.fx.toFixGo [gTy] [g] hc F (.cons hg .nil) (fx_ok hr)) gf where
+    BitsBody env 0 (h.fx.toFixGo [gTy] [g] hc F.toBase (.cons hg .nil) (fx_ok hr)) gf where
   B k n m q := instArgs (a5 g k n m q) 5 h.t1.dt
   C1 k n m q := instArgs (h.a6 g k n m q) 6 h.c1.dt
   E1 k n m q := instArgs (h.a6 g k n m q) 6 h.t2.dt
@@ -459,7 +449,7 @@ def toBitsBody (hc : Closed env) (F : Op.AddFacts env) (G : Op.BeqFacts env)
         instArgs (h.a6 g k n m q) (h.a6 g k n m q).length h.t2.rf] 0 h.fx.recT
     have hX1 := Dv.eqn (U := 0) (Γ := []) n 2
     have hX2 := Dv.eqn (U := 0) (Γ := []) m 2
-    obtain ⟨_, _, hcall⟩ := (h.fx.toFixGo [gTy] [g] hc F (.cons hg .nil) (fx_ok hr)).recCall k n m q _ _ _ hq
+    obtain ⟨_, _, hcall⟩ := (h.fx.toFixGo [gTy] [g] hc F.toBase (.cons hg .nil) (fx_ok hr)).recCall k n m q _ _ _ hq
       hX1.hasType.1 hX2.hasType.1 Hk
     refine ⟨_, _, _, hX1, hX2, Hk, ?_⟩
     have e : instArgs (h.a7 g k n m q) 7 h.R0 = .app (.app (instArgs (a5 g k n m q) 5 h.fx.recT)
@@ -469,8 +459,6 @@ def toBitsBody (hc : Closed env) (F : Op.AddFacts env) (G : Op.BeqFacts env)
     rw [e]
     exact hcall.hasType.1
 
-/-- One operation computes on numerals, `op n m ≡ Nat.bitwise gf n m`: its rows, the bitwise entry row, and the
-fix layer's entry with the body. -/
 theorem bitsOpU (hc : Closed env) (F : Op.AddFacts env) (G : Op.BeqFacts env)
     (Dv : Op.DivFacts env) (M : Op.ModFacts env) {h : BitsHoles} (hr : RowsOk env h.allRows) {op : Name} {g : VExpr}
     {gf : Bool → Bool → Bool} (ho : RowsOk env (opRows op g gf)) (n m : Nat) :
@@ -484,13 +472,13 @@ theorem bitsOpU (hc : Closed env) (F : Op.AddFacts env) (G : Op.BeqFacts env)
   have cU : ∀ n, (unary n).ClosedN := fun n => typed_closed hc (tU (Γ := []) n)
   have cg := typed_closed hc hg
   have cmk := typed_closed hc (h.fx.rows_ok [gTy] (fx_ok hr)).mkTy
-  have e := (h.fx.toFixEntry [gTy] [g] hc F G (.cons hg .nil) (fx_ok hr)).entryU (Nat.bitwise gf)
+  have e := (h.fx.toFixEntry [gTy] [g] hc F.toBase G (.cons hg .nil) (fx_ok hr)).entryU (Nat.bitwise gf)
     (toBitsBody hc F G Dv M hg htr hr).bodyU n m
-  have H1 := rowAt hc (FixHoles.args2 [] [] F .nil n m) (mo (r := ([natTy, natTy], app2 op (.bvar 1) (.bvar 0),
+  have H1 := rowAt hc (FixHoles.args2 [] [] F.toBase .nil n m) (mo (r := ([natTy, natTy], app2 op (.bvar 1) (.bvar 0),
     app2V (.app (.const ``Nat.bitwise []) g) (.bvar 1) (.bvar 0), natTy)) (by simp [opRows]))
-  simp [instArgs, VExpr.inst, instVar, app2, app2V, natTy, closed_lift (cU _), closed_inst (cU _), closed_lift cg,
+  simp [instArgs, VExpr.inst, instVar, app2, app2V, natTy, closed_lift (cU _), closed_inst (cU _), 
     closed_inst cg] at H1
-  have H2 := rowAt hc (FixHoles.args2 [gTy] [g] F (.cons hg .nil) n m) (mem_ok hr (r := ([gTy, natTy, natTy],
+  have H2 := rowAt hc (FixHoles.args2 [gTy] [g] F.toBase (.cons hg .nil) n m) (mem_ok hr (r := ([gTy, natTy, natTy],
     app2V (.app (.const ``Nat.bitwise []) (.bvar 2)) (.bvar 1) (.bvar 0),
     .app (h.fx.fix.liftN 2) (h.fx.stE (.bvar 1) (.bvar 0)), natTy)) (by simp [allRows, rows]))
   have mfx : instArgs [g, unary n, unary m] 3 (h.fx.fix.liftN 2) = instArgs [g] 1 h.fx.fix :=
@@ -500,41 +488,16 @@ theorem bitsOpU (hc : Closed env) (F : Op.AddFacts env) (G : Op.BeqFacts env)
   have v1 : instArgs [g, unary n, unary m] 3 (.bvar 1) = unary n := by
     simp [instArgs, VExpr.inst, instVar, closed_lift (cU _), closed_inst (cU _)]
   have v0 : instArgs [g, unary n, unary m] 3 (.bvar 0) = unary m := by
-    simp [instArgs, VExpr.inst, instVar, closed_lift (cU _), closed_inst (cU _)]
+    simp [instArgs, VExpr.inst, instVar, closed_lift (cU _)]
   simp only [List.singleton_append, List.length_cons, List.length_nil, Nat.reduceAdd, instArgs_app, instArgs_const,
     app2V, FixHoles.stE, instArgs_closedE cmk, mfx, v0, v1, v2, natTy] at H2
   exact H1.trans (H2.trans e)
 end BitsHoles
 
-/-- The bits family's certificate: the three constants' types, the shared and body rows, and each operation's rows
-(its Bool function's typing and truth table, and `op ≡ Nat.bitwise g`). -/
-def certifyBits (env : VEnv) (cv : Conv) (h : BitsHoles) : Bool :=
-  constIs env ``Nat.land natFn2 && constIs env ``Nat.lor natFn2 && constIs env ``Nat.xor natFn2 &&
-    h.allRows.all (checkRow env cv) && (BitsHoles.opRows ``Nat.land h.gAnd and).all (checkRow env cv) &&
-    (BitsHoles.opRows ``Nat.lor h.gOr or).all (checkRow env cv) &&
-    (BitsHoles.opRows ``Nat.xor h.gXor bne).all (checkRow env cv)
-
-theorem certifyBits_sound {cv : Conv} (hcv : cv.Sound env) (hc : Closed env) (F : NatFacts env)
-    (G : NatFacts2 env) (Dv : NatFactsDiv env) {h : BitsHoles} (hb : certifyBits env cv h = true) :
-    NatFactsBits env := by
-  simp only [certifyBits, Bool.and_eq_true] at hb
-  obtain ⟨⟨⟨⟨⟨⟨hA, hO⟩, hX⟩, hr⟩, ha⟩, ho⟩, hx⟩ := hb
-  have hL : ∀ c a b, (app2 c (unary a) (unary b)).instL [] = app2 c (unary a) (unary b) := by
-    simp [app2, VExpr.instL, unary_instL]
-  have B := @BitsHoles.bitsOpU env hc F.toAdd (NatFacts2.toBeq F G) Dv.toDiv Dv.toMod h (RowsOk.of_check hcv hr)
-  exact ⟨constIs_sound hA rfl, constIs_sound hO rfl, constIs_sound hX rfl,
-    fun a b => lift0 hc (hL _ a b) (unary_instL _ _) (B (RowsOk.of_check hcv ha) a b),
-    fun a b => lift0 hc (hL _ a b) (unary_instL _ _) (B (RowsOk.of_check hcv ho) a b),
-    fun a b => lift0 hc (hL _ a b) (unary_instL _ _) (B (RowsOk.of_check hcv hx) a b)⟩
-
-/-- One bitwise operation's certificate (each operation at its own closure): its type, the shared rows,
-and its own rows. -/
 def certifyBitsOp (env : VEnv) (cv : Conv) (h : BitsHoles) (op : Name) (g : VExpr) (gf : Bool → Bool → Bool) :
     Bool :=
   constIs env op natFn2 && (h.allRows ++ BitsHoles.opRows op g gf).all (checkRow env cv)
 
-/-- One bitwise operation's facts from its rows held semantically: the shared rows (`h.allRows`, which may be proved
-at a smaller closure and lifted, `RowsOk.mono`) and its own rows. -/
 theorem bitsOp_rows_sound (hc : Closed env) (F : Op.AddFacts env) (G : Op.BeqFacts env) (Dv : Op.DivFacts env)
     (M : Op.ModFacts env) {h : BitsHoles} {op : Name} {g : VExpr} {gf : Bool → Bool → Bool}
     (hA : constIs env op natFn2 = true) (hr : RowsOk env h.allRows) (ho : RowsOk env (BitsHoles.opRows op g gf)) :

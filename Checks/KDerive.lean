@@ -5,14 +5,7 @@ import Soulgem.Model.NestedAssemble
 import Soulgem.Model.BlockEta
 import Lean4Lean.Theory.Meta
 import Lean.Util.CollectAxioms
-/-! # Spec derives the equation the kernel refuses for `KF_rec_refl`
-
-Checks/Kernel.lean sends `@KF.rec α a P h a n e = h n` to the kernel, which refuses it: `KF.mk` has
-a field, so `to_cnstr_when_K` does not apply. Here the same equation is derived in Spec's `IsDefEq`,
-in an environment `Admits` admits: `e ≡ KF.mk n` by proof irrelevance, then KF's iota rule.
-The `#eval` at the end checks that the block and the equation are the probe's, translated by
-`Lean4Lean.Meta.ofExpr`.
--/
+/-! # Spec derives the equation the kernel refuses for `KF_rec_refl` -/
 namespace Soulgem.Checks
 open Lean Lean4Lean Soulgem Soulgem.Spec
 
@@ -30,7 +23,6 @@ def kfType : SType where
   indices := [.bvar 1, .const `Nat []]
   ctors := [kfMk]
 
-/-- The probe's `KF {α : Type} (a : α) : α → Nat → Prop` with `mk (n : Nat) : KF a a n`. -/
 def kfBlock : SBlock where
   uvars := 0
   params := [.sort (.succ .zero), .bvar 0]
@@ -63,12 +55,9 @@ def kfCtx : List VExpr :=
 def kfLhs : VExpr :=
   appN (.const `KF.rec [.succ .zero])
     [.bvar 5, .bvar 4, .bvar 3, .bvar 2, .bvar 4, .bvar 1, .bvar 0]
-/-- `h n` -/
 def kfRhs : VExpr := .app (.bvar 2) (.bvar 1)
-/-- `P a n e` -/
 def kfTy : VExpr := appN (.bvar 3) [.bvar 4, .bvar 1, .bvar 0]
 
-/-- `KF.mk n` in `kfCtx`, and the recursor applied to everything but the major premise. -/
 def kfMkN : VExpr := appN (.const `KF.mk []) [.bvar 5, .bvar 4, .bvar 1]
 def kfRec6 : VExpr :=
   appN (.const `KF.rec [.succ .zero]) [.bvar 5, .bvar 4, .bvar 3, .bvar 2, .bvar 4, .bvar 1]
@@ -106,7 +95,6 @@ theorem kf_rec_refl_isDefEq : envK.IsDefEq 0 kfCtx kfLhs kfRhs kfTy := by
   have H6 : envK.IsDefEq 0 kfCtx T' kfTy (.sort (.succ .zero)) := .appDF (infer_sound hP) H4.symm
   exact H5.trans (.defeqDF H6 H3)
 
-/-- Where the block or the equation differs from the kernel's, under `Lean4Lean.Meta.ofExpr`. -/
 def kfMismatches : MetaM (List String) := do
   let same (a b : VExpr) : Bool := toExpr a == toExpr b
   let tr (ls : List Name) (e : Expr) : MetaM VExpr := Lean4Lean.Meta.ofExpr ls {} e
@@ -189,8 +177,6 @@ theorem kf_admitted : Admits Core.coreEnv envK [.plain Nested.natBlock, .plain k
     (Option.eq_some_of_isSome kf_add_isSome)
     (Nested.newNotLit_plain (Option.eq_some_of_isSome kf_add_isSome) (by decide))
 
-/-- Spec admits an environment with the probe's `KF` in which `IsDefEq` derives
-`@KF.rec α a P h a n e ≡ h n : P a n e` under the probe's binders. -/
 theorem kf_rec_refl_derivable :
     ∃ env, Admits Core.coreEnv env [.plain Nested.natBlock, .plain kfBlock] ∧
       env.IsDefEq 0 kfCtx kfLhs kfRhs kfTy :=
@@ -198,7 +184,6 @@ theorem kf_rec_refl_derivable :
 
 end Soulgem.Checks
 
--- The block and the equation are the probe's, and the theorem rests on the standard axioms only.
 open Lean Soulgem.Checks in
 #eval show MetaM Unit from do
   let bad ← kfMismatches

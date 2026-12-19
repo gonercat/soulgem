@@ -1,18 +1,23 @@
-import Soulgem.SpecK.NatOps.WFEnv
-import Soulgem.SpecK.NatOps.WFClosed
-import Soulgem.SpecK.NatOps.OpAdd
-import Soulgem.SpecK.NatOps.OpBle
-import Soulgem.SpecK.NatOps.OpSub
-import Soulgem.SpecK.NatOps.OpBeq
-import Soulgem.SpecK.NatOps.Step
-/-!
-# The well-founded tier's native step, generic in the operation
+module
 
-`WFOp.step`: an operation's facts at its own environment `o.env` give its native step, at literal images, in every
-environment that holds `o`'s core groups and `o`'s pins and a `Nat` block. The structural operations' facts reach
-`o.env` when their pins are among `o`'s (`WFOp.addFacts`, `bleFacts`, `subFacts`, `beqFacts`). Each operation's facts lemma
-(`Op*.lean`) and its generated `WF/Op/Run.lean` use these, so no operation repeats them.
--/
+public import Soulgem.SpecK.NatOps.WFEnv
+public import Soulgem.SpecK.NatOps.WFClosed
+public import Soulgem.SpecK.NatOps.OpAdd
+public import Soulgem.SpecK.NatOps.OpBle
+public import Soulgem.SpecK.NatOps.OpSub
+public import Soulgem.SpecK.NatOps.OpBeq
+public import Soulgem.SpecK.NatOps.Step
+import all Init.Control.State
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Repr
+import all Init.Prelude
+import all Init.Util
+import all Lean.Level
+
+@[expose] public section
+
+/-! # The WF tier's native step, generic in the operation -/
 namespace Soulgem.SpecK.NatOps.Op
 open Lean Lean4Lean VExpr
 

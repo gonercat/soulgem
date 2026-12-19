@@ -1,8 +1,16 @@
-import Sgcheck.U.EtaProj
-import Sgcheck.U.EtaS1
-import Sgcheck.U.GluedCtorRow
+module
 
-/-! # Typing of `projVM 0` (S1): the η block's recursor applied to a major -/
+public import Sgcheck.U.EtaProj
+public import Sgcheck.U.EtaS1
+public import Sgcheck.U.GluedCtorRow
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
+
+/-! # Typing of `projVM 0`: the η block's recursor applied to a major -/
 
 namespace Soulgem.Spec
 namespace SBlock
@@ -10,7 +18,6 @@ open Lean Lean4Lean Lean4Lean.VEnv.Glued
 
 variable {b : SBlock} {c : SCtor}
 
-/-- `consumeAnn` commutes with a substitution that sends variables to variables. -/
 theorem consumeAnn_subst_ren (θ : VExpr.Subst) (hθ : ∀ k, ∃ m, θ k = .bvar m) (e : VExpr) :
     consumeAnn (e.subst θ) = (consumeAnn e).subst θ := by
   refine consumeAnn_map (VExpr.subst · θ) (fun _ _ => rfl) (fun c us => ⟨us, rfl⟩) ?_ ?_ e
@@ -91,7 +98,7 @@ theorem minorTy_eta (F : EtaFacts b c) (D : Nat) :
       (.app (var (D + c.fields.length) b.nparams)
         (appN (.const c.name b.blockLevels) (vars (D + c.fields.length) 0 b.nparams ++
           vars (D + c.fields.length) D c.fields.length))) := by
-  simp [minorTy, F.recFields, F.idx, forallTel, appN]
+  simp [minorTy, F.recFields, F.idx, appN]
 
 
 /-! ## The substitution after the parameters and the motive -/
@@ -102,8 +109,6 @@ theorem vars_reverse_getElem (d n j : Nat) (h : j < (vars d 0 n).reverse.length)
     List.length_range] at h ⊢
   congr 1; omega
 
-/-- The substitution after the arguments `ps` (parameters) and then `M`: variable `0` is `M`, then the
-parameters, last parameter first. -/
 theorem tσ_pM (d n : Nat) (M : VExpr) (i : Nat) :
     tσ .id (vars d 0 n ++ [M]) i =
       if i = 0 then M else if i < n + 1 then var d (n - i) else .bvar (i - (n + 1)) := by
@@ -113,14 +118,14 @@ theorem tσ_pM (d n : Nat) (M : VExpr) (i : Nat) :
   · subst h0
     simp [hl]
   · by_cases h1 : i < n + 1
-    · rw [dif_pos (by rw [hl]; exact h1), if_neg h0, if_pos h1]
+    · rw [dite_eq_left (by rw [hl]; exact h1), ite_eq_right h0, ite_eq_left h1]
       obtain ⟨j, rfl⟩ : ∃ j, i = j + 1 := ⟨i - 1, by omega⟩
       have e : (vars d 0 n ++ [M]).reverse = M :: (vars d 0 n).reverse := by simp
       have hj : j < (vars d 0 n).reverse.length := by simp [vars]; omega
       have := vars_reverse_getElem d n j hj
       rw [List.getElem_of_eq e (by simp [vars]; omega), List.getElem_cons_succ, this]
       congr 1; omega
-    · rw [dif_neg (by rw [hl]; exact h1), if_neg h0, if_neg h1, hl]
+    · rw [dite_eq_right (by rw [hl]; exact h1), ite_eq_right h0, ite_eq_right h1, hl]
       rfl
 
 
@@ -140,8 +145,6 @@ theorem place_eq_subst (d0 : Nat) (m : Nat → Nat) (D : Nat) (e : VExpr) :
     place d0 m D e = e.subst (renSub fun i => D - 1 - m (d0 - 1 - i)) :=
   (remap_eq_subst (fun i => D - 1 - m (d0 - 1 - i)) e 0).trans (spec_subst0 _ e)
 
-/-- The minor premise's field binders, instantiated at the recursor's levels and the arguments `ps ++ [M]`, are the
-η fields `etaFields` that `projVM` abstracts. -/
 theorem minorBinder_eq (F : EtaFacts b c) {d : Nat} (hd : b.nparams ≤ d) (M : VExpr) (u : VLevel) {a : Nat}
     (ha : a < c.fields.length) :
     ((b.binder (place (b.nparams + a) (b.σ1 (b.nparams + 1)) (b.nparams + 1 + a) (c.fields[a]!).ty)).instL
@@ -159,15 +162,15 @@ theorem minorBinder_eq (F : EtaFacts b c) {d : Nat} (hd : b.nparams ≤ d) (M : 
   by_cases hka : k < a
   · have h1 : ¬ (b.nparams + a - 1 - k < b.nparams) := by omega
     have e1 : b.σ1 (b.nparams + 1) (b.nparams + a - 1 - k) = a - 1 - k + b.nparams + 1 := by
-      simp only [σ1, if_neg h1]; omega
-    have e2 : b.σ1 d (b.nparams + a - 1 - k) = a - 1 - k + d := by simp only [σ1, if_neg h1]; omega
-    rw [e1, e2, if_pos (by omega)]
+      simp only [σ1, ite_eq_right h1]; omega
+    have e2 : b.σ1 d (b.nparams + a - 1 - k) = a - 1 - k + d := by simp only [σ1, ite_eq_right h1]; omega
+    rw [e1, e2, ite_eq_left (by omega)]
     congr 1; omega
   · have h1 : b.nparams + a - 1 - k < b.nparams := by omega
     have e1 : b.σ1 (b.nparams + 1) (b.nparams + a - 1 - k) = b.nparams + a - 1 - k := by
-      simp only [σ1, if_pos h1]
-    have e2 : b.σ1 d (b.nparams + a - 1 - k) = b.nparams + a - 1 - k := by simp only [σ1, if_pos h1]
-    rw [e1, e2, if_neg (by omega), if_neg (by omega), if_pos (by omega)]
+      simp only [σ1, ite_eq_left h1]
+    have e2 : b.σ1 d (b.nparams + a - 1 - k) = b.nparams + a - 1 - k := by simp only [σ1, ite_eq_left h1]
+    rw [e1, e2, ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left (by omega)]
     simp [var, VExpr.liftN, liftVar]
     omega
 
@@ -185,7 +188,7 @@ theorem ParamCtx.split {Γ : List VExpr} {d : Nat} (hΓ : b.ParamCtx Γ d) {k : 
   have hk' : k < b.params.length := by omega
   have hsplit : b.params = b.params.take (k + 1) ++ b.params.drop (k + 1) := (List.take_append_drop _ _).symm
   have htk : (b.params.take (k + 1)).reverse = b.params[k]! :: (b.params.take k).reverse := by
-    rw [List.take_succ, List.getElem?_eq_getElem hk']
+    rw [List.take_add_one, List.getElem?_eq_getElem hk']
     simp [getElem!_pos b.params k hk']
   refine ⟨Γ.take (d - b.nparams) ++ (b.params.drop (k + 1)).reverse, ?_, ?_⟩
   · have h1 := List.take_append_drop (d - b.nparams) Γ
@@ -209,7 +212,7 @@ theorem param_var_typed {E : VEnv} (henv : E.Ordered) {Γ : List VExpr} {d : Nat
     have h0 : Lookup ((b.params[k]!) :: (b.params.take k).reverse) 0 (b.params[k]!).lift := .zero
     have := h0.weakN (n := As.length) (k := 0) (.zero As rfl)
     rw [← hΓeq] at this
-    simp only [liftVar, Nat.not_lt_zero, if_false, Nat.zero_add] at this
+    simp only [liftVar, Nat.not_lt_zero, ite_false] at this
     rw [hlen] at this
     have e : (b.params[k]!).lift.liftN (d - 1 - k) 0 = (b.params[k]!).liftN (d - k) 0 := by
       rw [VExpr.lift, VExpr.liftN_liftN]; congr 1; omega
@@ -234,15 +237,15 @@ theorem tσ_ps (d n : Nat) (rest : List VExpr) (i : Nat) :
   have hl : (vars d 0 n ++ rest).length = rest.length + n := by simp [vars, Nat.add_comm]
   have e : (vars d 0 n ++ rest).reverse = rest.reverse ++ (vars d 0 n).reverse := List.reverse_append ..
   by_cases h1 : i < rest.length
-  · rw [dif_pos (by rw [hl]; omega), dif_pos h1,
+  · rw [dite_eq_left (by rw [hl]; omega), dite_eq_left h1,
       List.getElem_of_eq e (by simp; omega), List.getElem_append_left (by simpa using h1)]
   · by_cases h2 : i < rest.length + n
     · have hj : i - rest.length < (vars d 0 n).reverse.length := by simp [vars]; omega
-      rw [dif_pos (by rw [hl]; omega), dif_neg h1, if_pos h2,
-        List.getElem_of_eq e (by simp [vars]; omega), List.getElem_append_right (by simp [vars]; omega)]
+      rw [dite_eq_left (by rw [hl]; omega), dite_eq_right h1, ite_eq_left h2,
+        List.getElem_of_eq e (by simp [vars]; omega), List.getElem_append_right (by simp; omega)]
       have := vars_reverse_getElem d n (i - rest.length) hj
       simpa using this
-    · rw [dif_neg (by rw [hl]; omega), dif_neg h1, if_neg h2, hl]
+    · rw [dite_eq_right (by rw [hl]; omega), dite_eq_right h1, ite_eq_right h2, hl]
       show VExpr.bvar _ = _
       congr 1
 
@@ -251,7 +254,6 @@ theorem instL_appN (ls : List VLevel) : ∀ (as : List VExpr) (f : VExpr),
   | [], _ => rfl
   | a :: as, f => instL_appN ls as (.app f a)
 
-/-- A term closed at `a` under the first `a` parameter variables is its lift. -/
 theorem subst_ps_prefix {a d : Nat} (had : a ≤ d) {e : VExpr} (he : e.ClosedN a) :
     e.subst (tσ .id (vars d 0 a)) = e.liftN (d - a) 0 := by
   have : e.liftN (d - a) 0 = e.subst (fun i => .bvar (i + (d - a))) := by
@@ -259,9 +261,9 @@ theorem subst_ps_prefix {a d : Nat} (had : a ≤ d) {e : VExpr} (he : e.ClosedN 
   rw [this]
   refine subst_congr_closed he fun j hj => ?_
   have := tσ_ps d a [] j
-  simp only [List.append_nil, List.length_nil, Nat.not_lt_zero, dif_neg, Nat.zero_add, if_pos hj] at this
+  simp only [List.append_nil, List.length_nil, Nat.not_lt_zero, Nat.zero_add, ite_eq_left hj] at this
   rw [this]
-  rw [dif_neg (by simp)]; simp only [var]; congr 1; omega
+  rw [dite_eq_right (by simp)]; simp only [var]; congr 1; omega
 
 
 /-! ## The recursor's binders at the arguments -/
@@ -292,7 +294,7 @@ theorem subst_vars_ps {d n : Nat} (hd : n ≤ d) (rest : List VExpr) :
   simp only [Nat.zero_add]
   show tσ .id (vars d 0 n ++ rest) (n + rest.length - 1 - k) = var d k
   have hk : k < n := by simpa [vars] using h1
-  rw [tσ_ps, dif_neg (by omega), if_pos (by omega)]
+  rw [tσ_ps, dite_eq_right (by omega), ite_eq_left (by omega)]
   simp only [var]; congr 1; omega
 
 theorem elimSort_inst (F : EtaFacts b c) (u : VLevel) :
@@ -328,7 +330,7 @@ theorem const_blockLevels_inst (F : EtaFacts b c) (u : VLevel) (nm : Name) :
     (VExpr.const nm b.blockLevels).instL (u :: ownLevels b.uvars) = .const nm (ownLevels b.uvars) := by
   simp only [VExpr.instL, blockLevels_inst F.large u]
 
-theorem subst_vars_lifted (F : EtaFacts b c) {d : Nat} (hd : b.nparams ≤ d) (M : VExpr) :
+theorem subst_vars_lifted (_F : EtaFacts b c) {d : Nat} (hd : b.nparams ≤ d) (M : VExpr) :
     (vars (b.nparams + 1 + c.fields.length) 0 b.nparams).map
         (fun e => e.subst ((tσ .id (vars d 0 b.nparams ++ [M])).liftN c.fields.length)) =
       vars (d + c.fields.length) 0 b.nparams := by
@@ -337,12 +339,12 @@ theorem subst_vars_lifted (F : EtaFacts b c) {d : Nat} (hd : b.nparams ≤ d) (M
   have hk : k < b.nparams := by simpa [vars] using h1
   rw [List.getElem_map, vars_getElem _ _ _ _ (by simpa [vars] using h1), vars_getElem _ _ _ _ (by simpa [vars] using h1)]
   simp only [Nat.zero_add, var, VExpr.subst]
-  rw [liftN_subst_apply, if_neg (by omega), tσ_pM]
-  rw [if_neg (by omega), if_pos (by omega)]
+  rw [liftN_subst_apply, ite_eq_right (by omega), tσ_pM]
+  rw [ite_eq_right (by omega), ite_eq_left (by omega)]
   simp [var, VExpr.liftN, liftVar]
   omega
 
-theorem subst_vars_fields (F : EtaFacts b c) {d : Nat} (M : VExpr) :
+theorem subst_vars_fields (_F : EtaFacts b c) {d : Nat} (M : VExpr) :
     (vars (b.nparams + 1 + c.fields.length) (b.nparams + 1) c.fields.length).map
         (fun e => e.subst ((tσ .id (vars d 0 b.nparams ++ [M])).liftN c.fields.length)) =
       vars (d + c.fields.length) d c.fields.length := by
@@ -351,7 +353,7 @@ theorem subst_vars_fields (F : EtaFacts b c) {d : Nat} (M : VExpr) :
   have hk : k < c.fields.length := by simpa [vars] using h1
   rw [List.getElem_map, vars_getElem _ _ _ _ (by simpa [vars] using h1), vars_getElem _ _ _ _ (by simpa [vars] using h1)]
   simp only [var, VExpr.subst]
-  rw [liftN_subst_apply, if_pos (by omega)]
+  rw [liftN_subst_apply, ite_eq_left (by omega)]
   congr 1; omega
 
 theorem tel_minor (F : EtaFacts b c) {d : Nat} (hd : b.nparams ≤ d) (M : VExpr) (u : VLevel) :
@@ -367,7 +369,7 @@ theorem tel_minor (F : EtaFacts b c) {d : Nat} (hd : b.nparams ≤ d) (M : VExpr
     simp only [List.getElem_map, List.getElem_range, etaFields]
     exact minorBinder_eq F hd M u ha
   · simp only [List.length_map, List.length_range, VExpr.instL, VExpr.subst, instL_appN, mkTm,
-      const_blockLevels_inst F u, subst_appN', List.map_append, List.map_map]
+      subst_appN', List.map_append, List.map_map]
     have h1 : List.map ((fun x => x.subst ((tσ .id (vars d 0 b.nparams ++ [M])).liftN c.fields.length)) ∘
         VExpr.instL (u :: ownLevels b.uvars)) (vars (b.nparams + 1 + c.fields.length) 0 b.nparams) =
         vars (d + c.fields.length) 0 b.nparams := by
@@ -379,7 +381,7 @@ theorem tel_minor (F : EtaFacts b c) {d : Nat} (hd : b.nparams ≤ d) (M : VExpr
     have h3 : (VExpr.instL (u :: ownLevels b.uvars) (var (b.nparams + 1 + c.fields.length) b.nparams)).subst
         ((tσ .id (vars d 0 b.nparams ++ [M])).liftN c.fields.length) = M.liftN c.fields.length 0 := by
       simp only [var, VExpr.instL, VExpr.subst]
-      rw [liftN_subst_apply, if_neg (by omega), tσ_pM, if_pos (by omega)]
+      rw [liftN_subst_apply, ite_eq_right (by omega), tσ_pM, ite_eq_left (by omega)]
     rw [h1, h2, h3, blockLevels_inst F.large u]
 
 end SBlock
@@ -429,7 +431,6 @@ theorem take_vars (d n a : Nat) (h : a ≤ n) : (vars d 0 n).take a = vars d 0 a
   simp only [vars]
   rw [← List.map_take, List.take_range, Nat.min_eq_left h]
 
-/-- The parameters, applied to the recursor of an η block, have the binders' types. -/
 theorem paramArgs {E : VEnv} (henv : E.Ordered) (F : EtaFacts b c) {Γ : List VExpr} {d : Nat}
     (hΓ : b.ParamCtx Γ d)
     (hP : ∀ i < b.nparams, E.IsType b.uvars (b.params.take i).reverse b.params[i]! ∧
@@ -455,7 +456,7 @@ theorem tel_major (F : EtaFacts b c) {d : Nat} (hd : b.nparams ≤ d) (M mn : VE
   simp only [Sd, VExpr.subst]
   rw [this]
 
-theorem tel_res (F : EtaFacts b c) (M mn z : VExpr) (u : VLevel) {d : Nat} :
+theorem tel_res (_F : EtaFacts b c) (M mn z : VExpr) (u : VLevel) {d : Nat} :
     ((VExpr.app (var (b.nparams + 3) b.nparams) (var (b.nparams + 3) (b.nparams + 2))).instL
         (u :: ownLevels b.uvars)).subst (tσ .id (vars d 0 b.nparams ++ [M, mn, z])) = .app M z := by
   simp only [VExpr.instL, var, VExpr.subst]
@@ -465,7 +466,6 @@ theorem tel_res (F : EtaFacts b c) (M mn z : VExpr) (u : VLevel) {d : Nat} :
 theorem tσ_snoc (σ : VExpr.Subst) (ts : List VExpr) (t : VExpr) : (tσ σ ts).cons t = tσ σ (ts ++ [t]) := by
   simp [tσ, List.foldl_append]
 
-/-- The recursor of an η block applied to the parameters, a motive, a minor premise and a major. -/
 theorem recApp {E : VEnv} (henv : E.Ordered) (F : EtaFacts b c) (hc : b.etaCtor? = some c)
     (hrec : E.constants (b.recName 0) = some ⟨b.recUvars, b.recType 0⟩) {Γ : List VExpr} {d : Nat}
     (hΓ : b.ParamCtx Γ d)
@@ -520,11 +520,10 @@ theorem lookup_append (As Q : List VExpr) (A : VExpr) :
     Lookup (As ++ A :: Q) As.length (A.liftN (As.length + 1) 0) := by
   have h0 : Lookup (A :: Q) 0 A.lift := .zero
   have := h0.weakN (n := As.length) (k := 0) (.zero As rfl)
-  simp only [liftVar, Nat.not_lt_zero, if_false, Nat.zero_add] at this
+  simp only [liftVar, Nat.not_lt_zero, ite_false] at this
   rw [VExpr.lift, VExpr.liftN_liftN, Nat.add_comm 1] at this
   exact this
 
-/-- Weakening as a substitution: the context `As ++ Q` back to `Q`. -/
 theorem shiftSubstEq {E : VEnv} {U : Nat} : ∀ (Q As : List VExpr), OnCtx Q (E.IsType U) →
     VEnv.Ctx.SubstEq E U (As ++ Q) (fun k => .bvar (k + As.length)) (fun k => .bvar (k + As.length)) Q
   | [], _, _ => .nil
@@ -567,15 +566,15 @@ def fctx (b : SBlock) (c : SCtor) (d : Nat) (Γ : List VExpr) (a : Nat) : List V
 
 theorem fieldCtx_succ (b : SBlock) (c : SCtor) {a : Nat} (ha : a < c.fields.length) :
     b.fieldCtx c (a + 1) = (c.fields[a]!).ty :: b.fieldCtx c a := by
-  simp only [fieldCtx, List.take_succ, List.getElem?_eq_getElem ha, Option.toList_some, List.map_append,
+  simp only [fieldCtx, List.take_add_one, List.getElem?_eq_getElem ha, Option.toList_some, List.map_append,
     List.map_cons, List.map_nil, List.reverse_append, List.reverse_cons, List.reverse_nil, List.nil_append,
-    List.singleton_append, List.cons_append, getElem!_pos c.fields a ha]
+    List.cons_append, getElem!_pos c.fields a ha]
 
 theorem fctx_succ (b : SBlock) (c : SCtor) (d : Nat) (Γ : List VExpr) {a : Nat} (ha : a < c.fields.length) :
     b.fctx c d Γ (a + 1) = (b.etaFields c d)[a]'(by simpa [etaFields] using ha) :: b.fctx c d Γ a := by
   have hl : a < (b.etaFields c d).length := by simpa [etaFields] using ha
-  simp only [fctx, List.take_succ, List.getElem?_eq_getElem hl, Option.toList_some,
-    List.reverse_append, List.reverse_cons, List.reverse_nil, List.nil_append, List.singleton_append,
+  simp only [fctx, List.take_add_one, List.getElem?_eq_getElem hl, Option.toList_some,
+    List.reverse_append, List.reverse_cons, List.reverse_nil, List.nil_append, 
     List.cons_append]
 
 theorem etaFields_getElem (b : SBlock) (c : SCtor) (d a : Nat) (h : a < (b.etaFields c d).length) :
@@ -593,15 +592,14 @@ theorem etaField_eq_subst (F : EtaFacts b c) {d : Nat} (hd : b.nparams ≤ d) {a
   simp only [renSub]
   by_cases hka : k < a
   · have h1 : ¬ (b.nparams + a - 1 - k < b.nparams) := by omega
-    have e2 : b.σ1 d (b.nparams + a - 1 - k) = a - 1 - k + d := by simp only [σ1, if_neg h1]; omega
-    rw [if_pos hka, e2]; congr 1; omega
+    have e2 : b.σ1 d (b.nparams + a - 1 - k) = a - 1 - k + d := by simp only [σ1, ite_eq_right h1]; omega
+    rw [ite_eq_left hka, e2]; congr 1; omega
   · have h1 : b.nparams + a - 1 - k < b.nparams := by omega
-    have e2 : b.σ1 d (b.nparams + a - 1 - k) = b.nparams + a - 1 - k := by simp only [σ1, if_pos h1]
-    rw [if_neg hka, e2]
+    have e2 : b.σ1 d (b.nparams + a - 1 - k) = b.nparams + a - 1 - k := by simp only [σ1, ite_eq_left h1]
+    rw [ite_eq_right hka, e2]
     simp [VExpr.liftN, liftVar]
     omega
 
-/-- The substitution from the η fields' context back to the declared fields' context. -/
 theorem fieldsSubstEq {E : VEnv} (henv : E.Ordered) (hI : E.InjChain) (F : EtaFacts b c) {Γ : List VExpr} {d : Nat}
     (hΓ : b.ParamCtx Γ d) (hΓok : OnCtx Γ (E.IsType b.uvars))
     (hFt : ∀ a < c.fields.length,
@@ -633,7 +631,6 @@ theorem fieldsSubstEq {E : VEnv} (henv : E.Ordered) (hI : E.InjChain) (F : EtaFa
     refine ⟨⟨hok, _, hsub.hasType.2⟩, W.lift_at henv hA hAX⟩
 
 
-/-- Weakening the target context of a substitution by `As`. -/
 theorem skipN_substEq {E : VEnv} {U : Nat} (henv : E.Ordered) {Γ₀ Γ : List VExpr} {σ σ' : VExpr.Subst}
     (W : VEnv.Ctx.SubstEq E U Γ₀ σ σ' Γ) :
     ∀ As : List VExpr, VEnv.Ctx.SubstEq E U (As ++ Γ₀) (fun k => (σ k).liftN As.length 0)
@@ -652,7 +649,7 @@ theorem skipN_substEq {E : VEnv} {U : Nat} (henv : E.Ordered) {Γ₀ Γ : List V
 theorem hasType_lamTel {E : VEnv} {U : Nat} : ∀ {Γ tel : List VExpr} {body res : VExpr},
     Lean4Lean.VEnv.Infer.TelTyped E U Γ tel body res → E.HasType U Γ (lamTelE tel body) (Soulgem.forallTel tel res)
   | _, [], _, _, h => h
-  | _, A :: tel, _, _, ⟨⟨u, hA⟩, h⟩ => .lamDF hA (hasType_lamTel h)
+  | _, _A :: _tel, _, _, ⟨⟨_u, hA⟩, h⟩ => .lamDF hA (hasType_lamTel h)
 
 theorem telTyped_of_ctx {E : VEnv} {U : Nat} {body res : VExpr} : ∀ (tel Γ0 : List VExpr),
     (∀ a (h : a < tel.length), E.IsType U ((tel.take a).reverse ++ Γ0) tel[a]) →
@@ -701,7 +698,7 @@ theorem iota_eta (F : EtaFacts b c) (hc : b.etaCtor? = some c) :
   have hp := pre_eta hc
   have hcc : (b.types[0]!).ctors[0]! = c := iCtor_eta F
   simp only [iota, rulePieces, hp, hcc, F.idx, F.recFields, F.ntypes, List.map_nil, List.append_nil, List.length_range,
-    List.length_map, appN, List.foldl_nil, List.nil_append, ctorBase, List.take_zero, List.sum_nil, Nat.add_zero]
+    List.length_map, appN, List.foldl_nil, ctorBase, List.take_zero, List.sum_nil, Nat.add_zero]
 
 
 /-- The ι rule's field binders. -/
@@ -724,25 +721,24 @@ theorem fs_inst_eq (F : EtaFacts b c) {d : Nat} (hd : b.nparams ≤ d) (M mn : V
   by_cases hka : k < a
   · have h1 : ¬ (b.nparams + a - 1 - k < b.nparams) := by omega
     have e1 : b.σ1 (b.nparams + 2) (b.nparams + a - 1 - k) = a - 1 - k + b.nparams + 2 := by
-      simp only [σ1, if_neg h1]; omega
+      simp only [σ1, ite_eq_right h1]; omega
     rw [e1]
     have h2 : b.nparams + 2 + a - 1 - (a - 1 - k + b.nparams + 2) = k := by omega
     rw [h2]
     simp only [List.length_append, List.length_cons, List.length_nil, hl]
-    rw [dif_pos (by omega), dif_pos (by omega)]
+    rw [dite_eq_left (by omega), dite_eq_left (by omega)]
     have e : ([M, mn] ++ ts.take a).reverse = (ts.take a).reverse ++ [mn, M] := by simp
     rw [List.getElem_of_eq e (by simp [hl]; omega), List.getElem_append_left (by simp [hl]; omega)]
   · have h1 : b.nparams + a - 1 - k < b.nparams := by omega
-    have e1 : b.σ1 (b.nparams + 2) (b.nparams + a - 1 - k) = b.nparams + a - 1 - k := by simp only [σ1, if_pos h1]
+    have e1 : b.σ1 (b.nparams + 2) (b.nparams + a - 1 - k) = b.nparams + a - 1 - k := by simp only [σ1, ite_eq_left h1]
     rw [e1]
     have h2 : b.nparams + 2 + a - 1 - (b.nparams + a - 1 - k) = k + 2 := by omega
     rw [h2]
     simp only [List.length_append, List.length_cons, List.length_nil, hl]
-    rw [dif_neg (by omega), if_pos (by omega), dif_neg (by omega), if_pos (by omega)]
+    rw [dite_eq_right (by omega), ite_eq_left (by omega), dite_eq_right (by omega), ite_eq_left (by omega)]
     simp only [var]; congr 1; omega
 
 
-/-- Variables of the ι rule's context, at the arguments. -/
 theorem varD_subst {d n nf : Nat} (hd : n ≤ d) (M mn : VExpr) (ts : List VExpr) (hlen : ts.length = nf) {L : Nat}
     (hL : L < n + 2 + nf) :
     (var (n + 2 + nf) L).subst (tσ .id (vars d 0 n ++ ([M, mn] ++ ts))) =
@@ -752,19 +748,19 @@ theorem varD_subst {d n nf : Nat} (hd : n ≤ d) (M mn : VExpr) (ts : List VExpr
   have hr : ([M, mn] ++ ts).reverse = ts.reverse ++ [mn, M] := by simp
   simp only [List.length_append, List.length_cons, List.length_nil, hlen]
   by_cases h1 : L < n
-  · rw [dif_neg (by omega), if_pos (by omega), if_pos h1]; simp only [var]; congr 1; omega
+  · rw [dite_eq_right (by omega), ite_eq_left (by omega), ite_eq_left h1]; simp only [var]; congr 1; omega
   · by_cases h2 : L = n
     · subst h2
-      rw [dif_pos (by omega), if_neg h1, if_pos rfl]
+      rw [dite_eq_left (by omega), ite_eq_right h1, ite_eq_left rfl]
       rw [List.getElem_of_eq hr (by simp [hlen]; omega), List.getElem_append_right (by simp [hlen]; omega)]
       have : L + 1 + nf - L - nf = 1 := by omega
       simp [hlen, this]
     · by_cases h3 : L = n + 1
       · subst h3
-        rw [dif_pos (by omega), if_neg h1, if_neg h2, if_pos rfl]
+        rw [dite_eq_left (by omega), ite_eq_right h1, ite_eq_right h2, ite_eq_left rfl]
         rw [List.getElem_of_eq hr (by simp [hlen]), List.getElem_append_right (by simp [hlen])]
         simp [hlen]
-      · rw [dif_pos (by omega), if_neg h1, if_neg h2, if_neg h3]
+      · rw [dite_eq_left (by omega), ite_eq_right h1, ite_eq_right h2, ite_eq_right h3]
         rw [List.getElem_of_eq hr (by simp [hlen]; omega), List.getElem_append_left (by simp [hlen]; omega)]
         rw [List.getElem_reverse]
         rw [getElem!_pos ts (L - (n + 2)) (by omega)]
@@ -775,12 +771,12 @@ theorem recLevels_inst (F : EtaFacts b c) (u : VLevel) :
     b.recLevels.map (VLevel.inst (u :: ownLevels b.uvars)) = u :: ownLevels b.uvars := by
   unfold recLevels recUvars ownLevels
   rw [F.large]
-  simp only [if_true, List.range_succ_eq_map, List.map_cons, List.map_map]
+  simp only [ite_true, List.range_succ_eq_map, List.map_cons, List.map_map]
   simp only [Function.comp_def, VLevel.inst]
-  simp only [List.getD_cons_zero, List.getD_cons_succ, List.map_map, List.cons.injEq, true_and]
+  simp only [List.getD_cons_zero, List.getD_cons_succ, List.cons.injEq, true_and]
   apply List.map_congr_left
   intro i hi
-  simp only [VLevel.inst, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range (List.mem_range.1 hi),
+  simp only [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range (List.mem_range.1 hi),
     Option.map_some, Option.getD_some]
 
 theorem tσ_append_aux {σ : VExpr.Subst} {l1 l2 : List VExpr} : tσ σ (l1 ++ l2) = tσ (tσ σ l1) l2 := by
@@ -792,7 +788,7 @@ theorem map_vars_params {d n nf : Nat} (hd : n ≤ d) (M mn : VExpr) (ts : List 
   intro k h1 h2
   have hk : k < n := by simpa [vars] using h1
   rw [List.getElem_map, vars_getElem _ _ _ _ (by simpa [vars] using h1), vars_getElem _ _ _ _ (by simpa [vars] using h1),
-    Nat.zero_add, varD_subst hd M mn ts hlen (by omega), if_pos hk]
+    Nat.zero_add, varD_subst hd M mn ts hlen (by omega), ite_eq_left hk]
 
 theorem map_vars_pre {d n nf : Nat} (hd : n ≤ d) (M mn : VExpr) (ts : List VExpr) (hlen : ts.length = nf) :
     (vars (n + 2 + nf) 0 (n + 2)).map (fun e => e.subst (tσ .id (vars d 0 n ++ ([M, mn] ++ ts)))) =
@@ -803,9 +799,9 @@ theorem map_vars_pre {d n nf : Nat} (hd : n ≤ d) (M mn : VExpr) (ts : List VEx
   rw [List.getElem_map, vars_getElem _ _ _ _ (by simpa [vars] using h1), Nat.zero_add,
     varD_subst hd M mn ts hlen (by omega)]
   by_cases h3 : k < n
-  · rw [if_pos h3, List.getElem_append_left (by simpa [vars] using h3), vars_getElem _ _ _ _ (by simpa [vars] using h3),
+  · rw [ite_eq_left h3, List.getElem_append_left (by simpa [vars] using h3), vars_getElem _ _ _ _ (by simpa [vars] using h3),
       Nat.zero_add]
-  · rw [if_neg h3, List.getElem_append_right (by simp [vars]; omega)]
+  · rw [ite_eq_right h3, List.getElem_append_right (by simp [vars]; omega)]
     by_cases h4 : k = n
     · subst h4; simp [vars]
     · have : k = n + 1 := by omega
@@ -817,7 +813,7 @@ theorem map_vars_fields {d n nf : Nat} (hd : n ≤ d) (M mn : VExpr) (ts : List 
   intro k h1 h2
   have hk : k < nf := by simpa [vars] using h1
   rw [List.getElem_map, vars_getElem _ _ _ _ (by simpa [vars] using h1),
-    varD_subst hd M mn ts hlen (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega),
+    varD_subst hd M mn ts hlen (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
     getElem!_pos ts _ (by omega)]
   congr 1; omega
 
@@ -839,27 +835,26 @@ theorem iota_eval (F : EtaFacts b c) {d : Nat} (hd : b.nparams ≤ d) (M mn : VE
   have hF := map_vars_fields hd M mn ts hlen
   have hv1 := varD_subst hd M mn ts hlen (L := b.nparams) (by omega)
   have hv2 := varD_subst hd M mn ts hlen (L := b.nparams + 1) (by omega)
-  rw [if_neg (by omega), if_pos rfl] at hv1
-  rw [if_neg (by omega), if_neg (by omega), if_pos rfl] at hv2
+  rw [ite_eq_right (by omega), ite_eq_left rfl] at hv1
+  rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left rfl] at hv2
   have hLv := recLevels_inst F u
   have hBl := blockLevels_inst F.large u
   refine ⟨?_, ?_, ?_⟩
-  · simp only [VExpr.instL, VExpr.subst, instL_appN, subst_appN', map_instL_vars, List.map_append, ← List.map_map]
+  · simp only [VExpr.instL, VExpr.subst, instL_appN, subst_appN', map_instL_vars, List.map_append]
     rw [hLv, hBl, hP, hF, hQ]
     have e : vars d 0 b.nparams ++ [M, mn, mkA] = (vars d 0 b.nparams ++ [M, mn]) ++ [mkA] := by simp
     rw [e]
     simp only [appN, List.foldl_append, List.foldl_cons, List.foldl_nil, mkA]
     rfl
-  · simp only [VExpr.instL, VExpr.subst, instL_appN, subst_appN', map_instL_vars, ← List.map_map]
+  · simp only [instL_appN, subst_appN', map_instL_vars]
     rw [hF]
     have : (var D (b.nparams + 1)).instL ls = var D (b.nparams + 1) := by simp [var, VExpr.instL]
     rw [this, hv2]
-  · simp only [VExpr.instL, VExpr.subst, instL_appN, subst_appN', map_instL_vars, List.map_append, ← List.map_map]
+  · simp only [VExpr.instL, VExpr.subst, instL_appN, subst_appN', map_instL_vars, List.map_append]
     rw [hBl, hP, hF]
     have : (var D b.nparams).instL ls = var D b.nparams := by simp [var, VExpr.instL]
     rw [this, hv1]
 
-/-- The ι rule of an η block at a major `mk ps ts`, applied: the recursor reduces to the minor premise. -/
 theorem iotaApp {E : VEnv} (henv : E.Ordered) (hI : E.InjChain) (F : EtaFacts b c) (hc : b.etaCtor? = some c)
     (hiota : E.defeqs (b.iota 0 0)) {Γ : List VExpr} {d : Nat} (hΓ : b.ParamCtx Γ d)
     (hΓok : OnCtx Γ (E.IsType b.uvars))
@@ -889,7 +884,6 @@ theorem iotaApp {E : VEnv} (henv : E.Ordered) (hI : E.InjChain) (F : EtaFacts b 
   simp only [List.map_nil] at Tl' Tr'
   rw [preTel_eta hc] at Tl' Tr' hext
   simp only [List.map_append] at Tl' Tr'
-  -- the arguments
   have hT1 := paramArgs henv F hΓ hP u
   have e1 : (tσ .id (vars d 0 b.nparams)).cons M = tσ .id (vars d 0 b.nparams ++ [M]) := tσ_snoc ..
   have e2 : tσ .id (vars d 0 b.nparams ++ [M, mn]) = ((tσ .id (vars d 0 b.nparams)).cons M).cons mn := by

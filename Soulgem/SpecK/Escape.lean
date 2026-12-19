@@ -1,12 +1,13 @@
-import Soulgem.SpecK.Defs
-/-!
-# The reserved-name escape's lemmas
+module
 
-`escLit` is injective with left inverse `unescLit` (T's Gen `fromV` reads names back through it), no escaped name is a
-reserved literal name (what `AdmitsK`'s reservation premises need on `escE E`), it fixes every name whose root
-component does not start with `_lit` (every core name among them), and it commutes with the name constructors that
-generated names use.
--/
+public import Soulgem.SpecK.Defs
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Prelude
+import all Lean.Data.Name
+
+@[expose] public section
+
+/-! # The reserved-name escape's lemmas -/
 namespace Soulgem.SpecK
 open Lean Soulgem.Spec
 
@@ -49,9 +50,9 @@ theorem unescLit_escLit : ∀ (n : Name), unescLit (escLit n) = n
   | .str p s => by
     simp only [escLit, unescLit, escLit_isAnonymous, unescLit_escLit p]
     by_cases h : p.isAnonymous = true
-    · simp only [h, if_true, unescRootStr_escRootStr]
+    · simp only [h, ite_true, unescRootStr_escRootStr]
     · simp only [Bool.not_eq_true] at h
-      simp only [h, Bool.false_eq_true, if_false]
+      simp only [h, Bool.false_eq_true, ite_false]
   | .num p k => by simp only [escLit, unescLit, unescLit_escLit p]
 
 theorem escLit_injective {a b : Name} (h : escLit a = escLit b) : a = b := by
@@ -66,7 +67,6 @@ theorem isLitName_eq {n : Name} (h : IsLitName n = true) : ∃ s, n = litName s 
 theorem escLit_eq_anonymous : ∀ {n : Name}, escLit n = .anonymous → n = .anonymous
   | .anonymous, _ => rfl
 
-/-- No escaped name is reserved. -/
 theorem isLitName_escLit (n : Name) : IsLitName (escLit n) = false := by
   cases hn : IsLitName (escLit n) with
   | false => rfl
@@ -82,11 +82,9 @@ theorem isLitName_escLit (n : Name) : IsLitName (escLit n) = false := by
         obtain ⟨hp', ht⟩ := hp
         have := escLit_eq_anonymous hp'
         subst this
-        simp only [Name.isAnonymous, if_true] at ht
+        simp only [Name.isAnonymous, ite_true] at ht
         exact absurd ht (escRootStr_ne_lit t)
 
-/-- A name generated from an escaped name by one more string component (`T.rec`, `S.mk`, `x._proof_1`) is not
-reserved either. -/
 theorem isLitName_str_escLit (n : Name) (s : String) : IsLitName (.str (escLit n) s) = false := by
   cases hn : IsLitName (.str (escLit n) s) with
   | false => rfl
@@ -100,13 +98,10 @@ theorem isLitName_str_escLit (n : Name) (s : String) : IsLitName (.str (escLit n
       obtain ⟨hp', hu⟩ := hp
       have := escLit_eq_anonymous hp'
       subst this
-      simp only [Name.isAnonymous, if_true] at hu
+      simp only [Name.isAnonymous, ite_true] at hu
       exact absurd hu (escRootStr_ne_lit u)
 
-/-! ### No escaped name is on a literal root
-
-The roots `_lit`, `_litq` (reserved by Spec's `IsLitNameG`), `_litv` and `_litp` (Spec_K's, unreserved) are each
-`_lit` followed by nothing or by a character other than `_`; an escaped name's root has `_` there. -/
+/-! ### G33: no escaped name is on a literal root -/
 
 
 theorem rootComp_str {p : Name} (hp : p.isAnonymous = false) (s : String) : rootComp (.str p s) = rootComp p := by
@@ -143,7 +138,6 @@ theorem escRootStr_ne_litRoot {t w : String} {r : List Char} (hw : w.toList = '_
     subst he
     exact h r hw
 
-/-- No escaped name has a root that is `_lit` followed by nothing or by a character other than `_`. -/
 theorem escLit_ne_of_rootComp {m : Name} {w : String} {r : List Char} (hm : rootComp m = some w)
     (hw : w.toList = '_' :: 'l' :: 'i' :: 't' :: r) (hr : r.head? ≠ some '_') (n : Name) : escLit n ≠ m := by
   intro h
@@ -160,7 +154,6 @@ theorem isLitNameG_eq {m : Name} (h : IsLitNameG m = true) : (∃ s, m = litName
   · exact .inr ⟨_, rfl⟩
   · cases h
 
-/-- No escaped name is reserved under `IsLitNameG` (`_lit` or `_litq`). -/
 theorem isLitNameG_escLit (n : Name) : IsLitNameG (escLit n) = false := by
   cases hn : IsLitNameG (escLit n) with
   | false => rfl
@@ -169,34 +162,32 @@ theorem isLitNameG_escLit (n : Name) : IsLitNameG (escLit n) = false := by
     · exact absurd hs (escLit_ne_of_rootComp (m := litName s) (r := []) rfl rfl (by decide) n)
     · exact absurd hs (escLit_ne_of_rootComp (m := litNameQ s) (r := ['q']) rfl rfl (by decide) n)
 
-/-- No escaped name is a `_litv` literal, the bound or a slot. -/
 theorem escLit_ne_newRoots (n : Name) (s : String) :
     escLit n ≠ litNameV s ∧ escLit n ≠ bndName ∧ ∀ k : Slot, escLit n ≠ k.name :=
   ⟨escLit_ne_of_rootComp (r := ['v']) rfl rfl (by decide) n,
    escLit_ne_of_rootComp (r := ['p']) rfl rfl (by decide) n,
    fun k => by cases k <;> exact escLit_ne_of_rootComp (r := ['p']) rfl rfl (by decide) n⟩
 
-/-- The escape fixes every name whose root component does not start with `_lit`. -/
 theorem escLit_of_root : ∀ (n : Name), rootStartsLit n = false → escLit n = n
   | .anonymous, _ => rfl
   | .str p s, h => by
     cases p with
     | anonymous =>
-      simp only [rootStartsLit, Name.isAnonymous, if_true] at h
-      simp only [escLit, Name.isAnonymous, if_true, Name.str.injEq, true_and]
+      simp only [rootStartsLit, Name.isAnonymous, ite_true] at h
+      simp only [escLit, Name.isAnonymous, ite_true, Name.str.injEq, true_and]
       unfold escRootStr
       split
       · rename_i r hs; simp only [hs] at h; cases h
       · rfl
     | str q t =>
-      simp only [rootStartsLit, Name.isAnonymous, Bool.false_eq_true, if_false] at h
+      simp only [rootStartsLit, Name.isAnonymous, Bool.false_eq_true, ite_false] at h
       have ih := escLit_of_root (.str q t) h
-      simp only [escLit, Name.isAnonymous, Bool.false_eq_true, if_false] at ih ⊢
+      simp only [escLit, Name.isAnonymous, Bool.false_eq_true, ite_false] at ih ⊢
       rw [ih]
     | num q k =>
-      simp only [rootStartsLit, Name.isAnonymous, Bool.false_eq_true, if_false] at h
+      simp only [rootStartsLit, Name.isAnonymous, Bool.false_eq_true, ite_false] at h
       have ih := escLit_of_root (.num q k) h
-      simp only [escLit, Name.isAnonymous, Bool.false_eq_true, if_false] at ih ⊢
+      simp only [escLit, Name.isAnonymous, Bool.false_eq_true, ite_false] at ih ⊢
       rw [ih]
   | .num p k, h => by
     simp only [rootStartsLit] at h
@@ -205,7 +196,7 @@ theorem escLit_of_root : ∀ (n : Name), rootStartsLit n = false → escLit n = 
 theorem escLit_str (n : Name) (s : String) (h : n ≠ .anonymous) : escLit (.str n s) = .str (escLit n) s := by
   cases n with
   | anonymous => exact absurd rfl h
-  | _ => simp only [escLit, Name.isAnonymous, Bool.false_eq_true, if_false]
+  | _ => simp only [escLit, Name.isAnonymous, Bool.false_eq_true, ite_false]
 
 theorem escLit_num (n : Name) (k : Nat) : escLit (.num n k) = .num (escLit n) k := rfl
 

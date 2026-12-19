@@ -1,13 +1,15 @@
-import Sgcheck.U.GluedRec
-import Sgcheck.U.GluedFwd
+module
 
-/-! # Backward ι
+public import Sgcheck.U.GluedRec
+public import Sgcheck.U.GluedFwd
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
 
-A token `y` of the ι rule's right side, at the rule's telescope entries, is a token of its left side: the recursor
-observes `lamN (pre ++ idx ++ [maj]) y` at its own row (`recRow`). The shared entries are the rule's; the index
-and major entries cover the rule's index arguments and constructor application (`telRaw_cover` over
-`telIdeal_of_typed`), with a finite demand that keeps `y` realizable at the recursor's result type and puts the
-constructor's chain (`intro_chain`) in the major's tokens. -/
+@[expose] public section
+
+/-! # Backward ι -/
 
 namespace Lean4Lean
 namespace VEnv
@@ -17,13 +19,11 @@ open VExpr Soulgem Lean4Lean.VEnv.Infer
 section Pre
 open Soulgem.Spec
 
-/-- The recursor's shared variables, read inside the ι telescope. -/
 theorem tσ_vars_apply {n pre : Nat} {i : Nat} (hi : i < pre) :
     tσ .id (Spec.vars n 0 pre) i = Spec.var n (pre - 1 - i) := by
-  rw [tσ_apply, dif_pos (by simpa [Spec.vars] using hi)]
+  rw [tσ_apply, dite_eq_left (by simpa [Spec.vars] using hi)]
   simp [Spec.vars, List.getElem_reverse]
 
-/-- At the ι telescope's entries, the shared variables read the first `pre` entries. -/
 theorem pre_agree {K : Base} {O : Oracle} {es : List (VExpr × VExpr × List Tok)} {pre : Nat}
     (h : pre ≤ es.length) {i : Nat} (hi : i < pre) :
     (tσ .id (Spec.vars es.length 0 pre) i).subst (entσ .id es) = entσ .id (es.take pre) i ∧
@@ -44,8 +44,6 @@ theorem pre_agree {K : Base} {O : Oracle} {es : List (VExpr × VExpr × List Tok
   · show entρ ρnil es (es.length - 1 - (pre - 1 - i)) = _
     rw [var_entρ hL, hr, List.getElem_take]
 
-/-- The ι rule's view of the recursor's arguments: the shared variables, then `as`. Under the rule's entries it
-reads the recursor's substitution and ideal environment. -/
 theorem tσ_append_agree {K : Base} {O : Oracle} {V as : List VExpr} {σ' σp : Subst} {ρ' ρp : SEnv}
     (hσ : ∀ i < V.length, (tσ .id V i).subst σ' = σp i)
     (hρ : ∀ i < V.length, Raw K O (tσ .id V i) σ' ρ' = ρp i) {i : Nat} (hi : i < as.length + V.length) :
@@ -54,8 +52,8 @@ theorem tσ_append_agree {K : Base} {O : Oracle} {V as : List VExpr} {σ' σp : 
   rw [tσ_append, tσ_apply (tσ .id V) as i, tσ_apply σp _ i, idealρ_apply]
   simp only [List.length_map]
   by_cases h : i < as.length
-  · simp [dif_pos h, List.getElem_reverse]
-  · simp only [dif_neg h]
+  · simp [dite_eq_left h, List.getElem_reverse]
+  · simp only [dite_eq_right h]
     exact ⟨hσ _ (by omega), hρ _ (by omega)⟩
 
 end Pre
@@ -69,12 +67,6 @@ include henv hΓ₀
 def iotaArgs (b : SBlock) (d q : Nat) (ls : List VLevel) : List VExpr :=
   (iIdx b d q).map (VExpr.instL ls) ++ [(iIntro b d q).instL ls]
 
-/-- Backward ι, the part both recursor rows share: a raw token of the ι rule's right side at the rule's
-telescope entries, realizable at the rule's result type, with a finite demand `D` on the recursor's index and major
-arguments (`D i` in the observations of the argument `i` places from the end) gets entries `esR` for these arguments:
-they are the rule's arguments under `σ'`, carry tokens drawn from the arguments' raw observations that meet `D`, have
-types matching any type the rule's context gives the argument, and make any recursor row at them a token of the left
-side. The stage `E` is the prefix that declares the block; the recursor's spine is inverted there (`InjChain`). -/
 theorem iota_bwd_core (hP : P.Mono) {b : SBlock} {d q : Nat} (hd : d < b.ntypes)
     (hR : ∀ O ls, P O (b.recName d) ls = recRow K b d O ls)
     {E : VEnv} (hE : E.Ordered) (hI : E.InjChain) (hv : Valid K (rowO K P) E)
@@ -108,7 +100,6 @@ theorem iota_bwd_core (hP : P.Mono) {b : SBlock} {d q : Nat} (hd : d < b.ntypes)
     rw [TelRaw.length_eq htel, List.length_map, iotaTel_length]
   obtain ⟨hσ, hρ⟩ := TelRaw.ent htel
   have hcRK : K.env.constants (b.recName d) = some ⟨b.recUvars, b.recType d⟩ := hv.le.constants hcR
-  -- names for the pieces
   let tI := (iotaTel b d q).map (VExpr.instL ls)
   let R := (recIdx b d ++ [recMaj b d]).map (VExpr.instL ls)
   let asR := (iIdx b d q).map (VExpr.instL ls) ++ [(iIntro b d q).instL ls]
@@ -116,7 +107,6 @@ theorem iota_bwd_core (hP : P.Mono) {b : SBlock} {d q : Nat} (hd : d < b.ntypes)
   let θ := tσ .id V
   have hRl : R.length = (b.types[d]!).indices.length + 1 := by simp [R, recIdx]
   have hasRl : asR.length = (b.types[d]!).indices.length + 1 := by simp [asR, iIdx_length, hidx]
-  -- the left side is the recursor's spine
   have hVl : V.length = b.pre := by simp [V, Spec.vars]
   have hlb : (iotaLb b d q).instL ls = appN (.const (b.recName d) ls) (V ++ asR) := by
     show _ = appN _ (Spec.vars es.length 0 b.pre ++ ((iIdx b d q).map (VExpr.instL ls) ++ [(iIntro b d q).instL ls]))
@@ -125,25 +115,20 @@ theorem iota_bwd_core (hP : P.Mono) {b : SBlock} {d q : Nat} (hd : d < b.ntypes)
     rw [instL_appN, List.map_append, vars_instL]
     show VExpr.app (appN (.const _ (b.recLevels.map (VLevel.inst ls))) _) _ = _
     rw [show b.recLevels = VLevel.params b.recUvars from rfl, VLevel.inst_map_id hlen]
-  -- the recursor's telescope is the shared one, then `R`
   have hrecTel : (recTel b d).map (VExpr.instL ls) = (b.preTel.map (VExpr.instL ls)) ++ R := by
     simp [recTel, R, List.map_append, List.append_assoc]
   have hpl : (b.preTel.map (VExpr.instL ls)).length = b.pre := by simp [preTel_length b d 0]
-  -- the ι context and its fit
   have hTTl := hTT.instL hls
   have hΓf : OnCtx tI.reverse (E.IsType K.U) ∧ Fits K (rowO K P) tI.reverse σ' σ' ρ' := by
     have hTy := TelTyped.isType hE hTTl trivial
     have := TelRaw.fitsR henv hΓ₀ hE hv htel (Γ0 := []) trivial hTy (fits_nil _ _ _)
     simpa using this
-  -- the shared entries
   have htel' : TelRaw K (rowO K P) (b.preTel.map (VExpr.instL ls) ++ ((b.rulePieces d q).1.map (VExpr.instL ls)))
       .id ρnil es σ' ρ' := by
     rw [← List.map_append]; exact htel
   obtain ⟨σp, ρp, h1, -⟩ := TelRaw.split htel'
   rw [hpl] at h1
   obtain ⟨hσp, hρp⟩ := TelRaw.ent h1
-  -- the recursor's arguments are typed at its binders (spine inversion at the stage)
-  -- the recursor's type, closed, as a telescope
   have hrtype : (b.recType d).instL ls = Soulgem.forallTel ((recTel b d).map (VExpr.instL ls)) ((recRes b d).instL ls) := by
     rw [recType_eq, instL_forallTel]
   have hc0 : (Soulgem.forallTel ((recTel b d).map (VExpr.instL ls)) ((recRes b d).instL ls)).ClosedN 0 := by
@@ -183,7 +168,6 @@ theorem iota_bwd_core (hP : P.Mono) {b : SBlock} {d q : Nat} (hd : d < b.ntypes)
     exact (pre_agree (by omega) hi).2
   have hideal := telIdeal_of_typed henv hΓ₀ hE hv hΓf.1 hΓf.2 R asR b.pre θ σp ρp
     (by rw [hRl, hasRl]) hθσ hθρ hspine
-  -- the demand: `y` stays realizable at the recursor's result type, and `D` is met
   let SsR := asR.map fun a => Raw K (rowO K P) a σ' ρ'
   let ρI := idealρ ρp SsR
   let σR := tσ σp (asR.map (VExpr.subst · σ'))
@@ -214,7 +198,7 @@ theorem iota_bwd_core (hP : P.Mono) {b : SBlock} {d q : Nat} (hd : d < b.ntypes)
       have hi' : i < SsR.length := by simp only [SsR, List.length_map]; exact hi
       have : ρI i = Raw K (rowO K P) (asR[asR.length - 1 - i]'(by omega)) σ' ρ' := by
         simp only [ρI, idealρ_apply, SsR, List.getElem_reverse, List.getElem_map, List.length_map]
-        exact dif_pos hi
+        exact dite_eq_left hi
       rw [this]; exact hr
   obtain ⟨G, hG, H⟩ := telRaw_cover henv hΓ₀ hideal F hFd
   obtain ⟨esR, σR', ρR, htelR, hts, hSs, hFR⟩ := H ρp (fun i c hc => Down.self (hG i c hc))
@@ -222,7 +206,6 @@ theorem iota_bwd_core (hP : P.Mono) {b : SBlock} {d q : Nat} (hd : d < b.ntypes)
   rw [entσ_eq_tσ, hts] at hσR
   subst hσR
   have hRlen : esR.length = R.length := TelRaw.length_eq htelR
-  -- the recursor's whole telescope
   have htelF : TelRaw K (rowO K P) ((recTel b d).map (VExpr.instL ls)) .id ρnil (es.take b.pre ++ esR) σR ρR := by
     rw [hrecTel]; exact TelRaw.append h1 htelR
   have hargsF : entArgs (es.take b.pre ++ esR) = (V ++ asR).map (VExpr.subst · σ') := by
@@ -233,7 +216,6 @@ theorem iota_bwd_core (hP : P.Mono) {b : SBlock} {d q : Nat} (hd : d < b.ntypes)
       have hi : i < b.pre := by simp at h; omega
       simp only [V, Spec.vars, List.getElem_map, List.getElem_range, Nat.zero_add]
       rw [hσ, var_entσ (by omega)]
-  -- the token stays realizable at the recursor's result type in the entries' final environment
   have hyR : RealAt K (Obs K (rowO K P) ((recRes b d).instL ls) σR ρR)
       (appN (.const (b.recName d) ls) (entArgs (es.take b.pre ++ esR))) (((recRes b d).instL ls).subst σR) y := by
     have hm : ((iotaLb b d q).instL ls).subst σ' = appN (.const (b.recName d) ls) (entArgs (es.take b.pre ++ esR)) := by
@@ -252,7 +234,7 @@ theorem iota_bwd_core (hP : P.Mono) {b : SBlock} {d q : Nat} (hd : d < b.ntypes)
   have hasRl' : esR.length = asR.length := by rw [hRlen, hRl, hasRl]
   refine ⟨esR, hasRl', hts, fun i c hc => ?_, hSs, fun j hj hj' T hT => ?_, fun j hj => ?_, fun hrr => ?_⟩
   · rw [← hρp, ← hρR]; exact hFR i c (List.mem_append_right _ hc)
-  · -- the type of an index argument: any type the rule's context gives it is the entry's, up to conversion
+  ·
     have hspj := (hspine j hj' (by omega)).2
     obtain ⟨u, hd⟩ := hI.uniq hE hΓf.1 hT hspj
     have hd' := subst_defeq henv hΓ₀ hΓf.2 (hd.mono hv.le)
@@ -286,7 +268,6 @@ theorem iota_bwd_core (hP : P.Mono) {b : SBlock} {d q : Nat} (hd : d < b.ntypes)
       · rw [hR]; exact hrr
       · show RealAt K (Obs K _ ((b.recType d).instL ls) .id _) _ ((b.recType d).instL ls) _
         rw [hrtype]; exact hrow
-    -- the left side's raw token
     rw [hlb]
     refine (raw_appN _ _ _).2 ⟨es.take b.pre ++ esR, hrowO, forall₂_append_intro ?_ ?_⟩
     · refine forall₂_of_get (by simp [hVl]; omega) fun i h h' => ?_
@@ -301,9 +282,6 @@ theorem iota_bwd_core (hP : P.Mono) {b : SBlock} {d q : Nat} (hd : d < b.ntypes)
       simp only [List.getElem_map] at hs
       exact ⟨Or.inl ht, fun c hc => Down.self (hs c hc)⟩
 
-/-- Backward ι for a block whose level is never zero: a raw token of the ι rule's right side at the rule's
-telescope entries, realizable at the rule's result type, is a raw token of its left side. The demand puts the
-constructor's chain (`intro_chain`) in the major's tokens. -/
 theorem iota_bwd (hP : P.Mono) {b : SBlock} {d q : Nat} (hd : d < b.ntypes)
     (hq : q < (b.types[d]!).ctors.length)
     (hT : ∀ O ls, P O (b.types[d]!).name ls = typeRow K b d O ls)
@@ -350,7 +328,7 @@ theorem iota_bwd (hP : P.Mono) {b : SBlock} {d q : Nat} (hd : d < b.ntypes)
     obtain ⟨x, hx, he⟩ := hFR 0 chain (by simp)
     refine Ent.weaken (fun c hc => ?_) he
     have := hx c hc
-    rw [entρ_apply, dif_pos (by omega)] at this
+    rw [entρ_apply, dite_eq_left (by omega)] at this
     simpa [List.getElem_reverse, List.getLast_eq_getElem] using this
   refine ⟨es.take b.pre, esR.dropLast, esR.getLast hne, q, es.drop b.pre, y, σ', ρ', ?_, ?_, ?_, hq, ?_, hEnt, hy⟩
   · rw [List.append_assoc, ← hlast]

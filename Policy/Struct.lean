@@ -1,20 +1,27 @@
-import Lean.Declaration
-import Lean.Data.NameMap
-import Std.Data.HashMap
+module
 
-/-!
-# P's structural functions
+public import Lean.Declaration
+public import Lean.Data.NameMap
+public import Std.Data.HashMap
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Power2.Basic
+import all Init.Data.Order.Factories
+import all Init.Prelude
+import all Lean.Data.Name
+import all Lean.Data.NameMap.Basic
+import all Lean.Declaration
+import all Lean.Expr
+import all Lean.Level
+import all Std.Data.DHashMap.Basic
+import all Std.Data.DHashMap.Internal.AssocList.Basic
+import all Std.Data.DHashMap.Internal.Defs
+import all Std.Data.DHashMap.Internal.Index
+import all Std.Data.DHashMap.Raw
 
-P is a Lean definition whose meaning should be what its binary computes, so it avoids opaque functions where it can:
-`Expr.eqv`/`Expr.equal` and `Level.beq` are opaque externs (src/Lean/Expr.lean:803-818,
-src/Lean/Level.lean:255 at 4.36) and `Expr.foldConsts` is an opaque `implemented_by` (src/Lean/Util/FoldConsts.lean:52).
-This module holds the structural replacements. One opaque value
-remains on P's path: `Name.hash` (the opaque `mixHash` over `String.hash`) orders `NameSet`, and so the order in which
-the vendored Replay visits names. `Expr.hash` (also `mixHash`) only picks a
-bucket in `constNamesV`'s visited set, where `skelEq` decides. It sits below `Policy/ReplayModel.lean` so that the vendored Replay
-and the model can use them too: the vendored comparisons call `ciEq`, and the model's used-constant sets come from
-`usedConsts`.
--/
+@[expose] public section
+
+/-! # P's structural functions -/
 
 namespace Soulgem.Policy
 
@@ -22,9 +29,6 @@ open Lean
 
 /-! ## Structural equality on R's parse -/
 
-/-- Levels as R's parse builds them: zero, succ, max, imax, param (Parse.lean:128-145). A metavariable level is never
-parsed; two compare equal when they are the same metavariable, so that `levelEq` is reflexive (`levelEq_refl`, which
-`exprEqP`'s pointer shortcut needs). -/
 def levelEq : Level → Level → Bool
   | .zero, .zero => true
   | .succ a, .succ b => levelEq a b
@@ -51,19 +55,6 @@ theorem levelsEq_refl : ∀ ls, levelsEq ls ls = true
   | [] => rfl
   | l :: ls => by simp [levelsEq, levelEq_refl l, levelsEq_refl ls]
 
-/-- Alpha-equivalence, the equality Replay itself compares declarations with (`ConstantInfo`'s `==`, whose `Expr`
-instance is `Expr.eqv`, "binder annotations are ignored": src/Lean/Expr.lean:803-811, used at Replay.lean
-`checkPostponedConstructors`/`checkPostponedRecursors`): every field but binder names, binder info and `mdata`
-payloads, which neither the kernel's verdicts nor Spec_K's `VExpr` read (the kernel steps under `mdata`, TrK erases
-it). Binder names must be left out: the two official 4.36 exports (the Arena's Init and Mathlib fc4f59e5) give some
-members of `B_K` different binder names (`Bool.and (a b)` against `(x y)`, hygienic suffixes with different
-hashes), so literal equality refuses Mathlib. `nondep`, literals and projections are compared.
-
-R's parse builds no free variable or metavariable and `.mdata {}` only (Parse.lean:254), so on every expression it
-builds this agrees with a relation that took two `mdata` nodes as equal only when both payloads were
-empty and every variable as unequal. The present cases make the relation reflexive (`exprEq_refl`), which the
-pointer shortcut of `exprEqP` needs: without it `accounted` compares each declaration Replay sent as given with
-itself by a tree walk. -/
 def exprEq : Expr → Expr → Bool
   | .bvar i, .bvar j => i == j
   | .fvar a, .fvar b => a.name == b.name
@@ -92,8 +83,6 @@ theorem exprEq_refl : ∀ e, exprEq e e = true
   | .mdata _ e => by simp [exprEq, exprEq_refl e]
   | .proj _ _ e => by simp [exprEq, exprEq_refl e]
 
-/-- `exprEq` with core's pointer shortcut at every child pair (`withPtrEq`, as `skelEqF`): the result carries its
-equation, so the value is `exprEq`'s by construction. -/
 def exprEqF : (a b : Expr) → {r : Bool // r = exprEq a b}
   | .app f a, .app g b =>
       ⟨withPtrEq f g (fun _ => (exprEqF f g).1) (fun h => by subst h; rw [(exprEqF f f).2, exprEq_refl]) &&
@@ -137,8 +126,6 @@ def rulesEq : List RecursorRule → List RecursorRule → Bool
   | r :: rs, q :: qs => r.ctor == q.ctor && r.nfields == q.nfields && exprEqP r.rhs q.rhs && rulesEq rs qs
   | _, _ => false
 
-/-- P's equality: every field of the `ConstantInfo` R's parser builds, expressions by `exprEq` (alpha-equivalence; see `exprEq` for why they are left out), computed as `exprEqP`
-(`exprEqP_eq`). -/
 def ciEq : ConstantInfo → ConstantInfo → Bool
   | .axiomInfo a, .axiomInfo b => cvalEq a.toConstantVal b.toConstantVal && a.isUnsafe == b.isUnsafe
   | .defnInfo a, .defnInfo b =>
@@ -165,10 +152,6 @@ def ciEq : ConstantInfo → ConstantInfo → Bool
 
 /-! ## Used constants, structurally -/
 
-/-- Equality up to what the constant walk reads: the shape, `.const` names and a projection's structure name.
-Binder names and info, levels, literals, indices and `mdata` payloads are not compared, and every leaf without a
-constant is equal to a leaf of its own kind. Two `skelEqS`-equal terms contain the same constants at the same
-positions, so `constNamesV` may skip one once it has walked the other. -/
 def skelEqS : Expr → Expr → Bool
   | .const n _, .const m _ => n == m
   | .app f a, .app g b => skelEqS f g && skelEqS a b
@@ -190,10 +173,6 @@ theorem skelEqS_refl : ∀ e, skelEqS e e = true
   | .mdata _ e => by simp [skelEqS, skelEqS_refl e]
   | .proj s _ e => by simp [skelEqS, skelEqS_refl e]
 
-/-- `skelEqS` with core's pointer shortcut at every node (`withPtrEq`, Init/Util.lean:162 at 4.36: logically `k ()`;
-the compiler returns `true` without running `k` when both arguments are one object, which the obligation
-`a = b → k () = true`, here `skelEqS_refl`, makes the same value). The result carries its equation, so the value is
-`skelEqS` by construction. -/
 def skelEqF : (a b : Expr) → {r : Bool // r = skelEqS a b}
   | .app f a, .app g b =>
       ⟨withPtrEq f g (fun _ => (skelEqF f g).1) (fun h => by subst h; rw [(skelEqF f f).2, skelEqS_refl]) &&
@@ -225,24 +204,12 @@ def skelEqF : (a b : Expr) → {r : Bool // r = skelEqS a b}
 def skelEq (a b : Expr) : Bool :=
   withPtrEq a b (fun _ => (skelEqF a b).1) (fun h => by subst h; rw [(skelEqF a a).2, skelEqS_refl])
 
-/-- The compound subterms a walk has entered, bucketed by `Expr.hash`. The hash only picks a bucket: `has` answers
-`true` only through `skelEq`, so any hash gives the same answers up to misses, and a miss only walks again. -/
 abbrev Visited := Std.HashMap UInt64 (List Expr)
 
 def Visited.has (v : Visited) (e : Expr) : Bool := (v.getD e.hash []).any (skelEq e ·)
 
 def Visited.add (v : Visited) (e : Expr) : Visited := v.insert e.hash (e :: v.getD e.hash [])
 
-/-- The constants occurring in `e`, inserted into `acc`: what `Expr.foldConsts` visits (src/Lean/Util/FoldConsts.lean
-`FoldConstsImpl.fold`, :24-45: `.const` names and a projection's structure name, under every binder domain and body,
-`let` type, value and body, `mdata` and `proj` bodies).
-
-It walks the term's DAG, not its tree, as `foldConsts` does with its pointer cache: a compound subterm `skelEq` to
-one already entered is skipped. The value is the tree walk's: a skipped subterm's constants are those of a subterm entered earlier,
-which is not one of its ancestors (an ancestor is larger, `skelEq` keeps the shape) and so was walked to the end, and
-inserting a name already in a `NameSet` returns the set unchanged (`TreeSet.insert` is `insertIfNew`,
-Std/Data/TreeSet/Basic.lean:98-108 at 4.36). The used-constants differential (Policy/Main.lean) compares the
-result with `getUsedConstantsAsSet` on every constant of E on every run. -/
 def constNamesV : Expr → NameSet → Visited → NameSet × Visited
   | .const n _, acc, v => (acc.insert n, v)
   | e@(.app f a), acc, v =>
@@ -265,11 +232,6 @@ def constNamesV : Expr → NameSet → Visited → NameSet × Visited
 
 def constNames (e : Expr) (acc : NameSet) : NameSet := (constNamesV e acc {}).1
 
-/-- `ConstantInfo.getUsedConstantsAsSet` (src/Lean/Util/FoldConsts.lean:67-74 at 4.36), structurally: the type's
-constants, then the value's (`value? (allowOpaque := true)`: definitions, theorems, opaques), else an inductive's
-constructors, a constructor's own name, a recursor's `all`. A `NameSet` is a size-bounded search tree ordered by
-`Name.quickCmp` (`Std.TreeSet`, Lean/Data/NameMap/Basic.lean:50 at 4.36), so equal sets iterate in the same order: the `policy` binary compares this with the opaque original on every
-constant of E (`used-constants differential`). -/
 def usedConsts (c : ConstantInfo) : NameSet :=
   let ty := constNames c.type {}
   match c with

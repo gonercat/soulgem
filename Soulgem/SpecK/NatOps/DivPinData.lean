@@ -1,6 +1,11 @@
 /- GENERATED (soulgem natops-wf) from the toolchain's Init (roots [Nat.div], units in order [Nat, Bool, Bool.casesOn, Bool.Reflects.match_1, False, Not, Bool.Reflects, Decidable, Decidable.decide, Decidable.reflects_decide, dite, LT, LT.lt, Nat.le, Nat.lt, instLTNat, OfNat, OfNat.ofNat, instOfNatNat, LE, LE.le, instLENat, PUnit, PProd, Nat.below, Nat.brecOn.go, Nat.brecOn, Nat.casesOn, Nat.ble.match_1, Nat.ble._f, Nat.ble, Nat.decLe._proof_1, Nat.decLe, Nat.decLt, False.elim, Nat.le.casesOn, Eq, HEq, True, Unit, Unit.unit, Nat.beq.match_1, Nat.beq._f, Nat.beq, noConfusion_of_Nat, Nat.ctorIdx, Nat.div.go.match_1, outParam, HAdd, HAdd.hAdd, Add, Add.add, instHAdd, Nat.add.match_1, Nat.add._f, Nat.add, instAddNat, HSub, HSub.hSub, Sub, Sub.sub, instHSub, Nat.mul.match_1, Nat.pow.match_1, Nat.pred, Nat.sub._f, Nat.sub, instSubNat, Nat.div_rec_fuel_lemma, Nat.div.go._f, Nat.div.go, Nat.lt_succ_self, Nat.div]); do not edit. Imports no soulgem module, so the search driver can read it. -/
-import Lean
-import Lean4Lean.Theory.VEnv
+module
+
+public import Lean
+public import Lean4Lean.Theory.VEnv
+
+@[expose] public section
+
 namespace Soulgem.SpecK.NatOps
 open Lean Lean4Lean
 

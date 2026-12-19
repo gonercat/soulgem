@@ -1,6 +1,11 @@
 /- GENERATED from the toolchain's Init (roots [Nat.sub], units in order [Nat, PUnit, PProd, Nat.below, Nat.brecOn.go, Nat.brecOn, OfNat, OfNat.ofNat, instOfNatNat, Nat.casesOn, Nat.mul.match_1, Unit, Unit.unit, Nat.pow.match_1, Nat.pred, Nat.sub._f, Nat.sub]); do not edit. Imports no soulgem module, so the search driver can read it. -/
-import Lean
-import Lean4Lean.Theory.VEnv
+module
+
+public import Lean
+public import Lean4Lean.Theory.VEnv
+
+@[expose] public section
+
 namespace Soulgem.SpecK.NatOps
 open Lean Lean4Lean
 

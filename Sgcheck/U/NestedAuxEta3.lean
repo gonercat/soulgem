@@ -1,8 +1,14 @@
-import Sgcheck.U.NestedAuxEta2
+module
 
-/-! # η constructor injectivity at the entries of the container's declared context
+public import Sgcheck.U.NestedAuxEta2
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
 
-`ctor_inj` reads a padded entry list (`take n ++ two unread ++ drop n`); the aux entries have no padding. -/
+@[expose] public section
+
+/-! # η constructor injectivity at the entries of the container's declared context -/
 
 namespace Soulgem.Spec
 namespace SBlock
@@ -33,7 +39,6 @@ theorem padE_core {n : Nat} {es : List (VExpr × VExpr × List Tok)} (h : n ≤ 
     (padE n es).take n ++ (padE n es).drop (n + 2) = es := by
   rw [padE_take h, padE_drop h, List.take_append_drop]
 
-/-- Constructor injectivity at plain entries of the container's declared context. -/
 theorem ctor_inj_plain (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
     (H : EtaEnv E b c) (hctx : CtxOK E b b.params.reverse b.nparams) {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U)
     {es1 es2 : List (VExpr × VExpr × List Tok)} (h1 : es1.length = b.nparams + c.fields.length)
@@ -93,7 +98,6 @@ section Fit
 variable {K : Base} {P : RowKind} (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U))
 
 include henv hΓ₀ in
-/-- The entries of the container's declared context fit themselves. -/
 theorem midTgt_fits {bJ : SBlock} {jJ qJ : Nat} {E : VEnv} (hE : E.Ordered) (hv : Valid K (rowO K P) E)
     (hF : CtorFacts E bJ jJ qJ) {ls' : List VLevel} (hls' : ∀ l ∈ ls', l.WF K.U)
     {esM : List (VExpr × VExpr × List Tok)} {σM : Subst} {ρM : SEnv}

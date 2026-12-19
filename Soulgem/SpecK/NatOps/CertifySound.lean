@@ -1,14 +1,18 @@
-import Soulgem.SpecK.NatOps.Certify
-import Soulgem.SpecK.NatOps.Step
-import Soulgem.SpecK.NatOps.NatCoreData
-import Soulgem.SpecK.NatOps.NatCertData
+module
 
-/-! The proofs about `Certify`'s definitions, kept apart from `Soulgem.SpecK.NatOps.Certify` so that no module holding
-NatOps kernel decisions has `Soulgem.SpecK.Defs` in its import closure. A module that needs these proofs imports this one. -/
+public import Soulgem.SpecK.NatOps.Certify
+public import Soulgem.SpecK.NatOps.Step
+public import Soulgem.SpecK.NatOps.NatCoreData
+public meta import Soulgem.SpecK.NatOps.NatCertData
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Prelude
+
+@[expose] public section
+
+/-! The proofs about `Certify`'s definitions. -/
 namespace Soulgem.SpecK.NatOps
 open Lean Lean4Lean VExpr
 
--- the generated data is kernel-only (noncomputable), so what reads it is too
 noncomputable section
 
 theorem natCoreEnv_le {env : VEnv} (h : NatCore env) : natCoreEnv ≤ env :=
@@ -58,10 +62,7 @@ theorem natCoreEnv_closed : Closed natCoreEnv := by
 theorem natCoreConv_sound : natCoreConv.Sound natCoreEnv :=
   natCertTable.conv_sound _ fun c df h => ⟨(c, df), lookup_mem h, rfl⟩
 
-/-! ## The certificates, link by link
-
-`allEqns` lists the 17 equations of the three families; `Split.lean` cuts each one's certificate into links, and
-the generated modules `NatLinks0` to `NatLinks16` state one theorem per link, each a separate kernel run. -/
+/-! ## The certificates, link by link -/
 
 end
 end Soulgem.SpecK.NatOps

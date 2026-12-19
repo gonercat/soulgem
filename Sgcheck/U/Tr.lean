@@ -1,19 +1,43 @@
-import Sgcheck.U.Check
-import Sgcheck.U.SrcLow
-import Sgcheck.U.Meta
-import Examples.Checker.TrKB
+module
 
-/-! # `TrK` on store ids, its premises asked of the untyped checker
+public import Sgcheck.U.Check
+public import Sgcheck.U.SrcLow
+public import Sgcheck.U.Meta
+public import Examples.Checker.TrKB
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Nat.Power2.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Range.Basic
+import all Init.Data.Repr
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Name
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.Util
+import all Init.WFExtrinsicFix
+import all Lean.Data.Name
+import all Lean.Expr
+import all Lean.Level
+import all Std.Data.DHashMap.Basic
+import all Std.Data.DHashMap.Internal.AssocList.Basic
+import all Std.Data.DHashMap.Internal.Defs
+import all Std.Data.DHashMap.Internal.Index
+import all Std.Data.DHashMap.Raw
 
-`trKG` (Examples/Checker/TrKB.lean) case for case, on source ids instead of `Expr`s and with images as U-store ids,
-memoized by (translation context, source id): a shared source subterm is translated once per context, and a
-projection's major type, interned into the source store, once per distinct type (unmemoized, these are
-exponential in the nesting of projections). Each node's `TrK` premise is a question to the U checker in the image's
-context (`check`, `checkSort`, `defeq`), whose caches are keyed by the same context and image ids, so translating a
-value also checks it: the value's own `check` is a cache hit.
+@[expose] public section
 
-A translation context is the source binder type's id over its parent context, with the U context of its image and the
-kernel context `Γk` (`inferK` reads it at a projection). Any failure is a refusal (`throw`), never an image. -/
+/-! # `TrK` on store ids, its premises asked of the untyped checker -/
 
 namespace Sgcheck.U
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK Soulgem.Checker
@@ -23,22 +47,16 @@ structure TCx where
   look : Name → Option (List Name × Expr)
   kv : RecView
   env : VEnv
-  /-- ghost: the walk's environment, which `TrK` is stated in; never read by `TM.tr` (`env` is what it computes with,
-  and `EnvLE env genv` carries each answer over). -/
   genv : VEnv := env
   recs : List RBlock
   Us : List Name
-  /-- `decide (NatRec recs)`, once per value. -/
   natRec : Bool
   u : Cx
-  /-- the tables' terms and the sites' projection functions are closed (`TOK.cl`): `tr` may lower a node with
-  projections (`trLow`) -/
   cl : Bool := false
 
 /-- Every answer `TM.tr` reads from `a` is `b`'s (constants' types, the literal constants). -/
 structure EnvLE (a b : VEnv) : Prop where
   cons : ∀ {c ci}, a.constants c = some ci → b.constants c = some ci
-  /-- the string literals' constants are the same in both (`litK` and `litRoot` read only these) -/
   lit : ∀ s, a.constants (litName s) = b.constants (litName s) ∧ a.constants (litNameQ s) = b.constants (litNameQ s) ∧
     a.constants (litNameV s) = b.constants (litNameV s)
 
@@ -51,31 +69,20 @@ theorem EnvLE.ty {a b : VEnv} (h : EnvLE a b) (sm : Name → Bool) (c : Name) : 
 structure TSt where
   u : St
   src : SStore
-  /-- Translation contexts: entry `t` is `(parent, source binder type, U context)`; context 0 is empty. -/
   tc : Array (Nat × Nat × Nat) := #[(0, 0, 0)]
   tcIds : Std.HashMap (Nat × Nat) Nat := {}
-  /-- The kernel context of each translation context, innermost first. -/
   tcG : Array (List Expr) := #[[]]
-  /-- Images by (translation context, source id). -/
   memo : Std.HashMap (Nat × Nat) Nat := {}
-  /-- Images of pure nodes (no `let` or projection below) by source id: such an image is the same term in every
-  context, and its premises are its typing's, decided once by `check` in the context that asks (`trNode`). -/
   pm : Std.HashMap Nat Nat := {}
-  /-- Projection functions' ids by (structure, field, site kind), reset per value with `recs`. -/
   fns : Std.HashMap (Name × Nat × Nat) Nat := {}
-  /-- `slowerGo`'s memo, kept for the declaration (`MemoW`). -/
   lowM : Std.HashMap (Nat × Nat × Nat) Nat := {}
-  /-- `smaskGo`'s memo (a heuristic: nothing reads it for soundness). -/
   msk : Std.HashMap Nat Nat := {}
-  /-- Source ids `trP` found not pure: `none` again (a `none` is never an image). -/
   pn : Std.HashSet Nat := {}
 
 abbrev TM := EStateM String TSt
 
 namespace TM
 
-/-- A checker step. The checker's state is taken out of `ts` while it runs, so its store and caches are changed in
-place; the error case keeps it. -/
 @[inline] def u {α : Type} (m : M α) : TM α := fun ts =>
   let st := ts.u
   let ts := { ts with u := {} }
@@ -89,6 +96,12 @@ place; the error case keeps it. -/
   let ts := { ts with src := {} }
   let (a, s) := f s
   .ok a { ts with src := s }
+
+/-- The expression of source id `i` (`SStore.exprAt`). -/
+def srcE (i : Nat) : TM Expr := do
+  match (← get).src.exprOf i with
+  | some e => pure e
+  | none => throw s!"no source expression {i}"
 
 @[inline] def snode (i : Nat) : TM SNode := do
   match (← get).src.nodes[i]? with
@@ -109,16 +122,41 @@ def addCtx (t sid c : Nat) (g : List Expr) : TM Nat :=
     let st := { st with tc := #[], tcIds := {}, tcG := #[] }
     (tc.size, { st with tc := tc.push (t, sid, c), tcIds := ids.insert (t, sid) tc.size, tcG := gs.push g })
 
-/-- A new context for the binder `sid` with image `img`. -/
+/-- the number of binders of translation context `t` (its variable's level plus one). -/
+def tdepth (t : Nat) : TM Nat := do
+  if t = 0 then return 0
+  match ← u (M.node (← ucx t)) with
+  | .fvar l _ => return l + 1
+  | _ => throw s!"translation context {t}: no variable"
+
+/-- the context variables of translation context `t`, innermost first. -/
+def tcXs (tc : Array (Nat × Nat × Nat)) (t : Nat) : Array Nat := go tc.size t #[]
+where
+  go : Nat → Nat → Array Nat → Array Nat
+    | 0, _, acc => acc
+    | f + 1, t, acc =>
+      if t = 0 then acc else
+      match tc[t]? with
+      | some (p, _, x) => if p < t then go f p (acc.push x) else acc
+      | none => acc
+
+def xsOf (t : Nat) : TM (Array Nat) := return tcXs (← get).tc t
+
+/-- A new context for the binder `sid` with image `img` (its variable at the context's depth). -/
 def pushNew (t sid img : Nat) : TM Nat := do
-  let c ← u (M.push (← ucx t) img)
-  addCtx t sid c ((← get).src.tm sid :: ((← get).tcG[t]?.getD []))
+  let c ← u (M.intern (.fvar (← tdepth t) img))
+  let e ← srcE sid
+  addCtx t sid c (e :: ((← get).tcG[t]?.getD []))
 
 /-- The translation context `sid :: t`, whose binder's image is `img`. -/
 def pushT (t sid img : Nat) : TM Nat := do
   let st ← get
   match st.tcIds[(t, sid)]? with
-  | some j => if (st.tc[j]?.map fun (p, s, _) => (p, s)) = some (t, sid) then pure j else pushNew t sid img
+  | some j =>
+    if h : j < st.tc.size then
+      let q := st.tc[j]'h
+      if q.1 = t ∧ q.2.1 = sid then pure j else pushNew t sid img
+    else pushNew t sid img
   | none => pushNew t sid img
 
 /-- `instE b v` on source ids. -/
@@ -141,49 +179,34 @@ def appBetaI (f : Nat) : List Nat → TM Nat
     | .lam _ b => appBetaI (← u (M.inst b a 0)) as
     | _ => u (M.apps f (a :: as))
 
-/-- The id of a projection function, interned once per value. -/
 def fnId (key : Name × Nat × Nat) (fn : Unit → VExpr) : TM Nat := do
   if let some j := (← get).fns[key]? then return j
   let j ← u (M.ofV (fn ()))
   modify fun st => let m := st.fns; let st := { st with fns := {} }; { st with fns := m.insert key j }
   return j
 
-/-- `inferK`/`whnfK` fuel at a projection: `linkFuel` (Reach/Chain.lean).
-Any fuel at which both answer is one `TrK.proj` accepts (its `n` is existential). -/
 def projFuel : Nat := 4096
 
-/-- `e : T` in U context `c`. -/
 def hasType (cx : TCx) (c e T : Nat) : TM Bool := do
   let eT ← u (M.check cx.u M.depth c e)
   u (M.defeq cx.u M.depth c eT T)
 
-/-- The store holds `normLvE` of a projection's image, built from the store's levels of the major's type, while the image
-(`TrK.proj`) instantiates the site function at the exact levels `lsE`: the two agree when `lnorm` meets the substitution
-on the (small) function instance. Decided here (the store's levels are `lsE.map lnorm`). `lnorm` does not
-commute with substitution in general, so this decides only the fast path of `projFn`. -/
 def projLevelsOK (fn : VExpr) (lsE : List VLevel) : Bool :=
   decide (normLvE ((normLvE fn).instL (lsE.map Soulgem.SpecK.NatOps.lnorm)) = normLvE (fn.instL lsE))
 
-/-- The site function `fn` at the exact levels `lsE`, as a store id. Fast path: the function's id memoized under `key`,
-instantiated at the store's levels `ls` (a level-free instance is kept as is by `M.instL`, so then `fn` must have no
-level parameter). When `lnorm` does not commute with that substitution (`projLevelsOK` false), the exact instance is interned directly. -/
 def projFn (key : Name × Nat × Nat) (fn : VExpr) (ls lsE : List VLevel) : TM Nat := do
   if (!ls.isEmpty || levelsWFB 0 fn) && projLevelsOK fn lsE then u (M.instL ls (← fnId key fun _ => fn))
   else u (M.ofV (fn.instL lsE))
 
-/-- The projection function `fn` at the exact levels `lsE` (`projFn`), applied to the major's type's parameters `ps` and
-the major `e'`, β-contracted, and checked; a proof site's field must be a proof. -/
 def projImg (cx : TCx) (c : Nat) (key : Name × Nat × Nat) (fn : VExpr) (needsProof : Bool) (e' : Nat)
     (ls : List VLevel) (ps : List Nat) (lsE : List VLevel) : TM Nat := do
   let isProof (A : Nat) : TM Bool := do hasType cx c A (← u (M.intern (.sort .zero)))
   let img ← appBetaI (← projFn key fn ls lsE) (ps ++ [e'])
+  unless (← u (M.rng img)) = 0 do throw "proj: open image"
   let A ← u (M.check cx.u M.depth c img)
   if needsProof then unless ← isProof A do throw "proj: a proof site's field is not a proof"
   pure img
 
-/-- A projection's image at the site of its structure, from the major's image `e'` and the image `Timg` of the major's
-type, whose head levels `ls` and arguments `ps` are read from the store (`lsE`: the exact levels). A block with a π
-site is refused with its block (`PlainRefused`), so `piSiteOf` is empty on an accepted log and no π case is needed. -/
 def projSite (cx : TCx) (S : Name) (c i e' : Nat) (ls : List VLevel) (ps : List Nat) (lsE : List VLevel) : TM Nat := do
   match siteOf cx.kv.core cx.recs S with
   | some st =>
@@ -194,20 +217,19 @@ def projSite (cx : TCx) (S : Name) (c i e' : Nat) (ls : List VLevel) (ps : List 
     | some (.inr s) =>
       unless i < s.nfields ∧ ls.length = s.uvars ∧ ps.length = s.nparams + s.nidx do
         throw "proj: member site shape"
-      -- `mImage`'s arguments `ps.take np ++ ps.drop np ++ [e']` are `ps ++ [e']`
       unless levelsWFB cx.Us.length ((s.fn i).instL lsE) do throw "proj: member function levels"
       projImg cx c (S, i, 1) (s.fn i) s.needsProof e' ls ps lsE
     | _ => throw s!"proj: {S} has no site"
 
-/-- One node's translation in translation context `t` (U context `c`), its children's by `rec` (the memoized `tr` one fuel down). -/
 def trCase (cx : TCx) (rec : Nat → Nat → TM Nat) (t c : Nat) : SNode → TM Nat
   | .bvar i => do
     unless i < (← gk t).length do throw s!"loose bvar {i}"
-    u (M.intern (.bvar i))
+    match (← xsOf t)[i]? with
+    | some x => pure x
+    | none => throw s!"loose bvar {i}"
   | .sort l => match VLevel.ofLevel cx.Us l with
     | some l' => u (M.intern (.sort l'))
     | none => throw "sort: a level parameter not declared"
-  -- the constant's level count from U's table, not `cx.env`: a definition's type is built on demand there
   | .const k us => match cx.u.cty k, us.mapM (VLevel.ofLevel cx.Us) with
     | some (uv, _), some us' =>
       if cx.kv.small k = true → uv = us.length + 1 then
@@ -219,21 +241,20 @@ def trCase (cx : TCx) (rec : Nat → Nat → TM Nat) (t c : Nat) : SNode → TM 
     let f' ← rec t f
     let a' ← rec t a
     let j ← u (M.intern (.app f' a'))
-    -- `TrK.app`'s premises: `f' : Π A B` and `a' : A`, which `check`'s application case decides
     let _ ← u (M.check cx.u M.depth c j)
     pure j
   | .lam _ ty b _ => do
     let t' ← rec t ty
     let _ ← u (M.checkSort cx.u M.depth c t')
     let b' ← rec (← pushT t ty t') b
-    u (M.intern (.lam t' b'))
+    u (M.intern (.lam t' (← u (M.absAt b' (← tdepth t)))))
   | .pi _ ty b _ => do
     let t' ← rec t ty
     let _ ← u (M.checkSort cx.u M.depth c t')
     let t₁ ← pushT t ty t'
     let b' ← rec t₁ b
     let _ ← u (M.checkSort cx.u M.depth (← ucx t₁) b')
-    u (M.intern (.pi t' b'))
+    u (M.intern (.pi t' (← u (M.absAt b' (← tdepth t)))))
   | .letE _ ty v b _ => do
     let t' ← rec t ty
     let v' ← rec t v
@@ -249,24 +270,20 @@ def trCase (cx : TCx) (rec : Nat → Nat → TM Nat) (t c : Nat) : SNode → TM 
     let Γk ← gk t
     let typeOf := typeOfEnvV cx.kv.small cx.env
     let site := siteInfo cx.kv.core cx.recs
-    let some Tk := inferK cx.look cx.kv typeOf site projFuel Γk ((← get).src.tm x) | throw "proj: inferK"
+    let xE ← srcE x
+    let some Tk := inferK cx.look cx.kv typeOf site projFuel Γk xE | throw "proj: inferK"
     let some T := whnfK cx.look cx.kv typeOf site projFuel Γk Tk | throw "proj: whnfK"
     let Timg ← rec t (← ofE T)
-    -- the exact levels of the major's type: its head constant's, from the kernel term
     let .const _ usT := T.getAppFn | throw "proj: the major's type head"
     let some usE := usT.mapM (VLevel.ofLevel cx.Us) | throw "proj: a level parameter not declared"
     let lsE := padL cx.kv.small S .zero usE
     let (h, ps) ← u (M.spine Timg)
     let .const S' ls ← u (M.node h) | throw "proj: the major's type is not a constant application"
     unless S' = S do throw "proj: the major's type is another structure"
-    -- the major's type is itself a type (`TrK.proj` types the image at it; `defeq` needs both sides well typed)
     let _ ← u (M.checkSort cx.u M.depth c Timg)
     unless ← hasType cx c e' Timg do throw "proj: major type mismatch"
     projSite cx S c i e' ls ps lsE
 
-/-- A pure node's image from its children's (`rec`, the memoized `trP` one fuel down), with no premise checked:
-`none` when a `let` or a projection lies below (their premises read the context) or the fuel ends. The leaves are
-`trCase`'s, which read no context. -/
 def trPNode (cx : TCx) (rec : Nat → TM (Option Nat)) : SNode → TM (Option Nat)
   | .bvar i => do return some (← u (M.intern (.bvar i)))
   | .app f a => do
@@ -290,9 +307,6 @@ def trPNode (cx : TCx) (rec : Nat → TM (Option Nat)) : SNode → TM (Option Na
   | .letE .. | .proj .. => return none
   | x => do return some (← trCase cx (fun _ _ => throw "unreachable") 0 0 x)
 
-/-- The image of a pure node, memoized by source id: it is the same term in every context, so a value DAG is
-translated once whatever the binder contexts it is reached under (class T: 154560's 44k-node value has 9.59M
-(context, node) pairs). -/
 def trP (cx : TCx) : Nat → Nat → TM (Option Nat)
   | 0, _ => pure none
   | n + 1, e => do
@@ -304,23 +318,19 @@ def trP (cx : TCx) : Nat → Nat → TM (Option Nat)
     | none => modify fun st => let p := st.pn; let st := { st with pn := {} }; { st with pn := p.insert e }
     return r
 
-/-- One node's translation: a pure node's image from `trP`, typed in the translation context's U context `c` by one
-`check` (its premises are its typing's, `TrP.trK`; `check` answers a subterm met under other binders once, `lowerPair`);
-any other node by `trCase`. -/
 def trNode (cx : TCx) (rec : Nat → Nat → TM Nat) (t e : Nat) : TM Nat := do
   let c ← ucx t
   if let some j ← trP cx M.depth e then
+    let j ← if (← u (M.rng j)) = 0 then pure j else u (M.openL j (← xsOf t))
     let _ ← u (M.check cx.u M.depth c j)
     return j
   trCase cx rec t c (← snode e)
 
-/-- The loose variables of source id `i` as bits `1..` and a projection below it as bit 0, memoized in `msk`. A
-heuristic: it only picks the lowering `slowerGo` then checks. -/
 def smaskGo (s : SStore) (i : Nat) : StateM (Std.HashMap Nat Nat) Nat := do
   if let some m := (← get)[i]? then return m
   let m ← match s.nodes[i]? with
     | some (.bvar b) => pure (1 <<< (b + 1))
-    | some (.app f a) => if hb : f < i ∧ a < i then do pure ((← smaskGo s f) ||| (← smaskGo s a)) else pure 1
+    | some (.app f a) => if _hb : f < i ∧ a < i then do pure ((← smaskGo s f) ||| (← smaskGo s a)) else pure 1
     | some (.lam _ t b _) | some (.pi _ t b _) =>
       if hb : t < i ∧ b < i then do
         let mb ← smaskGo s b
@@ -344,7 +354,6 @@ def smask (e : Nat) : TM Nat := modifyGet fun st =>
   let (m, mk) := (smaskGo st.src e).run mk
   (m, { st with msk := mk })
 
-/-- Translation context `t`, `k` binders out. -/
 def parentOf (tc : Array (Nat × Nat × Nat)) : Nat → Nat → Option Nat
   | 0, t => some t
   | k + 1, t =>
@@ -353,7 +362,6 @@ def parentOf (tc : Array (Nat × Nat × Nat)) : Nat → Nat → Option Nat
     | some (p, _, _) => if p < t then parentOf tc k p else none
     | none => none
 
-/-- Source id `e` lowered by `k` (`slowerGo`): `liftE k (tm j) 0 = tm e`. -/
 def lowerT (k e : Nat) : TM (Option Nat) := fun ts =>
   let s := ts.src
   let l := ts.lowM
@@ -362,11 +370,6 @@ def lowerT (k e : Nat) : TM (Option Nat) := fun ts =>
   | .ok o (s', _, l') => .ok o { ts with src := s', lowM := l' }
   | .error _ (s', _, l') => .error "source store: lower" { ts with src := s', lowM := l' }
 
-/-- A node whose innermost `k` binders it does not use is the lift of a term one context out
-(`k` binders up), so it is translated there once and its image lifted. The lifted copies a `let` substitution makes
-under binders (`sinst`) then share one translation, as lean4lean's cache answers a shared copy at its root. `none`:
-no lowering applies. The mask's bit 0 (a projection below) does not gate: `trLow` runs only under `cl`
-(`trOne`), where `trK_weakK` covers projections. -/
 def trLow (rec : Nat → Nat → TM Nat) (t e : Nat) : TM (Option Nat) := do
   let m ← smask e
   let k := Hx.tz (m >>> 1)
@@ -376,19 +379,16 @@ def trLow (rec : Nat → Nat → TM Nat) (t e : Nat) : TM (Option Nat) := do
       match ← lowerT k e with
       | some e' =>
         let img ← rec to e'
-        let r ← u (M.lift k img 0)
-        pure (some r)
+        pure (some img)
       | none => pure none
     | none => pure none
   else pure none
 
-/-- One node's image: lowered (`trLow`) when it applies, else `trNode`. -/
 def trOne (cx : TCx) (rec : Nat → Nat → TM Nat) (t e : Nat) : TM Nat := do
   match ← (if cx.cl then trLow rec t e else pure none) with
   | some r => pure r
   | none => trNode cx rec t e
 
-/-- `TrK`'s image of source id `e` in translation context `t`, its premises checked (`trKG`'s cases). -/
 def tr (cx : TCx) : Nat → Nat → Nat → TM Nat
   | 0, _, _ => throw "translation depth"
   | n + 1, t, e => do
@@ -397,9 +397,6 @@ def tr (cx : TCx) : Nat → Nat → Nat → TM Nat
     modify fun st => let m := st.memo; let st := { st with memo := {} }; { st with memo := m.insert (t, e) j }
     return j
 
-/-- `TM.tr` reads the checker's environment through its constants only (`litK`, `typeOfEnvV`): two translation contexts
-whose environments hold the same constants run alike. The sweep's environment holds the core's equations and the
-walk's constants; the walk's chain environment holds every equation, and Spec's judgments are about that one. -/
 theorem tr_congr (cx : TCx) {env' : VEnv} (h : env'.constants = cx.env.constants) :
     ∀ n t e, tr { cx with env := env' } n t e = tr cx n t e := by
   have hl : ∀ s, litK env' s = litK cx.env s := fun s => by simp only [litK, strConstB, h]
@@ -430,7 +427,6 @@ theorem tr_congr (cx : TCx) {env' : VEnv} (h : env'.constants = cx.env.constants
     intro t e
     simp only [tr, trOne, trNode, hc, hp, ih']
 
-/-- The ghost environment is never read: the run is the same whatever `genv` is. -/
 theorem tr_genv (cx : TCx) (g : VEnv) : ∀ n t e, tr { cx with genv := g } n t e = tr cx n t e := by
   have hc : ∀ rec t c nd, trCase { cx with genv := g } rec t c nd = trCase cx rec t c nd := fun _ _ _ _ => rfl
   have hp : ∀ n e, trP { cx with genv := g } n e = trP cx n e := by

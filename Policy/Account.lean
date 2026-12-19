@@ -1,19 +1,7 @@
 import Lean
 import LeanExport.Parse
 
-/-!
-# `account`: observing that every safe name of E is held by R's final environment
-
-Runs R's replay exactly as `checkExport` does (src/LeanChecker.lean:64-89 at 4.36: the three quotient targets erased
-from the map, `Kernel.Environment.replay`, then the quotient post-check), and lists every safe, non-partial name of E's
-parse that R's final kernel environment lacks or holds with a different record (`ConstantInfo`'s `==`, the equality
-Replay compares constructors and recursors with), per declaration kind.
-
-For honest exports only (inputs meant to be accepted). This instrument sends E to the kernel; it is
-never run on a mutant or a plant. Mutants go to `mutants`, which runs no kernel.
-
-`account E.ndjson` prints `ACCOUNT R accepts; ...` with per-kind counts, or `ACCOUNT R REJECTS: ...`.
--/
+/-! # `account`: R's replay of an honest export compared with E -/
 
 open Lean
 

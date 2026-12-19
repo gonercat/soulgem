@@ -4,16 +4,7 @@ public import ConLeche.SetTheory.Derive.Empty
 
 @[expose] public section
 
-/-!
-# Separation, derived from replacement
-
-The classical trick: to separate `{x ∈ a : p x}`, either the result is
-empty (take `empty`), or some witness `w₀ ∈ a` with `p w₀` exists and
-the total function `x ↦ if p x then x else w₀` replaces `a` onto
-exactly the separated set (the default value `w₀` is already a member
-of it).  The detour is forced because replacement's antecedent demands
-totality.
--/
+/-! # Separation, derived from replacement -/
 
 namespace ConLeche.SetTheory
 
@@ -22,7 +13,6 @@ universe u
 variable {V : Type u} [SetTheory V]
 
 open Classical in
-/-- Separation: `{x ∈ a : p x}`, for an arbitrary meta-level predicate. -/
 noncomputable def sep (a : V) (p : V → Prop) : V :=
   if h : ∃ x, x ∈ˢ a ∧ p x then
     image (fun x => if p x then x else Classical.choose h) a
@@ -49,7 +39,6 @@ theorem mem_sep {a z : V} {p : V → Prop} : z ∈ˢ sep a p ↔ z ∈ˢ a ∧ p
 theorem sep_subset {a : V} {p : V → Prop} : sep a p ⊆ˢ a :=
   fun _ hz => (mem_sep.mp hz).1
 
-/-- Image congruence, the companion fact. -/
 theorem image_congr {a : V} {f g : V → V} (h : ∀ x, x ∈ˢ a → f x = g x) :
     image f a = image g a :=
   ext fun z => by

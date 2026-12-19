@@ -1,4 +1,12 @@
-import Soulgem.Main
+module
+
+public import Soulgem.Main
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
 
 /-! # `Good` is kept by adding a well-formed constant or definition -/
 

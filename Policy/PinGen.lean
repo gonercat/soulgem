@@ -1,15 +1,6 @@
 import Policy.Defs
 
-/-!
-# `pingen`: sizes of `B_K`'s entries, and the Lean source of a pinned set
-
-`pingen B.ndjson --sizes` parses `B` with R's parser, computes `B_K` (`bk`) and prints each member's expression sizes
-(tree nodes, and distinct subterms) with totals over `B_K` and over `roots`. `pingen B.ndjson --emit FILE` writes
-`B_K`'s entries as a Lean module of `ConstantInfo` literals (Policy/Pin436.lean), in `B_K`'s sorted order. No verdict
-reads its output unchecked: every P evaluation (`evalOn`, Policy/Run.lean) computes `B_K` of the export it reads and
-checks that it is exactly the literal's names, with clause 0 (every emitted entry `ciEq` the
-  export's).
--/
+/-! # `pingen`: sizes of `B_K`'s entries, and the Lean source of a pinned set -/
 
 namespace Soulgem.Policy.PinGen
 
@@ -26,11 +17,11 @@ partial def treeSz (e : Expr) : StateM Sz Nat := do
   if let some n := (← get).memo[e]? then return n
   modify fun s => { s with dag := s.dag.insert e }
   let n ← match e with
-    | .app f a => return 1 + (← treeSz f) + (← treeSz a)
-    | .lam _ t b _ | .forallE _ t b _ => return 1 + (← treeSz t) + (← treeSz b)
-    | .letE _ t v b _ => return 1 + (← treeSz t) + (← treeSz v) + (← treeSz b)
-    | .mdata _ b | .proj _ _ b => return 1 + (← treeSz b)
-    | _ => return 1
+    | .app f a => pure (1 + (← treeSz f) + (← treeSz a))
+    | .lam _ t b _ | .forallE _ t b _ => pure (1 + (← treeSz t) + (← treeSz b))
+    | .letE _ t v b _ => pure (1 + (← treeSz t) + (← treeSz v) + (← treeSz b))
+    | .mdata _ b | .proj _ _ b => pure (1 + (← treeSz b))
+    | _ => pure 1
   modify fun s => { s with memo := s.memo.insert e n }
   return n
 

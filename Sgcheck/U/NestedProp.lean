@@ -1,19 +1,25 @@
-import Sgcheck.U.NestedRestore
-import Sgcheck.U.GluedProp
+module
 
-/-! # Restored ι rules of a nested block that eliminates only into `Prop`, and refl rules
+public import Sgcheck.U.NestedRestore
+public meta import Sgcheck.U.GluedProp
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Lean.Level
+public import Lean4Lean.Theory.VEnv
+public import Soulgem.Spec.Induct
+public import Soulgem.Spec.Nested
 
-A restored ι rule keeps the translated rule's shape (`NestedRestore`): the same telescope with restored binders and the
-result `motive idx intro` with restored arguments. When the block has `¬ large` the motive's type ends in `Sort 0`
-(restoration keeps `Sort 0`), so the result is a proposition and the rule is sound by `propRule_sound`. -/
+@[expose] public section
+
+/-! # Restored ι rules of a nested block that eliminates only into `Prop`, and refl rules -/
 
 namespace Lean4Lean
 namespace VEnv
 namespace Glued
 open VExpr Soulgem Lean4Lean.VEnv.Infer
 
-/-- The result type of a rule typed under a telescope is a proposition, when it is a spine on a variable whose type
-(an entry of the telescope) is a Π-telescope of the spine's length ending in `Sort 0`. -/
 theorem res_prop_of_shape {E : VEnv} (hE : E.Ordered) (hI : E.InjChain) {U : Nat} {Δ : List VExpr}
     {lb res : VExpr} (hL : TelTyped E U [] Δ lb res) {m k : Nat} (hm : m < Δ.length)
     (hent : EndsProp k Δ[m]) {args : List VExpr} (hres : res = appN (.bvar (Δ.length - 1 - m)) args)
@@ -83,8 +89,6 @@ variable {K : Base} {P : RowKind} (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K
 include henv hΓ₀
 
 open Soulgem.Spec in
-/-- A restored ι rule of a block with `¬ large` is sound: its result type is a proposition under its telescope. The
-facts are at one prefix `E` (the rule's stage): the rule typed there, `E` valid for the rows. -/
 theorem restoredIota_prop_sound (tr : Translated) (ar : List (Name × Name)) {b : SBlock} {d q : Nat}
     (hd : d < b.ntypes) (hl : b.large = false)
     (hidx : (iCtor b d q).idx.length = (b.types[d]!).indices.length) {E : VEnv} (hE : E.Ordered)
@@ -119,7 +123,6 @@ end Sound
 section Refl
 variable {K : Base} {P : RowKind}
 
-/-- A rule `c = c` on a constant is sound: both sides are closed, so their observations ignore the substitution. -/
 theorem refl_const_sound {df : VDefEq} (hl : df.lhs = df.rhs) :
     DefeqSound K (rowO K P) df := by
   intro E hE hv hle hwf ls hls hlen σ₁ σ₂ ρ τ

@@ -1,4 +1,14 @@
-import Soulgem.Extend
+module
+
+public meta import Soulgem.Extend
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+public import Lean4Lean.Theory.VEnv
+public import Lean4Lean.Theory.VExpr
+
+@[expose] public section
 
 /-! # Extending a model by a batch of fresh constants -/
 

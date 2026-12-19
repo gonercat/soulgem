@@ -1,13 +1,20 @@
-import Sgcheck.U.Src
+module
 
-/-! # Lowering a source term out of binders it does not use
+public import Sgcheck.U.Src
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Grind.Lemmas
+import all Init.Prelude
+import all Lean.Expr
+import all Lean.Level
+import all Std.Data.DHashMap.Basic
+import all Std.Data.DHashMap.Internal.AssocList.Basic
+import all Std.Data.DHashMap.Internal.Defs
+import all Std.Data.DHashMap.Internal.Index
 
-A node met under binders it never mentions is the same term as one in an outer context, lifted: `liftE d e' k`.
-The translator translates `e'` once, out there, and lifts its image (`TM.tr`), so the lifted copies a `let`
-substitution makes (`sinst` under binders) share one translation. `slowerGo` computes `e'` on ids and refuses a
-variable in the lowered window or a projection (`TrK`'s projection premises read `inferK` in the context, which the
-weakening lemma does not cover). It allocates nothing for an unchanged node (`smkEq`), so a decoder record is never
-copied, and a node closed below the cutoff is checked once, at key `(0, i, 0)`. -/
+@[expose] public section
+
+/-! # Lowering a source term out of binders it does not use -/
 
 namespace Sgcheck.U
 open Lean Soulgem.SpecK
@@ -15,11 +22,9 @@ open Lean Soulgem.SpecK
 /-- Node `i` (which is `x0`) rebuilt as `x`: `i` itself when nothing changed. -/
 @[inline] def smkEq (i : Nat) (x0 x : SNode) : SOpM Nat := if x = x0 then pure i else smk x
 
-/-- `liftE d · k` inverted on id `i`: `some j` with `liftE d (tm j) k = tm i` and no projection in `tm j`; `none` at a
-variable in `[k, k + d)` or a projection. Memo by `(d, i, k)` in the third component. -/
 def slowerGo (d i k : Nat) : SOpM (Option Nat) := do
   let r ← srd (·.1.rng i)
-  if h : d + k ≠ 0 ∧ r ≤ k then
+  if _h : d + k ≠ 0 ∧ r ≤ k then
     let o ← slowerGo 0 i 0
     return o
   if let some j := (← srd (·.2.2[(d, i, k)]?)) then return some j
@@ -28,32 +33,32 @@ def slowerGo (d i k : Nat) : SOpM (Option Nat) := do
       if k ≤ b ∧ b < k + d then pure none
       else do let j ← smkEq i (.bvar b) (.bvar (if b < k then b else b - d)); pure (some j)
     | some (.app f a) =>
-      if hb : f < i ∧ a < i then do
+      if _hb : f < i ∧ a < i then do
         let some f' ← slowerGo d f k | pure none
         let some a' ← slowerGo d a k | pure none
         let j ← smkEq i (.app f a) (.app f' a'); pure (some j)
       else throw ()
     | some (.lam x t b bi) =>
-      if hb : t < i ∧ b < i then do
+      if _hb : t < i ∧ b < i then do
         let some t' ← slowerGo d t k | pure none
         let some b' ← slowerGo d b (k + 1) | pure none
         let j ← smkEq i (.lam x t b bi) (.lam x t' b' bi); pure (some j)
       else throw ()
     | some (.pi x t b bi) =>
-      if hb : t < i ∧ b < i then do
+      if _hb : t < i ∧ b < i then do
         let some t' ← slowerGo d t k | pure none
         let some b' ← slowerGo d b (k + 1) | pure none
         let j ← smkEq i (.pi x t b bi) (.pi x t' b' bi); pure (some j)
       else throw ()
     | some (.letE x t w b nd) =>
-      if hb : t < i ∧ w < i ∧ b < i then do
+      if _hb : t < i ∧ w < i ∧ b < i then do
         let some t' ← slowerGo d t k | pure none
         let some w' ← slowerGo d w k | pure none
         let some b' ← slowerGo d b (k + 1) | pure none
         let j ← smkEq i (.letE x t w b nd) (.letE x t' w' b' nd); pure (some j)
       else throw ()
     | some (.proj S f x) =>
-      if hb : x < i then do
+      if _hb : x < i then do
         let some x' ← slowerGo d x k | pure none
         let j ← smkEq i (.proj S f x) (.proj S f x'); pure (some j)
       else throw ()
@@ -100,7 +105,6 @@ theorem smkEq_spec {c : SMS} (hs : SStore.Inv c.1) {i : Nat} {x0 x : SNode} (h0 
     exact sok_pure _ ⟨hs, .refl _, rfl, SStore.Inv.lt h0, hs.tm_node h0⟩
   · exact smk_spec hs hb
 
-/-- The memo write and the result, from a state meeting `LowQ` for the node's answer. -/
 theorem sok_jpW {d i k : Nat} {c0 c' : SMS} {o : Option Nat} (hP : LowQ c0 d i k o c') (hi : i < c0.1.size) :
     SOk (do
         if let some j := o then modify fun (x : SMS) => match x with | (s, m, l) => (s, m, l.insert (d, i, k) j)
@@ -125,12 +129,10 @@ theorem sok_jpW {d i k : Nat} {c0 c' : SMS} {o : Option Nat} (hP : LowQ c0 d i k
       exact ⟨Nat.lt_of_lt_of_le hi hE.size, hj, by rw [hE.tm hi]; exact ht⟩
     · exact hM hj'
 
-/-- A child's answer `none` ends the node with `none`. -/
 theorem lowQ_none {c c' : SMS} {d i k : Nat} (hI : SStore.Inv c'.1) (hE : SStore.Ext c.1 c'.1)
     (hM : MemoW c'.1 c'.2.2) (hm : c'.2.1 = c.2.1) : LowQ c d i k none c' :=
   ⟨hI, hE, hM, hm, fun _ h => by cases h⟩
 
-/-- `slowerGo` inverts `liftE`: an answer `some j` denotes a projection-free term whose lift is the node's term. -/
 theorem slowerGo_spec : ∀ (i d k : Nat) (c : SMS), SStore.Inv c.1 → MemoW c.1 c.2.2 → i < c.1.size →
     SOk (slowerGo d i k) c (LowQ c d i k) := by
   intro i
@@ -142,7 +144,7 @@ theorem slowerGo_spec : ∀ (i d k : Nat) (c : SMS), SStore.Inv c.1 → MemoW c.
       rw [slowerGo.eq_1]
       refine sok_bind (fun a c' => a = c.1.rng i ∧ c = c') (sok_srd _ c) ?_
       rintro a c₁ ⟨rfl, rfl⟩
-      rw [dif_neg hn]
+      rw [dite_eq_right hn]
       refine sok_bind (fun a c' => a = c.2.2[(d, i, k)]? ∧ c = c') (sok_srd _ c) ?_
       rintro a c₁ ⟨rfl, rfl⟩
       split
@@ -152,7 +154,7 @@ theorem slowerGo_spec : ∀ (i d k : Nat) (c : SMS), SStore.Inv c.1 → MemoW c.
       · refine sok_bind (fun a c' => a = c.1.nodes[i]? ∧ c = c') (sok_srd _ c) ?_
         rintro a c₁ ⟨rfl, rfl⟩
         refine sok_bind (LowQ c d i k) ?_ (fun o c' hP => sok_jpW hP hi)
-        obtain ⟨x, hx⟩ : ∃ x, c.1.nodes[i]? = some x := TArr.exists_of_lt hi
+        obtain ⟨x, hx⟩ : ∃ x, c.1.nodes[i]? = some x := NTab.exists_of_lt hi
         rw [hx]
         have htm := hs.tm_node hx
         have hbl := (hs.node hx).1
@@ -351,7 +353,7 @@ theorem slowerGo_spec : ∀ (i d k : Nat) (c : SMS), SStore.Inv c.1 → MemoW c.
     · rw [slowerGo.eq_1]
       refine sok_bind (fun a c' => a = c.1.rng i ∧ c = c') (sok_srd _ c) ?_
       rintro a c₁ ⟨rfl, rfl⟩
-      rw [dif_pos hsc]
+      rw [dite_eq_left hsc]
       intro o c' h
       obtain ⟨hI, hE, hM, hm, hr⟩ := body 0 0 c (fun h => h.1 rfl) hs hl hi o c' h
       refine ⟨hI, hE, hM, hm, fun j hj => ?_⟩

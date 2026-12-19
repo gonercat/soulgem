@@ -1,14 +1,21 @@
-import Soulgem.SpecK.NatOps.NatLinks
-/-!
-# The kernel-checked certification of the numeral families (SPECK-NAT step 3b)
+module
 
-Split from Certify.lean so the pinned data builds apart from the kernel evaluation of `certifyNat`, `certifyCmp`,
-`certifySub` on the recorded table.
--/
+public import Soulgem.SpecK.NatOps.NatLinks
+public import Soulgem.SpecK.NatOps.NumFacts
+import all Init.Control.State
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Repr
+import all Init.Prelude
+import all Init.Util
+import all Lean.Level
+
+@[expose] public section
+
+/-! # The kernel-checked certification of the numeral families (SPECK-NAT step 3b) -/
 namespace Soulgem.SpecK.NatOps
 open Lean Lean4Lean VExpr
 
-/-- The three families' equations, accepted link by link (`NatLinks`: one kernel run per link). -/
 theorem certifyAll_natCore :
     allEqns.all (fun (l, r, T) => chainOk natCoreEnv natCoreConv Γ2 l r T) = true :=
   allEqns_ok natLinks_ok
@@ -31,19 +38,25 @@ theorem certifySub_natCore : certifySub natCoreEnv natCoreConv = true := by
   simp only [certifySub, certifyEqns, Bool.and_eq_true]
   exact ⟨by decide +kernel, h.2⟩
 
-/-- Step 3b's families, certified once. -/
-def structuralFams : List NumFam := [.arith, .cmp, .sub]
+def structuralFams : List NumFam := [.succ, .add, .mul, .pow, .ble, .beq, .sub]
+
+theorem natCore_natFacts0 : NatFacts natCoreEnv :=
+  certifyNat_sound natCoreConv_sound natCoreEnv_closed certifyNat_natCore
 
 theorem natCore_facts : ∀ f ∈ structuralFams, f.Facts natCoreEnv := by
-  have F : NatFacts natCoreEnv := certifyNat_sound natCoreConv_sound natCoreEnv_closed certifyNat_natCore
+  have F := natCore_natFacts0
+  have G := certifyCmp_sound natCoreConv_sound natCoreEnv_closed F certifyCmp_natCore
   intro f hf
   simp only [structuralFams, List.mem_cons, List.not_mem_nil, or_false] at hf
-  rcases hf with rfl | rfl | rfl
-  · exact F
-  · exact ⟨F, certifyCmp_sound natCoreConv_sound natCoreEnv_closed F certifyCmp_natCore⟩
-  · exact ⟨F, certifySub_sound natCoreConv_sound natCoreEnv_closed F certifySub_natCore⟩
+  rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  · exact F.toBase
+  · exact F.toAdd
+  · exact F.toMul
+  · exact G.toPow F
+  · exact G.toBle
+  · exact G.toBeq F
+  · exact certifySub_sound natCoreConv_sound natCoreEnv_closed F certifySub_natCore
 
-/-- A native step of a structural family is a Spec defeq in every environment holding the pins and a Nat block. -/
 theorem natStep_derivable {env : VEnv} {U : Nat} {Γ : List VExpr} (hC : NatCore env)
     (hN : Soulgem.SpecK.NatIn env) (q : NatStep) (hq : q.fam ∈ structuralFams) :
     env.IsDefEq U Γ q.lhsB q.rhsB q.ty :=

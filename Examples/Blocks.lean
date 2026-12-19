@@ -1,4 +1,8 @@
-import Soulgem.Spec.WF
+module
+
+public import Soulgem.Spec.WF
+
+@[expose] public section
 
 /-! Certified blocks of kernel declarations, generated; Check.lean ties them to the kernel. -/
 

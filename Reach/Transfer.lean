@@ -1,19 +1,30 @@
-import Soulgem.SpecK.Sound
-import Soulgem.SpecK.SubBase
-import Soulgem.Model.NestedAdd
-import Soulgem.Model.EtaProjCore
+module
 
-/-! # `TrK` from an item's closure to the prefix
+public meta import Soulgem.SpecK.Sound
+public meta import Soulgem.SpecK.SubBase
+public import Soulgem.Model.NestedAdd
+public meta import Soulgem.Model.EtaProjCore
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Lean.Level
+public import Lean.Declaration
+public import Lean.Expr
+public import Lean4Lean.Expr
+public import Lean4Lean.Theory.VDecl
+public import Lean4Lean.Theory.VEnv
+public import Lean4Lean.Theory.VExpr
+public import Lean4Lean.Theory.VLevel
+public import Soulgem.Spec.Lit
+public import Soulgem.Spec.Nested
+public import Soulgem.SpecK.Defs
 
-The image is shown at the closure's data (`look`, `kv`, `env`, `rec` of the item's own closure, GenItem's pins);
-`AdmitsK` consumes `DefImage` at the prefix's. `whnfS` leaves a constant stuck where `look` has no value, so more data
-is not free monotonicity. The transfer is locality: on terms whose constants lie in a name set `P` that the closure's
-data is closed under, every function the image reads (`whnfS`, `inferW`, `whnfAt`, `whnfK`, `inferK`) gives the
-prefix's result, so every `TrK` node is a `TrK` node at the prefix's data (`trK_transfer`).
+@[expose] public section
 
-`P` is closed (`Agree`): each value `look` returns, each iota rule, each constant type `typeOf` returns, each site's
-constructor uses names in `P` only, and on `P` the prefix's data equals the closure's. GenItem walks theorem values
-for the closure. -/
+/-! # `TrK` from an item's closure to the prefix -/
 
 namespace Soulgem.SpecK.Transfer
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK
@@ -21,8 +32,6 @@ open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK
 section
 variable (P : Name → Prop)
 
-/-- The constants a literal's constructor form and its type mention. A string literal's root constant is not asked
-for: `Agree.rootEq` makes the two sides choose the same root. -/
 def GoodL : Literal → Prop
   | .natVal _ => P ``Nat ∧ P ``Nat.zero ∧ P ``Nat.succ
   | .strVal _ => P ``Nat ∧ P ``Nat.zero ∧ P ``Nat.succ ∧ P ``String ∧ P ``Char ∧ P ``List.nil ∧ P ``List.cons ∧
@@ -57,8 +66,6 @@ def rootP : Name → Option String
   | .num p _ => rootS p
   | .anonymous => none
 
-/-- The names a literal step adds (`LitsIntro`): the families of `standIns` with `litStep` (the literal constants
-under `_lit`, `_litq` and `_litv`, and the bound and slots under `_litp`). -/
 def IsLitStep (x : Name) : Bool :=
   match rootP x with
   | some r => (standInOf? r).any (·.litStep)
@@ -202,16 +209,12 @@ structure Agree (P : Name → Prop) (look look' : Name → Option (List Name × 
   iotaGood : ∀ c, P c → ∀ I, kv.iota c = some I → ∀ r ∈ I.rules, P r.1 ∧ Good P r.2.2
   ctorEq : ∀ c, P c → kv'.ctor c = kv.ctor c
   smallEq : ∀ c, P c → kv'.small c = kv.small c
-  /-- The views share the gate and the quotient's initialization. -/
   coreEq : kv'.core = kv.core
   quotEq : kv'.quotOn = kv.quotOn
   typeOfEq : ∀ c, P c → typeOf' c = typeOf c
   typeOfGood : ∀ c, P c → ∀ p, typeOf c = some p → Good P p.2
   siteEq : ∀ c, P c → site' c = site c
   siteGood : ∀ c, P c → ∀ r, site c = some r → P r.1
-  /-- Both sides give every string literal the same root (`litRoot`, read through `typeOf` as `trGo` reads it): what
-  `GoodL` asked through the three root names before, now a fact about the two readers. `rootEq_of_qv` gives
-  it where neither side holds a `_litq` or `_litv` constant. -/
   rootEq : ∀ s, litRoot (fun c => (typeOf' c).isSome) s = litRoot (fun c => (typeOf c).isSome) s
 
 
@@ -719,8 +722,6 @@ theorem inferK_agree {look look' : Name → Option (List Name × Expr)} {kv kv' 
 
 /-! ## `TrK` and `DefImage` -/
 
-/-- A name the two `typeOf` readings agree on is absent from both or neither (the absence premises of `TrK.litStrQ`
-and `litStrV`). -/
 theorem constants_none_of_typeOf {sm sm' : Name → Bool} {env env' : VEnv} {c : Name}
     (h : typeOfEnvV sm' env' c = typeOfEnvV sm env c) (hc : env.constants c = none) : env'.constants c = none := by
   unfold typeOfEnvV at h
@@ -749,19 +750,16 @@ theorem litName_ne_litNameV (s t : String) : litName s ≠ litNameV t := by
 theorem litNameQ_ne_litNameV (s t : String) : litNameQ s ≠ litNameV t := by
   intro h; injection h with h1; injection h1 with _ h2; exact absurd h2 (by decide)
 
-/-- With no `_litq` and no `_litv` constant for `s`, the root is `_lit` whether or not `_lit s` is present. -/
 theorem litRoot_of_qv {has : Name → Bool} {s : String} (hq : has (litNameQ s) = false)
     (hv : has (litNameV s) = false) : litRoot has s = litName s := by
   unfold litRoot
   cases has (litName s) <;> simp [hq, hv]
 
-/-- Two readers with no `_litq` or `_litv` constant choose the same root for every literal. -/
 theorem rootEq_of_qv {has has' : Name → Bool} (h : ∀ s, has (litNameQ s) = false ∧ has (litNameV s) = false)
     (h' : ∀ s, has' (litNameQ s) = false ∧ has' (litNameV s) = false) (s : String) :
     litRoot has' s = litRoot has s := by
   rw [litRoot_of_qv (h s).1 (h s).2, litRoot_of_qv (h' s).1 (h' s).2]
 
-/-- A `_litq` root on one side is a `_litq` root on the other, so `_lit s` is absent there too. -/
 theorem root_q {has has' : Name → Bool} {s : String} (hr : litRoot has' s = litRoot has s)
     (h0 : has (litName s) = false) (hq : has (litNameQ s) = true) : has' (litName s) = false := by
   have h1 : litRoot has s = litNameQ s := by unfold litRoot; simp [h0, hq]
@@ -771,7 +769,6 @@ theorem root_q {has has' : Name → Bool} {s : String} (hr : litRoot has' s = li
     have h2 : litRoot has' s = litName s := by unfold litRoot; simp [h]
     exact absurd (h2.symm.trans (hr.trans h1)) (litName_ne_litNameQ s s)
 
-/-- A `_litv` root on one side is a `_litv` root on the other. -/
 theorem root_v {has has' : Name → Bool} {s : String} (hr : litRoot has' s = litRoot has s)
     (h0 : has (litName s) = false) (hq : has (litNameQ s) = false) (hv : has (litNameV s) = true) :
     has' (litName s) = false ∧ has' (litNameQ s) = false := by
@@ -789,10 +786,6 @@ theorem root_v {has has' : Name → Bool} {s : String} (hr : litRoot has' s = li
       have h2 : litRoot has' s = litNameQ s := by unfold litRoot; simp [h, hq']
       exact absurd (h2.symm.trans hr') (litNameQ_ne_litNameV s s)
 
-/-- Every `TrK` node at the closure's data is a node at the prefix's, on terms and kernel contexts in `P`: the
-typing premises move by `env ≤ env'` (`HasType.mono`, `IsType.mono`); a constant's padding by `smallEq`; a
-projection's `inferK` and `whnfK` by `inferK_agree` and `whnfK_agree`, its site by `hsite`/`hsiteAll`; a literal's
-Nat block by `hnat`. -/
 theorem trK_transfer {look look' : Name → Option (List Name × Expr)} {kv kv' : RecView} {env env' : VEnv}
     {rec rec' : List RBlock} {Us : List Name} {U : Nat}
     (hA : Agree P look look' kv kv' (typeOfEnvV kv.small env) (typeOfEnvV kv'.small env') (siteInfo kv.core rec)
@@ -868,8 +861,6 @@ theorem trK_transfer {look look' : Name → Option (List Name × Expr)} {kv kv' 
     exact .projPi (ihe hΓ he.2) hinf' hwh' (ihT hΓ hT) hsp ((hpi _ hS).trans hst) hi hls hps (hte.mono henv)
       (hti.mono henv)
 
-/-- The image at the closure's data is the image at the prefix's: `DefImage` moves under the same hypotheses, for an
-item whose type and value lie in `P`. -/
 theorem defImage_transfer {look look' : Name → Option (List Name × Expr)} {kv kv' : RecView} {env env' : VEnv}
     {rec rec' : List RBlock}
     (hA : Agree P look look' kv kv' (typeOfEnvV kv.small env) (typeOfEnvV kv'.small env') (siteInfo kv.core rec)
@@ -889,11 +880,7 @@ theorem defImage_transfer {look look' : Name → Option (List Name × Expr)} {kv
 #print axioms whnfS_agree
 
 
-/-! ## `buildK` at agreeing data
-
-A block's record built at the closure's data is the record built at the prefix's, when the block's stated types
-and constructor types lie in `P`: `buildK` reads `look`, `kv`, `typeOf` and `rec` only through `trF` (`trGo`),
-`whnfK`, `inferK` (`sortOfK`) and `siteInfo`, the same reads as `TrK`, so the congruences above carry it. -/
+/-! ## `buildK` at agreeing data -/
 
 section
 variable {look look' : Name → Option (List Name × Expr)} {kv kv' : RecView}
@@ -1121,7 +1108,6 @@ def withTys (tys : List InductiveType) (lps : List Name) (typeOf : Name → Opti
 /-- A name under neither `_litq` nor `_litv`. -/
 def QVName (x : Name) : Prop := ∀ s, x ≠ litNameQ s ∧ x ≠ litNameV s
 
-/-- A block declares no `_litq` or `_litv` name, so `withTys` keeps both sides' literal roots equal. -/
 def QVFree (tys : List InductiveType) : Prop := ∀ t ∈ tys, QVName t.name
 
 theorem litRoot_congr {h1 h2 : Name → Bool} {s : String} (e1 : h1 (litName s) = h2 (litName s))
@@ -1179,7 +1165,6 @@ theorem agree_withTys {tys : List InductiveType} {lps : List Name} (htys : ∀ t
   siteGood := hA.siteGood
   rootEq := rootEq_withTys htq hA.rootEq
 
-/-- `buildK_agree`: the block's record at the closure's data is the record at the prefix's. -/
 theorem buildK_agree (hA : Agree P look look' kv kv' typeOf typeOf' (siteInfo kv.core rec) (siteInfo kv'.core rec'))
     (hsiteAll : ∀ S, P S → siteOfAll kv'.core rec' S = siteOfAll kv.core rec S)
     (hpi : ∀ S, P S → piSiteOf kv'.core rec' S = piSiteOf kv.core rec S) {n : Nat} {lps : List Name} {nps : Nat}

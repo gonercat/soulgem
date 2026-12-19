@@ -1,12 +1,17 @@
-import Sgcheck.U.TrWeak
+module
 
-/-! # Spec_K's `whnf` and `infer` under weakening
+public meta import Sgcheck.U.TrWeak
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+public import Lean.Expr
+public import Lean.Level
+public import Lean4Lean.Expr
+public import Soulgem.SpecK.Defs
 
-`whnfS`, `inferW` and `whnfAt` read the kernel context only at a bound variable, and splice in terms of the tables
-(a definition's value, a recursor rule's right-hand side, a constant's type, a literal's constructor form). When those
-terms are closed, every answer in a context `Γ` lifts to the answer of the lifted question in any `Γ'` that inserts
-binders (`KLiftN`). `trK_weakK` uses this to move a projection's `TrK` premises, so `TM.tr` may translate a term with
-projections once in an outer context and lift the image. -/
+@[expose] public section
+
+/-! # Spec_K's `whnf` and `infer` under weakening -/
 
 namespace Sgcheck.U
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK
@@ -49,7 +54,6 @@ theorem liftE_of_closedE (n : Nat) : ∀ (e : Expr) (k j : Nat), closedE e k = t
   | .fvar _, _, _, _, _ | .mvar _, _, _, _, _ | .sort _, _, _, _, _ | .const .., _, _, _, _
   | .lit _, _, _, _, _ => by simp only [liftE]
 
-/-- A closed term is its own lift. -/
 theorem liftE_closed {e : Expr} (h : closedE e 0 = true) (n k : Nat) : liftE n e k = e :=
   liftE_of_closedE n e 0 k h (Nat.zero_le _)
 
@@ -103,7 +107,6 @@ theorem getElem?_map_liftE (n k : Nat) (as : List Expr) (i : Nat) :
     (as.map (liftE n · k))[i]? = (as[i]?).map (liftE n · k) := by
   simp only [List.getElem?_map]
 
-/-- `liftE` of a `liftE` at a cutoff within its range adds the two amounts. -/
 theorem liftE_liftE_add (n m : Nat) : ∀ (e : Expr) (c k : Nat), c ≤ k → k ≤ c + m →
     liftE n (liftE m e c) k = liftE (m + n) e c
   | .bvar i, c, k, h1, h2 => by
@@ -134,7 +137,6 @@ inductive KLiftN (n : Nat) : Nat → List Expr → List Expr → Prop where
   | zero {Γ : List Expr} (As : List Expr) (h : As.length = n) : KLiftN n 0 Γ (As ++ Γ)
   | succ {k : Nat} {Γ Γ' : List Expr} {A : Expr} : KLiftN n k Γ Γ' → KLiftN n (k + 1) (A :: Γ) (liftE n A k :: Γ')
 
-/-- A bound variable's type, read in the lifted context, is the lift of the type read in the original one. -/
 theorem KLiftN.bvar {n : Nat} : ∀ {k : Nat} {Γ Γ' : List Expr}, KLiftN n k Γ Γ' → ∀ (i : Nat),
     (Γ'[if i < k then i else i + n]?).map (fun A => liftE ((if i < k then i else i + n) + 1) A) =
       (Γ[i]?).map (fun A => liftE n (liftE (i + 1) A) k)
@@ -258,8 +260,6 @@ def projStep (look : Name → Option (List Name × Expr)) (kv : RecView) (inf : 
     | none => some e
   | _ => some e
 
-/-- `whnfS`'s step at fuel `n + 1` on `e`, neither `mdata` nor `let`, given `e`'s spine `p` (`whnfS_succ`); a
-verbatim copy of `whnfS`'s third case, so the two share their matchers. -/
 def whnfSB (look : Name → Option (List Name × Expr)) (kv : RecView) (inf : List Expr → Expr → Option Expr)
     (n : Nat) (Γ : List Expr) (e : Expr) (p : Expr × List Expr) : Option Expr :=
   match p with
@@ -336,7 +336,6 @@ theorem whnfS_succ {look : Name → Option (List Name × Expr)} {kv : RecView} {
   | letE x t v b nd => exact absurd rfl (h2 x t v b nd)
   | _ => rfl
 
-/-- `kMajor` under a lift: its type reads lift, so its answer does. -/
 theorem kMajor_lift {inf inf' : List Expr → Expr → Option Expr} {w w' : Expr → Option Expr} {I : IotaK}
     {Γ Γ' : List Expr} {nn k : Nat} {m : Expr} {o : Option Expr}
     (hinf : ∀ {e r}, inf Γ e = some r → inf' Γ' (liftE nn e k) = some (liftE nn r k))
@@ -416,20 +415,19 @@ theorem etaIn_lift {inf inf' : List Expr → Expr → Option Expr} {w w' : Expr 
   · rename_i hS
     simp only [hS, ↓reduceIte]
     cases h3 : inf Γ T with
-    | none => simp only [h3, bind, Option.bind] at h; cases h
+    | none => simp only [h3] at h; cases h
     | some s0 =>
     cases h4 : w s0 with
-    | none => simp only [h3, h4, bind, Option.bind] at h; cases h
+    | none => simp only [h3, h4] at h; cases h
     | some s =>
-    simp only [h3, h4, bind, Option.bind, pure, Option.some.injEq] at h
-    simp only [hinf h3, hw h4, bind, Option.bind, pure, Option.some.injEq]
+    simp only [h3, h4, pure, Option.some.injEq] at h
+    simp only [hinf h3, hw h4, pure, Option.some.injEq]
     subst h
     cases s <;> simp only [liftE, Option.map_none]
     split <;> simp only [Option.map_some, Option.map_none, liftE_foldl_proj, liftE_foldl_app, liftE, List.map_take]
   · rename_i hS
     simp only [hS]; cases h; rfl
 
-/-- `etaMajor` under a lift. -/
 theorem etaMajor_lift {inf inf' : List Expr → Expr → Option Expr} {w w' : Expr → Option Expr} {I : IotaK}
     {Γ Γ' : List Expr} {nn k : Nat} {m : Expr} {o : Option Expr}
     (hinf : ∀ {e r}, inf Γ e = some r → inf' Γ' (liftE nn e k) = some (liftE nn r k))

@@ -1,8 +1,35 @@
 -- Placed from generated output (sha256 aef9bbae1aa193ad).
-import Soulgem.SpecK.NatOps.Bridge.LinkTN
-import Soulgem.SpecK.NatOps.Bridge.ILOrd
-import Soulgem.SpecK.NatOps.OpCommon
-import Soulgem.SpecK.NatOps.MulPinData
+module
+
+public import Reach.LinkTN
+public import Soulgem.SpecK.NatOps.Bridge.ILOrd
+public import Soulgem.SpecK.NatOps.OpCommon
+public import Soulgem.SpecK.NatOps.MulPinData
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Repr
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Name
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.WFExtrinsicFix
+import all Lean.Data.KVMap
+import all Lean.Expr
+import all Lean.Level
+public meta import Soulgem.SpecK.NatOps.Bridge.ILAny
+
+@[expose] public section
+
 /- GENERATED from the toolchain's Init for Nat.mul (units in order [Nat, PUnit, PProd, Nat.below, Nat.brecOn.go, Nat.brecOn, OfNat, OfNat.ofNat, instOfNatNat, Nat.casesOn, Nat.mul.match_1, Nat.add.match_1, Nat.add._f, Nat.add, Nat.mul._f, Nat.mul]); do not edit. Imports no soulgem module, so the search driver can read it. -/
 namespace Soulgem.SpecK.NatOps.Bridge.Mul
 open Lean Lean4Lean Soulgem.CheckerReach

@@ -1,5 +1,14 @@
-import Soulgem.Model.NestedScope
-import Soulgem.Model.NestedTop
+module
+
+public import Soulgem.Model.NestedScope
+public import Soulgem.Model.NestedTop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
 
 /-! # Nested blocks: restored telescopes and constructor parameters -/
 

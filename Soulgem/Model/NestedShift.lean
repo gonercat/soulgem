@@ -1,4 +1,13 @@
-import Soulgem.Model.NestedRec
+module
+
+public import Soulgem.Model.NestedRec
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
 
 /-! # Restoration at shifted levels -/
 

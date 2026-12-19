@@ -1,4 +1,9 @@
-import Soulgem.Spec.Induct
+module
+
+public import Soulgem.Spec.Induct
+
+@[expose] public section
+
 /-! # The standard `Nat` block -/
 namespace Soulgem.Nested
 open Lean4Lean Spec

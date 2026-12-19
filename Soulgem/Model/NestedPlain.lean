@@ -1,5 +1,14 @@
-import Soulgem.Model.NestedCorr
-import Soulgem.Model.NestedLe
+module
+
+public import Soulgem.Model.NestedCorr
+public import Soulgem.Model.NestedLe
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
 
 /-! # Nested blocks: plain container fields, read through restoration -/
 
@@ -129,10 +138,6 @@ theorem restoreHyp_canon (hl : ls.length = b.uvars) (hps : Ext M ls b.params [] 
     rw [apps_lamTel hps]
     simp only [ctorTarget, hc, hkey]
 
-/-- `restoreHyp_canon` for an interpretation that agrees with `canonOverride` off the auxiliary type names and reads
-each auxiliary type as its key at `ps` (G42: an auxiliary type no family up to the current one
-  stands for reads
-as its key by construction, so the frames of a family need the keys of earlier families only). -/
 theorem restoreHyp_of {M₂ : CInterp V} (hl : ls.length = b.uvars) (hps : Ext M ls b.params [] ps)
     (hns : ∀ c, c ∈ ns ↔ ((tr.aux.find? (·.name == c)).isSome ∨ (tr.auxOfCtor? c).isSome))
     (hms : ∀ c ∈ ns, c ∈ ms)

@@ -1,5 +1,13 @@
-import Soulgem.Model.BlockOp
-import Soulgem.Model.Level
+module
+
+public import Soulgem.Model.BlockOp
+public import Soulgem.Model.Level
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
 
 /-! # Nested blocks: comparing two block operators -/
 

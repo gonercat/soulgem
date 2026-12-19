@@ -1,65 +1,113 @@
-import Sgcheck.U.SweepUsweep
-import Sgcheck.U.SweepPlain
-import Sgcheck.U.SweepNestedEntry
-import Sgcheck.U.SweepCoreEntry
+module
 
-/-! # The fold's start state satisfies `Rr 0`
+public import Sgcheck.U.SweepUsweep
+public import Sgcheck.U.SweepPlain
+public import Sgcheck.U.SweepNestedEntry
+public import Sgcheck.U.SweepCoreEntry
+import all Init.Control.State
+import all Init.Data.Array.Basic
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Format.Basic
+import all Init.Data.Iterators.Basic
+import all Init.Data.Iterators.Consumers.Loop
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Nat.Power2.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Range.Basic
+import all Init.Data.Repr
+import all Init.Data.String.Basic
+import all Init.Data.String.Defs
+import all Init.Data.String.Iterate
+import all Init.Data.String.Pattern.Basic
+import all Init.Data.String.Pattern.String
+import all Init.Data.String.Search
+import all Init.Data.String.Slice
+import all Init.Data.String.Substring
+import all Init.Data.String.TakeDrop
+import all Init.Data.ToString.Basic
+import all Init.Data.ToString.Extra
+import all Init.Data.ToString.Name
+import all Init.Grind.Lemmas
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Init.ShareCommon
+import all Init.Util
+import all Init.WFExtrinsicFix
+import all Lean.Data.Json.Basic
+import all Lean.Data.Json.FromToJson.Basic
+import all Lean.Data.Json.Parser
+import all Lean.Data.Json.Printer
+import all Lean.Data.KVMap
+import all Lean.Data.Name
+import all Lean.Declaration
+import all Lean.Expr
+import all Lean.Level
+import all Std.Data.DHashMap.Basic
+import all Std.Data.DHashMap.Internal.AssocList.Basic
+import all Std.Data.DHashMap.Internal.Defs
+import all Std.Data.DHashMap.Internal.Index
+import all Std.Data.DHashMap.Raw
+import all Std.Internal.Parsec.Basic
+import all Std.Internal.Parsec.String
 
-`usweep_sound` takes `Rr cfg d [] st0 cfg.base []` for `initSt`'s state as a hypothesis. This file proves it, so the
-whole-log theorem does not assume a state no run reaches. -/
+@[expose] public section
+
+/-! # The fold's start state satisfies `Rr 0` -/
 
 namespace Sgcheck.U.Sweep
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK Soulgem.SpecK.Transfer Soulgem.Checker Soulgem.BlockModel Soulgem.Nested Soulgem.SpecK.NatOps
 
 theorem store_empty_inv : (({} : Store)).Inv where
-  v_size := rfl
-  r_size := rfl
+  v_size := Store.v_size_eq _
+  r_size := CArr.size_empty.trans CArr.size_empty.symm
+  lv_size := CArr.size_empty.trans CArr.size_empty.symm
   node i x h := by
-    have : (({} : Store).nodes)[i]? = none := TArr.getElem?_eq_none (by simp [TArr.size])
+    have : (({} : Store).nodes)[i]? = none := CArr.getElem?_empty i
     rw [this] at h; cases h
-  closed i := by
-    show (tmOf (({} : Store).v) i).ClosedN (({} : Store).r[i]?.getD 0)
-    have h1 : (({} : Store).v)[i]? = none := TArr.getElem?_eq_none (by simp [TArr.size])
-    have h2 : (({} : Store).r)[i]? = none := TArr.getElem?_eq_none (by simp [TArr.size])
-    simp only [tmOf, h1, h2, Option.getD_none]
+  r_eq i x h := by
+    have : (({} : Store).nodes)[i]? = none := CArr.getElem?_empty i
+    rw [this] at h; cases h
+  lv_eq i x h := by
+    have : (({} : Store).nodes)[i]? = none := CArr.getElem?_empty i
+    rw [this] at h; cases h
+  closed i L k _ := by
+    have h1 : (({} : Store).v)[i]? = none := TArr.getElem?_eq_none (by simp [Store.v, vFold, CArr.toList, CArr.flat, TArr.size])
+    simp only [Store.tm, tmOf, h1]
     exact trivial
 
-/-- `St.init`'s four constants, in its own order. -/
 theorem normLvE_const_nil (n : Name) : normLvE (.const n []) = .const n [] := rfl
 
-/-- `St.init`'s four constants, in its own order. -/
 theorem stInit_facts (s : Store) (hs : s.Inv) :
     (St.init s).s.Inv ∧ s.Le (St.init s).s ∧
-    ((St.init s).zero < (St.init s).s.size ∧ (St.init s).s.tm (St.init s).zero = .const ``Nat.zero []) ∧
-    ((St.init s).succ < (St.init s).s.size ∧ (St.init s).s.tm (St.init s).succ = .const ``Nat.succ []) ∧
-    ((St.init s).btrue < (St.init s).s.size ∧ (St.init s).s.tm (St.init s).btrue = .const ``Bool.true []) ∧
-    ((St.init s).dbl < (St.init s).s.size ∧ (St.init s).s.tm (St.init s).dbl = normLvE Soulgem.Spec.dblV) := by
+    ((St.init s).zero < (St.init s).s.size ∧ (St.init s).s.tm (St.init s).zero = (fun _ _ => .const ``Nat.zero [])) ∧
+    ((St.init s).succ < (St.init s).s.size ∧ (St.init s).s.tm (St.init s).succ = (fun _ _ => .const ``Nat.succ [])) ∧
+    ((St.init s).btrue < (St.init s).s.size ∧ (St.init s).s.tm (St.init s).btrue = (fun _ _ => .const ``Bool.true [])) ∧
+    ((St.init s).dbl < (St.init s).s.size ∧ (St.init s).s.tm (St.init s).dbl = (fun _ _ => normLvE Soulgem.Spec.dblV)) := by
   unfold St.init
-  obtain ⟨i1, l1, lt1, t1⟩ := Store.ofV_spec hs (.const ``Nat.zero [])
+  obtain ⟨i1, l1, lt1, t1, -⟩ := Store.ofV_spec hs (.const ``Nat.zero [])
   generalize s.ofV (.const ``Nat.zero []) = A at i1 l1 lt1 t1 ⊢
   obtain ⟨s1, z⟩ := A
   dsimp only
-  obtain ⟨i2, l2, lt2, t2⟩ := Store.ofV_spec i1 (.const ``Nat.succ [])
+  obtain ⟨i2, l2, lt2, t2, -⟩ := Store.ofV_spec i1 (.const ``Nat.succ [])
   generalize s1.ofV (.const ``Nat.succ []) = B at i2 l2 lt2 t2 ⊢
   obtain ⟨s2, sc⟩ := B
   dsimp only
-  obtain ⟨i3, l3, lt3, t3⟩ := Store.ofV_spec i2 (.const ``Bool.true [])
+  obtain ⟨i3, l3, lt3, t3, -⟩ := Store.ofV_spec i2 (.const ``Bool.true [])
   generalize s2.ofV (.const ``Bool.true []) = C at i3 l3 lt3 t3 ⊢
   obtain ⟨s3, bt⟩ := C
   dsimp only
-  obtain ⟨i4, l4, lt4, t4⟩ := Store.ofV_spec i3 Soulgem.Spec.dblV
+  obtain ⟨i4, l4, lt4, t4, -⟩ := Store.ofV_spec i3 Soulgem.Spec.dblV
   generalize s3.ofV Soulgem.Spec.dblV = D at i4 l4 lt4 t4 ⊢
   obtain ⟨s4, db⟩ := D
-  dsimp only
+  dsimp only at *
   have l24 := l2.trans (l3.trans l4)
   have l34 := l3.trans l4
-  refine ⟨i4, l1.trans (l2.trans (l3.trans l4)), ⟨?_, ?_⟩, ⟨?_, ?_⟩, ⟨?_, ?_⟩, ⟨lt4, t4⟩⟩
-  · exact Nat.lt_of_lt_of_le lt1 (l24.size)
-  · rw [l24.tm _ lt1, t1]; exact normLvE_const_nil _
-  · exact Nat.lt_of_lt_of_le lt2 l34.size
-  · rw [l34.tm _ lt2, t2]; exact normLvE_const_nil _
-  · exact Nat.lt_of_lt_of_le lt3 l4.size
-  · rw [l4.tm _ lt3, t3]; exact normLvE_const_nil _
+  refine ⟨i4, l1.trans l24, ⟨Nat.lt_of_lt_of_le lt1 l24.size, ?_⟩, ⟨Nat.lt_of_lt_of_le lt2 l34.size, ?_⟩,
+    ⟨Nat.lt_of_lt_of_le lt3 l4.size, ?_⟩, ⟨lt4, funext fun L => funext fun k => t4 L k⟩⟩
+  · funext L k; rw [l24.tm _ lt1, t1]; exact normLvE_const_nil _
+  · funext L k; rw [l34.tm _ lt2, t2]; exact normLvE_const_nil _
+  · funext L k; rw [l4.tm _ lt3, t3]; exact normLvE_const_nil _
 
 theorem base_noLit (s : String) : Core.coreEnv.constants (litName s) = none := by
   cases h : Core.coreEnv.constants (litName s) with
@@ -90,10 +138,10 @@ theorem withLazy_nil (env : VEnv) : withLazy env NT.nil = env := by
 theorem EnvLE.refl' (e : VEnv) : EnvLE e e := ⟨id, fun _ => ⟨rfl, rfl, rfl⟩⟩
 
 theorem cxOK_empty {env : VEnv} {shapes : Std.HashMap Name Search.RecShape} {cap : Nat} {st : St}
-    (hz : st.zero < st.s.size ∧ st.s.tm st.zero = .const ``Nat.zero [])
-    (hs : st.succ < st.s.size ∧ st.s.tm st.succ = .const ``Nat.succ [])
-    (hb : st.btrue < st.s.size ∧ st.s.tm st.btrue = .const ``Bool.true [])
-    (hd : st.dbl < st.s.size ∧ st.s.tm st.dbl = normLvE Soulgem.Spec.dblV) :
+    (hz : st.zero < st.s.size ∧ st.s.tm st.zero = (fun _ _ => .const ``Nat.zero []))
+    (hs : st.succ < st.s.size ∧ st.s.tm st.succ = (fun _ _ => .const ``Nat.succ []))
+    (hb : st.btrue < st.s.size ∧ st.s.tm st.btrue = (fun _ _ => .const ``Bool.true []))
+    (hd : st.dbl < st.s.size ∧ st.s.tm st.dbl = (fun _ _ => normLvE Soulgem.Spec.dblV)) :
     CxOK env (cxOf {} {} {} {} {} shapes [] cap {}) st where
   cty h := by simp [cxOf] at h
   ds h := by
@@ -122,7 +170,7 @@ theorem rulesVAdd_mem (S : List VDefEq) : ∀ (dqs : List VDefEq) (m : Std.HashM
   | nil => intro m _ hm; exact hm
   | cons dq dqs ih =>
     intro m hd hm
-    simp only [rulesVAdd, List.foldl_cons]
+    simp only [rulesVAdd]
     refine ih _ (fun x hx => hd x (List.mem_cons_of_mem _ hx)) fun r i df h => ?_
     by_cases hr : vhead (lamBody dq.lhs) = r
     · subst hr
@@ -131,24 +179,14 @@ theorem rulesVAdd_mem (S : List VDefEq) : ∀ (dqs : List VDefEq) (m : Std.HashM
       split at h
       · exact (Option.some.inj h) ▸ hd dq (List.mem_cons_self ..)
       · exact hm _ _ _ h
-    · rw [Std.HashMap.getD_insert, if_neg (by simpa using hr)] at h
+    · rw [Std.HashMap.getD_insert, ite_eq_right (by simpa using hr)] at h
       exact hm _ _ _ h
 
-theorem stInit_cx (s : Store) : (St.init s).cx = #[(0, 0)] := by
-  unfold St.init
-  generalize s.ofV (.const ``Nat.zero []) = A; obtain ⟨s1, z⟩ := A; dsimp only
 
-theorem sok_stInit : SOk (St.init ({} : Store)) := by
-  obtain ⟨i, -⟩ := stInit_facts {} store_empty_inv
-  refine ⟨i, ?_, fun {c A p} hc h0 => ?_⟩
-  · rw [stInit_cx]; decide
-  · rw [stInit_cx] at hc
-    rcases Nat.lt_or_ge c 1 with h1 | h1
-    · omega
-    · rw [Array.getElem?_eq_none (by simp; omega)] at hc; cases hc
+theorem sok_stInit : SOk (St.init ({} : Store)) := ⟨(stInit_facts {} store_empty_inv).1⟩
 
 theorem initSt_Rr {d : Dec} {cap : Nat} {memoR : IO.Ref Search.MemoTbl} {zI : NT Unit} {cfg : Cfg} {st0 : SwSt}
-    (h : initSt d cap memoR zI = .ok (cfg, st0)) (hI : (srcOf d).Inv) : Rr cfg d [] st0 cfg.base [] := by
+    {axs : List Name} (h : initSt d cap memoR zI axs = .ok (cfg, st0)) (hI : (srcOf d).Inv) : Rr cfg d [] st0 cfg.base [] := by
   have hbase := initSt_base h
   unfold initSt at h
   dsimp only at h
@@ -172,7 +210,7 @@ theorem initSt_Rr {d : Dec} {cap : Nat} {memoR : IO.Ref Search.MemoTbl} {zI : NT
       have hcx0 := cxOK_empty (env := Core.coreEnv) (shapes := {}) (cap := cap) hz hsu hbt hdb
       have hit := iotaSlots_sound (envR := Core.coreEnv) (envF := Core.coreEnv) (cty := {}) (defs := {}) (etas := {})
         (kenv := {}) (shapes := {}) (fams := []) (cap := cap) (projs := {}) (dqs := Soulgem.Core.coreDefeqs)
-        (fun dq hdq => hdq) (fun dq _ hd => detB_sound hd) (({ u := St.init {}, src := srcOf d } : TSt), ∅, #[]) hcx0 sok_stInit
+        (fun dq hdq => hdq) (fun dq _ hd => detB_sound Lean4Lean.VEnv.CoreOrd.coreEnv_ordered hd) (({ u := St.init {}, src := srcOf d } : TSt), ∅, #[]) hcx0 sok_stInit
       have e1 : Soulgem.Core.coreDefeqs.foldl (iotaStep Core.coreEnv) (({ u := St.init {}, src := srcOf d } : TSt), ∅, #[]) = (ts1, rules, tr) := hI1
       rw [e1] at hit
       obtain ⟨hc1, hso1, hpre1, hsrc1⟩ := hit
@@ -207,8 +245,9 @@ theorem initSt_Rr {d : Dec} {cap : Nat} {memoR : IO.Ref Search.MemoTbl} {zI : NT
       · show ts2.src.size = (srcOf d).size; rw [hsrc]
       · intro r u fns h; simp [SwSt.cx, cxOf] at h
 
+
 theorem initSt_litOn {d : Dec} {cap : Nat} {memoR : IO.Ref Search.MemoTbl} {zI : NT Unit} {cfg : Cfg} {st0 : SwSt}
-    (h : initSt d cap memoR zI = .ok (cfg, st0)) : st0.litOn = false := by
+    {axs : List Name} (h : initSt d cap memoR zI axs = .ok (cfg, st0)) : st0.litOn = false := by
   unfold initSt at h
   dsimp only at h
   split at h
@@ -228,16 +267,15 @@ theorem initSt_litOn {d : Dec} {cap : Nat} {memoR : IO.Ref Search.MemoTbl} {zI :
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj heq)
       rfl
 
-/-- THE CLAIM with the start state discharged: only `PiInjK`, the three entry lemmas and `hrecs` remain. -/
 theorem usweep_sound_init {d : Dec} {cap : Nat} {memoR : IO.Ref Search.MemoTbl} {zI : NT Unit} {cfg : Cfg} {st0 : SwSt}
-    (hP : PiInjK) (hinit : initSt d cap memoR zI = .ok (cfg, st0)) (hE : Sgcheck.EidInv d) (hI : (srcOf d).Inv)
+    (hP : PiInjK) {axs : List Name} (hinit : initSt d cap memoR zI axs = .ok (cfg, st0)) (hE : Sgcheck.EidInv d) (hI : DecInv d)
     (hrecs : ∀ (k : Nat) (x : KDecl × Array Nat), (claimLog d)[k]? = some x → (valTV x.1.decl).isSome = true → x.1.recs = [])
     (hcoreE : EntryLemmaP cfg d (kLg ((claimLog d).map Prod.fst)) (CoreP cfg))
     (hplainE : EntryLemmaP cfg d (kLg ((claimLog d).map Prod.fst)) (PlainP cfg))
     (hnestedE : EntryLemmaP cfg d (kLg ((claimLog d).map Prod.fst)) (NestedP cfg))
     (hacc : (foldRows cfg (claimLog d) st0).1 = true) :
-    ∃ env rec, AdmitsKT cfg.base ((claimLog d).map Prod.fst) env rec :=
-  usweep_sound hP hinit hE hI (initSt_Rr hinit hI) (initSt_litOn hinit) hrecs hcoreE hplainE hnestedE hacc
+    ∃ env rec, AdmitsKT cfg.axs cfg.base ((claimLog d).map Prod.fst) env rec :=
+  usweep_sound hP hinit hE hI (initSt_Rr hinit (srcOf_inv hI)) (initSt_litOn hinit) hrecs hcoreE hplainE hnestedE hacc
 
 theorem hrecs_of_eid {d : Dec} (hE : Sgcheck.EidInv d) :
     ∀ (k : Nat) (x : KDecl × Array Nat), (claimLog d)[k]? = some x → (valTV x.1.decl).isSome = true → x.1.recs = [] := by
@@ -247,24 +285,19 @@ theorem hrecs_of_eid {d : Dec} (hE : Sgcheck.EidInv d) :
   cases hd : x.1.decl <;> simp only [hd, valTV, Option.isSome_none] at hv
   all_goals first | exact h1 _ hd | exact h2 _ hd | exact h3 _ hd | cases hv
 
-/-- THE CLAIM: a log the sweep accepts is admitted by `AdmitsKT` over the core, given `PiInjK` alone (the start state,
-the three entry lemmas and the decoder's record shape are proved). -/
 theorem usweep_sound_pi {d : Dec} {cap : Nat} {memoR : IO.Ref Search.MemoTbl} {zI : NT Unit} {cfg : Cfg} {st0 : SwSt}
-    (hP : PiInjK) (hinit : initSt d cap memoR zI = .ok (cfg, st0)) (hE : Sgcheck.EidInv d) (hI : (srcOf d).Inv)
+    (hP : PiInjK) {axs : List Name} (hinit : initSt d cap memoR zI axs = .ok (cfg, st0)) (hE : Sgcheck.EidInv d) (hI : DecInv d)
     (hacc : (foldRows cfg (claimLog d) st0).1 = true) :
-    ∃ env rec, AdmitsKT cfg.base ((claimLog d).map Prod.fst) env rec :=
+    ∃ env rec, AdmitsKT cfg.axs cfg.base ((claimLog d).map Prod.fst) env rec :=
   usweep_sound_init hP hinit hE hI (hrecs_of_eid hE) (core_entry hP (initSt_base hinit))
     (plain_entry hP (initSt_base hinit)) (nested_entry hP (initSt_base hinit)) hacc
 
-/-- THE CLAIM from the export's lines: `d` is the decoder's fold over them (`decodeFile` runs this fold line by line, with the
-header check on top), the start state and the sweep's verdict are `initSt`'s and `foldRows`'s, and `PiInjK` is the only
-hypothesis. -/
-theorem usweep_sound_lines {ls : List String} {d : Dec} {cap : Nat} {memoR : IO.Ref Search.MemoTbl} {zI : NT Unit}
+theorem usweep_sound_lines {ls : List ByteArray} {d : Dec} {cap : Nat} {memoR : IO.Ref Search.MemoTbl} {zI : NT Unit}
     {cfg : Cfg} {st0 : SwSt} (hd : ls.foldlM Sgcheck.decodeLine {} = .ok d) (hP : PiInjK)
-    (hinit : initSt d cap memoR zI = .ok (cfg, st0)) (hacc : (foldRows cfg (claimLog d) st0).1 = true) :
-    ∃ env rec, AdmitsKT cfg.base ((claimLog d).map Prod.fst) env rec :=
+    {axs : List Name} (hinit : initSt d cap memoR zI axs = .ok (cfg, st0)) (hacc : (foldRows cfg (claimLog d) st0).1 = true) :
+    ∃ env rec, AdmitsKT cfg.axs cfg.base ((claimLog d).map Prod.fst) env rec :=
   usweep_sound_pi hP hinit (Sgcheck.decodeLines_eid Sgcheck.EidInv.empty hd)
-    (Sgcheck.srcOf_inv (Sgcheck.decodeLines_inv Sgcheck.DecInv.empty hd)) hacc
+    (Sgcheck.decodeLines_inv Sgcheck.DecInv.empty hd) hacc
 
 #print axioms initSt_Rr
 #print axioms usweep_sound_lines

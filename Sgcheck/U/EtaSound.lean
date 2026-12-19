@@ -1,13 +1,16 @@
-import Sgcheck.U.EtaFwd
-import Sgcheck.U.GluedEtaBwd
-import Sgcheck.U.GluedIntro
+module
 
-/-! # Structure η: token-level lemmas (layer 6, part 3)
+public import Sgcheck.U.EtaFwd
+public import Sgcheck.U.GluedEtaBwd
+public import Sgcheck.U.GluedIntro
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
 
-`lamN_leaf` and `lamN_sel` read the output of a curried function token entailed by function tokens: when the
-function tokens all end in a set `Q` (or in the tokens of one binder), the output lies below `Q` (or below the
-tokens of the matching argument). They evaluate the projection's minor `λ fields, field_a` without the model's
-β. -/
+@[expose] public section
+
+/-! # Structure η: token-level lemmas -/
 
 namespace Lean4Lean
 namespace VEnv
@@ -17,7 +20,6 @@ open VExpr
 section Lam
 variable {K : Base}
 
-/-- The outputs of a `LamJ` come from function tokens of the list, whose inputs the argument's inputs entail. -/
 theorem LamJ.out {x : List Tok} {D t : VExpr} {xin ys : List Tok} :
     LamJ K x D t xin ys → ∀ z ∈ ys, ∃ D' t' x', .lam D' t' x' z ∈ x ∧ ∀ b ∈ x', Ent K xin b
   | .nil, z, hz => absurd hz List.not_mem_nil
@@ -26,8 +28,6 @@ theorem LamJ.out {x : List Tok} {D t : VExpr} {xin ys : List Tok} :
     · exact ⟨_, _, _, hm, hx⟩
     · exact LamJ.out h' z hz
 
-/-- A curried token entailed by curried tokens of the same arity whose outputs all lie in `Q` has its output
-below `Q`. -/
 theorem lamN_leaf (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) {Q : Tok → Prop} :
     ∀ (esf : List (VExpr × VExpr × List Tok)) (ys : List Tok) (z : Tok),
     (∀ u ∈ ys, ∃ es y, u = lamN es y ∧ es.length = esf.length ∧ Q y) → Ent K ys (lamN esf z) → Down K Q z
@@ -51,8 +51,6 @@ theorem lamN_leaf (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)
         obtain ⟨-, -, -, rfl⟩ := he
         exact ⟨es, y, rfl, by simpa using hl, hq⟩
 
-/-- The output of a curried token entailed by curried tokens whose `i`-th argument's tokens hold their output
-lies below the `i`-th argument's tokens of the entailed token. -/
 theorem lamN_sel (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) :
     ∀ (esf : List (VExpr × VExpr × List Tok)) (i : Nat) (hi : i < esf.length) (L : List Tok) (z : Tok),
     (∀ u ∈ L, ∃ es y, u = lamN es y ∧ es.length = esf.length ∧ ∃ h : i < es.length, y ∈ (es[i]).2.2) →
@@ -93,7 +91,6 @@ variable {K : Base}
 /-- The tokens a type former observes at its parameters: its head, or the type of a constructor's next field. -/
 def TypeTok (τ : Tok) : Prop := (∃ I l as, τ = .ind I l as) ∨ ∃ pre C y, τ = .fty pre C y
 
-/-- Entailment from type-former tokens gives type-former tokens. -/
 theorem ent_typeTok {x : List Tok} (H : ∀ b ∈ x, TypeTok b) {τ : Tok} (h : Ent K x τ) : TypeTok τ := by
   have no : ∀ {b : Tok}, b ∈ x → ∀ {P : Prop}, (∀ I l as, b ≠ .ind I l as) → (∀ pre C y, b ≠ .fty pre C y) → P := by
     intro b hb P h1 h2
@@ -123,7 +120,6 @@ theorem mkChain_chain : ∀ τ : Tok, τ = mkChain τ.chain.1 τ.chain.2
     rw [← mkChain_chain r]
   | .sort _ | .pi _ _ | .dom _ _ | .cod _ _ _ _ _ | .lam _ _ _ _ | .ind _ _ _ | .cnil _ _ _ | .fty _ _ _ => rfl
 
-/-- A token realizable at a set of type-former tokens is a constructor chain with its end checked. -/
 theorem real_chain {Pt : Tok → Prop} (hPt : ∀ τ, Pt τ → TypeTok τ) {m T : VExpr} {y : Tok}
     (h : RealAt K Pt m T y) :
     ∃ fE I c L, y = mkChain fE (.cnil I c L) ∧ ChainOK K Pt m T fE (.cnil I c L) := by
@@ -156,8 +152,6 @@ theorem real_chain {Pt : Tok → Prop} (hPt : ∀ τ, Pt τ → TypeTok τ) {m T
     | _ => unfold ChainOK at h1; exact h1.elim
   | fty pre C y => unfold RealAt at h; obtain ⟨⟨_, h⟩, _⟩ := h; exact no h (by intros; simp) (by intros; simp)
 
-/-- The tokens a type former's raw observations at levels `lsS` hold: its head, and the type of the next field
-after a chain of its constructor `cname`. -/
 def TT (K : Base) (O : Oracle) (b : Soulgem.Spec.SBlock) (Iname cname : Name) (lsS : List VLevel) (as : List VExpr)
     (σ0 : Subst) (ρ0 : SEnv) (τ : Tok) : Prop :=
   (∃ ls0 es σ ρ, (∀ l ∈ ls0, l.WF K.U) ∧ List.Forall₂ (· ≈ ·) ls0 lsS ∧
@@ -169,7 +163,7 @@ def TT (K : Base) (O : Oracle) (b : Soulgem.Spec.SBlock) (Iname cname : Name) (l
       (∀ l ∈ ls0, l.WF K.U) ∧ List.Forall₂ (· ≈ ·) ls0 lsS ∧
       TelRaw K O ((b.params ++ (b.types[0]!).indices).map (VExpr.instL ls0)) .id ρnil es σ ρ ∧
       List.Forall₂ (fun e a => TmEq K e.1 e.2.1 (a.subst σ0) ∧ ∀ b ∈ e.2.2, Down K (Raw K O a σ0 ρ0) b) es as ∧
-      c' ∈ (b.types[0]!).ctors ∧ c'.name = cname ∧ ∃ hk : k < c'.fields.length, fE'.length = k ∧
+      c' ∈ (b.types[0]!).ctors ∧ c'.name = cname ∧ ∃ _hk : k < c'.fields.length, fE'.length = k ∧
       C = (((c'.fields[k]!).ty).instL ls0).subst (entσ .id (es ++ fE')) ∧
       Down K (Raw K O (((c'.fields[k]!).ty).instL ls0) (entσ .id (es ++ fE')) (entρ ρnil (es ++ fE'))) y ∧
       τ = .fty (mkChain fE' (.cnil Iname cname ls0)) C y
@@ -180,8 +174,6 @@ theorem TT.typeTok {K : Base} {O : Oracle} {b : Soulgem.Spec.SBlock} {I c : Name
   · exact .inl ⟨_, _, _, rfl⟩
   · exact .inr ⟨_, _, _, rfl⟩
 
-/-- The field tokens of the later fields of a realizable chain are realizable at the type former's next-field
-tokens after the earlier fields. -/
 theorem realCh_field {P : Tok → Prop} {I c : Name} {L : List VLevel} :
     ∀ (fE acc : List (VExpr × VExpr × List Tok)), RealCh K P acc (mkChain fE (.cnil I c L)) →
     ∀ k (hk : k < fE.length), RealAtL K (fun y => P (.fty (mkChain (acc.reverse ++ fE.take k) (.cnil I c L))
@@ -212,8 +204,6 @@ theorem real_field {P : Tok → Prop} {I c : Name} {L : List VLevel} {m T : VExp
       have := realCh_field (K := K) fE [f] (by simpa [chain_mkChain_cnil] using h.2.2) k (by simpa using hk)
       simpa using this
 
-/-- A token realizable at a type former's observations that is an `ind` token has arguments that are the type former
-row's typed parameter entries, up to `ArgsEq`. -/
 theorem ind_rel {O : Oracle} {b : Soulgem.Spec.SBlock} {Iname cname : Name} {lsS : List VLevel} {as0 : List VExpr}
     {σ0 : Subst} {ρ0 : SEnv} {Pt : Tok → Prop} (hPt : ∀ τ, Pt τ → Down K (TT K O b Iname cname lsS as0 σ0 ρ0) τ)
     {I : Name} {l : VLevel} {as : List (VExpr × VExpr)} (h : Pt (.ind I l as)) :
@@ -229,8 +219,6 @@ theorem ind_rel {O : Oracle} {b : Soulgem.Spec.SBlock} {Iname cname : Name} {lsS
       exact ⟨ls0, es, σ, ρ, hwf0, hls0, hTel, hF, hargs, by rw [← hll]; exact hlq⟩
     · cases e
 
-/-- What a token realizable at a type former's observations says (an η type): it is a chain of the type's
-constructor, at a level list equivalent to the type's, with its end checked. -/
 theorem chain_data (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) {Iname cname : Name}
     {O : Oracle} {b : Soulgem.Spec.SBlock} {lsS : List VLevel} {as0 : List VExpr} {σ0 : Subst} {ρ0 : SEnv}
     {Pt : Tok → Prop} (hPt : ∀ τ, Pt τ → Down K (TT K O b Iname cname lsS as0 σ0 ρ0) τ)
@@ -244,7 +232,6 @@ theorem chain_data (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U
   have hok' := hok
   unfold ChainOK at hok'
   obtain ⟨l, as, ci, R, args, -, hind, -, -, -, -, -, hηc, -⟩ := hok'
-  -- the type is the block's
   obtain ⟨x0, hx0, e0⟩ := hPt _ hind
   have hI : I = Iname := by
     cases e0 with

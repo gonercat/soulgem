@@ -1,5 +1,14 @@
-import Soulgem.Model.NestedTel
-import Soulgem.Model.NestedShift
+module
+
+public import Soulgem.Model.NestedTel
+public import Soulgem.Model.NestedShift
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
 
 /-! # The model of a nested block -/
 

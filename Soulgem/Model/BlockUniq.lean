@@ -1,5 +1,13 @@
-import Soulgem.Model.BlockBound
-import Soulgem.Model.Level
+module
+
+public import Soulgem.Model.BlockBound
+public import Soulgem.Model.Level
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
 
 /-! # Subsingleton elimination: `HUniq` from the large-elimination criterion -/
 

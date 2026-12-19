@@ -1,11 +1,22 @@
-import Sgcheck.U.WhnfLift
+module
 
-/-! # `TrK` under weakening, projections included
+public import Sgcheck.U.WhnfLift
+import all Init.Data.ByteArray.Lex
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Order.Factories
+import all Init.Data.Repr
+import all Init.Meta.Defs
+import all Init.Prelude
+import all Lean.Level
+public import Lean.Expr
+public import Lean4Lean.Theory.VExpr
+public import Lean4Lean.Theory.VLevel
+public import Soulgem.Spec.Induct
+public import Soulgem.SpecK.Defs
 
-`trK_weakN` moves a projection-free image; here every case moves, the kernel context lifted with the Spec one
-(`KLiftN`), given closed tables (`LookClosed`, `IotaClosed`; constant types are closed in an ordered environment) and
-closed projection functions (`SiteClosed`). A projection's premises move by `inferK_lift` and `whnfK_lift`, its image
-by `projImage_liftN`. -/
+@[expose] public section
+
+/-! # `TrK` under weakening, projections included -/
 
 namespace Sgcheck.U
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK
@@ -29,7 +40,6 @@ theorem closedE_toExprK (small : Name → Bool) : ∀ (v : VExpr) (k : Nat), v.C
   | .forallE t b, k, h => by
     simp only [toExprK, closedE, closedE_toExprK small t k h.1, closedE_toExprK small b (k + 1) h.2, Bool.and_self]
 
-/-- Constant types read from an ordered environment are closed. -/
 theorem typeClosed_of_ordered {env : VEnv} (hO : env.Ordered) (small : Name → Bool) :
     TypeClosed (typeOfEnvV small env) := by
   intro c p h
@@ -73,7 +83,6 @@ theorem piImage_liftN (s : MSite) (i : Nat) (ls : List VLevel) (args : List VExp
     (piImage s i ls args e).liftN n k = piImage s i ls (args.map (VExpr.liftN n · k)) (e.liftN n k) := by
   simp only [piImage, appN_liftN', VExpr.liftN, List.map_append, List.map_cons, List.map_nil]
 
-/-- `TrK` moves to contexts with binders inserted, Spec and kernel alike, the term and image lifted. -/
 theorem trK_weakK {look : Name → Option (List Name × Expr)} {kv : RecView} {env : VEnv} {rec : List RBlock}
     {Us : List Name} {U : Nat} (hO : env.Ordered) (hL : LookClosed look) (hI : IotaClosed kv)
     (hS : SiteClosed kv.core rec) {Γk : List Expr} {Γ : List VExpr} {e : Expr} {img : VExpr}

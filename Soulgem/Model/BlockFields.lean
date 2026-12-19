@@ -1,5 +1,13 @@
-import Soulgem.Model.TeleSat
-import Soulgem.Model.BlockTypes
+module
+
+public import Soulgem.Model.TeleSat
+public import Soulgem.Model.BlockTypes
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Repr
+import all Init.Prelude
+import all Lean.Level
+
+@[expose] public section
 
 /-! # Reading the declared field types in the model -/
 

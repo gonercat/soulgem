@@ -1,10 +1,22 @@
-/- `Nat.mod`'s rows: proved by replay (`replay_rows`, Replay.lean). -/
-import Soulgem.SpecK.NatOps.Replay
-import Soulgem.SpecK.NatOps.OpMod
-import Soulgem.SpecK.NatOps.WFStep
-import Soulgem.SpecK.NatOps.OpAddRun
-import Soulgem.SpecK.NatOps.OpBleRun
-import Soulgem.SpecK.NatOps.OpSubRun
+module
+
+public import Soulgem.SpecK.NatOps.Replay
+public import Soulgem.SpecK.NatOps.OpMod
+public import Soulgem.SpecK.NatOps.WFStep
+public import Soulgem.SpecK.NatOps.OpAddRun
+public import Soulgem.SpecK.NatOps.OpBleRun
+public import Soulgem.SpecK.NatOps.OpSubRun
+import all Init.Control.State
+import all Init.Data.Nat.Bitwise.Basic
+import all Init.Data.Nat.Gcd
+import all Init.Data.Repr
+import all Init.Prelude
+import all Init.Util
+import all Lean.Level
+public meta import Soulgem.SpecK.NatOps.FuelHoleData
+
+@[expose] public section
+
 namespace Soulgem.SpecK.NatOps.Op
 open Lean Lean4Lean
 set_option maxRecDepth 100000
@@ -23,7 +35,6 @@ theorem mod_facts : ModFacts modEnv :=
     (modOp.bleFacts modPins_ok (by decide +kernel) ble_eqns_ok)
     (modOp.subFacts modPins_ok (by decide +kernel) sub_eqns_ok)
 
-/-- At `Nat.mod`, from `[.eq]`, closure(`Nat.mod`)'s pins and the `Nat` block only. -/
 theorem mod_step {env : VEnv} {U : Nat} {Γ : List VExpr} (hG : Core.coreEnvOf [.eq] ≤ env)
     (hB : PinCore modConsts modDefs env) (hN : Soulgem.SpecK.NatIn env) (a b : Nat) :
     env.IsDefEq U Γ (NatStep.mod a b).lhsB (NatStep.mod a b).rhsB (NatStep.mod a b).ty :=

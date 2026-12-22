@@ -11,7 +11,7 @@ import all Lean.Level
 
 @[expose] public section
 
-/-! # The shift family (a file that this repository does not hold) -/
+/-! # The shift family -/
 namespace Soulgem.SpecK.NatOps
 open Lean4Lean VExpr VEnv
 

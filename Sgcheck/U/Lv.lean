@@ -42,6 +42,7 @@ theorem tm_weak (hs : s.Inv) (n : Nat) (i : Nat) :
       simp only [Node.denote, VExpr.liftN, liftVar_lt (show j < k by omega)]
     | sort u => rfl
     | const c us => rfl
+    | lit m => exact ((Soulgem.SpecK.natB_closed m).liftN_eq (Nat.zero_le _)).symm
     | app a b =>
       simp only [Node.Below] at hb; simp only [Node.range] at hrx; simp only [Node.level] at hlx
       simp only [rng, lvl] at hrx hlx hl hr
@@ -79,7 +80,7 @@ theorem tm_shift (hs : s.Inv) (d : Nat) (i : Nat) : ∀ k, s.lvl i ≤ d → s.t
     have hlx := hs.lv_eq i x hx
     rw [tm_node hs hx, tm_node hs hx]
     cases x with
-    | bvar _ | sort _ | const _ _ => rfl
+    | bvar _ | sort _ | const _ _ | lit _ => rfl
     | app a b =>
       simp only [Node.Below] at hb; simp only [Node.level] at hlx; simp only [lvl] at hlx hl
       simp only [Node.denote]
@@ -117,6 +118,7 @@ theorem tm_open (hs : s.Inv) (d : Nat) (i : Nat) :
         subst this; simp [VExpr.liftN, liftVar]
     | sort u => rfl
     | const c us => rfl
+    | lit m => exact (Soulgem.SpecK.natB_closed m).instN_eq (Nat.zero_le _)
     | app a b =>
       simp only [Node.Below] at hb; simp only [Node.range] at hrx; simp only [Node.level] at hlx
       simp only [rng, lvl] at hrx hlx hl hr
@@ -291,7 +293,7 @@ theorem lvl_witness (hs : s.Inv) (i : Nat) :
   intro hp
   cases hx : s.nodes[i]? with
   | none =>
-    have : s.lv[i]? = none := CArr.getElem?_eq_none (by
+    have : s.lv[i]? = none := NArr.getElem?_eq_none (by
       rcases Nat.lt_or_ge i s.nodes.size with h | h
       · rw [CArr.getElem?_eq_some h] at hx; cases hx
       · have := hs.lv_size; omega)
@@ -300,7 +302,7 @@ theorem lvl_witness (hs : s.Inv) (i : Nat) :
     have hb := (hs.node i x hx).1
     have hlx := hs.lv_eq i x hx
     cases x with
-    | bvar _ | sort _ | const _ _ => simp only [Node.level] at hlx; omega
+    | bvar _ | sort _ | const _ _ | lit _ => simp only [Node.level] at hlx; omega
     | app a b =>
       simp only [Node.Below] at hb; simp only [Node.level] at hlx
       rw [show s.lv[a]?.getD 0 = s.lvl a from rfl, show s.lv[b]?.getD 0 = s.lvl b from rfl] at hlx

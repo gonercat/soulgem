@@ -29,29 +29,29 @@ theorem _root_.Soulgem.BlockModel.Setting.constsIn_base {M : CInterp V} {env env
 
 theorem ctorCorr_spec {tr : Translated} {b : SBlock} {nuser : Nat} {F : Fam} {earlier : Nat → Prop}
     {r : RBlock} {a : Aux} {tJ : SType} {cb cJc : SCtor}
-    (h : Spec.CtorCorr tr b nuser F earlier r a tJ cb cJc) :
+    (h : Spec.CtorCorr kp tr b nuser F earlier r a tJ cb cJc) :
     cb.fields.length = cJc.fields.length ∧
     List.Forall₂ (fun e e' => e.EqL (atKey F.lv F.Ds cb.fields.length e')) cb.idx cJc.idx ∧
-    ∀ k < cb.fields.length, Spec.FieldCorr tr b nuser F earlier r k cb.fields[k]!
+    ∀ k < cb.fields.length, Spec.FieldCorr kp tr b nuser F earlier r k cb.fields[k]!
         cJc.fields[k]! := by
   obtain ⟨-, -, hl, hi, hf⟩ := h
   refine ⟨hl, hi, fun k hk => ?_⟩
   rw [← getElem_eq_getElem! hk, ← getElem_eq_getElem! (hl ▸ hk)]
   exact hf k hk (hl ▸ hk)
 
-structure AuxFrame (M : CInterp V) (env env₁ : VEnv) (b : SBlock) (MJ : CInterp V)
+structure AuxFrame (kp : KProfile) (M : CInterp V) (env env₁ : VEnv) (b : SBlock) (MJ : CInterp V)
     (envJ envJ₁ : VEnv) (rec : List RBlock) (n : Nat) (tr : Translated) (a : Aux) (J : Name)
     (lv : List VLevel) (Ds : List VExpr) (r : RBlock) (m d : Nat)
     (nuser : Nat) (fams : List Fam) (ri : Nat)
     (earlier : Nat → Prop) (ls : List Nat) (ps : List V)
     (XB : Nat → V) (M₂ : CInterp V) (ns ms : List Name) (us : List VLevel) : Prop where
   S : Setting M env env₁ b
-  cJ : CanonR M env r MJ envJ envJ₁
+  cJ : CanonR kp M env r MJ envJ envJ₁
   hall : AllSpec rec n tr b nuser fams
   hs : Slot rec n tr b nuser fams a J lv Ds r m d
   hn : n = b.nparams
   hm : m < r.b.ntypes
-  hcc : ∀ q < (b.types[d]!).ctors.length, Spec.CtorCorr tr b nuser { ri, lv, Ds } earlier r a
+  hcc : ∀ q < (b.types[d]!).ctors.length, Spec.CtorCorr kp tr b nuser { ri, lv, Ds } earlier r a
     (r.b.types[m]!) ((b.types[d]!).ctors[q]!) ((r.b.types[m]!).ctors[q]!)
   hl : ls.length = b.uvars
   hps : Ext M ls b.params [] ps
@@ -74,7 +74,7 @@ variable {M : CInterp V} {env env₁ : VEnv} {b : SBlock} {MJ : CInterp V} {envJ
       {earlier : Nat → Prop}
 
 theorem fdom_corr
-    (F : AuxFrame M env env₁ b MJ envJ envJ₁ rec n tr a J lv Ds r m d nuser fams ri earlier
+    (F : AuxFrame kp M env env₁ b MJ envJ envJ₁ rec n tr a J lv Ds r m d nuser fams ri earlier
         ls ps XB M₂ ns
       ms us)
     {X Y : Nat → V}
@@ -170,7 +170,7 @@ theorem fdom_corr
         hcJ F.H (F.hsafe q hq' k hk) (F.hM₂ q hq' k hk w hcJ) F.hlJ F.hpsJ ys hys hfitB hfitC
 
 theorem ctor_corr
-    (F : AuxFrame M env env₁ b MJ envJ envJ₁ rec n tr a J lv Ds r m d nuser fams ri earlier
+    (F : AuxFrame kp M env env₁ b MJ envJ envJ₁ rec n tr a J lv Ds r m d nuser fams ri earlier
         ls ps XB M₂ ns
       ms us)
     {X Y : Nat → V}

@@ -16,7 +16,7 @@ open VExpr Soulgem Soulgem.Spec Soulgem.Nested Lean4Lean.VEnv.Infer
 section IntroTy
 variable {K : Base} {P : RowKind}
 
-theorem aux_introTy {p : RuleP} (_hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
+theorem aux_introTy {kp : Soulgem.Spec.KProfile} {p : RuleP} (_hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
     (hnI : p.ctorI = (bJ.types[jJ]!).name) (hnC : p.ctorC = (iCtor bJ jJ qJ).name)
     (hnp : p.introPar.length = bJ.nparams) (hnf : p.nf = (iCtor bJ jJ qJ).fields.length)
     (hLs : p.ctorLs.length = bJ.uvars) (hid : (iCtor bJ jJ qJ).idx = [])
@@ -25,7 +25,7 @@ theorem aux_introTy {p : RuleP} (_hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
     (hF : CtorFacts E bJ jJ qJ)
     (hTT : TelTyped E p.uvars [] p.tel p.lb p.res)
     {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U)
-    {ls' : List VLevel} (hbl : blockLs bJ ls' = p.ctorLs.map (VLevel.inst ls)) :
+    {ls' : List VLevel} (hbl : blockLs kp bJ ls' = p.ctorLs.map (VLevel.inst ls)) :
     E.HasType K.U (p.tel.map (VExpr.instL ls)).reverse (p.intro.instL ls)
       (appN (.const p.ctorI (p.ctorLs.map (VLevel.inst ls))) (p.introPar.map (VExpr.instL ls))) := by
   let tI := p.tel.map (VExpr.instL ls)
@@ -50,20 +50,20 @@ theorem aux_introTy {p : RuleP} (_hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
   rw [RuleP.lb_app] at hbody
   obtain ⟨A', B', -, hi⟩ := HasType.app_inv hE hΓ (show E.HasType K.U tI.reverse
     (.app _ (p.intro.instL ls)) _ from hbody)
-  have hresJ := ctor_type_instL hF ls'
+  have hresJ := ctor_type_instL (kp := kp) hF ls'
   rw [hbl] at hresJ
-  have hc0 : (Soulgem.forallTel (ctorTel bJ jJ qJ ls')
+  have hc0 : (Soulgem.forallTel (ctorTel kp bJ jJ qJ ls')
       ((bJ.indApp jJ (bJ.nparams + (iCtor bJ jJ qJ).fields.length) (iCtor bJ jJ qJ).idx).instL lsJ)).ClosedN 0 := by
-    have hh : (Soulgem.forallTel (ctorTel bJ jJ qJ ls')
-        ((bJ.indApp jJ (bJ.nparams + (iCtor bJ jJ qJ).fields.length) (iCtor bJ jJ qJ).idx).instL (blockLs bJ ls'))).ClosedN 0 := by
+    have hh : (Soulgem.forallTel (ctorTel kp bJ jJ qJ ls')
+        ((bJ.indApp jJ (bJ.nparams + (iCtor bJ jJ qJ).fields.length) (iCtor bJ jJ qJ).idx).instL (blockLs kp bJ ls'))).ClosedN 0 := by
       rw [← ctor_type_instL hF ls']; rw [hbl]; exact (hE.closedC hcC).instL
     rwa [hbl] at hh
   have hhead : E.HasType K.U tI.reverse (.const (iCtor bJ jJ qJ).name lsJ)
-      ((Soulgem.forallTel (ctorTel bJ jJ qJ ls')
+      ((Soulgem.forallTel (ctorTel kp bJ jJ qJ ls')
         ((bJ.indApp jJ (bJ.nparams + (iCtor bJ jJ qJ).fields.length) (iCtor bJ jJ qJ).idx).instL lsJ)).subst .id) := by
     rw [subst_id, ← hresJ]; exact HasType.const hcC hlsJwf hlsJlen
   rw [hintroE] at hi
-  obtain ⟨u, hu⟩ := hasType_appN_res_sort hI hE hΓ as (ctorTel bJ jJ qJ ls') _ _ .id
+  obtain ⟨u, hu⟩ := hasType_appN_res_sort hI hE hΓ as (ctorTel kp bJ jJ qJ ls') _ _ .id
     (by rw [hasl]; simp [ctorTel, hF.plen]) hi hhead
   have e1 : (ownLevels bJ.uvars).map (VLevel.inst lsJ) = lsJ := ownLevels_inst hlsJlen
   have hn : bJ.nparams ≤ bJ.nparams + (iCtor bJ jJ qJ).fields.length := by omega
@@ -80,10 +80,10 @@ section SoundA
 variable {K : Base} {P : RowKind} (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U))
 include henv hΓ₀
 
-theorem iota_soundA (hP : P.Mono) {p : RuleP} (hp : p.Wf) {ps : List RuleP} (hmem : p ∈ ps)
+theorem iota_soundA {kp : Soulgem.Spec.KProfile} (hP : P.Mono) {p : RuleP} (hp : p.Wf) {ps : List RuleP} (hmem : p ∈ ps)
     (hnd : (ps.map (·.ctorC)).Nodup) (hsame : ∀ p' ∈ ps, p'.pre = p.pre ∧ p'.nidx = p.nidx)
     (hone : ∀ p' ∈ ps, K.etaT p'.ctorI → p' = p)
-    {bJ : SBlock} {jJ qJ : Nat} {c : SCtor} (hc : bJ.etaCtor? = some c)
+    {bJ : SBlock} {jJ qJ : Nat} {c : SCtor} (hc : bJ.etaCtor? kp = some c)
     (hnI : p.ctorI = (bJ.types[jJ]!).name) (hnC : p.ctorC = (iCtor bJ jJ qJ).name)
     (hjJ : jJ < bJ.ntypes) (hqJ : qJ < (bJ.types[jJ]!).ctors.length)
     (hnp : p.introPar.length = bJ.nparams) (hnf : p.nf = (iCtor bJ jJ qJ).fields.length)
@@ -97,7 +97,7 @@ theorem iota_soundA (hP : P.Mono) {p : RuleP} (hp : p.Wf) {ps : List RuleP} (hme
     (hcR : E.constants p.recC = some ⟨p.uvars, Soulgem.forallTel p.recTel p.recRes⟩)
     (hF : CtorFacts E bJ jJ qJ) (hidx : (iCtor bJ jJ qJ).idx.length = (bJ.types[jJ]!).indices.length)
     (hl : ∀ ls : List VLevel, (∀ l ∈ ls, l.WF K.U) → ¬bJ.level.inst (p.ctorLs.map (VLevel.inst ls)) ≈ .zero)
-    (hη : K.etaT p.ctorI → ∃ E', E' ≤ K.env ∧ SBlock.EtaEnv E' bJ c ∧ SBlock.CtxOK E' bJ bJ.params.reverse bJ.nparams)
+    (hη : K.etaT p.ctorI → ∃ E', E' ≤ K.env ∧ SBlock.EtaEnv kp E' bJ c ∧ SBlock.CtxOK E' bJ bJ.params.reverse bJ.nparams)
     (hEK : E ≤ K.env) (hwf : p.df.WF E) (hdf : K.env.defeqs p.df) :
     DefeqSound K (rowO K P) p.df := by
   have hL : TelTyped E p.uvars [] p.tel p.lb p.res := telTyped_of_hasType hI hE trivial hwf.1
@@ -126,8 +126,8 @@ theorem iota_soundA (hP : P.Mono) {p : RuleP} (hp : p.Wf) {ps : List RuleP} (hme
       intro l hl'
       obtain ⟨l0, hl0, rfl⟩ := List.mem_map.1 hl'
       exact VLevel.WF.inst hls
-    obtain ⟨ls1, hls1wf, -, hbl⟩ := blockLs_surj (b := bJ) hlsJwf (by simp [hLs])
-    have hch := aux_chainA henv hΓ₀ hP hp hnI hnC hnp hnf hLs hT hC hE hI hv hcT hcC hF hidx hL hls
+    obtain ⟨ls1, hls1wf, -, hbl⟩ := blockLs_surj (kp := kp) (b := bJ) hlsJwf (by simp [hLs])
+    have hch := aux_chainA (kp := kp) henv hΓ₀ hP hp hnI hnC hnp hnf hLs hT hC hE hI hv hcT hcC hF hidx hL hls
       (hl ls hls) hηI htel
     have hch' : Obs K (rowO K P) (p.intro.instL ls) σ' ρ'
         (mkChain (es.drop p.pre) (.cnil p.ctorI p.ctorC (p.ctorLs.map (VLevel.inst ls)))) ∨
@@ -136,7 +136,7 @@ theorem iota_soundA (hP : P.Mono) {p : RuleP} (hp : p.Wf) {ps : List RuleP} (hme
       · exact .inl h
       · exact .inr ⟨by rw [hnI]; exact h1, h2⟩
     exact Down.self (iota_bwdA henv hΓ₀ hP hp hmem hR hE hI hv hcR hL hls hlen htel
-      (aux_introTy hp hnI hnC hnp hnf hLs hid hE hI hcC hF hL hls hbl) hch' hy hreal)
+      (aux_introTy (kp := kp) hp hnI hnC hnp hnf hLs hid hE hI hcC hF hL hls hbl) hch' hy hreal)
 
 end SoundA
 #print axioms aux_introTy

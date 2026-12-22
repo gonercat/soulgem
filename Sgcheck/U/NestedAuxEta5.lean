@@ -60,7 +60,7 @@ open VExpr Soulgem Soulgem.Spec Soulgem.Nested Lean4Lean.VEnv.Infer
 section ArgsTyped
 variable {K : Base}
 
-theorem aux_argsTyped {p : RuleP} (_hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
+theorem aux_argsTyped {kp : Soulgem.Spec.KProfile} {p : RuleP} (_hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
     (hnC : p.ctorC = (iCtor bJ jJ qJ).name)
     (hnp : p.introPar.length = bJ.nparams) (hnf : p.nf = (iCtor bJ jJ qJ).fields.length)
     (hLs : p.ctorLs.length = bJ.uvars)
@@ -69,9 +69,9 @@ theorem aux_argsTyped {p : RuleP} (_hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
     (hF : CtorFacts E bJ jJ qJ)
     (hTT : TelTyped E p.uvars [] p.tel p.lb p.res)
     {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U)
-    {ls' : List VLevel} (_hls'wf : ∀ l ∈ ls', l.WF K.U) (hbl : blockLs bJ ls' = p.ctorLs.map (VLevel.inst ls)) :
+    {ls' : List VLevel} (_hls'wf : ∀ l ∈ ls', l.WF K.U) (hbl : blockLs kp bJ ls' = p.ctorLs.map (VLevel.inst ls)) :
     OnCtx (p.tel.map (VExpr.instL ls)).reverse (E.IsType K.U) ∧
-    ∀ k (hk : k < (p.asArgs (p.pre + p.nf) ls).length) (A : VExpr), (ctorTel bJ jJ qJ ls')[k]? = some A →
+    ∀ k (hk : k < (p.asArgs (p.pre + p.nf) ls).length) (A : VExpr), (ctorTel kp bJ jJ qJ ls')[k]? = some A →
       E.HasType K.U (p.tel.map (VExpr.instL ls)).reverse ((p.asArgs (p.pre + p.nf) ls)[k]'hk)
         (A.subst (tσ .id ((p.asArgs (p.pre + p.nf) ls).take k))) := by
   let tI := p.tel.map (VExpr.instL ls)
@@ -98,20 +98,20 @@ theorem aux_argsTyped {p : RuleP} (_hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
   obtain ⟨A', B', -, hi⟩ := HasType.app_inv hE hΓ (show E.HasType K.U tI.reverse
     (.app _ (p.intro.instL ls)) _ from hbody)
   rw [hintroE] at hi
-  have hresJ := ctor_type_instL hF ls'
+  have hresJ := ctor_type_instL (kp := kp) hF ls'
   rw [hbl] at hresJ
-  have hc0 : (Soulgem.forallTel (ctorTel bJ jJ qJ ls')
+  have hc0 : (Soulgem.forallTel (ctorTel kp bJ jJ qJ ls')
       ((bJ.indApp jJ (bJ.nparams + (iCtor bJ jJ qJ).fields.length) (iCtor bJ jJ qJ).idx).instL lsJ)).ClosedN 0 := by
-    have hh : (Soulgem.forallTel (ctorTel bJ jJ qJ ls')
-        ((bJ.indApp jJ (bJ.nparams + (iCtor bJ jJ qJ).fields.length) (iCtor bJ jJ qJ).idx).instL (blockLs bJ ls'))).ClosedN 0 := by
+    have hh : (Soulgem.forallTel (ctorTel kp bJ jJ qJ ls')
+        ((bJ.indApp jJ (bJ.nparams + (iCtor bJ jJ qJ).fields.length) (iCtor bJ jJ qJ).idx).instL (blockLs kp bJ ls'))).ClosedN 0 := by
       rw [← ctor_type_instL hF ls']; rw [hbl]; exact (hE.closedC hcC).instL
     rwa [hbl] at hh
   have hhead : E.HasType K.U tI.reverse (.const (iCtor bJ jJ qJ).name lsJ)
-      ((Soulgem.forallTel (ctorTel bJ jJ qJ ls')
+      ((Soulgem.forallTel (ctorTel kp bJ jJ qJ ls')
         ((bJ.indApp jJ (bJ.nparams + (iCtor bJ jJ qJ).fields.length) (iCtor bJ jJ qJ).idx).instL lsJ)).subst .id) := by
     rw [subst_id, ← hresJ]; exact HasType.const hcC hlsJwf hlsJlen
   refine ⟨hΓ, fun k hk A hA => ?_⟩
-  have hkl : k < (ctorTel bJ jJ qJ ls').length := by
+  have hkl : k < (ctorTel kp bJ jJ qJ ls').length := by
     have := (List.getElem?_eq_some_iff.1 hA).1; exact this
   have := hasType_appN_inv hI hE hΓ as _ _ _ (σ := .id) (R := A') (by simp [ctorTel, hF.plen]; omega) hi hhead k hk hkl
   rw [List.getElem?_eq_getElem hkl] at hA
@@ -119,17 +119,17 @@ theorem aux_argsTyped {p : RuleP} (_hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
   exact this
 
 
-theorem aux_spineW {p : RuleP} {bJ : SBlock} {jJ qJ : Nat} {E : VEnv} (hE : E.Ordered)
+theorem aux_spineW {kp : Soulgem.Spec.KProfile} {p : RuleP} {bJ : SBlock} {jJ qJ : Nat} {E : VEnv} (hE : E.Ordered)
     (hF : CtorFacts E bJ jJ qJ) {ls ls' : List VLevel} (hls'wf : ∀ l ∈ ls', l.WF K.U)
     (hnp : p.introPar.length = bJ.nparams)
     (hΓ : OnCtx (p.tel.map (VExpr.instL ls)).reverse (E.IsType K.U))
-    (hty : ∀ k (hk : k < (p.asArgs (p.pre + p.nf) ls).length) (A : VExpr), (ctorTel bJ jJ qJ ls')[k]? = some A →
+    (hty : ∀ k (hk : k < (p.asArgs (p.pre + p.nf) ls).length) (A : VExpr), (ctorTel kp bJ jJ qJ ls')[k]? = some A →
       E.HasType K.U (p.tel.map (VExpr.instL ls)).reverse ((p.asArgs (p.pre + p.nf) ls)[k]'hk)
         (A.subst (tσ .id ((p.asArgs (p.pre + p.nf) ls).take k)))) :
     ∀ k ≤ bJ.nparams, Ctx.SubstEq E K.U (p.tel.map (VExpr.instL ls)).reverse
       (tσ .id ((p.asArgs (p.pre + p.nf) ls).take k)) (tσ .id ((p.asArgs (p.pre + p.nf) ls).take k))
-      ((bJ.params.take k).reverse.map (VExpr.instL (blockLs bJ ls'))) := by
-  have hlsB := blockLs_wf (b := bJ) hls'wf
+      ((bJ.params.take k).reverse.map (VExpr.instL (blockLs kp bJ ls'))) := by
+  have hlsB := blockLs_wf (kp := kp) (b := bJ) hls'wf
   have hpl : bJ.nparams = bJ.params.length := by simp [SBlock.nparams]
   intro k
   induction k with
@@ -147,8 +147,8 @@ theorem aux_spineW {p : RuleP} {bJ : SBlock} {jJ qJ : Nat} {E : VEnv} (hE : E.Or
       rw [List.take_add_one, List.getElem?_eq_getElem hasl]; rfl
     rw [e, List.map_cons, eT, ← Soulgem.Spec.SBlock.tσ_snoc]
     obtain ⟨u, hu⟩ := (hF.params k hk).1
-    refine .cons (u := u.inst (blockLs bJ ls')) hW (hu.instL hlsB) ?_
-    have hA : (ctorTel bJ jJ qJ ls')[k]? = some (((iCtor bJ jJ qJ).paramTys bJ.nparams)[k]!.instL (blockLs bJ ls')) := by
+    refine .cons (u := u.inst (blockLs kp bJ ls')) hW (hu.instL hlsB) ?_
+    have hA : (ctorTel kp bJ jJ qJ ls')[k]? = some (((iCtor bJ jJ qJ).paramTys bJ.nparams)[k]!.instL (blockLs kp bJ ls')) := by
       have hlt : k < ((iCtor bJ jJ qJ).paramTys bJ.nparams).length := by rw [hF.plen]; omega
       simp only [ctorTel, List.getElem?_map]
       rw [List.getElem?_append_left hlt, List.getElem?_eq_getElem hlt, getElem!_pos _ k hlt]; rfl

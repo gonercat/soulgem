@@ -28,7 +28,7 @@ theorem blePins_ok : bleConsts.all (fun p => (bleConsts.lookup p.1).any (constEq
 theorem bleEnv_closed : Closed (pinEnv bleConsts bleDefs) :=
   pinEnv_closed (by decide +kernel) (by decide +kernel)
 
-theorem bleFacts_pinEnv (h : ∀ i, i < 3 → eqnOk bleConsts bleDefs bleEqns i = true) :
+theorem bleFacts_pinEnv (h : EqnsOk bleConsts bleDefs bleEqns) :
     BleFacts (pinEnv bleConsts bleDefs) := by
   have hc := bleEnv_closed
   have hz : constIs (pinEnv bleConsts bleDefs) ``Nat.zero natTy = true := by decide +kernel
@@ -36,17 +36,17 @@ theorem bleFacts_pinEnv (h : ∀ i, i < 3 → eqnOk bleConsts bleDefs bleEqns i 
   have hb : constIs (pinEnv bleConsts bleDefs) ``Nat.ble boolFn2 = true := by decide +kernel
   have tU : ∀ {U Γ} n, (pinEnv bleConsts bleDefs).HasType U Γ (unary n) natTy :=
     unary_typed (constIs_sound hz rfl) (constIs_sound hs rfl)
-  have e1 := eqn_isDefEq (i := 0) rfl (h 0 (by decide))
-  have e2 := eqn_isDefEq (i := 1) rfl (h 1 (by decide))
-  have e3 := eqn_isDefEq (i := 2) rfl (h 2 (by decide))
+  have e1 := eqn_isDefEq (i := 0) rfl h
+  have e2 := eqn_isDefEq (i := 1) rfl h
+  have e3 := eqn_isDefEq (i := 2) rfl h
   refine ⟨constIs_sound hb rfl, ?_, ?_, ?_⟩ <;> intros
   · num_simpa citeO hc tU e1 0 _
   · num_simpa citeO hc tU e2 _ 0
   · num_simpa citeO hc tU e3 _ _
 
-theorem ble_step_of {env : VEnv} {U : Nat} {Γ : List VExpr}
-    (hE : ∀ i, i < 3 → eqnOk bleConsts bleDefs bleEqns i = true) (hB : PinCore bleConsts bleDefs env)
-    (hN : Soulgem.SpecK.NatIn env) (a b : Nat) :
+theorem ble_step_of {kp : Soulgem.Spec.KProfile} {env : VEnv} {U : Nat} {Γ : List VExpr}
+    (hE : EqnsOk bleConsts bleDefs bleEqns) (hB : PinCore bleConsts bleDefs env)
+    (hN : Soulgem.SpecK.NatIn kp env) (a b : Nat) :
     env.IsDefEq U Γ (NatStep.ble a b).lhsB (NatStep.ble a b).rhsB (NatStep.ble a b).ty :=
   have G := (bleFacts_pinEnv hE).mono (pinEnv_le hB)
   (NatFacts.app2 G.ble (natB_unary hN a) (natB_unary hN b)).trans (G.bleU a b)

@@ -35,7 +35,7 @@ theorem addPins_defs : addDefs.all (fun p => natCoreDefs.any (fun q => defEqB q.
 
 theorem addEnv_closed : Closed (pinEnv addConsts addDefs) := pinEnv_closed addPins_core addPins_defs
 
-theorem addFacts_pinEnv (h : ∀ i, i < 2 → eqnOk addConsts addDefs addEqns i = true) :
+theorem addFacts_pinEnv (h : EqnsOk addConsts addDefs addEqns) :
     AddFacts (pinEnv addConsts addDefs) := by
   have hc := addEnv_closed
   have hz : constIs (pinEnv addConsts addDefs) ``Nat.zero natTy = true := by decide +kernel
@@ -44,14 +44,14 @@ theorem addFacts_pinEnv (h : ∀ i, i < 2 → eqnOk addConsts addDefs addEqns i 
   have tZ : ∀ {U Γ}, (pinEnv addConsts addDefs).HasType U Γ natZero natTy := constIs_sound hz rfl
   have tS : ∀ {U Γ}, (pinEnv addConsts addDefs).HasType U Γ (.const ``Nat.succ []) natFn := constIs_sound hs rfl
   have tU : ∀ {U Γ} n, (pinEnv addConsts addDefs).HasType U Γ (unary n) natTy := unary_typed tZ tS
-  have e1 := eqn_isDefEq (i := 0) rfl (h 0 (by decide))
-  have e2 := eqn_isDefEq (i := 1) rfl (h 1 (by decide))
+  have e1 := eqn_isDefEq (i := 0) rfl h
+  have e2 := eqn_isDefEq (i := 1) rfl h
   refine ⟨tZ, tS, constIs_sound ha rfl, ?_, ?_⟩ <;> intros
   · num_simpa citeO hc tU e1 _ 0
   · num_simpa citeO hc tU e2 _ _
 
-theorem add_step_of {env : VEnv} {U : Nat} {Γ : List VExpr} (hE : ∀ i, i < 2 → eqnOk addConsts addDefs addEqns i = true)
-    (hB : PinCore addConsts addDefs env) (hN : Soulgem.SpecK.NatIn env) (a b : Nat) :
+theorem add_step_of {kp : Soulgem.Spec.KProfile} {env : VEnv} {U : Nat} {Γ : List VExpr} (hE : EqnsOk addConsts addDefs addEqns)
+    (hB : PinCore addConsts addDefs env) (hN : Soulgem.SpecK.NatIn kp env) (a b : Nat) :
     env.IsDefEq U Γ (NatStep.add a b).lhsB (NatStep.add a b).rhsB (NatStep.add a b).ty := by
   have F := (addFacts_pinEnv hE).mono (pinEnv_le hB)
   exact (NatFacts.app2 F.add (natB_unary hN a) (natB_unary hN b)).trans

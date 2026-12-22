@@ -269,6 +269,14 @@ theorem EqQ.ext {st st' : St} {t s : Nat} {b : Bool} (hS : StOK env U st) (h : s
 theorem CxOK.litF {cx : Cx} {st : St} (hx : CxOK env cx st) (h : cx.fams.contains Soulgem.SpecK.NatOps.NumFam.lit = true) :
     Soulgem.SpecK.NatOps.LitFacts env := hx.fams Soulgem.SpecK.NatOps.NumFam.lit (List.contains_iff_mem.1 h)
 
+theorem etaDs_some {cx : Cx} {k : Name} {x : Nat × Nat × Nat} (h : etaDs cx k = some x) : cx.ds (Search.etaKey k) = some x := by
+  unfold etaDs at h
+  split at h
+  · split at h
+    · exact h
+    · cases h
+  · cases h
+
 theorem CxOK.ext {cx : Cx} {st st' : St} (hx : CxOK env cx st) (h : st.Ext st') : CxOK env cx st' where
   cty hc := let ⟨ht, ci, h1, h2, h3⟩ := hx.cty hc
     ⟨Nat.lt_of_lt_of_le ht h.store.size, ci, h1, h2, (h.store.tm _ ht).trans h3⟩
@@ -287,8 +295,9 @@ theorem CxOK.ext {cx : Cx} {st st' : St} (hx : CxOK env cx st) (h : st.Ext st') 
 
 theorem StOK.of_ext {st st' : St} (hS : StOK env U st) (h : st.Ext st') (hinv : st'.s.Inv)
     (hwc : st'.wc = st.wc) (hwh : st'.wh = st.wh) (hinf : st'.inf = st.inf) (hchk : st'.chk = st.chk)
-    (heqv : st'.eqv = st.eqv) (hil : st'.il = st.il) : StOK env U st' := by
-  refine ⟨hinv, fun hr => ?_, fun hr => ?_, fun hr => ?_, fun hr => ?_, fun hr => ?_, fun hr => ?_⟩
+    (heqv : st'.eqv = st.eqv) (hil : st'.il = st.il) (hnat : st'.nat = st.nat) (hlit : st'.lit = st.lit) : StOK env U st' := by
+  refine ⟨hinv, fun hr => ?_, fun hr => ?_, fun hr => ?_, fun hr => ?_, fun hr => ?_, fun hr => ?_, fun hr => ?_,
+    fun hr => ?_⟩
   · rw [hwc] at hr; obtain ⟨he, hq⟩ := hS.wc hr; exact ⟨h.lt he, hq.ext hS h he⟩
   · rw [hwh] at hr; obtain ⟨he, hq⟩ := hS.wh hr; exact ⟨h.lt he, hq.ext hS h he⟩
   · rw [hinf] at hr; obtain ⟨he, hq⟩ := hS.inf hr; exact ⟨h.lt he, hq.ext hS h he⟩
@@ -299,6 +308,12 @@ theorem StOK.of_ext {st st' : St} (hS : StOK env U st) (h : st.Ext st') (hinv : 
     rcases hq with hq | ⟨he, hq⟩
     · exact .inl hq
     · exact .inr ⟨he, hq.mono h.store hi⟩
+  · rw [hnat] at hr; obtain ⟨hi, ht, hl, hg⟩ := hS.nat hr
+    exact ⟨h.lt hi, fun L k => by rw [h.store.tm _ hi]; exact ht L k, by rw [h.store.lvl _ hi]; exact hl,
+      by rw [h.store.rng _ hi]; exact hg⟩
+  · rw [hlit] at hr; obtain ⟨hi, ht, hl, hg⟩ := hS.lit hr
+    exact ⟨h.lt hi, fun L k => by rw [h.store.tm _ hi]; exact ht L k, by rw [h.store.lvl _ hi]; exact hl,
+      by rw [h.store.rng _ hi]; exact hg⟩
 
 /-! ### The primitives of `Check.lean` -/
 
@@ -318,7 +333,7 @@ theorem ok_tick {st : St} {cx : Cx} (hS : StOK env U st) : Ok env U (M.tick cx) 
   split at h
   · cases h
   · cases h
-    exact ⟨⟨hS.store, hS.wc, hS.wh, hS.inf, hS.chk, hS.eqv, hS.il⟩, ⟨.refl _, rfl, rfl, rfl, rfl⟩, trivial⟩
+    exact ⟨⟨hS.store, hS.wc, hS.wh, hS.inf, hS.chk, hS.eqv, hS.il, hS.nat, hS.lit⟩, ⟨.refl _, rfl, rfl, rfl, rfl⟩, trivial⟩
 
 theorem ok_node {st : St} {i : Nat} (hS : StOK env U st) :
     Ok env U (M.node i) st (fun x st' => st'.s.nodes[i]? = some x) := by
@@ -367,7 +382,7 @@ theorem ok_onStore {α : Type} {st : St} {f : Store → α × Store} {Q : α →
   rw [e] at h
   cases h
   have hE : st.Ext { st with s := p.2 } := ⟨hle, rfl, rfl, rfl, rfl⟩
-  exact ⟨hS.of_ext hE hinv rfl rfl rfl rfl rfl rfl, hE, hQ _ rfl⟩
+  exact ⟨hS.of_ext hE hinv rfl rfl rfl rfl rfl rfl rfl rfl, hE, hQ _ rfl⟩
 
 theorem ok_intern {st : St} {x : Node} (hS : StOK env U st) (hx : x.Below st.s.size) :
     Ok env U (M.intern x) st (fun j st' => j < st'.s.size ∧ st'.s.tm j = x.normLv.denote st.s.v) := by
@@ -400,7 +415,7 @@ theorem ok_storeOp {st : St} {w : String} {f : Store → Option Nat × Store} {P
     rw [e] at h; injection h with ha hs; subst ha hs
     obtain ⟨hinv, hle, hP⟩ := hf _ t hp
     have hE : st.Ext { st with s := t } := ⟨hle, rfl, rfl, rfl, rfl⟩
-    exact ⟨hS.of_ext hE hinv rfl rfl rfl rfl rfl rfl, hE, hP⟩
+    exact ⟨hS.of_ext hE hinv rfl rfl rfl rfl rfl rfl rfl rfl, hE, hP⟩
 
 
 
@@ -542,7 +557,7 @@ theorem ok_insert_eqv {st : St} {t s : Nat} (hS : StOK env U st) (ht : t < st.s.
       st (fun _ _ => True) := by
   intro a st' h
   cases h
-  refine ⟨⟨hS.store, hS.wc, hS.wh, hS.inf, hS.chk, fun hm => ?_, hS.il⟩, ⟨.refl _, rfl, rfl, rfl, rfl⟩, trivial⟩
+  refine ⟨⟨hS.store, hS.wc, hS.wh, hS.inf, hS.chk, fun hm => ?_, hS.il, hS.nat, hS.lit⟩, ⟨.refl _, rfl, rfl, rfl, rfl⟩, trivial⟩
   rcases Std.HashSet.mem_insert.1 hm with he | hm
   · obtain ⟨rfl, rfl⟩ : (t, s) = _ := beq_iff_eq.1 he
     exact ⟨ht, hs, hq⟩
@@ -652,6 +667,26 @@ def PropQ (T : Nat) (b : Bool) (st : St) : Prop :=
   b = true → st.s.rng T = 0 → ∀ (Γ0 : List VExpr) l Γ', Γ0.length = st.s.lvl T → st.s.Fits Γ0 T →
     Ctx.Lift' l Γ0 Γ' → OnCtx Γ' (env.IsType U) → VExpr.WF env U Γ' ((st.s.tm T Γ0.length 0).lift' l) →
       env.HasType U Γ' ((st.s.tm T Γ0.length 0).lift' l) (.sort .zero)
+
+/-- Any two inhabitants of a substitution instance of `T` are convertible. -/
+def ULv (Γ : List VExpr) (T : VExpr) : Prop :=
+  ∀ Γ₀ σ, OnCtx Γ₀ (env.IsType U) → VEnv.Ctx.SubstEq env U Γ₀ σ σ Γ → ∀ a b,
+    env.HasType U Γ₀ a (T.subst σ) → env.HasType U Γ₀ b (T.subst σ) → env.IsDefEq U Γ₀ a b (T.subst σ)
+
+def TelV (Γ : List VExpr) (F : VExpr) (k : Nat) : Prop :=
+  ∀ Γ₀ σ, OnCtx Γ₀ (env.IsType U) → VEnv.Ctx.SubstEq env U Γ₀ σ σ Γ → ∀ h h' (as bs : List VExpr),
+    as.length = k → bs.length = k → env.IsDefEq U Γ₀ h h' (F.subst σ) →
+    VExpr.WF env U Γ₀ (as.foldl .app h) → VExpr.WF env U Γ₀ (bs.foldl .app h') →
+    env.IsDefEqU U Γ₀ (as.foldl .app h) (bs.foldl .app h')
+
+/-- `P` holds of `T`'s reading at every lift of a context fitting `T` at its level where that reading is a type. -/
+def SemQ (P : List VExpr → VExpr → Prop) (T : Nat) (st : St) : Prop :=
+  T < st.s.size ∧ (st.s.rng T = 0 → ∀ (Γ0 : List VExpr) l Γ', Γ0.length = st.s.lvl T → st.s.Fits Γ0 T →
+    Ctx.Lift' l Γ0 Γ' → OnCtx Γ' (env.IsType U) → env.IsType U Γ' ((st.s.tm T Γ0.length 0).lift' l) →
+      P Γ' ((st.s.tm T Γ0.length 0).lift' l))
+
+/-- Every id a memo marks `true` is unit-like. -/
+def MemoQ (m : Std.HashMap Nat Bool) (st : St) : Prop := ∀ T, m[T]? = some true → SemQ env U (ULv env U) T st
 
 /-- The term an id spine denotes at depth `L`. -/
 abbrev appsTm (st : St) (f : VExpr) (args : List Nat) (L : Nat) : VExpr := st.s.tmApps f args L 0
@@ -961,9 +996,42 @@ def EtaStructOK (env : VEnv) (U : Nat) (cx : Cx) (n : Nat) : Prop :=
   ∀ c t s st, StOK env U st → CxOK env cx st → t < st.s.size → s < st.s.size →
     Ok env U (M.etaStruct cx n c t s) st (EqQ env U t s)
 
+/-- `EqQ` for pairs that share a type. -/
+def EqTQ (env : VEnv) (U : Nat) (t s : Nat) (st : St) : Prop :=
+  st.s.rng t = 0 → st.s.rng s = 0 →
+    ∀ (Γ0 : List VExpr) l Γ', Γ0.length = max (st.s.lvl t) (st.s.lvl s) → st.s.Fits Γ0 t → st.s.Fits Γ0 s →
+      Ctx.Lift' l Γ0 Γ' → OnCtx Γ' (env.IsType U) → ∀ T,
+        env.HasType U Γ' ((st.s.tm t Γ0.length 0).lift' l) T → env.HasType U Γ' ((st.s.tm s Γ0.length 0).lift' l) T →
+          env.IsDefEqU U Γ' ((st.s.tm t Γ0.length 0).lift' l) ((st.s.tm s Γ0.length 0).lift' l)
+
+/-- `some (t', s')`: `t'`, `s'` are `t`, `s` applied to common fresh variables. -/
+def SatQ (env : VEnv) (U : Nat) (t s : Nat) (o : Option (Nat × Nat)) (st : St) : Prop :=
+  ∀ p, o = some p → p.1 < st.s.size ∧ p.2 < st.s.size ∧
+    ∀ st', StOK env U st' → st.Ext st' → st'.s.rng t = 0 → st'.s.rng s = 0 →
+      st'.s.rng p.1 = 0 ∧ st'.s.rng p.2 = 0 ∧ (EqQ env U p.1 p.2 true st' → EqTQ env U t s st')
+
+def EtaSatOK (env : VEnv) (U : Nat) (cx : Cx) (n : Nat) : Prop :=
+  ∀ c t s k st, StOK env U st → CxOK env cx st → t < st.s.size → s < st.s.size →
+    Ok env U (M.etaSat cx n c t s k) st (SatQ env U t s)
+
 def UnitLikeOK (env : VEnv) (U : Nat) (cx : Cx) (n : Nat) : Prop :=
   ∀ c t s st, StOK env U st → CxOK env cx st → t < st.s.size → s < st.s.size →
     Ok env U (M.unitLike cx n c t s) st (EqQ env U t s)
+
+def IsUnitLikeOK (env : VEnv) (U : Nat) (cx : Cx) (n : Nat) : Prop :=
+  ∀ c T m st, StOK env U st → CxOK env cx st → T < st.s.size → MemoQ env U m st →
+    Ok env U (M.isUnitLike cx n c T m) st
+      (fun r st' => MemoQ env U r.2 st' ∧ (r.1 = true → SemQ env U (ULv env U) T st'))
+
+def UlStructOK (env : VEnv) (U : Nat) (cx : Cx) (n : Nat) : Prop :=
+  ∀ c I m st, StOK env U st → CxOK env cx st → I < st.s.size → MemoQ env U m st →
+    Ok env U (M.ulStruct cx n c I m) st
+      (fun r st' => MemoQ env U r.2 st' ∧ (r.1 = true → SemQ env U (ULv env U) I st'))
+
+def UlFieldsOK (env : VEnv) (U : Nat) (cx : Cx) (n : Nat) : Prop :=
+  ∀ c F k m st, StOK env U st → CxOK env cx st → F < st.s.size → MemoQ env U m st →
+    Ok env U (M.ulFields cx n c F k m) st
+      (fun r st' => MemoQ env U r.2 st' ∧ (r.1 = true → SemQ env U (fun Γ X => TelV env U Γ X k) F st'))
 
 /-- `some T` means `T` is `e`'s checked type. -/
 def CheckProjOK (env : VEnv) (U : Nat) (cx : Cx) (n : Nat) : Prop :=
@@ -995,7 +1063,11 @@ structure ChecksOK (env : VEnv) (U : Nat) (cx : Cx) (n : Nat) : Prop where
   lazyDelta : LazyDeltaOK env U cx n
   etaExp : EtaExpOK env U cx n
   etaStruct : EtaStructOK env U cx n
+  etaSat : EtaSatOK env U cx n
   unitLike : UnitLikeOK env U cx n
+  isUnitLike : IsUnitLikeOK env U cx n
+  ulStruct : UlStructOK env U cx n
+  ulFields : UlFieldsOK env U cx n
   inj : ProjInj env cx
 
 /-! ## One fuel step, move by move: each function at `n + 1` from the block at `n` -/
@@ -1099,7 +1171,8 @@ theorem ok_lamPeel : ∀ (m : Nat) {st : St} {h : Nat}, StOK env U st → h < st
       refine ok_pure _ hS₁ ⟨Nat.zero_le _, hh1, fun _ _ => ⟨[], rfl, rfl⟩, fun _ L k A b hb => ?_, .refl _,
         Nat.le_refl _⟩
       rw [Store.tm_node hS₁.store hx] at hb
-      cases x <;> simp only [Node.denote] at hb <;> first | exact (hnl _ _ rfl).elim | cases hb
+      cases x <;> simp only [Node.denote] at hb <;>
+        first | exact (hnl _ _ rfl).elim | exact (natB_ne_lam _ hb).elim | cases hb
 
 theorem lamTel_inst (a : VExpr) : ∀ (Ds : List VExpr) (b : VExpr) (k : Nat), ∃ Ds' : List VExpr,
     Ds'.length = Ds.length ∧ (lamTel Ds b).inst a k = lamTel Ds' (b.inst a (k + Ds.length))
@@ -1353,7 +1426,7 @@ theorem ok_insert_wc {st : St} {e r : Nat} (hS : StOK env U st) (he : e < st.s.s
       st (fun _ _ => True) := by
   intro a st' h
   cases h
-  refine ⟨⟨hS.store, fun hm => ?_, hS.wh, hS.inf, hS.chk, hS.eqv, hS.il⟩, ⟨.refl _, rfl, rfl, rfl, rfl⟩, trivial⟩
+  refine ⟨⟨hS.store, fun hm => ?_, hS.wh, hS.inf, hS.chk, hS.eqv, hS.il, hS.nat, hS.lit⟩, ⟨.refl _, rfl, rfl, rfl, rfl⟩, trivial⟩
   rw [Std.HashMap.getElem?_insert] at hm
   split at hm
   · rename_i heq
@@ -1385,7 +1458,7 @@ theorem ok_insert_inf {st : St} {e t : Nat} (hS : StOK env U st) (he : e < st.s.
       st (fun _ _ => True) := by
   intro a st' h
   cases h
-  refine ⟨⟨hS.store, hS.wc, hS.wh, fun hm => ?_, hS.chk, hS.eqv, hS.il⟩, ⟨.refl _, rfl, rfl, rfl, rfl⟩, trivial⟩
+  refine ⟨⟨hS.store, hS.wc, hS.wh, fun hm => ?_, hS.chk, hS.eqv, hS.il, hS.nat, hS.lit⟩, ⟨.refl _, rfl, rfl, rfl, rfl⟩, trivial⟩
   rw [Std.HashMap.getElem?_insert] at hm
   split at hm
   · rename_i heq
@@ -1413,7 +1486,7 @@ theorem ok_insert_il {st : St} {i j : Nat} {ls : List VLevel} (hS : StOK env U s
       st (fun _ _ => True) := by
   intro a st' h
   cases h
-  refine ⟨⟨hS.store, hS.wc, hS.wh, hS.inf, hS.chk, hS.eqv, fun hm => ?_⟩, ⟨.refl _, rfl, rfl, rfl, rfl⟩, trivial⟩
+  refine ⟨⟨hS.store, hS.wc, hS.wh, hS.inf, hS.chk, hS.eqv, fun hm => ?_, hS.nat, hS.lit⟩, ⟨.refl _, rfl, rfl, rfl, rfl⟩, trivial⟩
   rw [Std.HashMap.getElem?_insert] at hm
   split at hm
   · rename_i heq
@@ -1571,7 +1644,7 @@ theorem ok_insert_wh {st : St} {e r : Nat} (hS : StOK env U st) (he : e < st.s.s
       st (fun _ _ => True) := by
   intro a st' h
   cases h
-  refine ⟨⟨hS.store, hS.wc, fun hm => ?_, hS.inf, hS.chk, hS.eqv, hS.il⟩, ⟨.refl _, rfl, rfl, rfl, rfl⟩, trivial⟩
+  refine ⟨⟨hS.store, hS.wc, fun hm => ?_, hS.inf, hS.chk, hS.eqv, hS.il, hS.nat, hS.lit⟩, ⟨.refl _, rfl, rfl, rfl, rfl⟩, trivial⟩
   rw [Std.HashMap.getElem?_insert] at hm
   split at hm
   · rename_i heq
@@ -1619,7 +1692,7 @@ theorem ok_insert_chk {st : St} {e t : Nat} (hS : StOK env U st) (he : e < st.s.
       st (fun _ _ => True) := by
   intro a st' h
   cases h
-  refine ⟨⟨hS.store, hS.wc, hS.wh, hS.inf, fun hm => ?_, hS.eqv, hS.il⟩, ⟨.refl _, rfl, rfl, rfl, rfl⟩, trivial⟩
+  refine ⟨⟨hS.store, hS.wc, hS.wh, hS.inf, fun hm => ?_, hS.eqv, hS.il, hS.nat, hS.lit⟩, ⟨.refl _, rfl, rfl, rfl, rfl⟩, trivial⟩
   rw [Std.HashMap.getElem?_insert] at hm
   split at hm
   · rename_i heq
@@ -1652,7 +1725,7 @@ theorem ok_insert_neg {st : St} {k : Nat × Nat} (hS : StOK env U st) :
       (fun _ _ => True) := by
   intro a st' h
   cases h
-  exact ⟨⟨hS.store, hS.wc, hS.wh, hS.inf, hS.chk, hS.eqv, hS.il⟩, ⟨.refl _, rfl, rfl, rfl, rfl⟩, trivial⟩
+  exact ⟨⟨hS.store, hS.wc, hS.wh, hS.inf, hS.chk, hS.eqv, hS.il, hS.nat, hS.lit⟩, ⟨.refl _, rfl, rfl, rfl, rfl⟩, trivial⟩
 
 theorem IsDefEqU.wf_right {Γ : List VExpr} {a b : VExpr} (h : env.IsDefEqU U Γ a b) : VExpr.WF env U Γ b :=
   let ⟨_, h⟩ := h; ⟨_, h.hasType.2⟩
@@ -1783,7 +1856,7 @@ theorem ok_insert_fail {st : St} {k : Nat × Nat} (hS : StOK env U st) :
       st (fun _ _ => True) := by
   intro a st' h
   cases h
-  exact ⟨⟨hS.store, hS.wc, hS.wh, hS.inf, hS.chk, hS.eqv, hS.il⟩, ⟨.refl _, rfl, rfl, rfl, rfl⟩, trivial⟩
+  exact ⟨⟨hS.store, hS.wc, hS.wh, hS.inf, hS.chk, hS.eqv, hS.il, hS.nat, hS.lit⟩, ⟨.refl _, rfl, rfl, rfl, rfl⟩, trivial⟩
 
 theorem LazyQ.of_red (hM : MetaK env) {st : St} (hst : st.s.Inv) {t s t' s' : Nat} {r : Option Bool × Nat × Nat}
     (ht : RedQ env U t t' st) (hs : RedQ env U s s' st) (h : LazyQ env U t' s' r st) :
@@ -2083,26 +2156,6 @@ end
 
 section
 open SpecK.NatOps
-
-theorem normLvE_dblV : normLvE Soulgem.Spec.dblV = Soulgem.Spec.dblV := by decide
-
-theorem normLvE_repeat (k : Nat) :
-    normLvE (Nat.repeat Soulgem.Spec.natSuccV k Soulgem.Spec.natZeroV) =
-      Nat.repeat Soulgem.Spec.natSuccV k Soulgem.Spec.natZeroV := by
-  induction k with
-  | zero => rfl
-  | succ k ih => show VExpr.app _ (normLvE _) = _; rw [ih]; rfl
-
-theorem normLvE_natB (k : Nat) : normLvE (Soulgem.Spec.natB k) = Soulgem.Spec.natB k := by
-  induction k using Nat.strongRecOn with
-  | ind k ih =>
-    by_cases h : k < Soulgem.Spec.natUnaryBelow
-    · rw [Soulgem.SpecK.natB_lt h, normLvE_repeat]
-    · have hk : k / 2 < k := by unfold Soulgem.Spec.natUnaryBelow at h; omega
-      rw [Soulgem.SpecK.natB_ge (by omega)]
-      split
-      · show VExpr.app (normLvE _) (normLvE _) = _; rw [normLvE_dblV, ih _ hk]
-      · show VExpr.app _ (VExpr.app (normLvE _) (normLvE _)) = _; rw [normLvE_dblV, ih _ hk]; rfl
 
 theorem ok_ofV {st : St} (hS : StOK env U st) (e : VExpr) :
     Ok env U (M.ofV e) st (fun j st' => j < st'.s.size ∧ (∀ L k, st'.s.tm j L k = normLvE e) ∧ st'.s.lvl j = 0 ∧

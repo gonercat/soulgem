@@ -44,8 +44,8 @@ theorem certTr_of_none {rec : List RBlock} {fams : List Fam}
     apply List.ext_getElem (by simp); intro i h₁ h₂; simp
   cases tr; simp only [this]
 
-theorem addCertified_of_none {rec : List RBlock} {fams : List Fam}
-    (h : ∀ F ∈ fams, F.kernelDs = none) (env' : VEnv) : addCertified tr b nuser rec fams env'
+theorem addCertified_of_none {kp : Soulgem.Spec.KProfile} {rec : List RBlock} {fams : List Fam}
+    (h : ∀ F ∈ fams, F.kernelDs = none) (env' : VEnv) : addCertified kp tr b nuser rec fams env'
         = env' := by
   unfold addCertified certTypings
   rw [ite_eq_left (List.all_eq_true.mpr fun F hF => by simp [h F hF]), List.foldl_nil]

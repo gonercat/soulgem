@@ -28,7 +28,7 @@ theorem beqEqns_length : beqEqns.length = 4 := by decide
 theorem beqEnv_closed : Closed (pinEnv beqConsts beqDefs) :=
   pinEnv_closed (by decide +kernel) (by decide +kernel)
 
-theorem beqFacts_pinEnv (h : ∀ i, i < 4 → eqnOk beqConsts beqDefs beqEqns i = true) :
+theorem beqFacts_pinEnv (h : EqnsOk beqConsts beqDefs beqEqns) :
     BeqFacts (pinEnv beqConsts beqDefs) := by
   have hc := beqEnv_closed
   have hz : constIs (pinEnv beqConsts beqDefs) ``Nat.zero natTy = true := by decide +kernel
@@ -37,19 +37,19 @@ theorem beqFacts_pinEnv (h : ∀ i, i < 4 → eqnOk beqConsts beqDefs beqEqns i 
   have tZ : ∀ {U Γ}, (pinEnv beqConsts beqDefs).HasType U Γ natZero natTy := constIs_sound hz rfl
   have tS : ∀ {U Γ}, (pinEnv beqConsts beqDefs).HasType U Γ (.const ``Nat.succ []) natFn := constIs_sound hs rfl
   have tU : ∀ {U Γ} n, (pinEnv beqConsts beqDefs).HasType U Γ (unary n) natTy := unary_typed tZ tS
-  have e1 := eqn_isDefEq (i := 0) rfl (h 0 (by decide))
-  have e2 := eqn_isDefEq (i := 1) rfl (h 1 (by decide))
-  have e3 := eqn_isDefEq (i := 2) rfl (h 2 (by decide))
-  have e4 := eqn_isDefEq (i := 3) rfl (h 3 (by decide))
+  have e1 := eqn_isDefEq (i := 0) rfl h
+  have e2 := eqn_isDefEq (i := 1) rfl h
+  have e3 := eqn_isDefEq (i := 2) rfl h
+  have e4 := eqn_isDefEq (i := 3) rfl h
   refine ⟨tZ, tS, constIs_sound hb rfl, ?_, ?_, ?_, ?_⟩ <;> intros
   · num_simpa citeO hc tU e1 0 0
   · num_simpa citeO hc tU e2 0 _
   · num_simpa citeO hc tU e3 _ 0
   · num_simpa citeO hc tU e4 _ _
 
-theorem beq_step_of {env : VEnv} {U : Nat} {Γ : List VExpr}
-    (hE : ∀ i, i < 4 → eqnOk beqConsts beqDefs beqEqns i = true) (hB : PinCore beqConsts beqDefs env)
-    (hN : Soulgem.SpecK.NatIn env) (a b : Nat) :
+theorem beq_step_of {kp : Soulgem.Spec.KProfile} {env : VEnv} {U : Nat} {Γ : List VExpr}
+    (hE : EqnsOk beqConsts beqDefs beqEqns) (hB : PinCore beqConsts beqDefs env)
+    (hN : Soulgem.SpecK.NatIn kp env) (a b : Nat) :
     env.IsDefEq U Γ (NatStep.beq a b).lhsB (NatStep.beq a b).rhsB (NatStep.beq a b).ty :=
   have G := (beqFacts_pinEnv hE).mono (pinEnv_le hB)
   (NatFacts.app2 G.beq (natB_unary hN a) (natB_unary hN b)).trans (G.beqU a b)

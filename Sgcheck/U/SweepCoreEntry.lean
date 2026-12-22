@@ -61,8 +61,8 @@ theorem litsPre_refl (E : List KDecl) (env : VEnv) : LitsPre E .quotDecl env env
       simp [List.filter_eq_nil_iff]
     rw [this]; exact LitsEq.nil
 
-theorem IxInvR.addCore {base : VEnv} {ix : Ix} {E : List KDecl} {rec : List RBlock} (h : IxInvR base ix E rec) (k : KDecl) :
-    IxInvR base (ix.addCore k) (E ++ [k]) (coreRecK k.decl rec) := by
+theorem IxInvR.addCore {base : VEnv} {ix : Ix} {E : List KDecl} {rec : List RBlock} (h : IxInvR km base ix E rec) (k : KDecl) :
+    IxInvR km base (ix.addCore k) (E ++ [k]) (coreRecK k.decl rec) := by
   have h1 := IxInv.addCore h k
   have e : ({ ix.addCore k with dq := .nil } : Ix) = ({ ix with dq := .nil } : Ix).addCore k := by
     unfold Ix.addCore Ix.addE Ix.addEWith Ix.addR; split <;> (try split) <;> rfl
@@ -80,24 +80,24 @@ theorem FormerOf.core {rec : List RBlock} {S : Name} (h : FormerOf rec S) (d : D
 theorem coreRow_fields (cfg : Cfg) (st : SwSt) (e : KDecl) (spP : SpS) :
     ∃ tsB, (coreRow cfg st e spP).2.1 = { coreStA cfg st e with ts := tsB } := by
   unfold coreRow
-  rcases hf : trFold cfg.srcBase "core-typed" "CORETYPED" (coreItems cfg st e) (coreStA cfg st e).ts with ⟨a, b, c⟩
+  rcases hf : trFold cfg.km.prof cfg.srcBase "core-typed" "CORETYPED" (coreItems cfg st e) (coreStA cfg st e).ts with ⟨a, b, c⟩
   simp only [hf]
   exact ⟨b, rfl⟩
 
-theorem core_entry {cfg : Cfg} {d : Dec} {kL : Nat} (hP : PiInjK) (hbase : cfg.base = Core.coreEnv) :
+theorem core_entry {cfg : Cfg} {d : Dec} {kL : Nat} (hP : PiInjK cfg.km) (hbase : cfg.base = Core.coreEnvK cfg.km.prof) :
     EntryLemmaP cfg d kL (CoreP cfg) := by
   intro E rec st env e eid hcore hrecs hR hA hF hon hk0 hk1 hEid hrow
-  have hBU : baseU = cfg.base := by rw [hbase]; exact Core.coreEnvOf_all
-  have hc : coreAt cfg.base = fun _ => true := by rw [hbase]; exact coreAt_coreEnv
+  have hBU : (baseU cfg.km.prof) = cfg.base := by rw [hbase]; exact Core.coreEnvOfK_all _
+  have hc : coreAt cfg.base = fun _ => true := by rw [hbase]; exact coreAt_coreEnvK _
   have hbe : cfg.base ≤ env := by
-    have hs := AdmitsKT.steps (hbase ▸ hbase_coreEnv) hA
+    have hs := AdmitsKT.steps (hbase ▸ hbase_coreEnvK _) hA
     exact hs.inv.le
   obtain ⟨hv1, hv2⟩ := entryRow_core cfg st e eid hcore
   have hmem : ∀ y, y ∈ declLitsS st.ts.src e.decl eid ↔ y ∈ declLits e.decl :=
     declLitsS_mem hR.inv.src (fun a b ty' val' h0 h1 hv' => hEid a b ty' val' h0 h1 hv')
   have hon' : (templRow (preRow st e) e eid).2.1.litOn = true ↔ kL < E.length + 1 := lit_on_iff hon hk0 hk1 hmem
-  have hTy : TypingEnvKR env rec := ⟨_, E, env, .quotDecl, by rw [hBU]; exact hA, litsPre_refl E env⟩
-  have hCE : CheckEnvKR env rec := Or.inl hTy
+  have hTy : TypingEnvKR cfg.km env rec := ⟨_, E, env, .quotDecl, by rw [hBU]; exact hA, litsPre_refl E env⟩
+  have hCE : CheckEnvKR cfg.km env rec := Or.inl hTy
   have hM : MetaK env := hP.1 env ⟨rec, hCE⟩
   generalize st2eq : (templRow (preRow st e) e eid).2.1 = st2 at *
   have hinv2 : SwInv cfg st2 env := by
@@ -120,13 +120,15 @@ theorem core_entry {cfg : Cfg} {d : Dec} {kL : Nat} (hP : PiInjK) (hbase : cfg.b
     (by show cfg.srcBase ≤ st.ts.src.size; rw [hR.src.2.1]; exact Nat.le_refl _) hbe hrowC.2
 
   rw [hSd] at hcpI hcpP hcpX
-  have hNE : Core.NonemptyIn cfg.base := by rw [hbase]; exact Core.nonemptyIn_coreEnv
+  have hNE : Core.NonemptyIn cfg.km.prof cfg.base := by rw [hbase]; exact Core.nonemptyIn_coreEnvK _
   obtain ⟨h1, h2, h3, h4⟩ := coreSpecB_sound_env (s := ⟨E, reix cfg.base st.ix.con cfg.base, rec, []⟩) hR.ix env hR.sp hc hNE hcpT hcpS
   refine ⟨env, coreRecK e.decl rec, ⟨hcpI, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, fun hTk => ?_⟩
-  · exact ⟨hlit2.mirror, hlit2.ty, hlit2.eq, hlit2.pend, ⟨Nat.lt_of_lt_of_le hlit2.strTP.1 hcpP.size, by rw [hcpP.tm _ hlit2.strTP.1]; exact hlit2.strTP.2⟩, hlit2.lzNone, hlit2.dfsLit⟩
+  · exact ⟨hlit2.mirror, hlit2.ty, hlit2.eq, hlit2.pend, ⟨Nat.lt_of_lt_of_le hlit2.strTP.1 hcpP.size, by rw [hcpP.tm _ hlit2.strTP.1]; exact hlit2.strTP.2⟩, hlit2.lzNone, hlit2.dfsLit, hlit2.chr.pre hcpP⟩
   · exact IxInvR.addCore hR.ix e
   · exact hR.sp.add e
-  · show coreRecK e.decl st.rs = _; rw [hR.rs]
+  · show ((coreRecK e.decl []).reverse ++ st.rsRev).reverse = _
+    rw [List.reverse_append, List.reverse_reverse]
+    show st.rs ++ coreRecK e.decl [] = _; rw [← coreRecK_eq, hR.rs]
   · exact fun h => NatRec.core (hR.nat h) _
   · show (if isInductK e then e :: st.Erev else st.Erev).reverse = (E ++ [e]).filter isInductK
     rw [List.filter_append]

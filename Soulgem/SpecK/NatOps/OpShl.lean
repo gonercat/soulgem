@@ -2,7 +2,6 @@ module
 
 public import Soulgem.SpecK.NatOps.OpMul
 public import Soulgem.SpecK.NatOps.NumShift
-public import Soulgem.SpecK.NatOps.ShlCertData
 public import Soulgem.SpecK.NatOps.ShlPinData
 public import Soulgem.SpecK.NatOps.OpClosed
 import all Init.Control.State
@@ -25,39 +24,6 @@ set_option maxRecDepth 100000
 def shlEqns : Eqns := shiftEqns.take 2
 
 theorem shlEqns_length : shlEqns.length = 2 := by decide
-
-def shlConv (D : Defs) : Conv := shlCertTable.convX (fun n => D.lookup n) 100000
-
-theorem shlConv_sound (C : Consts) (D : Defs) : (shlConv D).Sound (pinEnv C D) :=
-  shlCertTable.convX_sound _ fun c df h => ⟨(c, df), lookup_mem h, rfl⟩
-
-def shlLinkCount (D : Defs) (E : Eqns) (i : Nat) : Nat :=
-  match E[i]? with
-  | some (l, r, _) => (chainLeaves (shlConv D) Γ2 l r).length
-  | none => 0
-
-def shlLinkAt (C : Consts) (D : Defs) (E : Eqns) (i k : Nat) : Bool :=
-  match E[i]? with
-  | some (l, r, T) => linkOk (pinEnv C D) (shlConv D) Γ2 l r T k
-  | none => false
-
-def shlEqnOk (C : Consts) (D : Defs) (E : Eqns) (i : Nat) : Bool :=
-  atOk E (fun (l, r, T) => chainOk (pinEnv C D) (shlConv D) Γ2 l r T) i
-
-theorem shlEqnOk_of_links {C D E i N} (hi : i < E.length) (hN : shlLinkCount D E i = N)
-    (h : ∀ k, k < N → shlLinkAt C D E i k = true) : shlEqnOk C D E i = true := by
-  have hs : E[i]? = some (E[i]'hi) := List.getElem?_eq_getElem hi
-  simp only [shlEqnOk, atOk, hs]
-  simp only [shlLinkCount, hs] at hN
-  simp only [shlLinkAt, hs] at h
-  exact chainOk_of_links hN h
-
-theorem shlEqn_isDefEq {C D E i l r T} (hE : E[i]? = some (l, r, T)) (h : shlEqnOk C D E i = true) :
-    (pinEnv C D).IsDefEq 0 Γ2 l r T := by
-  simp only [shlEqnOk, atOk, hE] at h
-  have hcv : ({ shlConv D with fams := [] } : Conv).Sound (pinEnv C D) :=
-    ⟨(shlConv_sound C D).1, (fun _ h => nomatch h), (shlConv_sound C D).2.2⟩
-  exact chainOk_sound hcv h
 
 theorem shlPins_ok : shlConsts.all (fun p => (shlConsts.lookup p.1).any (constEqB p.2)) = true := by
   decide +kernel
@@ -96,14 +62,14 @@ theorem ShlFacts.mono {env env' : VEnv} (F : ShlFacts env) (le : env ≤ env') :
   ⟨F.shl.mono le, fun a b => (F.shlU a b).mono le⟩
 
 theorem shlFacts_pinEnv (F : NatFacts (pinEnv shlConsts shlDefs))
-    (h : ∀ i, i < 2 → shlEqnOk shlConsts shlDefs shlEqns i = true) : ShlFacts (pinEnv shlConsts shlDefs) := by
+    (h : EqnsOk shlConsts shlDefs shlEqns) : ShlFacts (pinEnv shlConsts shlDefs) := by
   have hc := shlEnv_closed
   have hl : constIs (pinEnv shlConsts shlDefs) ``Nat.shiftLeft natFn2 = true := by decide +kernel
   have hl' : ∀ {U Γ}, (pinEnv shlConsts shlDefs).HasType U Γ (.const ``Nat.shiftLeft []) natFn2 :=
     constIs_sound hl rfl
   have tU : ∀ {U Γ} n, (pinEnv shlConsts shlDefs).HasType U Γ (unary n) natTy := unary_typed F.zero F.succ
-  have e1 := shlEqn_isDefEq (i := 0) rfl (h 0 (by decide))
-  have e2 := shlEqn_isDefEq (i := 1) rfl (h 1 (by decide))
+  have e1 := eqn_isDefEq (i := 0) rfl h
+  have e2 := eqn_isDefEq (i := 1) rfl h
   refine ⟨hl', fun {U Γ} a b => ?_⟩
   induction b generalizing a with
   | zero => simpa [app2, natMul, natSucc, natZero, natTy, unary, VExpr.inst, VExpr.instL, instVar, unary_liftN,
@@ -117,11 +83,11 @@ theorem shlFacts_pinEnv (F : NatFacts (pinEnv shlConsts shlDefs))
         (app2 ``Nat.shiftLeft (unary (2 * a)) (unary b)) natTy := NatFacts.app2 hl' (F.mulU 2 a) (tU b)
     simpa [Nat.shiftLeft_succ_inside] using E.trans (C.trans (ih (2 * a)))
 
-theorem shl_step_of {env : VEnv} {U : Nat} {Γ : List VExpr}
-    (hA : ∀ i, i < 2 → eqnOk addConsts addDefs addEqns i = true)
-    (hM : ∀ i, i < 2 → eqnOk mulConsts mulDefs mulEqns i = true)
-    (hS : ∀ i, i < 2 → shlEqnOk shlConsts shlDefs shlEqns i = true) (hB : PinCore shlConsts shlDefs env)
-    (hN : Soulgem.SpecK.NatIn env) (a b : Nat) :
+theorem shl_step_of {kp : Soulgem.Spec.KProfile} {env : VEnv} {U : Nat} {Γ : List VExpr}
+    (hA : EqnsOk addConsts addDefs addEqns)
+    (hM : EqnsOk mulConsts mulDefs mulEqns)
+    (hS : EqnsOk shlConsts shlDefs shlEqns) (hB : PinCore shlConsts shlDefs env)
+    (hN : Soulgem.SpecK.NatIn kp env) (a b : Nat) :
     env.IsDefEq U Γ (NatStep.shl a b).lhsB (NatStep.shl a b).rhsB (NatStep.shl a b).ty :=
   have F : NatFacts (pinEnv shlConsts shlDefs) :=
     mul_natFacts hA hM (pinCore_pinEnv shlPins_ok).of_shl

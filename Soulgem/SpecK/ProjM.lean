@@ -21,19 +21,19 @@ theorem ihTel_nil {b : SBlock} {motive : Nat → VExpr} {c : SCtor} (h : c.recFi
     b.ihTel motive c d = [] := by
   unfold SBlock.ihTel; rw [h]; rfl
 
-theorem projVR_eq_projVM (b : SBlock) (j : Nat) (c : SCtor) (hnr : b.nonRec = true) (hj : j < b.ntypes)
+theorem projVR_eq_projVM {kp : Soulgem.Spec.KProfile} (b : SBlock) (j : Nat) (c : SCtor) (hnr : b.nonRec = true) (hj : j < b.ntypes)
     (hc : c ∈ (b.types[j]!).ctors)
     (hix : (b.types[j]!).indices = []) :
-    ∀ (i d : Nat) (y : VExpr), b.projVR j c d [] y i = b.projVM j c d y i := by
+    ∀ (i d : Nat) (y : VExpr), b.projVR kp j c d [] y i = b.projVM kp j c d y i := by
   intro i
   induction i using Nat.strongRecOn with
   | _ i ih =>
     intro d y
     rw [SBlock.projVR, SBlock.projVM]
     simp only [hix, List.length_nil, Nat.add_zero, List.range_zero, List.map_nil, List.nil_append, List.append_nil, vars]
-    have key : ∀ k, k < i → ∀ d' y', b.projVR j c d' [] y' (i - 1 - k) = b.projVM j c d' y' (i - 1 - k) :=
+    have key : ∀ k, k < i → ∀ d' y', b.projVR kp j c d' [] y' (i - 1 - k) = b.projVM kp j c d' y' (i - 1 - k) :=
       fun k hk d' y' => ih _ (by omega) d' y'
-    have key2 : ∀ k d' y' (h : k < i), b.projVR j c d' [] y' (i - 1 - k) = b.projVM j c d' y' (i - 1 - k) :=
+    have key2 : ∀ k d' y' (h : k < i), b.projVR kp j c d' [] y' (i - 1 - k) = b.projVM kp j c d' y' (i - 1 - k) :=
       fun k d' y' h => key k h d' y'
     simp (config := {contextual := true}) only [key2]
     congr 1
@@ -63,12 +63,12 @@ variable {V : Type u} [SetTheory V]
 
 namespace Spec.SBlock
 /-- The field binders of constructor `c`'s minor premise placed at `D` (`minorTy`'s). -/
-def minorFlds (b : SBlock) (c : SCtor) (D : Nat) : List VExpr :=
+def minorFlds (kp : Soulgem.Spec.KProfile) (b : SBlock) (c : SCtor) (D : Nat) : List VExpr :=
   (List.range c.fields.length).map fun a =>
-    b.binder (place (b.nparams + a) (b.σ1 D) (D + a) (c.fields[a]!).ty)
+    b.binder kp (place (b.nparams + a) (b.σ1 D) (D + a) (c.fields[a]!).ty)
 
 /-- The induction-hypothesis binders of constructor `c`'s minor premise placed at `D` (`minorTy`'s). -/
-def minorIhs (b : SBlock) (c : SCtor) (D : Nat) : List VExpr :=
+def minorIhs (kp : Soulgem.Spec.KProfile) (b : SBlock) (c : SCtor) (D : Nat) : List VExpr :=
   let n := b.nparams
   let nf := c.fields.length
   let R := c.recFields
@@ -77,20 +77,20 @@ def minorIhs (b : SBlock) (c : SCtor) (D : Nat) : List VExpr :=
     let E := D + nf + r
     let nx := xs.length
     let xsP := (List.range nx).map fun e =>
-      b.binder (place (n + a + e) (b.σ2 a D E) (E + e) xs[e]!)
+      b.binder kp (place (n + a + e) (b.σ2 a D E) (E + e) xs[e]!)
     let d := E + nx
-    let idxP := idx.map fun t => b.sh (place (n + a + nx) (b.σ2 a D E) d t)
+    let idxP := idx.map fun t => b.sh kp (place (n + a + nx) (b.σ2 a D E) d t)
     forallTel xsP (.app (appN (var d (n + k)) idxP) (appN (var d (D + a)) (vars d E nx)))
 
-theorem minorTy_eq (b : SBlock) (j : Nat) (c : SCtor) (D : Nat) :
-    b.minorTy j c D = forallTel (b.minorFlds c D ++ b.minorIhs c D)
+theorem minorTy_eq {kp : Soulgem.Spec.KProfile} (b : SBlock) (j : Nat) (c : SCtor) (D : Nat) :
+    b.minorTy kp j c D = forallTel (b.minorFlds kp c D ++ b.minorIhs kp c D)
       (.app (appN (var (D + c.fields.length + c.recFields.length) (b.nparams + j))
-        (c.idx.map fun t => b.sh (place (b.nparams + c.fields.length) (b.σ1 D)
+        (c.idx.map fun t => b.sh kp (place (b.nparams + c.fields.length) (b.σ1 D)
           (D + c.fields.length + c.recFields.length) t)))
-        (appN (.const c.name b.blockLevels) (vars (D + c.fields.length + c.recFields.length) 0 b.nparams ++
+        (appN (.const c.name (b.blockLevels kp)) (vars (D + c.fields.length + c.recFields.length) 0 b.nparams ++
           vars (D + c.fields.length + c.recFields.length) D c.fields.length))) := rfl
 
-theorem minorIhs_length (b : SBlock) (c : SCtor) (D : Nat) : (b.minorIhs c D).length = c.recFields.length := by
+theorem minorIhs_length {kp : Soulgem.Spec.KProfile} (b : SBlock) (c : SCtor) (D : Nat) : (b.minorIhs kp c D).length = c.recFields.length := by
   simp [minorIhs]
 
 theorem ihTel_length (b : SBlock) (motive : Nat → VExpr) (c : SCtor) (d : Nat) :
@@ -104,27 +104,27 @@ namespace Setting
 variable {M : CInterp V} {env env₁ : VEnv} {b : SBlock} (S : Setting M env env₁ b)
 include S
 variable {env₂ env₃ : VEnv} (h2 : addFold env₁ (ctorConsts b) = some env₂)
-  (h3 : addFold env₂ (recConsts b) = some env₃)
+  (h3 : addFold env₂ (recConsts kp b) = some env₃)
 include h2 h3
 
 theorem ihBinder_eq {k q : Nat} {c' : SCtor} (hcq : (ctorsOf b k)[q]? = some c') {ls : List Nat}
     (hl : ls.length = b.uvars) (lv : VLevel) {ps zs mots mins₀ : List V} (hps : Ext M ls b.params [] ps)
     {d : Nat} (hd : b.nparams + zs.length = d) (hmotl : mots.length = b.ntypes)
     (hmin0 : mins₀.length = b.ctorBase k + q) (motv : Nat → VExpr)
-    (hmotv : ∀ k' < b.ntypes, interp (M₃ M b) ls (motv k') (ps ++ zs).reverse = mots.getD k' pt)
+    (hmotv : ∀ k' < b.ntypes, interp (M₃ kp M b) ls (motv k') (ps ++ zs).reverse = mots.getD k' pt)
     {xs ihs : List V} (hfit : FFit M ls (carrier M ls b ps.reverse) c'.fields ps.reverse xs)
     {r : Nat} (hr : r < c'.recFields.length) (hihs : ihs.length = r)
     :
-    interp (M₃ M b) ls ((b.ihTel motv c' d).getD r (.bvar 0)) ((xs ++ ihs).reverse ++ (ps ++ zs).reverse) =
-    interp (M₃ M b) (if b.large then lv.eval ls :: ls else ls)
-      ((b.minorIhs c' (b.nparams + b.ntypes + b.ctorBase k + q)).getD r (.bvar 0))
+    interp (M₃ kp M b) ls ((b.ihTel motv c' d).getD r (.bvar 0)) ((xs ++ ihs).reverse ++ (ps ++ zs).reverse) =
+    interp (M₃ kp M b) (if b.largeK kp then lv.eval ls :: ls else ls)
+      ((b.minorIhs kp c' (b.nparams + b.ntypes + b.ctorBase k + q)).getD r (.bvar 0))
       ((xs ++ ihs).reverse ++ (ps ++ mots ++ mins₀).reverse) := by
   let _ := h2; let _ := h3
   have hc : c' ∈ (b.types[k]!).ctors := List.mem_of_getElem? hcq
   have hk : k < b.ntypes := lt_of_ctor hcq
   have hplen : ps.length = b.nparams := by rw [Ext.length_eq M _ hps]; rfl
   have hfl : xs.length = c'.fields.length := hfit.length_eq
-  have hbl : blev b (if b.large then lv.eval ls :: ls else ls) = ls := blev_rec b hl (lv.eval ls)
+  have hbl : blev kp b (if b.largeK kp then lv.eval ls :: ls else ls) = ls := blev_rec b hl (lv.eval ls)
   have hR : (c'.recFields)[r]! = (c'.recFields)[r] := by
     rw [List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem hr]; rfl
   generalize hD : b.nparams + b.ntypes + b.ctorBase k + q = D
@@ -194,9 +194,9 @@ theorem ihBinder_eq {k q : Nat} {c' : SCtor} (hcq : (ctorsOf b k)[q]? = some c')
         (ps ++ zs ++ xs ++ ihs ++ ys).reverse := by simp
     have hrevR : ys.reverse ++ ((xs ++ ihs).reverse ++ (ps ++ mots ++ mins₀).reverse) =
         (ps ++ (mots ++ mins₀) ++ xs ++ ihs ++ ys).reverse := by simp
-    have hhead : interp (M₃ M b) ls ((motv kk).liftN (d + c'.fields.length + r + xsR.length - d))
+    have hhead : interp (M₃ kp M b) ls ((motv kk).liftN (d + c'.fields.length + r + xsR.length - d))
         (ys.reverse ++ ((xs ++ ihs).reverse ++ (ps ++ zs).reverse)) = mots.getD kk pt := by
-      have hh := interp_liftN (M₃ M b) ls (d + c'.fields.length + r + xsR.length - d) (motv kk) 0 []
+      have hh := interp_liftN (M₃ kp M b) ls (d + c'.fields.length + r + xsR.length - d) (motv kk) 0 []
         (ys.reverse ++ (xs ++ ihs).reverse) (ps ++ zs).reverse rfl
         (by simp only [List.length_append, List.length_reverse]; omega)
       simp only [List.nil_append, List.append_assoc] at hh
@@ -226,14 +226,14 @@ theorem ihBinder_eq {k q : Nat} {c' : SCtor} (hcq : (ctorsOf b k)[q]? = some c')
     rw [interp_appN, interp_appN, interp_appN, interp_appN, hhead, interp_var _ _ hWR (by omega),
       interp_var _ _ hWR (by omega), interp_vars _ _ hWR (by omega), hmotR, hfldR, hdropR]
     rw [hrevL, interp_var _ _ hWL (by omega), interp_vars _ _ hWL (by omega), hfldL, hdropL]
-    have hbl' : b.blockLevels.map (VLevel.eval (if b.large = true then VLevel.eval ls lv :: ls else ls)) = ls :=
+    have hbl' : (b.blockLevels kp).map (VLevel.eval (if b.largeK kp = true then VLevel.eval ls lv :: ls else ls)) = ls :=
       hbl
     congr 2
     rw [List.map_map, List.map_map]
     apply List.map_congr_left
     intro t ht
     simp only [Function.comp]
-    rw [interp_place _ _ _ _ _ _ _ (hidxc t ht) hWL hσL, interp_sh_place (M₃ M b) _ b _ _ _ t _ (hidxc t ht) hWR hσR,
+    rw [interp_place _ _ _ _ _ _ _ (hidxc t ht) hWL hσL, interp_sh_place (M₃ kp M b) _ b _ _ _ t _ (hidxc t ht) hWR hσR,
       hbl', hpL, hpR]
 
 end Setting
@@ -254,35 +254,35 @@ namespace Setting
 variable {M : CInterp V} {env env₁ : VEnv} {b : SBlock} (S : Setting M env env₁ b)
 include S
 variable {env₂ env₃ : VEnv} (h2 : addFold env₁ (ctorConsts b) = some env₂)
-  (h3 : addFold env₂ (recConsts b) = some env₃)
+  (h3 : addFold env₂ (recConsts kp b) = some env₃)
 include h2 h3
 
 theorem fit_of_minorFlds {k q : Nat} {c' : SCtor} (hcq : (ctorsOf b k)[q]? = some c') {ls : List Nat}
     (hl : ls.length = b.uvars) (lv : VLevel) {ps mots mins₀ : List V} (hps : Ext M ls b.params [] ps)
     (hmotl : mots.length = b.ntypes) (hmin0 : mins₀.length = b.ctorBase k + q) {xs : List V}
-    (hxs : Ext (M₃ M b) (if b.large then lv.eval ls :: ls else ls)
-      (b.minorFlds c' (b.nparams + b.ntypes + b.ctorBase k + q)) (ps ++ (mots ++ mins₀)).reverse xs) :
+    (hxs : Ext (M₃ kp M b) (if b.largeK kp then lv.eval ls :: ls else ls)
+      (b.minorFlds kp c' (b.nparams + b.ntypes + b.ctorBase k + q)) (ps ++ (mots ++ mins₀)).reverse xs) :
     FFit M ls (carrier M ls b ps.reverse) c'.fields ps.reverse xs := by
   have hag := BlockModel.Setting.hag₃₁ (M := M) h2 h3
   have hM3 := S.model₃₁ h2 h3
   have hk : k < b.ntypes := lt_of_ctor hcq
   have hc_mem : c' ∈ (b.types[k]!).ctors := List.mem_of_getElem? hcq
-  have hbl : blev b (if b.large then lv.eval ls :: ls else ls) = ls := blev_rec b hl (lv.eval ls)
+  have hbl : blev kp b (if b.largeK kp then lv.eval ls :: ls else ls) = ls := blev_rec b hl (lv.eval ls)
   have hplen : ps.length = b.nparams := by rw [Ext.length_eq M _ hps]; rfl
   have hD : ps.length + (mots ++ mins₀).length = b.nparams + b.ntypes + b.ctorBase k + q := by
     simp only [List.length_append, hplen, hmotl, hmin0]; omega
-  have hpsM : Ext (M₃ M b) ls b.params [] ps :=
+  have hpsM : Ext (M₃ kp M b) ls b.params [] ps :=
     (Ext.congrM (fun x h => h) fun A hA => ((S.free₀ (C := fun ls ρp => carrier M ls b ρp)
       (S.params_consts' A hA)).and ((S.params_consts' A hA).mono fun _ => Dom.mono S.le₁)).mono
         fun x ⟨h1, h2⟩ => h1.symm.trans (hag x h2).symm).mp hps
-  have hpS : Sat (M₃ M b) (blev b (if b.large then lv.eval ls :: ls else ls)) b.params.reverse ps.reverse := by
+  have hpS : Sat (M₃ kp M b) (blev kp b (if b.largeK kp then lv.eval ls :: ls else ls)) b.params.reverse ps.reverse := by
     rw [hbl]; simpa using Sat.of_ext (Γ := []) (ρ := []) trivial hpsM
-  have hxE : Ext (M₃ M b) ls (c'.fields.map (·.ty)) ps.reverse xs := by
+  have hxE : Ext (M₃ kp M b) ls (c'.fields.map (·.ty)) ps.reverse xs := by
     have := (S.ext_fields hM3 hplen hk hc_mem (mid := mots ++ mins₀)
       (D := b.nparams + b.ntypes + b.ctorBase k + q) hD hpS xs).mp hxs
     rwa [hbl] at this
   have hxl : xs.length = c'.fields.length := by rw [Ext.length_eq _ _ hxE]; simp
-  have hsat3 : Sat (M₃ M b) ls (Setting.fctx b c' c'.fields.length) (xs.reverse ++ ps.reverse) := by
+  have hsat3 : Sat (M₃ kp M b) ls (Setting.fctx b c' c'.fields.length) (xs.reverse ++ ps.reverse) := by
     have := Sat.of_ext (by simpa using Sat.of_ext (Γ := []) (ρ := []) trivial hpsM) hxE
     simpa [Setting.fctx] using this
   have hsatc := (Sat.congrM' (M' := Setting.Mc M b) (fun x hx => hag x hx)
@@ -294,23 +294,23 @@ theorem minor_interp_eq {k q : Nat} {c' : SCtor} (hcq : (ctorsOf b k)[q]? = some
     (hl : ls.length = b.uvars) (lv : VLevel) {ps zs mots mins₀ : List V} (hps : Ext M ls b.params [] ps)
     {d : Nat} (hd : b.nparams + zs.length = d) (hmotl : mots.length = b.ntypes)
     (hmin0 : mins₀.length = b.ctorBase k + q) (motv : Nat → VExpr)
-    (hmotv : ∀ k' < b.ntypes, interp (M₃ M b) ls (motv k') (ps ++ zs).reverse = mots.getD k' pt)
+    (hmotv : ∀ k' < b.ntypes, interp (M₃ kp M b) ls (motv k') (ps ++ zs).reverse = mots.getD k' pt)
     (H : VExpr) :
-    interp (M₃ M b) ls (Spec.lamTel (b.etaFields c' d ++ b.ihTel motv c' d) H) (ps ++ zs).reverse =
-      Soulgem.lamTel (M₃ M b) (if b.large then lv.eval ls :: ls else ls)
-        (b.minorFlds c' (b.nparams + b.ntypes + b.ctorBase k + q) ++
-          b.minorIhs c' (b.nparams + b.ntypes + b.ctorBase k + q))
-        (fun ρ => interp (M₃ M b) ls H
+    interp (M₃ kp M b) ls (Spec.lamTel (b.etaFields c' d ++ b.ihTel motv c' d) H) (ps ++ zs).reverse =
+      Soulgem.lamTel (M₃ kp M b) (if b.largeK kp then lv.eval ls :: ls else ls)
+        (b.minorFlds kp c' (b.nparams + b.ntypes + b.ctorBase k + q) ++
+          b.minorIhs kp c' (b.nparams + b.ntypes + b.ctorBase k + q))
+        (fun ρ => interp (M₃ kp M b) ls H
           (ρ.take (c'.fields.length + c'.recFields.length) ++ (ps ++ zs).reverse))
         (ps ++ mots ++ mins₀).reverse := by
   have hk : k < b.ntypes := lt_of_ctor hcq
   have hc_mem : c' ∈ (b.types[k]!).ctors := List.mem_of_getElem? hcq
-  have hbl : blev b (if b.large then lv.eval ls :: ls else ls) = ls := blev_rec b hl (lv.eval ls)
+  have hbl : blev kp b (if b.largeK kp then lv.eval ls :: ls else ls) = ls := blev_rec b hl (lv.eval ls)
   have hplen : ps.length = b.nparams := by rw [Ext.length_eq M _ hps]; rfl
   have hD : ps.length + (mots ++ mins₀).length = b.nparams + b.ntypes + b.ctorBase k + q := by
     simp only [List.length_append, hplen, hmotl, hmin0]; omega
   generalize hDD : b.nparams + b.ntypes + b.ctorBase k + q = D at hD
-  rw [interp_lamTel', lamTel_append', lamTel_append' (b.minorFlds c' D)]
+  rw [interp_lamTel', lamTel_append', lamTel_append' (b.minorFlds kp c' D)]
   refine lamTel_transfer (by simp [SBlock.etaFields, SBlock.minorFlds]) (fun a ha ha' ys hys => ?_)
     fun xs hxs => ?_
   · have ha2 : a < c'.fields.length := by simpa [SBlock.minorFlds] using ha'
@@ -364,22 +364,22 @@ namespace Setting
 variable {M : CInterp V} {env env₁ : VEnv} {b : SBlock} (S : Setting M env env₁ b)
 include S
 variable {env₂ env₃ : VEnv} (h2 : addFold env₁ (ctorConsts b) = some env₂)
-  (h3 : addFold env₂ (recConsts b) = some env₃)
+  (h3 : addFold env₂ (recConsts kp b) = some env₃)
 include h2 h3
 
 omit h2 h3 in
 theorem ihVals_ext {M' : CInterp V} (hag : ∀ x, Dom env₁ x → M' x = Mc M b x) (hM' : IsModel M' env₁)
-    {ls' : List Nat} {ps : List V} (hps : Ext M (blev b ls') b.params [] ps)
+    {ls' : List Nat} {ps : List V} (hps : Ext M (blev kp b ls') b.params [] ps)
     {j : Nat} (hj : j < b.ntypes) {q : Nat} {c : SCtor} (hcq : (ctorsOf b j)[q]? = some c)
     {mots mid : List V} {D : Nat} (hD : ps.length + mid.length = D) (hmidl : b.ntypes ≤ mid.length)
     (hmid : ∀ k < b.ntypes, mid.getD k pt = mots.getD k pt) {fsv : List V}
-    (hfit : FFit M (blev b ls') (carrier M (blev b ls') b ps.reverse) c.fields ps.reverse fsv)
-    {g : V} (hg : g ∈ˢ piSet (pred M (blev b ls') b ps.reverse (j, q, fsv)) (Bnd b mots)) :
-    Ext M' ls' (b.minorIhs c D) (fsv.reverse ++ (ps ++ mid).reverse)
-      (c.recFields.map (ihVal M (blev b ls') ps.reverse g fsv)) := by
+    (hfit : FFit M (blev kp b ls') (carrier M (blev kp b ls') b ps.reverse) c.fields ps.reverse fsv)
+    {g : V} (hg : g ∈ˢ piSet (pred M (blev kp b ls') b ps.reverse (j, q, fsv)) (Bnd b mots)) :
+    Ext M' ls' (b.minorIhs kp c D) (fsv.reverse ++ (ps ++ mid).reverse)
+      (c.recFields.map (ihVal M (blev kp b ls') ps.reverse g fsv)) := by
   have hfl : fsv.length = c.fields.length := hfit.length_eq
   let R := c.recFields
-  let ihv := R.map (ihVal M (blev b ls') ps.reverse g fsv)
+  let ihv := R.map (ihVal M (blev kp b ls') ps.reverse g fsv)
   refine Ext.of_get (by simp [SBlock.minorIhs]) fun r h1 h2' => ?_
   have hr : r < R.length := by simpa [SBlock.minorIhs] using h2'
   simp only [SBlock.minorIhs, List.getElem_map, List.getElem_range]
@@ -388,70 +388,70 @@ theorem ihVals_ext {M' : CInterp V} (hag : ∀ x, Dom env₁ x → M' x = Mc M b
   rw [hR]
   rcases hx : R[r] with ⟨a, xs, k, idx⟩
   have hmem : (a, xs, k, idx) ∈ c.recFields := hx ▸ List.getElem_mem hr
-  have htk : ((R.map (ihVal M (blev b ls') ps.reverse g fsv)).take r).length = r := by
+  have htk : ((R.map (ihVal M (blev kp b ls') ps.reverse g fsv)).take r).length = r := by
     simp; omega
-  have hrev : ((R.map (ihVal M (blev b ls') ps.reverse g fsv)).take r).reverse ++
+  have hrev : ((R.map (ihVal M (blev kp b ls') ps.reverse g fsv)).take r).reverse ++
       (fsv.reverse ++ (ps ++ mid).reverse) =
-      (ps ++ mid ++ fsv ++ (R.map (ihVal M (blev b ls') ps.reverse g fsv)).take r).reverse := by
+      (ps ++ mid ++ fsv ++ (R.map (ihVal M (blev kp b ls') ps.reverse g fsv)).take r).reverse := by
     simp
   simp only []
   rw [hrev]
   exact S.ih_mem hag hM' hps hj hcq hD hmidl hmid hfit hg hmem _ (by rw [htk, hfl])
 
 theorem rec_iotaR {j q : Nat} {c : SCtor} (hcq : (ctorsOf b j)[q]? = some c)
-    {ls : List Nat} (hl : ls.length = b.recUvars) {ps mots mins : List V}
-    (hP : Ext (M₃ M b) ls ((List.range b.nparams).map fun i => b.binder b.params[i]!) [] ps)
-    (hT : Ext (M₃ M b) ls ((List.range b.ntypes).map b.motiveTy) (ps.reverse ++ []) mots)
-    (hN : Ext (M₃ M b) ls (minorList b) ((ps ++ mots).reverse ++ []) mins)
-    {fs : List V} (hfit : FFit M (blev b ls) (carrier M (blev b ls) b ps.reverse) c.fields
+    {ls : List Nat} (hl : ls.length = b.recUvars kp) {ps mots mins : List V}
+    (hP : Ext (M₃ kp M b) ls ((List.range b.nparams).map fun i => b.binder kp b.params[i]!) [] ps)
+    (hT : Ext (M₃ kp M b) ls ((List.range b.ntypes).map (b.motiveTy kp)) (ps.reverse ++ []) mots)
+    (hN : Ext (M₃ kp M b) ls (minorList kp b) ((ps ++ mots).reverse ++ []) mins)
+    {fs : List V} (hfit : FFit M (blev kp b ls) (carrier M (blev kp b ls) b ps.reverse) c.fields
         ps.reverse fs) :
-    let ihv := c.recFields.map (ihVal M (blev b ls) ps.reverse
-      (graph (recAt M (blev b ls) b ps.reverse (elimLev b ls) mots mins)
-        (pred M (blev b ls) b ps.reverse (j, q, fs))) fs)
-    (ps ++ mots ++ mins ++ c.idx.map (interp M (blev b ls) · (fs.reverse ++ ps.reverse)) ++
-        [enc (blev b ls) b q fs]).foldl app
-        (M₃ M b (b.recName j) (b.recLevels.map (VLevel.eval ls))) =
+    let ihv := c.recFields.map (ihVal M (blev kp b ls) ps.reverse
+      (graph (recAt M (blev kp b ls) b ps.reverse (elimLev kp b ls) mots mins)
+        (pred M (blev kp b ls) b ps.reverse (j, q, fs))) fs)
+    (ps ++ mots ++ mins ++ c.idx.map (interp M (blev kp b ls) · (fs.reverse ++ ps.reverse)) ++
+        [enc (blev kp b ls) b q fs]).foldl app
+        (M₃ kp M b (b.recName j) ((b.recLevels kp).map (VLevel.eval ls))) =
       (fs ++ ihv).foldl app (mins.getD (b.ctorBase j + q) pt) ∧
     (fs ++ ihv).foldl app (mins.getD (b.ctorBase j + q) pt) ∈ˢ
-      app ((c.idx.map (interp M (blev b ls) · (fs.reverse ++ ps.reverse))).foldl app
-        (mots.getD j pt)) (enc (blev b ls) b q fs) ∧
-    Ext (M₃ M b) ls (b.minorIhs c (b.nparams + b.ntypes + b.ctorBase j + q))
+      app ((c.idx.map (interp M (blev kp b ls) · (fs.reverse ++ ps.reverse))).foldl app
+        (mots.getD j pt)) (enc (blev kp b ls) b q fs) ∧
+    Ext (M₃ kp M b) ls (b.minorIhs kp c (b.nparams + b.ntypes + b.ctorBase j + q))
       (fs.reverse ++ (ps ++ (mots ++ mins.take (b.ctorBase j + q))).reverse) ihv := by
   intro ihv
   have hj : j < b.ntypes := lt_of_ctor hcq
   have hag := BlockModel.Setting.hag₃₁ (M := M) h2 h3
   have hM3 := S.model₃₁ h2 h3
-  have hlb := blev_length b ls
+  have hlb := blev_length kp b ls
   obtain ⟨hps, hmotl, hminl, hMot, hMin⟩ := S.pre_facts hag hM3
       (BlockModel.Setting.hctor₃ h2 h3) hP hT hN
-  have hpre : Ext (M₃ M b) ls b.preTel [] (ps ++ mots ++ mins) := by
+  have hpre : Ext (M₃ kp M b) ls (b.preTel kp) [] (ps ++ mots ++ mins) := by
     rw [preTel_eq]
     exact Ext.append (Ext.append hP (by simpa using hT)) (by simpa using hN)
-  have hiv : Ext M (blev b ls) (b.types[j]!).indices ps.reverse
-      (c.idx.map (interp M (blev b ls) · (fs.reverse ++ ps.reverse))) :=
+  have hiv : Ext M (blev kp b ls) (b.types[j]!).indices ps.reverse
+      (c.idx.map (interp M (blev kp b ls) · (fs.reverse ++ ps.reverse))) :=
     S.ctor_result hlb hcq hps hfit
   have hK := S.hK
   have hs := S.hSmall hlb hps
   have hB := S.hBound hlb hps
   have hi := mkTower_mem_extSet M _ hiv
   have henc := enc_mem hK hs hB hj hcq hfit hi
-  have hu : tagged j (mkTower (c.idx.map (interp M (blev b ls) · (fs.reverse ++ ps.reverse))))
-      (enc (blev b ls) b q fs) ∈ˢ U M (blev b ls) b ps.reverse :=
+  have hu : tagged j (mkTower (c.idx.map (interp M (blev kp b ls) · (fs.reverse ++ ps.reverse))))
+      (enc (blev kp b ls) b q fs) ∈ˢ U M (blev kp b ls) b ps.reverse :=
     mem_unionSet.mpr ⟨j, hj, _, hi, _, henc, rfl⟩
-  have hdec : Dec M (blev b ls) b ps.reverse (tagged j (mkTower (c.idx.map
-      (interp M (blev b ls) · (fs.reverse ++ ps.reverse)))) (enc (blev b ls) b q fs)) (j, q, fs) :=
+  have hdec : Dec M (blev kp b ls) b ps.reverse (tagged j (mkTower (c.idx.map
+      (interp M (blev kp b ls) · (fs.reverse ++ ps.reverse)))) (enc (blev kp b ls) b q fs)) (j, q, fs) :=
     ⟨_, hi, ⟨c, hcq, hfit, rfl⟩, rfl⟩
-  have huq : elimLev b ls ≠ 0 → lev (blev b ls) b = 0 → HUniq M (blev b ls) b ps.reverse := by
+  have huq : elimLev kp b ls ≠ 0 → lev (blev kp b ls) b = 0 → HUniq M (blev kp b ls) b ps.reverse := by
     intro hr h0
-    have hlg : b.large = true := by
-      unfold elimLev at hr; revert hr; cases b.large <;> simp
-    exact S.hUniq hlb hps h0 hlg
+    have hlg : b.largeK kp = true := by
+      unfold elimLev at hr; revert hr; cases b.largeK kp <;> simp
+    exact S.hUniqK hlb hps h0 hlg
   have hcall := S.rec_call_eq h2 h3 hl hpre hps hmotl hminl hj hiv henc
   have hstep := rec_eq hK hs hB hMot hMin huq hu hdec
   have hrec := rec_mem hK hs hB hMot hMin huq hu
-  have hgP : graph (recAt M (blev b ls) b ps.reverse (elimLev b ls) mots mins)
-      (pred M (blev b ls) b ps.reverse (j, q, fs)) ∈ˢ
-      piSet (pred M (blev b ls) b ps.reverse (j, q, fs)) (Bnd b mots) := by
+  have hgP : graph (recAt M (blev kp b ls) b ps.reverse (elimLev kp b ls) mots mins)
+      (pred M (blev kp b ls) b ps.reverse (j, q, fs)) ∈ˢ
+      piSet (pred M (blev kp b ls) b ps.reverse (j, q, fs)) (Bnd b mots) := by
     refine graph_mem_piSet fun x hx => ?_
     obtain ⟨c0, a, f, xs0, k0, idx0, ys, hc0, hf, hcert0, hys, rfl⟩ := mem_pred.mp hx
     simp only at hc0
@@ -502,13 +502,13 @@ theorem app_motive {M : CInterp V} {b : SBlock} {j : Nat} {ls : List Nat} {ps iv
     (List.take_append_of_le_length (by simp [hivl])).trans (List.take_of_length_le (by simp [hivl]))
   rw [htk, List.reverse_reverse, app_clam hz]
 
-theorem interp_motiveJ {M : CInterp V} {env env₁ : VEnv} {b : SBlock} (S : Setting M env env₁ b)
+theorem interp_motiveJ {kp : Soulgem.Spec.KProfile} {M : CInterp V} {env env₁ : VEnv} {b : SBlock} (S : Setting M env env₁ b)
     {env₂ env₃ : VEnv} (h2 : addFold env₁ (ctorConsts b) = some env₂)
-    (h3 : addFold env₂ (recConsts b) = some env₃)
+    (h3 : addFold env₂ (recConsts kp b) = some env₃)
     {k : Nat} (hk : k < b.ntypes) {ls : List Nat} (hl : ls.length = b.uvars)
     {ps zs : List V} (hps : Ext M ls b.params [] ps) {d : Nat} (hd : b.nparams + zs.length = d)
     (F : VExpr) :
-    interp (M₃ M b) ls
+    interp (M₃ kp M b) ls
       (Spec.lamTel (((List.range (b.types[k]!).indices.length).map fun a =>
           b.place' (b.nparams + a) d (d + a) (b.types[k]!).indices[a]!) ++
         [appN (.const (b.types[k]!).name (ownLevels b.uvars))
@@ -517,7 +517,7 @@ theorem interp_motiveJ {M : CInterp V} {env env₁ : VEnv} {b : SBlock} (S : Set
       (ps ++ zs).reverse =
       Soulgem.lamTel M ls (b.types[k]!).indices (fun ρ =>
         clam (app (carrier M ls b ps.reverse k) (mkTower (ρ.take (b.types[k]!).indices.length).reverse))
-          fun z => interp (M₃ M b) ls F
+          fun z => interp (M₃ kp M b) ls F
             (z :: (ρ.take (b.types[k]!).indices.length ++ (ps ++ zs).reverse))) ps.reverse := by
   have hag := BlockModel.Setting.hag₃₁ (M := M) h2 h3
   have hplen : ps.length = b.nparams := by rw [Ext.length_eq M _ hps]; rfl
@@ -535,7 +535,7 @@ theorem interp_motiveJ {M : CInterp V} {env env₁ : VEnv} {b : SBlock} (S : Set
     have e : (b.types[k]!).indices[a]! = (b.types[k]!).indices[a] := by
       rw [List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem ha']; rfl
     have hci := S.indices_consts hk _ (List.getElem_mem ha')
-    have hcongr : ConstsIn (fun x => M₃ M b x = M x) (b.types[k]!).indices[a] :=
+    have hcongr : ConstsIn (fun x => M₃ kp M b x = M x) (b.types[k]!).indices[a] :=
       (hci.and (S.free₀ hci)).mono fun x ⟨h1, h2⟩ => (hag x (Dom.mono S.le₁ h1)).trans h2
     rw [e, interp_congr hcongr]
   · have hm : ys.length = (b.types[k]!).indices.length := Ext.length_eq M _ hys
@@ -544,7 +544,7 @@ theorem interp_motiveJ {M : CInterp V} {env env₁ : VEnv} {b : SBlock} (S : Set
     rw [htk, List.reverse_reverse]
     simp only [Soulgem.lamTel]
     have hrev : ys.reverse ++ (ps ++ zs).reverse = (ps ++ zs ++ ys).reverse := by simp
-    have hmaj : interp (M₃ M b) ls (appN (.const (b.types[k]!).name (ownLevels b.uvars))
+    have hmaj : interp (M₃ kp M b) ls (appN (.const (b.types[k]!).name (ownLevels b.uvars))
         (vars (d + (b.types[k]!).indices.length) 0 b.nparams ++
           vars (d + (b.types[k]!).indices.length) d (b.types[k]!).indices.length))
         (ys.reverse ++ (ps ++ zs).reverse) =
@@ -564,20 +564,20 @@ theorem interp_motiveJ {M : CInterp V} {env env₁ : VEnv} {b : SBlock} (S : Set
       rw [e1, e2, apps_former hps hys]
     rw [hmaj]
 
-theorem dummy_motive_mem' {M : CInterp V} {env env₁ : VEnv} {b : SBlock} (S : Setting M env env₁ b)
+theorem dummy_motive_mem' {kp : Soulgem.Spec.KProfile} {M : CInterp V} {env env₁ : VEnv} {b : SBlock} (S : Setting M env env₁ b)
     {env₂ env₃ : VEnv} (h2 : addFold env₁ (ctorConsts b) = some env₂)
-    (h3 : addFold env₂ (recConsts b) = some env₃)
+    (h3 : addFold env₂ (recConsts kp b) = some env₃)
     {k : Nat} (hk : k < b.ntypes) {ls : List Nat} (hl : ls.length = b.uvars)
     {ps zs mots₀ : List V} (hps : Ext M ls b.params [] ps) {d : Nat} (hd : b.nparams + zs.length = d)
-    (hm0 : mots₀.length = k) (lv : VLevel) (hlv : b.large = false → lv.eval ls = 0)
-    (T : VExpr) (hT : interp (M₃ M b) ls T (ps ++ zs).reverse ∈ˢ univ (lv.eval ls)) :
-    let ls' := if b.large then lv.eval ls :: ls else ls
-    interp (M₃ M b) ls (b.dummyMotive k d T) (ps ++ zs).reverse ∈ˢ
-      interp (M₃ M b) ls' (b.motiveTy k) (mots₀.reverse ++ ps.reverse) := by
+    (hm0 : mots₀.length = k) (lv : VLevel) (hlv : b.largeK kp = false → lv.eval ls = 0)
+    (T : VExpr) (hT : interp (M₃ kp M b) ls T (ps ++ zs).reverse ∈ˢ univ (lv.eval ls)) :
+    let ls' := if b.largeK kp then lv.eval ls :: ls else ls
+    interp (M₃ kp M b) ls (b.dummyMotive k d T) (ps ++ zs).reverse ∈ˢ
+      interp (M₃ kp M b) ls' (b.motiveTy kp k) (mots₀.reverse ++ ps.reverse) := by
   intro ls'
   have hag := BlockModel.Setting.hag₃₁ (M := M) h2 h3
-  have hbl : blev b ls' = ls := blev_rec b hl (lv.eval ls)
-  have hel : elimLev b ls' = lv.eval ls := elimLev_rec b lv hlv
+  have hbl : blev kp b ls' = ls := blev_rec b hl (lv.eval ls)
+  have hel : elimLev kp b ls' = lv.eval ls := elimLev_rec b lv hlv
   rw [S.interp_motiveTy' hag (by rwa [hbl]) hk hm0, hbl, hel,
     interp_dummyMotive S h2 h3 hk hl hps hd T]
   unfold motSp
@@ -591,35 +591,35 @@ namespace Setting
 variable {M : CInterp V} {env env₁ : VEnv} {b : SBlock} (S : Setting M env env₁ b)
 include S
 variable {env₂ env₃ : VEnv} (h2 : addFold env₁ (ctorConsts b) = some env₂)
-  (h3 : addFold env₂ (recConsts b) = some env₃)
+  (h3 : addFold env₂ (recConsts kp b) = some env₃)
 include h2 h3
 
 theorem minorG_mem {k q : Nat} {c' : SCtor} (hcq : (ctorsOf b k)[q]? = some c') {ls : List Nat}
     (hl : ls.length = b.uvars) (lv : VLevel) {ps zs mots mins₀ : List V} (hps : Ext M ls b.params [] ps)
     {d : Nat} (hd : b.nparams + zs.length = d) (hmotl : mots.length = b.ntypes)
     (hmin0 : mins₀.length = b.ctorBase k + q) (motv : Nat → VExpr)
-    (hmotv : ∀ k' < b.ntypes, interp (M₃ M b) ls (motv k') (ps ++ zs).reverse = mots.getD k' pt)
+    (hmotv : ∀ k' < b.ntypes, interp (M₃ kp M b) ls (motv k') (ps ++ zs).reverse = mots.getD k' pt)
     (H : VExpr)
     (hH : ∀ xs ihs, FFit M ls (carrier M ls b ps.reverse) c'.fields ps.reverse xs →
-      Ext (M₃ M b) (if b.large then lv.eval ls :: ls else ls)
-        (b.minorIhs c' (b.nparams + b.ntypes + b.ctorBase k + q))
+      Ext (M₃ kp M b) (if b.largeK kp then lv.eval ls :: ls else ls)
+        (b.minorIhs kp c' (b.nparams + b.ntypes + b.ctorBase k + q))
         (xs.reverse ++ (ps ++ mots ++ mins₀).reverse) ihs →
-      interp (M₃ M b) ls H (ps ++ zs ++ xs ++ ihs).reverse ∈ˢ
+      interp (M₃ kp M b) ls H (ps ++ zs ++ xs ++ ihs).reverse ∈ˢ
         app ((c'.idx.map (interp M ls · (xs.reverse ++ ps.reverse))).foldl app (mots.getD k pt))
           (enc ls b q xs)) :
-    interp (M₃ M b) ls (Spec.lamTel (b.etaFields c' d ++ b.ihTel motv c' d) H) (ps ++ zs).reverse ∈ˢ
-      interp (M₃ M b) (if b.large then lv.eval ls :: ls else ls)
-        (b.minorTy k c' (b.nparams + b.ntypes + b.ctorBase k + q)) (ps ++ mots ++ mins₀).reverse := by
+    interp (M₃ kp M b) ls (Spec.lamTel (b.etaFields c' d ++ b.ihTel motv c' d) H) (ps ++ zs).reverse ∈ˢ
+      interp (M₃ kp M b) (if b.largeK kp then lv.eval ls :: ls else ls)
+        (b.minorTy kp k c' (b.nparams + b.ntypes + b.ctorBase k + q)) (ps ++ mots ++ mins₀).reverse := by
   have hk : k < b.ntypes := lt_of_ctor hcq
   have hc_mem : c' ∈ (b.types[k]!).ctors := List.mem_of_getElem? hcq
   have hag := BlockModel.Setting.hag₃₁ (M := M) h2 h3
-  have hbl : blev b (if b.large then lv.eval ls :: ls else ls) = ls := blev_rec b hl (lv.eval ls)
+  have hbl : blev kp b (if b.largeK kp then lv.eval ls :: ls else ls) = ls := blev_rec b hl (lv.eval ls)
   have hplen : ps.length = b.nparams := by rw [Ext.length_eq M _ hps]; rfl
   rw [S.minor_interp_eq h2 h3 hcq hl lv hps hd hmotl hmin0 motv hmotv H, SBlock.minorTy_eq, interp_forallTel]
   refine lamTel_mem_piTel fun xs' hxs' => ?_
-  have hnf : (b.minorFlds c' (b.nparams + b.ntypes + b.ctorBase k + q)).length = c'.fields.length := by
+  have hnf : (b.minorFlds kp c' (b.nparams + b.ntypes + b.ctorBase k + q)).length = c'.fields.length := by
     simp [SBlock.minorFlds]
-  have hnr : (b.minorIhs c' (b.nparams + b.ntypes + b.ctorBase k + q)).length = c'.recFields.length :=
+  have hnr : (b.minorIhs kp c' (b.nparams + b.ntypes + b.ctorBase k + q)).length = c'.recFields.length :=
     SBlock.minorIhs_length _ _ _
   obtain ⟨hxf, hxi⟩ := Ext.split hxs'
   rw [hnf] at hxf hxi
@@ -639,7 +639,7 @@ theorem minorG_mem {k q : Nat} {c' : SCtor} (hcq : (ctorsOf b k)[q]? = some c') 
       (c'.fields.length + c'.recFields.length) = (xs ++ ihs).reverse :=
     List.take_left' (by simp [hxl, hil]; omega)
   rw [htk, show (xs ++ ihs).reverse ++ (ps ++ zs).reverse = (ps ++ zs ++ xs ++ ihs).reverse by simp]
-  refine Eq.subst (motive := fun v => interp (M₃ M b) ls H (ps ++ zs ++ xs ++ ihs).reverse ∈ˢ v) ?_
+  refine Eq.subst (motive := fun v => interp (M₃ kp M b) ls H (ps ++ zs ++ xs ++ ihs).reverse ∈ˢ v) ?_
     (hH xs ihs hfit hxi')
   symm
   have hDl : ps.length + (mots ++ mins₀).length = b.nparams + b.ntypes + b.ctorBase k + q := by
@@ -675,21 +675,21 @@ theorem minorG_mem {k q : Nat} {c' : SCtor} (hcq : (ctorsOf b k)[q]? = some c') 
     have htk : (xs.reverse ++ ps.reverse).take c'.fields.length = xs.reverse :=
       (List.take_append_of_le_length (by simp [hxl])).trans (List.take_of_length_le (by simp [hxl]))
     rw [htk, List.reverse_reverse]
-  have hval' : List.foldl app (Setting.ctorVal b (Setting.Mc M b) (List.map (VLevel.eval (if b.large = true then lv.eval ls :: ls else ls)) b.blockLevels) q c')
+  have hval' : List.foldl app (Setting.ctorVal b (Setting.Mc M b) (List.map (VLevel.eval (if b.largeK kp = true then lv.eval ls :: ls else ls)) (b.blockLevels kp)) q c')
       (ps ++ xs) = enc ls b q xs := by
     have := hbl; unfold blev at this; rw [this]; exact hval
   rw [hval']
   obtain ⟨hidxl, hidx⟩ := S.ctor_idx hk hc_mem
-  have hidx' : ((c'.idx.map fun t => b.sh (place (b.nparams + c'.fields.length) (b.σ1 D)
+  have hidx' : ((c'.idx.map fun t => b.sh kp (place (b.nparams + c'.fields.length) (b.σ1 D)
       (D + c'.fields.length + c'.recFields.length) t)).map fun x =>
-        interp (M₃ M b) (if b.large = true then lv.eval ls :: ls else ls) x (ps ++ (mots ++ mins₀) ++ xs ++ ihs).reverse) =
+        interp (M₃ kp M b) (if b.largeK kp = true then lv.eval ls :: ls else ls) x (ps ++ (mots ++ mins₀) ++ xs ++ ihs).reverse) =
       c'.idx.map (interp M ls · (xs.reverse ++ ps.reverse)) := by
     rw [List.map_map]
     apply List.map_congr_left
     intro t ht
     obtain ⟨htc, htd, htm⟩ := hidx t ht
     simp only [Function.comp]
-    rw [interp_sh_place (M₃ M b) (if b.large = true then lv.eval ls :: ls else ls) b _ _ _ t _ htc hW (fun L hL => by unfold SBlock.σ1; split <;> omega)]
+    rw [interp_sh_place (M₃ kp M b) (if b.largeK kp = true then lv.eval ls :: ls else ls) b _ _ _ t _ htc hW (fun L hL => by unfold SBlock.σ1; split <;> omega)]
     have hpull : ((List.range (b.nparams + c'.fields.length)).map fun L =>
         (ps ++ (mots ++ mins₀) ++ xs ++ ihs).getD (b.σ1 D L) pt) = ps ++ xs := by
       rw [← pull_σ1 b hplen hDl c'.fields.length hxl]
@@ -698,7 +698,7 @@ theorem minorG_mem {k q : Nat} {c' : SCtor} (hcq : (ctorsOf b k)[q]? = some c') 
       rw [List.mem_range] at hL
       exact getD_append_lt (by simp only [List.length_append]; unfold SBlock.σ1; split <;> omega)
     rw [hpull]
-    change interp (M₃ M b) (blev b (if b.large = true then lv.eval ls :: ls else ls)) t _ = _
+    change interp (M₃ kp M b) (blev kp b (if b.largeK kp = true then lv.eval ls :: ls else ls)) t _ = _
     rw [hbl, interp_congr (S.free' hag htd htm), List.reverse_append]
   rw [hidx']
 
@@ -715,20 +715,20 @@ theorem ctor_enc {j q : Nat} {c : SCtor} (hcq : (ctorsOf b j)[q]? = some c) {ls 
 
 theorem rec_valR {j : Nat} {c : SCtor} (hcs : ctorsOf b j = [c]) {ls : List Nat}
     (hl : ls.length = b.uvars) {ps zs : List V} (hps : Ext M ls b.params [] ps) {d : Nat}
-    (hd : b.nparams + zs.length = d) (lv : VLevel) (hlv : b.large = false → lv.eval ls = 0)
+    (hd : b.nparams + zs.length = d) (lv : VLevel) (hlv : b.largeK kp = false → lv.eval ls = 0)
     (G H T : VExpr) (is : List VExpr) (y : VExpr) {fs : List V}
     (hfit : FFit M ls (carrier M ls b ps.reverse) c.fields ps.reverse fs)
-    (hy : interp (M₃ M b) ls y (ps ++ zs).reverse = enc ls b 0 fs)
-    (his : is.map (interp (M₃ M b) ls · (ps ++ zs).reverse) =
+    (hy : interp (M₃ kp M b) ls y (ps ++ zs).reverse = enc ls b 0 fs)
+    (his : is.map (interp (M₃ kp M b) ls · (ps ++ zs).reverse) =
       c.idx.map (interp M ls · (fs.reverse ++ ps.reverse)))
     (hG : ∀ iv z, Ext M ls (b.types[j]!).indices ps.reverse iv →
       z ∈ˢ app (carrier M ls b ps.reverse j) (mkTower iv) →
-      interp (M₃ M b) ls G (z :: (iv.reverse ++ (ps ++ zs).reverse)) ∈ˢ univ (lv.eval ls))
-    (hT : interp (M₃ M b) ls T (ps ++ zs).reverse ∈ˢ univ (lv.eval ls))
+      interp (M₃ kp M b) ls G (z :: (iv.reverse ++ (ps ++ zs).reverse)) ∈ˢ univ (lv.eval ls))
+    (hT : interp (M₃ kp M b) ls T (ps ++ zs).reverse ∈ˢ univ (lv.eval ls))
     (hH : ∀ xs ihs, FFit M ls (carrier M ls b ps.reverse) c.fields ps.reverse xs →
       ihs.length = c.recFields.length →
-      interp (M₃ M b) ls H (ps ++ zs ++ xs ++ ihs).reverse ∈ˢ
-        interp (M₃ M b) ls G (enc ls b 0 xs ::
+      interp (M₃ kp M b) ls H (ps ++ zs ++ xs ++ ihs).reverse ∈ˢ
+        interp (M₃ kp M b) ls G (enc ls b 0 xs ::
           ((c.idx.map (interp M ls · (xs.reverse ++ ps.reverse))).reverse ++ (ps ++ zs).reverse)))
     (mot : Nat → VExpr) (mn : Nat → SCtor → VExpr)
     (hmot : ∀ k, mot k = if k = j then
@@ -742,11 +742,11 @@ theorem rec_valR {j : Nat} {c : SCtor} (hcs : ctorsOf b j = [c]) {ls : List Nat}
       Spec.lamTel (b.etaFields c' d ++ b.ihTel mot c' d) (if k = j then H else
         .lam (T.liftN (c'.fields.length + (b.ihTel mot c' d).length)) (.bvar 0))) :
     ∃ ihv : List V, ihv.length = c.recFields.length ∧
-      interp (M₃ M b) ls (appN (.const (b.recName j)
-          (if b.large then lv :: ownLevels b.uvars else ownLevels b.uvars))
+      interp (M₃ kp M b) ls (appN (.const (b.recName j)
+          (if b.largeK kp then lv :: ownLevels b.uvars else ownLevels b.uvars))
         (vars d 0 b.nparams ++ (List.range b.ntypes).map mot ++
           (List.range b.ntypes).flatMap (fun k => (b.types[k]!).ctors.map (mn k)) ++ is ++ [y]))
-        (ps ++ zs).reverse = interp (M₃ M b) ls H (ps ++ zs ++ fs ++ ihv).reverse := by
+        (ps ++ zs).reverse = interp (M₃ kp M b) ls H (ps ++ zs ++ fs ++ ihv).reverse := by
   have hcq : (ctorsOf b j)[0]? = some c := by rw [hcs]; rfl
   have hj : j < b.ntypes := lt_of_ctor hcq
   have hc_mem : c ∈ (b.types[j]!).ctors := List.mem_of_getElem? hcq
@@ -754,15 +754,15 @@ theorem rec_valR {j : Nat} {c : SCtor} (hcs : ctorsOf b j = [c]) {ls : List Nat}
   have hM3 := S.model₃₁ h2 h3
   have hplen : ps.length = b.nparams := by rw [Ext.length_eq M _ hps]; rfl
   have hown := ownLevels_eval (b := b) hl
-  obtain ⟨ls', hls'⟩ : ∃ l, l = if b.large then lv.eval ls :: ls else ls := ⟨_, rfl⟩
-  have hl' : ls'.length = b.recUvars := by
-    rw [hls']; unfold SBlock.recUvars; by_cases hlg : b.large = true <;> simp [hlg, hl]
-  have hbl : blev b ls' = ls := by rw [hls']; exact blev_rec b hl (lv.eval ls)
-  have hel : elimLev b ls' = lv.eval ls := by rw [hls']; exact elimLev_rec b lv hlv
+  obtain ⟨ls', hls'⟩ : ∃ l, l = if b.largeK kp then lv.eval ls :: ls else ls := ⟨_, rfl⟩
+  have hl' : ls'.length = b.recUvars kp := by
+    rw [hls']; unfold SBlock.recUvars; by_cases hlg : b.largeK kp = true <;> simp [hlg, hl]
+  have hbl : blev kp b ls' = ls := by rw [hls']; exact blev_rec b hl (lv.eval ls)
+  have hel : elimLev kp b ls' = lv.eval ls := by rw [hls']; exact elimLev_rec b lv hlv
   have hD : (ps ++ zs).length = d := by simp [hplen]; omega
-  have hvars : (vars d 0 b.nparams).map (interp (M₃ M b) ls · (ps ++ zs).reverse) = ps := by
+  have hvars : (vars d 0 b.nparams).map (interp (M₃ kp M b) ls · (ps ++ zs).reverse) = ps := by
     rw [interp_vars _ _ hD (by simp [← hD, hplen])]; simp [hplen]
-  let ev : VExpr → V := fun e => interp (M₃ M b) ls e (ps ++ zs).reverse
+  let ev : VExpr → V := fun e => interp (M₃ kp M b) ls e (ps ++ zs).reverse
   let Gm : Nat → List V := fun k => (b.types[k]!).ctors.map fun c' => ev (mn k c')
   have hGl : ∀ i, (Gm i).length = (b.types[i]!).ctors.length := fun i => by
     simp only [Gm, List.length_map]
@@ -773,9 +773,9 @@ theorem rec_valR {j : Nat} {c : SCtor} (hcs : ctorsOf b j = [c]) {ls : List Nat}
     intro k hk; simp [hmv, hk]
   have hmotg : ∀ k, k < b.ntypes → mots.getD k pt = ev (mot k) := by
     intro k hk; rw [List.getD_eq_getElem?_getD, hmotk k hk]; rfl
-  have hP : Ext (M₃ M b) ls' ((List.range b.nparams).map fun i => b.binder b.params[i]!) [] ps :=
+  have hP : Ext (M₃ kp M b) ls' ((List.range b.nparams).map fun i => b.binder kp b.params[i]!) [] ps :=
     (S.ext_params hag hM3 ps).mpr (by rw [hbl]; exact hps)
-  have hT' : Ext (M₃ M b) ls' ((List.range b.ntypes).map b.motiveTy) (ps.reverse ++ []) mots := by
+  have hT' : Ext (M₃ kp M b) ls' ((List.range b.ntypes).map (b.motiveTy kp)) (ps.reverse ++ []) mots := by
     refine Ext.of_get (by simp [hmotl]) fun l h1 h2' => ?_
     have hl1 : l < b.ntypes := by simpa using h1
     have e : mots[l] = ev (mot l) :=
@@ -801,7 +801,7 @@ theorem rec_valR {j : Nat} {c : SCtor} (hcs : ctorsOf b j = [c]) {ls : List Nat}
       rw [hls']; exact this
   have hGj : Gm j = [ev (mn j c)] := by
     simp only [Gm]; rw [show (b.types[j]!).ctors = [c] from hcs]; simp
-  have hN : Ext (M₃ M b) ls' (minorList b) ((ps ++ mots).reverse ++ []) mins := by
+  have hN : Ext (M₃ kp M b) ls' (minorList kp b) ((ps ++ mots).reverse ++ []) mins := by
     rw [hminv]
     refine Ext.range_flatMap _ Gm fun k hk => ?_
     dsimp only
@@ -820,7 +820,7 @@ theorem rec_valR {j : Nat} {c : SCtor} (hcs : ctorsOf b j = [c]) {ls : List Nat}
         (ps ++ mots ++ ((List.range k).flatMap Gm ++ (Gm k).take q)).reverse by simp]
     have e : (Gm k)[q] = ev (mn k (b.types[k]!).ctors[q]) := by simp [Gm]
     rw [e, hmin k _ (List.getElem_mem hq), hls']
-    have hmotv : ∀ k' < b.ntypes, interp (M₃ M b) ls (mot k') (ps ++ zs).reverse = mots.getD k' pt :=
+    have hmotv : ∀ k' < b.ntypes, interp (M₃ kp M b) ls (mot k') (ps ++ zs).reverse = mots.getD k' pt :=
       fun k' hk' => (hmotg k' hk').symm
     refine S.minorG_mem h2 h3 hcq' hl lv hps hd hmotl hmin0 mot hmotv
       (if k = j then H else .lam (T.liftN ((b.types[k]!).ctors[q].fields.length +
@@ -855,10 +855,10 @@ theorem rec_valR {j : Nat} {c : SCtor} (hcs : ctorsOf b j = [c]) {ls : List Nat}
       simp only [ev, hmot, ite_eq_right hkj]
       rw [interp_dummyMotive S h2 h3 hk hl hps hd T, app_motive _ hiv henc]
       have hll : ihs.length = ((b.types[k]!).ctors[q]).recFields.length := hil
-      have hLT : interp (M₃ M b) ls (T.liftN ((b.types[k]!).ctors[q].fields.length +
+      have hLT : interp (M₃ kp M b) ls (T.liftN ((b.types[k]!).ctors[q].fields.length +
           ((b.ihTel mot (b.types[k]!).ctors[q] d).length))) (ihs.reverse ++ xs.reverse ++ (ps ++ zs).reverse) =
-          interp (M₃ M b) ls T (ps ++ zs).reverse := by
-        have := interp_liftN (M₃ M b) ls ((b.types[k]!).ctors[q].fields.length +
+          interp (M₃ kp M b) ls T (ps ++ zs).reverse := by
+        have := interp_liftN (M₃ kp M b) ls ((b.types[k]!).ctors[q].fields.length +
           ((b.ihTel mot (b.types[k]!).ctors[q] d).length)) T 0 [] (ihs.reverse ++ xs.reverse)
           (ps ++ zs).reverse rfl (by simp only [List.length_append, List.length_reverse, SBlock.ihTel_length, hll, hxf.length_eq]; omega)
         simpa using this
@@ -871,30 +871,30 @@ theorem rec_valR {j : Nat} {c : SCtor} (hcs : ctorsOf b j = [c]) {ls : List Nat}
   have hmj0 : mins.getD (b.ctorBase j) pt = ev (mn j c) := by
     rw [List.getD_eq_getElem?_getD, hget]; rfl
   have hlt : b.ctorBase j < mins.length := (List.getElem?_eq_some_iff.mp hget).1
-  have hfit' : FFit M (blev b ls') (carrier M (blev b ls') b ps.reverse) c.fields ps.reverse fs := by
+  have hfit' : FFit M (blev kp b ls') (carrier M (blev kp b ls') b ps.reverse) c.fields ps.reverse fs := by
     rw [hbl]; exact hfit
   obtain ⟨h1, -, hmid⟩ := S.rec_iotaR h2 h3 hcq hl' hP hT' hN hfit'
-  generalize c.recFields.map (ihVal M (blev b ls') ps.reverse
-    (graph (recAt M (blev b ls') b ps.reverse (elimLev b ls') mots mins)
-      (pred M (blev b ls') b ps.reverse (j, 0, fs))) fs) = ihv at h1 hmid
+  generalize c.recFields.map (ihVal M (blev kp b ls') ps.reverse
+    (graph (recAt M (blev kp b ls') b ps.reverse (elimLev kp b ls') mots mins)
+      (pred M (blev kp b ls') b ps.reverse (j, 0, fs))) fs) = ihv at h1 hmid
   rw [hbl, recLevels_eval b hl'] at h1
   simp only [Nat.add_zero] at h1 hmid
   have hmin0 : (mins.take (b.ctorBase j)).length = b.ctorBase j := by
     rw [List.length_take]; omega
-  have hmotv : ∀ k' < b.ntypes, interp (M₃ M b) ls (mot k') (ps ++ zs).reverse = mots.getD k' pt :=
+  have hmotv : ∀ k' < b.ntypes, interp (M₃ kp M b) ls (mot k') (ps ++ zs).reverse = mots.getD k' pt :=
     fun k' hk' => (hmotg k' hk').symm
   have hvalmin := S.minor_interp_eq h2 h3 hcq hl lv hps hd hmotl hmin0 mot hmotv H
   have hD2 : ps.length + (mots ++ mins.take (b.ctorBase j)).length =
       b.nparams + b.ntypes + b.ctorBase j + 0 := by
     simp only [List.length_append, hplen, hmotl, hmin0]; omega
-  have hpsM : Ext (M₃ M b) ls b.params [] ps :=
+  have hpsM : Ext (M₃ kp M b) ls b.params [] ps :=
     (Ext.congrM (fun x h => h) fun A hA => ((S.free₀ (C := fun ls ρp => carrier M ls b ρp)
       (S.params_consts' A hA)).and ((S.params_consts' A hA).mono fun _ => Dom.mono S.le₁)).mono
         fun x ⟨h1, h2⟩ => h1.symm.trans (hag x h2).symm).mp hps
-  have hpS : Sat (M₃ M b) (blev b ls') b.params.reverse ps.reverse := by
+  have hpS : Sat (M₃ kp M b) (blev kp b ls') b.params.reverse ps.reverse := by
     rw [hbl]; simpa using Sat.of_ext (Γ := []) (ρ := []) trivial hpsM
-  obtain ⟨-, hfE⟩ := S.fields_sat (M' := M₃ M b) hag hl hps hj hc_mem hfit
-  have hflds : Ext (M₃ M b) ls' (b.minorFlds c (b.nparams + b.ntypes + b.ctorBase j + 0))
+  obtain ⟨-, hfE⟩ := S.fields_sat (M' := M₃ kp M b) hag hl hps hj hc_mem hfit
+  have hflds : Ext (M₃ kp M b) ls' (b.minorFlds kp c (b.nparams + b.ntypes + b.ctorBase j + 0))
       (ps ++ (mots ++ mins.take (b.ctorBase j))).reverse fs := by
     have := (S.ext_fields hM3 hplen hj hc_mem (mid := mots ++ mins.take (b.ctorBase j))
       (D := b.nparams + b.ntypes + b.ctorBase j + 0) hD2 hpS fs).mpr (by rw [hbl]; exact hfE)
@@ -903,23 +903,23 @@ theorem rec_valR {j : Nat} {c : SCtor} (hcs : ctorsOf b j = [c]) {ls : List Nat}
     rw [Ext.length_eq _ _ hmid]; simp [SBlock.minorIhs]
   refine ⟨ihv, hihl, ?_⟩
   rw [interp_appN, List.map_append, List.map_append, List.map_append, List.map_append, hvars]
-  have hm_eq : ((List.range b.ntypes).map mot).map (interp (M₃ M b) ls · (ps ++ zs).reverse) = mots := by
+  have hm_eq : ((List.range b.ntypes).map mot).map (interp (M₃ kp M b) ls · (ps ++ zs).reverse) = mots := by
     rw [hmv, List.map_map]; rfl
   have hn_eq : ((List.range b.ntypes).flatMap fun k => (b.types[k]!).ctors.map (mn k)).map
-      (interp (M₃ M b) ls · (ps ++ zs).reverse) = mins := by
+      (interp (M₃ kp M b) ls · (ps ++ zs).reverse) = mins := by
     rw [hminv, List.map_flatMap]; simp only [List.map_map]; rfl
-  have hconst : interp (M₃ M b) ls (.const (b.recName j)
-      (if b.large then lv :: ownLevels b.uvars else ownLevels b.uvars)) (ps ++ zs).reverse =
-      M₃ M b (b.recName j) ls' := by
-    rw [hls']; simp only [interp]; by_cases hlg : b.large = true <;> simp [hlg, hown]
+  have hconst : interp (M₃ kp M b) ls (.const (b.recName j)
+      (if b.largeK kp then lv :: ownLevels b.uvars else ownLevels b.uvars)) (ps ++ zs).reverse =
+      M₃ kp M b (b.recName j) ls' := by
+    rw [hls']; simp only [interp]; by_cases hlg : b.largeK kp = true <;> simp [hlg, hown]
   rw [hm_eq, hn_eq, his]
   simp only [List.map_cons, List.map_nil]
   rw [hy, hconst, h1, hmj0]
-  have hmj : ev (mn j c) = interp (M₃ M b) ls (Spec.lamTel (b.etaFields c d ++ b.ihTel mot c d) H)
+  have hmj : ev (mn j c) = interp (M₃ kp M b) ls (Spec.lamTel (b.etaFields c d ++ b.ihTel mot c d) H)
       (ps ++ zs).reverse := by
     simp only [ev]; rw [hmin j c hc_mem]; simp only [ite_true]
-  have hext : Ext (M₃ M b) ls' (b.minorFlds c (b.nparams + b.ntypes + b.ctorBase j + 0) ++
-      b.minorIhs c (b.nparams + b.ntypes + b.ctorBase j + 0))
+  have hext : Ext (M₃ kp M b) ls' (b.minorFlds kp c (b.nparams + b.ntypes + b.ctorBase j + 0) ++
+      b.minorIhs kp c (b.nparams + b.ntypes + b.ctorBase j + 0))
       (ps ++ mots ++ mins.take (b.ctorBase j)).reverse (fs ++ ihv) := by
     refine Ext.append ?_ ?_
     · simpa only [List.append_assoc, Nat.add_zero] using hflds
@@ -932,14 +932,14 @@ theorem rec_valR {j : Nat} {c : SCtor} (hcs : ctorsOf b j = [c]) {ls : List Nat}
   rw [htk, show (fs ++ ihv).reverse ++ (ps ++ zs).reverse = (ps ++ zs ++ fs ++ ihv).reverse by simp]
 
 
-theorem projVR_val {j : Nat} {c : SCtor} (hcs : ctorsOf b j = [c]) (hlg : b.large = true) {ls : List Nat}
+theorem projVR_val {j : Nat} {c : SCtor} (hcs : ctorsOf b j = [c]) (hlg : b.largeK kp = true) {ls : List Nat}
     (hl : ls.length = b.uvars) {ps : List V} (hps : Ext M ls b.params [] ps) (i : Nat) :
     ∀ {d : Nat} {zs fs : List V} (is : List VExpr) (y : VExpr), b.nparams + zs.length = d →
     FFit M ls (carrier M ls b ps.reverse) c.fields ps.reverse fs → i < c.fields.length →
-    interp (M₃ M b) ls y (ps ++ zs).reverse = enc ls b 0 fs →
-    is.map (interp (M₃ M b) ls · (ps ++ zs).reverse) =
+    interp (M₃ kp M b) ls y (ps ++ zs).reverse = enc ls b 0 fs →
+    is.map (interp (M₃ kp M b) ls · (ps ++ zs).reverse) =
       c.idx.map (interp M ls · (fs.reverse ++ ps.reverse)) →
-    interp (M₃ M b) ls (b.projVR j c d is y i) (ps ++ zs).reverse = fs.getD i pt := by
+    interp (M₃ kp M b) ls (b.projVR kp j c d is y i) (ps ++ zs).reverse = fs.getD i pt := by
   induction i using Nat.strongRecOn with
   | ind i ih =>
   intro d zs fs is y hd hfit hi hy his
@@ -962,18 +962,18 @@ theorem projVR_val {j : Nat} {c : SCtor} (hcs : ctorsOf b j = [c]) (hlg : b.larg
     rw [e, ← List.take_append_drop i fz] at hfz
     exact ((FFit.append (by simp; omega)).mp hfz).1
   have hmem_of : ∀ fz, FFit M ls (carrier M ls b ps.reverse) c.fields ps.reverse fz →
-      interp (M₃ M b) ls ty ((fz.take i).reverse ++ ps.reverse) ∈ˢ
+      interp (M₃ kp M b) ls ty ((fz.take i).reverse ++ ps.reverse) ∈ˢ
         univ ((c.fields[i]!).sort.eval ls) := fun fz hfz =>
     S.field_mem_sortAt h2 h3 hj hc' hl hps hi (fs := fz.take i)
       (by rw [List.length_take, hlen_of fz hfz]; omega) (hpre_of fz hfz)
   have hsubv : ∀ (rest : List V) (g : Nat → VExpr) (fz : List V), fz.length = c.fields.length →
-      (∀ k, k < i → interp (M₃ M b) ls (g k) (ps ++ rest).reverse = fz.getD (i - 1 - k) pt) →
+      (∀ k, k < i → interp (M₃ kp M b) ls (g k) (ps ++ rest).reverse = fz.getD (i - 1 - k) pt) →
       (∀ k, i ≤ k → g k = var (ps ++ rest).length (b.nparams - 1 - (k - i))) →
       b.nparams ≤ (ps ++ rest).length →
-      interp (M₃ M b) ls (subst g ty) (ps ++ rest).reverse =
-        interp (M₃ M b) ls ty ((fz.take i).reverse ++ ps.reverse) := by
+      interp (M₃ kp M b) ls (subst g ty) (ps ++ rest).reverse =
+        interp (M₃ kp M b) ls ty ((fz.take i).reverse ++ ps.reverse) := by
     intro rest g fz hfzl hlt hge hn
-    have hsub := interp_subst (M₃ M b) ls g ty 0 (b.nparams + i) [] (ps ++ rest).reverse
+    have hsub := interp_subst (M₃ kp M b) ls g ty 0 (b.nparams + i) [] (ps ++ rest).reverse
         ((fz.take i).reverse ++ ps.reverse) (by rw [Nat.zero_add]; exact hcl) rfl (fun k hk => ?_)
     · simpa using hsub
     by_cases hki : k < i
@@ -989,11 +989,11 @@ theorem projVR_val {j : Nat} {c : SCtor} (hcs : ctorsOf b j = [c]) (hlg : b.larg
           Nat.min_eq_left (Nat.le_of_lt hi), hplen]
   let gF : Nat → VExpr := fun k => if h : k < i then
       have : i - 1 - k < i := by omega
-      b.projVR j c (d + m + 1) (vars (d + m + 1) d m) (var (d + m + 1) (d + m)) (i - 1 - k)
+      b.projVR kp j c (d + m + 1) (vars (d + m + 1) d m) (var (d + m + 1) (d + m)) (i - 1 - k)
     else var (d + m + 1) (b.nparams - 1 - (k - i))
   let gT : Nat → VExpr := fun k => if h : k < i then
       have : i - 1 - k < i := by omega
-      b.projVR j c d is y (i - 1 - k)
+      b.projVR kp j c d is y (i - 1 - k)
     else var d (b.nparams - 1 - (k - i))
   let F := if !c.fieldDep i then b.place' (b.nparams + i) d (d + m + 1) ty else subst gF ty
   let T := if !c.fieldDep i then b.place' (b.nparams + i) d d ty else subst gT ty
@@ -1007,17 +1007,17 @@ theorem projVR_val {j : Nat} {c : SCtor} (hcs : ctorsOf b j = [c]) (hlg : b.larg
       (var (d + c.fields.length + (b.ihTel mot c d).length) (d + i))
     else Spec.lamTel (b.etaFields c' d ++ b.ihTel mot c' d)
       (.lam (T.liftN (c'.fields.length + (b.ihTel mot c' d).length)) (.bvar 0))
-  have hproj : b.projVR j c d is y i = appN (.const (b.recName j)
-      (if b.large then (c.fields[i]!).sort :: ownLevels b.uvars else ownLevels b.uvars))
+  have hproj : b.projVR kp j c d is y i = appN (.const (b.recName j)
+      (if b.largeK kp then (c.fields[i]!).sort :: ownLevels b.uvars else ownLevels b.uvars))
       (vars d 0 b.nparams ++ (List.range b.ntypes).map mot ++
         (List.range b.ntypes).flatMap (fun k => (b.types[k]!).ctors.map (mn k)) ++ is ++ [y]) := by
     rw [SBlock.projVR]
   have hplen' : ∀ rest : List V, (ps ++ rest).length = b.nparams + rest.length := fun rest => by
     simp [hplen]
   have hFval : ∀ fz, FFit M ls (carrier M ls b ps.reverse) c.fields ps.reverse fz →
-      interp (M₃ M b) ls F (enc ls b 0 fz ::
+      interp (M₃ kp M b) ls F (enc ls b 0 fz ::
         ((c.idx.map (interp M ls · (fz.reverse ++ ps.reverse))).reverse ++ (ps ++ zs).reverse)) =
-        interp (M₃ M b) ls ty ((fz.take i).reverse ++ ps.reverse) := by
+        interp (M₃ kp M b) ls ty ((fz.take i).reverse ++ ps.reverse) := by
     intro fz hfz
     obtain ⟨hiv, -⟩ := ctor_enc (S := S) hcq hl hps hfz
     have hivl : (c.idx.map (interp M ls · (fz.reverse ++ ps.reverse))).length = m := by
@@ -1047,8 +1047,8 @@ theorem projVR_val {j : Nat} {c : SCtor} (hcs : ctorsOf b j = [c]) (hlg : b.larg
       rw [hF]
       exact interp_place_nodepD hnd hcl hplen (rest := zs ++ iv ++ [enc ls b 0 fz])
         (by simp [hivl]; omega) _ (by rw [List.length_take, hlen_of fz hfz]; omega)
-  have hTval : interp (M₃ M b) ls T (ps ++ zs).reverse =
-      interp (M₃ M b) ls ty ((fs.take i).reverse ++ ps.reverse) := by
+  have hTval : interp (M₃ kp M b) ls T (ps ++ zs).reverse =
+      interp (M₃ kp M b) ls ty ((fs.take i).reverse ++ ps.reverse) := by
     by_cases hdep : c.fieldDep i
     · have hT : T = subst gT ty := by simp only [T, hdep]; rfl
       rw [hT]
@@ -1062,7 +1062,7 @@ theorem projVR_val {j : Nat} {c : SCtor} (hcs : ctorsOf b j = [c]) (hlg : b.larg
       rw [hT]
       exact interp_place_nodepD hnd hcl hplen (rest := zs) hd _
         (by rw [List.length_take, hfl]; omega)
-  have hlv : b.large = false → (c.fields[i]!).sort.eval ls = 0 := fun h => by simp [hlg] at h
+  have hlv : b.largeK kp = false → (c.fields[i]!).sort.eval ls = 0 := fun h => by simp [hlg] at h
   have hctors : (b.types[j]!).ctors = [c] := hcs
   have hnrf : c.recFields.length = (b.ihTel mot c d).length := by simp [SBlock.ihTel]
   obtain ⟨ihv, hihl, hval⟩ := S.rec_valR h2 h3 hcs hl hps hd (c.fields[i]!).sort hlv F
@@ -1132,7 +1132,7 @@ namespace Setting
 variable {M : CInterp V} {env env₁ : VEnv} {b : SBlock} (S : Setting M env env₁ b)
 include S
 variable {env₂ env₃ : VEnv} (h2 : addFold env₁ (ctorConsts b) = some env₂)
-  (h3 : addFold env₂ (recConsts b) = some env₃)
+  (h3 : addFold env₂ (recConsts kp b) = some env₃)
 
 omit h2 h3 in
 theorem ihTel_scoped' {P : Name → Prop} (hP : ∀ x, Dom env₁ x → P x) {motive : Nat → VExpr} {j : Nat}
@@ -1213,7 +1213,7 @@ include h2 h3 in
 theorem projVR_scoped {j : Nat} {c : SCtor} (hcs : ctorsOf b j = [c]) (i : Nat) :
     ∀ {d : Nat} {is : List VExpr} {y : VExpr}, b.nparams ≤ d → 0 < d → i < c.fields.length →
     (∀ a ∈ is, Scoped (Dom env₃) d a) → Scoped (Dom env₃) d y →
-    Scoped (Dom env₃) d (b.projVR j c d is y i) := by
+    Scoped (Dom env₃) d (b.projVR kp j c d is y i) := by
   induction i using Nat.strongRecOn with
   | ind i ih =>
   intro d is y hdn hd0 hi his hy
@@ -1243,11 +1243,11 @@ theorem projVR_scoped {j : Nat} {c : SCtor} (hcs : ctorsOf b j = [c]) (i : Nat) 
     simpa using this
   let gF : Nat → VExpr := fun k => if h : k < i then
       have : i - 1 - k < i := by omega
-      b.projVR j c (d + m + 1) (vars (d + m + 1) d m) (var (d + m + 1) (d + m)) (i - 1 - k)
+      b.projVR kp j c (d + m + 1) (vars (d + m + 1) d m) (var (d + m + 1) (d + m)) (i - 1 - k)
     else var (d + m + 1) (b.nparams - 1 - (k - i))
   let gT : Nat → VExpr := fun k => if h : k < i then
       have : i - 1 - k < i := by omega
-      b.projVR j c d is y (i - 1 - k)
+      b.projVR kp j c d is y (i - 1 - k)
     else var d (b.nparams - 1 - (k - i))
   let F := if !c.fieldDep i then b.place' (b.nparams + i) d (d + m + 1) ty else subst gF ty
   let T := if !c.fieldDep i then b.place' (b.nparams + i) d d ty else subst gT ty
@@ -1261,8 +1261,8 @@ theorem projVR_scoped {j : Nat} {c : SCtor} (hcs : ctorsOf b j = [c]) (i : Nat) 
       (var (d + c.fields.length + (b.ihTel mot c d).length) (d + i))
     else Spec.lamTel (b.etaFields c' d ++ b.ihTel mot c' d)
       (.lam (T.liftN (c'.fields.length + (b.ihTel mot c' d).length)) (.bvar 0))
-  have hproj : b.projVR j c d is y i = appN (.const (b.recName j)
-      (if b.large then (c.fields[i]!).sort :: ownLevels b.uvars else ownLevels b.uvars))
+  have hproj : b.projVR kp j c d is y i = appN (.const (b.recName j)
+      (if b.largeK kp then (c.fields[i]!).sort :: ownLevels b.uvars else ownLevels b.uvars))
       (vars d 0 b.nparams ++ (List.range b.ntypes).map mot ++
         (List.range b.ntypes).flatMap (fun k => (b.types[k]!).ctors.map (mn k)) ++ is ++ [y]) := by
     rw [SBlock.projVR]
@@ -1350,15 +1350,15 @@ namespace Setting
 variable {M : CInterp V} {env env₁ : VEnv} {b : SBlock} (S : Setting M env env₁ b)
 include S
 variable {env₂ env₃ : VEnv} (h2 : addFold env₁ (ctorConsts b) = some env₂)
-  (h3 : addFold env₂ (recConsts b) = some env₃)
+  (h3 : addFold env₂ (recConsts kp b) = some env₃)
 include h2 h3
 
-theorem body_val_mem {j : Nat} {c : SCtor} (hcs : ctorsOf b j = [c]) (hlg : b.large = true) {L : List Nat}
+theorem body_val_mem {j : Nat} {c : SCtor} (hcs : ctorsOf b j = [c]) (hlg : b.largeK kp = true) {L : List Nat}
     (hL : L.length = b.uvars) {ps ivv : List V} {x : V} (hpl : ps.length = b.nparams)
     (hiv : ivv.length = (b.types[j]!).indices.length)
-    (hws : Ext (M₃ M b) L (b.memberTel j) [] (ps ++ ivv ++ [x])) :
+    (hws : Ext (M₃ kp M b) L (b.memberTel j) [] (ps ++ ivv ++ [x])) :
     ∃ fs, x = enc L b 0 fs ∧ ∀ i < c.fields.length,
-      interp (M₃ M b) L (b.projVR j c (b.nparams + (b.types[j]!).indices.length + 1)
+      interp (M₃ kp M b) L (b.projVR kp j c (b.nparams + (b.types[j]!).indices.length + 1)
         (vars (b.nparams + (b.types[j]!).indices.length + 1) b.nparams (b.types[j]!).indices.length)
         (var (b.nparams + (b.types[j]!).indices.length + 1) (b.nparams + (b.types[j]!).indices.length)) i)
         (ps ++ ivv ++ [x]).reverse = fs.getD i pt := by
@@ -1389,7 +1389,7 @@ theorem body_val_mem {j : Nat} {c : SCtor} (hcs : ctorsOf b j = [c]) (hlg : b.la
         fun x ⟨h1, h2⟩ => h1.symm.trans (hag x h2).symm).mpr hP
   have hidx : Ext M L (b.types[j]!).indices ps.reverse ivv := by
     simp only [List.append_nil] at hI
-    refine (ext_transfer (M₁ := M₃ M b) (M₂ := M) (ls₁ := L) (ls₂ := L)
+    refine (ext_transfer (M₁ := M₃ kp M b) (M₂ := M) (ls₁ := L) (ls₂ := L)
       (ρ₁ := ps.reverse) (ρ₂ := ps.reverse) (by simp) (fun a ha ha' ys hys => ?_)).mp hI
     have hya : ys.length = a := by
       rw [Ext.length_eq M _ hys, List.length_take]; exact Nat.min_eq_left (Nat.le_of_lt ha')
@@ -1449,29 +1449,29 @@ open ConLeche.SetTheory ConLeche.SetTheory.Tower
 
 universe u
 
-theorem interp_mImage {V : Type u} [SetTheory V] (M : CInterp V) (ls : List Nat) (s : MSite) (i : Nat)
+theorem interp_mImage {kp : Soulgem.Spec.KProfile} {V : Type u} [SetTheory V] (M : CInterp V) (ls : List Nat) (s : MSite) (i : Nat)
     (us : List VLevel) (pv iv : List VExpr) (e : VExpr) (ρ : List V)
     (hlen : pv.length + iv.length + 1 = s.tel.length) (hpl : s.r.tr.aux = []) :
-    interp M ls (mImage s i us pv iv e) ρ =
-      interp M (us.map (VLevel.eval ls)) (s.body i)
+    interp M ls (mImage kp s i us pv iv e) ρ =
+      interp M (us.map (VLevel.eval ls)) (s.body kp i)
         (((pv ++ iv ++ [e]).map (interp M ls · ρ)).reverse ++ ρ) := by
   unfold mImage
-  rw [MSite.fn_plain s i hpl, lamTel_instL, interp_appBeta_lamTel M ls _ _ _ ρ (by have := hlen; simp at this ⊢; omega), interp_instL]
+  rw [MSite.fn_plain kp s i hpl, lamTel_instL, interp_appBeta_lamTel M ls _ _ _ ρ (by have := hlen; simp at this ⊢; omega), interp_instL]
 
-theorem mImage_val_core {V : Type u} [SetTheory V] {M MJ : CInterp V} {envJ envJ₁ env₂ env₃ : VEnv}
+theorem mImage_val_core {kp : Soulgem.Spec.KProfile} {V : Type u} [SetTheory V] {M MJ : CInterp V} {envJ envJ₁ env₂ env₃ : VEnv}
     (s : MSite) (S : Setting MJ envJ envJ₁ s.r.b) (h2 : addFold envJ₁ (ctorConsts s.r.b) = some env₂)
-    (h3 : addFold env₂ (recConsts s.r.b) = some env₃) (hall : ∀ c, Dom env₃ c → M c = M₃ MJ s.r.b c)
-    (hpl : s.r.tr.aux = []) (hcs : ctorsOf s.r.b s.j = [s.c]) (hlarge : s.r.b.large = true) {ls : List Nat}
+    (h3 : addFold env₂ (recConsts kp s.r.b) = some env₃) (hall : ∀ c, Dom env₃ c → M c = M₃ kp MJ s.r.b c)
+    (hpl : s.r.tr.aux = []) (hcs : ctorsOf s.r.b s.j = [s.c]) (hlarge : s.r.b.largeK kp = true) {ls : List Nat}
     {us : List VLevel}
     (hl : us.length = s.uvars) {pv iv : List VExpr} (hpv : pv.length = s.nparams)
     (hiv : iv.length = s.nidx) {e : VExpr} {ρ : List V}
     (hws : Ext M (us.map (VLevel.eval ls)) s.tel [] ((pv ++ iv ++ [e]).map (interp M ls · ρ))) :
     ∃ fs, interp M ls e ρ = enc (us.map (VLevel.eval ls)) s.r.b 0 fs ∧
-      ∀ i < s.nfields, interp M ls (mImage s i us pv iv e) ρ = fs.getD i pt := by
+      ∀ i < s.nfields, interp M ls (mImage kp s i us pv iv e) ρ = fs.getD i pt := by
   have hcq : (ctorsOf s.r.b s.j)[0]? = some s.c := by rw [hcs]; rfl
   have hj : s.j < s.r.b.ntypes := lt_of_ctor hcq
   have hL : (us.map (VLevel.eval ls)).length = s.r.b.uvars := by simpa [MSite.uvars] using hl
-  have hws3 : Ext (M₃ MJ s.r.b) (us.map (VLevel.eval ls)) (s.r.b.memberTel s.j) []
+  have hws3 : Ext (M₃ kp MJ s.r.b) (us.map (VLevel.eval ls)) (s.r.b.memberTel s.j) []
       (pv.map (interp M ls · ρ) ++ iv.map (interp M ls · ρ) ++ [interp M ls e ρ]) := by
     have := (Ext.congrM (fun c hc => hall c hc) (memberTel_consts S (fun x hx => Dom.mono (addFold_spec h3).2.2.1
       (Dom.mono (addFold_spec h2).2.2.1 hx)) hj)).mp hws
@@ -1492,7 +1492,7 @@ theorem mImage_val_core {V : Type u} [SetTheory V] {M MJ : CInterp V} {envJ envJ
   unfold MSite.body
   dsimp only
   rw [interp_closedN_append M (us.map (VLevel.eval ls))
-    (e := s.r.b.projVR s.j s.c (s.nparams + s.nidx + 1)
+    (e := s.r.b.projVR kp s.j s.c (s.nparams + s.nidx + 1)
       (vars (s.nparams + s.nidx + 1) s.nparams s.nidx) (var (s.nparams + s.nidx + 1) (s.nparams + s.nidx)) i)
     (σ := ((pv ++ iv ++ [e]).map (interp M ls · ρ)).reverse) (by rw [hlenσ]; exact hsc.1) ρ,
     interp_congr (hsc.2.mono hall)]
@@ -1513,10 +1513,10 @@ open ConLeche.SetTheory ConLeche.SetTheory.Tower
 
 universe u
 
-theorem msiteOfBlock_spec {S : Name} {r : RBlock} {s : MSite} (h : msiteOfBlock S r = some s) :
+theorem msiteOfBlock_spec {kp : Soulgem.Spec.KProfile} {S : Name} {r : RBlock} {s : MSite} (h : msiteOfBlock kp S r = some s) :
     s.r = r ∧ s.j < r.b.ntypes ∧ ctorsOf r.b s.j = [s.c] := by
   unfold msiteOfBlock at h
-  by_cases hg : (siteOfBlock S r).isSome = true
+  by_cases hg : (siteOfBlock kp S r).isSome = true
   · simp only [hg, ite_true] at h; cases h
   simp only [hg] at h
   cases hf : (List.range r.nuser).find? (fun j => (r.b.types[j]?.map (·.name)) == some S) with
@@ -1534,7 +1534,7 @@ theorem msiteOfBlock_spec {S : Name} {r : RBlock} {s : MSite} (h : msiteOfBlock 
         | cons => simp [hc] at h
         | nil =>
           simp only [hc] at h
-          cases hp : (r.b.piCtor? j).isSome <;>
+          cases hp : (r.b.piCtor? kp j).isSome <;>
             simp only [hp, Bool.false_eq_true, ite_true, ite_false, reduceCtorEq] at h
           cases h
           refine ⟨rfl, (List.getElem?_eq_some_iff.mp ht).1, ?_⟩
@@ -1542,10 +1542,10 @@ theorem msiteOfBlock_spec {S : Name} {r : RBlock} {s : MSite} (h : msiteOfBlock 
           have : r.b.types[j]! = t := by simp [List.getElem!_eq_getElem?_getD, ht]
           simp [this, hc]
 
-theorem siteOfAll_inr {core : Name → Bool} {rec : List RBlock} {S : Name} {s : MSite} (h : siteOfAll core rec S = some (.inr s)) :
-    ∃ r ∈ rec, msiteOfBlock S r = some s := by
+theorem siteOfAll_inr {kp : Soulgem.Spec.KProfile} {core : Name → Bool} {rec : List RBlock} {S : Name} {s : MSite} (h : siteOfAll kp core rec S = some (.inr s)) :
+    ∃ r ∈ rec, msiteOfBlock kp S r = some s := by
   unfold siteOfAll at h
-  cases hso : siteOf core rec S with
+  cases hso : siteOf kp core rec S with
   | some st => simp [hso] at h
   | none =>
     simp only [hso, Option.map_eq_some_iff] at h
@@ -1553,15 +1553,15 @@ theorem siteOfAll_inr {core : Name → Bool} {rec : List RBlock} {S : Name} {s :
     cases he
     exact List.exists_of_findSome?_eq_some hs'
 
-theorem mImage_val_plain {core : Name → Bool} {V : Type u} [SetTheory V] {env : VEnv}
+theorem mImage_val_plain {kp : Soulgem.Spec.KProfile} {core : Name → Bool} {V : Type u} [SetTheory V] {env : VEnv}
     {rec : List RBlock} {M : CInterp V} {MJf : RBlock → CInterp V} {envJf envJ₁f : RBlock → VEnv}
-    (I : RecInv M env rec MJf envJf envJ₁f)
-    {S : Name} {s : MSite} (hs : siteOfAll core rec S = some (.inr s)) (hpl : s.r.tr.types = [] ∧ s.r.tr.aux = [])
-    (hlarge : s.r.b.large = true) {ls : List Nat} {us : List VLevel} (hl : us.length = s.uvars)
+    (I : RecInv kp M env rec MJf envJf envJ₁f)
+    {S : Name} {s : MSite} (hs : siteOfAll kp core rec S = some (.inr s)) (hpl : s.r.tr.types = [] ∧ s.r.tr.aux = [])
+    (hlarge : s.r.b.largeK kp = true) {ls : List Nat} {us : List VLevel} (hl : us.length = s.uvars)
     {pv iv : List VExpr} (hpv : pv.length = s.nparams) (hiv : iv.length = s.nidx) {e : VExpr} {ρ : List V}
     (hws : Ext M (us.map (VLevel.eval ls)) s.tel [] ((pv ++ iv ++ [e]).map (interp M ls · ρ))) :
     ∃ q fs, interp M ls e ρ = enc (us.map (VLevel.eval ls)) s.r.b q fs ∧
-      ∀ i < s.nfields, interp M ls (mImage s i us pv iv e) ρ = fs.getD i pt := by
+      ∀ i < s.nfields, interp M ls (mImage kp s i us pv iv e) ρ = fs.getD i pt := by
   obtain ⟨r, hr, hms⟩ := siteOfAll_inr hs
   obtain ⟨hsr, hj, hcs⟩ := msiteOfBlock_spec hms
   have hty : r.tr.types = [] := by rw [← hsr]; exact hpl.1
@@ -1571,15 +1571,15 @@ theorem mImage_val_plain {core : Name → Bool} {V : Type u} [SetTheory V] {env 
   have hcs' : ctorsOf s.r.b s.j = [s.c] := by rw [hsr]; exact hcs
   have hS : Setting (MJf r) (envJf r) (envJ₁f r) s.r.b := by rw [hsr]; exact hC.setting
   have h2' : addFold (envJ₁f r) (ctorConsts s.r.b) = some e₂ := by rw [hsr]; exact h2
-  have h3' : addFold e₂ (recConsts s.r.b) = some e₃ := by rw [hsr]; exact h3
-  have hall' : ∀ c, Dom e₃ c → M c = M₃ (MJf r) s.r.b c := by rw [hsr]; exact fun c hc => (hv c hc).2
+  have h3' : addFold e₂ (recConsts kp s.r.b) = some e₃ := by rw [hsr]; exact h3
+  have hall' : ∀ c, Dom e₃ c → M c = M₃ kp (MJf r) s.r.b c := by rw [hsr]; exact fun c hc => (hv c hc).2
   obtain ⟨fs, hx, hv⟩ := mImage_val_core s hS h2' h3' hall' hpl.2 hcs' hlarge hl hpv hiv hws
   exact ⟨0, fs, hx, hv⟩
 
-theorem mImage_proof_val {V : Type u} [SetTheory V] {M : CInterp V} {env : VEnv} (hM : IsModel M env)
+theorem mImage_proof_val {kp : Soulgem.Spec.KProfile} {V : Type u} [SetTheory V] {M : CInterp V} {env : VEnv} (hM : IsModel M env)
     {U : Nat} {Γ : List VExpr} {s : MSite} {i : Nat} {us : List VLevel} {ps is : List VExpr} {e A : VExpr}
-    (ht : env.HasType U Γ (mImage s i us ps is e) A) (hA : env.HasType U Γ A (.sort .zero))
-    (ls : List Nat) (ρ : List V) (hρ : Sat M ls Γ ρ) : interp M ls (mImage s i us ps is e) ρ = pt :=
+    (ht : env.HasType U Γ (mImage kp s i us ps is e) A) (hA : env.HasType U Γ A (.sort .zero))
+    (ls : List Nat) (ρ : List V) (hρ : Sat M ls Γ ρ) : interp M ls (mImage kp s i us ps is e) ρ = pt :=
   mem_univ_zero (by simpa [interp, VLevel.eval] using (hM.sound hA ls ρ hρ).2) (hM.sound ht ls ρ hρ).2
 
 end SpecK

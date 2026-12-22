@@ -70,68 +70,6 @@ end
 section
 variable {env : VEnv} {U : Nat} {cx : Cx} {n : Nat}
 
-theorem unitLike_succ (hM : MetaK env) (ih : ChecksOK env U cx n) : UnitLikeOK env U cx (n + 1) := by
-  intro c t s st hS hx ht hs
-  rw [M.unitLike.eq_2]
-  refine ok_bind _ (ih.infer c t st hS hx ht) fun tT st₁ hS₁ hE₁ hq₁ => ?_
-  refine ok_bind _ (ih.whnf c tT st₁ hS₁ (hx.ext hE₁) hq₁.1) fun T st₂ hS₂ hE₂ hq₂ => ?_
-  have E2 := hE₁.trans hE₂
-  refine ok_bind _ (ok_spine hS₂ hq₂.1) fun sp st₃ hS₃ hE₃ _ => ?_
-  have E3 := E2.trans hE₃
-  refine ok_bind _ (ok_node hS₃) fun nd st₄ hS₄ hE₄ _ => ?_
-  have E4 := E3.trans hE₄
-  repeat' (first | (exact ok_pure _ hS₄ fun h => absurd h (by decide)) | split)
-  refine ok_bind _ (ih.infer c s st₄ hS₄ (hx.ext E4) (E4.lt hs)) fun sT st₅ hS₅ hE₅ hq₅ => ?_
-  have E5 := E4.trans hE₅
-  have G25 := hE₃.trans (hE₄.trans hE₅)
-  have hT5 : T < st₅.s.size := G25.lt hq₂.1
-  refine ok_bind _ (ih.defeq c T sT st₅ hS₅ (hx.ext E5) hT5 hq₅.1) fun b st₆ hS₆ hE₆ hq₆ => ?_
-  have E6 := E5.trans hE₆
-  split
-  rotate_left
-  · exact ok_pure _ hS₆ fun h => absurd h (by decide)
-  rename_i hb
-  refine ok_bind _ (ok_etaRule hM (c := c) hS₆ (hx.ext E6) (hE₆.lt hT5) (E6.lt ht)) fun ot st₇ hS₇ hE₇ hq₇ => ?_
-  have E7 := E6.trans hE₇
-  split
-  rotate_left
-  · exact ok_pure _ hS₇ fun h => absurd h (by decide)
-  rename_i rt
-  refine ok_bind _ (ok_etaRule hM (c := c) hS₇ (hx.ext E7) ((hE₆.trans hE₇).lt hT5) (E7.lt hs))
-    fun os st₈ hS₈ hE₈ hq₈ => ?_
-  have E8 := E7.trans hE₈
-  split
-  rotate_left
-  · exact ok_pure _ hS₈ fun h => absurd h (by decide)
-  rename_i rs
-  refine ok_pure _ hS₈ fun he h0t h0s Γ0 l Γ' _ hft hfs hl hΓ hwt hws => ?_
-  have hrr : rt = rs := of_decide_eq_true (by simpa using he)
-  subst hrr
-  have hbt : b = true := by simpa using hb
-  subst hbt
-  have hsF := hS₈.store
-  have q1 := hq₁.ext hS₁ (hE₂.trans (hE₃.trans (hE₄.trans (hE₅.trans (hE₆.trans (hE₇.trans hE₈))))))
-    (hE₁.lt ht)
-  have q2 := hq₂.ext hS₂ (hE₃.trans (hE₄.trans (hE₅.trans (hE₆.trans (hE₇.trans hE₈))))) (hE₂.lt hq₁.1)
-  have q5 := hq₅.ext hS₅ (hE₆.trans (hE₇.trans hE₈)) (hE₅.lt (E4.lt hs))
-  have q6 := hq₆.ext hS₆ (hE₇.trans hE₈) (hE₆.lt hT5) (hE₆.lt hq₅.1)
-  have q7 := hq₇.ext hS₇ hE₈ ((hE₆.trans hE₇).lt hT5) (E7.lt ht)
-  obtain ⟨hrT, hfvT, hfT, htT, hTw⟩ := Sgcheck.U.typed_whnf_hit hM hsF q1 q2 h0t hft hl hΓ hwt
-  have hsS := InferQ.hit hsF q5 h0s hfs hl hΓ hws
-  obtain ⟨hrsT, hfvsT, -⟩ := q5.2 h0s
-  have hfsT := Store.Fits.sub hsF hfs hfvsT
-  have hsTw : VExpr.WF env U Γ' ((st₈.s.tm sT Γ0.length 0).lift' l) :=
-    let ⟨_, h⟩ := VEnv.IsDefEq.isType hM.ordered hΓ hsS; ⟨_, h⟩
-  have h6 := EqQ.hit hsF q6 hrT hrsT hfT hfsT hl hΓ hTw hsTw
-  have hsT : env.HasType U Γ' ((st₈.s.tm s Γ0.length 0).lift' l) ((st₈.s.tm T Γ0.length 0).lift' l) :=
-    hasType_of_red hM hΓ hsS fun _ => let ⟨_, h⟩ := h6; ⟨_, h.symm⟩
-  obtain ⟨-, e7⟩ := q7 rt rfl
-  have e7 := (e7 hrT h0t).2.2 Γ0 l Γ' hfT hft hl hΓ hTw htT
-  obtain ⟨hrtl, e8⟩ := hq₈ rt rfl
-  have e8 := (e8 hrT h0s).2.2 Γ0 l Γ' hfT hfs hl hΓ hTw hsT
-  obtain ⟨_, h8⟩ := e8
-  exact IsDefEqU.trans hM hΓ e7 ⟨_, h8.symm⟩
-
 theorem lazyDelta_succ (hM : MetaK env) (ih : ChecksOK env U cx n) : LazyDeltaOK env U cx (n + 1) := by
   intro c t s st hS hx hts hss
   rw [M.lazyDelta.eq_2]

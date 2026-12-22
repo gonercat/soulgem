@@ -123,11 +123,11 @@ def _root_.Soulgem.Spec.SBlock.Sd (b : SBlock) (d : Nat) : VExpr :=
 
 open Soulgem.Spec in
 /-- The telescope of the ι rule of constructor `q` of member `d`: the shared binders, then the fields. -/
-def iotaTel (b : SBlock) (d q : Nat) : List VExpr := b.preTel ++ (b.rulePieces d q).1
+def iotaTel (kp : Soulgem.Spec.KProfile) (b : SBlock) (d q : Nat) : List VExpr := b.preTel kp ++ (b.rulePieces kp d q).1
 
 open Soulgem.Spec in
 /-- The right side of that ι rule, under its telescope. -/
-def iotaRhs (b : SBlock) (d q : Nat) : VExpr := (b.rulePieces d q).2.2.2.2
+def iotaRhs (kp : Soulgem.Spec.KProfile) (b : SBlock) (d q : Nat) : VExpr := (b.rulePieces kp d q).2.2.2.2
 
 open Soulgem.Spec in
 def ctorRow (b : SBlock) (j : Nat) (c : SCtor) (ls : List VLevel) (τ : Tok) : Prop :=
@@ -150,69 +150,81 @@ open Soulgem.Spec in
 def iCtor (b : SBlock) (d q : Nat) : SCtor := (b.types[d]!).ctors[q]!
 
 open Soulgem.Spec in
-def recRowM0 (K : Base) (b : SBlock) (d : Nat) (O : Oracle) (ls : List VLevel) (τ : Tok) : Prop :=
+def recRowM0 (kp : Soulgem.Spec.KProfile) (K : Base) (b : SBlock) (d : Nat) (O : Oracle) (ls : List VLevel) (τ : Tok) : Prop :=
   ∃ (esPre esIdx : List (VExpr × VExpr × List Tok)) (maj : VExpr × VExpr × List Tok) (q : Nat)
     (fE : List (VExpr × VExpr × List Tok)) (y : Tok) (σ' : Subst) (ρ' : SEnv),
     τ = lamN (esPre ++ esIdx ++ [maj]) y ∧
     esPre.length = b.pre ∧ esIdx.length = (b.types[d]!).indices.length ∧
     q < (b.types[d]!).ctors.length ∧
-    TelRaw K O ((iotaTel b d q).map (VExpr.instL ls)) .id ρnil (esPre ++ fE) σ' ρ' ∧
+    TelRaw K O ((iotaTel kp b d q).map (VExpr.instL ls)) .id ρnil (esPre ++ fE) σ' ρ' ∧
     Ent K maj.2.2 (mkChain fE (.cnil (b.types[d]!).name ((b.types[d]!).ctors[q]!).name
-      (b.blockLevels.map (VLevel.inst ls)))) ∧
-    Raw K O ((iotaRhs b d q).instL ls) σ' ρ' y
+      ((b.blockLevels kp).map (VLevel.inst ls)))) ∧
+    Raw K O ((iotaRhs kp b d q).instL ls) σ' ρ' y
 
 open Soulgem.Spec in
-def M3Link (K : Base) (b : SBlock) (d q : Nat) (esIdx fE : List (VExpr × VExpr × List Tok)) : Prop :=
+def M3Link (kp : Soulgem.Spec.KProfile) (K : Base) (b : SBlock) (d q : Nat) (ls : List VLevel) (esIdx fE : List (VExpr × VExpr × List Tok)) :
+    Prop :=
   b.level.isNeverZero = false ∧ (b.types[d]!).ctors.length = 1 ∧
-  ∀ a < (iCtor b d q).fields.length, ((iCtor b d q).fields[a]!).sort.isAlwaysZero = true ∨
+  ∀ a < (iCtor b d q).fields.length,
+    (if kp.largeEta then ((iCtor b d q).fields[a]!).sort.inst ((b.blockLevels kp).map (VLevel.inst ls)) ≈ .zero
+      else ((iCtor b d q).fields[a]!).sort.isAlwaysZero = true) ∨
     ∃ j < esIdx.length, (iCtor b d q).idx[j]? =
         some (Spec.var (b.nparams + (iCtor b d q).fields.length) (b.nparams + a)) ∧
       (fE[a]!).2.1 = (esIdx[j]!).2.1 ∧ TyEq K K.Γ (fE[a]!).1 (esIdx[j]!).1 ∧
       ∀ t ∈ (fE[a]!).2.2, Down K (· ∈ (esIdx[j]!).2.2) t
 
 open Soulgem.Spec in
-def recRowM3 (K : Base) (b : SBlock) (d : Nat) (O : Oracle) (ls : List VLevel) (τ : Tok) : Prop :=
+theorem M3Link_k436 (K : Base) (b : SBlock) (d q : Nat) (ls : List VLevel) (esIdx fE : List (VExpr × VExpr × List Tok)) :
+    M3Link KProfile.k436 K b d q ls esIdx fE = (b.level.isNeverZero = false ∧ (b.types[d]!).ctors.length = 1 ∧
+  ∀ a < (iCtor b d q).fields.length, ((iCtor b d q).fields[a]!).sort.isAlwaysZero = true ∨
+    ∃ j < esIdx.length, (iCtor b d q).idx[j]? =
+        some (Spec.var (b.nparams + (iCtor b d q).fields.length) (b.nparams + a)) ∧
+      (fE[a]!).2.1 = (esIdx[j]!).2.1 ∧ TyEq K K.Γ (fE[a]!).1 (esIdx[j]!).1 ∧
+      ∀ t ∈ (fE[a]!).2.2, Down K (· ∈ (esIdx[j]!).2.2) t) := rfl
+
+open Soulgem.Spec in
+def recRowM3 (kp : Soulgem.Spec.KProfile) (K : Base) (b : SBlock) (d : Nat) (O : Oracle) (ls : List VLevel) (τ : Tok) : Prop :=
   ∃ (esPre esIdx : List (VExpr × VExpr × List Tok)) (maj : VExpr × VExpr × List Tok) (q : Nat)
     (fE : List (VExpr × VExpr × List Tok)) (y : Tok) (σ' : Subst) (ρ' : SEnv),
     τ = lamN (esPre ++ esIdx ++ [maj]) y ∧
     esPre.length = b.pre ∧ esIdx.length = (b.types[d]!).indices.length ∧
     q < (b.types[d]!).ctors.length ∧
-    TelRaw K O ((iotaTel b d q).map (VExpr.instL ls)) .id ρnil (esPre ++ fE) σ' ρ' ∧
-    M3Link K b d q esIdx fE ∧
-    Raw K O ((iotaRhs b d q).instL ls) σ' ρ' y
+    TelRaw K O ((iotaTel kp b d q).map (VExpr.instL ls)) .id ρnil (esPre ++ fE) σ' ρ' ∧
+    M3Link kp K b d q ls esIdx fE ∧
+    Raw K O ((iotaRhs kp b d q).instL ls) σ' ρ' y
 
 open Soulgem.Spec in
-def _root_.Soulgem.Spec.SBlock.projB (b : SBlock) (c : SCtor) (a : Nat) : VExpr :=
-  b.projVM 0 c (b.nparams + 1) (Spec.var (b.nparams + 1) b.nparams) a
+def _root_.Soulgem.Spec.SBlock.projB (kp : Soulgem.Spec.KProfile) (b : SBlock) (c : SCtor) (a : Nat) : VExpr :=
+  b.projVM kp 0 c (b.nparams + 1) (Spec.var (b.nparams + 1) b.nparams) a
 
 open Soulgem.Spec in
-def recRowM2 (K : Base) (b : SBlock) (d : Nat) (O : Oracle) (ls : List VLevel) (τ : Tok) : Prop :=
-  d = 0 ∧ K.etaT (b.types[d]!).name ∧ ∃ c, b.etaCtor? = some c ∧
+def recRowM2 (kp : Soulgem.Spec.KProfile) (K : Base) (b : SBlock) (d : Nat) (O : Oracle) (ls : List VLevel) (τ : Tok) : Prop :=
+  d = 0 ∧ K.etaT (b.types[d]!).name ∧ ∃ c, b.etaCtor? kp = some c ∧
   ∃ (esPre esIdx : List (VExpr × VExpr × List Tok)) (maj : VExpr × VExpr × List Tok)
     (fE : List (VExpr × VExpr × List Tok)) (y : Tok) (σ' : Subst) (ρ' : SEnv),
     τ = lamN (esPre ++ esIdx ++ [maj]) y ∧
     esPre.length = b.pre ∧ esIdx.length = (b.types[d]!).indices.length ∧
-    TelRaw K O ((iotaTel b d 0).map (VExpr.instL ls)) .id ρnil (esPre ++ fE) σ' ρ' ∧
+    TelRaw K O ((iotaTel kp b d 0).map (VExpr.instL ls)) .id ρnil (esPre ++ fE) σ' ρ' ∧
     (∀ f ∈ fE, f.2.2 = []) ∧ K.env.HasType K.U K.Γ maj.2.1 maj.1 ∧
-    TyEq K K.Γ maj.1 (((b.Sd b.nparams).instL (b.blockLevels.map (VLevel.inst ls))).subst
+    TyEq K K.Γ maj.1 (((b.Sd b.nparams).instL ((b.blockLevels kp).map (VLevel.inst ls))).subst
       (entσ .id (esPre.take b.nparams))) ∧
     (∀ a < c.fields.length, TmEq K (fE[a]!).1 (fE[a]!).2.1
-      (((b.projB c a).instL (b.blockLevels.map (VLevel.inst ls))).subst
+      (((b.projB kp c a).instL ((b.blockLevels kp).map (VLevel.inst ls))).subst
         ((entσ .id (esPre.take b.nparams)).cons maj.2.1))) ∧
-    Raw K O ((iotaRhs b d 0).instL ls) σ' ρ' y
+    Raw K O ((iotaRhs kp b d 0).instL ls) σ' ρ' y
 
 open Soulgem.Spec in
-def recRow (K : Base) (b : SBlock) (d : Nat) (O : Oracle) (ls : List VLevel) (τ : Tok) : Prop :=
-  recRowM0 K b d O ls τ ∨ recRowM3 K b d O ls τ ∨ recRowM2 K b d O ls τ
+def recRow (kp : Soulgem.Spec.KProfile) (K : Base) (b : SBlock) (d : Nat) (O : Oracle) (ls : List VLevel) (τ : Tok) : Prop :=
+  recRowM0 kp K b d O ls τ ∨ recRowM3 kp K b d O ls τ ∨ recRowM2 kp K b d O ls τ
 
 open Soulgem.Spec in
-def blockRows (K : Base) (bs : List SBlock) : RowKind := fun O c ls τ =>
+def blockRows (kp : Soulgem.Spec.KProfile) (K : Base) (bs : List SBlock) : RowKind := fun O c ls τ =>
   ∃ b ∈ bs, (∃ j < b.ntypes, c = (b.types[j]!).name ∧ typeRow K b j O ls τ) ∨
     (∃ j < b.ntypes, ∃ c' ∈ (b.types[j]!).ctors, c = c'.name ∧ ctorRow b j c' ls τ) ∨
-    (∃ d < b.ntypes, c = b.recName d ∧ recRow K b d O ls τ)
+    (∃ d < b.ntypes, c = b.recName d ∧ recRow kp K b d O ls τ)
 
 open Soulgem.Spec in
-theorem blockRows_mono (K : Base) (bs : List SBlock) : (blockRows K bs).Mono := by
+theorem blockRows_mono {kp : Soulgem.Spec.KProfile} (K : Base) (bs : List SBlock) : (blockRows kp K bs).Mono := by
   intro O O' hO c ls τ ⟨b, hb, h⟩
   refine ⟨b, hb, ?_⟩
   rcases h with ⟨j, hj, hc, esP, esI, e, h1, h2, h3, ⟨σT, ρT, hTel⟩, h4⟩ | h | ⟨d, hd, hc, h7⟩

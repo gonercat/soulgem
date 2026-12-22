@@ -183,7 +183,16 @@ theorem exprOf_spec {j : JV} {s s' : Dec} {e : Expr} {x : SNode} (h : exprOf j s
                   · simp only [hb] at h
                     rcases hb : j.getObjVal? "proj" with _ | pj
                     · simp only [hb] at h
-                      cases h
+                      rcases hb : j.getObjValAs? String "byteArrayVal" with _ | str
+                      · simp only [hb] at h; cases h
+                      · simp only [hb] at h
+                        obtain ⟨g, s1, h1, h2⟩ := bind_inv h
+                        obtain ⟨rfl, rfl⟩ := get_inv h1
+                        split at h2
+                        · cases h2
+                        · cases hx : hexBytes? str <;> simp only [hx] at h2
+                          · cases h2
+                          · exact fin rfl h2 trivial rfl
                     · simp only [hb] at h
                       obtain ⟨S, s1, h1, h2⟩ := bind_inv h
                       have e1 := keeps_name _ _ s S s1 h1; subst e1
@@ -237,9 +246,12 @@ theorem exprOf_spec {j : JV} {s s' : Dec} {e : Expr} {x : SNode} (h : exprOf j s
         · simp only [hb] at h
           exact fin rfl h trivial rfl
       · simp only [hb] at h
-        cases hn : str.toNat? <;> simp only [hn] at h
-        · cases h
-        · exact fin rfl h trivial rfl
+        obtain ⟨g, s1, h1, h2⟩ := bind_inv h
+        obtain ⟨-, hs1⟩ := get_inv h1
+        subst hs1
+        cases hn : natRead g.profile str <;> simp only [hn] at h2
+        · cases h2
+        · exact fin rfl h2 trivial rfl
     · simp only [hb] at h
       obtain ⟨g, s1, h1, h2⟩ := bind_inv h
       obtain ⟨rfl, rfl⟩ := get_inv h1
@@ -357,7 +369,7 @@ theorem record_inv {j : JV} {s s' : Dec} (hI : DecInv s) (h : Rd.record j s = .o
     · cases h4; exact hI.congr p1.1 p1.2
     · obtain ⟨u, s3, h5, h6⟩ := bind_inv h4; cases h5
 
-theorem range_congr {r1 r2 : Array Nat} {n : Nat} {x : SNode} (hb : x.Below n)
+theorem range_congr {r1 r2 : NArr} {n : Nat} {x : SNode} (hb : x.Below n)
     (h : ∀ c, c < n → r1[c]?.getD 0 = r2[c]?.getD 0) : x.range r1 = x.range r2 := by
   cases x <;> simp only [SNode.Below] at hb <;> simp only [SNode.range]
   · rw [h _ hb.1, h _ hb.2]
@@ -366,11 +378,13 @@ theorem range_congr {r1 r2 : Array Nat} {n : Nat} {x : SNode} (hb : x.Below n)
   · rw [h _ hb.1, h _ hb.2.1, h _ hb.2.2]
   · rw [h _ hb]
 
+/-- The ranges of the decoder's records, in order. -/
+def rngOf (d : Dec) : NArr :=
+  d.kids.foldl (fun r k => r.pushF ((nodeAt (d.exprs[r.size]?.getD default) k r.size).range r)) {}
+
 /-- The source store over the decoder's records: their nodes and expressions, ranges computed once. -/
 def U.srcOf (d : Dec) : SStore :=
-  let r := d.kids.foldl (fun r k => r.push ((nodeAt (d.exprs[r.size]?.getD default) k r.size).range r))
-    (Array.mkEmpty d.kids.size)
-  { nodes := ⟨d.snodes, #[]⟩, r := ⟨r, #[]⟩, den := gden (tmOfE d.exprs) }
+  { nodes := ⟨d.snodes, #[]⟩, r := (rngOf d).freeze, den := gden (tmOfE d.exprs) }
 
 theorem srcOf_v (d : Dec) : (U.srcOf d).v = ⟨tmOfE d.exprs, d.kids.size⟩ := by
   simp only [U.srcOf, SStore.v, NTab.size, Dec.snodes, KTab.size, Array.size_empty, Nat.add_zero]
@@ -379,46 +393,48 @@ theorem srcOf_v (d : Dec) : (U.srcOf d).v = ⟨tmOfE d.exprs, d.kids.size⟩ := 
   exact epsilon_gden _ i
 theorem srcOf_nodes (d : Dec) : (U.srcOf d).nodes = ⟨d.snodes, #[]⟩ := rfl
 
+theorem rngOf_spec {d : Dec} (hI : DecInv d) : (rngOf d).size = d.kids.size ∧
+    ∀ j x, j < d.kids.size → d.snodes[j]? = some x → (rngOf d)[j]? = some (x.range (rngOf d)) := by
+  unfold rngOf
+  refine Array.foldl_induction (as := d.kids)
+    (motive := fun i (r : NArr) => r.size = i ∧ ∀ j x, j < i → d.snodes[j]? = some x → r[j]? = some (x.range r))
+    (init := {}) (f := fun r k => r.pushF ((nodeAt (d.exprs[r.size]?.getD default) k r.size).range r))
+    ⟨NArr.size_empty, fun j x hj _ => absurd hj (Nat.not_lt_zero _)⟩ (fun i r ⟨hs, hr⟩ => ?_)
+  have hy : d.snodes[i.1]? = some (nodeAt (d.exprs[r.size]?.getD default) d.kids[i] r.size) := by
+    rw [KTab.getElem?_def, dite_eq_left (show (i : Nat) < d.snodes.size from i.2)]; simp only [KTab.get, hs]; rfl
+  have hbi := (hI.node hy).1
+  have hag : ∀ {j} (c : Nat), c < j → j ≤ i.1 → ∀ w : Nat, (r.pushF w)[c]?.getD 0 = r[c]?.getD 0 :=
+    fun c hc hj w => by rw [NArr.getElem?_pushF, ite_eq_right (by omega)]
+  refine ⟨by simp only [NArr.size_pushF, hs], fun j x hj hx => ?_⟩
+  by_cases hji : j = i.1
+  · subst hji
+    rw [hy] at hx; cases hx
+    rw [NArr.getElem?_pushF, ite_eq_left hs.symm,
+      range_congr hbi fun c hc => hag (j := i.1) c hc (Nat.le_refl _) _]
+  · have hji' : j < i.1 := by omega
+    rw [NArr.getElem?_pushF, ite_eq_right (by omega), hr j x hji' hx,
+      range_congr (hI.node hx).1 fun c hc => hag c hc (Nat.le_of_lt hji') _]
+
 theorem srcOf_inv {d : Dec} (hI : DecInv d) : (U.srcOf d).Inv := by
-  unfold U.srcOf
-  simp only [Array.mkEmpty_eq]
-  have hf := Array.foldl_induction (as := d.kids)
-    (motive := fun i (r : Array Nat) => r.size = i ∧ ∀ j x, j < i → d.snodes[j]? = some x → r[j]? = some (x.range r))
-    (init := #[]) (f := fun r k => r.push ((nodeAt (d.exprs[r.size]?.getD default) k r.size).range r))
-    ⟨rfl, fun j x hj _ => absurd hj (Nat.not_lt_zero _)⟩ (fun i r ⟨hs, hr⟩ => by
-      have hy : d.snodes[i.1]? = some (nodeAt (d.exprs[r.size]?.getD default) d.kids[i] r.size) := by
-        rw [KTab.getElem?_def, dite_eq_left (show (i : Nat) < d.snodes.size from i.2)]; simp only [KTab.get, hs]; rfl
-      have hbi := (hI.node hy).1
-      have hag : ∀ {j} (c : Nat), c < j → j ≤ i.1 → ∀ w : Nat, (r.push w)[c]?.getD 0 = r[c]?.getD 0 :=
-        fun c hc hj w => by rw [Array.getElem?_push, ite_eq_right (by omega)]
-      refine ⟨by simp only [Array.size_push, hs], fun j x hj hx => ?_⟩
-      by_cases hji : j = i.1
-      · subst hji
-        rw [hy] at hx; cases hx
-        rw [Array.getElem?_push, ite_eq_left hs.symm,
-          range_congr hbi fun c hc => hag (j := i.1) c hc (Nat.le_refl _) _]
-      · have hji' : j < i.1 := by omega
-        rw [Array.getElem?_push, ite_eq_right (by omega), hr j x hji' hx,
-          range_congr (hI.node hx).1 fun c hc => hag c hc (Nat.le_of_lt hji') _])
-  obtain ⟨h1, h2⟩ := hf
+  obtain ⟨h1, h2⟩ := rngOf_spec hI
   have hv := srcOf_v d
-  unfold U.srcOf at hv
-  simp only [Array.mkEmpty_eq] at hv
-  have vget : ∀ {i}, i < d.kids.size →
-      (SStore.v { nodes := ⟨d.snodes, #[]⟩, r := ⟨_, #[]⟩, den := gden (tmOfE d.exprs) })[i]? =
-        some (tmOfE d.exprs i) := fun hi => by rw [hv, GTab.getElem?_def, ite_eq_left hi]
+  have vget : ∀ {i}, i < d.kids.size → (U.srcOf d).v[i]? = some (tmOfE d.exprs i) := fun hi => by
+    rw [hv, GTab.getElem?_def, ite_eq_left hi]
   refine ⟨?_, fun {i x} hx => ?_, fun {i e} he => ?_⟩
-  · simp only [TArr.size, NTab.size, Dec.snodes, KTab.size, Array.size_empty, Nat.add_zero]; exact h1
-  · rw [NTab.getElem?_base] at hx
+  · simp only [U.srcOf, NArr.size_freeze, NTab.size, Dec.snodes, KTab.size, Array.size_empty, Nat.add_zero]; exact h1
+  · rw [srcOf_nodes, NTab.getElem?_base] at hx
     have hlt := KTab.lt_size_of_getElem? hx
     obtain ⟨hb, hd⟩ := hI.node hx
-    refine ⟨hb, ?_, by rw [TArr.getElem?_base, SNode.range_base]; exact h2 i x hlt hx⟩
+    refine ⟨hb, ?_, by
+      rw [show (U.srcOf d).r = (rngOf d).freeze from rfl, NArr.getElem?_freeze, h2 i x hlt hx]
+      exact congrArg some (range_congr hb fun c _ => by rw [NArr.getElem?_freeze]).symm⟩
     rw [vget hlt]
     refine congrArg some ?_
     rw [SStore.denote_congr (v := d.exprs) hb fun c hc => ?_]
     · simp only [tmOfE, hd, Option.getD_some]
     · rw [tmOfE, vget (Nat.lt_trans hc hlt), Option.getD_some]
-  · unfold NTab.cellE at he
+  · change NTab.cellE ⟨d.snodes, #[]⟩ _ = _ at he
+    unfold NTab.cellE at he
     dsimp only at he
     split at he
     · rename_i hi
@@ -433,9 +449,11 @@ theorem srcOf_inv {d : Dec} (hI : DecInv d) : (U.srcOf d).Inv := by
         · cases he; simp only [tmOfE, ho, Option.getD_some]
     · cases he
 
-theorem decodeLine_inv {s s' : Dec} {l : ByteArray} (hI : DecInv s) (h : decodeLine s l = .ok s') : DecInv s' := by
-  unfold decodeLine at h
+theorem decodeLine_inv {s s' : Dec} {l : ByteArray} (hI : DecInv s) (h : decodeLineAny s l = .ok s') : DecInv s' := by
+  unfold decodeLineAny at h
   simp only at h
+  split at h
+  · cases h
   split at h
   · cases h
   · rename_i j hj
@@ -447,12 +465,12 @@ theorem decodeLine_inv {s s' : Dec} {l : ByteArray} (hI : DecInv s) (h : decodeL
     · cases h
 
 theorem decodeLines_inv {ls : List ByteArray} {s : Dec} {s0 : Dec} (hI : DecInv s0)
-    (h : ls.foldlM decodeLine s0 = .ok s) : DecInv s := by
+    (h : ls.foldlM decodeLineAny s0 = .ok s) : DecInv s := by
   induction ls generalizing s0 with
   | nil => simp only [List.foldlM_nil] at h; cases h; exact hI
   | cons l ls ih =>
     simp only [List.foldlM_cons] at h
-    cases h1 : decodeLine s0 l with
+    cases h1 : decodeLineAny s0 l with
     | error e => rw [h1] at h; cases h
     | ok s1 => rw [h1] at h; exact ih (decodeLine_inv hI h1) h
 

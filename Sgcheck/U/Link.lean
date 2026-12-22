@@ -41,6 +41,15 @@ open Lean Soulgem.SpecK
 
 abbrev Env := Std.HashMap Name ConstantInfo
 
+/-- A 4.36 record at 4.38's type, the five 4.38 inductive flags false: `entryChecks` reads none of them. -/
+def ofPolicy436 : Soulgem.Policy.ConstantInfo → ConstantInfo
+  | .inductInfo v => .inductInfo {
+      toConstantVal := v.toConstantVal, numParams := v.numParams, numIndices := v.numIndices, all := v.all
+      ctors := v.ctors, numNested := v.numNested, isRec := v.isRec, isUnsafe := v.isUnsafe
+      isImpredicative := false, isK := false, hasProjections := false, hasEta := false, hasLargeElim := false }
+  | .axiomInfo v => .axiomInfo v | .defnInfo v => .defnInfo v | .thmInfo v => .thmInfo v
+  | .opaqueInfo v => .opaqueInfo v | .quotInfo v => .quotInfo v | .ctorInfo v => .ctorInfo v | .recInfo v => .recInfo v
+
 /-- One check: the name, and `none` when `E`'s entry agrees, else what differs. -/
 abbrev Check := Name × Option String
 
@@ -50,7 +59,6 @@ def fieldCheck (n : Name) (ok : Bool) (what : String) : Check := (n, if ok then 
 def rulesEqual (a b : List (Name × Nat × Expr)) : Bool :=
   a.length == b.length && (a.zip b).all fun (x, y) => x.1 == y.1 && x.2.1 == y.2.1 && x.2.2.equal y.2.2
 
-/-- The checks of one log entry against the map. -/
 def entryChecks (E : Env) (k : KDecl) : List Check :=
   let declChecks : List Check := match k.decl with
     | .axiomDecl v => match E[v.name]? with

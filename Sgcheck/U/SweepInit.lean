@@ -60,8 +60,8 @@ open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK Soulgem.SpecK.Transfer So
 
 theorem store_empty_inv : (({} : Store)).Inv where
   v_size := Store.v_size_eq _
-  r_size := CArr.size_empty.trans CArr.size_empty.symm
-  lv_size := CArr.size_empty.trans CArr.size_empty.symm
+  r_size := NArr.size_empty.trans CArr.size_empty.symm
+  lv_size := NArr.size_empty.trans CArr.size_empty.symm
   node i x h := by
     have : (({} : Store).nodes)[i]? = none := CArr.getElem?_empty i
     rw [this] at h; cases h
@@ -118,6 +118,21 @@ theorem base_noLit (s : String) : Core.coreEnv.constants (litName s) = none := b
     have := List.all_eq_true.mp coreConsts_notRoot _ hm'
     simp [isLitNameG_litName] at this
 
+theorem coreEnvK_defeqs (p : Soulgem.Spec.KProfile) : (Core.coreEnvK p).defeqs = Core.coreEnv.defeqs := by
+  rcases p with ⟨_, _, _, _, _, _ | _, _⟩ <;> rfl
+
+theorem base_noLitK (p : Soulgem.Spec.KProfile) (s : String) : (Core.coreEnvK p).constants (litName s) = none := by
+  unfold Core.coreEnvK
+  cases p.quotMax1
+  · exact base_noLit s
+  · cases h : Core.coreEnv438.constants (litName s) with
+    | none => exact h
+    | some c =>
+      have hm := Core.lookupC_mem (show Core.lookupC Core.coreConsts438 (litName s) = some c from h)
+      have hm' : litName s ∈ Core.coreConsts438.map (·.1) := List.mem_map.mpr ⟨_, hm, rfl⟩
+      have := List.all_eq_true.mp coreConsts438_notRoot _ hm'
+      simp [isLitNameG_litName] at this
+
 theorem nt_nil_find {α : Type} (c : Name) : (NT.nil : NT α).find? c = none := by
   simp [NT.find?, NT.findK]
 
@@ -157,9 +172,10 @@ theorem cxOK_empty {env : VEnv} {shapes : Std.HashMap Name Search.RecShape} {cap
   btrue := hb
   dbl := hd
 
-theorem cxOK_shapes {env : VEnv} {cty defs rules etas kenv fams cap projs} {s s2 : Std.HashMap Name Search.RecShape} {st : St}
+theorem cxOK_shapes {env : VEnv} {cty defs rules etas fams cap projs} {kenv kenv2 : MetaEnv}
+    {s s2 : Std.HashMap Name Search.RecShape} {st : St}
     (h : CxOK env (cxOf cty defs rules etas kenv s fams cap projs) st) :
-    CxOK env (cxOf cty defs rules etas kenv s2 fams cap projs) st :=
+    CxOK env (cxOf cty defs rules etas kenv2 s2 fams cap projs) st :=
   ⟨h.cty, h.ds, h.iota, h.projs, h.fams, h.zero, h.succ, h.btrue, h.dbl⟩
 
 theorem rulesVAdd_mem (S : List VDefEq) : ∀ (dqs : List VDefEq) (m : Std.HashMap Name (Array VDefEq)),
@@ -195,7 +211,7 @@ theorem initSt_Rr {d : Dec} {cap : Nat} {memoR : IO.Ref Search.MemoTbl} {zI : NT
   · rename_i st strTP heq
     cases h
     unfold initSw at heq
-    generalize hI1 : iotaSlots Core.coreEnv { u := St.init {}, src := srcOf d } ∅ Core.coreDefeqs = A at heq
+    generalize hI1 : iotaSlots (Core.coreEnvK d.kmode.prof) { u := St.init {}, src := srcOf d } ∅ Core.coreDefeqs = A at heq
     obtain ⟨ts1, rules, tr⟩ := A
     dsimp only at heq
     generalize hI2 : runTM ts1 (TM.u (M.ofV strTy)) = B at heq
@@ -207,17 +223,17 @@ theorem initSt_Rr {d : Dec} {cap : Nat} {memoR : IO.Ref Search.MemoTbl} {zI : NT
       have hp := Option.some.inj heq
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj hp
       obtain ⟨hs0, -, hz, hsu, hbt, hdb⟩ := stInit_facts {} store_empty_inv
-      have hcx0 := cxOK_empty (env := Core.coreEnv) (shapes := {}) (cap := cap) hz hsu hbt hdb
-      have hit := iotaSlots_sound (envR := Core.coreEnv) (envF := Core.coreEnv) (cty := {}) (defs := {}) (etas := {})
+      have hcx0 := cxOK_empty (env := (Core.coreEnvK d.kmode.prof)) (shapes := {}) (cap := cap) hz hsu hbt hdb
+      have hit := iotaSlots_sound (envR := (Core.coreEnvK d.kmode.prof)) (envF := (Core.coreEnvK d.kmode.prof)) (cty := {}) (defs := {}) (etas := {})
         (kenv := {}) (shapes := {}) (fams := []) (cap := cap) (projs := {}) (dqs := Soulgem.Core.coreDefeqs)
-        (fun dq hdq => hdq) (fun dq _ hd => detB_sound Lean4Lean.VEnv.CoreOrd.coreEnv_ordered hd) (({ u := St.init {}, src := srcOf d } : TSt), ∅, #[]) hcx0 sok_stInit
-      have e1 : Soulgem.Core.coreDefeqs.foldl (iotaStep Core.coreEnv) (({ u := St.init {}, src := srcOf d } : TSt), ∅, #[]) = (ts1, rules, tr) := hI1
+        (fun dq hdq => by rw [coreEnvK_defeqs]; exact hdq) (fun dq _ hd => detB_sound (Lean4Lean.VEnv.CoreOrd.coreEnvK_ordered _) hd) (({ u := St.init {}, src := srcOf d } : TSt), ∅, #[]) hcx0 sok_stInit
+      have e1 : Soulgem.Core.coreDefeqs.foldl (iotaStep (Core.coreEnvK d.kmode.prof)) (({ u := St.init {}, src := srcOf d } : TSt), ∅, #[]) = (ts1, rules, tr) := hI1
       rw [e1] at hit
       obtain ⟨hc1, hso1, hpre1, hsrc1⟩ := hit
       obtain ⟨hso2, hpre2, hlt2, htm2, hsrc2⟩ := sok_ofV_run hso1 hI2
       have hsrc : ts2.src = srcOf d := hsrc2.trans hsrc1
       have hcx2 := hc1.pre hpre2
-      refine ⟨⟨?_, hso2, ?_, ?_, EnvLE.refl' _, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_,
+      refine ⟨⟨?_, hso2, ?_, ?_, EnvLE.refl' _, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_,
         SpS.Inv.empty, rfl, (fun hn => by cases hn), rfl, ⟨?_, ?_, ?_⟩, ?_, VEnv.LE.rfl⟩
       · exact cxOK_shapes hcx2
       · rw [hsrc]; exact hI
@@ -225,20 +241,23 @@ theorem initSt_Rr {d : Dec} {cap : Nat} {memoR : IO.Ref Search.MemoTbl} {zI : NT
       · intro c; simp [Ix.empty, nt_nil_find]
       · intro c df h; simp at h
       · intro r i df h
+        show (Core.coreEnvK d.kmode.prof).defeqs df
+        rw [coreEnvK_defeqs]
         exact rulesVAdd_mem Soulgem.Core.coreDefeqs Soulgem.Core.coreDefeqs {} (fun _ h => h) (fun r i df h => by simp at h) r i df h
       · intro k df h; simp at h
       · intro c h; simp at h
       · intro f hf; simp at hf
       · intro k h; simp at h
-      · intro s; simp; exact base_noLit s ▸ rfl
+      · intro s; simp; exact base_noLitK _ s ▸ rfl
       · intro s h; simp at h
       · intro s h; simp at h
       · intro s h; simp at h
       · exact ⟨hlt2, by rw [htm2]⟩
       · intro s; exact nt_nil_find _
       · intro s; left; simp
-      · have := IxInv.empty Core.coreEnv
-        rw [← reix_nil Core.coreEnv] at this
+      · intro n i h; simp at h
+      · have := IxInv.empty (Core.coreEnvK d.kmode.prof)
+        rw [← reix_nil (Core.coreEnvK d.kmode.prof)] at this
         exact this
       · rw [hsrc]; exact SStore.Ext.refl _
       · show ts2.src.size = ts2.src.size; rfl
@@ -255,7 +274,7 @@ theorem initSt_litOn {d : Dec} {cap : Nat} {memoR : IO.Ref Search.MemoTbl} {zI :
   · rename_i st strTP heq
     cases h
     unfold initSw at heq
-    generalize iotaSlots Core.coreEnv { u := St.init {}, src := srcOf d } ∅ Core.coreDefeqs = A at heq
+    generalize iotaSlots (Core.coreEnvK d.kmode.prof) { u := St.init {}, src := srcOf d } ∅ Core.coreDefeqs = A at heq
     obtain ⟨ts1, rules, tr⟩ := A
     dsimp only at heq
     generalize runTM ts1 (TM.u (M.ofV strTy)) = B at heq
@@ -268,13 +287,13 @@ theorem initSt_litOn {d : Dec} {cap : Nat} {memoR : IO.Ref Search.MemoTbl} {zI :
       rfl
 
 theorem usweep_sound_init {d : Dec} {cap : Nat} {memoR : IO.Ref Search.MemoTbl} {zI : NT Unit} {cfg : Cfg} {st0 : SwSt}
-    (hP : PiInjK) {axs : List Name} (hinit : initSt d cap memoR zI axs = .ok (cfg, st0)) (hE : Sgcheck.EidInv d) (hI : DecInv d)
+    (hP : PiInjK cfg.km) {axs : List Name} (hinit : initSt d cap memoR zI axs = .ok (cfg, st0)) (hE : Sgcheck.EidInv d) (hI : DecInv d)
     (hrecs : ∀ (k : Nat) (x : KDecl × Array Nat), (claimLog d)[k]? = some x → (valTV x.1.decl).isSome = true → x.1.recs = [])
     (hcoreE : EntryLemmaP cfg d (kLg ((claimLog d).map Prod.fst)) (CoreP cfg))
     (hplainE : EntryLemmaP cfg d (kLg ((claimLog d).map Prod.fst)) (PlainP cfg))
     (hnestedE : EntryLemmaP cfg d (kLg ((claimLog d).map Prod.fst)) (NestedP cfg))
     (hacc : (foldRows cfg (claimLog d) st0).1 = true) :
-    ∃ env rec, AdmitsKT cfg.axs cfg.base ((claimLog d).map Prod.fst) env rec :=
+    ∃ env rec, AdmitsKT cfg.km cfg.axs cfg.base ((claimLog d).map Prod.fst) env rec :=
   usweep_sound hP hinit hE hI (initSt_Rr hinit (srcOf_inv hI)) (initSt_litOn hinit) hrecs hcoreE hplainE hnestedE hacc
 
 theorem hrecs_of_eid {d : Dec} (hE : Sgcheck.EidInv d) :
@@ -286,16 +305,16 @@ theorem hrecs_of_eid {d : Dec} (hE : Sgcheck.EidInv d) :
   all_goals first | exact h1 _ hd | exact h2 _ hd | exact h3 _ hd | cases hv
 
 theorem usweep_sound_pi {d : Dec} {cap : Nat} {memoR : IO.Ref Search.MemoTbl} {zI : NT Unit} {cfg : Cfg} {st0 : SwSt}
-    (hP : PiInjK) {axs : List Name} (hinit : initSt d cap memoR zI axs = .ok (cfg, st0)) (hE : Sgcheck.EidInv d) (hI : DecInv d)
+    (hP : PiInjK cfg.km) {axs : List Name} (hinit : initSt d cap memoR zI axs = .ok (cfg, st0)) (hE : Sgcheck.EidInv d) (hI : DecInv d)
     (hacc : (foldRows cfg (claimLog d) st0).1 = true) :
-    ∃ env rec, AdmitsKT cfg.axs cfg.base ((claimLog d).map Prod.fst) env rec :=
+    ∃ env rec, AdmitsKT cfg.km cfg.axs cfg.base ((claimLog d).map Prod.fst) env rec :=
   usweep_sound_init hP hinit hE hI (hrecs_of_eid hE) (core_entry hP (initSt_base hinit))
     (plain_entry hP (initSt_base hinit)) (nested_entry hP (initSt_base hinit)) hacc
 
 theorem usweep_sound_lines {ls : List ByteArray} {d : Dec} {cap : Nat} {memoR : IO.Ref Search.MemoTbl} {zI : NT Unit}
-    {cfg : Cfg} {st0 : SwSt} (hd : ls.foldlM Sgcheck.decodeLine {} = .ok d) (hP : PiInjK)
+    {cfg : Cfg} {st0 : SwSt} (hd : ls.foldlM Sgcheck.decodeLineAny {} = .ok d) (hP : PiInjK cfg.km)
     {axs : List Name} (hinit : initSt d cap memoR zI axs = .ok (cfg, st0)) (hacc : (foldRows cfg (claimLog d) st0).1 = true) :
-    ∃ env rec, AdmitsKT cfg.axs cfg.base ((claimLog d).map Prod.fst) env rec :=
+    ∃ env rec, AdmitsKT cfg.km cfg.axs cfg.base ((claimLog d).map Prod.fst) env rec :=
   usweep_sound_pi hP hinit (Sgcheck.decodeLines_eid Sgcheck.EidInv.empty hd)
     (Sgcheck.decodeLines_inv Sgcheck.DecInv.empty hd) hacc
 

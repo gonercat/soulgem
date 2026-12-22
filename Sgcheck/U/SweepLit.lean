@@ -103,6 +103,7 @@ theorem litsId_spec {s : SStore} (hs : s.Inv) : ∀ (fuel i : Nat) (st : Std.Has
       | lit l =>
         cases l with
         | natVal m => exact litsId_finish hL1 (fun x h => h) (fun y h => h) (by rw [htm]; simp [SNode.denote, exprLits]) (fun y h => Or.inl h)
+        | byteArrayVal _ => exact litsId_finish hL1 (fun x h => h) (fun y h => h) (by rw [htm]; simp [SNode.denote, exprLits]) (fun y h => Or.inl h)
         | strVal y0 =>
           have hL2 : LI s (i :: A) (st.1.insert i, st.2.push y0) := by
             refine ⟨fun x hx hxA y hy => ?_, fun y hy => ?_⟩
@@ -249,6 +250,13 @@ theorem declLitsS_mem {s : SStore} (hs : s.Inv) {d : Declaration} {eid : Array N
 
 /-! ## The literal tables against the chain -/
 
+/-- Each memoized character's node denotes its template. -/
+def ChrOK (m : Std.HashMap Nat Nat) (s : Store) : Prop :=
+  ∀ n i, m[n]? = some i → i < s.size ∧ s.tm i = (fun _ _ => normLvE (templChar n))
+
+theorem ChrOK.pre {m : Std.HashMap Nat Nat} {st st' : St} (h : ChrOK m st.s) (hp : StPre st st') : ChrOK m st'.s :=
+  fun n i hi => ⟨Nat.lt_of_lt_of_le (h n i hi).1 hp.size, (hp.tm _ (h n i hi).1).trans (h n i hi).2⟩
+
 structure SwLit (cfg : Cfg) (st : SwSt) (env : VEnv) : Prop where
   mirror : ∀ s, st.litIn.contains s = true ↔ (env.constants (litName s)).isSome = true
   ty : ∀ s, st.litIn.contains s = true → env.constants (litName s) = some ⟨0, strTy⟩
@@ -257,6 +265,7 @@ structure SwLit (cfg : Cfg) (st : SwSt) (env : VEnv) : Prop where
   strTP : cfg.strTP < st.ts.u.s.size ∧ st.ts.u.s.tm cfg.strTP = (fun _ _ => normLvE strTy)
   lzNone : ∀ s, st.lz.find? (litName s) = none
   dfsLit : ∀ s, st.dfsV[litName s]? = none ∨ st.dfsV[litName s]? = some (Thunk.mk fun _ => some (litRule s))
+  chr : ChrOK st.chr st.ts.u.s
 
 theorem nt_foldl_insert (V : VConstant) : ∀ (ls : List String) (t : NT VConstant) (c : Name),
     (ls.foldl (fun m sl => m.insert (litName sl) V) t).find? c = if ∃ sl ∈ ls, litName sl = c then some V else t.find? c := by
@@ -503,7 +512,7 @@ theorem litS2_inv {cfg : Cfg} {st : SwSt} {envP envL : VEnv} {N : List String} (
   · have hin : ∀ s, (litS2 cfg st N).litIn.contains s = true ↔ st.litIn.contains s = true ∨ s ∈ N := fun s =>
       hs_foldl_insert N st.litIn s
     have hpend : (litS2 cfg st N).litPend.toList = st.litPend.toList ++ N := arr_foldl_push N st.litPend
-    refine ⟨fun s => ?_, fun s hs => ?_, fun s hs => ?_, fun s hs => ?_, hlit.strTP, hlit.lzNone, hlit.dfsLit⟩
+    refine ⟨fun s => ?_, fun s hs => ?_, fun s hs => ?_, fun s hs => ?_, hlit.strTP, hlit.lzNone, hlit.dfsLit, hlit.chr⟩
     · rw [hin]
       constructor
       · rintro (h | h)
@@ -552,6 +561,64 @@ theorem litEquate_litIn (st : SwSt) (sl : String) : (litEquate st sl).2.litIn = 
     · rfl
   · rfl
 
+theorem ok_appId {env : VEnv} {U : Nat} {st : St} {f a : Nat} {F A : VExpr} (hS : StOK env U st) (hf : f < st.s.size)
+    (ha : a < st.s.size) (hF : st.s.tm f = fun _ _ => normLvE F) (hA : st.s.tm a = fun _ _ => normLvE A) :
+    Ok env U (M.intern (.app f a)) st (fun j st' => j < st'.s.size ∧ st'.s.tm j = fun _ _ => normLvE (.app F A)) := by
+  intro j st' h
+  obtain ⟨h1, h2, h3, h4⟩ := ok_intern hS (x := .app f a) ⟨hf, ha⟩ j st' h
+  refine ⟨h1, h2, h3, h4.trans (funext fun L => funext fun k => ?_)⟩
+  exact congr (congrArg VExpr.app (congrFun (congrFun hF L) k)) (congrFun (congrFun hA L) k)
+
+theorem ok_ofVId {env : VEnv} {U : Nat} {st : St} (hS : StOK env U st) (e : VExpr) :
+    Ok env U (M.ofV e) st (fun j st' => j < st'.s.size ∧ st'.s.tm j = fun _ _ => normLvE e) := by
+  intro j st' h
+  obtain ⟨h1, h2, h3, h4, -⟩ := ok_ofV hS e j st' h
+  exact ⟨h1, h2, h3, funext fun L => funext fun k => h4 L k⟩
+
+theorem ok_templCharsM {env : VEnv} {U : Nat} : ∀ (cs : List Char) (m : Std.HashMap Nat Nat) (st : St),
+    StOK env U st → ChrOK m st.s → Ok env U (templCharsM cs m) st (fun p st' => p.1 < st'.s.size ∧
+      (st'.s.tm p.1 = fun _ _ => normLvE (cs.foldr (init := .app (.const ``List.nil [.zero]) charTy) fun c e =>
+        appN (.const ``List.cons [.zero]) [charTy, templChar c.toNat, e])) ∧ ChrOK p.2 st'.s) := by
+  intro cs
+  induction cs with
+  | nil =>
+    intro m st hS hm
+    refine ok_bind _ (ok_ofVId hS _) fun a s1 hS1 hE1 h1 => ?_
+    exact ok_pure _ hS1 ⟨h1.1, h1.2, hm.pre (StPre.of_ext hE1)⟩
+  | cons c cs ih =>
+    intro m st hS hm
+    refine ok_bind _ (ok_ofVId hS _) fun f s1 hS1 hE1 h1 => ?_
+    have hm1 := hm.pre (StPre.of_ext hE1)
+    refine ok_bind (fun i s => i < s.s.size ∧ s.s.tm i = fun _ _ => normLvE (templChar c.toNat)) ?_
+      fun i s2 hS2 hE2 h2 => ?_
+    · unfold chrId
+      split
+      · rename_i i hi; exact ok_pure _ hS1 (hm1 _ _ hi)
+      · exact ok_ofVId hS1 _
+    have hm2 : ChrOK (m.insertIfNew c.toNat i) s2.s := fun n j hj => by
+      rw [Std.HashMap.getElem?_insertIfNew] at hj
+      split at hj
+      · rename_i hc; cases hj; obtain rfl := beq_iff_eq.1 hc.1; exact h2
+      · exact hm1.pre (StPre.of_ext hE2) n j hj
+    have p2 := StPre.of_ext hE2
+    refine ok_bind _ (ok_appId hS2 (Nat.lt_of_lt_of_le h1.1 p2.size) h2.1 ((p2.tm _ h1.1).trans h1.2) h2.2)
+      fun g s3 hS3 hE3 h3 => ?_
+    refine ok_bind _ (ih _ s3 hS3 (hm2.pre (StPre.of_ext hE3))) fun t s4 hS4 hE4 h4 => ?_
+    have p4 := StPre.of_ext hE4
+    refine ok_bind _ (ok_appId hS4 (Nat.lt_of_lt_of_le h3.1 p4.size) h4.1 ((p4.tm _ h3.1).trans h3.2) h4.2.1)
+      fun r s5 hS5 hE5 h5 => ?_
+    exact ok_pure _ hS5 ⟨h5.1, h5.2, h4.2.2.pre (StPre.of_ext hE5)⟩
+
+theorem ok_strCM {env : VEnv} {U : Nat} {st : St} (hS : StOK env U st) (sl : String) {m : Std.HashMap Nat Nat}
+    (hm : ChrOK m st.s) : Ok env U (strCM sl m) st (fun p st' => p.1 < st'.s.size ∧
+      (st'.s.tm p.1 = fun _ _ => normLvE (strC sl)) ∧ ChrOK p.2 st'.s) := by
+  refine ok_bind _ (ok_ofVId hS _) fun f s1 hS1 hE1 h1 => ?_
+  refine ok_bind _ (ok_templCharsM sl.toList m s1 hS1 (hm.pre (StPre.of_ext hE1))) fun t s2 hS2 hE2 h2 => ?_
+  have p2 := StPre.of_ext hE2
+  refine ok_bind _ (ok_appId hS2 (Nat.lt_of_lt_of_le h1.1 p2.size) h2.1 ((p2.tm _ h1.1).trans h1.2) h2.2.1)
+    fun r s3 hS3 hE3 h3 => ?_
+  exact ok_pure _ hS3 ⟨h3.1, h3.2, h2.2.2.pre (StPre.of_ext hE3)⟩
+
 theorem litEquate_inv {cfg : Cfg} {st : SwSt} {envL : VEnv} {sl : String} (hinv : SwInv cfg st envL)
     (hlit : SwLit cfg st envL) (hsl : st.litIn.contains sl = true) :
     SwInv cfg (litEquate st sl).2 envL ∧ SwLit cfg (litEquate st sl).2 envL := by
@@ -562,17 +629,19 @@ theorem litEquate_inv {cfg : Cfg} {st : SwSt} {envL : VEnv} {sl : String} (hinv 
   | error _ => exact ⟨hinv, hlit⟩
   | ok l =>
     simp only []
-    obtain ⟨r2, ts2, h2⟩ : ∃ r2 ts2, runTM ts1 (TM.u (M.ofV (strC sl))) = (r2, ts2) := ⟨_, _, rfl⟩
+    obtain ⟨r2, ts2, h2⟩ : ∃ r2 ts2, runTM ts1 (TM.u (strCM sl st.chr)) = (r2, ts2) := ⟨_, _, rfl⟩
     rw [h2]
     cases r2 with
     | error _ => exact ⟨hinv, hlit⟩
-    | ok rr =>
+    | ok p =>
+      obtain ⟨rr, m⟩ := p
       simp only []
       obtain ⟨hm1, hs1⟩ := runTM_u h1
       obtain ⟨hm2, hs2⟩ := runTM_u h2
       have hSf : StOK envL 0 (fresh st.ts).u := SOk.fresh hinv.su envL 0
       obtain ⟨hS1, hE1, hl1, hl1tm, -⟩ := ok_ofV hSf (.const (litName sl) []) l ts1.u hm1
-      obtain ⟨hS2, hE2, hr2, hr2tm, -⟩ := ok_ofV hS1 (strC sl) rr ts2.u hm2
+      have hf1 : StPre st.ts.u ts1.u := (show StPre st.ts.u (fresh st.ts).u from ⟨Nat.le_refl _, fun _ _ => rfl, rfl, rfl, rfl, rfl⟩).trans (StPre.of_ext hE1)
+      obtain ⟨hS2, hE2, hr2, hr2tm, hchr⟩ := ok_strCM hS1 sl (hlit.chr.pre hf1) (rr, m) ts2.u hm2
       have hP : StPre st.ts.u ts2.u := (show StPre st.ts.u (fresh st.ts).u from ⟨Nat.le_refl _, fun _ _ => rfl, rfl, rfl, rfl, rfl⟩).trans ((StPre.of_ext hE1).trans (StPre.of_ext hE2))
       have hsrc : ts2.src = st.ts.src := by rw [hs2, hs1]; rfl
       have heq := hlit.eq sl hsl
@@ -580,7 +649,7 @@ theorem litEquate_inv {cfg : Cfg} {st : SwSt} {envL : VEnv} {sl : String} (hinv 
           ts2.u.s.tm (0, l, rr).2.1 = (fun _ _ => normLvE df.lhs) ∧ ts2.u.s.tm (0, l, rr).2.2 = (fun _ _ => normLvE df.rhs) :=
         ⟨Nat.lt_of_lt_of_le hl1 hE2.store.size, hr2, litRule sl, heq, rfl,
           (hE2.store.tm l hl1).trans (funext fun L => funext fun k => hl1tm L k),
-          funext fun L => funext fun k => hr2tm L k⟩
+          hr2tm⟩
       have hdk : ∀ c, c ≠ litName sl → (st.dfsV.insert (litName sl) (Thunk.mk fun _ => some (litRule sl)))[c]? = st.dfsV[c]? := by
         intro c hc
         have : ¬ (litName sl == c) = true := fun h => hc (beq_iff_eq.1 h).symm
@@ -603,7 +672,7 @@ theorem litEquate_inv {cfg : Cfg} {st : SwSt} {envL : VEnv} {sl : String} (hinv 
         · rw [hdk c (Ne.symm hk)] at hc
           exact hinv.dfsKeys c hc
       · exact hinv.famsOK
-      · refine ⟨hlit.mirror, hlit.ty, hlit.eq, hlit.pend, ⟨Nat.lt_of_lt_of_le hlit.strTP.1 hP.size, (hP.tm _ hlit.strTP.1).trans hlit.strTP.2⟩, hlit.lzNone, fun s => ?_⟩
+      · refine ⟨hlit.mirror, hlit.ty, hlit.eq, hlit.pend, ⟨Nat.lt_of_lt_of_le hlit.strTP.1 hP.size, (hP.tm _ hlit.strTP.1).trans hlit.strTP.2⟩, hlit.lzNone, fun s => ?_, hchr⟩
         by_cases hs : litName sl = litName s
         · have : sl = s := litName_injective hs
           subst this
@@ -638,7 +707,7 @@ theorem litRow_sound {cfg : Cfg} {st : SwSt} {envP envL : VEnv} {e : KDecl} {eid
   simp only []
   generalize litS2 cfg st ((declLitsS st.ts.src e.decl eid).filter (!st.litIn.contains ·)) = s2 at i2 l2
   refine litFold_inv _ true _ (i2.setPend _) ?_ ?_
-  · refine ⟨l2.mirror, l2.ty, l2.eq, fun s hs => l2.pend s ?_, l2.strTP, l2.lzNone, l2.dfsLit⟩
+  · refine ⟨l2.mirror, l2.ty, l2.eq, fun s hs => l2.pend s ?_, l2.strTP, l2.lzNone, l2.dfsLit, l2.chr⟩
     simp only [Array.toList_filter, List.mem_filter] at hs
     exact hs.1
   · intro x hx

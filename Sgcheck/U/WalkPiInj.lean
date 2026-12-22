@@ -32,9 +32,9 @@ namespace Sgcheck.U.Walk
 open Lean Lean4Lean Soulgem Soulgem.Core Soulgem.Spec Soulgem.Nested Soulgem.BlockModel Soulgem.SpecK Lean4Lean.VEnv
   Lean4Lean.VEnv.Glued
 
-theorem walk_of_checkEnvKR (hO : Owed) {env : VEnv} {rec : List RBlock}
-    (h : CheckEnvKR env rec) : ∃ tbl, Inv0 tbl env ∧ PlainIn tbl rec env := by
-  have typing : ∀ {env : VEnv}, TypingEnvKR env rec → ∃ tbl, Inv0 tbl env ∧ PlainIn tbl rec env :=
+theorem walk_of_checkEnvKR (hO : Owed km) {env : VEnv} {rec : List RBlock}
+    (h : CheckEnvKR km env rec) : ∃ tbl, Inv0 km.prof tbl env ∧ PlainIn km.prof tbl rec env := by
+  have typing : ∀ {env : VEnv}, TypingEnvKR km env rec → ∃ tbl, Inv0 km.prof tbl env ∧ PlainIn km.prof tbl rec env :=
     fun ⟨_, _, _, _, hA, hL⟩ => let ⟨tbl, h, hW⟩ := walk_of_admitsK hO hA
       ⟨tbl, Inv0.litsPre hL h, hW.plain.mono (fun _ => id) (le_litsPre hL)⟩
   rcases h with h | ⟨env₀, b, h0, hT, hw⟩ | hS | hS
@@ -55,14 +55,14 @@ theorem walk_of_checkEnvKR (hO : Owed) {env : VEnv} {rec : List RBlock}
     obtain ⟨tbl', hs, hI'⟩ := hO.nestedStage hA (Inv0.litsPre hpre hI) (hW.mono (fun _ => id) (le_litsPre hpre)) hp hgs hty hD hRef hExt
     exact ⟨tbl', hI', hP.mono hs ((le_litsPre hpre).trans (typed_le hty))⟩
 
-theorem metaK_of_walk (hO : Owed) : ∀ env, CheckEnvK env → MetaK env := by
+theorem metaK_of_walk (hO : Owed km) : ∀ env, CheckEnvK km env → MetaK env := by
   intro env ⟨rec, h⟩
   obtain ⟨tbl, hI, -⟩ := walk_of_checkEnvKR hO h
   exact metaK_of_injChain (injChain_of_staged hI.ord hI.ok) hI.ord.ordered
 
 theorem nonempty_names : ∀ t ∈ Core.nonemptyBlock.types, t.name = `Nonempty := by decide
 
-theorem formerInjK_of_walk (hO : Owed) : FormerInjK := by
+theorem formerInjK_of_walk (hO : Owed km) : FormerInjK km := by
   intro env rec hE S ⟨b, hb, ⟨t, ht, hS⟩, hne⟩
   obtain ⟨tbl, hI, hp⟩ := walk_of_checkEnvKR hO hE
   have hbne : b ≠ Core.nonemptyBlock := by
@@ -86,13 +86,13 @@ theorem formerInjK_of_walk (hO : Owed) : FormerInjK := by
       (Spec.forallTel (b.params ++ (b.types[d]!).indices) (.sort b.level)) :=
     let ⟨u, hu⟩ := (hwb.types _ hmem).2
     ⟨u, VEnv.IsDefEq.mono hle0 hu⟩
-  have hS' : (b.types[d]!).name ∈ (Kind.block b).names := by
+  have hS' : (b.types[d]!).name ∈ (Kind.block km.prof b).names := by
     simp only [Kind.block, List.mem_append]
     exact .inl (.inl (List.mem_map_of_mem hmem))
   intro U Γ ls ls' as as' u hΓ hX
   exact injAt_of_staged hI.ord hI.ok hk hS' (fun K O ls => blockRows_type N hdn O ls) hc htys hΓ hX
 
-theorem piInjK_of_walk (hO : Owed) : PiInjK :=
+theorem piInjK_of_walk (hO : Owed km) : PiInjK km :=
   ⟨metaK_of_walk hO, formerInjK_of_walk hO⟩
 
 end Sgcheck.U.Walk

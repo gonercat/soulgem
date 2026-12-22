@@ -58,22 +58,22 @@ theorem user_ctor {b : SBlock} {nuser : Nat} {c : SCtor}
   rwa [← getElem_eq_getElem! hj']
 
 theorem nestedRecs_type (tr : Translated) (b : SBlock) (nuser : Nat) {d : Nat} (hd : d < b.ntypes) :
-    ((nestedRecs tr b nuser)[d]'(by rw [nestedRecs_length]; exact hd)).type =
-      (shiftTr tr b.blockLevels).restore (auxRecTable b nuser) b.nparams (b.recType d) := by
+    ((nestedRecs kp tr b nuser)[d]'(by rw [nestedRecs_length]; exact hd)).type =
+      (shiftTr tr (b.blockLevels kp)).restore (auxRecTable b nuser) b.nparams (b.recType kp d) := by
   simp [nestedRecs, shiftTr, SBlock.sh]
 
 theorem nestedRecs_iota (tr : Translated) (b : SBlock) (nuser : Nat) {d : Nat} (hd : d < b.ntypes) :
-    ((nestedRecs tr b nuser)[d]'(by rw [nestedRecs_length]; exact hd)).iota =
+    ((nestedRecs kp tr b nuser)[d]'(by rw [nestedRecs_length]; exact hd)).iota =
       (List.range (b.types[d]!).ctors.length).map fun q =>
-        { b.iota d q with
-          lhs := (shiftTr tr b.blockLevels).restore (auxRecTable b nuser) b.nparams (b.iota d q).lhs
-          rhs := (shiftTr tr b.blockLevels).restore (auxRecTable b nuser) b.nparams (b.iota d q).rhs
-          type := (shiftTr tr b.blockLevels).restore (auxRecTable b nuser) b.nparams (b.iota d
+        { b.iota kp d q with
+          lhs := (shiftTr tr (b.blockLevels kp)).restore (auxRecTable b nuser) b.nparams (b.iota kp d q).lhs
+          rhs := (shiftTr tr (b.blockLevels kp)).restore (auxRecTable b nuser) b.nparams (b.iota kp d q).rhs
+          type := (shiftTr tr (b.blockLevels kp)).restore (auxRecTable b nuser) b.nparams (b.iota kp d
               q).type } := by
   simp [nestedRecs, shiftTr, SBlock.sh]
 
-theorem recType_split (b : SBlock) (d : Nat) : ∃ Rest Y, b.recType d =
-    Spec.forallTel ((List.range b.nparams).map fun i => b.binder b.params[i]!)
+theorem recType_split (b : SBlock) (d : Nat) : ∃ Rest Y, b.recType kp d =
+    Spec.forallTel ((List.range b.nparams).map fun i => b.binder kp b.params[i]!)
         (Spec.forallTel Rest Y) :=
   ⟨_, _, by
     rw [recType_eq, preTel_eq, List.append_assoc, List.append_assoc, List.append_assoc]
@@ -90,14 +90,14 @@ theorem defeqs_foldl : ∀ (dfs : List VDefEq) (e : VEnv) (df : VDefEq),
       · exact .inr h
 
 theorem iota_mem_iotaFold (b : SBlock) (e : VEnv) {d q : Nat} (hd : d < b.ntypes)
-    (hq : q < (b.types[d]!).ctors.length) : (iotaFold b e).defeqs (b.iota d q) := by
+    (hq : q < (b.types[d]!).ctors.length) : (iotaFold kp b e).defeqs (b.iota kp d q) := by
   rw [iotaFold_eq]
   exact defeqs_foldl _ _ _ (.inr (List.mem_flatMap.mpr
     ⟨d, List.mem_range.mpr hd, List.mem_map.mpr ⟨q, List.mem_range.mpr hq, rfl⟩⟩))
 
-theorem iotaΔ_split (b : SBlock) (d q : Nat) : iotaΔ b d q =
-    (List.range b.nparams).map (fun i => b.binder b.params[i]!) ++
-      ((List.range b.ntypes).map b.motiveTy ++ (minorList b ++ (b.rulePieces d q).1)) := by
+theorem iotaΔ_split (b : SBlock) (d q : Nat) : iotaΔ kp b d q =
+    (List.range b.nparams).map (fun i => b.binder kp b.params[i]!) ++
+      ((List.range b.ntypes).map (b.motiveTy kp) ++ (minorList kp b ++ (b.rulePieces kp d q).1)) := by
   simp only [iotaΔ, preTel_eq, List.append_assoc]
 
 theorem ScopeHyp.mono_target {tr : Translated} {auxRec : List (Name × Name)} {ns ms : List Name}
@@ -117,7 +117,7 @@ namespace NWF
 variable {M : CInterp V} {env env₁ envT : VEnv} {b : SBlock} {rec : List RBlock}
     {tr trN : Translated}
   {nuser : Nat} {fams : List Fam} {MJf : RBlock → CInterp V} {envJf envJ₁f : RBlock → VEnv}
-  (N : NWF M env env₁ envT b rec trN nuser fams MJf envJf envJ₁f)
+  (N : NWF kp M env env₁ envT b rec trN nuser fams MJf envJf envJ₁f)
   (hRN : RecNames b nuser = true)
   (hfin : ∀ x ∈ (auxRecTable b nuser).map (·.2), env.constants x = none)
   (hrecu : ∀ d < nuser, env.constants (b.recName d) = none)
@@ -125,34 +125,34 @@ variable {M : CInterp V} {env env₁ envT : VEnv} {b : SBlock} {rec : List RBloc
   {e₁ e₂ e₃ : VEnv}
   (h1 : addFold env (nTypeConsts b nuser) = some e₁)
   (h2 : addFold e₁ (nCtorConsts tr b nuser) = some e₂)
-  (h3 : addFold e₂ (nRecConsts tr b nuser) = some e₃)
+  (h3 : addFold e₂ (nRecConsts kp tr b nuser) = some e₃)
   {e₂T e₃T : VEnv} (h2T : addFold env₁ (ctorConsts b) = some e₂T)
-  (h3T : addFold e₂T (recConsts b) = some e₃T) (hT : b.add env = some (iotaFold b e₃T))
+  (h3T : addFold e₂T (recConsts kp b) = some e₃T) (hT : b.add kp env = some (iotaFold kp b e₃T))
   (RC : ∀ {ls : List Nat}, ls.length = b.uvars →
-    RestoreHyp (Mrec M b nuser) (Mrec M b nuser) ls tr [] (auxNs tr b nuser) (auxMs tr b nuser)
+    RestoreHyp (Mrec kp M b nuser) (Mrec kp M b nuser) ls tr [] (auxNs tr b nuser) (auxMs tr b nuser)
       (ownLevels b.uvars) b.nparams (fun xs => Ext M ls b.params [] xs))
   (RR : ∀ ls' : List Nat,
-    RestoreHyp (Mrec M b nuser) (Mrec M b nuser) ls' (shiftTr tr b.blockLevels)
+    RestoreHyp (Mrec kp M b nuser) (Mrec kp M b nuser) ls' (shiftTr tr (b.blockLevels kp))
         (auxRecTable b nuser)
-      (auxNs tr b nuser) (auxMs tr b nuser) b.blockLevels b.nparams
-      (fun xs => Ext M (blev b ls') b.params [] xs))
+      (auxNs tr b nuser) (auxMs tr b nuser) (b.blockLevels kp) b.nparams
+      (fun xs => Ext M (blev kp b ls') b.params [] xs))
   (SC : ScopeHyp tr [] (auxNs tr b nuser) (auxMs tr b nuser) b.nparams (Dom env₁) (Dom e₃))
-  (SR : ScopeHyp (shiftTr tr b.blockLevels) (auxRecTable b nuser) (auxNs tr b nuser)
-    (auxMs tr b nuser) b.nparams (Dom (iotaFold b e₃T)) (Dom e₃))
-  (hsafe : RestoreSafe tr b nuser = true)
+  (SR : ScopeHyp (shiftTr tr (b.blockLevels kp)) (auxRecTable b nuser) (auxNs tr b nuser)
+    (auxMs tr b nuser) b.nparams (Dom (iotaFold kp b e₃T)) (Dom e₃))
+  (hsafe : RestoreSafe kp tr b nuser = true)
 include N
 
 include hRN hfin h2T h3T in
-theorem hagT {x : Name} (hx : Dom (iotaFold b e₃T) x) : Mrec M b nuser x = M₃ M b x :=
+theorem hagT {x : Name} (hx : Dom (iotaFold kp b e₃T) x) : Mrec kp M b nuser x = M₃ kp M b x :=
   Mrec_of_not_fin (N.fin_not_trans hRN hfin h2T h3T hx)
 
 include hRN hfin hrecu hctu in
-theorem model₁_rec : IsModel (Mrec M b nuser) env₁ :=
+theorem model₁_rec : IsModel (Mrec kp M b nuser) env₁ :=
   IsModel.congr (N.S.model₁ (carrier_tupleFn M b)).1 N.S.good₁
     fun _ hx => N.Mrec_dom₁ hRN hfin hrecu hctu hx
 
 include hRN hfin hrecu hctu h1 in
-theorem model_e₁ : IsModel (Mrec M b nuser) e₁ ∧ Good e₁ := by
+theorem model_e₁ : IsModel (Mrec kp M b nuser) e₁ ∧ Good e₁ := by
   have hM₁ := N.model₁_rec hRN hfin hrecu hctu
   have hle₁ := (addFold_spec h1).2.2.1
   have hmem : ∀ x ∈ nTypeConsts b nuser, ∃ t ∈ b.types,
@@ -187,26 +187,26 @@ theorem safe_user {c : SCtor} (hc : c ∈ (b.types.take nuser).flatMap (·.ctors
 
 omit N in
 include h2T h3T in
-theorem domT {x : Name} (hx : Dom env₁ x) : Dom (iotaFold b e₃T) x := by
+theorem domT {x : Name} (hx : Dom env₁ x) : Dom (iotaFold kp b e₃T) x := by
   have hle := VEnv.LE.trans (addFold_spec h2T).2.2.1 (addFold_spec h3T).2.2.1
   exact dom_iotaFold.mpr (Dom.mono hle hx)
 
 omit N in
 include h3T in
 theorem constT {x : Name} {ci : VConstant} (hx : e₂T.constants x = some ci) :
-    (iotaFold b e₃T).constants x = some ci := by
+    (iotaFold kp b e₃T).constants x = some ci := by
   rw [constants_iotaFold]; exact (addFold_spec h3T).2.2.1.constants hx
 
 include hRN hfin hrecu hctu h1 h2 h3 h2T h3T hT RC SC hsafe in
-theorem model_e₂ : IsModel (Mrec M b nuser) e₂ ∧ GoodIn e₂ (Dom e₃) := by
+theorem model_e₂ : IsModel (Mrec kp M b nuser) e₂ ∧ GoodIn e₂ (Dom e₃) := by
   obtain ⟨hM₁, hG₁⟩ := N.model_e₁ hRN hfin hrecu hctu h1
   have hMT := (N.S.model_add hT).1
   have hle₁₂ := (addFold_spec h2).2.2.1
-  have hag : ∀ x, Dom env₁ x → Mrec M b nuser x = M₃ M b x := fun x hx =>
+  have hag : ∀ x, Dom env₁ x → Mrec kp M b nuser x = M₃ kp M b x := fun x hx =>
     N.hagT hRN hfin h2T h3T (domT h2T h3T hx)
   have key : ∀ c ∈ (b.types.take nuser).flatMap (·.ctors), ∀ ls : List Nat, ls.length = b.uvars →
       Scoped (Dom e₃) 0 (tr.restore [] b.nparams c.type) ∧
-      ∀ ρ, Mrec M b nuser c.name ls ∈ˢ interp (Mrec M b nuser) ls
+      ∀ ρ, Mrec kp M b nuser c.name ls ∈ˢ interp (Mrec kp M b nuser) ls
           (tr.restore [] b.nparams c.type) ρ := by
     intro c hc ls hl
     obtain ⟨j, -, hj, hcj, hcb⟩ := user_ctor hc
@@ -214,10 +214,10 @@ theorem model_e₂ : IsModel (Mrec M b nuser) e₂ ∧ GoodIn e₂ (Dom e₃) :=
     obtain ⟨q, hq, hcq⟩ := List.mem_iff_getElem.mp hcj
     have hcq' : (ctorsOf b j)[q]? = some c := by
       simp only [ctorsOf]; rw [List.getElem?_eq_getElem hq, hcq]
-    have hcT : (iotaFold b e₃T).constants c.name = some { uvars := b.uvars, type := c.type } :=
+    have hcT : (iotaFold kp b e₃T).constants c.name = some { uvars := b.uvars, type := c.type } :=
       constT h3T (addFold_get h2T (List.mem_map.mpr ⟨c, hcb, rfl⟩))
     have hmem := hMT.const hcT ls hl
-    have hdom : Dom (iotaFold b e₃T) c.name := by unfold Dom; rw [hcT]; nofun
+    have hdom : Dom (iotaFold kp b e₃T) c.name := by unfold Dom; rw [hcT]; nofun
     have hs := safe_user hsafe hc
     have he := N.S.ctor_type_scoped hcq'
     rw [hty] at hs he hmem
@@ -244,14 +244,14 @@ theorem model_e₂ : IsModel (Mrec M b nuser) e₂ ∧ GoodIn e₂ (Dom e₃) :=
 omit N in
 include hsafe in
 theorem safe_rec {d : Nat} (hd : d < b.ntypes) :
-    restoreSafeTop (auxNs tr b nuser) (auxMs tr b nuser) b.blockLevels b.nparams
-        (b.recType d) = true ∧
+    restoreSafeTop (auxNs tr b nuser) (auxMs tr b nuser) (b.blockLevels kp) b.nparams
+        (b.recType kp d) = true ∧
     ∀ q < (b.types[d]!).ctors.length,
-      restoreSafeTop (auxNs tr b nuser) (auxMs tr b nuser) b.blockLevels b.nparams
-          (b.iota d q).lhs = true ∧
-      restoreSafeTop (auxNs tr b nuser) (auxMs tr b nuser) b.blockLevels b.nparams
-          (b.iota d q).rhs = true ∧
-      restoreSafeTop (auxNs tr b nuser) (auxMs tr b nuser) b.blockLevels b.nparams (b.iota d q).type
+      restoreSafeTop (auxNs tr b nuser) (auxMs tr b nuser) (b.blockLevels kp) b.nparams
+          (b.iota kp d q).lhs = true ∧
+      restoreSafeTop (auxNs tr b nuser) (auxMs tr b nuser) (b.blockLevels kp) b.nparams
+          (b.iota kp d q).rhs = true ∧
+      restoreSafeTop (auxNs tr b nuser) (auxMs tr b nuser) (b.blockLevels kp) b.nparams (b.iota kp d q).type
           = true := by
   have h := hsafe
   unfold RestoreSafe at h
@@ -261,8 +261,8 @@ theorem safe_rec {d : Nat} (hd : d < b.ntypes) :
 
 include hRN hfin h2T h3T in
 theorem rec_val {d : Nat} (hd : d < b.ntypes) :
-    Mrec M b nuser ((nestedRecs tr b nuser)[d]'(by rw [nestedRecs_length]; exact hd)).name =
-      M₃ M b (b.recName d) := by
+    Mrec kp M b nuser ((nestedRecs kp tr b nuser)[d]'(by rw [nestedRecs_length]; exact hd)).name =
+      M₃ kp M b (b.recName d) := by
   rw [nestedRecs_name tr b nuser hd]
   by_cases hdu : d < nuser
   · rw [ite_eq_left hdu]
@@ -275,61 +275,61 @@ theorem rec_val {d : Nat} (hd : d < b.ntypes) :
     congr 2; omega
 
 include hRN hfin hrecu hctu h1 h2 h3 h2T h3T hT RC RR SC SR hsafe in
-theorem model_e₃ : IsModel (Mrec M b nuser) e₃ ∧ GoodIn e₃ (Dom e₃) := by
+theorem model_e₃ : IsModel (Mrec kp M b nuser) e₃ ∧ GoodIn e₃ (Dom e₃) := by
   obtain ⟨hM₂, hG₂⟩ := N.model_e₂ hRN hfin hrecu hctu h1 h2 h3 h2T h3T hT RC SC hsafe
   have hMT := (N.S.model_add hT).1
   have hM₁ := N.model₁_rec hRN hfin hrecu hctu
   have SH := SR
-  have hdom₂ : ∀ x, Dom e₂T x → Dom (iotaFold b e₃T) x := fun _ hx =>
+  have hdom₂ : ∀ x, Dom e₂T x → Dom (iotaFold kp b e₃T) x := fun _ hx =>
     dom_iotaFold.mpr (Dom.mono (addFold_spec h3T).2.2.1 hx)
-  have key : ∀ d (hd : d < b.ntypes), ∀ ls : List Nat, ls.length = b.recUvars →
-      Scoped (Dom e₃) 0 ((nestedRecs tr b nuser)[d]'(by rw [nestedRecs_length]; exact hd)).type ∧
-      ∀ ρ, Mrec M b nuser ((nestedRecs tr b nuser)[d]'(by rw [nestedRecs_length]; exact hd)).name ls
+  have key : ∀ d (hd : d < b.ntypes), ∀ ls : List Nat, ls.length = b.recUvars kp →
+      Scoped (Dom e₃) 0 ((nestedRecs kp tr b nuser)[d]'(by rw [nestedRecs_length]; exact hd)).type ∧
+      ∀ ρ, Mrec kp M b nuser ((nestedRecs kp tr b nuser)[d]'(by rw [nestedRecs_length]; exact hd)).name ls
           ∈ˢ
-        interp (Mrec M b nuser) ls ((nestedRecs tr b nuser)[d]'(by
+        interp (Mrec kp M b nuser) ls ((nestedRecs kp tr b nuser)[d]'(by
             rw [nestedRecs_length]; exact hd)).type ρ := by
     intro d hd ls hl
     rw [nestedRecs_type tr b nuser hd, N.rec_val hRN hfin h2T h3T hd]
-    have hcT : (iotaFold b e₃T).constants (b.recName d) = some
-        { uvars := b.recUvars, type := b.recType d } := by
+    have hcT : (iotaFold kp b e₃T).constants (b.recName d) = some
+        { uvars := b.recUvars kp, type := b.recType kp d } := by
       rw [constants_iotaFold]; exact addFold_get h3T (List.mem_map.mpr
           ⟨d, List.mem_range.mpr hd, rfl⟩)
     have hmem := hMT.const hcT ls hl
-    have hs := (safe_rec hsafe hd).1
-    have he := N.S.rec_type_scoped h2T hdom₂ hd
-    obtain ⟨Rest, Y, hsp⟩ := recType_split b d
+    have hs := (safe_rec (kp := kp) hsafe hd).1
+    have he := N.S.rec_type_scoped (kp := kp) h2T hdom₂ hd
+    obtain ⟨Rest, Y, hsp⟩ := recType_split (kp := kp) b d
     rw [hsp] at hs he hmem ⊢
     have R := restore_read_pi (RR ls) SH
       (fun x hx => N.hagT hRN hfin h2T h3T hx) _ _ (by simp) hs he
       (fun ys hys => (N.S.ext_params (fun x hx => N.Mrec_dom₁ hRN hfin hrecu hctu hx)
           hM₁ ys).mp hys)
     exact ⟨R.1, fun ρ => by rw [R.2 ρ]; exact hmem ρ⟩
-  have hlen : (List.replicate b.recUvars 0).length = b.recUvars := List.length_replicate
+  have hlen : (List.replicate (b.recUvars kp) 0).length = b.recUvars kp := List.length_replicate
   refine ⟨IsModel.addFold_same hM₂ h3 ?_, GoodIn.addFold hG₂ h3 ?_⟩
   · intro x hx ls hl ρ
     obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hx
     obtain ⟨d, hd, rfl⟩ := List.mem_iff_getElem.mp hr
-    have hd' : d < b.ntypes := by rw [nestedRecs_length] at hd; exact hd
+    have hd' : d < b.ntypes := by rw [nestedRecs_length (kp := kp)] at hd; exact hd
     exact (key d hd' ls hl).2 ρ
   · intro x hx
     obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hx
     obtain ⟨d, hd, rfl⟩ := List.mem_iff_getElem.mp hr
-    have hd' : d < b.ntypes := by rw [nestedRecs_length] at hd; exact hd
+    have hd' : d < b.ntypes := by rw [nestedRecs_length (kp := kp)] at hd; exact hd
     exact (key d hd' _ hlen).1
 
 include hRN hfin hrecu hctu h1 h2 h3 h2T h3T hT RC RR SC SR hsafe in
-theorem model_addNested : IsModel (Mrec M b nuser) (nIotaFold tr b nuser e₃) ∧
-    Good (nIotaFold tr b nuser e₃) := by
+theorem model_addNested : IsModel (Mrec kp M b nuser) (nIotaFold kp tr b nuser e₃) ∧
+    Good (nIotaFold kp tr b nuser e₃) := by
   obtain ⟨hM₃, hG₃⟩ := N.model_e₃ hRN hfin hrecu hctu h1 h2 h3 h2T h3T hT RC RR SC SR hsafe
   have hMT := (N.S.model_add hT).1
   have hM₁ := N.model₁_rec hRN hfin hrecu hctu
   have SH := SR
-  have hagT' : ∀ x, Dom (iotaFold b e₃T) x → Mrec M b nuser x = M₃ M b x := fun x hx =>
+  have hagT' : ∀ x, Dom (iotaFold kp b e₃T) x → Mrec kp M b nuser x = M₃ kp M b x := fun x hx =>
     N.hagT hRN hfin h2T h3T hx
-  have hdom₃ : ∀ x, Dom e₃T x → Dom (iotaFold b e₃T) x := fun _ hx => dom_iotaFold.mpr hx
+  have hdom₃ : ∀ x, Dom e₃T x → Dom (iotaFold kp b e₃T) x := fun _ hx => (dom_iotaFold (kp := kp)).mpr hx
   have hQ : ∀ ls (ys : List V),
-      Ext (Mrec M b nuser) ls ((List.range b.nparams).map fun i => b.binder b.params[i]!) [] ys →
-      Ext M (blev b ls) b.params [] ys := fun _ ys hys =>
+      Ext (Mrec kp M b nuser) ls ((List.range b.nparams).map fun i => b.binder kp b.params[i]!) [] ys →
+      Ext M (blev kp b ls) b.params [] ys := fun _ ys hys =>
     (N.S.ext_params (fun x hx => N.Mrec_dom₁ hRN hfin hrecu hctu hx) hM₁ ys).mp hys
   unfold nIotaFold
   have hD : ∀ dfs : List VDefEq, Dom (dfs.foldl VEnv.addDefEq e₃) = Dom e₃ := fun dfs => by
@@ -338,22 +338,22 @@ theorem model_addNested : IsModel (Mrec M b nuser) (nIotaFold tr b nuser e₃) �
       (foldl_addDefEq_in hM₃ hG₃ fun df hdf => ?_)
   obtain ⟨r, hr, hdf⟩ := List.mem_flatMap.mp hdf
   obtain ⟨d, hd, rfl⟩ := List.mem_iff_getElem.mp hr
-  have hd' : d < b.ntypes := by rw [nestedRecs_length] at hd; exact hd
+  have hd' : d < b.ntypes := by rw [nestedRecs_length (kp := kp)] at hd; exact hd
   rw [nestedRecs_iota tr b nuser hd'] at hdf
   obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hdf
   have hq' := List.mem_range.mp hq
   have hcq : (ctorsOf b d)[q]? = some ((b.types[d]!).ctors[q]!) := by
     simp only [ctorsOf]; rw [List.getElem?_eq_getElem hq', getElem_eq_getElem! hq']
-  obtain ⟨hsL, hsR, hsT⟩ := (safe_rec hsafe hd').2 q hq'
-  obtain ⟨heL, heR, heT⟩ := N.S.iota_scoped₃ h2T h3T hcq
+  obtain ⟨hsL, hsR, hsT⟩ := (safe_rec (kp := kp) hsafe hd').2 q hq'
+  obtain ⟨heL, heR, heT⟩ := N.S.iota_scoped₃ (kp := kp) h2T h3T hcq
   have hdfT := hMT.defeq (iota_mem_iotaFold b e₃T hd' hq')
   rw [iota_eq] at hsL hsR hsT heL heR heT hdfT ⊢
   simp only at hsL hsR hsT heL heR heT hdfT ⊢
   rw [iotaΔ_split, lamTel_append] at hsL hsR heL heR
   rw [iotaΔ_split, BlockModel.forallTel_append] at hsT heT
-  rw [iotaΔ_split, lamTel_append _ _ (iotaL b d q), lamTel_append _ _ (iotaR b d q),
-    BlockModel.forallTel_append _ _ (iotaT b d q)] at hdfT ⊢
-  have hn : ((List.range b.nparams).map fun i => b.binder b.params[i]!).length =
+  rw [iotaΔ_split, lamTel_append _ _ (iotaL kp b d q), lamTel_append _ _ (iotaR kp b d q),
+    BlockModel.forallTel_append _ _ (iotaT kp b d q)] at hdfT ⊢
+  have hn : ((List.range b.nparams).map fun i => b.binder kp b.params[i]!).length =
       b.nparams := by simp
   have RL := fun ls => restore_read_lam (RR ls) SH hagT' _ _ hn hsL
     ⟨heL.1, heL.2.mono hdom₃⟩ (hQ ls)
@@ -371,23 +371,23 @@ end NWF
 theorem addNested_facts {M : CInterp V} {env env₁ envT : VEnv} {b : SBlock} {rec : List RBlock}
     {tr : Translated} {nuser : Nat} {fams : List Fam} {MJf : RBlock → CInterp V}
     {envJf envJ₁f : RBlock → VEnv} {env' : VEnv}
-    (N : NWF M env env₁ envT b rec tr nuser fams MJf envJf envJ₁f) (hRN : RecNames b nuser = true)
-    (hnl : nuser ≤ b.ntypes) (hadd : addNested tr b nuser env = some env') :
+    (N : NWF kp M env env₁ envT b rec tr nuser fams MJf envJf envJ₁f) (hRN : RecNames b nuser = true)
+    (hnl : nuser ≤ b.ntypes) (hadd : addNested kp tr b nuser env = some env') :
     ∃ e₁ e₂ e₃ e₂T e₃T, addFold env (nTypeConsts b nuser) = some e₁ ∧
-      addFold e₁ (nCtorConsts tr b nuser) = some e₂ ∧ addFold e₂ (nRecConsts tr b nuser) = some e₃ ∧
-      env' = nIotaFold tr b nuser e₃ ∧
+      addFold e₁ (nCtorConsts tr b nuser) = some e₂ ∧ addFold e₂ (nRecConsts kp tr b nuser) = some e₃ ∧
+      env' = nIotaFold kp tr b nuser e₃ ∧
       (∀ x ∈ (auxRecTable b nuser).map (·.2), env.constants x = none) ∧
       (∀ d < nuser, env.constants (b.recName d) = none) ∧
       (∀ c ∈ (b.types.take nuser).flatMap (·.ctors), env.constants c.name = none) ∧
-      addFold env₁ (ctorConsts b) = some e₂T ∧ addFold e₂T (recConsts b) = some e₃T ∧
-      b.add env = some (iotaFold b e₃T) := by
+      addFold env₁ (ctorConsts b) = some e₂T ∧ addFold e₂T (recConsts kp b) = some e₃T ∧
+      b.add kp env = some (iotaFold kp b e₃T) := by
   obtain ⟨e₁, e₂, e₃, h1, h2, h3, rfl⟩ := addNested_spec hadd
   have hle₁ := (addFold_spec h1).2.2.1
   have hle₂ := VEnv.LE.trans hle₁ (addFold_spec h2).2.2.1
   have hctu : ∀ c ∈ (b.types.take nuser).flatMap (·.ctors), env.constants c.name = none :=
     fun c hc => none_of_le hle₁ ((addFold_spec h2).1 _ (List.mem_map.mpr ⟨c, hc, rfl⟩))
   have hrec : ∀ d (hd : d < b.ntypes),
-      env.constants ((nestedRecs tr b nuser)[d]'(by rw [nestedRecs_length]; exact hd)).name
+      env.constants ((nestedRecs kp tr b nuser)[d]'(by rw [nestedRecs_length]; exact hd)).name
         = none :=
     fun d _ => none_of_le hle₂ ((addFold_spec h3).1 _ (List.mem_map.mpr
         ⟨_, List.getElem_mem _, rfl⟩))
@@ -404,15 +404,15 @@ theorem addNested_facts {M : CInterp V} {env env₁ envT : VEnv} {b : SBlock} {r
     rw [nestedRecs_name tr b _ (by omega), ite_eq_right (by omega), Nat.add_sub_cancel_left,
       ← getElem_eq_getElem! hi] at h
     exact h
-  obtain ⟨e₂T, e₃T, h2T, h3T, hT⟩ := N.trans_add hRN h1 h2 h3
+  obtain ⟨e₂T, e₃T, h2T, h3T, hT⟩ := N.trans_add (kp := kp) hRN h1 h2 h3
   exact ⟨e₁, e₂, e₃, e₂T, e₃T, h1, h2, h3, rfl, hfin, hrecu, hctu, h2T, h3T, hT⟩
 
 theorem exists_model_addNested {M : CInterp V} {env env₁ envT : VEnv} {b : SBlock}
     {rec : List RBlock} {tr : Translated} {nuser : Nat} {fams : List Fam} {MJf : RBlock → CInterp V}
     {envJf envJ₁f : RBlock → VEnv} {env' : VEnv}
-    (N : NWF M env env₁ envT b rec tr nuser fams MJf envJf envJ₁f) (hRN : RecNames b nuser = true)
-    (hnl : nuser ≤ b.ntypes) (hadd : addNested tr b nuser env = some env') :
-    IsModel (Mrec M b nuser) env' ∧ Good env' := by
+    (N : NWF kp M env env₁ envT b rec tr nuser fams MJf envJf envJ₁f) (hRN : RecNames b nuser = true)
+    (hnl : nuser ≤ b.ntypes) (hadd : addNested kp tr b nuser env = some env') :
+    IsModel (Mrec kp M b nuser) env' ∧ Good env' := by
   obtain ⟨e₁, e₂, e₃, e₂T, e₃T, h1, h2, h3, rfl, hfin, hrecu, hctu, h2T, h3T, hT⟩ :=
     addNested_facts N hRN hnl hadd
   exact N.model_addNested hRN hfin hrecu hctu h1 h2 h3 h2T h3T hT

@@ -33,14 +33,14 @@ import all Lean.Level
 namespace Soulgem.SpecK.Transfer
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK
 
-def StepW (Win : Tab → List KDecl → Prop) (base : VEnv) (kL k : Nat) : Prop :=
-  ∀ T E, TabSound T → Win T E → PK (TI T base E kL) base E k → PK (TI T base E kL) base E (k + 1)
+def StepW (km : Soulgem.SpecK.KMode) (Win : Tab → List KDecl → Prop) (base : VEnv) (kL k : Nat) : Prop :=
+  ∀ T E, TabSound T → Win T E → PK km (TI T base E kL) base E k → PK km (TI T base E kL) base E (k + 1)
 
 theorem acceptsK_of_windows {S : List Core.CoreGroup} (hS : Core.Closed S) {T : Tab} {E : List KDecl} {kL : Nat}
     (Win : Nat → Tab → List KDecl → Prop) (hT : TabSound T)
-    (h0 : TI T (Core.coreEnvOf S) E kL 0 (Core.coreEnvOf S) [])
-    (hseg : ∀ k < E.length, StepW (Win k) (Core.coreEnvOf S) kL k) (hwin : ∀ k < E.length, Win k T E) :
-    AcceptsK E :=
+    (h0 : TI T (Core.coreEnvOfK km.prof S) E kL 0 (Core.coreEnvOfK km.prof S) [])
+    (hseg : ∀ k < E.length, StepW km (Win k) (Core.coreEnvOfK km.prof S) kL k) (hwin : ∀ k < E.length, Win k T E) :
+    AcceptsK km E :=
   acceptsK_of_steps hS h0 fun k hk => hseg k hk T E hT (hwin k hk)
 
 theorem constL_of_find {T : Tab} {base : VEnv} {k : Nat} {c : Name} {r : Row} (hf : T.find c = some r)
@@ -51,7 +51,7 @@ theorem defeqL_of_dqAt {T : Tab} {base : VEnv} {k j : Nat} {l : List VDefEq} {d 
     (hj : j < k) (hm : d ∈ l) : (T.envL base k).defeqs d :=
   Or.inr (Or.inl ⟨j, hj, Or.inr (hd ▸ hm)⟩)
 
-theorem acceptsK_windows_one : AcceptsK [⟨.defnDecl exDv, []⟩] := by
+theorem acceptsK_windows_one : AcceptsK KMode.k436 [⟨.defnDecl exDv, []⟩] := by
   have hS : TabSound exTab := by
     intro c r hf
     simp only [exTab] at hf

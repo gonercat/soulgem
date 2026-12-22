@@ -48,12 +48,12 @@ variable {K : Base} {O : Oracle} {E : VEnv} {b : SBlock} {c : SCtor} {ls : List 
   {esP : List (VExpr × VExpr × List Tok)} {σP : VExpr.Subst} {ρP : SEnv}
 
 /-- The canonical `j`-th field entry of a major `m` whose chains are `X`. -/
-def canonE (b : SBlock) (c : SCtor) (ls : List VLevel) (σP : VExpr.Subst) (m : VExpr) (X : List Tok) (j : Nat) :
+def canonE (kp : Soulgem.Spec.KProfile) (b : SBlock) (c : SCtor) (ls : List VLevel) (σP : VExpr.Subst) (m : VExpr) (X : List Tok) (j : Nat) :
     VExpr × VExpr × List Tok :=
-  (((c.fields[j]!).ty.instL ls).subst (tσ σP (b.projms c ls (σP.cons m) j)), b.projm c ls (σP.cons m) j,
+  (((c.fields[j]!).ty.instL ls).subst (tσ σP (b.projms kp c ls (σP.cons m) j)), b.projm kp c ls (σP.cons m) j,
     X.flatMap fun y => fldToks y j)
 
-theorem canon_telraw (R : RuleCtx K O E b c ls esP σP ρP) {Pt : Tok → Prop}
+theorem canon_telraw {kp : Soulgem.Spec.KProfile} (R : RuleCtx kp K O E b c ls esP σP ρP) {Pt : Tok → Prop}
     (hPt : ∀ τ, Pt τ → Down K (TT K O b (b.types[0]!).name c.name ls (Spec.vars esP.length 0 b.nparams)
       (entσ .id esP) (entρ ρnil esP)) τ)
     {m : VExpr} (hm : K.env.HasType K.U K.Γ m (((b.Sd b.nparams).instL ls).subst σP)) {X : List Tok}
@@ -62,7 +62,7 @@ theorem canon_telraw (R : RuleCtx K O E b c ls esP σP ρP) {Pt : Tok → Prop}
       RealAt K Pt m (((b.Sd b.nparams).instL ls).subst σP) y ∧ ChainData K E b c ls σP m as fE) :
     ∀ k ≤ c.fields.length, ∃ (σC : VExpr.Subst) (ρC : SEnv),
       TelRaw K O (((c.fields.map (·.ty)).take k).map (VExpr.instL ls)) σP ρP
-        ((List.range k).map (b.canonE c ls σP m X)) σC ρC := by
+        ((List.range k).map (b.canonE kp c ls σP m X)) σC ρC := by
   intro k
   induction k with
   | zero => intro _; exact ⟨σP, ρP, by simpa using TelRaw.nil⟩
@@ -70,15 +70,15 @@ theorem canon_telraw (R : RuleCtx K O E b c ls esP σP ρP) {Pt : Tok → Prop}
     intro hk
     obtain ⟨σC, ρC, hT⟩ := ih (by omega)
     have hkf : k < c.fields.length := by omega
-    have hC1 : ((List.range k).map (b.canonE c ls σP m X)).length = k := by simp
-    have hC2 : ∀ j (hj : j < ((List.range k).map (b.canonE c ls σP m X)).length),
-        (((List.range k).map (b.canonE c ls σP m X))[j]).1 = ((c.fields[j]!).ty.instL ls).subst
-          (tσ σP (b.projms c ls (σP.cons m) j)) ∧
-        (((List.range k).map (b.canonE c ls σP m X))[j]).2.1 = b.projm c ls (σP.cons m) j := by
+    have hC1 : ((List.range k).map (b.canonE kp c ls σP m X)).length = k := by simp
+    have hC2 : ∀ j (hj : j < ((List.range k).map (b.canonE kp c ls σP m X)).length),
+        (((List.range k).map (b.canonE kp c ls σP m X))[j]).1 = ((c.fields[j]!).ty.instL ls).subst
+          (tσ σP (b.projms kp c ls (σP.cons m) j)) ∧
+        (((List.range k).map (b.canonE kp c ls σP m X))[j]).2.1 = b.projm kp c ls (σP.cons m) j := by
       intro j hj; simp [canonE]
     have hσC := canon_σ hT hC1 (fun j hj => (hC2 j hj).2)
     have hty := projm_typed R.hKo R.hΓ₀ R.hv.le R.H R.hctx R.hls R.W0 hm hkf
-    have hxk : RealAtL K (Down K (Raw K O ((c.fields[k]!).ty.instL ls) σC ρC)) (b.projm c ls (σP.cons m) k)
+    have hxk : RealAtL K (Down K (Raw K O ((c.fields[k]!).ty.instL ls) σC ρC)) (b.projm kp c ls (σP.cons m) k)
         (((c.fields[k]!).ty.instL ls).subst σC) (X.flatMap fun y => fldToks y k) := by
       refine (realAtL_iff _).2 fun u hu => ?_
       obtain ⟨y, hy, hu⟩ := List.mem_flatMap.1 hu
@@ -90,13 +90,13 @@ theorem canon_telraw (R : RuleCtx K O E b c ls esP σP ρP) {Pt : Tok → Prop}
           simp only [List.getElem_map, List.getElem_range, canonE]
           exact List.mem_flatMap.2 ⟨_, hy, by rw [fldToks_mkChain _ _ _ _ _ hj']; exact hv⟩) hu
     have hsn := TelRaw.snoc hT (A := (c.fields[k]!).ty.instL ls) (by rw [hσC]; exact hty) hxk
-    refine ⟨σC.cons (b.projm c ls (σP.cons m) k), ρC.cons (· ∈ X.flatMap fun y => fldToks y k), ?_⟩
+    refine ⟨σC.cons (b.projm kp c ls (σP.cons m) k), ρC.cons (· ∈ X.flatMap fun y => fldToks y k), ?_⟩
     have e1 : ((c.fields.map (·.ty)).take (k + 1)).map (VExpr.instL ls) =
         ((c.fields.map (·.ty)).take k).map (VExpr.instL ls) ++ [(c.fields[k]!).ty.instL ls] := by
       rw [List.take_add_one, List.getElem?_eq_getElem (by simpa using hkf)]
       simp [getElem!_pos c.fields k hkf]
-    have e2 : (List.range (k + 1)).map (b.canonE c ls σP m X) = (List.range k).map (b.canonE c ls σP m X) ++
-        [(((c.fields[k]!).ty.instL ls).subst σC, b.projm c ls (σP.cons m) k, X.flatMap fun y => fldToks y k)] := by
+    have e2 : (List.range (k + 1)).map (b.canonE kp c ls σP m X) = (List.range k).map (b.canonE kp c ls σP m X) ++
+        [(((c.fields[k]!).ty.instL ls).subst σC, b.projm kp c ls (σP.cons m) k, X.flatMap fun y => fldToks y k)] := by
       rw [List.range_succ, List.map_append]
       simp [canonE, hσC]
     rw [e1, e2]

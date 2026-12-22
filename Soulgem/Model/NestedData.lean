@@ -45,26 +45,26 @@ structure RSyn (r : RBlock) (envJ : VEnv) : Prop where
   fresh : ∀ c ∈ (r.b.types.drop r.nuser).flatMap (·.ctors.map (·.name)), envJ.constants c = none
 
 open Classical in
-noncomputable def canonX (M MJ : CInterp V) (r : RBlock) : CInterp V := fun c =>
-  if c ∈ auxNames r.tr r.b r.nuser then M₃ MJ r.b c else M c
+noncomputable def canonX (kp : KProfile) (M MJ : CInterp V) (r : RBlock) : CInterp V := fun c =>
+  if c ∈ auxNames r.tr r.b r.nuser then M₃ kp MJ r.b c else M c
 
-structure NestCanon (M : CInterp V) (env : VEnv) (r : RBlock) (MJ : CInterp V) : Prop where
-  safe : RestoreSafe r.tr r.b r.nuser = true
+structure NestCanon (kp : KProfile) (M : CInterp V) (env : VEnv) (r : RBlock) (MJ : CInterp V) : Prop where
+  safe : RestoreSafe kp r.tr r.b r.nuser = true
   userTy : ∀ d < r.nuser, Dom env (r.b.types[d]!).name ∧
-    M (r.b.types[d]!).name = M₃ MJ r.b (r.b.types[d]!).name
+    M (r.b.types[d]!).name = M₃ kp MJ r.b (r.b.types[d]!).name
   userCtor : ∀ d < r.nuser, ∀ (q : Nat) (c : SCtor), (ctorsOf r.b d)[q]? = some c →
-    Dom env c.name ∧ M c.name = M₃ MJ r.b c.name
+    Dom env c.name ∧ M c.name = M₃ kp MJ r.b c.name
   ctorDom : ∀ c a, r.tr.auxOfCtor? c = some a → ∀ Ic Ils Ds, headArgs a.key = (.const Ic Ils, Ds) →
     Dom env (c.replacePrefix a.name Ic)
   keyClean : ∀ a ∈ r.tr.aux, mentions (auxNames r.tr r.b r.nuser) a.key = false
   ctorClean : ∀ c a, r.tr.auxOfCtor? c = some a → ∀ Ic Ils Ds, headArgs a.key = (.const Ic Ils, Ds) →
     c.replacePrefix a.name Ic ∉ auxNames r.tr r.b r.nuser
   restore : ∀ ls, ls.length = r.b.uvars →
-    RestoreHyp (canonX M MJ r) (canonX M MJ r) ls r.tr [] (auxNames r.tr r.b r.nuser)
+    RestoreHyp (canonX kp M MJ r) (canonX kp M MJ r) ls r.tr [] (auxNames r.tr r.b r.nuser)
       (auxNames r.tr r.b r.nuser ++ (List.range (r.b.ntypes - r.nuser)).map fun i => r.b.recName (r.nuser + i))
       (ownLevels r.b.uvars) r.b.nparams (fun xs => Ext MJ ls r.b.params [] xs)
 
-structure CanonR (M : CInterp V) (env : VEnv) (r : RBlock) (MJ : CInterp V) (envJ envJ₁ : VEnv) :
+structure CanonR (kp : KProfile) (M : CInterp V) (env : VEnv) (r : RBlock) (MJ : CInterp V) (envJ envJ₁ : VEnv) :
     Prop where
   setting : Setting MJ envJ envJ₁ r.b
   syn : RSyn r envJ
@@ -81,16 +81,16 @@ structure CanonR (M : CInterp V) (env : VEnv) (r : RBlock) (MJ : CInterp V) (env
         interp M ls (appN (.const (c.name.replacePrefix (r.b.types[σ]!).name Ic) Ils)
             Ds) ρ.reverse =
           ρ.foldl app (Setting.ctorVal r.b (Setting.Mc MJ r.b) ls q c)
-  recs : r.tr.types = [] → 0 < r.b.ntypes → r.b.large = true → ∃ e₂ e₃,
-    addFold envJ₁ (ctorConsts r.b) = some e₂ ∧ addFold e₂ (recConsts r.b) = some e₃ ∧
-      Dom env (r.b.recName 0) ∧ M (r.b.recName 0) = M₃ MJ r.b (r.b.recName 0)
-  agreeAll : r.tr.types = [] → 0 < r.b.ntypes → (r.b.large || !r.b.level.isAlwaysZero) = true → ∃ e₂ e₃,
-    addFold envJ₁ (ctorConsts r.b) = some e₂ ∧ addFold e₂ (recConsts r.b) = some e₃ ∧
-      ∀ c, Dom e₃ c → Dom env c ∧ M c = M₃ MJ r.b c
+  recs : r.tr.types = [] → 0 < r.b.ntypes → r.b.largeK kp = true → ∃ e₂ e₃,
+    addFold envJ₁ (ctorConsts r.b) = some e₂ ∧ addFold e₂ (recConsts kp r.b) = some e₃ ∧
+      Dom env (r.b.recName 0) ∧ M (r.b.recName 0) = M₃ kp MJ r.b (r.b.recName 0)
+  agreeAll : r.tr.types = [] → 0 < r.b.ntypes → (r.b.largeK kp || !r.b.level.isAlwaysZero) = true → ∃ e₂ e₃,
+    addFold envJ₁ (ctorConsts r.b) = some e₂ ∧ addFold e₂ (recConsts kp r.b) = some e₃ ∧
+      ∀ c, Dom e₃ c → Dom env c ∧ M c = M₃ kp MJ r.b c
   auxNil : r.tr.types = [] → 0 < r.b.ntypes → r.tr.aux = []
-  nest : r.tr.types ≠ [] → NestCanon M env r MJ
+  nest : r.tr.types ≠ [] → NestCanon kp M env r MJ
   nestAdd : r.tr.types ≠ [] → ∃ e₂ e₃, addFold envJ₁ (ctorConsts r.b) = some e₂ ∧
-    addFold e₂ (recConsts r.b) = some e₃
+    addFold e₂ (recConsts kp r.b) = some e₃
 
 def auxAt (tr : Translated) (nuser g : Nat) : Option Aux :=
   if g < nuser then none else tr.aux[g - nuser]?
@@ -354,10 +354,10 @@ theorem keyRel_of_key {tr : Translated} {lv : List VLevel} {Ds : List VExpr} {r 
 
 theorem fieldCorr_retarget {tr : Translated} {b : SBlock} {nuser : Nat} {F : Fam} {earlier : Nat → Prop}
     {r : RBlock} {k : Nat} {fb fJ : SField} {xs : List VExpr} {s s' : Nat} {idx : List VExpr} {a a' : Aux}
-    (hf : FieldCorr tr b nuser F earlier r k fb fJ) (hc : fb.cert = .recursive xs s idx)
+    (hf : FieldCorr kp tr b nuser F earlier r k fb fJ) (hc : fb.cert = .recursive xs s idx)
     (ha : tr.aux[s - nuser]? = some a) (ha' : tr.aux[s' - nuser]? = some a') (hs : nuser ≤ s)
     (hs' : nuser ≤ s') (h : a.key.EqL a'.key) (he : earlier (s - nuser) → earlier (s' - nuser)) :
-    FieldCorr tr b nuser F earlier r k { fb with cert := .recursive xs s' idx } fJ := by
+    FieldCorr kp tr b nuser F earlier r k { fb with cert := .recursive xs s' idx } fJ := by
   unfold FieldCorr at hf ⊢
   rw [hc] at hf
   cases hJ : fJ.cert with
@@ -456,7 +456,7 @@ theorem Slot.read {V : Type _} [SetTheory V] {M : CInterp V} {env : VEnv} {MJ : 
     {envJ envJ₁ : VEnv} {rec : List RBlock} {n : Nat} {tr : Translated} {b : SBlock} {nuser : Nat}
     {fams : List Fam} {a : Aux} {J : Name} {lv : List VLevel} {Ds : List VExpr} {r : RBlock}
     {m d : Nat} (hs : Slot rec n tr b nuser fams a J lv Ds r m d)
-    (cJ : CanonR M env r MJ envJ envJ₁) :
+    (cJ : CanonR kp M env r MJ envJ envJ₁) :
     ∃ k, r.slotKey m = some k ∧ a.key.EqL (atKey lv Ds 0 k) ∧ k.ClosedN r.b.nparams ∧
       ConstsIn (Dom env) k ∧ (∃ c us as, k = appN (.const c us) as) ∧
       ∀ ls ρ, ls.length = r.b.uvars → Ext MJ ls r.b.params [] ρ →
@@ -480,12 +480,12 @@ theorem getElem!_mem' {α : Type _} [Inhabited α] {l : List α} {i : Nat} (h : 
   rw [List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem h]; exact List.getElem_mem h
 
 include S in
-theorem agree_J (cJ : CanonR M env r MJ envJ envJ₁) {C : List Nat → List V → Nat → V} {c : Name}
+theorem agree_J (cJ : CanonR kp M env r MJ envJ envJ₁) {C : List Nat → List V → Nat → V} {c : Name}
     (hc : Dom envJ c) : M₁ M b C c = MJ c :=
   (S.agree (Dom.mono cJ.le hc)).trans (cJ.agree c hc)
 
 include S in
-theorem aux_Is (cJ : CanonR M env r MJ envJ envJ₁) (hs : Slot rec n tr b nuser fams a J lv Ds r m d)
+theorem aux_Is (cJ : CanonR kp M env r MJ envJ envJ₁) (hs : Slot rec n tr b nuser fams a J lv Ds r m d)
     (hm : m < r.b.ntypes) (C : List Nat → List V → Nat → V) (ls : List Nat) (ρp : List V) :
     Is M ls b ρp d = Is MJ (lv.map (VLevel.eval ls)) r.b (keyArgs (M₁ M b C) ls Ds ρp) m := by
   unfold Is

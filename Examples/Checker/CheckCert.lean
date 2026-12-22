@@ -150,7 +150,7 @@ theorem certArgB_sound {E : VEnv} {U : Nat} {cv : Conv} (hcv : cv.Sound E) {Γ :
   · exact certArgWith_sound hcv h
 
 section
-variable (tr : Translated) (b : SBlock) (nuser : Nat)
+variable (kp : Soulgem.Spec.KProfile) (tr : Translated) (b : SBlock) (nuser : Nat)
 
 def certOKB (E : VEnv) (cv : Conv) (F : Fam) (Ks : List VExpr) (r : RBlock) : Bool :=
   let Ps := r.b.params.map (·.instL F.lv)
@@ -200,17 +200,17 @@ theorem certsOKB_sound {ds₀ : Name → Option VDefEq} (h₀ : ∀ c df, ds₀ 
   · cases this
 
 def nestedWFCB (ds₀ : Name → Option VDefEq) (u : UDecl) (env : VEnv) : Bool :=
-  decide (b.Certifies u.uvars u.nparams tr.types) && b.checkWF env && RestoreSafe tr b nuser &&
+  decide (b.Certifies u.uvars u.nparams tr.types) && b.checkWF env && RestoreSafe kp tr b nuser &&
   ((b.types.drop nuser).all fun t => t.ctors.all fun c => (env.constants c.name).isNone) &&
   ((List.range (b.ntypes - nuser)).all fun i => (env.constants (b.recName (nuser + i))).isNone) &&
   AuxMembers tr b nuser && RecNames b nuser &&
-  match b.add env with
-  | some envT => famsOKB (certTr tr rec fams) b nuser rec env envT fams && certsOKB tr b nuser rec fams envT ds₀
+  match b.add kp env with
+  | some envT => famsOKB kp (certTr tr rec fams) b nuser rec env envT fams && certsOKB tr b nuser rec fams envT ds₀
   | none => false
 
 theorem nestedWFCB_sound {ds₀ : Name → Option VDefEq} {u : UDecl} {env : VEnv}
-    (h₀ : ∀ c df, ds₀ c = some df → env.defeqs df) (h : nestedWFCB tr b nuser rec fams ds₀ u env = true) :
-    NestedWF tr b nuser rec env u fams := by
+    (h₀ : ∀ c df, ds₀ c = some df → env.defeqs df) (h : nestedWFCB kp tr b nuser rec fams ds₀ u env = true) :
+    NestedWF kp tr b nuser rec env u fams := by
   unfold nestedWFCB at h
   simp only [Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨⟨⟨⟨⟨⟨hc, hw⟩, hs⟩, ha1⟩, ha2⟩, hm⟩, hr⟩, hy⟩ := h
@@ -218,7 +218,7 @@ theorem nestedWFCB_sound {ds₀ : Name → Option VDefEq} {u : UDecl} {env : VEn
   split at hy
   · rename_i envT he
     simp only [Bool.and_eq_true] at hy
-    exact ⟨envT, he, famsOKB_sound (certTr tr rec fams) b nuser hy.1, certsOKB_sound tr b nuser rec fams envT
+    exact ⟨envT, he, famsOKB_sound kp (certTr tr rec fams) b nuser hy.1, certsOKB_sound tr b nuser rec fams envT
       (fun c df h => (Soulgem.Nested.add_le he).defeqs (h₀ c df h)) hy.2⟩
   · cases hy
 

@@ -36,6 +36,8 @@ def GoodL : Literal → Prop
   | .natVal _ => P ``Nat ∧ P ``Nat.zero ∧ P ``Nat.succ
   | .strVal _ => P ``Nat ∧ P ``Nat.zero ∧ P ``Nat.succ ∧ P ``String ∧ P ``Char ∧ P ``List.nil ∧ P ``List.cons ∧
       P ``String.ofList ∧ P ``Char.ofNat
+  | .byteArrayVal _ => P ``ByteArray.mk ∧ P ``Array.mk ∧ P ``UInt8 ∧ P ``UInt8.ofNat ∧ P ``List.nil ∧
+      P ``List.cons ∧ P ``Nat ∧ P ``Nat.zero ∧ P ``Nat.succ
 
 /-- Every constant and projection structure of `e` is in `P`, and its literals' constructor names. -/
 def Good : Expr → Prop
@@ -169,6 +171,14 @@ theorem good_toConstructor {l : Literal} (h : GoodL P l) : Good P l.toConstructo
     induction s.toList with
     | nil => exact ⟨hn, hC⟩
     | cons c cs ih => exact ⟨⟨⟨hc, hC⟩, ho, hN, hz, hs⟩, ih⟩
+  | byteArrayVal bs =>
+    obtain ⟨hB, hA, hU, hO, hn, hc, hN, hz, hs⟩ := h
+    simp only [Literal.toConstructor, Expr.byteArrayLitToConstructor, Good]
+    refine ⟨hB, ⟨hA, hU⟩, ?_⟩
+    generalize bs.toList = l
+    induction l with
+    | nil => exact ⟨hn, hU⟩
+    | cons b bs ih => exact ⟨⟨⟨hc, hU⟩, hO, hN, hz, hs⟩, ih⟩
 
 /-! ## The combinators of `Ag` -/
 
@@ -488,6 +498,14 @@ theorem whnfS_agree {look look' : Name → Option (List Name × Expr)} {kv kv' :
                         | (have hm'' := good_toConstructor hm'
                            generalize (Literal.natVal v).toConstructor = m'' at hm'' ⊢
                            iota_final)
+                    | byteArrayVal v =>
+                      dsimp only
+                      first
+                        | (refine Ag.bind (Ag.some (good_toConstructor hm')) fun m'' hm'' => ?_
+                           iota_final)
+                        | (have hm'' := good_toConstructor hm'
+                           generalize (Literal.byteArrayVal v).toConstructor = m'' at hm'' ⊢
+                           iota_final)
                   | _ =>
                     dsimp only
                     refine Ag.bind (Ag.map _ (etaMajor_agree hinfΓ hw hIg hm') fun r hr => good_getD hr hm')
@@ -519,6 +537,14 @@ theorem whnfS_agree {look look' : Name → Option (List Name × Expr)} {kv kv' :
                  proj_final)
               | (have hc := hm'
                  generalize Expr.lit (Literal.natVal v) = c at hc ⊢
+                 proj_final)
+          | byteArrayVal v =>
+            dsimp only
+            first
+              | (refine Ag.bind (Ag.some hm') fun c hc => ?_
+                 proj_final)
+              | (have hc := hm'
+                 generalize Expr.lit (Literal.byteArrayVal v) = c at hc ⊢
                  proj_final)
         | _ =>
           dsimp only
@@ -663,6 +689,7 @@ theorem inferW_agree {w w' : List Expr → Expr → Option Expr} {small small' :
       cases l with
       | natVal v => exact Ag.some (show P ``Nat from he.1)
       | strVal s => exact Ag.some (show P ``String from he.2.2.2.1)
+      | byteArrayVal _ => exact Ag.none _
     | proj S i e =>
       have hS : P S := he.1
       simp only [inferW]
@@ -786,15 +813,15 @@ theorem root_v {has has' : Name → Bool} {s : String} (hr : litRoot has' s = li
       have h2 : litRoot has' s = litNameQ s := by unfold litRoot; simp [h, hq']
       exact absurd (h2.symm.trans hr') (litNameQ_ne_litNameV s s)
 
-theorem trK_transfer {look look' : Name → Option (List Name × Expr)} {kv kv' : RecView} {env env' : VEnv}
+theorem trK_transfer {kp : Soulgem.Spec.KProfile} {look look' : Name → Option (List Name × Expr)} {kv kv' : RecView} {env env' : VEnv}
     {rec rec' : List RBlock} {Us : List Name} {U : Nat}
-    (hA : Agree P look look' kv kv' (typeOfEnvV kv.small env) (typeOfEnvV kv'.small env') (siteInfo kv.core rec)
-      (siteInfo kv'.core rec'))
+    (hA : Agree P look look' kv kv' (typeOfEnvV kv.small env) (typeOfEnvV kv'.small env') (siteInfo kp kv.core rec)
+      (siteInfo kp kv'.core rec'))
     (henv : env ≤ env') (hnat : NatRec rec → NatRec rec')
-    (hsite : ∀ S, P S → siteOf kv'.core rec' S = siteOf kv.core rec S) (hsiteAll : ∀ S, P S → siteOfAll kv'.core rec' S = siteOfAll kv.core rec S)
-    (hpi : ∀ S, P S → piSiteOf kv'.core rec' S = piSiteOf kv.core rec S)
-    {Γk : List Expr} {Γ : List VExpr} {e : Expr} {e' : VExpr} (h : TrK look kv env rec Us U Γk Γ e e') :
-    GoodC P Γk → Good P e → TrK look' kv' env' rec' Us U Γk Γ e e' := by
+    (hsite : ∀ S, P S → siteOf kp kv'.core rec' S = siteOf kp kv.core rec S) (hsiteAll : ∀ S, P S → siteOfAll kp kv'.core rec' S = siteOfAll kp kv.core rec S)
+    (hpi : ∀ S, P S → piSiteOf kp kv'.core rec' S = piSiteOf kp kv.core rec S)
+    {Γk : List Expr} {Γ : List VExpr} {e : Expr} {e' : VExpr} (h : TrK kp look kv env rec Us U Γk Γ e e') :
+    GoodC P Γk → Good P e → TrK kp look' kv' env' rec' Us U Γk Γ e e' := by
   induction h with
   | bvar hi => intro _ _; exact .bvar hi
   | sort hu => intro _ _; exact .sort hu
@@ -861,15 +888,15 @@ theorem trK_transfer {look look' : Name → Option (List Name × Expr)} {kv kv' 
     exact .projPi (ihe hΓ he.2) hinf' hwh' (ihT hΓ hT) hsp ((hpi _ hS).trans hst) hi hls hps (hte.mono henv)
       (hti.mono henv)
 
-theorem defImage_transfer {look look' : Name → Option (List Name × Expr)} {kv kv' : RecView} {env env' : VEnv}
+theorem defImage_transfer {kp : Soulgem.Spec.KProfile} {look look' : Name → Option (List Name × Expr)} {kv kv' : RecView} {env env' : VEnv}
     {rec rec' : List RBlock}
-    (hA : Agree P look look' kv kv' (typeOfEnvV kv.small env) (typeOfEnvV kv'.small env') (siteInfo kv.core rec)
-      (siteInfo kv'.core rec'))
+    (hA : Agree P look look' kv kv' (typeOfEnvV kv.small env) (typeOfEnvV kv'.small env') (siteInfo kp kv.core rec)
+      (siteInfo kp kv'.core rec'))
     (henv : env ≤ env') (hnat : NatRec rec → NatRec rec')
-    (hsite : ∀ S, P S → siteOf kv'.core rec' S = siteOf kv.core rec S) (hsiteAll : ∀ S, P S → siteOfAll kv'.core rec' S = siteOfAll kv.core rec S)
-    (hpi : ∀ S, P S → piSiteOf kv'.core rec' S = piSiteOf kv.core rec S)
+    (hsite : ∀ S, P S → siteOf kp kv'.core rec' S = siteOf kp kv.core rec S) (hsiteAll : ∀ S, P S → siteOfAll kp kv'.core rec' S = siteOfAll kp kv.core rec S)
+    (hpi : ∀ S, P S → piSiteOf kp kv'.core rec' S = piSiteOf kp kv.core rec S)
     {n : Name} {lps : List Name} {ty val : Expr} {ci : VDefVal} (hty : Good P ty) (hval : Good P val) :
-    DefImage look kv env rec n lps ty val ci → DefImage look' kv' env' rec' n lps ty val ci := by
+    DefImage kp look kv env rec n lps ty val ci → DefImage kp look' kv' env' rec' n lps ty val ci := by
   intro ⟨h1, h2, h3, h4⟩
   have hnil : GoodC P [] := fun _ h => nomatch h
   exact ⟨h1, h2, trK_transfer hA henv hnat hsite hsiteAll hpi h3 hnil hty,
@@ -914,18 +941,19 @@ theorem good_dropPis : ∀ (n : Nat) {e x : Expr}, Good P e → dropPis n e = so
   | 0, e, x, he, h => by simp only [dropPis, Option.some.injEq] at h; exact h ▸ he
   | n + 1, .forallE _ _ b _, x, he, h => by simp only [dropPis] at h; exact good_dropPis n he.2 h
 
-theorem trGo_agree (hA : Agree P look look' kv kv' typeOf typeOf' (siteInfo kv.core rec) (siteInfo kv'.core rec'))
-    (hsiteAll : ∀ S, P S → siteOfAll kv'.core rec' S = siteOfAll kv.core rec S)
-    (hpi : ∀ S, P S → piSiteOf kv'.core rec' S = piSiteOf kv.core rec S) {Us : List Name} {n : Nat}
+theorem trGo_agree {kp : Soulgem.Spec.KProfile} (hA : Agree P look look' kv kv' typeOf typeOf' (siteInfo kp kv.core rec) (siteInfo kp kv'.core rec'))
+    (hsiteAll : ∀ S, P S → siteOfAll kp kv'.core rec' S = siteOfAll kp kv.core rec S)
+    (hpi : ∀ S, P S → piSiteOf kp kv'.core rec' S = piSiteOf kp kv.core rec S) {Us : List Name} {n : Nat}
     {tr tr' : List Expr → Expr → Option VExpr}
     (htr : ∀ Γ x, GoodC P Γ → Good P x → Ag (fun _ => True) (tr Γ x) (tr' Γ x)) :
     ∀ (e : Expr) {Γ : List Expr}, GoodC P Γ → Good P e →
-      Ag (fun _ => True) (trGo look kv typeOf rec Us n tr Γ e) (trGo look' kv' typeOf' rec' Us n tr' Γ e)
+      Ag (fun _ => True) (trGo kp look kv typeOf rec Us n tr Γ e) (trGo kp look' kv' typeOf' rec' Us n tr' Γ e)
   | .bvar _, _, _, _ => by simp only [trGo]; exact Ag.true _
   | .fvar _, _, _, _ => by simp only [trGo]; exact Ag.none _
   | .mvar _, _, _, _ => by simp only [trGo]; exact Ag.none _
   | .sort _, _, _, _ => by simp only [trGo]; exact Ag.true _
   | .lit (.natVal _), _, _, _ => by simp only [trGo, litImage]; exact Ag.true _
+  | .lit (.byteArrayVal _), _, _, _ => by simp only [trGo]; exact Ag.none _
   | .lit (.strVal s), _, _, _ => by
     simp only [trGo, litImage, hA.rootEq s]
     exact Ag.true _
@@ -962,11 +990,11 @@ theorem trGo_agree (hA : Agree P look look' kv kv' typeOf typeOf' (siteInfo kv.c
     rw [hsiteAll S he.1, hpi S he.1]
     exact Ag.true _
 
-theorem trF_agree (hA : Agree P look look' kv kv' typeOf typeOf' (siteInfo kv.core rec) (siteInfo kv'.core rec'))
-    (hsiteAll : ∀ S, P S → siteOfAll kv'.core rec' S = siteOfAll kv.core rec S)
-    (hpi : ∀ S, P S → piSiteOf kv'.core rec' S = piSiteOf kv.core rec S) {Us : List Name} :
+theorem trF_agree {kp : Soulgem.Spec.KProfile} (hA : Agree P look look' kv kv' typeOf typeOf' (siteInfo kp kv.core rec) (siteInfo kp kv'.core rec'))
+    (hsiteAll : ∀ S, P S → siteOfAll kp kv'.core rec' S = siteOfAll kp kv.core rec S)
+    (hpi : ∀ S, P S → piSiteOf kp kv'.core rec' S = piSiteOf kp kv.core rec S) {Us : List Name} :
     ∀ (n : Nat) (Γ : List Expr) (e : Expr), GoodC P Γ → Good P e →
-      Ag (fun _ => True) (trF look kv typeOf rec Us n Γ e) (trF look' kv' typeOf' rec' Us n Γ e)
+      Ag (fun _ => True) (trF kp look kv typeOf rec Us n Γ e) (trF kp look' kv' typeOf' rec' Us n Γ e)
   | 0, _, _, _, _ => by simp only [trF]; exact Ag.none _
   | n + 1, Γ, e, hΓ, he => by
     simp only [trF]
@@ -1165,17 +1193,17 @@ theorem agree_withTys {tys : List InductiveType} {lps : List Name} (htys : ∀ t
   siteGood := hA.siteGood
   rootEq := rootEq_withTys htq hA.rootEq
 
-theorem buildK_agree (hA : Agree P look look' kv kv' typeOf typeOf' (siteInfo kv.core rec) (siteInfo kv'.core rec'))
-    (hsiteAll : ∀ S, P S → siteOfAll kv'.core rec' S = siteOfAll kv.core rec S)
-    (hpi : ∀ S, P S → piSiteOf kv'.core rec' S = piSiteOf kv.core rec S) {n : Nat} {lps : List Name} {nps : Nat}
+theorem buildK_agree {kp : Soulgem.Spec.KProfile} (hA : Agree P look look' kv kv' typeOf typeOf' (siteInfo kp kv.core rec) (siteInfo kp kv'.core rec'))
+    (hsiteAll : ∀ S, P S → siteOfAll kp kv'.core rec' S = siteOfAll kp kv.core rec S)
+    (hpi : ∀ S, P S → piSiteOf kp kv'.core rec' S = piSiteOf kp kv.core rec S) {n : Nat} {lps : List Name} {nps : Nat}
     {tys : List InductiveType} (htys : ∀ t ∈ tys, Good P t.type ∧ ∀ c ∈ t.ctors, Good P c.type) (htq : QVFree tys) :
-    Ag (fun _ => True) (buildK n look kv typeOf rec lps nps tys) (buildK n look' kv' typeOf' rec' lps nps tys) := by
+    Ag (fun _ => True) (buildK kp n look kv typeOf rec lps nps tys) (buildK kp n look' kv' typeOf' rec' lps nps tys) := by
   have hA' := agree_withTys (lps := lps) (fun t ht => (htys t ht).1) htq hA
   have hnil : GoodC P [] := fun _ h => nomatch h
   have htr := trF_agree (Us := lps) hA' hsiteAll hpi n
   have hw : ∀ Γ x, GoodC P Γ → Good P x → Ag (Good P)
-      (whnfK look kv (withTys tys lps typeOf) (siteInfo kv.core rec) n Γ x)
-      (whnfK look' kv' (withTys tys lps typeOf') (siteInfo kv'.core rec') n Γ x) :=
+      (whnfK look kv (withTys tys lps typeOf) (siteInfo kp kv.core rec) n Γ x)
+      (whnfK look' kv' (withTys tys lps typeOf') (siteInfo kp kv'.core rec') n Γ x) :=
     fun _ _ hΓ hx => whnfK_agree hA' n hΓ hx
   unfold buildK
   dsimp only

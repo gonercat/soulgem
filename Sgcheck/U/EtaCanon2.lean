@@ -30,8 +30,8 @@ open Lean Lean4Lean Lean4Lean.VEnv Lean4Lean.VEnv.Glued Soulgem.BlockModel Soulg
 
 variable {b : SBlock} {c : SCtor} {K : Base} {E : VEnv}
 
-theorem paramsSE (_hKo : K.env.Ordered) (_hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
-    (H : EtaBase E b c) {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U) {O : Oracle}
+theorem paramsSE {kp : Soulgem.Spec.KProfile} (_hKo : K.env.Ordered) (_hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
+    (H : EtaBase kp E b c) {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U) {O : Oracle}
     {es : List (VExpr × VExpr × List Tok)} {σ' : VExpr.Subst} {ρ' : SEnv}
     (htel : TelRaw K O (b.params.map (VExpr.instL ls)) .id ρnil es σ' ρ') :
     ∀ i ≤ b.nparams, Ctx.SubstEq K.env K.U K.Γ (entσ .id (es.take i)) (entσ .id (es.take i))
@@ -57,8 +57,8 @@ theorem paramsSE (_hKo : K.env.Ordered) (_hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)
     simp only [List.getElem_map, getElem!_pos b.params i hil] at htyp ⊢
     exact htyp
 
-theorem fieldsSE (_hKo : K.env.Ordered) (_hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
-    (H : EtaBase E b c) {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U) {σa σb : VExpr.Subst}
+theorem fieldsSE {kp : Soulgem.Spec.KProfile} (_hKo : K.env.Ordered) (_hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
+    (H : EtaBase kp E b c) {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U) {σa σb : VExpr.Subst}
     (W0 : Ctx.SubstEq K.env K.U K.Γ σa σb (b.params.reverse.map (VExpr.instL ls))) (ts : List VExpr)
     (hts : ∀ k (hk : k < ts.length),
       Ctx.SubstEq K.env K.U K.Γ (tσ σa (ts.take k)) (tσ σb (ts.take k)) ((b.fieldCtx c k).map (VExpr.instL ls)) →
@@ -96,8 +96,8 @@ theorem fieldsSE (_hKo : K.env.Ordered) (_hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)
     refine .cons (u := ((c.fields[a]!).sort).inst ls) hW (((H.hFt a hnf).1.instL hls).mono hle) ?_
     exact hts a (by omega) hW
 
-theorem paramsRel (_hKo : K.env.Ordered) (_hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
-    (H : EtaBase E b c) {ls0 : List VLevel} (hwf0 : ∀ l ∈ ls0, l.WF K.U) {O : Oracle}
+theorem paramsRel {kp : Soulgem.Spec.KProfile} (_hKo : K.env.Ordered) (_hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
+    (H : EtaBase kp E b c) {ls0 : List VLevel} (hwf0 : ∀ l ∈ ls0, l.WF K.U) {O : Oracle}
     {es0 : List (VExpr × VExpr × List Tok)} {σ0 : VExpr.Subst} {ρ0 : SEnv}
     (hT0 : TelRaw K O ((b.params ++ (b.types[0]!).indices).map (VExpr.instL ls0)) .id ρnil es0 σ0 ρ0)
     {esP : List (VExpr × VExpr × List Tok)}
@@ -139,8 +139,8 @@ theorem paramsRel (_hKo : K.env.Ordered) (_hΓ₀ : OnCtx K.Γ (K.env.IsType K.U
     · rw [← h]; exact htyp
     · exact h
 
-theorem asSE0 (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
-    (H : EtaBase E b c) {ls0 : List VLevel} (hwf0 : ∀ l ∈ ls0, l.WF K.U) {O : Oracle}
+theorem asSE0 {kp : Soulgem.Spec.KProfile} (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
+    (H : EtaBase kp E b c) {ls0 : List VLevel} (hwf0 : ∀ l ∈ ls0, l.WF K.U) {O : Oracle}
     {es0 : List (VExpr × VExpr × List Tok)} {σ0 : VExpr.Subst} {ρ0 : SEnv}
     (hT0 : TelRaw K O ((b.params ++ (b.types[0]!).indices).map (VExpr.instL ls0)) .id ρnil es0 σ0 ρ0)
     {as : List (VExpr × VExpr)} (hargs : ArgsEq K as (es0.map fun e => (e.1, e.2.1)))
@@ -186,8 +186,8 @@ theorem asSE0 (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hl
     rw [getElem!_pos b.params i hil] at hconv
     exact .defeqDF hconv.symm h1
 
-theorem chain_se (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
-    (H : EtaBase E b c) {ls0 L : List VLevel} (hwf0 : ∀ l ∈ ls0, l.WF K.U) (hL : ∀ l ∈ L, l.WF K.U)
+theorem chain_se {kp : Soulgem.Spec.KProfile} (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
+    (H : EtaBase kp E b c) {ls0 L : List VLevel} (hwf0 : ∀ l ∈ ls0, l.WF K.U) (hL : ∀ l ∈ L, l.WF K.U)
     (eL : List.Forall₂ (· ≈ ·) L ls0) {O : Oracle}
     {es0 : List (VExpr × VExpr × List Tok)} {σ0 : VExpr.Subst} {ρ0 : SEnv}
     (hT0 : TelRaw K O ((b.params ++ (b.types[0]!).indices).map (VExpr.instL ls0)) .id ρnil es0 σ0 ρ0)

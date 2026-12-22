@@ -86,40 +86,40 @@ theorem forallTel_snoc (r a : VExpr) : ∀ l : List VExpr, forallTel (l ++ [a]) 
   | A :: l => by simp only [List.cons_append, forallTel, forallTel_snoc r a l]
 
 open Soulgem.Spec in
-theorem motiveTy_ends {b : SBlock} (hl : b.large = false) (j : Nat) :
-    EndsProp ((b.types[j]!).indices.length + 1) (b.motiveTy j) := by
-  have e : b.elimSort = .sort .zero := by simp [SBlock.elimSort, hl]
+theorem motiveTy_ends {kp : Soulgem.Spec.KProfile} {b : SBlock} (hl : b.largeK kp = false) (j : Nat) :
+    EndsProp ((b.types[j]!).indices.length + 1) (b.motiveTy kp j) := by
+  have e : b.elimSort kp = .sort .zero := by simp [SBlock.elimSort, hl]
   unfold SBlock.motiveTy
   simp only [e, spec_forallTel_eq]
   refine ⟨_, ?_, (forallTel_snoc _ _ _).symm⟩
   simp
 
 open Soulgem.Spec in
-theorem iotaTel_motive (b : SBlock) {d : Nat} (q : Nat) (hd : d < b.ntypes) :
-    ∃ h : b.nparams + d < (iotaTel b d q).length, (iotaTel b d q)[b.nparams + d] = b.motiveTy d := by
-  have hl := preTel_length b d q
-  have hlt : b.nparams + d < b.preTel.length := by rw [hl]; simp only [SBlock.pre, SBlock.ntypes] at hd ⊢; omega
+theorem iotaTel_motive {kp : Soulgem.Spec.KProfile} (b : SBlock) {d : Nat} (q : Nat) (hd : d < b.ntypes) :
+    ∃ h : b.nparams + d < (iotaTel kp b d q).length, (iotaTel kp b d q)[b.nparams + d] = b.motiveTy kp d := by
+  have hl := preTel_length (kp := kp) b d q
+  have hlt : b.nparams + d < (b.preTel kp).length := by rw [hl]; simp only [SBlock.pre, SBlock.ntypes] at hd ⊢; omega
   refine ⟨by rw [iotaTel_length]; simp only [SBlock.pre, SBlock.ntypes] at hd ⊢; omega, ?_⟩
   simp only [iotaTel]
   rw [List.getElem_append_left hlt]
   simp only [SBlock.preTel]
   simp only [SBlock.ntypes] at hd
-  have h1 : b.nparams + d < (List.map (fun i => b.binder b.params[i]!) (List.range b.nparams) ++
-      List.map b.motiveTy (List.range b.ntypes)).length := by
+  have h1 : b.nparams + d < (List.map (fun i => b.binder kp b.params[i]!) (List.range b.nparams) ++
+      List.map (b.motiveTy kp) (List.range b.ntypes)).length := by
     simp only [List.length_append, List.length_map, List.length_range, SBlock.ntypes]; omega
-  have h2 : (List.map (fun i => b.binder b.params[i]!) (List.range b.nparams)).length ≤ b.nparams + d := by
+  have h2 : (List.map (fun i => b.binder kp b.params[i]!) (List.range b.nparams)).length ≤ b.nparams + d := by
     simp only [List.length_map, List.length_range]; omega
   rw [List.getElem_append_left h1, List.getElem_append_right h2]
   simp only [List.getElem_map, List.getElem_range, List.length_map, List.length_range, Nat.add_sub_cancel_left]
 
 open Soulgem.Spec in
-theorem iotaRes_prop {b : SBlock} {d q : Nat} (hl : b.large = false) (hd : d < b.ntypes)
+theorem iotaRes_prop {kp : Soulgem.Spec.KProfile} {b : SBlock} {d q : Nat} (hl : b.largeK kp = false) (hd : d < b.ntypes)
     (hidx : (iCtor b d q).idx.length = (b.types[d]!).indices.length) {E : VEnv} (hE : E.Ordered)
-    (hI : E.InjChain) (hwf : (b.iota d q).WF E) :
-    E.HasType b.recUvars (iotaTel b d q).reverse (iotaRes b d q) (.sort .zero) := by
-  have heq := iota_eq b d q
+    (hI : E.InjChain) (hwf : (b.iota kp d q).WF E) :
+    E.HasType (b.recUvars kp) (iotaTel kp b d q).reverse (iotaRes kp b d q) (.sort .zero) := by
+  have heq := iota_eq (kp := kp) b d q
   rw [heq] at hwf
-  have hL : TelTyped E b.recUvars [] (iotaTel b d q) (iotaLb b d q) (iotaRes b d q) :=
+  have hL : TelTyped E (b.recUvars kp) [] (iotaTel kp b d q) (iotaLb kp b d q) (iotaRes kp b d q) :=
     telTyped_of_hasType hI hE trivial hwf.1
   have hctx := Glued.TelTyped.ctx hL trivial
   have hbody := Glued.TelTyped.body hL
@@ -127,16 +127,16 @@ theorem iotaRes_prop {b : SBlock} {d q : Nat} (hl : b.large = false) (hd : d < b
   obtain ⟨u, hres⟩ := IsDefEq.isType hE hctx hbody
   obtain ⟨hlt, hent⟩ := iotaTel_motive b q hd
   obtain ⟨T, hlk, tel', hlen, rfl⟩ := lookup_rev (P := EndsProp ((b.types[d]!).indices.length + 1))
-    (fun _ h => h.lift) (iotaTel b d q) [] (b.nparams + d) hlt (hent ▸ motiveTy_ends hl d)
+    (fun _ h => h.lift) (iotaTel kp b d q) [] (b.nparams + d) hlt (hent ▸ motiveTy_ends hl d)
   rw [List.append_nil] at hlk
-  have hvar := (IsDefEq.bvar hlk : E.HasType b.recUvars _ _ _)
-  have hres' : iotaRes b d q = appN (.bvar ((iotaTel b d q).length - 1 - (b.nparams + d)))
-      (iIdx b d q ++ [iIntro b d q]) := by
+  have hvar := (IsDefEq.bvar hlk : E.HasType (b.recUvars kp) _ _ _)
+  have hres' : iotaRes kp b d q = appN (.bvar ((iotaTel kp b d q).length - 1 - (b.nparams + d)))
+      (iIdx kp b d q ++ [iIntro kp b d q]) := by
     rw [appN_snoc, iotaTel_length]; rfl
   rw [hres'] at hres ⊢
-  have hlen' : (iIdx b d q ++ [iIntro b d q]).length = tel'.length := by
+  have hlen' : (iIdx kp b d q ++ [iIntro kp b d q]).length = tel'.length := by
     simp [iIdx_length, hidx, hlen]
-  have := hasType_appN_res hI hE hctx (iIdx b d q ++ [iIntro b d q]) tel' _ (.sort .zero) .id hlen' hres
+  have := hasType_appN_res hI hE hctx (iIdx kp b d q ++ [iIntro kp b d q]) tel' _ (.sort .zero) .id hlen' hres
     (by rw [subst_id]; exact hvar)
   obtain ⟨w, hdf⟩ := this
   have wf := hdf.sort_inv_l hE

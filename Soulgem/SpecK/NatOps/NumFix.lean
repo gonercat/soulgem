@@ -8,7 +8,7 @@ import all Lean.Level
 
 @[expose] public section
 
-/-! The shared numeral-family layers (a file that this repository does not hold §7, draft 2 -/
+/-! The shared numeral-family layers -/
 
 namespace Soulgem.SpecK.NatOps
 open Lean4Lean VExpr VEnv

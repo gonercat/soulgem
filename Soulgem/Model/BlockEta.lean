@@ -23,8 +23,8 @@ variable {V : Type u} [SetTheory V]
 namespace BlockModel
 open BlockSem
 
-theorem etaCtor_spec {b : SBlock} {c : SCtor} (h : b.etaCtor? = some c) :
-    ∃ t, b.types = [t] ∧ t.indices = [] ∧ b.large = true ∧ t.ctors = [c] ∧
+theorem etaCtor_spec {b : SBlock} {c : SCtor} (h : b.etaCtor? kp = some c) :
+    ∃ t, b.types = [t] ∧ t.indices = [] ∧ b.largeK kp = true ∧ t.ctors = [c] ∧
       (∀ f ∈ c.fields, (∃ w, f.cert = .plain w) ∧ mentions b.names f.ty = false) := by
   unfold SBlock.etaCtor? at h
   split at h
@@ -46,9 +46,9 @@ theorem etaCtor_spec {b : SBlock} {c : SCtor} (h : b.etaCtor? = some c) :
     · cases h
   · cases h
 
-theorem etaCtor_facts {b : SBlock} {c : SCtor} (h : b.etaCtor? = some c) :
+theorem etaCtor_facts {b : SBlock} {c : SCtor} (h : b.etaCtor? kp = some c) :
     b.ntypes = 1 ∧ b.nctors = 1 ∧ ctorsOf b 0 = [c] ∧ (b.types[0]!).indices = [] ∧
-      b.ctorBase 0 = 0 ∧ c.recFields = [] ∧ b.large = true := by
+      b.ctorBase 0 = 0 ∧ c.recFields = [] ∧ b.largeK kp = true := by
   obtain ⟨t, ht, hi, hlg, hc, hpl⟩ := etaCtor_spec h
   refine ⟨by simp [SBlock.ntypes, ht], by simp [SBlock.nctors, SBlock.ctors, ht, hc],
     by simp [ctorsOf, ht, hc], by simp [ht, hi], by simp [SBlock.ctorBase], ?_, hlg⟩
@@ -60,8 +60,8 @@ theorem etaCtor_facts {b : SBlock} {c : SCtor} (h : b.etaCtor? = some c) :
   rw [List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem ha']
   simp [hw]
 
-theorem blev_cons {b : SBlock} (hlg : b.large = true) (s : Nat) {ls : List Nat}
-    (hl : ls.length = b.uvars) : blev b (s :: ls) = ls := by
+theorem blev_cons {b : SBlock} (hlg : b.largeK kp = true) (s : Nat) {ls : List Nat}
+    (hl : ls.length = b.uvars) : blev kp b (s :: ls) = ls := by
   apply List.ext_getElem (by simp [blev, SBlock.blockLevels, hl])
   intro i h1 h2
   simp [blev, SBlock.blockLevels, hlg, VLevel.eval, List.getD_eq_getElem?_getD]
@@ -126,8 +126,8 @@ theorem foldl_addDefEq_le : ∀ (rs : List VDefEq) (env : VEnv), env ≤ rs.fold
   | [], _ => VEnv.LE.rfl
   | _ :: rs, _env => VEnv.addDefEq_le.trans (foldl_addDefEq_le rs _)
 
-theorem addEta_le (b : SBlock) (env : VEnv) : env ≤ b.addEta env :=
-  foldl_addDefEq_le b.etaRules env
+theorem addEta_le (b : SBlock) (env : VEnv) : env ≤ b.addEta kp env :=
+  foldl_addDefEq_le (b.etaRules kp) env
 
 namespace Setting
 variable {M : CInterp V} {env env₁ : VEnv} {b : SBlock} (S : Setting M env env₁ b)
@@ -154,12 +154,12 @@ namespace Setting
 variable {M : CInterp V} {env env₁ : VEnv} {b : SBlock} (S : Setting M env env₁ b)
 include S
 variable {env₂ env₃ : VEnv} (h2 : addFold env₁ (ctorConsts b) = some env₂)
-  (h3 : addFold env₂ (recConsts b) = some env₃)
+  (h3 : addFold env₂ (recConsts kp b) = some env₃)
 include h2 h3
 
-theorem type_apps {c : SCtor} (hc : b.etaCtor? = some c) {ls : List Nat}
+theorem type_apps {c : SCtor} (hc : b.etaCtor? kp = some c) {ls : List Nat}
     {ps : List V} (hps : Ext M ls b.params [] ps) :
-    ps.foldl app (M₃ M b (b.types[0]!).name ls) = app (carrier M ls b ps.reverse 0)
+    ps.foldl app (M₃ kp M b (b.types[0]!).name ls) = app (carrier M ls b ps.reverse 0)
         (mkTower []) := by
   obtain ⟨hnt, -, -, hidx, -, -, -⟩ := etaCtor_facts hc
   have hd : 0 < b.ntypes := by omega
@@ -173,11 +173,11 @@ theorem type_apps {c : SCtor} (hc : b.etaCtor? = some c) {ls : List Nat}
     (by rw [hidx]; exact .nil)
   simpa using this
 
-theorem field_mem_sort {c : SCtor} (hc : b.etaCtor? = some c) {ls : List Nat}
+theorem field_mem_sort {c : SCtor} (hc : b.etaCtor? kp = some c) {ls : List Nat}
     (hl : ls.length = b.uvars) {ps : List V} (hps : Ext M ls b.params [] ps) {a : Nat}
     (ha : a < c.fields.length) {fs : List V} (hfs : fs.length = a)
     (hfit : FFit M ls (carrier M ls b ps.reverse) (c.fields.take a) ps.reverse fs) :
-    interp (M₃ M b) ls (c.fields[a]!).ty (fs.reverse ++ ps.reverse) ∈ˢ
+    interp (M₃ kp M b) ls (c.fields[a]!).ty (fs.reverse ++ ps.reverse) ∈ˢ
       univ ((c.fields[a]!).sort.eval ls) := by
   obtain ⟨hnt, -, hcs, -, -, -, -⟩ := etaCtor_facts hc
   have hd : 0 < b.ntypes := by omega
@@ -192,54 +192,54 @@ theorem field_mem_sort {c : SCtor} (hc : b.etaCtor? = some c) {ls : List Nat}
   rw [interp_congr (hct.mono fun x hx => BlockModel.Setting.hag₃₁ h2 h3 x hx)]
   simpa [interp] using hs
 
-theorem rec_struct {c : SCtor} (hc : b.etaCtor? = some c) {ls : List Nat}
-    (hl : ls.length = b.recUvars) {ps : List V} (hps : Ext M (blev b ls) b.params [] ps)
+theorem rec_struct {c : SCtor} (hc : b.etaCtor? kp = some c) {ls : List Nat}
+    (hl : ls.length = b.recUvars kp) {ps : List V} (hps : Ext M (blev kp b ls) b.params [] ps)
         {mot mn : V}
-    (hmot : mot ∈ˢ interp (M₃ M b) ls (b.motiveTy 0) ps.reverse)
-    (hmn : mn ∈ˢ interp (M₃ M b) ls (b.minorTy 0 c (b.nparams + 1)) (mot :: ps.reverse))
-    {fs : List V} (hfit : FFit M (blev b ls) (carrier M (blev b ls) b ps.reverse) c.fields
+    (hmot : mot ∈ˢ interp (M₃ kp M b) ls (b.motiveTy kp 0) ps.reverse)
+    (hmn : mn ∈ˢ interp (M₃ kp M b) ls (b.minorTy kp 0 c (b.nparams + 1)) (mot :: ps.reverse))
+    {fs : List V} (hfit : FFit M (blev kp b ls) (carrier M (blev kp b ls) b ps.reverse) c.fields
         ps.reverse fs) :
-    (ps ++ [mot, mn, enc (blev b ls) b 0 fs]).foldl app
-        (M₃ M b (b.recName 0) (b.recLevels.map (VLevel.eval ls))) = fs.foldl app mn ∧
-      fs.foldl app mn ∈ˢ app mot (enc (blev b ls) b 0 fs) := by
+    (ps ++ [mot, mn, enc (blev kp b ls) b 0 fs]).foldl app
+        (M₃ kp M b (b.recName 0) ((b.recLevels kp).map (VLevel.eval ls))) = fs.foldl app mn ∧
+      fs.foldl app mn ∈ˢ app mot (enc (blev kp b ls) b 0 fs) := by
   obtain ⟨hnt, hnc, hcs, hidx, hcb, hrf, hlg⟩ := etaCtor_facts hc
   obtain ⟨t, ht, hti, -, htc, -⟩ := etaCtor_spec hc
   have hcq : (ctorsOf b 0)[0]? = some c := by rw [hcs]; rfl
   have hd : 0 < b.ntypes := by omega
   have hc' : c ∈ (b.types[0]!).ctors := List.mem_of_getElem? hcq
-  have hag := BlockModel.Setting.hag₃₁ (M := M) h2 h3
-  have hM3 := S.model₃₁ h2 h3
-  have hlb := blev_length b ls
-  have hP := (S.ext_params hag hM3 ps).mpr hps
-  have hT : Ext (M₃ M b) ls ((List.range b.ntypes).map b.motiveTy) (ps.reverse ++ []) [mot] := by
+  have hag := BlockModel.Setting.hag₃₁ (kp := kp) (M := M) h2 h3
+  have hM3 := S.model₃₁ (kp := kp) h2 h3
+  have hlb := blev_length kp b ls
+  have hP := (S.ext_params (kp := kp) hag hM3 ps).mpr hps
+  have hT : Ext (M₃ kp M b) ls ((List.range b.ntypes).map (b.motiveTy kp)) (ps.reverse ++ []) [mot] := by
     rw [hnt]; exact .cons (by simpa using hmot) .nil
-  have hml : minorList b = [b.minorTy 0 c (b.nparams + 1)] := by
+  have hml : minorList kp b = [b.minorTy kp 0 c (b.nparams + 1)] := by
     unfold minorList
     rw [hnt]
     simp [ht, htc, hcb]
-  have hN : Ext (M₃ M b) ls (minorList b) ((ps ++ [mot]).reverse ++ []) [mn] := by
+  have hN : Ext (M₃ kp M b) ls (minorList kp b) ((ps ++ [mot]).reverse ++ []) [mn] := by
     rw [hml]; exact .cons (by simpa using hmn) .nil
   obtain ⟨-, hmotl, hminl, hMot, hMin⟩ := S.pre_facts hag hM3
       (BlockModel.Setting.hctor₃ h2 h3) hP hT hN
-  have hpre : Ext (M₃ M b) ls b.preTel [] (ps ++ [mot] ++ [mn]) := by
+  have hpre : Ext (M₃ kp M b) ls (b.preTel kp) [] (ps ++ [mot] ++ [mn]) := by
     rw [preTel_eq]
     exact Ext.append (Ext.append hP (by simpa using hT)) (by simpa using hN)
-  let iv := c.idx.map (interp M (blev b ls) · (fs.reverse ++ ps.reverse))
-  have hiv : Ext M (blev b ls) (b.types[0]!).indices ps.reverse iv := S.ctor_result hlb hcq hps hfit
+  let iv := c.idx.map (interp M (blev kp b ls) · (fs.reverse ++ ps.reverse))
+  have hiv : Ext M (blev kp b ls) (b.types[0]!).indices ps.reverse iv := S.ctor_result hlb hcq hps hfit
   have hiv0 : iv = [] := by
     have := Ext.length_eq M _ hiv; rw [hidx] at this; simpa using this
   have hK := S.hK
   have hs := S.hSmall hlb hps
   have hB := S.hBound hlb hps
-  have hi : mkTower iv ∈ˢ Is M (blev b ls) b ps.reverse 0 := mkTower_mem_extSet M _ hiv
+  have hi : mkTower iv ∈ˢ Is M (blev kp b ls) b ps.reverse 0 := mkTower_mem_extSet M _ hiv
   have henc := enc_mem hK hs hB hd hcq hfit hi
-  have hu : tagged 0 (mkTower iv) (enc (blev b ls) b 0 fs) ∈ˢ U M (blev b ls) b ps.reverse :=
+  have hu : tagged 0 (mkTower iv) (enc (blev kp b ls) b 0 fs) ∈ˢ U M (blev kp b ls) b ps.reverse :=
     mem_unionSet.mpr ⟨0, hd, _, hi, _, henc, rfl⟩
-  have hdec : Dec M (blev b ls) b ps.reverse (tagged 0 (mkTower iv) (enc (blev b ls) b 0 fs))
+  have hdec : Dec M (blev kp b ls) b ps.reverse (tagged 0 (mkTower iv) (enc (blev kp b ls) b 0 fs))
       (0, 0, fs) :=
     ⟨mkTower iv, hi, ⟨c, hcq, hfit, rfl⟩, rfl⟩
-  have huq : elimLev b ls ≠ 0 → lev (blev b ls) b = 0 → HUniq M (blev b ls) b ps.reverse :=
-    fun _ h0 => S.hUniq hlb hps h0 hlg
+  have huq : elimLev kp b ls ≠ 0 → lev (blev kp b ls) b = 0 → HUniq M (blev kp b ls) b ps.reverse :=
+    fun _ h0 => S.hUniqK hlb hps h0 hlg
   have hcall := S.rec_call_eq h2 h3 hl hpre hps hmotl hminl hd hiv henc
   rw [hiv0] at hcall
   simp only [List.append_nil] at hcall
@@ -253,14 +253,14 @@ theorem rec_struct {c : SCtor} (hc : b.etaCtor? = some c) {ls : List Nat}
   simp only [] at hrec
   rw [projList_mkTower _ _ (by simp [nidx, ht, hti])] at hrec
   simp only [List.foldl_nil, List.getD_cons_zero] at hrec
-  have e : ps ++ [mot, mn, enc (blev b ls) b 0 fs] = ps ++ [mot] ++ [mn] ++
-      [enc (blev b ls) b 0 fs] := by
+  have e : ps ++ [mot, mn, enc (blev kp b ls) b 0 fs] = ps ++ [mot] ++ [mn] ++
+      [enc (blev kp b ls) b 0 fs] := by
     simp
   rw [e, hcall, hstep]
   rw [hstep] at hrec
   exact ⟨by simp, by simpa using hrec⟩
 
-theorem rec_val_core {c : SCtor} (hc : b.etaCtor? = some c) {ls : List Nat}
+theorem rec_val_core {c : SCtor} (hc : b.etaCtor? kp = some c) {ls : List Nat}
     (hl : ls.length = b.uvars)
     {ps zs : List V} (hps : Ext M ls b.params [] ps) {d : Nat} (hd : b.nparams + zs.length = d)
     (lv : VLevel) (mot : V) (h : List V → V) {fs : List V}
@@ -268,32 +268,32 @@ theorem rec_val_core {c : SCtor} (hc : b.etaCtor? = some c) {ls : List Nat}
     (hmotS : mot ∈ˢ cpi (app (carrier M ls b ps.reverse 0) (mkTower [])) fun _ => univ (lv.eval ls))
     (hH : ∀ fs', FFit M ls (carrier M ls b ps.reverse) c.fields ps.reverse fs' →
       h (ps ++ zs ++ fs').reverse ∈ˢ app mot (enc ls b 0 fs')) :
-    (ps ++ [mot, Soulgem.lamTel (M₃ M b) ls (b.etaFields c d) h (ps ++ zs).reverse,
+    (ps ++ [mot, Soulgem.lamTel (M₃ kp M b) ls (b.etaFields c d) h (ps ++ zs).reverse,
         enc ls b 0 fs]).foldl
-      app (M₃ M b (b.recName 0) (lv.eval ls :: ls)) = h (ps ++ zs ++ fs).reverse := by
+      app (M₃ kp M b (b.recName 0) (lv.eval ls :: ls)) = h (ps ++ zs ++ fs).reverse := by
   obtain ⟨hnt, -, hcs, hidx, -, hrf, hlg⟩ := etaCtor_facts hc
   have hcq : (ctorsOf b 0)[0]? = some c := by rw [hcs]; rfl
   have hd0 : 0 < b.ntypes := by omega
   have hc' : c ∈ (b.types[0]!).ctors := List.mem_of_getElem? hcq
-  have hag := BlockModel.Setting.hag₃₁ (M := M) h2 h3
-  have hM3 := S.model₃₁ h2 h3
+  have hag := BlockModel.Setting.hag₃₁ (kp := kp) (M := M) h2 h3
+  have hM3 := S.model₃₁ (kp := kp) h2 h3
   have hplen : ps.length = b.nparams := by rw [Ext.length_eq M _ hps]; rfl
-  have hl' : (lv.eval ls :: ls).length = b.recUvars := by simp [SBlock.recUvars, hlg, hl]
-  have hb : blev b (lv.eval ls :: ls) = ls := blev_cons hlg _ hl
+  have hl' : (lv.eval ls :: ls).length = b.recUvars kp := by simp [SBlock.recUvars, hlg, hl]
+  have hb : blev kp b (lv.eval ls :: ls) = ls := blev_cons hlg _ hl
   have hcidx : c.idx = [] := by
     have := Ext.length_eq M _ (S.ctor_result hl hcq hps hfit)
     rw [hidx] at this; simpa using this
   have hpsc : Ext (Mc M b) ls b.params [] ps :=
     (Ext.congrM (M := M) (M' := Mc M b) (fun _ h => h) fun A hA =>
       (S.free₀ (S.params_consts' A hA)).mono fun _ h => h.symm).mp hps
-  have hpsM : Ext (M₃ M b) ls b.params [] ps :=
+  have hpsM : Ext (M₃ kp M b) ls b.params [] ps :=
     (Ext.congrM (fun x h => h) fun A hA => ((S.free₀ (C := fun ls ρp => carrier M ls b ρp)
       (S.params_consts' A hA)).and ((S.params_consts' A hA).mono fun _ => Dom.mono S.le₁)).mono
         fun x ⟨h1, h2⟩ => h1.symm.trans (hag x h2).symm).mp hps
-  have hpS : Sat (M₃ M b) (blev b (lv.eval ls :: ls)) b.params.reverse ps.reverse := by
+  have hpS : Sat (M₃ kp M b) (blev kp b (lv.eval ls :: ls)) b.params.reverse ps.reverse := by
     rw [hb]; simpa using Sat.of_ext (Γ := []) (ρ := []) trivial hpsM
   have hext : ∀ xs, FFit M ls (carrier M ls b ps.reverse) c.fields ps.reverse xs ↔
-      Ext (M₃ M b) ls (c.fields.map (·.ty)) ps.reverse xs := by
+      Ext (M₃ kp M b) ls (c.fields.map (·.ty)) ps.reverse xs := by
     intro xs
     constructor
     · intro hx
@@ -308,8 +308,8 @@ theorem rec_val_core {c : SCtor} (hc : b.etaCtor? = some c) {ls : List Nat}
       rw [e] at hsat3
       exact (Ext.of_sat (by simp [hxl]) hsat3).2
     · intro hx
-      have hpS' : Sat (M₃ M b) ls b.params.reverse ps.reverse := by rwa [hb] at hpS
-      have hsat3 : Sat (M₃ M b) ls (fctx b c c.fields.length) (xs.reverse ++ ps.reverse) := by
+      have hpS' : Sat (M₃ kp M b) ls b.params.reverse ps.reverse := by rwa [hb] at hpS
+      have hsat3 : Sat (M₃ kp M b) ls (fctx b c c.fields.length) (xs.reverse ++ ps.reverse) := by
         have := Sat.of_ext hpS' hx; simpa [fctx] using this
       have hsatc := (Sat.congrM' (M' := Mc M b) (fun x hx => hag x hx)
         (S.fctx_consts hd0 hc' c.fields.length (Nat.le_refl _))).mp hsat3
@@ -318,43 +318,43 @@ theorem rec_val_core {c : SCtor} (hc : b.etaCtor? = some c) {ls : List Nat}
           (Nat.le_refl _) xs
         hxl).mpr hsatc
       simpa using this
-  have hmot : mot ∈ˢ interp (M₃ M b) (lv.eval ls :: ls) (b.motiveTy 0) ps.reverse := by
-    have e : interp (M₃ M b) (lv.eval ls :: ls) (b.motiveTy 0) ps.reverse =
+  have hmot : mot ∈ˢ interp (M₃ kp M b) (lv.eval ls :: ls) (b.motiveTy kp 0) ps.reverse := by
+    have e : interp (M₃ kp M b) (lv.eval ls :: ls) (b.motiveTy kp 0) ps.reverse =
         cpi (app (carrier M ls b ps.reverse 0) (mkTower [])) fun _ => univ (lv.eval ls) := by
-      have hmaj : interp (M₃ M b) (lv.eval ls :: ls) (appN (b.tconst 0)
+      have hmaj : interp (M₃ kp M b) (lv.eval ls :: ls) (appN (b.tconst kp 0)
           (vars b.nparams 0 b.nparams ++ vars b.nparams b.nparams 0)) ps.reverse =
           app (carrier M ls b ps.reverse 0) (mkTower []) := by
         rw [interp_appN, List.map_append, interp_vars _ _ (xs := ps) hplen (by omega),
           interp_vars _ _ (xs := ps) hplen (by omega)]
         simp only [List.drop_zero, List.take_zero,
           List.append_nil, SBlock.tconst]
-        rw [show interp (M₃ M b) (lv.eval ls :: ls) (.const (b.types[0]!).name b.blockLevels)
+        rw [show interp (M₃ kp M b) (lv.eval ls :: ls) (.const (b.types[0]!).name (b.blockLevels kp))
             ps.reverse =
-          M₃ M b (b.types[0]!).name ls from by simp only [interp]; rw [show b.blockLevels.map
+          M₃ kp M b (b.types[0]!).name ls from by simp only [interp]; rw [show (b.blockLevels kp).map
             (VLevel.eval (lv.eval ls :: ls)) = ls from hb]]
         rw [List.take_of_length_le (by omega)]
         exact S.type_apps h2 h3 hc hps
       unfold SBlock.motiveTy
       simp only [hidx, List.length_nil, List.range_zero, List.map_nil, Nat.add_zero, Spec.forallTel]
-      change cpi (interp (M₃ M b) _ (appN (b.tconst 0) _) ps.reverse)
-        (fun x => interp (M₃ M b) _ b.elimSort (x :: ps.reverse)) = _
+      change cpi (interp (M₃ kp M b) _ (appN (b.tconst kp 0) _) ps.reverse)
+        (fun x => interp (M₃ kp M b) _ (b.elimSort kp) (x :: ps.reverse)) = _
       rw [hmaj]
       congr 1
       funext _
       rw [interp_elimSort]; simp [elimLev, hlg]
     rw [e]; exact hmotS
   let Bs := (List.range c.fields.length).map fun a =>
-    b.binder (place (b.nparams + a) (b.σ1 (b.nparams + 1)) (b.nparams + 1 + a) (c.fields[a]!).ty)
-  have hBext : ∀ xs, Ext (M₃ M b) (lv.eval ls :: ls) Bs (ps ++ [mot]).reverse xs ↔
-      Ext (M₃ M b) ls (c.fields.map (·.ty)) ps.reverse xs := by
+    b.binder kp (place (b.nparams + a) (b.σ1 (b.nparams + 1)) (b.nparams + 1 + a) (c.fields[a]!).ty)
+  have hBext : ∀ xs, Ext (M₃ kp M b) (lv.eval ls :: ls) Bs (ps ++ [mot]).reverse xs ↔
+      Ext (M₃ kp M b) ls (c.fields.map (·.ty)) ps.reverse xs := by
     intro xs
     have := S.ext_fields hM3 hplen hd0 hc' (mid := [mot]) (D := b.nparams + 1)
         (by simp [hplen]) hpS xs
     rw [hb] at this; exact this
-  obtain ⟨mn, hmnv⟩ : ∃ m, m = Soulgem.lamTel (M₃ M b) ls (b.etaFields c d) h
+  obtain ⟨mn, hmnv⟩ : ∃ m, m = Soulgem.lamTel (M₃ kp M b) ls (b.etaFields c d) h
       (ps ++ zs).reverse :=
     ⟨_, rfl⟩
-  have hmnEq : mn = Soulgem.lamTel (M₃ M b) (lv.eval ls :: ls) Bs
+  have hmnEq : mn = Soulgem.lamTel (M₃ kp M b) (lv.eval ls :: ls) Bs
       (fun ρ' => h (ρ'.take c.fields.length ++ (ps ++ zs).reverse)) (mot :: ps.reverse) := by
     rw [hmnv]
     refine lamTel_transfer (by simp [SBlock.etaFields, Bs]) (fun a h h' ys hys => ?_)
@@ -377,10 +377,10 @@ theorem rec_val_core {c : SCtor} (hc : b.etaCtor? = some c) {ls : List Nat}
             (by simp [hplen]) a hya]
     · have hyl : ys.length = c.fields.length := by rw [Ext.length_eq _ _ hys]; simp [Bs]
       rw [List.take_append_of_le_length (by simp [hyl]), List.take_of_length_le (by simp [hyl])]
-  have hmn : mn ∈ˢ interp (M₃ M b) (lv.eval ls :: ls) (b.minorTy 0 c (b.nparams + 1))
+  have hmn : mn ∈ˢ interp (M₃ kp M b) (lv.eval ls :: ls) (b.minorTy kp 0 c (b.nparams + 1))
       (mot :: ps.reverse) := by
-    have e : b.minorTy 0 c (b.nparams + 1) = Spec.forallTel Bs (.app (var (b.nparams + 1 +
-        c.fields.length) b.nparams) (appN (.const c.name b.blockLevels)
+    have e : b.minorTy kp 0 c (b.nparams + 1) = Spec.forallTel Bs (.app (var (b.nparams + 1 +
+        c.fields.length) b.nparams) (appN (.const c.name (b.blockLevels kp))
           (vars (b.nparams + 1 + c.fields.length) 0 b.nparams ++
             vars (b.nparams + 1 + c.fields.length) (b.nparams + 1) c.fields.length))) := by
       unfold SBlock.minorTy
@@ -407,7 +407,7 @@ theorem rec_val_core {c : SCtor} (hc : b.etaCtor? = some c) {ls : List Nat}
     rw [e0, eD, em]
     simp only [interp, BlockModel.Setting.hctor₃ h2 h3 0 hd0 0 c hcq, hb]
     have hfsc : Ext (Mc M b) ls (c.fields.map (·.ty)) ps.reverse xs := by
-      refine (Ext.congrM (M := M₃ M b) (M' := Mc M b) (fun x hx => hag x hx) fun A hA => ?_).mp hxE
+      refine (Ext.congrM (M := M₃ kp M b) (M' := Mc M b) (fun x hx => hag x hx) fun A hA => ?_).mp hxE
       exact S.fctx_consts hd0 hc' c.fields.length (Nat.le_refl _) A
         (by simp only [fctx, List.take_length, List.mem_reverse, List.mem_append]; exact .inr hA)
     have hintro : (ps ++ xs).foldl app (ctorVal b (Mc M b) ls 0 c) = enc ls b 0 xs := by
@@ -435,22 +435,22 @@ theorem rec_val_core {c : SCtor} (hc : b.etaCtor? = some c) {ls : List Nat}
   rw [← hmnv]
   exact h1.trans hval
 
-theorem rec_val {c : SCtor} (hc : b.etaCtor? = some c) {ls : List Nat} (hl : ls.length = b.uvars)
+theorem rec_val {c : SCtor} (hc : b.etaCtor? kp = some c) {ls : List Nat} (hl : ls.length = b.uvars)
     {ps zs : List V} (hps : Ext M ls b.params [] ps) {d : Nat} (hd : b.nparams + zs.length = d)
     (lv : VLevel) (G H y : VExpr) {fs : List V}
     (hfit : FFit M ls (carrier M ls b ps.reverse) c.fields ps.reverse fs)
-    (hy : interp (M₃ M b) ls y (ps ++ zs).reverse = enc ls b 0 fs)
+    (hy : interp (M₃ kp M b) ls y (ps ++ zs).reverse = enc ls b 0 fs)
     (hG : ∀ z, z ∈ˢ app (carrier M ls b ps.reverse 0) (mkTower []) →
-      interp (M₃ M b) ls G (z :: (ps ++ zs).reverse) ∈ˢ univ (lv.eval ls))
+      interp (M₃ kp M b) ls G (z :: (ps ++ zs).reverse) ∈ˢ univ (lv.eval ls))
     (hH : ∀ fs', FFit M ls (carrier M ls b ps.reverse) c.fields ps.reverse fs' →
-      interp (M₃ M b) ls H (ps ++ zs ++ fs').reverse ∈ˢ
-        interp (M₃ M b) ls G (enc ls b 0 fs' :: (ps ++ zs).reverse)) :
-    interp (M₃ M b) ls (appN (.const (b.recName 0) (lv :: ownLevels b.uvars))
+      interp (M₃ kp M b) ls H (ps ++ zs ++ fs').reverse ∈ˢ
+        interp (M₃ kp M b) ls G (enc ls b 0 fs' :: (ps ++ zs).reverse)) :
+    interp (M₃ kp M b) ls (appN (.const (b.recName 0) (lv :: ownLevels b.uvars))
         (vars d 0 b.nparams ++ [.lam (appN (.const (b.types[0]!).name (ownLevels b.uvars))
           (vars d 0 b.nparams)) G, Spec.lamTel (b.etaFields c d) H, y])) (ps ++ zs).reverse =
-      interp (M₃ M b) ls H (ps ++ zs ++ fs).reverse ∧
-    interp (M₃ M b) ls H (ps ++ zs ++ fs).reverse ∈ˢ
-      interp (M₃ M b) ls G (enc ls b 0 fs :: (ps ++ zs).reverse) := by
+      interp (M₃ kp M b) ls H (ps ++ zs ++ fs).reverse ∧
+    interp (M₃ kp M b) ls H (ps ++ zs ++ fs).reverse ∈ˢ
+      interp (M₃ kp M b) ls G (enc ls b 0 fs :: (ps ++ zs).reverse) := by
   obtain ⟨hnt, -, hcs, hidx, -, hrf, hlg⟩ := etaCtor_facts hc
   have hcq : (ctorsOf b 0)[0]? = some c := by rw [hcs]; rfl
   have hd0 : 0 < b.ntypes := by omega
@@ -460,10 +460,10 @@ theorem rec_val {c : SCtor} (hc : b.etaCtor? = some c) {ls : List Nat} (hl : ls.
     have := Ext.length_eq M _ (S.ctor_result hl hcq hps hfit)
     rw [hidx] at this; simpa using this
   have hvars : ∀ (xs : List V) (D : Nat), (ps ++ xs).length = D →
-      (vars D 0 b.nparams).map (interp (M₃ M b) ls · (ps ++ xs).reverse) = ps := by
+      (vars D 0 b.nparams).map (interp (M₃ kp M b) ls · (ps ++ xs).reverse) = ps := by
     intro xs D hD
     rw [interp_vars _ _ hD (by simp [← hD, hplen])]; simp [hplen]
-  have hSv : interp (M₃ M b) ls (appN (.const (b.types[0]!).name (ownLevels b.uvars))
+  have hSv : interp (M₃ kp M b) ls (appN (.const (b.types[0]!).name (ownLevels b.uvars))
       (vars d 0 b.nparams)) (ps ++ zs).reverse = app (carrier M ls b ps.reverse 0)
           (mkTower []) := by
     rw [interp_appN, hvars zs d (by simp [hplen]; omega)]
@@ -476,30 +476,30 @@ theorem rec_val {c : SCtor} (hc : b.etaCtor? = some c) {ls : List Nat} (hl : ls.
       mkTower_mem_extSet M _ (S.ctor_result hl hcq hps hx)
     have := enc_mem S.hK (S.hSmall hl hps) (S.hBound hl hps) hd0 hcq hx hi
     simpa [cidx, hcidx] using this
-  obtain ⟨mot, hmotv⟩ : ∃ m, m = interp (M₃ M b) ls (.lam (appN (.const (b.types[0]!).name
+  obtain ⟨mot, hmotv⟩ : ∃ m, m = interp (M₃ kp M b) ls (.lam (appN (.const (b.types[0]!).name
       (ownLevels b.uvars)) (vars d 0 b.nparams)) G) (ps ++ zs).reverse := ⟨_, rfl⟩
   have happ : ∀ xs, FFit M ls (carrier M ls b ps.reverse) c.fields ps.reverse xs →
-      app mot (enc ls b 0 xs) = interp (M₃ M b) ls G (enc ls b 0 xs :: (ps ++ zs).reverse) := by
+      app mot (enc ls b 0 xs) = interp (M₃ kp M b) ls G (enc ls b 0 xs :: (ps ++ zs).reverse) := by
     intro xs hx
     rw [hmotv]; simp only [interp]
     rw [hSv, app_clam (henc xs hx)]
   have hmotS : mot ∈ˢ cpi (app (carrier M ls b ps.reverse 0) (mkTower [])) fun _ =>
       univ (lv.eval ls) := by
     rw [hmotv]; simp only [interp]; rw [hSv]; exact clam_mem_cpi fun z hz => hG z hz
-  have hcore := S.rec_val_core h2 h3 hc hl hps hd lv mot (interp (M₃ M b) ls H) hfit hmotS
+  have hcore := S.rec_val_core h2 h3 hc hl hps hd lv mot (interp (M₃ kp M b) ls H) hfit hmotS
     fun fs' hf => by rw [happ fs' hf]; exact hH fs' hf
   rw [interp_appN, List.map_append, hvars zs d (by simp [hplen]; omega)]
   simp only [List.map_cons, List.map_nil]
   rw [← hmotv, interp_lamTel', hy]
-  rw [show interp (M₃ M b) ls (.const (b.recName 0) (lv :: ownLevels b.uvars)) (ps ++ zs).reverse =
-    M₃ M b (b.recName 0) (lv.eval ls :: ls) from by simp only [interp, List.map_cons, hown]]
+  rw [show interp (M₃ kp M b) ls (.const (b.recName 0) (lv :: ownLevels b.uvars)) (ps ++ zs).reverse =
+    M₃ kp M b (b.recName 0) (lv.eval ls :: ls) from by simp only [interp, List.map_cons, hown]]
   rw [hcore]
   exact ⟨rfl, hH fs hfit⟩
 
-theorem ffit_ext {c : SCtor} (hc : b.etaCtor? = some c) {ls : List Nat} (hl : ls.length = b.uvars)
+theorem ffit_ext {c : SCtor} (hc : b.etaCtor? kp = some c) {ls : List Nat} (hl : ls.length = b.uvars)
     {ps : List V} (hps : Ext M ls b.params [] ps) {xs : List V}
     (hx : FFit M ls (carrier M ls b ps.reverse) c.fields ps.reverse xs) :
-    Ext (M₃ M b) ls (c.fields.map (·.ty)) ps.reverse xs := by
+    Ext (M₃ kp M b) ls (c.fields.map (·.ty)) ps.reverse xs := by
   obtain ⟨hnt, -, hcs, -, -, -, -⟩ := etaCtor_facts hc
   have hcq : (ctorsOf b 0)[0]? = some c := by rw [hcs]; rfl
   have hd0 : 0 < b.ntypes := by omega
@@ -508,18 +508,18 @@ theorem ffit_ext {c : SCtor} (hc : b.etaCtor? = some c) {ls : List Nat} (hl : ls
     have := FFit.length_eq (M := M) (ls := ls) hx; simpa using this
   have hsat := (S.ffit_iff_sat (carrier_tupleFn M b) hl hd0 hc' hps c.fields.length
     (Nat.le_refl _) xs hxl).mp (by simpa using hx)
-  have hsat3 := (Sat.congrM' (M' := Mc M b) (fun x hx => BlockModel.Setting.hag₃₁ h2 h3 x hx)
+  have hsat3 := (Sat.congrM' (M' := Mc M b) (fun x hx => BlockModel.Setting.hag₃₁ (kp := kp) h2 h3 x hx)
     (S.fctx_consts hd0 hc' c.fields.length (Nat.le_refl _))).mpr hsat
   have e : fctx b c c.fields.length = (c.fields.map (·.ty)).reverse ++ b.params.reverse := by
     simp [fctx]
   rw [e] at hsat3
   exact (Ext.of_sat (by simp [hxl]) hsat3).2
 
-theorem proj_val' {c : SCtor} (hc : b.etaCtor? = some c) {ls : List Nat} (hl : ls.length = b.uvars)
+theorem proj_val' {c : SCtor} (hc : b.etaCtor? kp = some c) {ls : List Nat} (hl : ls.length = b.uvars)
     {ps : List V} (hps : Ext M ls b.params [] ps) (i : Nat) :
     ∀ {d : Nat} {zs fs : List V}, b.nparams + zs.length = d →
     FFit M ls (carrier M ls b ps.reverse) c.fields ps.reverse fs → i < c.fields.length →
-    interp (M₃ M b) ls (b.projV c (d + 1) (var (d + 1) d) i)
+    interp (M₃ kp M b) ls (b.projV kp c (d + 1) (var (d + 1) d) i)
       (ps ++ zs ++ [enc ls b 0 fs]).reverse = fs.getD i pt := by
   induction i using Nat.strongRecOn with
   | ind i ih =>
@@ -538,13 +538,13 @@ theorem proj_val' {c : SCtor} (hc : b.etaCtor? = some c) {ls : List Nat} (hl : l
   let ty := (c.fields[i]!).ty
   let g : Nat → VExpr := fun j => if h : j < i then
       have : i - 1 - j < i := by omega
-      b.projV c (d + 1 + 1) (var (d + 1 + 1) (d + 1)) (i - 1 - j)
+      (b.projV kp) c (d + 1 + 1) (var (d + 1 + 1) (d + 1)) (i - 1 - j)
     else var (d + 1 + 1) (b.nparams - 1 - (j - i))
   let F := if !c.fieldDep i then b.place' (b.nparams + i) (d + 1) (d + 1 + 1) ty
     else if b.level.isNeverZero && !c.substField i then
       b.etaFieldTy c (d + 1 + 1) (var (d + 1 + 1) (d + 1)) i
     else subst g ty
-  have hproj : b.projV c (d + 1) (var (d + 1) d) i =
+  have hproj : b.projV kp c (d + 1) (var (d + 1) d) i =
       appN (.const (b.recName 0) ((c.fields[i]!).sort :: ownLevels b.uvars))
         (vars (d + 1) 0 b.nparams ++ [.lam (appN (.const (b.types[0]!).name (ownLevels b.uvars))
           (vars (d + 1) 0 b.nparams)) F, Spec.lamTel (b.etaFields c (d + 1))
@@ -552,9 +552,9 @@ theorem proj_val' {c : SCtor} (hc : b.etaCtor? = some c) {ls : List Nat} (hl : l
           var (d + 1) d]) := by
     rw [SBlock.projV]; simp only [hlg, ite_true, Bool.true_and]; rfl
   have hFval : ∀ fz, FFit M ls (carrier M ls b ps.reverse) c.fields ps.reverse fz →
-      interp (M₃ M b) ls F (enc ls b 0 fz :: (ps ++ (zs ++ [enc ls b 0 fs])).reverse) =
-        interp (M₃ M b) ls ty ((fz.take i).reverse ++ ps.reverse) ∧
-      interp (M₃ M b) ls ty ((fz.take i).reverse ++ ps.reverse) ∈ˢ
+      interp (M₃ kp M b) ls F (enc ls b 0 fz :: (ps ++ (zs ++ [enc ls b 0 fs])).reverse) =
+        interp (M₃ kp M b) ls ty ((fz.take i).reverse ++ ps.reverse) ∧
+      interp (M₃ kp M b) ls ty ((fz.take i).reverse ++ ps.reverse) ∈ˢ
         univ ((c.fields[i]!).sort.eval ls) := by
     intro fz hfz
     have hfzl : fz.length = c.fields.length := by
@@ -573,9 +573,9 @@ theorem proj_val' {c : SCtor} (hc : b.etaCtor? = some c) {ls : List Nat} (hl : l
         have hF : F = b.etaFieldTy c (d + 1 + 1) (var (d + 1 + 1) (d + 1)) i := by
           simp only [F, hdep, heta]; rfl
         have hHval : ∀ zf, zf.length = c.fields.length →
-            interp (M₃ M b) ls (b.place' (b.nparams + i) (d + 1 + 1) (d + 1 + 1 + nf) ty)
+            interp (M₃ kp M b) ls (b.place' (b.nparams + i) (d + 1 + 1) (d + 1 + 1 + nf) ty)
               (ps ++ (zs ++ [enc ls b 0 fs, enc ls b 0 fz]) ++ zf).reverse =
-            interp (M₃ M b) ls ty ((zf.take i).reverse ++ ps.reverse) := by
+            interp (M₃ kp M b) ls ty ((zf.take i).reverse ++ ps.reverse) := by
           intro zf hzf
           unfold SBlock.place'
           rw [interp_place _ _ _ _ _ _ _ hcl (by simp [hplen, hzf, nf]; omega)
@@ -583,7 +583,7 @@ theorem proj_val' {c : SCtor} (hc : b.etaCtor? = some c) {ls : List Nat} (hl : l
             pull_σ1_take b hplen (mid := zs ++ [enc ls b 0 fs, enc ls b 0 fz])
                 (by simp [hplen]; omega) i
               (by omega), List.reverse_append]
-        have hval := S.rec_val h2 h3 hc hl hps (zs := zs ++ [enc ls b 0 fs, enc ls b 0 fz])
+        have hval := S.rec_val (kp := kp) h2 h3 hc hl hps (zs := zs ++ [enc ls b 0 fs, enc ls b 0 fz])
             (d := d + 1 + 1)
           (by simp; omega) (.succ (c.fields[i]!).sort) (.sort (c.fields[i]!).sort)
           (b.place' (b.nparams + i) (d + 1 + 1) (d + 1 + 1 + nf) ty) (var (d + 1 + 1) (d + 1)) hfz
@@ -623,7 +623,7 @@ theorem proj_val' {c : SCtor} (hc : b.etaCtor? = some c) {ls : List Nat} (hl : l
         have hF : F = subst g ty := by
           simp only [F, hdep, heta]; rfl
         rw [hF, hrv]
-        have hsub := interp_subst (M₃ M b) ls g ty 0 (b.nparams + i) []
+        have hsub := interp_subst (M₃ kp M b) ls g ty 0 (b.nparams + i) []
             (ps ++ (zs ++ [enc ls b 0 fs, enc ls b 0 fz])).reverse
           ((fz.take i).reverse ++ ps.reverse) (by rw [Nat.zero_add]; exact hcl) rfl (fun j hj => ?_)
         · simpa using hsub
@@ -653,7 +653,7 @@ theorem proj_val' {c : SCtor} (hc : b.etaCtor? = some c) {ls : List Nat} (hl : l
           (ps ++ (zs ++ [enc ls b 0 fs]) ++ [enc ls b 0 fz]).reverse by simp]
       exact interp_place_nodep hnd hcl hplen (zs := zs ++ [enc ls b 0 fs]) (by simp; omega) _ _
         (by simp; omega)
-  have hval := S.rec_val h2 h3 hc hl hps (zs := zs ++ [enc ls b 0 fs]) (d := d + 1) (by simp; omega)
+  have hval := S.rec_val (kp := kp) h2 h3 hc hl hps (zs := zs ++ [enc ls b 0 fs]) (d := d + 1) (by simp; omega)
     (c.fields[i]!).sort F (var (d + 1 + nf) (d + 1 + i)) (var (d + 1) d) hfit
     (by rw [← List.append_assoc,
           interp_var _ _ (by
@@ -697,32 +697,32 @@ theorem proj_val' {c : SCtor} (hc : b.etaCtor? = some c) {ls : List Nat} (hl : l
   simp only [List.length_append, List.length_cons, List.length_nil, hplen]
   rw [show d + 1 + i - (b.nparams + (zs.length + (0 + 1))) = i by omega]
 
-theorem proj_val {c : SCtor} (hc : b.etaCtor? = some c) {ls : List Nat} (hl : ls.length = b.uvars)
+theorem proj_val {c : SCtor} (hc : b.etaCtor? kp = some c) {ls : List Nat} (hl : ls.length = b.uvars)
     {ps : List V} (hps : Ext M ls b.params [] ps) {fs : List V}
     (hfit : FFit M ls (carrier M ls b ps.reverse) c.fields ps.reverse fs) {i : Nat}
     (hi : i < c.fields.length) :
-    interp (M₃ M b) ls (b.projV c (b.nparams + 1) (var (b.nparams + 1) b.nparams) i)
+    interp (M₃ kp M b) ls (b.projV kp c (b.nparams + 1) (var (b.nparams + 1) b.nparams) i)
       (ps ++ [enc ls b 0 fs]).reverse = fs.getD i pt := by
   have := S.proj_val' h2 h3 hc hl hps i (d := b.nparams) (zs := []) (by simp) hfit hi
   simpa using this
 
-theorem eta_core {c : SCtor} (hc : b.etaCtor? = some c) {ls : List Nat} (hl : ls.length = b.uvars)
-    {ws : List V} (hws : Ext (M₃ M b) ls (b.params ++
+theorem eta_core {c : SCtor} (hc : b.etaCtor? kp = some c) {ls : List Nat} (hl : ls.length = b.uvars)
+    {ws : List V} (hws : Ext (M₃ kp M b) ls (b.params ++
       [appN (.const (b.types[0]!).name (ownLevels b.uvars)) (vars b.nparams 0 b.nparams)]) [] ws) :
-    interp (M₃ M b) ls (var (b.nparams + 1) b.nparams) ws.reverse =
-      interp (M₃ M b) ls (appN (.const c.name (ownLevels b.uvars))
+    interp (M₃ kp M b) ls (var (b.nparams + 1) b.nparams) ws.reverse =
+      interp (M₃ kp M b) ls (appN (.const c.name (ownLevels b.uvars))
         (vars (b.nparams + 1) 0 b.nparams ++ (List.range c.fields.length).map
-          (b.projV c (b.nparams + 1) (var (b.nparams + 1) b.nparams)))) ws.reverse ∧
-    interp (M₃ M b) ls (var (b.nparams + 1) b.nparams) ws.reverse ∈ˢ
-      interp (M₃ M b) ls (appN (.const (b.types[0]!).name (ownLevels b.uvars))
+          (b.projV kp c (b.nparams + 1) (var (b.nparams + 1) b.nparams)))) ws.reverse ∧
+    interp (M₃ kp M b) ls (var (b.nparams + 1) b.nparams) ws.reverse ∈ˢ
+      interp (M₃ kp M b) ls (appN (.const (b.types[0]!).name (ownLevels b.uvars))
         (vars (b.nparams + 1) 0 b.nparams)) ws.reverse := by
   obtain ⟨hnt, -, hcs, hidx, -, -, -⟩ := etaCtor_facts hc
   have hcq : (ctorsOf b 0)[0]? = some c := by rw [hcs]; rfl
   have hd0 : 0 < b.ntypes := by omega
-  have hag := BlockModel.Setting.hag₃₁ (M := M) h2 h3
+  have hag := BlockModel.Setting.hag₃₁ (kp := kp) (M := M) h2 h3
   obtain ⟨ps, xl, rfl, hP, hX⟩ : ∃ ps xl, ws = ps ++ xl ∧
-      Ext (M₃ M b) ls b.params [] ps ∧
-      Ext (M₃ M b) ls [appN (.const (b.types[0]!).name (ownLevels b.uvars))
+      Ext (M₃ kp M b) ls b.params [] ps ∧
+      Ext (M₃ kp M b) ls [appN (.const (b.types[0]!).name (ownLevels b.uvars))
         (vars b.nparams 0 b.nparams)] (ps.reverse ++ []) xl := by
     have h := BlockModel.Ext.split hws
     exact ⟨_, _, (List.take_append_drop _ _).symm, h.1, h.2⟩
@@ -738,7 +738,7 @@ theorem eta_core {c : SCtor} (hc : b.etaCtor? = some c) {ls : List Nat} (hl : ls
         fun x ⟨h1, h2⟩ => h1.symm.trans (hag x h2).symm).mpr hP
   have hown := ownLevels_eval (b := b) hl
   have hSv : ∀ xs : List V, ∀ D, (ps ++ xs).length = D →
-      interp (M₃ M b) ls (appN (.const (b.types[0]!).name (ownLevels b.uvars)) (vars D 0 b.nparams))
+      interp (M₃ kp M b) ls (appN (.const (b.types[0]!).name (ownLevels b.uvars)) (vars D 0 b.nparams))
         (ps ++ xs).reverse = app (carrier M ls b ps.reverse 0) (mkTower []) := by
     intro xs D hD
     rw [interp_appN, interp_vars _ _ hD (by simp [← hD, hplen])]
@@ -765,13 +765,13 @@ theorem eta_core {c : SCtor} (hc : b.etaCtor? = some c) {ls : List Nat} (hl : ls
   have hfl : fs.length = c'.fields.length := by
     have := FFit.length_eq (M := M) (ls := ls) hfit; simpa using this
   have hW : (ps ++ [enc ls b 0 fs]).length = b.nparams + 1 := by simp [hplen]
-  have hvar : interp (M₃ M b) ls (var (b.nparams + 1) b.nparams) (ps ++ [enc ls b 0 fs]).reverse =
+  have hvar : interp (M₃ kp M b) ls (var (b.nparams + 1) b.nparams) (ps ++ [enc ls b 0 fs]).reverse =
       enc ls b 0 fs := by
     rw [interp_var _ _ hW (by omega)]; simp [List.getD_eq_getElem?_getD, hplen]
   refine ⟨?_, by rw [hvar, hSv [enc ls b 0 fs] _ hW]; exact hxS⟩
   rw [hvar, interp_appN, List.map_append, interp_vars _ _ hW (by omega)]
-  have hprojs : ((List.range c'.fields.length).map (b.projV c' (b.nparams + 1)
-      (var (b.nparams + 1) b.nparams))).map (interp (M₃ M b) ls ·
+  have hprojs : ((List.range c'.fields.length).map (b.projV kp c' (b.nparams + 1)
+      (var (b.nparams + 1) b.nparams))).map (interp (M₃ kp M b) ls ·
           (ps ++ [enc ls b 0 fs]).reverse) = fs := by
     apply List.ext_getElem (by simp [hfl])
     intro i hi1 hi2
@@ -787,7 +787,7 @@ theorem eta_core {c : SCtor} (hc : b.etaCtor? = some c) {ls : List Nat} (hl : ls
       (S.free₀ (S.params_consts' A hA)).mono fun _ h => h.symm).mp hps
   have hc' : c' ∈ (b.types[0]!).ctors := List.mem_of_getElem? hcq
   have hfsc : Ext (Mc M b) ls (c'.fields.map (·.ty)) ps.reverse fs := by
-    refine (Ext.congrM (M := M₃ M b) (M' := Mc M b) (fun x hx => hag x hx) fun A hA => ?_).mp
+    refine (Ext.congrM (M := M₃ kp M b) (M' := Mc M b) (fun x hx => hag x hx) fun A hA => ?_).mp
       (S.ffit_ext h2 h3 hc hl hps hfit)
     exact S.fctx_consts hd0 hc' c'.fields.length (Nat.le_refl _) A
       (by simp only [fctx, List.take_length, List.mem_reverse, List.mem_append]; exact .inr hA)
@@ -800,9 +800,9 @@ theorem eta_core {c : SCtor} (hc : b.etaCtor? = some c) {ls : List Nat} (hl : ls
     (List.take_append_of_le_length (by simp [hfl])).trans (List.take_of_length_le (by simp [hfl]))
   rw [htk, List.reverse_reverse]
 
-theorem projV_scoped' {c : SCtor} (hc : b.etaCtor? = some c) (i : Nat) :
+theorem projV_scoped' {c : SCtor} (hc : b.etaCtor? kp = some c) (i : Nat) :
     ∀ {d : Nat}, b.nparams ≤ d → i < c.fields.length →
-    Scoped (Dom env₃) (d + 1) (b.projV c (d + 1) (var (d + 1) d) i) := by
+    Scoped (Dom env₃) (d + 1) (b.projV kp c (d + 1) (var (d + 1) d) i) := by
   induction i using Nat.strongRecOn with
   | ind i ih =>
   intro d hdn hi
@@ -833,13 +833,13 @@ theorem projV_scoped' {c : SCtor} (hc : b.etaCtor? = some c) (i : Nat) :
   let ty := (c.fields[i]!).ty
   let g : Nat → VExpr := fun j => if h : j < i then
       have : i - 1 - j < i := by omega
-      b.projV c (d + 1 + 1) (var (d + 1 + 1) (d + 1)) (i - 1 - j)
+      (b.projV kp) c (d + 1 + 1) (var (d + 1 + 1) (d + 1)) (i - 1 - j)
     else var (d + 1 + 1) (b.nparams - 1 - (j - i))
   let F := if !c.fieldDep i then b.place' (b.nparams + i) (d + 1) (d + 1 + 1) ty
     else if b.level.isNeverZero && !c.substField i then
       b.etaFieldTy c (d + 1 + 1) (var (d + 1 + 1) (d + 1)) i
     else subst g ty
-  have hproj : b.projV c (d + 1) (var (d + 1) d) i =
+  have hproj : b.projV kp c (d + 1) (var (d + 1) d) i =
       appN (.const (b.recName 0) ((c.fields[i]!).sort :: ownLevels b.uvars))
         (vars (d + 1) 0 b.nparams ++ [.lam (appN (.const (b.types[0]!).name (ownLevels b.uvars))
           (vars (d + 1) 0 b.nparams)) F, Spec.lamTel (b.etaFields c (d + 1))
@@ -893,12 +893,12 @@ theorem projV_scoped' {c : SCtor} (hc : b.etaCtor? = some c) (i : Nat) :
     exact Scoped.var (by omega)
   · exact Scoped.var (by omega)
 
-theorem projV_scoped {c : SCtor} (hc : b.etaCtor? = some c) {i : Nat} (hi : i < c.fields.length) :
-    Scoped (Dom env₃) (b.nparams + 1) (b.projV c (b.nparams + 1)
+theorem projV_scoped {c : SCtor} (hc : b.etaCtor? kp = some c) {i : Nat} (hi : i < c.fields.length) :
+    Scoped (Dom env₃) (b.nparams + 1) (b.projV kp c (b.nparams + 1)
         (var (b.nparams + 1) b.nparams) i) :=
   S.projV_scoped' h2 h3 hc i (Nat.le_refl _) hi
 
-theorem etaTel_scoped {c : SCtor} (hc : b.etaCtor? = some c) :
+theorem etaTel_scoped {c : SCtor} (hc : b.etaCtor? kp = some c) :
     ∀ j (h : j < (b.params ++ [appN (.const (b.types[0]!).name (ownLevels b.uvars))
       (vars b.nparams 0 b.nparams)]).length), Scoped (Dom env₃) (0 + j)
       (b.params ++ [appN (.const (b.types[0]!).name (ownLevels b.uvars))
@@ -921,10 +921,10 @@ theorem etaTel_scoped {c : SCtor} (hc : b.etaCtor? = some c) :
     simp only [hpl, Nat.sub_self, List.getElem_cons_zero, Nat.zero_add]
     exact Scoped.appN (Scoped.const (hle _ (S.type_dom hd0))) (Scoped.vars (by omega))
 
-theorem etaRule_scoped {r : VDefEq} (hr : b.etaRule = some r) :
+theorem etaRule_scoped {r : VDefEq} (hr : b.etaRule kp = some r) :
     Scoped (Dom env₃) 0 r.lhs ∧ Scoped (Dom env₃) 0 r.rhs ∧ Scoped (Dom env₃) 0 r.type := by
   unfold SBlock.etaRule at hr
-  cases hc : b.etaCtor? with
+  cases hc : b.etaCtor? kp with
   | none => simp [hc] at hr
   | some c =>
     simp only [hc, Option.bind_eq_bind, Option.bind_some, Option.pure_def, Option.some.injEq] at hr
@@ -952,15 +952,15 @@ theorem etaRule_scoped {r : VDefEq} (hr : b.etaRule = some r) :
     · rw [hDl, Nat.zero_add]
       exact Scoped.appN (Scoped.const (hle _ (S.type_dom hd0))) (Scoped.vars (by omega))
 
-theorem eta_law {r : VDefEq} (hr : b.etaRule = some r) {ls : List Nat} (hl : ls.length = r.uvars)
+theorem eta_law {r : VDefEq} (hr : b.etaRule kp = some r) {ls : List Nat} (hl : ls.length = r.uvars)
     (ρ : List V) :
-    interp (M₃ M b) ls r.lhs ρ = interp (M₃ M b) ls r.rhs ρ ∧
-      interp (M₃ M b) ls r.lhs ρ ∈ˢ interp (M₃ M b) ls r.type ρ := by
+    interp (M₃ kp M b) ls r.lhs ρ = interp (M₃ kp M b) ls r.rhs ρ ∧
+      interp (M₃ kp M b) ls r.lhs ρ ∈ˢ interp (M₃ kp M b) ls r.type ρ := by
   obtain ⟨hlS, hrS, htS⟩ := S.etaRule_scoped h2 h3 hr
-  rw [interp_closed (M₃ M b) ls hlS.1 ρ, interp_closed (M₃ M b) ls hrS.1 ρ,
-    interp_closed (M₃ M b) ls htS.1 ρ]
+  rw [interp_closed (M₃ kp M b) ls hlS.1 ρ, interp_closed (M₃ kp M b) ls hrS.1 ρ,
+    interp_closed (M₃ kp M b) ls htS.1 ρ]
   unfold SBlock.etaRule at hr
-  cases hc : b.etaCtor? with
+  cases hc : b.etaCtor? kp with
   | none => simp [hc] at hr
   | some c =>
     simp only [hc, Option.bind_eq_bind, Option.bind_some, Option.pure_def, Option.some.injEq] at hr

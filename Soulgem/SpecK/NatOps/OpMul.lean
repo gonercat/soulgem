@@ -45,7 +45,7 @@ structure MulFacts (env : VEnv) : Prop where
 theorem MulFacts.mono {env env' : VEnv} (F : MulFacts env) (le : env ≤ env') : MulFacts env' :=
   ⟨F.mul.mono le, F.mul_zero.mono le, F.mul_succ.mono le⟩
 
-theorem mulFacts_pinEnv (h : ∀ i, i < 2 → eqnOk mulConsts mulDefs mulEqns i = true) :
+theorem mulFacts_pinEnv (h : EqnsOk mulConsts mulDefs mulEqns) :
     MulFacts (pinEnv mulConsts mulDefs) := by
   have hc := mulEnv_closed
   have hz : constIs (pinEnv mulConsts mulDefs) ``Nat.zero natTy = true := by decide +kernel
@@ -53,23 +53,23 @@ theorem mulFacts_pinEnv (h : ∀ i, i < 2 → eqnOk mulConsts mulDefs mulEqns i 
   have hm : constIs (pinEnv mulConsts mulDefs) ``Nat.mul natFn2 = true := by decide +kernel
   have tU : ∀ {U Γ} n, (pinEnv mulConsts mulDefs).HasType U Γ (unary n) natTy :=
     unary_typed (constIs_sound hz rfl) (constIs_sound hs rfl)
-  have e1 := eqn_isDefEq (i := 0) rfl (h 0 (by decide))
-  have e2 := eqn_isDefEq (i := 1) rfl (h 1 (by decide))
+  have e1 := eqn_isDefEq (i := 0) rfl h
+  have e2 := eqn_isDefEq (i := 1) rfl h
   refine ⟨constIs_sound hm rfl, ?_, ?_⟩ <;> intros
   · num_simpa citeO hc tU e1 _ 0
   · num_simpa citeO hc tU e2 _ _
 
-theorem mul_natFacts {env : VEnv} (hA : ∀ i, i < 2 → eqnOk addConsts addDefs addEqns i = true)
-    (hM : ∀ i, i < 2 → eqnOk mulConsts mulDefs mulEqns i = true) (hB : PinCore mulConsts mulDefs env) :
+theorem mul_natFacts {env : VEnv} (hA : EqnsOk addConsts addDefs addEqns)
+    (hM : EqnsOk mulConsts mulDefs mulEqns) (hB : PinCore mulConsts mulDefs env) :
     NatFacts env :=
   have FA := (addFacts_pinEnv hA).mono (pinEnv_le hB.of_mul)
   have FM := (mulFacts_pinEnv hM).mono (pinEnv_le hB)
   ⟨FA.zero, FA.succ, FA.add, FM.mul, FA.add_zero, FA.add_succ, FM.mul_zero, FM.mul_succ⟩
 
-theorem mul_step_of {env : VEnv} {U : Nat} {Γ : List VExpr}
-    (hA : ∀ i, i < 2 → eqnOk addConsts addDefs addEqns i = true)
-    (hM : ∀ i, i < 2 → eqnOk mulConsts mulDefs mulEqns i = true) (hB : PinCore mulConsts mulDefs env)
-    (hN : Soulgem.SpecK.NatIn env) (a b : Nat) :
+theorem mul_step_of {kp : Soulgem.Spec.KProfile} {env : VEnv} {U : Nat} {Γ : List VExpr}
+    (hA : EqnsOk addConsts addDefs addEqns)
+    (hM : EqnsOk mulConsts mulDefs mulEqns) (hB : PinCore mulConsts mulDefs env)
+    (hN : Soulgem.SpecK.NatIn kp env) (a b : Nat) :
     env.IsDefEq U Γ (NatStep.mul a b).lhsB (NatStep.mul a b).rhsB (NatStep.mul a b).ty :=
   NatStep.soundB hN (.mul a b) (mul_natFacts hA hM hB).toMul
 

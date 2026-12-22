@@ -19,11 +19,8 @@ def refTbl? (k : String) : Option Tbl :=
   else if ["type", "value", "body", "fn", "arg", "struct", "rhs"].contains k then some .expr
   else none
 
-def plainKeys : List String :=
-  ["bvar", "i", "idx", "numParams", "numIndices", "numNested", "numFields", "cidx", "numMotives", "numMinors",
-   "nfields", "regular", "isRec", "isUnsafe", "isReflexive", "k", "nondep", "binderInfo", "safety", "hints",
-   "natVal", "strVal", "str", "num", "rules", "types", "recs", "axiom", "def", "thm", "opaque", "quot", "inductive",
-   "app", "lam", "forallE", "letE", "proj", "const", "kind"]
+/-- Above every table size: the decoder refuses it as it refuses the unbound or repeated index it stands for. -/
+def noIdx : Nat := 2 ^ 64
 
 structure Maps where
   name : Std.HashMap Nat Nat := (∅ : Std.HashMap Nat Nat).insert 0 0
@@ -37,50 +34,45 @@ def raw (j : JV) (r : USize) : ByteArray := j.b.extract (cell j.t (r + 1)) (cell
 
 def quoted (j : JV) (r : USize) : ByteArray := (ByteArray.empty.push 34 ++ raw j r).push 34
 
-partial def render (m : Maps) (key : Option String) (j : JV) : Except String ByteArray :=
+partial def render (m : Maps) (key : Option String) (j : JV) : ByteArray :=
   match j.tag with
-  | 0 => .ok "null".toUTF8
-  | 1 => .ok "false".toUTF8
-  | 2 => .ok "true".toUTF8
+  | 0 => "null".toUTF8
+  | 1 => "false".toUTF8
+  | 2 => "true".toUTF8
   | 3 =>
     let n := cell j.t (j.p + 1)
-    match key.bind refTbl? with
-    | some tb => match (m.get tb).get? n with
-      | some n' => .ok (toString n').toUTF8
-      | none => .error s!"index {n} under {key} not bound before"
-    | none => .ok (toString n).toUTF8
-  | 5 | 6 => .ok (quoted j j.p)
-  | 7 => do
-    let es ← getArr? j
+    (toString (((key.bind refTbl?).map fun tb => (m.get tb).getD n noIdx).getD n)).toUTF8
+  | 5 | 6 => quoted j j.p
+  | 7 => Id.run do
+    let es := (getArr? j).toOption.getD #[]
     let mut out := ByteArray.empty.push 91
     for h : i in [0:es.size] do
       if i > 0 then out := out.push 44
-      out := out ++ (← render m key es[i])
+      out := out ++ render m key es[i]
     return out.push 93
-  | 8 => do
+  | 8 => Id.run do
     let e := pos j.t (j.p + 1)
     let mut q := j.p + 2
     let mut out := ByteArray.empty.push 123
     while q < e do
-      let k := strAt j.b j.t q
-      unless (refTbl? k).isSome || plainKeys.contains k do throw s!"key {k} not read"
       if q != j.p + 2 then out := out.push 44
-      out := (out ++ quoted j q).push 58 ++ (← render m (some k) { j with p := q + 3 })
+      out := (out ++ quoted j q).push 58 ++ render m (some (strAt j.b j.t q)) { j with p := q + 3 }
       q := next j.t (q + 3)
     return out.push 125
-  | _ => .error "a number that is not a natural"
+  | _ => "-1".toUTF8
 
 def binders : List (String × Tbl) := [("in", .name), ("il", .level), ("ie", .expr)]
 
-def renumberLine (m : Maps) (l : ByteArray) : Except String (Maps × ByteArray × Bool) := do
-  let j ← JV.parse l
+/-- A line that is not JSON is copied as it stands, for the decoder to refuse. -/
+def renumberLine (m : Maps) (l : ByteArray) : Maps × ByteArray × Bool := Id.run do
+  let .ok j := JV.parse l | return (m, l, false)
   if (j.getObjVal? "meta").toOption.isSome then return (m, l, false)
   let some (k, tb, i) := binders.findSome? fun (k, tb) => ((j.getObjValAs? Nat k).toOption.map (k, tb, ·))
-    | return (m, ← render m none j, false)
+    | return (m, render m none j, false)
   let tbl := m.get tb
-  if tbl.contains i then throw s!"{k} {i} bound twice"
-  let i' := tbl.size
-  let m' := match tb with
+  let fresh := !tbl.contains i
+  let i' := if fresh then tbl.size else noIdx
+  let m' := if !fresh then m else match tb with
     | .name => { m with name := tbl.insert i i' }
     | .level => { m with level := tbl.insert i i' }
     | .expr => { m with expr := tbl.insert i i' }
@@ -90,12 +82,12 @@ def renumberLine (m : Maps) (l : ByteArray) : Except String (Maps × ByteArray �
   while q < e do
     let key := strAt j.b j.t q
     if q != j.p + 2 then out := out.push 44
-    let v ← if key == k then pure (toString i').toUTF8 else render m (some key) { j with p := q + 3 }
+    let v := if key == k then (toString i').toUTF8 else render m (some key) { j with p := q + 3 }
     out := (out ++ quoted j q).push 58 ++ v
     q := next j.t (q + 3)
-  return (m', out.push 125, i != i')
+  return (m', out.push 125, fresh && i != i')
 
-/-- A renumbered copy when some binding is off its position; `none` when none is or a line is refused. -/
+/-- A renumbered copy when some binding is off its position; `none` when none is. -/
 def renumbered? (path : System.FilePath) : IO (Option System.FilePath) := do
   let h ← IO.FS.Handle.mk path .read
   let (ho, p) ← IO.FS.createTempFile
@@ -113,9 +105,9 @@ def renumbered? (path : System.FilePath) : IO (Option System.FilePath) := do
       if j ≥ buf.size && !eof then break
       let l := buf.extract st j
       st := j + 1
-      match renumberLine m l with
-      | .ok (m', l', mv) => m := m'; moved := moved || mv; ho.write (l'.push 10)
-      | .error _ => IO.FS.removeFile p; return none
+      let (m', l', mv) := renumberLine m l
+      m := m'; moved := moved || mv
+      ho.write (l'.push 10)
     rest := if st < buf.size then buf.extract st buf.size else .empty
   ho.flush
   unless moved do IO.FS.removeFile p

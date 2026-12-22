@@ -41,17 +41,17 @@ def nCtorConsts (tr : Translated) (b : SBlock) (nuser : Nat) : List (Name × VCo
   ((b.types.take nuser).flatMap (·.ctors)).map fun c =>
     (c.name, { uvars := b.uvars, type := tr.restore [] b.nparams c.type })
 
-def nRecConsts (tr : Translated) (b : SBlock) (nuser : Nat) : List (Name × VConstant) :=
-  (nestedRecs tr b nuser).map fun r => (r.name, { uvars := b.recUvars, type := r.type })
+def nRecConsts (kp : KProfile) (tr : Translated) (b : SBlock) (nuser : Nat) : List (Name × VConstant) :=
+  (nestedRecs kp tr b nuser).map fun r => (r.name, { uvars := b.recUvars kp, type := r.type })
 
-def nIotaFold (tr : Translated) (b : SBlock) (nuser : Nat) (env : VEnv) : VEnv :=
-  ((nestedRecs tr b nuser).flatMap (·.iota)).foldl (fun e df => e.addDefEq df) env
+def nIotaFold (kp : KProfile) (tr : Translated) (b : SBlock) (nuser : Nat) (env : VEnv) : VEnv :=
+  ((nestedRecs kp tr b nuser).flatMap (·.iota)).foldl (fun e df => e.addDefEq df) env
 
 theorem addNested_spec {tr : Translated} {b : SBlock} {nuser : Nat} {env env' : VEnv}
-    (h : addNested tr b nuser env = some env') :
+    (h : addNested kp tr b nuser env = some env') :
     ∃ e₁ e₂ e₃, addFold env (nTypeConsts b nuser) = some e₁ ∧
       addFold e₁ (nCtorConsts tr b nuser) = some e₂ ∧
-      addFold e₂ (nRecConsts tr b nuser) = some e₃ ∧ env' = nIotaFold tr b nuser e₃ := by
+      addFold e₂ (nRecConsts kp tr b nuser) = some e₃ ∧ env' = nIotaFold kp tr b nuser e₃ := by
   unfold addNested at h
   simp only [bind, Option.bind] at h
   split at h; · cases h
@@ -70,7 +70,7 @@ theorem addNested_spec {tr : Translated} {b : SBlock} {nuser : Nat} {env env' : 
   · cases h; rfl
 
 theorem nestedRecs_length (tr : Translated) (b : SBlock) (nuser : Nat) :
-    (nestedRecs tr b nuser).length = b.ntypes := by
+    (nestedRecs kp tr b nuser).length = b.ntypes := by
   simp [nestedRecs]
 
 theorem auxRecTable_length (b : SBlock) (nuser : Nat) :
@@ -78,7 +78,7 @@ theorem auxRecTable_length (b : SBlock) (nuser : Nat) :
   simp [auxRecTable]
 
 theorem nestedRecs_name (tr : Translated) (b : SBlock) (nuser : Nat) {d : Nat} (hd : d < b.ntypes) :
-    ((nestedRecs tr b nuser)[d]'(by rw [nestedRecs_length]; exact hd)).name =
+    ((nestedRecs kp tr b nuser)[d]'(by rw [nestedRecs_length]; exact hd)).name =
       if d < nuser then b.recName d else ((auxRecTable b nuser)[d - nuser]!).2 := by
   simp [nestedRecs]
 
@@ -136,7 +136,7 @@ section Trans
 variable {M : CInterp V} {env env₁ : VEnv} {b : SBlock} (S : Setting M env env₁ b)
   {tr : Translated} {nuser : Nat} {e₁ e₂ e₃ : VEnv}
   (hle₁ : env ≤ e₁) (hC : addFold e₁ (nCtorConsts tr b nuser) = some e₂)
-  (hR : addFold e₂ (nRecConsts tr b nuser) = some e₃)
+  (hR : addFold e₂ (nRecConsts kp tr b nuser) = some e₃)
   (hAF : AuxFresh b nuser env) (hRN : RecNames b nuser = true)
 include S
 
@@ -163,7 +163,7 @@ theorem trans_ctors : ∃ e, addFold env₁ (ctorConsts b) = some e := by
 
 include hle₁ hC hR hAF hRN in
 theorem trans_recs {e₂T : VEnv} (h2 : addFold env₁ (ctorConsts b) = some e₂T) :
-    ∃ e, addFold e₂T (recConsts b) = some e := by
+    ∃ e, addFold e₂T (recConsts kp b) = some e := by
   have RN := RecNames.spec hRN
   refine addFold_some (by simpa [recConsts, List.map_map, Function.comp_def] using RN.rec_nodup)
       fun x hx => ?_
@@ -180,10 +180,10 @@ theorem trans_recs {e₂T : VEnv} (h2 : addFold env₁ (ctorConsts b) = some e�
       exact RN.rec_ctors _ hm (List.mem_map.mpr ⟨c, hcm, hy1⟩)
     · have hnone : env.constants (b.recName d) = none := by
         by_cases hdu : d < nuser
-        · have hlt : d < (nestedRecs tr b nuser).length := by
+        · have hlt : d < (nestedRecs kp tr b nuser).length := by
             rw [nestedRecs_length]; exact hd
-          have hmem : ((nestedRecs tr b nuser)[d]'hlt).name ∈
-              (nRecConsts tr b nuser).map (·.1) := by
+          have hmem : ((nestedRecs kp tr b nuser)[d]'hlt).name ∈
+              (nRecConsts kp tr b nuser).map (·.1) := by
             simp only [nRecConsts, List.map_map]
             exact List.mem_map.mpr ⟨_, List.getElem_mem hlt, rfl⟩
           obtain ⟨y, hy, hy1⟩ := List.mem_map.mp hmem

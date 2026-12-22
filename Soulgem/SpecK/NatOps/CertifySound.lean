@@ -3,7 +3,6 @@ module
 public import Soulgem.SpecK.NatOps.Certify
 public import Soulgem.SpecK.NatOps.Step
 public import Soulgem.SpecK.NatOps.NatCoreData
-public meta import Soulgem.SpecK.NatOps.NatCertData
 import all Init.Data.Nat.Bitwise.Basic
 import all Init.Prelude
 
@@ -47,22 +46,6 @@ def natCoreClosedB : Bool :=
     natCoreDefs.all fun p => exprClosedB p.2.lhs 0 && exprClosedB p.2.rhs 0 && exprClosedB p.2.type 0
 
 theorem natCoreClosedB_true : natCoreClosedB = true := by decide +kernel
-
-theorem natCoreEnv_closed : Closed natCoreEnv := by
-  have h := natCoreClosedB_true
-  simp only [natCoreClosedB, Bool.and_eq_true, List.all_eq_true] at h
-  refine ⟨fun {n ci} hn => ⟨.zero, exprClosedB_sound (h.1 _ (lookup_mem hn)), trivial⟩, ?_⟩
-  rintro df ⟨p, hp, rfl⟩
-  have := h.2 p hp
-  exact ⟨⟨exprClosedB_sound this.1.1, exprClosedB_sound this.2⟩,
-    ⟨exprClosedB_sound this.1.2, exprClosedB_sound this.2⟩⟩
-
-/-! ## The certification -/
-
-theorem natCoreConv_sound : natCoreConv.Sound natCoreEnv :=
-  natCertTable.conv_sound _ fun c df h => ⟨(c, df), lookup_mem h, rfl⟩
-
-/-! ## The certificates, link by link -/
 
 end
 end Soulgem.SpecK.NatOps

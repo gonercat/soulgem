@@ -31,11 +31,13 @@ theorem compactTo_spec {env : VEnv} {U : Nat} {st st' : St} {m : Nat} {roots rs 
   · rename_i t rs' hc
     cases h
     obtain ⟨hI, hm', hlow, hsz, hroot⟩ := Store.compact_spec hS hm hc
-    refine ⟨⟨hI, ?_, ?_, ?_, ?_, ?_, ?_⟩, hm', hlow, hsz, hroot⟩
+    refine ⟨⟨hI, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, hm', hlow, hsz, hroot⟩
     · intro e r h; simp at h
     · intro e r h; simp at h
     · intro e r h; simp at h
     · intro e r h; simp at h
     · intro a b h; simp at h
     · intro i ls j h; simp at h
+    · intro n i h; simp at h
+    · intro i n h; simp at h
   · cases h

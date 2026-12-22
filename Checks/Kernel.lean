@@ -11,7 +11,26 @@ def verdictAs (yes no item nm : String) (want ok : Bool) (why : String := "") : 
 def verdict (item nm : String) (want ok : Bool) (why : String := "") : MetaM Unit :=
   verdictAs "accepted" "refused" item nm want ok why
 
+/-- `d` with each inductive flag the kernel admits set: 4.38 reads the five flags as permissions, which 4.36 computed. -/
+def withKernelFlags (d : Declaration) : MetaM Declaration := do
+  let .inductDecl lps np ts uns := d | return d
+  let env := (← getEnv).toKernelEnv
+  let ok (ts : List InductiveType) : Bool := match Kernel.Environment.addDecl env {} (.inductDecl lps np ts uns) with
+    | .ok _ => true
+    | .error _ => false
+  let tryAll (ts : List InductiveType) (f : InductiveType → InductiveType) := if ok (ts.map f) then ts.map f else ts
+  let tryEach (ts : List InductiveType) (f : InductiveType → InductiveType) :=
+    (List.range ts.length).foldl (init := ts) fun ts i =>
+      let ts' := ts.modify i f
+      if ok ts' then ts' else ts
+  let ts := tryAll ts ({ · with isImpredicative := true })
+  let ts := tryAll ts ({ · with isK := true })
+  let ts := tryEach ts ({ · with hasProjections := true })
+  let ts := tryEach ts ({ · with hasEta := true })
+  return .inductDecl lps np (tryAll ts ({ · with hasLargeElim := true })) uns
+
 def probe (item nm : String) (want : Bool) (d : Declaration) : MetaM Unit := do
+  let d ← withKernelFlags d
   let r ← try addDecl d; pure none catch e => pure (some (← e.toMessageData.toString))
   verdict item nm want r.isNone ((r.map fun m => s!" ({(m.splitOn "\n").head!})").getD "")
 
@@ -27,7 +46,8 @@ def probeRfl (item nm : String) (want : Bool) (lps : List Name) (ty : Expr) : Me
 
 def ind (lps : List Name) (np : Nat) (ts : List (Name × Expr × List (Name × Expr))) : Declaration :=
   .inductDecl lps np (ts.map fun (n, t, cs) =>
-    { name := n, type := t, ctors := cs.map fun (c, ct) => { name := c, type := ct } }) false
+    { name := n, type := t, ctors := cs.map fun (c, ct) => { name := c, type := ct }, isImpredicative := false,
+      isK := false, hasProjections := false, hasEta := false, hasLargeElim := false }) false
 
 def defn (nm : Name) (lps : List Name) (ty val : Expr) : Declaration :=
   .defnDecl
@@ -40,16 +60,13 @@ def eqE (l : Level) (α a b : Expr) : Expr := mkApp3 (.const ``Eq [l]) α a b
 inductive K2 {α : Type} (a : α) : α → Nat → Prop where
   | refl : K2 a a 0
 
-/-- One constructor with a field: not a K target, though it eliminates into `Type`. -/
+/-- One constructor with a field, every field an index: not a K target, and from 4.38 not large-eliminating. -/
 inductive KF {α : Type} (a : α) : α → Nat → Prop where
   | mk (n : Nat) : KF a a n
 
 def k2Stmt : Prop := ∀ {α : Type} (a : α) (P : (b : α) → (n : Nat) → K2 a b n → Type)
     (h : P a 0 K2.refl)
   (e : K2 a a 0), @K2.rec α a P h a 0 e = h
-
-def kfStmt : Prop := ∀ {α : Type} (a : α) (P : (b : α) → (n : Nat) → KF a b n → Type)
-  (h : ∀ n, P a n (KF.mk n)) (n : Nat) (e : KF a a n), @KF.rec α a P h a n e = h n
 
 #eval show MetaM Unit from do
   let u := Level.param `u
@@ -71,7 +88,7 @@ def kfStmt : Prop := ∀ {α : Type} (a : α) (P : (b : α) → (n : Nat) → KF
     (lam `r (.const `Rec1 []) (.proj `Rec1 1 (.bvar 0))))
   let idx0 := Expr.app (.const `IdxT []) (.const ``Nat.zero [])
   probe "proj" "IdxT" true (ind [] 0 [(`IdxT, pi `n nat (.sort one), [(`IdxT.mk, pi `m nat idx0)])])
-  probe "proj" "IdxT_proj" true (defn `IdxT_proj [] (pi `x idx0 nat)
+  probe "proj" "IdxT_proj (4.38: indexed types have no projections)" false (defn `IdxT_proj [] (pi `x idx0 nat)
       (lam `x idx0 (.proj `IdxT 0 (.bvar 0))))
   probe "proj" "Bool_proj (control)" false (defn `Bool_proj []
       (pi `x (.const ``Bool []) (.const ``Bool []))
@@ -142,6 +159,6 @@ def kfStmt : Prop := ∀ {α : Type} (a : α) (P : (b : α) → (n : Nat) → KF
   verdictAs "yes" "no" "level" "T2.rec has max (control)" false (← hasMax `T2.rec)
 
   let some (.defnInfo k2) := (← getEnv).find? ``k2Stmt | throwError "k2Stmt"
-  let some (.defnInfo kf) := (← getEnv).find? ``kfStmt | throwError "kfStmt"
   probeRfl "K" "K2_rec_refl" true [] k2.value
-  probeRfl "K" "KF_rec_refl (control)" false [] kf.value
+  let some (.recInfo kfRec) := (← getEnv).find? ``KF.rec | throwError "KF.rec"
+  verdictAs "yes" "no" "K" "KF.rec eliminates into Type (4.38: needs eta or K)" false (kfRec.levelParams.length > 0)

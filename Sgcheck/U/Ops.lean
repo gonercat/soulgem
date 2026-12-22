@@ -47,7 +47,7 @@ def instGo (a : Nat) (i k : Nat) : OpM Nat := do
     if b < k then pure i
     else if b = k then (if (← rd (·.1.rng a)) = 0 then pure a else throw ())
     else mkM (.bvar (b - 1))
-  | some (.sort _) | some (.const ..) | some (.fvar ..) => pure i
+  | some (.sort _) | some (.const ..) | some (.fvar ..) | some (.lit _) => pure i
   | some (.app f x) =>
     if hb : f < i ∧ x < i then
       let useMemo := lt32 i && lt32 k
@@ -87,7 +87,7 @@ def instManyGo (rs : Array Nat) (i k : Nat) : OpM Nat := do
     if b < k then pure i
     else if h : b - k < rs.size then (if (← rd (·.1.rng rs[b - k])) = 0 then pure rs[b - k] else throw ())
     else mkM (.bvar (b - rs.size))
-  | some (.sort _) | some (.const ..) | some (.fvar ..) => pure i
+  | some (.sort _) | some (.const ..) | some (.fvar ..) | some (.lit _) => pure i
   | some (.app f x) =>
     if hb : f < i ∧ x < i then
       let useMemo := lt32 i && lt32 k
@@ -122,7 +122,7 @@ decreasing_by all_goals omega
 /-- `instL ls` of id `i` (memo by packed `UInt64` id; `.bvar`/`.sort` skip memoization). -/
 def instLGo (ls : List VLevel) (i : Nat) : OpM Nat := do
   match (← rd (·.1.nodes[i]?)) with
-  | some (.bvar _) => pure i
+  | some (.bvar _) | some (.lit _) => pure i
   | some (.fvar ..) => throw ()
   | some (.sort u) => mkM (.sort (u.inst ls))
   | some (.const c us) =>
@@ -234,6 +234,6 @@ def ofV (s : Store) : VExpr → Store × Nat
 
 end Store
 
-/-! The specifications (`Store.lift_spec`, `inst_spec`, `instL_spec`, `ofV_spec`) are proved in OpsSpec.lean. -/
+/-! The specifications (`inst_spec`, `instL_spec`, `ofV_spec`) are proved in OpsSpec.lean. -/
 
 end Sgcheck.U

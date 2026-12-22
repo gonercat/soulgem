@@ -44,35 +44,35 @@ import all Std.Data.DHashMap.Raw
 namespace Sgcheck.U.Sweep
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK Soulgem.SpecK.Transfer Soulgem.Checker Soulgem.BlockModel Soulgem.Nested
 
-theorem tyRun_genv (tcx : TCx) (g : VEnv) (tyS : Nat) (ts : TSt) : tyRun { tcx with genv := g } tyS ts = tyRun tcx tyS ts := by
+theorem tyRun_genv (kp : Soulgem.Spec.KProfile) (tcx : TCx) (g : VEnv) (tyS : Nat) (ts : TSt) : tyRun kp { tcx with genv := g } tyS ts = tyRun kp tcx tyS ts := by
   unfold tyRun
   simp only [TM.tr_genv]
 
-theorem valRun_genv (tcx : TCx) (g : VEnv) (valS tyI : Nat) (ts : TSt) :
-    valRun { tcx with genv := g } valS tyI ts = valRun tcx valS tyI ts := by
+theorem valRun_genv (kp : Soulgem.Spec.KProfile) (tcx : TCx) (g : VEnv) (valS tyI : Nat) (ts : TSt) :
+    valRun kp { tcx with genv := g } valS tyI ts = valRun kp tcx valS tyI ts := by
   unfold valRun
   simp only [TM.tr_genv]
   rfl
 
 theorem valueRow_ty {cfg : Cfg} {st : SwSt} {e : KDecl} {spP : SpS} {nm : Name} {lps : List Name} {tyS valS : Nat}
     (h : (valueRow cfg st e spP nm lps tyS valS).1 = true) :
-    ∃ tyI ts1, tyRunK e.decl (st.tcxV cfg lps) tyS st.ts = (.ok tyI, ts1) := by
+    ∃ tyI ts1, tyRunK cfg.km.prof e.decl (st.tcxV cfg lps) tyS st.ts = (.ok tyI, ts1) := by
   unfold valueRow tyRunWithMark at h
   simp only [] at h
-  rcases htyp : tyRunK e.decl (st.tcxV cfg lps) tyS st.ts with ⟨tyR, ts1⟩
+  rcases htyp : tyRunK cfg.km.prof e.decl (st.tcxV cfg lps) tyS st.ts with ⟨tyR, ts1⟩
   rw [htyp] at h
   cases tyR with
   | error m => simp only [] at h; split at h <;> simp at h
   | ok tyI => exact ⟨tyI, ts1, rfl⟩
 
 theorem valueRow_eq {cfg : Cfg} {st : SwSt} {e : KDecl} {spP : SpS} {nm : Name} {lps : List Name} {tyS valS : Nat}
-    {tyI : Nat} {ts1 : TSt} (htyp : tyRunK e.decl (st.tcxV cfg lps) tyS st.ts = (.ok tyI, ts1)) :
+    {tyI : Nat} {ts1 : TSt} (htyp : tyRunK cfg.km.prof e.decl (st.tcxV cfg lps) tyS st.ts = (.ok tyI, ts1)) :
     valueRow cfg st e spP nm lps tyS valS = if axRowB cfg e nm tyS valS then
       valueTail cfg { st with ts := TSt.blank } st.ts.u.s.size e nm lps
         (valSpecS st.ts.src spP e.decl nm tyS valS && namesAbsentB st.ix cfg.base [nm]) tyI (.ok tyI) ts1 else
       valueTail cfg { st with ts := TSt.blank } st.ts.u.s.size e nm lps
         (valSpecS st.ts.src spP e.decl nm tyS valS && namesAbsentB st.ix cfg.base [nm]) tyI
-        (valRun (st.tcxV cfg lps) valS tyI ts1).1 (valRun (st.tcxV cfg lps) valS tyI ts1).2 := by
+        (valRun cfg.km.prof (st.tcxV cfg lps) valS tyI ts1).1 (valRun cfg.km.prof (st.tcxV cfg lps) valS tyI ts1).2 := by
   unfold valueRow tyRunWithMark
   simp only []
   rw [htyp]
@@ -81,8 +81,8 @@ theorem valueRow_pass_cases {cfg : Cfg} {st : SwSt} {e : KDecl} {spP : SpS} {nm 
     (h : (valueRow cfg st e spP nm lps tyS valS).1 = true) (hax : axRowB cfg e nm tyS valS = false) :
     ∃ tyI vi ts1 ts2 rs' ts3,
       valSpecS st.ts.src spP e.decl nm tyS valS = true ∧ namesAbsentB st.ix cfg.base [nm] = true ∧
-      tyRun (st.tcxV cfg lps) tyS st.ts = (.ok tyI, ts1) ∧
-      valRun (st.tcxV cfg lps) valS tyI ts1 = (.ok vi, ts2) ∧
+      tyRun cfg.km.prof (st.tcxV cfg lps) tyS st.ts = (.ok tyI, ts1) ∧
+      valRun cfg.km.prof (st.tcxV cfg lps) valS tyI ts1 = (.ok vi, ts2) ∧
       dropScratch cfg ts2 st.ts.u.s.size (match e.decl with | .defnDecl _ => #[tyI, vi] | _ => #[tyI]) = some (rs', ts3) ∧
       (valueRow cfg st e spP nm lps tyS valS).2.1 =
         valueCommit cfg st e nm lps ts3 rs'[0]! (match e.decl with | .defnDecl _ => some rs'[1]! | _ => none) := by
@@ -90,7 +90,7 @@ theorem valueRow_pass_cases {cfg : Cfg} {st : SwSt} {e : KDecl} {spP : SpS} {nm 
   have hq := valueRow_eq (e := e) (spP := spP) (nm := nm) (valS := valS) htyp
   rw [hq] at h ⊢
   simp only [hax, Bool.false_eq_true, ↓reduceIte] at h ⊢
-  obtain ⟨valR, ts2, hval⟩ : ∃ valR ts2, valRun (st.tcxV cfg lps) valS tyI ts1 = (valR, ts2) := ⟨_, _, rfl⟩
+  obtain ⟨valR, ts2, hval⟩ : ∃ valR ts2, valRun cfg.km.prof (st.tcxV cfg lps) valS tyI ts1 = (valR, ts2) := ⟨_, _, rfl⟩
   rw [hval] at h ⊢
   simp only [] at h ⊢
   unfold valueTail at h ⊢
@@ -111,7 +111,7 @@ theorem valueRow_pass_cases_ax {cfg : Cfg} {st : SwSt} {e : KDecl} {spP : SpS} {
     {tyS valS : Nat} (h : (valueRow cfg st e spP nm lps tyS valS).1 = true) (hax : axRowB cfg e nm tyS valS = true) :
     ∃ tyI ts1 rs' ts3,
       valSpecS st.ts.src spP e.decl nm tyS valS = true ∧ namesAbsentB st.ix cfg.base [nm] = true ∧
-      tyRun (st.tcxV cfg lps) tyS st.ts = (.ok tyI, ts1) ∧
+      tyRun cfg.km.prof (st.tcxV cfg lps) tyS st.ts = (.ok tyI, ts1) ∧
       dropScratch cfg ts1 st.ts.u.s.size #[tyI] = some (rs', ts3) ∧
       (valueRow cfg st e spP nm lps tyS valS).2.1 = valueCommit cfg st e nm lps ts3 rs'[0]! none := by
   obtain ⟨tyI, ts1, htyp⟩ := valueRow_ty h
@@ -164,12 +164,12 @@ theorem dropScratch_spec {cfg : Cfg} {ts2 : TSt} {mark : Nat} {roots rs' : Array
 theorem valueRow_pass_val {cfg : Cfg} {st : SwSt} {env : VEnv} {E : List KDecl} {rec : List RBlock} {e : KDecl} {spP : SpS}
     {nm : Name} {lps : List Name} {tyS valS : Nat} {ty val : Expr}
     (hinv : SwInv cfg st env) (hM : MetaK env) (hI : ProjInj env (st.cx cfg))
-    (hlook : st.ix.look = defValOf E) (hkv : st.ix.kv = recViewG (coreAt cfg.base) E rec) (hrs : st.rs = rec)
+    (hlook : st.ix.look = defValOf E) (hkv : st.ix.kv cfg.km = recViewG cfg.km (coreAt cfg.base) E rec) (hrs : st.rs = rec)
     (hN : st.natIn = true → NatRec rec) (hsp : spP.Inv E) (hv : valTV e.decl = some (ty, val))
     (hsrc : st.ts.src.tm tyS = ty ∧ st.ts.src.tm valS = val) (hts : tyS < st.ts.src.size) (hvs : valS < st.ts.src.size)
     (hsb : cfg.srcBase ≤ st.ts.src.size) (hLk : LookClosed (defValOf E))
     (hrow : (valueRow cfg st e spP nm lps tyS valS).1 = true) (hax : axRowB cfg e nm tyS valS = false) :
-    ∃ ci : VDefVal, DefImage (defValOf E) (recViewG (coreAt cfg.base) E rec) env rec nm lps ty val ci ∧ DefWF env ci ∧
+    ∃ ci : VDefVal, DefImage cfg.km.prof (defValOf E) (recViewG cfg.km (coreAt cfg.base) E rec) env rec nm lps ty val ci ∧ DefWF env ci ∧
       stagesK E e.decl = true ∧ IsLitNameG nm = false ∧ isLitVB nm = false ∧
       ∃ env', env.addConst ci.name ci.toVConstant = some env' ∧
         ∃ (ts3 : TSt) (rs' : Array Nat), (SwInv cfg (valueTables cfg st e nm lps ts3 rs'[0]!
@@ -182,19 +182,21 @@ theorem valueRow_pass_val {cfg : Cfg} {st : SwSt} {env : VEnv} {E : List KDecl} 
           valueCommit cfg st e nm lps ts3 rs'[0]! (match e.decl with | .defnDecl _ => some rs'[1]! | _ => none) := by
   obtain ⟨tyI, vi, ts1, ts2, rs', ts3, hS, hA, hty, hval, hdr, hcm⟩ := valueRow_pass_cases hrow hax
   have hd := valTerms_of_valTV hv
-  have hT : TOK env { st.tcxV cfg lps with genv := env } (fresh st.ts) :=
-    tok_fresh hinv.cx hinv.su hinv.src hinv.le fun h =>
-      ⟨by show LookClosed st.ix.look; rw [hlook]; exact hLk,
-       by show IotaClosed st.ix.kv; rw [hkv]; exact iotaClosed_of_recs fun r hr => st.rclOK h r (hrs ▸ hr),
-       siteClosed_of_recs (st.rclOK h)⟩
+  have hT : TOK cfg.km.prof env { st.tcxV cfg lps with genv := env } (fresh st.ts) :=
+    tok_fresh hinv.cx hinv.su hinv.src hinv.le fun hcl => by
+      simp only [SwSt.tcxV, Bool.and_eq_true, decide_eq_true_eq] at hcl
+      obtain ⟨h, hP⟩ := hcl
+      exact ⟨by show LookClosed st.ix.look; rw [hlook]; exact hLk,
+        by show IotaClosed (st.ix.kv cfg.km); rw [hkv]; exact iotaClosed_of_recs fun r hr => hP ▸ st.rclOK_rs h r (hrs ▸ hr),
+        siteClosed_of_recs (hP ▸ st.rclOK_rs h)⟩
   have hN' : ({ st.tcxV cfg lps with genv := env } : TCx).natRec = true → NatRec ({ st.tcxV cfg lps with genv := env } : TCx).recs := by
     intro h; show NatRec st.rs; rw [hrs]; exact hN h
-  have hty' : tyRun { st.tcxV cfg lps with genv := env } tyS st.ts = (.ok tyI, ts1) := by rw [tyRun_genv]; exact hty
-  have hval' : valRun { st.tcxV cfg lps with genv := env } valS tyI ts1 = (.ok vi, ts2) := by rw [valRun_genv]; exact hval
+  have hty' : tyRun cfg.km.prof { st.tcxV cfg lps with genv := env } tyS st.ts = (.ok tyI, ts1) := by rw [tyRun_genv]; exact hty
+  have hval' : valRun cfg.km.prof { st.tcxV cfg lps with genv := env } valS tyI ts1 = (.ok vi, ts2) := by rw [valRun_genv]; exact hval
   obtain ⟨hT2, hE, imgT, imgV, hTrT, hTrV, hjT, hjV, hwT, hwV, hHT⟩ :=
     value_rows_sound hM hI rfl hN' hT hts hvs hty' hval'
-  have hTrT' : TrK st.ix.look st.ix.kv env st.rs lps lps.length [] [] ty imgT := by rw [← hsrc.1]; exact hTrT
-  have hTrV' : TrK st.ix.look st.ix.kv env st.rs lps lps.length [] [] val imgV := by rw [← hsrc.2]; exact hTrV
+  have hTrT' : TrK cfg.km.prof st.ix.look (st.ix.kv cfg.km) env st.rs lps lps.length [] [] ty imgT := by rw [← hsrc.1]; exact hTrT
+  have hTrV' : TrK cfg.km.prof st.ix.look (st.ix.kv cfg.km) env st.rs lps lps.length [] [] val imgV := by rw [← hsrc.2]; exact hTrV
   obtain ⟨hstg, hnG, hnV⟩ := valSpecS_sound hinv.src hsp (d := e.decl) (n := nm) (tyId := tyS) (valId := valS)
     (fun tv htv => by rw [hv] at htv; cases htv; exact hsrc) hS
   have hfresh : env.constants nm = none := absent_of_check hinv.dom (by simpa using hA) nm (by simp)
@@ -213,14 +215,14 @@ theorem valueRow_pass_val {cfg : Cfg} {st : SwSt} {env : VEnv} {E : List KDecl} 
     have hm : st.ts.u.s.size ≤ ts2.u.s.size := hE.u.store.size
     have hpre' : ∀ i, i < st.ts.u.s.size → ts2.u.s.tm i = st.ts.u.s.tm i := fun i hi => hE.u.store.tm i hi
     have hsz : cfg.srcBase ≤ ts2.src.size := Nat.le_trans hsb hE.src.size
-    have hTrT'' : TrK st.ix.look st.ix.kv env st.rs lps lps.length [] [] ty imgT := by rw [← hsrc.1]; exact hTrT
-    have hTrV'' : TrK st.ix.look st.ix.kv env st.rs lps lps.length [] [] val imgV := by rw [← hsrc.2]; exact hTrV
-    have htyT : ∀ t, (lazyTy st lps (valTerms e.decl).1).get = some t → t = ci.type := fun t ht => by
-      have ht' : trF st.ix.look st.ix.kv (typeOfEnvV st.ix.kv.small st.env) st.rs lps linkFuel [] ty = some t := by
-        have h2 : (lazyTy st lps ty).get = some t := by rw [hd] at ht; exact ht
+    have hTrT'' : TrK cfg.km.prof st.ix.look (st.ix.kv cfg.km) env st.rs lps lps.length [] [] ty imgT := by rw [← hsrc.1]; exact hTrT
+    have hTrV'' : TrK cfg.km.prof st.ix.look (st.ix.kv cfg.km) env st.rs lps lps.length [] [] val imgV := by rw [← hsrc.2]; exact hTrV
+    have htyT : ∀ t, (lazyTy cfg.km st lps (valTerms e.decl).1).get = some t → t = ci.type := fun t ht => by
+      have ht' : trF cfg.km.prof st.ix.look (st.ix.kv cfg.km) (typeOfEnvV (st.ix.kv cfg.km).small st.env) st.rs lps linkFuel [] ty = some t := by
+        have h2 : (lazyTy cfg.km st lps ty).get = some t := by rw [hd] at ht; exact ht
         exact h2
       exact trF_sweep_eq hinv.le hTrT'' ht'
-    have hvalT : ∀ x, trF st.ix.look st.ix.kv (typeOfEnvV st.ix.kv.small st.env) st.rs lps linkFuel []
+    have hvalT : ∀ x, trF cfg.km.prof st.ix.look (st.ix.kv cfg.km) (typeOfEnvV (st.ix.kv cfg.km).small st.env) st.rs lps linkFuel []
         (valTerms e.decl).2 = some x → x = ci.value := fun x hx => by
       rw [hd] at hx
       exact trF_sweep_eq hinv.le hTrV'' hx
@@ -256,12 +258,12 @@ theorem valueRow_pass_val {cfg : Cfg} {st : SwSt} {env : VEnv} {E : List KDecl} 
 theorem valueRow_pass_ax {cfg : Cfg} {st : SwSt} {env : VEnv} {E : List KDecl} {rec : List RBlock} {e : KDecl} {spP : SpS}
     {nm : Name} {lps : List Name} {tyS valS : Nat} {ty val : Expr}
     (hinv : SwInv cfg st env) (hM : MetaK env) (hI : ProjInj env (st.cx cfg))
-    (hlook : st.ix.look = defValOf E) (hkv : st.ix.kv = recViewG (coreAt cfg.base) E rec) (hrs : st.rs = rec)
+    (hlook : st.ix.look = defValOf E) (hkv : st.ix.kv cfg.km = recViewG cfg.km (coreAt cfg.base) E rec) (hrs : st.rs = rec)
     (hN : st.natIn = true → NatRec rec) (hsp : spP.Inv E) (hv : valTV e.decl = some (ty, val))
     (hsrc : st.ts.src.tm tyS = ty ∧ st.ts.src.tm valS = val) (hts : tyS < st.ts.src.size) (hvs : valS < st.ts.src.size)
     (hsb : cfg.srcBase ≤ st.ts.src.size) (hLk : LookClosed (defValOf E))
     (hrow : (valueRow cfg st e spP nm lps tyS valS).1 = true) (hax : axRowB cfg e nm tyS valS = true) :
-    ∃ ci : VDefVal, DefImage (defValOf E) (recViewG (coreAt cfg.base) E rec) env rec nm lps ty val ci ∧
+    ∃ ci : VDefVal, DefImage cfg.km.prof (defValOf E) (recViewG cfg.km (coreAt cfg.base) E rec) env rec nm lps ty val ci ∧
       (nm ∈ cfg.axs ∧ ty = val ∧ (∃ ov, e.decl = .opaqueDecl ov) ∧ env.IsType ci.uvars [] ci.type) ∧
       stagesK E e.decl = true ∧ IsLitNameG nm = false ∧ isLitVB nm = false ∧
       ∃ env', env.addConst ci.name ci.toVConstant = some env' ∧
@@ -277,16 +279,18 @@ theorem valueRow_pass_ax {cfg : Cfg} {st : SwSt} {env : VEnv} {E : List KDecl} {
   obtain ⟨tyI, ts1, rs', ts3, hS, hA, hty, hdr, hcm⟩ := valueRow_pass_cases_ax hrow hax
   have hd := valTerms_of_valTV hv
   have hTV : ty = val := by rw [← hsrc.1, ← hsrc.2, hSV]
-  have hT : TOK env { st.tcxV cfg lps with genv := env } (fresh st.ts) :=
-    tok_fresh hinv.cx hinv.su hinv.src hinv.le fun h =>
-      ⟨by show LookClosed st.ix.look; rw [hlook]; exact hLk,
-       by show IotaClosed st.ix.kv; rw [hkv]; exact iotaClosed_of_recs fun r hr => st.rclOK h r (hrs ▸ hr),
-       siteClosed_of_recs (st.rclOK h)⟩
+  have hT : TOK cfg.km.prof env { st.tcxV cfg lps with genv := env } (fresh st.ts) :=
+    tok_fresh hinv.cx hinv.su hinv.src hinv.le fun hcl => by
+      simp only [SwSt.tcxV, Bool.and_eq_true, decide_eq_true_eq] at hcl
+      obtain ⟨h, hP⟩ := hcl
+      exact ⟨by show LookClosed st.ix.look; rw [hlook]; exact hLk,
+        by show IotaClosed (st.ix.kv cfg.km); rw [hkv]; exact iotaClosed_of_recs fun r hr => hP ▸ st.rclOK_rs h r (hrs ▸ hr),
+        siteClosed_of_recs (hP ▸ st.rclOK_rs h)⟩
   have hN' : ({ st.tcxV cfg lps with genv := env } : TCx).natRec = true → NatRec ({ st.tcxV cfg lps with genv := env } : TCx).recs := by
     intro h; show NatRec st.rs; rw [hrs]; exact hN h
-  have hty' : tyRun { st.tcxV cfg lps with genv := env } tyS st.ts = (.ok tyI, ts1) := by rw [tyRun_genv]; exact hty
+  have hty' : tyRun cfg.km.prof { st.tcxV cfg lps with genv := env } tyS st.ts = (.ok tyI, ts1) := by rw [tyRun_genv]; exact hty
   obtain ⟨hT1, hE, imgT, hTrT, hjT, hwT, u, huT⟩ := tyRun_sound hM hI rfl hN' hT hts hty'
-  have hTrT' : TrK st.ix.look st.ix.kv env st.rs lps lps.length [] [] ty imgT := by rw [← hsrc.1]; exact hTrT
+  have hTrT' : TrK cfg.km.prof st.ix.look (st.ix.kv cfg.km) env st.rs lps lps.length [] [] ty imgT := by rw [← hsrc.1]; exact hTrT
   obtain ⟨hstg, hnG, hnV⟩ := valSpecS_sound hinv.src hsp (d := e.decl) (n := nm) (tyId := tyS) (valId := valS)
     (fun tv htv => by rw [hv] at htv; cases htv; exact hsrc) hS
   have hfresh : env.constants nm = none := absent_of_check hinv.dom (by simpa using hA) nm (by simp)
@@ -305,12 +309,12 @@ theorem valueRow_pass_ax {cfg : Cfg} {st : SwSt} {env : VEnv} {E : List KDecl} {
     have hm : st.ts.u.s.size ≤ ts1.u.s.size := hE.u.store.size
     have hpre' : ∀ i, i < st.ts.u.s.size → ts1.u.s.tm i = st.ts.u.s.tm i := fun i hi => hE.u.store.tm i hi
     have hsz : cfg.srcBase ≤ ts1.src.size := Nat.le_trans hsb hE.src.size
-    have htyT : ∀ t, (lazyTy st lps (valTerms e.decl).1).get = some t → t = ci.type := fun t ht => by
-      have ht' : trF st.ix.look st.ix.kv (typeOfEnvV st.ix.kv.small st.env) st.rs lps linkFuel [] ty = some t := by
-        have h2 : (lazyTy st lps ty).get = some t := by rw [hd] at ht; exact ht
+    have htyT : ∀ t, (lazyTy cfg.km st lps (valTerms e.decl).1).get = some t → t = ci.type := fun t ht => by
+      have ht' : trF cfg.km.prof st.ix.look (st.ix.kv cfg.km) (typeOfEnvV (st.ix.kv cfg.km).small st.env) st.rs lps linkFuel [] ty = some t := by
+        have h2 : (lazyTy cfg.km st lps ty).get = some t := by rw [hd] at ht; exact ht
         exact h2
       exact trF_sweep_eq hinv.le hTrT' ht'
-    have hvalT : ∀ x, trF st.ix.look st.ix.kv (typeOfEnvV st.ix.kv.small st.env) st.rs lps linkFuel []
+    have hvalT : ∀ x, trF cfg.km.prof st.ix.look (st.ix.kv cfg.km) (typeOfEnvV (st.ix.kv cfg.km).small st.env) st.rs lps linkFuel []
         (valTerms e.decl).2 = some x → x = ci.value := fun x hx => by
       rw [hd, ← hTV] at hx
       exact trF_sweep_eq hinv.le hTrT' hx
@@ -328,15 +332,28 @@ theorem valueRow_pass_ax {cfg : Cfg} {st : SwSt} {env : VEnv} {E : List KDecl} {
     intro v hv'
     cases hv'
 
-theorem valueRow_pass {cfg : Cfg} {st : SwSt} {env : VEnv} {E : List KDecl} {rec : List RBlock} {e : KDecl} {spP : SpS}
-    {nm : Name} {lps : List Name} {tyS valS : Nat} {ty val : Expr}
-    (hinv : SwInv cfg st env) (hM : MetaK env) (hI : ProjInj env (st.cx cfg))
-    (hlook : st.ix.look = defValOf E) (hkv : st.ix.kv = recViewG (coreAt cfg.base) E rec) (hrs : st.rs = rec)
-    (hN : st.natIn = true → NatRec rec) (hsp : spP.Inv E) (hv : valTV e.decl = some (ty, val))
-    (hsrc : st.ts.src.tm tyS = ty ∧ st.ts.src.tm valS = val) (hts : tyS < st.ts.src.size) (hvs : valS < st.ts.src.size)
-    (hsb : cfg.srcBase ≤ st.ts.src.size) (hLk : LookClosed (defValOf E))
-    (hrow : (valueRow cfg st e spP nm lps tyS valS).1 = true) :
-    ∃ ci : VDefVal, DefImage (defValOf E) (recViewG (coreAt cfg.base) E rec) env rec nm lps ty val ci ∧ ValWF cfg.axs e.decl nm ty val env ci ∧
+/-- What a value row is checked against: the sweep state's invariant and the source terms of the entry. -/
+structure RowHyp (cfg : Cfg) (st : SwSt) (env : VEnv) (E : List KDecl) (rec : List RBlock) (e : KDecl) (spP : SpS)
+    (tyS valS : Nat) (ty val : Expr) : Prop where
+  inv : SwInv cfg st env
+  hM : MetaK env
+  proj : ProjInj env (st.cx cfg)
+  look : st.ix.look = defValOf E
+  kv : st.ix.kv cfg.km = recViewG cfg.km (coreAt cfg.base) E rec
+  rs : st.rs = rec
+  nat : st.natIn = true → NatRec rec
+  sp : spP.Inv E
+  tv : valTV e.decl = some (ty, val)
+  src : st.ts.src.tm tyS = ty ∧ st.ts.src.tm valS = val
+  tyLt : tyS < st.ts.src.size
+  valLt : valS < st.ts.src.size
+  base : st.ts.src.size = cfg.srcBase
+  cl : LookClosed (defValOf E)
+
+/-- The entry's declaration is checked and `S` is `st` with it committed. -/
+def RowImg (cfg : Cfg) (st : SwSt) (env : VEnv) (E : List KDecl) (rec : List RBlock) (e : KDecl) (nm : Name)
+    (lps : List Name) (ty val : Expr) (S : SwSt) : Prop :=
+  ∃ ci : VDefVal, DefImage cfg.km.prof (defValOf E) (recViewG cfg.km (coreAt cfg.base) E rec) env rec nm lps ty val ci ∧ ValWF cfg.axs e.decl nm ty val env ci ∧
       stagesK E e.decl = true ∧ IsLitNameG nm = false ∧ isLitVB nm = false ∧
       ∃ env', env.addConst ci.name ci.toVConstant = some env' ∧
         ∃ (ts3 : TSt) (rs' : Array Nat), (SwInv cfg (valueTables cfg st e nm lps ts3 rs'[0]!
@@ -345,12 +362,32 @@ theorem valueRow_pass {cfg : Cfg} {st : SwSt} {env : VEnv} {E : List KDecl} {rec
           StPre st.ts.u (valueTables cfg st e nm lps ts3 rs'[0]! (match e.decl with | .defnDecl _ => some rs'[1]! | _ => none)).ts.u ∧
           (valueTables cfg st e nm lps ts3 rs'[0]! (match e.decl with | .defnDecl _ => some rs'[1]! | _ => none)).ts.src = ts3.src ∧
           (∃ S2, SStore.Ext st.ts.src S2 ∧ SStore.Ext ts3.src S2 ∧ ts3.src.size = cfg.srcBase)) ∧
-        (valueRow cfg st e spP nm lps tyS valS).2.1 =
-          valueCommit cfg st e nm lps ts3 rs'[0]! (match e.decl with | .defnDecl _ => some rs'[1]! | _ => none) := by
+        S = valueCommit cfg st e nm lps ts3 rs'[0]! (match e.decl with | .defnDecl _ => some rs'[1]! | _ => none)
+
+/-- A passing value row `V` from `st` checks its declaration. -/
+def ValuePass (cfg : Cfg) (st : SwSt) (e : KDecl) (spP : SpS) (nm : Name) (lps : List Name) (tyS valS : Nat)
+    (V : Bool × SwSt × Tr) : Prop :=
+  ∀ env E rec ty val, RowHyp cfg st env E rec e spP tyS valS ty val → V.1 = true →
+    valSpecS st.ts.src spP e.decl nm tyS valS = true ∧ RowImg cfg st env E rec e nm lps ty val V.2.1
+
+theorem valueRow_okS {cfg : Cfg} {st : SwSt} {e : KDecl} {spP : SpS} {nm : Name} {lps : List Name} {tyS valS : Nat}
+    (h : (valueRow cfg st e spP nm lps tyS valS).1 = true) :
+    valSpecS st.ts.src spP e.decl nm tyS valS = true := by
   cases hax : axRowB cfg e nm tyS valS
-  · obtain ⟨ci, himg, hwf, rest⟩ := valueRow_pass_val hinv hM hI hlook hkv hrs hN hsp hv hsrc hts hvs hsb hLk hrow hax
+  · exact (let ⟨_, _, _, _, _, _, hS, _⟩ := valueRow_pass_cases h hax; hS)
+  · exact (let ⟨_, _, _, _, hS, _⟩ := valueRow_pass_cases_ax h hax; hS)
+
+theorem valueRow_pass (cfg : Cfg) (st : SwSt) (e : KDecl) (spP : SpS) (nm : Name) (lps : List Name) (tyS valS : Nat) :
+    ValuePass cfg st e spP nm lps tyS valS (valueRow cfg st e spP nm lps tyS valS) := by
+  intro env E rec ty val h hrow
+  refine ⟨valueRow_okS hrow, ?_⟩
+  have hsb := Nat.le_of_eq h.base.symm
+  cases hax : axRowB cfg e nm tyS valS
+  · obtain ⟨ci, himg, hwf, rest⟩ := valueRow_pass_val h.inv h.hM h.proj h.look h.kv h.rs h.nat h.sp h.tv h.src h.tyLt h.valLt
+      hsb h.cl hrow hax
     exact ⟨ci, himg, .inl hwf, rest⟩
-  · obtain ⟨ci, himg, hwf, rest⟩ := valueRow_pass_ax hinv hM hI hlook hkv hrs hN hsp hv hsrc hts hvs hsb hLk hrow hax
+  · obtain ⟨ci, himg, hwf, rest⟩ := valueRow_pass_ax h.inv h.hM h.proj h.look h.kv h.rs h.nat h.sp h.tv h.src h.tyLt h.valLt
+      hsb h.cl hrow hax
     exact ⟨ci, himg, .inr hwf, rest⟩
 
 end Sgcheck.U.Sweep

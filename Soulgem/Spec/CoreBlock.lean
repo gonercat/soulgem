@@ -25,6 +25,6 @@ def nonemptyBlock : SBlock :=
                             fields := [{ ty := .bvar 0, sort := .param 0, cert := .plain (.bvar 0) }],
                             idx := [] }] }] }
 
-def NonemptyIn (env : VEnv) : Prop := ∃ e, nonemptyBlock.add VEnv.empty = some e ∧ e ≤ env
+def NonemptyIn (kp : KProfile) (env : VEnv) : Prop := ∃ e, nonemptyBlock.add kp VEnv.empty = some e ∧ e ≤ env
 
 end Soulgem.Core

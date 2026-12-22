@@ -40,38 +40,38 @@ theorem res_prop_of_shape {E : VEnv} (hE : E.Ordered) (hI : E.InjChain) {U : Nat
 
 open Soulgem.Spec in
 /-- The restored form of the translated block's ι rule `(d, q)`. -/
-def restoredIota (tr : Translated) (ar : List (Name × Name)) (b : SBlock) (d q : Nat) : VDefEq :=
-  let r := b.iota d q
+def restoredIota (kp : Soulgem.Spec.KProfile) (tr : Translated) (ar : List (Name × Name)) (b : SBlock) (d q : Nat) : VDefEq :=
+  let r := b.iota kp d q
   { uvars := r.uvars, lhs := tr.restore ar b.nparams r.lhs, rhs := tr.restore ar b.nparams r.rhs,
     type := tr.restore ar b.nparams r.type }
 
 open Soulgem.Spec in
-theorem restoredIota_eq (tr : Translated) (ar : List (Name × Name)) (b : SBlock) {d q : Nat} (hd : d < b.ntypes) :
-    restoredIota tr ar b d q =
-      { uvars := b.recUvars,
-        lhs := lamTelE (tr.rtelP ar b.nparams (iotaTel b d q))
-          (tr.restoreBody ar b.nparams (iotaLb b d q) (iotaTel b d q).length),
-        rhs := lamTelE (tr.rtelP ar b.nparams (iotaTel b d q))
-          (tr.restoreBody ar b.nparams (iotaRhs b d q) (iotaTel b d q).length),
-        type := Soulgem.forallTel (tr.rtelP ar b.nparams (iotaTel b d q))
-          (tr.restoreBody ar b.nparams (iotaRes b d q) (iotaTel b d q).length) } := by
-  have hlen : b.nparams ≤ (iotaTel b d q).length := by
+theorem restoredIota_eq {kp : Soulgem.Spec.KProfile} (tr : Translated) (ar : List (Name × Name)) (b : SBlock) {d q : Nat} (hd : d < b.ntypes) :
+    restoredIota kp tr ar b d q =
+      { uvars := b.recUvars kp,
+        lhs := lamTelE (tr.rtelP ar b.nparams (iotaTel kp b d q))
+          (tr.restoreBody ar b.nparams (iotaLb kp b d q) (iotaTel kp b d q).length),
+        rhs := lamTelE (tr.rtelP ar b.nparams (iotaTel kp b d q))
+          (tr.restoreBody ar b.nparams (iotaRhs kp b d q) (iotaTel kp b d q).length),
+        type := Soulgem.forallTel (tr.rtelP ar b.nparams (iotaTel kp b d q))
+          (tr.restoreBody ar b.nparams (iotaRes kp b d q) (iotaTel kp b d q).length) } := by
+  have hlen : b.nparams ≤ (iotaTel kp b d q).length := by
     rw [iotaTel_length]; have := nparams_le_pre b; omega
-  have hne : iotaTel b d q ≠ [] := by
+  have hne : iotaTel kp b d q ≠ [] := by
     intro h
-    have := iotaTel_length b d q
+    have := iotaTel_length (kp := kp) b d q
     rw [h] at this
     simp only [SBlock.pre, SBlock.ntypes] at this hd
     simp at this; omega
-  have h1 : ∀ x, tr.restore ar b.nparams (lamTelE (iotaTel b d q) x) =
-      lamTelE (tr.rtelP ar b.nparams (iotaTel b d q)) (tr.restoreBody ar b.nparams x (iotaTel b d q).length) :=
+  have h1 : ∀ x, tr.restore ar b.nparams (lamTelE (iotaTel kp b d q) x) =
+      lamTelE (tr.rtelP ar b.nparams (iotaTel kp b d q)) (tr.restoreBody ar b.nparams x (iotaTel kp b d q).length) :=
     fun x => by
       simp only [← spec_lamTel_eq]; exact Translated.restore_lamTel _ _ _ _ _ hlen hne
-  have h2 : tr.restore ar b.nparams (Soulgem.forallTel (iotaTel b d q) (iotaRes b d q)) =
-      Soulgem.forallTel (tr.rtelP ar b.nparams (iotaTel b d q))
-        (tr.restoreBody ar b.nparams (iotaRes b d q) (iotaTel b d q).length) := by
+  have h2 : tr.restore ar b.nparams (Soulgem.forallTel (iotaTel kp b d q) (iotaRes kp b d q)) =
+      Soulgem.forallTel (tr.rtelP ar b.nparams (iotaTel kp b d q))
+        (tr.restoreBody ar b.nparams (iotaRes kp b d q) (iotaTel kp b d q).length) := by
     simp only [← spec_forallTel_eq]; exact Translated.restore_forallTel _ _ _ _ _ hlen hne
-  have := iota_eq b d q
+  have := iota_eq (kp := kp) b d q
   unfold restoredIota
   rw [this]
   simp only [h1, h2]
@@ -89,27 +89,27 @@ variable {K : Base} {P : RowKind} (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K
 include henv hΓ₀
 
 open Soulgem.Spec in
-theorem restoredIota_prop_sound (tr : Translated) (ar : List (Name × Name)) {b : SBlock} {d q : Nat}
-    (hd : d < b.ntypes) (hl : b.large = false)
+theorem restoredIota_prop_sound {kp : Soulgem.Spec.KProfile} (tr : Translated) (ar : List (Name × Name)) {b : SBlock} {d q : Nat}
+    (hd : d < b.ntypes) (hl : b.largeK kp = false)
     (hidx : (iCtor b d q).idx.length = (b.types[d]!).indices.length) {E : VEnv} (hE : E.Ordered)
-    (hI : E.InjChain) (hv : Valid K (rowO K P) E) (hwf : (restoredIota tr ar b d q).WF E) :
-    DefeqSound K (rowO K P) (restoredIota tr ar b d q) := by
-  have heq := restoredIota_eq tr ar b (q := q) hd
+    (hI : E.InjChain) (hv : Valid K (rowO K P) E) (hwf : (restoredIota kp tr ar b d q).WF E) :
+    DefeqSound K (rowO K P) (restoredIota kp tr ar b d q) := by
+  have heq := restoredIota_eq (kp := kp) tr ar b (q := q) hd
   have hn := nparams_le_pre b
-  have hlen := iotaTel_length b d q
+  have hlen := iotaTel_length (kp := kp) b d q
   rw [heq] at hwf ⊢
-  have hL := telTyped_of_hasType hI hE (U := b.recUvars) (Γ := []) trivial hwf.1
+  have hL := telTyped_of_hasType hI hE (U := b.recUvars kp) (Γ := []) trivial hwf.1
   obtain ⟨hlt, hent⟩ := iotaTel_motive b q hd
-  have hm : b.nparams + d < (tr.rtelP ar b.nparams (iotaTel b d q)).length := by
+  have hm : b.nparams + d < (tr.rtelP ar b.nparams (iotaTel kp b d q)).length := by
     rw [Translated.rtelP_length _ _ _ _ (by omega)]; exact hlt
   have hprop := res_prop_of_shape hE hI hL hm (k := (b.types[d]!).indices.length + 1)
     (by rw [Translated.rtelP_getElem _ _ _ _ (by omega) (by omega) hm, hent]
         exact endsProp_restore tr ar _ _ (motiveTy_ends hl d))
-    (args := ((iIdx b d q) ++ [iIntro b d q]).map
-      (tr.restoreBody ar b.nparams · (iotaTel b d q).length))
+    (args := ((iIdx kp b d q) ++ [iIntro kp b d q]).map
+      (tr.restoreBody ar b.nparams · (iotaTel kp b d q).length))
     (by
-      have e : iotaRes b d q = appN (.bvar ((iotaTel b d q).length - 1 - (b.nparams + d)))
-          (iIdx b d q ++ [iIntro b d q]) := by
+      have e : iotaRes kp b d q = appN (.bvar ((iotaTel kp b d q).length - 1 - (b.nparams + d)))
+          (iIdx kp b d q ++ [iIntro kp b d q]) := by
         rw [appN_snoc, iotaTel_length]; rfl
       rw [e, ← spec_appN_eq, Translated.rb_appN_bvar,
         Translated.rtelP_length _ _ _ _ (by omega), spec_appN_eq])
@@ -137,14 +137,14 @@ end Refl
 
 open Soulgem.Spec Soulgem.Nested in
 /-- The translation `nestedRecs` restores with: the keys shifted into the recursor's level parameters. -/
-def nestedTr (tr : Translated) (b : SBlock) : Translated :=
-  { tr with aux := tr.aux.map fun (a : Aux) => { a with key := b.sh a.key } }
+def nestedTr (kp : Soulgem.Spec.KProfile) (tr : Translated) (b : SBlock) : Translated :=
+  { tr with aux := tr.aux.map fun (a : Aux) => { a with key := b.sh kp a.key } }
 
 open Soulgem.Spec Soulgem.Nested in
-theorem mem_nestedRecs_iota (tr : Translated) (b : SBlock) (nuser : Nat) {df : VDefEq}
-    (h : df ∈ (nestedRecs tr b nuser).flatMap (·.iota)) :
+theorem mem_nestedRecs_iota {kp : Soulgem.Spec.KProfile} (tr : Translated) (b : SBlock) (nuser : Nat) {df : VDefEq}
+    (h : df ∈ (nestedRecs kp tr b nuser).flatMap (·.iota)) :
     ∃ d q, d < b.ntypes ∧ q < (b.types[d]!).ctors.length ∧
-      df = restoredIota (nestedTr tr b) (auxRecTable b nuser) b d q := by
+      df = restoredIota kp (nestedTr kp tr b) (auxRecTable b nuser) b d q := by
   obtain ⟨r, hr, hdf⟩ := List.mem_flatMap.1 h
   obtain ⟨d, hd, rfl⟩ := List.mem_map.1 hr
   obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hdf

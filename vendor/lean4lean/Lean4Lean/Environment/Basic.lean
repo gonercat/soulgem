@@ -1,7 +1,6 @@
 module
 
 public import Lean.Environment
-public import Batteries.Tactic.OpenPrivate
 import all Init.Data.Array.Subarray
 import all Init.Data.Iterators.Basic
 import all Init.Data.Iterators.Consumers.Loop
@@ -98,87 +97,3 @@ def checkName (env : Environment) (n : Name)
   unless allowPrimitive do
     if primitives.contains n then
       throw <| .other s!"unexpected use of primitive name {n}"
-
-open private subsumesInfo Kernel.Environment.mk EnvironmentHeader.mk moduleNames
-  moduleNameMap parts toEffectiveImport getData? from Lean.Environment
-
-@[no_expose] def empty (mainModule : Name) (stage₁ := false) (trustLevel : UInt32 := 0) : Environment :=
-  Kernel.Environment.mk
-    (constants := { stage₁ })
-    (quotInit := false)
-    (diagnostics := {})
-    (const2ModIdx := {})
-    (extensions := #[])
-    (irBaseExts := #[])
-    (extGens := #[])
-    (trackedGen := 0)
-    (header := EnvironmentHeader.mk
-      (mainModule := mainModule)
-      (trustLevel := trustLevel)
-      (isModule := false)
-      (imports := #[])
-      (regions := #[])
-      (modules := #[])
-      (moduleNames := #[])
-      (moduleName2Idx := {})
-      (importAllModules := #[])
-      (moduleData := #[]))
-
-@[no_expose] def throwAlreadyImported (s : ImportState) (const2ModIdx : Std.HashMap Name ModuleIdx)
-    (modIdx : Nat) (cname : Name) : Except Exception α := do
-  let modName := (moduleNames s)[modIdx]!
-  let constModName := (moduleNames s)[const2ModIdx[cname]!.toNat]!
-  throw <| .other
-    s!"import {modName} failed, environment already contains '{cname}' from {constModName}"
-
-@[no_expose] def finalizeImport (s : ImportState) (imports : Array Import) (mainModule : Name)
-    (trustLevel : UInt32 := 0) : Except Exception Environment := do
-  let modules := (moduleNames s).filterMap ((moduleNameMap s)[·]?)
-  let moduleData ← modules.mapM fun mod => do
-    let some data := getData? mod .private |
-      throw <| .other s!"missing data file for module {mod.module}"
-    return data
-  let numConsts := moduleData.foldl (init := 0) fun numConsts data => Id.run do
-    numConsts + data.constants.size
-  let mut const2ModIdx := .emptyWithCapacity (capacity := numConsts)
-  let mut constantMap := .emptyWithCapacity (capacity := numConsts)
-  for h : modIdx in *...moduleData.size do
-    let data := moduleData[modIdx]
-    for cname in data.constNames, cinfo in data.constants do
-      match constantMap.getThenInsertIfNew? cname cinfo with
-      | (cinfoPrev?, constantMap') =>
-        constantMap := constantMap'
-        if let some cinfoPrev := cinfoPrev? then
-          -- Recall that the map has not been modified when `cinfoPrev? = some _`.
-          if subsumesInfo constantMap cinfo cinfoPrev then
-            constantMap := constantMap.insert cname cinfo
-          else if !subsumesInfo constantMap cinfoPrev cinfo then
-            throwAlreadyImported s const2ModIdx modIdx cname
-      const2ModIdx := const2ModIdx.insertIfNew cname modIdx
-    for cname in data.extraConstNames do
-      const2ModIdx := const2ModIdx.insertIfNew cname modIdx
-  let mut moduleName2Idx := {}
-  for _h : idx in [0:modules.size] do
-    let mod := modules[idx]
-    moduleName2Idx := moduleName2Idx.insert mod.module idx
-
-  return Kernel.Environment.mk
-    (constants := SMap.fromHashMap constantMap false)
-    (quotInit := !imports.isEmpty) -- We assume `Init.Prelude` initializes quotient module
-    (diagnostics := {})
-    (const2ModIdx := const2ModIdx)
-    (extensions := #[])
-    (irBaseExts := #[])
-    (extGens := #[])
-    (trackedGen := 0)
-    (header := EnvironmentHeader.mk
-      (mainModule := mainModule)
-      (trustLevel := trustLevel)
-      (isModule := false)
-      (imports := imports)
-      (regions := modules.flatMap (parts · |>.map (·.2)))
-      (modules := modules.map toEffectiveImport)
-      (moduleNames := modules.map (·.module))
-      (moduleName2Idx := moduleName2Idx)
-      (importAllModules := #[])
-      (moduleData := moduleData))

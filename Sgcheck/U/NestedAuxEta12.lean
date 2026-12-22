@@ -13,22 +13,22 @@ import all Lean.Level
 namespace Lean4Lean.VEnv.Glued
 open VExpr Soulgem Soulgem.Spec Soulgem.Nested Lean4Lean.VEnv.Infer
 
-theorem Sd_entσ (b : SBlock) (ls' : List VLevel) {es : List (VExpr × VExpr × List Tok)}
-    (hn : b.nparams ≤ es.length) (hl : (blockLs b ls').length = b.uvars) :
-    ((b.Sd b.nparams).instL (blockLs b ls')).subst (entσ .id (es.take b.nparams)) =
-      appN (.const (b.types[0]!).name (blockLs b ls')) (entArgs (es.take b.nparams)) := by
+theorem Sd_entσ {kp : Soulgem.Spec.KProfile} (b : SBlock) (ls' : List VLevel) {es : List (VExpr × VExpr × List Tok)}
+    (hn : b.nparams ≤ es.length) (hl : (blockLs kp b ls').length = b.uvars) :
+    ((b.Sd b.nparams).instL (blockLs kp b ls')).subst (entσ .id (es.take b.nparams)) =
+      appN (.const (b.types[0]!).name (blockLs kp b ls')) (entArgs (es.take b.nparams)) := by
   have e : b.Sd b.nparams = b.indApp 0 b.nparams [] := by simp [SBlock.Sd, SBlock.indApp]
   have hlen : (entArgs (es.take b.nparams)).length = b.nparams := by simp [entArgs]; omega
-  rw [e, entσ_eq_tσ, indApp_tσ b (blockLs b ls') hlen (Nat.le_refl _), ownLevels_inst hl,
+  rw [e, entσ_eq_tσ, indApp_tσ b (blockLs kp b ls') hlen (Nat.le_refl _), ownLevels_inst hl,
     List.take_of_length_le (by omega)]
 
-theorem mkTm_entσ (b : SBlock) (c : SCtor) (ls' : List VLevel) {es : List (VExpr × VExpr × List Tok)}
-    (hes : es.length = b.nparams + c.fields.length) (hl : (blockLs b ls').length = b.uvars) :
-    ((b.mkTm c b.nparams).instL (blockLs b ls')).subst (entσ .id es) =
-      appN (.const c.name (blockLs b ls')) (entArgs es) := by
+theorem mkTm_entσ {kp : Soulgem.Spec.KProfile} (b : SBlock) (c : SCtor) (ls' : List VLevel) {es : List (VExpr × VExpr × List Tok)}
+    (hes : es.length = b.nparams + c.fields.length) (hl : (blockLs kp b ls').length = b.uvars) :
+    ((b.mkTm c b.nparams).instL (blockLs kp b ls')).subst (entσ .id es) =
+      appN (.const c.name (blockLs kp b ls')) (entArgs es) := by
   unfold SBlock.mkTm
-  have hc : ((VExpr.const c.name (ownLevels b.uvars)).instL (blockLs b ls')).subst (entσ .id es) =
-      .const c.name (blockLs b ls') := by
+  have hc : ((VExpr.const c.name (ownLevels b.uvars)).instL (blockLs kp b ls')).subst (entσ .id es) =
+      .const c.name (blockLs kp b ls') := by
     show VExpr.const _ _ = _
     rw [ownLevels_inst hl]
   rw [spec_appN_eq, Glued.instL_appN, Glued.subst_appN, hc]
@@ -68,7 +68,7 @@ section FieldsOK
 variable {K : Base} {P : RowKind} (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U))
 include henv hΓ₀
 
-theorem aux_fieldsOK {p : RuleP} (hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
+theorem aux_fieldsOK {kp : Soulgem.Spec.KProfile} {p : RuleP} (hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
     (hnI : p.ctorI = (bJ.types[jJ]!).name) (hnC : p.ctorC = (iCtor bJ jJ qJ).name)
     (hjJ : jJ < bJ.ntypes) (hqJ : qJ < (bJ.types[jJ]!).ctors.length)
     (hnp : p.introPar.length = bJ.nparams) (hnf : p.nf = (iCtor bJ jJ qJ).fields.length)
@@ -77,8 +77,8 @@ theorem aux_fieldsOK {p : RuleP} (hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
     (hcC : E.constants (iCtor bJ jJ qJ).name = some ⟨bJ.uvars, (iCtor bJ jJ qJ).type⟩)
     (hF : CtorFacts E bJ jJ qJ)
     (hTT : TelTyped E p.uvars [] p.tel p.lb p.res)
-    {c : SCtor} (_hc : bJ.etaCtor? = some c)
-    (hη : K.etaT p.ctorI → ∃ E', E' ≤ K.env ∧ SBlock.EtaEnv E' bJ c ∧ SBlock.CtxOK E' bJ bJ.params.reverse bJ.nparams) :
+    {c : SCtor} (_hc : bJ.etaCtor? kp = some c)
+    (hη : K.etaT p.ctorI → ∃ E', E' ≤ K.env ∧ SBlock.EtaEnv kp E' bJ c ∧ SBlock.CtxOK E' bJ bJ.params.reverse bJ.nparams) :
     AuxFieldsOK K P p := by
   intro ls ls0 hls hls0 e0 es σ' ρ' htel esPre fE maj σ'' ρ'' hlP hηJ htel2 hmajT hmajC hmajTy hP1 hmaj a ha
   obtain ⟨E', hle', H, hctx⟩ := hη hηJ
@@ -110,7 +110,7 @@ theorem aux_fieldsOK {p : RuleP} (hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
     rwa [getElem!_pos esPre i (by omega)] at h1
   have hWpR := aux_WpRule henv hΓ₀ hp hnC hnp hnf hLs hD hn hE hI hv hle hcC hF hTT hls0 hls'wf hbl htel2 htel0 hP'
   have hWp : Ctx.SubstEq K.env K.U K.Γ (entσ .id (esM1.take bJ.nparams)) (entσ .id (esM2.take bJ.nparams))
-      ((bJ.fieldCtx c 0).map (VExpr.instL (blockLs bJ ls'))) := by
+      ((bJ.fieldCtx c 0).map (VExpr.instL (blockLs kp bJ ls'))) := by
     rw [entσ_take_asArgs hA1 hnp, entσ_take_asArgs hA2 hnp]
     simpa [SBlock.fieldCtx] using hWpR
   have hnt : bJ.ntypes = 1 := H.facts.ntypes
@@ -121,7 +121,7 @@ theorem aux_fieldsOK {p : RuleP} (hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
   subst hq0
   have hic : iCtor bJ 0 0 = c := SBlock.iCtor_eta H.facts
   have hid : (iCtor bJ 0 0).idx = [] := by rw [hic]; exact H.facts.idx
-  have hlsb : (blockLs bJ ls').length = bJ.uvars := by rw [hbl]; exact hlsJlen
+  have hlsb : (blockLs kp bJ ls').length = bJ.uvars := by rw [hbl]; exact hlsJlen
   have hlen_tel : ∀ es' : List (VExpr × VExpr × List Tok), ∀ (s : Subst) (r : SEnv) (l : List VLevel),
       TelRaw K (rowO K P) (p.tel.map (VExpr.instL l)) .id ρnil es' s r → es'.length = p.pre + p.nf := by
     intro es' s r l h
@@ -145,12 +145,12 @@ theorem aux_fieldsOK {p : RuleP} (hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
       show (appN (.const p.ctorC p.ctorLs) (p.introPar ++ Spec.vars (p.pre + p.nf) p.pre p.nf)).instL ls0 = _
       rw [instL_appN, List.map_append, vars_instL, ← hnC]; rfl
     rw [e, hic, Glued.subst_appN]; rfl
-  have hmk1 : ((bJ.mkTm c bJ.nparams).instL (blockLs bJ ls')).subst (entσ .id esM1) = maj.2.1 := by
+  have hmk1 : ((bJ.mkTm c bJ.nparams).instL (blockLs kp bJ ls')).subst (entσ .id esM1) = maj.2.1 := by
     rw [mkTm_entσ bJ c ls' hl1 hlsb, hmajC, hi0, hA1, hlen_tel _ _ _ _ htel2, hbl]
-  have hmk2 : ((bJ.mkTm c bJ.nparams).instL (blockLs bJ ls')).subst (entσ .id esM2) =
+  have hmk2 : ((bJ.mkTm c bJ.nparams).instL (blockLs kp bJ ls')).subst (entσ .id esM2) =
       (p.intro.instL ls0).subst σ' := by
     rw [mkTm_entσ bJ c ls' hl2 hlsb, hi0, hA2, hlen_tel _ _ _ _ htel0, hbl]
-  have hlsB := blockLs_wf (b := bJ) hls'wf
+  have hlsB := blockLs_wf (kp := kp) (b := bJ) hls'wf
   obtain ⟨uS, huS⟩ := hctx.2.2
   have hSS := SBlock.substK henv hΓ₀ hle' hlsB huS hWp'
   rw [Sd_entσ bJ ls' (es := esM1) (by omega) hlsb, Sd_entσ bJ ls' (es := esM2) (by omega) hlsb,
@@ -162,9 +162,9 @@ theorem aux_fieldsOK {p : RuleP} (hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
   rw [hnI] at hmajTy
   have hmaj2 := hmajTy.defeq hmaj1
   have hlvl := aux_introLvl henv hΓ₀ hp hnC hnp hnf hLs hid hE hI hv hle hcC hF hTT hls hls0 e0 hls'wf hbl htel0
-  have hmk : K.env.IsDefEq K.U K.Γ (((bJ.mkTm c bJ.nparams).instL (blockLs bJ ls')).subst (entσ .id esM1))
-      (((bJ.mkTm c bJ.nparams).instL (blockLs bJ ls')).subst (entσ .id esM2))
-      (((bJ.Sd bJ.nparams).instL (blockLs bJ ls')).subst (entσ .id (esM1.take bJ.nparams))) := by
+  have hmk : K.env.IsDefEq K.U K.Γ (((bJ.mkTm c bJ.nparams).instL (blockLs kp bJ ls')).subst (entσ .id esM1))
+      (((bJ.mkTm c bJ.nparams).instL (blockLs kp bJ ls')).subst (entσ .id esM2))
+      (((bJ.Sd bJ.nparams).instL (blockLs kp bJ ls')).subst (entσ .id (esM1.take bJ.nparams))) := by
     rw [hmk1, hmk2, Sd_entσ bJ ls' (es := esM1) (by omega) hlsb, entArgs_take_asArgs hA1 hnp, hbl]
     exact hmaj2.trans (IsDefEq.defeqDF hSS.symm hlvl.symm)
   have hT1' := hT1
@@ -184,10 +184,10 @@ theorem aux_fieldsOK {p : RuleP} (hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
     (by rw [hlen_tel _ _ _ _ htel]; omega)
   have h0 : (es0[p.pre + a]'(by rw [forall₂_len hsame, hlen_tel _ _ _ _ htel]; omega)).2.1 =
       (es[p.pre + a]'(by rw [hlen_tel _ _ _ _ htel]; omega)).2.1 := by rw [hs]
-  have hlt : bJ.nparams + a < (midTgt bJ 0 0 ls').length := by
+  have hlt : bJ.nparams + a < (midTgt kp bJ 0 0 ls').length := by
     rw [← TelRaw.length_eq hM1]; omega
   have ty2 := TelRaw.entry_type hM1 (bJ.nparams + a) hjM1 hlt
-  have hm : (midTgt bJ 0 0 ls')[bJ.nparams + a]'hlt = ((c.fields[a]!).ty).instL (blockLs bJ ls') := by
+  have hm : (midTgt kp bJ 0 0 ls')[bJ.nparams + a]'hlt = ((c.fields[a]!).ty).instL (blockLs kp bJ ls') := by
     simp only [midTgt, List.getElem_map]
     rw [List.getElem_append_right (by simp [SBlock.nparams])]
     simp [SBlock.nparams, hic, getElem!_pos c.fields a hnfc]

@@ -38,7 +38,8 @@ def KEnv.addDecl (env : KEnv) (e : KDecl) : KEnv :=
       let iv : InductiveVal := {
         name := t.name, levelParams := lps, type := t.type
         numParams := nps, numIndices := arity t.type - nps, all := all
-        ctors := t.ctors.map (·.name), numNested := 0, isRec := false, isUnsafe := uns, isReflexive := false }
+        ctors := t.ctors.map (·.name), numNested := 0, isRec := false, isUnsafe := uns,
+        isImpredicative := false, isK := false, hasProjections := false, hasEta := false, hasLargeElim := false }
       let m := m.insert t.name (.inductInfo iv)
       (t.ctors.zipIdx).foldl (init := m) fun m (c, i) =>
         let cv : ConstructorVal := {

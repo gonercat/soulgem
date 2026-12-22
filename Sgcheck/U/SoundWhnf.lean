@@ -2,6 +2,7 @@ module
 
 public meta import Sgcheck.U.Inst
 public import Sgcheck.U.Sound
+public import Sgcheck.U.SoundNat
 import all Init.Data.ByteArray.Lex
 import all Init.Data.Iterators.Basic
 import all Init.Data.Iterators.Consumers.Loop
@@ -72,8 +73,8 @@ theorem closed_of_tm_const_aux {s : Store} (hs : s.Inv) : ∀ (i c : Nat), (∀ 
       rcases Nat.lt_or_ge i s.nodes.size with h' | h'
       · rw [CArr.getElem?_eq_some h'] at hx; cases hx
       · exact h'
-    have hr : s.r[i]? = none := CArr.getElem?_eq_none (by have := hs.r_size; omega)
-    have hl : s.lv[i]? = none := CArr.getElem?_eq_none (by have := hs.lv_size; omega)
+    have hr : s.r[i]? = none := NArr.getElem?_eq_none (by have := hs.r_size; omega)
+    have hl : s.lv[i]? = none := NArr.getElem?_eq_none (by have := hs.lv_size; omega)
     simp only [rng, lvl, hr, hl, Option.getD_none, Nat.zero_le, implies_true, and_self]
   | some x =>
     have hb := (hs.node i x hx).1
@@ -90,6 +91,9 @@ theorem closed_of_tm_const_aux {s : Store} (hs : s.Inv) : ∀ (i c : Nat), (∀ 
       simp only [Node.level] at hlx; simp only [Node.range] at hrx
       exact ⟨hlx, fun n _ => by omega⟩
     | const c' us =>
+      simp only [Node.level] at hlx; simp only [Node.range] at hrx
+      exact ⟨hlx, fun n _ => by omega⟩
+    | lit m =>
       simp only [Node.level] at hlx; simp only [Node.range] at hrx
       exact ⟨hlx, fun n _ => by omega⟩
     | app a b =>
@@ -155,7 +159,7 @@ theorem tm_lvl0 {s : Store} (hs : s.Inv) : ∀ i, s.lvl i = 0 → ∀ L k, s.tm 
     have hlx := hs.lv_eq i x hx
     rw [Store.tm_node hs hx, Store.tm_node hs hx]
     cases x with
-    | bvar _ | sort _ | const _ _ => rfl
+    | bvar _ | sort _ | const _ _ | lit _ => rfl
     | app a b =>
       simp only [Node.Below] at hb; simp only [Node.level] at hlx; simp only [lvl] at hlx h0
       simp only [Node.denote]
@@ -453,6 +457,19 @@ theorem ok_leafTy (hM : MetaK env) {st : St} {c e : Nat} (hS : StOK env U st) (h
         exact hasType_const_storeSide hM (Γ := Γ') hci hls hlen
       · exact ok_throw _ _ _
     · exact ok_throw _ _ _
+  · rename_i v
+    split
+    · rename_i hfam
+      refine ok_bind _ (ok_intern hS₁ (x := .const ``Nat []) trivial) fun j st₂ hS₂ hE₂ hj =>
+        ok_pure _ hS₂ fun t ht => ?_
+      cases ht
+      have hjc := closed_of_tm_const hS₂.store (fun L k => by rw [hj.2]; rfl) (e := .const ``Nat []) trivial
+      refine ⟨hj.1, fun _ => ⟨hjc.1, FvFrom.of_lvl0 hS₂.store hjc.2 _, fun Γ0 ρ Γ' _ _ _ _ _ => ?_⟩⟩
+      rw [(tm_node hS₁ hE₂ hnx).2.2, hj.2]
+      show env.HasType U Γ' ((Soulgem.Spec.natB v).lift' ρ) ((VExpr.const ``Nat []).lift' ρ)
+      rw [lift'_closed (Soulgem.SpecK.natB_closed v) ρ]
+      exact ((hx.ext hE₁).litF hfam v).hasType.1
+    · exact ok_throw _ _ _
   · exact ok_pure _ hS₁ fun t ht => nomatch ht
 
 theorem whnfCore_succ (hM : MetaK env) (ih : ChecksOK env U cx n) : WhnfCoreOK env U cx (n + 1) := by
@@ -696,7 +713,7 @@ theorem litOf_go_spec {st : St} (hS : StOK env U st) (hx : CxOK env cx st) :
           split at h
           · rename_i hc
             cases h
-            rcases Bool.or_eq_true_iff.1 hc with hc | hc
+            rcases Bool.or_eq_true_iff.1 hc.1 with hc | hc
             · exact (Soulgem.SpecK.natB_succ_lt (by simpa using hc)).symm
             · simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hc
               obtain ⟨hge, hev⟩ := hc
@@ -718,20 +735,34 @@ theorem litOf_go_spec {st : St} (hS : StOK env U st) (hx : CxOK env cx st) :
             split at h
             · rename_i hc
               cases h
-              rw [Soulgem.SpecK.natB_ge (n := 2 * k') (by simpa using hc)]
+              rw [Soulgem.SpecK.natB_ge (n := 2 * k') (by simpa using hc.1)]
               simp only [show 2 * k' % 2 = 0 by omega, ite_true, show 2 * k' / 2 = k' by omega]
             · cases h
         · cases h
+    · rename_i n hn
+      cases h
+      exact ⟨CArr.lt_size_of_getElem? hn, fun L k' => by rw [Store.tm_node hS.store hn]; rfl⟩
     · cases h
 
 theorem ok_litOf' {st : St} {i : Nat} (hS : StOK env U st) (hx : CxOK env cx st) :
     Ok env U (M.litOf? i) st (fun o st' => ∀ k, o = some k → i < st'.s.size ∧
       (∀ L k', st'.s.tm i L k' = Soulgem.Spec.natB k) ∧ st'.s.lvl i = 0 ∧ st'.s.rng i = 0) := by
   refine ok_same hS fun a st' h => ?_
-  have e : M.litOf? i st = .ok (M.litOf?.go st (i + 1) i) st := rfl
+  have e : M.litOf? i st = .ok ((M.litHit st i).orElse fun _ => M.litOf?.go st (i + 1) i) st := rfl
   rw [e] at h; cases h
   refine ⟨rfl, fun k hk => ?_⟩
-  obtain ⟨hi, ht⟩ := litOf_go_spec hS hx (i + 1) i k hk
+  have hit : i < st.s.size ∧ ∀ L k', st.s.tm i L k' = Soulgem.Spec.natB k := by
+    cases hl : M.litHit st i with
+    | none => rw [hl] at hk; exact litOf_go_spec hS hx (i + 1) i k hk
+    | some n =>
+      rw [hl] at hk; cases hk
+      unfold M.litHit at hl
+      split at hl
+      · split at hl
+        · obtain ⟨hi, ht, -, -⟩ := hS.lit hl; exact ⟨hi, ht⟩
+        · cases hl
+      · cases hl
+  obtain ⟨hi, ht⟩ := hit
   have hc := closed_of_tm_const hS.store ht (Soulgem.SpecK.natB_closed k)
   exact ⟨hi, ht, hc.2, hc.1⟩
 
@@ -768,7 +799,7 @@ theorem ok_succOf {st : St} {i : Nat} (hM : MetaK env) (hS : StOK env U st) (hx 
     split
     · rename_i k
       have hk := ho (k + 1) rfl
-      refine ok_bind _ (ok_ofV hS₂ (Soulgem.Spec.natB k)) fun j st₃ hS₃ hE₃ hj => ?_
+      refine ok_bind _ (ok_natC hS₂ k) fun j st₃ hS₃ hE₃ hj => ?_
       refine ok_pure _ hS₃ fun x hxj => ?_
       cases hxj
       have hj0 : st₃.s.rng j = 0 := Nat.le_zero.1 (hj.2.2.2 0 (Soulgem.SpecK.natB_closed k))
@@ -880,7 +911,7 @@ theorem reduceNat_succ (hM : MetaK env) (ih : ChecksOK env U cx n) : ReduceNatOK
       have E5 := E4.trans hE₅
       split
       · rename_i v
-        refine ok_bind _ (ok_ofV hS₅ (Soulgem.Spec.natB (v + 1))) fun j st₆ hS₆ hE₆ hj => ?_
+        refine ok_bind _ (ok_natC hS₅ (v + 1)) fun j st₆ hS₆ hE₆ hj => ?_
         refine ok_pure _ hS₆ fun x hxj => ?_
         cases hxj
         have F := hE₄.trans (hE₅.trans hE₆)
@@ -934,7 +965,7 @@ theorem reduceNat_succ (hM : MetaK env) (ih : ChecksOK env U cx n) : ReduceNatOK
                   split
                   · exact ok_pure _ hS₉ fun _ h => nomatch h
                   rename_i hcert
-                  refine ok_bind _ (ok_ofV hS₉ q.rhsB) fun j st₁₀ hS₁₀ hE₁₀ hj => ?_
+                  refine ok_bind _ (ok_rhsC hS₉ q) fun j st₁₀ hS₁₀ hE₁₀ hj => ?_
                   refine ok_pure _ hS₁₀ fun r hr => ?_
                   cases hr
                   have F := hE₄.trans (hE₅.trans (hE₆.trans (hE₇.trans (hE₈.trans (hE₉.trans hE₁₀)))))
@@ -968,7 +999,7 @@ theorem reduceNat_succ (hM : MetaK env) (ih : ChecksOK env U cx n) : ReduceNatOK
                       (Parts.fits hS₁₀.store hp10 hfit y (by simp)) W hΓ (by rw [F.store.tm y hy]; exact hwy)
                     rwa [F.store.tm y hy, hE₁₀.store.tm y' (hob b rfl).1, (hob b rfl).2.1,
                       lift'_closed (Soulgem.SpecK.natB_closed _)] at this
-                · exact ok_pure _ hS₉ fun _ h => nomatch h
+                · exact ok_throw _ _ _
               · exact ok_pure _ hS₉ fun _ h => nomatch h
             · exact ok_pure _ hS₇ fun _ h => nomatch h
           · exact ok_pure _ hS₅ fun _ h => nomatch h
@@ -1001,7 +1032,7 @@ theorem ok_etaRule (hM : MetaK env) {cx : Cx} {st : St} {c : Nat} {k : Name} {T 
   rotate_left
   · exact ok_pure _ hS fun _ h => nomatch h
   rename_i uv lhs rhs hds
-  obtain ⟨hl, hr, df, hdf, hdu, htl, htr⟩ := hx.ds hds
+  obtain ⟨hl, hr, df, hdf, hdu, htl, htr⟩ := hx.ds (etaDs_some hds)
   have hcl := hM.ordered.closed.2 hdf
   refine ok_bind _ (ok_spine hS hT) fun sp st₁ hS₁ hE₁ hsp => ?_
   obtain ⟨Th, ps⟩ := sp

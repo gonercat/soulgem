@@ -60,16 +60,20 @@ open BlockSem Setting
 def ctorConsts (b : SBlock) : List (Name × VConstant) :=
   b.ctors.map fun c => (c.name, { uvars := b.uvars, type := c.type })
 
-def recConsts (b : SBlock) : List (Name × VConstant) :=
-  (List.range b.ntypes).map fun d => (b.recName d, { uvars := b.recUvars, type := b.recType d })
+def recConsts (kp : KProfile) (b : SBlock) : List (Name × VConstant) :=
+  (List.range b.ntypes).map fun d => (b.recName d, { uvars := b.recUvars kp, type := b.recType kp d })
 
-def iotaFold (b : SBlock) (env : VEnv) : VEnv :=
+theorem recConsts_names (kp : KProfile) (b : SBlock) :
+    (recConsts kp b).map (·.1) = (List.range b.ntypes).map b.recName := by
+  simp only [recConsts, List.map_map]; rfl
+
+def iotaFold (kp : KProfile) (b : SBlock) (env : VEnv) : VEnv :=
   (List.range b.ntypes).foldl (fun e d =>
-    (List.range (b.types[d]!).ctors.length).foldl (fun e q => e.addDefEq (b.iota d q)) e) env
+    (List.range (b.types[d]!).ctors.length).foldl (fun e q => e.addDefEq (b.iota kp d q)) e) env
 
-theorem add_spec {b : SBlock} {env env' : VEnv} (h : b.add env = some env') :
+theorem add_spec {b : SBlock} {env env' : VEnv} (h : b.add kp env = some env') :
     ∃ env₁ env₂ env₃, b.withTypes env = some env₁ ∧ addFold env₁ (ctorConsts b) = some env₂ ∧
-      addFold env₂ (recConsts b) = some env₃ ∧ env' = iotaFold b env₃ := by
+      addFold env₂ (recConsts kp b) = some env₃ ∧ env' = iotaFold kp b env₃ := by
   unfold SBlock.add at h
   simp only [bind, Option.bind] at h
   split at h; · cases h
@@ -132,10 +136,10 @@ noncomputable def M₂ : CInterp V := fun x ls =>
   | some p => ctorVal b (Mc M b) ls p.2 (ctorAt b p)
   | none => Mc M b x ls
 
-variable (M : CInterp V) (b : SBlock) in
+variable (kp : KProfile) (M : CInterp V) (b : SBlock) in
 noncomputable def M₃ : CInterp V := fun x ls =>
   match (List.range b.ntypes).find? (fun d => decide (b.recName d = x)) with
-  | some d => recVal M b (M₂ M b) d ls
+  | some d => recVal kp M b (M₂ M b) d ls
   | none => M₂ M b x ls
 
 theorem M₂_ctor {M : CInterp V} {b : SBlock} (hnd : (b.ctors.map (·.name)).Nodup) {j q : Nat}
@@ -160,13 +164,13 @@ theorem M₂_other {M : CInterp V} {b : SBlock} {x : Name} (hx : x ∉ b.ctors.m
   simp only [M₂, this]
 
 theorem M₃_rec {M : CInterp V} {b : SBlock} (hnd : ((List.range b.ntypes).map b.recName).Nodup)
-    {d : Nat} (hd : d < b.ntypes) : M₃ M b (b.recName d) = fun ls => recVal M b (M₂ M b) d ls := by
+    {d : Nat} (hd : d < b.ntypes) : M₃ kp M b (b.recName d) = fun ls => recVal kp M b (M₂ M b) d ls := by
   have := find?_of_nodup_map hnd (List.mem_range.mpr hd)
   funext ls
   simp only [M₃, this]
 
 theorem M₃_other {M : CInterp V} {b : SBlock} {x : Name}
-    (hx : x ∉ (List.range b.ntypes).map b.recName) : M₃ M b x = M₂ M b x := by
+    (hx : x ∉ (List.range b.ntypes).map b.recName) : M₃ kp M b x = M₂ M b x := by
   have : (List.range b.ntypes).find? (fun d => decide (b.recName d = x)) = none := by
     rw [List.find?_eq_none]
     intro d hd
@@ -259,9 +263,9 @@ theorem foldl_addDefEq_in {M : CInterp V} {P : Name → Prop} :
     exact foldl_addDefEq_in (dfs := dfs) (env := env.addDefEq df) (IsModel.addDefEq hM hlaw)
       (hG.addDefEq hl hr ht) fun df' hdf' => h df' (List.mem_cons_of_mem _ hdf')
 
-theorem iotaFold_eq (b : SBlock) (env : VEnv) : iotaFold b env =
+theorem iotaFold_eq (b : SBlock) (env : VEnv) : iotaFold kp b env =
     ((List.range b.ntypes).flatMap fun d =>
-      (List.range (b.types[d]!).ctors.length).map (b.iota d)).foldl VEnv.addDefEq env := by
+      (List.range (b.types[d]!).ctors.length).map (b.iota kp d)).foldl VEnv.addDefEq env := by
   unfold iotaFold
   rw [List.foldl_flatMap]
   simp only [List.foldl_map]
@@ -271,17 +275,17 @@ theorem constants_foldl_addDefEq : ∀ (dfs : List VDefEq) (e : VEnv),
   | [], _ => rfl
   | df :: dfs, e => constants_foldl_addDefEq dfs (e.addDefEq df)
 
-theorem constants_iotaFold (b : SBlock) (e : VEnv) : (iotaFold b e).constants = e.constants := by
+theorem constants_iotaFold (b : SBlock) (e : VEnv) : (iotaFold kp b e).constants = e.constants := by
   rw [iotaFold_eq]; exact constants_foldl_addDefEq _ _
 
-theorem dom_iotaFold {b : SBlock} {e : VEnv} {x : Name} : Dom (iotaFold b e) x ↔ Dom e x := by
+theorem dom_iotaFold {b : SBlock} {e : VEnv} {x : Name} : Dom (iotaFold kp b e) x ↔ Dom e x := by
   unfold Dom; rw [constants_iotaFold]
 
 namespace Setting
 variable {M : CInterp V} {env env₁ : VEnv} {b : SBlock} (S : Setting M env env₁ b)
 include S
 variable {env₂ env₃ : VEnv} (h2 : addFold env₁ (ctorConsts b) = some env₂)
-  (h3 : addFold env₂ (recConsts b) = some env₃)
+  (h3 : addFold env₂ (recConsts kp b) = some env₃)
 
 omit [SetTheory V] S in
 include h2 in
@@ -364,26 +368,26 @@ theorem model₂ : IsModel (M₂ M b) env₂ ∧ Good env₂ := by
 
 omit S in
 include h3 in
-theorem hag₃ : ∀ x, Dom env₂ x → M₃ M b x = M₂ M b x := fun _ hx =>
+theorem hag₃ : ∀ x, Dom env₂ x → M₃ kp M b x = M₂ M b x := fun _ hx =>
   M₃_other fun hm => BlockModel.Setting.rec_fresh h3 hm hx
 
 include h2 in
 theorem rec_type_scoped {Q : Name → Prop} (hQ : ∀ x, Dom env₂ x → Q x) {d : Nat}
-    (hd : d < b.ntypes) : Scoped Q 0 (b.recType d) := by
+    (hd : d < b.ntypes) : Scoped Q 0 (b.recType kp d) := by
   have hle := (addFold_spec h2).2.2.1
   exact S.recType_scoped (fun x hx => hQ x (Dom.mono hle hx))
     (fun j _ q c hcq => hQ _ (BlockModel.Setting.ctor_dom h2 (mem_ctors_name hcq))) hd
 
 include h2 h3 in
-theorem model₃ : IsModel (M₃ M b) env₃ ∧ Good env₃ := by
-  have hM₃₂ := IsModel.congr (S.model₂ h2).1 (S.model₂ h2).2 (BlockModel.Setting.hag₃ h3)
+theorem model₃ : IsModel (M₃ kp M b) env₃ ∧ Good env₃ := by
+  have hM₃₂ := IsModel.congr (S.model₂ h2).1 (S.model₂ h2).2 (BlockModel.Setting.hag₃ (kp := kp) h3)
   have hle := (addFold_spec h3).2.2.1
   refine ⟨IsModel.addFold hM₃₂ (S.model₂ h2).2 h3 (fun _ _ => rfl) ?_,
     Good.addFold (S.model₂ h2).2 h3 ?_⟩
   · intro x hx ls _ ρ
     obtain ⟨d, hd, rfl⟩ := List.mem_map.mp hx
     rw [List.mem_range] at hd
-    have hsc := S.rec_type_scoped h2 (fun _ h => h) hd
+    have hsc := S.rec_type_scoped (kp := kp) h2 (fun _ h => h) hd
     simp only []
     rw [interp_closed _ _ hsc.1 ρ, interp_congr (hsc.2.mono (BlockModel.Setting.hag₃ h3)),
       M₃_rec (BlockModel.Setting.rec_nodup h3) hd]
@@ -396,8 +400,8 @@ theorem model₃ : IsModel (M₃ M b) env₃ ∧ Good env₃ := by
 
 include h2 h3 in
 theorem iota_scoped₃ {d q : Nat} {c : SCtor} (hcq : (ctorsOf b d)[q]? = some c) :
-    Scoped (Dom env₃) 0 (b.iota d q).lhs ∧ Scoped (Dom env₃) 0 (b.iota d q).rhs ∧
-      Scoped (Dom env₃) 0 (b.iota d q).type := by
+    Scoped (Dom env₃) 0 (b.iota kp d q).lhs ∧ Scoped (Dom env₃) 0 (b.iota kp d q).rhs ∧
+      Scoped (Dom env₃) 0 (b.iota kp d q).type := by
   have hle2 := (addFold_spec h2).2.2.1
   have hle3 := (addFold_spec h3).2.2.1
   exact S.iota_scoped (fun x hx => Dom.mono hle3 (Dom.mono hle2 hx))
@@ -408,12 +412,12 @@ theorem iota_scoped₃ {d q : Nat} {c : SCtor} (hcq : (ctorsOf b d)[q]? = some c
 include h2 h3 in
 theorem model_add_of_iota
     (hiota : ∀ d q (c : SCtor), (ctorsOf b d)[q]? = some c → ∀ ls : List Nat, ls.length =
-        b.recUvars →
-      ∀ ρ, interp (M₃ M b) ls (b.iota d q).lhs ρ = interp (M₃ M b) ls (b.iota d q).rhs ρ ∧
-        interp (M₃ M b) ls (b.iota d q).lhs ρ ∈ˢ interp (M₃ M b) ls (b.iota d q).type ρ) :
-    IsModel (M₃ M b) (iotaFold b env₃) ∧ Good (iotaFold b env₃) := by
+        b.recUvars kp →
+      ∀ ρ, interp (M₃ kp M b) ls (b.iota kp d q).lhs ρ = interp (M₃ kp M b) ls (b.iota kp d q).rhs ρ ∧
+        interp (M₃ kp M b) ls (b.iota kp d q).lhs ρ ∈ˢ interp (M₃ kp M b) ls (b.iota kp d q).type ρ) :
+    IsModel (M₃ kp M b) (iotaFold kp b env₃) ∧ Good (iotaFold kp b env₃) := by
   rw [iotaFold_eq]
-  obtain ⟨hM, hG⟩ := S.model₃ h2 h3
+  obtain ⟨hM, hG⟩ := S.model₃ (kp := kp) h2 h3
   refine foldl_addDefEq hM hG fun df hdf => ?_
   obtain ⟨d, hd, hdf⟩ := List.mem_flatMap.mp hdf
   obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hdf

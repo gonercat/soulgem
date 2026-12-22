@@ -28,7 +28,7 @@ theorem le_foldl_addDefEq : ∀ (dfs : List VDefEq) (e : VEnv), e ≤ dfs.foldl 
   | x :: xs, e => VEnv.LE.trans (show e ≤ e.addDefEq x from ⟨fun h => h, fun h => Or.inr h⟩)
       (le_foldl_addDefEq xs (e.addDefEq x))
 
-theorem le_iotaFold (b : SBlock) (e : VEnv) : e ≤ iotaFold b e := by
+theorem le_iotaFold (b : SBlock) (e : VEnv) : e ≤ iotaFold kp b e := by
   rw [iotaFold_eq]; exact le_foldl_addDefEq _ _
 
 section Tel
@@ -79,7 +79,7 @@ theorem RecTypes.snoc {env e₁ env' : VEnv} {rec : List RBlock} {r₀ : RBlock}
     have := hfr _ (List.mem_map.mpr ⟨t', ht', rfl⟩)
     rw [← hn, ih.1 r hr t ht] at this; cases this
 
-theorem add_le {b : SBlock} {env env' : VEnv} (hadd : b.add env = some env') : env ≤ env' := by
+theorem add_le {b : SBlock} {env env' : VEnv} (hadd : b.add kp env = some env') : env ≤ env' := by
   obtain ⟨e₁, e₂, e₃, h1, h2, h3, rfl⟩ := add_spec hadd
   rw [withTypes_eq] at h1
   exact (((addFold_spec h1).2.2.1.trans (addFold_spec h2).2.2.1).trans (addFold_spec h3).2.2.1).trans
@@ -102,7 +102,7 @@ theorem addPiProj_le {r : RBlock} {nm : Nat → Name} {j : Nat} {c : SCtor} {env
   obtain ⟨e, he, rfl⟩ := addPiProj_spec h
   exact (addFold_spec he).2.2.1.trans (le_foldl_addDefEq _ _)
 
-theorem admits_le {base env : VEnv} {rec : List RBlock} (H : Admits base env rec) : base ≤ env := by
+theorem admits_le {base env : VEnv} {rec : List RBlock} (H : Admits kp base env rec) : base ≤ env := by
   induction H with
   | base => exact VEnv.LE.rfl
   | «def» _ _ hadd _ ih => exact ih.trans ((VEnv.addConst_le hadd).trans VEnv.addDefEq_le)
@@ -121,31 +121,31 @@ theorem admits_le {base env : VEnv} {rec : List RBlock} (H : Admits base env rec
   | smallProj _ _ _ _ _ _ hadd ih => exact ih.trans (addPiProj_le hadd)
   | smallEta _ _ _ _ _ _ _ _ _ ih => exact ih.trans VEnv.addDefEq_le
 
-theorem add_type_const {b : SBlock} {env env' : VEnv} (hadd : b.add env = some env') {t : SType}
+theorem add_type_const {b : SBlock} {env env' : VEnv} (hadd : b.add kp env = some env') {t : SType}
     (ht : t ∈ b.types) : env'.constants t.name = some ⟨b.uvars, t.type⟩ := by
   obtain ⟨e₁, e₂, e₃, h1, h2, h3, rfl⟩ := add_spec hadd
   rw [withTypes_eq] at h1
   exact (((addFold_spec h2).2.2.1.trans (addFold_spec h3).2.2.1).trans (le_iotaFold b e₃)).constants
     (addFold_get h1 (List.mem_map.mpr ⟨t, ht, rfl⟩))
 
-theorem add_rec_const {b : SBlock} {env env' : VEnv} (hadd : b.add env = some env') {d : Nat}
-    (hd : d < b.ntypes) : env'.constants (b.recName d) = some ⟨b.recUvars, b.recType d⟩ := by
+theorem add_rec_const {b : SBlock} {env env' : VEnv} (hadd : b.add kp env = some env') {d : Nat}
+    (hd : d < b.ntypes) : env'.constants (b.recName d) = some ⟨b.recUvars kp, b.recType kp d⟩ := by
   obtain ⟨e₁, e₂, e₃, h1, h2, h3, rfl⟩ := add_spec hadd
   exact (le_iotaFold b e₃).constants (addFold_get h3 (x := (b.recName d, _))
     (List.mem_map.mpr ⟨d, List.mem_range.mpr hd, rfl⟩))
 
-theorem nonemptyIn_type_const {env : VEnv} (h : Core.NonemptyIn env) {t : SType}
+theorem nonemptyIn_type_const {env : VEnv} (h : Core.NonemptyIn kp env) {t : SType}
     (ht : t ∈ Core.nonemptyBlock.types) :
     env.constants t.name = some ⟨Core.nonemptyBlock.uvars, t.type⟩ := by
   obtain ⟨e, he, hle⟩ := h
   exact hle.constants (add_type_const he ht)
 
-theorem admits_recTypes {base env : VEnv} {rec : List RBlock} (H : Admits base env rec) :
+theorem admits_recTypes {base env : VEnv} {rec : List RBlock} (H : Admits kp base env rec) :
     RecTypes env rec := by
   induction H with
   | base => exact ⟨nofun, .nil⟩
   | @coreRecord env rec H hNe hfr ih =>
-    have hNe' : Core.NonemptyIn env := let ⟨e, he, hle⟩ := hNe; ⟨e, he, hle.trans (admits_le H)⟩
+    have hNe' : Core.NonemptyIn kp env := let ⟨e, he, hle⟩ := hNe; ⟨e, he, hle.trans (admits_le H)⟩
     refine ⟨fun r hr t ht => ?_, List.pairwise_append.mpr ⟨ih.2, List.pairwise_singleton _ _, ?_⟩⟩
     · rcases List.mem_append.mp hr with hr | hr
       · exact ih.1 r hr t ht
@@ -187,7 +187,7 @@ theorem admits_recTypes {base env : VEnv} {rec : List RBlock} (H : Admits base e
     exact ih.snoc h1 (((addFold_spec h2).2.2.1.trans (addFold_spec h3).2.2.1).trans
       ((le_foldl_addDefEq _ _).trans (le_foldl_addDefEq _ _)))
 
-theorem plain_type_const {base env : VEnv} {rec : List RBlock} (H : Admits base env rec)
+theorem plain_type_const {base env : VEnv} {rec : List RBlock} (H : Admits kp base env rec)
     {b : SBlock}
     (hb : RBlock.plain b ∈ rec) {t : SType} (ht : t ∈ b.types) : env.constants t.name =
         some ⟨b.uvars, t.type⟩ :=
@@ -289,7 +289,7 @@ theorem constsIn_of_not_mentions {P Q : Name → Prop} {ns : List Name}
     simp only [mentions, Bool.or_eq_false_iff] at hm
     exact ⟨constsIn_of_not_mentions hPQ hm.1 h.1, constsIn_of_not_mentions hPQ hm.2 h.2⟩
 
-theorem setting_le {base env envJ envJ₁ : VEnv} {rec : List RBlock} (H : Admits base env rec)
+theorem setting_le {base env envJ envJ₁ : VEnv} {rec : List RBlock} (H : Admits kp base env rec)
     {b : SBlock}
     (hb : RBlock.plain b ∈ rec) (hle : envJ ≤ env) (hwt : b.withTypes envJ = some envJ₁) :
         envJ₁ ≤ env := by
@@ -327,14 +327,14 @@ theorem ext_delta_inv {M : CInterp V} {ls : List Nat} {b : SBlock} {t : SType} {
   refine ⟨_, x, by rw [← hd, List.take_append_drop], hq, ?_⟩
   rw [List.append_nil, interp_sApp hl _ (Ext.length_eq M ls hq)] at hx; simpa [ht] using hx
 
-structure ProjRec (env : VEnv) (b : SBlock) (t : SType) (c : SCtor) (nm : List Name) : Prop where
+structure ProjRec (kp : KProfile) (env : VEnv) (b : SBlock) (t : SType) (c : SCtor) (nm : List Name) : Prop where
   ht : b.types = [t]
   hc : t.ctors = [c]
   hlen : nm.length = c.fields.length
   hk : ∀ i < nm.length, env.constants (nm.getD i .anonymous) =
-      some ⟨b.uvars, b.projTyP (nm.getD · .anonymous) c i⟩
+      some ⟨b.uvars, b.projTyP kp (nm.getD · .anonymous) c i⟩
   hδ : ∀ i < nm.length, (c.fields[i]!).sort.isAlwaysZero = false →
-    env.defeqs (b.projDefVal (nm.getD i .anonymous) (nm.getD · .anonymous) c i).toDefEq
+    env.defeqs (b.projDefVal kp (nm.getD i .anonymous) (nm.getD · .anonymous) c i).toDefEq
 
 section Proj
 variable {M MJ : CInterp V} {env envJ envJ₁ : VEnv} {b : SBlock} {t : SType} {c : SCtor}
@@ -347,7 +347,7 @@ theorem field_closed (S : Setting MJ envJ envJ₁ b) (ht : b.types = [t])
   (S.field_scoped (P := fun _ => True) (fun _ _ => trivial) (by simp [SBlock.ntypes, ht])
     (show c ∈ (b.types[0]!).ctors by simp [ht, hc]) hj).1
 
-theorem projVals_ext (hM : IsModel M env) (S : Setting MJ envJ envJ₁ b) (R : ProjRec env b t c nm)
+theorem projVals_ext (hM : IsModel M env) (S : Setting MJ envJ envJ₁ b) (R : ProjRec kp env b t c nm)
     (hl : ls.length = b.uvars) (hq : Ext M ls b.params [] qs) (hx : x ∈ˢ
         qs.foldl app (M t.name ls)) :
     Ext M ls (c.fields.map (·.ty)) qs.reverse (projVals M ls nm qs x) := by
@@ -391,7 +391,7 @@ theorem ext_field (hM : IsModel M env) (S : Setting MJ envJ envJ₁ b) (hle₁ :
   simpa only [interp] using hs
 
 theorem projFn_proof_pt (hM : IsModel M env) (S : Setting MJ envJ envJ₁ b) (hle₁ : envJ₁ ≤ env)
-    (R : ProjRec env b t c nm) (hl : ls.length = b.uvars) {i : Nat} (hi : i < nm.length)
+    (R : ProjRec kp env b t c nm) (hl : ls.length = b.uvars) {i : Nat} (hi : i < nm.length)
     (hz : (c.fields[i]!).sort.isAlwaysZero = true) : M (nm.getD i .anonymous) ls = pt := by
   have R' := R
   obtain ⟨ht, hc, hlen, hk, -⟩ := R
@@ -410,7 +410,7 @@ theorem projFn_proof_pt (hM : IsModel M env) (S : Setting MJ envJ envJ₁ b) (hl
   exact mem_univ_zero hs hy
 
 theorem fields_consts (S : Setting MJ envJ envJ₁ b) (ht : b.types = [t]) (hc : t.ctors = [c])
-    (hη : b.etaCtor? = some c) : ∀ A ∈ c.fields.map (·.ty), ConstsIn (Dom envJ) A := fun A hA => by
+    (hη : b.etaCtor? kp = some c) : ∀ A ∈ c.fields.map (·.ty), ConstsIn (Dom envJ) A := fun A hA => by
   have hd0 : 0 < b.ntypes := by simp [SBlock.ntypes, ht]
   have hc' : c ∈ (b.types[0]!).ctors := by simp [ht, hc]
   obtain ⟨f, hf, rfl⟩ := List.mem_map.mp hA
@@ -421,7 +421,7 @@ theorem fields_consts (S : Setting MJ envJ envJ₁ b) (ht : b.types = [t]) (hc :
           simp only [Setting.fctx, List.take_length, List.mem_reverse, List.mem_append,
               List.mem_map]; exact .inr ⟨f, hf, rfl⟩))
 
-theorem slotCtor_struct (hC : CanonR M env (RBlock.plain b) MJ envJ envJ₁) (ht : b.types = [t])
+theorem slotCtor_struct (hC : CanonR kp M env (RBlock.plain b) MJ envJ envJ₁) (ht : b.types = [t])
     (hc : t.ctors = [c]) : Dom env c.name ∧ ∀ ls ρ, ls.length = b.uvars → Ext MJ ls b.params [] ρ →
       interp M ls (appN (.const c.name (ownLevels b.uvars)) (vars b.nparams 0
           b.nparams)) ρ.reverse =
@@ -432,9 +432,9 @@ theorem slotCtor_struct (hC : CanonR M env (RBlock.plain b) MJ envJ envJ₁) (ht
     (ownLevels b.uvars) (vars b.nparams 0 b.nparams) (headArgs_appN_const _ _ _)
   simpa only [RBlock.plain, ht, List.getElem!_cons_zero, replacePrefix_same] using this
 
-theorem etaRhs_val (hM : IsModel M env) (hC : CanonR M env (RBlock.plain b) MJ envJ envJ₁)
-    (R : ProjRec env b t c nm)
-    (hη : b.etaCtor? = some c) (hl : ls.length = b.uvars) (hq : Ext M ls b.params [] qs)
+theorem etaRhs_val (hM : IsModel M env) (hC : CanonR kp M env (RBlock.plain b) MJ envJ envJ₁)
+    (R : ProjRec kp env b t c nm)
+    (hη : b.etaCtor? kp = some c) (hl : ls.length = b.uvars) (hq : Ext M ls b.params [] qs)
     (hx : x ∈ˢ qs.foldl app (M t.name ls)) :
     interp M ls (appN (.const c.name (ownLevels b.uvars)) (vars (b.nparams + 1) 0 b.nparams ++
       (List.range c.fields.length).map (b.projApp (nm.getD · .anonymous) (b.nparams + 1)
@@ -476,8 +476,8 @@ theorem etaRhs_val (hM : IsModel M env) (hC : CanonR M env (RBlock.plain b) MJ e
   rw [apps_lamTel hqc, List.append_nil, apps_lamTel hyc, List.take_left' (by simp [hyl]),
       List.reverse_reverse]
 
-theorem projVals_enc₀ (hM : IsModel M env) (hC : CanonR M env (RBlock.plain b) MJ envJ envJ₁)
-    (hle₁ : envJ₁ ≤ env) (R : ProjRec env b t c nm) (hη : b.etaCtor? = some c)
+theorem projVals_enc₀ (hM : IsModel M env) (hC : CanonR kp M env (RBlock.plain b) MJ envJ envJ₁)
+    (hle₁ : envJ₁ ≤ env) (R : ProjRec kp env b t c nm) (hη : b.etaCtor? kp = some c)
     (hl : ls.length = b.uvars) (hq : Ext M ls b.params [] qs) (hx : x ∈ˢ
         qs.foldl app (M t.name ls)) :
     x = enc ls b 0 (projVals M ls nm qs x) := by
@@ -489,7 +489,7 @@ theorem projVals_enc₀ (hM : IsModel M env) (hC : CanonR M env (RBlock.plain b)
   have hcq : (ctorsOf b 0)[0]? = some c := by rw [hcs]; rfl
   have hql : qs.length = b.nparams := Ext.length_eq M ls hq
   obtain ⟨e₂, e₃, h2, h3, -, hrec⟩ := hC.recs rfl hd0 hlg
-  have hag : ∀ k, Dom envJ k → M k = M₃ MJ b k := fun k h =>
+  have hag : ∀ k, Dom envJ k → M k = M₃ kp MJ b k := fun k h =>
     (hC.agree k h).trans ((S.agree h).symm.trans (BlockModel.Setting.hag₃₁ h2 h3 k
         (Dom.mono S.le₁ h)).symm)
   have hfc := fields_consts S ht hc hη
@@ -537,7 +537,7 @@ theorem projVals_enc₀ (hM : IsModel M env) (hC : CanonR M env (RBlock.plain b)
       have h0 := hf.2; rw [VLevel.eval_of_isAlwaysZero hz] at h0
       exact (mem_univ_zero h0 hf.1).symm
     | false =>
-      have hlv : ls.length = (b.projDefVal (nm.getD i .anonymous) (nm.getD · .anonymous) c
+      have hlv : ls.length = (b.projDefVal kp (nm.getD i .anonymous) (nm.getD · .anonymous) c
           i).toDefEq.uvars := by
         simpa [SBlock.projDefVal, VDefVal.toDefEq] using hl
       have hdf := (hM.defeq (hδ i hin hz) ls hlv []).1
@@ -557,7 +557,7 @@ theorem projVals_enc₀ (hM : IsModel M env) (hC : CanonR M env (RBlock.plain b)
       have hmn : interp M ls (Spec.lamTel (b.etaFields c (b.nparams + 1))
           (var (b.nparams + 1 + c.fields.length) (b.nparams + 1 + i)))
               (qs ++ [enc ls b 0 gs]).reverse =
-          Soulgem.lamTel (M₃ MJ b) ls (b.etaFields c (b.nparams + 1))
+          Soulgem.lamTel (M₃ kp MJ b) ls (b.etaFields c (b.nparams + 1))
             (interp M ls (var (b.nparams + 1 + c.fields.length) (b.nparams + 1 + i)))
                 (qs ++ [enc ls b 0 gs]).reverse := by
         rw [interp_lamTel']
@@ -614,7 +614,7 @@ theorem projVals_enc₀ (hM : IsModel M env) (hC : CanonR M env (RBlock.plain b)
         have hfl := FFit.length_eq (M := MJ) (ls := ls) hf
         rw [← hmot, app_clam (hencS fs' hf), hF fs' hf, hgd _ hfl]
         exact (ext_field hM S hle₁ ht hc hq (hext fs' hf) hi).1
-      rw [show M (b.recName 0) = M₃ MJ b (b.recName 0) from hrec,
+      rw [show M (b.recName 0) = M₃ kp MJ b (b.recName 0) from hrec,
         S.rec_val_core h2 h3 hη hl hqJ (zs := [enc ls b 0 gs]) (d := b.nparams + 1) rfl _ mot _
             hg hmotS hH,
         hgd _ (FFit.length_eq (M := MJ) (ls := ls) hg)]
@@ -628,8 +628,8 @@ theorem projVals_enc₀ (hM : IsModel M env) (hC : CanonR M env (RBlock.plain b)
     simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h2]
   rw [hpv]
 
-theorem etaRuleP_scoped (hC : CanonR M env (RBlock.plain b) MJ envJ envJ₁) (hle₁ : envJ₁ ≤ env)
-    (R : ProjRec env b t c nm) :
+theorem etaRuleP_scoped (hC : CanonR kp M env (RBlock.plain b) MJ envJ envJ₁) (hle₁ : envJ₁ ≤ env)
+    (R : ProjRec kp env b t c nm) :
     Scoped (Dom env) 0 (b.etaRuleP (nm.getD · .anonymous) c).lhs ∧
       Scoped (Dom env) 0 (b.etaRuleP (nm.getD · .anonymous) c).rhs ∧
       Scoped (Dom env) 0 (b.etaRuleP (nm.getD · .anonymous) c).type := by
@@ -673,8 +673,8 @@ theorem etaRuleP_scoped (hC : CanonR M env (RBlock.plain b) MJ envJ envJ₁) (hl
   · rw [hDl, Nat.zero_add]
     exact Scoped.appN (Scoped.const hT) (Scoped.vars (by omega))
 
-theorem etaRuleP_law (hM : IsModel M env) (hC : CanonR M env (RBlock.plain b) MJ envJ envJ₁)
-    (hle₁ : envJ₁ ≤ env) (R : ProjRec env b t c nm) (hη : b.etaCtor? = some c)
+theorem etaRuleP_law (hM : IsModel M env) (hC : CanonR kp M env (RBlock.plain b) MJ envJ envJ₁)
+    (hle₁ : envJ₁ ≤ env) (R : ProjRec kp env b t c nm) (hη : b.etaCtor? kp = some c)
     (hl : ls.length = (b.etaRuleP (nm.getD · .anonymous) c).uvars) (ρ : List V) :
     interp M ls (b.etaRuleP (nm.getD · .anonymous) c).lhs ρ = interp M ls
         (b.etaRuleP (nm.getD · .anonymous) c).rhs ρ ∧

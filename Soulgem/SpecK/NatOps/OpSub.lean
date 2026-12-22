@@ -27,7 +27,7 @@ theorem subPins_ok : subConsts.all (fun p => (subConsts.lookup p.1).any (constEq
 theorem subEnv_closed : Closed (pinEnv subConsts subDefs) :=
   pinEnv_closed (by decide +kernel) (by decide +kernel)
 
-theorem subFacts_pinEnv (h : ∀ i, i < 4 → eqnOk subConsts subDefs subEqnsOp i = true) :
+theorem subFacts_pinEnv (h : EqnsOk subConsts subDefs subEqnsOp) :
     NatFactsSub (pinEnv subConsts subDefs) := by
   have hc := subEnv_closed
   have hz : constIs (pinEnv subConsts subDefs) ``Nat.zero natTy = true := by decide +kernel
@@ -36,19 +36,19 @@ theorem subFacts_pinEnv (h : ∀ i, i < 4 → eqnOk subConsts subDefs subEqnsOp 
   have hu : constIs (pinEnv subConsts subDefs) ``Nat.sub natFn2 = true := by decide +kernel
   have tU : ∀ {U Γ} n, (pinEnv subConsts subDefs).HasType U Γ (unary n) natTy :=
     unary_typed (constIs_sound hz rfl) (constIs_sound hs rfl)
-  have e1 := eqn_isDefEq (i := 0) rfl (h 0 (by decide))
-  have e2 := eqn_isDefEq (i := 1) rfl (h 1 (by decide))
-  have e3 := eqn_isDefEq (i := 2) rfl (h 2 (by decide))
-  have e4 := eqn_isDefEq (i := 3) rfl (h 3 (by decide))
+  have e1 := eqn_isDefEq (i := 0) rfl h
+  have e2 := eqn_isDefEq (i := 1) rfl h
+  have e3 := eqn_isDefEq (i := 2) rfl h
+  have e4 := eqn_isDefEq (i := 3) rfl h
   refine ⟨constIs_sound hp rfl, constIs_sound hu rfl, ?_, ?_, ?_, ?_⟩ <;> intros
   · num_simpa citeO hc tU e1 0 0
   · num_simpa citeO hc tU e2 _ 0
   · num_simpa citeO hc tU e3 _ 0
   · num_simpa citeO hc tU e4 _ _
 
-theorem sub_step_of {env : VEnv} {U : Nat} {Γ : List VExpr}
-    (hE : ∀ i, i < 4 → eqnOk subConsts subDefs subEqnsOp i = true) (hB : PinCore subConsts subDefs env)
-    (hN : Soulgem.SpecK.NatIn env) (a b : Nat) :
+theorem sub_step_of {kp : Soulgem.Spec.KProfile} {env : VEnv} {U : Nat} {Γ : List VExpr}
+    (hE : EqnsOk subConsts subDefs subEqnsOp) (hB : PinCore subConsts subDefs env)
+    (hN : Soulgem.SpecK.NatIn kp env) (a b : Nat) :
     env.IsDefEq U Γ (NatStep.sub a b).lhsB (NatStep.sub a b).rhsB (NatStep.sub a b).ty :=
   have S := (subFacts_pinEnv hE).mono (pinEnv_le hB)
   (NatFacts.app2 S.sub (natB_unary hN a) (natB_unary hN b)).trans ((S.subU a b).trans (natB_unary hN _).symm)

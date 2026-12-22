@@ -38,6 +38,7 @@ theorem tm_liftC {s : Store} (hs : s.Inv) (n L : Nat) (i : Nat) :
       simp only [Node.denote, VExpr.liftN, liftVar_lt (show j < c by omega)]
     | sort u => rfl
     | const c' us => rfl
+    | lit m => exact ((Soulgem.SpecK.natB_closed m).liftN_eq (Nat.zero_le _)).symm
     | app a b =>
       simp only [Node.Below] at hb; simp only [Node.range] at hrx; simp only [rng] at hrx hr
       simp only [Node.denote, VExpr.liftN]
@@ -82,6 +83,7 @@ theorem tm_inst_skip_gen {s : Store} (hs : s.Inv) (L : Nat) (x : VExpr) (i : Nat
       simp [Node.denote, VExpr.inst, VExpr.instVar, hj]
     | sort u => rfl
     | const c us => rfl
+    | lit m => exact (Soulgem.SpecK.natB_closed m).instN_eq (Nat.zero_le _)
     | app a b =>
       simp only [Node.Below] at hb; simp only [Node.range] at hrx; simp only [rng] at hrx hr
       simp only [Node.denote, VExpr.inst]
@@ -250,6 +252,7 @@ theorem instGo_spec (a : Nat) : ∀ i k (st : MS), st.1.Inv → InstMemoOK a st.
   · rename_i u hx; exact (hleaf hx rfl).elim
   · rename_i c us hx; exact (hleaf hx rfl).elim
   · rename_i l A hx; exact (hleaf hx rfl).elim
+  · rename_i n hx; exact (hleaf hx rfl).elim
   · rename_i f x hx
     split
     · rename_i hfx
@@ -640,6 +643,7 @@ theorem instManyGo_spec (rs : Array Nat) : ∀ i k (st : MS), st.1.Inv → InstM
   · rename_i u hx; exact (hleaf hx rfl).elim
   · rename_i c us hx; exact (hleaf hx rfl).elim
   · rename_i l A hx; exact (hleaf hx rfl).elim
+  · rename_i n hx; exact (hleaf hx rfl).elim
   · rename_i f x hx
     split
     · rename_i hfx
@@ -854,6 +858,10 @@ theorem instLGo_spec (ls : List VLevel) : ∀ i (st : MS), st.1.Inv → InstLMem
   · rename_i b hb
     exact spec_pure ⟨hs, .refl _, hm, hi, fun L k => by rw [tm_node hs hb]; rfl, Nat.le_refl _,
       (hs.lv_eq i _ hb).trans rfl, (hs.lv_eq i _ hb).trans rfl⟩
+  · rename_i m hb
+    exact spec_pure ⟨hs, .refl _, hm, hi, fun L k => by
+        rw [tm_node hs hb]; exact (congrArg normLvE (Soulgem.SpecK.natB_instL m ls) |>.trans (normLvE_natB m)).symm,
+      Nat.le_refl _, (hs.lv_eq i _ hb).trans rfl, (hs.lv_eq i _ hb).trans rfl⟩
   · exact spec_throw
   · rename_i u hb
     refine spec_mkMn hs trivial fun t j ht hle hj he hn => ⟨ht, hle, hm.mono hle, hj, fun L k => ?_, ?_, ?_, ?_⟩

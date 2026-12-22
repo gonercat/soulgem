@@ -74,9 +74,9 @@ theorem npBlock_WF : npBlock.WF envN := by
         subst he0
         exact ⟨.succ .zero, hNat [], fun _ _ => Nat.le_refl _⟩
 
-theorem np_add_isSome : (npBlock.add envN).isSome = true := by decide
+theorem np_add_isSome : (npBlock.add Soulgem.Spec.KProfile.k436 envN).isSome = true := by decide
 
-theorem np_admitted : ∃ env, Admits Core.coreEnv env [.plain Nested.natBlock, .plain npBlock] :=
+theorem np_admitted : ∃ env, Admits Soulgem.Spec.KProfile.k436 Core.coreEnv env [.plain Nested.natBlock, .plain npBlock] :=
   ⟨_, .plain (.plain .base Nested.natBlock_WF (Option.eq_some_of_isSome nat_add_isSome)
       (Nested.newNotLit_plain (Option.eq_some_of_isSome nat_add_isSome) (by decide)))
     npBlock_WF (Option.eq_some_of_isSome np_add_isSome)
@@ -92,7 +92,8 @@ set_option Elab.async false in
     let I := Expr.const nm []
     let cty := Expr.forallE `f (.forallE `x (dom I) I .default) I .default
     let c : Constructor := { name := nm ++ `mk, type := cty }
-    let t : InductiveType := { name := nm, type := .sort (.succ .zero), ctors := [c] }
+    let t : InductiveType := { name := nm, type := .sort (.succ .zero), ctors := [c], isImpredicative := false, isK := false,
+                               hasProjections := false, hasEta := false, hasLargeElim := false }
     (cty, .inductDecl [] 0 [t] false)
   let (cty, d) := decl `NPBeta fun I => .app (.lam `y (.sort (.succ .zero)) nat .default) I
   let v ← Lean4Lean.Meta.ofExpr [] {} cty

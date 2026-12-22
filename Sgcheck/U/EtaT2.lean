@@ -17,29 +17,29 @@ namespace SBlock
 
 variable {b : SBlock} {c : SCtor}
 
-theorem s1ctx_of_add {env₀ env₁ env : VEnv} {rS : VDefEq} (hwf : b.WF env₀) (hadd : b.add env₀ = some env₁)
-    (hle : env₁ ≤ env) (hc : b.etaCtor? = some c) (hS : b.etaRuleS = some rS) (hS' : env.defeqs rS)
-    (henv : env.Ordered) (henv₁ : env₁.Ordered) (hI : env₁.InjChain) : S1Ctx env₁ env b c rS := by
+theorem s1ctx_of_add {kp : Soulgem.Spec.KProfile} {env₀ env₁ env : VEnv} {rS : VDefEq} (hwf : b.WF env₀) (hadd : b.add kp env₀ = some env₁)
+    (hle : env₁ ≤ env) (hc : b.etaCtor? kp = some c) (hS : b.etaRuleS kp = some rS) (hS' : env.defeqs rS)
+    (henv : env.Ordered) (henv₁ : env₁.Ordered) (hI : env₁.InjChain) : S1Ctx kp env₁ env b c rS := by
   have hwfS := etaRuleS_wf hwf hadd hS henv₁ hI
   obtain ⟨e₁, e₂, e₃, h1, h2, h3, rfl⟩ := add_spec hadd
   obtain ⟨t, ht, -, -, hcs, -⟩ := etaCtor_facts hc
-  have hB : BlockAt b (iotaFold b e₃) := ⟨_, e₁, e₂, e₃, hwf, h1, h2, h3, le_iotaFold b e₃⟩
-  have hiota := iota_mem_iotaFold b e₃ (d := 0) (q := 0) (by simp [ntypes, ht]) (by simp [ht, hcs])
+  have hB : BlockAt kp b (iotaFold kp b e₃) := ⟨_, e₁, e₂, e₃, hwf, h1, h2, h3, le_iotaFold b e₃⟩
+  have hiota := iota_mem_iotaFold (kp := kp) b e₃ (d := 0) (q := 0) (by simp [ntypes, ht]) (by simp [ht, hcs])
   obtain ⟨H, hctx⟩ := etaStage hc hB henv₁ hI hiota
   exact ⟨H, hle, henv, hS, hS', hwfS, hctx⟩
 
 end SBlock
 
 open SBlock in
-theorem projV_defeq_projVM0 {env₀ env₁ env : VEnv} {b : SBlock} {c : SCtor} {rS : VDefEq}
+theorem projV_defeq_projVM0 {kp : Soulgem.Spec.KProfile} {env₀ env₁ env : VEnv} {b : SBlock} {c : SCtor} {rS : VDefEq}
     (henv₁ : env₁.Ordered) (hI : env₁.InjChain)
-    (henv : env.Ordered) (hwf : b.WF env₀) (hadd : b.add env₀ = some env₁) (hle : env₁ ≤ env)
-    (hc : b.etaCtor? = some c) (hS : b.etaRuleS = some rS) (hS' : env.defeqs rS)
+    (henv : env.Ordered) (hwf : b.WF env₀) (hadd : b.add kp env₀ = some env₁) (hle : env₁ ≤ env)
+    (hc : b.etaCtor? kp = some c) (hS : b.etaRuleS kp = some rS) (hS' : env.defeqs rS)
     {Γ : List VExpr} {d : Nat} {y : VExpr} (hΓ : b.ParamCtx Γ d) (hΓok : OnCtx Γ (env₁.IsType b.uvars))
     (hy : env₁.HasType b.uvars Γ y
       (appN (.const (b.types[0]!).name (ownLevels b.uvars)) (vars d 0 b.nparams)))
     {i : Nat} (hi : i < c.fields.length) :
-    env.IsDefEq b.uvars Γ (b.projV c d y i) (b.projVM 0 c d y i) (b.fieldAt c d y i) := by
+    env.IsDefEq b.uvars Γ (b.projV kp c d y i) (b.projVM kp 0 c d y i) (b.fieldAt kp c d y i) := by
   have C := s1ctx_of_add hwf hadd hle hc hS hS' henv henv₁ hI
   have := projV_conv C i hi hΓ hΓok hy
   rw [fieldAt_eq d i (C.H.facts.fclosed i hi) y, subst_rhoG_eq_rhoH hΓ.2.1 y (C.H.facts.fclosed i hi)]
@@ -94,7 +94,7 @@ open Lean Lean4Lean Lean4Lean.VEnv Lean4Lean.VEnv.Glued Lean4Lean.VEnv.EtaTyped 
 
 variable {b : SBlock} {c : SCtor}
 
-theorem ctorApp_defeq {env₁ env : VEnv} (H : EtaEnv env₁ b c) (hle : env₁ ≤ env) {Γ : List VExpr} {D : Nat}
+theorem ctorApp_defeq {kp : Soulgem.Spec.KProfile} {env₁ env : VEnv} (H : EtaEnv kp env₁ b c) (hle : env₁ ≤ env) {Γ : List VExpr} {D : Nat}
     (hΦ1 : b.ParamCtx Γ D) (ts ts' : List VExpr) (hlen : ts.length = c.fields.length)
     (hlen' : ts'.length = c.fields.length)
     (hts : ∀ a' (h' : a' < c.fields.length), env.IsDefEq b.uvars Γ (ts[a']'(by omega)) (ts'[a']'(by omega))
@@ -175,19 +175,19 @@ namespace Soulgem.Spec
 open Lean Lean4Lean Lean4Lean.VEnv Lean4Lean.VEnv.Glued Lean4Lean.VEnv.EtaTyped Soulgem.BlockModel Soulgem.Nested
 open SBlock
 
-theorem etaRule_eq {b : SBlock} {c : SCtor} (hc : b.etaCtor? = some c) : b.etaRule = some
+theorem etaRule_eq {kp : Soulgem.Spec.KProfile} {b : SBlock} {c : SCtor} (hc : b.etaCtor? kp = some c) : b.etaRule kp = some
     { uvars := b.uvars,
       lhs := lamTel (b.params ++ [b.Sd b.nparams]) (var (b.nparams + 1) b.nparams),
       rhs := lamTel (b.params ++ [b.Sd b.nparams]) (appN (.const c.name (ownLevels b.uvars))
         (vars (b.nparams + 1) 0 b.nparams ++
-          (List.range c.fields.length).map (b.projV c (b.nparams + 1) (var (b.nparams + 1) b.nparams)))),
+          (List.range c.fields.length).map (b.projV kp c (b.nparams + 1) (var (b.nparams + 1) b.nparams)))),
       type := forallTel (b.params ++ [b.Sd b.nparams]) (b.Sd (b.nparams + 1)) } := by
   unfold SBlock.etaRule
   rw [hc]
   rfl
 
-theorem etaRule_rhs_defeq_ctx {env₁ env : VEnv} {b : SBlock} {c : SCtor} {rO rS : VDefEq}
-    (C : S1Ctx env₁ env b c rS) (hc : b.etaCtor? = some c) (hO : b.etaRule = some rO) :
+theorem etaRule_rhs_defeq_ctx {kp : Soulgem.Spec.KProfile} {env₁ env : VEnv} {b : SBlock} {c : SCtor} {rO rS : VDefEq}
+    (C : S1Ctx kp env₁ env b c rS) (hc : b.etaCtor? kp = some c) (hO : b.etaRule kp = some rO) :
     env.IsDefEq b.uvars [] rS.rhs rO.rhs rS.type := by
   have hle := C.hle
   have hS := C.hS
@@ -218,22 +218,22 @@ theorem etaRule_rhs_defeq_ctx {env₁ env : VEnv} {b : SBlock} {c : SCtor} {rO r
       have e1 : (b.params ++ [b.Sd b.params.length]).take b.params.length = b.params := by
         rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length]
       simpa [nparams, e1] using hS0.elim fun u hu => ⟨u, hu.mono hle⟩
-  have hlenT : ((List.range c.fields.length).map (b.projVM 0 c (b.nparams + 1) (var (b.nparams + 1) b.nparams))).length
+  have hlenT : ((List.range c.fields.length).map (b.projVM kp 0 c (b.nparams + 1) (var (b.nparams + 1) b.nparams))).length
       = c.fields.length := by simp
-  have hlenT' : ((List.range c.fields.length).map (b.projV c (b.nparams + 1) (var (b.nparams + 1) b.nparams))).length
+  have hlenT' : ((List.range c.fields.length).map (b.projV kp c (b.nparams + 1) (var (b.nparams + 1) b.nparams))).length
       = c.fields.length := by simp
   have hbody : env.IsDefEq b.uvars ((b.params ++ [b.Sd b.nparams]).reverse ++ [])
       (appN (.const c.name (ownLevels b.uvars)) (vars (b.nparams + 1) 0 b.nparams ++
-        (List.range c.fields.length).map (b.projVM 0 c (b.nparams + 1) (var (b.nparams + 1) b.nparams))))
+        (List.range c.fields.length).map (b.projVM kp 0 c (b.nparams + 1) (var (b.nparams + 1) b.nparams))))
       (appN (.const c.name (ownLevels b.uvars)) (vars (b.nparams + 1) 0 b.nparams ++
-        (List.range c.fields.length).map (b.projV c (b.nparams + 1) (var (b.nparams + 1) b.nparams))))
+        (List.range c.fields.length).map (b.projV kp c (b.nparams + 1) (var (b.nparams + 1) b.nparams))))
       (b.Sd (b.nparams + 1)) := by
     simp only [List.reverse_append, List.reverse_singleton, List.singleton_append, List.append_nil]
     refine ctorApp_defeq H hle hPC' _ _ hlenT hlenT' fun a h' => ?_
     have h1 := (projV_conv C a h') hPC' hcons.2.1 hz
     have e : (c.fields[a]!).ty.subst (tσ .id (vars (b.nparams + 1) 0 b.nparams ++
-        (((List.range c.fields.length).map (b.projVM 0 c (b.nparams + 1) (var (b.nparams + 1) b.nparams))).take a))) =
-        (c.fields[a]!).ty.subst (b.rhoH c (b.nparams + 1) (var (b.nparams + 1) b.nparams) a) :=
+        (((List.range c.fields.length).map (b.projVM kp 0 c (b.nparams + 1) (var (b.nparams + 1) b.nparams))).take a))) =
+        (c.fields[a]!).ty.subst (b.rhoH kp c (b.nparams + 1) (var (b.nparams + 1) b.nparams) a) :=
       Lean4Lean.VEnv.Glued.subst_congr_closed (H.facts.fclosed a h') (tσ_rhoH (by omega) _ (by omega))
     rw [e]
     simpa using h1.symm
@@ -242,16 +242,16 @@ theorem etaRule_rhs_defeq_ctx {env₁ env : VEnv} {b : SBlock} {c : SCtor} {rO r
   simp only [spec_forallTel_eq]
   exact hloc
 
-theorem etaRule_rhs_defeq {env₀ env₁ env : VEnv} {b : SBlock} {c : SCtor} {rO rS : VDefEq}
+theorem etaRule_rhs_defeq {kp : Soulgem.Spec.KProfile} {env₀ env₁ env : VEnv} {b : SBlock} {c : SCtor} {rO rS : VDefEq}
     (henv₁ : env₁.Ordered) (hI : env₁.InjChain)
-    (henv : env.Ordered) (hwf : b.WF env₀) (hadd : b.add env₀ = some env₁) (hle : env₁ ≤ env)
-    (hc : b.etaCtor? = some c) (hO : b.etaRule = some rO) (hS : b.etaRuleS = some rS)
+    (henv : env.Ordered) (hwf : b.WF env₀) (hadd : b.add kp env₀ = some env₁) (hle : env₁ ≤ env)
+    (hc : b.etaCtor? kp = some c) (hO : b.etaRule kp = some rO) (hS : b.etaRuleS kp = some rS)
     (hS' : env.defeqs rS) :
     env.IsDefEq b.uvars [] rS.rhs rO.rhs rS.type :=
   etaRule_rhs_defeq_ctx (s1ctx_of_add hwf hadd hle hc hS hS' henv henv₁ hI) hc hO
 
-theorem etaRule_derivable_ctx {env₁ env : VEnv} {b : SBlock} {c : SCtor} {rO rS : VDefEq} {U : Nat}
-    (C : S1Ctx env₁ env b c rS) (hc : b.etaCtor? = some c) (hO : b.etaRule = some rO)
+theorem etaRule_derivable_ctx {kp : Soulgem.Spec.KProfile} {env₁ env : VEnv} {b : SBlock} {c : SCtor} {rO rS : VDefEq} {U : Nat}
+    (C : S1Ctx kp env₁ env b c rS) (hc : b.etaCtor? kp = some c) (hO : b.etaRule kp = some rO)
     {Γ : List VExpr} {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF U) (hlen : ls.length = rO.uvars) :
     env.IsDefEq U Γ (rO.lhs.instL ls) (rO.rhs.instL ls) (rO.type.instL ls) := by
   have hloc := etaRule_rhs_defeq_ctx C hc hO
@@ -264,19 +264,19 @@ theorem etaRule_derivable_ctx {env₁ env : VEnv} {b : SBlock} {c : SCtor} {rO r
   rw [hl, ht]
   exact h1.trans h2
 
-theorem etaRule_derivable {env₀ env₁ env : VEnv} {b : SBlock} {c : SCtor} {rO rS : VDefEq} {U : Nat}
+theorem etaRule_derivable {kp : Soulgem.Spec.KProfile} {env₀ env₁ env : VEnv} {b : SBlock} {c : SCtor} {rO rS : VDefEq} {U : Nat}
     (henv₁ : env₁.Ordered) (hI : env₁.InjChain)
-    (henv : env.Ordered) (hwf : b.WF env₀) (hadd : b.add env₀ = some env₁) (hle : env₁ ≤ env)
-    (hc : b.etaCtor? = some c) (hO : b.etaRule = some rO) (hS : b.etaRuleS = some rS)
+    (henv : env.Ordered) (hwf : b.WF env₀) (hadd : b.add kp env₀ = some env₁) (hle : env₁ ≤ env)
+    (hc : b.etaCtor? kp = some c) (hO : b.etaRule kp = some rO) (hS : b.etaRuleS kp = some rS)
     (hS' : env.defeqs rS) {Γ : List VExpr} {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF U)
     (hlen : ls.length = rO.uvars) :
     env.IsDefEq U Γ (rO.lhs.instL ls) (rO.rhs.instL ls) (rO.type.instL ls) :=
   etaRule_derivable_ctx (s1ctx_of_add hwf hadd hle hc hS hS' henv henv₁ hI) hc hO hls hlen
 
-theorem etaRule_wf_F1 {env₀ env₁ : VEnv} {b : SBlock} {c : SCtor} {rO rS : VDefEq}
+theorem etaRule_wf_F1 {kp : Soulgem.Spec.KProfile} {env₀ env₁ : VEnv} {b : SBlock} {c : SCtor} {rO rS : VDefEq}
     (henv₁ : env₁.Ordered) (hI : env₁.InjChain)
-    (henv : (env₁.addDefEq rS).Ordered) (hwf : b.WF env₀) (hadd : b.add env₀ = some env₁) (hc : b.etaCtor? = some c)
-    (hO : b.etaRule = some rO) (hS : b.etaRuleS = some rS) : rO.WF (env₁.addDefEq rS) := by
+    (henv : (env₁.addDefEq rS).Ordered) (hwf : b.WF env₀) (hadd : b.add kp env₀ = some env₁) (hc : b.etaCtor? kp = some c)
+    (hO : b.etaRule kp = some rO) (hS : b.etaRuleS kp = some rS) : rO.WF (env₁.addDefEq rS) := by
   have hle : env₁ ≤ env₁.addDefEq rS := ⟨fun h => h, fun h => Or.inr h⟩
   have hS' : (env₁.addDefEq rS).defeqs rS := Or.inl rfl
   have hrhs := etaRule_rhs_defeq henv₁ hI henv hwf hadd hle hc hO hS hS'
@@ -296,8 +296,8 @@ namespace Soulgem.Spec
 open Lean Lean4Lean Lean4Lean.VEnv Lean4Lean.VEnv.Glued Lean4Lean.VEnv.EtaTyped Soulgem.BlockModel Soulgem.Nested
 open SBlock
 
-theorem projV_eq_projVM_off {b : SBlock} {c : SCtor} (hc : b.etaCtor? = some c) (hD2 : b.hasD2 c = false) :
-    ∀ i, i < c.fields.length → ∀ (d : Nat) (y : VExpr), b.projV c d y i = b.projVM 0 c d y i := by
+theorem projV_eq_projVM_off {kp : Soulgem.Spec.KProfile} {b : SBlock} {c : SCtor} (hc : b.etaCtor? kp = some c) (hD2 : b.hasD2 c = false) :
+    ∀ i, i < c.fields.length → ∀ (d : Nat) (y : VExpr), b.projV kp c d y i = b.projVM kp 0 c d y i := by
   obtain ⟨t, ht, -, hl, hcs, -⟩ := SBlock.etaCtor_facts hc
   have hD : ∀ i, i < c.fields.length → (c.fieldDep i && b.large && b.level.isNeverZero && !c.substField i) = false := by
     intro i hi
@@ -315,10 +315,13 @@ theorem projV_eq_projVM_off {b : SBlock} {c : SCtor} (hc : b.etaCtor? = some c) 
   simp only [show ([t] : List SType)[0]! = t from rfl, hcs, List.map_cons, List.map_nil, 
     ]
   by_cases hdep : c.fieldDep i = true
-  · have hnD : (true && b.level.isNeverZero && !c.substField i) = false := by simpa [hdep, hl] using hDi
-    have hsub : (fun j => if h : j < i then b.projV c (d + 1) (var (d + 1) d) (i - 1 - j)
+  · have hnD : (true && b.level.isNeverZero && !c.substField i) = false := by
+      have e := SBlock.largeK_and_neverZero (b := b) kp
+      rw [hl] at e
+      cases hnz : b.level.isNeverZero <;> simp_all
+    have hsub : (fun j => if h : j < i then b.projV kp c (d + 1) (var (d + 1) d) (i - 1 - j)
         else var (d + 1) (b.nparams - 1 - (j - i))) =
-        (fun k => if h : k < i then b.projVM 0 c (d + 1) (var (d + 1) d) (i - 1 - k)
+        (fun k => if h : k < i then b.projVM kp 0 c (d + 1) (var (d + 1) d) (i - 1 - k)
         else var (d + 1) (b.nparams - 1 - (k - i))) := by
       funext j
       by_cases hj : j < i
@@ -330,11 +333,11 @@ theorem projV_eq_projVM_off {b : SBlock} {c : SCtor} (hc : b.etaCtor? = some c) 
     simp only [List.append_assoc, List.cons_append, List.nil_append]
   · simp [hdep, List.append_assoc]
 
-theorem etaRuleS_eq_etaRule {b : SBlock} {c : SCtor} (hc : b.etaCtor? = some c) (hD2 : b.hasD2 c = false) :
-    b.etaRuleS = b.etaRule := by
+theorem etaRuleS_eq_etaRule {kp : Soulgem.Spec.KProfile} {b : SBlock} {c : SCtor} (hc : b.etaCtor? kp = some c) (hD2 : b.hasD2 c = false) :
+    b.etaRuleS kp = b.etaRule kp := by
   rw [SBlock.etaRuleS_eq hc, etaRule_eq hc]
-  have hmap : (List.range c.fields.length).map (b.projVM 0 c (b.nparams + 1) (var (b.nparams + 1) b.nparams)) =
-      (List.range c.fields.length).map (b.projV c (b.nparams + 1) (var (b.nparams + 1) b.nparams)) :=
+  have hmap : (List.range c.fields.length).map (b.projVM kp 0 c (b.nparams + 1) (var (b.nparams + 1) b.nparams)) =
+      (List.range c.fields.length).map (b.projV kp c (b.nparams + 1) (var (b.nparams + 1) b.nparams)) :=
     List.map_congr_left fun i hi => (projV_eq_projVM_off hc hD2 i (List.mem_range.1 hi) _ _).symm
   rw [hmap]
 

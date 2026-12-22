@@ -70,7 +70,7 @@ section WpRule
 variable {K : Base} {P : RowKind} (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U))
 include henv hΓ₀
 
-theorem aux_WpRule {p : RuleP} (hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
+theorem aux_WpRule {kp : Soulgem.Spec.KProfile} {p : RuleP} (hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
     (hnC : p.ctorC = (iCtor bJ jJ qJ).name)
     (hnp : p.introPar.length = bJ.nparams) (hnf : p.nf = (iCtor bJ jJ qJ).fields.length)
     (hLs : p.ctorLs.length = bJ.uvars) {nb : Nat} (hD : AuxParsPre p nb) (hn : nb ≤ p.pre)
@@ -79,14 +79,14 @@ theorem aux_WpRule {p : RuleP} (hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
     (hF : CtorFacts E bJ jJ qJ)
     (hTT : TelTyped E p.uvars [] p.tel p.lb p.res)
     {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U)
-    {ls' : List VLevel} (hls'wf : ∀ l ∈ ls', l.WF K.U) (hbl : blockLs bJ ls' = p.ctorLs.map (VLevel.inst ls))
+    {ls' : List VLevel} (hls'wf : ∀ l ∈ ls', l.WF K.U) (hbl : blockLs kp bJ ls' = p.ctorLs.map (VLevel.inst ls))
     {esR es0 : List (VExpr × VExpr × List Tok)} {σR σ0 : Subst} {ρR ρ0 : SEnv}
     (htelR : TelRaw K (rowO K P) (p.tel.map (VExpr.instL ls)) .id ρnil esR σR ρR)
     (htel0 : TelRaw K (rowO K P) (p.tel.map (VExpr.instL ls)) .id ρnil es0 σ0 ρ0)
     (hP : ∀ i < p.pre, TmEq K (esR[i]!).1 (esR[i]!).2.1 (es0[i]!).2.1) :
     Ctx.SubstEq K.env K.U K.Γ (tσ .id (p.introPar.map fun e => (e.instL ls).subst σR))
       (tσ .id (p.introPar.map fun e => (e.instL ls).subst σ0))
-      (bJ.params.reverse.map (VExpr.instL (blockLs bJ ls'))) := by
+      (bJ.params.reverse.map (VExpr.instL (blockLs kp bJ ls'))) := by
   obtain ⟨hΓ, hty⟩ := aux_argsTyped hp hnC hnp hnf hLs hE hI hcC hF hTT hls hls'wf hbl
   have hW := aux_spineW hE hF hls'wf hnp hΓ hty bJ.nparams (Nat.le_refl _)
   have hTy := TelTyped.isType hE (hTT.instL hls) trivial
@@ -105,7 +105,7 @@ theorem aux_WpRule {p : RuleP} (hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
       simpa [ts, List.getElem_map, List.getElem_take] using this)
   rw [List.append_nil] at hmix
   have hC := Soulgem.Spec.SBlock.seComp henv hΓ₀ hmix (Soulgem.Spec.SBlock.seMono hle hW)
-  have hcl : CtxClosed ((bJ.params.take bJ.nparams).reverse.map (VExpr.instL (blockLs bJ ls'))) :=
+  have hcl : CtxClosed ((bJ.params.take bJ.nparams).reverse.map (VExpr.instL (blockLs kp bJ ls'))) :=
     CtxWF.closed henv (substEq_onCtx hC)
   have hσR : σR = entσ .id esR := (TelRaw.ent htelR).1
   have hσ0 : σ0 = entσ .id es0 := (TelRaw.ent htel0).1

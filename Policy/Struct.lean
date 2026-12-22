@@ -1,6 +1,6 @@
 module
 
-public import Lean.Declaration
+public import Policy.Lean436
 public import Lean.Data.NameMap
 public import Std.Data.HashMap
 import all Init.Data.ByteArray.Lex
@@ -67,6 +67,7 @@ def exprEq : Expr → Expr → Bool
   | .letE _ t v b nd, .letE _ s w c nd' => nd == nd' && exprEq t s && exprEq v w && exprEq b c
   | .lit (.natVal n), .lit (.natVal m) => n == m
   | .lit (.strVal x), .lit (.strVal y) => x == y
+  | .lit (.byteArrayVal x), .lit (.byteArrayVal y) => x == y
   | .mdata _ e, .mdata _ e' => exprEq e e'
   | .proj s i e, .proj s' j e' => s == s' && i == j && exprEq e e'
   | _, _ => false
@@ -79,7 +80,7 @@ theorem exprEq_refl : ∀ e, exprEq e e = true
   | .lam _ t b _ => by simp [exprEq, exprEq_refl t, exprEq_refl b]
   | .forallE _ t b _ => by simp [exprEq, exprEq_refl t, exprEq_refl b]
   | .letE _ t v b _ => by simp [exprEq, exprEq_refl t, exprEq_refl v, exprEq_refl b]
-  | .lit (.natVal _) | .lit (.strVal _) => by simp [exprEq]
+  | .lit (.natVal _) | .lit (.strVal _) | .lit (.byteArrayVal _) => by simp [exprEq]
   | .mdata _ e => by simp [exprEq, exprEq_refl e]
   | .proj _ _ e => by simp [exprEq, exprEq_refl e]
 

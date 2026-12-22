@@ -3,6 +3,7 @@ module
 public import Sgcheck.U.GluedRows
 public import Soulgem.CoreDecls
 public import Soulgem.CoreModel
+public import Soulgem.Model.CoreBase438
 public import Sgcheck.U.Infer
 import all Init.Data.Nat.Bitwise.Basic
 import all Init.Data.Repr
@@ -431,9 +432,13 @@ def IffRecRow (K : Base) (τ : Tok) : Prop :=
   ∃ (e1 e2 e3 e5 : VExpr × VExpr × List Tok) (D t : VExpr) (x : List Tok) (D1 t1 D2 t2 : VExpr) (y : Tok),
     τ = lamN [e1, e2, e3, (D, t, x), e5] y ∧ Ent K x (.lam D1 t1 [] (.lam D2 t2 [] y))
 
+/-- `Quot α r` at universe `u` lies in `Sort l`, read from the environment's `Quot`. -/
+def QuotSort (env : VEnv) (u l : VLevel) : Prop :=
+  ∃ ci L, env.constants `Quot = some ci ∧ ci.type = forallTel quotTel (.sort L) ∧ l = L.inst [u]
+
 def QuotRow (K : Base) (ls : List VLevel) (τ : Tok) : Prop :=
-  ∃ (e1 e2 : VExpr × VExpr × List Tok) (u : VLevel), ls = [u] ∧
-    (τ = lamN [e1, e2] (.ind `Quot u [(e1.1, e1.2.1), (e2.1, e2.2.1)]) ∨
+  ∃ (e1 e2 : VExpr × VExpr × List Tok) (u l : VLevel), ls = [u] ∧ QuotSort K.env u l ∧
+    (τ = lamN [e1, e2] (.ind `Quot l [(e1.1, e1.2.1), (e2.1, e2.2.1)]) ∨
       ∃ y, Ent K e1.2.2 y ∧ τ = lamN [e1, e2] (.fty (.cnil `Quot `Quot.mk [u]) e1.2.1 y))
 
 /-- `Quot.mk α r a` is the constructor chain of its one field `a` (`α` and `r` are parameters). -/
@@ -491,26 +496,40 @@ theorem baseRows_mono (K : Base) : (baseRows K).Mono :=
 /-- What 5c assumes of the environment: core constants carry no delta rows, and the core declarations. -/
 structure CoreEnv (env : VEnv) : Prop where
   noDelta : ∀ df, env.defeqs df → ∀ c, DeltaRow df c → c ∉ coreNames
-  consts : ∀ c ci, lookupC coreConsts c = some ci → env.constants c = some ci
+  consts : ∃ q : Bool, ∀ c ci, lookupC (bif q then Core.coreConsts438 else coreConsts) c = some ci →
+    env.constants c = some ci
 
 section CoreDecl
 variable {env : VEnv} (hK : CoreEnv env)
 include hK
 theorem CoreEnv.eqRec : ∃ ci, env.constants `Eq.rec = some ci ∧ ci.uvars = 2 ∧ ci.type = Eq_rec_ty :=
-  ⟨_, hK.consts _ _ rfl, rfl, rfl⟩
+  by obtain ⟨q, h⟩ := hK.consts; cases q <;> exact ⟨_, h _ _ rfl, rfl, rfl⟩
 theorem CoreEnv.eqRefl : ∃ ci, env.constants `Eq.refl = some ci ∧ ci.uvars = 1 ∧ ci.type = Eq_refl_ty :=
-  ⟨_, hK.consts _ _ rfl, rfl, rfl⟩
+  by obtain ⟨q, h⟩ := hK.consts; cases q <;> exact ⟨_, h _ _ rfl, rfl, rfl⟩
 theorem CoreEnv.iffRec : ∃ ci, env.constants `Iff.rec = some ci ∧ ci.uvars = 1 ∧ ci.type = Iff_rec_ty :=
-  ⟨_, hK.consts _ _ rfl, rfl, rfl⟩
+  by obtain ⟨q, h⟩ := hK.consts; cases q <;> exact ⟨_, h _ _ rfl, rfl, rfl⟩
 theorem CoreEnv.iffIntro : ∃ ci, env.constants `Iff.intro = some ci ∧ ci.uvars = 0 ∧ ci.type = Iff_intro_ty :=
-  ⟨_, hK.consts _ _ rfl, rfl, rfl⟩
-theorem CoreEnv.quot : ∃ ci, env.constants `Quot = some ci ∧ ci.uvars = 1 ∧ ci.type = quotConst.type :=
-  ⟨_, hK.consts _ _ rfl, rfl, rfl⟩
+  by obtain ⟨q, h⟩ := hK.consts; cases q <;> exact ⟨_, h _ _ rfl, rfl, rfl⟩
+theorem CoreEnv.quot : ∃ ci L, env.constants `Quot = some ci ∧ ci.uvars = 1 ∧
+    ci.type = forallTel quotTel (.sort L) ∧ ∀ u, L.inst [u] ≈ .zero → u ≈ .zero := by
+  obtain ⟨q, h⟩ := hK.consts
+  cases q
+  · exact ⟨_, _, h _ _ rfl, rfl, rfl, fun _ h => h⟩
+  · refine ⟨_, _, h _ _ rfl, rfl, rfl, fun u h => ?_⟩
+    have := congrFun (VLevel.equiv_def'.1 h) []
+    simp [Core.quotLvl, VLevel.inst, VLevel.eval] at this
 theorem CoreEnv.quotMk : ∃ ci, env.constants `Quot.mk = some ci ∧ ci.uvars = 1 ∧ ci.type = quotMkConst.type :=
-  ⟨_, hK.consts _ _ rfl, rfl, rfl⟩
+  by obtain ⟨q, h⟩ := hK.consts; cases q <;> exact ⟨_, h _ _ rfl, rfl, rfl⟩
 theorem CoreEnv.quotLift :
     ∃ ci, env.constants `Quot.lift = some ci ∧ ci.uvars = 2 ∧ ci.type = quotLiftConst.type :=
-  ⟨_, hK.consts _ _ rfl, rfl, rfl⟩
+  by obtain ⟨q, h⟩ := hK.consts; cases q <;> exact ⟨_, h _ _ rfl, rfl, rfl⟩
+theorem CoreEnv.telTyped {U : Nat} {Γ tel : List VExpr} {b res : VExpr}
+    (h0 : infer (lookupC coreConsts) U Γ (lamTelE tel b) = some (forallTel tel res))
+    (h1 : infer (lookupC Core.coreConsts438) U Γ (lamTelE tel b) = some (forallTel tel res)) : TelTyped env U Γ tel b res := by
+  obtain ⟨q, h⟩ := hK.consts
+  cases q
+  · exact telTyped_of_infer h h0
+  · exact telTyped_of_infer h h1
 end CoreDecl
 
 section Core
@@ -539,7 +558,7 @@ omit henv hΓ₀ hK hP hPc in
 theorem eqRefl_empty : ∀ ls τ, ¬coreRow K `Eq.refl ls τ := fun _ _ => coreRow_empty (by decide)
 
 theorem eqRec_sound (hd : K.env.defeqs Eq_rec_iota0) : DefeqSound K (rowO K P) Eq_rec_iota0 := by
-  refine defeqSound_tel henv hΓ₀ Eq_rec_iota0_eq hd (telTyped_of_infer hK.consts (by decide +kernel)) ?_ ?_
+  refine defeqSound_tel henv hΓ₀ Eq_rec_iota0_eq hd (hK.telTyped (by decide +kernel) (by decide +kernel)) ?_ ?_
   · intro ls hls hlen es σ' ρ' y htel hy
     obtain ⟨u, v, rfl⟩ : ∃ u v, ls = [u, v] := match ls, hlen with | [u, v], _ => ⟨u, v, rfl⟩
     simp only [Eq_rec_iota0_tel, List.map_cons, List.map_nil] at htel
@@ -604,7 +623,7 @@ omit henv hΓ₀ hK hP hPc in
 theorem iffIntro_empty : ∀ ls τ, ¬coreRow K `Iff.intro ls τ := fun _ _ => coreRow_empty (by decide)
 
 theorem iffRec_sound (hd : K.env.defeqs Iff_rec_iota0) : DefeqSound K (rowO K P) Iff_rec_iota0 := by
-  refine defeqSound_tel henv hΓ₀ Iff_rec_iota0_eq hd (telTyped_of_infer hK.consts (by decide +kernel)) ?_ ?_
+  refine defeqSound_tel henv hΓ₀ Iff_rec_iota0_eq hd (hK.telTyped (by decide +kernel) (by decide +kernel)) ?_ ?_
   · intro ls hls hlen es σ' ρ' y htel hy
     obtain ⟨u, rfl⟩ : ∃ u, ls = [u] := match ls, hlen with | [u], _ => ⟨u, rfl⟩
     simp only [Iff_rec_iota0_tel, List.map_cons, List.map_nil] at htel
@@ -716,7 +735,7 @@ theorem iffRec_sound (hd : K.env.defeqs Iff_rec_iota0) : DefeqSound K (rowO K P)
 
 theorem nonemptyRec_sound (hd : K.env.defeqs Nonempty_rec_iota0) :
     DefeqSound K (rowO K P) Nonempty_rec_iota0 := by
-  refine defeqSound_tel henv hΓ₀ Nonempty_rec_iota0_eq hd (telTyped_of_infer hK.consts (by decide +kernel))
+  refine defeqSound_tel henv hΓ₀ Nonempty_rec_iota0_eq hd (hK.telTyped (by decide +kernel) (by decide +kernel))
     ?_ ?_
   · intro ls _ hlen es σ' ρ' y _ hy
     obtain ⟨u, rfl⟩ : ∃ u, ls = [u] := match ls, hlen with | [u], _ => ⟨u, rfl⟩
@@ -750,7 +769,7 @@ theorem nil_of_real_prop {u : VLevel} (hu : u ≈ .zero) {X mα Tα m T : VExpr}
 
 theorem quotLift_sound (hd : K.env.defeqs quotDefEq) (hηQ : ¬K.etaT `Quot) :
     DefeqSound K (rowO K P) quotDefEq := by
-  refine defeqSound_tel henv hΓ₀ quotDefEq_eq hd (telTyped_of_infer hK.consts (by decide +kernel)) ?_ ?_
+  refine defeqSound_tel henv hΓ₀ quotDefEq_eq hd (hK.telTyped (by decide +kernel) (by decide +kernel)) ?_ ?_
   · intro ls hls hlen es σ' ρ' y htel hy
     obtain ⟨u, v, rfl⟩ : ∃ u v, ls = [u, v] := match ls, hlen with | [u, v], _ => ⟨u, v, rfl⟩
     simp only [quotIotaTel, List.map_cons, List.map_nil] at htel
@@ -834,24 +853,24 @@ theorem quotLift_sound (hd : K.env.defeqs quotDefEq) (hηQ : ¬K.etaT `Quot) :
     rename_i tα xα tr xr tβ xβ tf xf' th xh ta xa'
     obtain ⟨ciL, hcL, huL, htyL⟩ := hK.quotLift
     obtain ⟨ciM, hcM, huM, htyM⟩ := hK.quotMk
-    obtain ⟨ciQ, hcQ, huQ, htyQ⟩ := hK.quot
+    obtain ⟨ciQ, L, hcQ, huQ, htyQ, hL0⟩ := hK.quot
     rw [show (VExpr.app (.bvar 2) (.bvar 0)).instL [u, v] = .app (.bvar 2) (.bvar 0) from rfl] at hy
     obtain ⟨D, t, x, hfm, hta, hxa⟩ := raw_app_iff.1 hy
     have hQT : TelRaw K (rowO K P) (quotTel.map (VExpr.instL [u])) .id ρnil
         [(_, tα, xα), (_, tr, xr)] _ _ := .cons ht1 hx1 (.cons ht2 hx2 .nil)
-    have hrealQ := real_lamN_id (res := (VExpr.sort (.param 0)).instL [u]) (m := .const `Quot [u]) hQT
-      (y := .ind `Quot u [((VExpr.sort (.param 0)).instL [u] |>.subst .id, tα),
+    have hrealQ := real_lamN_id (res := (VExpr.sort L).instL [u]) (m := .const `Quot [u]) hQT
+      (y := .ind `Quot (L.inst [u]) [((VExpr.sort (.param 0)).instL [u] |>.subst .id, tα),
         ((relTy.instL [u]).subst (Subst.id.cons tα), tr)])
-      (by unfold RealAt; exact ⟨u, obs_sort.2 ⟨u, rfl, lv_refl⟩, lv_refl⟩)
-    rw [← instL_forallTel, ← quot_ty, ← htyQ] at hrealQ
+      (by unfold RealAt; exact ⟨L.inst [u], obs_sort.2 ⟨L.inst [u], rfl, lv_refl⟩, lv_refl⟩)
+    rw [← instL_forallTel, ← htyQ] at hrealQ
     have hQrow := (rowO_fix hP `Quot [u] _).2 ⟨⟨[u], hlsu, lvs_refl _, hPc _ `Quot _ (by decide) ▸ .inl (by
       rw [coreRow, ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_left rfl]
-      exact ⟨_, _, u, rfl, .inl rfl⟩)⟩, ciQ, hcQ, hrealQ⟩
+      exact ⟨_, _, u, _, rfl, ⟨ciQ, L, hcQ, htyQ, rfl⟩, .inl rfl⟩)⟩, ciQ, hcQ, hrealQ⟩
     have hind : ∀ {σ : Subst} {ρ : SEnv} (A R : VExpr), A.subst σ = tα → R.subst σ = tr →
         (∀ b ∈ xα, Down K (Raw K (rowO K P) A σ ρ) b) →
         (∀ b ∈ xr, Down K (Raw K (rowO K P) R σ ρ) b) →
         Obs K (rowO K P) (.app (.app (.const `Quot [u]) A) R) σ ρ
-          (.ind `Quot u [((VExpr.sort (.param 0)).instL [u] |>.subst .id, tα),
+          (.ind `Quot (L.inst [u]) [((VExpr.sort (.param 0)).instL [u] |>.subst .id, tα),
             ((relTy.instL [u]).subst (Subst.id.cons tα), tr)]) :=
       fun A R hA hR hxA hxR => Down.self ((raw_appN [A, R] (.const `Quot [u]) _).2
         ⟨_, hQrow, .cons ⟨.inl hA.symm, hxA⟩ (.cons ⟨.inl hR.symm, hxR⟩ .nil)⟩)
@@ -861,14 +880,15 @@ theorem quotLift_sound (hd : K.env.defeqs quotDefEq) (hηQ : ¬K.etaT `Quot) :
         Obs K (rowO K P) (.app (.app (.const `Quot [u]) A) R) σ ρ
           (.fty (.cnil `Quot `Quot.mk [u]) tα y) := by
       intro σ ρ A R hA hR hxA hxR y hy
-      have hrealF := real_lamN_id (res := (VExpr.sort (.param 0)).instL [u]) (m := .const `Quot [u]) hQT
+      have hrealF := real_lamN_id (res := (VExpr.sort L).instL [u]) (m := .const `Quot [u]) hQT
         (y := .fty (.cnil `Quot `Quot.mk [u]) tα y) (by
           unfold RealAt
-          exact ⟨⟨u, obs_sort.2 ⟨u, rfl, lv_refl⟩⟩, u, RealAt.down_univ y hy (real_univ_of_sort hx1) .refl⟩)
-      rw [← instL_forallTel, ← quot_ty, ← htyQ] at hrealF
+          exact ⟨⟨L.inst [u], obs_sort.2 ⟨L.inst [u], rfl, lv_refl⟩⟩, u,
+            RealAt.down_univ y hy (real_univ_of_sort hx1) .refl⟩)
+      rw [← instL_forallTel, ← htyQ] at hrealF
       have hrow := (rowO_fix hP `Quot [u] _).2 ⟨⟨[u], hlsu, lvs_refl _, hPc _ `Quot _ (by decide) ▸ .inl (by
         rw [coreRow, ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_left rfl]
-        exact ⟨_, _, u, rfl, .inr ⟨y, hy, rfl⟩⟩)⟩, ciQ, hcQ, hrealF⟩
+        exact ⟨_, _, u, _, rfl, ⟨ciQ, L, hcQ, htyQ, rfl⟩, .inr ⟨y, hy, rfl⟩⟩)⟩, ciQ, hcQ, hrealF⟩
       exact Down.self ((raw_appN [A, R] (.const `Quot [u]) _).2
         ⟨_, hrow, .cons ⟨.inl hA.symm, hxA⟩ (.cons ⟨.inl hR.symm, hxR⟩ .nil)⟩)
     let ch : Tok := .carg (((VExpr.bvar 1).instL [u]).subst ((Subst.id.cons tα).cons tr)) ta xa'
@@ -919,7 +939,8 @@ theorem quotLift_sound (hd : K.env.defeqs quotDefEq) (hηQ : ¬K.etaT `Quot) :
         unfold RealAt
         refine ⟨?_, RealAtL.mono (fun y hy => ?_) xa' hx6, by unfold RealCh; trivial⟩
         · unfold ChainOK
-          refine ⟨u, _, ciM, .app (.app (.const `Quot [u]) tα) tr, [tα, tr], hu0, hind A R hA hR hxA hxR, hcM,
+          refine ⟨L.inst [u], _, ciM, .app (.app (.const `Quot [u]) tα) tr, [tα, tr], fun h => hu0 (hL0 u h),
+            hind A R hA hR hxA hxR, hcM,
             ?_, rfl, .cons (.inl rfl) (.cons (.inl rfl) .nil), ?_, fun h => absurd h hηQ, ?_⟩
           · unfold chainArgs; rw [htyM]; rfl
           · unfold chainArgs; rw [htyM]; exact hmk
@@ -1001,7 +1022,21 @@ theorem coreEnv_coreEnv : CoreEnv coreEnv where
   noDelta df h c hc := by
     simp only [coreEnv, coreDefeqs, List.mem_cons, List.mem_nil_iff, or_false] at h
     rcases h with rfl | rfl | rfl | rfl <;> cases hc
-  consts _ _ h := h
+  consts := ⟨false, fun _ _ h => h⟩
+
+theorem coreEnvK_coreEnv (p : Soulgem.Spec.KProfile) : CoreEnv (Core.coreEnvK p) := by
+  rcases p with ⟨_, _, _, _, _, _ | _, _⟩
+  · exact coreEnv_coreEnv
+  · exact ⟨fun df h c hc => coreEnv_coreEnv.noDelta df h c hc, ⟨true, fun _ _ h => h⟩⟩
+
+theorem injChain_coreEnvK (p : Soulgem.Spec.KProfile) (h : (Core.coreEnvK p).Ordered) :
+    (Core.coreEnvK p).InjChain := by
+  refine injChain_of_core h (coreEnvK_coreEnv p) fun df hd => .inl ?_
+  rcases p with ⟨_, _, _, _, _, _ | _, _⟩ <;> exact hd
+
+theorem CoreEnv.of_le {base env : VEnv} (hB : CoreEnv base) (hle : base ≤ env)
+    (hnd : ∀ df, env.defeqs df → ∀ c, DeltaRow df c → c ∉ coreNames) : CoreEnv env :=
+  ⟨hnd, let ⟨q, h⟩ := hB.consts; ⟨q, fun c ci hc => hle.1 (h c ci hc)⟩⟩
 
 theorem injChain_coreEnv (h : coreEnv.Ordered) : coreEnv.InjChain :=
   injChain_of_core h coreEnv_coreEnv fun _ h => .inl h

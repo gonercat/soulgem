@@ -147,15 +147,15 @@ def checkWFU (b : SBlock) (env : VEnv) (cx : Cx) (st : St) : Bool :=
   b.checkWFBy env (uOracle cx st b.uvars) fun _ => uOracle cx₁ st₁ b.uvars
 
 /-- `nestedWFB` (Examples/Checker/CheckNested.lean) with `SBlock.WF` decided by `checkWFU`. -/
-def nestedWFU (tr : Translated) (b : SBlock) (nuser : Nat) (rec : List RBlock) (env : VEnv) (u : UDecl)
+def nestedWFU (kp : Soulgem.Spec.KProfile) (tr : Translated) (b : SBlock) (nuser : Nat) (rec : List RBlock) (env : VEnv) (u : UDecl)
     (fams : List Fam) (cx : Cx) (st : St) : Bool :=
   let (cx₁, st₁) := withConsts cx st (typeConstsOf b)
-  decide (b.Certifies u.uvars u.nparams tr.types) && checkWFU b env cx st && RestoreSafe tr b nuser &&
+  decide (b.Certifies u.uvars u.nparams tr.types) && checkWFU b env cx st && RestoreSafe kp tr b nuser &&
   ((b.types.drop nuser).all fun t => t.ctors.all fun c => (env.constants c.name).isNone) &&
   ((List.range (b.ntypes - nuser)).all fun i => (env.constants (b.recName (nuser + i))).isNone) &&
   AuxMembers tr b nuser && RecNames b nuser && fams.all (·.kernelDs.isNone) &&
-  match b.add env with
-  | some envT => famsOKU tr b nuser (uOracle cx₁ st₁ b.uvars) rec env envT fams
+  match b.add kp env with
+  | some envT => famsOKU kp tr b nuser (uOracle cx₁ st₁ b.uvars) rec env envT fams
   | none => false
 
 theorem levelsWF_normLvE {U : Nat} : ∀ {e : VExpr}, LevelsWF U e → LevelsWF U (normLvE e)
@@ -182,14 +182,6 @@ theorem CtxOfQ.ext {Γ : List VExpr} {xs : Array Nat} {st st' : St} (hS : StOK e
   · obtain ⟨hlt, hr, hf⟩ := h2 x hx
     exact ⟨h.lt hlt, (h.store.rng x hlt).trans hr, (Store.Fits.le_iff hS.store h.store hlt).2 hf⟩
   · rw [h.store.tm _ (h2 _ (Array.getElem_mem hi)).1]; exact h3 i hi
-
-theorem Store.Fits.cons {s : Store} (hs : s.Inv) {Γ : List VExpr} {e : Nat} (B : VExpr) (h : s.Fits Γ e) :
-    s.Fits (B :: Γ) e := by
-  refine ⟨by simp only [List.length_cons]; have := h.1; omega, fun {i l A} hr hn => ?_⟩
-  have hl := Store.reach_lvl hs hr hn
-  have := h.1
-  rw [List.length_cons, show Γ.length + 1 - 1 - l = (Γ.length - 1 - l) + 1 by omega, List.getElem?_cons_succ]
-  exact h.2 hr hn
 
 theorem CtxOfQ.cons {Γ : List VExpr} {xs : Array Nat} {st : St} {x a : Nat} {A : VExpr} (hs : st.s.Inv)
     (hq : CtxOfQ env U Γ xs st) (hx : st.s.nodes[x]? = some (.fvar Γ.length a)) (ha : a < st.s.size)
@@ -638,7 +630,7 @@ theorem ok_sortOfQ (hM : MetaK env) (hI : ProjInj env cx) {st : St} (hS : StOK e
   · exact ok_throw _ _ _
 
 theorem uOracle_sound {env : VEnv} {U : Nat} {cx : Cx} {st : St}
-    (hP : PiInjK) (hE : CheckEnvK env) (hI : ProjInj env cx) (hx : CxOK env cx st) (hS : StOK env U st) :
+    (hP : PiInjK km) (hE : CheckEnvK km env) (hI : ProjInj env cx) (hx : CxOK env cx st) (hS : StOK env U st) :
     (uOracle cx st U).Sound env U := by
   have hM := hP.1 env hE
   have hlv : ∀ {Γ : List VExpr}, Γ.all (levelsWFB U) = true → ∀ B ∈ Γ, LevelsWF U B := fun h B hB =>
@@ -692,7 +684,7 @@ theorem withConst_ok {env env' : VEnv} {U : Nat} {cx : Cx} {st : St} {c : Name �
   rw [e]
   refine ⟨⟨fun {n' u t} h => ?_, fun {n' u l r} h => ?_, fun {r q u l rr} h => ?_, fun {r u fns} h f hf => ?_,
     fun f hf => ?_, hx1.zero, hx1.succ, hx1.btrue, hx1.dbl⟩,
-    ⟨hS₁.store, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, hS₁.il⟩⟩
+    ⟨hS₁.store, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, hS₁.il, hS₁.nat, hS₁.lit⟩⟩
   · simp only at h
     split at h
     · rename_i hn
@@ -730,7 +722,7 @@ theorem withConsts_projs (cs : List (Name × VConstant)) : ∀ (cx : Cx) (st : S
   | cons c cs ih => intro cx st; simp only [List.foldl]; rw [ih]; rfl
 
 theorem checkWFU_sound' {b : SBlock} {env : VEnv} {cx : Cx} {st : St}
-    (hP : PiInjK) (hE : TypingEnvK env) (hI : ProjInj env cx)
+    (hP : PiInjK km) (hE : TypingEnvK km env) (hI : ProjInj env cx)
     (hI₁ : ∀ env₁, (typeConstsOf b).foldlM (fun e p => e.addConst p.1 p.2) env = some env₁ →
       (∀ t ∈ b.types, env.IsType b.uvars [] t.type) → ProjInj env₁ cx)
     (hx : CxOK env cx st) (hS : StOK env b.uvars st)
@@ -744,7 +736,7 @@ theorem checkWFU_sound' {b : SBlock} {env : VEnv} {cx : Cx} {st : St}
     (by unfold ProjInj; rw [withConsts_projs]; exact hI₁ env₁ hw' hT) hx₁ hS₁
 
 theorem checkWFU_sound {b : SBlock} {env : VEnv} {cx : Cx} {st : St}
-    (hP : PiInjK) (hE : TypingEnvK env) (hI : ProjInj env cx)
+    (hP : PiInjK km) (hE : TypingEnvK km env) (hI : ProjInj env cx)
     (hI₁ : ∀ env₁, (typeConstsOf b).foldlM (fun e p => e.addConst p.1 p.2) env = some env₁ → ProjInj env₁ cx)
     (hx : CxOK env cx st) (hS : StOK env b.uvars st)
     (h : checkWFU b env cx st = true) : b.WF env := by
@@ -752,10 +744,10 @@ theorem checkWFU_sound {b : SBlock} {env : VEnv} {cx : Cx} {st : St}
 
 theorem nestedWFU_sound {tr : Translated} {b : SBlock} {nuser : Nat} {rec : List RBlock} {env : VEnv}
     {u : UDecl} {fams : List Fam} {cx : Cx} {st : St}
-    (hP : PiInjK) (hE : TypingEnvK env) (hI : ProjInj env cx)
+    (hP : PiInjK km) (hE : TypingEnvK km env) (hI : ProjInj env cx)
     (hI₁ : ∀ env₁, (typeConstsOf b).foldlM (fun e p => e.addConst p.1 p.2) env = some env₁ → ProjInj env₁ cx)
     (hx : CxOK env cx st) (hS : StOK env b.uvars st)
-    (h : nestedWFU tr b nuser rec env u fams cx st = true) : NestedWF tr b nuser rec env u fams := by
+    (h : nestedWFU km.prof tr b nuser rec env u fams cx st = true) : NestedWF km.prof tr b nuser rec env u fams := by
   unfold nestedWFU at h
   simp only [Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨hc, hw⟩, hs⟩, ha1⟩, ha2⟩, hm⟩, hr⟩, hk⟩, hy⟩ := h

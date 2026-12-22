@@ -39,11 +39,11 @@ theorem constsIn_consumeAnn {P : Name → Prop} (e : VExpr) (h : ConstsIn P e) :
   · exact h
 
 theorem constsIn_binder {P : Name → Prop} (b : SBlock) {e : VExpr} (h : ConstsIn P e) :
-    ConstsIn P (b.binder e) :=
+    ConstsIn P (b.binder kp e) :=
   constsIn_consumeAnn _ (constsIn_instL.mpr h)
 
 theorem constsIn_sh {P : Name → Prop} (b : SBlock) {e : VExpr} (h : ConstsIn P e) :
-    ConstsIn P (b.sh e) := constsIn_instL.mpr h
+    ConstsIn P (b.sh kp e) := constsIn_instL.mpr h
 
 theorem constsIn_vars {P : Name → Prop} (d L n : Nat) : ∀ a ∈ vars d L n, ConstsIn P a := by
   intro a ha
@@ -95,17 +95,17 @@ theorem sum_take_map {α : Type _} [Inhabited α] (l : List α) (f : α → Nat)
 namespace BlockModel
 open BlockSem
 
-abbrev minorList (b : SBlock) : List VExpr :=
+abbrev minorList (kp : KProfile) (b : SBlock) : List VExpr :=
   (List.range b.ntypes).flatMap fun j =>
     let cs := (b.types[j]!).ctors
-    (List.range cs.length).map fun q => b.minorTy j cs[q]! (b.nparams + b.ntypes + b.ctorBase j + q)
+    (List.range cs.length).map fun q => b.minorTy kp j cs[q]! (b.nparams + b.ntypes + b.ctorBase j + q)
 
 theorem ctorBase_eq (b : SBlock) {j : Nat} (hj : j ≤ b.ntypes) :
     b.ctorBase j = ((List.range j).map fun i => (b.types[i]!).ctors.length).sum := by
   unfold SBlock.ctorBase
   exact sum_take_map b.types (·.ctors.length) hj
 
-theorem minorList_length (b : SBlock) : (minorList b).length = b.nctors := by
+theorem minorList_length (b : SBlock) : (minorList kp b).length = b.nctors := by
   unfold SBlock.nctors SBlock.ctors
   rw [List.length_flatMap, List.length_flatMap]
   simp only [List.length_map, List.length_range]
@@ -114,15 +114,15 @@ theorem minorList_length (b : SBlock) : (minorList b).length = b.nctors := by
   exact this.symm
 
 theorem minorList_getElem? (b : SBlock) {j q : Nat} {c : SCtor} (hcq : (ctorsOf b j)[q]? = some c) :
-    (minorList b)[b.ctorBase j + q]? =
-      some (b.minorTy j c (b.nparams + b.ntypes + b.ctorBase j + q)) := by
+    (minorList kp b)[b.ctorBase j + q]? =
+      some (b.minorTy kp j c (b.nparams + b.ntypes + b.ctorBase j + q)) := by
   have hj := lt_of_ctor hcq
   obtain ⟨hq, hc⟩ := List.getElem?_eq_some_iff.mp hcq
   unfold minorList
   rw [ctorBase_eq b (Nat.le_of_lt hj)]
   have := flatMap_range_getElem? (fun j =>
     (List.range (b.types[j]!).ctors.length).map fun q =>
-      b.minorTy j (b.types[j]!).ctors[q]! (b.nparams + b.ntypes + b.ctorBase j + q))
+      b.minorTy kp j (b.types[j]!).ctors[q]! (b.nparams + b.ntypes + b.ctorBase j + q))
     (K := b.ntypes) (j := j) (q := q) hj (by
         simp only [List.length_map, List.length_range]; exact hq)
   simp only [List.length_map, List.length_range] at this
@@ -144,7 +144,7 @@ theorem type_dom {j : Nat} (hj : j < b.ntypes) : Dom env₁ (b.types[j]!).name :
   rw [getElem!_types hj]
   simp [Dom, hci]
 
-theorem motiveTy_consts {j : Nat} (hj : j < b.ntypes) : ConstsIn (Dom env₁) (b.motiveTy j) := by
+theorem motiveTy_consts {j : Nat} (hj : j < b.ntypes) : ConstsIn (Dom env₁) (b.motiveTy kp j) := by
   unfold SBlock.motiveTy
   simp only []
   rw [constsIn_forallTel]
@@ -164,16 +164,16 @@ theorem motiveTy_consts {j : Nat} (hj : j < b.ntypes) : ConstsIn (Dom env₁) (b
       rcases List.mem_append.mp ha with h | h <;> exact constsIn_vars _ _ _ a h⟩
 
 theorem interp_motiveTy' {M' : CInterp V} (hag : ∀ x, Dom env₁ x → M' x = Mc M b x)
-    {ls' : List Nat} {ps : List V} (hps : Ext M (blev b ls') b.params [] ps)
+    {ls' : List Nat} {ps : List V} (hps : Ext M (blev kp b ls') b.params [] ps)
     {j : Nat} (hj : j < b.ntypes) {mots₀ : List V} (hm0 : mots₀.length = j) :
-    interp M' ls' (b.motiveTy j) (mots₀.reverse ++ ps.reverse) =
-      motSp M b (blev b ls') ps (elimLev b ls') j := by
+    interp M' ls' (b.motiveTy kp j) (mots₀.reverse ++ ps.reverse) =
+      motSp M b (blev kp b ls') ps (elimLev kp b ls') j := by
   rw [interp_congr ((S.motiveTy_consts hj).mono hag), S.interp_motiveTy hps hj hm0]
 
 theorem ext_params {M' : CInterp V} (hag : ∀ x, Dom env₁ x → M' x = Mc M b x)
     (hM' : IsModel M' env₁) {ls' : List Nat} (ps : List V) :
-    Ext M' ls' ((List.range b.nparams).map fun i => b.binder b.params[i]!) [] ps ↔
-      Ext M (blev b ls') b.params [] ps := by
+    Ext M' ls' ((List.range b.nparams).map fun i => b.binder kp b.params[i]!) [] ps ↔
+      Ext M (blev kp b ls') b.params [] ps := by
   have hagM : ∀ A ∈ b.params, ConstsIn (fun x => M x = M' x) A := fun A hA =>
     ((S.free₀ (C := fun ls ρp => carrier M ls b ρp) (S.params_consts' A hA)).and
       ((S.params_consts' A hA).mono fun _ => Dom.mono S.le₁)).mono fun x ⟨h1, h2⟩ =>
@@ -192,12 +192,12 @@ theorem ext_params {M' : CInterp V} (hag : ∀ x, Dom env₁ x → M' x = Mc M b
   rw [e, interp_congr ((hagM _ (List.getElem_mem hi2)).mono fun _ h => h.symm)]
 
 theorem ext_indices {M' : CInterp V} (hag : ∀ x, Dom env₁ x → M' x = Mc M b x)
-    (hM' : IsModel M' env₁) {ls' : List Nat} {ps : List V} (hps : Ext M (blev b ls') b.params [] ps)
+    (hM' : IsModel M' env₁) {ls' : List Nat} {ps : List V} (hps : Ext M (blev kp b ls') b.params [] ps)
     {d : Nat} (hd : d < b.ntypes) {mid : List V} {D : Nat} (hD : ps.length + mid.length = D)
     (zs : List V) :
     Ext M' ls' ((List.range (b.types[d]!).indices.length).map fun a =>
-        b.binder (place (b.nparams + a) (b.σ1 D) (D + a) (b.types[d]!).indices[a]!))
-      (ps ++ mid).reverse zs ↔ Ext M (blev b ls') (b.types[d]!).indices ps.reverse zs := by
+        b.binder kp (place (b.nparams + a) (b.σ1 D) (D + a) (b.types[d]!).indices[a]!))
+      (ps ++ mid).reverse zs ↔ Ext M (blev kp b ls') (b.types[d]!).indices ps.reverse zs := by
   have hplen : ps.length = b.nparams := by rw [Ext.length_eq M _ hps]; rfl
   have hagM : ∀ A ∈ b.params ++ (b.types[d]!).indices, ConstsIn (fun x => M x = M' x) A :=
     fun A hA => by
@@ -208,7 +208,7 @@ theorem ext_indices {M' : CInterp V} (hag : ∀ x, Dom env₁ x → M' x = Mc M 
       exact ((S.free₀ (C := fun ls ρp => carrier M ls b ρp) h0).and
         (h0.mono fun _ => Dom.mono S.le₁)).mono fun x ⟨h1, h2⟩ => h1.symm.trans (hag x h2).symm
   have hps' := (Ext.congrM (fun x h => h) fun A hA => hagM A (List.mem_append_left _ hA)).mp hps
-  have hpsat : Sat M' (blev b ls') b.params.reverse ps.reverse := by
+  have hpsat : Sat M' (blev kp b ls') b.params.reverse ps.reverse := by
     simpa using Sat.of_ext (Γ := []) (ρ := []) trivial hps'
   refine ext_transfer (by simp) fun a ha ha' ys hys => ?_
   have hya : ys.length = a := by
@@ -238,12 +238,12 @@ theorem ext_indices {M' : CInterp V} (hag : ∀ x, Dom env₁ x → M' x = Mc M 
     fun _ h => h.symm)]
 
 theorem interp_major {M' : CInterp V} (hag : ∀ x, Dom env₁ x → M' x = Mc M b x)
-    {ls' : List Nat} {ps : List V} (hps : Ext M (blev b ls') b.params [] ps)
+    {ls' : List Nat} {ps : List V} (hps : Ext M (blev kp b ls') b.params [] ps)
     {d : Nat} (hd : d < b.ntypes) {mid is : List V} {D : Nat} (hD : ps.length + mid.length = D)
-    (his : Ext M (blev b ls') (b.types[d]!).indices ps.reverse is) :
-    interp M' ls' (appN (b.tconst d) (vars (D + (b.types[d]!).indices.length) 0 b.nparams ++
+    (his : Ext M (blev kp b ls') (b.types[d]!).indices ps.reverse is) :
+    interp M' ls' (appN (b.tconst kp d) (vars (D + (b.types[d]!).indices.length) 0 b.nparams ++
         vars (D + (b.types[d]!).indices.length) D (b.types[d]!).indices.length))
-      (ps ++ mid ++ is).reverse = app (carrier M (blev b ls') b ps.reverse d) (mkTower is) := by
+      (ps ++ mid ++ is).reverse = app (carrier M (blev kp b ls') b ps.reverse d) (mkTower is) := by
   have hplen : ps.length = b.nparams := by rw [Ext.length_eq M _ hps]; rfl
   have hm : is.length = (b.types[d]!).indices.length := Ext.length_eq M _ his
   have hW : (ps ++ mid ++ is).length = D + (b.types[d]!).indices.length := by

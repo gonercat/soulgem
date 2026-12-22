@@ -5,7 +5,6 @@ public import Soulgem.SpecK.NatOps.Weaken
 public import Soulgem.SpecK.NatOps.NumDiv
 public import Soulgem.SpecK.TemplPinData
 public import Soulgem.SpecK.TemplQ
-public meta import Soulgem.SpecK.TemplCertData
 public import Soulgem.Model.BlockFinal
 public meta import Soulgem.NatAdmitted
 import all Init.Control.State
@@ -19,6 +18,7 @@ import all Init.Util
 import all Lean.Level
 public import Soulgem.CoreModel
 public import Soulgem.SpecK.NatOps.CertifySound
+public import Soulgem.SpecK.NatOps.Replay
 public import Soulgem.SpecK.NatOps.NatCoreData
 
 @[expose] public section
@@ -39,15 +39,21 @@ def templDefs0 : List (Name × VDefEq) := templDefs.filter fun p => !templStrNam
 def templPins : List (Name × VConstant) := natCoreConsts ++ templConsts0
 def templRules : List (Name × VDefEq) := natCoreDefs ++ templDefs0
 
-/-- Every pinned constant and equation but `String.ofList`'s, and Spec_K's core environment, and nothing else. -/
+/-- The core groups the templates read: every group but the quotient's. -/
+def templBase : VEnv := Soulgem.Core.coreEnvOf [.eq, .iff, .nonempty, .propext, .choice]
+
+theorem templBase_le_core : templBase ≤ Soulgem.Core.coreEnv := Soulgem.Core.coreEnvOf_le _
+
+theorem templBase_good : Good templBase := Soulgem.Core.coreEnvOf_good _ (by unfold Soulgem.Core.Closed; decide)
+
 def templEnv : VEnv where
-  constants n := match Soulgem.Core.coreEnv.constants n with
+  constants n := match templBase.constants n with
     | some c => some c
     | none => templPins.lookup n
-  defeqs d := Soulgem.Core.coreEnv.defeqs d ∨ ∃ p ∈ templRules, p.2 = d
+  defeqs d := templBase.defeqs d ∨ ∃ p ∈ templRules, p.2 = d
 
 def TemplCore0 (env : VEnv) : Prop :=
-  Soulgem.Core.coreEnv ≤ env ∧ NatCore env ∧
+  templBase ≤ env ∧ NatCore env ∧
     (∀ p ∈ templConsts0, env.constants p.1 = some p.2) ∧ ∀ p ∈ templDefs0, env.defeqs p.2
 
 /-- `env` holds the core environment, 3b's numeral pins and the template's pins: one comparison per entry. -/
@@ -55,12 +61,20 @@ def TemplCore (env : VEnv) : Prop :=
   Soulgem.Core.coreEnv ≤ env ∧ NatCore env ∧
     (∀ p ∈ templConsts, env.constants p.1 = some p.2) ∧ ∀ p ∈ templDefs, env.defeqs p.2
 
-theorem TemplCore.core0 {env : VEnv} (h : TemplCore env) : TemplCore0 env :=
+def TemplHas (env : VEnv) : Prop :=
+  templBase ≤ env ∧ NatCore env ∧
+    (∀ p ∈ templConsts, env.constants p.1 = some p.2) ∧ ∀ p ∈ templDefs, env.defeqs p.2
+
+theorem TemplCore.has {env : VEnv} (h : TemplCore env) : TemplHas env := ⟨templBase_le_core.trans h.1, h.2⟩
+
+theorem TemplHas.core0 {env : VEnv} (h : TemplHas env) : TemplCore0 env :=
   ⟨h.1, h.2.1, fun p hp => h.2.2.1 p (List.mem_filter.mp hp).1, fun p hp => h.2.2.2 p (List.mem_filter.mp hp).1⟩
+
+theorem TemplCore.core0 {env : VEnv} (h : TemplCore env) : TemplCore0 env := h.has.core0
 
 /-! ## The pinned environment -/
 
-theorem templPins_disjoint : templPins.all (fun p => (Soulgem.Core.coreEnv.constants p.1).isNone) = true := by
+theorem templPins_disjoint : templPins.all (fun p => (templBase.constants p.1).isNone) = true := by
   decide +kernel
 
 theorem templEnv_pins {n : Name} {c : VConstant} (h : templPins.lookup n = some c) :
@@ -71,7 +85,7 @@ theorem templEnv_pins {n : Name} {c : VConstant} (h : templPins.lookup n = some 
   simp only [Option.isNone_iff_eq_none] at this
   simp only [templEnv, this, h]
 
-theorem templEnv_le_core : Soulgem.Core.coreEnv ≤ templEnv :=
+theorem templEnv_le_base : templBase ≤ templEnv :=
   ⟨fun {_ _} h => by simp only [templEnv, h], fun h => Or.inl h⟩
 
 /-- A pin compare as a decided check (`VConstant` has no decidable equality). -/
@@ -128,7 +142,7 @@ def templClosedB : Bool :=
 theorem templClosedB_true : templClosedB = true := by decide +kernel
 
 theorem templEnv_closed : Closed templEnv := by
-  have hg := (Soulgem.Core.coreEnv_good).1
+  have hg := templBase_good.1
   have h := templClosedB_true
   simp only [templClosedB, Bool.and_eq_true, List.all_eq_true] at h
   refine ⟨fun {n ci} hn => ?_, ?_⟩
@@ -163,9 +177,9 @@ theorem foldl_addDefEq_le_of : ∀ (dfs : List VDefEq) {e E : VEnv}, e ≤ E →
       ⟨fun h => he.constants h, fun h => h.elim (fun h => h ▸ hd d List.mem_cons_self) he.defeqs⟩
       fun x hx => hd x (List.mem_cons_of_mem _ hx)
 
-theorem SBlock.add_le_of {b : SBlock} {env env' E : VEnv} (h : b.add env = some env') (hE : env ≤ E)
-    (hc : ∀ x ∈ typeConsts b ++ ctorConsts b ++ recConsts b, E.constants x.1 = some x.2)
-    (hd : ∀ d ∈ (List.range b.ntypes).flatMap (fun d => (List.range (b.types[d]!).ctors.length).map (b.iota d)),
+theorem SBlock.add_le_of {kp : Soulgem.Spec.KProfile} {b : SBlock} {env env' E : VEnv} (h : b.add kp env = some env') (hE : env ≤ E)
+    (hc : ∀ x ∈ typeConsts b ++ ctorConsts b ++ recConsts kp b, E.constants x.1 = some x.2)
+    (hd : ∀ d ∈ (List.range b.ntypes).flatMap (fun d => (List.range (b.types[d]!).ctors.length).map (b.iota kp d)),
       E.defeqs d) : env' ≤ E := by
   obtain ⟨e₁, e₂, e₃, h1, h2, h3, rfl⟩ := add_spec h
   rw [withTypes_eq] at h1
@@ -175,65 +189,35 @@ theorem SBlock.add_le_of {b : SBlock} {env env' E : VEnv} (h : b.add env = some 
   rw [iotaFold_eq]
   exact foldl_addDefEq_le_of _ l3 hd
 
-theorem natIn_templEnv : NatIn templEnv := by
-  obtain ⟨env₁, hadd⟩ := Soulgem.Nested.natBlock_add_core
+theorem natBlock_add_templBase : ∃ env', Soulgem.Nested.natBlock.add .k436 templBase = some env' := by
+  unfold SBlock.add
+  simp [SBlock.withTypes, SBlock.ctors, SBlock.ntypes, SBlock.recName, SBlock.recUvars, SBlock.recType,
+    Soulgem.Nested.natBlock, VEnv.addConst, templBase, Soulgem.Core.coreEnvOf, Soulgem.Core.lookupC,
+    Soulgem.Core.coreConsts, Soulgem.Core.inGroups, Soulgem.Core.groupOf]
+
+theorem natIn_templEnv : NatIn .k436 templEnv := by
+  obtain ⟨env₁, hadd⟩ := natBlock_add_templBase
   have hc : (typeConsts Soulgem.Nested.natBlock ++ ctorConsts Soulgem.Nested.natBlock ++
-      recConsts Soulgem.Nested.natBlock).all (constB templEnv) = true := by decide +kernel
+      recConsts .k436 Soulgem.Nested.natBlock).all (constB templEnv) = true := by decide +kernel
   have hd : ((List.range Soulgem.Nested.natBlock.ntypes).flatMap fun d =>
-      (List.range (Soulgem.Nested.natBlock.types[d]!).ctors.length).map (Soulgem.Nested.natBlock.iota d)).all
+      (List.range (Soulgem.Nested.natBlock.types[d]!).ctors.length).map (Soulgem.Nested.natBlock.iota .k436 d)).all
       (fun d => templRules.any fun p => defB p.2 d) = true := by decide +kernel
-  refine ⟨_, _, hadd, SBlock.add_le_of hadd templEnv_le_core
+  refine ⟨_, _, hadd, SBlock.add_le_of hadd templEnv_le_base
     (fun x hx => constB_sound (List.all_eq_true.mp hc x hx)) fun d hd' => ?_⟩
   obtain ⟨p, hp, hpd⟩ := List.any_eq_true.mp (List.all_eq_true.mp hd d hd')
   exact Or.inr ⟨p, hp, defB_sound hpd⟩
 
 /-! ## The certified questions -/
 
-/-- The recorded search, citing the pinned equations. -/
-def templConv : Conv := TemplCert.templCertTable.convX (fun n => templRules.lookup n) 100000
+theorem templRule {n : Name} {df : VDefEq} (h : templRules.lookup n = some df) : templEnv.defeqs df :=
+  Or.inr ⟨(n, df), lookup_mem h, rfl⟩
 
-theorem templConv_sound : templConv.Sound templEnv :=
-  TemplCert.templCertTable.convX_sound _ fun c df h => Or.inr ⟨(c, df), lookup_mem h, rfl⟩
+set_option maxHeartbeats 0 in
+theorem templTypings_ok : RowsOk templEnv (templTypings.map fun x => (x.1.reverse, x.2.1, x.2.1, x.2.2)) := by
+  replay_in natCoreConsts templConsts ; natCoreDefs templDefs ; templRule
 
-theorem q_u : inferC templEnv 0 templConv uCtx uvalB = some u32Ty := by decide +kernel
-theorem q_mk : inferC templEnv 0 templConv [] (.const ``Char.mk []) = some charMkTy := by decide +kernel
-theorem q_templ : inferC templEnv 0 templConv [listCharTy] (templOf (.bvar 0)) = some strTy := by decide +kernel
-theorem q_nil : inferC templEnv 0 templConv [] (.app (.const ``List.nil [.zero]) charTy) = some listCharTy := by
-  decide +kernel
-theorem q_cons : inferC templEnv 0 templConv [listCharTy, charTy]
-    (appN (.const ``List.cons [.zero]) [charTy, .bvar 1, .bvar 0]) = some listCharTy := by decide +kernel
-theorem q_leb : inferC templEnv 0 templConv [natTy, natTy]
-    (appN (.const ``Nat.le_of_ble_eq_true []) [.bvar 1, .bvar 0]) =
-    some (.forallE (eqTrueV (natBleV (.bvar 1) (.bvar 0))) (leV (.bvar 2) (.bvar 1))) := by decide +kernel
-theorem q_refl : inferC templEnv 0 templConv [] (appN (.const ``Eq.refl [.succ .zero]) [boolT, trueV]) =
-    some (eqTrueV trueV) := by decide +kernel
-theorem q_eqF : inferC templEnv 0 templConv [] (appN (.const ``Eq [.succ .zero]) [boolT]) = some (propFam2 boolT) := by
-  decide +kernel
-theorem q_leF : inferC templEnv 0 templConv [] (appN (.const ``LE.le [.zero]) [natTy, .const ``instLENat []]) =
-    some (propFam2 natTy) := by decide +kernel
-theorem q_ltF : inferC templEnv 0 templConv [] (appN (.const ``LT.lt [.zero]) [natTy, .const ``instLTNat []]) =
-    some (propFam2 natTy) := by decide +kernel
-theorem q_bleF : inferC templEnv 0 templConv [] (.const ``Nat.ble []) = some (.forallE natTy (.forallE natTy boolT)) := by
-  decide +kernel
-theorem q_orF : inferC templEnv 0 templConv [] (.const ``Or []) = some (propFam2 (.sort .zero)) := by decide +kernel
-theorem q_andF : inferC templEnv 0 templConv [] (.const ``And []) = some (propFam2 (.sort .zero)) := by decide +kernel
-theorem q_inl : inferC templEnv 0 templConv [.sort .zero, .sort .zero] (appN (.const ``Or.inl []) [.bvar 1, .bvar 0]) =
-    some (.forallE (.bvar 1) (appN (.const ``Or []) [.bvar 2, .bvar 1])) := by decide +kernel
-theorem q_inr : inferC templEnv 0 templConv [.sort .zero, .sort .zero] (appN (.const ``Or.inr []) [.bvar 1, .bvar 0]) =
-    some (.forallE (.bvar 0) (appN (.const ``Or []) [.bvar 2, .bvar 1])) := by decide +kernel
-theorem q_and : inferC templEnv 0 templConv [.sort .zero, .sort .zero]
-    (appN (.const ``And.intro []) [.bvar 1, .bvar 0]) =
-    some (.forallE (.bvar 1) (.forallE (.bvar 1) (appN (.const ``And []) [.bvar 3, .bvar 2]))) := by decide +kernel
-theorem q_rowLt : checkRow templEnv templConv
-    ([natTy, natTy], ltV (.bvar 1) (.bvar 0), leV (natSuccV (.bvar 1)) (.bvar 0), .sort .zero) = true := by
-  decide +kernel
-theorem q_rowBnd : checkRow templEnv templConv ([], templBnd, natPowV (natB 2) (natB 32), natTy) = true := by
-  decide +kernel
-theorem q_rowU : checkRow templEnv templConv ([natTy, ltV (.bvar 0) templBnd],
-    .app (.const ``UInt32.isValidChar []) uvalB, .app (.const ``Nat.isValidChar []) (.bvar 1), .sort .zero) = true := by
-  decide +kernel
-theorem q_rowOfNat : checkRow templEnv templConv ([natTy], ofNatV (.bvar 0), .bvar 0, natTy) = true := by
-  decide +kernel
+set_option maxHeartbeats 0 in
+theorem templRows_ok : RowsOk templEnv templRows := by replay_in natCoreConsts templConsts ; natCoreDefs templDefs ; templRule
 
 /-! ## Substitution and congruence at `templEnv` -/
 
@@ -308,44 +292,44 @@ theorem cong2 {Γ : List VExpr} {F A S a a' b b' : VExpr} (hF : templEnv.HasType
 
 /-! ## The generic results as typings and equations -/
 
-theorem t_u : templEnv.HasType 0 uCtx uvalB u32Ty := inferC_sound templConv_sound q_u
-theorem t_mk : templEnv.HasType 0 [] (.const ``Char.mk []) charMkTy := inferC_sound templConv_sound q_mk
-theorem t_templ : templEnv.HasType 0 [listCharTy] (templOf (.bvar 0)) strTy := inferC_sound templConv_sound q_templ
+theorem t_u : templEnv.HasType 0 uCtx uvalB u32Ty := Replay.typings_of_rows templTypings_ok 0
+theorem t_mk : templEnv.HasType 0 [] (.const ``Char.mk []) charMkTy := Replay.typings_of_rows templTypings_ok 1
+theorem t_templ : templEnv.HasType 0 [listCharTy] (templOf (.bvar 0)) strTy := Replay.typings_of_rows templTypings_ok 2
 theorem t_nil : templEnv.HasType 0 [] (.app (.const ``List.nil [.zero]) charTy) listCharTy :=
-  inferC_sound templConv_sound q_nil
+  Replay.typings_of_rows templTypings_ok 3
 theorem t_cons : templEnv.HasType 0 [listCharTy, charTy] (appN (.const ``List.cons [.zero]) [charTy, .bvar 1, .bvar 0])
-    listCharTy := inferC_sound templConv_sound q_cons
+    listCharTy := Replay.typings_of_rows templTypings_ok 4
 theorem t_leb : templEnv.HasType 0 [natTy, natTy] (appN (.const ``Nat.le_of_ble_eq_true []) [.bvar 1, .bvar 0])
     (.forallE (eqTrueV (natBleV (.bvar 1) (.bvar 0))) (leV (.bvar 2) (.bvar 1))) :=
-  inferC_sound templConv_sound q_leb
+  Replay.typings_of_rows templTypings_ok 5
 theorem t_refl : templEnv.HasType 0 [] (appN (.const ``Eq.refl [.succ .zero]) [boolT, trueV]) (eqTrueV trueV) :=
-  inferC_sound templConv_sound q_refl
+  Replay.typings_of_rows templTypings_ok 6
 theorem t_eqF : templEnv.HasType 0 [] (appN (.const ``Eq [.succ .zero]) [boolT]) (propFam2 boolT) :=
-  inferC_sound templConv_sound q_eqF
+  Replay.typings_of_rows templTypings_ok 7
 theorem t_leF : templEnv.HasType 0 [] (appN (.const ``LE.le [.zero]) [natTy, .const ``instLENat []]) (propFam2 natTy) :=
-  inferC_sound templConv_sound q_leF
+  Replay.typings_of_rows templTypings_ok 8
 theorem t_ltF : templEnv.HasType 0 [] (appN (.const ``LT.lt [.zero]) [natTy, .const ``instLTNat []]) (propFam2 natTy) :=
-  inferC_sound templConv_sound q_ltF
+  Replay.typings_of_rows templTypings_ok 9
 theorem t_bleF : templEnv.HasType 0 [] (.const ``Nat.ble []) (.forallE natTy (.forallE natTy boolT)) :=
-  inferC_sound templConv_sound q_bleF
-theorem t_orF : templEnv.HasType 0 [] (.const ``Or []) (propFam2 (.sort .zero)) := inferC_sound templConv_sound q_orF
-theorem t_andF : templEnv.HasType 0 [] (.const ``And []) (propFam2 (.sort .zero)) := inferC_sound templConv_sound q_andF
+  Replay.typings_of_rows templTypings_ok 10
+theorem t_orF : templEnv.HasType 0 [] (.const ``Or []) (propFam2 (.sort .zero)) := Replay.typings_of_rows templTypings_ok 11
+theorem t_andF : templEnv.HasType 0 [] (.const ``And []) (propFam2 (.sort .zero)) := Replay.typings_of_rows templTypings_ok 12
 theorem t_inl : templEnv.HasType 0 [.sort .zero, .sort .zero] (appN (.const ``Or.inl []) [.bvar 1, .bvar 0])
-    (.forallE (.bvar 1) (appN (.const ``Or []) [.bvar 2, .bvar 1])) := inferC_sound templConv_sound q_inl
+    (.forallE (.bvar 1) (appN (.const ``Or []) [.bvar 2, .bvar 1])) := Replay.typings_of_rows templTypings_ok 13
 theorem t_inr : templEnv.HasType 0 [.sort .zero, .sort .zero] (appN (.const ``Or.inr []) [.bvar 1, .bvar 0])
-    (.forallE (.bvar 0) (appN (.const ``Or []) [.bvar 2, .bvar 1])) := inferC_sound templConv_sound q_inr
+    (.forallE (.bvar 0) (appN (.const ``Or []) [.bvar 2, .bvar 1])) := Replay.typings_of_rows templTypings_ok 14
 theorem t_and : templEnv.HasType 0 [.sort .zero, .sort .zero] (appN (.const ``And.intro []) [.bvar 1, .bvar 0])
     (.forallE (.bvar 1) (.forallE (.bvar 1) (appN (.const ``And []) [.bvar 3, .bvar 2]))) :=
-  inferC_sound templConv_sound q_and
+  Replay.typings_of_rows templTypings_ok 15
 theorem r_lt : templEnv.IsDefEq 0 [natTy, natTy] (ltV (.bvar 1) (.bvar 0)) (leV (natSuccV (.bvar 1)) (.bvar 0)) (.sort .zero) :=
-  checkRow_sound templConv_sound q_rowLt
+  Replay.row_of_rows templRows_ok 0
 theorem r_bnd : templEnv.IsDefEq 0 [] templBnd (natPowV (natB 2) (natB 32)) natTy :=
-  checkRow_sound templConv_sound q_rowBnd
+  Replay.row_of_rows templRows_ok 1
 theorem r_u : templEnv.IsDefEq 0 uCtx (.app (.const ``UInt32.isValidChar []) uvalB)
     (.app (.const ``Nat.isValidChar []) (.bvar 1)) (.sort .zero) :=
-  checkRow_sound templConv_sound q_rowU
+  Replay.row_of_rows templRows_ok 2
 theorem r_ofNat : templEnv.IsDefEq 0 [natTy] (ofNatV (.bvar 0)) (.bvar 0) natTy :=
-  checkRow_sound templConv_sound q_rowOfNat
+  Replay.row_of_rows templRows_ok 3
 
 /-! ## Numerals -/
 
@@ -589,12 +573,12 @@ def templPinsS : List (Name × VConstant) := natCoreConsts ++ templConsts
 def templRulesS : List (Name × VDefEq) := natCoreDefs ++ templDefs
 
 def templEnvS : VEnv where
-  constants n := match Soulgem.Core.coreEnv.constants n with
+  constants n := match templBase.constants n with
     | some c => some c
     | none => templPinsS.lookup n
-  defeqs d := Soulgem.Core.coreEnv.defeqs d ∨ ∃ p ∈ templRulesS, p.2 = d
+  defeqs d := templBase.defeqs d ∨ ∃ p ∈ templRulesS, p.2 = d
 
-theorem templEnvS_le {env : VEnv} (h : TemplCore env) : templEnvS ≤ env :=
+theorem templEnvS_le {env : VEnv} (h : TemplHas env) : templEnvS ≤ env :=
   ⟨fun {n a} hn => by
     simp only [templEnvS] at hn
     split at hn
@@ -609,17 +593,17 @@ theorem templEnvS_le {env : VEnv} (h : TemplCore env) : templEnvS ≤ env :=
       · exact h.2.1.2 _ hm
       · exact h.2.2.2 _ hm⟩
 
-theorem templEnvS_le_core : Soulgem.Core.coreEnv ≤ templEnvS :=
+theorem templEnvS_le_base : templBase ≤ templEnvS :=
   ⟨fun {_ _} h => by simp only [templEnvS, h], fun h => Or.inl h⟩
 
-theorem templCore_templEnvS : TemplCore templEnvS := by
+theorem templHas_templEnvS : TemplHas templEnvS := by
   have h1 : natCoreConsts.all (constB templEnvS) = true := by decide +kernel
   have h2 : templConsts.all (constB templEnvS) = true := by decide +kernel
-  exact ⟨templEnvS_le_core,
+  exact ⟨templEnvS_le_base,
     ⟨fun p hp => constB_sound (List.all_eq_true.mp h1 p hp), fun p hp => Or.inr ⟨p, List.mem_append_left _ hp, rfl⟩⟩,
     fun p hp => constB_sound (List.all_eq_true.mp h2 p hp), fun p hp => Or.inr ⟨p, List.mem_append_right _ hp, rfl⟩⟩
 
-theorem templEnv_le_S : templEnv ≤ templEnvS := templEnv_le templCore_templEnvS.core0
+theorem templEnv_le_S : templEnv ≤ templEnvS := templEnv_le templHas_templEnvS.core0
 
 def templClosedSB : Bool :=
   templPinsS.all (fun p => exprClosedB p.2.type 0) &&
@@ -628,7 +612,7 @@ def templClosedSB : Bool :=
 theorem templClosedSB_true : templClosedSB = true := by decide +kernel
 
 theorem templEnvS_closed : Closed templEnvS := by
-  have hg := (Soulgem.Core.coreEnv_good).1
+  have hg := templBase_good.1
   have h := templClosedSB_true
   simp only [templClosedSB, Bool.and_eq_true, List.all_eq_true] at h
   refine ⟨fun {n ci} hn => ?_, ?_⟩
@@ -643,19 +627,18 @@ theorem templEnvS_closed : Closed templEnvS := by
       exact ⟨⟨exprClosedB_sound this.1.1, exprClosedB_sound this.2⟩,
         ⟨exprClosedB_sound this.1.2, exprClosedB_sound this.2⟩⟩
 
-def templConvS : Conv := TemplCert.templCertTable.convX (fun n => templRulesS.lookup n) 100000
+theorem templRuleS {n : Name} {df : VDefEq} (h : templRulesS.lookup n = some df) : templEnvS.defeqs df :=
+  Or.inr ⟨(n, df), lookup_mem h, rfl⟩
 
-theorem templConvS_sound : templConvS.Sound templEnvS :=
-  TemplCert.templCertTable.convX_sound _ fun c df h => Or.inr ⟨(c, df), lookup_mem h, rfl⟩
+def strRows : List Row := [([listCharTy], .app (.const ``String.ofList []) (.bvar 0), templOf (.bvar 0), strTy)]
 
-theorem q_rowStr : checkRow templEnvS templConvS
-    ([listCharTy], .app (.const ``String.ofList []) (.bvar 0), templOf (.bvar 0), strTy) = true := by decide +kernel
+set_option maxHeartbeats 0 in
+theorem strRows_ok : RowsOk templEnvS strRows := by replay_in natCoreConsts templConsts ; natCoreDefs templDefs ; templRuleS
 
 theorem r_str : templEnvS.IsDefEq 0 [listCharTy] (.app (.const ``String.ofList []) (.bvar 0)) (templOf (.bvar 0))
-    strTy :=
-  checkRow_sound templConvS_sound q_rowStr
+    strTy := Replay.row_of_rows strRows_ok 0
 
-theorem strC_defeq_templ {env : VEnv} (hT : TemplCore env) (s : String) :
+theorem strC_defeq_templ {env : VEnv} (hT : TemplHas env) (s : String) :
     env.IsDefEq 0 [] (strC s) (templ s) strTy := by
   have hl₀ := templChars_ty s.toList
   have cl := (closed0 hl₀).1

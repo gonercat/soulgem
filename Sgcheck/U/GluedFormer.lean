@@ -68,7 +68,7 @@ theorem former_head {env : VEnv} (henv : env.Ordered) {U : Nat} {Γ : List VExpr
   exact .defeqDF (h'.weak0 henv) (.constDF hc hls hls hlen (lvs_refl ls))
 
 open Soulgem.Spec in
-theorem injAt_of_staged {tbl : List Kind} {env : VEnv} (h : OrdS (RuleAt tbl) env) (ht : TableOK tbl env)
+theorem injAt_of_staged {p : KProfile} {tbl : List Kind} {env : VEnv} (h : OrdS p (RuleAt tbl) env) (ht : TableOK tbl env)
     {k : Kind} (hk : k ∈ tbl) {b : SBlock} {d : Nat} (hS : (b.types[d]!).name ∈ k.names)
     (hrow : ∀ K O ls, k.rows K O (b.types[d]!).name ls = typeRow K b d O ls)
     (hc : env.constants (b.types[d]!).name = some ⟨b.uvars, (b.types[d]!).type⟩)

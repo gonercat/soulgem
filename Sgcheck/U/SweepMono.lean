@@ -89,49 +89,49 @@ theorem ctorFields_monoT {look : Name → Option (List Name × Expr)} {kv : RecV
     simp only [ctorFields]; omono
   | _ => have hm1 := htr; simp only [ctorFields]; omono
 
-theorem buildK_monoT (n : Nat) (look : Name → Option (List Name × Expr)) (kv : RecView)
+theorem buildK_monoT {kp : Soulgem.Spec.KProfile} (n : Nat) (look : Name → Option (List Name × Expr)) (kv : RecView)
     {typeOf typeOf' : Name → Option (List Name × Expr)} (hT : TyLE typeOf typeOf') (rec : List RBlock)
     (lps : List Name) (nps : Nat) (tys : List InductiveType) :
-    OLe (buildK n look kv typeOf rec lps nps tys) (buildK n look kv typeOf' rec lps nps tys) := by
+    OLe (buildK kp n look kv typeOf rec lps nps tys) (buildK kp n look kv typeOf' rec lps nps tys) := by
   unfold buildK
   dsimp only
   have hm1 := fun (g g' : Name → Option (List Name × Expr)) (h : TyLE g g') =>
-    trF_monoT (look := look) (kv := kv) (rec := rec) (Us := lps) h.le h.lit n
+    trF_monoT (kp := kp) (look := look) (kv := kv) (rec := rec) (Us := lps) h.le h.lit n
   have hm2 := fun (g g' : Name → Option (List Name × Expr)) (h : TyLE g g') =>
-    trTel_mono (trF_monoT (look := look) (kv := kv) (rec := rec) (Us := lps) h.le h.lit n)
+    trTel_mono (trF_monoT (kp := kp) (look := look) (kv := kv) (rec := rec) (Us := lps) h.le h.lit n)
   have hm3 := fun (g g' : Name → Option (List Name × Expr)) (h : TyLE g g') =>
-    teleK_mono (whnfK_monoT (look := look) (kv := kv) h.le (site := siteInfo kv.core rec) n) (Nat.le_refl n)
+    teleK_mono (whnfK_monoT (look := look) (kv := kv) h.le (site := siteInfo kp kv.core rec) n) (Nat.le_refl n)
   have hm4 := fun (g g' : Name → Option (List Name × Expr)) (h : TyLE g g') =>
-    ctorFields_monoT (look := look) (kv := kv) h (site := siteInfo kv.core rec) n
-      (trF_monoT (look := look) (kv := kv) (rec := rec) (Us := lps) h.le h.lit n)
+    ctorFields_monoT (look := look) (kv := kv) h (site := siteInfo kp kv.core rec) n
+      (trF_monoT (kp := kp) (look := look) (kv := kv) (rec := rec) (Us := lps) h.le h.lit n)
   have hE := hT.ext lps tys
   omono
   all_goals exact hE
 
-theorem udOfK_monoT (n : Nat) (look : Name → Option (List Name × Expr)) (kv : RecView)
+theorem udOfK_monoT {kp : Soulgem.Spec.KProfile} (n : Nat) (look : Name → Option (List Name × Expr)) (kv : RecView)
     {typeOf typeOf' : Name → Option (List Name × Expr)} (hT : TyLE typeOf typeOf') (rec : List RBlock)
     (lps : List Name) (nps : Nat) (tys : List InductiveType) :
-    OLe (udOfK n look kv typeOf rec lps nps tys) (udOfK n look kv typeOf' rec lps nps tys) := by
+    OLe (udOfK kp n look kv typeOf rec lps nps tys) (udOfK kp n look kv typeOf' rec lps nps tys) := by
   unfold udOfK
   dsimp only
   have hm1 := fun (g g' : Name → Option (List Name × Expr)) (h : TyLE g g') =>
-    trF_monoT (look := look) (kv := kv) (rec := rec) (Us := lps) h.le h.lit n []
+    trF_monoT (kp := kp) (look := look) (kv := kv) (rec := rec) (Us := lps) h.le h.lit n []
   have hE := hT.ext lps tys
   omono
   all_goals exact hE
 
-theorem certK_monoT {look : Name → Option (List Name × Expr)} {kv : RecView}
+theorem certK_monoT {kp : Soulgem.Spec.KProfile} {look : Name → Option (List Name × Expr)} {kv : RecView}
     {typeOf typeOf' : Name → Option (List Name × Expr)} (hT : TyLE typeOf typeOf')
     {rec : List RBlock} {lps : List Name} (n : Nat) (Γ : List Expr) (tys : List InductiveType)
     (tr : Translated) (b : SBlock) (nuser : Nat) (k : Expr) :
-    OLe (certK look kv typeOf rec lps n Γ tys tr b nuser k) (certK look kv typeOf' rec lps n Γ tys tr b nuser k) := by
+    OLe (certK kp look kv typeOf rec lps n Γ tys tr b nuser k) (certK kp look kv typeOf' rec lps n Γ tys tr b nuser k) := by
   have hw := fun (g g' : Name → Option (List Name × Expr)) (h : TyLE g g') =>
-    whnfK_monoT (look := look) (kv := kv) h.le (site := siteInfo kv.core rec) n
+    whnfK_monoT (look := look) (kv := kv) h.le (site := siteInfo kp kv.core rec) n
   have hinf := fun (g g' : Name → Option (List Name × Expr)) (h : TyLE g g') =>
-    inferK_monoT (look := look) (kv := kv) h.le (site := siteInfo kv.core rec) n
+    inferK_monoT (look := look) (kv := kv) h.le (site := siteInfo kp kv.core rec) n
   have hm1 := hinf
   have hm2 := fun (g g' : Name → Option (List Name × Expr)) (h : TyLE g g') Γ' =>
-    trF_monoT (look := look) (kv := kv) (rec := rec) (Us := lps) h.le h.lit n Γ'
+    trF_monoT (kp := kp) (look := look) (kv := kv) (rec := rec) (Us := lps) h.le h.lit n Γ'
   have hm3 := fun (g g' : Name → Option (List Name × Expr)) (h : TyLE g g') bad heads Γ' => fixArgsK_mono (hw g g' h)
     (fun i d D => certArgK_mono (hw g g' h) (hinf g g' h) bad heads (Nat.le_refl n) Γ' i d D) Γ'
   have hE := hT.ctor lps tys
@@ -140,22 +140,22 @@ theorem certK_monoT {look : Name → Option (List Name × Expr)} {kv : RecView}
   all_goals first | exact hE | exact hT
 
 theorem nestedE_monoT {core : Name → Bool} (n : Nat) (E : List KDecl) {env env' : VEnv} (rec : List RBlock)
-    (hT : TyLE (typeOfEnvV (recViewG core E rec).small env) (typeOfEnvV (recViewG core E rec).small env'))
+    (hT : TyLE (typeOfEnvV (recViewG km core E rec).small env) (typeOfEnvV (recViewG km core E rec).small env'))
     (hc : ∀ c, (env.constants c).isSome = (env'.constants c).isSome)
     (lps : List Name) (nps : Nat) (tys : List InductiveType) (recs : List KRec) :
-    OLe (nestedE core n E env rec lps nps tys recs) (nestedE core n E env' rec lps nps tys recs) := by
+    OLe (nestedE km core n E env rec lps nps tys recs) (nestedE km core n E env' rec lps nps tys recs) := by
   have hel : elimE E env = elimE E env' := by
     funext lps nps tys recs
     unfold elimE
     rw [show (fun c => (env.constants c).isSome) = (fun c => (env'.constants c).isSome) from funext hc]
   have hm1 := fun (g g' : Name → Option (List Name × Expr)) (h : TyLE g g') (tys' : List InductiveType) =>
-    buildK_monoT n (defValOf E) (recViewG core E rec) h rec lps nps tys'
+    buildK_monoT (kp := km.prof) n (defValOf E) (recViewG km core E rec) h rec lps nps tys'
   have hm2 := fun (g g' : Name → Option (List Name × Expr)) (h : TyLE g g') =>
-    udOfK_monoT n (defValOf E) (recViewG core E rec) h rec lps nps tys
+    udOfK_monoT (kp := km.prof) n (defValOf E) (recViewG km core E rec) h rec lps nps tys
   have hm3 := fun (g g' : Name → Option (List Name × Expr)) (h : TyLE g g') Γ' =>
-    trF_monoT (look := defValOf E) (kv := recViewG core E rec) (rec := rec) (Us := lps) h.le h.lit n Γ'
+    trF_monoT (kp := km.prof) (look := defValOf E) (kv := recViewG km core E rec) (rec := rec) (Us := lps) h.le h.lit n Γ'
   have hm4 := fun (g g' : Name → Option (List Name × Expr)) (h : TyLE g g') Γ' tys' tr b nuser k =>
-    certK_monoT (look := defValOf E) (kv := recViewG core E rec) (rec := rec) (lps := lps) h n Γ' tys' tr b nuser k
+    certK_monoT (kp := km.prof) (look := defValOf E) (kv := recViewG km core E rec) (rec := rec) (lps := lps) h n Γ' tys' tr b nuser k
   unfold nestedE; dsimp only
   rw [hel]
   omono

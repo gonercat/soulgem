@@ -1,5 +1,6 @@
 module
 
+public import Sgcheck.U.SoundNat
 public import Sgcheck.U.Tr
 public import Sgcheck.U.Block
 public import Sgcheck.U.TypeOfMono
@@ -46,30 +47,30 @@ open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK Soulgem.Checker VEnv
 set_option maxErrors 5000
 
 /-- `TrK` at the translator's parameters. -/
-abbrev TrKt (tcx : TCx) := TrK tcx.look tcx.kv tcx.genv tcx.recs tcx.Us tcx.Us.length
+abbrev TrKt (kp : Soulgem.Spec.KProfile) (tcx : TCx) := TrK kp tcx.look tcx.kv tcx.genv tcx.recs tcx.Us tcx.Us.length
 
-inductive TrP (tcx : TCx) : Expr → VExpr → Prop where
-  | bvar {i : Nat} : TrP tcx (.bvar i) (.bvar i)
-  | leaf {e : Expr} {img : VExpr} : (∀ Γk Γ, TrKt tcx Γk Γ e img) → TrP tcx e img
-  | app {f a : Expr} {f' a' : VExpr} : TrP tcx f f' → TrP tcx a a' → TrP tcx (.app f a) (.app f' a')
-  | lam {x : Name} {t b : Expr} {bi : BinderInfo} {t' b' : VExpr} : TrP tcx t t' → TrP tcx b b' →
-      TrP tcx (.lam x t b bi) (.lam t' b')
-  | forallE {x : Name} {t b : Expr} {bi : BinderInfo} {t' b' : VExpr} : TrP tcx t t' → TrP tcx b b' →
-      TrP tcx (.forallE x t b bi) (.forallE t' b')
+inductive TrP (kp : Soulgem.Spec.KProfile) (tcx : TCx) : Expr → VExpr → Prop where
+  | bvar {i : Nat} : TrP kp tcx (.bvar i) (.bvar i)
+  | leaf {e : Expr} {img : VExpr} : (∀ Γk Γ, TrKt kp tcx Γk Γ e img) → TrP kp tcx e img
+  | app {f a : Expr} {f' a' : VExpr} : TrP kp tcx f f' → TrP kp tcx a a' → TrP kp tcx (.app f a) (.app f' a')
+  | lam {x : Name} {t b : Expr} {bi : BinderInfo} {t' b' : VExpr} : TrP kp tcx t t' → TrP kp tcx b b' →
+      TrP kp tcx (.lam x t b bi) (.lam t' b')
+  | forallE {x : Name} {t b : Expr} {bi : BinderInfo} {t' b' : VExpr} : TrP kp tcx t t' → TrP kp tcx b b' →
+      TrP kp tcx (.forallE x t b bi) (.forallE t' b')
 
-inductive TCh (tcx : TCx) (tc : Array (Nat × Nat × Nat)) (src : SStore) : Nat → Nat → List Expr → List VExpr → Prop where
-  | zero : TCh tcx tc src 0 0 [] []
+inductive TCh (kp : Soulgem.Spec.KProfile) (tcx : TCx) (tc : Array (Nat × Nat × Nat)) (src : SStore) : Nat → Nat → List Expr → List VExpr → Prop where
+  | zero : TCh kp tcx tc src 0 0 [] []
   | succ {t p sid c cp : Nat} {Γk : List Expr} {Γ : List VExpr} {img : VExpr} :
-      tc[t]? = some (p, sid, c) → 0 < t → p < t → sid < src.size → TCh tcx tc src p cp Γk Γ →
-      TrKt tcx Γk Γ (src.tm sid) img → TCh tcx tc src t c (src.tm sid :: Γk) (img :: Γ)
+      tc[t]? = some (p, sid, c) → 0 < t → p < t → sid < src.size → TCh kp tcx tc src p cp Γk Γ →
+      TrKt kp tcx Γk Γ (src.tm sid) img → TCh kp tcx tc src t c (src.tm sid :: Γk) (img :: Γ)
 
 /-- What the projection functions' ids mean. -/
-def FnKey (tcx : TCx) (key : Name × Nat × Nat) (fn : VExpr) : Prop :=
-  (key.2.2 = 0 ∧ ∃ st, siteOf tcx.kv.core tcx.recs key.1 = some st ∧ fn = st.fn key.2.1) ∨
-  (key.2.2 = 1 ∧ ∃ s, siteOfAll tcx.kv.core tcx.recs key.1 = some (.inr s) ∧ fn = s.fn key.2.1)
+def FnKey (kp : Soulgem.Spec.KProfile) (tcx : TCx) (key : Name × Nat × Nat) (fn : VExpr) : Prop :=
+  (key.2.2 = 0 ∧ ∃ st, siteOf kp tcx.kv.core tcx.recs key.1 = some st ∧ fn = st.fn kp key.2.1) ∨
+  (key.2.2 = 1 ∧ ∃ s, siteOfAll kp tcx.kv.core tcx.recs key.1 = some (.inr s) ∧ fn = s.fn kp key.2.1)
 
 /-- The translator's state means what it says. -/
-structure TOK (env : VEnv) (tcx : TCx) (ts : TSt) : Prop where
+structure TOK (kp : Soulgem.Spec.KProfile) (env : VEnv) (tcx : TCx) (ts : TSt) : Prop where
   hu : StOK env tcx.Us.length ts.u
   hx : CxOK env tcx.u ts.u
   hs : ts.src.Inv
@@ -77,22 +78,22 @@ structure TOK (env : VEnv) (tcx : TCx) (ts : TSt) : Prop where
   t0 : ts.tc[0]? = some (0, 0, 0) ∧ ts.tcG[0]? = some []
   ids : ∀ {k : Nat × Nat} {j : Nat}, ts.tcIds[k]? = some j → 0 < j
   tcSid : ∀ t, 0 < t → t < ts.tc.size → ∃ p sid c, ts.tc[t]? = some (p, sid, c) ∧ p < t ∧ sid < ts.src.size
-  tcAll : ∀ t, t < ts.tc.size → ∃ c Γk Γ, TCh tcx ts.tc ts.src t c Γk Γ
-  tcG : ∀ {t c Γk Γ}, TCh tcx ts.tc ts.src t c Γk Γ → ts.tcG[t]? = some Γk
-  ctx : ∀ {t c Γk Γ}, TCh tcx ts.tc ts.src t c Γk Γ →
+  tcAll : ∀ t, t < ts.tc.size → ∃ c Γk Γ, TCh kp tcx ts.tc ts.src t c Γk Γ
+  tcG : ∀ {t c Γk Γ}, TCh kp tcx ts.tc ts.src t c Γk Γ → ts.tcG[t]? = some Γk
+  ctx : ∀ {t c Γk Γ}, TCh kp tcx ts.tc ts.src t c Γk Γ →
     CtxOfQ env tcx.Us.length Γ (TM.tcXs ts.tc t) ts.u ∧ ∀ A ∈ Γ, LevelsWF tcx.Us.length A
   memoT : ∀ {t e j : Nat}, ts.memo[((t, e) : Nat × Nat)]? = some j → t < ts.tc.size
-  memo : ∀ {t e j : Nat}, ts.memo[((t, e) : Nat × Nat)]? = some j → ∀ {c Γk Γ}, TCh tcx ts.tc ts.src t c Γk Γ →
-    e < ts.src.size ∧ ∃ img, TrKt tcx Γk Γ (ts.src.tm e) img ∧ ImgAt ts.u.s Γ j (normLvE img) ∧
+  memo : ∀ {t e j : Nat}, ts.memo[((t, e) : Nat × Nat)]? = some j → ∀ {c Γk Γ}, TCh kp tcx ts.tc ts.src t c Γk Γ →
+    e < ts.src.size ∧ ∃ img, TrKt kp tcx Γk Γ (ts.src.tm e) img ∧ ImgAt ts.u.s Γ j (normLvE img) ∧
       LevelsWF tcx.Us.length img
   fns : ∀ {key j}, ts.fns[key]? = some j → j < ts.u.s.size ∧ ts.u.s.lvl j = 0 ∧
-    ∃ fn, (∀ L k, ts.u.s.tm j L k = normLvE fn) ∧ FnKey tcx key fn
+    ∃ fn, (∀ L k, ts.u.s.tm j L k = normLvE fn) ∧ FnKey kp tcx key fn
   pm : ∀ {e j : Nat}, ts.pm[e]? = some j → e < ts.src.size ∧ j < ts.u.s.size ∧
-    ts.u.s.lvl j = 0 ∧ ∃ img, TrP tcx (ts.src.tm e) img ∧ (∀ L k, ts.u.s.tm j L k = normLvE img) ∧
+    ts.u.s.lvl j = 0 ∧ ∃ img, TrP kp tcx (ts.src.tm e) img ∧ (∀ L k, ts.u.s.tm j L k = normLvE img) ∧
       LevelsWF tcx.Us.length img
   hle : EnvLE tcx.env tcx.genv
   low : MemoW ts.src ts.lowM
-  cl : tcx.cl = true → LookClosed tcx.look ∧ IotaClosed tcx.kv ∧ SiteClosed tcx.kv.core tcx.recs
+  cl : tcx.cl = true → LookClosed tcx.look ∧ IotaClosed tcx.kv ∧ SiteClosed kp tcx.kv.core tcx.recs
 
 /-- `ts'` extends `ts`: the checker's state and the source store grow, translation contexts are kept. -/
 structure TExt (ts ts' : TSt) : Prop where
@@ -110,23 +111,23 @@ theorem TExt.trans {a b c : TSt} (h₁ : TExt a b) (h₂ : TExt b c) : TExt a c 
     ⟨Nat.le_trans h₁.tcG.1 h₂.tcG.1, fun i hi => (h₂.tcG.2 i (Nat.lt_of_lt_of_le hi h₁.tcG.1)).trans (h₁.tcG.2 i hi)⟩⟩
 
 /-- A successful run of `m` from `ts` keeps the state's meaning and extends it, and meets `Q`. -/
-def TOk (env : VEnv) (tcx : TCx) {α : Type} (m : TM α) (ts : TSt) (Q : α → TSt → Prop) : Prop :=
-  ∀ a ts', m ts = .ok a ts' → TOK env tcx ts' ∧ TExt ts ts' ∧ Q a ts'
+def TOk (kp : Soulgem.Spec.KProfile) (env : VEnv) (tcx : TCx) {α : Type} (m : TM α) (ts : TSt) (Q : α → TSt → Prop) : Prop :=
+  ∀ a ts', m ts = .ok a ts' → TOK kp env tcx ts' ∧ TExt ts ts' ∧ Q a ts'
 
 section
 variable {env : VEnv} {tcx : TCx}
 
-theorem tok_throw {α : Type} (e : String) (ts : TSt) (Q : α → TSt → Prop) : TOk env tcx (throw e) ts Q := by
+theorem tok_throw {kp : Soulgem.Spec.KProfile} {α : Type} (e : String) (ts : TSt) (Q : α → TSt → Prop) : TOk kp env tcx (throw e) ts Q := by
   intro a ts' h; cases h
 
-theorem tok_pure {α : Type} {ts : TSt} {Q : α → TSt → Prop} (a : α) (hT : TOK env tcx ts) (hQ : Q a ts) :
-    TOk env tcx (pure a) ts Q := by
+theorem tok_pure {kp : Soulgem.Spec.KProfile} {α : Type} {ts : TSt} {Q : α → TSt → Prop} (a : α) (hT : TOK kp env tcx ts) (hQ : Q a ts) :
+    TOk kp env tcx (pure a) ts Q := by
   intro a' ts' h; cases h; exact ⟨hT, .refl _, hQ⟩
 
-theorem tok_bind {α β : Type} {ts : TSt} {m : TM α} {f : α → TM β} {Q : β → TSt → Prop} (P : α → TSt → Prop)
-    (hm : TOk env tcx m ts P)
-    (hf : ∀ a ts', TOK env tcx ts' → TExt ts ts' → P a ts' → TOk env tcx (f a) ts' Q) :
-    TOk env tcx (m >>= f) ts Q := by
+theorem tok_bind {kp : Soulgem.Spec.KProfile} {α β : Type} {ts : TSt} {m : TM α} {f : α → TM β} {Q : β → TSt → Prop} (P : α → TSt → Prop)
+    (hm : TOk kp env tcx m ts P)
+    (hf : ∀ a ts', TOK kp env tcx ts' → TExt ts ts' → P a ts' → TOk kp env tcx (f a) ts' Q) :
+    TOk kp env tcx (m >>= f) ts Q := by
   intro b ts'' h
   simp only [bind, EStateM.bind] at h
   split at h
@@ -136,19 +137,19 @@ theorem tok_bind {α β : Type} {ts : TSt} {m : TM α} {f : α → TM β} {Q : �
     exact ⟨hT'', hE'.trans hE'', hQ''⟩
   · cases h
 
-theorem tok_weaken {α : Type} {ts : TSt} {m : TM α} {P Q : α → TSt → Prop} (hm : TOk env tcx m ts P)
-    (hPQ : ∀ a ts', TOK env tcx ts' → TExt ts ts' → P a ts' → Q a ts') : TOk env tcx m ts Q :=
+theorem tok_weaken {kp : Soulgem.Spec.KProfile} {α : Type} {ts : TSt} {m : TM α} {P Q : α → TSt → Prop} (hm : TOk kp env tcx m ts P)
+    (hPQ : ∀ a ts', TOK kp env tcx ts' → TExt ts ts' → P a ts' → Q a ts') : TOk kp env tcx m ts Q :=
   fun a ts' h => let ⟨h1, h2, h3⟩ := hm a ts' h; ⟨h1, h2, hPQ a ts' h1 h2 h3⟩
 
-theorem tok_get {ts : TSt} (hT : TOK env tcx ts) : TOk env tcx (get : TM TSt) ts (fun a ts' => a = ts ∧ ts' = ts) := by
+theorem tok_get {kp : Soulgem.Spec.KProfile} {ts : TSt} (hT : TOK kp env tcx ts) : TOk kp env tcx (get : TM TSt) ts (fun a ts' => a = ts ∧ ts' = ts) := by
   intro a ts' h
   have : (get : TM TSt) ts = .ok ts ts := rfl
   rw [this] at h; cases h
   exact ⟨hT, .refl _, rfl, rfl⟩
 
-theorem TCh.ext' {tc tc' : Array (Nat × Nat × Nat)} {src src' : SStore} {t c : Nat} {Γk : List Expr}
-    {Γ : List VExpr} (h : TCh tcx tc src t c Γk Γ) (htc : ∀ i, i < tc.size → tc'[i]? = tc[i]?)
-    (hE : SStore.Ext src src') : TCh tcx tc' src' t c Γk Γ := by
+theorem TCh.ext' {kp : Soulgem.Spec.KProfile} {tc tc' : Array (Nat × Nat × Nat)} {src src' : SStore} {t c : Nat} {Γk : List Expr}
+    {Γ : List VExpr} (h : TCh kp tcx tc src t c Γk Γ) (htc : ∀ i, i < tc.size → tc'[i]? = tc[i]?)
+    (hE : SStore.Ext src src') : TCh kp tcx tc' src' t c Γk Γ := by
   induction h with
   | zero => exact .zero
   | succ htc0 ht hp hsid hch hTr ih =>
@@ -159,20 +160,20 @@ theorem TCh.ext' {tc tc' : Array (Nat × Nat × Nat)} {src src' : SStore} {t c :
       (Nat.lt_of_lt_of_le hsid hE.size) ih (img := img) (by rw [e]; exact hTr)
     rwa [e] at h
 
-theorem TCh.ext {ts ts' : TSt} {t c : Nat} {Γk : List Expr} {Γ : List VExpr} (h : TCh tcx ts.tc ts.src t c Γk Γ)
-    (hE : TExt ts ts') : TCh tcx ts'.tc ts'.src t c Γk Γ :=
+theorem TCh.ext {kp : Soulgem.Spec.KProfile} {ts ts' : TSt} {t c : Nat} {Γk : List Expr} {Γ : List VExpr} (h : TCh kp tcx ts.tc ts.src t c Γk Γ)
+    (hE : TExt ts ts') : TCh kp tcx ts'.tc ts'.src t c Γk Γ :=
   h.ext' hE.tc.2 hE.src
 
-theorem TCh.tc_get {tc : Array (Nat × Nat × Nat)} {src : SStore} {t c : Nat} {Γk : List Expr} {Γ : List VExpr}
-    (ht0 : tc[0]? = some (0, 0, 0)) (h : TCh tcx tc src t c Γk Γ) : ∃ p sid, tc[t]? = some (p, sid, c) := by
+theorem TCh.tc_get {kp : Soulgem.Spec.KProfile} {tc : Array (Nat × Nat × Nat)} {src : SStore} {t c : Nat} {Γk : List Expr} {Γ : List VExpr}
+    (ht0 : tc[0]? = some (0, 0, 0)) (h : TCh kp tcx tc src t c Γk Γ) : ∃ p sid, tc[t]? = some (p, sid, c) := by
   cases h with
   | zero => exact ⟨0, 0, ht0⟩
   | succ htc => exact ⟨_, _, htc⟩
 
-theorem TCh.restrict {tc tc' : Array (Nat × Nat × Nat)} {src src' : SStore} {t c : Nat} {Γk : List Expr}
-    {Γ : List VExpr} (h : TCh tcx tc' src' t c Γk Γ) (hlt : t < tc.size) (htc : ∀ i, i < tc.size → tc'[i]? = tc[i]?)
+theorem TCh.restrict {kp : Soulgem.Spec.KProfile} {tc tc' : Array (Nat × Nat × Nat)} {src src' : SStore} {t c : Nat} {Γk : List Expr}
+    {Γ : List VExpr} (h : TCh kp tcx tc' src' t c Γk Γ) (hlt : t < tc.size) (htc : ∀ i, i < tc.size → tc'[i]? = tc[i]?)
     (hsid : ∀ i, 0 < i → i < tc.size → ∃ p sid c, tc[i]? = some (p, sid, c) ∧ p < i ∧ sid < src.size)
-    (hE : SStore.Ext src src') : TCh tcx tc src t c Γk Γ := by
+    (hE : SStore.Ext src src') : TCh kp tcx tc src t c Γk Γ := by
   induction h with
   | zero => exact .zero
   | succ htc' ht hp hsid' hch hTr ih =>
@@ -186,13 +187,13 @@ theorem TCh.restrict {tc tc' : Array (Nat × Nat × Nat)} {src src' : SStore} {t
     have h := TCh.succ (tc := tc) (src := src) h1 ht hp hs1 (ih (Nat.lt_trans hp hlt)) (img := img)
       (by rw [← e]; exact hTr)
     rwa [← e] at h
-theorem TCh.lt {tc : Array (Nat × Nat × Nat)} {src : SStore} {t c : Nat} {Γk : List Expr} {Γ : List VExpr}
-    (ht0 : tc[0]? = some (0, 0, 0)) (h : TCh tcx tc src t c Γk Γ) : t < tc.size := by
+theorem TCh.lt {kp : Soulgem.Spec.KProfile} {tc : Array (Nat × Nat × Nat)} {src : SStore} {t c : Nat} {Γk : List Expr} {Γ : List VExpr}
+    (ht0 : tc[0]? = some (0, 0, 0)) (h : TCh kp tcx tc src t c Γk Γ) : t < tc.size := by
   obtain ⟨p, sid, h1⟩ := h.tc_get ht0
   exact (Array.getElem?_eq_some_iff.1 h1).1
 
-theorem TOK.ofU {ts : TSt} (hT : TOK env tcx ts) {st : St} (hS : StOK env tcx.Us.length st) (hE : ts.u.Ext st) :
-    TOK env tcx { ts with u := st } where
+theorem TOK.ofU {kp : Soulgem.Spec.KProfile} {ts : TSt} (hT : TOK kp env tcx ts) {st : St} (hS : StOK env tcx.Us.length st) (hE : ts.u.Ext st) :
+    TOK kp env tcx { ts with u := st } where
   hu := hS
   hle := hT.hle
   low := hT.low
@@ -219,8 +220,8 @@ theorem TOK.ofU {ts : TSt} (hT : TOK env tcx ts) {st : St} (hS : StOK env tcx.Us
     exact ⟨h1, Nat.lt_of_lt_of_le h2 hE.store.size, (hE.store.lvl _ h2).trans h0, img, h3,
       fun L k => by rw [hE.store.tm _ h2]; exact h4 L k, h5⟩
 
-theorem TOK.ofSrc {ts : TSt} (hT : TOK env tcx ts) {s : SStore} (hs : s.Inv) (hE : SStore.Ext ts.src s) :
-    TOK env tcx { ts with src := s } where
+theorem TOK.ofSrc {kp : Soulgem.Spec.KProfile} {ts : TSt} (hT : TOK kp env tcx ts) {s : SStore} (hs : s.Inv) (hE : SStore.Ext ts.src s) :
+    TOK kp env tcx { ts with src := s } where
   hu := hT.hu
   hle := hT.hle
   low := MemoW.ext hT.low hE
@@ -248,9 +249,9 @@ theorem TOK.ofSrc {ts : TSt} (hT : TOK env tcx ts) {s : SStore} (hs : s.Inv) (hE
     obtain ⟨h1, h2, h0, img, h3, h4, h5⟩ := hT.pm hp
     exact ⟨Nat.lt_of_lt_of_le h1 hE.size, h2, h0, img, by rw [hE.tm h1]; exact h3, h4, h5⟩
 
-theorem tok_u {α : Type} {ts : TSt} {m : M α} {P : α → St → Prop} (hT : TOK env tcx ts)
+theorem tok_u {kp : Soulgem.Spec.KProfile} {α : Type} {ts : TSt} {m : M α} {P : α → St → Prop} (hT : TOK kp env tcx ts)
     (hm : Ok env tcx.Us.length m ts.u P) :
-    TOk env tcx (TM.u m) ts (fun a ts' => ∃ st, ts' = { ts with u := st } ∧ ts.u.Ext st ∧ P a st) := by
+    TOk kp env tcx (TM.u m) ts (fun a ts' => ∃ st, ts' = { ts with u := st } ∧ ts.u.Ext st ∧ P a st) := by
   intro a ts' h
   simp only [TM.u] at h
   split at h
@@ -261,9 +262,9 @@ theorem tok_u {α : Type} {ts : TSt} {m : M α} {P : α → St → Prop} (hT : T
       s, rfl, hE, hP⟩
   · cases h
 
-theorem TCh.unique {tc : Array (Nat × Nat × Nat)} {src : SStore} {t c : Nat} {Γk : List Expr} {Γ : List VExpr}
-    (h : TCh tcx tc src t c Γk Γ) :
-    ∀ {c' : Nat} {Γk' : List Expr} {Γ' : List VExpr}, TCh tcx tc src t c' Γk' Γ' → c = c' ∧ Γk = Γk' ∧ Γ = Γ' := by
+theorem TCh.unique {kp : Soulgem.Spec.KProfile} {tc : Array (Nat × Nat × Nat)} {src : SStore} {t c : Nat} {Γk : List Expr} {Γ : List VExpr}
+    (h : TCh kp tcx tc src t c Γk Γ) :
+    ∀ {c' : Nat} {Γk' : List Expr} {Γ' : List VExpr}, TCh kp tcx tc src t c' Γk' Γ' → c = c' ∧ Γk = Γk' ∧ Γ = Γ' := by
   induction h with
   | zero =>
     intro c' Γk' Γ' h2
@@ -281,23 +282,23 @@ theorem TCh.unique {tc : Array (Nat × Nat × Nat)} {src : SStore} {t c : Nat} {
       subst this
       exact ⟨rfl, rfl, rfl⟩
 
-theorem TCh.length_eq {tc : Array (Nat × Nat × Nat)} {src : SStore} {t c : Nat} {Γk : List Expr} {Γ : List VExpr}
-    (h : TCh tcx tc src t c Γk Γ) : Γk.length = Γ.length := by
+theorem TCh.length_eq {kp : Soulgem.Spec.KProfile} {tc : Array (Nat × Nat × Nat)} {src : SStore} {t c : Nat} {Γk : List Expr} {Γ : List VExpr}
+    (h : TCh kp tcx tc src t c Γk Γ) : Γk.length = Γ.length := by
   induction h with
   | zero => rfl
   | succ _ _ _ _ _ _ ih => simp only [List.length_cons, ih]
 
-theorem tok_onSrc {α : Type} {ts : TSt} {f : SStore → α × SStore} {Q : α → SStore → Prop} (hT : TOK env tcx ts)
+theorem tok_onSrc {kp : Soulgem.Spec.KProfile} {α : Type} {ts : TSt} {f : SStore → α × SStore} {Q : α → SStore → Prop} (hT : TOK kp env tcx ts)
     (hf : (f ts.src).2.Inv ∧ SStore.Ext ts.src (f ts.src).2 ∧ Q (f ts.src).1 (f ts.src).2) :
-    TOk env tcx (TM.onSrc f) ts (fun a ts' => ts' = { ts with src := (f ts.src).2 } ∧ Q a (f ts.src).2) := by
+    TOk kp env tcx (TM.onSrc f) ts (fun a ts' => ts' = { ts with src := (f ts.src).2 } ∧ Q a (f ts.src).2) := by
   intro a ts' h
   have e : TM.onSrc f ts = .ok (f ts.src).1 { ts with src := (f ts.src).2 } := rfl
   rw [e] at h; cases h
   exact ⟨hT.ofSrc hf.1 hf.2.1, ⟨.refl _, hf.2.1, ⟨Nat.le_refl _, fun _ _ => rfl⟩, ⟨Nat.le_refl _, fun _ _ => rfl⟩⟩,
     rfl, hf.2.2⟩
 
-theorem tok_srcE {ts : TSt} (hT : TOK env tcx ts) (i : Nat) :
-    TOk env tcx (TM.srcE i) ts (fun e ts' => e = ts.src.tm i ∧ ts' = ts) := by
+theorem tok_srcE {kp : Soulgem.Spec.KProfile} {ts : TSt} (hT : TOK kp env tcx ts) (i : Nat) :
+    TOk kp env tcx (TM.srcE i) ts (fun e ts' => e = ts.src.tm i ∧ ts' = ts) := by
   unfold TM.srcE
   refine tok_bind _ (tok_get hT) ?_
   rintro s ts1 hT1 - ⟨rfl, rfl⟩
@@ -305,8 +306,8 @@ theorem tok_srcE {ts : TSt} (hT : TOK env tcx ts) (i : Nat) :
   | some e => exact tok_pure _ hT1 ⟨(SStore.exprOf_tm hT1.hs ho).symm, rfl⟩
   | none => exact tok_throw _ _ _
 
-theorem TOK.setAux {ts : TSt} (hT : TOK env tcx ts) (x : Std.HashMap Nat Nat) (y : Std.HashSet Nat) :
-    TOK env tcx { ts with msk := x, pn := y } where
+theorem TOK.setAux {kp : Soulgem.Spec.KProfile} {ts : TSt} (hT : TOK kp env tcx ts) (x : Std.HashMap Nat Nat) (y : Std.HashSet Nat) :
+    TOK kp env tcx { ts with msk := x, pn := y } where
   hu := hT.hu
   hle := hT.hle
   low := hT.low
@@ -325,8 +326,8 @@ theorem TOK.setAux {ts : TSt} (hT : TOK env tcx ts) (x : Std.HashMap Nat Nat) (y
   fns := hT.fns
   pm := hT.pm
 
-theorem TOK.setLow {ts : TSt} (hT : TOK env tcx ts) {l : Std.HashMap (Nat × Nat × Nat) Nat}
-    (hl : MemoW ts.src l) : TOK env tcx { ts with lowM := l } where
+theorem TOK.setLow {kp : Soulgem.Spec.KProfile} {ts : TSt} (hT : TOK kp env tcx ts) {l : Std.HashMap (Nat × Nat × Nat) Nat}
+    (hl : MemoW ts.src l) : TOK kp env tcx { ts with lowM := l } where
   hu := hT.hu
   hle := hT.hle
   low := hl
@@ -349,9 +350,9 @@ theorem TExt.aux (ts : TSt) (x : Std.HashMap Nat Nat) (y : Std.HashSet Nat) :
     TExt ts { ts with msk := x, pn := y } :=
   ⟨.refl _, .refl _, ⟨Nat.le_refl _, fun _ _ => rfl⟩, ⟨Nat.le_refl _, fun _ _ => rfl⟩⟩
 
-theorem tok_ucx {ts : TSt} (hT : TOK env tcx ts) {t c : Nat} {Γk : List Expr} {Γ : List VExpr}
-    (hch : TCh tcx ts.tc ts.src t c Γk Γ) :
-    TOk env tcx (TM.ucx t) ts (fun a ts' => a = c ∧ ts' = ts) := by
+theorem tok_ucx {kp : Soulgem.Spec.KProfile} {ts : TSt} (hT : TOK kp env tcx ts) {t c : Nat} {Γk : List Expr} {Γ : List VExpr}
+    (hch : TCh kp tcx ts.tc ts.src t c Γk Γ) :
+    TOk kp env tcx (TM.ucx t) ts (fun a ts' => a = c ∧ ts' = ts) := by
   obtain ⟨p, sid, h1⟩ := hch.tc_get hT.t0.1
   intro a ts' h
   have e : TM.ucx t ts = .ok c ts := by
@@ -359,24 +360,24 @@ theorem tok_ucx {ts : TSt} (hT : TOK env tcx ts) {t c : Nat} {Γk : List Expr} {
   rw [e] at h; cases h
   exact ⟨hT, .refl _, rfl, rfl⟩
 
-theorem tok_gk {ts : TSt} (hT : TOK env tcx ts) {t c : Nat} {Γk : List Expr} {Γ : List VExpr}
-    (hch : TCh tcx ts.tc ts.src t c Γk Γ) :
-    TOk env tcx (TM.gk t) ts (fun a ts' => a = Γk ∧ ts' = ts) := by
+theorem tok_gk {kp : Soulgem.Spec.KProfile} {ts : TSt} (hT : TOK kp env tcx ts) {t c : Nat} {Γk : List Expr} {Γ : List VExpr}
+    (hch : TCh kp tcx ts.tc ts.src t c Γk Γ) :
+    TOk kp env tcx (TM.gk t) ts (fun a ts' => a = Γk ∧ ts' = ts) := by
   intro a ts' h
   have e : TM.gk t ts = .ok Γk ts := by
     simp only [TM.gk, bind, EStateM.bind, get, getThe, MonadStateOf.get, EStateM.get, hT.tcG hch]; rfl
   rw [e] at h; cases h
   exact ⟨hT, .refl _, rfl, rfl⟩
 
-theorem tok_xsOf {ts : TSt} (hT : TOK env tcx ts) (t : Nat) :
-    TOk env tcx (TM.xsOf t) ts (fun a ts' => a = TM.tcXs ts.tc t ∧ ts' = ts) := by
+theorem tok_xsOf {kp : Soulgem.Spec.KProfile} {ts : TSt} (hT : TOK kp env tcx ts) (t : Nat) :
+    TOk kp env tcx (TM.xsOf t) ts (fun a ts' => a = TM.tcXs ts.tc t ∧ ts' = ts) := by
   intro a ts' h
   have e : TM.xsOf t ts = .ok (TM.tcXs ts.tc t) ts := rfl
   rw [e] at h; cases h
   exact ⟨hT, .refl _, rfl, rfl⟩
 
-theorem tok_snode {ts : TSt} (hT : TOK env tcx ts) {e : Nat} {x : SNode} (h1 : ts.src.nodes[e]? = some x) :
-    TOk env tcx (TM.snode e) ts (fun a ts' => a = x ∧ ts' = ts) := by
+theorem tok_snode {kp : Soulgem.Spec.KProfile} {ts : TSt} (hT : TOK kp env tcx ts) {e : Nat} {x : SNode} (h1 : ts.src.nodes[e]? = some x) :
+    TOk kp env tcx (TM.snode e) ts (fun a ts' => a = x ∧ ts' = ts) := by
   intro a ts' h
   have e' : TM.snode e ts = .ok x ts := by
     simp only [TM.snode, bind, EStateM.bind, get, getThe, MonadStateOf.get, EStateM.get, h1]; rfl
@@ -473,14 +474,14 @@ theorem tcXs_push {tc : Array (Nat × Nat × Nat)} (e : Nat × Nat × Nat) {t : 
     Array.size_push, tcXs_go_fuel tc t (tc.size + 1) tc.size _ (by omega) (by omega)]
 
 
-theorem TOK.addCtx {ts : TSt} (hT : TOK env tcx ts) {t c0 : Nat} {Γk : List Expr} {Γ : List VExpr}
-    (hch : TCh tcx ts.tc ts.src t c0 Γk Γ) {sid x a : Nat} {iE : VExpr} {g : List Expr}
+theorem TOK.addCtx {kp : Soulgem.Spec.KProfile} {ts : TSt} (hT : TOK kp env tcx ts) {t c0 : Nat} {Γk : List Expr} {Γ : List VExpr}
+    (hch : TCh kp tcx ts.tc ts.src t c0 Γk Γ) {sid x a : Nat} {iE : VExpr} {g : List Expr}
     (hsid : sid < ts.src.size) (hg : g = ts.src.tm sid :: Γk) (hx : ts.u.s.nodes[x]? = some (.fvar Γ.length a))
     (ha : ImgAt ts.u.s Γ a (normLvE iE))
     (hon : OnCtx (normLvE iE :: Γ.map normLvE) (env.IsType tcx.Us.length)) (hwf : LevelsWF tcx.Us.length iE)
-    (hTr : TrKt tcx Γk Γ (ts.src.tm sid) iE) :
-    TOK env tcx (ctxState ts t sid x g) ∧
-    TCh tcx (ts.tc.push (t, sid, x)) ts.src ts.tc.size x (ts.src.tm sid :: Γk) (iE :: Γ) := by
+    (hTr : TrKt kp tcx Γk Γ (ts.src.tm sid) iE) :
+    TOK kp env tcx (ctxState ts t sid x g) ∧
+    TCh kp tcx (ts.tc.push (t, sid, x)) ts.src ts.tc.size x (ts.src.tm sid :: Γk) (iE :: Γ) := by
   have hlt : t < ts.tc.size := hch.lt hT.t0.1
   have hpos : 0 < ts.tc.size := Nat.lt_of_le_of_lt (Nat.zero_le _) hlt
   have hold : ∀ i, i < ts.tc.size → (ts.tc.push (t, sid, x))[i]? = ts.tc[i]? := fun i hi => by
@@ -491,13 +492,13 @@ theorem TOK.addCtx {ts : TSt} (hT : TOK env tcx ts) {t c0 : Nat} {Γk : List Exp
     simp only [Array.getElem?_push, ite_true]
   have hnewG : (ts.tcG.push g)[ts.tc.size]? = some g := by
     simp only [Array.getElem?_push, hT.hlen, ite_true]
-  have hch' : TCh tcx (ts.tc.push (t, sid, x)) ts.src t c0 Γk Γ := hch.ext' hold (.refl _)
-  have hnch : TCh tcx (ts.tc.push (t, sid, x)) ts.src ts.tc.size x (ts.src.tm sid :: Γk) (iE :: Γ) :=
+  have hch' : TCh kp tcx (ts.tc.push (t, sid, x)) ts.src t c0 Γk Γ := hch.ext' hold (.refl _)
+  have hnch : TCh kp tcx (ts.tc.push (t, sid, x)) ts.src ts.tc.size x (ts.src.tm sid :: Γk) (iE :: Γ) :=
     .succ hnew hpos hlt hsid hch' hTr
-  have hres : ∀ {t' c' Γk' Γ'}, TCh tcx (ts.tc.push (t, sid, x)) ts.src t' c' Γk' Γ' → t' < ts.tc.size →
-      TCh tcx ts.tc ts.src t' c' Γk' Γ' := fun h hl =>
+  have hres : ∀ {t' c' Γk' Γ'}, TCh kp tcx (ts.tc.push (t, sid, x)) ts.src t' c' Γk' Γ' → t' < ts.tc.size →
+      TCh kp tcx ts.tc ts.src t' c' Γk' Γ' := fun h hl =>
     h.restrict (tc := ts.tc) (src := ts.src) hl hold hT.tcSid (.refl _)
-  have hlast : ∀ {c' Γk' Γ'}, TCh tcx (ts.tc.push (t, sid, x)) ts.src ts.tc.size c' Γk' Γ' →
+  have hlast : ∀ {c' Γk' Γ'}, TCh kp tcx (ts.tc.push (t, sid, x)) ts.src ts.tc.size c' Γk' Γ' →
       c' = x ∧ Γk' = ts.src.tm sid :: Γk ∧ Γ' = iE :: Γ := fun h => h.unique hnch
   have hsz : (ts.tc.push (t, sid, x)).size = ts.tc.size + 1 := by simp
   refine ⟨?_, hnch⟩
@@ -560,14 +561,14 @@ theorem TOK.addCtx {ts : TSt} (hT : TOK env tcx ts) {t c0 : Nat} {Γk : List Exp
     fns := fun hf => hT.fns hf
     pm := fun hp => hT.pm hp }
 
-theorem tok_addCtx {ts : TSt} (hT : TOK env tcx ts) {t c0 : Nat} {Γk : List Expr} {Γ : List VExpr}
-    (hch : TCh tcx ts.tc ts.src t c0 Γk Γ) {sid x a : Nat} {iE : VExpr} {g : List Expr}
+theorem tok_addCtx {kp : Soulgem.Spec.KProfile} {ts : TSt} (hT : TOK kp env tcx ts) {t c0 : Nat} {Γk : List Expr} {Γ : List VExpr}
+    (hch : TCh kp tcx ts.tc ts.src t c0 Γk Γ) {sid x a : Nat} {iE : VExpr} {g : List Expr}
     (hsid : sid < ts.src.size) (hg : g = ts.src.tm sid :: Γk) (hx : ts.u.s.nodes[x]? = some (.fvar Γ.length a))
     (ha : ImgAt ts.u.s Γ a (normLvE iE))
     (hon : OnCtx (normLvE iE :: Γ.map normLvE) (env.IsType tcx.Us.length)) (hwf : LevelsWF tcx.Us.length iE)
-    (hTr : TrKt tcx Γk Γ (ts.src.tm sid) iE) :
-    TOk env tcx (TM.addCtx t sid x g) ts (fun a ts' => a = ts.tc.size ∧
-      TCh tcx ts'.tc ts'.src a x (ts.src.tm sid :: Γk) (iE :: Γ)) := by
+    (hTr : TrKt kp tcx Γk Γ (ts.src.tm sid) iE) :
+    TOk kp env tcx (TM.addCtx t sid x g) ts (fun a ts' => a = ts.tc.size ∧
+      TCh kp tcx ts'.tc ts'.src a x (ts.src.tm sid :: Γk) (iE :: Γ)) := by
   intro a' ts' h
   have e : TM.addCtx t sid x g ts = .ok ts.tc.size (ctxState ts t sid x g) := rfl
   rw [e] at h; cases h
@@ -579,8 +580,8 @@ theorem tok_addCtx {ts : TSt} (hT : TOK env tcx ts) {t c0 : Nat} {Γk : List Exp
   exact ⟨hn, ⟨.refl _, .refl _, ⟨by simp only [ctxState, Array.size_push]; omega, hold⟩,
     ⟨by simp only [ctxState, Array.size_push]; omega, holdG⟩⟩, rfl, hnch⟩
 
-theorem tok_tdepth {ts : TSt} (hT : TOK env tcx ts) {t c : Nat} {Γk : List Expr} {Γ : List VExpr}
-    (hch : TCh tcx ts.tc ts.src t c Γk Γ) : TOk env tcx (TM.tdepth t) ts (fun d _ => d = Γ.length) := by
+theorem tok_tdepth {kp : Soulgem.Spec.KProfile} {ts : TSt} (hT : TOK kp env tcx ts) {t c : Nat} {Γk : List Expr} {Γ : List VExpr}
+    (hch : TCh kp tcx ts.tc ts.src t c Γk Γ) : TOk kp env tcx (TM.tdepth t) ts (fun d _ => d = Γ.length) := by
   unfold TM.tdepth
   by_cases ht : t = 0
   · subst ht
@@ -615,11 +616,11 @@ theorem tok_tdepth {ts : TSt} (hT : TOK env tcx ts) {t c : Nat} {Γk : List Expr
         omega
     · exact tok_throw _ _ _
 
-theorem tok_pushNew {ts : TSt} (hT : TOK env tcx ts) {t c0 : Nat} {Γk : List Expr} {Γ : List VExpr}
-    (hch : TCh tcx ts.tc ts.src t c0 Γk Γ) {sid img : Nat} {iE : VExpr} (hsid : sid < ts.src.size)
+theorem tok_pushNew {kp : Soulgem.Spec.KProfile} {ts : TSt} (hT : TOK kp env tcx ts) {t c0 : Nat} {Γk : List Expr} {Γ : List VExpr}
+    (hch : TCh kp tcx ts.tc ts.src t c0 Γk Γ) {sid img : Nat} {iE : VExpr} (hsid : sid < ts.src.size)
     (hit : ImgAt ts.u.s Γ img (normLvE iE)) (hwf : LevelsWF tcx.Us.length iE)
-    (hTr : TrKt tcx Γk Γ (ts.src.tm sid) iE) (hty : env.IsType tcx.Us.length (Γ.map normLvE) (normLvE iE)) :
-    TOk env tcx (TM.pushNew t sid img) ts (fun a ts' => ∃ c', TCh tcx ts'.tc ts'.src a c' (ts.src.tm sid :: Γk) (iE :: Γ)) := by
+    (hTr : TrKt kp tcx Γk Γ (ts.src.tm sid) iE) (hty : env.IsType tcx.Us.length (Γ.map normLvE) (normLvE iE)) :
+    TOk kp env tcx (TM.pushNew t sid img) ts (fun a ts' => ∃ c', TCh kp tcx ts'.tc ts'.src a c' (ts.src.tm sid :: Γk) (iE :: Γ)) := by
   unfold TM.pushNew
   refine tok_bind _ (tok_tdepth hT hch) ?_
   rintro d ts1 hT1 hE1 rfl
@@ -638,15 +639,15 @@ theorem tok_pushNew {ts : TSt} (hT : TOK env tcx ts) {t c0 : Nat} {Γk : List Ex
   have hs1 : ts1.src.tm sid = ts.src.tm sid := hE1.srcTm hsid
   refine tok_weaken (tok_addCtx (ts := { ts1 with u := st }) hT2 (c0 := c0) (Γk := Γk) (Γ := Γ)
     (iE := iE) hch1 (sid := sid) (x := x) (g := ts1.src.tm sid :: Γk) (hE1.srcLt hsid) rfl hn hit2
-    ⟨(hT.ctx hch).1.2.2.2, hty⟩ hwf (by show TrKt tcx Γk Γ (ts1.src.tm sid) iE; rw [hs1]; exact hTr)) ?_
+    ⟨(hT.ctx hch).1.2.2.2, hty⟩ hwf (by show TrKt kp tcx Γk Γ (ts1.src.tm sid) iE; rw [hs1]; exact hTr)) ?_
   rintro a ts' - - ⟨-, h⟩
   exact ⟨x, by simpa only [hs1] using h⟩
 
-theorem tok_pushT {ts : TSt} (hT : TOK env tcx ts) {t c0 : Nat} {Γk : List Expr} {Γ : List VExpr}
-    (hch : TCh tcx ts.tc ts.src t c0 Γk Γ) {sid img : Nat} {iE : VExpr} (hsid : sid < ts.src.size)
+theorem tok_pushT {kp : Soulgem.Spec.KProfile} {ts : TSt} (hT : TOK kp env tcx ts) {t c0 : Nat} {Γk : List Expr} {Γ : List VExpr}
+    (hch : TCh kp tcx ts.tc ts.src t c0 Γk Γ) {sid img : Nat} {iE : VExpr} (hsid : sid < ts.src.size)
     (hit : ImgAt ts.u.s Γ img (normLvE iE)) (hwf : LevelsWF tcx.Us.length iE)
-    (hTr : TrKt tcx Γk Γ (ts.src.tm sid) iE) (hty : env.IsType tcx.Us.length (Γ.map normLvE) (normLvE iE)) :
-    TOk env tcx (TM.pushT t sid img) ts (fun a ts' => ∃ c', TCh tcx ts'.tc ts'.src a c' (ts.src.tm sid :: Γk) (iE :: Γ)) := by
+    (hTr : TrKt kp tcx Γk Γ (ts.src.tm sid) iE) (hty : env.IsType tcx.Us.length (Γ.map normLvE) (normLvE iE)) :
+    TOk kp env tcx (TM.pushT t sid img) ts (fun a ts' => ∃ c', TCh kp tcx ts'.tc ts'.src a c' (ts.src.tm sid :: Γk) (iE :: Γ)) := by
   unfold TM.pushT
   refine tok_bind _ (tok_get hT) ?_
   rintro st ts1 hT1 hE1 ⟨rfl, rfl⟩
@@ -683,27 +684,27 @@ theorem hasType_exact {U : Nat} (hO : env.Ordered) {Γ : List VExpr} (hl : ∀ A
     (h : env.HasType U (Γ.map normLvE) (normLvE e) T) : env.HasType U Γ e T :=
   (back_eq hO hΓ he he h).defeqDFC hO (ctx_back hO hl hΓ)
 
-theorem tok_check (hM : MetaK env) (hI : ProjInj env tcx.u) {ts : TSt} (hT : TOK env tcx ts) {t c : Nat}
-    {Γk : List Expr} {Γ : List VExpr} (hch : TCh tcx ts.tc ts.src t c Γk Γ) {j : Nat} {v : VExpr}
+theorem tok_check {kp : Soulgem.Spec.KProfile} (hM : MetaK env) (hI : ProjInj env tcx.u) {ts : TSt} (hT : TOK kp env tcx ts) {t c : Nat}
+    {Γk : List Expr} {Γ : List VExpr} (hch : TCh kp tcx ts.tc ts.src t c Γk Γ) {j : Nat} {v : VExpr}
     (hj : ImgAt ts.u.s Γ j v) (hlv : LevelsWF tcx.Us.length v) :
-    TOk env tcx (TM.u (M.check tcx.u M.depth c j)) ts (fun T ts' => ∃ st, ts' = { ts with u := st } ∧
+    TOk kp env tcx (TM.u (M.check tcx.u M.depth c j)) ts (fun T ts' => ∃ st, ts' = { ts with u := st } ∧
       ImgAt st.s Γ T (st.s.tm T Γ.length 0) ∧ env.HasType tcx.Us.length (Γ.map normLvE) v (st.s.tm T Γ.length 0)) :=
   tok_weaken (tok_u hT (ok_check_at hM hI M.depth c hT.hu hT.hx hj hlv (hT.ctx hch).1.2.2.2))
     fun _ _ _ _ ⟨st, h1, _, h2, h3⟩ => ⟨st, h1, h2, h3⟩
 
-theorem tok_checkSort (hM : MetaK env) (hI : ProjInj env tcx.u) {ts : TSt} (hT : TOK env tcx ts) {t c : Nat}
-    {Γk : List Expr} {Γ : List VExpr} (hch : TCh tcx ts.tc ts.src t c Γk Γ) {j : Nat} {v : VExpr}
+theorem tok_checkSort {kp : Soulgem.Spec.KProfile} (hM : MetaK env) (hI : ProjInj env tcx.u) {ts : TSt} (hT : TOK kp env tcx ts) {t c : Nat}
+    {Γk : List Expr} {Γ : List VExpr} (hch : TCh kp tcx ts.tc ts.src t c Γk Γ) {j : Nat} {v : VExpr}
     (hj : ImgAt ts.u.s Γ j v) (hlv : LevelsWF tcx.Us.length v) :
-    TOk env tcx (TM.u (M.checkSort tcx.u M.depth c j)) ts (fun u ts' => ∃ st, ts' = { ts with u := st } ∧
+    TOk kp env tcx (TM.u (M.checkSort tcx.u M.depth c j)) ts (fun u ts' => ∃ st, ts' = { ts with u := st } ∧
       env.HasType tcx.Us.length (Γ.map normLvE) v (.sort u)) :=
   tok_weaken (tok_u hT (ok_checkSort_at hM hI M.depth c hT.hu hT.hx hj hlv (hT.ctx hch).1.2.2.2))
     fun _ _ _ _ ⟨st, h1, _, h2⟩ => ⟨st, h1, h2⟩
 
-theorem tok_hasType (hM : MetaK env) (hI : ProjInj env tcx.u) {ts : TSt} (hT : TOK env tcx ts) {t c : Nat}
-    {Γk : List Expr} {Γ : List VExpr} (hch : TCh tcx ts.tc ts.src t c Γk Γ) {e T : Nat} {ve vT : VExpr}
+theorem tok_hasType {kp : Soulgem.Spec.KProfile} (hM : MetaK env) (hI : ProjInj env tcx.u) {ts : TSt} (hT : TOK kp env tcx ts) {t c : Nat}
+    {Γk : List Expr} {Γ : List VExpr} (hch : TCh kp tcx ts.tc ts.src t c Γk Γ) {e T : Nat} {ve vT : VExpr}
     (he : ImgAt ts.u.s Γ e ve) (hT' : ImgAt ts.u.s Γ T vT) (hlv : LevelsWF tcx.Us.length ve)
     (hTT : env.IsType tcx.Us.length (Γ.map normLvE) vT) :
-    TOk env tcx (TM.hasType tcx c e T) ts (fun b ts' => ∃ st, ts' = { ts with u := st } ∧
+    TOk kp env tcx (TM.hasType tcx c e T) ts (fun b ts' => ∃ st, ts' = { ts with u := st } ∧
       (b = true → env.HasType tcx.Us.length (Γ.map normLvE) ve vT)) := by
   have hon := (hT.ctx hch).1.2.2.2
   unfold TM.hasType
@@ -719,26 +720,26 @@ theorem tok_hasType (hM : MetaK env) (hI : ProjInj env tcx.u) {ts : TSt} (hT : T
   exact .defeqDF hd hty
 
 /-- What `tr` (and so `rec`, its recursive calls) delivers. -/
-def TrPost (tcx : TCx) (ts : TSt) (Γk : List Expr) (Γ : List VExpr) (e : Nat) (j : Nat) (ts' : TSt) : Prop :=
-  ∃ img, TrKt tcx Γk Γ (ts.src.tm e) img ∧ ImgAt ts'.u.s Γ j (normLvE img) ∧ LevelsWF tcx.Us.length img
+def TrPost (kp : Soulgem.Spec.KProfile) (tcx : TCx) (ts : TSt) (Γk : List Expr) (Γ : List VExpr) (e : Nat) (j : Nat) (ts' : TSt) : Prop :=
+  ∃ img, TrKt kp tcx Γk Γ (ts.src.tm e) img ∧ ImgAt ts'.u.s Γ j (normLvE img) ∧ LevelsWF tcx.Us.length img
 
 /-- The recursive calls' contract. -/
-def RecSpec (env : VEnv) (tcx : TCx) (rec : Nat → Nat → TM Nat) : Prop :=
-  ∀ {ts : TSt}, TOK env tcx ts → ∀ {t c : Nat} {Γk : List Expr} {Γ : List VExpr}, TCh tcx ts.tc ts.src t c Γk Γ →
-    ∀ {e : Nat}, e < ts.src.size → TOk env tcx (rec t e) ts (TrPost tcx ts Γk Γ e)
+def RecSpec (kp : Soulgem.Spec.KProfile) (env : VEnv) (tcx : TCx) (rec : Nat → Nat → TM Nat) : Prop :=
+  ∀ {ts : TSt}, TOK kp env tcx ts → ∀ {t c : Nat} {Γk : List Expr} {Γ : List VExpr}, TCh kp tcx ts.tc ts.src t c Γk Γ →
+    ∀ {e : Nat}, e < ts.src.size → TOk kp env tcx (rec t e) ts (TrPost kp tcx ts Γk Γ e)
 
-theorem TrPost.ext {ts ts1 ts2 : TSt} {Γk : List Expr} {Γ : List VExpr} {e j : Nat} (hE : TExt ts ts1)
-    (h : TrPost tcx ts1 Γk Γ e j ts2) (he : e < ts.src.size) : TrPost tcx ts Γk Γ e j ts2 := by
+theorem TrPost.ext {kp : Soulgem.Spec.KProfile} {ts ts1 ts2 : TSt} {Γk : List Expr} {Γ : List VExpr} {e j : Nat} (hE : TExt ts ts1)
+    (h : TrPost kp tcx ts1 Γk Γ e j ts2) (he : e < ts.src.size) : TrPost kp tcx ts Γk Γ e j ts2 := by
   obtain ⟨img, h1, h2⟩ := h
   exact ⟨img, by rw [← hE.src.tm he] at *; exact h1, h2⟩
 
-theorem src_tm_node {ts : TSt} (hT : TOK env tcx ts) {e : Nat} {x : SNode} (hx : ts.src.nodes[e]? = some x) :
+theorem src_tm_node {kp : Soulgem.Spec.KProfile} {ts : TSt} (hT : TOK kp env tcx ts) {e : Nat} {x : SNode} (hx : ts.src.nodes[e]? = some x) :
     ts.src.tm e = x.denote ts.src.v := hT.hs.tm_node hx
 
-theorem tok_bvar {ts : TSt} (hT : TOK env tcx ts) {t c : Nat} {Γk : List Expr} {Γ : List VExpr}
-    (hch : TCh tcx ts.tc ts.src t c Γk Γ) {e i : Nat} (_he : e < ts.src.size)
+theorem tok_bvar {kp : Soulgem.Spec.KProfile} {ts : TSt} (hT : TOK kp env tcx ts) {t c : Nat} {Γk : List Expr} {Γ : List VExpr}
+    (hch : TCh kp tcx ts.tc ts.src t c Γk Γ) {e i : Nat} (_he : e < ts.src.size)
     (hx : ts.src.nodes[e]? = some (.bvar i)) {rec : Nat → Nat → TM Nat} :
-    TOk env tcx (TM.trCase tcx rec t c (.bvar i)) ts (TrPost tcx ts Γk Γ e) := by
+    TOk kp env tcx (TM.trCase kp tcx rec t c (.bvar i)) ts (TrPost kp tcx ts Γk Γ e) := by
   have hsrc : ts.src.tm e = .bvar i := by rw [src_tm_node hT hx]; rfl
   simp only [TM.trCase]
   refine tok_bind _ (tok_gk hT hch) ?_
@@ -785,10 +786,10 @@ theorem levelsWF_natB (U : Nat) (m : Nat) : LevelsWF U (Soulgem.Spec.natB m) := 
         · exact hs _ (hd _ (ih _))
   exact key m m
 
-theorem tok_sort {ts : TSt} (hT : TOK env tcx ts) {t c : Nat} {Γk : List Expr} {Γ : List VExpr}
-    (_hch : TCh tcx ts.tc ts.src t c Γk Γ) {e : Nat} {l : Level} (_he : e < ts.src.size)
+theorem tok_sort {kp : Soulgem.Spec.KProfile} {ts : TSt} (hT : TOK kp env tcx ts) {t c : Nat} {Γk : List Expr} {Γ : List VExpr}
+    (_hch : TCh kp tcx ts.tc ts.src t c Γk Γ) {e : Nat} {l : Level} (_he : e < ts.src.size)
     (hx : ts.src.nodes[e]? = some (.sort l)) (_henv : tcx.genv = env) {rec : Nat → Nat → TM Nat} :
-    TOk env tcx (TM.trCase tcx rec t c (.sort l)) ts (TrPost tcx ts Γk Γ e) := by
+    TOk kp env tcx (TM.trCase kp tcx rec t c (.sort l)) ts (TrPost kp tcx ts Γk Γ e) := by
   have hsrc : ts.src.tm e = .sort l := by rw [src_tm_node hT hx]; rfl
   simp only [TM.trCase]
   split
@@ -824,10 +825,10 @@ theorem ofLevel_mapM_wf (Us : List Name) : ∀ (us : List Level) {us' : List VLe
     · exact VLevel.WF.of_ofLevel ha
     · exact ofLevel_mapM_wf Us us hb x hx
 
-theorem tok_const {ts : TSt} (hT : TOK env tcx ts) {t c : Nat} {Γk : List Expr} {Γ : List VExpr}
-    (_hch : TCh tcx ts.tc ts.src t c Γk Γ) {e : Nat} {k : Name} {us : List Level} (_he : e < ts.src.size)
+theorem tok_const {kp : Soulgem.Spec.KProfile} {ts : TSt} (hT : TOK kp env tcx ts) {t c : Nat} {Γk : List Expr} {Γ : List VExpr}
+    (_hch : TCh kp tcx ts.tc ts.src t c Γk Γ) {e : Nat} {k : Name} {us : List Level} (_he : e < ts.src.size)
     (hx : ts.src.nodes[e]? = some (.const k us)) (henv : tcx.genv = env) {rec : Nat → Nat → TM Nat} :
-    TOk env tcx (TM.trCase tcx rec t c (.const k us)) ts (TrPost tcx ts Γk Γ e) := by
+    TOk kp env tcx (TM.trCase kp tcx rec t c (.const k us)) ts (TrPost kp tcx ts Γk Γ e) := by
   subst henv
   have hsrc : ts.src.tm e = .const k us := by rw [src_tm_node hT hx]; rfl
   simp only [TM.trCase]
@@ -847,34 +848,34 @@ theorem tok_const {ts : TSt} (hT : TOK env tcx ts) {t c : Nat} {Γk : List Expr}
   · exact tok_throw _ _ _
   · exact tok_throw _ _ _
 
-theorem tok_litNat {ts : TSt} (hT : TOK env tcx ts) {t c : Nat} {Γk : List Expr} {Γ : List VExpr}
-    (_hch : TCh tcx ts.tc ts.src t c Γk Γ) {e m : Nat} (_he : e < ts.src.size)
+theorem tok_litNat {kp : Soulgem.Spec.KProfile} {ts : TSt} (hT : TOK kp env tcx ts) {t c : Nat} {Γk : List Expr} {Γ : List VExpr}
+    (_hch : TCh kp tcx ts.tc ts.src t c Γk Γ) {e m : Nat} (_he : e < ts.src.size)
     (hx : ts.src.nodes[e]? = some (.lit (.natVal m))) (henv : tcx.genv = env)
     (hN : tcx.natRec = true → NatRec tcx.recs) {rec : Nat → Nat → TM Nat} :
-    TOk env tcx (TM.trCase tcx rec t c (.lit (.natVal m))) ts (TrPost tcx ts Γk Γ e) := by
+    TOk kp env tcx (TM.trCase kp tcx rec t c (.lit (.natVal m))) ts (TrPost kp tcx ts Γk Γ e) := by
   subst henv
   have hsrc : ts.src.tm e = .lit (.natVal m) := by rw [src_tm_node hT hx]; rfl
   simp only [TM.trCase]
   split
   · rename_i hn
-    refine tok_weaken (tok_u hT (ok_ofV hT.hu (Soulgem.Spec.natB m))) ?_
+    refine tok_weaken (tok_u hT (ok_natBV hT.hu m)) ?_
     rintro j ts'' hT'' _ ⟨st, rfl, hEu, hj, htm, hl, hr⟩
     exact ⟨_, by rw [hsrc]; exact .litNat (hN hn), ImgAt.of_closed hT''.hu.store hj
       (Nat.le_zero.1 (hr 0 (Soulgem.SpecK.natB_closed m))) hl (htm _ _), levelsWF_natB _ _⟩
   · exact tok_throw _ _ _
 
-theorem inferG {tcx : TCx} (hle : EnvLE tcx.env tcx.genv) {Γk : List Expr} {xE Tk : Expr}
-    (h : inferK tcx.look tcx.kv (typeOfEnvV tcx.kv.small tcx.env) (siteInfo tcx.kv.core tcx.recs) TM.projFuel Γk xE = some Tk) :
-    inferK tcx.look tcx.kv (typeOfEnvV tcx.kv.small tcx.genv) (siteInfo tcx.kv.core tcx.recs) TM.projFuel Γk xE = some Tk :=
+theorem inferG {kp : Soulgem.Spec.KProfile} {tcx : TCx} (hle : EnvLE tcx.env tcx.genv) {Γk : List Expr} {xE Tk : Expr}
+    (h : inferK tcx.look tcx.kv (typeOfEnvV tcx.kv.small tcx.env) (siteInfo kp tcx.kv.core tcx.recs) TM.projFuel Γk xE = some Tk) :
+    inferK tcx.look tcx.kv (typeOfEnvV tcx.kv.small tcx.genv) (siteInfo kp tcx.kv.core tcx.recs) TM.projFuel Γk xE = some Tk :=
   (inferK_monoT (hle.ty _) _ _ _).le _ h
 
-theorem whnfG {tcx : TCx} (hle : EnvLE tcx.env tcx.genv) {Γk : List Expr} {Tk T : Expr}
-    (h : whnfK tcx.look tcx.kv (typeOfEnvV tcx.kv.small tcx.env) (siteInfo tcx.kv.core tcx.recs) TM.projFuel Γk Tk = some T) :
-    whnfK tcx.look tcx.kv (typeOfEnvV tcx.kv.small tcx.genv) (siteInfo tcx.kv.core tcx.recs) TM.projFuel Γk Tk = some T :=
+theorem whnfG {kp : Soulgem.Spec.KProfile} {tcx : TCx} (hle : EnvLE tcx.env tcx.genv) {Γk : List Expr} {Tk T : Expr}
+    (h : whnfK tcx.look tcx.kv (typeOfEnvV tcx.kv.small tcx.env) (siteInfo kp tcx.kv.core tcx.recs) TM.projFuel Γk Tk = some T) :
+    whnfK tcx.look tcx.kv (typeOfEnvV tcx.kv.small tcx.genv) (siteInfo kp tcx.kv.core tcx.recs) TM.projFuel Γk Tk = some T :=
   (whnfK_monoT (hle.ty _) _ _ _).le _ h
 
-theorem litK_trK {tcx : TCx} {Γk : List Expr} {Γ : List VExpr} {s : String} {e' : VExpr}
-    (hle : EnvLE tcx.env tcx.genv) (h0 : litK tcx.env s = some e') : TrKt tcx Γk Γ (.lit (.strVal s)) e' := by
+theorem litK_trK {kp : Soulgem.Spec.KProfile} {tcx : TCx} {Γk : List Expr} {Γ : List VExpr} {s : String} {e' : VExpr}
+    (hle : EnvLE tcx.env tcx.genv) (h0 : litK tcx.env s = some e') : TrKt kp tcx Γk Γ (.lit (.strVal s)) e' := by
   have h : litK tcx.genv s = some e' := by
     obtain ⟨h1, h2, h3⟩ := hle.lit s
     simpa only [litK, strConstB, h1, h2, h3] using h0
@@ -901,10 +902,10 @@ theorem litK_const {env : VEnv} {s : String} {e' : VExpr} (h : litK env s = some
       · cases h; exact ⟨_, rfl⟩
       · cases h
 
-theorem tok_litStr {ts : TSt} (hT : TOK env tcx ts) {t c : Nat} {Γk : List Expr} {Γ : List VExpr}
-    (_hch : TCh tcx ts.tc ts.src t c Γk Γ) {e : Nat} {s : String} (_he : e < ts.src.size)
+theorem tok_litStr {kp : Soulgem.Spec.KProfile} {ts : TSt} (hT : TOK kp env tcx ts) {t c : Nat} {Γk : List Expr} {Γ : List VExpr}
+    (_hch : TCh kp tcx ts.tc ts.src t c Γk Γ) {e : Nat} {s : String} (_he : e < ts.src.size)
     (hx : ts.src.nodes[e]? = some (.lit (.strVal s))) {rec : Nat → Nat → TM Nat} :
-    TOk env tcx (TM.trCase tcx rec t c (.lit (.strVal s))) ts (TrPost tcx ts Γk Γ e) := by
+    TOk kp env tcx (TM.trCase kp tcx rec t c (.lit (.strVal s))) ts (TrPost kp tcx ts Γk Γ e) := by
   have hsrc : ts.src.tm e = .lit (.strVal s) := by rw [src_tm_node hT hx]; rfl
   simp only [TM.trCase]
   split
@@ -916,8 +917,12 @@ theorem tok_litStr {ts : TSt} (hT : TOK env tcx ts) {t c : Nat} {Γk : List Expr
       (Nat.le_zero.1 (hr 0 (by trivial))) hlv (htm _ _), fun l hl => by simp at hl⟩
   · exact tok_throw _ _ _
 
-theorem TrPost.mono {ts ts1 ts2 : TSt} (hs : ts1.u.s.Inv) (hE : TExt ts1 ts2) {Γk : List Expr} {Γ : List VExpr}
-    {e j : Nat} (h : TrPost tcx ts Γk Γ e j ts1) : TrPost tcx ts Γk Γ e j ts2 :=
+theorem tok_litByte {kp : Soulgem.Spec.KProfile} {ts : TSt} {t c : Nat} {b : ByteArray} {rec : Nat → Nat → TM Nat}
+    {Q : Nat → TSt → Prop} : TOk kp env tcx (TM.trCase kp tcx rec t c (.lit (.byteArrayVal b))) ts Q := by
+  simp only [TM.trCase]; exact tok_throw _ _ _
+
+theorem TrPost.mono {kp : Soulgem.Spec.KProfile} {ts ts1 ts2 : TSt} (hs : ts1.u.s.Inv) (hE : TExt ts1 ts2) {Γk : List Expr} {Γ : List VExpr}
+    {e j : Nat} (h : TrPost kp tcx ts Γk Γ e j ts1) : TrPost kp tcx ts Γk Γ e j ts2 :=
   let ⟨img, h1, h2, h3⟩ := h
   ⟨img, h1, h2.le hs hE.u.store, h3⟩
 
@@ -934,14 +939,14 @@ theorem ImgAt.app {s : Store} (hs : s.Inv) {Γ : List VExpr} {j f a : Nat} {vf v
     | lamA h _ | lamB h _ | piA h _ | piB h _ | ann h _ => rw [hn] at h; cases h
   · rw [Store.tm_node hs hn]; show VExpr.app (s.tm f _ 0) (s.tm a _ 0) = _; rw [hf.2.2.2, ha.2.2.2]
 
-theorem src_children {ts : TSt} (hT : TOK env tcx ts) {e : Nat} {x : SNode} (hx : ts.src.nodes[e]? = some x) :
+theorem src_children {kp : Soulgem.Spec.KProfile} {ts : TSt} (hT : TOK kp env tcx ts) {e : Nat} {x : SNode} (hx : ts.src.nodes[e]? = some x) :
     x.Below e := (hT.hs.node hx).1
 
-theorem tok_app {ts : TSt} (hM : MetaK env) (hI : ProjInj env tcx.u) (hT : TOK env tcx ts) {t c : Nat}
-    {Γk : List Expr} {Γ : List VExpr} (hch : TCh tcx ts.tc ts.src t c Γk Γ) {e f a : Nat}
+theorem tok_app {kp : Soulgem.Spec.KProfile} {ts : TSt} (hM : MetaK env) (hI : ProjInj env tcx.u) (hT : TOK kp env tcx ts) {t c : Nat}
+    {Γk : List Expr} {Γ : List VExpr} (hch : TCh kp tcx ts.tc ts.src t c Γk Γ) {e f a : Nat}
     (he : e < ts.src.size) (hx : ts.src.nodes[e]? = some (.app f a)) (henv : tcx.genv = env)
-    {rec : Nat → Nat → TM Nat} (hrec : RecSpec env tcx rec) :
-    TOk env tcx (TM.trCase tcx rec t c (.app f a)) ts (TrPost tcx ts Γk Γ e) := by
+    {rec : Nat → Nat → TM Nat} (hrec : RecSpec kp env tcx rec) :
+    TOk kp env tcx (TM.trCase kp tcx rec t c (.app f a)) ts (TrPost kp tcx ts Γk Γ e) := by
   subst henv
   have hsrc : ts.src.tm e = .app (ts.src.tm f) (ts.src.tm a) := by rw [src_tm_node hT hx]; rfl
   have hbel : f < e ∧ a < e := src_children hT hx
@@ -1016,11 +1021,11 @@ theorem isType_exact {U : Nat} (hO : env.Ordered) {Γ : List VExpr} (hl : ∀ A 
     (h : env.HasType U (Γ.map normLvE) (normLvE A) (.sort u)) : env.IsType U Γ A :=
   ⟨u, hasType_exact hO hl hΓ hA h⟩
 
-theorem tok_lam {ts : TSt} (hM : MetaK env) (hI : ProjInj env tcx.u) (hT : TOK env tcx ts) {t c : Nat}
-    {Γk : List Expr} {Γ : List VExpr} (hch : TCh tcx ts.tc ts.src t c Γk Γ) {e : Nat} {x : Name} {ty b : Nat}
+theorem tok_lam {kp : Soulgem.Spec.KProfile} {ts : TSt} (hM : MetaK env) (hI : ProjInj env tcx.u) (hT : TOK kp env tcx ts) {t c : Nat}
+    {Γk : List Expr} {Γ : List VExpr} (hch : TCh kp tcx ts.tc ts.src t c Γk Γ) {e : Nat} {x : Name} {ty b : Nat}
     {bi : BinderInfo} (he : e < ts.src.size) (hx : ts.src.nodes[e]? = some (.lam x ty b bi))
-    (henv : tcx.genv = env) {rec : Nat → Nat → TM Nat} (hrec : RecSpec env tcx rec) :
-    TOk env tcx (TM.trCase tcx rec t c (.lam x ty b bi)) ts (TrPost tcx ts Γk Γ e) := by
+    (henv : tcx.genv = env) {rec : Nat → Nat → TM Nat} (hrec : RecSpec kp env tcx rec) :
+    TOk kp env tcx (TM.trCase kp tcx rec t c (.lam x ty b bi)) ts (TrPost kp tcx ts Γk Γ e) := by
   subst henv
   have hbel : ty < e ∧ b < e := src_children hT hx
   have hty : ty < ts.src.size := Nat.lt_trans hbel.1 he
@@ -1059,11 +1064,11 @@ theorem tok_lam {ts : TSt} (hM : MetaK env) (hI : ProjInj env tcx.u) (hT : TOK e
   rw [src_tm_node hT hx]
   exact .lam (isType_exact hM.ordered hl hon hwT hcs) hTrT hTrB
 
-theorem tok_pi {ts : TSt} (hM : MetaK env) (hI : ProjInj env tcx.u) (hT : TOK env tcx ts) {t c : Nat}
-    {Γk : List Expr} {Γ : List VExpr} (hch : TCh tcx ts.tc ts.src t c Γk Γ) {e : Nat} {x : Name} {ty b : Nat}
+theorem tok_pi {kp : Soulgem.Spec.KProfile} {ts : TSt} (hM : MetaK env) (hI : ProjInj env tcx.u) (hT : TOK kp env tcx ts) {t c : Nat}
+    {Γk : List Expr} {Γ : List VExpr} (hch : TCh kp tcx ts.tc ts.src t c Γk Γ) {e : Nat} {x : Name} {ty b : Nat}
     {bi : BinderInfo} (he : e < ts.src.size) (hx : ts.src.nodes[e]? = some (.pi x ty b bi))
-    (henv : tcx.genv = env) {rec : Nat → Nat → TM Nat} (hrec : RecSpec env tcx rec) :
-    TOk env tcx (TM.trCase tcx rec t c (.pi x ty b bi)) ts (TrPost tcx ts Γk Γ e) := by
+    (henv : tcx.genv = env) {rec : Nat → Nat → TM Nat} (hrec : RecSpec kp env tcx rec) :
+    TOk kp env tcx (TM.trCase kp tcx rec t c (.pi x ty b bi)) ts (TrPost kp tcx ts Γk Γ e) := by
   subst henv
   have hbel : ty < e ∧ b < e := src_children hT hx
   have hty : ty < ts.src.size := Nat.lt_trans hbel.1 he
@@ -1124,8 +1129,8 @@ theorem instE_full {s t : SStore} (hs : s.Inv) {b v j : Nat} (hb : b < s.size) (
     exact ⟨h1, h2, h5, h6⟩
   | error _ c' => rw [hr] at h; simp at h
 
-theorem tok_sinst {ts : TSt} (hT : TOK env tcx ts) {b v : Nat} (hb : b < ts.src.size) (hv : v < ts.src.size) :
-    TOk env tcx (TM.sinst b v) ts (fun j ts' => ∃ s, ts' = { ts with src := s } ∧ s.Inv ∧ SStore.Ext ts.src s ∧
+theorem tok_sinst {kp : Soulgem.Spec.KProfile} {ts : TSt} (hT : TOK kp env tcx ts) {b v : Nat} (hb : b < ts.src.size) (hv : v < ts.src.size) :
+    TOk kp env tcx (TM.sinst b v) ts (fun j ts' => ∃ s, ts' = { ts with src := s } ∧ s.Inv ∧ SStore.Ext ts.src s ∧
       j < s.size ∧ s.tm j = Soulgem.SpecK.instE (ts.src.tm b) (ts.src.tm v)) := by
   intro a ts' h
   have e : TM.onSrc (fun s => s.instE b v) ts =
@@ -1143,11 +1148,11 @@ theorem tok_sinst {ts : TSt} (hT : TOK env tcx ts) {b v : Nat} (hb : b < ts.src.
     exact ⟨hT.ofSrc h1 h2, ⟨.refl _, h2, ⟨Nat.le_refl _, fun _ _ => rfl⟩, ⟨Nat.le_refl _, fun _ _ => rfl⟩⟩,
       s', rfl, h1, h2, h3, h4⟩
 
-theorem tok_letE {ts : TSt} (hM : MetaK env) (hI : ProjInj env tcx.u) (hT : TOK env tcx ts) {t c : Nat}
-    {Γk : List Expr} {Γ : List VExpr} (hch : TCh tcx ts.tc ts.src t c Γk Γ) {e : Nat} {x : Name} {ty v b : Nat}
+theorem tok_letE {kp : Soulgem.Spec.KProfile} {ts : TSt} (hM : MetaK env) (hI : ProjInj env tcx.u) (hT : TOK kp env tcx ts) {t c : Nat}
+    {Γk : List Expr} {Γ : List VExpr} (hch : TCh kp tcx ts.tc ts.src t c Γk Γ) {e : Nat} {x : Name} {ty v b : Nat}
     {nd : Bool} (he : e < ts.src.size) (hx : ts.src.nodes[e]? = some (.letE x ty v b nd))
-    (henv : tcx.genv = env) {rec : Nat → Nat → TM Nat} (hrec : RecSpec env tcx rec) :
-    TOk env tcx (TM.trCase tcx rec t c (.letE x ty v b nd)) ts (TrPost tcx ts Γk Γ e) := by
+    (henv : tcx.genv = env) {rec : Nat → Nat → TM Nat} (hrec : RecSpec kp env tcx rec) :
+    TOk kp env tcx (TM.trCase kp tcx rec t c (.letE x ty v b nd)) ts (TrPost kp tcx ts Γk Γ e) := by
   subst henv
   have hsrc : ts.src.tm e = .letE x (ts.src.tm ty) (ts.src.tm v) (ts.src.tm b) nd := by
     rw [src_tm_node hT hx]; rfl
@@ -1237,8 +1242,8 @@ theorem spineV_normLvE : ∀ x : VExpr, spineV (normLvE x) = (normLvE (spineV x)
     rw [spineV_normLvE g]
   | .bvar _ | .sort _ | .const .. | .lam .. | .forallE .. => by simp [spineV, normLvE]
 
-theorem trK_spine_head {Γk : List Expr} {Γ : List VExpr} {T : Expr} {img : VExpr} {cT : Name} {usT : List Level}
-    (h : TrKt tcx Γk Γ T img) (hf : T.getAppFn = .const cT usT) :
+theorem trK_spine_head {kp : Soulgem.Spec.KProfile} {Γk : List Expr} {Γ : List VExpr} {T : Expr} {img : VExpr} {cT : Name} {usT : List Level}
+    (h : TrKt kp tcx Γk Γ T img) (hf : T.getAppFn = .const cT usT) :
     ∃ us' psx, usT.mapM (VLevel.ofLevel tcx.Us) = some us' ∧
       spineV img = (.const cT (padL tcx.kv.small cT .zero us'), psx) := by
   induction h with
@@ -1308,10 +1313,10 @@ theorem Store.Fits.lift {s t : Store} (hs : s.Inv) (hle : s.Le t) {Γ : List VEx
     (h : s.Fits Γ e) : e < t.size ∧ t.Fits Γ e :=
   ⟨Nat.lt_of_lt_of_le he hle.size, (Store.Fits.le_iff hs hle he).2 h⟩
 
-theorem tok_appBetaI {Γ : List VExpr} : ∀ (as : List Nat) {ts : TSt} (_hT : TOK env tcx ts) {f : Nat}
+theorem tok_appBetaI {kp : Soulgem.Spec.KProfile} {Γ : List VExpr} : ∀ (as : List Nat) {ts : TSt} (_hT : TOK kp env tcx ts) {f : Nat}
     (_hf : f < ts.u.s.size) (_hfF : ts.u.s.Fits (Γ.map normLvE) f),
     (∀ a ∈ as, a < ts.u.s.size ∧ ts.u.s.Fits (Γ.map normLvE) a) →
-    TOk env tcx (TM.appBetaI f as) ts (fun j ts' => j < ts'.u.s.size ∧ ts'.u.s.Fits (Γ.map normLvE) j ∧
+    TOk kp env tcx (TM.appBetaI f as) ts (fun j ts' => j < ts'.u.s.size ∧ ts'.u.s.Fits (Γ.map normLvE) j ∧
       ts'.u.s.tm j Γ.length 0 = appBeta (ts.u.s.tm f Γ.length 0) (as.map fun a => ts.u.s.tm a Γ.length 0))
   | [], ts, hT, f, hf, hfF, _ => by
     unfold TM.appBetaI
@@ -1364,9 +1369,10 @@ theorem tok_appBetaI {Γ : List VExpr} : ∀ (as : List Nat) {ts : TSt} (_hT : T
       change appBeta (st2.s.tm j Γ.length 0) (as.map fun x => st2.s.tm x Γ.length 0) = _
       rw [htmj, hmap, hlam, hta]
       simp only [List.map_cons, appBeta]
-    | bvar _ | sort _ | const _ _ | app _ _ | pi _ _ | fvar _ _ =>
+    | bvar _ | sort _ | const _ _ | app _ _ | pi _ _ | fvar _ _ | lit _ =>
       have hnl : ∀ A b, ts.u.s.tm f Γ.length 0 ≠ .lam A b := by
-        intro A b h; rw [← hle1.tm f hf, Store.tm_node hs1 hnode] at h; simp [Node.denote] at h
+        intro A b h; rw [← hle1.tm f hf, Store.tm_node hs1 hnode] at h
+        first | exact natB_ne_lam _ h | simp [Node.denote] at h
       have hasl : ∀ x ∈ a :: as, x < st1.s.size := fun x hx => Nat.lt_of_lt_of_le (has x hx).1 hle1.size
       refine tok_weaken (tok_u hT1 (ok_apps hT1.hu hf1 hasl)) ?_
       rintro j ts2 hT2 hE2 ⟨st2, rfl, hEu2, hj, htm, -, hfv⟩
@@ -1385,7 +1391,7 @@ abbrev fnsState (ts : TSt) (key : Name × Nat × Nat) (j : Nat) : TSt :=
   { ts with
     fns := ts.fns.insert key j }
 
-theorem FnKey.functional {key : Name × Nat × Nat} {f1 f2 : VExpr} (h1 : FnKey tcx key f1) (h2 : FnKey tcx key f2) :
+theorem FnKey.functional {kp : Soulgem.Spec.KProfile} {key : Name × Nat × Nat} {f1 f2 : VExpr} (h1 : FnKey kp tcx key f1) (h2 : FnKey kp tcx key f2) :
     f1 = f2 := by
   rcases h1 with ⟨k1, st1, hs1, rfl⟩ | ⟨k1, s1, hs1, rfl⟩ <;> rcases h2 with ⟨k2, st2, hs2, rfl⟩ | ⟨k2, s2, hs2, rfl⟩
   · rw [hs1] at hs2; cases hs2; rfl
@@ -1393,9 +1399,9 @@ theorem FnKey.functional {key : Name × Nat × Nat} {f1 f2 : VExpr} (h1 : FnKey 
   · omega
   · rw [hs1] at hs2; cases hs2; rfl
 
-theorem TOK.insFns {ts : TSt} (hT : TOK env tcx ts) {key : Name × Nat × Nat} {j : Nat} {fnv : VExpr}
+theorem TOK.insFns {kp : Soulgem.Spec.KProfile} {ts : TSt} (hT : TOK kp env tcx ts) {key : Name × Nat × Nat} {j : Nat} {fnv : VExpr}
     (hj : j < ts.u.s.size) (hl : ts.u.s.lvl j = 0) (htm : ∀ L k, ts.u.s.tm j L k = normLvE fnv)
-    (hk : FnKey tcx key fnv) : TOK env tcx (fnsState ts key j) where
+    (hk : FnKey kp tcx key fnv) : TOK kp env tcx (fnsState ts key j) where
   hu := hT.hu
   hle := hT.hle
   low := hT.low
@@ -1422,8 +1428,8 @@ theorem TOK.insFns {ts : TSt} (hT : TOK env tcx ts) {key : Name × Nat × Nat} {
       exact ⟨hj, hl, fnv, htm, hk⟩
     · exact hT.fns hf
 
-theorem tok_fnId {ts : TSt} (hT : TOK env tcx ts) {key : Name × Nat × Nat} {fnv : VExpr} (hk : FnKey tcx key fnv) :
-    TOk env tcx (TM.fnId key fun _ => fnv) ts (fun j ts' => j < ts'.u.s.size ∧ ts'.u.s.lvl j = 0 ∧
+theorem tok_fnId {kp : Soulgem.Spec.KProfile} {ts : TSt} (hT : TOK kp env tcx ts) {key : Name × Nat × Nat} {fnv : VExpr} (hk : FnKey kp tcx key fnv) :
+    TOk kp env tcx (TM.fnId key fun _ => fnv) ts (fun j ts' => j < ts'.u.s.size ∧ ts'.u.s.lvl j = 0 ∧
       ∀ L k, ts'.u.s.tm j L k = normLvE fnv) := by
   unfold TM.fnId
   refine tok_bind _ (tok_get hT) ?_
@@ -1435,7 +1441,7 @@ theorem tok_fnId {ts : TSt} (hT : TOK env tcx ts) {key : Name × Nat × Nat} {fn
     exact tok_pure j hT ⟨hjs, hl, fun L k => by rw [hfn, hk'.functional hk]⟩
   · refine tok_bind _ (tok_u hT (ok_ofV hT.hu fnv)) ?_
     rintro j ts2 hT2 hE2 ⟨st2, rfl, hEu2, hj2, htm2, hl2, -⟩
-    have hmod : TOk env tcx (modify fun st : TSt => let m := st.fns; let st := { st with fns := {} };
+    have hmod : TOk kp env tcx (modify fun st : TSt => let m := st.fns; let st := { st with fns := {} };
         { st with fns := m.insert key j }) { ts with u := st2 } (fun _ ts' => ts' = fnsState { ts with u := st2 } key j) := by
       intro a ts' h
       have e : (modify fun st : TSt => let m := st.fns; let st := { st with fns := {} };
@@ -1469,8 +1475,8 @@ theorem hasType_ctx {U : Nat} (hO : env.Ordered) {Γ : List VExpr} (hl : ∀ A �
     (h : env.HasType U (Γ.map normLvE) e T) : env.HasType U Γ e T :=
   h.defeqDFC hO (ctx_back hO hl hΓ)
 
-theorem tok_ofE {ts : TSt} (hT : TOK env tcx ts) (T : Expr) :
-    TOk env tcx (TM.ofE T) ts (fun j ts' => ∃ s, ts' = { ts with src := s } ∧ s.Inv ∧ SStore.Ext ts.src s ∧
+theorem tok_ofE {kp : Soulgem.Spec.KProfile} {ts : TSt} (hT : TOK kp env tcx ts) (T : Expr) :
+    TOk kp env tcx (TM.ofE T) ts (fun j ts' => ∃ s, ts' = { ts with src := s } ∧ s.Inv ∧ SStore.Ext ts.src s ∧
       j < s.size ∧ s.tm j = T) := by
   intro a ts' h
   have e : TM.onSrc (fun s => s.ofE T) ts =
@@ -1500,28 +1506,28 @@ theorem hasType_levelsWF {U : Nat} {Γ : List VExpr} (hon : OnCtx Γ (env.IsType
   LevelsWF.of_levelWF (IsDefEq.levelWF (env := env) h (onCtx_lvWF hon)).2.2
 
 theorem proj_inst_eq {fn : VExpr} {lsE ls : List VLevel} (hls : ls = lsE.map Soulgem.SpecK.NatOps.lnorm)
-    (hc : TM.projLevelsOK fn lsE = true) (hne : (!ls.isEmpty || levelsWFB 0 fn) = true) :
+    (hc : TM.projFnOK fn ls lsE = true) :
     (if ls.isEmpty then normLvE fn else normLvE ((normLvE fn).instL ls)) = normLvE (fn.instL lsE) := by
+  unfold TM.projFnOK at hc
   by_cases he : ls.isEmpty = true
   · have hl0 : lsE = [] := by
       subst hls; simpa using he
-    have hw : levelsWFB 0 fn = true := by simpa [he] using hne
+    have hw : levelsWFB 0 fn = true := by simpa [he] using hc
     simp only [he, ite_true, hl0]
     rw [instL_nil (levelsWFB_sound hw)]
-  · simp only [he]
+  · simp only [he] at hc ⊢
     subst hls
     unfold TM.projLevelsOK at hc
     exact of_decide_eq_true hc
 
-theorem tok_projFn {ts : TSt} (hT : TOK env tcx ts) {key : Name × Nat × Nat} {fn : VExpr} (hk : FnKey tcx key fn)
+theorem tok_projFn {kp : Soulgem.Spec.KProfile} {ts : TSt} (hT : TOK kp env tcx ts) {key : Name × Nat × Nat} {fn : VExpr} (hk : FnKey kp tcx key fn)
     {ls lsE : List VLevel} (hls : ls = lsE.map Soulgem.SpecK.NatOps.lnorm) :
-    TOk env tcx (TM.projFn key fn ls lsE) ts (fun j ts' => j < ts'.u.s.size ∧ ts'.u.s.lvl j = 0 ∧
+    TOk kp env tcx (TM.projFn key fn ls lsE) ts (fun j ts' => j < ts'.u.s.size ∧ ts'.u.s.lvl j = 0 ∧
       ∀ L k, ts'.u.s.tm j L k = normLvE (fn.instL lsE)) := by
   unfold TM.projFn
   split
   · rename_i hc
-    simp only [Bool.and_eq_true] at hc
-    have hpe := proj_inst_eq hls hc.2 hc.1
+    have hpe := proj_inst_eq hls hc
     refine tok_bind _ (tok_fnId hT hk) ?_
     rintro jf ts1 hT1 hE1 ⟨hjf, hlf, htmf⟩
     refine tok_weaken (tok_u hT1 (ok_instL hT1.hu (ls := ls) hjf)) ?_
@@ -1538,14 +1544,14 @@ theorem tok_projFn {ts : TSt} (hT : TOK env tcx ts) {key : Name × Nat × Nat} {
 
 
 
-theorem tok_projImg (hM : MetaK env) (hI : ProjInj env tcx.u) {ts : TSt} (hT : TOK env tcx ts) {t c : Nat}
-    {Γk : List Expr} {Γ : List VExpr} (hch : TCh tcx ts.tc ts.src t c Γk Γ) {key : Name × Nat × Nat} {fn : VExpr}
-    (hk : FnKey tcx key fn) (np : Bool) {e' : Nat} {ls : List VLevel} {ps : List Nat} (As : List VExpr)
+theorem tok_projImg {kp : Soulgem.Spec.KProfile} (hM : MetaK env) (hI : ProjInj env tcx.u) {ts : TSt} (hT : TOK kp env tcx ts) {t c : Nat}
+    {Γk : List Expr} {Γ : List VExpr} (hch : TCh kp tcx ts.tc ts.src t c Γk Γ) {key : Name × Nat × Nat} {fn : VExpr}
+    (hk : FnKey kp tcx key fn) (np : Bool) {e' : Nat} {ls : List VLevel} {ps : List Nat} (As : List VExpr)
     (lsE : List VLevel) (hlt : ∀ a ∈ ps ++ [e'], a < ts.u.s.size ∧ ts.u.s.Fits (Γ.map normLvE) a)
     (hAs : (ps ++ [e']).map (fun a => ts.u.s.tm a Γ.length 0) = As.map normLvE)
     (hAw : ∀ a ∈ As, LevelsWF tcx.Us.length a) (hfw : LevelsWF tcx.Us.length (fn.instL lsE))
     (hls : ls = lsE.map Soulgem.SpecK.NatOps.lnorm) :
-    TOk env tcx (TM.projImg tcx c key fn np e' ls ps lsE) ts (fun j ts' =>
+    TOk kp env tcx (TM.projImg tcx c key fn np e' ls ps lsE) ts (fun j ts' =>
       ImgAt ts'.u.s Γ j (normLvE (appBeta (fn.instL lsE) As)) ∧ ∃ A,
         env.HasType tcx.Us.length (Γ.map normLvE) (normLvE (appBeta (fn.instL lsE) As)) A ∧
         (np = true → env.HasType tcx.Us.length (Γ.map normLvE) A (.sort .zero))) := by
@@ -1581,7 +1587,7 @@ theorem tok_projImg (hM : MetaK env) (hI : ProjInj env tcx.u) {ts : TSt} (hT : T
       exact tok_pure img hT5 ⟨hI5, _, hty, fun h => absurd h (by simp)⟩
     | true =>
       simp only [ite_true]
-      have hpf : TOk env tcx (do let d ← TM.u (M.intern (.sort .zero)); TM.hasType tcx c A d)
+      have hpf : TOk kp env tcx (do let d ← TM.u (M.intern (.sort .zero)); TM.hasType tcx c A d)
           ts5 (fun b ts' => TExt ts5 ts' ∧
             (b = true → env.HasType tcx.Us.length (Γ.map normLvE) (st5.s.tm A Γ.length 0) (.sort .zero))) := by
         refine tok_bind _ (tok_u hT5 (ok_internN hT5.hu (x := .sort .zero) trivial)) ?_
@@ -1604,8 +1610,8 @@ theorem tok_projImg (hM : MetaK env) (hI : ProjInj env tcx.u) {ts : TSt} (hT : T
   · simp only [hr0, ↓reduceIte]
     exact tok_bind (fun _ _ => False) (tok_throw _ _ _) fun _ _ _ _ h => h.elim
 
-theorem tok_ite_throw {α : Type} {ts : TSt} (c : Prop) [Decidable c] (e : String) {m : TM α} {Q : α → TSt → Prop}
-    (hm : c → TOk env tcx m ts Q) : TOk env tcx (if c then m else (do throw e; m)) ts Q := by
+theorem tok_ite_throw {kp : Soulgem.Spec.KProfile} {α : Type} {ts : TSt} (c : Prop) [Decidable c] (e : String) {m : TM α} {Q : α → TSt → Prop}
+    (hm : c → TOk kp env tcx m ts Q) : TOk kp env tcx (if c then m else (do throw e; m)) ts Q := by
   intro a ts' h
   by_cases hc : c
   · simp only [hc, ↓reduceIte] at h
@@ -1618,28 +1624,28 @@ theorem tok_ite_throw {α : Type} {ts : TSt} (c : Prop) [Decidable c] (e : Strin
 
 
 
-theorem tok_projSite1 (hM : MetaK env) (hI : ProjInj env tcx.u) {ts : TSt} (hT : TOK env tcx ts) {t c : Nat}
-    {Γk : List Expr} {Γ : List VExpr} (hch : TCh tcx ts.tc ts.src t c Γk Γ) (henv : tcx.genv = env)
+theorem tok_projSite1 {kp : Soulgem.Spec.KProfile} (hM : MetaK env) (hI : ProjInj env tcx.u) {ts : TSt} (hT : TOK kp env tcx ts) {t c : Nat}
+    {Γk : List Expr} {Γ : List VExpr} (hch : TCh kp tcx ts.tc ts.src t c Γk Γ) (henv : tcx.genv = env)
     {S : Name} {i e' : Nat} {ls lsE : List VLevel} {ps : List Nat} {xE : Expr} {imge Timg : VExpr} {Tk T : Expr}
     {psx : List VExpr} {st : PSite}
-    (hx : TrKt tcx Γk Γ xE imge)
-    (hinf : inferK tcx.look tcx.kv (typeOfEnvV tcx.kv.small tcx.env) (siteInfo tcx.kv.core tcx.recs) TM.projFuel Γk xE = some Tk)
-    (hwh : whnfK tcx.look tcx.kv (typeOfEnvV tcx.kv.small tcx.env) (siteInfo tcx.kv.core tcx.recs) TM.projFuel Γk Tk = some T)
-    (hTT : TrKt tcx Γk Γ T Timg) (hsp : spineV Timg = (.const S lsE, psx))
-    (hhas : env.HasType tcx.Us.length Γ imge Timg) (hst : siteOf tcx.kv.core tcx.recs S = some st)
+    (hx : TrKt kp tcx Γk Γ xE imge)
+    (hinf : inferK tcx.look tcx.kv (typeOfEnvV tcx.kv.small tcx.env) (siteInfo kp tcx.kv.core tcx.recs) TM.projFuel Γk xE = some Tk)
+    (hwh : whnfK tcx.look tcx.kv (typeOfEnvV tcx.kv.small tcx.env) (siteInfo kp tcx.kv.core tcx.recs) TM.projFuel Γk Tk = some T)
+    (hTT : TrKt kp tcx Γk Γ T Timg) (hsp : spineV Timg = (.const S lsE, psx))
+    (hhas : env.HasType tcx.Us.length Γ imge Timg) (hst : siteOf kp tcx.kv.core tcx.recs S = some st)
     (he' : ImgAt ts.u.s Γ e' (normLvE imge)) (hlve : LevelsWF tcx.Us.length imge)
     (hps : ∀ p ∈ ps, p < ts.u.s.size ∧ ts.u.s.Fits (Γ.map normLvE) p)
     (hpm : ps.map (fun p => ts.u.s.tm p Γ.length 0) = psx.map normLvE)
     (hpw : ∀ x ∈ psx, LevelsWF tcx.Us.length x) (hls : ls = lsE.map Soulgem.SpecK.NatOps.lnorm)
     :
-    TOk env tcx (TM.projSite tcx S c i e' ls ps lsE) ts (fun j ts' => ∃ img,
-      TrKt tcx Γk Γ (.proj S i xE) img ∧ ImgAt ts'.u.s Γ j (normLvE img) ∧
+    TOk kp env tcx (TM.projSite kp tcx S c i e' ls ps lsE) ts (fun j ts' => ∃ img,
+      TrKt kp tcx Γk Γ (.proj S i xE) img ∧ ImgAt ts'.u.s Γ j (normLvE img) ∧
         LevelsWF tcx.Us.length img) := by
   subst henv
   obtain ⟨⟨-, -, -, hon⟩, hl⟩ := hT.ctx hch
   simp only [TM.projSite, hst]
   refine tok_ite_throw _ _ fun h1 => tok_ite_throw _ _ fun h2 => ?_
-  have hfw : LevelsWF tcx.Us.length ((st.fn i).instL lsE) := levelsWFB_sound (by simpa using h2)
+  have hfw : LevelsWF tcx.Us.length ((st.fn kp i).instL lsE) := levelsWFB_sound (by simpa using h2)
   have hlt : ∀ a ∈ ps ++ [e'], a < ts.u.s.size ∧ ts.u.s.Fits (Γ.map normLvE) a := by
     intro a ha
     rcases List.mem_append.1 ha with h | h
@@ -1652,13 +1658,13 @@ theorem tok_projSite1 (hM : MetaK env) (hI : ProjInj env tcx.u) {ts : TSt} (hT :
     rcases List.mem_append.1 ha with h | h
     · exact hpw a h
     · rw [List.mem_singleton.1 h]; exact hlve
-  refine tok_weaken (tok_projImg hM hI hT hch (key := (S, i, 0)) (Or.inl ⟨rfl, st, hst, rfl⟩) st.needsProof
+  refine tok_weaken (tok_projImg hM hI hT hch (key := (S, i, 0)) (Or.inl ⟨rfl, st, hst, rfl⟩) (st.needsProof kp)
     (psx ++ [imge]) lsE hlt hAs hAw hfw hls) ?_
   rintro j ts' hT' hE' ⟨hj, A, hA, hpf⟩
-  have hw : LevelsWF tcx.Us.length (appBeta ((st.fn i).instL lsE) (psx ++ [imge])) :=
+  have hw : LevelsWF tcx.Us.length (appBeta ((st.fn kp i).instL lsE) (psx ++ [imge])) :=
     levelsWF_appBeta _ _ hfw hAw
-  refine ⟨projImage st i lsE psx imge, ?_, hj, hw⟩
-  have hA' : tcx.genv.HasType tcx.Us.length Γ (projImage st i lsE psx imge) A :=
+  refine ⟨projImage kp st i lsE psx imge, ?_, hj, hw⟩
+  have hA' : tcx.genv.HasType tcx.Us.length Γ (projImage kp st i lsE psx imge) A :=
     hasType_exact hM.ordered hl hon hw hA
   have hlen1 : lsE.length = st.uvars := by
     have := h1.2.1; rw [hls, List.length_map] at this; exact this
@@ -1666,28 +1672,28 @@ theorem tok_projSite1 (hM : MetaK env) (hI : ProjInj env tcx.u) {ts : TSt} (hT :
     have := congrArg List.length hpm; simp only [List.length_map] at this; rw [← this]; exact h1.2.2
   exact .proj hx (inferG hT.hle hinf) (whnfG hT.hle hwh) hTT hsp hst h1.1 hlen1 hlen2 hhas hA' fun hn => hasType_ctx hM.ordered hl hon (hpf hn)
 
-theorem tok_projSite2 (hM : MetaK env) (hI : ProjInj env tcx.u) {ts : TSt} (hT : TOK env tcx ts) {t c : Nat}
-    {Γk : List Expr} {Γ : List VExpr} (hch : TCh tcx ts.tc ts.src t c Γk Γ) (henv : tcx.genv = env)
+theorem tok_projSite2 {kp : Soulgem.Spec.KProfile} (hM : MetaK env) (hI : ProjInj env tcx.u) {ts : TSt} (hT : TOK kp env tcx ts) {t c : Nat}
+    {Γk : List Expr} {Γ : List VExpr} (hch : TCh kp tcx ts.tc ts.src t c Γk Γ) (henv : tcx.genv = env)
     {S : Name} {i e' : Nat} {ls lsE : List VLevel} {ps : List Nat} {xE : Expr} {imge Timg : VExpr} {Tk T : Expr}
     {psx : List VExpr} {s : MSite}
-    (hx : TrKt tcx Γk Γ xE imge)
-    (hinf : inferK tcx.look tcx.kv (typeOfEnvV tcx.kv.small tcx.env) (siteInfo tcx.kv.core tcx.recs) TM.projFuel Γk xE = some Tk)
-    (hwh : whnfK tcx.look tcx.kv (typeOfEnvV tcx.kv.small tcx.env) (siteInfo tcx.kv.core tcx.recs) TM.projFuel Γk Tk = some T)
-    (hTT : TrKt tcx Γk Γ T Timg) (hsp : spineV Timg = (.const S lsE, psx))
-    (hhas : env.HasType tcx.Us.length Γ imge Timg) (hso : siteOf tcx.kv.core tcx.recs S = none)
-    (hst : siteOfAll tcx.kv.core tcx.recs S = some (.inr s))
+    (hx : TrKt kp tcx Γk Γ xE imge)
+    (hinf : inferK tcx.look tcx.kv (typeOfEnvV tcx.kv.small tcx.env) (siteInfo kp tcx.kv.core tcx.recs) TM.projFuel Γk xE = some Tk)
+    (hwh : whnfK tcx.look tcx.kv (typeOfEnvV tcx.kv.small tcx.env) (siteInfo kp tcx.kv.core tcx.recs) TM.projFuel Γk Tk = some T)
+    (hTT : TrKt kp tcx Γk Γ T Timg) (hsp : spineV Timg = (.const S lsE, psx))
+    (hhas : env.HasType tcx.Us.length Γ imge Timg) (hso : siteOf kp tcx.kv.core tcx.recs S = none)
+    (hst : siteOfAll kp tcx.kv.core tcx.recs S = some (.inr s))
     (he' : ImgAt ts.u.s Γ e' (normLvE imge)) (hlve : LevelsWF tcx.Us.length imge)
     (hps : ∀ p ∈ ps, p < ts.u.s.size ∧ ts.u.s.Fits (Γ.map normLvE) p)
     (hpm : ps.map (fun p => ts.u.s.tm p Γ.length 0) = psx.map normLvE)
     (hpw : ∀ x ∈ psx, LevelsWF tcx.Us.length x) (hls : ls = lsE.map Soulgem.SpecK.NatOps.lnorm) :
-    TOk env tcx (TM.projSite tcx S c i e' ls ps lsE) ts (fun j ts' => ∃ img,
-      TrKt tcx Γk Γ (.proj S i xE) img ∧ ImgAt ts'.u.s Γ j (normLvE img) ∧
+    TOk kp env tcx (TM.projSite kp tcx S c i e' ls ps lsE) ts (fun j ts' => ∃ img,
+      TrKt kp tcx Γk Γ (.proj S i xE) img ∧ ImgAt ts'.u.s Γ j (normLvE img) ∧
         LevelsWF tcx.Us.length img) := by
   subst henv
   obtain ⟨⟨-, -, -, hon⟩, hl⟩ := hT.ctx hch
   simp only [TM.projSite, hso, hst]
   refine tok_ite_throw _ _ fun h1 => tok_ite_throw _ _ fun h2 => ?_
-  have hfw : LevelsWF tcx.Us.length ((s.fn i).instL lsE) := levelsWFB_sound (by simpa using h2)
+  have hfw : LevelsWF tcx.Us.length ((s.fn kp i).instL lsE) := levelsWFB_sound (by simpa using h2)
   have hlt : ∀ a ∈ ps ++ [e'], a < ts.u.s.size ∧ ts.u.s.Fits (Γ.map normLvE) a := by
     intro a ha
     rcases List.mem_append.1 ha with h | h
@@ -1700,41 +1706,41 @@ theorem tok_projSite2 (hM : MetaK env) (hI : ProjInj env tcx.u) {ts : TSt} (hT :
     rcases List.mem_append.1 ha with h | h
     · exact hpw a h
     · rw [List.mem_singleton.1 h]; exact hlve
-  refine tok_weaken (tok_projImg hM hI hT hch (key := (S, i, 1)) (Or.inr ⟨rfl, s, hst, rfl⟩) s.needsProof
+  refine tok_weaken (tok_projImg hM hI hT hch (key := (S, i, 1)) (Or.inr ⟨rfl, s, hst, rfl⟩) (s.needsProof kp)
     (psx ++ [imge]) lsE hlt hAs hAw hfw hls) ?_
   rintro j ts' hT' hE' ⟨hj, A, hA, hpf⟩
-  have hw : LevelsWF tcx.Us.length (appBeta ((s.fn i).instL lsE) (psx ++ [imge])) :=
+  have hw : LevelsWF tcx.Us.length (appBeta ((s.fn kp i).instL lsE) (psx ++ [imge])) :=
     levelsWF_appBeta _ _ hfw hAw
   have hlen2 : psx.length = s.nparams + s.nidx := by
     have := congrArg List.length hpm; simp only [List.length_map] at this; rw [← this]; exact h1.2.2
-  have himg : mImage s i lsE (psx.take s.nparams) (psx.drop s.nparams) imge =
-      appBeta ((s.fn i).instL lsE) (psx ++ [imge]) := by
+  have himg : mImage kp s i lsE (psx.take s.nparams) (psx.drop s.nparams) imge =
+      appBeta ((s.fn kp i).instL lsE) (psx ++ [imge]) := by
     unfold mImage; rw [List.take_append_drop]
-  refine ⟨mImage s i lsE (psx.take s.nparams) (psx.drop s.nparams) imge, ?_, by rw [himg]; exact hj, by rw [himg]; exact hw⟩
-  have hA' : tcx.genv.HasType tcx.Us.length Γ (mImage s i lsE (psx.take s.nparams) (psx.drop s.nparams) imge) A :=
+  refine ⟨mImage kp s i lsE (psx.take s.nparams) (psx.drop s.nparams) imge, ?_, by rw [himg]; exact hj, by rw [himg]; exact hw⟩
+  have hA' : tcx.genv.HasType tcx.Us.length Γ (mImage kp s i lsE (psx.take s.nparams) (psx.drop s.nparams) imge) A :=
     hasType_exact hM.ordered hl hon (by rw [himg]; exact hw) (by rw [himg]; exact hA)
   have hlen1 : lsE.length = s.uvars := by
     have := h1.2.1; rw [hls, List.length_map] at this; exact this
   exact .projM hx (inferG hT.hle hinf) (whnfG hT.hle hwh) hTT hsp hst h1.1 hlen1 hlen2 hhas hA' fun hn => hasType_ctx hM.ordered hl hon (hpf hn)
 
-theorem tok_projSite (hM : MetaK env) (hI : ProjInj env tcx.u) {ts : TSt} (hT : TOK env tcx ts) {t c : Nat}
-    {Γk : List Expr} {Γ : List VExpr} (hch : TCh tcx ts.tc ts.src t c Γk Γ) (henv : tcx.genv = env)
+theorem tok_projSite {kp : Soulgem.Spec.KProfile} (hM : MetaK env) (hI : ProjInj env tcx.u) {ts : TSt} (hT : TOK kp env tcx ts) {t c : Nat}
+    {Γk : List Expr} {Γ : List VExpr} (hch : TCh kp tcx ts.tc ts.src t c Γk Γ) (henv : tcx.genv = env)
     {S : Name} {i e' : Nat} {ls lsE : List VLevel} {ps : List Nat} {xE : Expr} {imge Timg : VExpr} {Tk T : Expr}
     {psx : List VExpr}
-    (hx : TrKt tcx Γk Γ xE imge)
-    (hinf : inferK tcx.look tcx.kv (typeOfEnvV tcx.kv.small tcx.env) (siteInfo tcx.kv.core tcx.recs) TM.projFuel Γk xE = some Tk)
-    (hwh : whnfK tcx.look tcx.kv (typeOfEnvV tcx.kv.small tcx.env) (siteInfo tcx.kv.core tcx.recs) TM.projFuel Γk Tk = some T)
-    (hTT : TrKt tcx Γk Γ T Timg) (hsp : spineV Timg = (.const S lsE, psx))
+    (hx : TrKt kp tcx Γk Γ xE imge)
+    (hinf : inferK tcx.look tcx.kv (typeOfEnvV tcx.kv.small tcx.env) (siteInfo kp tcx.kv.core tcx.recs) TM.projFuel Γk xE = some Tk)
+    (hwh : whnfK tcx.look tcx.kv (typeOfEnvV tcx.kv.small tcx.env) (siteInfo kp tcx.kv.core tcx.recs) TM.projFuel Γk Tk = some T)
+    (hTT : TrKt kp tcx Γk Γ T Timg) (hsp : spineV Timg = (.const S lsE, psx))
     (hhas : env.HasType tcx.Us.length Γ imge Timg)
     (he' : ImgAt ts.u.s Γ e' (normLvE imge)) (hlve : LevelsWF tcx.Us.length imge)
     (hps : ∀ p ∈ ps, p < ts.u.s.size ∧ ts.u.s.Fits (Γ.map normLvE) p)
     (hpm : ps.map (fun p => ts.u.s.tm p Γ.length 0) = psx.map normLvE)
     (hpw : ∀ x ∈ psx, LevelsWF tcx.Us.length x) (hls : ls = lsE.map Soulgem.SpecK.NatOps.lnorm) :
-    TOk env tcx (TM.projSite tcx S c i e' ls ps lsE) ts (fun j ts' => ∃ img,
-      TrKt tcx Γk Γ (.proj S i xE) img ∧ ImgAt ts'.u.s Γ j (normLvE img) ∧
+    TOk kp env tcx (TM.projSite kp tcx S c i e' ls ps lsE) ts (fun j ts' => ∃ img,
+      TrKt kp tcx Γk Γ (.proj S i xE) img ∧ ImgAt ts'.u.s Γ j (normLvE img) ∧
         LevelsWF tcx.Us.length img) := by
-  rcases hso : siteOf tcx.kv.core tcx.recs S with _ | st
-  · rcases hsa : siteOfAll tcx.kv.core tcx.recs S with _ | (st' | s)
+  rcases hso : siteOf kp tcx.kv.core tcx.recs S with _ | st
+  · rcases hsa : siteOfAll kp tcx.kv.core tcx.recs S with _ | (st' | s)
     · subst henv; simp only [TM.projSite, hso, hsa]; exact tok_throw _ _ _
     · subst henv; simp only [TM.projSite, hso, hsa]; exact tok_throw _ _ _
     · exact tok_projSite2 hM hI hT hch henv hx hinf hwh hTT hsp hhas hso hsa he' hlve hps hpm hpw hls
@@ -1756,11 +1762,11 @@ theorem spine_store_facts {img : VExpr} {cT S' : Name} {lsX ls : List VLevel} {p
 theorem map_tm_ext {ts ts' : TSt} (hE : TExt ts ts') {ps : List Nat} (hl : ∀ p ∈ ps, p < ts.u.s.size) :
     ps.map ts'.u.s.tm = ps.map ts.u.s.tm := List.map_congr_left fun p hp => hE.tm (hl p hp)
 
-theorem tok_proj {ts : TSt} (hM : MetaK env) (hI : ProjInj env tcx.u) (hT : TOK env tcx ts) {t c : Nat}
-    {Γk : List Expr} {Γ : List VExpr} (hch : TCh tcx ts.tc ts.src t c Γk Γ) {e : Nat} {S : Name} {i x : Nat}
+theorem tok_proj {kp : Soulgem.Spec.KProfile} {ts : TSt} (hM : MetaK env) (hI : ProjInj env tcx.u) (hT : TOK kp env tcx ts) {t c : Nat}
+    {Γk : List Expr} {Γ : List VExpr} (hch : TCh kp tcx ts.tc ts.src t c Γk Γ) {e : Nat} {S : Name} {i x : Nat}
     (he : e < ts.src.size) (hx : ts.src.nodes[e]? = some (.proj S i x)) (henv : tcx.genv = env)
-    {rec : Nat → Nat → TM Nat} (hrec : RecSpec env tcx rec) :
-    TOk env tcx (TM.trCase tcx rec t c (.proj S i x)) ts (TrPost tcx ts Γk Γ e) := by
+    {rec : Nat → Nat → TM Nat} (hrec : RecSpec kp env tcx rec) :
+    TOk kp env tcx (TM.trCase kp tcx rec t c (.proj S i x)) ts (TrPost kp tcx ts Γk Γ e) := by
   subst henv
   have hsrc : ts.src.tm e = .proj S i (ts.src.tm x) := by rw [src_tm_node hT hx]; rfl
   have hbel : x < e := src_children hT hx
@@ -1843,7 +1849,7 @@ theorem tok_proj {ts : TSt} (hM : MetaK env) (hI : ProjInj env tcx.u) (hT : TOK 
               (hje8.le hT8.hu.store hE9.u.store) hwe hps9 hpm9 hpw hls) ?_
             rintro j ts' hT' hE' ⟨img, hTrI, hI', hw⟩
             exact ⟨img, by rw [hsrc]; exact hTrI, hI', hw⟩
-          | bvar _ | sort _ | app _ _ | lam _ _ | pi _ _ | fvar _ _ => exact tok_throw _ _ _
+          | bvar _ | sort _ | app _ _ | lam _ _ | pi _ _ | fvar _ _ | lit _ => exact tok_throw _ _ _
         · exact tok_throw _ _ _
       · exact tok_throw _ _ _
     · exact tok_throw _ _ _
@@ -1852,10 +1858,10 @@ theorem tok_proj {ts : TSt} (hM : MetaK env) (hI : ProjInj env tcx.u) (hT : TOK 
 /-- The state after `tr` records an image. -/
 abbrev memoState (ts : TSt) (t e j : Nat) : TSt := { ts with memo := ts.memo.insert (t, e) j }
 
-theorem TOK.insMemo {ts : TSt} (hT : TOK env tcx ts) {t c : Nat} {Γk : List Expr} {Γ : List VExpr}
-    (hch : TCh tcx ts.tc ts.src t c Γk Γ) {e j : Nat} (he : e < ts.src.size)
-    {img : VExpr} (hTr : TrKt tcx Γk Γ (ts.src.tm e) img) (hm : ImgAt ts.u.s Γ j (normLvE img))
-    (hw : LevelsWF tcx.Us.length img) : TOK env tcx (memoState ts t e j) where
+theorem TOK.insMemo {kp : Soulgem.Spec.KProfile} {ts : TSt} (hT : TOK kp env tcx ts) {t c : Nat} {Γk : List Expr} {Γ : List VExpr}
+    (hch : TCh kp tcx ts.tc ts.src t c Γk Γ) {e j : Nat} (he : e < ts.src.size)
+    {img : VExpr} (hTr : TrKt kp tcx Γk Γ (ts.src.tm e) img) (hm : ImgAt ts.u.s Γ j (normLvE img))
+    (hw : LevelsWF tcx.Us.length img) : TOK kp env tcx (memoState ts t e j) where
   hu := hT.hu
   hle := hT.hle
   low := hT.low
@@ -1898,10 +1904,10 @@ theorem lookup_getElem? : ∀ {Γ : List VExpr} {i : Nat} {A : VExpr}, Lookup Γ
   | zero => exact ⟨_, rfl⟩
   | succ _ ih => simpa using ih
 
-theorem TrP.trK (hO : tcx.genv.Ordered) {e : Expr} {img : VExpr} (h : TrP tcx e img) :
+theorem TrP.trK {kp : Soulgem.Spec.KProfile} (hO : tcx.genv.Ordered) {e : Expr} {img : VExpr} (h : TrP kp tcx e img) :
     ∀ {Γk : List Expr} {Γ : List VExpr}, (∀ A ∈ Γ, LevelsWF tcx.Us.length A) →
       OnCtx (Γ.map normLvE) (tcx.genv.IsType tcx.Us.length) → LevelsWF tcx.Us.length img →
-      VExpr.WF tcx.genv tcx.Us.length (Γ.map normLvE) (normLvE img) → TrKt tcx Γk Γ e img := by
+      VExpr.WF tcx.genv tcx.Us.length (Γ.map normLvE) (normLvE img) → TrKt kp tcx Γk Γ e img := by
   induction h with
   | bvar =>
     intro Γk Γ _ hon _ hwf
@@ -1933,19 +1939,19 @@ theorem TrP.trK (hO : tcx.genv.Ordered) {e : Expr} {img : VExpr} (h : TrP tcx e 
     exact .forallE (isType_exact hO hl hon hw.1 ht) (isType_exact hO hl' hon' hw.2 hb) (iht hl hon hw.1 ⟨_, ht⟩)
       (ihb hl' hon' hw.2 ⟨_, hb⟩)
 
-theorem TrKt.sort_any {Γk : List Expr} {Γ : List VExpr} {u : Level} {img : VExpr}
-    (h : TrKt tcx Γk Γ (.sort u) img) (Γk' : List Expr) (Γ' : List VExpr) : TrKt tcx Γk' Γ' (.sort u) img := by
+theorem TrKt.sort_any {kp : Soulgem.Spec.KProfile} {Γk : List Expr} {Γ : List VExpr} {u : Level} {img : VExpr}
+    (h : TrKt kp tcx Γk Γ (.sort u) img) (Γk' : List Expr) (Γ' : List VExpr) : TrKt kp tcx Γk' Γ' (.sort u) img := by
   cases h with
   | sort h1 => exact .sort h1
 
-theorem TrKt.const_any {Γk : List Expr} {Γ : List VExpr} {k : Name} {us : List Level} {img : VExpr}
-    (h : TrKt tcx Γk Γ (.const k us) img) (Γk' : List Expr) (Γ' : List VExpr) :
-    TrKt tcx Γk' Γ' (.const k us) img := by
+theorem TrKt.const_any {kp : Soulgem.Spec.KProfile} {Γk : List Expr} {Γ : List VExpr} {k : Name} {us : List Level} {img : VExpr}
+    (h : TrKt kp tcx Γk Γ (.const k us) img) (Γk' : List Expr) (Γ' : List VExpr) :
+    TrKt kp tcx Γk' Γ' (.const k us) img := by
   cases h with
   | const h1 h2 h3 => exact .const h1 h2 h3
 
-theorem TrKt.lit_any {Γk : List Expr} {Γ : List VExpr} {l : Literal} {img : VExpr}
-    (h : TrKt tcx Γk Γ (.lit l) img) (Γk' : List Expr) (Γ' : List VExpr) : TrKt tcx Γk' Γ' (.lit l) img := by
+theorem TrKt.lit_any {kp : Soulgem.Spec.KProfile} {Γk : List Expr} {Γ : List VExpr} {l : Literal} {img : VExpr}
+    (h : TrKt kp tcx Γk Γ (.lit l) img) (Γk' : List Expr) (Γ' : List VExpr) : TrKt kp tcx Γk' Γ' (.lit l) img := by
   cases h with
   | litNat h1 => exact .litNat h1
   | litStr h1 => exact .litStr h1
@@ -1953,24 +1959,24 @@ theorem TrKt.lit_any {Γk : List Expr} {Γ : List VExpr} {l : Literal} {img : VE
   | litStrV h1 h2 h3 => exact .litStrV h1 h2 h3
 
 /-- What `trP` delivers: a `TrP` image of source id `e` (read in `ts`), its store id in `ts'`. -/
-def PureImg (tcx : TCx) (ts : TSt) (e j : Nat) (ts' : TSt) : Prop :=
-  ∃ img, TrP tcx (ts.src.tm e) img ∧ j < ts'.u.s.size ∧ ts'.u.s.lvl j = 0 ∧
+def PureImg (kp : Soulgem.Spec.KProfile) (tcx : TCx) (ts : TSt) (e j : Nat) (ts' : TSt) : Prop :=
+  ∃ img, TrP kp tcx (ts.src.tm e) img ∧ j < ts'.u.s.size ∧ ts'.u.s.lvl j = 0 ∧
     (∀ L k, ts'.u.s.tm j L k = normLvE img) ∧ LevelsWF tcx.Us.length img
 
-theorem PureImg.mono {ts ts1 ts2 : TSt} (hE : TExt ts1 ts2) {e j : Nat} (h : PureImg tcx ts e j ts1) :
-    PureImg tcx ts e j ts2 := by
+theorem PureImg.mono {kp : Soulgem.Spec.KProfile} {ts ts1 ts2 : TSt} (hE : TExt ts1 ts2) {e j : Nat} (h : PureImg kp tcx ts e j ts1) :
+    PureImg kp tcx ts e j ts2 := by
   obtain ⟨img, h1, h2, h3, h4, h5⟩ := h
   exact ⟨img, h1, hE.lt h2, by rw [hE.u.store.lvl _ h2]; exact h3, fun L k => by rw [hE.tm h2]; exact h4 L k, h5⟩
 
 /-- `trP`'s recursive calls' contract. -/
-def PRecSpec (env : VEnv) (tcx : TCx) (rec : Nat → TM (Option Nat)) : Prop :=
-  ∀ {ts : TSt}, TOK env tcx ts → ∀ {e : Nat}, e < ts.src.size →
-    TOk env tcx (rec e) ts (fun r ts' => ∀ j, r = some j → PureImg tcx ts e j ts')
+def PRecSpec (kp : Soulgem.Spec.KProfile) (env : VEnv) (tcx : TCx) (rec : Nat → TM (Option Nat)) : Prop :=
+  ∀ {ts : TSt}, TOK kp env tcx ts → ∀ {e : Nat}, e < ts.src.size →
+    TOk kp env tcx (rec e) ts (fun r ts' => ∀ j, r = some j → PureImg kp tcx ts e j ts')
 
 abbrev pmState (ts : TSt) (e j : Nat) : TSt := { ts with pm := ts.pm.insert e j }
 
-theorem TOK.insPm {ts : TSt} (hT : TOK env tcx ts) {e j : Nat} (h : PureImg tcx ts e j ts) (he : e < ts.src.size) :
-    TOK env tcx (pmState ts e j) where
+theorem TOK.insPm {kp : Soulgem.Spec.KProfile} {ts : TSt} (hT : TOK kp env tcx ts) {e j : Nat} (h : PureImg kp tcx ts e j ts) (he : e < ts.src.size) :
+    TOK kp env tcx (pmState ts e j) where
   hu := hT.hu
   hle := hT.hle
   low := hT.low
@@ -2021,14 +2027,15 @@ theorem Store.tm_lvl0 {s : Store} (hs : s.Inv) (i : Nat) :
       rw [show tmOf s.v a = s.tm a from rfl, show tmOf s.v b = s.tm b from rfl, ih a hb.1 L k L' k' ha]
       first | rw [ih b hb.2 L k L' k' hb'] | rw [ih b hb.2 L (k + 1) L' (k' + 1) hb']
     | fvar l A => simp only [Node.level] at hlx; simp only [Store.lvl] at hl hlx; omega
+    | lit n => rfl
 
-theorem tok_trPNode (henv : tcx.genv = env) (hN : tcx.natRec = true → NatRec tcx.recs)
-    {rec : Nat → TM (Option Nat)} (hrec : PRecSpec env tcx rec) {ts : TSt} (hT : TOK env tcx ts) {e : Nat}
+theorem tok_trPNode {kp : Soulgem.Spec.KProfile} (henv : tcx.genv = env) (hN : tcx.natRec = true → NatRec tcx.recs)
+    {rec : Nat → TM (Option Nat)} (hrec : PRecSpec kp env tcx rec) {ts : TSt} (hT : TOK kp env tcx ts) {e : Nat}
     (he : e < ts.src.size) {x : SNode} (hx : ts.src.nodes[e]? = some x) :
-    TOk env tcx (TM.trPNode tcx rec x) ts (fun r ts' => ∀ j, r = some j → PureImg tcx ts e j ts') := by
-  have leaf : ∀ (P : TM Nat), TOk env tcx P ts (TrPost tcx ts [] [] e) → (∀ img, TrKt tcx [] [] (ts.src.tm e) img →
-      ∀ Γk Γ, TrKt tcx Γk Γ (ts.src.tm e) img) →
-      TOk env tcx (do return some (← P)) ts (fun r ts' => ∀ j, r = some j → PureImg tcx ts e j ts') := by
+    TOk kp env tcx (TM.trPNode kp tcx rec x) ts (fun r ts' => ∀ j, r = some j → PureImg kp tcx ts e j ts') := by
+  have leaf : ∀ (P : TM Nat), TOk kp env tcx P ts (TrPost kp tcx ts [] [] e) → (∀ img, TrKt kp tcx [] [] (ts.src.tm e) img →
+      ∀ Γk Γ, TrKt kp tcx Γk Γ (ts.src.tm e) img) →
+      TOk kp env tcx (do return some (← P)) ts (fun r ts' => ∀ j, r = some j → PureImg kp tcx ts e j ts') := by
     intro P hP hany
     refine tok_bind _ hP fun j ts1 hT1 _ hj => tok_pure _ hT1 fun j' h => ?_
     cases h
@@ -2057,6 +2064,7 @@ theorem tok_trPNode (henv : tcx.genv = env) (hN : tcx.natRec = true → NatRec t
     cases l with
     | natVal m => exact leaf _ (tok_litNat hT TCh.zero he hx henv hN) fun img h => by rw [hsrc] at h ⊢; exact h.lit_any
     | strVal s => exact leaf _ (tok_litStr hT TCh.zero he hx) fun img h => by rw [hsrc] at h ⊢; exact h.lit_any
+    | byteArrayVal _ => exact leaf _ tok_litByte fun img h => by rw [hsrc] at h ⊢; exact h.lit_any
   | letE => simp only [TM.trPNode]; exact tok_pure _ hT fun _ h => by cases h
   | proj => simp only [TM.trPNode]; exact tok_pure _ hT fun _ h => by cases h
   | app f a =>
@@ -2126,8 +2134,8 @@ theorem tok_trPNode (henv : tcx.genv = env) (hN : tcx.natRec = true → NatRec t
         rw [hmT, hmB]; rfl
     · exact tok_pure _ hT2 fun _ h => by cases h
 
-theorem tok_trP (henv : tcx.genv = env) (hN : tcx.natRec = true → NatRec tcx.recs) :
-    ∀ n, PRecSpec env tcx (TM.trP tcx n)
+theorem tok_trP {kp : Soulgem.Spec.KProfile} (henv : tcx.genv = env) (hN : tcx.natRec = true → NatRec tcx.recs) :
+    ∀ n, PRecSpec kp env tcx (TM.trP kp tcx n)
   | 0 => by
     intro hT e he
     simp only [TM.trP]
@@ -2158,10 +2166,10 @@ theorem tok_trP (henv : tcx.genv = env) (hN : tcx.natRec = true → NatRec tcx.r
       · rename_i j
         have hP := hr j rfl
         have he3 : e < ts3.src.size := hE3.srcLt he
-        have hP3 : PureImg tcx ts3 e j ts3 := by
+        have hP3 : PureImg kp tcx ts3 e j ts3 := by
           obtain ⟨img, h1, h2, h3, h4, h5⟩ := hP
           exact ⟨img, by rw [hE3.srcTm he]; exact h1, h2, h3, h4, h5⟩
-        have hmodify : TOk env tcx (modify fun st : TSt => let m := st.pm; let st := { st with pm := {} };
+        have hmodify : TOk kp env tcx (modify fun st : TSt => let m := st.pm; let st := { st with pm := {} };
             { st with pm := m.insert e j } : TM Unit) ts3 (fun _ ts' => ts' = pmState ts3 e j) := by
           intro a ts' h
           have e1 : (modify fun st : TSt => let m := st.pm; let st := { st with pm := {} };
@@ -2173,7 +2181,7 @@ theorem tok_trP (henv : tcx.genv = env) (hN : tcx.natRec = true → NatRec tcx.r
         rintro _ ts4 hT4 _ hts4
         subst hts4
         exact tok_pure _ hT4 fun j' h => by cases h; exact hP
-      · have hmodify : TOk env tcx (modify fun st : TSt => let p := st.pn; let st := { st with pn := {} };
+      · have hmodify : TOk kp env tcx (modify fun st : TSt => let p := st.pn; let st := { st with pn := {} };
             { st with pn := p.insert e } : TM Unit) ts3 (fun _ _ => True) := by
           intro a ts' h
           have e1 : (modify fun st : TSt => let p := st.pn; let st := { st with pn := {} };
@@ -2185,11 +2193,11 @@ theorem tok_trP (henv : tcx.genv = env) (hN : tcx.natRec = true → NatRec tcx.r
         rintro _ ts4 hT4 _ _
         exact tok_pure _ hT4 fun _ h => by cases h
 
-theorem tok_trCase {ts : TSt} (hM : MetaK env) (hI : ProjInj env tcx.u) (hT : TOK env tcx ts) {t c : Nat}
-    {Γk : List Expr} {Γ : List VExpr} (hch : TCh tcx ts.tc ts.src t c Γk Γ) (henv : tcx.genv = env)
-    (hN : tcx.natRec = true → NatRec tcx.recs) {rec : Nat → Nat → TM Nat} (hrec : RecSpec env tcx rec)
+theorem tok_trCase {kp : Soulgem.Spec.KProfile} {ts : TSt} (hM : MetaK env) (hI : ProjInj env tcx.u) (hT : TOK kp env tcx ts) {t c : Nat}
+    {Γk : List Expr} {Γ : List VExpr} (hch : TCh kp tcx ts.tc ts.src t c Γk Γ) (henv : tcx.genv = env)
+    (hN : tcx.natRec = true → NatRec tcx.recs) {rec : Nat → Nat → TM Nat} (hrec : RecSpec kp env tcx rec)
     {e : Nat} (he : e < ts.src.size) {x : SNode} (hx : ts.src.nodes[e]? = some x) :
-    TOk env tcx (TM.trCase tcx rec t c x) ts (TrPost tcx ts Γk Γ e) := by
+    TOk kp env tcx (TM.trCase kp tcx rec t c x) ts (TrPost kp tcx ts Γk Γ e) := by
   cases x with
   | bvar i => exact tok_bvar hT hch he hx
   | sort l => exact tok_sort hT hch he hx henv
@@ -2202,12 +2210,13 @@ theorem tok_trCase {ts : TSt} (hM : MetaK env) (hI : ProjInj env tcx.u) (hT : TO
     cases l with
     | natVal m => exact tok_litNat hT hch he hx henv hN
     | strVal s => exact tok_litStr hT hch he hx
+    | byteArrayVal _ => exact tok_litByte
   | proj S i y => exact tok_proj hM hI hT hch he hx henv hrec
 
-theorem tok_trNode {ts : TSt} (hM : MetaK env) (hI : ProjInj env tcx.u) (hT : TOK env tcx ts) {t c : Nat}
-    {Γk : List Expr} {Γ : List VExpr} (hch : TCh tcx ts.tc ts.src t c Γk Γ) (henv : tcx.genv = env)
-    (hN : tcx.natRec = true → NatRec tcx.recs) {rec : Nat → Nat → TM Nat} (hrec : RecSpec env tcx rec)
-    {e : Nat} (he : e < ts.src.size) : TOk env tcx (TM.trNode tcx rec t e) ts (TrPost tcx ts Γk Γ e) := by
+theorem tok_trNode {kp : Soulgem.Spec.KProfile} {ts : TSt} (hM : MetaK env) (hI : ProjInj env tcx.u) (hT : TOK kp env tcx ts) {t c : Nat}
+    {Γk : List Expr} {Γ : List VExpr} (hch : TCh kp tcx ts.tc ts.src t c Γk Γ) (henv : tcx.genv = env)
+    (hN : tcx.natRec = true → NatRec tcx.recs) {rec : Nat → Nat → TM Nat} (hrec : RecSpec kp env tcx rec)
+    {e : Nat} (he : e < ts.src.size) : TOk kp env tcx (TM.trNode kp tcx rec t e) ts (TrPost kp tcx ts Γk Γ e) := by
   unfold TM.trNode
   refine tok_bind _ (tok_ucx hT hch) ?_
   rintro c' ts1 hT1 hE1 ⟨hc', hts1⟩
@@ -2255,17 +2264,17 @@ theorem tok_trNode {ts : TSt} (hM : MetaK env) (hI : ProjInj env tcx.u) (hT : TO
 
 /-! ### Class T: a node translated one context out and lifted (`trLow`) -/
 
-theorem tok_smask {ts : TSt} (hT : TOK env tcx ts) (e : Nat) :
-    TOk env tcx (TM.smask e) ts (fun _ _ => True) := by
+theorem tok_smask {kp : Soulgem.Spec.KProfile} {ts : TSt} (hT : TOK kp env tcx ts) (e : Nat) :
+    TOk kp env tcx (TM.smask e) ts (fun _ _ => True) := by
   intro a ts' h
   have e1 : TM.smask e ts = .ok ((TM.smaskGo ts.src e).run ts.msk).1
       { ts with msk := ((TM.smaskGo ts.src e).run ts.msk).2, pn := ts.pn } := rfl
   rw [e1] at h; cases h
   exact ⟨hT.setAux _ _, TExt.aux _ _ _, trivial⟩
 
-theorem parentOf_tch {tc : Array (Nat × Nat × Nat)} {src : SStore} :
+theorem parentOf_tch {kp : Soulgem.Spec.KProfile} {tc : Array (Nat × Nat × Nat)} {src : SStore} :
     ∀ (k t to : Nat), TM.parentOf tc k t = some to → ∀ {c : Nat} {Γk : List Expr} {Γ : List VExpr},
-      TCh tcx tc src t c Γk Γ → ∃ (c' : Nat) (Γk' : List Expr) (Γ' : List VExpr) (Δk : List Expr) (Δ : List VExpr), TCh tcx tc src to c' Γk' Γ' ∧
+      TCh kp tcx tc src t c Γk Γ → ∃ (c' : Nat) (Γk' : List Expr) (Γ' : List VExpr) (Δk : List Expr) (Δ : List VExpr), TCh kp tcx tc src to c' Γk' Γ' ∧
         Γk = Δk ++ Γk' ∧ Γ = Δ ++ Γ' ∧ Δ.length = k ∧ Δk.length = k
   | 0, t, to, h, c, Γk, Γ, hch => by
     simp only [TM.parentOf, Option.some.injEq] at h
@@ -2280,8 +2289,8 @@ theorem parentOf_tch {tc : Array (Nat × Nat × Nat)} {src : SStore} :
       exact ⟨c', Γk', Γ', src.tm sid :: Δk, img :: Δ, h1, by rw [h2]; rfl, by rw [h3]; rfl, by simp [h4],
         by simp [h5]⟩
 
-theorem tok_lowerT {ts : TSt} (hT : TOK env tcx ts) {k e : Nat} (he : e < ts.src.size) :
-    TOk env tcx (TM.lowerT k e) ts (fun o ts' => ∀ j, o = some j → j < ts'.src.size ∧
+theorem tok_lowerT {kp : Soulgem.Spec.KProfile} {ts : TSt} (hT : TOK kp env tcx ts) {k e : Nat} (he : e < ts.src.size) :
+    TOk kp env tcx (TM.lowerT k e) ts (fun o ts' => ∀ j, o = some j → j < ts'.src.size ∧
       ts.src.tm e = liftE k (ts'.src.tm j) 0) := by
   intro a ts' h
   have hspec := slowerGo_spec e k 0 (ts.src, {}, ts.lowM) hT.hs hT.low he
@@ -2305,11 +2314,11 @@ theorem Store.Fits.append {s : Store} (hs : s.Inv) {Γ : List VExpr} {e : Nat} (
   | nil => exact h
   | cons B Δ ih => exact Store.Fits.cons hs B ih
 
-theorem tok_trLow (hO : tcx.genv.Ordered)
-    (hC : LookClosed tcx.look ∧ IotaClosed tcx.kv ∧ SiteClosed tcx.kv.core tcx.recs) {ts : TSt} (hT : TOK env tcx ts) {t c : Nat} {Γk : List Expr}
-    {Γ : List VExpr} (hch : TCh tcx ts.tc ts.src t c Γk Γ) {rec : Nat → Nat → TM Nat} (hrec : RecSpec env tcx rec)
+theorem tok_trLow {kp : Soulgem.Spec.KProfile} (hO : tcx.genv.Ordered)
+    (hC : LookClosed tcx.look ∧ IotaClosed tcx.kv ∧ SiteClosed kp tcx.kv.core tcx.recs) {ts : TSt} (hT : TOK kp env tcx ts) {t c : Nat} {Γk : List Expr}
+    {Γ : List VExpr} (hch : TCh kp tcx ts.tc ts.src t c Γk Γ) {rec : Nat → Nat → TM Nat} (hrec : RecSpec kp env tcx rec)
     {e : Nat} (he : e < ts.src.size) :
-    TOk env tcx (TM.trLow rec t e) ts (fun o ts' => ∀ r, o = some r → TrPost tcx ts Γk Γ e r ts') := by
+    TOk kp env tcx (TM.trLow rec t e) ts (fun o ts' => ∀ r, o = some r → TrPost kp tcx ts Γk Γ e r ts') := by
   unfold TM.trLow
   refine tok_bind _ (tok_smask hT e) ?_
   rintro m ts1 hT1 hE1 -
@@ -2342,13 +2351,13 @@ theorem tok_trLow (hO : tcx.genv.Ordered)
     · exact tok_pure _ hT2 fun _ h => by cases h
   · exact tok_pure _ hT1 fun _ h => by cases h
 
-theorem tok_trOne {ts : TSt} (hM : MetaK env) (hI : ProjInj env tcx.u) (hT : TOK env tcx ts) {t c : Nat}
-    {Γk : List Expr} {Γ : List VExpr} (hch : TCh tcx ts.tc ts.src t c Γk Γ) (henv : tcx.genv = env)
-    (hN : tcx.natRec = true → NatRec tcx.recs) {rec : Nat → Nat → TM Nat} (hrec : RecSpec env tcx rec)
-    {e : Nat} (he : e < ts.src.size) : TOk env tcx (TM.trOne tcx rec t e) ts (TrPost tcx ts Γk Γ e) := by
+theorem tok_trOne {kp : Soulgem.Spec.KProfile} {ts : TSt} (hM : MetaK env) (hI : ProjInj env tcx.u) (hT : TOK kp env tcx ts) {t c : Nat}
+    {Γk : List Expr} {Γ : List VExpr} (hch : TCh kp tcx ts.tc ts.src t c Γk Γ) (henv : tcx.genv = env)
+    (hN : tcx.natRec = true → NatRec tcx.recs) {rec : Nat → Nat → TM Nat} (hrec : RecSpec kp env tcx rec)
+    {e : Nat} (he : e < ts.src.size) : TOk kp env tcx (TM.trOne kp tcx rec t e) ts (TrPost kp tcx ts Γk Γ e) := by
   unfold TM.trOne
-  have hlow : TOk env tcx (if tcx.cl then TM.trLow rec t e else pure none) ts
-      (fun o ts' => ∀ r, o = some r → TrPost tcx ts Γk Γ e r ts') := by
+  have hlow : TOk kp env tcx (if tcx.cl then TM.trLow rec t e else pure none) ts
+      (fun o ts' => ∀ r, o = some r → TrPost kp tcx ts Γk Γ e r ts') := by
     split
     · rename_i hcl
       exact tok_trLow (by rw [henv]; exact hM.ordered) (hT.cl hcl) hT hch hrec he
@@ -2361,8 +2370,8 @@ theorem tok_trOne {ts : TSt} (hM : MetaK env) (hI : ProjInj env tcx.u) (hT : TOK
     exact tok_weaken (tok_trNode hM hI hT1 (hch.ext hE1) henv hN hrec (hE1.srcLt he))
       fun j ts2 _ _ hP => hP.ext hE1 he
 
-theorem tr_ok (hM : MetaK env) (hI : ProjInj env tcx.u) (henv : tcx.genv = env)
-    (hN : tcx.natRec = true → NatRec tcx.recs) : ∀ n, RecSpec env tcx (TM.tr tcx n)
+theorem tr_ok {kp : Soulgem.Spec.KProfile} (hM : MetaK env) (hI : ProjInj env tcx.u) (henv : tcx.genv = env)
+    (hN : tcx.natRec = true → NatRec tcx.recs) : ∀ n, RecSpec kp env tcx (TM.tr kp tcx n)
   | 0 => by
     intro hT t c Γk Γ hch e he a ts' h
     simp only [TM.tr] at h
@@ -2382,8 +2391,8 @@ theorem tr_ok (hM : MetaK env) (hI : ProjInj env tcx.u) (henv : tcx.genv = env)
       intro j ts2 hT2 hE2 hP
       obtain ⟨img, hTr, hj, hw⟩ := hP
       have hch2 := hch.ext hE2
-      have hTr2 : TrKt tcx Γk Γ (ts2.src.tm e) img := by rw [hE2.srcTm he]; exact hTr
-      have hmodify : TOk env tcx (modify fun st : TSt => let m := st.memo; let st := { st with memo := {} };
+      have hTr2 : TrKt kp tcx Γk Γ (ts2.src.tm e) img := by rw [hE2.srcTm he]; exact hTr
+      have hmodify : TOk kp env tcx (modify fun st : TSt => let m := st.memo; let st := { st with memo := {} };
           { st with memo := m.insert (t, e) j } : TM Unit) ts2 (fun _ ts' => ts' = memoState ts2 t e j) := by
         intro a ts' h
         have e1 : (modify fun st : TSt => let m := st.memo; let st := { st with memo := {} };
@@ -2396,11 +2405,11 @@ theorem tr_ok (hM : MetaK env) (hI : ProjInj env tcx.u) (henv : tcx.genv = env)
       subst hts3
       exact tok_pure j hT3 ⟨img, hTr, hj, hw⟩
 
-theorem TM.tr_sound {ts : TSt} (hM : MetaK env) (hI : ProjInj env tcx.u) (henv : tcx.genv = env)
-    (hN : tcx.natRec = true → NatRec tcx.recs) (hT : TOK env tcx ts) {t c : Nat} {Γk : List Expr}
-    {Γ : List VExpr} (hch : TCh tcx ts.tc ts.src t c Γk Γ) {e : Nat} (he : e < ts.src.size) (n : Nat)
-    {j : Nat} {ts' : TSt} (h : TM.tr tcx n t e ts = .ok j ts') :
-    TOK env tcx ts' ∧ TExt ts ts' ∧ ∃ img, TrKt tcx Γk Γ (ts.src.tm e) img ∧ ImgAt ts'.u.s Γ j (normLvE img) ∧
+theorem TM.tr_sound {kp : Soulgem.Spec.KProfile} {ts : TSt} (hM : MetaK env) (hI : ProjInj env tcx.u) (henv : tcx.genv = env)
+    (hN : tcx.natRec = true → NatRec tcx.recs) (hT : TOK kp env tcx ts) {t c : Nat} {Γk : List Expr}
+    {Γ : List VExpr} (hch : TCh kp tcx ts.tc ts.src t c Γk Γ) {e : Nat} (he : e < ts.src.size) (n : Nat)
+    {j : Nat} {ts' : TSt} (h : TM.tr kp tcx n t e ts = .ok j ts') :
+    TOK kp env tcx ts' ∧ TExt ts ts' ∧ ∃ img, TrKt kp tcx Γk Γ (ts.src.tm e) img ∧ ImgAt ts'.u.s Γ j (normLvE img) ∧
       LevelsWF tcx.Us.length img :=
   tr_ok hM hI henv hN n hT hch he j ts' h
 end

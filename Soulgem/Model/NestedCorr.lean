@@ -29,7 +29,7 @@ theorem interp_key (M₀ MJ : CInterp V) (ls : List Nat) (lv : List VLevel) (Ds 
 
 section Fields
 variable {M : CInterp V} {env env₁ : VEnv} {b : SBlock} (S : Setting M env env₁ b)
-  {MJ : CInterp V} {envJ envJ₁ : VEnv} {r : RBlock} (cJ : CanonR M env r MJ envJ envJ₁)
+  {MJ : CInterp V} {envJ envJ₁ : VEnv} {r : RBlock} (cJ : CanonR kp M env r MJ envJ envJ₁)
   {lv : List VLevel} {Ds : List VExpr}
 
 include S cJ in

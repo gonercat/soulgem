@@ -2,6 +2,7 @@ module
 
 public import Soulgem.CoreModel
 public import Soulgem.Model.BlockMinor
+public import Soulgem.Spec.Env
 import all Init.Data.Nat.Bitwise.Basic
 import all Init.Data.Repr
 import all Init.Prelude
@@ -13,6 +14,7 @@ import all Lean.Level
 
 namespace Soulgem.QuotId
 open ConLeche ConLeche.SetTheory Lean4Lean Soulgem Soulgem.Core
+open Soulgem.Spec (addQuotK quotConstK quotTyMax1)
 
 universe u
 variable {V : Type u} [SetTheory V]
@@ -22,14 +24,14 @@ variable {V : Type u} [SetTheory V]
 /-- The four names `addQuot` adds. -/
 def quotNames : List Name := [`Quot, `Quot.mk, `Quot.lift, `Quot.ind]
 
-theorem addQuot_spec {env env' : VEnv} (h : env.addQuot = some env') :
+theorem addQuot_spec {kp : Soulgem.Spec.KProfile} {env env' : VEnv} (h : addQuotK kp env = some env') :
     (∀ c ∈ quotNames, env.constants c = none) ∧
     (∀ n, env'.constants n =
       if n = `Quot.ind then some quotIndConst else if n = `Quot.lift then some quotLiftConst
-      else if n = `Quot.mk then some quotMkConst else if n = `Quot then some quotConst
+      else if n = `Quot.mk then some quotMkConst else if n = `Quot then some (quotConstK kp)
       else env.constants n) ∧
     (∀ df, env'.defeqs df ↔ df = quotDefEq ∨ env.defeqs df) := by
-  simp only [VEnv.addQuot, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+  simp only [addQuotK, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
   obtain ⟨e1, h1, e2, h2, e3, h3, e4, h4, h5⟩ := h
   cases h5
   unfold VEnv.addConst at h1 h2 h3 h4
@@ -60,14 +62,14 @@ theorem addQuot_spec {env env' : VEnv} (h : env.addQuot = some env') :
     simp [e1, e2, e3, e4, Ne.symm e1, Ne.symm e2, Ne.symm e3, Ne.symm e4]
   · simp [VEnv.addDefEq]
 
-theorem addQuot_le {env env' : VEnv} (h : env.addQuot = some env') : env ≤ env' := by
+theorem addQuot_le {kp : Soulgem.Spec.KProfile} {env env' : VEnv} (h : addQuotK kp env = some env') : env ≤ env' := by
   obtain ⟨hf, hc, hd⟩ := addQuot_spec h
   refine ⟨fun {n a} hn => ?_, fun hdf => (hd _).mpr (.inr hdf)⟩
   have hn' : n ∉ quotNames := fun hm => by rw [hf n hm] at hn; cases hn
   simp only [quotNames, List.mem_cons, List.not_mem_nil, or_false, not_or] at hn'
   rw [hc, ite_eq_right hn'.2.2.2, ite_eq_right hn'.2.2.1, ite_eq_right hn'.2.1, ite_eq_right hn'.1, hn]
 
-theorem addQuot_new {env env' : VEnv} (h : env.addQuot = some env') :
+theorem addQuot_new {kp : Soulgem.Spec.KProfile} {env env' : VEnv} (h : addQuotK kp env = some env') :
     ∀ c, Dom env' c → ¬ Dom env c → c ∈ quotNames := by
   obtain ⟨-, hc, -⟩ := addQuot_spec h
   intro c h1 h2
@@ -157,6 +159,20 @@ theorem mem_quot (ls : List Nat) (ρ : List V) :
     simpa only [quotTel, Ext_cons_iff, Ext_nil_iff] using hxs
   simpa [interp, VLevel.eval] using hα
 
+theorem mem_quotK (kp : Soulgem.Spec.KProfile) (ls : List Nat) (ρ : List V) :
+    qModel M `Quot ls ∈ˢ interp (qModel M) ls (quotConstK kp).type ρ := by
+  unfold quotConstK
+  cases kp.quotMax1
+  · exact mem_quot ls ρ
+  rw [interp_closed (qModel M) ls (by simp [quotTyMax1, quot_ty, quotTel, relTy, forallTel, VExpr.ClosedN]) ρ]
+  rw [show quotTyMax1 quotConst.type = forallTel quotTel (.sort (.max (.succ .zero) (.param 0))) from rfl,
+    qModel_quot]
+  refine lamTel_mem fun xs hxs => ?_
+  obtain ⟨α, _, rfl, hα, r, _, rfl, -, rfl⟩ := by
+    simpa only [quotTel, Ext_cons_iff, Ext_nil_iff] using hxs
+  have hα' : α ∈ˢ (univ (ls.getD 0 0) : V) := by simpa [interp, VLevel.eval] using hα
+  simpa [interp, VLevel.eval] using univ_mono (Nat.le_max_right 1 _) _ hα'
+
 theorem mem_mk (ls : List Nat) (hl : ls.length = 1) (ρ : List V) :
     qModel M `Quot.mk ls ∈ˢ interp (qModel M) ls quotMkConst.type ρ := by
   obtain ⟨u, rfl⟩ := ls1 hl
@@ -230,8 +246,8 @@ theorem iota_quot (ls : List Nat) (hl : ls.length = 2) (ρ : List V) :
 theorem quotReady_dom {env : VEnv} (hq : env.QuotReady) : Dom env `Eq := by
   unfold Dom; rw [hq]; nofun
 
-theorem addQuot_model {M : CInterp V} {env env' : VEnv} (hM : IsModel M env) (hG : Good env)
-    (hq : env.QuotReady) (h : env.addQuot = some env') :
+theorem addQuot_model {kp : Soulgem.Spec.KProfile} {M : CInterp V} {env env' : VEnv} (hM : IsModel M env) (hG : Good env)
+    (hq : env.QuotReady) (h : addQuotK kp env = some env') :
     IsModel (qModel M) env' ∧ Good env' ∧ env ≤ env' ∧ ∀ c, Dom env c → qModel M c = M c := by
   obtain ⟨hf, hc, hd⟩ := addQuot_spec h
   have hle := addQuot_le h
@@ -256,7 +272,7 @@ theorem addQuot_model {M : CInterp V} {env env' : VEnv} (hM : IsModel M env) (hG
     split at hci; · cases hci; subst_vars; exact mem_ind ls hl ρ
     split at hci; · cases hci; subst_vars; exact mem_lift ls hl ρ
     split at hci; · cases hci; subst_vars; exact mem_mk ls hl ρ
-    split at hci; · cases hci; subst_vars; exact mem_quot ls ρ
+    split at hci; · cases hci; subst_vars; exact mem_quotK kp ls ρ
     exact hM'.const hci ls hl ρ
   · rcases (hd df).mp hdf with rfl | hdf
     · exact iota_quot ls hl ρ
@@ -266,7 +282,8 @@ theorem addQuot_model {M : CInterp V} {env env' : VEnv} (hM : IsModel M env) (hG
     split at hci; · cases hci; simp [quotInd_ty, quotIndTel, relTy, forallTel, VExpr.ClosedN]
     split at hci; · cases hci; simp [quotLift_ty, quotLiftTel, relTy, cTy, forallTel, VExpr.ClosedN]
     split at hci; · cases hci; simp [quotMk_ty, quotMkTel, relTy, forallTel, VExpr.ClosedN]
-    split at hci; · cases hci; simp [quot_ty, quotTel, relTy, forallTel, VExpr.ClosedN]
+    split at hci; · cases hci; unfold quotConstK; cases kp.quotMax1 <;>
+      simp [quotTyMax1, quot_ty, quotTel, relTy, forallTel, VExpr.ClosedN]
     exact (hG.1.1 hci).choose_spec.1
   · rcases (hd df).mp hdf with rfl | hdf
     · rw [defeq_eq]; simp [relTy, cTy, VExpr.ClosedN]
@@ -276,7 +293,7 @@ theorem addQuot_model {M : CInterp V} {env env' : VEnv} (hM : IsModel M env) (hG
     split at hci; · cases hci; exact hcn _ (by decide)
     split at hci; · cases hci; exact hcn _ (by decide)
     split at hci; · cases hci; exact hcn _ (by decide)
-    split at hci; · cases hci; exact hcn _ (by decide)
+    split at hci; · cases hci; exact hcn _ (by unfold quotConstK; cases kp.quotMax1 <;> decide)
     exact ((hG.2.1 hci).choose_spec.1).mono fun c => hD c ∘ .inr
   · rcases (hd df).mp hdf with rfl | hdf
     · exact ⟨⟨hcn _ (by decide), hcn _ (by decide)⟩, hcn _ (by decide), hcn _ (by decide)⟩

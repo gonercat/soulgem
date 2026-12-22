@@ -43,10 +43,10 @@ theorem addFold_absent {env e : VEnv} {cs : List (Name × VConstant)} (hf : addF
     · exact absurd (hyc ▸ List.mem_map_of_mem hy) hc
     · rw [h0] at h; cases h
 
-theorem plain_add_exists (b : SBlock) (env : VEnv)
-    (hnd : ((typeConsts b ++ ctorConsts b ++ recConsts b).map (·.1)).Nodup)
-    (habs : ∀ c ∈ (typeConsts b ++ ctorConsts b ++ recConsts b).map (·.1), env.constants c = none) :
-    ∃ env', b.add env = some env' := by
+theorem plain_add_exists {kp : Soulgem.Spec.KProfile} (b : SBlock) (env : VEnv)
+    (hnd : ((typeConsts b ++ ctorConsts b ++ recConsts kp b).map (·.1)).Nodup)
+    (habs : ∀ c ∈ (typeConsts b ++ ctorConsts b ++ recConsts kp b).map (·.1), env.constants c = none) :
+    ∃ env', b.add kp env = some env' := by
   simp only [List.map_append, List.append_assoc] at hnd habs
   have hT := List.nodup_append.mp hnd
   obtain ⟨hndT, hnd2, hdisj⟩ := hT
@@ -58,11 +58,11 @@ theorem plain_add_exists (b : SBlock) (env : VEnv)
     refine addFold_absent h1 (fun hm => hdisj _ hm _ (List.mem_append_left _ (List.mem_map_of_mem hx)) rfl)
       (habs _ ?_)
     simp only [List.mem_append, List.mem_map]; exact .inr (.inl ⟨x, hx, rfl⟩))
-  obtain ⟨e3, h3⟩ := addFold_exists (recConsts b) e2 hndR (fun x hx => by
+  obtain ⟨e3, h3⟩ := addFold_exists (recConsts kp b) e2 hndR (fun x hx => by
     refine addFold_absent h2 (fun hm => hdisj2 _ hm _ (List.mem_map_of_mem hx) rfl)
       (addFold_absent h1 (fun hm => hdisj _ hm _ (List.mem_append_right _ (List.mem_map_of_mem hx)) rfl) (habs _ ?_))
     simp only [List.mem_append, List.mem_map]; exact .inr (.inr ⟨x, hx, rfl⟩))
-  refine ⟨iotaFold b e3, ?_⟩
+  refine ⟨iotaFold kp b e3, ?_⟩
   unfold SBlock.add
   simp only [bind, Option.bind]
   rw [BlockModel.withTypes_eq, h1]
@@ -72,16 +72,16 @@ theorem plain_add_exists (b : SBlock) (env : VEnv)
   rw [h2']
   simp only []
   have h3' : (List.range b.ntypes).foldlM
-      (fun e d => e.addConst (b.recName d) { uvars := b.recUvars, type := b.recType d }) e2 = some e3 := by
+      (fun e d => e.addConst (b.recName d) { uvars := b.recUvars kp, type := b.recType kp d }) e2 = some e3 := by
     simpa [addFold, recConsts, List.foldlM_map] using h3
   rw [h3']
   rfl
 
-theorem nested_add_exists (tr : Translated) (b : SBlock) (nuser : Nat) (env : VEnv)
-    (hnd : ((nTypeConsts b nuser ++ nCtorConsts tr b nuser ++ nRecConsts tr b nuser).map (·.1)).Nodup)
-    (habs : ∀ c ∈ (nTypeConsts b nuser ++ nCtorConsts tr b nuser ++ nRecConsts tr b nuser).map (·.1),
+theorem nested_add_exists {kp : Soulgem.Spec.KProfile} (tr : Translated) (b : SBlock) (nuser : Nat) (env : VEnv)
+    (hnd : ((nTypeConsts b nuser ++ nCtorConsts tr b nuser ++ nRecConsts kp tr b nuser).map (·.1)).Nodup)
+    (habs : ∀ c ∈ (nTypeConsts b nuser ++ nCtorConsts tr b nuser ++ nRecConsts kp tr b nuser).map (·.1),
       env.constants c = none) :
-    ∃ env', addNested tr b nuser env = some env' := by
+    ∃ env', addNested kp tr b nuser env = some env' := by
   simp only [List.map_append, List.append_assoc] at hnd habs
   obtain ⟨hndT, hnd2, hdisj⟩ := List.nodup_append.mp hnd
   obtain ⟨hndC, hndR, hdisj2⟩ := List.nodup_append.mp hnd2
@@ -91,11 +91,11 @@ theorem nested_add_exists (tr : Translated) (b : SBlock) (nuser : Nat) (env : VE
     refine addFold_absent h1 (fun hm => hdisj _ hm _ (List.mem_append_left _ (List.mem_map_of_mem hx)) rfl)
       (habs _ ?_)
     simp only [List.mem_append, List.mem_map]; exact .inr (.inl ⟨x, hx, rfl⟩))
-  obtain ⟨e3, h3⟩ := addFold_exists (nRecConsts tr b nuser) e2 hndR (fun x hx => by
+  obtain ⟨e3, h3⟩ := addFold_exists (nRecConsts kp tr b nuser) e2 hndR (fun x hx => by
     refine addFold_absent h2 (fun hm => hdisj2 _ hm _ (List.mem_map_of_mem hx) rfl)
       (addFold_absent h1 (fun hm => hdisj _ hm _ (List.mem_append_right _ (List.mem_map_of_mem hx)) rfl) (habs _ ?_))
     simp only [List.mem_append, List.mem_map]; exact .inr (.inr ⟨x, hx, rfl⟩))
-  refine ⟨nIotaFold tr b nuser e3, ?_⟩
+  refine ⟨nIotaFold kp tr b nuser e3, ?_⟩
   unfold addNested
   simp only [bind, Option.bind]
   have h1' : (b.types.take nuser).foldlM
@@ -111,8 +111,8 @@ theorem nested_add_exists (tr : Translated) (b : SBlock) (nuser : Nat) (env : VE
     simpa [addFold, nCtorConsts, List.foldlM_map] using h2
   rw [h2']
   simp only []
-  have h3' : (nestedRecs tr b nuser).foldlM
-      (fun e r => e.addConst r.name ({ uvars := b.recUvars, type := r.type } : VConstant)) e2 = some e3 := by
+  have h3' : (nestedRecs kp tr b nuser).foldlM
+      (fun e r => e.addConst r.name ({ uvars := b.recUvars kp, type := r.type } : VConstant)) e2 = some e3 := by
     simpa [addFold, nRecConsts, List.foldlM_map] using h3
   rw [h3']
   rfl

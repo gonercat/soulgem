@@ -79,7 +79,7 @@ theorem eqLTelB_sound {lv : List VLevel} {Ds : List VExpr} :
     exact ⟨eqLB_sound h.1, eqLTelB_sound h.2⟩
   | _, [], _ :: _, h | _, _ :: _, [], h => by simp [eqLTelB] at h
 
-variable (tr : Translated) (b : SBlock) (nuser : Nat)
+variable (kp : Soulgem.Spec.KProfile) (tr : Translated) (b : SBlock) (nuser : Nat)
 
 /-- `a` and `b` differ in shape, or two corresponding levels differ at the assignment `ls`: a refutation of `EqL`. -/
 def keyDiffB (ls : List Nat) : VExpr → VExpr → Bool
@@ -175,6 +175,7 @@ theorem keyRefB_sound {F : Fam} {r : RBlock} {g σ : Nat} (h : keyRefB tr b F r 
   obtain ⟨ls, -, hd⟩ := List.any_eq_true.mp h
   exact keyDiffB_sound hd he
 
+include kp in
 def fieldCorrB (F : Fam) (earlier : Nat → Bool) (r : RBlock) (k : Nat) (fb fJ : SField) : Bool :=
   match fJ.cert, fb.cert with
   | .recursive xs m idx, .recursive xs' s idx' =>
@@ -190,7 +191,7 @@ def fieldCorrB (F : Fam) (earlier : Nat → Bool) (r : RBlock) (k : Nat) (fb fJ 
       | none => true) ||
     (eqLB (tr.restoreBody [] b.nparams fb.ty (b.nparams + k))
         (atKey F.lv F.Ds k (r.tr.restoreBody [] r.b.nparams fJ.ty (r.b.nparams + k))) &&
-      RestoreSafe r.tr r.b r.nuser &&
+      RestoreSafe kp r.tr r.b r.nuser &&
       uniformOcc ((r.b.types.take r.nuser).map (·.name)) (ownLevels r.b.uvars) r.b.nparams fJ.ty
         (r.b.nparams + k) &&
       (match fb.cert with
@@ -202,8 +203,8 @@ def fieldCorrB (F : Fam) (earlier : Nat → Bool) (r : RBlock) (k : Nat) (fb fJ 
 
 theorem fieldCorrB_sound {F : Fam} {earlier : Nat → Bool} {E : Nat → Prop}
     (hE : ∀ g, earlier g = true → E g) {r : RBlock} {k : Nat} {fb fJ : SField}
-    (h : fieldCorrB tr b nuser F earlier r k fb fJ = true) :
-    FieldCorr tr b nuser F E r k fb fJ := by
+    (h : fieldCorrB kp tr b nuser F earlier r k fb fJ = true) :
+    FieldCorr kp tr b nuser F E r k fb fJ := by
   unfold fieldCorrB at h
   unfold FieldCorr
   cases hJ : fJ.cert <;> cases hb : fb.cert <;> simp only [hJ, hb] at h ⊢
@@ -235,6 +236,7 @@ theorem fieldCorrB_sound {F : Fam} {earlier : Nat → Bool} {E : Nat → Prop}
         · obtain ⟨σ, hσ, hk⟩ := List.any_eq_true.mp hk
           exact Or.inr ⟨σ, List.mem_range.mp hσ, keyRelB_sound tr hk⟩
 
+include kp in
 def ctorCorrB (F : Fam) (earlier : Nat → Bool) (r : RBlock) (a : Aux) (tJ : SType)
     (cb cJ : SCtor) : Bool :=
   cb.name == cJ.name.replacePrefix tJ.name a.name &&
@@ -242,33 +244,34 @@ def ctorCorrB (F : Fam) (earlier : Nat → Bool) (r : RBlock) (a : Aux) (tJ : ST
   cb.fields.length == cJ.fields.length &&
   all₂ (fun e e' => eqLB e (atKey F.lv F.Ds cb.fields.length e')) cb.idx cJ.idx &&
   (List.range cb.fields.length).all fun k => match cb.fields[k]?, cJ.fields[k]? with
-    | some fb, some fJ => fieldCorrB tr b nuser F earlier r k fb fJ
+    | some fb, some fJ => fieldCorrB kp tr b nuser F earlier r k fb fJ
     | _, _ => false
 
 theorem ctorCorrB_sound {F : Fam} {earlier : Nat → Bool} {E : Nat → Prop}
     (hE : ∀ g, earlier g = true → E g) {r : RBlock} {a : Aux} {tJ : SType}
-    {cb cJ : SCtor} (h : ctorCorrB tr b nuser F earlier r a tJ cb cJ = true) :
-    CtorCorr tr b nuser F E r a tJ cb cJ := by
+    {cb cJ : SCtor} (h : ctorCorrB kp tr b nuser F earlier r a tJ cb cJ = true) :
+    CtorCorr kp tr b nuser F E r a tJ cb cJ := by
   unfold ctorCorrB at h
   simp only [Bool.and_eq_true, beq_iff_eq] at h
   obtain ⟨⟨⟨⟨h1, h2⟩, h4⟩, h5⟩, h6⟩ := h
   refine ⟨h1, h2, h4, all₂_sound (fun _ _ => eqLB_sound) h5, fun k hk hk' => ?_⟩
   have := List.all_eq_true.mp h6 k (List.mem_range.mpr hk)
   simp only [List.getElem?_eq_getElem hk, List.getElem?_eq_getElem hk'] at this
-  exact fieldCorrB_sound tr b nuser hE this
+  exact fieldCorrB_sound kp tr b nuser hE this
 
+include kp in
 def slotCorrB (earlier : Nat → Bool) (F : Fam) (r : RBlock) (g σ : Nat) : Bool :=
   match tr.aux[g]?, b.types[nuser + g]?, r.b.types[σ]? with
   | some a, some t, some tJ =>
     eqLTelB F.lv F.Ds 0 t.indices tJ.indices && t.ctors.length == tJ.ctors.length &&
     (List.range t.ctors.length).all fun q => match t.ctors[q]?, tJ.ctors[q]? with
-      | some cb, some cJ => ctorCorrB tr b nuser F earlier r a tJ cb cJ
+      | some cb, some cJ => ctorCorrB kp tr b nuser F earlier r a tJ cb cJ
       | _, _ => false
   | _, _, _ => false
 
 theorem slotCorrB_sound {earlier : Nat → Bool} {E : Nat → Prop}
     (hE : ∀ g, earlier g = true → E g) {F : Fam} {r : RBlock} {g σ : Nat}
-    (h : slotCorrB tr b nuser earlier F r g σ = true) : SlotCorr tr b nuser E F r g σ := by
+    (h : slotCorrB kp tr b nuser earlier F r g σ = true) : SlotCorr kp tr b nuser E F r g σ := by
   unfold slotCorrB at h
   split at h
   · rename_i a t tJ ha ht htJ
@@ -277,19 +280,20 @@ theorem slotCorrB_sound {earlier : Nat → Bool} {E : Nat → Prop}
     refine ⟨a, t, tJ, ha, ht, htJ, eqLTelB_sound g1, g2, fun q hq hq' => ?_⟩
     have := List.all_eq_true.mp g3 q (List.mem_range.mpr hq)
     simp only [List.getElem?_eq_getElem hq, List.getElem?_eq_getElem hq'] at this
-    exact ctorCorrB_sound tr b nuser hE this
+    exact ctorCorrB_sound kp tr b nuser hE this
   · cases h
 
+include kp in
 def famAtB (earlier : Nat → Bool) (F : Fam) (r : RBlock) : Bool :=
   F.Ds.length == r.b.nparams && F.lv.length == r.b.uvars &&
   equivB b.level (r.b.level.inst F.lv) &&
   F.Ds.all (fun D => !mentions (keyHidden tr b nuser) D) &&
   (List.range r.b.ntypes).all fun σ =>
     (List.range tr.aux.length).any (keyRelB tr F r · σ) &&
-    (List.range tr.aux.length).all fun g => keyRefB tr b F r g σ || slotCorrB tr b nuser earlier F r g σ
+    (List.range tr.aux.length).all fun g => keyRefB tr b F r g σ || slotCorrB kp tr b nuser earlier F r g σ
 
 theorem famAtB_sound {earlier : Nat → Bool} {E : Nat → Prop} (hE : ∀ g, earlier g = true → E g)
-    {F : Fam} {r : RBlock} (h : famAtB tr b nuser earlier F r = true) : FamAt tr b nuser E F r := by
+    {F : Fam} {r : RBlock} (h : famAtB kp tr b nuser earlier F r = true) : FamAt kp tr b nuser E F r := by
   unfold famAtB at h
   simp only [Bool.and_eq_true, beq_iff_eq] at h
   obtain ⟨⟨⟨⟨h2, h3⟩, h4⟩, hD⟩, h5⟩ := h
@@ -308,7 +312,7 @@ theorem famAtB_sound {earlier : Nat → Bool} {E : Nat → Prop} (hE : ∀ g, ea
     simp only [Bool.or_eq_true] at this
     rcases this with hr | hs
     · exact absurd hk (keyRefB_sound tr b hr)
-    · exact slotCorrB_sound tr b nuser hE hs
+    · exact slotCorrB_sound kp tr b nuser hE hs
 
 def closedB : VExpr → Nat → Bool
   | .bvar i, k => decide (i < k)
@@ -417,18 +421,19 @@ theorem coveredB_sound {rec : List RBlock} {fams : List Fam} {g : Nat}
     exact ⟨j, hj', r, hr, σ, List.mem_range.mp hσ, keyRelB_sound tr hk⟩
   · cases h
 
+include kp in
 def famsOKB (rec : List RBlock) (env envT : VEnv) (fams : List Fam) : Bool :=
   ((List.range fams.length).all fun j => match fams[j]? with
     | some F => match rec[F.ri]? with
-      | some r => famAtB tr b nuser (coveredB tr rec (fams.take j)) F r &&
+      | some r => famAtB kp tr b nuser (coveredB tr rec (fams.take j)) F r &&
         argsTypedB tr b nuser env envT (coveredB tr rec (fams.take j)) r F
       | none => false
     | none => false) &&
   (List.range tr.aux.length).all (coveredB tr rec fams)
 
 theorem famsOKB_sound {rec : List RBlock} {env envT : VEnv} {fams : List Fam}
-    (h : famsOKB tr b nuser rec env envT fams = true) :
-    FamsOK tr b nuser rec env envT fams := by
+    (h : famsOKB kp tr b nuser rec env envT fams = true) :
+    FamsOK kp tr b nuser rec env envT fams := by
   unfold famsOKB at h
   simp only [Bool.and_eq_true] at h
   refine ⟨fun j hj => ?_, fun g hg => coveredB_sound tr (List.all_eq_true.mp h.2 g (List.mem_range.mpr hg))⟩
@@ -437,29 +442,30 @@ theorem famsOKB_sound {rec : List RBlock} {env envT : VEnv} {fams : List Fam}
   split at this
   · rename_i r hr
     simp only [Bool.and_eq_true] at this
-    exact ⟨r, hr, famAtB_sound tr b nuser (fun g hg => coveredB_sound tr hg) this.1,
+    exact ⟨r, hr, famAtB_sound kp tr b nuser (fun g hg => coveredB_sound tr hg) this.1,
       argsTypedB_sound tr b nuser (fun g hg => coveredB_sound tr hg) this.2⟩
   · cases this
 
+include kp in
 def nestedWFB (rec : List RBlock) (env : VEnv) (u : UDecl) (fams : List Fam) :
     Bool :=
-  decide (b.Certifies u.uvars u.nparams tr.types) && b.checkWF env && RestoreSafe tr b nuser &&
+  decide (b.Certifies u.uvars u.nparams tr.types) && b.checkWF env && RestoreSafe kp tr b nuser &&
   ((b.types.drop nuser).all fun t => t.ctors.all fun c => (env.constants c.name).isNone) &&
   ((List.range (b.ntypes - nuser)).all fun i => (env.constants (b.recName (nuser + i))).isNone) &&
   AuxMembers tr b nuser && RecNames b nuser && fams.all (·.kernelDs.isNone) &&
-  match b.add env with
-  | some envT => famsOKB tr b nuser rec env envT fams
+  match b.add kp env with
+  | some envT => famsOKB kp tr b nuser rec env envT fams
   | none => false
 
 theorem nestedWFB_none {rec : List RBlock} {env : VEnv} {u : UDecl} {fams : List Fam}
-    (h : nestedWFB tr b nuser rec env u fams = true) : ∀ F ∈ fams, F.kernelDs = none := by
+    (h : nestedWFB kp tr b nuser rec env u fams = true) : ∀ F ∈ fams, F.kernelDs = none := by
   unfold nestedWFB at h
   simp only [Bool.and_eq_true] at h
   exact fun F hF => by simpa using List.all_eq_true.mp h.1.2 F hF
 
 theorem nestedWFB_sound {rec : List RBlock} {env : VEnv} {u : UDecl} {fams : List Fam}
-    (h : nestedWFB tr b nuser rec env u fams = true) : NestedWF tr b nuser rec env u fams := by
-  have hnone := nestedWFB_none tr b nuser h
+    (h : nestedWFB kp tr b nuser rec env u fams = true) : NestedWF kp tr b nuser rec env u fams := by
+  have hnone := nestedWFB_none kp tr b nuser h
   unfold nestedWFB at h
   simp only [Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨hc, hw⟩, hs⟩, ha1⟩, ha2⟩, hm⟩, hr⟩, -⟩, hy⟩ := h
@@ -468,7 +474,7 @@ theorem nestedWFB_sound {rec : List RBlock} {env : VEnv} {u : UDecl} {fams : Lis
   · rename_i envT he
     refine ⟨envT, he, ?_, fun j hj Ks hK => ?_⟩
     · rw [certTr_of_none tr hnone]
-      exact famsOKB_sound tr b nuser hy
+      exact famsOKB_sound kp tr b nuser hy
     · simp [hnone _ (List.getElem_mem hj)] at hK
   · cases hy
 
@@ -477,7 +483,7 @@ def recIdx (rec : List RBlock) (J : Name) : Option Nat :=
   (List.range rec.length).find? fun i =>
     (List.range rec[i]!.nuser).any fun d => (rec[i]!.b.types[d]!).name == J
 
-def familiesFor (rec : List RBlock) (tr : Translated) (b : SBlock) (nuser : Nat) : List Fam :=
+def familiesFor (kp : Soulgem.Spec.KProfile) (rec : List RBlock) (tr : Translated) (b : SBlock) (nuser : Nat) : List Fam :=
   let n := tr.aux.length
   let runs := (List.range n).foldl (init := ([] : List Fam)) fun fams g => match tr.aux[g]? with
     | some a => match headArgs a.key with
@@ -497,7 +503,7 @@ def familiesFor (rec : List RBlock) (tr : Translated) (b : SBlock) (nuser : Nat)
     !((List.range runs.length).any fun j => j != i && covered i j && (!covered j i || decide (j < i)))).filterMap
       (runs[·]?)
   let passes (done : List Fam) (F : Fam) : Bool := match rec[F.ri]? with
-    | some r => famAtB tr b nuser (coveredB tr rec done) F r
+    | some r => famAtB kp tr b nuser (coveredB tr rec done) F r
     | none => false
   let rec order : Nat → List Fam → List Fam → List Fam
     | 0, done, rest => done ++ rest

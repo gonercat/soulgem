@@ -55,7 +55,7 @@ def auxMs (tr : Translated) (b : SBlock) (nuser : Nat) : List Name :=
   auxNs tr b nuser ++ (List.range (b.ntypes - nuser)).map fun i => b.recName (nuser + i)
 
 include S in
-theorem field_restoreSafe (hRS : RestoreSafe tr b nuser = true) {d : Nat} (hdl : d < b.ntypes) {c : SCtor} (hc : c ∈ (b.types[d]!).ctors) {k : Nat}
+theorem field_restoreSafe (hRS : RestoreSafe kp tr b nuser = true) {d : Nat} (hdl : d < b.ntypes) {c : SCtor} (hc : c ∈ (b.types[d]!).ctors) {k : Nat}
     (hk : k < c.fields.length) :
     restoreSafe (auxNs tr b nuser) (auxMs tr b nuser) (ownLevels b.uvars) b.nparams
       (c.fields[k]!).ty (b.nparams + k) = true := by

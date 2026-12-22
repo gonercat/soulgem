@@ -2,6 +2,7 @@ module
 
 public import Soulgem.Spec.CoreBlock
 public import Soulgem.Model.EtaProjCore
+public import Soulgem.Model.CoreBase438
 import all Init.Data.Nat.Bitwise.Basic
 import all Init.Data.Repr
 import all Init.Prelude
@@ -153,10 +154,11 @@ theorem good_empty : Good VEnv.empty :=
 theorem nb_setting : Setting MJ VEnv.empty nbEnv₁ nonemptyBlock :=
   ⟨isModel_empty MJ, good_empty, nb_WF, nb_withTypes⟩
 
-theorem nb_recType : nonemptyBlock.recType 0 = Spec.forallTel Nonempty_rec_tel Nonempty_rec_res := by decide
+theorem nb_recType : nonemptyBlock.recType kp 0 = Spec.forallTel Nonempty_rec_tel Nonempty_rec_res := by
+  rcases kp with ⟨_, _, _, _, _, _, _ | _⟩ <;> rfl
 
 theorem coreM_rec_canon :
-    coreM (V := V) `Nonempty.rec = M₃ MJ nonemptyBlock `Nonempty.rec := by
+    coreM (V := V) `Nonempty.rec = M₃ kp MJ nonemptyBlock `Nonempty.rec := by
   funext ls
   have S := nb_setting MJ
   obtain ⟨e₂, h2⟩ : ∃ e₂, addFold nbEnv₁ (ctorConsts nonemptyBlock) = some e₂ :=
@@ -165,7 +167,7 @@ theorem coreM_rec_canon :
   rw [coreM_pt (by decide) (by decide) (by decide) (by decide) (by decide) (by decide),
     show (`Nonempty.rec : Name) = nonemptyBlock.recName 0 from rfl,
     M₃_rec (by decide) (by decide : 0 < nonemptyBlock.ntypes)]
-  have hmem := S.rec_typed (BlockModel.Setting.hag₂ h2) (S.model₂₁ h2) (BlockModel.Setting.hctor₂ h2) ls
+  have hmem := S.rec_typed (kp := kp) (BlockModel.Setting.hag₂ h2) (S.model₂₁ h2) (BlockModel.Setting.hctor₂ h2) ls
     (by decide : 0 < nonemptyBlock.ntypes)
   rw [nb_recType] at hmem
   refine (eq_pt_of_mem_forallTel (fun xs hxs y hy => ?_) hmem).symm
@@ -177,7 +179,7 @@ theorem coreM_rec_canon :
 
 end
 
-theorem M₃_coreM_nb : M₃ (coreM (V := V)) nonemptyBlock = coreM := by
+theorem M₃_coreM_nb : M₃ kp (coreM (V := V)) nonemptyBlock = coreM := by
   funext c
   by_cases h1 : c = `Nonempty.rec
   · subst h1; exact (coreM_rec_canon (coreM (V := V))).symm
@@ -189,17 +191,17 @@ theorem M₃_coreM_nb : M₃ (coreM (V := V)) nonemptyBlock = coreM := by
   · subst h3; exact (coreM_Nonempty_canon (coreM (V := V))).symm
   exact M₁_other (by simpa [SBlock.names, nonemptyBlock] using h3)
 
-theorem _root_.Soulgem.Core.nonemptyIn_coreEnv : NonemptyIn coreEnv := by
-  obtain ⟨e, he⟩ : ∃ e, nonemptyBlock.add VEnv.empty = some e := ⟨_, rfl⟩
+theorem _root_.Soulgem.Core.nonemptyIn_coreEnv436 : NonemptyIn KProfile.k436 coreEnv := by
+  obtain ⟨e, he⟩ : ∃ e, nonemptyBlock.add KProfile.k436 VEnv.empty = some e := ⟨_, rfl⟩
   refine ⟨e, he, ?_⟩
   obtain ⟨e₁, e₂, e₃, h1, h2, h3, rfl⟩ := add_spec he
   rw [withTypes_eq] at h1
-  have hi : iotaFold nonemptyBlock e₃ = e₃.addDefEq (nonemptyBlock.iota 0 0) := rfl
+  have hi : iotaFold KProfile.k436 nonemptyBlock e₃ = e₃.addDefEq (nonemptyBlock.iota KProfile.k436 0 0) := rfl
   rw [hi]
   refine ⟨fun {c ci} hc => ?_, fun {d} hd => ?_⟩
   · rcases (addFold_spec h3).2.2.2.1 c ci hc with ⟨x, hx, rfl, rfl⟩ | hc
-    · rw [show recConsts nonemptyBlock = [(nonemptyBlock.recName 0,
-        { uvars := nonemptyBlock.recUvars, type := nonemptyBlock.recType 0 })] from rfl,
+    · rw [show recConsts KProfile.k436 nonemptyBlock = [(nonemptyBlock.recName 0,
+        { uvars := (nonemptyBlock.recUvars KProfile.k436), type := nonemptyBlock.recType KProfile.k436 0 })] from rfl,
         List.mem_singleton] at hx
       subst hx
       rw [nb_recType]; rfl
@@ -213,13 +215,43 @@ theorem _root_.Soulgem.Core.nonemptyIn_coreEnv : NonemptyIn coreEnv := by
       subst hx; rfl
     · exact (nomatch hc)
   · rcases hd with rfl | hd
-    · have : nonemptyBlock.iota 0 0 = Nonempty_rec_iota0 := by first | decide | rfl
+    · have : nonemptyBlock.iota KProfile.k436 0 0 = Nonempty_rec_iota0 := by first | decide | rfl
       rw [this]
       exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_self ..))
     · rw [(addFold_spec h3).2.1, (addFold_spec h2).2.1, (addFold_spec h1).2.1] at hd
       exact hd.elim
 
-theorem nonemptyIn_consts {env : VEnv} (h : NonemptyIn env) :
+theorem _root_.Soulgem.Core.nonemptyIn_coreEnv438 : NonemptyIn KProfile.k436 coreEnv438 := by
+  obtain ⟨e, he⟩ : ∃ e, nonemptyBlock.add KProfile.k436 VEnv.empty = some e := ⟨_, rfl⟩
+  refine ⟨e, he, ?_⟩
+  obtain ⟨e₁, e₂, e₃, h1, h2, h3, rfl⟩ := add_spec he
+  rw [withTypes_eq] at h1
+  have hi : iotaFold KProfile.k436 nonemptyBlock e₃ = e₃.addDefEq (nonemptyBlock.iota KProfile.k436 0 0) := rfl
+  rw [hi]
+  refine ⟨fun {c ci} hc => ?_, fun {d} hd => ?_⟩
+  · rcases (addFold_spec h3).2.2.2.1 c ci hc with ⟨x, hx, rfl, rfl⟩ | hc
+    · rw [show recConsts KProfile.k436 nonemptyBlock = [(nonemptyBlock.recName 0,
+        { uvars := (nonemptyBlock.recUvars KProfile.k436), type := nonemptyBlock.recType KProfile.k436 0 })] from rfl,
+        List.mem_singleton] at hx
+      subst hx
+      rw [nb_recType]; rfl
+    rcases (addFold_spec h2).2.2.2.1 c ci hc with ⟨x, hx, rfl, rfl⟩ | hc
+    · rw [show ctorConsts nonemptyBlock = [(`Nonempty.intro,
+        { uvars := 1, type := Nonempty_intro_ty })] from rfl, List.mem_singleton] at hx
+      subst hx; rfl
+    rcases (addFold_spec h1).2.2.2.1 c ci hc with ⟨x, hx, rfl, rfl⟩ | hc
+    · rw [show typeConsts nonemptyBlock = [(`Nonempty, { uvars := 1, type := Nonempty_ty })] from rfl,
+        List.mem_singleton] at hx
+      subst hx; rfl
+    · exact (nomatch hc)
+  · rcases hd with rfl | hd
+    · have : nonemptyBlock.iota KProfile.k436 0 0 = Nonempty_rec_iota0 := by first | decide | rfl
+      rw [this]
+      exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_self ..))
+    · rw [(addFold_spec h3).2.1, (addFold_spec h2).2.1, (addFold_spec h1).2.1] at hd
+      exact hd.elim
+
+theorem nonemptyIn_consts436 {env : VEnv} (h : NonemptyIn KProfile.k436 env) :
     env.constants `Nonempty = some { uvars := 1, type := Nonempty_ty } ∧
       env.constants `Nonempty.intro = some { uvars := 1, type := Nonempty_intro_ty } ∧
       env.constants `Nonempty.rec = some { uvars := 1, type := Nonempty_rec_ty } := by
@@ -233,13 +265,34 @@ theorem nonemptyIn_consts {env : VEnv} (h : NonemptyIn env) :
   have l1 : ∀ {c ci}, e₁.constants c = some ci → env.constants c = some ci := fun hc =>
     l2 ((addFold_spec h2).2.2.1.1 hc)
   have hr := addFold_get h3 (x := (nonemptyBlock.recName 0,
-    { uvars := nonemptyBlock.recUvars, type := nonemptyBlock.recType 0 })) (List.mem_singleton_self _)
+    { uvars := nonemptyBlock.recUvars KProfile.k436, type := nonemptyBlock.recType KProfile.k436 0 })) (List.mem_singleton_self _)
   rw [nb_recType] at hr
   have hr' : e₃.constants `Nonempty.rec = some { uvars := 1, type := Nonempty_rec_ty } := by
     rw [Nonempty_rec_ty_eq]; exact hr
   exact ⟨l1 (addFold_get h1 (x := (`Nonempty, { uvars := 1, type := Nonempty_ty })) (List.mem_singleton_self _)),
     l2 (addFold_get h2 (x := (`Nonempty.intro, { uvars := 1, type := Nonempty_intro_ty }))
       (List.mem_singleton_self _)), l3 hr'⟩
+
+theorem _root_.Soulgem.Core.nonemptyBlock_add (kp : KProfile) :
+    nonemptyBlock.add kp = nonemptyBlock.add .k436 := by
+  rcases kp with ⟨_, _, _, _, _, _, _ | _⟩ <;> rfl
+
+theorem _root_.Soulgem.Core.nonemptyIn_k436 {env : VEnv} : NonemptyIn kp env ↔ NonemptyIn .k436 env := by
+  unfold NonemptyIn; rw [Core.nonemptyBlock_add]
+
+theorem _root_.Soulgem.Core.nonemptyIn_coreEnv : NonemptyIn kp coreEnv :=
+  Core.nonemptyIn_k436.mpr Core.nonemptyIn_coreEnv436
+
+theorem _root_.Soulgem.Core.nonemptyIn_coreEnvK (p : KProfile) : NonemptyIn kp (coreEnvK p) := by
+  rcases p with ⟨_, _, _, _, _, _ | _, _⟩
+  · exact Core.nonemptyIn_coreEnv
+  · exact Core.nonemptyIn_k436.mpr Core.nonemptyIn_coreEnv438
+
+theorem nonemptyIn_consts {env : VEnv} (h : NonemptyIn kp env) :
+    env.constants `Nonempty = some { uvars := 1, type := Nonempty_ty } ∧
+      env.constants `Nonempty.intro = some { uvars := 1, type := Nonempty_intro_ty } ∧
+      env.constants `Nonempty.rec = some { uvars := 1, type := Nonempty_rec_ty } :=
+  nonemptyIn_consts436 (Core.nonemptyIn_k436.mp h)
 
 theorem valid_nonempty_canon {M : CInterp V} {env : VEnv} (hM : IsModel M env)
     (hN : env.constants `Nonempty = some { uvars := 1, type := Nonempty_ty })

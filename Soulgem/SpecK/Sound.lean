@@ -59,7 +59,11 @@ public import Soulgem.Model.Admits
 
 @[expose] public section
 
-/-! # Spec_K: proved facts about the translation front end (steps 0 to 2) -/
+/-! # Spec_K: proved facts about the translation front end
+
+Facts about Defs.lean's translation: every image and record is a function of its inputs (`trK_functional`), the fuel
+monotonicity of the bounded functions (`whnfK_mono`, `inferK_mono`, `buildE_mono`, `nestedE_mono`) and the `let`
+substitution lemmas (`trK_letE_inst`, `trK_letE_val`). -/
 
 namespace Soulgem.SpecK
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.Nested Soulgem.BlockSem Soulgem.BlockModel ConLeche
@@ -67,19 +71,12 @@ open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.Nested Soulgem.BlockSem Soulgem
 
 universe u
 
-/-! ## Proof tools
+/-! ## Proof tools -/
 
-The declarations the proofs below use that are not theorems; split.py copies this region to the head of
-Sound.lean. -/
-
-/-- `a`'s result, if it has one, is `b`'s: the flat order with "no result" at the bottom. A structure, so `intro`
-does not open it. -/
 structure OLe {α : Type} (a b : Option α) : Prop where
   le : ∀ r, a = some r → b = some r
 
 set_option hygiene false in
-/-- One step of `omono`: split a match both sides share, step through a bind or a map, or close a leaf (no result
-on the left, a hypothesis `hm1`-`hm6` of the caller, or the same term on both sides). -/
 macro "ostep" : tactic => `(tactic| first
   | split
   | with_reducible refine OLe.bind ?_ (fun _ => ?_)
@@ -98,9 +95,6 @@ macro "ostep" : tactic => `(tactic| first
 macro "omono" : tactic => `(tactic| repeat' ostep)
 
 open Lean Elab Tactic Meta in
-/-- Close `a = b` with `Eq.refl a`, checked by the kernel alone (no `Meta` defeq), as `decide +kernel` does for a
-closed `Decidable` goal; here the goal may hold free variables, such as a fuel `k + N`, which the kernel's
-evaluation passes through by `Nat.succ` steps. A goal the kernel cannot reduce to `a = a` fails at the declaration. -/
 elab "kernel_rfl" : tactic => liftMetaTactic fun g => do
   let ty ← instantiateMVars (← g.getType)
   let some (α, a, _) := ty.eq? | throwError "kernel_rfl: the goal is not an equation: {ty}"
@@ -131,7 +125,6 @@ theorem OLe.mapM {α β : Type} {f f' : α → Option β} (h : ∀ x, OLe (f x) 
     simp only [List.mapM_cons]
     exact OLe.bind (h x) fun y => OLe.bind (OLe.mapM h l) fun _ => OLe.refl _
 
-/-- Two fuels' results of a function monotone in its fuel are equal. -/
 theorem OLe.eq_of_mono {α : Type} {f : Nat → Option α} (hf : ∀ {n m}, n ≤ m → OLe (f n) (f m)) {n₁ n₂ : Nat}
     {x y : α} (h₁ : f n₁ = some x) (h₂ : f n₂ = some y) : x = y := by
   have h₁' := (hf (Nat.le_max_left n₁ n₂)).le x h₁
@@ -162,7 +155,6 @@ theorem whnfS_mono {look : Name → Option (List Name × Expr)} {kv : RecView} {
     have hm3 := fun I Γ' m => etaMajor_mono hinf (hm1 Γ') I Γ' m
     cases e <;> simp only [whnfS] <;> omono
 
-/-- A match on `w`'s result, closed by the result's case analysis: `w ⊑ w'` and the same arms after `some`. -/
 theorem asSort_mono {w w' : List Expr → Expr → Option Expr} (hw : ∀ Γ e, OLe (w Γ e) (w' Γ e))
     (Γ : List Expr) (e : Expr) : OLe (asSort w Γ e) (asSort w' Γ e) := by
   refine ⟨fun r h => ?_⟩
@@ -246,10 +238,10 @@ theorem inferK_mono {look : Name → Option (List Name × Expr)} {kv : RecView} 
     OLe (inferK look kv typeOf site n Γ e) (inferK look kv typeOf site m Γ e) :=
   inferW_mono (whnfK_mono h) _ _ _ h Γ e
 
-theorem trGo_mono {look : Name → Option (List Name × Expr)} {kv : RecView} {typeOf : Name → Option (List Name × Expr)}
+theorem trGo_mono {kp : Soulgem.Spec.KProfile} {look : Name → Option (List Name × Expr)} {kv : RecView} {typeOf : Name → Option (List Name × Expr)}
     {rec : List RBlock} {Us : List Name} {n m : Nat} (hnm : n ≤ m) {tr tr' : List Expr → Expr → Option VExpr}
     (htr : ∀ Γ e, OLe (tr Γ e) (tr' Γ e)) :
-    ∀ Γ e, OLe (trGo look kv typeOf rec Us n tr Γ e) (trGo look kv typeOf rec Us m tr' Γ e) := by
+    ∀ Γ e, OLe (trGo kp look kv typeOf rec Us n tr Γ e) (trGo kp look kv typeOf rec Us m tr' Γ e) := by
   intro Γ e
   induction e generalizing Γ with
   | app f a hm1 hm2 => simp only [trGo]; omono
@@ -258,14 +250,15 @@ theorem trGo_mono {look : Name → Option (List Name × Expr)} {kv : RecView} {t
   | mdata _ e hm1 => simp only [trGo]; omono
   | letE _ t v b _ hm1 hm2 _ => have hm3 := htr; simp only [trGo]; omono
   | proj S i e hm1 =>
-    have hm2 := htr; have hm3 := whnfK_mono (look := look) (kv := kv) (typeOf := typeOf) (site := siteInfo kv.core rec) hnm
-    have hm4 := inferK_mono (look := look) (kv := kv) (typeOf := typeOf) (site := siteInfo kv.core rec) hnm
+    have hm2 := htr; have hm3 := whnfK_mono (look := look) (kv := kv) (typeOf := typeOf) (site := siteInfo kp kv.core rec) hnm
+    have hm4 := inferK_mono (look := look) (kv := kv) (typeOf := typeOf) (site := siteInfo kp kv.core rec) hnm
     simp only [trGo]; omono
+  | lit l => cases l <;> simp only [trGo] <;> first | exact OLe.none' _ | exact OLe.refl _
   | _ => first | exact OLe.none' _ | (simp only [trGo]; omono)
 
-theorem trF_mono {look : Name → Option (List Name × Expr)} {kv : RecView} {typeOf : Name → Option (List Name × Expr)}
+theorem trF_mono {kp : Soulgem.Spec.KProfile} {look : Name → Option (List Name × Expr)} {kv : RecView} {typeOf : Name → Option (List Name × Expr)}
     {rec : List RBlock} {Us : List Name} :
-    ∀ {n m : Nat}, n ≤ m → ∀ Γ e, OLe (trF look kv typeOf rec Us n Γ e) (trF look kv typeOf rec Us m Γ e) := by
+    ∀ {n m : Nat}, n ≤ m → ∀ Γ e, OLe (trF kp look kv typeOf rec Us n Γ e) (trF kp look kv typeOf rec Us m Γ e) := by
   intro n
   induction n with
   | zero => intro m _ Γ e; exact OLe.none' _
@@ -349,28 +342,28 @@ theorem ctorFields_mono {look : Name → Option (List Name × Expr)} {kv : RecVi
     simp only [ctorFields]; omono
   | _ => have hm1 := htr; simp only [ctorFields]; omono
 
-theorem buildK_mono {n m : Nat} (hnm : n ≤ m) (look : Name → Option (List Name × Expr)) (kv : RecView)
+theorem buildK_mono {kp : Soulgem.Spec.KProfile} {n m : Nat} (hnm : n ≤ m) (look : Name → Option (List Name × Expr)) (kv : RecView)
     (typeOf : Name → Option (List Name × Expr)) (rec : List RBlock) (lps : List Name) (nps : Nat)
-    (tys : List InductiveType) : OLe (buildK n look kv typeOf rec lps nps tys) (buildK m look kv typeOf rec lps nps tys) := by
+    (tys : List InductiveType) : OLe (buildK kp n look kv typeOf rec lps nps tys) (buildK kp m look kv typeOf rec lps nps tys) := by
   unfold buildK
   dsimp only
-  have hm1 := fun typeOf' => trF_mono (look := look) (kv := kv) (typeOf := typeOf') (rec := rec) (Us := lps) hnm
-  have hm2 := fun typeOf' => trTel_mono (trF_mono (look := look) (kv := kv) (typeOf := typeOf') (rec := rec) (Us := lps) hnm)
-  have hm3 := fun typeOf' => teleK_mono (whnfK_mono (look := look) (kv := kv) (typeOf := typeOf') (site := siteInfo kv.core rec) hnm) hnm
-  have hm4 := fun typeOf' => ctorFields_mono (look := look) (kv := kv) (typeOf := typeOf') (site := siteInfo kv.core rec) hnm
-    (trF_mono (look := look) (kv := kv) (typeOf := typeOf') (rec := rec) (Us := lps) hnm)
+  have hm1 := fun typeOf' => trF_mono (kp := kp) (look := look) (kv := kv) (typeOf := typeOf') (rec := rec) (Us := lps) hnm
+  have hm2 := fun typeOf' => trTel_mono (trF_mono (kp := kp) (look := look) (kv := kv) (typeOf := typeOf') (rec := rec) (Us := lps) hnm)
+  have hm3 := fun typeOf' => teleK_mono (whnfK_mono (look := look) (kv := kv) (typeOf := typeOf') (site := siteInfo kp kv.core rec) hnm) hnm
+  have hm4 := fun typeOf' => ctorFields_mono (look := look) (kv := kv) (typeOf := typeOf') (site := siteInfo kp kv.core rec) hnm
+    (trF_mono (kp := kp) (look := look) (kv := kv) (typeOf := typeOf') (rec := rec) (Us := lps) hnm)
   omono
 
-theorem udOfK_mono {n m : Nat} (hnm : n ≤ m) (look : Name → Option (List Name × Expr)) (kv : RecView)
+theorem udOfK_mono {kp : Soulgem.Spec.KProfile} {n m : Nat} (hnm : n ≤ m) (look : Name → Option (List Name × Expr)) (kv : RecView)
     (typeOf : Name → Option (List Name × Expr)) (rec : List RBlock) (lps : List Name) (nps : Nat)
-    (tys : List InductiveType) : OLe (udOfK n look kv typeOf rec lps nps tys) (udOfK m look kv typeOf rec lps nps tys) := by
+    (tys : List InductiveType) : OLe (udOfK kp n look kv typeOf rec lps nps tys) (udOfK kp m look kv typeOf rec lps nps tys) := by
   unfold udOfK
   dsimp only
-  have hm1 := fun typeOf' => trF_mono (look := look) (kv := kv) (typeOf := typeOf') (rec := rec) (Us := lps) hnm []
+  have hm1 := fun typeOf' => trF_mono (kp := kp) (look := look) (kv := kv) (typeOf := typeOf') (rec := rec) (Us := lps) hnm []
   omono
 
 theorem buildE_mono {core : Name → Bool} {n m : Nat} (hnm : n ≤ m) (E : List KDecl) (env : VEnv) (rec : List RBlock) (lps : List Name)
-    (nps : Nat) (tys : List InductiveType) : OLe (buildE core n E env rec lps nps tys) (buildE core m E env rec lps nps tys) :=
+    (nps : Nat) (tys : List InductiveType) : OLe (buildE km core n E env rec lps nps tys) (buildE km core m E env rec lps nps tys) :=
   buildK_mono hnm _ _ _ _ _ _ _
 
 theorem firstK_mono {α β : Type} {f f' : β → Option (Option α)} (h : ∀ x, OLe (f x) (f' x)) :
@@ -446,27 +439,27 @@ theorem certArgK_mono {w w' inf inf' : List Expr → Expr → Option Expr} (hw :
     OLe (certArgK w inf bad heads n Γ i τ D) (certArgK w' inf' bad heads m Γ i τ D) := by
   unfold certArgK; exact firstK_mono (fun e => fixK_mono hw hinf bad hnm Γ (some τ) e) _
 
-theorem certK_mono {look : Name → Option (List Name × Expr)} {kv : RecView} {typeOf : Name → Option (List Name × Expr)}
+theorem certK_mono {kp : Soulgem.Spec.KProfile} {look : Name → Option (List Name × Expr)} {kv : RecView} {typeOf : Name → Option (List Name × Expr)}
     {rec : List RBlock} {lps : List Name} {n m : Nat} (hnm : n ≤ m) (Γ : List Expr) (tys : List InductiveType)
     (tr : Translated) (b : SBlock) (nuser : Nat) (k : Expr) :
-    OLe (certK look kv typeOf rec lps n Γ tys tr b nuser k) (certK look kv typeOf rec lps m Γ tys tr b nuser k) := by
-  have hw := fun typeOf' => whnfK_mono (look := look) (kv := kv) (typeOf := typeOf') (site := siteInfo kv.core rec) hnm
-  have hinf := fun typeOf' => inferK_mono (look := look) (kv := kv) (typeOf := typeOf') (site := siteInfo kv.core rec) hnm
+    OLe (certK kp look kv typeOf rec lps n Γ tys tr b nuser k) (certK kp look kv typeOf rec lps m Γ tys tr b nuser k) := by
+  have hw := fun typeOf' => whnfK_mono (look := look) (kv := kv) (typeOf := typeOf') (site := siteInfo kp kv.core rec) hnm
+  have hinf := fun typeOf' => inferK_mono (look := look) (kv := kv) (typeOf := typeOf') (site := siteInfo kp kv.core rec) hnm
   have hm1 := hinf
-  have hm2 := fun typeOf' Γ' => trF_mono (look := look) (kv := kv) (typeOf := typeOf') (rec := rec) (Us := lps) hnm Γ'
+  have hm2 := fun typeOf' Γ' => trF_mono (kp := kp) (look := look) (kv := kv) (typeOf := typeOf') (rec := rec) (Us := lps) hnm Γ'
   have hm3 := fun typeOf' bad heads Γ' => fixArgsK_mono (hw typeOf')
     (fun i d D => certArgK_mono (hw typeOf') (hinf typeOf') bad heads hnm Γ' i d D) Γ'
   unfold certK; dsimp only; omono
 
 theorem nestedE_mono {core : Name → Bool} {n m : Nat} (hnm : n ≤ m) (E : List KDecl) (env : VEnv) (rec : List RBlock) (lps : List Name)
     (nps : Nat) (tys : List InductiveType) (recs : List KRec) :
-    OLe (nestedE core n E env rec lps nps tys recs) (nestedE core m E env rec lps nps tys recs) := by
-  have hm1 := udOfK_mono hnm (defValOf E) (recViewG core E rec) (typeOfEnvV (recViewG core E rec).small env) rec lps nps tys
-  have hm2 := fun tys' => buildK_mono hnm (defValOf E) (recViewG core E rec)
-    (typeOfEnvV (recViewG core E rec).small env) rec lps nps tys'
-  have hm3 := fun typeOf' Γ => trF_mono (look := defValOf E) (kv := recViewG core E rec) (typeOf := typeOf')
+    OLe (nestedE km core n E env rec lps nps tys recs) (nestedE km core m E env rec lps nps tys recs) := by
+  have hm1 := udOfK_mono (kp := km.prof) hnm (defValOf E) (recViewG km core E rec) (typeOfEnvV (recViewG km core E rec).small env) rec lps nps tys
+  have hm2 := fun tys' => buildK_mono (kp := km.prof) hnm (defValOf E) (recViewG km core E rec)
+    (typeOfEnvV (recViewG km core E rec).small env) rec lps nps tys'
+  have hm3 := fun typeOf' Γ => trF_mono (kp := km.prof) (look := defValOf E) (kv := recViewG km core E rec) (typeOf := typeOf')
     (rec := rec) (Us := lps) hnm Γ
-  have hm4 := fun typeOf' Γ tys tr b nuser k => certK_mono (look := defValOf E) (kv := recViewG core E rec)
+  have hm4 := fun typeOf' Γ tys tr b nuser k => certK_mono (kp := km.prof) (look := defValOf E) (kv := recViewG km core E rec)
     (typeOf := typeOf') (rec := rec) (lps := lps) hnm Γ tys tr b nuser k
   unfold nestedE; dsimp only; omono
 
@@ -481,17 +474,16 @@ theorem inferK_eq {look : Name → Option (List Name × Expr)} {kv : RecView} {t
   OLe.eq_of_mono (f := fun n => inferK look kv typeOf site n Γ e) (fun h => inferK_mono h Γ e) h₁ h₂
 
 theorem buildE_eq {core : Name → Bool} {E : List KDecl} {env : VEnv} {rec : List RBlock} {lps : List Name} {nps : Nat}
-    {tys : List InductiveType} {b₁ b₂ : SBlock} {n₁ n₂ : Nat} (h₁ : buildE core n₁ E env rec lps nps tys = some b₁)
-    (h₂ : buildE core n₂ E env rec lps nps tys = some b₂) : b₁ = b₂ :=
-  OLe.eq_of_mono (f := fun n => buildE core n E env rec lps nps tys) (fun h => buildE_mono h _ _ _ _ _ _) h₁ h₂
+    {tys : List InductiveType} {b₁ b₂ : SBlock} {n₁ n₂ : Nat} (h₁ : buildE km core n₁ E env rec lps nps tys = some b₁)
+    (h₂ : buildE km core n₂ E env rec lps nps tys = some b₂) : b₁ = b₂ :=
+  OLe.eq_of_mono (f := fun n => buildE km core n E env rec lps nps tys) (fun h => buildE_mono h _ _ _ _ _ _) h₁ h₂
 
 theorem nestedE_eq {core : Name → Bool} {E : List KDecl} {env : VEnv} {rec : List RBlock} {lps : List Name} {nps : Nat}
     {tys : List InductiveType} {recs : List KRec} {x₁ x₂ : UDecl × Translated × SBlock × List Fam} {n₁ n₂ : Nat}
-    (h₁ : nestedE core n₁ E env rec lps nps tys recs = some x₁)
-    (h₂ : nestedE core n₂ E env rec lps nps tys recs = some x₂) : x₁ = x₂ :=
-  OLe.eq_of_mono (f := fun n => nestedE core n E env rec lps nps tys recs) (fun h => nestedE_mono h _ _ _ _ _ _ _) h₁ h₂
+    (h₁ : nestedE km core n₁ E env rec lps nps tys recs = some x₁)
+    (h₂ : nestedE km core n₂ E env rec lps nps tys recs = some x₂) : x₁ = x₂ :=
+  OLe.eq_of_mono (f := fun n => nestedE km core n E env rec lps nps tys recs) (fun h => nestedE_mono h _ _ _ _ _ _ _) h₁ h₂
 
-/-- The nested step's translation extends its user declaration (`trOfK`), as `Admits.nested` requires. -/
 theorem trOfK_trExtends {ud : UDecl} {b : SBlock} {aux : List Aux} (h : ud.types.length ≤ b.types.length) :
     TrExtends ud (trOfK ud b aux) := by
   have hz : (ud.types.zip b.types).length = ud.types.length := by simp; omega
@@ -504,7 +496,7 @@ theorem trOfK_trExtends {ud : UDecl} {b : SBlock} {aux : List Aux} (h : ud.types
 
 theorem nestedE_trExtends {core : Name → Bool} {n : Nat} {E : List KDecl} {env : VEnv} {rec : List RBlock}
     {lps : List Name} {nps : Nat} {tys : List InductiveType} {ud : UDecl} {tr : Translated} {b : SBlock}
-    {recs : List KRec} {fams : List Fam} (h : nestedE core n E env rec lps nps tys recs = some (ud, tr, b, fams)) :
+    {recs : List KRec} {fams : List Fam} (h : nestedE km core n E env rec lps nps tys recs = some (ud, tr, b, fams)) :
     TrExtends ud tr := by
   unfold nestedE at h
   simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, guard, Option.pure_def] at h
@@ -515,9 +507,6 @@ theorem nestedE_trExtends {core : Name → Bool} {n : Nat} {E : List KDecl} {env
   · exact trOfK_trExtends ‹_›
   · exact nomatch hg
 
-/-- A block of at least two types eliminates into every universe exactly when its level is never zero, the
-kernel's rule for more than one type (`elim_only_at_universe_zero`, inductive.cpp 510-520: `m_is_not_zero` first,
-then `m_ind_types.size() > 1`). -/
 theorem large_of_two_le {b : SBlock} (h : 2 ≤ b.ntypes) : b.large = b.level.isNeverZero := by
   unfold SBlock.ntypes at h
   unfold SBlock.large
@@ -550,15 +539,14 @@ theorem OLe.beq_some {α : Type} {_ : BEq α} {a b : Option α} {x : α} (h : OL
   | none => rw [hc] at ha; exact Bool.noConfusion ha
   | some v => rw [h.le v hc, ← hc]; exact ha
 
-/-- `OLe.beq_some` for the pins' comparison. -/
 theorem OLe.pinEq {a b : Option VExpr} {y : VExpr} (h : OLe a b) (ha : pinEq a y = true) : pinEq b y = true := by
   cases hc : a with
   | none => rw [hc] at ha; exact Bool.noConfusion ha
   | some v => rw [h.le v hc, ← hc]; exact ha
 
-theorem recPinG_mono {tr₁ tr₂ : List Name → Expr → Option VExpr} (htr : ∀ Us e, OLe (tr₁ Us e) (tr₂ Us e))
-    {b : SBlock} {recs : List KRec} {uv : Nat} {f : VExpr → VExpr} (h : recPinG tr₁ b recs uv f = true) :
-    recPinG tr₂ b recs uv f = true := by
+theorem recPinG_mono {m : KMode} {tr₁ tr₂ : List Name → Expr → Option VExpr} (htr : ∀ Us e, OLe (tr₁ Us e) (tr₂ Us e))
+    {b : SBlock} {recs : List KRec} {uv : Nat} {f : VExpr → VExpr} (h : recPinG m tr₁ b recs uv f hd = true) :
+    recPinG m tr₂ b recs uv f hd = true := by
   unfold recPinG at h ⊢
   simp only [Bool.and_eq_true, List.all_eq_true] at h ⊢
   refine ⟨h.1, fun r hr => ?_⟩
@@ -580,8 +568,8 @@ theorem recPinG_mono {tr₁ tr₂ : List Name → Expr → Option VExpr} (htr : 
       exact fun h9 => ⟨h9.1, ((htr _ _).map _).pinEq h9.2⟩
 
 theorem coreRecPinB_mono {tr₁ tr₂ : List Name → Expr → Option VExpr} (htr : ∀ Us e, OLe (tr₁ Us e) (tr₂ Us e))
-    {base : VEnv} {d : Declaration} {recs : List KRec} (h : coreRecPinB tr₁ base d recs = true) :
-    coreRecPinB tr₂ base d recs = true := by
+    {base : VEnv} {d : Declaration} {recs : List KRec} (h : coreRecPinB km tr₁ base d recs = true) :
+    coreRecPinB km tr₂ base d recs = true := by
   unfold coreRecPinB at h ⊢
   split at h
   · split at h
@@ -591,37 +579,37 @@ theorem coreRecPinB_mono {tr₁ tr₂ : List Name → Expr → Option VExpr} (ht
       split at h4
       · simp only [Bool.and_eq_true] at h4 ⊢
         exact ⟨h4.1, (htr _ _).pinEq h4.2⟩
-      · exact absurd h4 (by simp)
+      · exact h4
     · exact absurd h (by simp)
   · exact h
 
 theorem KDecl.build_mono {core : Name → Bool} {n m : Nat} (hnm : n ≤ m) (E : List KDecl) (env : VEnv) (rec : List RBlock) (k : KDecl) :
-    OLe (k.build core n E env rec) (k.build core m E env rec) := by
+    OLe (k.build km core n E env rec) (k.build km core m E env rec) := by
   unfold KDecl.build
   split
   · exact buildE_mono hnm _ _ _ _ _ _
   · exact OLe.refl _
 
 theorem recPinB_mono {tr₁ tr₂ : List Name → Expr → Option VExpr} (htr : ∀ Us e, OLe (tr₁ Us e) (tr₂ Us e))
-    {tys : List InductiveType} {nps : Nat} {b : SBlock} {recs : List KRec} (h : recPinB tr₁ tys nps b recs = true) :
-    recPinB tr₂ tys nps b recs = true := by
+    {tys : List InductiveType} {nps : Nat} {b : SBlock} {recs : List KRec} (h : recPinB km tr₁ tys nps b recs = true) :
+    recPinB km tr₂ tys nps b recs = true := by
   unfold recPinB at h ⊢
   split <;> split at h <;> first | exact recPinG_mono htr h | contradiction
 
-theorem nestedPinB_mono {tk₁ tk₂ : List Name → Expr → Option VExpr} (htk : ∀ Us e, OLe (tk₁ Us e) (tk₂ Us e))
-    {recs : List KRec} {tr : Translated} {b : SBlock} {nuser : Nat} (h : nestedPinB tk₁ recs tr b nuser = true) :
-    nestedPinB tk₂ recs tr b nuser = true := by
+theorem nestedPinB_mono {m : KMode} {tk₁ tk₂ : List Name → Expr → Option VExpr} (htk : ∀ Us e, OLe (tk₁ Us e) (tk₂ Us e))
+    {recs : List KRec} {tr : Translated} {b : SBlock} {nuser : Nat} (h : nestedPinB m tk₁ recs tr b nuser hd = true) :
+    nestedPinB m tk₂ recs tr b nuser hd = true := by
   unfold nestedPinB at h ⊢
   simp only [Bool.and_eq_true, List.all_eq_true] at h ⊢
   refine ⟨h.1, fun r hr => ?_⟩
   have h2 := h.2 r hr
   revert h2
-  cases (List.range (nestedRecs tr b nuser).length).find?
-      (fun d => ((nestedRecs tr b nuser)[d]?.map (·.name)) == some r.name) with
+  cases (List.range (nestedRecs m.prof tr b nuser).length).find?
+      (fun d => ((nestedRecs m.prof tr b nuser)[d]?.map (·.name)) == some r.name) with
   | none => exact id
   | some d =>
   dsimp only
-  cases (nestedRecs tr b nuser)[d]?
+  cases (nestedRecs m.prof tr b nuser)[d]?
   case some o =>
     simp only [Bool.and_eq_true, List.all_eq_true]
     rintro ⟨⟨⟨⟨⟨h4, h5⟩, h6⟩, h7⟩, h7'⟩, h8⟩
@@ -637,40 +625,39 @@ theorem nestedPinB_mono {tk₁ tk₂ : List Name → Expr → Option VExpr} (htk
     all_goals exact id
   all_goals exact id
 
-theorem trClosed_mono {n m : Nat} (hnm : n ≤ m) (E : List KDecl) (kv : RecView) (env : VEnv) (rec : List RBlock) :
-    ∀ Us e, OLe (trClosed n E kv env rec Us e) (trClosed m E kv env rec Us e) :=
+theorem trClosed_mono {kp : Soulgem.Spec.KProfile} {n m : Nat} (hnm : n ≤ m) (E : List KDecl) (kv : RecView) (env : VEnv) (rec : List RBlock) :
+    ∀ Us e, OLe (trClosed kp n E kv env rec Us e) (trClosed kp m E kv env rec Us e) :=
   fun _ e => trF_mono hnm [] e
 
 theorem plainPin_mono {core : Name → Bool} {E : List KDecl} {env : VEnv} {rec : List RBlock} {lps : List Name} {nps : Nat}
     {tys : List InductiveType} {recs : List KRec} {b : SBlock} {n m : Nat} (hnm : n ≤ m)
-    (h : plainPin core n E env rec lps nps tys recs b = true) : plainPin core m E env rec lps nps tys recs b = true :=
+    (h : plainPin km core n E env rec lps nps tys recs b = true) : plainPin km core m E env rec lps nps tys recs b = true :=
   recPinB_mono (trClosed_mono hnm _ _ _ _) h
 
 theorem nestedPin_mono {core : Name → Bool} {E : List KDecl} {env : VEnv} {rec : List RBlock} {lps : List Name} {nps : Nat}
     {tys : List InductiveType} {recs : List KRec} {tr : Translated} {b : SBlock} {nuser n m : Nat} (hnm : n ≤ m)
-    (h : nestedPin core n E env rec lps nps tys recs tr b nuser = true) :
-    nestedPin core m E env rec lps nps tys recs tr b nuser = true :=
+    (h : nestedPin km core n E env rec lps nps tys recs tr b nuser = true) :
+    nestedPin km core m E env rec lps nps tys recs tr b nuser = true :=
   nestedPinB_mono (trClosed_mono hnm _ _ _ _) h
 
-theorem recPinG_perm {tr : List Name → Expr → Option VExpr} {b : SBlock} {recs recs' : List KRec} {uv : Nat}
-    {f : VExpr → VExpr} (h : recs.Perm recs') : recPinG tr b recs uv f = recPinG tr b recs' uv f := by
+theorem recPinG_perm {m : KMode} {tr : List Name → Expr → Option VExpr} {b : SBlock} {recs recs' : List KRec} {uv : Nat}
+    {f : VExpr → VExpr} (h : recs.Perm recs') : recPinG m tr b recs uv f hd = recPinG m tr b recs' uv f hd := by
   unfold recPinG
   simp only [h.length_eq, h.any_eq, h.all_eq]
 
 theorem recPinB_perm {tr : List Name → Expr → Option VExpr} {tys : List InductiveType} {nps : Nat} {b : SBlock}
-    {recs recs' : List KRec} (h : recs.Perm recs') : recPinB tr tys nps b recs = recPinB tr tys nps b recs' := by
+    {recs recs' : List KRec} (h : recs.Perm recs') : recPinB km tr tys nps b recs = recPinB km tr tys nps b recs' := by
   unfold recPinB
   split <;> exact recPinG_perm h
 
-theorem nestedPinB_perm {tk : List Name → Expr → Option VExpr} {recs recs' : List KRec} {tr : Translated} {b : SBlock}
-    {nuser : Nat} (h : recs.Perm recs') : nestedPinB tk recs tr b nuser = nestedPinB tk recs' tr b nuser := by
+theorem nestedPinB_perm {m : KMode} {tk : List Name → Expr → Option VExpr} {recs recs' : List KRec} {tr : Translated} {b : SBlock}
+    {nuser : Nat} (h : recs.Perm recs') : nestedPinB m tk recs tr b nuser hd = nestedPinB m tk recs' tr b nuser hd := by
   unfold nestedPinB
   simp only [h.length_eq, h.any_eq, h.all_eq]
 
-/-- The view reads the log's stated declarations only, never its kernel recursors. -/
 theorem recViewG_decls {core : Name → Bool} {E E' : List KDecl} (rec : List RBlock)
-    (h : E.map KDecl.decl = E'.map KDecl.decl) : recViewG core E rec = recViewG core E' rec := by
-  have h1 : smallRec E rec = smallRec E' rec := by funext c; simp only [smallRec, h]
+    (h : E.map KDecl.decl = E'.map KDecl.decl) : recViewG km core E rec = recViewG km core E' rec := by
+  have h1 : smallRec km E rec = smallRec km E' rec := by funext c; simp only [smallRec, h]
   have h2 : isRecK E = isRecK E' := by funext c; simp only [isRecK, h]
   have h3 : hasCoreDecl E = hasCoreDecl E' := by funext c; simp only [hasCoreDecl, h]
   have h4 : coreIota core E = coreIota core E' := by funext c; unfold coreIota; rw [h3]
@@ -680,7 +667,7 @@ theorem recViewG_decls {core : Name → Bool} {E E' : List KDecl} (rec : List RB
 
 theorem plainPin_perm {core : Name → Bool} {n : Nat} {E : List KDecl} {env : VEnv} {rec : List RBlock}
     {lps : List Name} {nps : Nat} {tys : List InductiveType} {recs recs' : List KRec} {b : SBlock} (h : recs.Perm recs') :
-    plainPin core n E env rec lps nps tys recs b = plainPin core n E env rec lps nps tys recs' b := by
+    plainPin km core n E env rec lps nps tys recs b = plainPin km core n E env rec lps nps tys recs' b := by
   unfold plainPin
   rw [recViewG_decls (E' := E ++ [⟨.inductDecl lps nps tys false, recs'⟩]) _ (by simp only [List.map_append, List.map])]
   exact recPinB_perm h
@@ -688,20 +675,18 @@ theorem plainPin_perm {core : Name → Bool} {n : Nat} {E : List KDecl} {env : V
 theorem nestedPin_perm {core : Name → Bool} {n : Nat} {E : List KDecl} {env : VEnv} {rec : List RBlock}
     {lps : List Name} {nps : Nat} {tys : List InductiveType} {recs recs' : List KRec} {tr : Translated} {b : SBlock}
     {nuser : Nat} (h : recs.Perm recs') :
-    nestedPin core n E env rec lps nps tys recs tr b nuser = nestedPin core n E env rec lps nps tys recs' tr b nuser := by
+    nestedPin km core n E env rec lps nps tys recs tr b nuser = nestedPin km core n E env rec lps nps tys recs' tr b nuser := by
   unfold nestedPin
   dsimp only
   rw [recViewG_decls (E' := E ++ [⟨.inductDecl lps nps tys false, recs'⟩]) _ (by simp only [List.map_append, List.map])]
   exact nestedPinB_perm h
 
-/-- `plainEnvK` extends the block's environment. -/
-theorem plainEnvK_le (tys : List InductiveType) (b : SBlock) (env' : VEnv) : env' ≤ plainEnvK tys b env' := by
+theorem plainEnvK_le {kp : Soulgem.Spec.KProfile} (tys : List InductiveType) (b : SBlock) (env' : VEnv) : env' ≤ plainEnvK kp tys b env' := by
   unfold plainEnvK
   split
   · exact .rfl
   · exact addEta_le _ _
 
-/-- A monadic fold whose every step only grows the environment. -/
 theorem foldlM_le {α : Type} {f : VEnv → α → Option VEnv} (hf : ∀ e a e', f e a = some e' → e ≤ e') :
     ∀ (l : List α) {e e' : VEnv}, l.foldlM f e = some e' → e ≤ e'
   | [], e, e', h => by
@@ -713,7 +698,7 @@ theorem foldlM_le {α : Type} {f : VEnv → α → Option VEnv} (hf : ∀ e a e'
     obtain ⟨e₁, h₁, h₂⟩ := h
     exact (hf _ _ _ h₁).trans (foldlM_le hf l h₂)
 
-theorem piEnvK_le {tys : List InductiveType} {r : RBlock} {env env' : VEnv} (h : piEnvK tys r env = some env') :
+theorem piEnvK_le {kp : Soulgem.Spec.KProfile} {tys : List InductiveType} {r : RBlock} {env env' : VEnv} (h : piEnvK kp tys r env = some env') :
     env ≤ env' := by
   unfold piEnvK at h
   refine foldlM_le (fun e j e' hs => ?_) _ h
@@ -731,7 +716,6 @@ theorem piEnvK_le {tys : List InductiveType} {r : RBlock} {env env' : VEnv} (h :
     · obtain rfl := Option.some.inj h₂
       exact .rfl
 
-/-- A monadic fold whose every step keeps `P` keeps it. -/
 theorem foldlM_inv {α : Type} {P : VEnv → Prop} {f : VEnv → α → Option VEnv} :
     ∀ (l : List α), (∀ a ∈ l, ∀ e e', P e → f e a = some e' → P e') →
       ∀ {e e' : VEnv}, P e → l.foldlM f e = some e' → P e'
@@ -743,12 +727,10 @@ theorem foldlM_inv {α : Type} {P : VEnv → Prop} {f : VEnv → α → Option V
     obtain ⟨e₁, h₁, h₂⟩ := h
     exact foldlM_inv l (fun a ha => hf a (List.mem_cons_of_mem _ ha)) (hf a (List.mem_cons.mpr (.inl rfl)) _ _ he h₁) h₂
 
-/-- `piEnvK` is Spec's `Admits.smallProj` per π member, then `Admits.smallEta` where it adds the eta rule: on the
-record just added, its π names neither literal names (`.num` names) nor restored ones (its guard). -/
-theorem piEnvK_admits {base env envπ : VEnv} {rec : List RBlock} {tys : List InductiveType} {r : RBlock}
-    (H : Admits base env (rec ++ [r])) (h : piEnvK tys r env = some envπ) : Admits base envπ (rec ++ [r]) := by
+theorem piEnvK_admits {kp : Soulgem.Spec.KProfile} {base env envπ : VEnv} {rec : List RBlock} {tys : List InductiveType} {r : RBlock}
+    (H : Admits kp base env (rec ++ [r])) (h : piEnvK kp tys r env = some envπ) : Admits kp base envπ (rec ++ [r]) := by
   unfold piEnvK at h
-  refine foldlM_inv (P := fun e => Admits base e (rec ++ [r])) _ (fun j hj e e' he hs => ?_) H h
+  refine foldlM_inv (P := fun e => Admits kp base e (rec ++ [r])) _ (fun j hj e e' he hs => ?_) H h
   have hj := List.mem_range.mp hj
   have hr : r ∈ rec ++ [r] := List.mem_append_right _ (List.mem_singleton.mpr rfl)
   split at hs
@@ -759,10 +741,10 @@ theorem piEnvK_admits {base env envπ : VEnv} {rec : List RBlock} {tys : List In
   rename_i hfree
   have hrn : ∀ i < c.fields.length, piNames r j i ∉ r.restoredNames := fun i hi hm =>
     hfree (List.any_eq_true.mpr ⟨i, List.mem_range.mpr hi, decide_eq_true hm⟩)
-  have hsc : r.b.smallCtor? j = some c := (Option.filter_eq_some_iff.mp hc).1
+  have hsc : r.b.smallCtor? kp j = some c := (Option.filter_eq_some_iff.mp hc).1
   simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at hs
   obtain ⟨e₁, h₁, h₂⟩ := hs
-  have H₁ : Admits base e₁ (rec ++ [r]) := .smallProj he hr hj hsc (fun _ _ => rfl) hrn h₁
+  have H₁ : Admits kp base e₁ (rec ++ [r]) := .smallProj he hr hj hsc (fun _ _ => rfl) hrn h₁
   split at h₂
   · rename_i hη
     obtain rfl := Option.some.inj h₂
@@ -784,8 +766,6 @@ theorem BndIntro.functional {env e₁ e₂ : VEnv} (h₁ : BndIntro env e₁) (h
     | old ho => simp [hn] at ho
     | new _ hX' _ ha' => rw [hX] at hX'; cases hX'; rw [ha] at ha'; cases ha'; rfl
 
-/-- The slots' environment is a function of the slots: a slot's type is read from the environment, its proof is not
-recorded. -/
 theorem SlotsIntro.functional {env e₁ e₂ : VEnv} {ks : List Slot} (h₁ : SlotsIntro env ks e₁)
     (h₂ : SlotsIntro env ks e₂) : e₁ = e₂ := by
   induction h₁ generalizing e₂ with
@@ -797,8 +777,6 @@ theorem SlotsIntro.functional {env e₁ e₂ : VEnv} {ks : List Slot} (h₁ : Sl
     | old ho _ => simp [hn] at ho
     | new _ hT' _ _ ha' h => rw [hT] at hT'; cases hT'; rw [ha] at ha'; cases ha'; exact ih h
 
-/-- The arms are exclusive by their premises (a root present, `_lit`'s template typed,
-`_litq`'s), so a literal gets one root and the environment is a function of the log. -/
 theorem LitsIntro.functional {env e₁ e₂ : VEnv} {ss : List String} (h₁ : LitsIntro env ss e₁)
     (h₂ : LitsIntro env ss e₂) : e₁ = e₂ := by
   induction h₁ generalizing e₂ with
@@ -841,7 +819,6 @@ theorem LitsEq.functional {env e₁ e₂ : VEnv} {ss : List String} (h₁ : Lits
     | cons hc _ _ => rw [hn] at hc; cases hc
     | consQ _ _ _ h => exact ih h
 
-/-- The literals a step equates are a function of the log's declarations. -/
 theorem litsNew_congr {E₁ E₂ : List KDecl} {d : Declaration} {env env' : VEnv}
     (h : E₁.map KDecl.decl = E₂.map KDecl.decl) : litsNew E₁ d env env' = litsNew E₂ d env env' := by
   unfold litsNew; rw [h]
@@ -880,7 +857,6 @@ theorem LitsEq.le {env env' : VEnv} {ss : List String} (h : LitsEq env ss env') 
   | cons _ _ _ ih => exact VEnv.addDefEq_le.trans ih
   | consQ _ _ _ _ ih => exact VEnv.addDefEq_le.trans ih
 
-/-- `LitsEq` adds rules only. -/
 theorem LitsEq.constants {env env' : VEnv} {ss : List String} (h : LitsEq env ss env') :
     env'.constants = env.constants := by
   induction h with
@@ -894,9 +870,8 @@ theorem isLitNameG_bndName : IsLitNameG bndName = false := rfl
 
 theorem isLitNameG_litNameV (s : String) : IsLitNameG (litNameV s) = false := rfl
 
-/-- Each slot is `Admits.opaque` at some proof of its type (a slot name is not reserved). -/
-theorem SlotsIntro.admits {base env env' : VEnv} {rec : List RBlock} {ks : List Slot}
-    (h : SlotsIntro env ks env') : Admits base env rec → Admits base env' rec := by
+theorem SlotsIntro.admits {kp : Soulgem.Spec.KProfile} {base env env' : VEnv} {rec : List RBlock} {ks : List Slot}
+    (h : SlotsIntro env ks env') : Admits kp base env rec → Admits kp base env' rec := by
   induction h with
   | nil => exact id
   | old _ _ ih => exact ih
@@ -905,17 +880,14 @@ theorem SlotsIntro.admits {base env env' : VEnv} {rec : List RBlock} {ks : List 
     exact fun H => ih (.opaque (ci := { name := k.name, uvars := 0, type := T, value := p }) H hp hadd
       fun h => absurd h (by rw [isLitNameG_slot]; exact Bool.false_ne_true))
 
-/-- The bound is `Admits.def`. -/
-theorem BndIntro.admits {base env env' : VEnv} {rec : List RBlock} (h : BndIntro env env') :
-    Admits base env rec → Admits base env' rec := by
+theorem BndIntro.admits {kp : Soulgem.Spec.KProfile} {base env env' : VEnv} {rec : List RBlock} (h : BndIntro env env') :
+    Admits kp base env rec → Admits kp base env' rec := by
   cases h with
   | old _ => exact id
   | new _ _ hwf hadd => exact fun H => .def H hwf hadd isLitNameG_bndName
 
-/-- Each introduction is `Admits.opaque`: at `litVal s` (`_lit`), at `litValQ s` after the bound's `Admits.def` and
-the slots' `Admits.opaque` (`_litq`), at a closed `String` (`_litv`, not reserved). -/
-theorem LitsIntro.admits {base env env' : VEnv} {rec : List RBlock} {ss : List String}
-    (h : LitsIntro env ss env') : Admits base env rec → Admits base env' rec := by
+theorem LitsIntro.admits {kp : Soulgem.Spec.KProfile} {base env env' : VEnv} {rec : List RBlock} {ss : List String}
+    (h : LitsIntro env ss env') : Admits kp base env rec → Admits kp base env' rec := by
   induction h with
   | nil => exact id
   | old _ _ ih => exact ih
@@ -927,8 +899,8 @@ theorem LitsIntro.admits {base env env' : VEnv} {rec : List RBlock} {ss : List S
     exact fun H => ih (.opaque (ci := { name := litNameV s, uvars := 0, type := strTy, value := v }) H hv hadd
       fun h => absurd h (by rw [isLitNameG_litNameV]; exact Bool.false_ne_true))
 
-theorem LitsEq.admits {base env env' : VEnv} {rec : List RBlock} {ss : List String}
-    (h : LitsEq env ss env') : Admits base env rec → Admits base env' rec := by
+theorem LitsEq.admits {kp : Soulgem.Spec.KProfile} {base env env' : VEnv} {rec : List RBlock} {ss : List String}
+    (h : LitsEq env ss env') : Admits kp base env rec → Admits kp base env' rec := by
   induction h with
   | nil => exact id
   | cons hc hd _ ih => exact fun H => ih (.litEq H hc hd)
@@ -939,8 +911,8 @@ theorem LitsPre.le {E : List KDecl} {d : Declaration} {env env' : VEnv} (h : Lit
   obtain ⟨_, hI, hE⟩ := h
   exact hI.le.trans hE.le
 
-theorem LitsPre.admits {base : VEnv} {E : List KDecl} {d : Declaration} {env env' : VEnv} {rec : List RBlock}
-    (h : LitsPre E d env env') : Admits base env rec → Admits base env' rec :=
+theorem LitsPre.admits {kp : Soulgem.Spec.KProfile} {base : VEnv} {E : List KDecl} {d : Declaration} {env env' : VEnv} {rec : List RBlock}
+    (h : LitsPre E d env env') : Admits kp base env rec → Admits kp base env' rec :=
   fun H => by
     obtain ⟨_, hI, hE⟩ := h
     exact hE.admits (hI.admits H)
@@ -957,7 +929,6 @@ theorem NoNewRoots.addLit {env env₁ : VEnv} {s : String} (hN : NoNewRoots env)
   have h2 : (litVal s).name ≠ litNameV t := litName_ne_litNameV s t
   exact ⟨by simp only [h1, ↓reduceIte]; exact (hN t).1, by simp only [h2, ↓reduceIte]; exact (hN t).2⟩
 
-/-- Where every `_lit` template types and no new root is a constant, an introduction is `LitsIntroP`'s, and it adds none. -/
 theorem LitsIntro.toP {env env' : VEnv} {ss : List String} (h : LitsIntro env ss env') :
     (∀ s, DefWF env (litVal s)) → NoNewRoots env → LitsIntroP env ss env' ∧ NoNewRoots env' := by
   induction h with
@@ -976,7 +947,6 @@ theorem LitsIntro.toP {env env' : VEnv} {ss : List String} (h : LitsIntro env ss
   | newQ _ hw _ _ _ _ _ _ => exact fun hW _ => absurd (hW _) hw
   | newV _ hw _ _ _ _ _ => exact fun hW _ => absurd (hW _) hw
 
-/-- The converse: `LitsIntroP`'s introduction is `LitsIntro`'s where no new root is a constant. -/
 theorem LitsIntroP.toLitsIntro {env env' : VEnv} {ss : List String} (h : LitsIntroP env ss env') :
     NoNewRoots env → LitsIntro env ss env' ∧ NoNewRoots env' := by
   induction h with
@@ -990,7 +960,6 @@ theorem LitsIntroP.toLitsIntro {env env' : VEnv} {ss : List String} (h : LitsInt
     obtain ⟨h1, h2⟩ := ih (hN.addLit ha)
     exact ⟨.new ⟨hn, (hN _).1, (hN _).2⟩ hw ha h1, h2⟩
 
-/-- Where no new root is a constant, an equation is `LitsEqP`'s (`consQ` needs `_litq s`). -/
 theorem LitsEq.toP {env env' : VEnv} {ss : List String} (h : LitsEq env ss env') :
     NoNewRoots env → LitsEqP env ss env' ∧ NoNewRoots env' := by
   induction h with
@@ -1019,8 +988,6 @@ theorem litsNew_eq_P {E : List KDecl} {d : Declaration} {envA envB : VEnv} (hA :
   unfold litsNew litsNewP
   simp only [litReadyG_of_noNewRoots hA, litReadyG_of_noNewRoots hB]
 
-/-- A step's literal work is `LitsPreP`'s where every `_lit` template types and no new root is a constant, both ways:
-K's derivations in an environment holding the template carry over (`LitsPre.toP_templ` in Templ.lean). -/
 theorem LitsPre.toP {E : List KDecl} {d : Declaration} {envP env : VEnv} (hW : ∀ s, DefWF envP (litVal s))
     (hN : NoNewRoots envP) (h : LitsPre E d envP env) : LitsPreP E d envP env ∧ NoNewRoots env := by
   obtain ⟨envI, hI, hE⟩ := h
@@ -1037,10 +1004,8 @@ theorem LitsPreP.toLitsPre {E : List KDecl} {d : Declaration} {envP env : VEnv} 
   rw [← litsNew_eq_P hN hNI] at hE'
   exact ⟨⟨envI, hI', hE'⟩, hN'⟩
 
-/-- Spec_K's judgment forgets to Spec's (row 0): each step is the literals' introductions
-(`Admits.opaque`), the declaration's step, and the literals' equations (`Admits.litEq`). -/
 theorem AdmitsK.toAdmits {base : VEnv} {E : List KDecl} {env : VEnv} {rec : List RBlock}
-    (H : AdmitsK base E env rec) : Admits base env rec := by
+    (H : AdmitsK km base E env rec) : Admits km.prof base env rec := by
   induction H with
   | base => exact .base
   | @core E env rec k n _ _ _ _ hNe ih =>
@@ -1064,66 +1029,58 @@ theorem AdmitsK.toAdmits {base : VEnv} {E : List KDecl} {env : VEnv} {rec : List
   | quotU _ _ _ _ _ hR hA ih => exact .quot ih hR hA
   | quotAgain _ _ _ ih => exact ih
 
-/-- `AdmitsK.core` on a core entry other than `Nonempty`'s: the record is unchanged. -/
 theorem AdmitsK.core_other {base : VEnv} {E : List KDecl} {env : VEnv} {rec : List RBlock} {k : KDecl} {n : Nat}
-    (H : AdmitsK base E env rec) (hc : CoreMatches (defValOf E) (recViewG (coreAt base) E rec) env rec base k.decl)
-    (hp : coreRecPinB (trClosed n E (recViewG (coreAt base) E rec) env rec) base k.decl k.recs = true) (hl : coreLogK E k = true)
-    (hne : isNonemptyDecl k.decl = false) : AdmitsK base (E ++ [k]) env rec := by
+    (H : AdmitsK km base E env rec) (hc : CoreMatches km.prof (defValOf E) (recViewG km (coreAt base) E rec) env rec base k.decl)
+    (hp : coreRecPinB km (trClosed km.prof n E (recViewG km (coreAt base) E rec) env rec) base k.decl k.recs = true) (hl : coreLogK E k = true)
+    (hne : isNonemptyDecl k.decl = false) : AdmitsK km base (E ++ [k]) env rec := by
   have h := AdmitsK.core H hc hp hl (fun h => absurd (hne.symm.trans h) Bool.false_ne_true)
   rwa [coreRecK, ite_eq_right (by simp [hne])] at h
 
-/-- `AdmitsK.core` on `Nonempty`'s entry: Core's literal block joins the record. -/
 theorem AdmitsK.core_nonempty {base : VEnv} {E : List KDecl} {env : VEnv} {rec : List RBlock} {k : KDecl}
-    {n : Nat} (H : AdmitsK base E env rec) (hc : CoreMatches (defValOf E) (recViewG (coreAt base) E rec) env rec base k.decl)
-    (hp : coreRecPinB (trClosed n E (recViewG (coreAt base) E rec) env rec) base k.decl k.recs = true) (hl : coreLogK E k = true)
-    (hne : isNonemptyDecl k.decl = true) (hNe : Core.NonemptyIn base) (hr : recNamedK rec `Nonempty = false) :
-    AdmitsK base (E ++ [k]) env (rec ++ [RBlock.plain Core.nonemptyBlock]) := by
+    {n : Nat} (H : AdmitsK km base E env rec) (hc : CoreMatches km.prof (defValOf E) (recViewG km (coreAt base) E rec) env rec base k.decl)
+    (hp : coreRecPinB km (trClosed km.prof n E (recViewG km (coreAt base) E rec) env rec) base k.decl k.recs = true) (hl : coreLogK E k = true)
+    (hne : isNonemptyDecl k.decl = true) (hNe : Core.NonemptyIn km.prof base) (hr : recNamedK rec `Nonempty = false) :
+    AdmitsK km base (E ++ [k]) env (rec ++ [RBlock.plain Core.nonemptyBlock]) := by
   have h := AdmitsK.core H hc hp hl (fun _ => ⟨hNe, hr⟩)
   rwa [coreRecK, ite_eq_left hne] at h
 
-/-- `AdmitsK.plain` on a declaration with no `is_rec`, where `plainEnvK` adds the block's eta rules (the controls'
-form). -/
 theorem AdmitsK.plain_nonRec {base : VEnv} {E : List KDecl} {envP env env' envπ envQ : VEnv} {rec : List RBlock}
     {lps : List Name} {nps : Nat} {tys : List InductiveType} {recs : List KRec} {n : Nat} {b : SBlock}
-    (H : AdmitsK base E envP rec)
-    (hb : buildE (coreAt base) n E env rec lps nps tys = some b) (hnn : notNested E nps tys = true) (hwf : b.WF env)
-    (hadd : b.add env = some env') (hpin : plainPin (coreAt base) n E env rec lps nps tys recs b = true)
-    (hlet : LetTyped (defValOf E) (recViewG (coreAt base) E rec) env rec lps b tys) (huni : uniformK lps nps tys = true)
+    (H : AdmitsK km base E envP rec)
+    (hb : buildE km (coreAt base) n E env rec lps nps tys = some b) (hnn : notNested E nps tys = true) (hwf : b.WF env)
+    (hadd : b.add km.prof env = some env') (hpin : plainPin km (coreAt base) n E env rec lps nps tys recs b = true)
+    (hlet : LetTyped km.prof (defValOf E) (recViewG km (coreAt base) E rec) env rec lps b tys) (huni : uniformK lps nps tys = true)
     (hst : stagesK E (.inductDecl lps nps tys false) = true) (hrec : isRecTys tys = false)
     (hI : LitsPre E (.inductDecl lps nps tys false) envP env)
-    (hn : ∀ x ∈ (typeConsts b ++ ctorConsts b ++ recConsts b).map (·.1), IsLitNameG x = false)
-    (hπ : piEnvK tys (RBlock.plain b) (b.addEta env') = some envπ)
+    (hn : ∀ x ∈ (typeConsts b ++ ctorConsts b ++ recConsts km.prof b).map (·.1), IsLitNameG x = false)
+    (hπ : piEnvK km.prof tys (RBlock.plain b) (b.addEta km.prof env') = some envπ)
     (hE : LitsEq envπ (litsNew E (.inductDecl lps nps tys false) env envπ) envQ) :
-    AdmitsK base (E ++ [⟨.inductDecl lps nps tys false, recs⟩]) envQ (rec ++ [RBlock.plain b]) := by
-  have hk : plainEnvK tys b env' = b.addEta env' := by rw [plainEnvK, ite_eq_right (by simp [hrec])]
+    AdmitsK km base (E ++ [⟨.inductDecl lps nps tys false, recs⟩]) envQ (rec ++ [RBlock.plain b]) := by
+  have hk : plainEnvK km.prof tys b env' = b.addEta km.prof env' := by rw [plainEnvK, ite_eq_right (by simp [hrec])]
   exact AdmitsK.plain H hb hnn hwf hadd hpin hlet huni hst hI hn (by rw [hk]; exact hπ) hE
 
-/-- `AdmitsK.plain` for a block with the kernel's `is_rec`: no eta rule is added. -/
 theorem AdmitsK.plain_rec {base : VEnv} {E : List KDecl} {envP env env' envπ envQ : VEnv} {rec : List RBlock}
     {lps : List Name} {nps : Nat} {tys : List InductiveType} {recs : List KRec} {n : Nat} {b : SBlock}
-    (H : AdmitsK base E envP rec)
-    (hb : buildE (coreAt base) n E env rec lps nps tys = some b) (hnn : notNested E nps tys = true) (hwf : b.WF env)
-    (hadd : b.add env = some env') (hpin : plainPin (coreAt base) n E env rec lps nps tys recs b = true)
-    (hlet : LetTyped (defValOf E) (recViewG (coreAt base) E rec) env rec lps b tys) (huni : uniformK lps nps tys = true)
+    (H : AdmitsK km base E envP rec)
+    (hb : buildE km (coreAt base) n E env rec lps nps tys = some b) (hnn : notNested E nps tys = true) (hwf : b.WF env)
+    (hadd : b.add km.prof env = some env') (hpin : plainPin km (coreAt base) n E env rec lps nps tys recs b = true)
+    (hlet : LetTyped km.prof (defValOf E) (recViewG km (coreAt base) E rec) env rec lps b tys) (huni : uniformK lps nps tys = true)
     (hst : stagesK E (.inductDecl lps nps tys false) = true) (hrec : isRecTys tys = true)
     (hI : LitsPre E (.inductDecl lps nps tys false) envP env)
-    (hn : ∀ x ∈ (typeConsts b ++ ctorConsts b ++ recConsts b).map (·.1), IsLitNameG x = false)
-    (hπ : piEnvK tys (RBlock.plain b) env' = some envπ)
+    (hn : ∀ x ∈ (typeConsts b ++ ctorConsts b ++ recConsts km.prof b).map (·.1), IsLitNameG x = false)
+    (hπ : piEnvK km.prof tys (RBlock.plain b) env' = some envπ)
     (hE : LitsEq envπ (litsNew E (.inductDecl lps nps tys false) env envπ) envQ) :
-    AdmitsK base (E ++ [⟨.inductDecl lps nps tys false, recs⟩]) envQ (rec ++ [RBlock.plain b]) := by
-  have hk : plainEnvK tys b env' = env' := by rw [plainEnvK, ite_eq_left hrec]
+    AdmitsK km base (E ++ [⟨.inductDecl lps nps tys false, recs⟩]) envQ (rec ++ [RBlock.plain b]) := by
+  have hk : plainEnvK km.prof tys b env' = env' := by rw [plainEnvK, ite_eq_left hrec]
   exact AdmitsK.plain H hb hnn hwf hadd hpin hlet huni hst hI hn (by rw [hk]; exact hπ) hE
 
-/-- No environment Spec_K admits over `Core.coreEnv` proves `VExpr.false`. -/
 theorem specK_consistent (V : Type u) [SetTheory V] {E : List KDecl} {env : VEnv} {rec : List RBlock}
-    (H : AdmitsK Core.coreEnv E env rec) (U : Nat) : ¬ ∃ e, env.HasType U [] e VExpr.false :=
+    (H : AdmitsK km Core.coreEnv E env rec) (U : Nat) : ¬ ∃ e, env.HasType U [] e VExpr.false :=
   Core.consistency_nested V H.toAdmits U
 
-/-- Every image of the kernel's `∀ p : Prop, p` is `VExpr.false`, so `specK_consistent` is about that kernel term.
-The kernel's `False` constant is `specK_no_false_const`'s. -/
-theorem trK_false {look : Name → Option (List Name × Expr)} {kv : RecView} {env : VEnv} {rec : List RBlock} {Us : List Name}
+theorem trK_false {kp : Soulgem.Spec.KProfile} {look : Name → Option (List Name × Expr)} {kv : RecView} {env : VEnv} {rec : List RBlock} {Us : List Name}
     {U : Nat} {x : Name} {bi : BinderInfo} {e' : VExpr}
-    (h : TrK look kv env rec Us U [] [] (.forallE x (.sort .zero) (.bvar 0) bi) e') : e' = VExpr.false := by
+    (h : TrK kp look kv env rec Us U [] [] (.forallE x (.sort .zero) (.bvar 0) bi) e') : e' = VExpr.false := by
   cases h with
   | forallE _ _ ht hb =>
     cases ht with
@@ -1149,8 +1106,6 @@ theorem lamTel_instL (us : List VLevel) : ∀ (As : List VExpr) (b : VExpr),
 
 theorem appBeta_nil (f : VExpr) : appBeta f [] = f := by cases f <;> rfl
 
-/-- `appBeta` over a lambda telescope substitutes the arguments: its value is the body's at the arguments' values.
-No membership premise (the substitution is syntactic; `interp_instN`). -/
 theorem interp_appBeta_lamTel {V : Type u} [SetTheory V] (M : CInterp V) (ls : List Nat) :
     ∀ (xs tel : List VExpr) (body : VExpr) (ρ : List V), xs.length = tel.length →
       interp M ls (appBeta (Spec.lamTel tel body) xs) ρ = interp M ls body ((xs.map (interp M ls · ρ)).reverse ++ ρ)
@@ -1164,12 +1119,10 @@ theorem interp_appBeta_lamTel {V : Type u} [SetTheory V] (M : CInterp V) (ls : L
   | [], _ :: _, _, _, h => by simp at h
   | _ :: _, [], _, _, h => by simp at h
 
-/-- A projection image's value: the site's body at the structure's levels, read at the parameters' and the major's
-values. -/
-theorem interp_projImage {V : Type u} [SetTheory V] (M : CInterp V) (ls : List Nat) (st : PSite) (i : Nat)
+theorem interp_projImage {kp : Soulgem.Spec.KProfile} {V : Type u} [SetTheory V] (M : CInterp V) (ls : List Nat) (st : PSite) (i : Nat)
     (us : List VLevel) (ps : List VExpr) (e : VExpr) (ρ : List V) (hlen : ps.length + 1 = st.tel.length) :
-    interp M ls (projImage st i us ps e) ρ =
-      interp M (us.map (VLevel.eval ls)) (st.body i) (((ps ++ [e]).map (interp M ls · ρ)).reverse ++ ρ) := by
+    interp M ls (projImage kp st i us ps e) ρ =
+      interp M (us.map (VLevel.eval ls)) (st.body kp i) (((ps ++ [e]).map (interp M ls · ρ)).reverse ++ ρ) := by
   unfold projImage PSite.fn
   rw [lamTel_instL, interp_appBeta_lamTel M ls _ _ _ ρ (by simpa using hlen), interp_instL]
 
@@ -1178,40 +1131,30 @@ theorem interp_closedN_append {V : Type u} [SetTheory V] (M : CInterp V) (ls : L
   have := interp_liftN M ls ρ.length e σ.length σ ρ [] rfl rfl
   rwa [h.liftN_eq (Nat.le_refl _), List.append_nil, List.append_nil] at this
 
-/-- Row 1 at a block site (`siteOf` = `.block b c`, an eta record): in the block's canonical model `M₃` (the one
-`Admits.model` extends), the image of field `i` of a major whose value is the constructor value `enc fs` (every
-value of the structure is one: `mem_carrier_inv`) is `fs`'s entry `i`, the kernel's projection of that value. The
-parameters' values fit the block's telescope (`Ext`) and the fields fit the constructor (`FFit`). Uses `proj_val`
-(Soulgem/Model/BlockEta.lean). -/
-theorem projImage_val {V : Type u} [SetTheory V] {M : CInterp V} {env env₁ env₂ env₃ : VEnv} {b : SBlock}
+theorem projImage_val {kp : Soulgem.Spec.KProfile} {V : Type u} [SetTheory V] {M : CInterp V} {env env₁ env₂ env₃ : VEnv} {b : SBlock}
     (S : Setting M env env₁ b) (h2 : addFold env₁ (ctorConsts b) = some env₂)
-    (h3 : addFold env₂ (recConsts b) = some env₃) {c : SCtor} (hc : b.etaCtor? = some c) {ls : List Nat}
+    (h3 : addFold env₂ (recConsts kp b) = some env₃) {c : SCtor} (hc : b.etaCtor? kp = some c) {ls : List Nat}
     {us : List VLevel} (hl : us.length = b.uvars) {pv : List VExpr} (hpl : pv.length = b.nparams) {e : VExpr}
     {ρ : List V} {fs : List V} {i : Nat}
-    (hps : Ext M (us.map (VLevel.eval ls)) b.params [] (pv.map (interp (M₃ M b) ls · ρ)))
+    (hps : Ext M (us.map (VLevel.eval ls)) b.params [] (pv.map (interp (M₃ kp M b) ls · ρ)))
     (hfit : FFit M (us.map (VLevel.eval ls)) (carrier M (us.map (VLevel.eval ls)) b
-      (pv.map (interp (M₃ M b) ls · ρ)).reverse) c.fields (pv.map (interp (M₃ M b) ls · ρ)).reverse fs)
-    (he : interp (M₃ M b) ls e ρ = enc (us.map (VLevel.eval ls)) b 0 fs) (hi : i < c.fields.length) :
-    interp (M₃ M b) ls (projImage (.block b c) i us pv e) ρ = fs.getD i pt := by
+      (pv.map (interp (M₃ kp M b) ls · ρ)).reverse) c.fields (pv.map (interp (M₃ kp M b) ls · ρ)).reverse fs)
+    (he : interp (M₃ kp M b) ls e ρ = enc (us.map (VLevel.eval ls)) b 0 fs) (hi : i < c.fields.length) :
+    interp (M₃ kp M b) ls (projImage kp (.block b c) i us pv e) ρ = fs.getD i pt := by
   rw [interp_projImage _ _ _ _ _ _ _ _ (by simp [PSite.tel, hpl, SBlock.nparams])]
   simp only [PSite.body, List.map_append, List.map_cons, List.map_nil, he]
   have hcl := (S.projV_scoped h2 h3 hc hi).1
   rw [interp_closedN_append _ _ (by simpa [hpl] using hcl)]
   exact S.proj_val h2 h3 hc (by simpa using hl) hps hfit hi
 
-/-- Row 1 at a proof site (`needsProof`: a block without an eta constructor, `Iff`, `Nonempty`), where `TrK.proj`
-types the image's type as a proposition: the image denotes `pt` in every model, the only element of a
-proposition's set (`mem_univ_zero`). A kernel projection of that type is a proof as well and denotes `pt`. The
-kernel also accepts data projections at some proof sites (`PSite`'s docstring); `TrK.proj` has no image for them. -/
-theorem projImage_proof_val {V : Type u} [SetTheory V] {M : CInterp V} {env : VEnv} (hM : IsModel M env)
+theorem projImage_proof_val {kp : Soulgem.Spec.KProfile} {V : Type u} [SetTheory V] {M : CInterp V} {env : VEnv} (hM : IsModel M env)
     {U : Nat} {Γ : List VExpr} {st : PSite} {i : Nat} {us : List VLevel} {ps : List VExpr} {e A : VExpr}
-    (ht : env.HasType U Γ (projImage st i us ps e) A) (hA : env.HasType U Γ A (.sort .zero))
-    (ls : List Nat) (ρ : List V) (hρ : Sat M ls Γ ρ) : interp M ls (projImage st i us ps e) ρ = pt :=
+    (ht : env.HasType U Γ (projImage kp st i us ps e) A) (hA : env.HasType U Γ A (.sort .zero))
+    (ls : List Nat) (ρ : List V) (hρ : Sat M ls Γ ρ) : interp M ls (projImage kp st i us ps e) ρ = pt :=
   mem_univ_zero (by simpa [interp, VLevel.eval] using (hM.sound hA ls ρ hρ).2) (hM.sound ht ls ρ hρ).2
 
-/-- A block site's constructor is the block's only one, so an eta constructor, if any, is it. -/
-theorem siteOfBlock_ctor {S : Name} {r : RBlock} {st : PSite} (h : siteOfBlock S r = some st) :
-    ∃ c, st = .block r.b c ∧ ∀ c', r.b.etaCtor? = some c' → c' = c := by
+theorem siteOfBlock_ctor {kp : Soulgem.Spec.KProfile} {S : Name} {r : RBlock} {st : PSite} (h : siteOfBlock kp S r = some st) :
+    ∃ c, st = .block r.b c ∧ ∀ c', r.b.etaCtor? kp = some c' → c' = c := by
   unfold siteOfBlock at h
   split at h
   · split at h
@@ -1234,10 +1177,8 @@ theorem siteOfBlock_ctor {S : Name} {r : RBlock} {st : PSite} (h : siteOfBlock S
     · cases h
   · cases h
 
-/-- Every site `siteOf` gives is an eta site, where `projImage_val` gives an image's value, or a proof site, where
-`projImage_proof_val` does: no site falls between the two meaning theorems. -/
-theorem site_cases {core : Name → Bool} {rec : List RBlock} {S : Name} {st : PSite} (h : siteOf core rec S = some st) :
-    st.needsProof = true ∨ ∃ b c, st = .block b c ∧ b.etaCtor? = some c := by
+theorem site_cases {kp : Soulgem.Spec.KProfile} {core : Name → Bool} {rec : List RBlock} {S : Name} {st : PSite} (h : siteOf kp core rec S = some st) :
+    st.needsProof kp = true ∨ ∃ b c, st = .block b c ∧ b.etaCtor? kp = some c := by
   unfold siteOf at h
   split at h
   · cases h; exact .inl rfl
@@ -1245,26 +1186,22 @@ theorem site_cases {core : Name → Bool} {rec : List RBlock} {S : Name} {st : P
     · cases h; exact .inl rfl
     · obtain ⟨r, -, hr⟩ := List.exists_of_findSome?_eq_some h
       obtain ⟨c, rfl, hc⟩ := siteOfBlock_ctor hr
-      cases he : r.b.etaCtor? with
+      cases he : r.b.etaCtor? kp with
       | none => exact .inl (by simp [PSite.needsProof, he])
       | some c' => exact .inr ⟨r.b, c, rfl, by rw [he, hc c' he]⟩
 
-/-- The value-level core of `projImage_val_tel`: parameter values `ps` and a major's value `x` that fit the site's
-telescope in `M₃` make `x` a constructor value `enc fs`, and the site body of field `i` read at them is `fs`'s entry
-(`proj_val`). Stated on values, so a model that agrees with `M₃` on the telescope and the bodies can use it
-(`projImage_val_canon`). -/
-theorem body_val_tel {V : Type u} [SetTheory V] {M : CInterp V} {env env₁ env₂ env₃ : VEnv} {b : SBlock}
+theorem body_val_tel {kp : Soulgem.Spec.KProfile} {V : Type u} [SetTheory V] {M : CInterp V} {env env₁ env₂ env₃ : VEnv} {b : SBlock}
     (S : Setting M env env₁ b) (h2 : addFold env₁ (ctorConsts b) = some env₂)
-    (h3 : addFold env₂ (recConsts b) = some env₃) {c : SCtor} (hc : b.etaCtor? = some c) {L : List Nat}
+    (h3 : addFold env₂ (recConsts kp b) = some env₃) {c : SCtor} (hc : b.etaCtor? kp = some c) {L : List Nat}
     (hL : L.length = b.uvars) {ps : List V} {x : V}
-    (hws : Ext (M₃ M b) L (PSite.tel (.block b c)) [] (ps ++ [x])) :
+    (hws : Ext (M₃ kp M b) L (PSite.tel (.block b c)) [] (ps ++ [x])) :
     ∃ fs, x = enc L b 0 fs ∧
-      ∀ i < c.fields.length, interp (M₃ M b) L (PSite.body (.block b c) i) (ps ++ [x]).reverse = fs.getD i pt := by
+      ∀ i < c.fields.length, interp (M₃ kp M b) L (PSite.body kp (.block b c) i) (ps ++ [x]).reverse = fs.getD i pt := by
   obtain ⟨hnt, -, hcs, hidx, -, -, -⟩ := etaCtor_facts hc
   have hd0 : 0 < b.ntypes := by omega
   have hag := BlockModel.Setting.hag₃₁ (M := M) h2 h3
   have hplen : ps.length = b.nparams := by
-    have := Ext.length_eq (M₃ M b) L hws
+    have := Ext.length_eq (M₃ kp M b) L hws
     simp [PSite.tel] at this
     simpa [SBlock.nparams] using this
   have hsp := BlockModel.Ext.split (As := b.params)
@@ -1277,7 +1214,7 @@ theorem body_val_tel {V : Type u} [SetTheory V] {M : CInterp V} {env env₁ env�
       (S.params_consts' A hA)).and ((S.params_consts' A hA).mono fun _ => Dom.mono S.le₁)).mono
         fun x ⟨h1, h2⟩ => h1.symm.trans (hag x h2).symm).mpr hP
   have hown := ownLevels_eval (b := b) hL
-  have hSv : interp (M₃ M b) L
+  have hSv : interp (M₃ kp M b) L
       (appN (.const (b.types[0]!).name (ownLevels b.uvars)) (vars b.nparams 0 b.nparams)) ps.reverse =
       app (carrier M L b ps.reverse 0) (SetTheory.Tower.mkTower []) := by
     rw [interp_appN, interp_vars _ _ hplen (by omega)]
@@ -1299,18 +1236,15 @@ theorem body_val_tel {V : Type u} [SetTheory V] {M : CInterp V} {env env₁ env�
   subst hxe
   exact S.proj_val h2 h3 hc hL hps hfit hi
 
-/-- `projImage_val` from typing alone: when the parameters' and the major's values fit the site's telescope in
-`M₃` (as `Sat` gives for typed arguments), the major is a constructor value `enc fs` and every field image denotes
-`fs`'s entry (`body_val_tel` at the arguments' values). -/
-theorem projImage_val_tel {V : Type u} [SetTheory V] {M : CInterp V} {env env₁ env₂ env₃ : VEnv} {b : SBlock}
+theorem projImage_val_tel {kp : Soulgem.Spec.KProfile} {V : Type u} [SetTheory V] {M : CInterp V} {env env₁ env₂ env₃ : VEnv} {b : SBlock}
     (S : Setting M env env₁ b) (h2 : addFold env₁ (ctorConsts b) = some env₂)
-    (h3 : addFold env₂ (recConsts b) = some env₃) {c : SCtor} (hc : b.etaCtor? = some c) {ls : List Nat}
+    (h3 : addFold env₂ (recConsts kp b) = some env₃) {c : SCtor} (hc : b.etaCtor? kp = some c) {ls : List Nat}
     {us : List VLevel} (hl : us.length = b.uvars) {pv : List VExpr} (hpl : pv.length = b.nparams) {e : VExpr}
     {ρ : List V}
-    (hws : Ext (M₃ M b) (us.map (VLevel.eval ls)) (PSite.tel (.block b c)) []
-      ((pv ++ [e]).map (interp (M₃ M b) ls · ρ))) :
-    ∃ fs, interp (M₃ M b) ls e ρ = enc (us.map (VLevel.eval ls)) b 0 fs ∧
-      ∀ i < c.fields.length, interp (M₃ M b) ls (projImage (.block b c) i us pv e) ρ = fs.getD i pt := by
+    (hws : Ext (M₃ kp M b) (us.map (VLevel.eval ls)) (PSite.tel (.block b c)) []
+      ((pv ++ [e]).map (interp (M₃ kp M b) ls · ρ))) :
+    ∃ fs, interp (M₃ kp M b) ls e ρ = enc (us.map (VLevel.eval ls)) b 0 fs ∧
+      ∀ i < c.fields.length, interp (M₃ kp M b) ls (projImage kp (.block b c) i us pv e) ρ = fs.getD i pt := by
   have hL : (us.map (VLevel.eval ls)).length = b.uvars := by simpa using hl
   rw [List.map_append, List.map_cons, List.map_nil] at hws
   obtain ⟨fs, hx, hv⟩ := body_val_tel S h2 h3 hc hL hws
@@ -1389,8 +1323,6 @@ theorem constsL_consumeAnn {P : Name → List VLevel → Prop} (e : VExpr) (h : 
   · exact constsL_consumeAnn _ h.2
   · exact h
 
-/-- Two interpretations give a term one value at `ls` when they agree on its constants at the level lists the term
-applies them at. -/
 theorem interp_congrL {V : Type u} [SetTheory V] {M M' : CInterp V} {ls : List Nat} :
     ∀ {e : VExpr}, ConstsL (fun c us => M c (us.map (VLevel.eval ls)) = M' c (us.map (VLevel.eval ls))) e →
       ∀ ρ, interp M ls e ρ = interp M' ls e ρ
@@ -1414,11 +1346,10 @@ theorem Ext.congrL {V : Type u} [SetTheory V] {M M' : CInterp V} {ls : List Nat}
     · intro ⟨x, xs', e, hx, hxs⟩
       exact ⟨x, xs', e, hx, (Ext.congrL fun B hB => h B (.tail _ hB)).mpr hxs⟩
 
-/-- `projV` names only `SiteConst` constants (the recursion of `projV_scoped'`, with levels kept). -/
-theorem projV_constsL {V : Type u} [SetTheory V] {MJ : CInterp V} {envJ envJ₁ : VEnv} {b : SBlock}
+theorem projV_constsL {kp : Soulgem.Spec.KProfile} {V : Type u} [SetTheory V] {MJ : CInterp V} {envJ envJ₁ : VEnv} {b : SBlock}
     {t : SType} {c : SCtor} (S : Setting MJ envJ envJ₁ b) (ht : b.types = [t]) (hct : t.ctors = [c])
-    (hc : b.etaCtor? = some c) (i : Nat) :
-    ∀ {d : Nat}, i < c.fields.length → ConstsL (SiteConst envJ b) (b.projV c (d + 1) (var (d + 1) d) i) := by
+    (hc : b.etaCtor? kp = some c) (i : Nat) :
+    ∀ {d : Nat}, i < c.fields.length → ConstsL (SiteConst envJ b) (b.projV kp c (d + 1) (var (d + 1) d) i) := by
   induction i using Nat.strongRecOn with
   | ind i ih =>
   intro d hi
@@ -1440,13 +1371,13 @@ theorem projV_constsL {V : Type u} [SetTheory V] {MJ : CInterp V} {envJ envJ₁ 
   let ty := (c.fields[i]!).ty
   let g : Nat → VExpr := fun j => if h : j < i then
       have : i - 1 - j < i := by omega
-      b.projV c (d + 1 + 1) (var (d + 1 + 1) (d + 1)) (i - 1 - j)
+      (b.projV kp) c (d + 1 + 1) (var (d + 1 + 1) (d + 1)) (i - 1 - j)
     else var (d + 1 + 1) (b.nparams - 1 - (j - i))
   let F := if !c.fieldDep i then b.place' (b.nparams + i) (d + 1) (d + 1 + 1) ty
     else if b.level.isNeverZero && !c.substField i then
       b.etaFieldTy c (d + 1 + 1) (var (d + 1 + 1) (d + 1)) i
     else subst g ty
-  have hproj : b.projV c (d + 1) (var (d + 1) d) i =
+  have hproj : b.projV kp c (d + 1) (var (d + 1) d) i =
       appN (.const (b.recName 0) ((c.fields[i]!).sort :: ownLevels b.uvars))
         (vars (d + 1) 0 b.nparams ++ [.lam (appN (.const (b.types[0]!).name (ownLevels b.uvars))
           (vars (d + 1) 0 b.nparams)) F, Spec.lamTel (b.etaFields c (d + 1))
@@ -1488,7 +1419,6 @@ theorem projV_constsL {V : Type u} [SetTheory V] {MJ : CInterp V} {envJ envJ₁ 
   · exact (constsL_lamTel _ _).mpr ⟨hEF _, trivial⟩
   · trivial
 
-/-- A member of a Pi telescope's set is the function its applications give (`clam_app_eta`, binder by binder). -/
 theorem eq_lamTel_of_apps {V : Type u} [SetTheory V] {M : CInterp V} {ls : List Nat} {R : VExpr}
     {body : List V → V} : ∀ {As : List VExpr} {ρ : List V} {f : V},
     f ∈ˢ interp M ls (Spec.forallTel As R) ρ →
@@ -1502,15 +1432,12 @@ theorem eq_lamTel_of_apps {V : Type u} [SetTheory V] {M : CInterp V} {ls : List 
       have := h (x :: xs) (.cons hx hxs)
       simpa using this
 
-/-- At a plain eta block, a model of the whole environment carrying the block's `CanonR` gives the structure the
-value `M₃` gives it, at every level list of the block's length: both are functions over the parameters, equal at
-every fitting parameter list (`CanonR.slots`, `type_apps`). -/
-theorem canon_type_eq {V : Type u} [SetTheory V] {M MJ : CInterp V} {env envJ envJ₁ e₂ e₃ : VEnv} {b : SBlock}
-    {t : SType} {c : SCtor} (hM : IsModel M env) (hC : CanonR M env (RBlock.plain b) MJ envJ envJ₁)
+theorem canon_type_eq {kp : Soulgem.Spec.KProfile} {V : Type u} [SetTheory V] {M MJ : CInterp V} {env envJ envJ₁ e₂ e₃ : VEnv} {b : SBlock}
+    {t : SType} {c : SCtor} (hM : IsModel M env) (hC : CanonR kp M env (RBlock.plain b) MJ envJ envJ₁)
     (htc : env.constants t.name = some ⟨b.uvars, t.type⟩)
-    (h2 : addFold envJ₁ (ctorConsts b) = some e₂) (h3 : addFold e₂ (recConsts b) = some e₃)
-    (ht : b.types = [t]) (hc : b.etaCtor? = some c) {L : List Nat} (hL : L.length = b.uvars) :
-    M t.name L = M₃ MJ b t.name L := by
+    (h2 : addFold envJ₁ (ctorConsts b) = some e₂) (h3 : addFold e₂ (recConsts kp b) = some e₃)
+    (ht : b.types = [t]) (hc : b.etaCtor? kp = some c) {L : List Nat} (hL : L.length = b.uvars) :
+    M t.name L = M₃ kp MJ b t.name L := by
   have S : Setting MJ envJ envJ₁ b := hC.setting
   obtain ⟨hnt, -, -, hidx, -, -, -⟩ := etaCtor_facts hc
   have hd0 : 0 < b.ntypes := by omega
@@ -1549,10 +1476,8 @@ theorem canon_type_eq {V : Type u} [SetTheory V] {M MJ : CInterp V} {env envJ en
   rw [lamTel_congrM' (fun k h => (hC.agree k h).symm) S.params_consts']
   simp only [hidx, Soulgem.lamTel, nidx, List.length_nil, List.take_zero, List.reverse_nil]
 
-/-- Every record without auxiliary types in an admitted log is a plain step's: `AdmitsK.nested` requires
-auxiliary types. -/
 theorem AdmitsK.plain_of_aux {base : VEnv} {E : List KDecl} {env : VEnv} {rec : List RBlock}
-    (H : AdmitsK base E env rec) : ∀ r ∈ rec, r.tr.aux = [] → r = RBlock.plain r.b := by
+    (H : AdmitsK km base E env rec) : ∀ r ∈ rec, r.tr.aux = [] → r = RBlock.plain r.b := by
   induction H with
   | base => intro r hr; cases hr
   | core _ _ _ _ _ ih =>
@@ -1579,7 +1504,7 @@ theorem AdmitsK.plain_of_aux {base : VEnv} {E : List KDecl} {env : VEnv} {rec : 
   | quotU _ _ _ _ _ _ _ ih => exact ih
   | quotAgain _ _ _ ih => exact ih
 
-theorem siteOfBlock_aux {S : Name} {r : RBlock} {st : PSite} (h : siteOfBlock S r = some st) :
+theorem siteOfBlock_aux {kp : Soulgem.Spec.KProfile} {S : Name} {r : RBlock} {st : PSite} (h : siteOfBlock kp S r = some st) :
     r.tr.aux = [] := by
   unfold siteOfBlock at h
   split at h
@@ -1588,9 +1513,8 @@ theorem siteOfBlock_aux {S : Name} {r : RBlock} {st : PSite} (h : siteOfBlock S 
     exact hc.1.2
   · cases h
 
-/-- A block site of an admitted log is a plain step's record. -/
 theorem siteOf_block_plain {core : Name → Bool} {base : VEnv} {E : List KDecl} {env : VEnv} {rec : List RBlock}
-    (H : AdmitsK base E env rec) {S : Name} {b : SBlock} {c : SCtor} (h : siteOf core rec S = some (.block b c)) :
+    (H : AdmitsK km base E env rec) {S : Name} {b : SBlock} {c : SCtor} (h : siteOf km.prof core rec S = some (.block b c)) :
     RBlock.plain b ∈ rec := by
   unfold siteOf at h
   split at h
@@ -1604,16 +1528,14 @@ theorem siteOf_block_plain {core : Name → Bool} {base : VEnv} {E : List KDecl}
       rw [this] at hr
       exact hr
 
-/-- Row 1 at a block site, in a model of the whole environment carrying the block's `CanonR`: the major is a
-constructor value `enc fs` and the image of field `i` is `fs`'s entry. -/
-theorem projImage_val_canon {V : Type u} [SetTheory V] {base env : VEnv} {rec : List RBlock}
-    {M MJ : CInterp V} {envJ envJ₁ : VEnv} (H : Admits base env rec) (hM : IsModel M env) {b : SBlock}
-    (hb : RBlock.plain b ∈ rec) (hC : CanonR M env (RBlock.plain b) MJ envJ envJ₁) {c : SCtor}
-    (hc : b.etaCtor? = some c) {ls : List Nat} {us : List VLevel} (hl : us.length = b.uvars)
+theorem projImage_val_canon {kp : Soulgem.Spec.KProfile} {V : Type u} [SetTheory V] {base env : VEnv} {rec : List RBlock}
+    {M MJ : CInterp V} {envJ envJ₁ : VEnv} (H : Admits kp base env rec) (hM : IsModel M env) {b : SBlock}
+    (hb : RBlock.plain b ∈ rec) (hC : CanonR kp M env (RBlock.plain b) MJ envJ envJ₁) {c : SCtor}
+    (hc : b.etaCtor? kp = some c) {ls : List Nat} {us : List VLevel} (hl : us.length = b.uvars)
     {pv : List VExpr} (hpl : pv.length = b.nparams) {e : VExpr} {ρ : List V}
     (hws : Ext M (us.map (VLevel.eval ls)) (PSite.tel (.block b c)) [] ((pv ++ [e]).map (interp M ls · ρ))) :
     ∃ fs, interp M ls e ρ = enc (us.map (VLevel.eval ls)) b 0 fs ∧
-      ∀ i < c.fields.length, interp M ls (projImage (.block b c) i us pv e) ρ = fs.getD i pt := by
+      ∀ i < c.fields.length, interp M ls (projImage kp (.block b c) i us pv e) ρ = fs.getD i pt := by
   have S : Setting MJ envJ envJ₁ b := hC.setting
   obtain ⟨t, ht, -, -, hct, -⟩ := etaCtor_spec hc
   obtain ⟨hnt, -, -, -, -, -, hlg⟩ := etaCtor_facts hc
@@ -1622,7 +1544,7 @@ theorem projImage_val_canon {V : Type u} [SetTheory V] {base env : VEnv} {rec : 
   have hL : (us.map (VLevel.eval ls)).length = b.uvars := by simpa using hl
   have htc := plain_type_const H hb (by simp [ht] : t ∈ b.types)
   have hagr : ∀ k vs, SiteConst envJ b k vs → M k (vs.map (VLevel.eval (us.map (VLevel.eval ls)))) =
-      M₃ MJ b k (vs.map (VLevel.eval (us.map (VLevel.eval ls)))) := by
+      M₃ kp MJ b k (vs.map (VLevel.eval (us.map (VLevel.eval ls)))) := by
     rintro k vs (hk | rfl | ⟨rfl, rfl⟩)
     · exact congrFun ((hC.agree k hk).trans ((S.agree hk).symm.trans
         (BlockModel.Setting.hag₃₁ h2 h3 k (Dom.mono S.le₁ hk)).symm)) _
@@ -1647,91 +1569,70 @@ theorem projImage_val_canon {V : Type u} [SetTheory V] {base env : VEnv} {rec : 
     interp_congrL ((projV_constsL S ht hct hc i hi).mono hagr)]
   exact hv i hi
 
-/-- Row 1 at every block site of an admitted log, in every model of its environment that carries `RecInv` (the
-model `Admits.model` builds does, so `specK_consistent`'s model is one). -/
 theorem projImage_val_final {core : Name → Bool} {V : Type u} [SetTheory V] {base : VEnv} {E : List KDecl} {env : VEnv}
     {rec : List RBlock} {M : CInterp V} {MJf : RBlock → CInterp V} {envJf envJ₁f : RBlock → VEnv}
-    (H : AdmitsK base E env rec) (hM : IsModel M env) (I : RecInv M env rec MJf envJf envJ₁f)
-    {S : Name} {b : SBlock} {c : SCtor} (hs : siteOf core rec S = some (.block b c)) (hc : b.etaCtor? = some c)
+    (H : AdmitsK km base E env rec) (hM : IsModel M env) (I : RecInv km.prof M env rec MJf envJf envJ₁f)
+    {S : Name} {b : SBlock} {c : SCtor} (hs : siteOf km.prof core rec S = some (.block b c)) (hc : b.etaCtor? km.prof = some c)
     {ls : List Nat} {us : List VLevel} (hl : us.length = b.uvars) {pv : List VExpr}
     (hpl : pv.length = b.nparams) {e : VExpr} {ρ : List V}
     (hws : Ext M (us.map (VLevel.eval ls)) (PSite.tel (.block b c)) [] ((pv ++ [e]).map (interp M ls · ρ))) :
     ∃ fs, interp M ls e ρ = enc (us.map (VLevel.eval ls)) b 0 fs ∧
-      ∀ i < c.fields.length, interp M ls (projImage (.block b c) i us pv e) ρ = fs.getD i pt :=
+      ∀ i < c.fields.length, interp M ls (projImage km.prof (.block b c) i us pv e) ρ = fs.getD i pt :=
   have hb := siteOf_block_plain H hs
   projImage_val_canon H.toAdmits hM hb (I.canon _ hb) hc hl hpl hws
 
-/-- Every log Spec_K admits over `Core.coreEnv` has a model of its environment carrying `RecInv` (`Admits.model`
-from the core model), so `projImage_val_final`'s model hypotheses are met. -/
 theorem specK_model (V : Type u) [SetTheory V] {E : List KDecl} {env : VEnv} {rec : List RBlock}
-    (H : AdmitsK Core.coreEnv E env rec) :
+    (H : AdmitsK km Core.coreEnv E env rec) :
     ∃ (M : CInterp V) (MJf : RBlock → CInterp V) (envJf envJ₁f : RBlock → VEnv),
-      IsModel M env ∧ RecInv M env rec MJf envJf envJ₁f :=
+      IsModel M env ∧ RecInv km.prof M env rec MJf envJf envJ₁f :=
   let ⟨M, MJf, envJf, envJ₁f, hM, _, I, _, _, _⟩ :=
     Admits.model_core (V := V) H.toAdmits
   ⟨M, MJf, envJf, envJ₁f, hM, I⟩
 
-/-- The eta rule (`etaRule`, one of the rules `addEta` adds) for a block site is stated over the site's telescope and
-reads each field with the site's body: `x ≡ mk params (body 0) … (body (n-1))` under `PSite.tel`, where
-`PSite.body (.block b c) j` is the term `projImage` substitutes into. So the projections Spec_K translates to are the
-ones its structure eta is stated with. -/
-theorem projFn_etaRule {b : SBlock} {c : SCtor} (hc : b.etaCtor? = some c) :
-    ∃ r, b.etaRule = some r ∧ r.lhs = Spec.lamTel (PSite.tel (.block b c)) (var (b.nparams + 1) b.nparams) ∧
+theorem projFn_etaRule {kp : Soulgem.Spec.KProfile} {b : SBlock} {c : SCtor} (hc : b.etaCtor? kp = some c) :
+    ∃ r, b.etaRule kp = some r ∧ r.lhs = Spec.lamTel (PSite.tel (.block b c)) (var (b.nparams + 1) b.nparams) ∧
       r.rhs = Spec.lamTel (PSite.tel (.block b c)) (appN (.const c.name (ownLevels b.uvars))
         (vars (b.nparams + 1) 0 b.nparams ++
-          (List.range c.fields.length).map fun j => PSite.body (.block b c) j)) := by
+          (List.range c.fields.length).map fun j => PSite.body kp (.block b c) j)) := by
   unfold SBlock.etaRule
   rw [hc]
   exact ⟨_, rfl, rfl, rfl⟩
 
-/-- One kernel declaration over one prefix and environment has at most one canonical record, at any two fuels
-(7.R: the record is a function). -/
 theorem plain_record_unique {core : Name → Bool} {E : List KDecl} {env : VEnv} {lps : List Name} {nps : Nat} {tys : List InductiveType}
-    {rec : List RBlock} {b₁ b₂ : SBlock} {n₁ n₂ : Nat} (h₁ : buildE core n₁ E env rec lps nps tys = some b₁)
-    (h₂ : buildE core n₂ E env rec lps nps tys = some b₂) : b₁ = b₂ :=
+    {rec : List RBlock} {b₁ b₂ : SBlock} {n₁ n₂ : Nat} (h₁ : buildE km core n₁ E env rec lps nps tys = some b₁)
+    (h₂ : buildE km core n₂ E env rec lps nps tys = some b₂) : b₁ = b₂ :=
   buildE_eq h₁ h₂
 
-/-- Two `buildK` records of one declaration over one
-prefix and environment, each added, give equal `large` (hence the recursor's universe count and elimination
-strength), one environment after `addEta`, and one canonical model of the block. The proof is
-`plain_record_unique` (the records are equal). -/
 theorem blockModel_agree {core : Name → Bool} (V : Type u) [SetTheory V] {E : List KDecl} {env env₁ env₂ : VEnv} {lps : List Name}
     {nps : Nat} {tys : List InductiveType} {rec : List RBlock} {b₁ b₂ : SBlock} {n₁ n₂ : Nat} (M : CInterp V)
-    (h₁ : buildE core n₁ E env rec lps nps tys = some b₁)
-    (h₂ : buildE core n₂ E env rec lps nps tys = some b₂)
-    (a₁ : b₁.add env = some env₁) (a₂ : b₂.add env = some env₂) :
-    b₁.large = b₂.large ∧ b₁.addEta env₁ = b₂.addEta env₂ ∧ BlockModel.M₃ M b₁ = BlockModel.M₃ M b₂ := by
+    (h₁ : buildE km core n₁ E env rec lps nps tys = some b₁)
+    (h₂ : buildE km core n₂ E env rec lps nps tys = some b₂)
+    (a₁ : b₁.add km.prof env = some env₁) (a₂ : b₂.add km.prof env = some env₂) :
+    b₁.large = b₂.large ∧ b₁.addEta km.prof env₁ = b₂.addEta km.prof env₂ ∧ BlockModel.M₃ km.prof M b₁ = BlockModel.M₃ km.prof M b₂ := by
   obtain rfl := plain_record_unique h₁ h₂
   rw [a₁, Option.some.injEq] at a₂
   subst a₂
   exact ⟨rfl, rfl, rfl⟩
 
-/-- `siteOfAll` extends `siteOf`: every step-1 site is kept, so a member site is never a step-1 site. -/
-theorem siteOfAll_of_siteOf {core : Name → Bool} {rec : List RBlock} {S : Name} {st : PSite} (h : siteOf core rec S = some st) :
-    siteOfAll core rec S = some (.inl st) := by
+theorem siteOfAll_of_siteOf {kp : Soulgem.Spec.KProfile} {core : Name → Bool} {rec : List RBlock} {S : Name} {st : PSite} (h : siteOf kp core rec S = some st) :
+    siteOfAll kp core rec S = some (.inl st) := by
   simp [siteOfAll, h]
 
-theorem siteOfAll_none_of_piSiteOf {core : Name → Bool} {rec : List RBlock} {S : Name} {s : MSite}
-    (h : piSiteOf core rec S = some s) : siteOfAll core rec S = none := by
+theorem siteOfAll_none_of_piSiteOf {kp : Soulgem.Spec.KProfile} {core : Name → Bool} {rec : List RBlock} {S : Name} {s : MSite}
+    (h : piSiteOf kp core rec S = some s) : siteOfAll kp core rec S = none := by
   unfold piSiteOf at h
   split at h
   · cases h
   · next hn => exact Option.not_isSome_iff_eq_none.mp hn
 
-/-- A π site is never a step-1 or member site (`piSiteOf` asks `siteOfAll` for none). -/
-theorem piSiteOf_none_of_siteOfAll {core : Name → Bool} {rec : List RBlock} {S : Name} {x : PSite ⊕ MSite}
-    (h : siteOfAll core rec S = some x) : piSiteOf core rec S = none := by
+theorem piSiteOf_none_of_siteOfAll {kp : Soulgem.Spec.KProfile} {core : Name → Bool} {rec : List RBlock} {S : Name} {x : PSite ⊕ MSite}
+    (h : siteOfAll kp core rec S = some x) : piSiteOf kp core rec S = none := by
   simp [piSiteOf, h]
 
-/-- Every case of `TrK` fixes the image by the term, the inputs and its subterms' images: `let` and literals by
-the image of what they unfold to, `proj` by the major's image, the major's inferred kernel type (`inferK`, `whnfK`,
-functions of `look`, `env`, `rec` and `Γk`, at any fuel: `inferK_eq`, `whnfK_eq`), that type's image, and the site
-`siteOf core rec S`. Typing premises and
-the Spec context `Γ` do not enter the image. -/
-theorem trK_functional {look : Name → Option (List Name × Expr)} {kv : RecView} {env : VEnv} {rec : List RBlock}
+theorem trK_functional {kp : Soulgem.Spec.KProfile} {look : Name → Option (List Name × Expr)} {kv : RecView} {env : VEnv} {rec : List RBlock}
     {Us : List Name} {U₁ : Nat} {Γk : List Expr} {Γ₁ : List VExpr} {t : Expr} {t₁ : VExpr}
-    (h₁ : TrK look kv env rec Us U₁ Γk Γ₁ t t₁) :
-    ∀ {U₂ : Nat} {Γ₂ : List VExpr} {t₂ : VExpr}, TrK look kv env rec Us U₂ Γk Γ₂ t t₂ → t₁ = t₂ := by
+    (h₁ : TrK kp look kv env rec Us U₁ Γk Γ₁ t t₁) :
+    ∀ {U₂ : Nat} {Γ₂ : List VExpr} {t₂ : VExpr}, TrK kp look kv env rec Us U₂ Γk Γ₂ t t₂ → t₁ = t₂ := by
   induction h₁ with
   | bvar => intro _ _ _ h₂; cases h₂; rfl
   | sort h => intro _ _ _ h₂; cases h₂ with | sort h' => rw [h] at h'; cases h'; rfl
@@ -1820,7 +1721,6 @@ theorem natBGo_fuel : ∀ (f g n : Nat), n ≤ f → n ≤ g → natBGo f n = na
       have hn' : n / 2 ≤ g := by unfold natUnaryBelow at h; omega
       simp only [ite_eq_right h, natBGo_fuel f g (n / 2) hn hn']
 
-/-- The unfolding at and above the threshold (what the recognizer and the meaning proof read). -/
 theorem natB_ge {n : Nat} (h : natUnaryBelow ≤ n) :
     natB n = if n % 2 = 0 then .app dblV (natB (n / 2)) else natSuccV (.app dblV (natB (n / 2))) := by
   unfold natB
@@ -1868,7 +1768,6 @@ theorem natB_instL (n : Nat) (us : List VLevel) : (natB n).instL us = natB n := 
       · show VExpr.app (dblV.instL us) _ = _; rw [dblV_instL, hc]
       · show VExpr.app _ (VExpr.app (dblV.instL us) _) = _; rw [dblV_instL, hc]; rfl
 
-/-- Lifting commutes with translation. -/
 theorem trCore_liftE (Us : List Name) (n : Nat) (e : Expr) (k : Nat) :
     trCore small has Us (liftE n e k) = (trCore small has Us e).map (·.liftN n k) := by
   induction e generalizing k with
@@ -1899,7 +1798,6 @@ theorem trCore_liftE (Us : List Name) (n : Nat) (e : Expr) (k : Nat) :
   | fvar _ => simp [liftE, trCore]
   | mvar _ => simp [liftE, trCore]
 
-/-- Substitution commutes with translation, at every depth. -/
 theorem trCore_instE_go (Us : List Name) {v : Expr} {v' : VExpr} (hv : trCore small has Us v = some v') (b : Expr)
     (k : Nat) : trCore small has Us (instE.go v b k) = (trCore small has Us b).map (·.inst v' k) := by
   induction b generalizing k with
@@ -1932,7 +1830,6 @@ theorem trCore_instE_go (Us : List Name) {v : Expr} {v' : VExpr} (hv : trCore sm
   | fvar _ => simp [instE.go, trCore]
   | mvar _ => simp [instE.go, trCore]
 
-/-- Translation commutes with substitution. -/
 theorem trCore_instE {Us : List Name} {b v : Expr} {b' v' : VExpr} (hb : trCore small has Us b = some b')
     (hv : trCore small has Us v = some v') : trCore small has Us (instE b v) = some (b'.inst v') := by
   rw [show instE b v = instE.go v b 0 from rfl, trCore_instE_go Us hv, hb]
@@ -1964,11 +1861,9 @@ theorem noProj_instE_go {v : Expr} (hv : noProj v = true) (b : Expr) (k : Nat) (
   | proj => simp [noProj] at hb
   | _ => simp [instE.go, noProj]
 
-/-- Off projections `TrK`'s image is `trCore`'s: every case but `proj` fixes the image by the subterms' images,
-`let` through `trCore_instE` and literals through `litImage`; typing premises and both contexts do not enter. -/
-theorem trK_eq_trCore {look : Name → Option (List Name × Expr)} {kv : RecView} {env : VEnv} {rec : List RBlock}
+theorem trK_eq_trCore {kp : Soulgem.Spec.KProfile} {look : Name → Option (List Name × Expr)} {kv : RecView} {env : VEnv} {rec : List RBlock}
     {Us : List Name} {U : Nat} {Γk : List Expr} {Γ : List VExpr} {t : Expr} {t' : VExpr}
-    (h : TrK look kv env rec Us U Γk Γ t t') (hp : noProj t = true) : trCore kv.small (envHas env) Us t = some t' := by
+    (h : TrK kp look kv env rec Us U Γk Γ t t') (hp : noProj t = true) : trCore kv.small (envHas env) Us t = some t' := by
   induction h with
   | bvar => rfl
   | sort h => simp [trCore, h]
@@ -1998,45 +1893,37 @@ theorem trK_eq_trCore {look : Name → Option (List Name × Expr)} {kv : RecView
   | projM => simp [noProj] at hp
   | projPi => simp [noProj] at hp
 
-/-- A `let`'s image is the image of its zeta reduct, with the type and value translated and the value typed at the
-type (`TrK.letE`'s premises). -/
-theorem trK_letE_inv {look : Name → Option (List Name × Expr)} {kv : RecView} {env : VEnv} {rec : List RBlock}
+theorem trK_letE_inv {kp : Soulgem.Spec.KProfile} {look : Name → Option (List Name × Expr)} {kv : RecView} {env : VEnv} {rec : List RBlock}
     {Us : List Name} {U : Nat} {Γk : List Expr} {Γ : List VExpr} {x : Name} {t v b : Expr} {nd : Bool}
-    {e' : VExpr} (h : TrK look kv env rec Us U Γk Γ (.letE x t v b nd) e') :
-    ∃ t' v', env.IsType U Γ t' ∧ env.HasType U Γ v' t' ∧ TrK look kv env rec Us U Γk Γ t t' ∧
-      TrK look kv env rec Us U Γk Γ v v' ∧ TrK look kv env rec Us U Γk Γ (instE b v) e' := by
+    {e' : VExpr} (h : TrK kp look kv env rec Us U Γk Γ (.letE x t v b nd) e') :
+    ∃ t' v', env.IsType U Γ t' ∧ env.HasType U Γ v' t' ∧ TrK kp look kv env rec Us U Γk Γ t t' ∧
+      TrK kp look kv env rec Us U Γk Γ v v' ∧ TrK kp look kv env rec Us U Γk Γ (instE b v) e' := by
   cases h with
   | letE ht hv htt hvv hb => exact ⟨_, _, ht, hv, htt, hvv, hb⟩
 
-/-- With no projection in the body or the value, a `let`'s image is the body's image with the value's image
-substituted, whatever its type (the type does not occur in the zeta reduct). The body's image may be read in any
-context, since off projections no context enters it; upstream's `vlet` reads it in the context the let's type
-extends. -/
-theorem trK_letE_inst {look : Name → Option (List Name × Expr)} {kv : RecView} {env : VEnv} {rec : List RBlock}
+theorem trK_letE_inst {kp : Soulgem.Spec.KProfile} {look : Name → Option (List Name × Expr)} {kv : RecView} {env : VEnv} {rec : List RBlock}
     {Us : List Name} {U U₁ U₂ : Nat} {Γk Γk₁ Γk₂ : List Expr} {Γ Γ₁ Γ₂ : List VExpr} {x : Name}
-    {t v b : Expr} {nd : Bool} {e' b' v' : VExpr} (h : TrK look kv env rec Us U Γk Γ (.letE x t v b nd) e')
-    (hb : TrK look kv env rec Us U₁ Γk₁ Γ₁ b b') (hv : TrK look kv env rec Us U₂ Γk₂ Γ₂ v v')
+    {t v b : Expr} {nd : Bool} {e' b' v' : VExpr} (h : TrK kp look kv env rec Us U Γk Γ (.letE x t v b nd) e')
+    (hb : TrK kp look kv env rec Us U₁ Γk₁ Γ₁ b b') (hv : TrK kp look kv env rec Us U₂ Γk₂ Γ₂ v v')
     (pb : noProj b = true) (pv : noProj v = true) : e' = b'.inst v' := by
   obtain ⟨-, -, -, -, -, -, hz⟩ := trK_letE_inv h
   have he := trK_eq_trCore hz (noProj_instE_go pv b 0 pb)
   rw [trCore_instE (trK_eq_trCore hb pb) (trK_eq_trCore hv pv)] at he
   exact (Option.some.inj he).symm
 
-/-- Off projections, a `let`'s image denotes the body's image at the value's denotation, in every interpretation. -/
-theorem trK_letE_val {V : Type u} [SetTheory V] (M : CInterp V) (ls : List Nat)
+theorem trK_letE_val {kp : Soulgem.Spec.KProfile} {V : Type u} [SetTheory V] (M : CInterp V) (ls : List Nat)
     {look : Name → Option (List Name × Expr)} {kv : RecView} {env : VEnv} {rec : List RBlock}
     {Us : List Name} {U U₁ U₂ : Nat} {Γk Γk₁ Γk₂ : List Expr} {Γ Γ₁ Γ₂ : List VExpr} {x : Name}
-    {t v b : Expr} {nd : Bool} {e' b' v' : VExpr} (h : TrK look kv env rec Us U Γk Γ (.letE x t v b nd) e')
-    (hb : TrK look kv env rec Us U₁ Γk₁ Γ₁ b b') (hv : TrK look kv env rec Us U₂ Γk₂ Γ₂ v v')
+    {t v b : Expr} {nd : Bool} {e' b' v' : VExpr} (h : TrK kp look kv env rec Us U Γk Γ (.letE x t v b nd) e')
+    (hb : TrK kp look kv env rec Us U₁ Γk₁ Γ₁ b b') (hv : TrK kp look kv env rec Us U₂ Γk₂ Γ₂ v v')
     (pb : noProj b = true) (pv : noProj v = true) (ρ : List V) :
     interp M ls e' ρ = interp M ls b' (interp M ls v' ρ :: ρ) := by
   rw [trK_letE_inst h hb hv pb pv]
   exact interp_instN M ls b' v' 0 [] ρ rfl
 
-/-- A declaration with no `let` in its stated types meets `LetTyped` with nothing to check. -/
-theorem LetTyped.of_noLet {look : Name → Option (List Name × Expr)} {kv : RecView} {env : VEnv} {rec : List RBlock}
+theorem LetTyped.of_noLet {kp : Soulgem.Spec.KProfile} {look : Name → Option (List Name × Expr)} {kv : RecView} {env : VEnv} {rec : List RBlock}
     {lps : List Name} {b : SBlock} {tys : List InductiveType}
-    (h : (declTypes tys).all (fun e => !hasLet e) = true) : LetTyped look kv env rec lps b tys := by
+    (h : (declTypes tys).all (fun e => !hasLet e) = true) : LetTyped kp look kv env rec lps b tys := by
   have hn : ∀ e ∈ declTypes tys, hasLet e = false := fun e he => by
     simpa using List.all_eq_true.1 h e he
   refine ⟨fun t ht hl => ?_, fun _ _ t ht c hc hl => ?_⟩
@@ -2055,13 +1942,11 @@ theorem mapM_some_map {α β γ : Type _} (f : α → Option β) (g : α → γ)
     obtain ⟨b, hb, bs, hbs, rfl⟩ := e
     simp [hf a b hb, mapM_some_map f g h hf hbs]
 
-/-- The nested step's certified block has at least two types (a user type and an auxiliary one), so its
-recursors eliminate into `Prop` only exactly when the kernel's do (`large_of_two_le`). -/
 theorem nested_large {core : Name → Bool} {n : Nat} {E : List KDecl} {env : VEnv} {rec : List RBlock}
     {lps : List Name} {nps : Nat} {tys : List InductiveType} {ud : UDecl} {tr : Translated} {b : SBlock}
-    {recs : List KRec} {fams : List Fam} (h : nestedE core n E env rec lps nps tys recs = some (ud, tr, b, fams))
+    {recs : List KRec} {fams : List Fam} (h : nestedE km core n E env rec lps nps tys recs = some (ud, tr, b, fams))
     (haux : tr.aux ≠ [])
-    (hnn : notNested E nps tys = false) (hnwf : NestedWF tr b ud.types.length rec env ud fams) :
+    (hnn : notNested E nps tys = false) (hnwf : NestedWF km.prof tr b ud.types.length rec env ud fams) :
     b.large = b.level.isNeverZero := by
   have hm : (b.types.drop ud.types.length).map (·.name) = tr.aux.map (·.name) := by
     have h0 := hnwf.2.2.2.2.1
@@ -2086,16 +1971,15 @@ theorem nested_large {core : Name → Bool} {n : Nat} {E : List KDecl} {env : VE
     | cons _ _ => simp only [hl, List.length_cons]; omega
   exact large_of_two_le (by unfold SBlock.ntypes; omega)
 
-/-- `buildK`'s record has the kernel declaration's type names. -/
-theorem buildK_names {look : Name → Option (List Name × Expr)} {kv : RecView} {typeOf : Name → Option (List Name × Expr)} {rec : List RBlock} {lps : List Name}
-    {nps : Nat} {tys : List InductiveType} {b : SBlock} {n : Nat} (h : buildK n look kv typeOf rec lps nps tys = some b) :
+theorem buildK_names {kp : Soulgem.Spec.KProfile} {look : Name → Option (List Name × Expr)} {kv : RecView} {typeOf : Name → Option (List Name × Expr)} {rec : List RBlock} {lps : List Name}
+    {nps : Nat} {tys : List InductiveType} {b : SBlock} {n : Nat} (h : buildK kp n look kv typeOf rec lps nps tys = some b) :
     b.types.map (·.name) = tys.map (·.name) := by
   unfold buildK at h
   simp only [bind, Option.bind_eq_some_iff, Option.some.injEq] at h
   obtain ⟨teles, hteles, _, _, _, _, types, htypes, _, _, _, _, rfl⟩ := h
   have hlen : teles.length = tys.length := by
     simpa using congrArg List.length
-      (mapM_some_map (fun t => teleK (whnfK look kv _ (siteInfo kv.core rec) n) n [] t.type) (fun _ => ()) (fun _ => ()) (fun _ _ _ => rfl) hteles)
+      (mapM_some_map (fun t => teleK (whnfK look kv _ (siteInfo kp kv.core rec) n) n [] t.type) (fun _ => ()) (fun _ => ()) (fun _ _ _ => rfl) hteles)
   rw [mapM_some_map _ (fun x => x.1.name) (·.name) ?_ htypes]
   · show (tys.zip teles).map ((·.name) ∘ Prod.fst) = _
     rw [← List.map_map, List.map_fst_zip (Nat.le_of_eq hlen.symm)]
@@ -2104,17 +1988,15 @@ theorem buildK_names {look : Name → Option (List Name × Expr)} {kv : RecView}
     obtain ⟨-, -, -, -, -, -, rfl⟩ := e
     rfl
 
-/-- The empty log admits `base` only. -/
-theorem AdmitsK.nil {base env : VEnv} {rec : List RBlock} (H : AdmitsK base [] env rec) :
+theorem AdmitsK.nil {base env : VEnv} {rec : List RBlock} (H : AdmitsK km base [] env rec) :
     env = base ∧ rec = [] := by
   generalize hE : ([] : List KDecl) = E at H
   cases H with
   | base => exact ⟨rfl, rfl⟩
   | _ => simp at hE
 
-/-- The base environment sits below every admitted one (each step only adds constants and equations). -/
 theorem AdmitsK.le_base {base : VEnv} {E : List KDecl} {env : VEnv} {rec : List RBlock}
-    (H : AdmitsK base E env rec) : base ≤ env := by
+    (H : AdmitsK km base E env rec) : base ≤ env := by
   induction H with
   | base => exact .rfl
   | core _ _ _ _ _ ih => exact ih
@@ -2135,34 +2017,29 @@ theorem AdmitsK.le_base {base : VEnv} {E : List KDecl} {env : VEnv} {rec : List 
   | quotU _ _ _ _ _ _ hA ih => exact ih.trans (QuotId.addQuot_le hA)
   | quotAgain _ _ _ ih => exact ih
 
-/-- The core step takes `.quotDecl` only over a base that holds the quotient, so never beside `quotU` or
-`quotAgain`, whose base lacks it. -/
-theorem CoreMatches.quot_absent {base : VEnv} {d : Declaration} {lkC : Name → Option (List Name × Expr)}
-    {kvC : RecView} {envC : VEnv} {recC : List RBlock} (h : CoreMatches lkC kvC envC recC base d)
+theorem CoreMatches.quot_absent {kp : Soulgem.Spec.KProfile} {base : VEnv} {d : Declaration} {lkC : Name → Option (List Name × Expr)}
+    {kvC : RecView} {envC : VEnv} {recC : List RBlock} (h : CoreMatches kp lkC kvC envC recC base d)
     (hd : d = .quotDecl) (hq : ∀ c ∈ quotNamesK, base.constants c = none) : False := by
   subst hd
   rcases h with ⟨-, h⟩ | ⟨h, -, -⟩
   · exact h `Quot (by simp [quotNamesK]) (hq _ (by simp [quotNamesK]))
   · exact h rfl
 
-/-- Whether a log holds `.quotDecl` reads its declarations only. -/
 theorem anyQuot_congr {E₁ E₂ : List KDecl} (h : E₁.map KDecl.decl = E₂.map KDecl.decl) :
     quotInK E₁ = quotInK E₂ := by
   unfold quotInK; rw [h]
 
-/-- A core declaration is a quotient, an axiom or an inductive, never a definition, theorem or opaque. -/
-theorem CoreMatches.not_def {base : VEnv} {d : Declaration} {lkC : Name → Option (List Name × Expr)} {kvC : RecView} {envC : VEnv} {recC : List RBlock}
-    (h : CoreMatches lkC kvC envC recC base d) :
+theorem CoreMatches.not_def {kp : Soulgem.Spec.KProfile} {base : VEnv} {d : Declaration} {lkC : Name → Option (List Name × Expr)} {kvC : RecView} {envC : VEnv} {recC : List RBlock}
+    (h : CoreMatches kp lkC kvC envC recC base d) :
     (∀ v, d ≠ .defnDecl v) ∧ (∀ v, d ≠ .thmDecl v) ∧ (∀ v, d ≠ .opaqueDecl v) := by
   refine ⟨?_, ?_, ?_⟩ <;> rintro v rfl <;> rcases h with ⟨h, -⟩ | ⟨h, -, -⟩ <;> first | cases h | exact h rfl
 
-/-- `plain` cannot take a core inductive: its first type is already a constant of `base ≤ env`, so `b.add` fails. -/
-theorem core_plain_absurd {base env env' : VEnv} {look : Name → Option (List Name × Expr)} {kv : RecView} {typeOf : Name → Option (List Name × Expr)}
+theorem core_plain_absurd {kp : Soulgem.Spec.KProfile} {base env env' : VEnv} {look : Name → Option (List Name × Expr)} {kv : RecView} {typeOf : Name → Option (List Name × Expr)}
     {rec : List RBlock} {lps : List Name} {nps : Nat} {tys : List InductiveType} {u : Bool} {b : SBlock} {n : Nat}
     (hle : base ≤ env) {lkC : Name → Option (List Name × Expr)} {kvC : RecView} {envC : VEnv} {recC : List RBlock}
-    (hc : CoreMatches lkC kvC envC recC base (.inductDecl lps nps tys u))
-    (hb : buildK n look kv typeOf rec lps nps tys = some b)
-    (hadd : b.add env = some env') : False := by
+    (hc : CoreMatches kp lkC kvC envC recC base (.inductDecl lps nps tys u))
+    (hb : buildK kp n look kv typeOf rec lps nps tys = some b)
+    (hadd : b.add kp env = some env') : False := by
   rcases hc with ⟨hc, -⟩ | ⟨-, hc, hshape⟩
   · cases hc
   obtain ⟨-, t, rfl, -⟩ := hshape
@@ -2178,16 +2055,14 @@ theorem core_plain_absurd {base env env' : VEnv} {look : Name → Option (List N
   rw [hbn, hle.1 hci] at hfresh
   cases hfresh
 
-/-- `nested` cannot take a core inductive either: its first user type is the core
-type's name (`UDeclImage`), which is a constant of `base ≤ env`, so `addNested`'s first fold fails. -/
-theorem core_nested_absurd {base env env' : VEnv} {look : Name → Option (List Name × Expr)} {kv : RecView}
+theorem core_nested_absurd {kp : Soulgem.Spec.KProfile} {base env env' : VEnv} {look : Name → Option (List Name × Expr)} {kv : RecView}
     {rec : List RBlock} {lps : List Name} {nps : Nat} {tys : List InductiveType} {u : Bool} {ud : UDecl}
     {b : SBlock} {tr : Translated} {fams : List Fam}
     (hle : base ≤ env) {lkC : Name → Option (List Name × Expr)} {kvC : RecView} {envC : VEnv} {recC : List RBlock}
-    (hc : CoreMatches lkC kvC envC recC base (.inductDecl lps nps tys u))
-    (hel : TrExtends ud tr) (hnwf : NestedWF tr b ud.types.length rec env ud fams)
-    (hadd : addNested tr b ud.types.length env = some env')
-    {envI : VEnv} (himg : UDeclImage look kv envI rec lps nps tys ud) : False := by
+    (hc : CoreMatches kp lkC kvC envC recC base (.inductDecl lps nps tys u))
+    (hel : TrExtends ud tr) (hnwf : NestedWF kp tr b ud.types.length rec env ud fams)
+    (hadd : addNested kp tr b ud.types.length env = some env')
+    {envI : VEnv} (himg : UDeclImage kp look kv envI rec lps nps tys ud) : False := by
   rcases hc with ⟨hc, -⟩ | ⟨-, hc, hshape⟩
   · cases hc
   obtain ⟨-, t, rfl, -⟩ := hshape
@@ -2227,10 +2102,9 @@ theorem core_nested_absurd {base env env' : VEnv} {look : Name → Option (List 
   rw [hbn, hle.1 hci] at hfresh
   cases hfresh
 
-/-- `DefImage` is a function of the declaration and the inputs (`trK_functional`). -/
-theorem defImage_unique {look : Name → Option (List Name × Expr)} {kv : RecView} {env : VEnv} {rec : List RBlock} {n : Name}
-    {lps : List Name} {ty val : Expr} {ci₁ ci₂ : VDefVal} (h₁ : DefImage look kv env rec n lps ty val ci₁)
-    (h₂ : DefImage look kv env rec n lps ty val ci₂) : ci₁ = ci₂ := by
+theorem defImage_unique {kp : Soulgem.Spec.KProfile} {look : Name → Option (List Name × Expr)} {kv : RecView} {env : VEnv} {rec : List RBlock} {n : Name}
+    {lps : List Name} {ty val : Expr} {ci₁ ci₂ : VDefVal} (h₁ : DefImage kp look kv env rec n lps ty val ci₁)
+    (h₂ : DefImage kp look kv env rec n lps ty val ci₂) : ci₁ = ci₂ := by
   obtain ⟨⟨⟨u₁, t₁⟩, n₁⟩, v₁⟩ := ci₁
   obtain ⟨⟨⟨u₂, t₂⟩, n₂⟩, v₂⟩ := ci₂
   obtain ⟨hn₁, hu₁, ht₁, hv₁⟩ := h₁
@@ -2239,14 +2113,12 @@ theorem defImage_unique {look : Name → Option (List Name × Expr)} {kv : RecVi
   subst hn₁ hu₁ hn₂ hu₂
   rw [trK_functional ht₁ ht₂, trK_functional hv₁ hv₂]
 
-/-- `defValOf` reads only the declarations of a log. -/
 theorem defValOf_congr {E₁ E₂ : List KDecl} (h : E₁.map KDecl.decl = E₂.map KDecl.decl) :
     defValOf E₁ = defValOf E₂ := by
   funext c; unfold defValOf; rw [h]
 
-/-- `smallRec` and so `recView` read the declarations of a log only. -/
 theorem smallRec_congr {E₁ E₂ : List KDecl} (h : E₁.map KDecl.decl = E₂.map KDecl.decl) (rec : List RBlock) :
-    smallRec E₁ rec = smallRec E₂ rec := by
+    smallRec km E₁ rec = smallRec km E₂ rec := by
   funext c; unfold smallRec; rw [h]
 
 theorem isRecK_congr {E₁ E₂ : List KDecl} (h : E₁.map KDecl.decl = E₂.map KDecl.decl) :
@@ -2258,7 +2130,7 @@ theorem hasCoreDecl_congr {E₁ E₂ : List KDecl} (h : E₁.map KDecl.decl = E�
   unfold hasCoreDecl; rw [h]
 
 theorem recViewG_congr {core : Name → Bool} {E₁ E₂ : List KDecl} (h : E₁.map KDecl.decl = E₂.map KDecl.decl) (rec : List RBlock) :
-    recViewG core E₁ rec = recViewG core E₂ rec := by
+    recViewG km core E₁ rec = recViewG km core E₂ rec := by
   have hi : coreIota core E₁ = coreIota core E₂ := by
     funext c; unfold coreIota; split <;> simp only [hasCoreDecl_congr h]
   have hc : coreCtorParams core E₁ = coreCtorParams core E₂ := by
@@ -2267,21 +2139,19 @@ theorem recViewG_congr {core : Name → Bool} {E₁ E₂ : List KDecl} (h : E₁
 
 theorem buildE_congr {core : Name → Bool} {E₁ E₂ : List KDecl} (h : E₁.map KDecl.decl = E₂.map KDecl.decl) (n : Nat) (env : VEnv)
     (rec : List RBlock) (lps : List Name) (nps : Nat) (tys : List InductiveType) :
-    buildE core n E₁ env rec lps nps tys = buildE core n E₂ env rec lps nps tys := by
+    buildE km core n E₁ env rec lps nps tys = buildE km core n E₂ env rec lps nps tys := by
   unfold buildE; rw [defValOf_congr h, recViewG_congr h]
 
 theorem notNested_congr {E₁ E₂ : List KDecl} (h : E₁.map KDecl.decl = E₂.map KDecl.decl) (nps : Nat)
     (tys : List InductiveType) : notNested E₁ nps tys = notNested E₂ nps tys := by
   unfold notNested; rw [h]
 
-/-- `nestedE` reads a log entry's recursors only through `recOvK`. -/
 theorem nestedE_recs_congr {core : Name → Bool} {n : Nat} {E : List KDecl} {env : VEnv} {rec : List RBlock}
     {lps : List Name} {nps : Nat} {tys : List InductiveType} {recs recs' : List KRec}
     (h : recOvK recs tys nps = recOvK recs' tys nps) :
-    nestedE core n E env rec lps nps tys recs = nestedE core n E env rec lps nps tys recs' := by
+    nestedE km core n E env rec lps nps tys recs = nestedE km core n E env rec lps nps tys recs' := by
   unfold nestedE elimE; rw [h]
 
-/-- Recursors without the block's first `T.rec` supply no level (`recOvK` reads none). -/
 theorem recOvK_eq_nil {recs : List KRec} {tys : List InductiveType} {nps : Nat} {t : InductiveType}
     (ht : tys.head? = some t) (h : recs.find? (·.name == t.name.str "rec") = none) :
     recOvK recs tys nps = recOvK [] tys nps := by
@@ -2294,15 +2164,13 @@ theorem map_decl_snoc {E E' : List KDecl} {k k' : KDecl}
   obtain ⟨h1, h2⟩ := List.append_inj' h rfl
   exact ⟨h1, by simpa using h2⟩
 
-/-- One log's last entry and prefix. -/
 theorem snoc_inj {E E' : List KDecl} {k k' : KDecl} (h : E' ++ [k'] = E ++ [k]) : E' = E ∧ k' = k := by
   obtain ⟨h1, h2⟩ := List.append_inj' h rfl
   exact ⟨h1, by simpa using h2⟩
 
-/-- `specK_env_unique` with the second log as a variable, so that `cases` can split its last entry. -/
 theorem specK_env_unique_aux {base : VEnv} {E : List KDecl} {env₁ : VEnv} {rec₁ : List RBlock}
-    (H₁ : AdmitsK base E env₁ rec₁) :
-    ∀ {E₂ : List KDecl} {env₂ : VEnv} {rec₂ : List RBlock}, AdmitsK base E₂ env₂ rec₂ →
+    (H₁ : AdmitsK km base E env₁ rec₁) :
+    ∀ {E₂ : List KDecl} {env₂ : VEnv} {rec₂ : List RBlock}, AdmitsK km base E₂ env₂ rec₂ →
       E₂ = E → env₁ = env₂ ∧ rec₁ = rec₂ := by
   induction H₁ with
   | base =>
@@ -2469,29 +2337,18 @@ theorem specK_env_unique_aux {base : VEnv} {E : List KDecl} {env₁ : VEnv} {rec
       exact ⟨hL.functional hL₂, rfl⟩
     | _ => cases (map_decl_snoc hE).2
 
-/-- Determinism: Spec_K's
-environment and records are functions of the kernel's log: one log gives one environment and one record list. A log's
-recursors gate admission (`recPinB`, `coreRecPinB`, `nestedPin`) and, for a nested block, supply its auxiliary types'
-universe levels (`recOvK`), so the log entry's recursors are part of the input. Each step is a function of it: `defn`, `thm`, `opaq` by
-`DefImage` and `trK_functional`; `plain` by `buildK` over `E`'s definitions and Spec's own environment; `nested` by
-`nestedE`, over the same inputs, at any fuel (`buildE_eq`, `nestedE_eq`); `core` changes nothing, and neither `plain`
-nor `nested` can take a core declaration (its names are already constants, so `b.add` and `addNested` fail); the
-declaration's kind picks the step, and `buildK`'s verdict at every fuel picks between `plain` and `nested`. -/
 theorem specK_env_unique {base : VEnv} {E₁ E₂ : List KDecl} {env₁ env₂ : VEnv} {rec₁ rec₂ : List RBlock}
-    (H₁ : AdmitsK base E₁ env₁ rec₁) (H₂ : AdmitsK base E₂ env₂ rec₂)
+    (H₁ : AdmitsK km base E₁ env₁ rec₁) (H₂ : AdmitsK km base E₂ env₂ rec₂)
     (hd : E₁ = E₂) :
     env₁ = env₂ ∧ rec₁ = rec₂ :=
   specK_env_unique_aux H₁ H₂ hd.symm
 
-/-- Row F's core: one environment, one model extending the core model, and any two images of
-a kernel term over the same definitions are one term (`trK_functional`), so they have one value; no image need
-exist. -/
 theorem specK_faithful_core (V : Type u) [SetTheory V] {E : List KDecl} {env₁ env₂ : VEnv}
-    {rec₁ rec₂ : List RBlock} (H₁ : AdmitsK Core.coreEnv E env₁ rec₁) (H₂ : AdmitsK Core.coreEnv E env₂ rec₂) :
+    {rec₁ rec₂ : List RBlock} (H₁ : AdmitsK km Core.coreEnv E env₁ rec₁) (H₂ : AdmitsK km Core.coreEnv E env₂ rec₂) :
     env₁ = env₂ ∧ rec₁ = rec₂ ∧ ∃ M : CInterp V, IsModel M env₁ ∧
       (∀ c, Dom Core.coreEnv c → M c = Core.coreM c) ∧
       ∀ {Us : List Name} {U₁ U₂ : Nat} {t : Expr} {t₁ t₂ : VExpr},
-        TrK (defValOf E) (recView E rec₁) env₁ rec₁ Us U₁ [] [] t t₁ → TrK (defValOf E) (recView E rec₂) env₂ rec₂ Us U₂ [] [] t t₂ →
+        TrK km.prof (defValOf E) (recView km E rec₁) env₁ rec₁ Us U₁ [] [] t t₁ → TrK km.prof (defValOf E) (recView km E rec₂) env₂ rec₂ Us U₂ [] [] t t₂ →
         ∀ ls ρ, interp M ls t₁ ρ = interp M ls t₂ ρ := by
   obtain ⟨he, hr⟩ := specK_env_unique H₁ H₂ rfl
   obtain ⟨M, -, -, -, hM, -, -, -, -, hag⟩ :=
@@ -2499,12 +2356,10 @@ theorem specK_faithful_core (V : Type u) [SetTheory V] {E : List KDecl} {env₁ 
   subst he hr
   exact ⟨rfl, rfl, M, hM, hag, fun h₁ h₂ ls ρ => by rw [trK_functional h₁ h₂]⟩
 
-/-- A plain record's recursors stay in every later environment, at their `recType`, or at its restoration under
-the empty translation when a nested step produced a record equal to a plain one. -/
-theorem admits_recConst {base env : VEnv} {rec : List RBlock} (H : Admits base env rec) :
+theorem admits_recConst {kp : Soulgem.Spec.KProfile} {base env : VEnv} {rec : List RBlock} (H : Admits kp base env rec) :
     ∀ b, RBlock.plain b ∈ rec → ∀ d < b.ntypes, ∃ ty,
-      env.constants (b.recName d) = some ⟨b.recUvars, ty⟩ ∧
-        (ty = b.recType d ∨ ty = (⟨[], []⟩ : Translated).restore [] b.nparams (b.recType d)) := by
+      env.constants (b.recName d) = some ⟨b.recUvars kp, ty⟩ ∧
+        (ty = b.recType kp d ∨ ty = (⟨[], []⟩ : Translated).restore [] b.nparams (b.recType kp d)) := by
   induction H with
   | base => intro b hb; cases hb
   | «def» _ _ hadd _ ih =>
@@ -2539,7 +2394,7 @@ theorem admits_recConst {base env : VEnv} {rec : List RBlock} (H : Admits base e
     intro b hb d hd
     obtain ⟨e₁, e₂, e₃, h1, h2, h3, rfl⟩ := add_spec hadd
     rw [withTypes_eq] at h1
-    have h3le : e₃ ≤ b'.addEta (iotaFold b' e₃) := (le_iotaFold b' e₃).trans (addEta_le b' _)
+    have h3le : e₃ ≤ b'.addEta kp (iotaFold kp b' e₃) := (le_iotaFold b' e₃).trans (addEta_le b' _)
     rcases List.mem_append.mp hb with hb | hb
     · obtain ⟨ty, h, hty⟩ := ih b hb d hd
       exact ⟨ty, ((((addFold_spec h1).2.2.1.trans (addFold_spec h2).2.2.1).trans
@@ -2552,7 +2407,7 @@ theorem admits_recConst {base env : VEnv} {rec : List RBlock} (H : Admits base e
     intro b hb d hd
     obtain ⟨e₁, e₂, e₃, h1, h2, h3, rfl⟩ := add_spec hadd
     rw [withTypes_eq] at h1
-    have h3le : e₃ ≤ iotaFold b' e₃ := le_iotaFold b' e₃
+    have h3le : e₃ ≤ iotaFold kp b' e₃ := le_iotaFold b' e₃
     rcases List.mem_append.mp hb with hb | hb
     · obtain ⟨ty, h, hty⟩ := ih b hb d hd
       exact ⟨ty, ((((addFold_spec h1).2.2.1.trans (addFold_spec h2).2.2.1).trans
@@ -2572,7 +2427,7 @@ theorem admits_recConst {base env : VEnv} {rec : List RBlock} (H : Admits base e
   | @nested env env' rec u b' tr fams _ _ _ hadd _ ih =>
     intro b hb d hd
     obtain ⟨e₁, e₂, e₃, h1, h2, h3, rfl⟩ := addNested_spec hadd
-    have h3le : e₃ ≤ addCertified tr b' u.types.length rec fams (nIotaFold tr b' u.types.length e₃) :=
+    have h3le : e₃ ≤ addCertified kp tr b' u.types.length rec fams (nIotaFold kp tr b' u.types.length e₃) :=
       (le_foldl_addDefEq _ _).trans (le_foldl_addDefEq _ _)
     rcases List.mem_append.mp hb with hb | hb
     · obtain ⟨ty, h, hty⟩ := ih b hb d hd
@@ -2583,7 +2438,7 @@ theorem admits_recConst {base env : VEnv} {rec : List RBlock} (H : Admits base e
       have htr : tr = ⟨[], []⟩ := (congrArg RBlock.tr he).symm
       have hnu : u.types.length = b.ntypes := (congrArg RBlock.nuser he).symm
       subst hbb htr
-      have hd' : d < (nestedRecs ⟨[], []⟩ b u.types.length).length := by
+      have hd' : d < (nestedRecs kp ⟨[], []⟩ b u.types.length).length := by
         rw [nestedRecs_length]; exact hd
       have hget := addFold_get h3 (List.mem_map.mpr ⟨_, List.getElem_mem hd', rfl⟩)
       rw [nestedRecs_name _ _ _ hd, ite_eq_left (hnu ▸ hd), nestedRecs_type _ _ _ hd] at hget
@@ -2591,11 +2446,8 @@ theorem admits_recConst {base env : VEnv} {rec : List RBlock} (H : Admits base e
       rw [hnu]
       simp [shiftTr, auxRecTable]
 
-/-- The kernel's `False` is empty under `Admits`: once a plain record holds the block `inductive False : Prop` (no
-parameters, no level parameters, no constructors), no closed term has type `False`. A proof `e` of `False` gives
-`False.rec.{0} (fun _ => ∀ p : Prop, p) e : ∀ p : Prop, p`, which `Core.consistency_nested` refutes. -/
-theorem admits_no_false_const (V : Type u) [SetTheory V] {env : VEnv} {rec : List RBlock}
-    (H : Admits Core.coreEnv env rec) {b : SBlock} (hb : RBlock.plain b ∈ rec)
+theorem admits_no_false_const {kp : Soulgem.Spec.KProfile} (V : Type u) [SetTheory V] {env : VEnv} {rec : List RBlock}
+    (H : Admits kp Core.coreEnv env rec) {b : SBlock} (hb : RBlock.plain b ∈ rec)
     (ht : b.types = [⟨`False, .sort .zero, [], []⟩]) (hp : b.params = []) (hu : b.uvars = 0) (U : Nat) :
     ¬ ∃ e, env.HasType U [] e (.const `False []) := by
   rintro ⟨e, he⟩
@@ -2604,13 +2456,14 @@ theorem admits_no_false_const (V : Type u) [SetTheory V] {env : VEnv} {rec : Lis
     have := plain_type_const H hb (t := ⟨`False, .sort .zero, [], []⟩) (by simp [ht])
     simpa [hu] using this
   have hl : b.large = true := by simp [SBlock.large, ht]
-  have hrt : b.recType 0 =
+  have hlk : b.largeK kp = true := BlockModel.SBlockK.large_le_largeK hl
+  have hrt : b.recType kp 0 =
       .forallE (.forallE F (.sort (.param 0))) (.forallE F (.app (.bvar 1) (.bvar 0))) := by
     obtain ⟨uv, ps, lv, tys⟩ := b
-    simp only at ht hp hu hl
+    simp only at ht hp hu hl hlk
     subst ht hp hu
     simp [SBlock.recType, SBlock.pre, SBlock.preTel, SBlock.motiveTy, SBlock.nparams, SBlock.ntypes,
-      SBlock.nctors, SBlock.ctors, SBlock.tconst, SBlock.blockLevels, SBlock.elimSort, hl, appN, var,
+      SBlock.nctors, SBlock.ctors, SBlock.tconst, SBlock.blockLevels, SBlock.elimSort, hlk, appN, var,
       vars, F, Spec.forallTel]
   obtain ⟨ty, hR, hty⟩ := admits_recConst H b hb 0 (by simp [SBlock.ntypes, ht])
   have hty' : ty = .forallE (.forallE F (.sort (.param 0))) (.forallE F (.app (.bvar 1) (.bvar 0))) := by
@@ -2620,7 +2473,7 @@ theorem admits_no_false_const (V : Type u) [SetTheory V] {env : VEnv} {rec : Lis
   have hR' : env.constants `False.rec = some ⟨1, .forallE (.forallE F (.sort (.param 0)))
       (.forallE F (.app (.bvar 1) (.bvar 0)))⟩ := by
     have hn : b.recName 0 = `False.rec := by simp [SBlock.recName, ht]
-    have hru : b.recUvars = 1 := by simp [SBlock.recUvars, hl, hu]
+    have hru : b.recUvars kp = 1 := by simp [SBlock.recUvars, hlk, hu]
     rw [← hn, hR, hru, hty']
   have wf0 : VLevel.WF U .zero := trivial
   have hFty : env.HasType U [] F (.sort .zero) := .constDF hF (by simp) (by simp) rfl .nil
@@ -2644,25 +2497,18 @@ theorem admits_no_false_const (V : Type u) [SetTheory V] {env : VEnv} {rec : Lis
   have hβ : env.IsDefEq U [] (.app m e) VExpr.false (.sort .zero) := .beta hFalse he
   exact Core.consistency_nested V H U ⟨_, .defeqDF hβ h2⟩
 
-/-- The claim's False is Init's `False` constant. Once the kernel's `inductive False : Prop`
-is admitted with a record of one type of type `Sort 0`, no parameters, no level parameters and no constructors,
-no closed term has type `False`. That `buildK` gives the kernel's `False` exactly this record is a kernel-decided
-control (`kfalse_build`, not in this repository), not a hypothesis discharged here. -/
 theorem specK_no_false_const (V : Type u) [SetTheory V] {E : List KDecl} {env : VEnv} {rec : List RBlock}
-    (H : AdmitsK Core.coreEnv E env rec) {b : SBlock} (hb : RBlock.plain b ∈ rec)
+    (H : AdmitsK km Core.coreEnv E env rec) {b : SBlock} (hb : RBlock.plain b ∈ rec)
     (ht : b.types = [⟨`False, .sort .zero, [], []⟩]) (hp : b.params = []) (hu : b.uvars = 0) (U : Nat) :
     ¬ ∃ e, env.HasType U [] e (.const `False []) :=
   admits_no_false_const V H.toAdmits hb ht hp hu U
 
-/-- Environment-level faithfulness: two Spec_K admissions of one kernel environment have models,
-extending the core model, under which every kernel term's typed images in the two environments agree, at level
-lists of the right length (off the typed domain `IsModel` says nothing). -/
 theorem specK_faithful (V : Type u) [SetTheory V] {E : List KDecl} {env₁ env₂ : VEnv}
-    {rec₁ rec₂ : List RBlock} (H₁ : AdmitsK Core.coreEnv E env₁ rec₁) (H₂ : AdmitsK Core.coreEnv E env₂ rec₂) :
+    {rec₁ rec₂ : List RBlock} (H₁ : AdmitsK km Core.coreEnv E env₁ rec₁) (H₂ : AdmitsK km Core.coreEnv E env₂ rec₂) :
     ∃ M₁ M₂ : CInterp V, IsModel M₁ env₁ ∧ IsModel M₂ env₂ ∧
       (∀ c, Dom Core.coreEnv c → M₁ c = Core.coreM c ∧ M₂ c = Core.coreM c) ∧
       ∀ {Us : List Name} {t : Expr} {t₁ t₂ A₁ A₂ : VExpr},
-        TrK (defValOf E) (recView E rec₁) env₁ rec₁ Us Us.length [] [] t t₁ → TrK (defValOf E) (recView E rec₂) env₂ rec₂ Us Us.length [] [] t t₂ →
+        TrK km.prof (defValOf E) (recView km E rec₁) env₁ rec₁ Us Us.length [] [] t t₁ → TrK km.prof (defValOf E) (recView km E rec₂) env₂ rec₂ Us Us.length [] [] t t₂ →
         env₁.HasType Us.length [] t₁ A₁ → env₂.HasType Us.length [] t₂ A₂ →
         ∀ ls : List Nat, ls.length = Us.length → interp M₁ ls t₁ [] = interp M₂ ls t₂ [] := by
   obtain ⟨he, hr⟩ := specK_env_unique H₁ H₂ rfl
@@ -2672,41 +2518,41 @@ theorem specK_faithful (V : Type u) [SetTheory V] {E : List KDecl} {env₁ env�
   exact ⟨M, M, hM, hM, fun c hc => ⟨hag c hc, hag c hc⟩,
     fun h₁ h₂ _ _ ls _ => by rw [trK_functional h₁ h₂]⟩
 
-theorem natIn_consts {env : VEnv} (hN : NatIn env) :
+theorem natIn_consts {kp : Soulgem.Spec.KProfile} {env : VEnv} (hN : NatIn kp env) :
     env.constants `Nat = some ⟨0, .sort (.succ .zero)⟩ ∧
     env.constants `Nat.zero = some ⟨0, natTy⟩ ∧
     env.constants `Nat.succ = some ⟨0, .forallE natTy natTy⟩ ∧
-    env.constants `Nat.rec = some ⟨1, natBlock.recType 0⟩ ∧
-    env.defeqs (natBlock.iota 0 0) ∧
-    env.defeqs (natBlock.iota 0 1) := by
+    env.constants `Nat.rec = some ⟨1, natBlock.recType kp 0⟩ ∧
+    env.defeqs (natBlock.iota kp 0 0) ∧
+    env.defeqs (natBlock.iota kp 0 1) := by
   obtain ⟨env₀, env₁, hadd, hle⟩ := hN
   obtain ⟨e₁, e₂, e₃, h1, h2, h3, rfl⟩ := add_spec hadd
   rw [withTypes_eq] at h1
   have h1le := (addFold_spec h1).2.2.1
   have h2le := (addFold_spec h2).2.2.1
   have h3le := (addFold_spec h3).2.2.1
-  have h4le := le_iotaFold natBlock e₃
-  have hNat : (iotaFold natBlock e₃).constants `Nat = some ⟨0, .sort (.succ .zero)⟩ := by
+  have h4le := le_iotaFold (kp := kp) natBlock e₃
+  have hNat : (iotaFold kp natBlock e₃).constants `Nat = some ⟨0, .sort (.succ .zero)⟩ := by
     have hg := addFold_get h1 (x := (`Nat, ⟨0, .sort (.succ .zero)⟩)) (by simp [typeConsts, natBlock])
     exact (h2le.trans (h3le.trans h4le)).constants hg
-  have hZero : (iotaFold natBlock e₃).constants `Nat.zero = some ⟨0, natTy⟩ := by
+  have hZero : (iotaFold kp natBlock e₃).constants `Nat.zero = some ⟨0, natTy⟩ := by
     have hg := addFold_get h2 (x := (`Nat.zero, ⟨0, natTy⟩)) (by simp [ctorConsts, SBlock.ctors, natBlock, natTy])
     exact (h3le.trans h4le).constants hg
-  have hSucc : (iotaFold natBlock e₃).constants `Nat.succ = some ⟨0, .forallE natTy natTy⟩ := by
+  have hSucc : (iotaFold kp natBlock e₃).constants `Nat.succ = some ⟨0, .forallE natTy natTy⟩ := by
     have hg := addFold_get h2 (x := (`Nat.succ, ⟨0, .forallE natTy natTy⟩)) (by simp [ctorConsts, SBlock.ctors, natBlock, natTy])
     exact (h3le.trans h4le).constants hg
-  have hRec : (iotaFold natBlock e₃).constants `Nat.rec = some ⟨1, natBlock.recType 0⟩ := by
-    have hg := addFold_get h3 (x := (`Nat.rec, ⟨1, natBlock.recType 0⟩)) (by simp [recConsts, SBlock.ntypes, SBlock.recName, SBlock.recUvars, SBlock.large, VLevel.isNeverZero, natBlock])
+  have hRec : (iotaFold kp natBlock e₃).constants `Nat.rec = some ⟨1, natBlock.recType kp 0⟩ := by
+    have hg := addFold_get h3 (x := (`Nat.rec, ⟨1, natBlock.recType kp 0⟩)) (by simp [recConsts, SBlock.ntypes, SBlock.recName, SBlock.recUvars, BlockModel.SBlockK.large_le_largeK, SBlock.large, VLevel.isNeverZero, natBlock])
     exact h4le.constants hg
-  have hI0 : (iotaFold natBlock e₃).defeqs (natBlock.iota 0 0) := by
-    change ((iotaFold natBlock e₃).defeqs (natBlock.iota 0 0))
+  have hI0 : (iotaFold kp natBlock e₃).defeqs (natBlock.iota kp 0 0) := by
+    change ((iotaFold kp natBlock e₃).defeqs (natBlock.iota kp 0 0))
     unfold iotaFold
     have h1 : natBlock.ntypes = 1 := rfl
     have h2 : (natBlock.types[0]!).ctors.length = 2 := rfl
     rw [h1]
     simp only [List.range_succ, List.range_zero, List.nil_append, List.foldl_cons, List.foldl_nil, h2]
     exact .inr (.inl rfl)
-  have hI1 : (iotaFold natBlock e₃).defeqs (natBlock.iota 0 1) := by
+  have hI1 : (iotaFold kp natBlock e₃).defeqs (natBlock.iota kp 0 1) := by
     unfold iotaFold
     have h1 : natBlock.ntypes = 1 := rfl
     have h2 : (natBlock.types[0]!).ctors.length = 2 := rfl
@@ -2716,46 +2562,49 @@ theorem natIn_consts {env : VEnv} (hN : NatIn env) :
   exact ⟨hle.constants hNat, hle.constants hZero, hle.constants hSucc, hle.constants hRec,
     hle.defeqs hI0, hle.defeqs hI1⟩
 
-theorem natBlock_recType_eq :
-    natBlock.recType 0 =
+theorem natBlock_recType_eq {kp : Soulgem.Spec.KProfile} :
+    natBlock.recType kp 0 =
       .forallE (motTy (.param 0))
         (.forallE zeroMinorTy
           (.forallE succMinorTy
-            (.forallE natTy (.app (.bvar 3) (.bvar 0))))) := rfl
+            (.forallE natTy (.app (.bvar 3) (.bvar 0))))) := by
+  rcases kp with ⟨_, _, _, _, _, _, _ | _⟩ <;> rfl
 
-theorem natBlock_iota0_eq :
-    natBlock.iota 0 0 =
+theorem natBlock_iota0_eq {kp : Soulgem.Spec.KProfile} :
+    natBlock.iota kp 0 0 =
       { uvars := 1,
         lhs := .lam (motTy (.param 0)) (.lam zeroMinorTy (.lam succMinorTy
           (appN (.const `Nat.rec [.param 0]) [.bvar 2, .bvar 1, .bvar 0, natZeroV]))),
         rhs := .lam (motTy (.param 0)) (.lam zeroMinorTy (.lam succMinorTy (.bvar 1))),
         type := .forallE (motTy (.param 0)) (.forallE zeroMinorTy (.forallE succMinorTy
-          (.app (.bvar 2) natZeroV))) } := rfl
+          (.app (.bvar 2) natZeroV))) } := by
+  rcases kp with ⟨_, _, _, _, _, _, _ | _⟩ <;> rfl
 
-theorem natBlock_iota1_eq :
-    natBlock.iota 0 1 =
+theorem natBlock_iota1_eq {kp : Soulgem.Spec.KProfile} :
+    natBlock.iota kp 0 1 =
       { uvars := 1,
         lhs := .lam (motTy (.param 0)) (.lam zeroMinorTy (.lam succMinorTy (.lam natTy
           (appN (.const `Nat.rec [.param 0]) [.bvar 3, .bvar 2, .bvar 1, natSuccV (.bvar 0)])))),
         rhs := .lam (motTy (.param 0)) (.lam zeroMinorTy (.lam succMinorTy (.lam natTy
           (appN (.bvar 1) [.bvar 0, appN (.const `Nat.rec [.param 0]) [.bvar 3, .bvar 2, .bvar 1, .bvar 0]])))),
         type := .forallE (motTy (.param 0)) (.forallE zeroMinorTy (.forallE succMinorTy (.forallE natTy
-          (.app (.bvar 3) (natSuccV (.bvar 0)))))) } := rfl
+          (.app (.bvar 3) (natSuccV (.bvar 0)))))) } := by
+  rcases kp with ⟨_, _, _, _, _, _, _ | _⟩ <;> rfl
 
-theorem natTy_hasType {env : VEnv} {U : Nat} (hN : NatIn env) (Γ : List VExpr) : env.HasType U Γ natTy (.sort (.succ .zero)) :=
+theorem natTy_hasType {kp : Soulgem.Spec.KProfile} {env : VEnv} {U : Nat} (hN : NatIn kp env) (Γ : List VExpr) : env.HasType U Γ natTy (.sort (.succ .zero)) :=
   .constDF (natIn_consts hN).1 nofun nofun rfl .nil
 
-theorem natZero_hasType {env : VEnv} {U : Nat} (hN : NatIn env) (Γ : List VExpr) : env.HasType U Γ natZeroV natTy :=
+theorem natZero_hasType {kp : Soulgem.Spec.KProfile} {env : VEnv} {U : Nat} (hN : NatIn kp env) (Γ : List VExpr) : env.HasType U Γ natZeroV natTy :=
   .constDF (natIn_consts hN).2.1 nofun nofun rfl .nil
 
-theorem natSucc_hasType {env : VEnv} {U : Nat} (hN : NatIn env) (Γ : List VExpr) : env.HasType U Γ (.const `Nat.succ []) (.forallE natTy natTy) :=
+theorem natSucc_hasType {kp : Soulgem.Spec.KProfile} {env : VEnv} {U : Nat} (hN : NatIn kp env) (Γ : List VExpr) : env.HasType U Γ (.const `Nat.succ []) (.forallE natTy natTy) :=
   .constDF (natIn_consts hN).2.2.1 nofun nofun rfl .nil
 
-theorem unary_hasType {env : VEnv} {U : Nat} (hN : NatIn env) (Γ : List VExpr) : ∀ n, env.HasType U Γ ((Nat.repeat natSuccV n natZeroV)) natTy
+theorem unary_hasType {kp : Soulgem.Spec.KProfile} {env : VEnv} {U : Nat} (hN : NatIn kp env) (Γ : List VExpr) : ∀ n, env.HasType U Γ ((Nat.repeat natSuccV n natZeroV)) natTy
   | 0 => natZero_hasType hN Γ
   | n + 1 => .appDF (natSucc_hasType hN Γ) (unary_hasType hN Γ n)
 
-theorem natRec_hasType {env : VEnv} {U : Nat} (hN : NatIn env) (Γ : List VExpr) {u : VLevel} (hu : u.WF U) :
+theorem natRec_hasType {kp : Soulgem.Spec.KProfile} {env : VEnv} {U : Nat} (hN : NatIn kp env) (Γ : List VExpr) {u : VLevel} (hu : u.WF U) :
     env.HasType U Γ (.const `Nat.rec [u])
       (.forallE (motTy u) (.forallE zeroMinorTy (.forallE succMinorTy (.forallE natTy (.app (.bvar 3) (.bvar 0)))))) := by
   have h := VEnv.IsDefEq.constDF (uvars := U) (Γ := Γ) (natIn_consts hN).2.2.2.1
@@ -2765,17 +2614,17 @@ theorem natRec_hasType {env : VEnv} {U : Nat} (hN : NatIn env) (Γ : List VExpr)
   change env.IsDefEq U Γ _ _ _
   simpa [VExpr.instL, motTy, zeroMinorTy, succMinorTy, natTy, natZeroV, natSuccV, VLevel.inst] using h
 
-theorem dblC_hasType {env : VEnv} {U : Nat} (hN : NatIn env) (Γ : List VExpr) : env.HasType U Γ dblC (motTy (.succ .zero)) :=
+theorem dblC_hasType {kp : Soulgem.Spec.KProfile} {env : VEnv} {U : Nat} (hN : NatIn kp env) (Γ : List VExpr) : env.HasType U Γ dblC (motTy (.succ .zero)) :=
   .lamDF (natTy_hasType hN Γ) (natTy_hasType hN (natTy :: Γ))
 
-theorem dblC_beta {env : VEnv} {U : Nat} (hN : NatIn env) (Γ : List VExpr) {a : VExpr} (ha : env.HasType U Γ a natTy) :
+theorem dblC_beta {kp : Soulgem.Spec.KProfile} {env : VEnv} {U : Nat} (hN : NatIn kp env) (Γ : List VExpr) {a : VExpr} (ha : env.HasType U Γ a natTy) :
     env.IsDefEq U Γ (.app dblC a) natTy (.sort (.succ .zero)) :=
   .beta (natTy_hasType hN (natTy :: Γ)) ha
 
-theorem dblZ_hasType {env : VEnv} {U : Nat} (hN : NatIn env) (Γ : List VExpr) : env.HasType U Γ natZeroV (.app dblC natZeroV) :=
+theorem dblZ_hasType {kp : Soulgem.Spec.KProfile} {env : VEnv} {U : Nat} (hN : NatIn kp env) (Γ : List VExpr) : env.HasType U Γ natZeroV (.app dblC natZeroV) :=
   .defeqDF (.symm (dblC_beta hN Γ (natZero_hasType hN Γ))) (natZero_hasType hN Γ)
 
-theorem dblS_hasType {env : VEnv} {U : Nat} (hN : NatIn env) (Γ : List VExpr) :
+theorem dblS_hasType {kp : Soulgem.Spec.KProfile} {env : VEnv} {U : Nat} (hN : NatIn kp env) (Γ : List VExpr) :
     env.HasType U Γ dblS
       (.forallE natTy (.forallE (.app dblC (.bvar 0)) (.app dblC (natSuccV (.bvar 1))))) := by
   have h0 : env.HasType U (natTy :: Γ) (.bvar 0) natTy := .bvar .zero
@@ -2802,7 +2651,7 @@ theorem dblS_hasType {env : VEnv} {U : Nat} (hN : NatIn env) (Γ : List VExpr) :
     .defeqDF htyeq hlam1
   exact .lamDF (natTy_hasType hN Γ) hlam1'
 
-theorem dblV_hasType {env : VEnv} {U : Nat} (hN : NatIn env) (Γ : List VExpr) : env.HasType U Γ dblV (.forallE natTy natTy) := by
+theorem dblV_hasType {kp : Soulgem.Spec.KProfile} {env : VEnv} {U : Nat} (hN : NatIn kp env) (Γ : List VExpr) : env.HasType U Γ dblV (.forallE natTy natTy) := by
   have hR := natRec_hasType (U := U) hN Γ (u := .succ .zero) trivial
   have h1 : env.HasType U Γ (.app (.const `Nat.rec [.succ .zero]) dblC) _ :=
     .appDF hR (dblC_hasType hN Γ)
@@ -2818,10 +2667,10 @@ theorem dblV_hasType {env : VEnv} {U : Nat} (hN : NatIn env) (Γ : List VExpr) :
     .forallEDF (natTy_hasType hN Γ) (dblC_beta hN (natTy :: Γ) (.bvar .zero))
   exact .defeqDF hty h3
 
-theorem dbl_zero {env : VEnv} {U : Nat} (hN : NatIn env) (Γ : List VExpr) : env.IsDefEq U Γ (.app dblV natZeroV) natZeroV natTy := by
+theorem dbl_zero {kp : Soulgem.Spec.KProfile} {env : VEnv} {U : Nat} (hN : NatIn kp env) (Γ : List VExpr) : env.IsDefEq U Γ (.app dblV natZeroV) natZeroV natTy := by
   have hwf1 : ∀ l ∈ ([VLevel.succ .zero] : List VLevel), l.WF U := by
     intro l hl; rw [List.mem_singleton.mp hl]; trivial
-  have hI0 := VEnv.IsDefEq.extra (uvars := U) (Γ := Γ) (natIn_consts hN).2.2.2.2.1 hwf1 rfl
+  have hI0 := VEnv.IsDefEq.extra (uvars := U) (Γ := Γ) (natIn_consts hN).2.2.2.2.1 hwf1 (by rw [natBlock_iota0_eq]; rfl)
   rw [natBlock_iota0_eq] at hI0
   dsimp only [VExpr.instL, motTy, zeroMinorTy, succMinorTy, natTy, natZeroV, natSuccV, appN, List.foldl,
     List.map, VLevel.inst] at hI0
@@ -2898,11 +2747,11 @@ theorem dbl_zero {env : VEnv} {U : Nat} (hN : NatIn env) (Γ : List VExpr) : env
       VExpr.inst, VExpr.instVar, VExpr.liftN] using h3
   exact .defeqDF (dblC_beta hN Γ (natZero_hasType hN Γ)) (hL.symm.trans (h3'.trans hR))
 
-theorem dbl_succ {env : VEnv} {U : Nat} (hN : NatIn env) (Γ : List VExpr) (n : Nat) :
+theorem dbl_succ {kp : Soulgem.Spec.KProfile} {env : VEnv} {U : Nat} (hN : NatIn kp env) (Γ : List VExpr) (n : Nat) :
     env.IsDefEq U Γ (.app dblV (natSuccV ((Nat.repeat natSuccV n natZeroV)))) (natSuccV (natSuccV (.app dblV ((Nat.repeat natSuccV n natZeroV))))) natTy := by
   have hwf1 : ∀ l ∈ ([VLevel.succ .zero] : List VLevel), l.WF U := by
     intro l hl; rw [List.mem_singleton.mp hl]; trivial
-  have hI1 := VEnv.IsDefEq.extra (uvars := U) (Γ := Γ) (natIn_consts hN).2.2.2.2.2 hwf1 rfl
+  have hI1 := VEnv.IsDefEq.extra (uvars := U) (Γ := Γ) (natIn_consts hN).2.2.2.2.2 hwf1 (by rw [natBlock_iota1_eq]; rfl)
   rw [natBlock_iota1_eq] at hI1
   dsimp only [VExpr.instL, motTy, zeroMinorTy, succMinorTy, natTy, natZeroV, natSuccV, appN, List.foldl,
     List.map, VLevel.inst] at hI1
@@ -3053,7 +2902,7 @@ theorem dbl_succ {env : VEnv} {U : Nat} (hN : NatIn env) (Γ : List VExpr) (n : 
     simpa [natTy, natSuccV, VExpr.inst, VExpr.instVar] using h
   exact hStep.trans (hs1.trans hs2)
 
-theorem dbl_unary_p {env : VEnv} {U : Nat} (hN : NatIn env) (Γ : List VExpr) (n : Nat) :
+theorem dbl_unary_p {kp : Soulgem.Spec.KProfile} {env : VEnv} {U : Nat} (hN : NatIn kp env) (Γ : List VExpr) (n : Nat) :
     env.IsDefEq U Γ (.app dblV ((Nat.repeat natSuccV n natZeroV))) ((Nat.repeat natSuccV (2 * n) natZeroV)) natTy := by
   induction n with
   | zero => exact dbl_zero (U := U) hN Γ
@@ -3067,7 +2916,7 @@ theorem dbl_unary_p {env : VEnv} {U : Nat} (hN : NatIn env) (Γ : List VExpr) (n
     rw [heq] at h2
     exact h1.trans h2
 
-theorem natB_defeq_unary_p {env : VEnv} {U : Nat} (hN : NatIn env) (Γ : List VExpr) (n : Nat) :
+theorem natB_defeq_unary_p {kp : Soulgem.Spec.KProfile} {env : VEnv} {U : Nat} (hN : NatIn kp env) (Γ : List VExpr) (n : Nat) :
     env.IsDefEq U Γ (natB n) (Nat.repeat natSuccV n natZeroV) natTy := by
   induction n using Nat.strongRecOn with
   | _ n ih =>
@@ -3091,16 +2940,16 @@ theorem natB_defeq_unary_p {env : VEnv} {U : Nat} (hN : NatIn env) (Γ : List VE
           rfl
         rwa [heq] at hs
 
-theorem natB_hasType_p {env : VEnv} {U : Nat} (hN : NatIn env) (Γ : List VExpr) (n : Nat) :
+theorem natB_hasType_p {kp : Soulgem.Spec.KProfile} {env : VEnv} {U : Nat} (hN : NatIn kp env) (Γ : List VExpr) (n : Nat) :
     env.HasType U Γ (natB n) natTy :=
   (natB_defeq_unary_p hN Γ n).trans (natB_defeq_unary_p hN Γ n).symm
 
-theorem natB_succ_p {env : VEnv} {U : Nat} (hN : NatIn env) (Γ : List VExpr) (n : Nat) :
+theorem natB_succ_p {kp : Soulgem.Spec.KProfile} {env : VEnv} {U : Nat} (hN : NatIn kp env) (Γ : List VExpr) (n : Nat) :
     env.IsDefEq U Γ (natSuccV (natB n)) (natB (n + 1)) natTy :=
   (VEnv.IsDefEq.appDF (natSucc_hasType hN Γ) (natB_defeq_unary_p hN Γ n)).trans
     (natB_defeq_unary_p hN Γ (n + 1)).symm
 
-theorem natRec_succ_closed {env : VEnv} {U : Nat} (hN : NatIn env) (Γ : List VExpr) {u : VLevel} (hu : u.WF U) {C z s a : VExpr}
+theorem natRec_succ_closed {kp : Soulgem.Spec.KProfile} {env : VEnv} {U : Nat} (hN : NatIn kp env) (Γ : List VExpr) {u : VLevel} (hu : u.WF U) {C z s a : VExpr}
     (hCc : C.ClosedN 0) (hzc : z.ClosedN 0) (hsc : s.ClosedN 0) (hac : a.ClosedN 0)
     (hC : ∀ Δ, env.HasType U Δ C (motTy u)) (hz : ∀ Δ, env.HasType U Δ z (.app C natZeroV))
     (hs : ∀ Δ, env.HasType U Δ s
@@ -3117,10 +2966,9 @@ theorem natRec_succ_closed {env : VEnv} {U : Nat} (hN : NatIn env) (Γ : List VE
   have ia : ∀ e j, a.inst e j = a := fun _ _ => hac.instN_eq (Nat.zero_le _)
   let R : VExpr := .const `Nat.rec [u]
   have hRt (Δ : List VExpr) := natRec_hasType (U := U) hN Δ hu
-  -- the rule, instantiated at `u`
   have hwf : ∀ l ∈ ([u] : List VLevel), l.WF U := by
     intro l hl; rw [List.mem_singleton.mp hl]; exact hu
-  have hI1 := VEnv.IsDefEq.extra (uvars := U) (Γ := Γ) (natIn_consts hN).2.2.2.2.2 hwf rfl
+  have hI1 := VEnv.IsDefEq.extra (uvars := U) (Γ := Γ) (natIn_consts hN).2.2.2.2.2 hwf (by rw [natBlock_iota1_eq]; rfl)
   rw [natBlock_iota1_eq] at hI1
   let L0 : VExpr := appN R [.bvar 3, .bvar 2, .bvar 1, natSuccV (.bvar 0)]
   let R0 : VExpr := appN (.bvar 1) [.bvar 0, appN R [.bvar 3, .bvar 2, .bvar 1, .bvar 0]]
@@ -3131,7 +2979,6 @@ theorem natRec_succ_closed {env : VEnv} {U : Nat} (hN : NatIn env) (Γ : List VE
         (.app (.bvar 3) (natSuccV (.bvar 0))))))) := by
     simpa [VEnv.HasType, VExpr.instL, motTy, zeroMinorTy, succMinorTy, natTy, natZeroV, natSuccV, appN, L0, R0, R,
       VLevel.inst] using hI1
-  -- contexts of the rule's binders (no C yet)
   have h_zTy : env.HasType U (motTy u :: Γ) zeroMinorTy (.sort u) := by
     have h0 : env.HasType U (motTy u :: Γ) (.bvar 0) (motTy u) := .bvar .zero
     exact .appDF h0 (natZero_hasType hN _)
@@ -3162,7 +3009,6 @@ theorem natRec_succ_closed {env : VEnv} {U : Nat} (hN : NatIn env) (Γ : List VE
         VExpr.liftN, liftVar] using h
     have h := VEnv.IsDefEq.appDF hs1 hrec
     simpa [VEnv.HasType, R0, appN, natSuccV, VExpr.inst, VExpr.instVar, VExpr.liftN] using h
-  -- after C
   let zTy1 : VExpr := .app C natZeroV
   let sTy1 : VExpr := .forallE natTy (.forallE (.app C (.bvar 0)) (.app C (natSuccV (.bvar 1))))
   let L1 : VExpr := appN R [C, .bvar 2, .bvar 1, natSuccV (.bvar 0)]
@@ -3189,7 +3035,6 @@ theorem natRec_succ_closed {env : VEnv} {U : Nat} (hN : NatIn env) (Γ : List VE
   have hb1_1 : env.HasType U Δ1 (.bvar 1) sTy1 := by
     have h := VEnv.IsDefEq.bvar (env := env) (uvars := U) (Γ := Δ1) (.succ .zero)
     simpa [VEnv.HasType, Δ1, sTy1, natTy, natSuccV, VExpr.lift, VExpr.liftN, liftVar, lC] using h
-  -- `Nat.rec C` at any context, with its type cleaned
   have hRC (Δ : List VExpr) : env.HasType U Δ (.app R C)
       (.forallE zTy1 (.forallE sTy1 (.forallE natTy (.app C (.bvar 0))))) := by
     have h := VEnv.IsDefEq.appDF (hRt Δ) (hC Δ)
@@ -3218,7 +3063,6 @@ theorem natRec_succ_closed {env : VEnv} {U : Nat} (hN : NatIn env) (Γ : List VE
     hrec1 Δ1 _ _ hb2_1 hb1_1 _ (.appDF (natSucc_hasType hN _) (.bvar .zero))
   have h_rhs1 : env.HasType U Δ1 R1 (.app C (natSuccV (.bvar 0))) :=
     hsApp Δ1 (.bvar 1) hb1_1 (.bvar 0) (.bvar .zero) _ (hrec1 Δ1 _ _ hb2_1 hb1_1 _ (.bvar .zero))
-  -- after z
   let L2 : VExpr := appN R [C, z, .bvar 1, natSuccV (.bvar 0)]
   let R2 : VExpr := appN (.bvar 1) [.bvar 0, appN R [C, z, .bvar 1, .bvar 0]]
   have hbL2 : env.IsDefEq U Γ (.app (.lam zTy1 (.lam sTy1 (.lam natTy L1))) z) (.lam sTy1 (.lam natTy L2))
@@ -3237,7 +3081,6 @@ theorem natRec_succ_closed {env : VEnv} {U : Nat} (hN : NatIn env) (Γ : List VE
     hrec1 Δ2 _ _ (hz _) hb1_2 _ (.appDF (natSucc_hasType hN _) (.bvar .zero))
   have h_rhs2 : env.HasType U Δ2 R2 (.app C (natSuccV (.bvar 0))) :=
     hsApp Δ2 (.bvar 1) hb1_2 (.bvar 0) (.bvar .zero) _ (hrec1 Δ2 _ _ (hz _) hb1_2 _ (.bvar .zero))
-  -- after s
   let L3 : VExpr := appN R [C, z, s, natSuccV (.bvar 0)]
   let R3 : VExpr := appN s [.bvar 0, appN R [C, z, s, .bvar 0]]
   have hbL3 : env.IsDefEq U Γ (.app (.lam sTy1 (.lam natTy L2)) s) (.lam natTy L3)
@@ -3253,14 +3096,12 @@ theorem natRec_succ_closed {env : VEnv} {U : Nat} (hN : NatIn env) (Γ : List VE
     hrec1 Δ3 _ _ (hz _) (hs _) _ (.appDF (natSucc_hasType hN _) (.bvar .zero))
   have h_rhs3 : env.HasType U Δ3 R3 (.app C (natSuccV (.bvar 0))) :=
     hsApp Δ3 s (hs _) (.bvar 0) (.bvar .zero) _ (hrec1 Δ3 _ _ (hz _) (hs _) _ (.bvar .zero))
-  -- after a
   have hbL4 : env.IsDefEq U Γ (.app (.lam natTy L3) a) (appN R [C, z, s, natSuccV a]) (.app C (natSuccV a)) := by
     have h := VEnv.IsDefEq.beta h_lhs3 ha
     simpa [VEnv.HasType, L3, R, appN, natSuccV, VExpr.inst, VExpr.instVar, iC, iz, is] using h
   have hbR4 : env.IsDefEq U Γ (.app (.lam natTy R3) a) (appN s [a, appN R [C, z, s, a]]) (.app C (natSuccV a)) := by
     have h := VEnv.IsDefEq.beta h_rhs3 ha
     simpa [VEnv.HasType, R3, R, appN, natSuccV, VExpr.inst, VExpr.instVar, iC, iz, is] using h
-  -- assemble: rule applied to C z s a, both sides beta-reduced
   have hA1 := VEnv.IsDefEq.appDF hI1' (hC Γ)
   have hA1' : env.IsDefEq U Γ
       (.app (.lam (motTy u) (.lam zeroMinorTy (.lam succMinorTy (.lam natTy L0)))) C)
@@ -3302,7 +3143,7 @@ theorem natRec_succ_closed {env : VEnv} {U : Nat} (hN : NatIn env) (Γ : List VE
   have hR := hR3.trans (hP2.trans (hQ1.trans hbR4))
   exact hL.symm.trans (hA4.trans hR)
 
-theorem natB_iota_succ_closed_s {env : VEnv} {U : Nat} (hN : NatIn env) (Γ : List VExpr) {u : VLevel} (hu : u.WF U) {C z s : VExpr}
+theorem natB_iota_succ_closed_s {kp : Soulgem.Spec.KProfile} {env : VEnv} {U : Nat} (hN : NatIn kp env) (Γ : List VExpr) {u : VLevel} (hu : u.WF U) {C z s : VExpr}
     (hCc : C.ClosedN 0) (hzc : z.ClosedN 0) (hsc : s.ClosedN 0)
     (hC : ∀ Δ, env.HasType U Δ C (motTy u)) (hz : ∀ Δ, env.HasType U Δ z (.app C natZeroV))
     (hs : ∀ Δ, env.HasType U Δ s
@@ -3330,27 +3171,25 @@ theorem natB_iota_succ_closed_s {env : VEnv} {U : Nat} (hN : NatIn env) (Γ : Li
     simpa [VEnv.HasType, motTy, natTy, VExpr.inst] using h
   exact hcong'.trans (.defeqDF hty hiota)
 
-theorem dbl_unary {env : VEnv} {U : Nat} {Γ : List VExpr} (hN : NatIn env) (n : Nat) :
+theorem dbl_unary {kp : Soulgem.Spec.KProfile} {env : VEnv} {U : Nat} {Γ : List VExpr} (hN : NatIn kp env) (n : Nat) :
     env.IsDefEq U Γ (.app dblV (Nat.repeat natSuccV n natZeroV)) (Nat.repeat natSuccV (2 * n) natZeroV) natTy :=
   dbl_unary_p hN Γ n
 
-/-- The meaning lemma: the kernel's `nat_lit_to_constructor` chain, by the Nat block's iota alone. -/
-theorem natB_defeq_unary {env : VEnv} {U : Nat} {Γ : List VExpr} (hN : NatIn env) (n : Nat) :
+theorem natB_defeq_unary {kp : Soulgem.Spec.KProfile} {env : VEnv} {U : Nat} {Γ : List VExpr} (hN : NatIn kp env) (n : Nat) :
     env.IsDefEq U Γ (natB n) (Nat.repeat natSuccV n natZeroV) natTy := natB_defeq_unary_p hN Γ n
 
-theorem natB_hasType {env : VEnv} {U : Nat} {Γ : List VExpr} (hN : NatIn env) (n : Nat) :
+theorem natB_hasType {kp : Soulgem.Spec.KProfile} {env : VEnv} {U : Nat} {Γ : List VExpr} (hN : NatIn kp env) (n : Nat) :
     env.HasType U Γ (natB n) natTy := natB_hasType_p hN Γ n
 
-theorem natB_succ {env : VEnv} {U : Nat} {Γ : List VExpr} (hN : NatIn env) (n : Nat) :
+theorem natB_succ {kp : Soulgem.Spec.KProfile} {env : VEnv} {U : Nat} {Γ : List VExpr} (hN : NatIn kp env) (n : Nat) :
     env.IsDefEq U Γ (natSuccV (natB n)) (natB (n + 1)) natTy := natB_succ_p hN Γ n
 
-theorem natB_val {V : Type u} [SetTheory V] {M : CInterp V} {env : VEnv} (hM : IsModel M env)
-    (hN : NatIn env) {Γ : List VExpr} {ls : List Nat} {ρ : List V} (hρ : Sat M ls Γ ρ) (n : Nat) :
+theorem natB_val {kp : Soulgem.Spec.KProfile} {V : Type u} [SetTheory V] {M : CInterp V} {env : VEnv} (hM : IsModel M env)
+    (hN : NatIn kp env) {Γ : List VExpr} {ls : List Nat} {ρ : List V} (hρ : Sat M ls Γ ρ) (n : Nat) :
     interp M ls (natB n) ρ = interp M ls (Nat.repeat natSuccV n natZeroV) ρ :=
   (hM.sound (natB_defeq_unary (U := ls.length) hN n) ls ρ hρ).1
 
-/-- For hand-built exhibits: closed motive and minors typed in every context, no `Closed env`. -/
-theorem natB_iota_succ_closed {env : VEnv} {U : Nat} (hN : NatIn env) (Γ : List VExpr) {u : VLevel}
+theorem natB_iota_succ_closed {kp : Soulgem.Spec.KProfile} {env : VEnv} {U : Nat} (hN : NatIn kp env) (Γ : List VExpr) {u : VLevel}
     (hu : u.WF U) {C z s : VExpr} (hCc : C.ClosedN 0) (hzc : z.ClosedN 0) (hsc : s.ClosedN 0)
     (hC : ∀ Δ, env.HasType U Δ C (.forallE natTy (.sort u))) (hz : ∀ Δ, env.HasType U Δ z (.app C natZeroV))
     (hs : ∀ Δ, env.HasType U Δ s (.forallE natTy (.forallE (.app C (.bvar 0)) (.app C (natSuccV (.bvar 1))))))
@@ -3401,7 +3240,7 @@ theorem strCore_consChar {env : VEnv} {U : Nat} {Γ : List VExpr} (hC : StrCore 
       (.forallE (.const ``Char []) (.forallE lstTy lstTy)) :=
   .appDF (strCore_cons hC) (strCore_char hC)
 
-theorem strList_defeq {env : VEnv} {U : Nat} {Γ : List VExpr} (hC : StrCore env) (hN : NatIn env) (f f' : Nat → VExpr)
+theorem strList_defeq {kp : Soulgem.Spec.KProfile} {env : VEnv} {U : Nat} {Γ : List VExpr} (hC : StrCore env) (hN : NatIn kp env) (f f' : Nat → VExpr)
     (hf : ∀ n, env.IsDefEq U Γ (f n) (f' n) natTy) : ∀ cs : List Char,
     env.IsDefEq U Γ
       (cs.foldr (init := .app (.const ``List.nil [.zero]) (.const ``Char [])) fun c e =>
@@ -3413,23 +3252,20 @@ theorem strList_defeq {env : VEnv} {U : Nat} {Γ : List VExpr} (hC : StrCore env
   | c :: cs =>
     .appDF (.appDF (strCore_consChar hC) (.appDF (strCore_ofNat hC) (hf c.toNat))) (strList_defeq hC hN f f' hf cs)
 
-theorem strG_defeq {env : VEnv} {U : Nat} {Γ : List VExpr} (hC : StrCore env) (hN : NatIn env) (f f' : Nat → VExpr)
+theorem strG_defeq {kp : Soulgem.Spec.KProfile} {env : VEnv} {U : Nat} {Γ : List VExpr} (hC : StrCore env) (hN : NatIn kp env) (f f' : Nat → VExpr)
     (hf : ∀ n, env.IsDefEq U Γ (f n) (f' n) natTy) (s : String) :
     env.IsDefEq U Γ (strG f s) (strG f' s) strTy :=
   .appDF (strCore_ofList hC) (strList_defeq hC hN f f' hf s.toList)
 
-/-- A string literal's image has type `String` (no premise beyond the seven pins and the Nat block). -/
-theorem strB_hasType {env : VEnv} {U : Nat} {Γ : List VExpr} (hC : StrCore env) (hN : NatIn env) (s : String) :
+theorem strB_hasType {kp : Soulgem.Spec.KProfile} {env : VEnv} {U : Nat} {Γ : List VExpr} (hC : StrCore env) (hN : NatIn kp env) (s : String) :
     env.HasType U Γ (strB s) strTy :=
   strG_defeq hC hN natB natB (fun n => natB_hasType hN n) s
 
-/-- The meaning lemma: the image is the kernel's `string_lit_to_constructor` chain, by `natB_defeq_unary` and congruence. -/
-theorem strB_defeq_strU {env : VEnv} {U : Nat} {Γ : List VExpr} (hC : StrCore env) (hN : NatIn env) (s : String) :
+theorem strB_defeq_strU {kp : Soulgem.Spec.KProfile} {env : VEnv} {U : Nat} {Γ : List VExpr} (hC : StrCore env) (hN : NatIn kp env) (s : String) :
     env.IsDefEq U Γ (strB s) (strU s) strTy :=
   strG_defeq hC hN natB _ (fun n => natB_defeq_unary hN n) s
 
-/-- `SBlock.add` only grows the environment. -/
-theorem SBlock.add_le' {b : SBlock} {env env' : VEnv} (hadd : b.add env = some env') : env ≤ env' := by
+theorem SBlock.add_le' {kp : Soulgem.Spec.KProfile} {b : SBlock} {env env' : VEnv} (hadd : b.add kp env = some env') : env ≤ env' := by
   obtain ⟨e₁, e₂, e₃, h1, h2, h3, rfl⟩ := add_spec hadd
   rw [withTypes_eq] at h1
   exact (((((addFold_spec h1).2.2.1).trans (addFold_spec h2).2.2.1).trans
@@ -3440,11 +3276,9 @@ theorem foldl_addDefEq_le (l : List VDefEq) (e : VEnv) : e ≤ l.foldl (fun e df
   | nil => exact .rfl
   | cons df l ih => exact VEnv.addDefEq_le.trans (ih _)
 
-/-- Re-proved at step 2b's head (the proof reads `AdmitsK.plain` and `.nested`): an admitted environment whose record list
-holds the Nat block holds the Nat block as `SBlock.add` adds it. -/
 theorem AdmitsK.natIn {base : VEnv} {E : List KDecl} {env : VEnv} {rec : List RBlock}
-    (H : AdmitsK base E env rec) (h : NatRec rec) : NatIn env := by
-  have mono : ∀ {e e' : VEnv}, e ≤ e' → NatIn e → NatIn e' :=
+    (H : AdmitsK km base E env rec) (h : NatRec rec) : NatIn km.prof env := by
+  have mono : ∀ {e e' : VEnv}, e ≤ e' → NatIn km.prof e → NatIn km.prof e' :=
     fun hle ⟨e₀, e₁, ha, hl⟩ => ⟨e₀, e₁, ha, hl.trans hle⟩
   induction H with
   | base => exact absurd h (by decide)
@@ -3480,17 +3314,16 @@ theorem AdmitsK.natIn {base : VEnv} {E : List KDecl} {env : VEnv} {rec : List RB
   | quotU _ _ _ _ _ _ hA ih => exact mono (QuotId.addQuot_le hA) (ih h)
   | quotAgain _ _ _ ih => exact ih h
 
-theorem trK_lit_inv {look : Name → Option (List Name × Expr)} {kv : RecView} {env : VEnv} {rec : List RBlock}
+theorem trK_lit_inv {kp : Soulgem.Spec.KProfile} {look : Name → Option (List Name × Expr)} {kv : RecView} {env : VEnv} {rec : List RBlock}
     {Us : List Name} {U : Nat} {Γk : List Expr} {Γ : List VExpr} {n : Nat} {e' : VExpr}
-    (h : TrK look kv env rec Us U Γk Γ (.lit (.natVal n)) e') : e' = natB n ∧ NatRec rec := by
+    (h : TrK kp look kv env rec Us U Γk Γ (.lit (.natVal n)) e') : e' = natB n ∧ NatRec rec := by
   cases h with | litNat hr => exact ⟨rfl, hr⟩
 
-/-- A Nat literal's image denotes the unary chain in every model of an admitted environment. -/
 theorem trK_lit_val {V : Type u} [SetTheory V] {M : CInterp V} {base : VEnv} {E : List KDecl} {env : VEnv}
     {rec : List RBlock} {look : Name → Option (List Name × Expr)} {kv : RecView} {Us : List Name} {U : Nat}
     {Γk : List Expr} {Γ : List VExpr} {n : Nat} {e' : VExpr} {ls : List Nat} {ρ : List V}
-    (H : AdmitsK base E env rec) (hM : IsModel M env) (hρ : Sat M ls Γ ρ)
-    (h : TrK look kv env rec Us U Γk Γ (.lit (.natVal n)) e') :
+    (H : AdmitsK km base E env rec) (hM : IsModel M env) (hρ : Sat M ls Γ ρ)
+    (h : TrK km.prof look kv env rec Us U Γk Γ (.lit (.natVal n)) e') :
     interp M ls e' ρ = interp M ls (Nat.repeat natSuccV n natZeroV) ρ := by
   obtain ⟨rfl, hr⟩ := trK_lit_inv h
   exact natB_val hM (H.natIn hr) hρ n
@@ -3531,12 +3364,10 @@ theorem addFold_of_fresh : ∀ (cs : List (Name × VConstant)) (env : VEnv), (cs
     show (if x.1 = p.1 then some x.2 else env.constants p.1) = none
     simp only [hne, ↓reduceIte]; exact hf p (.tail _ hp)
 
-/-- The block step in closure form: with distinct, fresh names `SBlock.add` returns the written-out term, so a decide
-never forces `SBlock.add`, `withTypes` or `addConst`. -/
-theorem _root_.Soulgem.Spec.SBlock.add_of_fresh (b : SBlock) (env : VEnv)
-    (hd : (b.addedConsts.map (·.1)).Nodup) (hf : ∀ p ∈ b.addedConsts, env.constants p.1 = none) :
-    b.add env = some (b.addClo env) := by
-  have h := addFold_of_fresh b.addedConsts env hd hf
+theorem _root_.Soulgem.Spec.SBlock.add_of_fresh {kp : Soulgem.Spec.KProfile} (b : SBlock) (env : VEnv)
+    (hd : ((b.addedConsts kp).map (·.1)).Nodup) (hf : ∀ p ∈ b.addedConsts kp, env.constants p.1 = none) :
+    b.add kp env = some (b.addClo kp env) := by
+  have h := addFold_of_fresh (b.addedConsts kp) env hd hf
   simp only [SBlock.addedConsts, addFold, List.foldlM_append, List.foldlM_map, List.foldl_append, List.foldl_map] at h
   unfold SBlock.add SBlock.withTypes SBlock.addClo
   simp only [SBlock.addedConsts, List.foldl_append, List.foldl_map]

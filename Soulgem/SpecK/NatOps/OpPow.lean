@@ -50,7 +50,7 @@ theorem PowFacts.powU {env : VEnv} {U : Nat} {Γ : List VExpr} (F : NatFacts env
   | 0 => G.pow_zero
   | b + 1 => G.pow_succ.trans ((NatFacts.app2 F.mul (G.powU F a b) (F.unary_ty a)).trans (F.mulU _ _))
 
-theorem powFacts_pinEnv (h : ∀ i, i < 2 → eqnOk powConsts powDefs powEqns i = true) :
+theorem powFacts_pinEnv (h : EqnsOk powConsts powDefs powEqns) :
     PowFacts (pinEnv powConsts powDefs) := by
   have hc := powEnv_closed
   have hz : constIs (pinEnv powConsts powDefs) ``Nat.zero natTy = true := by decide +kernel
@@ -58,17 +58,17 @@ theorem powFacts_pinEnv (h : ∀ i, i < 2 → eqnOk powConsts powDefs powEqns i 
   have hp : constIs (pinEnv powConsts powDefs) ``Nat.pow natFn2 = true := by decide +kernel
   have tU : ∀ {U Γ} n, (pinEnv powConsts powDefs).HasType U Γ (unary n) natTy :=
     unary_typed (constIs_sound hz rfl) (constIs_sound hs rfl)
-  have e1 := eqn_isDefEq (i := 0) rfl (h 0 (by decide))
-  have e2 := eqn_isDefEq (i := 1) rfl (h 1 (by decide))
+  have e1 := eqn_isDefEq (i := 0) rfl h
+  have e2 := eqn_isDefEq (i := 1) rfl h
   refine ⟨constIs_sound hp rfl, ?_, ?_⟩ <;> intros
   · num_simpa citeO hc tU e1 _ 0
   · num_simpa citeO hc tU e2 _ _
 
-theorem pow_step_of {env : VEnv} {U : Nat} {Γ : List VExpr}
-    (hA : ∀ i, i < 2 → eqnOk addConsts addDefs addEqns i = true)
-    (hM : ∀ i, i < 2 → eqnOk mulConsts mulDefs mulEqns i = true)
-    (hP : ∀ i, i < 2 → eqnOk powConsts powDefs powEqns i = true) (hB : PinCore powConsts powDefs env)
-    (hN : Soulgem.SpecK.NatIn env) (a b : Nat) :
+theorem pow_step_of {kp : Soulgem.Spec.KProfile} {env : VEnv} {U : Nat} {Γ : List VExpr}
+    (hA : EqnsOk addConsts addDefs addEqns)
+    (hM : EqnsOk mulConsts mulDefs mulEqns)
+    (hP : EqnsOk powConsts powDefs powEqns) (hB : PinCore powConsts powDefs env)
+    (hN : Soulgem.SpecK.NatIn kp env) (a b : Nat) :
     env.IsDefEq U Γ (NatStep.pow a b).lhsB (NatStep.pow a b).rhsB (NatStep.pow a b).ty :=
   have F := mul_natFacts hA hM hB.of_pow
   have G := (powFacts_pinEnv hP).mono (pinEnv_le hB)

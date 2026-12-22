@@ -2,6 +2,7 @@ module
 
 public import Reach.StepInv
 public import Soulgem.SpecK.LitReady
+public import Soulgem.K438.Templ
 import all Init.Control.State
 import all Init.Data.ByteArray.Lex
 import all Init.Data.Iterators.Basic
@@ -92,7 +93,7 @@ theorem foldl_filter_of {α : Type} {l : List Declaration} {f : α → Declarati
     · simp [ih, hf a d hd]
     · simp [ih]
 
-theorem smallRec_indSub (E : List KDecl) (rec : List RBlock) : smallRec (indSub E) rec = smallRec E rec := by
+theorem smallRec_indSub (E : List KDecl) (rec : List RBlock) : smallRec km (indSub E) rec = smallRec km E rec := by
   funext c; unfold smallRec; rw [map_decl_indSub]
   exact any_filter_of fun d hd => by cases d <;> simp_all [isIndQ]
 
@@ -115,7 +116,7 @@ theorem coreCtorParams_indSub (core : Name → Bool) (E : List KDecl) :
   funext c; unfold coreCtorParams; rw [hasCoreDecl_indSub]
 
 theorem recViewG_indSub (core : Name → Bool) (E : List KDecl) (rec : List RBlock) :
-    recViewG core (indSub E) rec = recViewG core E rec := by
+    recViewG km core (indSub E) rec = recViewG km core E rec := by
   unfold recViewG
   rw [smallRec_indSub, isRecK_indSub, coreIota_indSub, coreCtorParams_indSub, quotInK_indSub]
 
@@ -158,7 +159,7 @@ def declT (T : Tab) (k : Nat) (c : Name) : Bool :=
   | none => false
 
 /-- The record view at the bound, read from the inductive sublog. -/
-def kvOf (T : Tab) (base : VEnv) (k : Nat) : RecView := recViewG (coreAt base) (T.indOf k) (T.recOf k)
+def kvOf (km : Soulgem.SpecK.KMode) (T : Tab) (base : VEnv) (k : Nat) : RecView := recViewG km (coreAt base) (T.indOf k) (T.recOf k)
 
 /-- The environment's constants at the bound; a name without a row, or whose row is not yet in, is `base`'s. -/
 def constT (T : Tab) (base : VEnv) (k : Nat) (c : Name) : Option VConstant :=
@@ -247,7 +248,7 @@ theorem TInv.defeqs {T : Tab} {base : VEnv} {E : List KDecl} {k : Nat} {env : VE
   rw [h.env]; exact hd
 
 theorem TInv.view {T : Tab} {base : VEnv} {E : List KDecl} {k : Nat} {env : VEnv} {rec : List RBlock}
-    (h : TInv T base E k env rec) : recViewG (coreAt base) (E.take k) rec = T.kvOf base k := by
+    (h : TInv T base E k env rec) : recViewG km (coreAt base) (E.take k) rec = T.kvOf km base k := by
   rw [← recViewG_indSub, h.ind, h.recEq]; rfl
 
 theorem tinv_zero {T : Tab} {base : VEnv} {E : List KDecl} (hi : T.indOf 0 = []) (hr : T.recOf 0 = []) :
@@ -276,20 +277,20 @@ theorem good_true : ∀ e : Expr, Good (fun _ => True) e
   | .mdata _ e => by simp only [Good]; exact good_true e
   | .proj _ _ e => by simp only [Good]; exact ⟨trivial, good_true e⟩
   | .lit (.natVal _) => by simp only [Good, GoodL]; exact ⟨trivial, trivial, trivial⟩
-  | .lit (.strVal _) => by simp only [Good, GoodL, and_self]
+  | .lit (.strVal _) | .lit (.byteArrayVal _) => by simp only [Good, GoodL, and_self]
 
 theorem defImage_of_tinv {T : Tab} {base : VEnv} {E : List KDecl} {k : Nat} {env : VEnv} {rec : List RBlock}
     (h : TInv T base E k env rec) {envC envX : VEnv} (hcon : ∀ c, envX.constants c = envC.constants c)
     (hle : envC ≤ envX) {n : Name} {lps : List Name} {ty val : Expr} {ci : VDefVal}
-    (himg : DefImage (T.lookT k) (T.kvOf base k) envC (T.recOf k) n lps ty val ci) :
-    DefImage (defValOf (E.take k)) (recViewG (coreAt base) (E.take k) rec) envX rec n lps ty val ci := by
+    (himg : DefImage km.prof (T.lookT k) (T.kvOf km base k) envC (T.recOf k) n lps ty val ci) :
+    DefImage km.prof (defValOf (E.take k)) (recViewG km (coreAt base) (E.take k) rec) envX rec n lps ty val ci := by
   have hl : defValOf (E.take k) = T.lookT k := funext h.look
   rw [hl, h.view, h.recEq]
-  have hty : typeOfEnvV (T.kvOf base k).small envX = typeOfEnvV (T.kvOf base k).small envC := by
+  have hty : typeOfEnvV (T.kvOf km base k).small envX = typeOfEnvV (T.kvOf km base k).small envC := by
     funext c; simp only [typeOfEnvV, hcon c]
-  have hA : Agree (fun _ => True) (T.lookT k) (T.lookT k) (T.kvOf base k) (T.kvOf base k)
-      (typeOfEnvV (T.kvOf base k).small envC) (typeOfEnvV (T.kvOf base k).small envX)
-      (siteInfo (T.kvOf base k).core (T.recOf k)) (siteInfo (T.kvOf base k).core (T.recOf k)) :=
+  have hA : Agree (fun _ => True) (T.lookT k) (T.lookT k) (T.kvOf km base k) (T.kvOf km base k)
+      (typeOfEnvV (T.kvOf km base k).small envC) (typeOfEnvV (T.kvOf km base k).small envX)
+      (siteInfo km.prof (T.kvOf km base k).core (T.recOf k)) (siteInfo km.prof (T.kvOf km base k).core (T.recOf k)) :=
     ⟨fun _ _ => rfl, fun _ _ _ _ => good_true _, fun _ _ => rfl, fun _ _ _ _ _ _ => ⟨trivial, good_true _⟩,
       fun _ _ => rfl, fun _ _ => rfl, rfl, rfl, fun c _ => by rw [hty], fun _ _ _ _ => good_true _,
       fun _ _ => rfl, fun _ _ _ _ => trivial, fun s => by rw [hty]⟩
@@ -497,19 +498,37 @@ def templAll : List Name := [``String.ofList, ``List.nil, ``Char, ``List.cons] +
 theorem templAll_pinned : templAll.all (fun c => c == ``Eq.refl || (natCoreConsts.map (·.1)).contains c ||
     (templConsts.map (·.1)).contains c) = true := by decide
 
-theorem templCore_isSome {env : VEnv} (hT : TemplCore env) {c : Name} (hc : c ∈ templAll) :
+theorem templAll_pinned438 : templAll.all (fun c => c == ``Eq.refl ||
+    (Pin438.NatOps.natCoreConsts.map (·.1)).contains c || (Pin438.templConsts.map (·.1)).contains c) = true := by
+  decide
+
+/-- The template pins of either kernel profile's Init. -/
+def TemplAny (env : VEnv) : Prop := TemplHas env ∨ Soulgem.K438.TemplHas env
+
+theorem templCore_isSome {env : VEnv} (hT : TemplAny env) {c : Name} (hc : c ∈ templAll) :
     (env.constants c).isSome = true := by
-  have h := List.all_eq_true.mp templAll_pinned c hc
-  simp only [Bool.or_eq_true, beq_iff_eq, List.contains_iff_mem] at h
-  rcases h with (h | h) | h
-  · subst h
-    obtain ⟨x, hx⟩ := Option.isSome_iff_exists.mp
-      (show (Soulgem.Core.coreEnv.constants ``Eq.refl).isSome = true by decide)
-    rw [hT.1.1 hx]; rfl
-  · obtain ⟨p, hp, rfl⟩ := List.mem_map.mp h
-    rw [hT.2.1.1 p hp]; rfl
-  · obtain ⟨p, hp, rfl⟩ := List.mem_map.mp h
-    rw [hT.2.2.1 p hp]; rfl
+  have hE : (templBase.constants ``Eq.refl).isSome = true := by decide
+  rcases hT with hT | hT
+  · have h := List.all_eq_true.mp templAll_pinned c hc
+    simp only [Bool.or_eq_true, beq_iff_eq, List.contains_iff_mem] at h
+    rcases h with (h | h) | h
+    · subst h
+      obtain ⟨x, hx⟩ := Option.isSome_iff_exists.mp hE
+      rw [hT.1.1 hx]; rfl
+    · obtain ⟨p, hp, rfl⟩ := List.mem_map.mp h
+      rw [hT.2.1.1 p hp]; rfl
+    · obtain ⟨p, hp, rfl⟩ := List.mem_map.mp h
+      rw [hT.2.2.1 p hp]; rfl
+  · have h := List.all_eq_true.mp templAll_pinned438 c hc
+    simp only [Bool.or_eq_true, beq_iff_eq, List.contains_iff_mem] at h
+    rcases h with (h | h) | h
+    · subst h
+      obtain ⟨x, hx⟩ := Option.isSome_iff_exists.mp hE
+      rw [hT.1.1 hx]; rfl
+    · obtain ⟨p, hp, rfl⟩ := List.mem_map.mp h
+      rw [hT.2.1.1 p hp]; rfl
+    · obtain ⟨p, hp, rfl⟩ := List.mem_map.mp h
+      rw [hT.2.2.1 p hp]; rfl
 
 theorem strCNames_sub {s : String} {c : Name} (hc : c ∈ strCNames s) : c ∈ templAll := by
   have hA : ∀ x, x ∈ [``String.ofList, ``List.nil, ``Char, ``List.cons] → x ∈ templAll :=
@@ -524,7 +543,7 @@ theorem strCNames_sub {s : String} {c : Name} (hc : c ∈ strCNames s) : c ∈ t
       · exact List.mem_append_right _ h
       · exact List.mem_append_left _ (List.mem_append_right _ h)
 
-theorem litReady_templ {env : VEnv} (hT : TemplCore env) (s : String) :
+theorem litReady_templ {env : VEnv} (hT : TemplAny env) (s : String) :
     litReady env s = (env.constants (litName s)).isSome := by
   rw [litReady_eq_fast]; unfold litReadyFast
   rw [List.all_eq_true.mpr fun c hc => templCore_isSome hT (strCNames_sub hc), Bool.and_true]
@@ -533,7 +552,22 @@ theorem TemplCore.mono {env env' : VEnv} (h : TemplCore env) (hle : env ≤ env'
   ⟨h.1.trans hle, ⟨fun p hp => hle.1 (h.2.1.1 p hp), fun p hp => hle.2 (h.2.1.2 p hp)⟩,
     fun p hp => hle.1 (h.2.2.1 p hp), fun p hp => hle.2 (h.2.2.2 p hp)⟩
 
-theorem litsIntroP_templ : ∀ (ss : List String) {env : VEnv}, TemplCore env →
+theorem TemplHas.mono {env env' : VEnv} (h : TemplHas env) (hle : env ≤ env') : TemplHas env' :=
+  ⟨h.1.trans hle, ⟨fun p hp => hle.1 (h.2.1.1 p hp), fun p hp => hle.2 (h.2.1.2 p hp)⟩,
+    fun p hp => hle.1 (h.2.2.1 p hp), fun p hp => hle.2 (h.2.2.2 p hp)⟩
+
+theorem TemplAny.mono {env env' : VEnv} (h : TemplAny env) (hle : env ≤ env') : TemplAny env' :=
+  h.imp (TemplHas.mono · hle) fun h => ⟨h.1.trans hle, ⟨fun p hp => hle.1 (h.2.1.1 p hp),
+    fun p hp => hle.2 (h.2.1.2 p hp)⟩, fun p hp => hle.1 (h.2.2.1 p hp), fun p hp => hle.2 (h.2.2.2 p hp)⟩
+
+theorem TemplAny.hasType {env : VEnv} (h : TemplAny env) (s : String) : DefWF env (litVal s) :=
+  h.elim (fun h => litVal_typed_of_templ h.core0 s) fun h => Soulgem.K438.templ_hasType h.core0 s
+
+theorem TemplAny.strC_defeq {env : VEnv} (h : TemplAny env) (s : String) :
+    env.IsDefEq 0 [] (strC s) (templ s) strTy :=
+  h.elim (strC_defeq_templ · s) (Soulgem.K438.strC_defeq_templ · s)
+
+theorem litsIntroP_templ : ∀ (ss : List String) {env : VEnv}, TemplAny env →
     ∃ envI, LitsIntroP env ss envI ∧ env ≤ envI ∧ envI.defeqs = env.defeqs ∧
       (∀ c, (∀ s ∈ ss, c ≠ litName s) → envI.constants c = env.constants c) ∧
       ∀ s ∈ ss, env.constants (litName s) = none → envI.constants (litName s) = some ⟨0, strTy⟩
@@ -554,9 +588,9 @@ theorem litsIntroP_templ : ∀ (ss : List String) {env : VEnv}, TemplCore env �
         ⟨_, by unfold VEnv.addConst; rw [hs']⟩
       have hle₁ := VEnv.addConst_le hadd
       have hc₁ := addConst_const hadd
-      obtain ⟨envI, hI, hle, hd, hc, hn⟩ := litsIntroP_templ ss (TemplCore.mono hT hle₁)
+      obtain ⟨envI, hI, hle, hd, hc, hn⟩ := litsIntroP_templ ss (TemplAny.mono hT hle₁)
       have hin : env₁.constants (litName s) = some ⟨0, strTy⟩ := by rw [hc₁]; exact ite_eq_left rfl
-      refine ⟨envI, .new hs (litVal_typed_of_templ hT.core0 s) hadd hI, hle₁.trans hle,
+      refine ⟨envI, .new hs (TemplAny.hasType hT s) hadd hI, hle₁.trans hle,
         by rw [hd, addConst_defeqs hadd], ?_, ?_⟩
       · intro c hc'
         rw [hc c fun s' hs' => hc' s' (List.mem_cons_of_mem _ hs'), hc₁, ite_eq_right]
@@ -569,15 +603,15 @@ theorem litsIntroP_templ : ∀ (ss : List String) {env : VEnv}, TemplCore env �
           · have hne : (litVal s).name ≠ litName s' := fun h => he (Name.str.inj h).2.symm
             exact hn s' hs' (by rw [hc₁, ite_eq_right hne]; exact hnone)
 
-theorem litsEqP_templ : ∀ (L : List String) {env : VEnv}, TemplCore env →
+theorem litsEqP_templ : ∀ (L : List String) {env : VEnv}, TemplAny env →
     (∀ s ∈ L, env.constants (litName s) = some ⟨0, strTy⟩) →
     ∃ env', LitsEqP env L env' ∧ env'.constants = env.constants ∧ env ≤ env' ∧ (∀ s ∈ L, env'.defeqs (litRule s)) ∧
       ∀ dd, env'.defeqs dd ↔ env.defeqs dd ∨ ∃ s ∈ L, dd = litRule s
   | [], env, _, _ => ⟨env, .nil, rfl, .rfl, (fun _ h => nomatch h), fun dd => by simp⟩
   | s :: L, env, hT, hc => by
-    obtain ⟨env', h, hcon, hle, hd, hex⟩ := litsEqP_templ L (env := env.addDefEq (litRule s)) (TemplCore.mono hT VEnv.addDefEq_le)
+    obtain ⟨env', h, hcon, hle, hd, hex⟩ := litsEqP_templ L (env := env.addDefEq (litRule s)) (TemplAny.mono hT VEnv.addDefEq_le)
       (fun s' hs' => hc s' (List.mem_cons_of_mem _ hs'))
-    refine ⟨env', .cons (hc s (List.mem_cons_self ..)) (strC_defeq_templ hT s) h, hcon,
+    refine ⟨env', .cons (hc s (List.mem_cons_self ..)) (TemplAny.strC_defeq hT s) h, hcon,
       VEnv.addDefEq_le.trans hle, ?_, fun dd => ?_⟩
     · intro s' hs'
       rcases List.mem_cons.mp hs' with rfl | hs'
@@ -597,14 +631,14 @@ theorem litsEqP_templ : ∀ (L : List String) {env : VEnv}, TemplCore env →
           · exact Or.inl (Or.inl hh)
           · exact Or.inr ⟨s', hs', hh⟩
 
-theorem litsPre_templ {E : List KDecl} {d : Declaration} {env : VEnv} (hT : TemplCore env) (hI : LitInvK env) :
+theorem litsPre_templ {E : List KDecl} {d : Declaration} {env : VEnv} (hT : TemplAny env) (hI : LitInvK env) :
     ∃ envL, LitsPre E d env envL ∧ env ≤ envL ∧
       (∀ c, (∀ s ∈ declLits d, c ≠ litName s) → envL.constants c = env.constants c) ∧
       (∀ s ∈ declLits d, env.constants (litName s) = none →
         envL.constants (litName s) = some ⟨0, strTy⟩ ∧ envL.defeqs (litRule s)) ∧
       ∀ dd, envL.defeqs dd ↔ env.defeqs dd ∨ ∃ s ∈ declLits d, env.constants (litName s) = none ∧ dd = litRule s := by
   obtain ⟨envI, hIn, hle, hdI, hc, hn⟩ := litsIntroP_templ (declLits d) hT
-  have hTI := TemplCore.mono hT hle
+  have hTI := TemplAny.mono hT hle
   have hII := (litsIntroP_litInv hIn hI).1
   obtain ⟨envL, hEq, hcon, hle', hdq, hex⟩ := litsEqP_templ (litsNewP E d env envI) hTI (by
     intro s hs
@@ -673,26 +707,26 @@ theorem LitInvK.addDq {env : VEnv} (h : LitInvK env) (dq : Option VDefEq) : LitI
   · exact h.addDefEq _
 
 /-- An `AdmitsK` step of kind defn, thm or opaq for `d`, its kind's own premise applied. -/
-def ValStepK (base : VEnv) (E : List KDecl) (d : Declaration) (n : Name) (lps : List Name) (ty val : Expr)
+def ValStepK (km : Soulgem.SpecK.KMode) (base : VEnv) (E : List KDecl) (d : Declaration) (n : Name) (lps : List Name) (ty val : Expr)
     (ci : VDefVal) (dq : Option VDefEq) : Prop :=
-  ∀ {envP env env' envQ : VEnv} {rec : List RBlock}, AdmitsK base E envP rec →
-    DefImage (defValOf E) (recViewG (coreAt base) E rec) env rec n lps ty val ci → DefWF env ci →
+  ∀ {envP env env' envQ : VEnv} {rec : List RBlock}, AdmitsK km base E envP rec →
+    DefImage km.prof (defValOf E) (recViewG km (coreAt base) E rec) env rec n lps ty val ci → DefWF env ci →
     env.addConst ci.name ci.toVConstant = some env' → stagesK E d = true → LitsPre E d envP env →
     IsLitNameG n = false → LitsEq (addDq env' dq) (litsNew E d env (addDq env' dq)) envQ →
-    AdmitsK base (E ++ [⟨d, []⟩]) envQ rec
+    AdmitsK km base (E ++ [⟨d, []⟩]) envQ rec
 
 theorem valStepK_defn {base : VEnv} {E : List KDecl} {dv : DefinitionVal} {ci : VDefVal}
     (hs : dv.safety = .safe) :
-    ValStepK base E (.defnDecl dv) dv.name dv.levelParams dv.type dv.value ci (some ci.toDefEq) :=
+    ValStepK km base E (.defnDecl dv) dv.name dv.levelParams dv.type dv.value ci (some ci.toDefEq) :=
   fun hA himg hwf hadd hst hP hn hQ => AdmitsK.defn hA hs himg hwf hadd hst hP hn hQ
 
 theorem valStepK_thm {base : VEnv} {E : List KDecl} {tv : TheoremVal} {ci : VDefVal} :
-    ValStepK base E (.thmDecl tv) tv.name tv.levelParams tv.type tv.value ci (some ci.toDefEq) :=
+    ValStepK km base E (.thmDecl tv) tv.name tv.levelParams tv.type tv.value ci (some ci.toDefEq) :=
   fun hA himg hwf hadd hst hP hn hQ => AdmitsK.thm hA himg hwf hadd hst hP hn hQ
 
 theorem valStepK_opaq {base : VEnv} {E : List KDecl} {ov : OpaqueVal} {ci : VDefVal}
     (hu : ov.isUnsafe = false) :
-    ValStepK base E (.opaqueDecl ov) ov.name ov.levelParams ov.type ov.value ci none :=
+    ValStepK km base E (.opaqueDecl ov) ov.name ov.levelParams ov.type ov.value ci none :=
   fun hA himg hwf hadd hst hP hn hQ => AdmitsK.opaq hA hu himg hwf hadd hst hP hn hQ
 
 theorem defValOf_append_ne {E : List KDecl} {d : Declaration} {n c : Name}
@@ -710,7 +744,7 @@ theorem ti_zero {T : Tab} {base : VEnv} {E : List KDecl} {kL : Nat} (hkL : 0 < k
   ⟨tinv_zero hi hr, fun _ => by simp, fun h => absurd h (by omega)⟩
 
 theorem templCore_of_tinv {T : Tab} {base : VEnv} {E : List KDecl} {k : Nat} {env : VEnv} {rec : List RBlock}
-    (h : TInv T base E k env rec) (hA : AdmitsK base (E.take k) env rec) (hcore : Soulgem.Core.coreEnv ≤ base)
+    (h : TInv T base E k env rec) (hA : AdmitsK km base (E.take k) env rec) (hcore : Soulgem.Core.coreEnv ≤ base)
     (hc : (natCoreConsts ++ templConsts).all (Soulgem.SpecK.constB (T.envT base k)) = true)
     (hd : ∀ p ∈ natCoreDefs ++ templDefs, (T.envT base k).defeqs p.2) : TemplCore env := by
   have hle := envT_le h
@@ -740,7 +774,7 @@ theorem lit_phase {T : Tab} {base : VEnv} {E : List KDecl} {kL k : Nat} {env : V
     rcases hlit with ⟨-, hl⟩ | hkL
     · exact ⟨env, litsPre_of_nil (E := E.take k) hl, .rfl, fun _ _ => rfl, fun s hs => by simp [hl] at hs,
         fun dd => by simp [hl]⟩
-    · exact litsPre_templ (hTI.templ hkL) hI
+    · exact litsPre_templ (.inl (hTI.templ hkL).has) hI
   have hold : ∀ s ∈ declLits d, ∀ rs, T.find (litName s) = some rs → rs.pos < k →
       env.constants (litName s) = rs.const := by
     intro s _ rs hf hp; rw [hT.consts]; simp [Tab.constT, hf, hp]
@@ -801,7 +835,7 @@ theorem lit_phase {T : Tab} {base : VEnv} {E : List KDecl} {kL k : Nat} {env : V
 
 theorem tab_val {T : Tab} {base : VEnv} {E : List KDecl} {kL k : Nat} (hS : TabSound T)
     {d : Declaration} {n : Name} {lps : List Name} {ty val : Expr} {ci : VDefVal} {dq : Option VDefEq} {r : Row}
-    (hstep : ValStepK base (E.take k) d n lps ty val ci dq)
+    (hstep : ValStepK km base (E.take k) d n lps ty val ci dq)
     (hk : E[k]? = some ⟨d, []⟩) (hdn : declNamesK ⟨d, []⟩ = [n]) (hname : ci.name = n)
     (hiq : isIndQ d = false) (hnames : ∀ c ∈ T.namesAt k, c = n ∨ ∃ s ∈ declLits d, c = litName s)
     (hlookn : defValOf (E.take k ++ [⟨d, []⟩]) n = r.dval ∨
@@ -817,9 +851,9 @@ theorem tab_val {T : Tab} {base : VEnv} {E : List KDecl} {kL k : Nat} (hS : TabS
       (rs.pos < k ∨ rs.pos = k ∧ base.constants (litName s) = none))
     (hTk : k + 1 = kL → Soulgem.Core.coreEnv ≤ base ∧ (natCoreConsts ++ templConsts).all (Soulgem.SpecK.constB (T.envT base (k + 1))) = true ∧
       ∀ p ∈ natCoreDefs ++ templDefs, (T.envT base (k + 1)).defeqs p.2)
-    (himg : DefImage (T.lookT k) (T.kvOf base k) (T.envL base k) (T.recOf k) n lps ty val ci)
+    (himg : DefImage km.prof (T.lookT k) (T.kvOf km base k) (T.envL base k) (T.recOf k) n lps ty val ci)
     (hwf : DefWF (T.envL base k) ci) (hst : stagesKP (T.declT k) d = true) :
-    PK (TI T base E kL) base E k → PK (TI T base E kL) base E (k + 1) := by
+    PK km (TI T base E kL) base E k → PK km (TI T base E kL) base E (k + 1) := by
   rintro ⟨env, rec, hA, hI, hTI⟩
   have hT := hTI.tinv
   have htk := take_succ_of hk
@@ -846,7 +880,7 @@ theorem tab_val {T : Tab} {base : VEnv} {E : List KDecl} {kL k : Nat} (hS : TabS
         (litReadyG_addDq env' dq s).trans (litReadyG_addConst hadd (hname ▸ hfree) s)
   have hQ : LitsEq (addDq env' dq) (litsNew (E.take k) d (T.envL base k) (addDq env' dq)) (addDq env' dq) := by
     rw [hnil]; exact .nil
-  have hA' : AdmitsK base (E.take k ++ [⟨d, []⟩]) (addDq env' dq) rec :=
+  have hA' : AdmitsK km base (E.take k ++ [⟨d, []⟩]) (addDq env' dq) rec :=
     hstep hA (defImage_of_tinv hT (fun _ => rfl) .rfl himg) hwf hadd (stagesK_of_tinv hT hst) hP
       hnG hQ
   have hTW : declLits d = [] ∨ ∀ s, DefWF env (litVal s) := by
@@ -948,7 +982,7 @@ def exTab : Tab where
   dqAt _ := [exCi.toDefEq]
   namesAt _ := [`foo]
 
-theorem acceptsK_tab_one : AcceptsK [⟨.defnDecl exDv, []⟩] := by
+theorem acceptsK_tab_one : AcceptsK KMode.k436 [⟨.defnDecl exDv, []⟩] := by
   have hS : TabSound exTab := by
     intro c r hf
     simp only [exTab] at hf

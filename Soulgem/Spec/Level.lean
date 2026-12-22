@@ -9,7 +9,6 @@ import all Lean.Level
 @[expose] public section
 
 /-! # The kernel's level instantiation -/
--- level.cpp: instantiate; 268 update_max
 
 namespace Lean4Lean
 deriving instance DecidableEq for VLevel
@@ -30,13 +29,11 @@ def hasParam : VLevel → Bool
   | .succ l => l.hasParam
   | .max a b | .imax a b => a.hasParam || b.hasParam
 
--- level.cpp:52 is_explicit
 def explicitDepth? : VLevel → Option Nat
   | .zero => some 0
   | .succ l => l.explicitDepth?.map (· + 1)
   | _ => none
 
--- level.cpp:65 to_offset
 def toOffset : VLevel → VLevel × Nat
   | .succ l => let (b, k) := l.toOffset; (b, k + 1)
   | l => (l, 0)
@@ -46,7 +43,6 @@ def maxHas (l x : VLevel) : Bool :=
   | .max a b => a == x || b == x
   | _ => false
 
--- level.cpp:74-116 mk_max, mk_imax
 def mkMax (l1 l2 : VLevel) : VLevel :=
   match l1.explicitDepth?, l2.explicitDepth? with
   | some d1, some d2 => if d1 ≥ d2 then l1 else l2

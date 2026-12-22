@@ -6,7 +6,7 @@ LEAN4_SRC_DIR is a lean4 checkout's src/ at v4.36.0 (611c117b). Reads every file
 helpers of src/library/util.cpp (mk_bool_true/false), Lean/Expr.lean's `Literal.type`, Lean/Replay.lean and
 LeanChecker.lean. Prints the files read, every literal found with its classification, and two mismatch lists: literals
 neither keyed nor listed as not keyed with a reason, and keyed names no source line names. Exit 0 only if both are
-empty (K-plan §3.3: "K.6 compares the result with P's list in both directions and is red on any mismatch").
+empty.
 """
 import re
 import sys

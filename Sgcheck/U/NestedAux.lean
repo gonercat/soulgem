@@ -22,10 +22,10 @@ theorem TelConvS.symmT {E : VEnv} {U : Nat} : ∀ {Γ0 tel tel' : List VExpr},
   | _, _, _, .nil => .nil
   | _, _, _, .cons h hc => .cons (IsDefEq.symm h) hc.symmT
 
-theorem blockLs_surj {b : SBlock} {U : Nat} {Ls : List VLevel} (hwf : ∀ l ∈ Ls, l.WF U)
+theorem blockLs_surj {kp : Soulgem.Spec.KProfile} {b : SBlock} {U : Nat} {Ls : List VLevel} (hwf : ∀ l ∈ Ls, l.WF U)
     (hlen : Ls.length = b.uvars) :
-    ∃ ls, (∀ l ∈ ls, l.WF U) ∧ ls.length = b.recUvars ∧ blockLs b ls = Ls := by
-  by_cases hl : b.large
+    ∃ ls, (∀ l ∈ ls, l.WF U) ∧ ls.length = b.recUvars kp ∧ blockLs kp b ls = Ls := by
+  by_cases hl : b.largeK kp
   · refine ⟨.zero :: Ls, ?_, ?_, ?_⟩
     · intro l hl'
       rcases List.mem_cons.1 hl' with rfl | h
@@ -134,9 +134,9 @@ theorem getElem_append_vars_fwd (A : List VExpr) (n D pre nf j : Nat) (hA : A.le
   omega
 
 omit henv hΓ₀ in
-theorem ctor_type_instL {E : VEnv} {b : SBlock} {d q : Nat} (hF : CtorFacts E b d q) (ls : List VLevel) :
-    (iCtor b d q).type.instL (blockLs b ls) = Soulgem.forallTel (ctorTel b d q ls)
-      ((b.indApp d (b.nparams + (iCtor b d q).fields.length) (iCtor b d q).idx).instL (blockLs b ls)) := by
+theorem ctor_type_instL {kp : Soulgem.Spec.KProfile} {E : VEnv} {b : SBlock} {d q : Nat} (hF : CtorFacts E b d q) (ls : List VLevel) :
+    (iCtor b d q).type.instL (blockLs kp b ls) = Soulgem.forallTel (ctorTel kp b d q ls)
+      ((b.indApp d (b.nparams + (iCtor b d q).fields.length) (iCtor b d q).idx).instL (blockLs kp b ls)) := by
   rw [hF.shape, ← BlockModel.forallTel_append, spec_forallTel_eq, instL_forallTel, ctorTel]
 
 omit henv hΓ₀ in
@@ -145,7 +145,7 @@ theorem RuleP.lb_app (p : RuleP) :
   simp only [RuleP.lb, RuleP.args]
   rw [appN_snoc]
 
-theorem aux_chainA (hP : P.Mono) {p : RuleP} (hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
+theorem aux_chainA {kp : Soulgem.Spec.KProfile} (hP : P.Mono) {p : RuleP} (hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
     (hnI : p.ctorI = (bJ.types[jJ]!).name) (hnC : p.ctorC = (iCtor bJ jJ qJ).name)
     (hnp : p.introPar.length = bJ.nparams) (hnf : p.nf = (iCtor bJ jJ qJ).fields.length)
     (hLs : p.ctorLs.length = bJ.uvars)
@@ -197,16 +197,16 @@ theorem aux_chainA (hP : P.Mono) {p : RuleP} (hp : p.Wf) {bJ : SBlock} {jJ qJ : 
     rw [hintroE] at hi
     exact ⟨_, hi⟩
   obtain ⟨A0, hintroT⟩ := hintroT
-  have hresJ := ctor_type_instL hF ls'
+  have hresJ := ctor_type_instL (kp := kp) hF ls'
   rw [hbl] at hresJ
-  have hc0 : (Soulgem.forallTel (ctorTel bJ jJ qJ ls')
+  have hc0 : (Soulgem.forallTel (ctorTel kp bJ jJ qJ ls')
       ((bJ.indApp jJ (bJ.nparams + (iCtor bJ jJ qJ).fields.length) (iCtor bJ jJ qJ).idx).instL lsJ)).ClosedN 0 := by
-    have hh : (Soulgem.forallTel (ctorTel bJ jJ qJ ls')
-        ((bJ.indApp jJ (bJ.nparams + (iCtor bJ jJ qJ).fields.length) (iCtor bJ jJ qJ).idx).instL (blockLs bJ ls'))).ClosedN 0 := by
+    have hh : (Soulgem.forallTel (ctorTel kp bJ jJ qJ ls')
+        ((bJ.indApp jJ (bJ.nparams + (iCtor bJ jJ qJ).fields.length) (iCtor bJ jJ qJ).idx).instL (blockLs kp bJ ls'))).ClosedN 0 := by
       rw [← ctor_type_instL hF ls']; rw [hbl]; exact (hE.closedC hcC).instL
     rwa [hbl] at hh
   have hhead : E.HasType K.U tI.reverse (.const (iCtor bJ jJ qJ).name lsJ)
-      ((Soulgem.forallTel (ctorTel bJ jJ qJ ls')
+      ((Soulgem.forallTel (ctorTel kp bJ jJ qJ ls')
         ((bJ.indApp jJ (bJ.nparams + (iCtor bJ jJ qJ).fields.length) (iCtor bJ jJ qJ).idx).instL lsJ)).subst .id) := by
     rw [subst_id, ← hresJ]; exact HasType.const hcC hlsJwf hlsJlen
   let Fd : Nat → List Tok := fun i =>
@@ -235,7 +235,7 @@ theorem aux_chainA (hP : P.Mono) {p : RuleP} (hp : p.Wf) {bJ : SBlock} {jJ qJ : 
   have htl' : tI.length = p.pre + p.nf := by rw [htl, hesl]
   obtain ⟨esM, hMtel, hM2⟩ := TelRaw.convT henv hΓ₀ hE hv htelR (hF.convCtor hls'wf).symmT trivial
     (fits_nil _ _ _)
-  have hl' : ¬bJ.level.inst (blockLs bJ ls') ≈ .zero := by rw [hbl]; exact hl
+  have hl' : ¬bJ.level.inst (blockLs kp bJ ls') ≈ .zero := by rw [hbl]; exact hl
   by_cases hz : K.etaT (bJ.types[jJ]!).name ∧ ¬∃ f ∈ esR.drop bJ.nparams, f.2.2 ≠ []
   · right
     refine ⟨hz.1, fun f hf t ht => ?_⟩
@@ -326,7 +326,7 @@ theorem aux_chain (hP : P.Mono) {p : RuleP} (hp : p.Wf) {bJ : SBlock} {jJ qJ : N
     (htel : TelRaw K (rowO K P) (p.tel.map (VExpr.instL ls)) .id ρnil es σ' ρ') :
     Obs K (rowO K P) (p.intro.instL ls) σ' ρ'
       (mkChain (es.drop p.pre) (.cnil p.ctorI p.ctorC (p.ctorLs.map (VLevel.inst ls)))) :=
-  (aux_chainA henv hΓ₀ hP hp hnI hnC hnp hnf hLs hT hC hE hI hv hcT hcC hF hidx hTT hls hl
+  (aux_chainA (kp := Soulgem.Spec.KProfile.k436) henv hΓ₀ hP hp hnI hnC hnp hnf hLs hT hC hE hI hv hcT hcC hF hidx hTT hls hl
     (fun h => absurd h hnη) htel).elim id fun h => absurd h.1 hnη
 
 end AuxChain

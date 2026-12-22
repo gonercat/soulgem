@@ -68,7 +68,7 @@ def stripPi : Nat → VExpr → Option (List VExpr × VExpr)
   | k + 1, .forallE A b => do let (As, r) ← stripPi k b; return (A :: As, r)
   | _, _ => none
 
-/-- `instantiate_pi_params`: strip one Π per element of `Ds` and substitute it. -/
+/-- The kernel's `instantiate_pi_params`: strip one Π per element of `Ds` and substitute it. -/
 def instParams : VExpr → List VExpr → Option VExpr
   | e, [] => some e
   | .forallE _ b, D :: Ds => instParams (b.inst D) Ds
@@ -94,7 +94,7 @@ def appendIdx (base : Name) (i : Nat) : Name :=
 
 variable (ind? : Name → Option IndInfo) (contains : Name → Bool) (lvls : List VLevel) (n : Nat)
 
-/-- `mk_unique_name`: `base_i` for the first `i ≥ nextIdx` not in the environment. -/
+/-- The kernel's `mk_unique_name`: base_i for the first `i ≥ nextIdx` not in the environment. -/
 def uniqueName (base : Name) : NM Name := do
   let s ← get
   let rec loop : Nat → Nat → Except String (Name × Nat)
@@ -106,7 +106,6 @@ def uniqueName (base : Name) : NM Name := do
   set { s with nextIdx := i + 1 }
   return r
 
--- inductive.cpp: replace_if_nested
 def replaceIfNested (Ps : List VExpr) (d : Nat) (e : VExpr) : NM (Option VExpr) := do
   let (h, args) := headArgs e
   if args.isEmpty then return none
@@ -139,7 +138,6 @@ def replaceIfNested (Ps : List VExpr) (d : Nat) (e : VExpr) : NM (Option VExpr) 
     modify fun s => { s with newTypes := s.newTypes.push newType }
   return result
 
--- inductive.cpp:1121 replace_all_nested
 def replaceAll (Ps : List VExpr) : VExpr → Nat → NM VExpr
   | e, d => do
     if let some r ← replaceIfNested ind? contains lvls n Ps d e then return r
@@ -149,7 +147,6 @@ def replaceAll (Ps : List VExpr) : VExpr → Nat → NM VExpr
     | .forallE A b => return .forallE (← replaceAll Ps A d) (← replaceAll Ps b (d + 1))
     | e => return e
 
--- inductive.cpp:973 elim_nested_inductive_fn
 def elimLoop : Nat → Nat → NM Unit
   | 0, _ => throw "deep recursion: ElimNestedInductive.run.loop"
   | fuel + 1, i => do
@@ -184,7 +181,6 @@ variable (tr : Translated)
 def auxOfCtor? (c : Name) : Option Aux :=
   tr.aux.find? fun a => (tr.types.find? (·.name == a.name)).any (·.ctors.any (·.1 == c))
 
--- inductive.cpp:915 restore_nested
 def restoreNode (auxRec : List (Name × Name)) (n d : Nat) (t : VExpr) : Option VExpr := do
   if let .const c ls := t then
     if let some (_, r) := auxRec.find? (·.1 == c) then return .const r ls
@@ -268,8 +264,8 @@ def auxRecTable (b : SBlock) (nuser : Nat) : List (Name × Name) :=
   (List.range (b.ntypes - nuser)).map fun i =>
     (b.recName (nuser + i), appendIdx (Name.str (b.types[0]!).name "rec") (i + 1))
 
-def nestedRecs (tr : Translated) (b : SBlock) (nuser : Nat) : List RecOut :=
-  let tr : Translated := { tr with aux := tr.aux.map fun (a : Aux) => { a with key := b.sh a.key } }
+def nestedRecs (kp : KProfile) (tr : Translated) (b : SBlock) (nuser : Nat) : List RecOut :=
+  let tr : Translated := { tr with aux := tr.aux.map fun (a : Aux) => { a with key := b.sh kp a.key } }
   let auxRec := auxRecTable b nuser
   let n := b.nparams
   let R := tr.restore auxRec n
@@ -285,10 +281,10 @@ def nestedRecs (tr : Translated) (b : SBlock) (nuser : Nat) : List RecOut :=
           | (.const Ic _, _) => c.replacePrefix a.name Ic
           | _ => c
         | none => c
-      (c', R (b.ruleRhs d q))
+      (c', R (b.ruleRhs kp d q))
     let iota := qs.map fun q =>
-      let r := b.iota d q
+      let r := b.iota kp d q
       { r with lhs := R r.lhs, rhs := R r.rhs, type := R r.type }
-    { name, type := R (b.recType d), rules, iota }
+    { name, type := R (b.recType kp d), rules, iota }
 
 end Soulgem.Spec

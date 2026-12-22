@@ -310,6 +310,8 @@ def tripleMuts (H : Env) (n y oInd oCtor : Name) : List (String × Change) :=
 end Soulgem.Policy.Mutants
 
 open Soulgem.Policy Soulgem.Policy.Mutants Lean
+namespace Soulgem.Policy.MutantsMain
+
 
 def out (s : String) : IO Unit := do
   IO.println s
@@ -471,3 +473,7 @@ def main (args : List String) : IO UInt32 := do
   out s!"MUTANTS total {total}, P admits {admitted}, MR refuses {mrRefuses.fold (fun a _ v => a + v) 0}, missed {missed.size}"
   for m in missed.toList.take 40 do out s!"MUTANTS MISSED {m}"
   return 0
+
+end Soulgem.Policy.MutantsMain
+
+def main (args : List String) : IO UInt32 := Soulgem.Policy.MutantsMain.main args

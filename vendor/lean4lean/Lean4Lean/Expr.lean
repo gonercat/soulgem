@@ -108,6 +108,12 @@ def strLitToConstructor (s : String) : Expr :=
   .app stringMk <| s.toList.foldr (init := listNil) fun c e => -- TODO: use String.foldr
     .app (.app listCons <| .app charOfNat (.lit (.natVal c.toNat))) e
 
+def byteArrayLitToConstructor (bs : ByteArray) : Expr :=
+  let u8 := .const ``UInt8 []
+  let l := bs.toList.foldr (init := .app (.const ``List.nil [.zero]) u8) fun b l =>
+    .app (.app (.app (.const ``List.cons [.zero]) u8) (.app (.const ``UInt8.ofNat []) (.lit (.natVal b.toNat)))) l
+  .app (.const ``ByteArray.mk []) (.app (.app (.const ``Array.mk [.zero]) u8) l)
+
 end Expr
 
 namespace Literal
@@ -115,10 +121,12 @@ namespace Literal
 def toConstructor : Literal → Expr
   | .natVal n => .natLitToConstructor n
   | .strVal s => .strLitToConstructor s
+  | .byteArrayVal bs => .byteArrayLitToConstructor bs
 
 /-- Return the type of a literal value. -/
 def typeName : Literal → Name
   | .natVal _ => ``Nat
   | .strVal _ => ``String
+  | .byteArrayVal _ => ``ByteArray
 
 end Literal

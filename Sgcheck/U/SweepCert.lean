@@ -72,14 +72,12 @@ structure UnitOk (cfg : Cfg) (st : SwSt)
   eqs : ∀ e ∈ u.2.1, uDefEq (st.cx cfg) (fresh st.ts).u NatOps.Γ2 e.1 e.2.1 e.2.2 = true
   rows : u.2.2.all (uCheckRow (st.cx cfg) (fresh st.ts).u) = true
 
-/-- The units' holes, Gen's. -/
-abbrev fuelOwn := unitOwn NatOps.fuelDivModHoles NatOps.fuelBitsHoles NatOps.fuelGcdHoles
-
 theorem unitOk_of {cfg : Cfg} {st : SwSt} {f : NatOps.NumFam} (h : certFamU cfg st f = true) :
-    f ≠ .lit ∧ UnitOk cfg st (fuelOwn f) := by
-  simp only [certFamU, certEqnsU, Bool.and_eq_true, List.all_append, List.all_eq_true, bne_iff_ne, ne_eq] at h
+    f ≠ .lit ∧ ∃ H : Holes, UnitOk cfg st (unitOwn H.1 H.2.1 H.2.2 f) := by
+  obtain ⟨H, -, h⟩ := List.any_eq_true.1 h
+  simp only [certFamWith, certEqnsU, Bool.and_eq_true, List.all_append, List.all_eq_true, bne_iff_ne, ne_eq] at h
   obtain ⟨⟨hl, ⟨hb, ho⟩, he⟩, hr⟩ := h
-  exact ⟨hl, hb, ho, he, List.all_eq_true.2 hr⟩
+  exact ⟨hl, H, hb, ho, he, List.all_eq_true.2 hr⟩
 
 theorem UnitOk.natBase {cfg : Cfg} {st : SwSt} {env : VEnv} {u} (X : UnitCx cfg st env) (h : UnitOk cfg st u) :
     NatOps.Op.NatBase env :=
@@ -91,14 +89,15 @@ theorem UnitOk.natSort {cfg : Cfg} {st : SwSt} {env : VEnv} {u} (X : UnitCx cfg 
   X.cs (h.base (``Nat, .sort (.succ .zero)) (by simp [baseConsts])) rfl
 
 section units
-variable {cfg : Cfg} {st : SwSt} {env : VEnv} (X : UnitCx cfg st env)
+variable {cfg : Cfg} {st : SwSt} {env : VEnv} {dm : NatOps.DivModHoles} {bh : NatOps.BitsHoles} {gh : NatOps.GcdHoles}
+  (X : UnitCx cfg st env)
 include X
 
-theorem certU_succ (_hN : ∀ g ∈ unitNeeds .succ, g.Facts env) (h : UnitOk cfg st (fuelOwn .succ)) :
+theorem certU_succ (_hN : ∀ g ∈ unitNeeds .succ, g.Facts env) (h : UnitOk cfg st (unitOwn dm bh gh .succ)) :
     NatOps.NumFam.Facts env .succ :=
   h.natBase X
 
-theorem certU_add (_hN : ∀ g ∈ unitNeeds .add, g.Facts env) (h : UnitOk cfg st (fuelOwn .add)) :
+theorem certU_add (_hN : ∀ g ∈ unitNeeds .add, g.Facts env) (h : UnitOk cfg st (unitOwn dm bh gh .add)) :
     NatOps.NumFam.Facts env .add := by
   have B := h.natBase X
   have tU : ∀ {U Γ} n, env.HasType U Γ (NatOps.unary n) NatOps.natTy := NatOps.unary_typed B.zero B.succ
@@ -113,7 +112,7 @@ theorem certU_add (_hN : ∀ g ∈ unitNeeds .add, g.Facts env) (h : UnitOk cfg 
       NatOps.unary, VExpr.inst, VExpr.instL, VExpr.instVar, NatOps.unary_liftN, NatOps.unary_inst1, NatOps.Γ2]
       using NatOps.citeO X.closed tU e2 _ _
 
-theorem certU_mul (hN : ∀ g ∈ unitNeeds .mul, g.Facts env) (h : UnitOk cfg st (fuelOwn .mul)) :
+theorem certU_mul (hN : ∀ g ∈ unitNeeds .mul, g.Facts env) (h : UnitOk cfg st (unitOwn dm bh gh .mul)) :
     NatOps.NumFam.Facts env .mul := by
   have A : NatOps.Op.AddFacts env := hN .add (by decide)
   have tU : ∀ {U Γ} n, env.HasType U Γ (NatOps.unary n) NatOps.natTy := NatOps.unary_typed A.zero A.succ
@@ -131,7 +130,7 @@ theorem certU_mul (hN : ∀ g ∈ unitNeeds .mul, g.Facts env) (h : UnitOk cfg s
       NatOps.unary, VExpr.inst, VExpr.instL, VExpr.instVar, NatOps.unary_liftN, NatOps.unary_inst1, NatOps.Γ2]
       using NatOps.citeO X.closed tU e4 _ _
 
-theorem certU_pow (hN : ∀ g ∈ unitNeeds .pow, g.Facts env) (h : UnitOk cfg st (fuelOwn .pow)) :
+theorem certU_pow (hN : ∀ g ∈ unitNeeds .pow, g.Facts env) (h : UnitOk cfg st (unitOwn dm bh gh .pow)) :
     NatOps.NumFam.Facts env .pow := by
   have M : NatOps.Op.BinFacts env ``Nat.mul (· * ·) := hN .mul (by decide)
   have B := h.natBase X
@@ -158,7 +157,7 @@ theorem certU_pow (hN : ∀ g ∈ unitNeeds .pow, g.Facts env) (h : UnitOk cfg s
     | succ b ih => exact (pS a b).trans ((NatOps.NatFacts.app2 M.ty ih (tU a)).trans (M.eqn _ _))
   exact ⟨X.cs (h.own (``Nat.pow, NatOps.natFn2) (by simp [unitOwn])) rfl, fun a b => powU a b⟩
 
-theorem certU_ble (_hN : ∀ g ∈ unitNeeds .ble, g.Facts env) (h : UnitOk cfg st (fuelOwn .ble)) :
+theorem certU_ble (_hN : ∀ g ∈ unitNeeds .ble, g.Facts env) (h : UnitOk cfg st (unitOwn dm bh gh .ble)) :
     NatOps.NumFam.Facts env .ble := by
   have B := h.natBase X
   have tU : ∀ {U Γ} n, env.HasType U Γ (NatOps.unary n) NatOps.natTy := NatOps.unary_typed B.zero B.succ
@@ -179,7 +178,7 @@ theorem certU_ble (_hN : ∀ g ∈ unitNeeds .ble, g.Facts env) (h : UnitOk cfg 
       NatOps.unary, VExpr.inst, VExpr.instL, VExpr.instVar, NatOps.unary_liftN, NatOps.unary_inst1, NatOps.Γ2]
       using NatOps.citeO X.closed tU e5 _ _
 
-theorem certU_beq (_hN : ∀ g ∈ unitNeeds .beq, g.Facts env) (h : UnitOk cfg st (fuelOwn .beq)) :
+theorem certU_beq (_hN : ∀ g ∈ unitNeeds .beq, g.Facts env) (h : UnitOk cfg st (unitOwn dm bh gh .beq)) :
     NatOps.NumFam.Facts env .beq := by
   have B := h.natBase X
   have tU : ∀ {U Γ} n, env.HasType U Γ (NatOps.unary n) NatOps.natTy := NatOps.unary_typed B.zero B.succ
@@ -205,7 +204,7 @@ theorem certU_beq (_hN : ∀ g ∈ unitNeeds .beq, g.Facts env) (h : UnitOk cfg 
       NatOps.unary, VExpr.inst, VExpr.instL, VExpr.instVar, NatOps.unary_liftN, NatOps.unary_inst1, NatOps.Γ2]
       using NatOps.citeO X.closed tU e9 _ _
 
-theorem certU_sub (_hN : ∀ g ∈ unitNeeds .sub, g.Facts env) (h : UnitOk cfg st (fuelOwn .sub)) :
+theorem certU_sub (_hN : ∀ g ∈ unitNeeds .sub, g.Facts env) (h : UnitOk cfg st (unitOwn dm bh gh .sub)) :
     NatOps.NumFam.Facts env .sub := by
   have B := h.natBase X
   have tU : ∀ {U Γ} n, env.HasType U Γ (NatOps.unary n) NatOps.natTy := NatOps.unary_typed B.zero B.succ
@@ -230,27 +229,27 @@ theorem certU_sub (_hN : ∀ g ∈ unitNeeds .sub, g.Facts env) (h : UnitOk cfg 
       NatOps.unary, VExpr.inst, VExpr.instL, VExpr.instVar, NatOps.unary_liftN, NatOps.unary_inst1, NatOps.Γ2]
       using NatOps.citeO X.closed tU e4 _ _
 
-theorem certU_div (hN : ∀ g ∈ unitNeeds .div, g.Facts env) (h : UnitOk cfg st (fuelOwn .div)) :
+theorem certU_div (hN : ∀ g ∈ unitNeeds .div, g.Facts env) (h : UnitOk cfg st (unitOwn dm bh gh .div)) :
     NatOps.NumFam.Facts env .div := by
   have G : NatOps.Op.BleFacts env := hN .ble (by decide)
   have S : NatOps.NatFactsSub env := hN .sub (by decide)
   have R := h.rows
-  simp only [fuelOwn, unitOwn, List.all_append, Bool.and_eq_true] at R
+  simp only [unitOwn, List.all_append, Bool.and_eq_true] at R
   exact NatOps.divFacts_of_rows X.closed (h.natBase X) G S
     (X.cs (h.own (``Nat.div, NatOps.natFn2) (by simp [unitOwn])) rfl) (h.natSort X)
     (X.cs (h.own (``Bool, .sort (.succ .zero)) (by simp [unitOwn])) rfl) (X.rows R.1) (X.rows R.2)
 
-theorem certU_mod (hN : ∀ g ∈ unitNeeds .mod, g.Facts env) (h : UnitOk cfg st (fuelOwn .mod)) :
+theorem certU_mod (hN : ∀ g ∈ unitNeeds .mod, g.Facts env) (h : UnitOk cfg st (unitOwn dm bh gh .mod)) :
     NatOps.NumFam.Facts env .mod := by
   have G : NatOps.Op.BleFacts env := hN .ble (by decide)
   have S : NatOps.NatFactsSub env := hN .sub (by decide)
   have R := h.rows
-  simp only [fuelOwn, unitOwn, List.all_append, Bool.and_eq_true] at R
+  simp only [unitOwn, List.all_append, Bool.and_eq_true] at R
   exact NatOps.modFacts_of_rows X.closed (h.natBase X) G S
     (X.cs (h.own (``Nat.mod, NatOps.natFn2) (by simp [unitOwn])) rfl) (h.natSort X)
     (X.cs (h.own (``Bool, .sort (.succ .zero)) (by simp [unitOwn])) rfl) (X.rows R.1.1) (X.rows R.1.2) (X.rows R.2)
 
-theorem certU_shl (hN : ∀ g ∈ unitNeeds .shl, g.Facts env) (h : UnitOk cfg st (fuelOwn .shl)) :
+theorem certU_shl (hN : ∀ g ∈ unitNeeds .shl, g.Facts env) (h : UnitOk cfg st (unitOwn dm bh gh .shl)) :
     NatOps.NumFam.Facts env .shl := by
   have M : NatOps.Op.BinFacts env ``Nat.mul (· * ·) := hN .mul (by decide)
   have B := h.natBase X
@@ -281,7 +280,7 @@ theorem certU_shl (hN : ∀ g ∈ unitNeeds .shl, g.Facts env) (h : UnitOk cfg s
       simpa [Nat.shiftLeft_succ_inside] using E.trans (C.trans (ih (2 * a)))
   exact ⟨hl', fun a b => shlU b a⟩
 
-theorem certU_shr (hN : ∀ g ∈ unitNeeds .shr, g.Facts env) (h : UnitOk cfg st (fuelOwn .shr)) :
+theorem certU_shr (hN : ∀ g ∈ unitNeeds .shr, g.Facts env) (h : UnitOk cfg st (unitOwn dm bh gh .shr)) :
     NatOps.NumFam.Facts env .shr := by
   have D : NatOps.Op.DivFacts env := hN .div (by decide)
   have e3 := X.eq (h.eqs (NatOps.app2 ``Nat.shiftRight (.bvar 1) NatOps.natZero, .bvar 1, NatOps.natTy)
@@ -296,43 +295,43 @@ omit X in
 theorem bitsU (X : UnitCx cfg st env) {op : Name} {g : VExpr} {gf : Bool → Bool → Bool}
     (A : NatOps.Op.AddFacts env) (G : NatOps.Op.BeqFacts env) (Dv : NatOps.Op.DivFacts env)
     (M : NatOps.Op.ModFacts env)
-    (hR : (NatOps.fuelBitsHoles.allRows ++ NatOps.BitsHoles.opRows op g gf).all
+    (hR : (bh.allRows ++ NatOps.BitsHoles.opRows op g gf).all
       (uCheckRow (st.cx cfg) (fresh st.ts).u) = true)
     (hT : ∀ {U Γ}, env.HasType U Γ (.const op []) NatOps.natFn2) :
     NatOps.Op.BinFacts env op (Nat.bitwise gf) := by
   simp only [List.all_append, Bool.and_eq_true] at hR
-  have B := @NatOps.BitsHoles.bitsOpU env X.closed A G Dv M NatOps.fuelBitsHoles (X.rows hR.1)
+  have B := @NatOps.BitsHoles.bitsOpU env X.closed A G Dv M bh (X.rows hR.1)
   have hL : ∀ a b, (NatOps.app2 op (NatOps.unary a) (NatOps.unary b)).instL [] =
       NatOps.app2 op (NatOps.unary a) (NatOps.unary b) := by
     simp [NatOps.app2, VExpr.instL, NatOps.unary_instL]
   exact ⟨hT, fun a b => NatOps.lift0 X.closed (hL a b) (NatOps.unary_instL _ _) (B (X.rows hR.2) a b)⟩
 
 set_option maxRecDepth 20000 in
-theorem certU_land (hN : ∀ g ∈ unitNeeds .land, g.Facts env) (h : UnitOk cfg st (fuelOwn .land)) :
+theorem certU_land (hN : ∀ g ∈ unitNeeds .land, g.Facts env) (h : UnitOk cfg st (unitOwn dm bh gh .land)) :
     NatOps.NumFam.Facts env .land :=
   have D := bitsU X (hN .add (by decide)) (hN .beq (by decide)) (hN .div (by decide)) (hN .mod (by decide)) h.rows
     (X.cs (h.own (``Nat.land, NatOps.natFn2) (by simp [unitOwn])) rfl)
   ⟨D.ty, D.eqn⟩
 
 set_option maxRecDepth 20000 in
-theorem certU_lor (hN : ∀ g ∈ unitNeeds .lor, g.Facts env) (h : UnitOk cfg st (fuelOwn .lor)) :
+theorem certU_lor (hN : ∀ g ∈ unitNeeds .lor, g.Facts env) (h : UnitOk cfg st (unitOwn dm bh gh .lor)) :
     NatOps.NumFam.Facts env .lor :=
   have D := bitsU X (hN .add (by decide)) (hN .beq (by decide)) (hN .div (by decide)) (hN .mod (by decide)) h.rows
     (X.cs (h.own (``Nat.lor, NatOps.natFn2) (by simp [unitOwn])) rfl)
   ⟨D.ty, D.eqn⟩
 
 set_option maxRecDepth 20000 in
-theorem certU_xor (hN : ∀ g ∈ unitNeeds .xor, g.Facts env) (h : UnitOk cfg st (fuelOwn .xor)) :
+theorem certU_xor (hN : ∀ g ∈ unitNeeds .xor, g.Facts env) (h : UnitOk cfg st (unitOwn dm bh gh .xor)) :
     NatOps.NumFam.Facts env .xor :=
   have D := bitsU X (hN .add (by decide)) (hN .beq (by decide)) (hN .div (by decide)) (hN .mod (by decide)) h.rows
     (X.cs (h.own (``Nat.xor, NatOps.natFn2) (by simp [unitOwn])) rfl)
   ⟨D.ty, D.eqn⟩
 
-theorem certU_gcd (hN : ∀ g ∈ unitNeeds .gcd, g.Facts env) (h : UnitOk cfg st (fuelOwn .gcd)) :
+theorem certU_gcd (hN : ∀ g ∈ unitNeeds .gcd, g.Facts env) (h : UnitOk cfg st (unitOwn dm bh gh .gcd)) :
     NatOps.NumFam.Facts env .gcd := by
   have G : NatOps.Op.BeqFacts env := hN .beq (by decide)
   have M : NatOps.Op.ModFacts env := hN .mod (by decide)
-  have R : NatOps.fuelGcdHoles.allRows.all (uCheckRow (st.cx cfg) (fresh st.ts).u) = true := h.rows
+  have R : gh.allRows.all (uCheckRow (st.cx cfg) (fresh st.ts).u) = true := h.rows
   have hL : ∀ a b, (NatOps.app2 ``Nat.gcd (NatOps.unary a) (NatOps.unary b)).instL [] =
       NatOps.app2 ``Nat.gcd (NatOps.unary a) (NatOps.unary b) := by
     simp [NatOps.app2, VExpr.instL, NatOps.unary_instL]
@@ -352,7 +351,7 @@ theorem certFamU_sound {cfg : Cfg} {st : SwSt} {env : VEnv} (hinv : SwInv cfg st
     ⟨hC, fun h => constIs_of_envLE hinv.le h,
       fun h hT => NatOps.constIs_sound (constIs_of_envLE hinv.le h) hT,
       fun h => uDefEq_sound hM hI hS0 hx0 h, fun h => rowsOk_of_uCheck hM hI hS0 hx0 h⟩
-  obtain ⟨hl, h⟩ := unitOk_of hc
+  obtain ⟨hl, H, h⟩ := unitOk_of hc
   cases f with
   | succ => exact certU_succ X hN h
   | add => exact certU_add X hN h
@@ -444,15 +443,9 @@ theorem closed_addValue {env env' : VEnv} {ci : VDefVal} {dq : Option VDefEq} (h
     · exact hC.2 h
 
 
-theorem valueRow_sound {cfg : Cfg} {st : SwSt} {env : VEnv} {E : List KDecl} {rec : List RBlock} {e : KDecl} {spP : SpS}
-    {nm : Name} {lps : List Name} {tyS valS : Nat} {ty val : Expr}
-    (hinv : SwInv cfg st env) (hM : MetaK env) (hI : ProjInj env (st.cx cfg))
-    (hlook : st.ix.look = defValOf E) (hkv : st.ix.kv = recViewG (coreAt cfg.base) E rec) (hrs : st.rs = rec)
-    (hN : st.natIn = true → NatRec rec) (hsp : spP.Inv E) (hv : valTV e.decl = some (ty, val))
-    (hsrc : st.ts.src.tm tyS = ty ∧ st.ts.src.tm valS = val) (hts : tyS < st.ts.src.size) (hvs : valS < st.ts.src.size)
-    (hsb : cfg.srcBase ≤ st.ts.src.size) (hLk : LookClosed (defValOf E))
-    (hrow : (valueRow cfg st e spP nm lps tyS valS).1 = true) :
-    ∃ ci : VDefVal, DefImage (defValOf E) (recViewG (coreAt cfg.base) E rec) env rec nm lps ty val ci ∧
+theorem RowImg.sound {cfg : Cfg} {st : SwSt} {env : VEnv} {E : List KDecl} {rec : List RBlock} {e : KDecl}
+    {nm : Name} {lps : List Name} {ty val : Expr} {S : SwSt} (h : RowImg cfg st env E rec e nm lps ty val S) :
+    ∃ ci : VDefVal, DefImage cfg.km.prof (defValOf E) (recViewG cfg.km (coreAt cfg.base) E rec) env rec nm lps ty val ci ∧
       ValWF cfg.axs e.decl nm ty val env ci ∧
       stagesK E e.decl = true ∧ IsLitNameG nm = false ∧ isLitVB nm = false ∧
       ∃ env', env.addConst ci.name ci.toVConstant = some env' ∧
@@ -461,14 +454,13 @@ theorem valueRow_sound {cfg : Cfg} {st : SwSt} {env : VEnv} {E : List KDecl} {re
             MetaK (addDq env' dq) →
             ProjInj (addDq env' dq) ((valueTables cfg st e nm lps ts3 rs'[0]!
               (match e.decl with | .defnDecl _ => some rs'[1]! | _ => none)).cx cfg) →
-            SwInv cfg (valueRow cfg st e spP nm lps tyS valS).2.1 (addDq env' dq)) ∧
-          (valueRow cfg st e spP nm lps tyS valS).2.1 =
+            SwInv cfg S (addDq env' dq)) ∧
+          S =
             valueCommit cfg st e nm lps ts3 rs'[0]! (match e.decl with | .defnDecl _ => some rs'[1]! | _ => none) ∧
-          StPre st.ts.u (valueRow cfg st e spP nm lps tyS valS).2.1.ts.u ∧
-          (valueRow cfg st e spP nm lps tyS valS).2.1.ts.src = ts3.src ∧
+          StPre st.ts.u S.ts.u ∧
+          S.ts.src = ts3.src ∧
           (∃ S2, SStore.Ext st.ts.src S2 ∧ SStore.Ext ts3.src S2 ∧ ts3.src.size = cfg.srcBase) := by
-  obtain ⟨ci, himg, hwf, hstg, hnG, hnV, env', hadd, ts3, rs', ⟨hinv', hpre3, hsrc3, hS23⟩, hcm⟩ :=
-    valueRow_pass hinv hM hI hlook hkv hrs hN hsp hv hsrc hts hvs hsb hLk hrow
+  obtain ⟨ci, himg, hwf, hstg, hnG, hnV, env', hadd, ts3, rs', ⟨hinv', hpre3, hsrc3, hS23⟩, hcm⟩ := h
   refine ⟨ci, himg, hwf, hstg, hnG, hnV, env', hadd, ts3, rs', ?_, hcm, by rw [hcm]; exact hpre3, by rw [hcm]; exact hsrc3, hS23⟩
   intro dq hdq hM2 hI2
   rw [hcm]

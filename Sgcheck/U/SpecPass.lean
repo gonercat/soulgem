@@ -121,42 +121,42 @@ theorem coreLogB_eq {s : SpS} {E : List KDecl} {np : Name → Option Nat} (h : s
 /-! ## The plain step's Bool premises over the index -/
 
 /-- The block's constants are not literal names (`AdmitsK.plain`'s `IsLitNameG` premise). -/
-def blockNamesPlainB (b : SBlock) : Bool :=
-  ((typeConsts b ++ ctorConsts b ++ recConsts b).map (·.1)).all fun x => !IsLitNameG x
+def blockNamesPlainB (kp : Soulgem.Spec.KProfile) (b : SBlock) : Bool :=
+  ((typeConsts b ++ ctorConsts b ++ recConsts kp b).map (·.1)).all fun x => !IsLitNameG x
 
-theorem blockNamesPlainB_sound {b : SBlock} (h : blockNamesPlainB b = true) :
-    ∀ x ∈ (typeConsts b ++ ctorConsts b ++ recConsts b).map (·.1), IsLitNameG x = false := by
+theorem blockNamesPlainB_sound {kp : Soulgem.Spec.KProfile} {b : SBlock} (h : blockNamesPlainB kp b = true) :
+    ∀ x ∈ (typeConsts b ++ ctorConsts b ++ recConsts kp b).map (·.1), IsLitNameG x = false := by
   intro x hx
   have := List.all_eq_true.mp h x hx
   simpa using this
 
 /-- `plainPin` over the index extended by the block (the view `AdmitsK.plain` reads has the block added). -/
-def plainPinT (n : Nat) (ix : Ix) (env : VEnv) (rs : List RBlock) (lps : List Name) (nps : Nat)
+def plainPinT (km : Soulgem.SpecK.KMode) (n : Nat) (ix : Ix) (env : VEnv) (rs : List RBlock) (lps : List Name) (nps : Nat)
     (tys : List InductiveType) (recs : List KRec) (b : SBlock) : Bool :=
   let ixR := (ix.addE ⟨.inductDecl lps nps tys false, recs⟩).addR (RBlock.plain b)
-  recPinB (fun Us x => trF ix.look ixR.kv (typeOfEnvV ixR.kv.small env) rs Us n [] x) tys nps b recs
+  recPinB km (fun Us x => trF km.prof ix.look (ixR.kv km) (typeOfEnvV (ixR.kv km).small env) rs Us n [] x) tys nps b recs
 
 /-- The plain step's Spec premises that are Bool reads of the log, the records and the environment. -/
-def plainSpecB (n : Nat) (ix : Ix) (sp : SpS) (env : VEnv) (rs : List RBlock) (lps : List Name) (nps : Nat)
+def plainSpecB (km : Soulgem.SpecK.KMode) (n : Nat) (ix : Ix) (sp : SpS) (env : VEnv) (rs : List RBlock) (lps : List Name) (nps : Nat)
     (tys : List InductiveType) (recs : List KRec) (b : SBlock) : Bool :=
-  notNestedP ix.np nps tys && plainPinT n ix env rs lps nps tys recs b && uniformK lps nps tys &&
-    stagesB sp (.inductDecl lps nps tys false) && blockNamesPlainB b
+  notNestedP ix.np nps tys && plainPinT km n ix env rs lps nps tys recs b && uniformK lps nps tys &&
+    stagesB sp (.inductDecl lps nps tys false) && blockNamesPlainB km.prof b
 
 theorem plainPinT_eq {base : VEnv} {ix : Ix} {s : LS} (hI : IxInv base ix s) (hc : coreAt base = fun _ => true)
     (n : Nat) (lps : List Name) (nps : Nat) (tys : List InductiveType) (recs : List KRec) (b : SBlock) :
-    plainPinT n ix s.env s.rs lps nps tys recs b = plainPin (coreAt base) n s.E s.env s.rs lps nps tys recs b := by
+    plainPinT km n ix s.env s.rs lps nps tys recs b = plainPin km (coreAt base) n s.E s.env s.rs lps nps tys recs b := by
   have hI' := (hI.addE ⟨.inductDecl lps nps tys false, recs⟩).addR (RBlock.plain b)
-  have hk := hI'.kv
+  have hk := hI'.kv (km := km)
   unfold plainPinT plainPin trClosed
   simp only [hI.look, hc, recViewG_open]
   rw [hk]
 
 theorem plainSpecB_sound {base : VEnv} {ix : Ix} {s : LS} {sp : SpS} (hI : IxInv base ix s) (hS : sp.Inv s.E)
     (hc : coreAt base = fun _ => true) {n : Nat} {lps : List Name} {nps : Nat} {tys : List InductiveType}
-    {recs : List KRec} {b : SBlock} (h : plainSpecB n ix sp s.env s.rs lps nps tys recs b = true) :
-    notNested s.E nps tys = true ∧ plainPin (coreAt base) n s.E s.env s.rs lps nps tys recs b = true ∧
+    {recs : List KRec} {b : SBlock} (h : plainSpecB km n ix sp s.env s.rs lps nps tys recs b = true) :
+    notNested s.E nps tys = true ∧ plainPin km (coreAt base) n s.E s.env s.rs lps nps tys recs b = true ∧
     uniformK lps nps tys = true ∧ stagesK s.E (.inductDecl lps nps tys false) = true ∧
-    ∀ x ∈ (typeConsts b ++ ctorConsts b ++ recConsts b).map (·.1), IsLitNameG x = false := by
+    ∀ x ∈ (typeConsts b ++ ctorConsts b ++ recConsts km.prof b).map (·.1), IsLitNameG x = false := by
   unfold plainSpecB at h
   simp only [Bool.and_eq_true] at h
   obtain ⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩ := h
@@ -168,29 +168,30 @@ theorem plainSpecB_sound {base : VEnv} {ix : Ix} {s : LS} {sp : SpS} (hI : IxInv
 
 /-! ## The nested step's Bool premises over the index -/
 
-def blockNamesNestedB (tr : Translated) (b : SBlock) (nuser : Nat) : Bool :=
-  ((nTypeConsts b nuser ++ nCtorConsts tr b nuser ++ nRecConsts tr b nuser).map (·.1)).all fun x => !IsLitNameG x
+def blockNamesNestedB (kp : Soulgem.Spec.KProfile) (tr : Translated) (b : SBlock) (nuser : Nat) : Bool :=
+  ((nTypeConsts b nuser ++ nCtorConsts tr b nuser ++ nRecConsts kp tr b nuser).map (·.1)).all fun x => !IsLitNameG x
 
-theorem blockNamesNestedB_sound {tr : Translated} {b : SBlock} {nuser : Nat}
-    (h : blockNamesNestedB tr b nuser = true) :
-    ∀ x ∈ (nTypeConsts b nuser ++ nCtorConsts tr b nuser ++ nRecConsts tr b nuser).map (·.1),
+theorem blockNamesNestedB_sound {kp : Soulgem.Spec.KProfile} {tr : Translated} {b : SBlock} {nuser : Nat}
+    (h : blockNamesNestedB kp tr b nuser = true) :
+    ∀ x ∈ (nTypeConsts b nuser ++ nCtorConsts tr b nuser ++ nRecConsts kp tr b nuser).map (·.1),
       IsLitNameG x = false := by
   intro x hx
   have := List.all_eq_true.mp h x hx
   simpa using this
 
-def nestedPinT (n : Nat) (ix : Ix) (env : VEnv) (rs : List RBlock) (lps : List Name) (nps : Nat)
+def nestedPinT (km : Soulgem.SpecK.KMode) (n : Nat) (ix : Ix) (env : VEnv) (rs : List RBlock) (lps : List Name) (nps : Nat)
     (tys : List InductiveType) (recs : List KRec) (tr : Translated) (b : SBlock) (nuser : Nat) : Bool :=
   let ixR := (ix.addE ⟨.inductDecl lps nps tys false, recs⟩).addR { b, nuser, tr }
-  nestedPinB (fun Us x => trF ix.look ixR.kv (typeOfEnvV ixR.kv.small env) rs Us n [] x) recs tr b nuser
+  nestedPinB km (fun Us x => trF km.prof ix.look (ixR.kv km) (typeOfEnvV (ixR.kv km).small env) rs Us n [] x) recs tr b nuser
+    ((tys.head?.map (·.name)).getD .anonymous)
 
 theorem nestedPinT_eq {base : VEnv} {ix : Ix} {s : LS} (hI : IxInv base ix s) (hc : coreAt base = fun _ => true)
     (n : Nat) (lps : List Name) (nps : Nat) (tys : List InductiveType) (recs : List KRec) (tr : Translated)
     (b : SBlock) (nuser : Nat) :
-    nestedPinT n ix s.env s.rs lps nps tys recs tr b nuser =
-      nestedPin (coreAt base) n s.E s.env s.rs lps nps tys recs tr b nuser := by
+    nestedPinT km n ix s.env s.rs lps nps tys recs tr b nuser =
+      nestedPin km (coreAt base) n s.E s.env s.rs lps nps tys recs tr b nuser := by
   have hI' := (hI.addE ⟨.inductDecl lps nps tys false, recs⟩).addR ({ b, nuser, tr } : RBlock)
-  have hk := hI'.kv
+  have hk := hI'.kv (km := km)
   unfold nestedPinT nestedPin trClosed
   simp only [hI.look, hc, recViewG_open]
   rw [hk]
@@ -210,18 +211,18 @@ theorem stagesNestedB_eq {base : VEnv} {ix : Ix} {s : LS} {sp : SpS} (hI : IxInv
   rfl
 
 /-- `LevelPin` decided: the head type's telescope ends in a sort whose level image is `level`. -/
-def levelPinT (n : Nat) (ix : Ix) (env : VEnv) (rs : List RBlock) (lps : List Name) (tys : List InductiveType)
+def levelPinT (km : Soulgem.SpecK.KMode) (n : Nat) (ix : Ix) (env : VEnv) (rs : List RBlock) (lps : List Name) (tys : List InductiveType)
     (level : VLevel) : Bool :=
   match tys.head? with
   | some t =>
-    match teleK (whnfK ix.look ix.kv (typeOfEnvV ix.kv.small env) (siteInfo (fun _ => true) rs) n) n [] t.type with
+    match teleK (whnfK ix.look (ix.kv km) (typeOfEnvV (ix.kv km).small env) (siteInfo km.prof (fun _ => true) rs) n) n [] t.type with
     | some (_, l) => decide (VLevel.ofLevel lps l = some level)
     | none => false
   | none => false
 
 theorem levelPinT_sound {base : VEnv} {ix : Ix} {s : LS} (hI : IxInv base ix s) (hc : coreAt base = fun _ => true)
     {n : Nat} {lps : List Name} {tys : List InductiveType} {level : VLevel}
-    (h : levelPinT n ix s.env s.rs lps tys level = true) : LevelPin (coreAt base) n s.E s.env s.rs lps tys level := by
+    (h : levelPinT km n ix s.env s.rs lps tys level = true) : LevelPin km (coreAt base) n s.E s.env s.rs lps tys level := by
   unfold levelPinT at h
   unfold LevelPin
   simp only [hc, recViewG_open, ← hI.kv, ← hI.look]
@@ -235,19 +236,19 @@ theorem levelPinT_sound {base : VEnv} {ix : Ix} {s : LS} (hI : IxInv base ix s) 
       simpa using h
     · cases h
 
-def nestedSpecB (n : Nat) (ix : Ix) (sp : SpS) (env : VEnv) (rs : List RBlock) (lps : List Name) (nps : Nat)
+def nestedSpecB (km : Soulgem.SpecK.KMode) (n : Nat) (ix : Ix) (sp : SpS) (env : VEnv) (rs : List RBlock) (lps : List Name) (nps : Nat)
     (tys : List InductiveType) (recs : List KRec) (tr : Translated) (b : SBlock) (nuser : Nat) : Bool :=
-  levelPinT n ix env rs lps tys b.level && nestedPinT n ix env rs lps nps tys recs tr b nuser &&
-    uniformK lps nps tys && stagesNestedB sp ix env lps nps tys recs && blockNamesNestedB tr b nuser
+  levelPinT km n ix env rs lps tys b.level && nestedPinT km n ix env rs lps nps tys recs tr b nuser &&
+    uniformK lps nps tys && stagesNestedB sp ix env lps nps tys recs && blockNamesNestedB km.prof tr b nuser
 
 theorem nestedSpecB_sound {base : VEnv} {ix : Ix} {s : LS} {sp : SpS} (hI : IxInv base ix s) (hS : sp.Inv s.E)
     (hc : coreAt base = fun _ => true) {n : Nat} {lps : List Name} {nps : Nat} {tys : List InductiveType}
     {recs : List KRec} {tr : Translated} {b : SBlock} {nuser : Nat}
-    (h : nestedSpecB n ix sp s.env s.rs lps nps tys recs tr b nuser = true) :
-    LevelPin (coreAt base) n s.E s.env s.rs lps tys b.level ∧
-    nestedPin (coreAt base) n s.E s.env s.rs lps nps tys recs tr b nuser = true ∧
+    (h : nestedSpecB km n ix sp s.env s.rs lps nps tys recs tr b nuser = true) :
+    LevelPin km (coreAt base) n s.E s.env s.rs lps tys b.level ∧
+    nestedPin km (coreAt base) n s.E s.env s.rs lps nps tys recs tr b nuser = true ∧
     uniformK lps nps tys = true ∧ stagesNestedK s.E s.env lps nps tys recs = true ∧
-    ∀ x ∈ (nTypeConsts b nuser ++ nCtorConsts tr b nuser ++ nRecConsts tr b nuser).map (·.1),
+    ∀ x ∈ (nTypeConsts b nuser ++ nCtorConsts tr b nuser ++ nRecConsts km.prof tr b nuser).map (·.1),
       IsLitNameG x = false := by
   unfold nestedSpecB at h
   simp only [Bool.and_eq_true] at h
@@ -258,10 +259,10 @@ theorem nestedSpecB_sound {base : VEnv} {ix : Ix} {s : LS} {sp : SpS} (hI : IxIn
 
 /-! ## The core step's Bool premises over the index -/
 
-def coreImgB (n : Nat) (ix : Ix) (env : VEnv) (rs : List RBlock) (base : VEnv) (c : Name × List Name × Expr) : Bool :=
+def coreImgB (km : Soulgem.SpecK.KMode) (n : Nat) (ix : Ix) (env : VEnv) (rs : List RBlock) (base : VEnv) (c : Name × List Name × Expr) : Bool :=
   match base.constants c.1 with
   | some ci => ci.uvars == c.2.1.length &&
-      (trF ix.look ix.kv (typeOfEnvV ix.kv.small env) rs c.2.1 n [] c.2.2 == some ci.type)
+      (trF km.prof ix.look (ix.kv km) (typeOfEnvV (ix.kv km).small env) rs c.2.1 n [] c.2.2 == some ci.type)
   | none => false
 
 def coreShapeB : Declaration → Bool
@@ -269,20 +270,20 @@ def coreShapeB : Declaration → Bool
   | .inductDecl _ nps [t] false => decide ((t.name, nps, t.ctors.map (·.name)) ∈ coreShape)
   | _ => false
 
-def coreMatchB (n : Nat) (ix : Ix) (env : VEnv) (rs : List RBlock) (base : VEnv) (d : Declaration) : Bool :=
+def coreMatchB (km : Soulgem.SpecK.KMode) (n : Nat) (ix : Ix) (env : VEnv) (rs : List RBlock) (base : VEnv) (d : Declaration) : Bool :=
   match d with
   | .quotDecl => quotNamesK.all fun c => (base.constants c).isSome
-  | _ => !(declConsts d).isEmpty && (declConsts d).all (coreImgB n ix env rs base) && coreShapeB d
+  | _ => !(declConsts d).isEmpty && (declConsts d).all (coreImgB km n ix env rs base) && coreShapeB d
 
 theorem coreMatches_of_check {base : VEnv} {ix : Ix} {s : LS} (hI : IxInv base ix s)
     (hc : coreAt base = fun _ => true) {n : Nat} {d : Declaration}
-    (hT : ∀ c ∈ declConsts d, ∃ img, TrK (defValOf s.E) (recViewG (coreAt base) s.E s.rs) s.env s.rs c.2.1
+    (hT : ∀ c ∈ declConsts d, ∃ img, TrK km.prof (defValOf s.E) (recViewG km (coreAt base) s.E s.rs) s.env s.rs c.2.1
       c.2.1.length [] [] c.2.2 img)
-    (h : coreMatchB n ix s.env s.rs base d = true) :
-    CoreMatches (defValOf s.E) (recViewG (coreAt base) s.E s.rs) s.env s.rs base d := by
-  have himg : ∀ c ∈ declConsts d, coreImgB n ix s.env s.rs base c = true →
+    (h : coreMatchB km n ix s.env s.rs base d = true) :
+    CoreMatches km.prof (defValOf s.E) (recViewG km (coreAt base) s.E s.rs) s.env s.rs base d := by
+  have himg : ∀ c ∈ declConsts d, coreImgB km n ix s.env s.rs base c = true →
       ∃ ci, base.constants c.1 = some ci ∧ ci.uvars = c.2.1.length ∧
-        TrK (defValOf s.E) (recViewG (coreAt base) s.E s.rs) s.env s.rs c.2.1 c.2.1.length [] [] c.2.2 ci.type := by
+        TrK km.prof (defValOf s.E) (recViewG km (coreAt base) s.E s.rs) s.env s.rs c.2.1 c.2.1.length [] [] c.2.2 ci.type := by
     intro c hcm hb
     unfold coreImgB at hb
     cases hbase : base.constants c.1 with
@@ -291,9 +292,9 @@ theorem coreMatches_of_check {base : VEnv} {ix : Ix} {s : LS} (hI : IxInv base i
       simp only [hbase, Bool.and_eq_true, beq_iff_eq] at hb
       obtain ⟨hu, hf⟩ := hb
       obtain ⟨img, hk⟩ := hT c hcm
-      have hf' : trF (defValOf s.E) (recViewG (coreAt base) s.E s.rs)
-          (typeOfEnvV (recViewG (coreAt base) s.E s.rs).small s.env) s.rs c.2.1 n [] c.2.2 = some ci.type := by
-        have := hI.kv; have := hI.look
+      have hf' : trF km.prof (defValOf s.E) (recViewG km (coreAt base) s.E s.rs)
+          (typeOfEnvV (recViewG km (coreAt base) s.E s.rs).small s.env) s.rs c.2.1 n [] c.2.2 = some ci.type := by
+        have := hI.kv (km := km); have := hI.look
         simp only [hc, recViewG_open, ← hI.kv, ← hI.look]
         simpa using hf
       have := trF_trK_eq hk hf'
@@ -326,31 +327,31 @@ theorem coreMatches_of_check {base : VEnv} {ix : Ix} {s : LS} (hI : IxInv base i
   | mutualDefnDecl _ => simp [coreShapeB] at h
 
 /-- `coreRecPinB` over the index. -/
-def coreRecPinT (n : Nat) (ix : Ix) (env : VEnv) (rs : List RBlock) (base : VEnv) (d : Declaration)
+def coreRecPinT (km : Soulgem.SpecK.KMode) (n : Nat) (ix : Ix) (env : VEnv) (rs : List RBlock) (base : VEnv) (d : Declaration)
     (recs : List KRec) : Bool :=
-  coreRecPinB (fun Us x => trF ix.look ix.kv (typeOfEnvV ix.kv.small env) rs Us n [] x) base d recs
+  coreRecPinB km (fun Us x => trF km.prof ix.look (ix.kv km) (typeOfEnvV (ix.kv km).small env) rs Us n [] x) base d recs
 
 theorem coreRecPinT_eq {base : VEnv} {ix : Ix} {s : LS} (hI : IxInv base ix s) (hc : coreAt base = fun _ => true)
     (n : Nat) (d : Declaration) (recs : List KRec) :
-    coreRecPinT n ix s.env s.rs base d recs = coreRecPinB (trClosed n s.E (recViewG (coreAt base) s.E s.rs) s.env s.rs)
+    coreRecPinT km n ix s.env s.rs base d recs = coreRecPinB km (trClosed km.prof n s.E (recViewG km (coreAt base) s.E s.rs) s.env s.rs)
       base d recs := by
   unfold coreRecPinT trClosed
   simp only [hI.look, hc, recViewG_open, hI.kv]
 
 /-- The core step's Spec premises that are Bool reads. `nonempty` is the record condition of `Nonempty`'s entry. -/
-def coreSpecB (n : Nat) (ix : Ix) (sp : SpS) (env : VEnv) (rs : List RBlock) (base : VEnv) (k : KDecl) : Bool :=
-  coreMatchB n ix env rs base k.decl && coreRecPinT n ix env rs base k.decl k.recs && coreLogB ix.np sp k &&
+def coreSpecB (km : Soulgem.SpecK.KMode) (n : Nat) (ix : Ix) (sp : SpS) (env : VEnv) (rs : List RBlock) (base : VEnv) (k : KDecl) : Bool :=
+  coreMatchB km n ix env rs base k.decl && coreRecPinT km n ix env rs base k.decl k.recs && coreLogB ix.np sp k &&
     (!isNonemptyDecl k.decl || !recNamedK rs `Nonempty)
 
 theorem coreSpecB_sound {base : VEnv} {ix : Ix} {s : LS} {sp : SpS} (hI : IxInv base ix s) (hS : sp.Inv s.E)
-    (hc : coreAt base = fun _ => true) (hN : Core.NonemptyIn base) {n : Nat} {k : KDecl}
-    (hT : ∀ c ∈ declConsts k.decl, ∃ img, TrK (defValOf s.E) (recViewG (coreAt base) s.E s.rs) s.env s.rs c.2.1
+    (hc : coreAt base = fun _ => true) (hN : Core.NonemptyIn km.prof base) {n : Nat} {k : KDecl}
+    (hT : ∀ c ∈ declConsts k.decl, ∃ img, TrK km.prof (defValOf s.E) (recViewG km (coreAt base) s.E s.rs) s.env s.rs c.2.1
       c.2.1.length [] [] c.2.2 img)
-    (h : coreSpecB n ix sp s.env s.rs base k = true) :
-    CoreMatches (defValOf s.E) (recViewG (coreAt base) s.E s.rs) s.env s.rs base k.decl ∧
-    coreRecPinB (trClosed n s.E (recViewG (coreAt base) s.E s.rs) s.env s.rs) base k.decl k.recs = true ∧
+    (h : coreSpecB km n ix sp s.env s.rs base k = true) :
+    CoreMatches km.prof (defValOf s.E) (recViewG km (coreAt base) s.E s.rs) s.env s.rs base k.decl ∧
+    coreRecPinB km (trClosed km.prof n s.E (recViewG km (coreAt base) s.E s.rs) s.env s.rs) base k.decl k.recs = true ∧
     coreLogK s.E k = true ∧
-    (isNonemptyDecl k.decl = true → Core.NonemptyIn base ∧ recNamedK s.rs `Nonempty = false) := by
+    (isNonemptyDecl k.decl = true → Core.NonemptyIn km.prof base ∧ recNamedK s.rs `Nonempty = false) := by
   unfold coreSpecB at h
   simp only [Bool.and_eq_true] at h
   obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ := h

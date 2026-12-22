@@ -69,11 +69,11 @@ theorem powU (a : Nat) : ∀ b, env.IsDefEq U Γ (natPow (unary a) (unary b)) (u
 end NatFacts2
 
 
-/-! ## Division and remainder: the facts and the untrusted holes (a file that this repository does not hold; the holes ride in -/
+/-! ## Division and remainder: the facts and the untrusted holes -/
 
 def app2 (c : Name) (a b : VExpr) : VExpr := .app (.app (.const c []) a) b
 
-/-- What the native step on `Nat.div`/`Nat.mod` reads (a file that this repository does not hold §2). -/
+/-- What the native step on `Nat.div`/`Nat.mod` reads. -/
 structure NatFactsDiv (env : VEnv) : Prop where
   div : ∀ {U Γ}, env.HasType U Γ (.const ``Nat.div []) (.forallE natTy (.forallE natTy natTy))
   mod : ∀ {U Γ}, env.HasType U Γ (.const ``Nat.mod []) (.forallE natTy (.forallE natTy natTy))
@@ -83,7 +83,7 @@ structure NatFactsDiv (env : VEnv) : Prop where
 theorem NatFactsDiv.mono {env env' : VEnv} (D : NatFactsDiv env) (le : env ≤ env') : NatFactsDiv env' :=
   ⟨D.div.mono le, D.mod.mono le, fun a b => (D.divU a b).mono le, fun a b => (D.modU a b).mono le⟩
 
-/-- What the native step on `Nat.shiftLeft`/`Nat.shiftRight` reads (a file that this repository does not hold). -/
+/-- What the native step on `Nat.shiftLeft`/`Nat.shiftRight` reads. -/
 structure NatFactsShift (env : VEnv) : Prop where
   shl : ∀ {U Γ}, env.HasType U Γ (.const ``Nat.shiftLeft []) (.forallE natTy (.forallE natTy natTy))
   shr : ∀ {U Γ}, env.HasType U Γ (.const ``Nat.shiftRight []) (.forallE natTy (.forallE natTy natTy))
@@ -93,7 +93,7 @@ structure NatFactsShift (env : VEnv) : Prop where
 theorem NatFactsShift.mono {env env' : VEnv} (H : NatFactsShift env) (le : env ≤ env') : NatFactsShift env' :=
   ⟨H.shl.mono le, H.shr.mono le, fun a b => (H.shlU a b).mono le, fun a b => (H.shrU a b).mono le⟩
 
-/-- `Nat.land`, `Nat.lor` and `Nat.xor` compute on numerals (the bits family, a file that this repository does not hold). -/
+/-- `Nat.land`, `Nat.lor` and `Nat.xor` compute on numerals (the bits family). -/
 structure NatFactsBits (env : VEnv) : Prop where
   land : ∀ {U Γ}, env.HasType U Γ (.const ``Nat.land []) (.forallE natTy (.forallE natTy natTy))
   lor : ∀ {U Γ}, env.HasType U Γ (.const ``Nat.lor []) (.forallE natTy (.forallE natTy natTy))
@@ -171,7 +171,7 @@ structure BitsHoles where
   gXor : VExpr
   deriving Inhabited
 
-/-- What the native step on `Nat.gcd` reads (a file that this repository does not hold §14). -/
+/-- What the native step on `Nat.gcd` reads. -/
 structure NatFactsGcd (env : VEnv) : Prop where
   gcd : ∀ {U Γ}, env.HasType U Γ (.const ``Nat.gcd []) (.forallE natTy (.forallE natTy natTy))
   gcdU : ∀ {U Γ} a b, env.IsDefEq U Γ (app2 ``Nat.gcd (unary a) (unary b)) (unary (Nat.gcd a b)) natTy

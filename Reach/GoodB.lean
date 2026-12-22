@@ -27,6 +27,8 @@ def goodLB (P : List Name) : Literal → Bool
   | .natVal _ => [``Nat, ``Nat.zero, ``Nat.succ].all (inPB P)
   | .strVal _ => [``Nat, ``Nat.zero, ``Nat.succ, ``String, ``Char, ``List.nil, ``List.cons, ``String.ofList,
       ``Char.ofNat].all (inPB P)
+  | .byteArrayVal _ => [``ByteArray.mk, ``Array.mk, ``UInt8, ``UInt8.ofNat, ``List.nil, ``List.cons, ``Nat,
+      ``Nat.zero, ``Nat.succ].all (inPB P)
 
 def goodB (P : List Name) : Expr → Bool
   | .const c _ => inPB P c
@@ -50,7 +52,7 @@ def goodVB (P : List Name) : VExpr → Bool
   | .forallE t b => goodVB P t && goodVB P b
   | _ => true
 
-def closureGoodB (P : List Name) (E : List KDecl) (rcs : List RBlock) (kv : RecView)
+def closureGoodB (kp : Soulgem.Spec.KProfile) (P : List Name) (E : List KDecl) (rcs : List RBlock) (kv : RecView)
     (consts : List (Name × VConstant)) (ty val : Expr) : Bool :=
   (E.all fun k => match k.decl with
     | .defnDecl v => goodB P v.value
@@ -58,7 +60,7 @@ def closureGoodB (P : List Name) (E : List KDecl) (rcs : List RBlock) (kv : RecV
     | _ => true) &&
   (consts.all fun (c, ci) => goodVB P ci.type &&
     (match kv.iota c with | some I => I.rules.all (fun r => inPB P r.1 && goodB P r.2.2) | none => true) &&
-    (match siteInfo kv.core rcs c with | some r => inPB P r.1 | none => true)) &&
+    (match siteInfo kp kv.core rcs c with | some r => inPB P r.1 | none => true)) &&
   goodB P ty && goodB P val
 
 end Soulgem.CheckerReach.GoodB

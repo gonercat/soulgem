@@ -33,8 +33,8 @@ theorem entρ_append : ∀ (l1 l2 : List (VExpr × VExpr × List Tok)) (ρ : SEn
 
 variable {K : Base} {O : Oracle} {b : SBlock} {c : SCtor} {E : VEnv}
 
-theorem canon_fit (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hE : E.Ordered)
-    (hv : Valid K O E) (H : EtaBase E b c) {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U)
+theorem canon_fit {kp : Soulgem.Spec.KProfile} (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hE : E.Ordered)
+    (hv : Valid K O E) (H : EtaBase kp E b c) {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U)
     {k : Nat} (hk : k < c.fields.length)
     {esP : List (VExpr × VExpr × List Tok)} {σP : Subst} {ρP : SEnv}
     (hTelP : TelRaw K O (b.params.map (VExpr.instL ls)) .id ρnil esP σP ρP)
@@ -78,8 +78,8 @@ theorem canon_fit (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U))
   refine ⟨?_, hρ2⟩
   rw [hctxk']; simpa [List.map_reverse] using hfit2
 
-theorem fty_trans (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hE : E.Ordered)
-    (hv : Valid K O E) (H : EtaBase E b c) {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U)
+theorem fty_trans {kp : Soulgem.Spec.KProfile} (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hE : E.Ordered)
+    (hv : Valid K O E) (H : EtaBase kp E b c) {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U)
     {k : Nat} (hk : k < c.fields.length)
     {esP : List (VExpr × VExpr × List Tok)} {σP : Subst} {ρP : SEnv}
     (hTelP : TelRaw K O (b.params.map (VExpr.instL ls)) .id ρnil esP σP ρP)

@@ -16,8 +16,8 @@ open Lean Lean4Lean Lean4Lean.VEnv Lean4Lean.VEnv.Glued Soulgem.BlockModel Soulg
 
 variable {b : SBlock} {c : SCtor}
 
-theorem etaStage {E : VEnv} (hc : b.etaCtor? = some c) (hB : BlockAt b E) (hE : E.Ordered) (hI : E.InjChain)
-    (hiota : E.defeqs (b.iota 0 0)) : EtaEnv E b c ∧ CtxOK E b b.params.reverse b.nparams := by
+theorem etaStage {kp : Soulgem.Spec.KProfile} {E : VEnv} (hc : b.etaCtor? kp = some c) (hB : BlockAt kp b E) (hE : E.Ordered) (hI : E.InjChain)
+    (hiota : E.defeqs (b.iota kp 0 0)) : EtaEnv kp E b c ∧ CtxOK E b b.params.reverse b.nparams := by
   obtain ⟨Hb, hCF, hcc⟩ := etaBase_of_blockAt hc hB hE hI hiota
   obtain ⟨env₀, envT, env₂, env₃, hwf, hwt, h2, h3, h3E⟩ := hB
   obtain ⟨t, ht, -, -, hcs, -⟩ := etaCtor_facts hc
@@ -42,7 +42,7 @@ theorem etaStage {E : VEnv} (hc : b.etaCtor? = some c) (hB : BlockAt b E) (hE : 
     rwa [show b.nparams = b.params.length from rfl, List.take_length] at this
   exact ⟨⟨Hb, hCF, hcc, fun h => mk_typed Hb hCF hcc h⟩, hPC, hok0, sd_typed Hb hcS hTy hPC⟩
 
-theorem blockAt_consts {K : Base} {E : VEnv} {d q : Nat} (hb : BlockAt b E) (hEK : E ≤ K.env) (hd : d < b.ntypes)
+theorem blockAt_consts {kp : Soulgem.Spec.KProfile} {K : Base} {E : VEnv} {d q : Nat} (hb : BlockAt kp b E) (hEK : E ≤ K.env) (hd : d < b.ntypes)
     (hq : q < (b.types[d]!).ctors.length) :
     K.env.constants (b.types[d]!).name = some ⟨b.uvars, (b.types[d]!).type⟩ ∧
       K.env.constants (iCtor b d q).name = some ⟨b.uvars, (iCtor b d q).type⟩ := by

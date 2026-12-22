@@ -47,76 +47,76 @@ def srtB (b : SBlock) : Name → Nat → VLevel := fun cn a =>
   | some c => (c.fields[a]?.map (·.sort)).getD default
   | none => default
 
-def auxLinkB (tr : Translated) (b : SBlock) (nuser d : Nat) (bJ : SBlock) (jJ : Nat) : Bool :=
+def auxLinkB (kp : Soulgem.Spec.KProfile) (tr : Translated) (b : SBlock) (nuser d : Nat) (bJ : SBlock) (jJ : Nat) : Bool :=
   decide (jJ < bJ.ntypes) && decide ((b.types[d]!).ctors.length = (bJ.types[jJ]!).ctors.length) &&
   (List.range (b.types[d]!).ctors.length).all (fun q =>
-    (auxRuleC tr b nuser d q).ctorI == (bJ.types[jJ]!).name &&
-    (auxRuleC tr b nuser d q).ctorC == (iCtor bJ jJ q).name &&
-    decide ((auxRuleC tr b nuser d q).introPar.length = bJ.nparams) &&
-    decide ((auxRuleC tr b nuser d q).nf = (iCtor bJ jJ q).fields.length) &&
-    decide ((auxRuleC tr b nuser d q).ctorLs.length = bJ.uvars)) &&
+    (auxRuleC kp tr b nuser d q).ctorI == (bJ.types[jJ]!).name &&
+    (auxRuleC kp tr b nuser d q).ctorC == (iCtor bJ jJ q).name &&
+    decide ((auxRuleC kp tr b nuser d q).introPar.length = bJ.nparams) &&
+    decide ((auxRuleC kp tr b nuser d q).nf = (iCtor bJ jJ q).fields.length) &&
+    decide ((auxRuleC kp tr b nuser d q).ctorLs.length = bJ.uvars)) &&
   bJ.level.isNeverZero
 
-def auxCleanB (tr : Translated) (b : SBlock) (nuser d q : Nat) : Bool :=
+def auxCleanB (kp : Soulgem.Spec.KProfile) (tr : Translated) (b : SBlock) (nuser d q : Nat) : Bool :=
   decide ((auxRecTable b nuser).find? (·.1 == b.recName d) = some (b.recName d, (auxRecTable b nuser)[d - nuser]!.2)) &&
-  ((nestedTr tr b).aux.find? (·.name == b.recName d)).isNone && ((nestedTr tr b).auxOfCtor? (b.recName d)).isNone &&
+  ((nestedTr kp tr b).aux.find? (·.name == b.recName d)).isNone && ((nestedTr kp tr b).auxOfCtor? (b.recName d)).isNone &&
   ((auxRecTable b nuser).find? (·.1 == (iCtor b d q).name)).isNone &&
-  ((nestedTr tr b).aux.find? (·.name == (iCtor b d q).name)).isNone &&
-  (match (nestedTr tr b).auxOfCtor? (iCtor b d q).name with
-    | some a => a.name == (auxOf tr b nuser d).name && a.key == (auxOf tr b nuser d).key
+  ((nestedTr kp tr b).aux.find? (·.name == (iCtor b d q).name)).isNone &&
+  (match (nestedTr kp tr b).auxOfCtor? (iCtor b d q).name with
+    | some a => a.name == (auxOf kp tr b nuser d).name && a.key == (auxOf kp tr b nuser d).key
     | none => false) &&
-  (match headArgs (place b.nparams id (b.pre + (iCtor b d q).fields.length) (auxOf tr b nuser d).key) with
+  (match headArgs (place b.nparams id (b.pre + (iCtor b d q).fields.length) (auxOf kp tr b nuser d).key) with
     | (.const _ _, _) => true
     | _ => false)
 
 /-- Every auxiliary member has a container among `conts` and its rules link and are clean. -/
-def nestedAuxB (tr : Translated) (b : SBlock) (nuser : Nat) (conts : List SBlock) : Bool :=
+def nestedAuxB (kp : Soulgem.Spec.KProfile) (tr : Translated) (b : SBlock) (nuser : Nat) (conts : List SBlock) : Bool :=
   (List.range b.ntypes).all fun d => decide (d < nuser) ||
     conts.any fun bJ => (List.range bJ.ntypes).any fun jJ =>
-      auxLinkB tr b nuser d bJ jJ &&
-      (List.range (b.types[d]!).ctors.length).all (auxCleanB tr b nuser d)
+      auxLinkB kp tr b nuser d bJ jJ &&
+      (List.range (b.types[d]!).ctors.length).all (auxCleanB kp tr b nuser d)
 
 
-def nestedAuxWhy (tr : Translated) (b : SBlock) (nuser : Nat) (conts : List SBlock) : List String :=
+def nestedAuxWhy (kp : Soulgem.Spec.KProfile) (tr : Translated) (b : SBlock) (nuser : Nat) (conts : List SBlock) : List String :=
   (List.range b.ntypes).filterMap fun d =>
     if d < nuser then none else
-    let hd : Name := match headArgs (auxOf tr b nuser d).key with | (.const c _, _) => c | _ => .anonymous
+    let hd : Name := match headArgs (auxOf kp tr b nuser d).key with | (.const c _, _) => c | _ => .anonymous
     let cs := conts.filter fun bJ => bJ.types.any (·.name == hd)
-    let lk := cs.any fun bJ => (List.range bJ.ntypes).any fun jJ => auxLinkB tr b nuser d bJ jJ
-    let cl := (List.range (b.types[d]!).ctors.length).all (auxCleanB tr b nuser d)
+    let lk := cs.any fun bJ => (List.range bJ.ntypes).any fun jJ => auxLinkB kp tr b nuser d bJ jJ
+    let cl := (List.range (b.types[d]!).ctors.length).all (auxCleanB kp tr b nuser d)
     some s!"member {d} head {hd} declaring-containers {cs.length} link {lk} clean {cl}"
 
-theorem auxCleanB_sound {tr : Translated} {b : SBlock} {nuser d q : Nat} (h : auxCleanB tr b nuser d q = true) :
-    AuxClean tr b nuser d q := by
+theorem auxCleanB_sound {kp : Soulgem.Spec.KProfile} {tr : Translated} {b : SBlock} {nuser d q : Nat} (h : auxCleanB kp tr b nuser d q = true) :
+    AuxClean kp tr b nuser d q := by
   simp only [auxCleanB, Bool.and_eq_true, decide_eq_true_eq, Option.isNone_iff_eq_none] at h
   obtain ⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩ := h
   refine ⟨h1, h2, h3, h4, h5, ?_, ?_⟩
   · revert h6
-    cases hA : (nestedTr tr b).auxOfCtor? (iCtor b d q).name with
+    cases hA : (nestedTr kp tr b).auxOfCtor? (iCtor b d q).name with
     | none => simp
     | some a =>
       intro h6
       simp only [Bool.and_eq_true, beq_iff_eq] at h6
       obtain ⟨hn, hk⟩ := h6
-      have : a = auxOf tr b nuser d := by
-        cases a; cases hx : auxOf tr b nuser d; simp_all
+      have : a = auxOf kp tr b nuser d := by
+        cases a; cases hx : auxOf kp tr b nuser d; simp_all
       rw [← this]
   · revert h7
-    generalize headArgs (place b.nparams id (b.pre + (iCtor b d q).fields.length) (auxOf tr b nuser d).key) = p
+    generalize headArgs (place b.nparams id (b.pre + (iCtor b d q).fields.length) (auxOf kp tr b nuser d).key) = p
     obtain ⟨hd, as⟩ := p
     cases hd <;> simp
 
-theorem auxLinkB_sound {tr : Translated} {b : SBlock} {nuser d : Nat} {bJ : SBlock} {jJ : Nat}
-    (h : auxLinkB tr b nuser d bJ jJ = true) : AuxLink tr b nuser d bJ jJ := by
+theorem auxLinkB_sound {kp : Soulgem.Spec.KProfile} {tr : Translated} {b : SBlock} {nuser d : Nat} {bJ : SBlock} {jJ : Nat}
+    (h : auxLinkB kp tr b nuser d bJ jJ = true) : AuxLink kp tr b nuser d bJ jJ := by
   simp only [auxLinkB, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, List.mem_range, beq_iff_eq] at h
   obtain ⟨⟨⟨hj, hq⟩, hall⟩, hz⟩ := h
   refine ⟨hj, hq, fun q hq' => (hall q hq').1.1.1.1, fun q hq' => (hall q hq').1.1.1.2,
     fun q hq' => (hall q hq').1.1.2, fun q hq' => (hall q hq').1.2, fun q hq' => (hall q hq').2, hz⟩
 
-theorem nestedAuxB_sound {tr : Translated} {b : SBlock} {nuser : Nat} {conts : List SBlock}
-    (h : nestedAuxB tr b nuser conts = true) {d : Nat} (hu : nuser ≤ d) (hd : d < b.ntypes) :
-    ∃ bJ ∈ conts, ∃ jJ, AuxLink tr b nuser d bJ jJ ∧
-      ∀ q < (b.types[d]!).ctors.length, AuxClean tr b nuser d q := by
+theorem nestedAuxB_sound {kp : Soulgem.Spec.KProfile} {tr : Translated} {b : SBlock} {nuser : Nat} {conts : List SBlock}
+    (h : nestedAuxB kp tr b nuser conts = true) {d : Nat} (hu : nuser ≤ d) (hd : d < b.ntypes) :
+    ∃ bJ ∈ conts, ∃ jJ, AuxLink kp tr b nuser d bJ jJ ∧
+      ∀ q < (b.types[d]!).ctors.length, AuxClean kp tr b nuser d q := by
   simp only [nestedAuxB, List.all_eq_true, List.mem_range, Bool.or_eq_true, decide_eq_true_eq,
     List.any_eq_true, Bool.and_eq_true] at h
   rcases h d hd with h | ⟨bJ, hb, jJ, -, hl, hc⟩
@@ -198,12 +198,12 @@ theorem nestedUserConts_plain (b : SBlock) : nestedUserConts [RBlock.plain b] = 
   simp [nestedUserConts, RBlock.plain]
 
 open Soulgem.SpecK Soulgem.SpecK.Transfer in
-def NestedRefused (tys : List Lean.InductiveType) (tr : Translated) (b : SBlock) (nu : Nat) (rec : List RBlock)
+def NestedRefused (kp : Soulgem.Spec.KProfile) (tys : List Lean.InductiveType) (tr : Translated) (b : SBlock) (nu : Nat) (rec : List RBlock)
     (fams : List Fam) : Prop :=
-  piGen tys { b, nuser := nu, tr } = [] ∧ certTypings tr b nu rec fams = []
+  piGen kp tys { b, nuser := nu, tr } = [] ∧ certTypings kp tr b nu rec fams = []
 
-def NestedExtra (tr : Translated) (b : SBlock) (nu : Nat) (rec : List RBlock) (env : VEnv) : Prop :=
-  b.large = true → nestedAuxB tr b nu (allConts rec) = true ∧
+def NestedExtra (kp : Soulgem.Spec.KProfile) (tr : Translated) (b : SBlock) (nu : Nat) (rec : List RBlock) (env : VEnv) : Prop :=
+  b.large = true → nestedAuxB kp tr b nu (allConts rec) = true ∧
     ∃ env₁, addFold env (nTypeConsts b nu) = some env₁ ∧
       ∀ d q, d < nu → d < b.ntypes → q < (b.types[d]!).ctors.length →
         CtorFacts env₁ (userView tr b nu (srtB b)) d q

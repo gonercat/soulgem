@@ -18,10 +18,10 @@ open VExpr Soulgem Lean4Lean.VEnv.Infer
 section Maj
 open Soulgem.Spec
 
-theorem recMaj_eq {b : SBlock} (hI : (b.types[0]!).indices.length = 0) (ls : List VLevel)
+theorem recMaj_eq {kp : Soulgem.Spec.KProfile} {b : SBlock} (hI : (b.types[0]!).indices.length = 0) (ls : List VLevel)
     {P : List (VExpr × VExpr × List Tok)} (hP : P.length = b.pre) :
-    ((recMaj b 0).instL ls).subst (entσ .id P) =
-      ((b.Sd b.nparams).instL (blockLs b ls)).subst (entσ .id (P.take b.nparams)) := by
+    ((recMaj kp b 0).instL ls).subst (entσ .id P) =
+      ((b.Sd b.nparams).instL (blockLs kp b ls)).subst (entσ .id (P.take b.nparams)) := by
   have hnp := nparams_le_pre b
   unfold recMaj SBlock.Sd
   rw [spec_appN_eq, instL_appN, subst_appN, spec_appN_eq, instL_appN, subst_appN]
@@ -48,26 +48,27 @@ open Soulgem.Spec
 variable {K : Base} {P : RowKind} (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U))
 include henv hΓ₀
 
-theorem iota_bwd_eta (hP : P.Mono) {b : SBlock} {d q : Nat} (hd : d < b.ntypes)
+theorem iota_bwd_eta {kp : Soulgem.Spec.KProfile} (hP : P.Mono) {b : SBlock} {d q : Nat} (hd : d < b.ntypes)
     (hq : q < (b.types[d]!).ctors.length)
     (hT : ∀ O ls, P O (b.types[d]!).name ls = typeRow K b d O ls)
     (hC : ∀ O ls, P O (iCtor b d q).name ls = ctorRow b d (iCtor b d q) ls)
-    (hR : ∀ O ls, P O (b.recName d) ls = recRow K b d O ls)
+    (hR : ∀ O ls, P O (b.recName d) ls = recRow kp K b d O ls)
     (hcT : K.env.constants (b.types[d]!).name = some ⟨b.uvars, (b.types[d]!).type⟩)
     (hcC : K.env.constants (iCtor b d q).name = some ⟨b.uvars, (iCtor b d q).type⟩)
     {E : VEnv} (hE : E.Ordered) (hI : E.InjChain) (hv : Valid K (rowO K P) E)
-    (hcR : E.constants (b.recName d) = some ⟨b.recUvars, b.recType d⟩)
+    (hcR : E.constants (b.recName d) = some ⟨b.recUvars kp, b.recType kp d⟩)
     (hF : CtorFacts E b d q) (hidx : (iCtor b d q).idx.length = (b.types[d]!).indices.length)
-    (hTT : TelTyped E b.recUvars [] (iotaTel b d q) (iotaLb b d q) (iotaRes b d q))
-    (hnz : b.level.isNeverZero = true) (hη : K.etaT (b.types[d]!).name) (hηc : ∃ c, b.etaCtor? = some c)
-    (hEta : b.EtaAt K)
-    {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U) (hlen : ls.length = b.recUvars)
+    (hTT : TelTyped E (b.recUvars kp) [] (iotaTel kp b d q) (iotaLb kp b d q) (iotaRes kp b d q))
+    (hη : K.etaT (b.types[d]!).name) (hηc : ∃ c, b.etaCtor? kp = some c)
+    (hEta : b.EtaAt kp K)
+    {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U) (hnz : ¬b.level.inst (blockLs kp b ls) ≈ .zero)
+    (hlen : ls.length = b.recUvars kp)
     {es : List (VExpr × VExpr × List Tok)} {σ' : Subst} {ρ' : SEnv} {y : Tok}
-    (htel : TelRaw K (rowO K P) ((iotaTel b d q).map (VExpr.instL ls)) .id ρnil es σ' ρ')
-    (hy : Raw K (rowO K P) ((iotaRhs b d q).instL ls) σ' ρ' y)
-    (hreal : RealAt K (Obs K (rowO K P) ((iotaRes b d q).instL ls) σ' ρ')
-      (((iotaLb b d q).instL ls).subst σ') (((iotaRes b d q).instL ls).subst σ') y) :
-    Raw K (rowO K P) ((iotaLb b d q).instL ls) σ' ρ' y := by
+    (htel : TelRaw K (rowO K P) ((iotaTel kp b d q).map (VExpr.instL ls)) .id ρnil es σ' ρ')
+    (hy : Raw K (rowO K P) ((iotaRhs kp b d q).instL ls) σ' ρ' y)
+    (hreal : RealAt K (Obs K (rowO K P) ((iotaRes kp b d q).instL ls) σ' ρ')
+      (((iotaLb kp b d q).instL ls).subst σ') (((iotaRes kp b d q).instL ls).subst σ') y) :
+    Raw K (rowO K P) ((iotaLb kp b d q).instL ls) σ' ρ' y := by
   have hηI : K.etaT (b.types[d]!).name → (b.types[d]!).indices = [] := fun _ => by
     obtain ⟨c, hc⟩ := hηc
     obtain ⟨t, ht, hi0, -, -, -⟩ := SBlock.etaCtor_facts hc
@@ -75,7 +76,7 @@ theorem iota_bwd_eta (hP : P.Mono) {b : SBlock} {d q : Nat} (hd : d < b.ntypes)
     obtain rfl : d = 0 := by omega
     rw [getElem!_pos b.types 0 (by simp [ht])]; simp [ht, hi0]
   by_cases hfl : ∃ f ∈ es.drop b.pre, f.2.2 ≠ []
-  · exact iota_bwd henv hΓ₀ hP hd hq hT hC hR hcT hcC hE hI hv hcR hF hidx hTT hnz hls hlen htel
+  · exact iota_bwd henv hΓ₀ hP hd hq hT hC hR hcT hcC hE hI hv hcR hF hidx hTT hls hnz hlen htel
       (fun _ => hfl) hηI hy hreal
   have hfl' : ∀ f ∈ es.drop b.pre, f.2.2 = [] := fun f hf => by
     by_cases h : f.2.2 = []
@@ -95,22 +96,22 @@ theorem iota_bwd_eta (hP : P.Mono) {b : SBlock} {d q : Nat} (hd : d < b.ntypes)
   obtain ⟨hσ, hρ⟩ := TelRaw.ent htel
   obtain ⟨esR, hlenR, hts, hFR, hSs, hty, hentR, hclose⟩ := iota_bwd_core henv hΓ₀ hP hd hR hE hI hv hcR hidx hTT
     hls hlen htel hreal (fun _ => []) (by intro i c' hc'; simp at hc')
-  have hAl : (iotaArgs b 0 0 ls).length = 1 := by
+  have hAl : (iotaArgs kp b 0 0 ls).length = 1 := by
     simp only [iotaArgs, List.length_append, List.length_map, iIdx_length, hidx, hI0, List.length_singleton]
   obtain ⟨m, rfl⟩ : ∃ m, esR = [m] := List.length_eq_one_iff.1 (by rw [hlenR, hAl])
-  have hiI : iIdx b 0 0 = [] := List.length_eq_zero_iff.1 (by rw [iIdx_length, hidx, hI0])
-  have hm : m.2.1 = ((iIntro b 0 0).instL ls).subst (entσ .id es) := by
+  have hiI : iIdx kp b 0 0 = [] := List.length_eq_zero_iff.1 (by rw [iIdx_length, hidx, hI0])
+  have hm : m.2.1 = ((iIntro kp b 0 0).instL ls).subst (entσ .id es) := by
     have := hts
     simp only [iotaArgs, hiI, List.map_nil, List.nil_append, List.map_cons, entArgs, List.map_cons,
       List.map_nil, List.cons.injEq, and_true] at this
     rw [this, hσ]
   have hmajT := (hentR 0 (by simp)).1
-  have hmajC : m.1 = ((b.Sd b.nparams).instL (b.blockLevels.map (VLevel.inst ls))).subst
+  have hmajC : m.1 = ((b.Sd b.nparams).instL ((b.blockLevels kp).map (VLevel.inst ls))).subst
       (entσ .id ((es.take b.pre).take b.nparams)) := by
     obtain ⟨hjR, he⟩ := (hentR 0 (by simp)).2
-    have hrI : recIdx b 0 = [] := by unfold recIdx; rw [hI0]; rfl
+    have hrI : recIdx kp b 0 = [] := by unfold recIdx; rw [hI0]; rfl
     simp only [hrI, List.nil_append, List.getElem_cons_zero, List.take_zero] at he
-    have := recMaj_eq hI0 ls (P := es.take b.pre) (by simp; omega)
+    have := recMaj_eq (kp := kp) hI0 ls (P := es.take b.pre) (by simp; omega)
     simp only [entσ] at he
     rw [he, this]; rfl
   refine hclose (.inr (.inr ⟨rfl, hη, c, hc, es.take b.pre, [], m, es.drop b.pre, y, σ', ρ', by simp, by simp; omega,

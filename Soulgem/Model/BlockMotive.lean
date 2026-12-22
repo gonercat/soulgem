@@ -97,15 +97,15 @@ noncomputable def motSp (lb : List Nat) (ps : List V) (r j : Nat) : V :=
     cpi (app (carrier M lb b ps.reverse j) (mkTower (ρ.take (b.types[j]!).indices.length).reverse))
       fun _ => univ r) ps.reverse
 
-abbrev blev (b : SBlock) (ls' : List Nat) : List Nat := b.blockLevels.map (VLevel.eval ls')
+abbrev blev (kp : KProfile) (b : SBlock) (ls' : List Nat) : List Nat := (b.blockLevels kp).map (VLevel.eval ls')
 
-def elimLev (b : SBlock) (ls' : List Nat) : Nat := if b.large then ls'.getD 0 0 else 0
+def elimLev (kp : KProfile) (b : SBlock) (ls' : List Nat) : Nat := if b.largeK kp then ls'.getD 0 0 else 0
 
-theorem blev_length (b : SBlock) (ls' : List Nat) : (blev b ls').length = b.uvars := by
+theorem blev_length (kp : KProfile) (b : SBlock) (ls' : List Nat) : (blev kp b ls').length = b.uvars := by
   simp [SBlock.blockLevels]
 
 theorem interp_elimSort (M' : CInterp V) (b : SBlock) (ls' : List Nat) (ρ : List V) :
-    interp M' ls' b.elimSort ρ = univ (elimLev b ls') := by
+    interp M' ls' (b.elimSort kp) ρ = univ (elimLev kp b ls') := by
   unfold SBlock.elimSort elimLev
   split <;> simp [interp, VLevel.eval, List.getD_eq_getElem?_getD]
 
@@ -126,15 +126,15 @@ theorem index_annOK {j : Nat} (hj : j < b.ntypes) {a : Nat}
   rw [List.reverse_append] at h'
   exact ⟨u, h'⟩
 
-theorem interp_motiveTy {ls' : List Nat} {ps : List V} (hps : Ext M (blev b ls') b.params [] ps)
+theorem interp_motiveTy {ls' : List Nat} {ps : List V} (hps : Ext M (blev kp b ls') b.params [] ps)
     {j : Nat} (hj : j < b.ntypes) {mots₀ : List V} (hm0 : mots₀.length = j) :
-    interp (Mc M b) ls' (b.motiveTy j) (mots₀.reverse ++ ps.reverse) =
-      motSp M b (blev b ls') ps (elimLev b ls') j := by
+    interp (Mc M b) ls' (b.motiveTy kp j) (mots₀.reverse ++ ps.reverse) =
+      motSp M b (blev kp b ls') ps (elimLev kp b ls') j := by
   have hC := carrier_tupleFn M b
   have hM₁ := (S.model₁ hC).1
-  have hl := blev_length b ls'
+  have hl := blev_length kp b ls'
   have hplen : ps.length = b.nparams := by rw [Ext.length_eq M _ hps]; rfl
-  have hps₁ : Ext (Mc M b) (blev b ls') b.params [] ps :=
+  have hps₁ : Ext (Mc M b) (blev kp b ls') b.params [] ps :=
     (Ext.congrM (M := M) (M' := Mc M b) (fun _ h => h) fun A hA =>
         (S.free₀ (S.params_consts' A hA)).mono
       fun _ h => h.symm).mp hps
@@ -148,7 +148,7 @@ theorem interp_motiveTy {ls' : List Nat} {ps : List V} (hps : Ext M (blev b ls')
     simp only [List.getElem_map, List.getElem_range]
     have hrev : zs.reverse ++ (mots₀.reverse ++ ps.reverse) = (ps ++ mots₀ ++ zs).reverse := by simp
     rw [hrev]
-    have hzs₁ : Ext (Mc M b) (blev b ls') ((b.types[j]!).indices.take a) ps.reverse zs :=
+    have hzs₁ : Ext (Mc M b) (blev kp b ls') ((b.types[j]!).indices.take a) ps.reverse zs :=
       (Ext.congrM (M := M) (M' := Mc M b) (fun _ h => h) fun A hA => (S.free₀ (S.indices_consts hj A
         (List.mem_of_mem_take hA))).mono fun _ h => h.symm).mp hzs
     have hsat0 := Sat.of_ext (by simpa using Sat.of_ext (Γ := []) (ρ := []) trivial hps₁) hzs₁
@@ -189,9 +189,9 @@ theorem interp_motiveTy {ls' : List Nat} {ps : List V} (hps : Ext M (blev b ls')
     rw [e1, e2, apps_former hps hzs]
 
 omit S in
-theorem hMot {ls' : List Nat} {ps : List V} (_hps : Ext M (blev b ls') b.params [] ps) {r : Nat}
-    {mots : List V} (hm : ∀ j < b.ntypes, mots.getD j pt ∈ˢ motSp M b (blev b ls') ps r j) :
-    HMot M (blev b ls') b ps.reverse r mots := by
+theorem hMot {ls' : List Nat} {ps : List V} (_hps : Ext M (blev kp b ls') b.params [] ps) {r : Nat}
+    {mots : List V} (hm : ∀ j < b.ntypes, mots.getD j pt ∈ˢ motSp M b (blev kp b ls') ps r j) :
+    HMot M (blev kp b ls') b ps.reverse r mots := by
   intro u hu
   obtain ⟨j, hj, i, hi, x, hx, rfl⟩ := mem_unionSet.mp hu
   unfold Bnd

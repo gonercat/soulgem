@@ -3,6 +3,7 @@ module
 public import Lean4Lean.Theory.VExpr
 public import Soulgem.SpecK.NatOps.Fast
 public import Soulgem.SpecK.NatOps.LevelDec
+public import Soulgem.SpecK.Sound
 import all Init.Data.Array.Basic
 import all Init.Data.Nat.Bitwise.Basic
 import all Init.Data.Nat.Power2.Basic
@@ -432,6 +433,261 @@ end CArr
 
 attribute [irreducible] CArr.get? CArr.get CArr.nFull
 
+/-! ## Packed number arrays: a `CArr Nat` whose full chunks hold one byte per entry when every entry is below 256 -/
+
+inductive NChunk where
+  | bytes (b : ByteArray) (h : b.size = chunkLen)
+  | words (c : Chunk Nat)
+
+namespace NChunk
+
+def view : NChunk → Chunk Nat
+  | .bytes b h => ⟨b.data.map UInt8.toNat, by rw [Array.size_map]; exact h⟩
+  | .words c => c
+
+@[inline] def get (c : NChunk) (i : Nat) (hi : i < chunkLen) : Nat :=
+  match c with
+  | .bytes b h => (b[i]'(by rw [h]; exact hi)).toNat
+  | .words c => c.1[i]'(by rw [c.2]; exact hi)
+
+theorem get_eq (c : NChunk) {i : Nat} (hi : i < chunkLen) (h : i < c.view.1.size) : c.get i hi = c.view.1[i] := by
+  cases c with
+  | bytes b hb => simp only [get, view, Array.getElem_map]; rfl
+  | words c => rfl
+
+def zeros : ByteArray := ⟨Array.replicate chunkLen 0⟩
+
+def ofChunk (c : Chunk Nat) : NChunk :=
+  if c.1.all (· == 0) then .bytes zeros (Array.size_replicate ..)
+  else if c.1.all (· < 256) then .bytes ⟨c.1.map Nat.toUInt8⟩ (by show (c.1.map _).size = _; rw [Array.size_map]; exact c.2)
+  else .words c
+
+theorem view_ofChunk (c : Chunk Nat) : (ofChunk c).view = c := by
+  unfold ofChunk
+  split
+  · rename_i h
+    rw [Array.all_eq_true] at h
+    refine Subtype.ext (Array.ext (by simp only [view, zeros, Array.size_map, Array.size_replicate, c.2]) fun i _ h2 => ?_)
+    simp only [view, zeros, Array.getElem_map, Array.getElem_replicate]
+    exact (eq_of_beq (h i h2)).symm
+  · split
+    · rename_i h
+      rw [Array.all_eq_true] at h
+      refine Subtype.ext (Array.ext (by simp only [view, Array.size_map]) fun i _ h2 => ?_)
+      simp only [view, Array.getElem_map]
+      have := of_decide_eq_true (h i h2)
+      exact (UInt8.toNat_ofNat' (n := c.1[i])).trans (Nat.mod_eq_of_lt this)
+    · rfl
+
+end NChunk
+
+attribute [irreducible] NChunk.zeros
+
+structure NArr where
+  chunks : Array NChunk := #[]
+  tail : Array Nat := #[]
+  top : Array Nat := #[]
+
+namespace NArr
+
+def view (a : NArr) : CArr Nat := ⟨a.chunks.map NChunk.view, a.tail, a.top⟩
+
+@[inline] def nFull (a : NArr) : Nat := a.chunks.size * chunkLen
+@[inline] def baseSize (a : NArr) : Nat := a.nFull + a.tail.size
+@[inline] def size (a : NArr) : Nat := a.baseSize + a.top.size
+
+theorem idx_lt {a : NArr} {i : Nat} (h : i < a.nFull) : i >>> chunkBits < a.chunks.size := by
+  rw [Nat.shiftRight_eq_div_pow]
+  exact (Nat.div_lt_iff_lt_mul chunkLen_pos).2 h
+
+theorem off_lt (i : Nat) : i &&& (chunkLen - 1) < chunkLen := by
+  show i &&& (2 ^ chunkBits - 1) < 2 ^ chunkBits
+  rw [Nat.and_two_pow_sub_one_eq_mod]
+  exact Nat.mod_lt _ chunkLen_pos
+
+@[inline] def get? (a : NArr) (i : Nat) : Option Nat :=
+  if h : i < a.nFull then some ((a.chunks[i >>> chunkBits]'(idx_lt h)).get (i &&& (chunkLen - 1)) (off_lt i))
+  else if i < a.baseSize then a.tail[i - a.nFull]? else a.top[i - a.baseSize]?
+
+@[inline] def get (a : NArr) (i : Nat) (h : i < a.size) : Nat :=
+  if hf : i < a.nFull then (a.chunks[i >>> chunkBits]'(idx_lt hf)).get (i &&& (chunkLen - 1)) (off_lt i)
+  else if hb : i < a.baseSize then a.tail[i - a.nFull]'(by unfold baseSize at hb; omega)
+  else a.top[i - a.baseSize]'(by unfold size at h; omega)
+
+instance : GetElem? NArr Nat Nat (fun a i => i < a.size) where
+  getElem a i h := a.get i h
+  getElem? a i := a.get? i
+  getElem! a i := (a.get? i).getD default
+
+@[inline] def push (a : NArr) (x : Nat) : NArr :=
+  match a with
+  | ⟨cs, tl, tp⟩ => ⟨cs, tl, tp.push x⟩
+
+def pushChunks (t : Array Nat) (cs : Array NChunk) (j : Nat) : Nat → Array NChunk
+  | 0 => cs
+  | n + 1 =>
+    if h : j * chunkLen + chunkLen ≤ t.size then
+      pushChunks t (cs.push (.ofChunk ⟨t.extract (j * chunkLen) (j * chunkLen + chunkLen),
+        by rw [Array.size_extract]; omega⟩)) (j + 1) n
+    else cs
+
+def freeze (a : NArr) : NArr :=
+  match a with
+  | ⟨cs, tl, tp⟩ =>
+    let t := tl ++ tp
+    let k := t.size / chunkLen
+    if k = 0 then ⟨cs, t, #[]⟩
+    else ⟨pushChunks t cs 0 k, t.extract (k * chunkLen) t.size, #[]⟩
+
+/-- `push`, with a freeze once the top holds a chunk. -/
+@[inline] def pushF (a : NArr) (x : Nat) : NArr :=
+  let a := a.push x
+  if chunkLen ≤ a.top.size then a.freeze else a
+
+def shrink (a : NArr) (m : Nat) : NArr :=
+  match a with
+  | ⟨cs, tl, tp⟩ =>
+    let nf := cs.size * chunkLen
+    if nf + tl.size ≤ m then ⟨cs, tl, tp.shrink (m - (nf + tl.size))⟩
+    else if nf ≤ m then ⟨cs, tl.shrink (m - nf), #[]⟩
+    else if h : m / chunkLen < cs.size then
+      ⟨cs.shrink (m / chunkLen), (cs[m / chunkLen]'h).view.1.extract 0 (m % chunkLen), #[]⟩
+    else ⟨#[], #[], #[]⟩
+
+theorem view_size (a : NArr) : a.view.size = a.size := by
+  simp only [CArr.size, CArr.baseSize, CArr.nFull_eq, view, Array.size_map, size, baseSize, nFull]
+
+theorem view_get? (a : NArr) (i : Nat) : a.view[i]? = a[i]? := by
+  show a.view.get? i = a.get? i
+  have hn : a.view.nFull = a.nFull := by simp only [CArr.nFull_eq, view, Array.size_map, nFull]
+  have hb : a.view.baseSize = a.baseSize := by simp only [CArr.baseSize, baseSize, hn]; rfl
+  unfold CArr.get? get?
+  by_cases h : i < a.nFull
+  · rw [dite_eq_left (hn ▸ h), dite_eq_left h]
+    refine congrArg some ?_
+    rw [NChunk.get_eq _ _ (by rw [(NChunk.view _).2]; exact off_lt i)]
+    simp only [view, Array.getElem_map]
+  · rw [dite_eq_right (hn ▸ h), dite_eq_right h, hn, hb]; rfl
+
+theorem view_push (a : NArr) (x : Nat) : (a.push x).view = a.view.push x := by cases a; rfl
+
+theorem view_pushChunks (t : Array Nat) (n : Nat) : ∀ (cs : Array NChunk) (j : Nat),
+    (pushChunks t cs j n).map NChunk.view = CArr.pushChunks t (cs.map NChunk.view) j n := by
+  induction n with
+  | zero => intro cs j; rfl
+  | succ n ih =>
+    intro cs j
+    simp only [pushChunks, CArr.pushChunks]
+    split
+    · rw [ih, Array.map_push, NChunk.view_ofChunk]
+    · rfl
+
+theorem view_freeze (a : NArr) : a.freeze.view = a.view.freeze := by
+  cases a with
+  | mk cs tl tp =>
+    show NArr.view (if (tl ++ tp).size / chunkLen = 0 then ⟨cs, tl ++ tp, #[]⟩
+        else ⟨pushChunks (tl ++ tp) cs 0 ((tl ++ tp).size / chunkLen),
+          (tl ++ tp).extract ((tl ++ tp).size / chunkLen * chunkLen) (tl ++ tp).size, #[]⟩) =
+      if (tl ++ tp).size / chunkLen = 0 then ⟨cs.map NChunk.view, tl ++ tp, #[]⟩
+        else ⟨CArr.pushChunks (tl ++ tp) (cs.map NChunk.view) 0 ((tl ++ tp).size / chunkLen),
+          (tl ++ tp).extract ((tl ++ tp).size / chunkLen * chunkLen) (tl ++ tp).size, #[]⟩
+    split
+    · rfl
+    · simp only [view, view_pushChunks]
+
+theorem view_shrink (a : NArr) (m : Nat) : (a.shrink m).view = a.view.shrink m := by
+  cases a with
+  | mk cs tl tp =>
+    have hz : (cs.map NChunk.view).size = cs.size := Array.size_map
+    have e : (⟨cs.map NChunk.view, tl, tp⟩ : CArr Nat).shrink m =
+        if (cs.map NChunk.view).size * chunkLen + tl.size ≤ m then
+          ⟨cs.map NChunk.view, tl, tp.shrink (m - ((cs.map NChunk.view).size * chunkLen + tl.size))⟩
+        else if (cs.map NChunk.view).size * chunkLen ≤ m then
+          ⟨cs.map NChunk.view, tl.shrink (m - (cs.map NChunk.view).size * chunkLen), #[]⟩
+        else if h : m / chunkLen < (cs.map NChunk.view).size then
+          ⟨(cs.map NChunk.view).shrink (m / chunkLen),
+            ((cs.map NChunk.view)[m / chunkLen]'h).1.extract 0 (m % chunkLen), #[]⟩
+        else ⟨#[], #[], #[]⟩ := rfl
+    have e' : (⟨cs, tl, tp⟩ : NArr).shrink m =
+        if cs.size * chunkLen + tl.size ≤ m then ⟨cs, tl, tp.shrink (m - (cs.size * chunkLen + tl.size))⟩
+        else if cs.size * chunkLen ≤ m then ⟨cs, tl.shrink (m - cs.size * chunkLen), #[]⟩
+        else if h : m / chunkLen < cs.size then
+          ⟨cs.shrink (m / chunkLen), (cs[m / chunkLen]'h).view.1.extract 0 (m % chunkLen), #[]⟩
+        else ⟨#[], #[], #[]⟩ := rfl
+    show _ = (⟨cs.map NChunk.view, tl, tp⟩ : CArr Nat).shrink m
+    rw [e, e']
+    have h1' : cs.size * chunkLen + tl.size ≤ m ↔ (cs.map NChunk.view).size * chunkLen + tl.size ≤ m := by rw [hz]
+    have h2' : cs.size * chunkLen ≤ m ↔ (cs.map NChunk.view).size * chunkLen ≤ m := by rw [hz]
+    by_cases h1 : cs.size * chunkLen + tl.size ≤ m
+    · rw [ite_eq_left h1, ite_eq_left (h1'.1 h1), hz]; rfl
+    rw [ite_eq_right h1, ite_eq_right (fun h => h1 (h1'.2 h))]
+    by_cases h2 : cs.size * chunkLen ≤ m
+    · rw [ite_eq_left h2, ite_eq_left (h2'.1 h2), hz]; rfl
+    rw [ite_eq_right h2, ite_eq_right (fun h => h2 (h2'.2 h))]
+    by_cases h3 : m / chunkLen < cs.size
+    · rw [dite_eq_left h3, dite_eq_left (hz.symm ▸ h3)]
+      have e1 : (cs.shrink (m / chunkLen)).map NChunk.view = (cs.map NChunk.view).shrink (m / chunkLen) :=
+        Array.ext (by simp only [Array.size_map, Array.size_shrink]) fun i h1 h2 => by
+          simp only [Array.getElem_map, Array.getElem_shrink]
+      simp only [view, e1, Array.getElem_map]
+    · rw [dite_eq_right h3, dite_eq_right (hz.symm ▸ h3)]; simp only [view, Array.map_empty]
+
+theorem size_push (a : NArr) (x : Nat) : (a.push x).size = a.size + 1 := by
+  rw [← view_size, view_push, CArr.size_push, view_size]
+
+theorem getElem?_push (a : NArr) (x : Nat) (i : Nat) : (a.push x)[i]? = if i = a.size then some x else a[i]? := by
+  rw [← view_get?, view_push, CArr.getElem?_push, view_get?, view_size]
+
+theorem getElem?_push_size (a : NArr) (x : Nat) : (a.push x)[a.size]? = some x := by rw [getElem?_push, ite_eq_left rfl]
+
+theorem getElem?_push_lt {a : NArr} {x i : Nat} (h : i < a.size) : (a.push x)[i]? = a[i]? := by
+  rw [getElem?_push, ite_eq_right (by omega)]
+
+theorem getElem?_eq_none {a : NArr} {i : Nat} (h : a.size ≤ i) : a[i]? = none := by
+  rw [← view_get?]; exact CArr.getElem?_eq_none (by rw [view_size]; exact h)
+
+theorem getElem?_empty (i : Nat) : ({} : NArr)[i]? = none := getElem?_eq_none (Nat.zero_le _)
+
+theorem size_empty : ({} : NArr).size = 0 := rfl
+
+theorem lt_size_of_getElem? {a : NArr} {i x : Nat} (h : a[i]? = some x) : i < a.size :=
+  Nat.lt_of_not_le fun hle => by rw [getElem?_eq_none hle] at h; cases h
+
+theorem exists_of_lt {a : NArr} {i : Nat} (h : i < a.size) : ∃ x, a[i]? = some x := by
+  obtain ⟨x, hx⟩ := CArr.exists_of_lt (a := a.view) (i := i) (by rw [view_size]; exact h)
+  exact ⟨x, by rw [← view_get?]; exact hx⟩
+
+theorem size_freeze (a : NArr) : a.freeze.size = a.size := by
+  rw [← view_size, view_freeze, CArr.size_freeze, view_size]
+
+theorem getElem?_freeze (a : NArr) (i : Nat) : a.freeze[i]? = a[i]? := by
+  rw [← view_get?, view_freeze, CArr.getElem?_freeze, view_get?]
+
+theorem size_pushF (a : NArr) (x : Nat) : (a.pushF x).size = a.size + 1 := by
+  unfold pushF; dsimp only; split
+  · rw [size_freeze, size_push]
+  · exact size_push a x
+
+theorem getElem?_pushF (a : NArr) (x : Nat) (i : Nat) : (a.pushF x)[i]? = if i = a.size then some x else a[i]? := by
+  unfold pushF; dsimp only; split
+  · rw [getElem?_freeze, getElem?_push]
+  · exact getElem?_push a x i
+
+theorem size_shrink (a : NArr) (m : Nat) : (a.shrink m).size = min m a.size := by
+  rw [← view_size, view_shrink, CArr.size_shrink, view_size]
+
+theorem getElem?_shrink (a : NArr) {m i : Nat} (h : i < m) : (a.shrink m)[i]? = a[i]? := by
+  rw [← view_get?, view_shrink, CArr.getElem?_shrink _ h, view_get?]
+
+theorem shrink_get? (a : NArr) (n i : Nat) : (a.shrink n)[i]? = if i < n then a[i]? else none := by
+  by_cases hn : i < n
+  · rw [ite_eq_left hn, getElem?_shrink a hn]
+  · rw [ite_eq_right hn]; exact getElem?_eq_none (by rw [size_shrink]; omega)
+
+end NArr
+
+attribute [irreducible] NArr.get? NArr.get NArr.nFull
+
 /-- A `VExpr` constructor over child ids. -/
 inductive Node where
   | bvar (i : Nat)
@@ -441,6 +697,7 @@ inductive Node where
   | lam (A b : Nat)
   | pi (A b : Nat)
   | fvar (l : Nat) (A : Nat)
+  | lit (n : Nat)
   deriving DecidableEq, Hashable, Inhabited
 
 /-- The node with its levels in `lnorm` form. -/
@@ -457,6 +714,31 @@ def normLvE : VExpr → VExpr
   | .app f a => .app (normLvE f) (normLvE a)
   | .lam A b => .lam (normLvE A) (normLvE b)
   | .forallE A b => .forallE (normLvE A) (normLvE b)
+
+theorem normLvE_dblV : normLvE Soulgem.Spec.dblV = Soulgem.Spec.dblV := rfl
+
+theorem normLvE_repeat (k : Nat) :
+    normLvE (Nat.repeat Soulgem.Spec.natSuccV k Soulgem.Spec.natZeroV) =
+      Nat.repeat Soulgem.Spec.natSuccV k Soulgem.Spec.natZeroV := by
+  induction k with
+  | zero => rfl
+  | succ k ih => show VExpr.app _ (normLvE _) = _; rw [ih]; rfl
+
+theorem normLvE_natB (k : Nat) : normLvE (Soulgem.Spec.natB k) = Soulgem.Spec.natB k := by
+  induction k using Nat.strongRecOn with
+  | ind k ih =>
+    by_cases h : k < Soulgem.Spec.natUnaryBelow
+    · rw [Soulgem.SpecK.natB_lt h, normLvE_repeat]
+    · have hk : k / 2 < k := by unfold Soulgem.Spec.natUnaryBelow at h; omega
+      rw [Soulgem.SpecK.natB_ge (by omega)]
+      split
+      · show VExpr.app (normLvE _) (normLvE _) = _; rw [normLvE_dblV, ih _ hk]
+      · show VExpr.app _ (VExpr.app (normLvE _) (normLvE _)) = _; rw [normLvE_dblV, ih _ hk]; rfl
+
+theorem natB_ne_lam (n : Nat) {A b : VExpr} : Soulgem.Spec.natB n ≠ .lam A b := by
+  by_cases h : n < Soulgem.Spec.natUnaryBelow
+  · rw [Soulgem.SpecK.natB_lt h]; cases n <;> exact fun e => by cases e
+  · rw [Soulgem.SpecK.natB_ge (by omega)]; split <;> exact fun e => by cases e
 
 /-- Every child id is below `n`. -/
 def Node.Below (n : Nat) : Node → Prop
@@ -482,15 +764,16 @@ def Node.denote (v : TArr Den) : Node → Den
   | .lam A b => fun L k => .lam (tmOf v A L k) (tmOf v b L (k + 1))
   | .pi A b => fun L k => .forallE (tmOf v A L k) (tmOf v b L (k + 1))
   | .fvar l _ => fun L k => .bvar (k + (L - 1 - l))
+  | .lit n => fun _ _ => Soulgem.Spec.natB n
 
 /-- The loose-variable range of a node, its children's read from `r`; a context variable is closed. -/
-def Node.range (r : CArr Nat) : Node → Nat
+def Node.range (r : NArr) : Node → Nat
   | .bvar i => i + 1
-  | .sort _ | .const .. | .fvar .. => 0
+  | .sort _ | .const .. | .fvar .. | .lit _ => 0
   | .app f a => max (r[f]?.getD 0) (r[a]?.getD 0)
   | .lam A b | .pi A b => max (r[A]?.getD 0) (r[b]?.getD 0 - 1)
 
-def Node.level (lv : CArr Nat) : Node → Nat
+def Node.level (lv : NArr) : Node → Nat
   | .fvar l A => max (l + 1) (lv[A]?.getD 0)
   | .app f a | .lam f a | .pi f a => max (lv[f]?.getD 0) (lv[a]?.getD 0)
   | _ => 0
@@ -896,8 +1179,8 @@ end BaseTbl
 
 structure Store where
   nodes : CArr Node := {}
-  r : CArr Nat := {}
-  lv : CArr Nat := {}
+  r : NArr := {}
+  lv : NArr := {}
   ids : NodeIdxTbl := {}
   bids : BaseTbl := {}
 
@@ -1108,19 +1391,19 @@ theorem denote_push {v : TArr Den} {e : Den} {x : Node} (h : x.Below v.size) :
     x.denote (v.push e) = x.denote v := by
   cases x <;> simp only [Node.denote, Node.Below] at h ⊢ <;> simp only [tmOf_push_lt h.1, tmOf_push_lt h.2]
 
-theorem range_push {r : CArr Nat} {k : Nat} {x : Node} (h : x.Below r.size) : x.range (r.push k) = x.range r := by
+theorem range_push {r : NArr} {k : Nat} {x : Node} (h : x.Below r.size) : x.range (r.push k) = x.range r := by
   cases x <;> simp only [Node.range, Node.Below] at h ⊢ <;>
-    simp only [CArr.getElem?_push_lt h.1, CArr.getElem?_push_lt h.2]
+    simp only [NArr.getElem?_push_lt h.1, NArr.getElem?_push_lt h.2]
 
-theorem level_push {lv : CArr Nat} {k : Nat} {x : Node} (h : x.Below lv.size) : x.level (lv.push k) = x.level lv := by
+theorem level_push {lv : NArr} {k : Nat} {x : Node} (h : x.Below lv.size) : x.level (lv.push k) = x.level lv := by
   cases x with
   | app f a | lam f a | pi f a =>
     simp only [Node.Below] at h
-    simp only [Node.level, CArr.getElem?_push_lt h.1, CArr.getElem?_push_lt h.2]
+    simp only [Node.level, NArr.getElem?_push_lt h.1, NArr.getElem?_push_lt h.2]
   | fvar l A =>
     simp only [Node.Below] at h
-    simp only [Node.level, CArr.getElem?_push_lt h]
-  | bvar _ | sort _ | const _ _ => rfl
+    simp only [Node.level, NArr.getElem?_push_lt h]
+  | bvar _ | sort _ | const _ _ | lit _ => rfl
 
 theorem closed_denote {s : Store} (hs : s.Inv) (x : Node) {L k : Nat} (hL : x.level s.lv ≤ L) :
     (x.denote s.v L k).ClosedN (max (x.range s.r) (k + L)) := by
@@ -1129,6 +1412,7 @@ theorem closed_denote {s : Store} (hs : s.Inv) (x : Node) {L k : Nat} (hL : x.le
   | bvar i => show i < _; simp only [Node.range]; omega
   | sort _ => trivial
   | const _ _ => trivial
+  | lit n => exact (Soulgem.SpecK.natB_closed n).mono (Nat.zero_le _)
   | app f a =>
     simp only [Node.level] at hL
     exact ⟨(hc f L k (by simp only [lvl]; omega)).mono (by simp only [Node.range, rng]; omega),
@@ -1155,17 +1439,17 @@ theorem pushWithHash_spec {s : Store} (hs : s.Inv) {x : Node} (hx : x.Below s.si
   have tmP : ∀ i, (s.pushWithHash x h).1.tm i = if i = s.nodes.size then x.denote s.v else s.tm i := fun i => by
     simp only [tm, hpv, tmOf, TArr.getElem?_push, CArr.getElem?_push, ← hs.v_size]; split <;> rfl
   have rngP : ∀ i, (s.pushWithHash x h).1.rng i = if i = s.nodes.size then x.range s.r else s.rng i := fun i => by
-    simp only [pushWithHash_eq, rng, CArr.getElem?_push, ← hs.r_size]; split <;> rfl
+    simp only [pushWithHash_eq, rng, NArr.getElem?_push, ← hs.r_size]; split <;> rfl
   have lvlP : ∀ i, (s.pushWithHash x h).1.lvl i = if i = s.nodes.size then x.level s.lv else s.lvl i := fun i => by
-    simp only [pushWithHash_eq, lvl, CArr.getElem?_push, ← hs.lv_size]; split <;> rfl
+    simp only [pushWithHash_eq, lvl, NArr.getElem?_push, ← hs.lv_size]; split <;> rfl
   have rP : (s.pushWithHash x h).1.r = s.r.push (x.range s.r) := by rw [pushWithHash_eq]
   have lP : (s.pushWithHash x h).1.lv = s.lv.push (x.level s.lv) := by rw [pushWithHash_eq]
   have szP : (s.pushWithHash x h).1.nodes.size = s.nodes.size + 1 := by
     rw [pushWithHash_eq]; exact CArr.size_push _ _
   refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
   · exact v_size_eq _
-  · rw [rP, szP, CArr.size_push, hs.r_size]
-  · rw [lP, szP, CArr.size_push, hs.lv_size]
+  · rw [rP, szP, NArr.size_push, hs.r_size]
+  · rw [lP, szP, NArr.size_push, hs.lv_size]
   · intro i y hy
     rw [nodesP] at hy
     split at hy
@@ -1295,18 +1579,18 @@ theorem truncate_spec {s : Store} {m : Nat} (hs : s.Inv) (hm : m ≤ s.size) :
       TArr.getElem?_eq_none (by rw [v_size_eq]; exact Nat.le_refl _ : (Store.v ⟨nodes, r, lv, ids, bids⟩).size ≤ nodes.size)]
   have rgE : ∀ i, i < m → t.rng i = Store.rng ⟨nodes, r, lv, ids, bids⟩ i := fun i hi => by
     show (r.shrink m)[i]?.getD 0 = r[i]?.getD 0
-    rw [CArr.getElem?_shrink r hi]
+    rw [NArr.getElem?_shrink r hi]
   have rgN : ∀ i, m ≤ i → t.rng i = Store.rng ⟨nodes, r, lv, ids, bids⟩ nodes.size := fun i hi => by
     show (r.shrink m)[i]?.getD 0 = r[nodes.size]?.getD 0
-    rw [CArr.getElem?_eq_none (by rw [CArr.size_shrink]; omega : (r.shrink m).size ≤ i),
-      CArr.getElem?_eq_none (by omega : r.size ≤ nodes.size)]
+    rw [NArr.getElem?_eq_none (by rw [NArr.size_shrink]; omega : (r.shrink m).size ≤ i),
+      NArr.getElem?_eq_none (by omega : r.size ≤ nodes.size)]
   have lvE : ∀ i, i < m → t.lvl i = Store.lvl ⟨nodes, r, lv, ids, bids⟩ i := fun i hi => by
     show (lv.shrink m)[i]?.getD 0 = lv[i]?.getD 0
-    rw [CArr.getElem?_shrink lv hi]
+    rw [NArr.getElem?_shrink lv hi]
   have lvN : ∀ i, m ≤ i → t.lvl i = Store.lvl ⟨nodes, r, lv, ids, bids⟩ nodes.size := fun i hi => by
     show (lv.shrink m)[i]?.getD 0 = lv[nodes.size]?.getD 0
-    rw [CArr.getElem?_eq_none (by rw [CArr.size_shrink]; omega : (lv.shrink m).size ≤ i),
-      CArr.getElem?_eq_none (by omega : lv.size ≤ nodes.size)]
+    rw [NArr.getElem?_eq_none (by rw [NArr.size_shrink]; omega : (lv.shrink m).size ≤ i),
+      NArr.getElem?_eq_none (by omega : lv.size ≤ nodes.size)]
   have nodeE : ∀ {i} {x : Node}, t.nodes[i]? = some x → i < m ∧ nodes[i]? = some x := fun {i x} hx => by
     have hi : i < m := by
       have := CArr.lt_size_of_getElem? hx; rw [CArr.size_shrink] at this; omega
@@ -1316,22 +1600,22 @@ theorem truncate_spec {s : Store} {m : Nat} (hs : s.Inv) (hm : m ≤ s.size) :
     cases x with
     | app f a | lam f a | pi f a =>
       obtain ⟨h1, h2⟩ := hb
-      simp only [Node.range, ht, CArr.getElem?_shrink r (show f < m by omega),
-        CArr.getElem?_shrink r (show a < m by omega)]
-    | bvar _ | sort _ | const _ _ | fvar _ _ => rfl
+      simp only [Node.range, ht, NArr.getElem?_shrink r (show f < m by omega),
+        NArr.getElem?_shrink r (show a < m by omega)]
+    | bvar _ | sort _ | const _ _ | fvar _ _ | lit _ => rfl
   have levelE : ∀ {i} {x : Node}, x.Below i → i ≤ m → x.level t.lv = x.level lv := fun {i x} hb hi => by
     have ht : t.lv = lv.shrink m := rfl
     cases x with
     | app f a | lam f a | pi f a =>
       obtain ⟨h1, h2⟩ := hb
-      simp only [Node.level, ht, CArr.getElem?_shrink lv (show f < m by omega),
-        CArr.getElem?_shrink lv (show a < m by omega)]
+      simp only [Node.level, ht, NArr.getElem?_shrink lv (show f < m by omega),
+        NArr.getElem?_shrink lv (show a < m by omega)]
     | fvar l a =>
-      simp only [Node.level, ht, CArr.getElem?_shrink lv (show a < m by simp only [Node.Below] at hb; omega)]
-    | bvar _ | sort _ | const _ _ => rfl
+      simp only [Node.level, ht, NArr.getElem?_shrink lv (show a < m by simp only [Node.Below] at hb; omega)]
+    | bvar _ | sort _ | const _ _ | lit _ => rfl
   refine ⟨⟨v_size_eq t, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, tmE⟩
-  · show (r.shrink m).size = (nodes.shrink m).size; rw [CArr.size_shrink, CArr.size_shrink]; omega
-  · show (lv.shrink m).size = (nodes.shrink m).size; rw [CArr.size_shrink, CArr.size_shrink]; omega
+  · show (r.shrink m).size = (nodes.shrink m).size; rw [NArr.size_shrink, CArr.size_shrink]; omega
+  · show (lv.shrink m).size = (nodes.shrink m).size; rw [NArr.size_shrink, CArr.size_shrink]; omega
   · intro i x hx
     have hi : i < m := by
       have := CArr.lt_size_of_getElem? hx; rw [CArr.size_shrink] at this; omega
@@ -1347,7 +1631,7 @@ theorem truncate_spec {s : Store} {m : Nat} (hs : s.Inv) (hm : m ≤ s.size) :
       have ea : tmOf t.v a = tmOf (vFold nodes.toList) a := tmE a (by omega)
       have eb : tmOf t.v b = tmOf (vFold nodes.toList) b := tmE b (by omega)
       simp only [ea, eb]; rfl
-    | bvar _ | sort _ | const _ _ | fvar _ _ => rfl
+    | bvar _ | sort _ | const _ _ | fvar _ _ | lit _ => rfl
   · intro i x hx
     have ⟨hi, hx'⟩ := nodeE hx
     rw [rgE i hi, rangeE (hs.node i x hx').1 (Nat.le_of_lt hi)]; exact hs.r_eq i x hx'
@@ -1378,7 +1662,7 @@ theorem mapIdsM?_spec {s t : Store} {f : Nat → Option Nat} {x x' : Node} (hx :
       Option.some.injEq] at hx
     obtain ⟨a', ha, rfl⟩ := hx
     exact ⟨(hf a a' ha).1, rfl⟩
-  | bvar _ | sort _ | const _ _ =>
+  | bvar _ | sort _ | const _ _ | lit _ =>
     simp only [Node.mapIdsM?, Option.some.injEq] at hx
     subst hx; exact ⟨trivial, rfl⟩
 

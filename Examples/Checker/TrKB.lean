@@ -54,30 +54,30 @@ def litK (env : VEnv) (s : String) : Option VExpr :=
       | some true => some (.const (litNameV s) [])
       | _ => none
 
-def projK (c : KCtx) (Γ : List VExpr) (S : Name) (i : Nat) (e' Timg : VExpr) : Option VExpr :=
+def projK (kp : Soulgem.Spec.KProfile) (c : KCtx) (Γ : List VExpr) (S : Name) (i : Nat) (e' Timg : VExpr) : Option VExpr :=
   match spineV Timg with
   | (.const S' ls, ps) =>
     if S' = S ∧ c.o.hasType Γ e' Timg = true then
-      match siteOf c.kv.core c.recs S with
+      match siteOf kp c.kv.core c.recs S with
       | some st =>
         if i < st.nfields ∧ ls.length = st.uvars ∧ ps.length = st.nparams then
-          match c.ty Γ (projImage st i ls ps e') with
+          match c.ty Γ (projImage kp st i ls ps e') with
           | some A =>
-            if st.needsProof = true → c.o.hasType Γ A (.sort .zero) = true then some (projImage st i ls ps e')
+            if st.needsProof kp = true → c.o.hasType Γ A (.sort .zero) = true then some (projImage kp st i ls ps e')
             else none
           | none => none
         else none
-      | none => match siteOfAll c.kv.core c.recs S with
+      | none => match siteOfAll kp c.kv.core c.recs S with
         | some (.inr s) =>
           if i < s.nfields ∧ ls.length = s.uvars ∧ ps.length = s.nparams + s.nidx then
-            match c.ty Γ (mImage s i ls (ps.take s.nparams) (ps.drop s.nparams) e') with
+            match c.ty Γ (mImage kp s i ls (ps.take s.nparams) (ps.drop s.nparams) e') with
             | some A =>
-              if s.needsProof = true → c.o.hasType Γ A (.sort .zero) = true then
-                some (mImage s i ls (ps.take s.nparams) (ps.drop s.nparams) e')
+              if s.needsProof kp = true → c.o.hasType Γ A (.sort .zero) = true then
+                some (mImage kp s i ls (ps.take s.nparams) (ps.drop s.nparams) e')
               else none
             | none => none
           else none
-        | _ => match piSiteOf c.kv.core c.recs S with
+        | _ => match piSiteOf kp c.kv.core c.recs S with
           | some s =>
             if i < s.nfields ∧ ls.length = s.uvars ∧ ps.length = s.nparams + s.nidx then
               match c.ty Γ (piImage s i ls ps e') with
@@ -88,7 +88,7 @@ def projK (c : KCtx) (Γ : List VExpr) (S : Name) (i : Nat) (e' Timg : VExpr) : 
     else none
   | _ => none
 
-def trKG (c : KCtx) (n : Nat) (tr : List Expr → List VExpr → Expr → Option VExpr) :
+def trKG (kp : Soulgem.Spec.KProfile) (c : KCtx) (n : Nat) (tr : List Expr → List VExpr → Expr → Option VExpr) :
     List Expr → List VExpr → Expr → Option VExpr
   | _, _, .lit (.natVal m) => if NatRec c.recs then some (natB m) else none
   | _, _, .lit (.strVal s) => litK c.env s
@@ -101,36 +101,36 @@ def trKG (c : KCtx) (n : Nat) (tr : List Expr → List VExpr → Expr → Option
       else none
     | _, _ => none
   | Γk, Γ, .app f a =>
-    match trKG c n tr Γk Γ f, trKG c n tr Γk Γ a with
+    match trKG kp c n tr Γk Γ f, trKG kp c n tr Γk Γ a with
     | some f', some a' => match c.pi Γ f' with
       | some (A, _) => if c.o.hasType Γ a' A = true then some (.app f' a') else none
       | none => none
     | _, _ => none
   | Γk, Γ, .lam _ t b _ =>
-    match trKG c n tr Γk Γ t with
+    match trKG kp c n tr Γk Γ t with
     | some t' =>
-      if c.o.isType Γ t' = true then (trKG c n tr (t :: Γk) (t' :: Γ) b).map (.lam t') else none
+      if c.o.isType Γ t' = true then (trKG kp c n tr (t :: Γk) (t' :: Γ) b).map (.lam t') else none
     | none => none
   | Γk, Γ, .forallE _ t b _ =>
-    match trKG c n tr Γk Γ t with
-    | some t' => match trKG c n tr (t :: Γk) (t' :: Γ) b with
+    match trKG kp c n tr Γk Γ t with
+    | some t' => match trKG kp c n tr (t :: Γk) (t' :: Γ) b with
       | some b' => if c.o.isType Γ t' = true ∧ c.o.isType (t' :: Γ) b' = true then some (.forallE t' b') else none
       | none => none
     | none => none
-  | Γk, Γ, .mdata _ e => trKG c n tr Γk Γ e
+  | Γk, Γ, .mdata _ e => trKG kp c n tr Γk Γ e
   | Γk, Γ, .letE _ t v b _ =>
-    match trKG c n tr Γk Γ t, trKG c n tr Γk Γ v with
+    match trKG kp c n tr Γk Γ t, trKG kp c n tr Γk Γ v with
     | some t', some v' =>
       if c.o.isType Γ t' = true ∧ c.o.hasType Γ v' t' = true then tr Γk Γ (instE b v) else none
     | _, _ => none
   | Γk, Γ, .proj S i e =>
-    match trKG c n tr Γk Γ e with
+    match trKG kp c n tr Γk Γ e with
     | some e' =>
-      match inferK c.look c.kv (typeOfEnvV c.kv.small c.env) (siteInfo c.kv.core c.recs) n Γk e with
+      match inferK c.look c.kv (typeOfEnvV c.kv.small c.env) (siteInfo kp c.kv.core c.recs) n Γk e with
       | some Tk =>
-        match whnfK c.look c.kv (typeOfEnvV c.kv.small c.env) (siteInfo c.kv.core c.recs) n Γk Tk with
+        match whnfK c.look c.kv (typeOfEnvV c.kv.small c.env) (siteInfo kp c.kv.core c.recs) n Γk Tk with
         | some T => match tr Γk Γ T with
-          | some Timg => projK c Γ S i e' Timg
+          | some Timg => projK kp c Γ S i e' Timg
           | none => none
         | none => none
       | none => none
@@ -138,12 +138,12 @@ def trKG (c : KCtx) (n : Nat) (tr : List Expr → List VExpr → Expr → Option
   | _, _, _ => none
 
 /-- `trKG` with `n` levels of fuel, as `trF`. -/
-def trKF (c : KCtx) : Nat → List Expr → List VExpr → Expr → Option VExpr
+def trKF (kp : Soulgem.Spec.KProfile) (c : KCtx) : Nat → List Expr → List VExpr → Expr → Option VExpr
   | 0 => fun _ _ _ => none
-  | n + 1 => trKG c n (trKF c n)
+  | n + 1 => trKG kp c n (trKF kp c n)
 
 /-- The relation `trKF` decides. -/
-abbrev TrKc (c : KCtx) := TrK c.look c.kv c.env c.recs c.Us c.U
+abbrev TrKc (kp : Soulgem.Spec.KProfile) (c : KCtx) := TrK kp c.look c.kv c.env c.recs c.Us c.U
 
 theorem strConstB_true {env : VEnv} {k : Name} (h : strConstB env k = some true) :
     env.constants k = some ⟨0, strTy⟩ := by
@@ -154,8 +154,8 @@ theorem strConstB_true {env : VEnv} {k : Name} (h : strConstB env k = some true)
 theorem strConstB_none {env : VEnv} {k : Name} (h : strConstB env k = none) : env.constants k = none := by
   unfold strConstB at h; simpa using h
 
-theorem litK_sound {c : KCtx} {Γk Γ} {s : String} {e' : VExpr} (h : litK c.env s = some e') :
-    TrKc c Γk Γ (.lit (.strVal s)) e' := by
+theorem litK_sound {kp : Soulgem.Spec.KProfile} {c : KCtx} {Γk Γ} {s : String} {e' : VExpr} (h : litK c.env s = some e') :
+    TrKc kp c Γk Γ (.lit (.strVal s)) e' := by
   unfold litK at h
   split at h
   · rename_i h1; cases h; exact .litStr (strConstB_true h1)
@@ -167,12 +167,12 @@ theorem litK_sound {c : KCtx} {Γk Γ} {s : String} {e' : VExpr} (h : litK c.env
       · rename_i h3; cases h; exact .litStrV (strConstB_none h1) (strConstB_none h2) (strConstB_true h3)
       · cases h
 
-theorem projK_sound {c : KCtx} (hc : c.Sound) {Γk Γ} {S : Name} {i : Nat} {e : Expr} {e' Timg out : VExpr}
+theorem projK_sound {kp : Soulgem.Spec.KProfile} {c : KCtx} (hc : c.Sound) {Γk Γ} {S : Name} {i : Nat} {e : Expr} {e' Timg out : VExpr}
     {n : Nat} {Tk' T' : Expr}
-    (he : TrKc c Γk Γ e e')
-    (hi : inferK c.look c.kv (typeOfEnvV c.kv.small c.env) (siteInfo c.kv.core c.recs) n Γk e = some Tk')
-    (hw : whnfK c.look c.kv (typeOfEnvV c.kv.small c.env) (siteInfo c.kv.core c.recs) n Γk Tk' = some T')
-    (hT : TrKc c Γk Γ T' Timg) (h : projK c Γ S i e' Timg = some out) : TrKc c Γk Γ (.proj S i e) out := by
+    (he : TrKc kp c Γk Γ e e')
+    (hi : inferK c.look c.kv (typeOfEnvV c.kv.small c.env) (siteInfo kp c.kv.core c.recs) n Γk e = some Tk')
+    (hw : whnfK c.look c.kv (typeOfEnvV c.kv.small c.env) (siteInfo kp c.kv.core c.recs) n Γk Tk' = some T')
+    (hT : TrKc kp c Γk Γ T' Timg) (h : projK kp c Γ S i e' Timg = some out) : TrKc kp c Γk Γ (.proj S i e) out := by
   unfold projK at h
   split at h
   · rename_i S' ls ps hsp
@@ -223,9 +223,9 @@ theorem projK_sound {c : KCtx} (hc : c.Sound) {Γk Γ} {S : Name} {i : Nat} {e :
     · cases h
   · cases h
 
-theorem trKG_sound {c : KCtx} (hc : c.Sound) {n : Nat} {tr : List Expr → List VExpr → Expr → Option VExpr}
-    (htr : ∀ {Γk Γ e e'}, tr Γk Γ e = some e' → TrKc c Γk Γ e e') :
-    ∀ {Γk Γ e e'}, trKG c n tr Γk Γ e = some e' → TrKc c Γk Γ e e' := by
+theorem trKG_sound {kp : Soulgem.Spec.KProfile} {c : KCtx} (hc : c.Sound) {n : Nat} {tr : List Expr → List VExpr → Expr → Option VExpr}
+    (htr : ∀ {Γk Γ e e'}, tr Γk Γ e = some e' → TrKc kp c Γk Γ e e') :
+    ∀ {Γk Γ e e'}, trKG kp c n tr Γk Γ e = some e' → TrKc kp c Γk Γ e e' := by
   intro Γk Γ e
   induction e generalizing Γk Γ with
   | bvar i =>
@@ -292,6 +292,7 @@ theorem trKG_sound {c : KCtx} (hc : c.Sound) {n : Nat} {tr : List Expr → List 
       · rename_i hr; cases h; exact .litNat hr
       · cases h
     | strVal s => simp only [trKG] at h; exact litK_sound h
+    | byteArrayVal _ => simp only [trKG, reduceCtorEq] at h
   | mdata d e ih => intro e' h; simp only [trKG] at h; exact .mdata (ih h)
   | proj S i e ih =>
     intro e' h; simp only [trKG] at h; split at h
@@ -308,21 +309,21 @@ theorem trKG_sound {c : KCtx} (hc : c.Sound) {n : Nat} {tr : List Expr → List 
       · cases h
     · cases h
 
-theorem trKF_sound {c : KCtx} (hc : c.Sound) :
-    ∀ {n Γk Γ e e'}, trKF c n Γk Γ e = some e' → TrKc c Γk Γ e e'
+theorem trKF_sound {kp : Soulgem.Spec.KProfile} {c : KCtx} (hc : c.Sound) :
+    ∀ {n Γk Γ e e'}, trKF kp c n Γk Γ e = some e' → TrKc kp c Γk Γ e e'
   | 0, _, _, _, _, h => by simp [trKF] at h
   | n + 1, _, _, _, _, h => trKG_sound hc (fun h' => trKF_sound hc h') h
 
 /-! ## Declarations -/
 
 /-- `DefImage` and `DefWF` of a value decided at fuel `n`. -/
-def defImageB (c : KCtx) (fuel : Nat) (nm : Name) (lps : List Name) (ty val : Expr) (ci : VDefVal) : Bool :=
-  ci.name == nm && ci.uvars == lps.length && trKF c fuel [] [] ty == some ci.type &&
-    trKF c fuel [] [] val == some ci.value
+def defImageB (kp : Soulgem.Spec.KProfile) (c : KCtx) (fuel : Nat) (nm : Name) (lps : List Name) (ty val : Expr) (ci : VDefVal) : Bool :=
+  ci.name == nm && ci.uvars == lps.length && trKF kp c fuel [] [] ty == some ci.type &&
+    trKF kp c fuel [] [] val == some ci.value
 
-theorem defImageB_sound {c : KCtx} (hc : c.Sound) {fuel nm lps ty val ci} (hU : c.U = lps.length)
-    (hUs : c.Us = lps) (h : defImageB c fuel nm lps ty val ci = true) :
-    DefImage c.look c.kv c.env c.recs nm lps ty val ci := by
+theorem defImageB_sound {kp : Soulgem.Spec.KProfile} {c : KCtx} (hc : c.Sound) {fuel nm lps ty val ci} (hU : c.U = lps.length)
+    (hUs : c.Us = lps) (h : defImageB kp c fuel nm lps ty val ci = true) :
+    DefImage kp c.look c.kv c.env c.recs nm lps ty val ci := by
   simp only [defImageB, Bool.and_eq_true, beq_iff_eq] at h
   obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ := h
   have t3 := trKF_sound hc h3; have t4 := trKF_sound hc h4
@@ -394,14 +395,14 @@ def idA : Expr := .lam `x (.const `A []) (.bvar 0) .default
 
 def ci : VDefVal := { name := `v, uvars := 0, type := .const `A [], value := .app (.lam (.const `A []) (.bvar 0)) (.const `a []) }
 
-theorem v_defImageB : defImageB ctx 1 `v [] (.const `A []) (.app idA (.const `a [])) ci = true := by decide +kernel
+theorem v_defImageB : defImageB .k438 ctx 1 `v [] (.const `A []) (.app idA (.const `a [])) ci = true := by decide +kernel
 
-theorem v_defImage : DefImage ctx.look ctx.kv ctx.env ctx.recs `v [] (.const `A []) (.app idA (.const `a [])) ci :=
+theorem v_defImage : DefImage .k438 ctx.look ctx.kv ctx.env ctx.recs `v [] (.const `A []) (.app idA (.const `a [])) ci :=
   defImageB_sound ctx_sound rfl rfl v_defImageB
 
 theorem v_defWF : DefWF env ci := defWF_of_oracle ctx_sound rfl (by decide +kernel)
 
-theorem plant_refused : trKF ctx 1 [] [] (.app idA (.const `A [])) = none := by decide +kernel
+theorem plant_refused : trKF .k438 ctx 1 [] [] (.app idA (.const `A [])) = none := by decide +kernel
 
 end TrKBEx
 

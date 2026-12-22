@@ -20,8 +20,8 @@ universe u
 variable {V : Type u} [SetTheory V]
 
 theorem NestCanon.mono {M M' : CInterp V} {env env' : VEnv} {r : RBlock} {MJ : CInterp V}
-    (Nc : NestCanon M env r MJ) (hkey : ∀ a ∈ r.tr.aux, ConstsIn (Dom env) a.key) (hle : env ≤ env')
-    (hag : ∀ c, Dom env c → M' c = M c) : NestCanon M' env' r MJ where
+    (Nc : NestCanon kp M env r MJ) (hkey : ∀ a ∈ r.tr.aux, ConstsIn (Dom env) a.key) (hle : env ≤ env')
+    (hag : ∀ c, Dom env c → M' c = M c) : NestCanon kp M' env' r MJ where
   safe := Nc.safe
   userTy := fun d hd => ⟨Dom.mono hle (Nc.userTy d hd).1, (hag _ (Nc.userTy d hd).1).trans (Nc.userTy d hd).2⟩
   userCtor := fun d hd q c hc => ⟨Dom.mono hle (Nc.userCtor d hd q c hc).1,
@@ -31,11 +31,11 @@ theorem NestCanon.mono {M M' : CInterp V} {env env' : VEnv} {r : RBlock} {MJ : C
   ctorClean := Nc.ctorClean
   restore := fun ls hl => by
     have H := Nc.restore ls hl
-    have hX : ∀ c, Dom env c → canonX M' MJ r c = canonX M MJ r c := fun c hc => by
+    have hX : ∀ c, Dom env c → canonX kp M' MJ r c = canonX kp M MJ r c := fun c hc => by
       unfold canonX; split
       · rfl
       · exact hag c hc
-    have hN : ∀ c ∈ auxNames r.tr r.b r.nuser, canonX M' MJ r c = canonX M MJ r c := fun c hc => by
+    have hN : ∀ c ∈ auxNames r.tr r.b r.nuser, canonX kp M' MJ r c = canonX kp M MJ r c := fun c hc => by
       unfold canonX; rw [ite_eq_left hc, ite_eq_left hc]
     exact
     { ns_iff := H.ns_iff, ms_ns := H.ms_ns, ms_rec := H.ms_rec, rec_ns := H.rec_ns, key_head := H.key_head,
@@ -55,12 +55,12 @@ theorem NestCanon.mono {M M' : CInterp V} {env env' : VEnv} {r : RBlock} {MJ : C
         exact (interp_congr (hcon.mono fun c hc => hX c hc) _).symm }
 
 namespace CanonR
-variable {M MJ : CInterp V} {env envJ envJ₁ : VEnv} {r : RBlock} (C : CanonR M env r MJ envJ envJ₁)
-  {e₂ e₃ : VEnv} (h2 : addFold envJ₁ (ctorConsts r.b) = some e₂) (h3 : addFold e₂ (recConsts r.b) = some e₃)
+variable {M MJ : CInterp V} {env envJ envJ₁ : VEnv} {r : RBlock} (C : CanonR kp M env r MJ envJ envJ₁)
+  {e₂ e₃ : VEnv} (h2 : addFold envJ₁ (ctorConsts r.b) = some e₂) (h3 : addFold e₂ (recConsts kp r.b) = some e₃)
 include C
 
 theorem ms_cases {x : Name} (h2 : addFold envJ₁ (ctorConsts r.b) = some e₂)
-    (h3 : addFold e₂ (recConsts r.b) = some e₃) (hx : x ∈ r.restoredNames) :
+    (h3 : addFold e₂ (recConsts kp r.b) = some e₃) (hx : x ∈ r.restoredNames) :
     x ∈ r.b.names ∨ ¬ Dom envJ₁ x := by
   unfold RBlock.restoredNames auxNames at hx
   rcases List.mem_append.mp hx with hx | hx
@@ -80,7 +80,7 @@ theorem ms_cases {x : Name} (h2 : addFold envJ₁ (ctorConsts r.b) = some e₂)
       (Dom.mono (addFold_spec h2).2.2.1 hd)
 
 theorem ms_not_dom {x : Name} (h2 : addFold envJ₁ (ctorConsts r.b) = some e₂)
-    (h3 : addFold e₂ (recConsts r.b) = some e₃) (hx : x ∈ r.restoredNames) : ¬ Dom envJ x := by
+    (h3 : addFold e₂ (recConsts kp r.b) = some e₃) (hx : x ∈ r.restoredNames) : ¬ Dom envJ x := by
   rcases C.ms_cases h2 h3 hx with h | h
   · exact fun hd => C.setting.not_name hd h
   · exact fun hd => h (Dom.mono C.setting.le₁ hd)
@@ -126,8 +126,8 @@ theorem dom_e₂_cases {x : Name} (h2 : addFold envJ₁ (ctorConsts r.b) = some 
   · exact .inr (.inl (by unfold Dom; rw [hci]; nofun))
 
 theorem canonX_e₂ (h2 : addFold envJ₁ (ctorConsts r.b) = some e₂)
-    (h3 : addFold e₂ (recConsts r.b) = some e₃) (Nc : NestCanon M env r MJ) {M' : CInterp V}
-    (hag : ∀ x, Dom env x → M' x = M x) : ∀ x, Dom e₂ x → canonX M' MJ r x = M₃ MJ r.b x := by
+    (h3 : addFold e₂ (recConsts kp r.b) = some e₃) (Nc : NestCanon kp M env r MJ) {M' : CInterp V}
+    (hag : ∀ x, Dom env x → M' x = M x) : ∀ x, Dom e₂ x → canonX kp M' MJ r x = M₃ kp MJ r.b x := by
   intro x hx
   unfold canonX
   split
@@ -152,8 +152,8 @@ universe u
 variable {V : Type u} [SetTheory V]
 
 theorem restoreP_read {M MJ : CInterp V} {env envJ envJ₁ : VEnv} {r : RBlock}
-    (S : Setting MJ envJ envJ₁ r.b) (hsyn : RSyn r envJ) (Nc : NestCanon M env r MJ)
-    (hkey : ∀ a ∈ r.tr.aux, ConstsIn (Dom env) a.key) (hJ : ∀ x, Dom envJ x → canonX M MJ r x = MJ x)
+    (S : Setting MJ envJ envJ₁ r.b) (hsyn : RSyn r envJ) (Nc : NestCanon kp M env r MJ)
+    (hkey : ∀ a ∈ r.tr.aux, ConstsIn (Dom env) a.key) (hJ : ∀ x, Dom envJ x → canonX kp M MJ r x = MJ x)
     {P : Name → Prop} (hPe : ∀ x, P x → x ∉ auxNames r.tr r.b r.nuser → Dom env x)
     (hrk : ∀ {E : VExpr} {k : Nat}, Scoped P k E → mentions ((auxRecTable r.b r.nuser).map (·.1)) E = false)
     (lam : Bool) (E : VExpr) (ls : List Nat) (hl : ls.length = r.b.uvars)
@@ -163,8 +163,8 @@ theorem restoreP_read {M MJ : CInterp V} {env envJ envJ₁ : VEnv} {r : RBlock}
       true)
     (hsc : Scoped P 0 E) :
     Scoped (fun x => Dom env x ∧ x ∉ auxNames r.tr r.b r.nuser) 0 (r.restoreP E) ∧
-      ∀ ρ, interp M ls (r.restoreP E) ρ = interp (canonX M MJ r) ls E ρ := by
-  have hoff : ∀ x, x ∉ auxNames r.tr r.b r.nuser → canonX M MJ r x = M x := fun x hx => by
+      ∀ ρ, interp M ls (r.restoreP E) ρ = interp (canonX kp M MJ r) ls E ρ := by
+  have hoff : ∀ x, x ∉ auxNames r.tr r.b r.nuser → canonX kp M MJ r x = M x := fun x hx => by
     unfold canonX; rw [ite_eq_right hx]
   obtain ⟨Rest, X, hE⟩ := hE
   by_cases ha : r.tr.aux = []
@@ -193,7 +193,7 @@ theorem restoreP_read {M MJ : CInterp V} {env envJ envJ₁ : VEnv} {r : RBlock}
       ctor := fun c a hca Ic Ils Ds hh => ⟨Nc.ctorDom c a hca Ic Ils Ds hh, Nc.ctorClean c a hca Ic Ils Ds hh⟩,
       fin := by simp,
       other := fun x hx hns _ => ⟨hPe x hx hns, hns⟩ }
-  have hQ : ∀ ys, Ext (canonX M MJ r) ls r.b.params [] ys → Ext MJ ls r.b.params [] ys := fun ys h =>
+  have hQ : ∀ ys, Ext (canonX kp M MJ r) ls r.b.params [] ys → Ext MJ ls r.b.params [] ys := fun ys h =>
     (Ext.congrM (P := Dom envJ) hJ S.params_consts').mp h
   have hE' : E = if lam then Spec.lamTel r.b.params (if lam then Spec.lamTel Rest X else Spec.forallTel Rest X)
       else Spec.forallTel r.b.params (if lam then Spec.lamTel Rest X else Spec.forallTel Rest X) := by
@@ -207,7 +207,7 @@ theorem restoreP_read {M MJ : CInterp V} {env envJ envJ₁ : VEnv} {r : RBlock}
   exact interp_congr (hsc'.2.mono fun x hx => (hoff x hx.2).symm) ρ
 
 theorem smallProj_model_nested {M MJ : CInterp V} {env env' envJ envJ₁ : VEnv} {r : RBlock}
-    (hM : IsModel M env) (hG : Good env) (C : CanonR M env r MJ envJ envJ₁) (htr : r.tr.types ≠ [])
+    (hM : IsModel M env) (hG : Good env) (C : CanonR kp M env r MJ envJ envJ₁) (htr : r.tr.types ≠ [])
     {j : Nat} (hjn : j < r.nuser) (hnz : r.b.level.isAlwaysZero = false) {c : SCtor} (hcs : ctorsOf r.b j = [c])
     {nm : Nat → Name} (hrn : ∀ i < c.fields.length, nm i ∉ r.restoredNames)
     (hadd : r.addPiProj nm j c env = some env') :
@@ -230,15 +230,15 @@ theorem smallProj_model_nested {M MJ : CInterp V} {env env' envJ envJ₁ : VEnv}
     addFold_dom he (List.mem_map.mpr ⟨i, List.mem_range.mpr hi, rfl⟩)
   have hnmA : ∀ i < c.fields.length, nm i ∉ auxNames r.tr r.b r.nuser := fun i hi h =>
     hrn i hi (List.mem_append_left _ h)
-  let M' := piModel M r.b nm j c.fields.length
+  let M' := piModel kp M r.b nm j c.fields.length
   have hag : ∀ x, Dom env x → M' x = M x := fun x hx =>
     piModel_other fun i hi h => hfresh i hi (h ▸ hx)
-  have Nc' : NestCanon M' e r MJ := Nc.mono (fun _ ha => (C.aux_key ha).2.1) hle hag
-  let Mv := canonX M' MJ r
+  have Nc' : NestCanon kp M' e r MJ := Nc.mono (fun _ ha => (C.aux_key ha).2.1) hle hag
+  let Mv := canonX kp M' MJ r
   have hoff : ∀ x, x ∉ auxNames r.tr r.b r.nuser → Mv x = M' x := fun x hx => by
-    show canonX M' MJ r x = M' x
+    show canonX kp M' MJ r x = M' x
     unfold canonX; rw [ite_eq_right hx]
-  have hall : ∀ x, Dom e₂ x → Mv x = M₃ MJ r.b x := C.canonX_e₂ h2 h3 Nc hag
+  have hall : ∀ x, Dom e₂ x → Mv x = M₃ kp MJ r.b x := C.canonX_e₂ h2 h3 Nc hag
   have hJ : ∀ x, Dom envJ x → M x = Mv x := fun x hx => by
     rw [hoff x fun h => C.ms_not_dom h2 h3 (List.mem_append_left _ h) hx, hag x (Dom.mono C.le hx)]
   have hTJ : M (r.b.types[j]!).name = Mv (r.b.types[j]!).name := by
@@ -255,9 +255,9 @@ theorem smallProj_model_nested {M MJ : CInterp V} {env env' envJ envJ₁ : VEnv}
     · exact (constsIn_appN _ _).mpr ⟨hTJ, fun a ha =>
         (List.mem_append.mp ha).elim (fun h => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp h; trivial)
           (fun h => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp h; trivial)⟩
-  have hpi : ∀ k < c.fields.length, ∀ ls, Mv (nm k) ls = piVal Mv ls r.b j k := fun k hk ls => by
+  have hpi : ∀ k < c.fields.length, ∀ ls, Mv (nm k) ls = piVal kp Mv ls r.b j k := fun k hk ls => by
     rw [hoff _ (hnmA k hk)]
-    show piModel M r.b nm j c.fields.length (nm k) ls = _
+    show piModel kp M r.b nm j c.fields.length (nm k) ls = _
     rw [piModel_nm hnd' hk]
     exact lamTel_congrM' (P := fun x => M x = Mv x) (fun _ h => h) htel
   have hns : ∀ x ∈ auxNs r.tr r.b r.nuser, x ∈ auxMs r.tr r.b r.nuser := fun x h => List.mem_append_left _ h
@@ -368,7 +368,7 @@ theorem smallProj_model_nested {M MJ : CInterp V} {env env' envJ envJ₁ : VEnv}
   · exact absurd (by unfold Dom; rw [hold]; nofun) hn
 
 theorem smallEta_model_nested {M MJ : CInterp V} {env envJ envJ₁ : VEnv} {r : RBlock}
-    (hM : IsModel M env) (hG : Good env) (C : CanonR M env r MJ envJ envJ₁) (htr : r.tr.types ≠ [])
+    (hM : IsModel M env) (hG : Good env) (C : CanonR kp M env r MJ envJ envJ₁) (htr : r.tr.types ≠ [])
     {j : Nat} (hjn : j < r.nuser) {c : SCtor} (hcs : ctorsOf r.b j = [c])
     (hidx0 : (r.b.types[j]!).indices = []) {nm : Nat → Name}
     (hrn : ∀ i < c.fields.length, nm i ∉ r.restoredNames)
@@ -386,11 +386,11 @@ theorem smallEta_model_nested {M MJ : CInterp V} {env envJ envJ₁ : VEnv} {r : 
   have hdom : ∀ i < c.fields.length, Dom env (nm i) := fun i hi => by unfold Dom; rw [hk i hi]; nofun
   have hnmA : ∀ i < c.fields.length, nm i ∉ auxNames r.tr r.b r.nuser := fun i hi h =>
     hrn i hi (List.mem_append_left _ h)
-  let Mv := canonX M MJ r
+  let Mv := canonX kp M MJ r
   have hoff : ∀ x, x ∉ auxNames r.tr r.b r.nuser → Mv x = M x := fun x hx => by
-    show canonX M MJ r x = M x
+    show canonX kp M MJ r x = M x
     unfold canonX; rw [ite_eq_right hx]
-  have hall : ∀ x, Dom e₂ x → Mv x = M₃ MJ r.b x := C.canonX_e₂ h2 h3 Nc fun _ _ => rfl
+  have hall : ∀ x, Dom e₂ x → Mv x = M₃ kp MJ r.b x := C.canonX_e₂ h2 h3 Nc fun _ _ => rfl
   have hJ : ∀ x, Dom envJ x → M x = Mv x := fun x hx =>
     (hoff x fun h => C.ms_not_dom h2 h3 (List.mem_append_left _ h) hx).symm
   have hns : ∀ x ∈ auxNs r.tr r.b r.nuser, x ∈ auxMs r.tr r.b r.nuser := fun x h => List.mem_append_left _ h

@@ -35,31 +35,11 @@ theorem indApp_tσ (b : SBlock) {j L : Nat} (ls : List VLevel) {as : List VExpr}
   simp only [Spec.var] at hv ⊢
   exact hv
 
-theorem hasType_appN_res_sort {env : VEnv} (hI : env.InjChain) (henv : env.Ordered) {U : Nat} {Γ : List VExpr}
-    (hΓ : OnCtx Γ (env.IsType U)) : ∀ (as tel : List VExpr) (f res : VExpr) (σ : Subst) {R : VExpr},
-    as.length = tel.length → env.HasType U Γ (appN f as) R →
-    env.HasType U Γ f ((Soulgem.forallTel tel res).subst σ) →
-    ∃ u, env.IsDefEq U Γ R (res.subst (tσ σ as)) (.sort u)
-  | [], [], f, res, σ, _, _, h, hf => by
-    obtain ⟨u, e⟩ := hI.uniq henv hΓ h hf
-    exact ⟨u, e⟩
-  | [], _ :: _, _, _, _, _, hl, _, _ => absurd hl (by simp)
-  | _ :: _, [], _, _, _, _, hl, _, _ => absurd hl (by simp)
-  | a :: as, A :: tel, f, res, σ, _, hl, h, hf => by
-    obtain ⟨T, hT⟩ := appN_head_typed henv hΓ as (.app f a) h
-    obtain ⟨A', B', hf', ha⟩ := HasType.app_inv henv hΓ hT
-    obtain ⟨u, e⟩ := hI.uniq henv hΓ hf hf'
-    obtain ⟨⟨v, eA⟩, -⟩ := hI.forallE_inv' henv hΓ ⟨_, e⟩
-    have ha' : env.HasType U Γ a (A.subst σ) := .defeqDF eA.symm ha
-    have hfa : env.HasType U Γ (.app f a) ((Soulgem.forallTel tel res).subst (σ.cons a)) := by
-      have := IsDefEq.appDF hf ha'; rwa [inst_subst_lift] at this
-    exact hasType_appN_res_sort hI henv hΓ as tel (.app f a) res (σ.cons a) (by simpa using hl) h hfa
-
 section IntroLvl
 variable {K : Base} {P : RowKind} (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U))
 include henv hΓ₀
 
-theorem aux_introLvl {p : RuleP} (hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
+theorem aux_introLvl {kp : Soulgem.Spec.KProfile} {p : RuleP} (hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
     (hnC : p.ctorC = (iCtor bJ jJ qJ).name)
     (hnp : p.introPar.length = bJ.nparams) (hnf : p.nf = (iCtor bJ jJ qJ).fields.length)
     (hLs : p.ctorLs.length = bJ.uvars) (hid : (iCtor bJ jJ qJ).idx = [])
@@ -69,7 +49,7 @@ theorem aux_introLvl {p : RuleP} (hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
     (hTT : TelTyped E p.uvars [] p.tel p.lb p.res)
     {ls ls0 : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U) (hls0 : ∀ l ∈ ls0, l.WF K.U)
     (e0 : List.Forall₂ (· ≈ ·) ls0 ls)
-    {ls' : List VLevel} (_hls'wf : ∀ l ∈ ls', l.WF K.U) (hbl : blockLs bJ ls' = p.ctorLs.map (VLevel.inst ls0))
+    {ls' : List VLevel} (_hls'wf : ∀ l ∈ ls', l.WF K.U) (hbl : blockLs kp bJ ls' = p.ctorLs.map (VLevel.inst ls0))
     {es0 : List (VExpr × VExpr × List Tok)} {σ0 : Subst} {ρ0 : SEnv}
     (htel0 : TelRaw K (rowO K P) (p.tel.map (VExpr.instL ls0)) .id ρnil es0 σ0 ρ0) :
     K.env.IsDefEq K.U K.Γ ((p.intro.instL ls0).subst σ0) ((p.intro.instL ls).subst σ0)
@@ -104,21 +84,21 @@ theorem aux_introLvl {p : RuleP} (hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
   have hintroE0 : p.intro.instL ls0 = appN (.const (iCtor bJ jJ qJ).name lsJ) as0 := by
     show (appN (.const p.ctorC p.ctorLs) (p.introPar ++ Spec.vars (p.pre + p.nf) p.pre p.nf)).instL ls0 = _
     rw [instL_appN, List.map_append, vars_instL, ← hnC]; rfl
-  have hresJ := ctor_type_instL hF ls'
+  have hresJ := ctor_type_instL (kp := kp) hF ls'
   rw [hbl] at hresJ
-  have hc0 : (Soulgem.forallTel (ctorTel bJ jJ qJ ls')
+  have hc0 : (Soulgem.forallTel (ctorTel kp bJ jJ qJ ls')
       ((bJ.indApp jJ (bJ.nparams + (iCtor bJ jJ qJ).fields.length) (iCtor bJ jJ qJ).idx).instL lsJ)).ClosedN 0 := by
-    have hh : (Soulgem.forallTel (ctorTel bJ jJ qJ ls')
-        ((bJ.indApp jJ (bJ.nparams + (iCtor bJ jJ qJ).fields.length) (iCtor bJ jJ qJ).idx).instL (blockLs bJ ls'))).ClosedN 0 := by
+    have hh : (Soulgem.forallTel (ctorTel kp bJ jJ qJ ls')
+        ((bJ.indApp jJ (bJ.nparams + (iCtor bJ jJ qJ).fields.length) (iCtor bJ jJ qJ).idx).instL (blockLs kp bJ ls'))).ClosedN 0 := by
       rw [← ctor_type_instL hF ls']; rw [hbl]; exact (hE.closedC hcC).instL
     rwa [hbl] at hh
   have hhead : E.HasType K.U tI.reverse (.const (iCtor bJ jJ qJ).name lsJ)
-      ((Soulgem.forallTel (ctorTel bJ jJ qJ ls')
+      ((Soulgem.forallTel (ctorTel kp bJ jJ qJ ls')
         ((bJ.indApp jJ (bJ.nparams + (iCtor bJ jJ qJ).fields.length) (iCtor bJ jJ qJ).idx).instL lsJ)).subst .id) := by
     rw [subst_id, ← hresJ]; exact HasType.const hcC hlsJwf hlsJlen
   have hty0 : E.HasType K.U tI.reverse (appN (.const (iCtor bJ jJ qJ).name lsJ) as0) (A_p.instL ls0) := by
     rw [← hintroE0]; exact (IsDefEq.hasType hL).1
-  obtain ⟨u, hu⟩ := hasType_appN_res_sort hI hE hΓ0 as0 (ctorTel bJ jJ qJ ls') _ _ .id
+  obtain ⟨u, hu⟩ := hasType_appN_res_sort hI hE hΓ0 as0 (ctorTel kp bJ jJ qJ ls') _ _ .id
     (by rw [hasl]; simp [ctorTel, hF.plen]) hty0 hhead
   have hL' := IsDefEq.defeqDF hu hL
   have hTy := TelTyped.isType hE hTTl trivial

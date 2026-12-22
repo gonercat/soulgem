@@ -5,7 +5,7 @@ public import Init.Data.String.Basic
 
 @[expose] public section
 
-/-! `JV.parse`: `Lean.Json.parse` (`Json.Parser.any`) on bytes, total by fuel, onto a tape; `JV` is a value on it. -/
+/-! `JV.parse` -/
 
 namespace Sgcheck
 

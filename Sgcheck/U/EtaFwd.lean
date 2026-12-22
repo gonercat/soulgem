@@ -23,21 +23,21 @@ theorem entσ_snoc (l : List (VExpr × VExpr × List Tok)) (x : VExpr × VExpr �
 section Pair
 variable {K : Base} {E : VEnv}
 
-theorem entriesPair (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
-    (H : EtaBase E b c) {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U) {O : Oracle}
+theorem entriesPair {kp : Soulgem.Spec.KProfile} (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
+    (H : EtaBase kp E b c) {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U) {O : Oracle}
     {er es : List (VExpr × VExpr × List Tok)} {σ1 σ2 : VExpr.Subst} {ρ1 ρ2 : SEnv}
-    (hr : TelRaw K O ((iotaTel b 0 0).map (VExpr.instL ls)) .id ρnil er σ1 ρ1)
-    (he : TelRaw K O ((iotaTel b 0 0).map (VExpr.instL ls)) .id ρnil es σ2 ρ2)
+    (hr : TelRaw K O ((iotaTel kp b 0 0).map (VExpr.instL ls)) .id ρnil er σ1 ρ1)
+    (he : TelRaw K O ((iotaTel kp b 0 0).map (VExpr.instL ls)) .id ρnil es σ2 ρ2)
     (hP : ∀ i < b.nparams, TmEq K (er[i]!).1 (er[i]!).2.1 (es[i]!).2.1) {a : Nat} (ha : a ≤ c.fields.length)
     (hF : ∀ k < a, TmEq K (er[b.nparams + 2 + k]!).1 (er[b.nparams + 2 + k]!).2.1 (es[b.nparams + 2 + k]!).2.1) :
     Ctx.SubstEq K.env K.U K.Γ (entσ .id (er.take b.nparams ++ (er.drop (b.nparams + 2)).take a))
       (entσ .id (es.take b.nparams ++ (es.drop (b.nparams + 2)).take a))
-      ((b.fieldCtx c a).map (VExpr.instL (blockLs b ls))) := by
-  have hlsB := blockLs_wf (b := b) hls
+      ((b.fieldCtx c a).map (VExpr.instL (blockLs kp b ls))) := by
+  have hlsB := blockLs_wf (b := b) (kp := kp) hls
   have hlr := es_length_eta H.facts H.hc hr
   have hle' := es_length_eta H.facts H.hc he
   have WP : ∀ i ≤ b.nparams, Ctx.SubstEq K.env K.U K.Γ (entσ .id (er.take i)) (entσ .id (es.take i))
-      ((b.params.take i).reverse.map (VExpr.instL (blockLs b ls))) := by
+      ((b.params.take i).reverse.map (VExpr.instL (blockLs kp b ls))) := by
     intro i
     induction i with
     | zero => intro _; simp only [List.take_zero, List.reverse_nil, List.map_nil]; exact .nil
@@ -52,7 +52,7 @@ theorem entriesPair (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U
         rw [List.take_add_one, List.getElem?_eq_getElem hil, getElem!_pos b.params i hil]; simp
       rw [e, List.map_cons, entσ_take_succ er hier, entσ_take_succ es hies]
       obtain ⟨u, hu⟩ := hP'.1
-      refine .cons (u := u.inst (blockLs b ls)) hW (((hu.instL hlsB).mono hle)) ?_
+      refine .cons (u := u.inst (blockLs kp b ls)) hW (((hu.instL hlsB).mono hle)) ?_
       · have htyp := TelRaw.entry_typed hr i hier
         have hty := TelRaw.entry_type hr i hier (by simp [iotaTel_eta H.facts H.hc, preTel_len_eta H.hc]; omega)
         rw [tel_param H.facts H.hc ls (by omega) (by simp [iotaTel_eta H.facts H.hc, preTel_len_eta H.hc]; omega)] at hty
@@ -71,7 +71,7 @@ theorem entriesPair (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U
         (es[b.nparams + 2 + k]!).2.1) →
       Ctx.SubstEq K.env K.U K.Γ (entσ .id (er.take b.nparams ++ (er.drop (b.nparams + 2)).take a))
       (entσ .id (es.take b.nparams ++ (es.drop (b.nparams + 2)).take a))
-      ((b.fieldCtx c a).map (VExpr.instL (blockLs b ls))) := by
+      ((b.fieldCtx c a).map (VExpr.instL (blockLs kp b ls))) := by
     intro a
     induction a with
     | zero =>
@@ -93,7 +93,7 @@ theorem entriesPair (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U
         rw [List.take_add_one, List.getElem?_eq_getElem (by simp; omega), Option.toList_some, List.getElem_drop]
         simp
       rw [fieldCtx_succ b c ha', List.map_cons, e1 er hesr, e1 es hese, entσ_snoc, entσ_snoc]
-      refine .cons (u := ((c.fields[a]!).sort).inst (blockLs b ls)) hW
+      refine .cons (u := ((c.fields[a]!).sort).inst (blockLs kp b ls)) hW
         (((H.hFt a ha').1.instL hlsB).mono hle) ?_
       have htyp := TelRaw.entry_typed hr (b.nparams + 2 + a) hesr
       have hty := entry_field_type H.facts H.hc hr ha'
@@ -128,13 +128,13 @@ theorem tau_param {es : List (VExpr × VExpr × List Tok)} (hes : es.length = b.
       (es.take b.nparams).length - 1 - j := by omega
   simp only [e]
 
-theorem fieldTy_tau {E : VEnv} (H : EtaEnv E b c) (ls : List VLevel) {es : List (VExpr × VExpr × List Tok)}
+theorem fieldTy_tau {kp : Soulgem.Spec.KProfile} {E : VEnv} (H : EtaEnv kp E b c) (ls : List VLevel) {es : List (VExpr × VExpr × List Tok)}
     (hctx : CtxOK E b b.params.reverse b.nparams)
     (hes : es.length = b.nparams + 2 + c.fields.length) {a : Nat} (ha : a < c.fields.length) :
-    (((c.fields[a]!).ty.subst (b.rhoH c (b.nparams + 1) (var (b.nparams + 1) b.nparams) a)).instL (blockLs b ls)).subst
-        ((entσ .id (es.take b.nparams)).cons (b.mkA c ls es)) =
-      (((c.fields[a]!).ty.subst (b.rhoH c (b.nparams + c.fields.length) (b.mkTm c b.nparams) a)).instL
-        (blockLs b ls)).subst (entσ .id (es.take b.nparams ++ es.drop (b.nparams + 2))) := by
+    (((c.fields[a]!).ty.subst (b.rhoH kp c (b.nparams + 1) (var (b.nparams + 1) b.nparams) a)).instL (blockLs kp b ls)).subst
+        ((entσ .id (es.take b.nparams)).cons (b.mkA kp c ls es)) =
+      (((c.fields[a]!).ty.subst (b.rhoH kp c (b.nparams + c.fields.length) (b.mkTm c b.nparams) a)).instL
+        (blockLs kp b ls)).subst (entσ .id (es.take b.nparams ++ es.drop (b.nparams + 2))) := by
   rw [instL_subst_subst, instL_subst_subst]
   refine subst_congr_closed (H.facts.fclosed a ha).instL fun k hk => ?_
   by_cases hka : k < a
@@ -142,9 +142,9 @@ theorem fieldTy_tau {E : VEnv} (H : EtaEnv E b c) (ls : List VLevel) {es : List 
     exact (projVM_tau H hctx ls hes (a := a - 1 - k) (by omega)).symm
   · simp only [rhoH, ite_eq_right hka]
     have hk' : k - a < b.nparams := by
-      have := (H.facts.fclosed a ha).instL (ls := blockLs b ls)
+      have := (H.facts.fclosed a ha).instL (ls := blockLs kp b ls)
       omega
-    show ((VExpr.bvar _).instL _).subst ((entσ .id (es.take b.nparams)).cons (b.mkA c ls es)) = _
+    show ((VExpr.bvar _).instL _).subst ((entσ .id (es.take b.nparams)).cons (b.mkA kp c ls es)) = _
     simp only [VExpr.instL, VExpr.subst]
     rw [show k - a + (b.nparams + 1 - b.nparams) = (k - a) + 1 by omega,
       show k - a + (b.nparams + c.fields.length - b.nparams) = (k - a) + c.fields.length by omega,
@@ -156,7 +156,7 @@ end Types
 section Major
 variable {K : Base} {E : VEnv}
 
-theorem mkRaw_typed (H : EtaEnv E b c) (h : CtxOK E b b.params.reverse b.nparams) :
+theorem mkRaw_typed {kp : Soulgem.Spec.KProfile} (H : EtaEnv kp E b c) (h : CtxOK E b b.params.reverse b.nparams) :
     E.HasType b.uvars (b.fieldCtx c c.fields.length) (b.mkTm c b.nparams) (b.Sd (b.nparams + c.fields.length)) := by
   have hlen : (vars (b.nparams + c.fields.length) b.nparams c.fields.length).length = c.fields.length := by
     simp [vars]
@@ -164,18 +164,18 @@ theorem mkRaw_typed (H : EtaEnv E b c) (h : CtxOK E b b.params.reverse b.nparams
   rw [tsub_f H.facts rfl (Nat.le_refl _) h', vars_getElem _ _ _ _ _]
   exact fieldVarRaw H.toEtaBase h'
 
-theorem blockLs_equiv {ls ls0 : List VLevel} (e0 : List.Forall₂ (· ≈ ·) ls0 ls) :
-    List.Forall₂ (· ≈ ·) (blockLs b ls0) (blockLs b ls) := by
+theorem blockLs_equiv {kp : Soulgem.Spec.KProfile} {ls ls0 : List VLevel} (e0 : List.Forall₂ (· ≈ ·) ls0 ls) :
+    List.Forall₂ (· ≈ ·) (blockLs kp b ls0) (blockLs kp b ls) := by
   unfold blockLs
-  induction b.blockLevels with
+  induction (b.blockLevels kp) with
   | nil => exact .nil
   | cons l ls' ih => exact .cons (VLevel.inst_congr (show l ≈ l from rfl) e0) ih
 
-theorem Sd_tau (ls : List VLevel) {es : List (VExpr × VExpr × List Tok)}
+theorem Sd_tau {kp : Soulgem.Spec.KProfile} (ls : List VLevel) {es : List (VExpr × VExpr × List Tok)}
     (hes : es.length = b.nparams + 2 + c.fields.length) :
-    ((b.Sd (b.nparams + c.fields.length)).instL (blockLs b ls)).subst
+    ((b.Sd (b.nparams + c.fields.length)).instL (blockLs kp b ls)).subst
         (entσ .id (es.take b.nparams ++ es.drop (b.nparams + 2))) =
-      ((b.Sd b.nparams).instL (blockLs b ls)).subst (entσ .id (es.take b.nparams)) := by
+      ((b.Sd b.nparams).instL (blockLs kp b ls)).subst (entσ .id (es.take b.nparams)) := by
   unfold SBlock.Sd
   rw [spec_appN_eq, Glued.instL_appN, Glued.subst_appN, spec_appN_eq, Glued.instL_appN, Glued.subst_appN]
   congr 1
@@ -197,40 +197,40 @@ end Major
 section Conv
 variable {K : Base} {E : VEnv}
 
-theorem mkA_lvl (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
-    (H : EtaEnv E b c) (hctx : CtxOK E b b.params.reverse b.nparams) {ls ls0 : List VLevel}
+theorem mkA_lvl {kp : Soulgem.Spec.KProfile} (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
+    (H : EtaEnv kp E b c) (hctx : CtxOK E b b.params.reverse b.nparams) {ls ls0 : List VLevel}
     (hls : ∀ l ∈ ls, l.WF K.U) (hls0 : ∀ l ∈ ls0, l.WF K.U) (e0 : List.Forall₂ (· ≈ ·) ls0 ls) {O : Oracle}
     {es es0 : List (VExpr × VExpr × List Tok)} {σ σ0 : VExpr.Subst} {ρ ρ0 : SEnv}
-    (_he : TelRaw K O ((iotaTel b 0 0).map (VExpr.instL ls)) .id ρnil es σ ρ)
-    (he0 : TelRaw K O ((iotaTel b 0 0).map (VExpr.instL ls0)) .id ρnil es0 σ0 ρ0)
+    (_he : TelRaw K O ((iotaTel kp b 0 0).map (VExpr.instL ls)) .id ρnil es σ ρ)
+    (he0 : TelRaw K O ((iotaTel kp b 0 0).map (VExpr.instL ls0)) .id ρnil es0 σ0 ρ0)
     (hsame : entσ .id (es0.take b.nparams ++ es0.drop (b.nparams + 2)) =
       entσ .id (es.take b.nparams ++ es.drop (b.nparams + 2))) :
-    K.env.IsDefEq K.U K.Γ (b.mkA c ls0 es0) (b.mkA c ls es)
-      (((b.Sd b.nparams).instL (blockLs b ls0)).subst (entσ .id (es0.take b.nparams))) := by
+    K.env.IsDefEq K.U K.Γ (b.mkA kp c ls0 es0) (b.mkA kp c ls es)
+      (((b.Sd b.nparams).instL (blockLs kp b ls0)).subst (entσ .id (es0.take b.nparams))) := by
   have W := entriesW hKo hΓ₀ hle H.toEtaBase hls0 he0
-  have h1 := IsDefEq.instL_r H.ordered (fieldCtx_ok H.toEtaBase _ (Nat.le_refl _)) (blockLs_wf (b := b) hls0)
-    (blockLs_wf (b := b) hls) (blockLs_equiv e0) (mkRaw_typed H hctx)
+  have h1 := IsDefEq.instL_r H.ordered (fieldCtx_ok H.toEtaBase _ (Nat.le_refl _)) (blockLs_wf (b := b) (kp := kp) hls0)
+    (blockLs_wf (b := b) (kp := kp) hls) (blockLs_equiv e0) (mkRaw_typed H hctx)
   have h2 := (h1.mono hle).substDF hKo W.wf hΓ₀ W
   rw [Sd_tau ls0 (es_length_eta H.facts H.hc he0)] at h2
   unfold mkA
   rw [← hsame]
   exact h2
 
-theorem fieldTy_conv (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
-    (H : EtaEnv E b c) (hctx : CtxOK E b b.params.reverse b.nparams) {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U)
+theorem fieldTy_conv {kp : Soulgem.Spec.KProfile} (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
+    (H : EtaEnv kp E b c) (hctx : CtxOK E b b.params.reverse b.nparams) {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U)
     {O : Oracle} {es : List (VExpr × VExpr × List Tok)} {σ' : VExpr.Subst} {ρ' : SEnv}
-    (htel : TelRaw K O ((iotaTel b 0 0).map (VExpr.instL ls)) .id ρnil es σ' ρ') {a : Nat} (ha : a < c.fields.length) :
+    (htel : TelRaw K O ((iotaTel kp b 0 0).map (VExpr.instL ls)) .id ρnil es σ' ρ') {a : Nat} (ha : a < c.fields.length) :
     ∃ u, K.env.IsDefEq K.U K.Γ
-      ((((c.fields[a]!).ty.subst (b.rhoH c (b.nparams + 1) (var (b.nparams + 1) b.nparams) a)).instL
-        (blockLs b ls)).subst ((entσ .id (es.take b.nparams)).cons (b.mkA c ls es)))
+      ((((c.fields[a]!).ty.subst (b.rhoH kp c (b.nparams + 1) (var (b.nparams + 1) b.nparams) a)).instL
+        (blockLs kp b ls)).subst ((entσ .id (es.take b.nparams)).cons (b.mkA kp c ls es)))
       (es[b.nparams + 2 + a]'(by rw [es_length_eta H.facts H.hc htel]; omega)).1 (.sort u) := by
   have hes := es_length_eta H.facts H.hc htel
-  have hlsB := blockLs_wf (b := b) hls
+  have hlsB := blockLs_wf (b := b) (kp := kp) hls
   have W := entriesW hKo hΓ₀ hle H.toEtaBase hls htel
   have hconv := substK hKo hΓ₀ hle hlsB (H.hFt a ha).1 (projPair_K hKo hΓ₀ hle hlsB H hctx W (a := a) (by omega))
   rw [psiA_tau ls hes (by omega), ← entry_field_type H.facts H.hc htel ha] at hconv
-  have eT := instL_subst_subst (blockLs b ls) (c.fields[a]!).ty
-    (b.rhoH c (b.nparams + c.fields.length) (b.mkTm c b.nparams) a)
+  have eT := instL_subst_subst (blockLs kp b ls) (c.fields[a]!).ty
+    (b.rhoH kp c (b.nparams + c.fields.length) (b.mkTm c b.nparams) a)
     (entσ .id (es.take b.nparams ++ es.drop (b.nparams + 2)))
   rw [← eT, ← fieldTy_tau H ls hctx hes ha] at hconv
   exact ⟨_, hconv⟩
@@ -240,24 +240,24 @@ end Conv
 section Core
 variable {K : Base} {E : VEnv}
 
-theorem fieldAt_rhoH {d : Nat} (F : EtaFacts b c) (hd : b.nparams ≤ d) (y : VExpr) {a : Nat}
+theorem fieldAt_rhoH {kp : Soulgem.Spec.KProfile} {d : Nat} (F : EtaFacts kp b c) (hd : b.nparams ≤ d) (y : VExpr) {a : Nat}
     (ha : a < c.fields.length) :
-    b.fieldAt c d y a = (c.fields[a]!).ty.subst (b.rhoH c d y a) := by
+    b.fieldAt kp c d y a = (c.fields[a]!).ty.subst (b.rhoH kp c d y a) := by
   rw [fieldAt_eq d a (F.fclosed a ha) y, subst_rhoG_eq_rhoH hd y (F.fclosed a ha)]
 
-theorem m2_fields (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
-    (H : EtaEnv E b c) (hctx : CtxOK E b b.params.reverse b.nparams) {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U)
+theorem m2_fields {kp : Soulgem.Spec.KProfile} (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
+    (H : EtaEnv kp E b c) (hctx : CtxOK E b b.params.reverse b.nparams) {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U)
     {O : Oracle} {er es : List (VExpr × VExpr × List Tok)} {σ1 σ2 : VExpr.Subst} {ρ1 ρ2 : SEnv}
-    (hr : TelRaw K O ((iotaTel b 0 0).map (VExpr.instL ls)) .id ρnil er σ1 ρ1)
-    (he : TelRaw K O ((iotaTel b 0 0).map (VExpr.instL ls)) .id ρnil es σ2 ρ2)
+    (hr : TelRaw K O ((iotaTel kp b 0 0).map (VExpr.instL ls)) .id ρnil er σ1 ρ1)
+    (he : TelRaw K O ((iotaTel kp b 0 0).map (VExpr.instL ls)) .id ρnil es σ2 ρ2)
     (hP : ∀ i < b.nparams, TmEq K (er[i]!).1 (er[i]!).2.1 (es[i]!).2.1) {mj : VExpr}
-    (hmj : K.env.IsDefEq K.U K.Γ mj (b.mkA c ls es) (((b.Sd b.nparams).instL (blockLs b ls)).subst
+    (hmj : K.env.IsDefEq K.U K.Γ mj (b.mkA kp c ls es) (((b.Sd b.nparams).instL (blockLs kp b ls)).subst
       (entσ .id (er.take b.nparams))))
     (hb : ∀ a < c.fields.length, TmEq K (er[b.nparams + 2 + a]!).1 (er[b.nparams + 2 + a]!).2.1
-      (((b.projB c a).instL (blockLs b ls)).subst ((entσ .id (er.take b.nparams)).cons mj))) :
+      (((b.projB kp c a).instL (blockLs kp b ls)).subst ((entσ .id (er.take b.nparams)).cons mj))) :
     ∀ a < c.fields.length, TmEq K (er[b.nparams + 2 + a]!).1 (er[b.nparams + 2 + a]!).2.1
       (es[b.nparams + 2 + a]!).2.1 := by
-  have hlsB := blockLs_wf (b := b) hls
+  have hlsB := blockLs_wf (b := b) (kp := kp) hls
   have hlr := es_length_eta H.facts H.hc hr
   have hle' := es_length_eta H.facts H.hc he
   obtain ⟨hcons, hz⟩ := ctxOK_cons H.toEtaBase hctx
@@ -274,9 +274,9 @@ theorem m2_fields (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U))
     simp only [fieldCtx, List.take_zero, List.map_nil, List.append_nil,
     ] at W0
     have Wm : Ctx.SubstEq K.env K.U K.Γ ((entσ .id (er.take b.nparams)).cons mj)
-        ((entσ .id (es.take b.nparams)).cons (b.mkA c ls es))
-        ((b.Sd b.nparams :: b.params.reverse).map (VExpr.instL (blockLs b ls))) :=
-      .cons (u := uS.inst (blockLs b ls)) W0 ((huS.instL hlsB).mono hle) hmj
+        ((entσ .id (es.take b.nparams)).cons (b.mkA kp c ls es))
+        ((b.Sd b.nparams :: b.params.reverse).map (VExpr.instL (blockLs kp b ls))) :=
+      .cons (u := uS.inst (blockLs kp b ls)) W0 ((huS.instL hlsB).mono hle) hmj
     have hty := projVM0_typedE H hcons.1 hcons.2.1 hz ha
     have hr1 := substK hKo hΓ₀ hle hlsB hty Wm
     have hTy := (hty.isType H.ordered hcons.2.1)
@@ -306,17 +306,17 @@ end Core
 section Wrap
 variable {K : Base} {E : VEnv}
 
-theorem m2_row (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
-    (H : EtaEnv E b c) (hctx : CtxOK E b b.params.reverse b.nparams) {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U)
+theorem m2_row {kp : Soulgem.Spec.KProfile} (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
+    (H : EtaEnv kp E b c) (hctx : CtxOK E b b.params.reverse b.nparams) {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U)
     {O : Oracle} {esPre fE es : List (VExpr × VExpr × List Tok)} {σ1 σ2 : VExpr.Subst} {ρ1 ρ2 : SEnv}
     (hlP : esPre.length = b.nparams + 2)
-    (hr : TelRaw K O ((iotaTel b 0 0).map (VExpr.instL ls)) .id ρnil (esPre ++ fE) σ1 ρ1)
-    (he : TelRaw K O ((iotaTel b 0 0).map (VExpr.instL ls)) .id ρnil es σ2 ρ2)
+    (hr : TelRaw K O ((iotaTel kp b 0 0).map (VExpr.instL ls)) .id ρnil (esPre ++ fE) σ1 ρ1)
+    (he : TelRaw K O ((iotaTel kp b 0 0).map (VExpr.instL ls)) .id ρnil es σ2 ρ2)
     (hP : ∀ i < b.nparams, TmEq K (esPre[i]!).1 (esPre[i]!).2.1 (es[i]!).2.1) {mj : VExpr}
-    (hmj : K.env.IsDefEq K.U K.Γ mj (b.mkA c ls es) (((b.Sd b.nparams).instL (blockLs b ls)).subst
+    (hmj : K.env.IsDefEq K.U K.Γ mj (b.mkA kp c ls es) (((b.Sd b.nparams).instL (blockLs kp b ls)).subst
       (entσ .id (esPre.take b.nparams))))
     (hb : ∀ a < c.fields.length, TmEq K (fE[a]!).1 (fE[a]!).2.1
-      (((b.projB c a).instL (blockLs b ls)).subst ((entσ .id (esPre.take b.nparams)).cons mj))) :
+      (((b.projB kp c a).instL (blockLs kp b ls)).subst ((entσ .id (esPre.take b.nparams)).cons mj))) :
     ∀ a < c.fields.length, TmEq K (fE[a]!).1 (fE[a]!).2.1 (es[b.nparams + 2 + a]!).2.1 := by
   have hlr := es_length_eta H.facts H.hc hr
   have hfl : fE.length = c.fields.length := by simp at hlr; omega
@@ -365,22 +365,22 @@ theorem tau_f2 {es es0 : List (VExpr × VExpr × List Tok)}
   entσ_f2 _ (forall₂_append_intro (f2_take _ (forall₂_imp (fun _ _ h => by rw [h]) hsame))
     (f2_drop _ (forall₂_imp (fun _ _ h => by rw [h]) hsame)))
 
-theorem m2_major (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
-    (H : EtaEnv E b c) (hctx : CtxOK E b b.params.reverse b.nparams) {ls ls0 : List VLevel}
+theorem m2_major {kp : Soulgem.Spec.KProfile} (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
+    (H : EtaEnv kp E b c) (hctx : CtxOK E b b.params.reverse b.nparams) {ls ls0 : List VLevel}
     (hls : ∀ l ∈ ls, l.WF K.U) (hls0 : ∀ l ∈ ls0, l.WF K.U) (e0 : List.Forall₂ (· ≈ ·) ls0 ls) {O : Oracle}
     {esPre fE es es0 : List (VExpr × VExpr × List Tok)} {σ1 σ2 σ3 : VExpr.Subst} {ρ1 ρ2 ρ3 : SEnv}
-    (hr : TelRaw K O ((iotaTel b 0 0).map (VExpr.instL ls0)) .id ρnil (esPre ++ fE) σ1 ρ1)
-    (he : TelRaw K O ((iotaTel b 0 0).map (VExpr.instL ls)) .id ρnil es σ2 ρ2)
-    (he0 : TelRaw K O ((iotaTel b 0 0).map (VExpr.instL ls0)) .id ρnil es0 σ3 ρ3)
+    (hr : TelRaw K O ((iotaTel kp b 0 0).map (VExpr.instL ls0)) .id ρnil (esPre ++ fE) σ1 ρ1)
+    (he : TelRaw K O ((iotaTel kp b 0 0).map (VExpr.instL ls)) .id ρnil es σ2 ρ2)
+    (he0 : TelRaw K O ((iotaTel kp b 0 0).map (VExpr.instL ls0)) .id ρnil es0 σ3 ρ3)
     (hsame : List.Forall₂ (fun e0 e => e0.2 = e.2) es0 es)
     (hlP : esPre.length = b.nparams + 2)
     (hP : ∀ i < b.nparams, TmEq K (esPre[i]!).1 (esPre[i]!).2.1 (es0[i]!).2.1) {maj : VExpr × VExpr × List Tok}
     (hmajT : K.env.HasType K.U K.Γ maj.2.1 maj.1)
-    (hmajC : TyEq K K.Γ maj.1 (((b.Sd b.nparams).instL (blockLs b ls0)).subst (entσ .id (esPre.take b.nparams))))
-    (hmaj : TmEq K maj.1 maj.2.1 (b.mkA c ls es)) :
-    K.env.IsDefEq K.U K.Γ maj.2.1 (b.mkA c ls0 es0) (((b.Sd b.nparams).instL (blockLs b ls0)).subst
+    (hmajC : TyEq K K.Γ maj.1 (((b.Sd b.nparams).instL (blockLs kp b ls0)).subst (entσ .id (esPre.take b.nparams))))
+    (hmaj : TmEq K maj.1 maj.2.1 (b.mkA kp c ls es)) :
+    K.env.IsDefEq K.U K.Γ maj.2.1 (b.mkA kp c ls0 es0) (((b.Sd b.nparams).instL (blockLs kp b ls0)).subst
       (entσ .id (esPre.take b.nparams))) := by
-  have hlsB0 := blockLs_wf (b := b) hls0
+  have hlsB0 := blockLs_wf (b := b) (kp := kp) hls0
   have hlr := es_length_eta H.facts H.hc hr
   have hn : b.nparams ≤ esPre.length := by omega
   have L2 : ∀ i < b.nparams, (esPre ++ fE)[i]! = esPre[i]! := fun i hi => by
@@ -389,7 +389,7 @@ theorem m2_major (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) 
     (a := 0) (by omega) (fun k hk => absurd hk (by omega))
   simp only [fieldCtx, List.take_zero, List.map_nil, List.append_nil] at W0
   rw [List.take_append_of_le_length hn] at W0
-  have h1 : K.env.IsDefEq K.U K.Γ maj.2.1 (b.mkA c ls es) maj.1 := by
+  have h1 : K.env.IsDefEq K.U K.Γ maj.2.1 (b.mkA kp c ls es) maj.1 := by
     rcases hmaj with h | h
     · rw [← h]; exact hmajT
     · exact h
@@ -402,13 +402,13 @@ theorem m2_major (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) 
 
 end Major2
 
-def EtaIn (b : SBlock) (env : VEnv) (n : Name) : Prop :=
-  ∃ c, b.etaCtor? = some c ∧ n = (b.types[0]!).name ∧ (∃ rS, b.etaRuleS = some rS ∧ env.defeqs rS) ∧
-    ∃ E, E ≤ env ∧ EtaEnv E b c ∧ CtxOK E b b.params.reverse b.nparams
+def EtaIn (kp : Soulgem.Spec.KProfile) (b : SBlock) (env : VEnv) (n : Name) : Prop :=
+  ∃ c, b.etaCtor? kp = some c ∧ n = (b.types[0]!).name ∧ (∃ rS, b.etaRuleS kp = some rS ∧ env.defeqs rS) ∧
+    ∃ E, E ≤ env ∧ EtaEnv kp E b c ∧ CtxOK E b b.params.reverse b.nparams
 
-def EtaAt (K : Base) (b : SBlock) : Prop :=
-  ∀ c, b.etaCtor? = some c → K.etaT (b.types[0]!).name →
-    ∃ E, E ≤ K.env ∧ EtaEnv E b c ∧ CtxOK E b b.params.reverse b.nparams
+def EtaAt (kp : Soulgem.Spec.KProfile) (K : Base) (b : SBlock) : Prop :=
+  ∀ c, b.etaCtor? kp = some c → K.etaT (b.types[0]!).name →
+    ∃ E, E ≤ K.env ∧ EtaEnv kp E b c ∧ CtxOK E b b.params.reverse b.nparams
 
 end SBlock
 end Soulgem.Spec

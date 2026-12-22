@@ -4,6 +4,7 @@ public import Sgcheck.U.Ops
 public import Sgcheck.U.LevelFast
 public import Sgcheck.Search.Replay
 public import Soulgem.Spec.Lit
+public import Soulgem.Spec.Profile
 public import Soulgem.SpecK.NatOps.Step
 import all Init.Data.Array.Basic
 import all Init.Data.Iterators.Basic
@@ -59,6 +60,8 @@ inductive MetaEntry where
 /-- Declaration metadata table for the U checker: stores only definition hints, constructors, and inductives. -/
 structure MetaEnv where
   m : Std.HashMap Name MetaEntry := {}
+  kp : Soulgem.Spec.KProfile := .k436
+  hasEta : Std.HashSet Name := {}
 
 @[inline] def MetaEnv.find? (env : MetaEnv) (n : Name) : Option MetaEntry := env.m[n]?
 
@@ -86,6 +89,22 @@ structure Cx where
   cap : Nat := 10000000
   eager : Bool := false
 
+/-- `k`'s η rule; with stated flags, only when `k`'s inductive has `hasEta`. -/
+def etaDs (cx : Cx) (k : Name) : Option (Nat × Nat × Nat) :=
+  match cx.env.find? k with
+  | some (.ctor cv) =>
+    if !cx.env.kp.statedFlags || cx.env.hasEta.contains cv.induct then cx.ds (etaKey k) else none
+  | _ => none
+
+def ctorOf (cx : Cx) (nI : Name) : Option (Name × Nat × Nat) :=
+  match cx.env.find? nI with
+  | some (.induct iv) =>
+    match iv.ctors with
+    | [k] => match cx.env.find? k with
+      | some (.ctor cv) => some (k, cv.numParams, cv.numFields)
+      | _ => none
+    | _ => none
+  | _ => none
 
 /-- Loose-variable masks by store id (`etaHead`), cleared with the caches. -/
 structure Hx where
@@ -137,6 +156,8 @@ structure St where
   chk : Std.HashMap Nat Nat := {}
   eqv : Std.HashSet (Nat × Nat) := {}
   il : Std.HashMap (Nat × List VLevel) Nat := {}
+  nat : Std.HashMap Nat Nat := {}
+  lit : Std.HashMap Nat Nat := {}
   fail : Std.HashSet (Nat × Nat) := {}
   neg : Std.HashSet (Nat × Nat) := {}
   steps : Nat := 0
@@ -173,7 +194,7 @@ namespace M
 def compactTo (m : Nat) (roots : Array Nat) : M (Array Nat) := fun st =>
   let s := st.s
   let st : St := { st with
-    s := {}, wc := {}, wh := {}, inf := {}, chk := {}, eqv := {}, il := {}, fail := {}, hx := {} }
+    s := {}, wc := {}, wh := {}, inf := {}, chk := {}, eqv := {}, il := {}, nat := {}, lit := {}, fail := {}, hx := {} }
   match s.compact m roots with
   | some (s, rs) => .ok rs { st with s := s }
   | none => .error s!"compaction lost a child at mark {m}" st
@@ -217,7 +238,16 @@ def openL (i : Nat) (xs : Array Nat) : M Nat := do
 /-- context variable `d` of `T` closed into `bvar 0`. -/
 def absAt (T d : Nat) : M Nat := storeOp "abs" fun s => s.abs T d
 
-/-- `n` if id `i` is `natB n` in canonical form (`L4L.litOf?`). -/
+/-- Numerals at or above it are one `.lit` node, below it their `natB` image; `Hashable Nat` is `n mod 2^64`. -/
+def litBelow : Nat := 2 ^ 64
+
+/-- `St.lit`'s entry for `i`, read only at a successor or doubling node. -/
+def litHit (st : St) (i : Nat) : Option Nat :=
+  match st.s.nodes[i]? with
+  | some (.app g _) => if g = st.succ || g = st.dbl then st.lit[i]? else none
+  | _ => none
+
+/-- `n` if id `i` is `natB n` in canonical form. -/
 def litOf? (i : Nat) : M (Option Nat) := do
   let st ← get
   let rec go : Nat → Nat → Option Nat
@@ -227,15 +257,53 @@ def litOf? (i : Nat) : M (Option Nat) := do
       match st.s.nodes[i]? with
       | some (.app g x) =>
         if g = st.succ then (go f x).bind fun k =>
-          if k + 1 < Soulgem.Spec.natUnaryBelow || (Soulgem.Spec.natUnaryBelow ≤ k && k % 2 == 0) then some (k + 1)
+          if (k + 1 < Soulgem.Spec.natUnaryBelow || (Soulgem.Spec.natUnaryBelow ≤ k && k % 2 == 0)) ∧
+            k + 1 < litBelow then some (k + 1)
           else none
         else if g = st.dbl then (go f x).bind fun k =>
-          if Soulgem.Spec.natUnaryBelow ≤ 2 * k then some (2 * k) else none
+          if Soulgem.Spec.natUnaryBelow ≤ 2 * k ∧ 2 * k < litBelow then some (2 * k) else none
         else none
+      | some (.lit n) => some n
       | _ => none
-  return go (i + 1) i
+  return (litHit st i).orElse fun _ => go (i + 1) i
 
-def natB (n : Nat) : M Nat := ofV (Soulgem.Spec.natB n)
+def natB (n : Nat) : M Nat := if n < litBelow then ofV (Soulgem.Spec.natB n) else intern (.lit n)
+
+def natSet (n : Nat) (m : M Nat) : M Nat := do
+  let i ← m
+  modify fun st => let m := st.nat; let l := st.lit; let st := { st with nat := {}, lit := {} }
+    { st with nat := m.insert n i, lit := l.insert i n }
+  return i
+
+/-- `natB n` through the cache `St.nat`, each numeral built on the one below it. -/
+def natGo : Nat → Nat → M Nat
+  | 0, n => natB n
+  | f + 1, n => do
+    if let some i := (← get).nat[n]? then return i
+    natSet n <| if n = 0 then intern (.const ``Nat.zero [])
+      else if n < Soulgem.Spec.natUnaryBelow then do
+        let a ← natGo f (n - 1)
+        let s ← intern (.const ``Nat.succ [])
+        intern (.app s a)
+      else do
+        let a ← natGo f (n / 2)
+        let d ← ofV Soulgem.Spec.dblV
+        let x ← intern (.app d a)
+        if n % 2 = 0 then pure x else do
+          let s ← intern (.const ``Nat.succ [])
+          intern (.app s x)
+
+def natC (n : Nat) : M Nat := if n < litBelow then natGo (n + 1) n else natB n
+
+def stepVal? : NatStep → Option Nat
+  | .add a b => some (a + b) | .mul a b => some (a * b) | .pow a b => some (a ^ b) | .sub a b => some (a - b)
+  | .div a b => some (a / b) | .mod a b => some (a % b) | .shl a b => some (a <<< b) | .shr a b => some (a >>> b)
+  | .land a b => some (a &&& b) | .lor a b => some (a ||| b) | .xor a b => some (a ^^^ b)
+  | .gcd a b => some (Nat.gcd a b) | _ => none
+
+def rhsC (q : NatStep) : M Nat := match stepVal? q with
+  | some v => natC v
+  | none => ofV q.rhsB
 
 def isConst (i : Nat) (c : Name) : M Bool := do
   return match (← get).s.nodes[i]? with
@@ -252,7 +320,7 @@ def headName (i : Nat) : M String := do
   let (h, _) ← spine i
   return match ← node h with
     | .const c _ => c.toString | .bvar k => s!"#{k}" | .sort _ => "Sort" | .lam .. => "fun" | .pi .. => "Pi"
-    | .app .. => "app" | .fvar l _ => s!"x{l}"
+    | .app .. => "app" | .fvar l _ => s!"x{l}" | .lit _ => "Nat literal"
 
 def levelsEq : List VLevel → List VLevel → Bool
   | [], [] => true
@@ -299,7 +367,6 @@ def betaGo : Nat → Nat → M Nat
     if m = 0 then return e
     betaGo n (← apps (← instMany b (args.take m).reverse.toArray) (args.drop m))
 
-/-- Head β steps. -/
 def betaHead (i : Nat) : M Nat := betaGo 1000000 i
 
 def betaExact (f : Nat) (as : List Nat) : M (Option Nat) := do
@@ -313,7 +380,7 @@ def succOf? (cx : Cx) (i : Nat) : M (Option Nat) := do
   if let some (.app g x) := st.s.nodes[i]? then if g = st.succ then return some x
   if !cx.fams.contains .lit then return none
   match ← litOf? i with
-  | some (n + 1) => return some (← natB n)
+  | some (n + 1) => return some (← natC n)
   | _ => return none
 
 def argPairs (t s : Nat) : M (Option (Nat × Nat × List (Nat × Nat))) := do
@@ -438,7 +505,7 @@ def etaHead (cx : Cx) (s : Store) (uv lhs n : Nat) : Option Nat :=
   | none => none
 
 def etaRule (cx : Cx) (k : Name) (T x : Nat) : M (Option Nat) := do
-  let some (uv, lhs, rhs) := cx.ds (etaKey k) | return none
+  let some (uv, lhs, rhs) := etaDs cx k | return none
   let (Th, ps) ← spine T
   let .const _ ls ← node Th | return none
   if uv != ls.length then return none
@@ -457,7 +524,16 @@ def leafTy (cx : Cx) (c e : Nat) : M (Option Nat) := do
   | .const nm ls => match cx.cty nm with
     | some (uv, ty) => if uv == ls.length then return some (← instLC ls ty) else throw s!"levels of {nm}"
     | none => throw s!"unknown constant {nm}"
+  | .lit _ => if cx.fams.contains .lit then return some (← intern (.const ``Nat [])) else throw "Nat literal node"
   | _ => return none
+
+def recMissing (cx : Cx) (s : Nat) : M (Option Nat) := do
+  let (h, args) ← spine s
+  let .const f _ ← node h | return none
+  let some sh := cx.recs f | return none
+  if args.length > sh.nPre + sh.ni then return none
+  if !(sh.k || match sh.rules with | [(k, _, _)] => (etaDs cx k).isSome | _ => false) then return none
+  return some (sh.nPre + sh.ni + 1 - args.length)
 
 set_option maxHeartbeats 1000000 in
 mutual
@@ -490,10 +566,11 @@ def reduceRec (cx : Cx) : Nat → Nat → Name → List VLevel → List Nat → 
       | .const k _ => return sh.rules.any (·.1 == k)
       | _ => return false
     let major1 ← if sh.k && !(← isCtor major0) then toCtorWhenK cx n c sh major0 else pure major0
-    let mut major ← whnf cx n c major1
+    let propMajor ← (if cx.env.kp.majorNoWhnf then do isProp cx n c (← infer cx n c major1) else pure false)
+    let mut major ← (if propMajor then pure major1 else whnf cx n c major1)
     if let some v ← (if cx.fams.contains .lit then litOf? major else pure none) then
       if v ≥ Soulgem.Spec.natUnaryBelow then
-        let pred ← natB (v - 1)
+        let pred ← natC (v - 1)
         major ← apps (← get).succ [pred]
     if !(← isCtor major) then
       if let some x ← toCtorWhenStructure cx n c sh ls args major then major := x
@@ -550,7 +627,7 @@ def toCtorWhenStructure (cx : Cx) : Nat → Nat → RecShape → List VLevel →
     if sh.ni != 0 then return none
     let some mi := args[sh.nPre - 1]? | return none
     if ← isSelector nf mi then return none
-    if (cx.ds (etaKey k)).isNone then return none
+    if (etaDs cx k).isNone then return none
     let some (.ctor cv) := cx.env.find? k | return none
     let T ← whnf cx n c (← infer cx n c major)
     let (h, targs) ← spine T
@@ -590,7 +667,7 @@ def reduceNat (cx : Cx) : Nat → Nat → Nat → M (Option Nat)
     if g = st.succ then
       if !cx.fams.contains .succ then return none
       match ← litOf? (← whnf cx n c y) with
-      | some v => return some (← natB (v + 1))
+      | some v => return some (← natC (v + 1))
       | none => return none
     let .app op x ← node g | return none
     let .const opn [] ← node op | return none
@@ -598,9 +675,9 @@ def reduceNat (cx : Cx) : Nat → Nat → Nat → M (Option Nat)
     if !cx.fams.contains q0.fam then return none
     let some a ← litOf? (← whnf cx n c x) | return none
     let some b ← litOf? (← whnf cx n c y) | return none
-    let some q := NatStep.ofOpB? opn a b | return none
+    let some q := NatStep.ofOpB? opn a b | throw "natCount: a Nat.pow or Nat.shiftLeft count above 2^32-1"
     if !certified cx.fams q then return none
-    return some (← ofV q.rhsB)
+    return some (← rhsC q)
 
 def infer (cx : Cx) : Nat → Nat → Nat → M Nat
   | 0, _, _ => throw "depth"
@@ -756,11 +833,11 @@ def defeqCore (cx : Cx) : Nat → Nat → Nat → Nat → M Bool
     if s = (← get).btrue then
       if cx.eager || (← lvlOf t) = 0 then
         if (← whnf cx n c t) = s then return true
+    if let some r ← proofIrrel cx n c t s then return r
     let tn ← whnfCore cx n c t
     let sn ← whnfCore cx n c s
     if !(tn = t && sn = s) then
       if let some r ← quick cx n c tn sn then return r
-    if let some r ← proofIrrel cx n c tn sn then return r
     let (r?, tn, sn) ← lazyDelta cx n c tn sn
     if let some r := r? then return r
     match ← node tn, ← node sn with
@@ -875,11 +952,27 @@ def lazyDelta (cx : Cx) : Nat → Nat → Nat → Nat → M (Option Bool × Nat 
 def etaExp (cx : Cx) : Nat → Nat → Nat → Nat → M Bool
   | 0, _, _, _ => throw "depth"
   | n + 1, c, t, s => do
-    let .lam .. ← node t | return false
     if (← node s) matches .lam .. then return false
-    let .pi A _ ← node (← whnf cx n c (← infer cx n c s)) | return false
-    let ex ← intern (.lam A (← intern (.app (← closedId s) (← intern (.bvar 0)))))
-    defeq cx n c t ex
+    if (← node t) matches .lam .. then
+      let .pi A _ ← node (← whnf cx n c (← infer cx n c s)) | return false
+      let ex ← intern (.lam A (← intern (.app (← closedId s) (← intern (.bvar 0)))))
+      defeq cx n c t ex
+    else
+      let some k ← recMissing cx s | return false
+      unless ← defeq cx n c (← infer cx n c t) (← infer cx n c s) do return false
+      let some (t', s') ← etaSat cx n c t s k | return false
+      let r ← whnfCore cx n c s'
+      if r == s' then return false
+      defeq cx n c t' r
+
+/-- `t` and `s` applied to `k` fresh variables whose types are the binders of `s`'s type. -/
+def etaSat (cx : Cx) : Nat → Nat → Nat → Nat → Nat → M (Option (Nat × Nat))
+  | 0, _, _, _, _ => throw "depth"
+  | _ + 1, _, t, s, 0 => return some (t, s)
+  | n + 1, c, t, s, k + 1 => do
+    let .pi A _ ← node (← whnf cx n c (← infer cx n c s)) | return none
+    let x ← intern (.fvar (max (← lvlOf t) (← lvlOf s)) A)
+    etaSat cx n c (← intern (.app t x)) (← intern (.app s x)) k
 
 def etaStruct (cx : Cx) : Nat → Nat → Nat → Nat → M Bool
   | 0, _, _, _ => throw "depth"
@@ -887,33 +980,60 @@ def etaStruct (cx : Cx) : Nat → Nat → Nat → Nat → M Bool
     let (h, args) ← spine s
     let .const k ls ← node h | return false
     let some (.ctor cv) := cx.env.find? k | return false
-    if args.length != cv.numParams + cv.numFields then return false
-    if (cx.ds (etaKey k)).isNone then return false
+    if args.length > cv.numParams + cv.numFields then return false
+    if (etaDs cx k).isNone then return false
     let sT ← infer cx n c s
     unless ← defeq cx n c (← infer cx n c t) sT do return false
-    let T ← whnf cx n c sT
-    let some r ← etaRule cx k T t | return false
-    let (rh, fs) ← spine r
-    if fs.length != args.length then return false
-    unless ← defeqArgs cx n c (fs.zip args) do return false
-    defeq cx n c rh h
+    if args.length < cv.numParams + cv.numFields then
+      let some (t', s') ← etaSat cx n c t s (cv.numParams + cv.numFields - args.length) | return false
+      etaStruct cx n c t' s'
+    else
+      let T ← whnf cx n c sT
+      let some r ← etaRule cx k T t | return false
+      let (rh, fs) ← spine r
+      if fs.length != args.length then return false
+      unless ← defeqArgs cx n c (fs.zip args) do return false
+      defeq cx n c rh h
+
+def isUnitLike (cx : Cx) : Nat → Nat → Nat → Std.HashMap Nat Bool → M (Bool × Std.HashMap Nat Bool)
+  | 0, _, _, _ => throw "depth"
+  | n + 1, c, T, m => do
+    if let some b := m[T]? then return (b, m)
+    let I ← whnf cx n c T
+    let r ← (match ← node I with
+      | .pi A B => do isUnitLike cx n c (← openAt B A (← lvlOf I)) m
+      | _ => ulStruct cx n c I m)
+    return (r.1, r.2.insert T r.1)
+
+def ulStruct (cx : Cx) : Nat → Nat → Nat → Std.HashMap Nat Bool → M (Bool × Std.HashMap Nat Bool)
+  | 0, _, _, _ => throw "depth"
+  | n + 1, c, I, m => do
+    let (h, args) ← spine I
+    let .const nI ls ← node h | return (false, m)
+    let some (k, np, nf) := ctorOf cx nI | return (false, m)
+    if args.length != np then return (false, m)
+    let some r ← etaRule cx k I (← intern (.fvar (← lvlOf I) I)) | return (false, m)
+    let (rh, rargs) ← spine r
+    if rargs.length != np + nf then return (false, m)
+    let mk ← apps (← intern (.const k ls)) args
+    if (← apps rh (rargs.take np)) != mk then return (false, m)
+    ulFields cx n c (← infer cx n c mk) nf m
+
+def ulFields (cx : Cx) : Nat → Nat → Nat → Nat → Std.HashMap Nat Bool → M (Bool × Std.HashMap Nat Bool)
+  | 0, _, _, _, _ => throw "depth"
+  | _ + 1, _, _, 0, m => return (true, m)
+  | n + 1, c, F, k + 1, m => do
+    let .pi D B ← node F | return (false, m)
+    let r ← (if ← isProp cx n c D then pure (true, m) else isUnitLike cx n c D m)
+    if !r.1 then return (false, r.2)
+    ulFields cx n c (← whnf cx n c (← openAt B D (← lvlOf F))) k r.2
 
 def unitLike (cx : Cx) : Nat → Nat → Nat → Nat → M Bool
   | 0, _, _, _ => throw "depth"
   | n + 1, c, t, s => do
     let T ← whnf cx n c (← infer cx n c t)
-    let (h, targs) ← spine T
-    let .const I lsI ← node h | return false
-    let some (.induct iv) := cx.env.find? I | return false
-    let [k] := iv.ctors | return false
-    if iv.numIndices != 0 then return false
-    let some (.ctor cv) := cx.env.find? k | return false
-    if cv.numFields != 0 then return false
-    if targs.length != cv.numParams then return false
-    unless ← defeq cx n c T (← infer cx n c s) do return false
-    let some rt ← etaRule cx k T t | return false
-    let some rs ← etaRule cx k T s | return false
-    return rt = rs
+    unless (← isUnitLike cx n c T {}).1 do return false
+    defeq cx n c T (← infer cx n c s)
 end
 
 def depth : Nat := 8388608

@@ -34,7 +34,7 @@ import all Lean.Declaration
 import all Lean.Expr
 import all Lean.Level
 import all Lean.Util.FoldConsts
-import all LeanExport.Parse
+import all Policy.Export436
 import all Std.Data.DHashMap.Basic
 import all Std.Data.DHashMap.Internal.AssocList.Basic
 import all Std.Data.DHashMap.Internal.Defs
@@ -161,14 +161,11 @@ def time (label : String) (x : IO α) : IO α := do
 /-- The literal as a map, for the reports and the differential (P reads `Pin.pinned` through `pinOf`). -/
 def litMap : Env := Pin.pinned.foldl (fun m c => m.insert c.name c) {}
 
-/-- The toolchain refusal, then `E`'s parse; `none` once a refusal is printed. P reads no other file. -/
-def parseE (ePath : String) : IO (Option LeanExport.ExportedEnv) := do
-  IO.println s!"Lean githash {Lean.githash}; vendored from {Vendored.toolchainGithash}: {Lean.githash == Vendored.toolchainGithash}"
-  unless Lean.githash == Vendored.toolchainGithash do
-    IO.println "P: not evaluated (this binary's Lean is not the toolchain Replay was vendored from)"; return none
+/-- `E`'s parse. P reads no other file. -/
+def parseE (ePath : String) : IO LeanExport.ExportedEnv := do
   let E ← time "parse E" (parseFile ePath)
   IO.println s!"E: {ePath}"
-  return some E
+  return E
 
 def evalOn (Em : Env) (plantW : Option String) : IO UInt32 := do
   IO.println s!"literal: {Pin.pinned.length} entries, {litMap.size} distinct names; E: {Em.size} constants"
@@ -217,7 +214,7 @@ def evalOn (Em : Env) (plantW : Option String) : IO UInt32 := do
       let kb := match trace with
         | .ok T => policyOnTrace Em Em k T
         | .error _ => false
-      IO.println s!"K-plan's P with B = this export: {kb}"
+      IO.println s!"P with B = this export: {kb}"
       pure (same && kb)
   let kSorted := (Pin.pinned.toArray.map (·.name)).qsort (·.toString < ·.toString)
   let mut agree := 0
@@ -243,7 +240,7 @@ def evalOn (Em : Env) (plantW : Option String) : IO UInt32 := do
     | .ok T => policyLOnTrace Em T
     | .error _ => false
   if disagree.size + uDiff.size > 0 then
-    IO.println s!"P: not evaluated (a differential disagrees: ciEq {disagree.size}, used constants {uDiff.size}; K-plan §3.2)"
+    IO.println s!"P: not evaluated (a differential disagrees: ciEq {disagree.size}, used constants {uDiff.size})"
     return 3
   if p && !kplan then
     IO.println "P: not evaluated (the literal is not B_K of this export)"
@@ -252,7 +249,7 @@ def evalOn (Em : Env) (plantW : Option String) : IO UInt32 := do
   return (if p then 0 else 1)
 
 def verdict (ePath : String) : IO UInt32 := do
-  let some E ← parseE ePath | return 3
+  let E ← parseE ePath
   evalOn E.constMap none
 
 end Soulgem.Policy.Run

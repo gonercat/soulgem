@@ -1,23 +1,5 @@
 #!/bin/bash
-# leanbudget.sh: run a parallel `lake build` whose memory is bounded by construction.
-#
-#   tools/leanbudget.sh setup SR TABLE BUDGET_MB JOBS LOG [UNKNOWN_MB]
-#       Make SR, a copy of the toolchain's sysroot (`lean --print-prefix`) whose bin/lean is a wrapper. Then
-#       `LAKE_OVERRIDE_LEAN=true LEAN_SYSROOT=SR lake build TARGET...` runs every module's lean call through it.
-#   tools/leanbudget.sh table LOG > TABLE
-#       A reservation table from a LOG the wrapper (or the gate's serial wrapper) wrote: one line `MB PATH` per module,
-#       MB = max(1024, 1.15 x peak + 256) rounded up to 256 (the cap rule of the project's compute rules).
-#
-# The wrapper admits a lean call when at most JOBS calls run and the sum of the running calls' reservations stays within
-# BUDGET_MB, and runs it under `lean -M MB` (its own reservation), so the build's lean memory is at most BUDGET_MB
-# whatever lake's job count is. A module the table lacks reserves UNKNOWN_MB (default the whole budget: it runs alone); a
-# reservation above the budget is clamped to it. A module that needs more than its row fails with Lean's out-of-memory error: rebuild the
-# table from that run's LOG. LOG gets one line `PEAK_KB RC PATH WALL_S USER_S SYS_S` per module (GNU time), PATH relative
-# to lake's working directory.
-#
-# The wrapper drops lake's `-i FILE` and writes FILE as an empty .ilean (the editor's cross-reference index; no build,
-# check or release step reads it, and lake only hashes it). Lean's .ilean generation is superlinear in a module's
-# identifier occurrences: on Bridge/XorLinkD (6 MB of explicit terms) `lean -i` took 609 s, `-c` 44 s and `-o` 38 s
+# leanbudget.sh setup SR TABLE BUDGET_MB JOBS LOG [UNKNOWN_MB] | table LOG: parallel `lake build` with lean memory bounded by BUDGET_MB
 set -eu
 
 table() {
@@ -29,6 +11,7 @@ setup() {
   local sr=$1 tab=$2 budget=$3 jobs=$4 log=$5 unknown=${6:-$3} lsr x
   lsr=$(lean --print-prefix)
   [ -s "$tab" ] || { echo "leanbudget: no table $tab" >&2; exit 2; }
+  [ -n "$sr" ] && rm -rf "$sr"
   mkdir -p "$sr/bin"
   for x in "$lsr"/*; do [ "${x##*/}" = bin ] || ln -sfn "$x" "$sr/"; done
   for x in "$lsr"/bin/*; do [ "${x##*/}" = lean ] || ln -sfn "$x" "$sr/bin/"; done
@@ -49,7 +32,7 @@ take() { flock 9; read -r used n < $sr/budget.state || { used=0; n=0; }
 give() { ( flock 9; read -r used n < $sr/budget.state; echo "\$((used - mb)) \$((n - 1))" > $sr/budget.state ) 9>$sr/budget.lock; }
 until take; do sleep 0.2; done
 # mimalloc keeps freed pages instead of returning them to the kernel: the build's sys time fell 55% on the facts modules, oleans
-# byte-identical (22 of 22; the gate's job-speck3c.sh sets the same two, E3 moonshot R5); a process then holds its peak until exit
+# byte-identical (22 of 22); a process then holds its peak until exit
 export MIMALLOC_PURGE_DELAY=-1 MIMALLOC_ALLOW_LARGE_OS_PAGES=1
 trap give EXIT; trap 'exit 143' TERM INT
 args=(); il=

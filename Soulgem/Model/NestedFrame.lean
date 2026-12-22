@@ -32,27 +32,27 @@ theorem addRestored_eq (tr : Translated) (b : SBlock) (nuser : Nat) (cs : List S
         cs.map fun c => (c.name, ({ uvars := b.uvars, type := tr.restore [] b.nparams c.type } : VConstant))) := by
   simp only [addRestored, addFold, List.foldlM_append, List.foldlM_map]
 
-structure NWF (M : CInterp V) (env env₁ envT : VEnv) (b : SBlock) (rec : List RBlock)
+structure NWF (kp : KProfile) (M : CInterp V) (env env₁ envT : VEnv) (b : SBlock) (rec : List RBlock)
     (tr : Translated) (nuser : Nat) (fams : List Fam) (MJf : RBlock → CInterp V)
     (envJf envJ₁f : RBlock → VEnv) : Prop where
   S : Setting M env env₁ b
   cert : b.Certifies b.uvars b.nparams tr.types
-  hT : b.add env = some envT
-  famsOK : FamsOK tr b nuser rec env envT fams
+  hT : b.add kp env = some envT
+  famsOK : FamsOK kp tr b nuser rec env envT fams
   base : ∀ c ∈ b.ctors.map (·.name), M c = M₂ M b c
-  safe : RestoreSafe tr b nuser = true
+  safe : RestoreSafe kp tr b nuser = true
   fresh : AuxFresh b nuser env
   members : AuxMembers tr b nuser = true
-  canon : ∀ r ∈ rec, CanonR M env r (MJf r) (envJf r) (envJ₁f r)
+  canon : ∀ r ∈ rec, CanonR kp M env r (MJf r) (envJf r) (envJ₁f r)
 
 namespace NWF
 variable {M : CInterp V} {env env₁ envT : VEnv} {b : SBlock} {rec : List RBlock} {tr : Translated}
   {nuser : Nat} {fams : List Fam} {MJf : RBlock → CInterp V} {envJf envJ₁f : RBlock → VEnv}
-  (N : NWF M env env₁ envT b rec tr nuser fams MJf envJf envJ₁f)
+  (N : NWF kp M env env₁ envT b rec tr nuser fams MJf envJf envJ₁f)
 include N
 
 theorem envT_split : ∃ e₂ e₃, addFold env₁ (ctorConsts b) = some e₂ ∧
-    addFold e₂ (recConsts b) = some e₃ ∧ envT = iotaFold b e₃ := by
+    addFold e₂ (recConsts kp b) = some e₃ ∧ envT = iotaFold kp b e₃ := by
   obtain ⟨e₁, e₂, e₃, h1, h2, h3, he⟩ := add_spec N.hT
   obtain rfl : e₁ = env₁ := Option.some.inj (h1.symm.trans N.S.hwt)
   exact ⟨e₂, e₃, h2, h3, he⟩
@@ -159,7 +159,7 @@ noncomputable def zTuple (M : CInterp V) (b : SBlock) (rec : List RBlock) (tr : 
 
 open Classical in
 /-- `canonOverride`, except that an auxiliary type no family below `K` stands for reads as its key. -/
-noncomputable def keyOv (M : CInterp V) (b : SBlock) (C : List Nat → List V → Nat → V) (ls : List Nat)
+noncomputable def keyOv (kp : KProfile) (M : CInterp V) (b : SBlock) (C : List Nat → List V → Nat → V) (ls : List Nat)
     (tr : Translated) (ps : List V) (rec : List RBlock) (fams : List Fam) (K : Nat) : CInterp V :=
   fun c lvls =>
     match tr.aux.find? (·.name == c) with
@@ -172,7 +172,7 @@ noncomputable def keyOv (M : CInterp V) (b : SBlock) (C : List Nat → List V �
 namespace NWF
 variable {M : CInterp V} {env env₁ envT : VEnv} {b : SBlock} {rec : List RBlock} {tr : Translated}
   {nuser : Nat} {fams : List Fam} {MJf : RBlock → CInterp V} {envJf envJ₁f : RBlock → VEnv}
-  (N : NWF M env env₁ envT b rec tr nuser fams MJf envJf envJ₁f)
+  (N : NWF kp M env env₁ envT b rec tr nuser fams MJf envJf envJ₁f)
 include N
 
 theorem slot_unique {d g : Nat} (hd : d < b.ntypes) (hg : g < b.ntypes)
@@ -344,16 +344,16 @@ theorem argsTyped {a : Aux} {lv : List VLevel} {Ds : List VExpr} {r : RBlock} {m
   rw [hr, Option.some.injEq] at hr'; subst hr'
   exact ⟨_, hargs⟩
 
-theorem modelT : IsModel (M₃ M b) envT ∧ Good envT := N.S.model_add N.hT
+theorem modelT : IsModel (M₃ kp M b) envT ∧ Good envT := N.S.model_add N.hT
 
-theorem envT_agree : ∀ c, Dom env c → M₃ M b c = M c := fun c hc => by
-  obtain ⟨e₂, e₃, h2, h3, he⟩ := N.envT_split
+theorem envT_agree : ∀ c, Dom env c → M₃ kp M b c = M c := fun c hc => by
+  obtain ⟨e₂, e₃, h2, h3, he⟩ := N.envT_split (kp := kp)
   rw [BlockModel.Setting.hag₃₁ h2 h3 c (Dom.mono N.S.le₁ hc)]
   exact N.S.agree hc
 
 theorem arg_dom_T {D A : VExpr} (hT : envT.HasType b.uvars b.params.reverse D A) :
     ConstsIn (fun c => c ∉ keyHidden tr b nuser → Dom env₁ c ∨ c ∈ b.ctors.map (·.name)) D := by
-  obtain ⟨e₂, e₃, h2, h3, he⟩ := N.envT_split
+  obtain ⟨e₂, e₃, h2, h3, he⟩ := N.envT_split (kp := kp)
   have hdomT : ∀ c, Dom env c → Dom envT c := fun c h => by
     rw [he]; exact dom_iotaFold.mpr (Dom.mono (VEnv.LE.trans N.S.le₁
       (VEnv.LE.trans (addFold_spec h2).2.2.1 (addFold_spec h3).2.2.1)) h)
@@ -440,8 +440,8 @@ theorem key_agree {a : Aux} {J : Name} {lv : List VLevel} {Ds : List VExpr} {r :
     {m d : Nat} (hs : Slot rec b.nparams tr b nuser fams a J lv Ds r m d)
     {X : List Nat → List V → Nat → V}
     (hX : ∀ s < b.ntypes, s < nuser → ∀ ls ρ, X ls ρ s = carrier M ls b ρ s) :
-    ∀ D ∈ Ds, ConstsIn (fun c => M₁ M b X c = M₃ M b c) D := by
-  obtain ⟨e₂, e₃, h2, h3, he⟩ := N.envT_split
+    ∀ D ∈ Ds, ConstsIn (fun c => M₁ M b X c = M₃ kp M b c) D := by
+  obtain ⟨e₂, e₃, h2, h3, he⟩ := N.envT_split (kp := kp)
   refine fun D hD => (N.key_dom hs D hD).mono fun c ⟨hc, hnh⟩ => ?_
   rcases hc with hdom₁ | hcm
   · rw [BlockModel.Setting.hag₃₁ h2 h3 c hdom₁]
@@ -479,7 +479,7 @@ theorem link_ctorCorr {a : Aux} {J : Name} {lv : List VLevel} {Ds : List VExpr} 
     {m d : Nat} (hs : Slot rec b.nparams tr b nuser fams a J lv Ds r m d) {j : Nat}
     (hj : j < fams.length) (hlv : fams[j].lv = lv) (hDs : fams[j].Ds = Ds)
     (hr : rec[fams[j].ri]? = some r) (hk : KeyRel tr lv Ds r (d - nuser) m) :
-    ∀ q < (b.types[d]!).ctors.length, Spec.CtorCorr tr b nuser { ri := fams[j].ri, lv, Ds }
+    ∀ q < (b.types[d]!).ctors.length, Spec.CtorCorr kp tr b nuser { ri := fams[j].ri, lv, Ds }
       (Covered tr rec (fams.take j)) r a (r.b.types[m]!) ((b.types[d]!).ctors[q]!)
       ((r.b.types[m]!).ctors[q]!) := by
   intro q hq
@@ -519,7 +519,7 @@ theorem Slot.auxAt_eq {rec : List RBlock} {n : Nat} {tr : Translated} {b : SBloc
 namespace NWF
 variable {M : CInterp V} {env env₁ envT : VEnv} {b : SBlock} {rec : List RBlock} {tr : Translated}
   {nuser : Nat} {fams : List Fam} {MJf : RBlock → CInterp V} {envJf envJ₁f : RBlock → VEnv}
-  (N : NWF M env env₁ envT b rec tr nuser fams MJf envJf envJ₁f)
+  (N : NWF kp M env env₁ envT b rec tr nuser fams MJf envJf envJ₁f)
 include N
 
 omit [SetTheory V] N in
@@ -564,7 +564,7 @@ end NWF
 namespace NWF
 variable {M : CInterp V} {env env₁ envT : VEnv} {b : SBlock} {rec : List RBlock} {tr : Translated}
   {nuser : Nat} {fams : List Fam} {MJf : RBlock → CInterp V} {envJf envJ₁f : RBlock → VEnv}
-  (N : NWF M env env₁ envT b rec tr nuser fams MJf envJf envJ₁f)
+  (N : NWF kp M env env₁ envT b rec tr nuser fams MJf envJf envJ₁f)
 include N
 
 theorem cert_length : tr.types.length = b.types.length := by
@@ -643,7 +643,7 @@ end NWF
 namespace NWF
 variable {M : CInterp V} {env env₁ envT : VEnv} {b : SBlock} {rec : List RBlock} {tr : Translated}
   {nuser : Nat} {fams : List Fam} {MJf : RBlock → CInterp V} {envJf envJ₁f : RBlock → VEnv}
-  (N : NWF M env env₁ envT b rec tr nuser fams MJf envJf envJ₁f)
+  (N : NWF kp M env env₁ envT b rec tr nuser fams MJf envJf envJ₁f)
 include N
 
 theorem ns_iff (c : Name) :
@@ -709,7 +709,7 @@ theorem getElem!_of_some {l : List Nat} {i g : Nat} (h : l[i]? = some g) : l[i]!
 namespace NWF
 variable {M : CInterp V} {env env₁ envT : VEnv} {b : SBlock} {rec : List RBlock} {tr : Translated}
   {nuser : Nat} {fams : List Fam} {MJf : RBlock → CInterp V} {envJf envJ₁f : RBlock → VEnv}
-  (N : NWF M env env₁ envT b rec tr nuser fams MJf envJf envJ₁f)
+  (N : NWF kp M env env₁ envT b rec tr nuser fams MJf envJf envJ₁f)
 include N
 
 /-! ### One auxiliary type, several slots (G39) -/
@@ -824,7 +824,7 @@ end NWF
 namespace NWF
 variable {M : CInterp V} {env env₁ envT : VEnv} {b : SBlock} {rec : List RBlock} {tr : Translated}
   {nuser : Nat} {fams : List Fam} {MJf : RBlock → CInterp V} {envJf envJ₁f : RBlock → VEnv}
-  (N : NWF M env env₁ envT b rec tr nuser fams MJf envJf envJ₁f)
+  (N : NWF kp M env env₁ envT b rec tr nuser fams MJf envJf envJ₁f)
 include N
 
 theorem aux_idx_inj {g g' : Nat} {a a' : Aux} (ha : tr.aux[g]? = some a) (ha' : tr.aux[g']? = some a')
@@ -917,13 +917,13 @@ theorem zTuple_full (ls : List Nat) (ps : List V) :
 omit N in
 theorem keyOv_of_none {C : List Nat → List V → Nat → V} {ls : List Nat} {ps : List V} {K : Nat} {c : Name}
     (h : tr.aux.find? (·.name == c) = none) :
-    keyOv M b C ls tr ps rec fams K c = canonOverride M b C ls tr ps c := by
+    keyOv kp M b C ls tr ps rec fams K c = canonOverride M b C ls tr ps c := by
   funext lvls; unfold keyOv; rw [h]
 
 omit N in
 theorem keyOv_of_cov {C : List Nat → List V → Nat → V} {ls : List Nat} {ps : List V} {K : Nat} {c : Name}
     (h : ∀ g a, tr.aux[g]? = some a → a.name = c → Covered tr rec (fams.take K) g) :
-    keyOv M b C ls tr ps rec fams K c = canonOverride M b C ls tr ps c := by
+    keyOv kp M b C ls tr ps rec fams K c = canonOverride M b C ls tr ps c := by
   funext lvls; unfold keyOv
   split
   · rename_i a hf
@@ -932,7 +932,7 @@ theorem keyOv_of_cov {C : List Nat → List V → Nat → V} {ls : List Nat} {ps
   · rfl
 
 theorem keyOv_full {C : List Nat → List V → Nat → V} (ls : List Nat) (ps : List V) :
-    keyOv M b C ls tr ps rec fams fams.length = canonOverride M b C ls tr ps := by
+    keyOv kp M b C ls tr ps rec fams fams.length = canonOverride M b C ls tr ps := by
   funext c
   refine keyOv_of_cov fun g a ha _ => ?_
   rw [List.take_of_length_le (Nat.le_refl _)]
@@ -940,7 +940,7 @@ theorem keyOv_full {C : List Nat → List V → Nat → V} (ls : List Nat) (ps :
 
 theorem restoreHypK {K : Nat} (hX : ExtUpTo M b rec fams MJf K) {ls : List Nat} {ps : List V}
     (hl : ls.length = b.uvars) (hps : Ext M ls b.params [] ps) :
-    RestoreHyp (keyOv M b (patch M b ls ps.reverse (zTuple M b rec tr nuser fams MJf ls ps K)) ls tr ps rec
+    RestoreHyp (keyOv kp M b (patch M b ls ps.reverse (zTuple M b rec tr nuser fams MJf ls ps K)) ls tr ps rec
         fams K)
       (M₁ M b (patch M b ls ps.reverse (zTuple M b rec tr nuser fams MJf ls ps K))) ls tr []
       (auxNs tr b nuser) (auxMs tr b nuser) (ownLevels b.uvars) b.nparams (· = ps) := by
@@ -989,16 +989,16 @@ theorem frameK {K : Nat} (hX : ExtUpTo M b rec fams MJf K) {a : Aux} (_ha : a �
     {j : Nat} (hj : j < fams.length) (hjK : j < K) (hlv : fams[j].lv = lv) (hDs : fams[j].Ds = Ds)
     (hr : rec[fams[j].ri]? = some r) (hk : KeyRel tr lv Ds r (d - nuser) m)
     {ls : List Nat} {ps : List V} (hl : ls.length = b.uvars) (hps : Ext M ls b.params [] ps) :
-    AuxFrame M env env₁ b (MJf r) (envJf r) (envJ₁f r) rec b.nparams tr a J lv Ds r m d nuser fams
+    AuxFrame kp M env env₁ b (MJf r) (envJf r) (envJ₁f r) rec b.nparams tr a J lv Ds r m d nuser fams
       fams[j].ri (Covered tr rec (fams.take j)) ls ps
       (zTuple M b rec tr nuser fams MJf ls ps K)
-      (keyOv M b (patch M b ls ps.reverse (zTuple M b rec tr nuser fams MJf ls ps K)) ls tr ps rec fams K)
+      (keyOv kp M b (patch M b ls ps.reverse (zTuple M b rec tr nuser fams MJf ls ps K)) ls tr ps rec fams K)
       (auxNs tr b nuser) (auxMs tr b nuser) (ownLevels b.uvars) := by
   have hrm : r ∈ rec := List.mem_of_getElem? hr
   have cJ := N.canon r hrm
   have hm := NWF.m_lt hs
   have hf := hs.link
-  have hcc := N.link_ctorCorr hs hj hlv hDs hr hk
+  have hcc := N.link_ctorCorr (kp := kp) hs hj hlv hDs hr hk
   refine ⟨N.S, cJ, N.aux, hs, rfl, hm, hcc, hl, hps,
     N.zTuple_mem ls ps K, N.restoreHypK hX hl hps, fun q hq k hk => ?_, fun q hq k hk w hw => ?_,
     by simp [(N.link_fam hf).1], ?_⟩

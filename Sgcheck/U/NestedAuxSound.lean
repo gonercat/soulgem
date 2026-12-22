@@ -19,7 +19,7 @@ namespace Lean4Lean.VEnv.Glued
 open VExpr Soulgem Soulgem.Spec Soulgem.Nested Soulgem.BlockModel
 
 section Container
-variable {bJ : SBlock} {jJ qJ : Nat} {E : VEnv} (hb : BlockAt bJ E) (hj : jJ < bJ.ntypes)
+variable {bJ : SBlock} {jJ qJ : Nat} {E : VEnv} (hb : BlockAt kp bJ E) (hj : jJ < bJ.ntypes)
   (hq : qJ < (bJ.types[jJ]!).ctors.length)
 include hb hj hq
 
@@ -41,29 +41,29 @@ theorem blockAt_container :
 
 end Container
 
-structure AuxLink (tr : Translated) (b : SBlock) (nuser d : Nat) (bJ : SBlock) (jJ : Nat) : Prop where
+structure AuxLink (kp : Soulgem.Spec.KProfile) (tr : Translated) (b : SBlock) (nuser d : Nat) (bJ : SBlock) (jJ : Nat) : Prop where
   jj : jJ < bJ.ntypes
   nq : (b.types[d]!).ctors.length = (bJ.types[jJ]!).ctors.length
-  nI : ∀ q < (b.types[d]!).ctors.length, (auxRuleC tr b nuser d q).ctorI = (bJ.types[jJ]!).name
-  nC : ∀ q < (b.types[d]!).ctors.length, (auxRuleC tr b nuser d q).ctorC = (iCtor bJ jJ q).name
-  np : ∀ q < (b.types[d]!).ctors.length, (auxRuleC tr b nuser d q).introPar.length = bJ.nparams
-  nf : ∀ q < (b.types[d]!).ctors.length, (auxRuleC tr b nuser d q).nf = (iCtor bJ jJ q).fields.length
-  ls : ∀ q < (b.types[d]!).ctors.length, (auxRuleC tr b nuser d q).ctorLs.length = bJ.uvars
+  nI : ∀ q < (b.types[d]!).ctors.length, (auxRuleC kp tr b nuser d q).ctorI = (bJ.types[jJ]!).name
+  nC : ∀ q < (b.types[d]!).ctors.length, (auxRuleC kp tr b nuser d q).ctorC = (iCtor bJ jJ q).name
+  np : ∀ q < (b.types[d]!).ctors.length, (auxRuleC kp tr b nuser d q).introPar.length = bJ.nparams
+  nf : ∀ q < (b.types[d]!).ctors.length, (auxRuleC kp tr b nuser d q).nf = (iCtor bJ jJ q).fields.length
+  ls : ∀ q < (b.types[d]!).ctors.length, (auxRuleC kp tr b nuser d q).ctorLs.length = bJ.uvars
   nz : bJ.level.isNeverZero = true
 
 /-- The presentations of the restored ι rules of auxiliary member `d`. -/
-def auxRules (tr : Translated) (b : SBlock) (nuser d : Nat) : List RuleP :=
-  (List.range (b.types[d]!).ctors.length).map (auxRuleC tr b nuser d)
+def auxRules (kp : Soulgem.Spec.KProfile) (tr : Translated) (b : SBlock) (nuser d : Nat) : List RuleP :=
+  (List.range (b.types[d]!).ctors.length).map (auxRuleC kp tr b nuser d)
 
-theorem auxRuleC_wf {tr : Translated} {b : SBlock} {nuser d q : Nat} (hd : d < b.ntypes)
-    (hidx : (iCtor b d q).idx.length = (b.types[d]!).indices.length) : (auxRuleC tr b nuser d q).Wf := by
-  have h := userRuleP_wf (tr := nestedTr tr b) (ar := auxRecTable b nuser) b d q hd hidx
+theorem auxRuleC_wf {kp : Soulgem.Spec.KProfile} {tr : Translated} {b : SBlock} {nuser d q : Nat} (hd : d < b.ntypes)
+    (hidx : (iCtor b d q).idx.length = (b.types[d]!).indices.length) : (auxRuleC kp tr b nuser d q).Wf := by
+  have h := userRuleP_wf (kp := kp) (tr := nestedTr kp tr b) (ar := auxRecTable b nuser) b d q hd hidx
   obtain ⟨h1, h2, h3, h4, h5⟩ := h
   unfold auxRuleC auxRuleP
   exact ⟨h1, h2, h3, h4, h5⟩
 
 
-theorem blockAt_ctors_nodup {bJ : SBlock} {jJ : Nat} {E : VEnv} (hb : BlockAt bJ E) (hj : jJ < bJ.ntypes) :
+theorem blockAt_ctors_nodup {kp : Soulgem.Spec.KProfile} {bJ : SBlock} {jJ : Nat} {E : VEnv} (hb : BlockAt kp bJ E) (hj : jJ < bJ.ntypes) :
     ((bJ.types[jJ]!).ctors.map (·.name)).Nodup := by
   obtain ⟨env₀, -, -, -, hwb, -⟩ := hb
   have htm : bJ.types[jJ]! ∈ bJ.types := by
@@ -82,15 +82,15 @@ structure ContAt (bJ : SBlock) (E : VEnv) : Prop where
     (iCtor bJ j q).idx.length = (bJ.types[j]!).indices.length
   nodup : ∀ j, j < bJ.ntypes → ((bJ.types[j]!).ctors.map (·.name)).Nodup
 
-theorem ContAt.of_blockAt {bJ : SBlock} {E : VEnv} (hb : BlockAt bJ E) : ContAt bJ E :=
+theorem ContAt.of_blockAt {kp : Soulgem.Spec.KProfile} {bJ : SBlock} {E : VEnv} (hb : BlockAt kp bJ E) : ContAt bJ E :=
   ⟨hb.names, fun _j _q hj hq => ⟨(blockAt_container hb hj hq).1, (blockAt_container hb hj hq).2.1⟩,
     fun _j _q hj hq => (blockAt_container hb hj hq).2.2.1, fun _j _q hj hq => (blockAt_container hb hj hq).2.2.2,
     fun _j hj => blockAt_ctors_nodup hb hj⟩
 
 
-theorem auxRules_nodup {tr : Translated} {b : SBlock} {nuser d : Nat} {bJ : SBlock} {jJ : Nat} {E : VEnv}
-    (hL : AuxLink tr b nuser d bJ jJ) (hb : ContAt bJ E) :
-    ((auxRules tr b nuser d).map (·.ctorC)).Nodup := by
+theorem auxRules_nodup {kp : Soulgem.Spec.KProfile} {tr : Translated} {b : SBlock} {nuser d : Nat} {bJ : SBlock} {jJ : Nat} {E : VEnv}
+    (hL : AuxLink kp tr b nuser d bJ jJ) (hb : ContAt bJ E) :
+    ((auxRules kp tr b nuser d).map (·.ctorC)).Nodup := by
   have hn := hb.nodup _ hL.jj
   simp only [auxRules, List.map_map]
   refine List.pairwise_map.2 (List.nodup_range.imp_of_mem fun {x y} hx hy hne h => hne ?_)
@@ -110,20 +110,20 @@ variable {K : Base} {P : RowKind} (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K
   {tr : Translated} {b : SBlock} {nuser d q : Nat} {bJ : SBlock} {jJ : Nat}
 include henv hΓ₀
 
-theorem auxRule_sound (hP : P.Mono) (_hd : nuser ≤ d) (hdb : d < b.ntypes) (hq : q < (b.types[d]!).ctors.length)
-    (hL : AuxLink tr b nuser d bJ jJ) (hcl : AuxClean tr b nuser d q)
+theorem auxRule_sound {kp : Soulgem.Spec.KProfile} (hP : P.Mono) (_hd : nuser ≤ d) (hdb : d < b.ntypes) (hq : q < (b.types[d]!).ctors.length)
+    (hL : AuxLink kp tr b nuser d bJ jJ) (hcl : AuxClean kp tr b nuser d q)
     (hPT : ∀ O ls, P O (bJ.types[jJ]!).name ls = typeRow K bJ jJ O ls)
     (hPC : ∀ O ls, P O (iCtor bJ jJ q).name ls = ctorRow bJ jJ (iCtor bJ jJ q) ls)
-    (hPR : ∀ O ls, P O (auxRuleC tr b nuser d q).recC ls = recRowP K (auxRules tr b nuser d) O ls)
+    (hPR : ∀ O ls, P O (auxRuleC kp tr b nuser d q).recC ls = recRowP K (auxRules kp tr b nuser d) O ls)
     (hEta : ¬K.etaT (bJ.types[jJ]!).name) {env₀ : VEnv} (hwb : b.WF env₀)
     {E : VEnv} (hB : ContAt bJ E) (hE : E.Ordered) (hI : E.InjChain) (hv : Valid K (rowO K P) E)
     (hEK : E ≤ K.env)
-    (hcR : E.constants (auxRuleC tr b nuser d q).recC =
-      some ⟨b.recUvars, (nestedTr tr b).restore (auxRecTable b nuser) b.nparams (b.recType d)⟩)
+    (hcR : E.constants (auxRuleC kp tr b nuser d q).recC =
+      some ⟨b.recUvars kp, (nestedTr kp tr b).restore (auxRecTable b nuser) b.nparams (b.recType kp d)⟩)
     {df : VDefEq} (hdf : K.env.defeqs df) (hwf : df.WF E)
-    (hdfe : df = restoredIota (nestedTr tr b) (auxRecTable b nuser) b d q) :
+    (hdfe : df = restoredIota kp (nestedTr kp tr b) (auxRecTable b nuser) b d q) :
     DefeqSound K (rowO K P) df := by
-  have hdfp : df = (auxRuleC tr b nuser d q).df := by rw [hdfe]; exact restoredIota_auxC hdb hcl
+  have hdfp : df = (auxRuleC kp tr b nuser d q).df := by rw [hdfe]; exact restoredIota_auxC hdb hcl
   subst hdfp
   have hq' : q < (bJ.types[jJ]!).ctors.length := hL.nq ▸ hq
   obtain ⟨hcT, hcC⟩ := hB.consts jJ q hL.jj hq'
@@ -131,20 +131,20 @@ theorem auxRule_sound (hP : P.Mono) (_hd : nuser ≤ d) (hdb : d < b.ntypes) (hq
   have hidxJ := hB.idx jJ q hL.jj hq'
   have hidx : (iCtor b d q).idx.length = (b.types[d]!).indices.length := by
     exact (hwb.syn.ctors d hdb _ (iCtor_mem hq)).idx_len
-  have hp := auxRuleC_wf (tr := tr) (nuser := nuser) hdb hidx
-  have hmem : auxRuleC tr b nuser d q ∈ auxRules tr b nuser d :=
+  have hp := auxRuleC_wf (kp := kp) (tr := tr) (nuser := nuser) hdb hidx
+  have hmem : auxRuleC kp tr b nuser d q ∈ auxRules kp tr b nuser d :=
     List.mem_map.2 ⟨q, List.mem_range.2 hq, rfl⟩
-  have hsame : ∀ p' ∈ auxRules tr b nuser d, p'.pre = (auxRuleC tr b nuser d q).pre ∧
-      p'.nidx = (auxRuleC tr b nuser d q).nidx := by
+  have hsame : ∀ p' ∈ auxRules kp tr b nuser d, p'.pre = (auxRuleC kp tr b nuser d q).pre ∧
+      p'.nidx = (auxRuleC kp tr b nuser d q).nidx := by
     intro p' hp'
     obtain ⟨q', -, rfl⟩ := List.mem_map.1 hp'
     exact ⟨rfl, rfl⟩
   have hnC := hL.nC q hq
-  have hcR' : E.constants (auxRuleC tr b nuser d q).recC =
-      some ⟨(auxRuleC tr b nuser d q).uvars, Soulgem.forallTel (auxRuleC tr b nuser d q).recTel
-        (auxRuleC tr b nuser d q).recRes⟩ := by
-    rw [hcR, userRuleP_recType (nestedTr tr b) (auxRecTable b nuser) b d q]; rfl
-  have key : DefeqSound K (rowO K P) (auxRuleC tr b nuser d q).df := iota_soundAux henv hΓ₀ hP hp hmem (auxRules_nodup hL hB) hsame (hL.nI q hq) hnC (hL.np q hq)
+  have hcR' : E.constants (auxRuleC kp tr b nuser d q).recC =
+      some ⟨(auxRuleC kp tr b nuser d q).uvars, Soulgem.forallTel (auxRuleC kp tr b nuser d q).recTel
+        (auxRuleC kp tr b nuser d q).recRes⟩ := by
+    rw [hcR, userRuleP_recType (nestedTr kp tr b) (auxRecTable b nuser) b d q]; rfl
+  have key : DefeqSound K (rowO K P) (auxRuleC kp tr b nuser d q).df := iota_soundAux henv hΓ₀ hP hp hmem (auxRules_nodup hL hB) hsame (hL.nI q hq) hnC (hL.np q hq)
     (hL.nf q hq) (hL.ls q hq) (fun O ls => by rw [hPT]) (fun O ls => by rw [← hnC] at hPC ⊢; exact hPC O ls)
     hPR hE hI hv hcT hcC hcR' hF hidxJ (fun ls _ => inst_ne_zero hL.nz _) hEta hEK hwf hdf
   exact @key

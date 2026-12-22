@@ -31,15 +31,15 @@ import all Std.Data.DHashMap.Raw
 namespace Sgcheck.U.Sweep
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK Soulgem.SpecK.Transfer Soulgem.Checker Soulgem.BlockModel Soulgem.Nested Soulgem.SpecK.NatOps
 
-def IxInvR (base : VEnv) (ix : Ix) (E : List KDecl) (rec : List RBlock) : Prop :=
+def IxInvR (km : Soulgem.SpecK.KMode) (base : VEnv) (ix : Ix) (E : List KDecl) (rec : List RBlock) : Prop :=
   IxInv base { ix with dq := .nil } ⟨E, reix base ix.con base, rec, []⟩
 
-theorem IxInvR.setCon {base : VEnv} {ix : Ix} {E : List KDecl} {rec : List RBlock} (h : IxInvR base ix E rec)
-    (c : NT VConstant) : IxInvR base { ix with con := c } E rec :=
+theorem IxInvR.setCon {base : VEnv} {ix : Ix} {E : List KDecl} {rec : List RBlock} (h : IxInvR km base ix E rec)
+    (c : NT VConstant) : IxInvR km base { ix with con := c } E rec :=
   ⟨h.dv, h.ind, h.rc, h.dq, fun _ => rfl, h.ik⟩
 
-theorem IxInvR.addE {base : VEnv} {ix : Ix} {E : List KDecl} {rec : List RBlock} (h : IxInvR base ix E rec)
-    (k : KDecl) : IxInvR base (ix.addE k) (E ++ [k]) rec := by
+theorem IxInvR.addE {base : VEnv} {ix : Ix} {E : List KDecl} {rec : List RBlock} (h : IxInvR km base ix E rec)
+    (k : KDecl) : IxInvR km base (ix.addE k) (E ++ [k]) rec := by
   have h1 := IxInv.addE h k
   obtain ⟨d, recs⟩ := k
   cases d <;> exact h1
@@ -47,7 +47,7 @@ theorem IxInvR.addE {base : VEnv} {ix : Ix} {E : List KDecl} {rec : List RBlock}
 structure Rr (cfg : Cfg) (d : Dec) (E : List KDecl) (st : SwSt) (env : VEnv) (rec : List RBlock) : Prop where
   inv : SwInv cfg st env
   lit : SwLit cfg st env
-  ix : IxInvR cfg.base st.ix E rec
+  ix : IxInvR cfg.km cfg.base st.ix E rec
   sp : st.sp.Inv E
   rs : st.rs = rec
   nat : st.natIn = true → NatRec rec
@@ -68,7 +68,7 @@ theorem SwInv.bookkeep {cfg : Cfg} {st : SwSt} {env : VEnv} (h : SwInv cfg st en
 theorem SwLit.bookkeep {cfg : Cfg} {st : SwSt} {env : VEnv} (h : SwLit cfg st env) (a : MetaEnv)
     (b : Std.HashMap Name Search.RecShape) (c : SpS) (d : Bool) (f : List KDecl) :
     SwLit cfg ({ st with kenv := a, shapes := b, sp := c, litOn := d, Erev := f } : SwSt) env :=
-  ⟨h.mirror, h.ty, h.eq, h.pend, h.strTP, h.lzNone, h.dfsLit⟩
+  ⟨h.mirror, h.ty, h.eq, h.pend, h.strTP, h.lzNone, h.dfsLit, h.chr⟩
 
 theorem SwInv.setNat {cfg : Cfg} {st : SwSt} {env : VEnv} (h : SwInv cfg st env) (hL : NatOps.LitFacts env) :
     SwInv cfg ({ st with natIn := true } : SwSt) env :=
@@ -107,7 +107,7 @@ theorem litEquate_same (st : SwSt) (sl : String) : SameIx st (litEquate st sl).2
   split
   · rename_i l ts1 h1
     split
-    · rename_i rr ts2 h2
+    · rename_i rr m ts2 h2
       obtain ⟨-, hs1⟩ := runTM_u h1
       obtain ⟨-, hs2⟩ := runTM_u h2
       exact ⟨⟨st.ix.con, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, by show ts2.src = st.ts.src; rw [hs2, hs1]; rfl⟩

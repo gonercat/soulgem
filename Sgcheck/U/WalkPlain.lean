@@ -19,8 +19,8 @@ namespace Sgcheck.U.Walk
 open Lean Lean4Lean Soulgem Soulgem.Core Soulgem.Spec Soulgem.Nested Soulgem.BlockModel Soulgem.SpecK Lean4Lean.VEnv
   Lean4Lean.VEnv.Glued
 
-theorem ordS_mono_rule {S S' : VEnv → VDefEq → Prop} (hS : ∀ E df, S E df → S' E df) {E : VEnv} (h : OrdS S E) :
-    OrdS S' E := by
+theorem ordS_mono_rule {p : Soulgem.Spec.KProfile} {S S' : VEnv → VDefEq → Prop} (hS : ∀ E df, S E df → S' E df) {E : VEnv} (h : OrdS p S E) :
+    OrdS p S' E := by
   induction h with
   | base => exact .base
   | const _ hci hadd ih => exact .const ih hci hadd
@@ -33,8 +33,8 @@ theorem RuleAt.mono_tbl {tbl tbl' : List Kind} (hs : ∀ k ∈ tbl, k ∈ tbl') 
   · exact .inr ⟨k, hs k hk, hr⟩
 
 theorem Inv0.addFold {tbl : List Kind} :
-    ∀ (cs : List (Name × VConstant)) {env env' : VEnv}, Inv0 tbl env → (∀ x ∈ cs, x.2.WF env) →
-      addFold env cs = some env' → Inv0 tbl env'
+    ∀ (cs : List (Name × VConstant)) {env env' : VEnv}, Inv0 p tbl env → (∀ x ∈ cs, x.2.WF env) →
+      addFold env cs = some env' → Inv0 p tbl env'
   | [], env, env', h, _, he => by
     have he' : (some env : Option VEnv) = some env' := he
     cases he'; exact h
@@ -49,8 +49,8 @@ theorem lamTel_ne_const {n : Name} {ls : List VLevel} :
   | [], _body, hb => fun h => hb n ls h
   | _ :: _, _, _ => nofun
 
-theorem Inv0.addKindRule {tbl : List Kind} {env : VEnv} {df : VDefEq} {k : Kind} (hk : k ∈ tbl) (h : Inv0 tbl env)
-    (hwf : df.WF env) (hr : k.rule env df) (hnd : ∀ c, ¬DeltaRow df c) : Inv0 tbl (env.addDefEq df) := by
+theorem Inv0.addKindRule {tbl : List Kind} {env : VEnv} {df : VDefEq} {k : Kind} (hk : k ∈ tbl) (h : Inv0 p tbl env)
+    (hwf : df.WF env) (hr : k.rule env df) (hnd : ∀ c, ¬DeltaRow df c) : Inv0 p tbl (env.addDefEq df) := by
   have hr' : RuleAt tbl env df := .inr ⟨k, hk, hr⟩
   refine ⟨h.ord.defeq hwf hr', ⟨h.ok.disj, h.ok.core, fun k' hk' c' hc' df' hdf' => ?_, fun df' hdf' => ?_, ?_,
     h.ok.dep_owner⟩, h.fresh, h.nolit, fun df' hdf' c' hrow => ?_, fun df' hdf' s => ?_⟩
@@ -73,10 +73,10 @@ theorem Inv0.addKindRule {tbl : List Kind} {env : VEnv} {df : VDefEq} {k : Kind}
     · exact ⟨fun r => (hnd _ r).elim, fun r => (hnd _ r).elim⟩
     · exact h.lits df' hdf' s
 
-theorem Inv0.addKind {tbl : List Kind} {env : VEnv} (h : Inv0 tbl env) (k : Kind) (hdeps : k.deps = [])
+theorem Inv0.addKind {tbl : List Kind} {env : VEnv} (h : Inv0 p tbl env) (k : Kind) (hdeps : k.deps = [])
     (hdecl : ∀ c ∈ k.names, env.constants c ≠ none) (hcore : ∀ c ∈ k.names, c ∉ coreNames)
     (hnew : ∀ c ∈ k.names, ∀ k' ∈ tbl, c ∉ k'.names) (hlit : ∀ c ∈ k.names, IsLitNameG c = false)
-    (hdelta : ∀ df, env.defeqs df → ∀ c ∈ k.names, ¬DeltaRow df c) : Inv0 (k :: tbl) env := by
+    (hdelta : ∀ df, env.defeqs df → ∀ c ∈ k.names, ¬DeltaRow df c) : Inv0 p (k :: tbl) env := by
   have hsub : ∀ k' ∈ tbl, k' ∈ k :: tbl := fun k' hk' => List.mem_cons_of_mem _ hk'
   refine ⟨ordS_mono_rule (fun E df hr => RuleAt.mono_tbl hsub hr) h.ord, ⟨?_, ?_, ?_, h.ok.coreNoDelta, h.ok.deltaUniq, ?_⟩,
     ?_, ?_, h.delta, h.lits⟩
@@ -135,7 +135,7 @@ theorem typed_consts_fold : ∀ (cs : List (Name × VConstant)) {e e' : VEnv}, T
 
 open Sgcheck.U in
 theorem inv0_typed_consts {tbl : List Kind} : ∀ (gs : List Gen) {e e' : VEnv}, Typed e gs e' →
-    (∀ g ∈ gs, ∃ n ci, g = Gen.const n ci) → Inv0 tbl e → Inv0 tbl e'
+    (∀ g ∈ gs, ∃ n ci, g = Gen.const n ci) → Inv0 p tbl e → Inv0 p tbl e'
   | [], _, _, h, _, hI => by cases h; exact hI
   | _ :: gs, _, _, .const hwf hadd h, hc, hI =>
     inv0_typed_consts gs h (fun g hg => hc g (List.mem_cons_of_mem _ hg)) (hI.addConst hwf hadd)
@@ -152,8 +152,8 @@ theorem typed_rules_eq : ∀ (ds : List VDefEq) {e e' : VEnv}, Typed e (ruleGens
 
 open Sgcheck.U in
 theorem inv0_typed_rules {tbl : List Kind} {k : Kind} (hk : k ∈ tbl) {E0 : VEnv} :
-    ∀ (ds : List VDefEq) {e e' : VEnv}, Typed e (ruleGens ds) e' → Inv0 tbl e → E0 ≤ e →
-      (∀ df ∈ ds, ∀ E, E0 ≤ E → k.rule E df) → (∀ df ∈ ds, ∀ c, ¬DeltaRow df c) → Inv0 tbl e'
+    ∀ (ds : List VDefEq) {e e' : VEnv}, Typed e (ruleGens ds) e' → Inv0 p tbl e → E0 ≤ e →
+      (∀ df ∈ ds, ∀ E, E0 ≤ E → k.rule E df) → (∀ df ∈ ds, ∀ c, ¬DeltaRow df c) → Inv0 p tbl e'
   | [], _, _, h, hI, _, _, _ => by cases h; exact hI
   | d :: ds, e, e', h, hI, hle, hr, hnd => by
     cases h with
@@ -168,16 +168,16 @@ section Block
 variable {b : SBlock}
 
 
-theorem iota_not_delta (d q : Nat) (c : Name) : ¬DeltaRow (b.iota d q) c := by
+theorem iota_not_delta {kp : Soulgem.Spec.KProfile} (d q : Nat) (c : Name) : ¬DeltaRow (b.iota kp d q) c := by
   intro h
   unfold DeltaRow SBlock.iota at h
-  generalize b.rulePieces d q = p at h
+  generalize (b.rulePieces kp) d q = p at h
   obtain ⟨fs, a, idxP, intro, rhs⟩ := p
   dsimp only [DeltaRow] at h
   refine lamTel_ne_const _ _ ?_ h
   intro m l h; cases h
 
-theorem etaRuleS_not_delta {rS : VDefEq} {c : SCtor} (hc : b.etaCtor? = some c) (hS : b.etaRuleS = some rS) (n : Name) :
+theorem etaRuleS_not_delta {kp : Soulgem.Spec.KProfile} {rS : VDefEq} {c : SCtor} (hc : b.etaCtor? kp = some c) (hS : b.etaRuleS kp = some rS) (n : Name) :
     ¬DeltaRow rS n := by
   intro h
   have h2 := SBlock.etaRuleS_eq hc
@@ -187,7 +187,7 @@ theorem etaRuleS_not_delta {rS : VDefEq} {c : SCtor} (hc : b.etaCtor? = some c) 
   refine lamTel_ne_const _ _ ?_ h
   intro m l h; cases h
 
-theorem etaRule_not_delta {rO : VDefEq} {c : SCtor} (hc : b.etaCtor? = some c) (hO : b.etaRule = some rO) (n : Name) :
+theorem etaRule_not_delta {kp : Soulgem.Spec.KProfile} {rO : VDefEq} {c : SCtor} (hc : b.etaCtor? kp = some c) (hO : b.etaRule kp = some rO) (n : Name) :
     ¬DeltaRow rO n := by
   intro h
   have h2 := etaRule_eq hc
@@ -196,6 +196,34 @@ theorem etaRule_not_delta {rO : VDefEq} {c : SCtor} (hc : b.etaCtor? = some c) (
   dsimp only [DeltaRow] at h
   refine lamTel_ne_const _ _ ?_ h
   intro m l h; cases h
+
+open Soulgem.BlockModel in
+theorem etaRuleM_not_delta {kp : Soulgem.Spec.KProfile} {df : VDefEq}
+    (hdf : df ∈ (List.range b.ntypes).filterMap (b.etaRuleM kp)) (n : Name) : ¬DeltaRow df n := by
+  intro h
+  obtain ⟨j, -, hM⟩ := List.mem_filterMap.1 hdf
+  obtain ⟨c, hc⟩ : ∃ c, b.etaCtorM? kp j = some c := by
+    cases h : b.etaCtorM? kp j with
+    | none => simp [SBlock.etaRuleM, h] at hM
+    | some c => exact ⟨c, rfl⟩
+  rw [etaRuleM_eq hc] at hM
+  obtain rfl := Option.some.inj hM
+  dsimp only [DeltaRow, ruleM] at h
+  refine lamTel_ne_const _ _ ?_ h
+  intro m l h; cases h
+
+theorem etaCtor_none_of_etaCtorM {kp : Soulgem.Spec.KProfile} {j : Nat} {c : SCtor} (hc : b.etaCtorM? kp j = some c) :
+    b.etaCtor? kp = none := by
+  have h2 : 2 ≤ b.ntypes := by
+    unfold SBlock.etaCtorM? at hc
+    by_cases hg : b.ntypes < 2
+    · simp [hg] at hc
+    · omega
+  unfold SBlock.etaCtor?
+  rcases ht : b.types with _ | ⟨t, _ | ⟨t', l⟩⟩
+  · rfl
+  · simp [SBlock.ntypes, ht] at h2
+  · rfl
 
 end Block
 
@@ -216,45 +244,56 @@ theorem prefix_map {α β : Type} (f : α → β) {t : List β} {ds : List α} (
   have h1 := List.prefix_iff_eq_take.1 h
   exact ⟨ds.take t.length, List.take_prefix .., by rw [List.map_take, ← h1]⟩
 
-theorem plainEtas_cases (tys : List InductiveType) {b : SBlock}
-    (hM : (List.range b.ntypes).filterMap b.etaRuleM = []) :
-    Soulgem.SpecK.Transfer.plainEtas tys b = [] ∨ ∃ c rS rO, b.etaCtor? = some c ∧ b.etaRuleS = some rS ∧ b.etaRule = some rO ∧
-      Soulgem.SpecK.Transfer.plainEtas tys b = [rS, rO] := by
+theorem plainEtas_cases {kp : Soulgem.Spec.KProfile} (tys : List InductiveType) {b : SBlock}
+    (hM : (List.range b.ntypes).filterMap (b.etaRuleM kp) = [] ∨ (kp.statedFlags = true ∧ b.level.isAlwaysZero = true)) :
+    Soulgem.SpecK.Transfer.plainEtas kp tys b = [] ∨ (∃ c rS rO, b.etaCtor? kp = some c ∧ b.etaRuleS kp = some rS ∧
+      b.etaRule kp = some rO ∧ Soulgem.SpecK.Transfer.plainEtas kp tys b = [rS, rO]) ∨
+      ((kp.statedFlags = true ∧ b.level.isAlwaysZero = true) ∧
+        Soulgem.SpecK.Transfer.plainEtas kp tys b = (List.range b.ntypes).filterMap (b.etaRuleM kp)) := by
   unfold Soulgem.SpecK.Transfer.plainEtas
   split
   · exact .inl rfl
   · unfold SBlock.etaRules
-    rw [hM]
-    cases hc : b.etaCtor? with
-    | none => left; simp [SBlock.etaRuleS, SBlock.etaRule, hc]
-    | some c =>
-      obtain ⟨rO, rS, hO, hS, -⟩ := SBlock.etaRuleS_shape (b := b) hc
-      right
-      exact ⟨c, rS, rO, rfl, hS, hO, by simp [hS, hO]⟩
+    by_cases hM0 : (List.range b.ntypes).filterMap (b.etaRuleM kp) = []
+    · rw [hM0]
+      cases hc : b.etaCtor? kp with
+      | none => left; simp [SBlock.etaRuleS, SBlock.etaRule, hc]
+      | some c =>
+        obtain ⟨rO, rS, hO, hS, -⟩ := SBlock.etaRuleS_shape (b := b) hc
+        exact .inr (.inl ⟨c, rS, rO, rfl, hS, hO, by simp [hS, hO]⟩)
+    · have hz := hM.resolve_left hM0
+      obtain ⟨df, hdf⟩ := List.exists_mem_of_ne_nil _ hM0
+      obtain ⟨j, -, hj⟩ := List.mem_filterMap.1 hdf
+      obtain ⟨c, hc⟩ : ∃ c, b.etaCtorM? kp j = some c := by
+        cases h : b.etaCtorM? kp j with
+        | none => simp [SBlock.etaRuleM, h] at hj
+        | some c => exact ⟨c, rfl⟩
+      have hn := etaCtor_none_of_etaCtorM hc
+      exact .inr (.inr ⟨hz, by simp [SBlock.etaRuleS, SBlock.etaRule, hn]⟩)
 
 
 
-theorem block_iota_rule {b : SBlock} {df : VDefEq} (hdf : df ∈ Soulgem.SpecK.Transfer.iotaList b) {E : VEnv}
-    (hB : BlockAt b E) : (Kind.block b).rule E df := by
+theorem block_iota_rule {kp : Soulgem.Spec.KProfile} {b : SBlock} {df : VDefEq} (hdf : df ∈ Soulgem.SpecK.Transfer.iotaList kp b) {E : VEnv}
+    (hB : BlockAt kp b E) : (Kind.block kp b).rule E df := by
   obtain ⟨d, hd, hm⟩ := List.mem_flatMap.1 hdf
   obtain ⟨q, hq', rfl⟩ := List.mem_map.1 hm
-  exact .inr (.inr ⟨d, q, List.mem_range.1 hd, List.mem_range.1 hq', rfl, hB⟩)
+  exact .inr (.inr (.inr ⟨d, q, List.mem_range.1 hd, List.mem_range.1 hq', rfl, hB⟩))
 
-theorem iota00_mem {b : SBlock} {c : SCtor} (hc : b.etaCtor? = some c) (e : VEnv) :
-    (iotaFold b e).defeqs (b.iota 0 0) := by
+theorem iota00_mem {kp : Soulgem.Spec.KProfile} {b : SBlock} {c : SCtor} (hc : b.etaCtor? kp = some c) (e : VEnv) :
+    (iotaFold kp b e).defeqs (b.iota kp 0 0) := by
   obtain ⟨t, ht, -, -, hcs, -⟩ := SBlock.etaCtor_facts hc
   exact iota_mem_iotaFold b e (d := 0) (q := 0) (by simp [SBlock.ntypes, ht]) (by simp [ht, hcs])
 
 
-theorem block_kind_ok {tbl : List Kind} {env e₁ e₂ e₃ : VEnv} {b : SBlock} (hI : Inv0 tbl env)
+theorem block_kind_ok {kp : Soulgem.Spec.KProfile} {tbl : List Kind} {env e₁ e₂ e₃ : VEnv} {b : SBlock} (hI : Inv0 p tbl env)
     (h1 : addFold env (typeConsts b) = some e₁) (h2 : addFold e₁ (ctorConsts b) = some e₂)
-    (h3 : addFold e₂ (recConsts b) = some e₃)
-    (hlit : ∀ x ∈ (typeConsts b ++ ctorConsts b ++ recConsts b).map (·.1), IsLitNameG x = false)
-    (hI3 : Inv0 tbl e₃) : Inv0 (Kind.block b :: tbl) e₃ := by
+    (h3 : addFold e₂ (recConsts kp b) = some e₃)
+    (hlit : ∀ x ∈ (typeConsts b ++ ctorConsts b ++ recConsts kp b).map (·.1), IsLitNameG x = false)
+    (hI3 : Inv0 p tbl e₃) : Inv0 p (Kind.block kp b :: tbl) e₃ := by
   obtain ⟨hf1, hd1, hl1, -, -, -⟩ := addFold_spec h1
   obtain ⟨hf2, hd2, hl2, -, -, -⟩ := addFold_spec h2
   obtain ⟨hf3, hd3, hl3, -, -, -⟩ := addFold_spec h3
-  have hfresh : ∀ c ∈ (Kind.block b).names, env.constants c = none := by
+  have hfresh : ∀ c ∈ (Kind.block kp b).names, env.constants c = none := by
     intro c hc
     rw [block_names] at hc
     obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hc
@@ -263,7 +302,7 @@ theorem block_kind_ok {tbl : List Kind} {env e₁ e₂ e₃ : VEnv} {b : SBlock}
       · exact hf1 x hx
       · exact fresh_of_le hl1 (hf2 x hx)
     · exact fresh_of_le (hl1.trans hl2) (hf3 x hx)
-  have hdecl : ∀ c ∈ (Kind.block b).names, e₃.constants c ≠ none := by
+  have hdecl : ∀ c ∈ (Kind.block kp b).names, e₃.constants c ≠ none := by
     intro c hc
     rw [block_names] at hc
     obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hc
@@ -280,20 +319,20 @@ theorem block_kind_ok {tbl : List Kind} {env e₁ e₂ e₃ : VEnv} {b : SBlock}
     exact hdecl c hc |> fun _ => (hI.delta df hdf c hr) (hfresh c hc)
 
 
-theorem mem_iotaList {b : SBlock} {df : VDefEq} (h : df ∈ Soulgem.SpecK.Transfer.iotaList b) :
-    ∃ d q, d < b.ntypes ∧ q < (b.types[d]!).ctors.length ∧ df = b.iota d q := by
+theorem mem_iotaList {kp : Soulgem.Spec.KProfile} {b : SBlock} {df : VDefEq} (h : df ∈ Soulgem.SpecK.Transfer.iotaList kp b) :
+    ∃ d q, d < b.ntypes ∧ q < (b.types[d]!).ctors.length ∧ df = b.iota kp d q := by
   obtain ⟨d, hd, hm⟩ := List.mem_flatMap.1 h
   obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hm
   exact ⟨d, q, List.mem_range.1 hd, List.mem_range.1 hq, rfl⟩
 
 open Sgcheck.U in
-theorem inv0_etas {tbl : List Kind} {b : SBlock} {c : SCtor} {rS rO : VDefEq} (hk : Kind.block b ∈ tbl)
-    (hc : b.etaCtor? = some c) (hS : b.etaRuleS = some rS) (hO : b.etaRule = some rO) {em : VEnv}
-    (hB : ∀ E, em ≤ E → BlockAt b E) (hi : em.defeqs (b.iota 0 0)) {ds : List VDefEq} (hpre : ds <+: [rS, rO])
-    {e' : VEnv} (hT : Typed em (ruleGens ds) e') (hI : Inv0 tbl em) : Inv0 tbl e' := by
-  have hrS : ∀ E, em ≤ E → (Kind.block b).rule E rS := fun E hE =>
+theorem inv0_etas {kp : Soulgem.Spec.KProfile} {tbl : List Kind} {b : SBlock} {c : SCtor} {rS rO : VDefEq} (hk : Kind.block kp b ∈ tbl)
+    (hc : b.etaCtor? kp = some c) (hS : b.etaRuleS kp = some rS) (hO : b.etaRule kp = some rO) {em : VEnv}
+    (hB : ∀ E, em ≤ E → BlockAt kp b E) (hi : em.defeqs (b.iota kp 0 0)) {ds : List VDefEq} (hpre : ds <+: [rS, rO])
+    {e' : VEnv} (hT : Typed em (ruleGens ds) e') (hI : Inv0 p tbl em) : Inv0 p tbl e' := by
+  have hrS : ∀ E, em ≤ E → (Kind.block kp b).rule E rS := fun E hE =>
     .inl ⟨hS, hB E hE, hE.2 hi⟩
-  have hrO : ∀ E, em.addDefEq rS ≤ E → (Kind.block b).rule E rO := fun E hE =>
+  have hrO : ∀ E, em.addDefEq rS ≤ E → (Kind.block kp b).rule E rO := fun E hE =>
     .inr (.inl ⟨hO, hB E (addDefEq_le.trans hE), hE.2 (hi |> fun h => (Or.inr h : (em.addDefEq rS).defeqs _)),
       rS, hS, hE.2 (Or.inl rfl)⟩)
   obtain ⟨s, hs⟩ := hpre
@@ -317,24 +356,25 @@ theorem inv0_etas {tbl : List Kind} {b : SBlock} {c : SCtor} {rS rO : VDefEq} (h
 
 
 open Sgcheck.U Soulgem.SpecK.Transfer in
-theorem plain_stage {tbl : List Kind} {env e₁ e₂ e₃ env' : VEnv} {b : SBlock} {tys : List InductiveType}
-    (hI : Inv0 tbl env) (hwf : b.WF env) (h1 : b.withTypes env = some e₁)
-    (h2 : addFold e₁ (ctorConsts b) = some e₂) (h3 : addFold e₂ (recConsts b) = some e₃)
-    (hadd : b.add env = some env')
-    (hlit : ∀ x ∈ (typeConsts b ++ ctorConsts b ++ recConsts b).map (·.1), IsLitNameG x = false)
-    (hM : (List.range b.ntypes).filterMap b.etaRuleM = []) (hπ : piGen tys (RBlock.plain b) = [])
-    {gs : List Gen} {envm : VEnv} (hp : gs <+: plainGen tys b) (hT : Typed e₂ gs envm) :
-    ∃ tbl', (∀ k ∈ tbl, k ∈ tbl') ∧ Inv0 tbl' envm ∧
-      (constGens (recConsts b) <+: gs → Kind.block b ∈ tbl') ∧
-      (constGens (recConsts b) ++ ruleGens (iotaList b) <+: gs → env' ≤ envm) := by
+theorem plain_stage {kp : Soulgem.Spec.KProfile} {tbl : List Kind} {env e₁ e₂ e₃ env' : VEnv} {b : SBlock} {tys : List InductiveType}
+    (hI : Inv0 p tbl env) (hwf : b.WF env) (h1 : b.withTypes env = some e₁)
+    (h2 : addFold e₁ (ctorConsts b) = some e₂) (h3 : addFold e₂ (recConsts kp b) = some e₃)
+    (hadd : b.add kp env = some env')
+    (hlit : ∀ x ∈ (typeConsts b ++ ctorConsts b ++ recConsts kp b).map (·.1), IsLitNameG x = false)
+    (hM : (List.range b.ntypes).filterMap (b.etaRuleM kp) = [] ∨ (kp.statedFlags = true ∧ b.level.isAlwaysZero = true))
+    (hπ : piGen kp tys (RBlock.plain b) = [])
+    {gs : List Gen} {envm : VEnv} (hp : gs <+: plainGen kp tys b) (hT : Typed e₂ gs envm) :
+    ∃ tbl', (∀ k ∈ tbl, k ∈ tbl') ∧ Inv0 p tbl' envm ∧
+      (constGens (recConsts kp b) <+: gs → Kind.block kp b ∈ tbl') ∧
+      (constGens (recConsts kp b) ++ ruleGens (iotaList kp b) <+: gs → env' ≤ envm) := by
   have h1' := h1
   rw [withTypes_eq] at h1'
-  have hI1 : Inv0 tbl e₁ := by
+  have hI1 : Inv0 p tbl e₁ := by
     refine Inv0.addFold _ hI (fun x hx => ?_) h1'
     obtain ⟨t, ht, rfl⟩ := List.mem_map.1 (show x ∈ b.types.map _ from hx)
     obtain ⟨-, u, hu⟩ := hwf.types t ht
     exact ⟨u, hu.hasType.1⟩
-  have hI2 : Inv0 tbl e₂ := by
+  have hI2 : Inv0 p tbl e₂ := by
     refine Inv0.addFold _ hI1 (fun x hx => ?_) h2
     obtain ⟨e₁', he₁, hct⟩ := hwf.ctors
     obtain rfl : e₁' = e₁ := Option.some.inj (he₁.symm.trans h1)
@@ -342,7 +382,7 @@ theorem plain_stage {tbl : List Kind} {env e₁ e₂ e₃ env' : VEnv} {b : SBlo
     obtain ⟨t, ht, hct'⟩ := List.mem_flatMap.1 (show c ∈ b.types.flatMap (·.ctors) from hc)
     obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.1 ht
     exact (hct j hj c (by rw [getElem!_pos b.types j hj]; exact hct')).typed
-  have henv' : env' = iotaFold b e₃ := by
+  have henv' : env' = iotaFold kp b e₃ := by
     obtain ⟨a1, a2, a3, k1, k2, k3, hh⟩ := add_spec hadd
     obtain rfl : a1 = e₁ := Option.some.inj (k1.symm.trans h1)
     have e2 : a2 = e₂ := Option.some.inj (k2.symm.trans h2)
@@ -350,17 +390,17 @@ theorem plain_stage {tbl : List Kind} {env e₁ e₂ e₃ env' : VEnv} {b : SBlo
     have e3 : a3 = e₃ := Option.some.inj (k3.symm.trans h3)
     subst e3
     exact hh
-  have hE : plainGen tys b = (constGens (recConsts b) ++ ruleGens (iotaList b)) ++ ruleGens (plainEtas tys b) := by
+  have hE : plainGen kp tys b = (constGens (recConsts kp b) ++ ruleGens (iotaList kp b)) ++ ruleGens (plainEtas kp tys b) := by
     unfold plainGen; rw [hπ]; simp
   rw [hE] at hp
-  have hB : ∀ E, e₃ ≤ E → BlockAt b E := fun E hE => ⟨env, e₁, e₂, e₃, hwf, h1, h2, h3, hE⟩
-  have hIota : ∀ {tbl' : List Kind}, Kind.block b ∈ tbl' → ∀ (ds : List VDefEq), ds <+: iotaList b →
-      ∀ {e e' : VEnv}, e₃ ≤ e → Typed e (ruleGens ds) e' → Inv0 tbl' e → Inv0 tbl' e' := by
+  have hB : ∀ E, e₃ ≤ E → BlockAt kp b E := fun E hE => ⟨env, e₁, e₂, e₃, hwf, h1, h2, h3, hE⟩
+  have hIota : ∀ {tbl' : List Kind}, Kind.block kp b ∈ tbl' → ∀ (ds : List VDefEq), ds <+: iotaList kp b →
+      ∀ {e e' : VEnv}, e₃ ≤ e → Typed e (ruleGens ds) e' → Inv0 p tbl' e → Inv0 p tbl' e' := by
     intro tbl' hk ds hds e e' hle hT hI'
     exact inv0_typed_rules hk (E0 := e₃) ds hT hI' hle
       (fun df hdf E hE => by
         obtain ⟨d, q, hd, hq, rfl⟩ := mem_iotaList (hds.subset hdf)
-        exact .inr (.inr ⟨d, q, hd, hq, rfl, hB E hE⟩))
+        exact .inr (.inr (.inr ⟨d, q, hd, hq, rfl, hB E hE⟩)))
       (fun df hdf n => by
         obtain ⟨d, q, -, -, rfl⟩ := mem_iotaList (hds.subset hdf)
         exact iota_not_delta d q n)
@@ -374,34 +414,34 @@ theorem plain_stage {tbl : List Kind} {env e₁ e₂ e₃ env' : VEnv} {b : SBlo
       · have := hh.length_le; simp only [List.length_append] at this; omega
     · obtain ⟨em, hT1, hT2⟩ := typed_append hT
       obtain rfl : em = e₃ := Option.some.inj ((typed_consts_fold _ hT1).symm.trans h3)
-      have hI3 : Inv0 tbl em := inv0_typed_consts _ hT1 (fun g hg => by
+      have hI3 : Inv0 p tbl em := inv0_typed_consts _ hT1 (fun g hg => by
         obtain ⟨x, -, rfl⟩ := List.mem_map.1 hg; exact ⟨_, _, rfl⟩) hI2
       have hK := block_kind_ok hI h1' h2 h3 hlit hI3
-      obtain ⟨ds, hds, rfl⟩ := prefix_map Gen.rule (show t <+: (iotaList b).map Gen.rule from ht)
-      refine ⟨Kind.block b :: tbl, fun k hk => List.mem_cons_of_mem _ hk,
+      obtain ⟨ds, hds, rfl⟩ := prefix_map Gen.rule (show t <+: (iotaList kp b).map Gen.rule from ht)
+      refine ⟨Kind.block kp b :: tbl, fun k hk => List.mem_cons_of_mem _ hk,
         hIota (List.mem_cons_self ..) ds hds .rfl hT2 hK, fun _ => List.mem_cons_self .., fun hh => ?_⟩
       have hh' := List.prefix_append_right_inj _ |>.1 hh
-      have hl := (show ruleGens (iotaList b) <+: ds.map Gen.rule from hh').length_le
+      have hl := (show ruleGens (iotaList kp b) <+: ds.map Gen.rule from hh').length_le
       simp only [ruleGens, List.length_map] at hl
-      have hds' : ds = iotaList b := hds.eq_of_length (Nat.le_antisymm hds.length_le hl)
+      have hds' : ds = iotaList kp b := hds.eq_of_length (Nat.le_antisymm hds.length_le hl)
       subst hds'
       rw [henv', iotaFold_eq, typed_rules_eq _ hT2]
       exact .rfl
   · obtain ⟨em, hT1, hT2⟩ := typed_append hT
     obtain ⟨eA, hT1a, hT1b⟩ := typed_append hT1
     obtain rfl : eA = e₃ := Option.some.inj ((typed_consts_fold _ hT1a).symm.trans h3)
-    have hI3 : Inv0 tbl eA := inv0_typed_consts _ hT1a (fun g hg => by
+    have hI3 : Inv0 p tbl eA := inv0_typed_consts _ hT1a (fun g hg => by
       obtain ⟨x, -, rfl⟩ := List.mem_map.1 hg; exact ⟨_, _, rfl⟩) hI2
     have hK := block_kind_ok hI h1' h2 h3 hlit hI3
-    have hKm : Kind.block b ∈ Kind.block b :: tbl := List.mem_cons_self
-    have hI4 : Inv0 (Kind.block b :: tbl) em := hIota hKm _ (List.prefix_refl _) .rfl hT1b hK
+    have hKm : Kind.block kp b ∈ Kind.block kp b :: tbl := List.mem_cons_self
+    have hI4 : Inv0 p (Kind.block kp b :: tbl) em := hIota hKm _ (List.prefix_refl _) .rfl hT1b hK
     have hem : em = env' := by
       rw [henv', iotaFold_eq]; exact typed_rules_eq _ hT1b
     have hle4 : env' ≤ em := hem ▸ .rfl
-    have hsub : ∀ k ∈ tbl, k ∈ Kind.block b :: tbl := fun k hk => List.mem_cons_of_mem _ hk
-    refine (?_ : ∃ tbl', (∀ k ∈ tbl, k ∈ tbl') ∧ Inv0 tbl' envm ∧ _ ∧ _) 
-    refine ⟨Kind.block b :: tbl, hsub, ?_, fun _ => hKm, fun _ => hle4.trans (typed_le hT2)⟩
-    rcases plainEtas_cases tys hM with hE0 | ⟨c, rS, rO, hc, hS, hO, hE2⟩
+    have hsub : ∀ k ∈ tbl, k ∈ Kind.block kp b :: tbl := fun k hk => List.mem_cons_of_mem _ hk
+    refine (?_ : ∃ tbl', (∀ k ∈ tbl, k ∈ tbl') ∧ Inv0 p tbl' envm ∧ _ ∧ _) 
+    refine ⟨Kind.block kp b :: tbl, hsub, ?_, fun _ => hKm, fun _ => hle4.trans (typed_le hT2)⟩
+    rcases plainEtas_cases tys hM with hE0 | ⟨c, rS, rO, hc, hS, hO, hE2⟩ | ⟨⟨hk, hz⟩, hE3⟩
     · rw [hE0] at ht
       have : t = [] := List.prefix_nil.1 ht
       subst this
@@ -411,27 +451,33 @@ theorem plain_stage {tbl : List Kind} {env e₁ e₂ e₃ env' : VEnv} {b : SBlo
       refine inv0_etas hKm hc hS hO (em := em) (fun E hE => hB E ((typed_le hT1b).trans hE)) ?_ hds hT2 hI4
       rw [hem, henv']
       exact iota00_mem hc _
+    · rw [hE3] at ht
+      obtain ⟨ds, hds, rfl⟩ := prefix_map Gen.rule (show t <+: ((List.range b.ntypes).filterMap (b.etaRuleM kp)).map Gen.rule from ht)
+      exact inv0_typed_rules hKm (E0 := em) ds hT2 hI4 .rfl
+        (fun df hdf E hE => .inr (.inr (.inl ⟨hk, hz, hds.subset hdf, hB E ((typed_le hT1b).trans hE)⟩)))
+        (fun df hdf n => etaRuleM_not_delta (hds.subset hdf) n)
 
 
 open Sgcheck.U Soulgem.SpecK.Transfer in
-def PlainRefused (tys : List InductiveType) (b : SBlock) : Prop :=
-  (List.range b.ntypes).filterMap b.etaRuleM = [] ∧ piGen tys (RBlock.plain b) = []
+def PlainRefused (kp : Soulgem.Spec.KProfile) (tys : List InductiveType) (b : SBlock) : Prop :=
+  ((List.range b.ntypes).filterMap (b.etaRuleM kp) = [] ∨ (kp.statedFlags = true ∧ b.level.isAlwaysZero = true)) ∧
+    piGen kp tys (RBlock.plain b) = []
 
 open Sgcheck.U Soulgem.SpecK.Transfer in
 theorem plainStep_proved {ax : List Name} {tbl : List Kind} {E : List KDecl} {envP env env' envπ : VEnv} {rec : List RBlock}
     {lps : List Name} {nps : Nat} {tys : List InductiveType} {recs : List KRec} {n : Nat} {b : SBlock}
-    (_hA : AdmitsKT ax Sgcheck.U.baseU E envP rec) (hI : Inv0 tbl env)
-    (hP : PlainPrem Sgcheck.U.baseU E envP env env' envπ rec lps nps tys recs n b)
+    (_hA : AdmitsKT km ax (Sgcheck.U.baseU km.prof) E envP rec) (hI : Inv0 km.prof tbl env)
+    (hP : PlainPrem km (Sgcheck.U.baseU km.prof) E envP env env' envπ rec lps nps tys recs n b)
     (hT : ∃ env₁ env₂, b.withTypes env = some env₁ ∧ addFold env₁ (ctorConsts b) = some env₂ ∧
-      Typed env₂ (plainGen tys b) envπ)
-    (hR : PlainRefused tys b) :
-    ∃ tbl', (∀ k ∈ tbl, k ∈ tbl') ∧ Kind.block b ∈ tbl' ∧ Inv0 tbl' envπ ∧ env' ≤ envπ := by
+      Typed env₂ (plainGen km.prof tys b) envπ)
+    (hR : PlainRefused km.prof tys b) :
+    ∃ tbl', (∀ k ∈ tbl, k ∈ tbl') ∧ Kind.block km.prof b ∈ tbl' ∧ Inv0 km.prof tbl' envπ ∧ env' ≤ envπ := by
   obtain ⟨-, -, hwf, hadd, -, -, -, -, -, hlit, -⟩ := hP
   obtain ⟨e₁, e₂, h1, h2, hTy⟩ := hT
-  have hE : plainGen tys b = (constGens (recConsts b) ++ ruleGens (iotaList b)) ++ ruleGens (plainEtas tys b) := by
+  have hE : plainGen km.prof tys b = (constGens (recConsts km.prof b) ++ ruleGens (iotaList km.prof b)) ++ ruleGens (plainEtas km.prof tys b) := by
     unfold plainGen; rw [hR.2]; simp
-  obtain ⟨em, hT1, -⟩ := typed_append (show Typed e₂ ((constGens (recConsts b) ++ ruleGens (iotaList b)) ++
-    ruleGens (plainEtas tys b)) envπ by rw [← hE]; exact hTy)
+  obtain ⟨em, hT1, -⟩ := typed_append (show Typed e₂ ((constGens (recConsts km.prof b) ++ ruleGens (iotaList km.prof b)) ++
+    ruleGens (plainEtas km.prof tys b)) envπ by rw [← hE]; exact hTy)
   obtain ⟨e₃, hT1a, -⟩ := typed_append hT1
   have h3 := typed_consts_fold _ hT1a
   obtain ⟨tbl', hsub, hI', hK, hle⟩ := plain_stage hI hwf h1 h2 h3 hadd hlit hR.1 hR.2 (List.prefix_refl _) hTy
@@ -443,11 +489,11 @@ open Sgcheck.U Soulgem.SpecK.Transfer in
 theorem plainStage_proved {ax : List Name} {tbl : List Kind} {E : List KDecl} {envP env env' envπ env₁ env₂ envm : VEnv}
     {rec : List RBlock} {lps : List Name} {nps : Nat} {tys : List InductiveType} {recs : List KRec} {n : Nat}
     {b : SBlock} {gs : List Gen}
-    (_hA : AdmitsKT ax Sgcheck.U.baseU E envP rec) (hI : Inv0 tbl env)
-    (hP : PlainPrem Sgcheck.U.baseU E envP env env' envπ rec lps nps tys recs n b)
+    (_hA : AdmitsKT km ax (Sgcheck.U.baseU km.prof) E envP rec) (hI : Inv0 km.prof tbl env)
+    (hP : PlainPrem km (Sgcheck.U.baseU km.prof) E envP env env' envπ rec lps nps tys recs n b)
     (h1 : b.withTypes env = some env₁) (h2 : addFold env₁ (ctorConsts b) = some env₂)
-    (hp : gs <+: plainGen tys b) (hT : Typed env₂ gs envm) (hR : PlainRefused tys b) :
-    ∃ tbl', (∀ k ∈ tbl, k ∈ tbl') ∧ Inv0 tbl' envm := by
+    (hp : gs <+: plainGen km.prof tys b) (hT : Typed env₂ gs envm) (hR : PlainRefused km.prof tys b) :
+    ∃ tbl', (∀ k ∈ tbl, k ∈ tbl') ∧ Inv0 km.prof tbl' envm := by
   obtain ⟨-, -, hwf, hadd, -, -, -, -, -, hlit, -⟩ := hP
   obtain ⟨a1, a2, a3, k1, k2, k3, -⟩ := add_spec hadd
   obtain rfl : a1 = env₁ := Option.some.inj (k1.symm.trans h1)

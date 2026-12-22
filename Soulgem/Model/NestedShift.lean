@@ -109,7 +109,7 @@ theorem auxRec_mem_recs {b : SBlock} {nuser : Nat} {p : Name × Name}
 namespace NWF
 variable {M : CInterp V} {env env₁ envT : VEnv} {b : SBlock} {rec : List RBlock} {tr : Translated}
   {nuser : Nat} {fams : List Fam} {MJf : RBlock → CInterp V} {envJf envJ₁f : RBlock → VEnv}
-  (N : NWF M env env₁ envT b rec tr nuser fams MJf envJf envJ₁f)
+  (N : NWF kp M env env₁ envT b rec tr nuser fams MJf envJf envJ₁f)
   (hRN : RecNames b nuser = true)
   (hfin : ∀ x ∈ (auxRecTable b nuser).map (·.2), env.constants x = none)
   (hrecu : ∀ d < nuser, env.constants (b.recName d) = none)
@@ -133,7 +133,7 @@ theorem auxRec_not_ns (hRN : RecNames b nuser = true) {p : Name × Name}
 
 omit N in
 theorem Mrec_rename (hRN : RecNames b nuser = true) (c : Name) :
-    Mrec M b nuser c = Mrec M b nuser (rename (auxRecTable b nuser) c) := by
+    Mrec kp M b nuser c = Mrec kp M b nuser (rename (auxRecTable b nuser) c) := by
   have RN := RecNames.spec hRN
   unfold rename
   cases h : (auxRecTable b nuser).find? (·.1 == c) with
@@ -141,18 +141,18 @@ theorem Mrec_rename (hRN : RecNames b nuser = true) (c : Name) :
   | some p =>
     have hp := List.mem_of_find?_eq_some h
     have hpc : p.1 = c := by simpa using List.find?_some h
-    show _ = Mrec M b nuser p.2
+    show _ = Mrec kp M b nuser p.2
     rw [Mrec_fin RN.fin_nodup hp, ← hpc,
       Mrec_of_not_fin fun hf => RN.fin_recs _ hf (auxRec_mem_recs hp)]
 
 include hRN hfin hrecu hctu in
 theorem restoreHyp_rec (ls' : List Nat) :
-    RestoreHyp (Mrec M b nuser) (Mrec M b nuser) ls' (shiftTr tr b.blockLevels)
+    RestoreHyp (Mrec kp M b nuser) (Mrec kp M b nuser) ls' (shiftTr tr (b.blockLevels kp))
         (auxRecTable b nuser)
-      (auxNs tr b nuser) (auxMs tr b nuser) b.blockLevels b.nparams
-      (fun xs => Ext M (blev b ls') b.params [] xs) :=
-  (N.restoreHyp_ctor hRN hfin hrecu hctu (blev_length b ls')).shift b.blockLevels rfl
-    (blev_length b ls')
+      (auxNs tr b nuser) (auxMs tr b nuser) (b.blockLevels kp) b.nparams
+      (fun xs => Ext M (blev kp b ls') b.params [] xs) :=
+  (N.restoreHyp_ctor hRN hfin hrecu hctu (blev_length kp b ls')).shift (b.blockLevels kp) rfl
+    (blev_length kp b ls')
     (fun p hp => by
       obtain ⟨i, hi, he⟩ := mem_auxRecTable hp
       unfold auxMs; rw [he]

@@ -108,41 +108,41 @@ theorem adds_addFold {env env' : VEnv} {cs : List (Name × VConstant)} (h : addF
   simpa [flatMap_nil_fn] using this
 
 /-- What a plain block adds (`SBlock.add`): its types, constructors and recursors, then its iota rules. -/
-def blockCs (b : SBlock) : List (Name × VConstant) :=
-  (BlockModel.recConsts b).reverse ++ (BlockModel.ctorConsts b).reverse ++ (BlockModel.typeConsts b).reverse
+def blockCs (kp : Soulgem.Spec.KProfile) (b : SBlock) : List (Name × VConstant) :=
+  (BlockModel.recConsts kp b).reverse ++ (BlockModel.ctorConsts b).reverse ++ (BlockModel.typeConsts b).reverse
 
-def blockDs (b : SBlock) : List VDefEq :=
-  (List.range b.ntypes).flatMap fun d => (List.range (b.types[d]!).ctors.length).map (b.iota d)
+def blockDs (kp : Soulgem.Spec.KProfile) (b : SBlock) : List VDefEq :=
+  (List.range b.ntypes).flatMap fun d => (List.range (b.types[d]!).ctors.length).map (b.iota kp d)
 
-theorem adds_add {b : SBlock} {env env' : VEnv} (h : b.add env = some env') : Adds env env' (blockCs b) (blockDs b) := by
+theorem adds_add {kp : Soulgem.Spec.KProfile} {b : SBlock} {env env' : VEnv} (h : b.add kp env = some env') : Adds env env' (blockCs kp b) (blockDs kp b) := by
   obtain ⟨e₁, e₂, e₃, h1, h2, h3, rfl⟩ := BlockModel.add_spec h
   rw [BlockModel.withTypes_eq] at h1
   have := (((adds_addFold h1).trans (adds_addFold h2)).trans (adds_addFold h3)).trans
-    (adds_foldl_addDefEq (blockDs b) e₃)
+    (adds_foldl_addDefEq (blockDs kp b) e₃)
   rw [BlockModel.iotaFold_eq]
   simpa [blockCs, blockDs, List.append_assoc] using this
 
-theorem adds_plainEnvK (tys : List InductiveType) (b : SBlock) (env : VEnv) :
-    Adds env (plainEnvK tys b env) [] (if isRecTys tys then [] else b.etaRules) := by
+theorem adds_plainEnvK {kp : Soulgem.Spec.KProfile} (tys : List InductiveType) (b : SBlock) (env : VEnv) :
+    Adds env (plainEnvK kp tys b env) [] (if isRecTys tys then [] else b.etaRules kp) := by
   unfold plainEnvK
   split
   · exact Adds.refl env
   · exact adds_foldl_addDefEq _ env
 
 /-- What `piEnvK` adds for member `j`: its hidden projections, their iota rules, and its eta rule when it has one. -/
-def piStep (tys : List InductiveType) (r : RBlock) (j : Nat) : List (Name × VConstant) × List VDefEq :=
-  match r.b.piCtor? j with
+def piStep (kp : Soulgem.Spec.KProfile) (tys : List InductiveType) (r : RBlock) (j : Nat) : List (Name × VConstant) × List VDefEq :=
+  match r.b.piCtor? kp j with
   | none => ([], [])
   | some c => ((r.piConsts (piNames r j) j c).reverse,
       (List.range c.fields.length).map (r.piIota (piNames r j) c) ++
         (if !isRecTys tys && r.b.nonRec && (r.b.types[j]!).indices.isEmpty then
           [r.b.etaRulePM (piNames r j) j c] else []))
 
-def piCs (tys : List InductiveType) (r : RBlock) : List (Name × VConstant) :=
-  (List.range r.nuser).reverse.flatMap fun j => (piStep tys r j).1
+def piCs (kp : Soulgem.Spec.KProfile) (tys : List InductiveType) (r : RBlock) : List (Name × VConstant) :=
+  (List.range r.nuser).reverse.flatMap fun j => (piStep kp tys r j).1
 
-def piDs (tys : List InductiveType) (r : RBlock) : List VDefEq :=
-  (List.range r.nuser).flatMap fun j => (piStep tys r j).2
+def piDs (kp : Soulgem.Spec.KProfile) (tys : List InductiveType) (r : RBlock) : List VDefEq :=
+  (List.range r.nuser).flatMap fun j => (piStep kp tys r j).2
 
 theorem templFreeB_num_num (J : Name) (k i : Nat) : templFreeB (.num (.num J k) i) = true := by
   have h : templNames.all (fun m => match m with | .num _ _ => false | _ => true) = true := by decide
@@ -152,7 +152,7 @@ theorem templFreeB_num_num (J : Name) (k i : Nat) : templFreeB (.num (.num J k) 
   · have := List.all_eq_true.mp h _ (List.contains_iff_mem.mp hm)
     simp at this
 
-theorem piCs_templFree (tys : List InductiveType) (r : RBlock) : ∀ x ∈ piCs tys r, templFreeB x.1 = true := by
+theorem piCs_templFree {kp : Soulgem.Spec.KProfile} (tys : List InductiveType) (r : RBlock) : ∀ x ∈ piCs kp tys r, templFreeB x.1 = true := by
   intro x hx
   simp only [piCs, List.mem_flatMap, List.mem_reverse, List.mem_range] at hx
   obtain ⟨j, -, hx⟩ := hx
@@ -163,10 +163,10 @@ theorem piCs_templFree (tys : List InductiveType) (r : RBlock) : ∀ x ∈ piCs 
     obtain ⟨i, -, rfl⟩ := hx
     exact templFreeB_num_num _ _ _
 
-theorem adds_piEnvK {tys : List InductiveType} {r : RBlock} {env env' : VEnv} (h : piEnvK tys r env = some env') :
-    Adds env env' (piCs tys r) (piDs tys r) := by
+theorem adds_piEnvK {kp : Soulgem.Spec.KProfile} {tys : List InductiveType} {r : RBlock} {env env' : VEnv} (h : piEnvK kp tys r env = some env') :
+    Adds env env' (piCs kp tys r) (piDs kp tys r) := by
   unfold piEnvK at h
-  refine adds_foldlM (piStep tys r) _ (fun e j e' hs => ?_) _ env env' h
+  refine adds_foldlM (piStep kp tys r) _ (fun e j e' hs => ?_) _ env env' h
   unfold piStep
   split at hs
   · rename_i hc; simp only [hc]; cases hs; exact Adds.refl e
@@ -195,43 +195,43 @@ theorem adds_piEnvK {tys : List InductiveType} {r : RBlock} {env env' : VEnv} (h
 theorem tab_plain {T : Tab} {base : VEnv} {E : List KDecl} {kL k : Nat} (hS : TabSound T)
     {lps : List Name} {nps : Nat} {tys : List InductiveType} {recs : List KRec} {n : Nat} {b : SBlock}
     (hk : E[k]? = some ⟨.inductDecl lps nps tys false, recs⟩)
-    (hb : buildK n (T.lookT k) (T.kvOf base k) (typeOfEnvV (T.kvOf base k).small (T.envL base k)) (T.recOf k)
+    (hb : buildK km.prof n (T.lookT k) (T.kvOf km base k) (typeOfEnvV (T.kvOf km base k).small (T.envL base k)) (T.recOf k)
       lps nps tys = some b)
     (hnn : notNestedP (indParamsOf ((T.indOf k).map KDecl.decl)) nps tys = true)
     (hwf : b.WF (T.envL base k))
-    (hπ : ((b.add (T.envL base k)).bind fun e => piEnvK tys (RBlock.plain b) (plainEnvK tys b e)).isSome = true)
-    (hpin : recPinB (fun Us x => trF (T.lookT k)
-        (recViewG (coreAt base) (T.indOf k ++ [⟨.inductDecl lps nps tys false, recs⟩]) (T.recOf k ++ [RBlock.plain b]))
-        (typeOfEnvV (recViewG (coreAt base) (T.indOf k ++ [⟨.inductDecl lps nps tys false, recs⟩])
+    (hπ : ((b.add km.prof (T.envL base k)).bind fun e => piEnvK km.prof tys (RBlock.plain b) (plainEnvK km.prof tys b e)).isSome = true)
+    (hpin : recPinB km (fun Us x => trF km.prof (T.lookT k)
+        (recViewG km (coreAt base) (T.indOf k ++ [⟨.inductDecl lps nps tys false, recs⟩]) (T.recOf k ++ [RBlock.plain b]))
+        (typeOfEnvV (recViewG km (coreAt base) (T.indOf k ++ [⟨.inductDecl lps nps tys false, recs⟩])
           (T.recOf k ++ [RBlock.plain b])).small (T.envL base k)) (T.recOf k) Us n [] x) tys nps b recs = true)
-    (hlet : LetTyped (T.lookT k) (T.kvOf base k) (T.envL base k) (T.recOf k) lps b tys)
+    (hlet : LetTyped km.prof (T.lookT k) (T.kvOf km base k) (T.envL base k) (T.recOf k) lps b tys)
     (hu : uniformK lps nps tys = true)
     (hst : stagesKP (T.declT k) (.inductDecl lps nps tys false) = true)
-    (hnG : ∀ x ∈ (BlockModel.typeConsts b ++ BlockModel.ctorConsts b ++ BlockModel.recConsts b).map (·.1),
+    (hnG : ∀ x ∈ (BlockModel.typeConsts b ++ BlockModel.ctorConsts b ++ BlockModel.recConsts km.prof b).map (·.1),
       IsLitNameG x = false)
-    (hv : ((BlockModel.typeConsts b ++ BlockModel.ctorConsts b ++ BlockModel.recConsts b).map (·.1)).all
+    (hv : ((BlockModel.typeConsts b ++ BlockModel.ctorConsts b ++ BlockModel.recConsts km.prof b).map (·.1)).all
       (!isLitVB ·) = true)
     (hlit : k < kL ∧ declLits (.inductDecl lps nps tys false) = [] ∨
-      kL ≤ k ∧ (blockCs b).all (fun x => templFreeB x.1) = true)
-    (hcsG : ∀ x ∈ piCs tys (RBlock.plain b) ++ blockCs b, IsLitNameG x.1 = false)
+      kL ≤ k ∧ (blockCs km.prof b).all (fun x => templFreeB x.1) = true)
+    (hcsG : ∀ x ∈ piCs km.prof tys (RBlock.plain b) ++ blockCs km.prof b, IsLitNameG x.1 = false)
     (hnamesL : ∀ c ∈ T.namesAt k, IsLitNameG c = true →
       ∃ s ∈ declLits (.inductDecl lps nps tys false), c = litName s)
     (hlrows : ∀ s ∈ declLits (.inductDecl lps nps tys false), ∃ rs, T.find (litName s) = some rs ∧
       rs.const = some ⟨0, strTy⟩ ∧ rs.dval = none ∧ rs.decl = false ∧
       (rs.pos < k ∨ rs.pos = k ∧ base.constants (litName s) = none))
-    (hcs : ∀ x ∈ piCs tys (RBlock.plain b) ++ blockCs b, x.1 ∈ T.namesAt k)
+    (hcs : ∀ x ∈ piCs km.prof tys (RBlock.plain b) ++ blockCs km.prof b, x.1 ∈ T.namesAt k)
     (hdk : ∀ c ∈ declNamesK ⟨.inductDecl lps nps tys false, recs⟩, c ∈ T.namesAt k)
     (hrows : ∀ c ∈ T.namesAt k, ∃ r, T.find c = some r ∧ r.pos = k ∧ r.dval = none ∧
       r.decl = (declNamesK ⟨.inductDecl lps nps tys false, recs⟩).contains c ∧
-      (IsLitNameG c = false → r.const = lookC (piCs tys (RBlock.plain b) ++ blockCs b) c ∧ r.const ≠ none))
-    (hdqk : T.dqAt k = blockDs b ++ (if isRecTys tys then [] else b.etaRules) ++ piDs tys (RBlock.plain b))
+      (IsLitNameG c = false → r.const = lookC (piCs km.prof tys (RBlock.plain b) ++ blockCs km.prof b) c ∧ r.const ≠ none))
+    (hdqk : T.dqAt k = blockDs km.prof b ++ (if isRecTys tys then [] else b.etaRules km.prof) ++ piDs km.prof tys (RBlock.plain b))
     (hldq : T.ldqAt k = (declLits (.inductDecl lps nps tys false)).filterMap (T.newLit k))
     (hio : T.indOf (k + 1) = T.indOf k ++ [⟨.inductDecl lps nps tys false, recs⟩])
     (hrec : T.recOf (k + 1) = T.recOf k ++ [RBlock.plain b])
     (hTk : k + 1 = kL → Soulgem.Core.coreEnv ≤ base ∧
       (natCoreConsts ++ templConsts).all (Soulgem.SpecK.constB (T.envT base (k + 1))) = true ∧
       ∀ p ∈ natCoreDefs ++ templDefs, (T.envT base (k + 1)).defeqs p.2) :
-    PK (TI T base E kL) base E k → PK (TI T base E kL) base E (k + 1) := by
+    PK km (TI T base E kL) base E k → PK km (TI T base E kL) base E (k + 1) := by
   rintro ⟨env, rec, hA, hI, hTI⟩
   have hT := hTI.tinv
   have htk := take_succ_of hk
@@ -244,13 +244,13 @@ theorem tab_plain {T : Tab} {base : VEnv} {E : List KDecl} {kL k : Nat} (hS : Ta
   have hold : ∀ s ∈ declLits (.inductDecl lps nps tys false), ∀ rs, T.find (litName s) = some rs →
       rs.pos < k → (T.envT base k).constants (litName s) = rs.const := by
     intro s _ rs hf hp; simp [Tab.envT, Tab.constT, hf, hp]
-  obtain ⟨env₁, h1⟩ : ∃ env₁, b.add (T.envL base k) = some env₁ := by
-    cases h : b.add (T.envL base k) with
+  obtain ⟨env₁, h1⟩ : ∃ env₁, b.add km.prof (T.envL base k) = some env₁ := by
+    cases h : b.add km.prof (T.envL base k) with
     | none => rw [h] at hπ; cases hπ
     | some e => exact ⟨e, rfl⟩
   rw [h1] at hπ
   obtain ⟨envπ, h2⟩ := Option.isSome_iff_exists.mp hπ
-  have h2' : piEnvK tys (RBlock.plain b) (plainEnvK tys b env₁) = some envπ := h2
+  have h2' : piEnvK km.prof tys (RBlock.plain b) (plainEnvK km.prof tys b env₁) = some envπ := h2
   have hAd := ((adds_add h1).trans (adds_plainEnvK tys b env₁)).trans (adds_piEnvK h2')
   simp only [List.nil_append] at hAd
   have hle : T.envL base k ≤ envπ :=
@@ -267,23 +267,23 @@ theorem tab_plain {T : Tab} {base : VEnv} {E : List KDecl} {kL k : Nat} (hS : Ta
   have hQ : LitsEq envπ (litsNew (E.take k) (.inductDecl lps nps tys false) (T.envL base k) envπ) envπ := by
     rw [hnil]; exact .nil
   have hl' : defValOf (E.take k) = T.lookT k := funext hT.look
-  have hv' := hT.view
-  have hbE : buildE (coreAt base) n (E.take k) (T.envL base k) (T.recOf k) lps nps tys = some b := by
+  have hv' := hT.view (km := km)
+  have hbE : buildE km (coreAt base) n (E.take k) (T.envL base k) (T.recOf k) lps nps tys = some b := by
     unfold buildE; rw [hl', hv']; exact hb
   have hnnE : notNested (E.take k) nps tys = true := by
     unfold notNested; rw [← indParamsOf_indSub, hT.ind]; exact hnn
-  have hview' : recViewG (coreAt base) (E.take k ++ [⟨.inductDecl lps nps tys false, recs⟩])
-      (T.recOf k ++ [RBlock.plain b]) = recViewG (coreAt base) (T.indOf k ++ [⟨.inductDecl lps nps tys false, recs⟩])
+  have hview' : recViewG km (coreAt base) (E.take k ++ [⟨.inductDecl lps nps tys false, recs⟩])
+      (T.recOf k ++ [RBlock.plain b]) = recViewG km (coreAt base) (T.indOf k ++ [⟨.inductDecl lps nps tys false, recs⟩])
       (T.recOf k ++ [RBlock.plain b]) := by
     rw [← recViewG_indSub, indSub_append, indSub_single_of rfl, hT.ind]
   have hdv : defValOf (E.take k ++ [⟨.inductDecl lps nps tys false, recs⟩]) = defValOf (E.take k) := by
     funext x; rw [defValOf_append]
-  have hpinE : plainPin (coreAt base) n (E.take k) (T.envL base k) (T.recOf k) lps nps tys recs b = true := by
+  have hpinE : plainPin km (coreAt base) n (E.take k) (T.envL base k) (T.recOf k) lps nps tys recs b = true := by
     unfold plainPin trClosed; rw [hview', hl']; exact hpin
-  have hletE : LetTyped (defValOf (E.take k)) (recViewG (coreAt base) (E.take k) (T.recOf k)) (T.envL base k)
+  have hletE : LetTyped km.prof (defValOf (E.take k)) (recViewG km (coreAt base) (E.take k) (T.recOf k)) (T.envL base k)
       (T.recOf k) lps b tys := by
     rw [hl', hv']; exact hlet
-  have hA' : AdmitsK base (E.take k ++ [⟨.inductDecl lps nps tys false, recs⟩]) envπ (T.recOf k ++ [RBlock.plain b]) :=
+  have hA' : AdmitsK km base (E.take k ++ [⟨.inductDecl lps nps tys false, recs⟩]) envπ (T.recOf k ++ [RBlock.plain b]) :=
     AdmitsK.plain hA hbE hnnE hwf h1 hpinE hletE hu (stagesK_of_tinv hT hst) hP hnG h2' hQ
   have hTW : declLits (.inductDecl lps nps tys false) = [] ∨ ∀ s, DefWF (T.envT base k) (litVal s) := by
     rcases hlit with ⟨-, hl⟩ | ⟨hkL, -⟩
@@ -322,7 +322,7 @@ theorem tab_plain {T : Tab} {base : VEnv} {E : List KDecl} {kL k : Nat} (hS : Ta
       | false =>
         obtain ⟨hcst, hne⟩ := hcst hG
         rw [hcst] at hne ⊢
-        cases hlk : lookC (piCs tys (RBlock.plain b) ++ blockCs b) c with
+        cases hlk : lookC (piCs km.prof tys (RBlock.plain b) ++ blockCs km.prof b) c with
         | none => exact absurd hlk hne
         | some y => rfl
       | true =>
@@ -360,8 +360,8 @@ theorem tab_plain {T : Tab} {base : VEnv} {E : List KDecl} {kL k : Nat} (hS : Ta
     · obtain ⟨hcore, hc, hd⟩ := hTk (by omega)
       exact templCore_of_tinv hT' (htk ▸ hA') hcore hc hd
 
-theorem coreMatches_kind {look : Name → Option (List Name × Expr)} {kv : RecView} {env : VEnv} {rec : List RBlock}
-    {base : VEnv} {d : Declaration} (h : CoreMatches look kv env rec base d) :
+theorem coreMatches_kind {kp : Soulgem.Spec.KProfile} {look : Name → Option (List Name × Expr)} {kv : RecView} {env : VEnv} {rec : List RBlock}
+    {base : VEnv} {d : Declaration} (h : CoreMatches kp look kv env rec base d) :
     ∀ E : List KDecl, ∀ rs, ∀ x, defValOf (E ++ [⟨d, rs⟩]) x = defValOf E x := by
   intro E rs x
   rw [defValOf_append]
@@ -371,32 +371,32 @@ theorem coreMatches_kind {look : Name → Option (List Name × Expr)} {kv : RecV
 
 theorem tab_core {T : Tab} {base : VEnv} {E : List KDecl} {kL k : Nat} (hS : TabSound T) {e : KDecl} {n : Nat}
     (hk : E[k]? = some e)
-    (hcm : CoreMatches (T.lookT k) (T.kvOf base k) (T.envT base k) (T.recOf k) base e.decl)
-    (hpin : coreRecPinB (fun Us x => trF (T.lookT k) (T.kvOf base k)
-      (typeOfEnvV (T.kvOf base k).small (T.envT base k)) (T.recOf k) Us n [] x) base e.decl e.recs = true)
+    (hcm : CoreMatches km.prof (T.lookT k) (T.kvOf km base k) (T.envT base k) (T.recOf k) base e.decl)
+    (hpin : coreRecPinB km (fun Us x => trF km.prof (T.lookT k) (T.kvOf km base k)
+      (typeOfEnvV (T.kvOf km base k).small (T.envT base k)) (T.recOf k) Us n [] x) base e.decl e.recs = true)
     (hlog : coreLogK (E.take k) e = true)
-    (hne : isNonemptyDecl e.decl = true → Core.NonemptyIn base ∧ recNamedK (T.recOf k) `Nonempty = false)
+    (hne : isNonemptyDecl e.decl = true → Core.NonemptyIn km.prof base ∧ recNamedK (T.recOf k) `Nonempty = false)
     (hl : declLits e.decl = []) (hkL : k + 1 < kL)
     (hdk : ∀ c ∈ declNamesK e, c ∈ T.namesAt k)
     (hrows : ∀ c ∈ T.namesAt k, ∃ r, T.find c = some r ∧ r.pos = k ∧ r.dval = none ∧
       r.decl = (declNamesK e).contains c ∧ r.const = base.constants c)
     (hdqk : T.dqAt k = []) (hldq : T.ldqAt k = [])
     (hio : T.indOf (k + 1) = T.indOf k ++ indSub [e]) (hrec : T.recOf (k + 1) = coreRecK e.decl (T.recOf k)) :
-    PK (TI T base E kL) base E k → PK (TI T base E kL) base E (k + 1) := by
+    PK km (TI T base E kL) base E k → PK km (TI T base E kL) base E (k + 1) := by
   rintro ⟨env, rec, hA, hI, hTI⟩
   have hT := hTI.tinv
   have htk := take_succ_of hk
   obtain rfl := hT.env
   obtain rfl := hT.recEq
   have hl' : defValOf (E.take k) = T.lookT k := funext hT.look
-  have hv' := hT.view
+  have hv' := hT.view (km := km)
   have hdv : ∀ x, defValOf (E.take k ++ [e]) x = defValOf (E.take k) x := by
     rcases e with ⟨d, rs⟩; exact coreMatches_kind hcm _ rs
-  have hcmE : CoreMatches (defValOf (E.take k)) (recViewG (coreAt base) (E.take k) (T.recOf k)) (T.envT base k)
+  have hcmE : CoreMatches km.prof (defValOf (E.take k)) (recViewG km (coreAt base) (E.take k) (T.recOf k)) (T.envT base k)
       (T.recOf k) base e.decl := by rw [hl', hv']; exact hcm
-  have hpinE : coreRecPinB (trClosed n (E.take k) (recViewG (coreAt base) (E.take k) (T.recOf k)) (T.envT base k)
+  have hpinE : coreRecPinB km (trClosed km.prof n (E.take k) (recViewG km (coreAt base) (E.take k) (T.recOf k)) (T.envT base k)
       (T.recOf k)) base e.decl e.recs = true := by unfold trClosed; rw [hl', hv']; exact hpin
-  have hA' : AdmitsK base (E.take k ++ [e]) (T.envT base k) (coreRecK e.decl (T.recOf k)) :=
+  have hA' : AdmitsK km base (E.take k ++ [e]) (T.envT base k) (coreRecK e.decl (T.recOf k)) :=
     AdmitsK.core hA hcmE hpinE hlog hne
   have hT' : TInv T base E (k + 1) (T.envT base k) (coreRecK e.decl (T.recOf k)) := by
     refine tinv_succ hk (fun c => ∃ rc, T.find c = some rc ∧ rc.pos = k) (fun c rc hf hp => ⟨rc, hf, hp⟩) hT
@@ -435,31 +435,31 @@ theorem tab_core {T : Tab} {base : VEnv} {E : List KDecl} {kL k : Nat} (hS : Tab
 
 theorem tab_coreAgain {T : Tab} {base : VEnv} {E : List KDecl} {kL k : Nat} {e : KDecl} {n : Nat}
     (hk : E[k]? = some e)
-    (hcm : CoreMatches (T.lookT k) (T.kvOf base k) (T.envT base k) (T.recOf k) base e.decl)
-    (hpin : coreRecPinB (fun Us x => trF (T.lookT k) (T.kvOf base k)
-      (typeOfEnvV (T.kvOf base k).small (T.envT base k)) (T.recOf k) Us n [] x) base e.decl e.recs = true)
+    (hcm : CoreMatches km.prof (T.lookT k) (T.kvOf km base k) (T.envT base k) (T.recOf k) base e.decl)
+    (hpin : coreRecPinB km (fun Us x => trF km.prof (T.lookT k) (T.kvOf km base k)
+      (typeOfEnvV (T.kvOf km base k).small (T.envT base k)) (T.recOf k) Us n [] x) base e.decl e.recs = true)
     (hlog : coreLogK (E.take k) e = true)
-    (hne : isNonemptyDecl e.decl = true → Core.NonemptyIn base ∧ recNamedK (T.recOf k) `Nonempty = false)
+    (hne : isNonemptyDecl e.decl = true → Core.NonemptyIn km.prof base ∧ recNamedK (T.recOf k) `Nonempty = false)
     (hl : declLits e.decl = []) (hkL : k + 1 < kL)
     (hold : ∀ c ∈ declNamesK e, T.declT k c = true)
     (hnone : ∀ c r, T.find c = some r → r.pos ≠ k)
     (hdqk : T.dqAt k = []) (hldq : T.ldqAt k = [])
     (hio : T.indOf (k + 1) = T.indOf k ++ indSub [e]) (hrec : T.recOf (k + 1) = coreRecK e.decl (T.recOf k)) :
-    PK (TI T base E kL) base E k → PK (TI T base E kL) base E (k + 1) := by
+    PK km (TI T base E kL) base E k → PK km (TI T base E kL) base E (k + 1) := by
   rintro ⟨env, rec, hA, hI, hTI⟩
   have hT := hTI.tinv
   have htk := take_succ_of hk
   obtain rfl := hT.env
   obtain rfl := hT.recEq
   have hl' : defValOf (E.take k) = T.lookT k := funext hT.look
-  have hv' := hT.view
+  have hv' := hT.view (km := km)
   have hdv : ∀ x, defValOf (E.take k ++ [e]) x = defValOf (E.take k) x := by
     rcases e with ⟨d, rs⟩; exact coreMatches_kind hcm _ rs
-  have hcmE : CoreMatches (defValOf (E.take k)) (recViewG (coreAt base) (E.take k) (T.recOf k)) (T.envT base k)
+  have hcmE : CoreMatches km.prof (defValOf (E.take k)) (recViewG km (coreAt base) (E.take k) (T.recOf k)) (T.envT base k)
       (T.recOf k) base e.decl := by rw [hl', hv']; exact hcm
-  have hpinE : coreRecPinB (trClosed n (E.take k) (recViewG (coreAt base) (E.take k) (T.recOf k)) (T.envT base k)
+  have hpinE : coreRecPinB km (trClosed km.prof n (E.take k) (recViewG km (coreAt base) (E.take k) (T.recOf k)) (T.envT base k)
       (T.recOf k)) base e.decl e.recs = true := by unfold trClosed; rw [hl', hv']; exact hpin
-  have hA' : AdmitsK base (E.take k ++ [e]) (T.envT base k) (coreRecK e.decl (T.recOf k)) :=
+  have hA' : AdmitsK km base (E.take k ++ [e]) (T.envT base k) (coreRecK e.decl (T.recOf k)) :=
     AdmitsK.core hA hcmE hpinE hlog hne
   have hT' : TInv T base E (k + 1) (T.envT base k) (coreRecK e.decl (T.recOf k)) := by
     refine tinv_succ hk (fun _ => False) (fun c r hf hp => hnone c r hf hp) hT

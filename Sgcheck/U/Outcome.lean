@@ -63,32 +63,101 @@ inductive RunMode where
   deriving Repr, DecidableEq, BEq
 
 inductive KernelClause where
-  | dupLevels | paramArity | notSort | ctorHead | orphanCtor | blockCycle | typeNotType | projProp
+  | dupLevels | paramArity | notSort | ctorHead | orphanCtor | blockCycle | typeNotType | projProp | malformed
+  | impredNotProp | mutualImpred | mutualLargeElim | largeElimImpred | largeElimMutual | largeElimOneCtor
+  | largeElimManyCtors | kMutualFlag | kMutual | kNotProp | kCtorCount | kCtorArgs | etaNoProj | projCtorCount
+  | projIndices | projImpred | etaRec | invalidInductive | invalidRecursor | projFlag | fieldUniv | nestedPrefix
   deriving Repr, DecidableEq
 
-def KernelClause.info : KernelClause → String × String × String
-  | .dupLevels => ("dupLevels", "duplicate universe parameters", "environment.cpp 110-121; inductive.cpp 857")
-  | .paramArity => ("paramArity", "an inductive type with fewer Π binders than parameters", "inductive.cpp 1127-1141")
-  | .notSort => ("notSort", "an inductive type whose whnf is neither a Π nor a sort",
-      "type_checker.cpp 702-732; inductive.cpp 252-276")
-  | .ctorHead => ("ctorHead", "a constructor whose result is not its inductive type", "inductive.cpp 444-483")
-  | .orphanCtor => ("orphanCtor", "a constructor that no inductive type lists",
-      "Replay.lean checkPostponedConstructors")
-  | .blockCycle => ("blockCycle", "inductive blocks that name each other in a cycle", "Replay.lean 109-125, 179-185")
-  | .typeNotType => ("typeNotType", "a stated type whose type is a Π",
-      "environment.cpp 126-131; type_checker.cpp 62-71")
-  | .projProp => ("projProp", "a projection out of a proof past a field that is not a proposition",
-      "type_checker.cpp 247-292, 379-385")
+def KernelClause.info : KernelClause → String × String
+  | .dupLevels => ("dupLevels", "duplicate universe parameters")
+  | .paramArity => ("paramArity", "an inductive type with fewer Π binders than parameters")
+  | .notSort => ("notSort", "an inductive type whose whnf is neither a Π nor a sort")
+  | .ctorHead => ("ctorHead", "a constructor whose result is not its inductive type")
+  | .orphanCtor => ("orphanCtor", "a constructor that no inductive type lists")
+  | .blockCycle => ("blockCycle", "inductive blocks that name each other in a cycle")
+  | .typeNotType => ("typeNotType", "a stated type whose type is a Π")
+  | .projProp => ("projProp", "a projection out of a proof past a field that is not a proposition")
+  | .malformed => ("malformed", "a line the export format refuses: JSON, Unicode, a byte array literal, flags")
+  | .impredNotProp => ("impredNotProp", "an impredicative type whose level does not normalize to 0")
+  | .mutualImpred => ("mutualImpred", "mutual types with different isImpredicative")
+  | .mutualLargeElim => ("mutualLargeElim", "mutual types with different hasLargeElim")
+  | .largeElimImpred => ("largeElimImpred", "hasLargeElim on an impredicative type")
+  | .largeElimMutual => ("largeElimMutual", "hasLargeElim on a mutual or nested block that may live in Prop")
+  | .largeElimOneCtor => ("largeElimOneCtor", "hasLargeElim on a one-constructor type in Prop with neither eta nor K")
+  | .largeElimManyCtors => ("largeElimManyCtors", "hasLargeElim on a type in Prop with several constructors")
+  | .kMutualFlag => ("kMutualFlag", "isK on a type other than the block's first")
+  | .kMutual => ("kMutual", "isK on a mutual or nested block")
+  | .kNotProp => ("kNotProp", "isK on a type whose level does not normalize to 0")
+  | .kCtorCount => ("kCtorCount", "isK without exactly one constructor")
+  | .kCtorArgs => ("kCtorArgs", "isK with a constructor field")
+  | .etaNoProj => ("etaNoProj", "hasEta without hasProjections")
+  | .projCtorCount => ("projCtorCount", "hasProjections without exactly one constructor")
+  | .projIndices => ("projIndices", "hasProjections on an indexed type")
+  | .projImpred => ("projImpred", "hasProjections on an impredicative type")
+  | .etaRec => ("etaRec", "hasEta on a recursive type")
+  | .invalidInductive => ("invalidInductive", "a stored numIndices, isRec or numNested other than the kernel's")
+  | .invalidRecursor => ("invalidRecursor", "a stored recursor numMinors, rule count or K flag other than the kernel's")
+  | .projFlag => ("projFlag", "a projection out of a type without hasProjections")
+  | .fieldUniv => ("fieldUniv", "a field above the level of a type in Prop without isImpredicative")
+  | .nestedPrefix => ("nestedPrefix", "an inductive's type or constructor type naming the reserved prefix `_nested`")
+
+/-- The check's site in the v4.36.0 sources. -/
+def KernelClause.src436 : KernelClause → Option String
+  | .dupLevels => some "environment.cpp 110-121; inductive.cpp 857"
+  | .paramArity => some "inductive.cpp 1127-1141"
+  | .notSort => some "type_checker.cpp 702-732; inductive.cpp 252-276"
+  | .ctorHead => some "inductive.cpp 444-483"
+  | .orphanCtor => some "Replay.lean checkPostponedConstructors"
+  | .blockCycle => some "Replay.lean 109-125, 179-185"
+  | .typeNotType => some "environment.cpp 126-131; type_checker.cpp 62-71"
+  | .projProp => some "type_checker.cpp 247-292, 379-385"
+  | .malformed => some "lean4export 3.1.0 format"
+  | .nestedPrefix => some "inductive.cpp 1210-1237"
+  | _ => none
+
+/-- The check's site in the v4.38.0-rc1 sources; a function name where the v4.36.0 lines did not carry over. -/
+def KernelClause.src438 : KernelClause → Option String
+  | .dupLevels => some "environment.cpp 115-126; inductive.cpp 860"
+  | .paramArity => some "inductive.cpp get_params"
+  | .notSort => some "type_checker.cpp 739-769; inductive.cpp check_inductive_types"
+  | .ctorHead => some "inductive.cpp check_constructors"
+  | .orphanCtor => some "Replay.lean checkPostponedConstructors"
+  | .blockCycle => some "Replay.lean replayConstant, checkPostponedRecursors"
+  | .typeNotType => some "environment.cpp 131-136; type_checker.cpp 66-75"
+  | .projProp => none
+  | .malformed => some "LeanExport/Scan/Scanner.lean ErrTag"
+  | .impredNotProp | .mutualImpred | .mutualLargeElim => some "inductive.cpp check_inductive_types"
+  | .largeElimImpred | .largeElimMutual | .largeElimOneCtor | .largeElimManyCtors =>
+    some "inductive.cpp check_large_elim"
+  | .kMutualFlag | .kMutual | .kNotProp | .kCtorCount | .kCtorArgs => some "inductive.cpp init_K_target"
+  | .etaNoProj | .projCtorCount | .projIndices | .projImpred | .etaRec => some "inductive.cpp init_projs_eta"
+  | .invalidInductive => some "Replay.lean replayConstant"
+  | .invalidRecursor => some "Replay.lean checkPostponedRecursors; inductive.cpp mk_rec_rules, init_K_target"
+  | .projFlag => some "type_checker.cpp infer_proj"
+  | .fieldUniv => some "inductive.cpp check_constructors"
+  | .nestedPrefix => some "inductive.cpp check_no_nested_aux"
+
+/-- The kernel version of `kp` and the clause's site in its sources, when tabled. -/
+def KernelClause.cite (kp : Soulgem.Spec.KProfile) (c : KernelClause) : String :=
+  let (v, s) := if kp.statedFlags then ("v4.38.0-rc1", c.src438) else ("v4.36.0", c.src436)
+  match s with
+  | some s => s!"{v} {s}"
+  | none => v
 
 def KernelClause.all : List KernelClause :=
-  [.dupLevels, .paramArity, .notSort, .ctorHead, .orphanCtor, .blockCycle, .typeNotType, .projProp]
+  [.dupLevels, .paramArity, .notSort, .ctorHead, .orphanCtor, .blockCycle, .typeNotType, .projProp, .malformed,
+   .impredNotProp, .mutualImpred, .mutualLargeElim, .largeElimImpred, .largeElimMutual, .largeElimOneCtor,
+   .largeElimManyCtors, .kMutualFlag, .kMutual, .kNotProp, .kCtorCount, .kCtorArgs, .etaNoProj, .projCtorCount,
+   .projIndices, .projImpred, .etaRec, .invalidInductive, .invalidRecursor, .projFlag, .fieldUniv,
+   .nestedPrefix]
 
 theorem KernelClause.mem_all (c : KernelClause) : c ∈ KernelClause.all := by cases c <;> decide
 
 /-- Evidenced reasons to exit `1` (proof/export rejected). -/
 inductive RejectReason where
   | entryFailed (idx : Nat) (names : List Name) (detail : String)
-  | kernelSim (idx : Nat) (names : List Name) (clause : KernelClause)
+  | kernelSim (idx : Nat) (names : List Name) (clause : KernelClause) (kp : Soulgem.Spec.KProfile)
   | policyFailed
   | linkFailed
   deriving Repr, DecidableEq
@@ -113,12 +182,13 @@ def RejectClass.tag : RejectClass → String
 def RejectClass.meaning : RejectClass → String
   | .engine => "soulgem's checker found no derivation for an entry within its algorithm, which is incomplete for " ++
       "Spec_K's declarative relations (register row G-ALG); in claim mode also the policy or the two-parser link"
-  | .kernelClause => "a syntactic clause simulating a v4.36.0 kernel refusal fired; argued from the kernel " ++
-      "source and run against leanchecker v4.36.0, not proved; it may read an export the decoder refuses"
+  | .kernelClause => "a syntactic clause simulating a refusal of the export's kernel or format fired; argued from " ++
+      "the Lean source and run against its leanchecker, not proved; it may read an export the decoder refuses"
 
 def rejectMeaningLines : List String :=
   RejectClass.all.map (fun c => s!"- `class={c.tag}`: {c.meaning}.") ++
-  KernelClause.all.map fun c => let (t, w, src) := c.info; s!"  - `{t}`: {w} (v4.36.0 {src})."
+  KernelClause.all.map fun c => let (t, w) := c.info
+    s!"  - `{t}`: {w} ({c.cite .k436}; {c.cite .k438})."
 
 /-- Reasons to exit `2` (checker declined / cannot decide). -/
 inductive DeclineReason where
@@ -133,6 +203,7 @@ inductive DeclineReason where
   | unsupportedAxiom (idx : Nat) (names : List Name) (ax : Name)
   | axiomOrder (idx : Nat) (names : List Name) (ax : Name)
   | unsupportedKind (idx : Nat) (kind : String)
+  | engineGap (idx : Nat) (names : List Name) (what : String)
   | policyNotEvaluated (rc : UInt32)
   | linkNotEvaluated
   | kernelClause (what : String)
@@ -155,7 +226,6 @@ structure Receipt where
 def Receipt.certifiedFull (r : Receipt) : Bool :=
   r.headerOk && r.unlimited && r.foldOk && decide (r.checkedCount = r.keptCount) && r.policyOk && r.linkOk
 
-/-- Pure typed verdict of a checker run. -/
 inductive Outcome where
   | accept (r : Receipt)
   | reject (reason : RejectReason)
@@ -268,7 +338,6 @@ theorem mkSweepOutcome_code_zero {mode : RunMode} {headerOk : Bool} {totalDecls 
                     have h2 : (RunMode.claim == RunMode.claim) = true → linkRc = 0 := by simpa [bne] using hL0
                     exact ⟨h1 rfl, h2 rfl⟩
 
-/-- Single-line human-readable summary of an `Outcome`. -/
 def Outcome.summary : Outcome → String
   | .accept r =>
     let m := match r.mode with | .claim => "claim" | .arena => "arena"
@@ -276,7 +345,7 @@ def Outcome.summary : Outcome → String
   | .reject r =>
     let why := match r with
       | .entryFailed idx names detail => s!"entry {idx} {names}: {detail}"
-      | .kernelSim idx names c => let (t, w, src) := c.info; s!"entry {idx} {names}: {t}: {w} [v4.36.0 {src}]"
+      | .kernelSim idx names c kp => let (t, w) := c.info; s!"entry {idx} {names}: {t}: {w} [{c.cite kp}]"
       | .policyFailed => "policy failed (P: false)"
       | .linkFailed => "two-parser link mismatch"
     s!"VERDICT reject code=1 class={r.rejectClass.tag} ({why})"
@@ -293,6 +362,7 @@ def Outcome.summary : Outcome → String
       | .unsupportedAxiom idx names ax => s!"unsupported non-core axiom {ax} at {idx} {names}"
       | .axiomOrder idx names ax => s!"refusal at {idx} {names}, at or before axiom {ax} (dependency order)"
       | .unsupportedKind idx kind => s!"unsupported declaration kind {kind} at {idx}"
+      | .engineGap idx names what => s!"not decided at {idx} {names}: {what}"
       | .policyNotEvaluated rc => s!"policy not evaluated (rc={rc})"
       | .linkNotEvaluated => "link not evaluated"
       | .kernelClause what => s!"kernel-only clause: {what}"
@@ -311,18 +381,34 @@ def isFuelMsg (m : String) : Bool :=
   m == "fuel" || m == "depth" || m == "beta" || m == "translation depth" ||
   m == "type fuel" || m == "type depth" || m == "type beta" || m == "type translation depth"
 
-def findFuelInTrace (tr : Tr) : Option String :=
+/-- The result cell and step count of `e`'s own `#row` line `l`: the text between the prefix `valRowLine` prints for
+`e` and the last four cells, so a name or message holding tabs is never split. -/
+def rowResult? (e : KDecl) (l : String) : Option (String × Nat) :=
+  match e.decl with
+  | .defnDecl { name, .. } | .thmDecl { name, .. } | .opaqueDecl { name, .. } =>
+    let pre := s!"#row {kindOf e.decl}\t{name}\t"
+    if l.startsWith pre then
+      let cells := (l.drop pre.length).toString.splitOn "\t"
+      let n := cells.length
+      if 5 ≤ n then some ("\t".intercalate (cells.take (n - 4)), (cells[n - 3]?.bind (·.toNat?)).getD 0) else none
+    else none
+  | _ =>
+    if l.startsWith "#row " then
+      let cells := l.splitOn "\t"
+      cells[cells.length - 4]?.map (·, 0)
+    else none
+
+def findFuelInTrace (e : KDecl) (tr : Tr) : Option String :=
   tr.findSome? fun l =>
     if l == "STOP compaction" then some l
-    else if l.startsWith "#row " then
-      match (l.drop 5).toString.splitOn "\t" with
-      | _ :: _ :: res :: _ =>
-        if res.startsWith "fail:" then
-          let msg := (res.drop 5).toString
-          if isFuelMsg msg then some msg else none
-        else none
-      | _ => none
-    else none
+    else (rowResult? e l).bind fun (res, _) =>
+      if res.startsWith "fail:" && isFuelMsg (res.drop 5).toString then some (res.drop 5).toString else none
+
+/-- A failure detail that names a constant the environment lacks. -/
+def missingConst (detail : String) : Bool :=
+  ["fail:", "fail:type "].any fun p =>
+    detail.startsWith (p ++ "unknown constant ") ||
+      detail.startsWith (p ++ "const ") && detail.endsWith ": not in the environment"
 
 def findConstId (s : SStore) (targets : Std.HashSet Name) :
     Nat → Nat → Std.HashSet Nat → Option Name × Std.HashSet Nat
@@ -393,13 +479,9 @@ def findDroppedRef (src : SStore) (droppedDeps : Std.HashSet Name) (e : KDecl) (
         | some _ => (found, vis)
         | none => findConstExpr droppedDeps term vis).1
 
-def rowFailDetail (idx : Nat) (tr : Tr) : String :=
+def rowFailDetail (idx : Nat) (e : KDecl) (tr : Tr) : String :=
   let fromRow := tr.findSome? fun l =>
-    if l.startsWith "#row " then
-      match (l.drop 5).toString.splitOn "\t" with
-      | _ :: _ :: res :: _ => if res.startsWith "fail" then some res else none
-      | _ => none
-    else none
+    (rowResult? e l).bind fun (res, _) => if res.startsWith "fail" then some res else none
   let fromTag := tr.findSome? fun l =>
     if l.startsWith "SPECFAIL " || l.startsWith "FRESHFAIL " || l.startsWith "NESTWF " ||
        l.startsWith "GENFAIL " || l.startsWith "TEMPLCORE " || l.startsWith "TEMPLFREE " ||
@@ -408,10 +490,27 @@ def rowFailDetail (idx : Nat) (tr : Tr) : String :=
     else none
   fromRow.orElse (fun _ => fromTag) |>.getD "spec or freshness check failed"
 
+/-- `nestedGenRow`'s and `plainBlock`'s trace tags for a block shape that `nestedRow_ok` or `plainRefusedB` excludes: the
+row refuses every block of the shape, well typed or not. -/
+def gapTags : List (String × String) :=
+  [("UDPROJ ", "a projection in the types of a nested inductive"), ("NESTAUX ", "a nested container of a level that may be 0"),
+   ("NESTGEN ", "a nested block whose generated typings need a certificate"),
+   ("PLAINREFUSED ", "a mutual block with a type that has one constructor and no recursion")]
+
+/-- A trace line of a check that failed. -/
+def failedLine (l : String) : Bool :=
+  (l.startsWith "#cnt " && ["-false", "-fail", "refused"].any (l.endsWith ·)) ||
+    ["TEMPLFREE ", "LITVNAME ", "NESTDATA ", "NESTUV ", "STOP "].any (l.startsWith ·)
+
+/-- The excluded shape, when it is the row's only refusal. -/
+def rowGap? (tr : Tr) : Option String :=
+  if tr.any failedLine then none
+  else gapTags.findSome? fun (t, w) => if tr.any (·.startsWith t) then some w else none
+
 def classifyRowFailure (src : SStore) (droppedDeps : Std.HashSet Name) (idx : Nat) (e : KDecl)
     (eid : Array Nat) (tr : Tr) : Except DeclineReason RejectReason × Std.HashSet Name :=
   let names := declNamesK e
-  if let some msg := findFuelInTrace tr then
+  if let some msg := findFuelInTrace e tr then
     (.error (.fuel idx names msg), droppedDeps)
   else if let some ax := findDroppedRef src droppedDeps e eid then
     let dropped' := names.foldl (fun s n => s.insert n) droppedDeps
@@ -419,9 +518,34 @@ def classifyRowFailure (src : SStore) (droppedDeps : Std.HashSet Name) (idx : Na
   else
     match e.decl with
     | .mutualDefnDecl _ => (.error (.unsupportedKind idx "mutual"), droppedDeps)
-    | _ => (.ok (.entryFailed idx names (rowFailDetail idx tr)), droppedDeps)
+    | .inductDecl _ _ _ true => (.error (.engineGap idx names "an unsafe inductive type"), droppedDeps)
+    | _ =>
+      if names.any fun n => isLitVB n || Soulgem.Spec.IsLitNameG n then
+        (.error (.engineGap idx names "a name under a root the literal encoding reserves"), droppedDeps)
+      else if let some w := rowGap? tr then (.error (.engineGap idx names w), droppedDeps)
+      else (.ok (.entryFailed idx names (rowFailDetail idx e tr)), droppedDeps)
 
-def decodeFileOutcome (path : System.FilePath) : IO (Except DeclineReason Dec) := do
+/-- The run's first decline and first reject after one more failing row. An `engineGap` after a reject is not recorded:
+`mkSweepOutcome` reports a decline before a reject. -/
+def noteFailure (d? : Option DeclineReason) (r? : Option RejectReason) :
+    Except DeclineReason RejectReason → Option DeclineReason × Option RejectReason
+  | .ok r => (d?, r? <|> some r)
+  | .error d => (if r?.isSome && d matches .engineGap .. then d? else d? <|> some d, r?)
+
+/-- The line number and text of an error `decodeLineAny` or `decodeFileC` prefixes with `line N: `. -/
+def lineError? (m : String) : Option (Nat × String) :=
+  if m.startsWith "line " then
+    let r := (m.drop 5).toString
+    let ds := (r.takeWhile Char.isDigit).toString
+    ds.toNat?.map (·, (r.drop (ds.length + 2)).toString)
+  else none
+
+/-- Every error text of `Sgcheck/Decode.lean` and `ArenaRead.lean` starts with fixed words, and only `Rd.record`'s
+version check starts with these. -/
+def decodeDecline (msg : String) : DeclineReason :=
+  if (lineError? msg).any (·.2.startsWith "export format ") then .unsupportedVersion msg else .decodeError msg
+
+def decodeFileOutcomeC (path : System.FilePath) : IO (Except DeclineReason {d : Dec // DecodedOK d}) := do
   let openRes : Except DeclineReason Unit ← try
     let _ ← IO.FS.Handle.mk path .read
     pure (.ok ())
@@ -431,15 +555,12 @@ def decodeFileOutcome (path : System.FilePath) : IO (Except DeclineReason Dec) :
   | .error dr => return .error dr
   | .ok () =>
     try
-      let d ← Sgcheck.decodeFile path
-      return .ok d
+      return .ok (← Sgcheck.decodeFileC path)
     catch e =>
       let msg := toString e
-      if (msg.splitOn "export format ").length > 1 then
-        return .error (.unsupportedVersion msg)
-      else if msg.startsWith "line " || msg == "no header line" then
-        return .error (.decodeError msg)
-      else
-        return .error (.ioError msg)
+      return .error (if msg.startsWith "line " || msg == "no header line" then decodeDecline msg else .ioError msg)
+
+def decodeFileOutcome (path : System.FilePath) : IO (Except DeclineReason Dec) :=
+  (·.map (·.1)) <$> decodeFileOutcomeC path
 
 end Sgcheck.U.Sweep

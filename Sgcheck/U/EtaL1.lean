@@ -17,8 +17,8 @@ open Lean Lean4Lean Lean4Lean.VEnv Lean4Lean.VEnv.Glued Soulgem.BlockModel Soulg
 
 variable {b : SBlock} {c : SCtor} {K : Base} {E : VEnv}
 
-theorem paramsRelE (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
-    (H : EtaBase E b c) {ls ls0 : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U) (hwf0 : ∀ l ∈ ls0, l.WF K.U)
+theorem paramsRelE {kp : Soulgem.Spec.KProfile} (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
+    (H : EtaBase kp E b c) {ls ls0 : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U) (hwf0 : ∀ l ∈ ls0, l.WF K.U)
     (eL0 : List.Forall₂ (· ≈ ·) ls0 ls) {O : Oracle}
     {es0 : List (VExpr × VExpr × List Tok)} {σ0 : VExpr.Subst} {ρ0 : SEnv}
     (hT0 : TelRaw K O ((b.params ++ (b.types[0]!).indices).map (VExpr.instL ls0)) .id ρnil es0 σ0 ρ0)
@@ -73,16 +73,16 @@ theorem paramsRelE (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)
   exact TyEq.trans e1 e2
 
 
-theorem fields_relE (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
-    (H : EtaEnv E b c) (hctx : CtxOK E b b.params.reverse b.nparams) {ls rls : List VLevel}
-    (hls : ∀ l ∈ ls, l.WF K.U) (hrls : blockLs b rls = ls) {σP : VExpr.Subst}
+theorem fields_relE {kp : Soulgem.Spec.KProfile} (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
+    (H : EtaEnv kp E b c) (hctx : CtxOK E b b.params.reverse b.nparams) {ls rls : List VLevel}
+    (hls : ∀ l ∈ ls, l.WF K.U) (hrls : blockLs kp b rls = ls) {σP : VExpr.Subst}
     (W0 : Ctx.SubstEq K.env K.U K.Γ σP σP (b.params.reverse.map (VExpr.instL ls))) {m : VExpr}
     {as : List (VExpr × VExpr)} {fE : List (VExpr × VExpr × List Tok)} (hD : ChainData K E b c ls σP m as fE)
     {k : Nat} (hk : k ≤ c.fields.length) {fE' esC : List (VExpr × VExpr × List Tok)} (hlen : fE'.length = k)
     (hFE : List.Forall₂ (FieldEnt K (fun e a => e = a) (fun a => (· ∈ a.2.2))) fE' (fE.take k))
     (hC1 : esC.length = k)
-    (hC2 : ∀ j (hj : j < esC.length), (esC[j]).1 = ((c.fields[j]!).ty.instL ls).subst (tσ σP (b.projms c ls (σP.cons m) j)) ∧
-      (esC[j]).2.1 = b.projm c ls (σP.cons m) j)
+    (hC2 : ∀ j (hj : j < esC.length), (esC[j]).1 = ((c.fields[j]!).ty.instL ls).subst (tσ σP (b.projms kp c ls (σP.cons m) j)) ∧
+      (esC[j]).2.1 = b.projm kp c ls (σP.cons m) j)
     (hC3 : ∀ j (hj : j < esC.length) (hj' : j < fE.length), ∀ u ∈ (fE[j]).2.2, u ∈ (esC[j]).2.2) :
     List.Forall₂ (RelE K) fE' esC := by
   have hfl : k ≤ fE.length := by rw [hD.hT]; exact hk

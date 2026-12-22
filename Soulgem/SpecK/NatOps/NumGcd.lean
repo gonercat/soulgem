@@ -11,7 +11,7 @@ import all Lean.Level
 
 @[expose] public section
 
-/-! The gcd family (a file that this repository does not hold §14) -/
+/-! The gcd family -/
 
 namespace Soulgem.SpecK.NatOps
 open Lean4Lean VExpr VEnv

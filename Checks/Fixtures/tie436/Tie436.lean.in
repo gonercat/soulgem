@@ -1,0 +1,20 @@
+import Lean
+open Lean
+
+set_option Elab.async false
+
+inductive KF {α : Type} (a : α) : α → Nat → Prop where
+  | mk (n : Nat) : KF a a n
+
+def kfStmt : Prop := ∀ {α : Type} (a : α) (P : (b : α) → (n : Nat) → KF a b n → Type)
+  (h : ∀ n, P a n (KF.mk n)) (n : Nat) (e : KF a a n), @KF.rec α a P h a n e = h n
+
+#eval show MetaM Unit from do
+  let some (.defnInfo kf) := (← getEnv).find? ``kfStmt | throwError "kfStmt"
+  let val ← Meta.forallTelescope kf.value fun xs body => do
+    let some (_, lhs, _) := body.eq? | throwError "kfStmt: not an equation"
+    Meta.mkLambdaFVars xs (← Meta.mkEqRefl lhs)
+  let d := Declaration.thmDecl { name := `KF_rec_refl, levelParams := [], type := kf.value, value := val }
+  let refused ← try addDecl d; pure false catch _ => pure true
+  IO.println s!"KF_rec_refl at {Lean.versionString}: {if refused then "refused" else "accepted"}"
+  unless refused do throwError "KF_rec_refl: expected refused"

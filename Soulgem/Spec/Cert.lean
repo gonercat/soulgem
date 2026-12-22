@@ -14,7 +14,7 @@ import all Lean.Level
 namespace Soulgem.Spec
 open Lean Lean4Lean
 
-variable (tr : Translated) (b : SBlock) (nuser : Nat)
+variable (kp : KProfile) (tr : Translated) (b : SBlock) (nuser : Nat)
 
 /-- Slot `σ` of `r` whose key at the kernel's arguments `Ks` is auxiliary `g`'s key, up to level equivalence. -/
 def CertSlot (F : Fam) (Ks : List VExpr) (r : RBlock) (g σ : Nat) : Prop :=
@@ -63,10 +63,10 @@ def certTypings (rec : List RBlock) (fams : List Fam) : List VDefEq :=
     { uvars := U, lhs := .const x (ownLevels U), rhs := .const x (ownLevels U), type := τ }
   ((b.types.take nuser).flatMap (·.ctors)).map (fun c =>
       refl b.uvars c.name (trC.restore [] b.nparams c.type)) ++
-    (nestedRecs trC b nuser).map (fun r => refl b.recUvars r.name r.type) ++
-    (nestedRecs trC b nuser).flatMap (·.iota)
+    (nestedRecs kp trC b nuser).map (fun r => refl (b.recUvars kp) r.name r.type) ++
+    (nestedRecs kp trC b nuser).flatMap (·.iota)
 
 def addCertified (rec : List RBlock) (fams : List Fam) (env' : VEnv) : VEnv :=
-  (certTypings tr b nuser rec fams).foldl VEnv.addDefEq env'
+  (certTypings kp tr b nuser rec fams).foldl VEnv.addDefEq env'
 
 end Soulgem.Spec

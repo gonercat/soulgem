@@ -3,6 +3,8 @@ import Policy.Run
 /-! # `policy`: P's counts on an export (C6) -/
 
 open Lean Soulgem.Policy Soulgem.Policy.Run
+namespace Soulgem.Policy.Main
+
 
 def renameBinders : Expr → Expr
   | .lam _ t b bi => .lam `planted (renameBinders t) (renameBinders b) bi
@@ -83,8 +85,12 @@ def main (args : List String) : IO UInt32 := do
     | [e] => pure (e, none)
     | [e, "--plant", w] => pure (e, some w)
     | _ => IO.eprintln s!"{usage}; got {args}"; return 2
-  let some E ← parseE ePath | return 3
+  let E ← parseE ePath
   let Em ← match plantW with
     | some w => do IO.println s!"PLANT {w}"; plant w E.constMap
     | none => pure E.constMap
   evalOn Em plantW
+
+end Soulgem.Policy.Main
+
+def main (args : List String) : IO UInt32 := Soulgem.Policy.Main.main args

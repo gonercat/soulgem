@@ -25,52 +25,52 @@ open Lean4Lean VExpr Soulgem.Spec Soulgem.SpecK
 
 variable {env : VEnv} {U : Nat} {Γ : List VExpr}
 
-theorem x7_div_defeq (hG : Soulgem.Core.coreEnvOf [.eq] ≤ env) (hB : Op.PinCore divConsts divDefs env)
-    (hN : NatIn env) :
+theorem x7_div_defeq {kp : Soulgem.Spec.KProfile} (hG : Soulgem.Core.coreEnvOf [.eq] ≤ env) (hB : Op.PinCore divConsts divDefs env)
+    (hN : NatIn kp env) :
     env.IsDefEq U Γ (app2 ``Nat.div (natB 1000) (natB 7)) (natB 142) natTy :=
   Op.div_step hG hB hN 1000 7
 
-theorem x7_mod_defeq (hG : Soulgem.Core.coreEnvOf [.eq] ≤ env) (hB : Op.PinCore modConsts modDefs env)
-    (hN : NatIn env) :
+theorem x7_mod_defeq {kp : Soulgem.Spec.KProfile} (hG : Soulgem.Core.coreEnvOf [.eq] ≤ env) (hB : Op.PinCore modConsts modDefs env)
+    (hN : NatIn kp env) :
     env.IsDefEq U Γ (app2 ``Nat.mod (natB 1000) (natB 7)) (natB 6) natTy :=
   Op.mod_step hG hB hN 1000 7
 
-theorem x7_div_zero_defeq (hG : Soulgem.Core.coreEnvOf [.eq] ≤ env) (hB : Op.PinCore divConsts divDefs env)
-    (hN : NatIn env) :
+theorem x7_div_zero_defeq {kp : Soulgem.Spec.KProfile} (hG : Soulgem.Core.coreEnvOf [.eq] ≤ env) (hB : Op.PinCore divConsts divDefs env)
+    (hN : NatIn kp env) :
     env.IsDefEq U Γ (app2 ``Nat.div (natB 5) (natB 0)) (natB 0) natTy :=
   Op.div_step hG hB hN 5 0
 
-theorem x7_mod_zero_defeq (hG : Soulgem.Core.coreEnvOf [.eq] ≤ env) (hB : Op.PinCore modConsts modDefs env)
-    (hN : NatIn env) :
+theorem x7_mod_zero_defeq {kp : Soulgem.Spec.KProfile} (hG : Soulgem.Core.coreEnvOf [.eq] ≤ env) (hB : Op.PinCore modConsts modDefs env)
+    (hN : NatIn kp env) :
     env.IsDefEq U Γ (app2 ``Nat.mod (natB 5) (natB 0)) (natB 5) natTy :=
   Op.mod_step hG hB hN 5 0
 
-theorem x8_shl_defeq (hB : Op.PinCore shlConsts shlDefs env) (hN : NatIn env) :
+theorem x8_shl_defeq {kp : Soulgem.Spec.KProfile} (hB : Op.PinCore shlConsts shlDefs env) (hN : NatIn kp env) :
     env.IsDefEq U Γ (app2 ``Nat.shiftLeft (natB 1) (natB 70)) (natB 1180591620717411303424) natTy :=
   shl_step hB hN 1 70
 
-theorem x8_shr_defeq (hG : Soulgem.Core.coreEnvOf [.eq] ≤ env) (hB : Op.PinCore shiftRightConsts shiftRightDefs env)
-    (hN : NatIn env) :
+theorem x8_shr_defeq {kp : Soulgem.Spec.KProfile} (hG : Soulgem.Core.coreEnvOf [.eq] ≤ env) (hB : Op.PinCore shiftRightConsts shiftRightDefs env)
+    (hN : NatIn kp env) :
     env.IsDefEq U Γ (app2 ``Nat.shiftRight (natB 1180591620717411303424) (natB 70)) (natB 1) natTy :=
   Op.shiftRight_step hG hB hN 1180591620717411303424 70
 
-theorem x9_land_defeq (hG : Soulgem.Core.coreEnvOf [.eq] ≤ env) (hB : Op.PinCore landConsts landDefs env)
-    (hN : NatIn env) :
+theorem x9_land_defeq {kp : Soulgem.Spec.KProfile} (hG : Soulgem.Core.coreEnvOf [.eq] ≤ env) (hB : Op.PinCore landConsts landDefs env)
+    (hN : NatIn kp env) :
     env.IsDefEq U Γ (app2 ``Nat.land (natB 12) (natB 10)) (natB 8) natTy :=
   Op.land_step hG hB hN 12 10
 
-theorem x9_lor_defeq (hG : Soulgem.Core.coreEnvOf [.eq] ≤ env) (hB : Op.PinCore lorConsts lorDefs env)
-    (hN : NatIn env) :
+theorem x9_lor_defeq {kp : Soulgem.Spec.KProfile} (hG : Soulgem.Core.coreEnvOf [.eq] ≤ env) (hB : Op.PinCore lorConsts lorDefs env)
+    (hN : NatIn kp env) :
     env.IsDefEq U Γ (app2 ``Nat.lor (natB 12) (natB 10)) (natB 14) natTy :=
   Op.lor_step hG hB hN 12 10
 
-theorem x9_xor_defeq (hG : Soulgem.Core.coreEnvOf [.eq] ≤ env) (hB : Op.PinCore xorConsts xorDefs env)
-    (hN : NatIn env) :
+theorem x9_xor_defeq {kp : Soulgem.Spec.KProfile} (hG : Soulgem.Core.coreEnvOf [.eq] ≤ env) (hB : Op.PinCore xorConsts xorDefs env)
+    (hN : NatIn kp env) :
     env.IsDefEq U Γ (app2 ``Nat.xor (natB 12) (natB 10)) (natB 6) natTy :=
   Op.xor_step hG hB hN 12 10
 
-theorem x10_gcd_defeq (hG : Soulgem.Core.coreEnvOf [.eq] ≤ env) (hB : Op.PinCore gcdConsts gcdDefs env)
-    (hN : NatIn env) :
+theorem x10_gcd_defeq {kp : Soulgem.Spec.KProfile} (hG : Soulgem.Core.coreEnvOf [.eq] ≤ env) (hB : Op.PinCore gcdConsts gcdDefs env)
+    (hN : NatIn kp env) :
     env.IsDefEq U Γ (app2 ``Nat.gcd (natB 12) (natB 18)) (natB 6) natTy :=
   Op.gcd_step hG hB hN 12 18
 

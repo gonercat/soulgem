@@ -38,8 +38,9 @@ theorem lor_facts : LorFacts lorEnv :=
     (div_facts.mono (lorOp.liftOp (o' := divOp) lorPins_ok rfl (by decide +kernel)))
     (mod_facts.mono (lorOp.liftOp (o' := modOp) lorPins_ok rfl (by decide +kernel)))
 
-theorem lor_step {env : VEnv} {U : Nat} {Γ : List VExpr} (hG : Core.coreEnvOf [.eq] ≤ env)
-    (hB : PinCore lorConsts lorDefs env) (hN : Soulgem.SpecK.NatIn env) (a b : Nat) :
+theorem lor_step {kp : Soulgem.Spec.KProfile}
+    {env : VEnv} {U : Nat} {Γ : List VExpr} (hG : Core.coreEnvOf [.eq] ≤ env)
+    (hB : PinCore lorConsts lorDefs env) (hN : Soulgem.SpecK.NatIn kp env) (a b : Nat) :
     env.IsDefEq U Γ (NatStep.lor a b).lhsB (NatStep.lor a b).rhsB (NatStep.lor a b).ty :=
   lorOp.step lor_facts hG hB hN a b
 

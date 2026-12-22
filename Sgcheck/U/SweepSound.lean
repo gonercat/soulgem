@@ -45,24 +45,24 @@ section
 variable {env : VEnv} {tcx : TCx}
 
 /-- The type run of a value row: the image of the source type, and a type. -/
-def TyPost (env : VEnv) (tcx : TCx) (ts : TSt) (tyS ty : Nat) (ts1 : TSt) : Prop :=
-  ∃ img, TrKt tcx [] [] (ts.src.tm tyS) img ∧ ImgAt ts1.u.s [] ty (normLvE img) ∧
+def TyPost (kp : Soulgem.Spec.KProfile) (env : VEnv) (tcx : TCx) (ts : TSt) (tyS ty : Nat) (ts1 : TSt) : Prop :=
+  ∃ img, TrKt kp tcx [] [] (ts.src.tm tyS) img ∧ ImgAt ts1.u.s [] ty (normLvE img) ∧
     LevelsWF tcx.Us.length img ∧ ∃ u, env.IsDefEq tcx.Us.length [] (normLvE img) img (.sort u)
 
-theorem tyRun_sound (hM : MetaK env) (hI : ProjInj env tcx.u) (henv : tcx.genv = env)
-    (hN : tcx.natRec = true → NatRec tcx.recs) {ts : TSt} (hT : TOK env tcx (fresh ts)) {tyS : Nat}
-    (he : tyS < ts.src.size) {ty : Nat} {ts1 : TSt} (h : tyRun tcx tyS ts = (.ok ty, ts1)) :
-    TOK env tcx ts1 ∧ TExt (fresh ts) ts1 ∧ TyPost env tcx ts tyS ty ts1 := by
-  have hch0 : ∀ ts' : TSt, TCh tcx ts'.tc ts'.src 0 0 [] [] := fun _ => .zero
-  have h1 : TOk env tcx (TM.tr tcx M.depth 0 tyS) (fresh ts) (fun j ts' =>
-      ∃ img, TrKt tcx [] [] (ts.src.tm tyS) img ∧ ImgAt ts'.u.s [] j (normLvE img) ∧
+theorem tyRun_sound {kp : Soulgem.Spec.KProfile} (hM : MetaK env) (hI : ProjInj env tcx.u) (henv : tcx.genv = env)
+    (hN : tcx.natRec = true → NatRec tcx.recs) {ts : TSt} (hT : TOK kp env tcx (fresh ts)) {tyS : Nat}
+    (he : tyS < ts.src.size) {ty : Nat} {ts1 : TSt} (h : tyRun kp tcx tyS ts = (.ok ty, ts1)) :
+    TOK kp env tcx ts1 ∧ TExt (fresh ts) ts1 ∧ TyPost kp env tcx ts tyS ty ts1 := by
+  have hch0 : ∀ ts' : TSt, TCh kp tcx ts'.tc ts'.src 0 0 [] [] := fun _ => .zero
+  have h1 : TOk kp env tcx (TM.tr kp tcx M.depth 0 tyS) (fresh ts) (fun j ts' =>
+      ∃ img, TrKt kp tcx [] [] (ts.src.tm tyS) img ∧ ImgAt ts'.u.s [] j (normLvE img) ∧
         LevelsWF tcx.Us.length img) := by
     intro a ts' hr
     exact TM.tr_sound hM hI henv hN hT (hch0 _) he M.depth hr
-  have hm : TOk env tcx (do
-      let ty ← TM.tr tcx M.depth 0 tyS
+  have hm : TOk kp env tcx (do
+      let ty ← TM.tr kp tcx M.depth 0 tyS
       let _ ← TM.u (M.checkSort tcx.u M.depth 0 ty)
-      pure ty : TM Nat) (fresh ts) (fun ty ts1 => TyPost env tcx ts tyS ty ts1) := by
+      pure ty : TM Nat) (fresh ts) (fun ty ts1 => TyPost kp env tcx ts tyS ty ts1) := by
     refine tok_bind _ h1 ?_
     rintro ty ts' hT' hE' ⟨img, hTr, hj, hw⟩
     refine tok_bind _ (tok_checkSort hM hI hT' (hch0 ts') hj (levelsWF_normLvE hw)) ?_
@@ -71,7 +71,7 @@ theorem tyRun_sound (hM : MetaK env) (hI : ProjInj env tcx.u) (henv : tcx.genv =
     · have hq' : env.HasType tcx.Us.length [] (normLvE img) (.sort u) := hq
       exact ⟨u, VEnv.IsDefEq.eqUpToLevels hM.ordered (show OnCtx ([] : List VExpr) (env.IsType tcx.Us.length) from trivial) hq' (eqUpTo_of_norm hw)⟩
   have hr : (do
-      let ty ← TM.tr tcx M.depth 0 tyS
+      let ty ← TM.tr kp tcx M.depth 0 tyS
       let _ ← TM.u (M.checkSort tcx.u M.depth 0 ty)
       pure ty : TM Nat) (fresh ts) = .ok ty ts1 := by
     unfold tyRun runTM at h
@@ -82,23 +82,23 @@ theorem tyRun_sound (hM : MetaK env) (hI : ProjInj env tcx.u) (henv : tcx.genv =
     · cases h
   exact hm ty ts1 hr
 
-theorem valRun_sound (hM : MetaK env) (hI : ProjInj env tcx.u) (henv : tcx.genv = env)
-    (hN : tcx.natRec = true → NatRec tcx.recs) {ts : TSt} (hT : TOK env tcx ts) {valS tyI : Nat}
+theorem valRun_sound {kp : Soulgem.Spec.KProfile} (hM : MetaK env) (hI : ProjInj env tcx.u) (henv : tcx.genv = env)
+    (hN : tcx.natRec = true → NatRec tcx.recs) {ts : TSt} (hT : TOK kp env tcx ts) {valS tyI : Nat}
     (he : valS < ts.src.size) {imgT : VExpr} (hit : ImgAt ts.u.s [] tyI (normLvE imgT))
     (_hwT : LevelsWF tcx.Us.length imgT) (hu : ∃ u, env.IsDefEq tcx.Us.length [] (normLvE imgT) imgT (.sort u))
-    {vi : Nat} {ts1 : TSt} (h : valRun tcx valS tyI ts = (.ok vi, ts1)) :
-    TOK env tcx ts1 ∧ TExt ts ts1 ∧ ∃ img, TrKt tcx [] [] (ts.src.tm valS) img ∧ ImgAt ts1.u.s [] vi (normLvE img) ∧
+    {vi : Nat} {ts1 : TSt} (h : valRun kp tcx valS tyI ts = (.ok vi, ts1)) :
+    TOK kp env tcx ts1 ∧ TExt ts ts1 ∧ ∃ img, TrKt kp tcx [] [] (ts.src.tm valS) img ∧ ImgAt ts1.u.s [] vi (normLvE img) ∧
       LevelsWF tcx.Us.length img ∧ env.HasType tcx.Us.length [] img imgT := by
-  have hch0 : ∀ ts' : TSt, TCh tcx ts'.tc ts'.src 0 0 [] [] := fun _ => .zero
-  have h1 : TOk env tcx (TM.tr tcx M.depth 0 valS) ts (fun j ts' =>
-      ∃ img, TrKt tcx [] [] (ts.src.tm valS) img ∧ ImgAt ts'.u.s [] j (normLvE img) ∧
+  have hch0 : ∀ ts' : TSt, TCh kp tcx ts'.tc ts'.src 0 0 [] [] := fun _ => .zero
+  have h1 : TOk kp env tcx (TM.tr kp tcx M.depth 0 valS) ts (fun j ts' =>
+      ∃ img, TrKt kp tcx [] [] (ts.src.tm valS) img ∧ ImgAt ts'.u.s [] j (normLvE img) ∧
         LevelsWF tcx.Us.length img) := by
     intro a ts' hr
     exact TM.tr_sound hM hI henv hN hT (hch0 _) he M.depth hr
-  have hm : TOk env tcx (do
-      let vi ← TM.tr tcx M.depth 0 valS
+  have hm : TOk kp env tcx (do
+      let vi ← TM.tr kp tcx M.depth 0 valS
       unless ← TM.hasType tcx 0 vi tyI do throw "value type mismatch"
-      pure vi : TM Nat) ts (fun vi ts1 => ∃ img, TrKt tcx [] [] (ts.src.tm valS) img ∧ ImgAt ts1.u.s [] vi (normLvE img) ∧
+      pure vi : TM Nat) ts (fun vi ts1 => ∃ img, TrKt kp tcx [] [] (ts.src.tm valS) img ∧ ImgAt ts1.u.s [] vi (normLvE img) ∧
         LevelsWF tcx.Us.length img ∧
         env.HasType tcx.Us.length [] (normLvE img) (normLvE imgT)) := by
     refine tok_bind _ h1 ?_
@@ -115,7 +115,7 @@ theorem valRun_sound (hM : MetaK env) (hI : ProjInj env tcx.u) (henv : tcx.genv 
       subst hbf
       exact tok_throw _ _ _
   have hr : (do
-      let vi ← TM.tr tcx M.depth 0 valS
+      let vi ← TM.tr kp tcx M.depth 0 valS
       unless ← TM.hasType tcx 0 vi tyI do throw "value type mismatch"
       pure vi : TM Nat) ts = .ok vi ts1 := by
     unfold valRun runTM at h
@@ -131,12 +131,12 @@ theorem valRun_sound (hM : MetaK env) (hI : ProjInj env tcx.u) (henv : tcx.genv 
     hasType_exact hM.ordered (Γ := []) (fun _ h => absurd h List.not_mem_nil) trivial hw hq
   exact hu.defeqDF h2
 
-theorem value_rows_sound (hM : MetaK env) (hI : ProjInj env tcx.u) (henv : tcx.genv = env)
-    (hN : tcx.natRec = true → NatRec tcx.recs) {ts : TSt} (hT : TOK env tcx (fresh ts)) {tyS valS : Nat}
+theorem value_rows_sound {kp : Soulgem.Spec.KProfile} (hM : MetaK env) (hI : ProjInj env tcx.u) (henv : tcx.genv = env)
+    (hN : tcx.natRec = true → NatRec tcx.recs) {ts : TSt} (hT : TOK kp env tcx (fresh ts)) {tyS valS : Nat}
     (hts : tyS < ts.src.size) (hvs : valS < ts.src.size) {ty vi : Nat} {ts1 ts2 : TSt}
-    (hty : tyRun tcx tyS ts = (.ok ty, ts1)) (hval : valRun tcx valS ty ts1 = (.ok vi, ts2)) :
-    TOK env tcx ts2 ∧ TExt (fresh ts) ts2 ∧ ∃ imgT imgV, TrKt tcx [] [] (ts.src.tm tyS) imgT ∧
-      TrKt tcx [] [] (ts.src.tm valS) imgV ∧ ImgAt ts2.u.s [] ty (normLvE imgT) ∧
+    (hty : tyRun kp tcx tyS ts = (.ok ty, ts1)) (hval : valRun kp tcx valS ty ts1 = (.ok vi, ts2)) :
+    TOK kp env tcx ts2 ∧ TExt (fresh ts) ts2 ∧ ∃ imgT imgV, TrKt kp tcx [] [] (ts.src.tm tyS) imgT ∧
+      TrKt kp tcx [] [] (ts.src.tm valS) imgV ∧ ImgAt ts2.u.s [] ty (normLvE imgT) ∧
       ImgAt ts2.u.s [] vi (normLvE imgV) ∧ LevelsWF tcx.Us.length imgT ∧
       LevelsWF tcx.Us.length imgV ∧ env.HasType tcx.Us.length [] imgV imgT := by
   obtain ⟨hT1, hE1, imgT, hTr1, hj1, hw1, hu1⟩ := tyRun_sound hM hI henv hN hT hts hty

@@ -223,7 +223,7 @@ theorem assumed_of_log {d0 d : Dec} (h : AxInv d0 d) {x : Name} (hx : x ∈ assu
 theorem arena_outcome_consistent {ls : List ByteArray} {d : Dec} {cap : Nat} {memoR : IO.Ref Search.MemoTbl}
     {zI : NT Unit} {cfg : Cfg} {st0 : SwSt} {mode : RunMode} {limit : Option Nat} {policyRc linkRc : UInt32}
     {checkedCount : Nat} {decline? : Option DeclineReason} {reject? : Option RejectReason}
-    (hd : ls.foldlM Sgcheck.decodeLine {} = .ok d)
+    (hd : ls.foldlM Sgcheck.decodeLineAny {} = .ok d)
     {axs : List Name} (hinit : initSt (realizeAxioms d) cap memoR zI axs = .ok (cfg, st0))
     (haxs : axs = assumedNames (realizeAxioms d) (axCandidates d))
     (hcode : (mkSweepOutcome mode (realizeAxioms d).header (realizeAxioms d).out.size
@@ -234,11 +234,11 @@ theorem arena_outcome_consistent {ls : List ByteArray} {d : Dec} {cap : Nat} {me
     (∀ {n : Nat} {k k' : KDecl}, d.out[n]? = some k → (realizeAxioms d).out[n]? = some k' → RealizedOf k k') ∧
     (∀ x ∈ axs, ∃ (n : Nat) (k : KDecl) (v : AxiomVal),
       d.out[n]? = some k ∧ k.decl = .axiomDecl v ∧ v.name = x ∧ v.isUnsafe = false) ∧
-    ∃ (env : VEnv) (rec : List RBlock), AdmitsKT axs Core.coreEnv (keepCoreAxioms (realizeAxioms d).out.toList) env rec ∧
-      (axs = [] → AdmitsK Core.coreEnv (keepCoreAxioms (realizeAxioms d).out.toList) env rec ∧
+    ∃ (env : VEnv) (rec : List RBlock), AdmitsKT cfg.km axs (Core.coreEnvK cfg.km.prof) (keepCoreAxioms (realizeAxioms d).out.toList) env rec ∧
+      (axs = [] → AdmitsK cfg.km (Core.coreEnvK cfg.km.prof) (keepCoreAxioms (realizeAxioms d).out.toList) env rec ∧
         ∀ (V : Type u) [SetTheory V],
           (∃ (M : CInterp V) (MJf : RBlock → CInterp V) (envJf envJ₁f : RBlock → VEnv),
-            IsModel M env ∧ RecInv M env rec MJf envJf envJ₁f) ∧
+            IsModel M env ∧ RecInv cfg.km.prof M env rec MJf envJf envJ₁f) ∧
           ∀ U, ¬ ∃ e, env.HasType U [] e VExpr.false) := by
   obtain ⟨hh, hlim, hcnt, hacc, -⟩ := mkSweepOutcome_code_zero hcode
   rw [runLog_eq_claimLog] at hcnt
@@ -251,7 +251,7 @@ theorem arena_outcome_consistent {ls : List ByteArray} {d : Dec} {cap : Nat} {me
     fun h0 => ?_⟩
   subst h0
   have hK := hA.toAdmitsK
-  exact ⟨hK, fun V _ => ⟨specK_model V hK, fun U => specK_consistent V hK U⟩⟩
+  exact ⟨hK, fun V _ => ⟨specK_modelK V _ hK, fun U => specK_consistentK V _ hK U⟩⟩
 
 #print axioms arena_outcome_consistent
 

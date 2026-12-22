@@ -75,27 +75,27 @@ def rssKB : IO Nat := rssKBFrom "/proc/self/status"
 def bump (m : Std.HashMap String Nat) (k : String) : Std.HashMap String Nat := m.insert k (m.getD k 0 + 1)
 
 /-- The conjuncts of `nestedWFU` that fail, by name (a refusal's attribution; untrusted). -/
-def nestedWhy (tr : Translated) (b : SBlock) (nuser : Nat) (rec : List RBlock) (env : VEnv) (u : UDecl)
+def nestedWhy (kp : Soulgem.Spec.KProfile) (tr : Translated) (b : SBlock) (nuser : Nat) (rec : List RBlock) (env : VEnv) (u : UDecl)
     (fams : List Fam) (cx : Cx) (st : St) : List String :=
   [("certifies", decide (b.Certifies u.uvars u.nparams tr.types)), ("wf", checkWFU b env cx st),
-   ("restoreSafe", RestoreSafe tr b nuser),
+   ("restoreSafe", RestoreSafe kp tr b nuser),
    ("ctorsFresh", (b.types.drop nuser).all fun t => t.ctors.all fun c => (env.constants c.name).isNone),
    ("recsFresh", (List.range (b.ntypes - nuser)).all fun i => (env.constants (b.recName (nuser + i))).isNone),
    ("auxMembers", AuxMembers tr b nuser), ("recNames", RecNames b nuser),
    ("uncertified", fams.all (·.kernelDs.isNone)),
-   ("famsOK", match b.add env with | some envT => famsOKB tr b nuser rec env envT fams | none => false)]
+   ("famsOK", match b.add kp env with | some envT => famsOKB kp tr b nuser rec env envT fams | none => false)]
   |>.filterMap fun (n, ok) => if ok then none else some n
 
 /-- Record lightweight metadata (definition hints, inductive/ctor shapes; zero `Expr`s, skips thm/opaque/axiom/rec). -/
 def _root_.Sgcheck.U.MetaEnv.addDecl (env : MetaEnv) (e : KDecl) : MetaEnv :=
   match e.decl with
-  | .defnDecl v => ⟨env.m.insert v.name (.defn v.hints)⟩
+  | .defnDecl v => { env with m := env.m.insert v.name (.defn v.hints) }
   | .inductDecl _ nps tys _ =>
     let m := tys.foldl (init := env.m) fun m t =>
       let m := m.insert t.name (.induct ⟨t.ctors.map (·.name), Search.arity t.type - nps⟩)
       t.ctors.foldl (init := m) fun m c =>
         m.insert c.name (.ctor ⟨t.name, nps, Search.arity c.type - nps⟩)
-    ⟨m⟩
+    { env with m }
   | _ => env
 
 def cxOf (cty : Std.HashMap Name (Nat × Nat)) (defs : Std.HashMap Name (Nat × Nat × Nat))
@@ -139,7 +139,7 @@ def withLazy (env : VEnv) (lz : Lazy) : VEnv :=
   | .error e ts' => (.error e, ts')
 
 def fresh (ts : TSt) : TSt :=
-  { u := { ts.u with wc := {}, wh := {}, inf := {}, chk := {}, eqv := {}, il := {}, fail := {}, neg := {}, hx := {}, steps := 0 }, src := ts.src }
+  { u := { ts.u with wc := {}, wh := {}, inf := {}, chk := {}, eqv := {}, il := {}, nat := {}, lit := {}, fail := {}, neg := {}, hx := {}, steps := 0 }, src := ts.src }
 
 def addTyTS (ts : TSt) (cty : Std.HashMap Name (Nat × Nat)) (n : Name) (ci : VConstant) :
     TSt × Std.HashMap Name (Nat × Nat) :=
@@ -147,43 +147,43 @@ def addTyTS (ts : TSt) (cty : Std.HashMap Name (Nat × Nat)) (n : Name) (ci : VC
   | (.ok j, ts') => (ts', cty.insert n (ci.uvars, j))
   | (.error _, ts') => (ts', cty)
 
-def tyRun (tcx : TCx) (tyS : Nat) (ts : TSt) : Except String Nat × TSt :=
+def tyRun (kp : Soulgem.Spec.KProfile) (tcx : TCx) (tyS : Nat) (ts : TSt) : Except String Nat × TSt :=
   runTM (fresh ts) do
-    let ty ← TM.tr tcx M.depth 0 tyS
+    let ty ← TM.tr kp tcx M.depth 0 tyS
     let _ ← TM.u (M.checkSort tcx.u M.depth 0 ty)
     pure ty
 
 def thmNotPropMsg : String := "theorem type is not a proposition"
 
-def tyRunProp (tcx : TCx) (tyS : Nat) (ts : TSt) : Except String Nat × TSt :=
+def tyRunProp (kp : Soulgem.Spec.KProfile) (tcx : TCx) (tyS : Nat) (ts : TSt) : Except String Nat × TSt :=
   runTM (fresh ts) do
-    let ty ← TM.tr tcx M.depth 0 tyS
+    let ty ← TM.tr kp tcx M.depth 0 tyS
     let u ← TM.u (M.checkSort tcx.u M.depth 0 ty)
     unless isZeroU u do throw thmNotPropMsg
     pure ty
 
-def tyRunK (d : Declaration) (tcx : TCx) (tyS : Nat) (ts : TSt) : Except String Nat × TSt :=
+def tyRunK (kp : Soulgem.Spec.KProfile) (d : Declaration) (tcx : TCx) (tyS : Nat) (ts : TSt) : Except String Nat × TSt :=
   match d with
-  | .thmDecl _ => tyRunProp tcx tyS ts
-  | _ => tyRun tcx tyS ts
+  | .thmDecl _ => tyRunProp kp tcx tyS ts
+  | _ => tyRun kp tcx tyS ts
 
-theorem tyRunK_ok {d : Declaration} {tcx : TCx} {tyS : Nat} {ts ts1 : TSt} {ty : Nat}
-    (h : tyRunK d tcx tyS ts = (.ok ty, ts1)) : tyRun tcx tyS ts = (.ok ty, ts1) := by
+theorem tyRunK_ok {kp : Soulgem.Spec.KProfile} {d : Declaration} {tcx : TCx} {tyS : Nat} {ts ts1 : TSt} {ty : Nat}
+    (h : tyRunK kp d tcx tyS ts = (.ok ty, ts1)) : tyRun kp tcx tyS ts = (.ok ty, ts1) := by
   cases d with
   | thmDecl _ =>
     simp only [tyRunK, tyRunProp, tyRun, runTM] at h ⊢
     revert h
     simp only [EStateM.run, bind, EStateM.bind, pure, EStateM.pure]
-    rcases TM.tr tcx M.depth 0 tyS (fresh ts) with ⟨a, s⟩ | ⟨_, _⟩ <;> simp only [imp_self]
+    rcases TM.tr kp tcx M.depth 0 tyS (fresh ts) with ⟨a, s⟩ | ⟨_, _⟩ <;> simp only [imp_self]
     rcases TM.u (M.checkSort tcx.u M.depth 0 a) s with ⟨u, s'⟩ | ⟨_, _⟩ <;> simp only [imp_self]
     cases isZeroU u
     · simp [EStateM.bind, throw, throwThe, MonadExceptOf.throw, EStateM.throw]
     · simp [EStateM.pure]
   | _ => exact h
 
-def valRun (tcx : TCx) (valS tyI : Nat) (ts : TSt) : Except String Nat × TSt :=
+def valRun (kp : Soulgem.Spec.KProfile) (tcx : TCx) (valS tyI : Nat) (ts : TSt) : Except String Nat × TSt :=
   runTM ts do
-    let vi ← TM.tr tcx M.depth 0 valS
+    let vi ← TM.tr kp tcx M.depth 0 valS
     unless ← TM.hasType tcx 0 vi tyI do throw "value type mismatch"
     pure vi
 
@@ -195,10 +195,10 @@ def valRun (tcx : TCx) (valS tyI : Nat) (ts : TSt) : Except String Nat × TSt :=
 theorem _root_.Sgcheck.U.TSt.truncSrc_src (ts : TSt) (n : Nat) : (ts.truncSrc n).src = ts.src.truncate n := rfl
 theorem _root_.Sgcheck.U.TSt.truncSrc_u (ts : TSt) (n : Nat) : (ts.truncSrc n).u = ts.u := rfl
 
-def trStated (ts : TSt) (srcBase : Nat) (tcx : TCx) (e : Expr) : Bool × TSt :=
+def trStated (kp : Soulgem.Spec.KProfile) (ts : TSt) (srcBase : Nat) (tcx : TCx) (e : Expr) : Bool × TSt :=
   let (r, ts1) := runTM (fresh ts) do
     let id ← TM.ofE e
-    let _ ← TM.tr tcx M.depth 0 id
+    let _ ← TM.tr kp tcx M.depth 0 id
     pure ()
   (r matches .ok _, ts1.truncSrc srcBase)
 

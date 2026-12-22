@@ -34,8 +34,9 @@ theorem gcd_facts : GcdFacts gcdEnv :=
     (gcdOp.beqFacts gcdPins_ok (by decide +kernel) beq_eqns_ok)
     (mod_facts.mono (gcdOp.liftOp (o' := modOp) gcdPins_ok rfl (by decide +kernel)))
 
-theorem gcd_step {env : VEnv} {U : Nat} {Γ : List VExpr} (hG : Core.coreEnvOf [.eq] ≤ env)
-    (hB : PinCore gcdConsts gcdDefs env) (hN : Soulgem.SpecK.NatIn env) (a b : Nat) :
+theorem gcd_step {kp : Soulgem.Spec.KProfile}
+    {env : VEnv} {U : Nat} {Γ : List VExpr} (hG : Core.coreEnvOf [.eq] ≤ env)
+    (hB : PinCore gcdConsts gcdDefs env) (hN : Soulgem.SpecK.NatIn kp env) (a b : Nat) :
     env.IsDefEq U Γ (NatStep.gcd a b).lhsB (NatStep.gcd a b).rhsB (NatStep.gcd a b).ty :=
   gcdOp.step gcd_facts hG hB hN a b
 

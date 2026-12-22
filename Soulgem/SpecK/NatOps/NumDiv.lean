@@ -81,7 +81,7 @@ theorem inst_bvar0_self {e : VExpr} (h : e.ClosedN 1) : e.inst (.bvar 0) = e := 
 theorem typed_closed (hc : Closed env) {e T : VExpr} (h : env.HasType U [] e T) : e.ClosedN :=
   (IsDefEq.closedN' hc h trivial).1
 
-/-! ## The template (a file that this repository does not hold §9) -/
+/-! ## The template -/
 
 /-- `@LT.lt.{0} Nat instLTNat a n`. -/
 def ltT (a n : VExpr) : VExpr :=
@@ -100,7 +100,7 @@ def rT (b : Bool) : VExpr := (h.rt.inst (boolV b)).liftN 2
 def Δ6 (b : Bool) : List VExpr := h.Δ5 ++ [h.rT b]
 def csTyT : VExpr := .forallE (h.rt.liftN 2 1) natTy
 
-/-- The checked equations `(Δ, l, r, T)`, Δ outermost first (§9's table, in order). -/
+/-- The checked equations `(Δ, l, r, T)`, Δ outermost first. -/
 def eqns : List (List VExpr × VExpr × VExpr × VExpr) :=
   [(h.Δ5, h.goT (.bvar 4) (.bvar 3) (natSucc (.bvar 1)) (.bvar 2) (.bvar 0), h.dt, natTy),
    (h.Δ5, h.dt, .app (h.cs.inst (h.dc.liftN 2)) (h.rf.liftN 2), natTy),

@@ -163,11 +163,11 @@ theorem getElem_map_snd_eq {l l' : List (VExpr × VExpr × List Tok)} (h : l.map
   rwa [List.getElem_map, List.getElem_map] at e
 
 omit henv hΓ₀ in
-theorem ctor_fields_eqG {E : VEnv} (hE : E.Ordered) {b : SBlock} {d q pre : Nat} {tel : List VExpr}
-    (hS : IotaShape b d q pre tel) (hF : CtorFacts E b d q)
+theorem ctor_fields_eqG {kp : Soulgem.Spec.KProfile} {E : VEnv} (hE : E.Ordered) {b : SBlock} {d q pre : Nat} {tel : List VExpr}
+    (hS : IotaShape kp b d q pre tel) (hF : CtorFacts E b d q)
     {ls : List VLevel} {O : Oracle} {es esC : List (VExpr × VExpr × List Tok)} {σ' σM : Subst} {ρ' ρM : SEnv}
     (htel : TelRaw K O (tel.map (VExpr.instL ls)) .id ρnil es σ' ρ')
-    (hCt : TelRaw K O (ctorTel b d q ls) .id ρnil esC σM ρM)
+    (hCt : TelRaw K O (ctorTel kp b d q ls) .id ρnil esC σM ρM)
     (hmap : esC.map (·.2) = (es.take b.nparams ++ es.drop pre).map (·.2)) :
     esC.drop b.nparams = es.drop pre := by
   have hesl : es.length = pre + (iCtor b d q).fields.length := by
@@ -190,17 +190,17 @@ theorem ctor_fields_eqG {E : VEnv} (hE : E.Ordered) {b : SBlock} {d q pre : Nat}
   obtain ⟨d1, -, -⟩ := hTC.2 (b.nparams + j) (by omega) (by rw [← hTC.1]; omega)
   obtain ⟨d2, -, -⟩ := hTI.2 (pre + j) (by omega) (by rw [← hTI.1]; omega)
   rw [d1, d2]
-  have hct : (ctorTel b d q ls)[b.nparams + j]'(by rw [← hTC.1]; omega) =
-      ((iCtor b d q).fields[j]!).ty.instL (blockLs b ls) := by
+  have hct : (ctorTel kp b d q ls)[b.nparams + j]'(by rw [← hTC.1]; omega) =
+      ((iCtor b d q).fields[j]!).ty.instL (blockLs kp b ls) := by
     simp only [ctorTel, List.getElem_map]
     rw [List.getElem_append_right (by rw [hF.plen]; omega), List.getElem_map, getElem!_pos _ j hj]
     simp [hF.plen]
   have hit : (tel.map (VExpr.instL ls))[pre + j]'(by rw [← hTI.1]; omega) =
-      Spec.place (b.nparams + j) (b.σ1 pre) (pre + j) (((iCtor b d q).fields[j]!).ty.instL (blockLs b ls)) := by
+      Spec.place (b.nparams + j) (b.σ1 pre) (pre + j) (((iCtor b d q).fields[j]!).ty.instL (blockLs kp b ls)) := by
     rw [← getElem!_pos _ _ (by rw [← hTI.1]; omega)]; exact hS.field_get ls hj
   rw [hct, hit]
   have htk : (es.take (pre + j)).length = pre + j := by simp; omega
-  have hpl := place_entσ (d0 := b.nparams + j) (m := b.σ1 pre) ((hF.fclosed hE hj).instL (ls := blockLs b ls))
+  have hpl := place_entσ (d0 := b.nparams + j) (m := b.σ1 pre) ((hF.fclosed hE hj).instL (ls := blockLs kp b ls))
     (es := es.take (pre + j)) (fun L hL => by rw [htk]; simp only [SBlock.σ1]; split <;> omega) .id
   rw [htk] at hpl
   rw [hpl]
@@ -223,10 +223,10 @@ theorem ctor_fields_eqG {E : VEnv} (hE : E.Ordered) {b : SBlock} {d q pre : Nat}
     congr 2; simp; omega
 
 omit henv hΓ₀ in
-theorem ctor_fields_eq {E : VEnv} (hE : E.Ordered) {b : SBlock} {d q : Nat} (hF : CtorFacts E b d q)
+theorem ctor_fields_eq {kp : Soulgem.Spec.KProfile} {E : VEnv} (hE : E.Ordered) {b : SBlock} {d q : Nat} (hF : CtorFacts E b d q)
     {ls : List VLevel} {O : Oracle} {es esC : List (VExpr × VExpr × List Tok)} {σ' σM : Subst} {ρ' ρM : SEnv}
-    (htel : TelRaw K O ((iotaTel b d q).map (VExpr.instL ls)) .id ρnil es σ' ρ')
-    (hCt : TelRaw K O (ctorTel b d q ls) .id ρnil esC σM ρM)
+    (htel : TelRaw K O ((iotaTel kp b d q).map (VExpr.instL ls)) .id ρnil es σ' ρ')
+    (hCt : TelRaw K O (ctorTel kp b d q ls) .id ρnil esC σM ρM)
     (hmap : esC.map (·.2) = (es.take b.nparams ++ es.drop b.pre).map (·.2)) :
     esC.drop b.nparams = es.drop b.pre :=
   ctor_fields_eqG hE (iotaShape_iotaTel b d q) hF htel hCt hmap
@@ -243,24 +243,24 @@ theorem var_ent_read {O : Oracle} {es : List (VExpr × VExpr × List Tok)} {σ' 
   show c ∈ (es[L]'hL).2.2
   rw [← he]; exact hc
 
-theorem intro_chainG (hP : P.Mono) {b : SBlock} {d q pre : Nat} {tel : List VExpr}
-    (hS : IotaShape b d q pre tel)
+theorem intro_chainG {kp : Soulgem.Spec.KProfile} (hP : P.Mono) {b : SBlock} {d q pre : Nat} {tel : List VExpr}
+    (hS : IotaShape kp b d q pre tel)
     (hT : ∀ O ls, P O (b.types[d]!).name ls = typeRow K b d O ls)
     (hC : ∀ O ls, P O (iCtor b d q).name ls = ctorRow b d (iCtor b d q) ls)
     (hcT : K.env.constants (b.types[d]!).name = some ⟨b.uvars, (b.types[d]!).type⟩)
     (hcC : K.env.constants (iCtor b d q).name = some ⟨b.uvars, (iCtor b d q).type⟩)
     {E : VEnv} (hE : E.Ordered) (hv : Valid K (rowO K P) E) (hF : CtorFacts E b d q)
     (hidx : (iCtor b d q).idx.length = (b.types[d]!).indices.length)
-    {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U) (hl : ¬b.level.inst (blockLs b ls) ≈ .zero)
+    {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U) (hl : ¬b.level.inst (blockLs kp b ls) ≈ .zero)
     {es : List (VExpr × VExpr × List Tok)} {σ' : Subst} {ρ' : SEnv}
     (htel : TelRaw K (rowO K P) (tel.map (VExpr.instL ls)) .id ρnil es σ' ρ')
     (hη : K.etaT (b.types[d]!).name → ∃ f ∈ es.drop pre, f.2.2 ≠ [])
     (hηI : K.etaT (b.types[d]!).name → (b.types[d]!).indices = []) :
     Raw K (rowO K P)
-      ((appN (.const (iCtor b d q).name b.blockLevels)
+      ((appN (.const (iCtor b d q).name (b.blockLevels kp))
         (Spec.vars (pre + (iCtor b d q).fields.length) 0 b.nparams ++
           Spec.vars (pre + (iCtor b d q).fields.length) pre (iCtor b d q).fields.length)).instL ls) σ' ρ'
-      (mkChain (es.drop pre) (.cnil (b.types[d]!).name (iCtor b d q).name (blockLs b ls))) := by
+      (mkChain (es.drop pre) (.cnil (b.types[d]!).name (iCtor b d q).name (blockLs kp b ls))) := by
   obtain ⟨esM, esC, σM, ρM, hM, hCt, hm1, hm2⟩ := telRaw_ctorG henv hΓ₀ hE hv hS hF hls htel
   have hmap := hm2.trans hm1
   have hrow := ctorRow_chain henv hΓ₀ hP hT hC hcT hcC hE hv hF hidx hls hl hM hCt hm2
@@ -272,10 +272,10 @@ theorem intro_chainG (hP : P.Mono) {b : SBlock} {d q pre : Nat} {tel : List VExp
     rw [TelRaw.length_eq hCt]; simp [ctorTel, hF.plen]
   have hnp := hS.np
   obtain ⟨hσ, hρ⟩ := TelRaw.ent htel
-  have hintro : (appN (.const (iCtor b d q).name b.blockLevels)
+  have hintro : (appN (.const (iCtor b d q).name (b.blockLevels kp))
         (Spec.vars (pre + (iCtor b d q).fields.length) 0 b.nparams ++
           Spec.vars (pre + (iCtor b d q).fields.length) pre (iCtor b d q).fields.length)).instL ls =
-      appN (.const (iCtor b d q).name (blockLs b ls))
+      appN (.const (iCtor b d q).name (blockLs kp b ls))
       (Spec.vars es.length 0 b.nparams ++ Spec.vars es.length pre (iCtor b d q).fields.length) := by
     rw [instL_appN, List.map_append, vars_instL, vars_instL, hesl]; rfl
   rw [hintro]
@@ -299,21 +299,21 @@ theorem intro_chainG (hP : P.Mono) {b : SBlock} {d q pre : Nat} {tel : List VExp
 
 #print axioms intro_chainG
 
-theorem intro_chain (hP : P.Mono) {b : SBlock} {d q : Nat}
+theorem intro_chain {kp : Soulgem.Spec.KProfile} (hP : P.Mono) {b : SBlock} {d q : Nat}
     (hT : ∀ O ls, P O (b.types[d]!).name ls = typeRow K b d O ls)
     (hC : ∀ O ls, P O (iCtor b d q).name ls = ctorRow b d (iCtor b d q) ls)
     (hcT : K.env.constants (b.types[d]!).name = some ⟨b.uvars, (b.types[d]!).type⟩)
     (hcC : K.env.constants (iCtor b d q).name = some ⟨b.uvars, (iCtor b d q).type⟩)
     {E : VEnv} (hE : E.Ordered) (hv : Valid K (rowO K P) E) (hF : CtorFacts E b d q)
     (hidx : (iCtor b d q).idx.length = (b.types[d]!).indices.length)
-    {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U) (hnz : b.level.isNeverZero = true)
+    {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U) (hnz : ¬b.level.inst (blockLs kp b ls) ≈ .zero)
     {es : List (VExpr × VExpr × List Tok)} {σ' : Subst} {ρ' : SEnv}
-    (htel : TelRaw K (rowO K P) ((iotaTel b d q).map (VExpr.instL ls)) .id ρnil es σ' ρ')
+    (htel : TelRaw K (rowO K P) ((iotaTel kp b d q).map (VExpr.instL ls)) .id ρnil es σ' ρ')
     (hη : K.etaT (b.types[d]!).name → ∃ f ∈ es.drop b.pre, f.2.2 ≠ [])
     (hηI : K.etaT (b.types[d]!).name → (b.types[d]!).indices = []) :
-    Raw K (rowO K P) ((iIntro b d q).instL ls) σ' ρ'
-      (mkChain (es.drop b.pre) (.cnil (b.types[d]!).name (iCtor b d q).name (blockLs b ls))) :=
-  intro_chainG henv hΓ₀ hP (iotaShape_iotaTel b d q) hT hC hcT hcC hE hv hF hidx hls (inst_ne_zero hnz _) htel hη hηI
+    Raw K (rowO K P) ((iIntro kp b d q).instL ls) σ' ρ'
+      (mkChain (es.drop b.pre) (.cnil (b.types[d]!).name (iCtor b d q).name (blockLs kp b ls))) :=
+  intro_chainG henv hΓ₀ hP (iotaShape_iotaTel b d q) hT hC hcT hcC hE hv hF hidx hls hnz htel hη hηI
 
 end Intro
 
@@ -323,17 +323,17 @@ section RecTel
 open Soulgem.Spec
 
 /-- The index binders of `I_d.rec`. -/
-def recIdx (b : SBlock) (d : Nat) : List VExpr :=
+def recIdx (kp : Soulgem.Spec.KProfile) (b : SBlock) (d : Nat) : List VExpr :=
   (List.range (b.types[d]!).indices.length).map fun a =>
-    b.binder (place (b.nparams + a) (b.σ1 b.pre) (b.pre + a) (b.types[d]!).indices[a]!)
+    b.binder kp (place (b.nparams + a) (b.σ1 b.pre) (b.pre + a) (b.types[d]!).indices[a]!)
 
 /-- The major premise binder of `I_d.rec`. -/
-def recMaj (b : SBlock) (d : Nat) : VExpr :=
-  Spec.appN (b.tconst d) (vars (b.pre + (b.types[d]!).indices.length) 0 b.nparams ++
+def recMaj (kp : Soulgem.Spec.KProfile) (b : SBlock) (d : Nat) : VExpr :=
+  Spec.appN (b.tconst kp d) (vars (b.pre + (b.types[d]!).indices.length) 0 b.nparams ++
     vars (b.pre + (b.types[d]!).indices.length) b.pre (b.types[d]!).indices.length)
 
 /-- The binders of `I_d.rec`: shared ones, indices, major premise. -/
-def recTel (b : SBlock) (d : Nat) : List VExpr := b.preTel ++ recIdx b d ++ [recMaj b d]
+def recTel (kp : Soulgem.Spec.KProfile) (b : SBlock) (d : Nat) : List VExpr := b.preTel kp ++ recIdx kp b d ++ [recMaj kp b d]
 
 /-- The result type of `I_d.rec`: the motive at the indices and the major premise. -/
 def recRes (b : SBlock) (d : Nat) : VExpr :=
@@ -341,11 +341,11 @@ def recRes (b : SBlock) (d : Nat) : VExpr :=
     (vars (b.pre + (b.types[d]!).indices.length + 1) b.pre (b.types[d]!).indices.length))
     (var (b.pre + (b.types[d]!).indices.length + 1) (b.pre + (b.types[d]!).indices.length))
 
-theorem recType_eq (b : SBlock) (d : Nat) : b.recType d = Soulgem.forallTel (recTel b d) (recRes b d) := by
+theorem recType_eq {kp : Soulgem.Spec.KProfile} (b : SBlock) (d : Nat) : b.recType kp d = Soulgem.forallTel (recTel kp b d) (recRes b d) := by
   rw [← spec_forallTel_eq]; rfl
 
-theorem recTel_length (b : SBlock) (d : Nat) :
-    (recTel b d).length = b.pre + (b.types[d]!).indices.length + 1 := by
+theorem recTel_length {kp : Soulgem.Spec.KProfile} (b : SBlock) (d : Nat) :
+    (recTel kp b d).length = b.pre + (b.types[d]!).indices.length + 1 := by
   simp [recTel, recIdx, preTel_length b d 0]; omega
 
 theorem forallTel_closed : ∀ (tel : List VExpr) (res : VExpr) (k : Nat), (Soulgem.forallTel tel res).ClosedN k →
@@ -387,32 +387,32 @@ theorem idealρ_apply : ∀ (ρ : SEnv) (Ss : List (Tok → Prop)) (i : Nat),
         rfl
 
 /-- The recursor's arguments in the ι rule's left side. -/
-def recArgs (b : SBlock) (d q : Nat) : List VExpr :=
-  vars (b.pre + (iCtor b d q).fields.length) 0 b.pre ++ iIdx b d q ++ [iIntro b d q]
+def recArgs (kp : Soulgem.Spec.KProfile) (b : SBlock) (d q : Nat) : List VExpr :=
+  vars (b.pre + (iCtor b d q).fields.length) 0 b.pre ++ iIdx kp b d q ++ [iIntro kp b d q]
 
-theorem iIdx_length (b : SBlock) (d q : Nat) : (iIdx b d q).length = (iCtor b d q).idx.length := by
+theorem iIdx_length {kp : Soulgem.Spec.KProfile} (b : SBlock) (d q : Nat) : (iIdx kp b d q).length = (iCtor b d q).idx.length := by
   simp [iIdx, SBlock.rulePieces, iCtor]
 
 theorem app_instL (f a : VExpr) (ls : List VLevel) : (VExpr.app f a).instL ls = .app (f.instL ls) (a.instL ls) := rfl
 
-theorem iotaRes_eq (b : SBlock) (d q : Nat) (hd : d < b.ntypes)
+theorem iotaRes_eq {kp : Soulgem.Spec.KProfile} (b : SBlock) (d q : Nat) (hd : d < b.ntypes)
     (hidx : (iCtor b d q).idx.length = (b.types[d]!).indices.length) (ls : List VLevel) :
-    (iotaRes b d q).instL ls =
-      ((recRes b d).instL ls).subst (tσ .id ((recArgs b d q).map (VExpr.instL ls))) := by
-  have hl : ((recArgs b d q).map (VExpr.instL ls)).length = b.pre + (b.types[d]!).indices.length + 1 := by
+    (iotaRes kp b d q).instL ls =
+      ((recRes b d).instL ls).subst (tσ .id ((recArgs kp b d q).map (VExpr.instL ls))) := by
+  have hl : ((recArgs kp b d q).map (VExpr.instL ls)).length = b.pre + (b.types[d]!).indices.length + 1 := by
     simp [recArgs, iIdx_length, hidx, Spec.vars]; omega
   have hpre : b.nparams + d < b.pre := by simp only [SBlock.pre, SBlock.ntypes] at hd ⊢; omega
-  have hv : ∀ L (h : L < ((recArgs b d q).map (VExpr.instL ls)).length),
+  have hv : ∀ L (h : L < ((recArgs kp b d q).map (VExpr.instL ls)).length),
       (Spec.var (b.pre + (b.types[d]!).indices.length + 1) L).subst
-        (tσ .id ((recArgs b d q).map (VExpr.instL ls))) = ((recArgs b d q).map (VExpr.instL ls))[L] := by
+        (tσ .id ((recArgs kp b d q).map (VExpr.instL ls))) = ((recArgs kp b d q).map (VExpr.instL ls))[L] := by
     intro L h; rw [← hl]; exact var_tσ _ h
   have hpl : (Spec.vars (b.pre + (iCtor b d q).fields.length) 0 b.pre).length = b.pre := by simp [Spec.vars]
   have r : (recRes b d).instL ls = .app (appN (Spec.var (b.pre + (b.types[d]!).indices.length + 1)
       (b.nparams + d)) (Spec.vars (b.pre + (b.types[d]!).indices.length + 1) b.pre (b.types[d]!).indices.length))
       (Spec.var (b.pre + (b.types[d]!).indices.length + 1) (b.pre + (b.types[d]!).indices.length)) := by
     simp only [recRes, spec_appN_eq]; rw [app_instL, instL_appN, vars_instL]; rfl
-  have i : (iotaRes b d q).instL ls = .app (appN (Spec.var (b.pre + (iCtor b d q).fields.length) (b.nparams + d))
-      ((iIdx b d q).map (VExpr.instL ls))) ((iIntro b d q).instL ls) := by
+  have i : (iotaRes kp b d q).instL ls = .app (appN (Spec.var (b.pre + (iCtor b d q).fields.length) (b.nparams + d))
+      ((iIdx kp b d q).map (VExpr.instL ls))) ((iIntro kp b d q).instL ls) := by
     simp only [iotaRes]; rw [app_instL, instL_appN]; rfl
   rw [r, i, subst_app, subst_appN]
   congr 1

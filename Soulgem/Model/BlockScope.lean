@@ -123,10 +123,10 @@ theorem place {d0 d : Nat} {σ : Nat → Nat} {e : VExpr} (he : Scoped P d0 e)
     (fun i hi => by have := hσ (d0 - 1 - i) (by omega); omega) e 0 he.1
   simpa [Spec.place] using this
 
-theorem sh (b : SBlock) {k : Nat} {e : VExpr} (he : Scoped P k e) : Scoped P k (b.sh e) :=
+theorem sh (b : SBlock) {k : Nat} {e : VExpr} (he : Scoped P k e) : Scoped P k (b.sh kp e) :=
   ⟨he.1.instL, constsIn_sh b he.2⟩
 
-theorem binder (b : SBlock) {k : Nat} {e : VExpr} (he : Scoped P k e) : Scoped P k (b.binder e) :=
+theorem binder (b : SBlock) {k : Nat} {e : VExpr} (he : Scoped P k e) : Scoped P k (b.binder kp e) :=
   ⟨closedN_consumeAnn _ he.1.instL, constsIn_binder b he.2⟩
 
 end Scoped
@@ -217,7 +217,7 @@ theorem xs_scoped {j : Nat} (hj : j < b.ntypes) {c : SCtor} (hc : c ∈ (b.types
   rwa [hlen] at h2
 
 theorem motiveTy_scoped {j : Nat} (hj : j < b.ntypes) : Scoped P (b.nparams + j)
-    (b.motiveTy j) := by
+    (b.motiveTy kp j) := by
   unfold SBlock.motiveTy
   simp only []
   refine Scoped.forallTel (Scoped.tel_map_range fun a ha => ?_) ?_
@@ -231,7 +231,7 @@ theorem motiveTy_scoped {j : Nat} (hj : j < b.ntypes) : Scoped P (b.nparams + j)
     · exact Scoped.vars (by omega) x h
 
 theorem minorTy_scoped {j q : Nat} {c : SCtor} (hcq : (ctorsOf b j)[q]? = some c) (hPc : P c.name)
-    {D : Nat} (hD : b.nparams + b.ntypes ≤ D) : Scoped P D (b.minorTy j c D) := by
+    {D : Nat} (hD : b.nparams + b.ntypes ≤ D) : Scoped P D (b.minorTy kp j c D) := by
   have hj := lt_of_ctor hcq
   have hc : c ∈ (b.types[j]!).ctors := List.mem_of_getElem? hcq
   obtain ⟨hidxl, hidx⟩ := S.ctor_idx hj hc
@@ -274,25 +274,25 @@ theorem minorTy_scoped {j q : Nat} {c : SCtor} (hcq : (ctorsOf b j)[q]? = some c
       · exact Scoped.vars (by omega) x h
 
 theorem preTel_scoped (hPc : ∀ j < b.ntypes, ∀ (q : Nat) (c : SCtor), (ctorsOf b j)[q]? =
-    some c → P c.name) : ∀ i (h : i < b.preTel.length), Scoped P (0 + i) b.preTel[i] := by
-  have hpre := preTel_eq b
+    some c → P c.name) : ∀ i (h : i < (b.preTel kp).length), Scoped P (0 + i) (b.preTel kp)[i] := by
+  have hpre := preTel_eq (kp := kp) b
   intro i h
-  have key : ∀ i (h : i < ((List.range b.nparams).map (fun i => b.binder b.params[i]!) ++
-      (List.range b.ntypes).map b.motiveTy ++ minorList b).length),
-      Scoped P (0 + i) ((List.range b.nparams).map (fun i => b.binder b.params[i]!) ++
-        (List.range b.ntypes).map b.motiveTy ++ minorList b)[i] :=
+  have key : ∀ i (h : i < ((List.range b.nparams).map (fun i => b.binder kp b.params[i]!) ++
+      (List.range b.ntypes).map (b.motiveTy kp) ++ minorList kp b).length),
+      Scoped P (0 + i) ((List.range b.nparams).map (fun i => b.binder kp b.params[i]!) ++
+        (List.range b.ntypes).map (b.motiveTy kp) ++ minorList kp b)[i] :=
             Scoped.tel_append (P := P) (k := 0)
-    (Scoped.tel_append (Scoped.tel_map_range (f := fun i => b.binder b.params[i]!) fun i hi => by
+    (Scoped.tel_append (Scoped.tel_map_range (f := fun i => b.binder kp b.params[i]!) fun i hi => by
       rw [Nat.zero_add]; exact Scoped.binder b (S.params_scoped hP hi))
-      (Scoped.tel_map_range (f := b.motiveTy) fun j hj => by
+      (Scoped.tel_map_range (f := b.motiveTy kp) fun j hj => by
         simp only [List.length_map, List.length_range, Nat.zero_add]; exact
             S.motiveTy_scoped hP hj))
     (fun l hl => by
       have := flatMap_range_forall (fun j =>
         (List.range (b.types[j]!).ctors.length).map fun q =>
-          b.minorTy j (b.types[j]!).ctors[q]! (b.nparams + b.ntypes + b.ctorBase j + q))
-        (fun l A => Scoped P (0 + (((List.range b.nparams).map fun i => b.binder b.params[i]!) ++
-          (List.range b.ntypes).map b.motiveTy).length + l) A)
+          b.minorTy kp j (b.types[j]!).ctors[q]! (b.nparams + b.ntypes + b.ctorBase j + q))
+        (fun l A => Scoped P (0 + (((List.range b.nparams).map fun i => b.binder kp b.params[i]!) ++
+          (List.range b.ntypes).map (b.motiveTy kp)).length + l) A)
         (K := b.ntypes) (fun j hj q hq => by
           simp only [List.getElem_map, List.getElem_range, List.length_map, List.length_range,
             List.length_append]
@@ -302,7 +302,7 @@ theorem preTel_scoped (hPc : ∀ j < b.ntypes, ∀ (q : Nat) (c : SCtor), (ctors
             rw [List.getElem?_eq_getElem hq']; congr 1
             rw [List.getElem!_eq_getElem?_getD, show (b.types[j]!).ctors = ctorsOf b j from rfl,
               List.getElem?_eq_getElem hq']; rfl
-          have := S.minorTy_scoped hP hcq (hPc j hj q _ hcq)
+          have := S.minorTy_scoped (kp := kp) hP hcq (hPc j hj q _ hcq)
             (D := b.nparams + b.ntypes + b.ctorBase j + q) (by omega)
           rw [← ctorBase_eq b (Nat.le_of_lt hj), show 0 + (b.nparams + b.ntypes) +
               (b.ctorBase j + q) =
@@ -312,8 +312,8 @@ theorem preTel_scoped (hPc : ∀ j < b.ntypes, ∀ (q : Nat) (c : SCtor), (ctors
   exact Scoped.tel_congr hpre key i h
 
 theorem recType_scoped (hPc : ∀ j < b.ntypes, ∀ (q : Nat) (c : SCtor), (ctorsOf b j)[q]? =
-    some c → P c.name) {d : Nat} (hd : d < b.ntypes) : Scoped P 0 (b.recType d) := by
-  have hpl : b.preTel.length = b.pre := by
+    some c → P c.name) {d : Nat} (hd : d < b.ntypes) : Scoped P 0 (b.recType kp d) := by
+  have hpl : (b.preTel kp).length = b.pre := by
     rw [preTel_eq]; simp only [List.length_append, List.length_map, List.length_range,
       minorList_length]; rfl
   have hpre : b.pre = b.nparams + b.ntypes + b.nctors := rfl
@@ -339,7 +339,7 @@ theorem recType_scoped (hPc : ∀ j < b.ntypes, ∀ (q : Nat) (c : SCtor), (ctor
 
 end Setting
 
-theorem preTel_length (b : SBlock) : b.preTel.length = b.pre := by
+theorem preTel_length (b : SBlock) : (b.preTel kp).length = b.pre := by
   rw [preTel_eq]; simp only [List.length_append, List.length_map, List.length_range,
     minorList_length]; rfl
 
@@ -353,7 +353,7 @@ theorem iota_scoped (hPc : ∀ j < b.ntypes, ∀ (q : Nat) (c : SCtor), (ctorsOf
     some c → P c.name)
     (hPr : ∀ k < b.ntypes, P (b.recName k)) {d q : Nat} {c : SCtor}
         (hcq : (ctorsOf b d)[q]? = some c) :
-    Scoped P 0 (b.iota d q).lhs ∧ Scoped P 0 (b.iota d q).rhs ∧ Scoped P 0 (b.iota d q).type := by
+    Scoped P 0 (b.iota kp d q).lhs ∧ Scoped P 0 (b.iota kp d q).rhs ∧ Scoped P 0 (b.iota kp d q).type := by
   have hd := lt_of_ctor hcq
   have hc : c ∈ (b.types[d]!).ctors := List.mem_of_getElem? hcq
   have hc' : (b.types[d]!).ctors[q]! = c := by
@@ -363,26 +363,26 @@ theorem iota_scoped (hPc : ∀ j < b.ntypes, ∀ (q : Nat) (c : SCtor), (ctorsOf
   obtain ⟨hidxl, hidx⟩ := S.ctor_idx hd hc
   unfold SBlock.iota SBlock.rulePieces
   simp only [hc', List.length_map, List.length_range]
-  have hΔ : ∀ i (h : i < (b.preTel ++ (List.range c.fields.length).map fun a =>
-      b.sh (place (b.nparams + a) (b.σ1 b.pre) (b.pre + a) (c.fields[a]!).ty)).length),
-      Scoped P (0 + i) (b.preTel ++ (List.range c.fields.length).map fun a =>
-        b.sh (place (b.nparams + a) (b.σ1 b.pre) (b.pre + a) (c.fields[a]!).ty))[i] :=
+  have hΔ : ∀ i (h : i < (b.preTel kp ++ (List.range c.fields.length).map fun a =>
+      b.sh kp (place (b.nparams + a) (b.σ1 b.pre) (b.pre + a) (c.fields[a]!).ty)).length),
+      Scoped P (0 + i) (b.preTel kp ++ (List.range c.fields.length).map fun a =>
+        b.sh kp (place (b.nparams + a) (b.σ1 b.pre) (b.pre + a) (c.fields[a]!).ty))[i] :=
     Scoped.tel_append (S.preTel_scoped hP hPc) (Scoped.tel_map_range fun a ha => by
       rw [preTel_length, Nat.zero_add]
       exact Scoped.sh b (Scoped.place (S.field_scoped hP hd hc ha)
         fun L hL => by unfold SBlock.σ1; split <;> omega))
-  have hlen : (b.preTel ++ (List.range c.fields.length).map fun a =>
-      b.sh (place (b.nparams + a) (b.σ1 b.pre) (b.pre + a) (c.fields[a]!).ty)).length =
+  have hlen : (b.preTel kp ++ (List.range c.fields.length).map fun a =>
+      b.sh kp (place (b.nparams + a) (b.σ1 b.pre) (b.pre + a) (c.fields[a]!).ty)).length =
       b.pre + c.fields.length := by
     simp only [List.length_append, List.length_map, List.length_range, preTel_length]
-  have hidxP : ∀ t ∈ c.idx.map (fun t => b.sh (place (b.nparams + c.fields.length) (b.σ1 b.pre)
+  have hidxP : ∀ t ∈ c.idx.map (fun t => b.sh kp (place (b.nparams + c.fields.length) (b.σ1 b.pre)
       (b.pre + c.fields.length) t)), Scoped P (b.pre + c.fields.length) t := by
     intro t ht
     obtain ⟨t0, ht0, rfl⟩ := List.mem_map.mp ht
     obtain ⟨htc, htd, _⟩ := hidx t0 ht0
     exact Scoped.sh b (Scoped.place ⟨htc, htd.mono hP⟩
       fun L hL => by unfold SBlock.σ1; split <;> omega)
-  have hintro : Scoped P (b.pre + c.fields.length) (appN (.const c.name b.blockLevels)
+  have hintro : Scoped P (b.pre + c.fields.length) (appN (.const c.name (b.blockLevels kp))
       (vars (b.pre + c.fields.length) 0 b.nparams ++ vars (b.pre + c.fields.length) b.pre
           c.fields.length)) := by
     refine Scoped.appN (Scoped.const (hPc d hd q c hcq)) fun x hx => ?_

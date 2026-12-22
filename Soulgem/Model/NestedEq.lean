@@ -21,7 +21,7 @@ variable {V : Type u} [SetTheory V]
 namespace NWF
 variable {M : CInterp V} {env env₁ envT : VEnv} {b : SBlock} {rec : List RBlock} {tr : Translated}
   {nuser : Nat} {fams : List Fam} {MJf : RBlock → CInterp V} {envJf envJ₁f : RBlock → VEnv}
-  (N : NWF M env env₁ envT b rec tr nuser fams MJf envJf envJ₁f)
+  (N : NWF kp M env env₁ envT b rec tr nuser fams MJf envJf envJ₁f)
 include N
 
 theorem le_step {ls : List Nat} {ps : List V} (hl : ls.length = b.uvars)
@@ -51,7 +51,7 @@ theorem le_step {ls : List Nat} {ps : List V} (hl : ls.length = b.uvars)
     simp only [List.getElem_take] at hr hk
     obtain ⟨a, ha, hs⟩ := N.slotSpec hj hr hσ hk
     rw [Nat.add_sub_cancel' hge] at hs
-    have F := N.frameK hX (List.mem_of_getElem? ha) hs hj hjK rfl rfl hr hk hl hps
+    have F := N.frameK (kp := kp) hX (List.mem_of_getElem? ha) hs hj hjK rfl rfl hr hk hl hps
     have hrm := hs.mem
     have hf := hs.link
     have SJ := (N.canon r hrm).setting
@@ -217,7 +217,7 @@ theorem ge_step {ls : List Nat} {ps : List V} (hl : ls.length = b.uvars)
     intro m' hm' i hi z hz
     obtain ⟨g₀, hk₀⟩ := (hslots m' hm').1
     obtain ⟨a₀, ha₀, hs₀⟩ := N.slotSpec hj hr hm' hk₀
-    have F₀ := N.frameK hX (List.mem_of_getElem? ha₀) hs₀ hj (Nat.lt_succ_self j) rfl rfl hr
+    have F₀ := N.frameK (kp := kp) hX (List.mem_of_getElem? ha₀) hs₀ hj (Nat.lt_succ_self j) rfl rfl hr
       (by rw [Nat.add_sub_cancel_left]; exact hk₀) hl hps
     have hlJ : lsJ.length = r.b.uvars := hlsJ ▸ F₀.hlJ
     have hpsJ : Ext (MJf r) lsJ r.b.params [] ρJ.reverse := by
@@ -230,7 +230,7 @@ theorem ge_step {ls : List Nat} {ps : List V} (hl : ls.length = b.uvars)
       rw [hfix, ← app_Φ hi]
       exact hz'
     obtain ⟨a', ha', hsp⟩ := N.slotSpec hj hr hm' hk'
-    have F' := N.frameK hX (List.mem_of_getElem? ha') hsp hj (Nat.lt_succ_self j) rfl rfl hr
+    have F' := N.frameK (kp := kp) hX (List.mem_of_getElem? ha') hsp hj (Nat.lt_succ_self j) rfl rfl hr
       (by rw [Nat.add_sub_cancel_left]; exact hk') hl hps
     have hib : i ∈ˢ Is M ls b ps.reverse (nuser + g') := by rw [hIs m' g' hm' hk']; exact hi
     have corr := F'.ctor_corr (X := X) (Y := Y) hXmem (by rw [hkp, hlsJ]; exact hYmem)

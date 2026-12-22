@@ -14,15 +14,21 @@ void _ZN4lean15initialize_exprEv(void);
 
 static _Bool initialized = 0;
 static _Bool committed = 0;
+static int verdict = 2;
 
 static void exit_guard(void) { if (!committed) _exit(2); }
 
-unsigned sg_commit_verdict(unsigned code) { committed = 1; return code; }
+__attribute__((constructor)) static void sg_guard_init(void) { if (atexit(exit_guard) != 0) abort(); }
+
+/* _Exit runs no atexit handler; lean_internal_panic leaves through it */
+void __real__Exit(int status);
+void __wrap__Exit(int status) { (void)status; __real__Exit(verdict); }
+
+unsigned sg_commit_verdict(unsigned code) { verdict = (int)code; committed = 1; return code; }
 
 void __wrap_lean_initialize(void) {
   if (initialized) return;
   initialized = 1;
-  atexit(exit_guard);
   _ZN4lean15save_stack_infoEb(1);
   lean_initialize_runtime_module();
   _ZN4lean15initialize_nameEv();

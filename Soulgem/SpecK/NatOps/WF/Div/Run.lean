@@ -35,8 +35,9 @@ theorem div_facts : DivFacts divEnv :=
     (divOp.bleFacts divPins_ok (by decide +kernel) ble_eqns_ok)
     (divOp.subFacts divPins_ok (by decide +kernel) sub_eqns_ok)
 
-theorem div_step {env : VEnv} {U : Nat} {Γ : List VExpr} (hG : Core.coreEnvOf [.eq] ≤ env)
-    (hB : PinCore divConsts divDefs env) (hN : Soulgem.SpecK.NatIn env) (a b : Nat) :
+theorem div_step {kp : Soulgem.Spec.KProfile}
+    {env : VEnv} {U : Nat} {Γ : List VExpr} (hG : Core.coreEnvOf [.eq] ≤ env)
+    (hB : PinCore divConsts divDefs env) (hN : Soulgem.SpecK.NatIn kp env) (a b : Nat) :
     env.IsDefEq U Γ (NatStep.div a b).lhsB (NatStep.div a b).rhsB (NatStep.div a b).ty :=
   divOp.step div_facts hG hB hN a b
 

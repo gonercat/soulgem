@@ -369,25 +369,25 @@ theorem agree_ctorTypeOfK {look look' : Name → Option (List Name × Expr)} {kv
   siteGood := hA.siteGood
   rootEq := rootEq_ctorTypeOfK htqc hA.rootEq
 
-theorem certK_agree {look look' : Name → Option (List Name × Expr)} {kv kv' : RecView}
+theorem certK_agree {kp : Soulgem.Spec.KProfile} {look look' : Name → Option (List Name × Expr)} {kv kv' : RecView}
     {typeOf typeOf' : Name → Option (List Name × Expr)} {rec rec' : List RBlock}
-    (hA : Agree P look look' kv kv' typeOf typeOf' (siteInfo kv.core rec) (siteInfo kv'.core rec'))
-    (hsiteAll : ∀ S, P S → siteOfAll kv'.core rec' S = siteOfAll kv.core rec S)
-    (hpi : ∀ S, P S → piSiteOf kv'.core rec' S = piSiteOf kv.core rec S)
+    (hA : Agree P look look' kv kv' typeOf typeOf' (siteInfo kp kv.core rec) (siteInfo kp kv'.core rec'))
+    (hsiteAll : ∀ S, P S → siteOfAll kp kv'.core rec' S = siteOfAll kp kv.core rec S)
+    (hpi : ∀ S, P S → piSiteOf kp kv'.core rec' S = piSiteOf kp kv.core rec S)
     (hind : ∀ c, P c → indOf rec' c = indOf rec c)
     {tys : List InductiveType} {lps : List Name} (htys : ∀ t ∈ tys, ∀ c ∈ t.ctors, Good P c.type)
     (htqc : QVFreeC tys) (n : Nat) {Γ : List Expr} (hΓ : GoodC P Γ) (tr : Translated) (b : SBlock) (nuser : Nat) {k : Expr}
     (hk : Good P k) :
-    Ag (fun _ => True) (certK look kv typeOf rec lps n Γ tys tr b nuser k)
-      (certK look' kv' typeOf' rec' lps n Γ tys tr b nuser k) := by
+    Ag (fun _ => True) (certK kp look kv typeOf rec lps n Γ tys tr b nuser k)
+      (certK kp look' kv' typeOf' rec' lps n Γ tys tr b nuser k) := by
   have hA' := agree_ctorTypeOfK (lps := lps) htys htqc hA
   have hw : ∀ Γ x, GoodC P Γ → Good P x → Ag (Good P)
-      (whnfK look kv (ctorTypeOfK tys lps typeOf) (siteInfo kv.core rec) n Γ x)
-      (whnfK look' kv' (ctorTypeOfK tys lps typeOf') (siteInfo kv'.core rec') n Γ x) :=
+      (whnfK look kv (ctorTypeOfK tys lps typeOf) (siteInfo kp kv.core rec) n Γ x)
+      (whnfK look' kv' (ctorTypeOfK tys lps typeOf') (siteInfo kp kv'.core rec') n Γ x) :=
     fun _ _ hΓ hx => whnfK_agree hA' n hΓ hx
   have hinf : ∀ Γ x, GoodC P Γ → Good P x → Ag (Good P)
-      (inferK look kv (ctorTypeOfK tys lps typeOf) (siteInfo kv.core rec) n Γ x)
-      (inferK look' kv' (ctorTypeOfK tys lps typeOf') (siteInfo kv'.core rec') n Γ x) :=
+      (inferK look kv (ctorTypeOfK tys lps typeOf) (siteInfo kp kv.core rec) n Γ x)
+      (inferK look' kv' (ctorTypeOfK tys lps typeOf') (siteInfo kp kv'.core rec') n Γ x) :=
     fun _ _ hΓ hx => inferK_agree hA' n hΓ hx
   have hs := good_spine hk
   unfold certK

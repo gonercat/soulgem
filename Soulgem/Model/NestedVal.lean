@@ -57,7 +57,7 @@ theorem take_take_of_le {α : Type _} {l : List α} {i k : Nat} (h : k ≤ i) :
 namespace NWF
 variable {M : CInterp V} {env env₁ envT : VEnv} {b : SBlock} {rec : List RBlock} {tr : Translated}
   {nuser : Nat} {fams : List Fam} {MJf : RBlock → CInterp V} {envJf envJ₁f : RBlock → VEnv}
-  (N : NWF M env env₁ envT b rec tr nuser fams MJf envJf envJ₁f)
+  (N : NWF kp M env env₁ envT b rec tr nuser fams MJf envJf envJ₁f)
 include N
 
 theorem fdom_eq {a : Aux} (ha : a ∈ tr.aux) {J : Name} {lv : List VLevel} {Ds : List VExpr}
@@ -80,7 +80,7 @@ theorem fdom_eq {a : Aux} (ha : a ∈ tr.aux) {J : Name} {lv : List VLevel} {Ds 
         (((r.b.types[m]!).ctors[q]!).fields[k]!)
         (ys.reverse ++ keyArgs (M₁ M b (carrierFn M b)) ls Ds ps.reverse) := by
   obtain ⟨j, hj, hlv, hDs, hr', -, hkr, -⟩ := hs.link
-  have F := N.frame ha hs hj hlv hDs hr' hkr hl hps
+  have F := N.frame (kp := kp) ha hs hj hlv hDs hr' hkr hl hps
   have hkp := N.keyArgs_patch hs.dsfree ls ps ps.reverse
   rw [← hkp] at hfitJ ⊢
   have hcar := carrier_mem (M := MJf r) (ls := lv.map (VLevel.eval ls)) (b := r.b)
@@ -111,7 +111,7 @@ theorem ffit_prefix {a : Aux} (ha : a ∈ tr.aux) {J : Name} {lv : List VLevel} 
             ps.reverse))
         (((r.b.types[m]!).ctors[q]!).fields.take i) (keyArgs (M₁ M b (carrierFn M b)) ls Ds
             ps.reverse) ys := by
-  obtain ⟨_, _, F⟩ := N.frameOf ha hs hl hps
+  obtain ⟨_, _, F⟩ := N.frameOf (kp := kp) ha hs hl hps
   have spec := ctorCorr_spec (F.hcc q hq)
   refine ffit_congr _ _ _ _ (by simp only [List.length_take, spec.1])
     (fun k hk ys' hys' hfit hfitJ => ?_) ys
@@ -132,7 +132,7 @@ theorem ctor_body_eq {a : Aux} (ha : a ∈ tr.aux) {J : Name} {lv : List VLevel}
         (fun ρ' => enc (lv.map (VLevel.eval ls)) r.b q
           ((ρ'.take ((r.b.types[m]!).ctors[q]!).fields.length).reverse))
         (keyArgs (M₁ M b (carrierFn M b)) ls Ds ps.reverse) := by
-  obtain ⟨_, _, F⟩ := N.frameOf ha hs hl hps
+  obtain ⟨_, _, F⟩ := N.frameOf (kp := kp) ha hs hl hps
   have S := N.S
   have hr := hs.mem
   have SJ := (N.canon r hr).setting
@@ -199,7 +199,7 @@ theorem aux_ctor_val {a : Aux} (ha : a ∈ tr.aux) {J : Name} {lv : List VLevel}
       (keyArgs (M₁ M b (carrierFn M b)) ls Ds ps.reverse).reverse.foldl app
         (Setting.ctorVal r.b (Setting.Mc (MJf r) r.b) (lv.map (VLevel.eval ls)) q
           ((r.b.types[m]!).ctors[q]!)) := by
-  obtain ⟨_, _, F⟩ := N.frameOf ha hs hl hps
+  obtain ⟨_, _, F⟩ := N.frameOf (kp := kp) ha hs hl hps
   have hr := hs.mem
   have SJ := (N.canon r hr).setting
   have hkp := N.keyArgs_patch hs.dsfree ls ps ps.reverse

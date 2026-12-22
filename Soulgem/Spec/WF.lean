@@ -39,7 +39,7 @@ def subst (f : Nat → VExpr) : VExpr → (k : Nat := 0) → VExpr
   | .forallE A b, k => .forallE (subst f A k) (subst f b (k + 1))
 
 namespace SBlock
-variable (b : SBlock)
+variable (kp : KProfile) (b : SBlock)
 
 def names : List Name := b.types.map (·.name)
 
@@ -121,7 +121,6 @@ structure CtorOK (env : VEnv) (j : Nat) (c : SCtor) : Prop where
     (b.level.isAlwaysZero ∨ LevelLE (c.fields[a]!).sort b.level) ∧
     b.FieldOK env (b.fieldCtx c a) (b.nparams + a) (c.fields[a]!)
 
--- inductive.cpp: check_inductive_types, check_constructors
 structure WF (env : VEnv) : Prop where
   syn : b.Syn
   level : b.level.WF b.uvars
@@ -139,9 +138,9 @@ def add (env : VEnv) : Option VEnv := do
   let env ← b.withTypes env
   let env ← b.ctors.foldlM (fun e c => e.addConst c.name { uvars := b.uvars, type := c.type }) env
   let env ← (List.range b.ntypes).foldlM
-    (fun e d => e.addConst (b.recName d) { uvars := b.recUvars, type := b.recType d }) env
+    (fun e d => e.addConst (b.recName d) { uvars := b.recUvars kp, type := b.recType kp d }) env
   return (List.range b.ntypes).foldl (fun e d =>
-    (List.range (b.types[d]!).ctors.length).foldl (fun e q => e.addDefEq (b.iota d q)) e) env
+    (List.range (b.types[d]!).ctors.length).foldl (fun e q => e.addDefEq (b.iota kp d q)) e) env
 
 end SBlock
 
@@ -161,7 +160,6 @@ def EqLTel (lv : List VLevel) (Ds : List VExpr) : Nat → List VExpr → List VE
   | k, a :: as, b :: bs => a.EqL (atKey lv Ds k b) ∧ EqLTel lv Ds (k + 1) as bs
   | _, _, _ => False
 
--- inductive.cpp:122-152 check_uniform_ind_occs
 def uniformOcc (ns : List Name) (us : List VLevel) (n : Nat) : VExpr → Nat → Bool
   | .app f a, d =>
     match headArgs (.app f a) with
@@ -186,9 +184,8 @@ structure Fam where
   certSlots : List (Nat × Nat) := []
   deriving Inhabited
 
-variable (tr : Translated) (b : SBlock) (nuser : Nat)
+variable (kp : KProfile) (tr : Translated) (b : SBlock) (nuser : Nat)
 
--- inductive.cpp:1075
 def KeyRel (lv : List VLevel) (Ds : List VExpr) (r : RBlock) (g σ : Nat) : Prop :=
   ∃ a key, tr.aux[g]? = some a ∧ r.slotKey σ = some key ∧ a.key.EqL (atKey lv Ds 0 key)
 
@@ -205,11 +202,11 @@ def RestoreSafe : Bool :=
   let n := b.nparams
   b.types.all (·.ctors.all fun c => restoreSafeTop ns ms (ownLevels b.uvars) n c.type) &&
   (List.range b.ntypes).all fun d =>
-    restoreSafeTop ns ms b.blockLevels n (b.recType d) &&
+    restoreSafeTop ns ms (b.blockLevels kp) n (b.recType kp d) &&
     (List.range (b.types[d]!).ctors.length).all fun q =>
-      let r := b.iota d q
-      restoreSafeTop ns ms b.blockLevels n r.lhs && restoreSafeTop ns ms b.blockLevels n r.rhs &&
-      restoreSafeTop ns ms b.blockLevels n r.type
+      let r := b.iota kp d q
+      restoreSafeTop ns ms (b.blockLevels kp) n r.lhs && restoreSafeTop ns ms (b.blockLevels kp) n r.rhs &&
+      restoreSafeTop ns ms (b.blockLevels kp) n r.type
 
 def FieldCorr (F : Fam) (earlier : Nat → Prop) (r : RBlock) (k : Nat) (fb fJ : SField) : Prop :=
   match fJ.cert, fb.cert with
@@ -223,7 +220,7 @@ def FieldCorr (F : Fam) (earlier : Nat → Prop) (r : RBlock) (k : Nat) (fb fJ :
       ∀ g a, tr.aux[g]? = some a → mentions [a.name] fb.ty → earlier g) ∨
     ((tr.restoreBody [] b.nparams fb.ty (b.nparams + k)).EqL
         (atKey F.lv F.Ds k (r.tr.restoreBody [] r.b.nparams fJ.ty (r.b.nparams + k))) ∧
-      RestoreSafe r.tr r.b r.nuser = true ∧
+      RestoreSafe kp r.tr r.b r.nuser = true ∧
       uniformOcc ((r.b.types.take r.nuser).map (·.name)) (ownLevels r.b.uvars) r.b.nparams fJ.ty
         (r.b.nparams + k) = true ∧
       (∀ xs s idx, fb.cert = .recursive xs s idx → nuser ≤ s → earlier (s - nuser)) ∧
@@ -237,7 +234,7 @@ def CtorCorr (F : Fam) (earlier : Nat → Prop) (r : RBlock) (a : Aux) (tJ : STy
   cb.fields.length = cJ.fields.length ∧
   List.Forall₂ (fun e e' => e.EqL (atKey F.lv F.Ds cb.fields.length e')) cb.idx cJ.idx ∧
   ∀ k (h : k < cb.fields.length) (h' : k < cJ.fields.length),
-    FieldCorr tr b nuser F earlier r k cb.fields[k] cJ.fields[k]
+    FieldCorr kp tr b nuser F earlier r k cb.fields[k] cJ.fields[k]
 
 def keyHidden : List Name :=
   auxNames tr b nuser ++ (List.range b.ntypes).map b.recName
@@ -247,13 +244,13 @@ def SlotCorr (earlier : Nat → Prop) (F : Fam) (r : RBlock) (g σ : Nat) : Prop
     EqLTel F.lv F.Ds 0 t.indices tJ.indices ∧
     t.ctors.length = tJ.ctors.length ∧
     ∀ q (h : q < t.ctors.length) (h' : q < tJ.ctors.length),
-      CtorCorr tr b nuser F earlier r a tJ t.ctors[q] tJ.ctors[q]
+      CtorCorr kp tr b nuser F earlier r a tJ t.ctors[q] tJ.ctors[q]
 
 def FamAt (earlier : Nat → Prop) (F : Fam) (r : RBlock) : Prop :=
   F.Ds.length = r.b.nparams ∧ F.lv.length = r.b.uvars ∧
   b.level ≈ r.b.level.inst F.lv ∧ (∀ D ∈ F.Ds, mentions (keyHidden tr b nuser) D = false) ∧
   ∀ σ, σ < r.b.ntypes → (∃ g, KeyRel tr F.lv F.Ds r g σ) ∧
-    ∀ g, KeyRel tr F.lv F.Ds r g σ → SlotCorr tr b nuser earlier F r g σ
+    ∀ g, KeyRel tr F.lv F.Ds r g σ → SlotCorr kp tr b nuser earlier F r g σ
 
 def ArgsTyped (typed : VExpr → VExpr → Prop) (Ps Ds : List VExpr) : Prop :=
   Ds.length = Ps.length ∧ ∀ i (h : i < Ds.length) (h' : i < Ps.length),
@@ -262,7 +259,6 @@ def ArgsTyped (typed : VExpr → VExpr → Prop) (Ps Ds : List VExpr) : Prop :=
 def CtorReady (earlier : Nat → Prop) (c : SCtor) : Prop :=
   ∀ g a, tr.aux[g]? = some a → mentions [a.name] c.type → earlier g
 
--- inductive.cpp:1302-1312
 def addRestored (cs : List SCtor) (env : VEnv) : Option VEnv := do
   let env ← (b.types.take nuser).foldlM
     (fun e t => e.addConst t.name ({ uvars := b.uvars, type := t.type } : VConstant)) env
@@ -277,20 +273,20 @@ def ArgTyped (env envT : VEnv) (earlier : Nat → Prop) (D A : VExpr) : Prop :=
 
 def FamsOK (rec : List RBlock) (env envT : VEnv) (fams : List Fam) : Prop :=
   (∀ j (h : j < fams.length), ∃ r, rec[fams[j].ri]? = some r ∧
-    FamAt tr b nuser (Covered tr rec (fams.take j)) fams[j] r ∧
+    FamAt kp tr b nuser (Covered tr rec (fams.take j)) fams[j] r ∧
     ArgsTyped (ArgTyped tr b nuser env envT (Covered tr rec (fams.take j)))
       (r.b.params.map (·.instL fams[j].lv)) fams[j].Ds) ∧
   ∀ g, g < tr.aux.length → Covered tr rec fams g
 
 def addNested (env : VEnv) : Option VEnv := do
-  let recs := nestedRecs tr b nuser
+  let recs := nestedRecs kp tr b nuser
   let env ← (b.types.take nuser).foldlM
     (fun e t => e.addConst t.name ({ uvars := b.uvars, type := t.type } : VConstant)) env
   let env ← ((b.types.take nuser).flatMap (·.ctors)).foldlM
     (fun e c => e.addConst c.name
       ({ uvars := b.uvars, type := tr.restore [] b.nparams c.type } : VConstant)) env
   let env ← recs.foldlM
-    (fun e r => e.addConst r.name ({ uvars := b.recUvars, type := r.type } : VConstant)) env
+    (fun e r => e.addConst r.name ({ uvars := b.recUvars kp, type := r.type } : VConstant)) env
   return (recs.flatMap (·.iota)).foldl (fun e df => e.addDefEq df) env
 
 def AuxMembers : Bool :=

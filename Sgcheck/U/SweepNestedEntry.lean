@@ -66,17 +66,17 @@ theorem entryRow_nested (cfg : Cfg) (st0 : SwSt) (e : KDecl) (eid : Array Nat) {
   simp only [hcore, hvp, Bool.false_eq_true, ite_false, hnp', hnn, Bool.not_false, ite_true]
   exact ⟨rfl, rfl⟩
 
-theorem nested_entry {cfg : Cfg} {d : Dec} {kL : Nat} (hP : PiInjK) (hbase : cfg.base = Core.coreEnv) :
+theorem nested_entry {cfg : Cfg} {d : Dec} {kL : Nat} (hP : PiInjK cfg.km) (hbase : cfg.base = Core.coreEnvK cfg.km.prof) :
     EntryLemmaP cfg d kL (NestedP cfg) := by
   intro E rec st env e eid hpk hrecs hR hA hF hon hk0 hk1 hEid hrow
   obtain ⟨hcore, hvp, lps, nps, tys, hd, hnn⟩ := hpk
   obtain ⟨dl, recs⟩ := e
   dsimp only at hd
   subst hd
-  have hBU : baseU = cfg.base := by rw [hbase]; exact Core.coreEnvOf_all
-  have hc : coreAt cfg.base = fun _ => true := by rw [hbase]; exact coreAt_coreEnv
+  have hBU : (baseU cfg.km.prof) = cfg.base := by rw [hbase]; exact Core.coreEnvOfK_all _
+  have hc : coreAt cfg.base = fun _ => true := by rw [hbase]; exact coreAt_coreEnvK _
   have hbe : cfg.base ≤ env := by
-    have hs := AdmitsKT.steps (hbase ▸ hbase_coreEnv) hA
+    have hs := AdmitsKT.steps (hbase ▸ hbase_coreEnvK _) hA
     exact hs.inv.le
   obtain ⟨i3, l3, x_ix, x_ts, x_rs, x_pr, x_er, x_sp, x_li, x_on, x_nat⟩ :=
     pre3_facts hR.inv hR.lit (fun h => natLitFacts (AdmitsKT.natIn hA (hR.rs ▸ h))) ⟨.inductDecl lps nps tys false, recs⟩ eid
@@ -100,7 +100,7 @@ theorem nested_entry {cfg : Cfg} {d : Dec} {kL : Nat} (hP : PiInjK) (hbase : cfg
     litRow_same cfg (pre3 st ⟨.inductDecl lps nps tys false, recs⟩ eid) ⟨.inductDecl lps nps tys false, recs⟩ eid
   obtain ⟨hv1, hv2⟩ := entryRow_nested cfg st ⟨.inductDecl lps nps tys false, recs⟩ eid hcore hvp rfl hnn x_ix
   generalize st4eq : (litRow cfg (pre3 st ⟨.inductDecl lps nps tys false, recs⟩ eid) ⟨.inductDecl lps nps tys false, recs⟩ eid).2.1 = st4 at *
-  have hCE : CheckEnvKR envL rec := Or.inl ⟨_, E, env, .inductDecl lps nps tys false, by rw [hBU]; exact hA, hL.1⟩
+  have hCE : CheckEnvKR cfg.km envL rec := Or.inl ⟨_, E, env, .inductDecl lps nps tys false, by rw [hBU]; exact hA, hL.1⟩
   have hsrc4' : st4.ts.src =
       st.ts.src := by rw [hsrc4, hsrc3]
   have hpc : ∀ r, ((freezeTs st4).cx cfg).projs r =
@@ -117,8 +117,8 @@ theorem nested_entry {cfg : Cfg} {d : Dec} {kL : Nat} (hP : PiInjK) (hbase : cfg
       A := ⟨⟨_, by rw [hBU]; exact hA⟩, hL.1⟩
       bU := hBU.symm
       Ix := by
-        have : IxInvR cfg.base { st.ix with con := con4 } E rec := hR.ix.setCon con4
-        show IxInvR cfg.base (freezeTs _).ix E rec
+        have : IxInvR cfg.km cfg.base { st.ix with con := con4 } E rec := hR.ix.setCon con4
+        show IxInvR cfg.km cfg.base (freezeTs _).ix E rec
         rw [hix']; exact this
       c := hc
       rs := by
@@ -141,7 +141,7 @@ theorem nested_entry {cfg : Cfg} {d : Dec} {kL : Nat} (hP : PiInjK) (hbase : cfg
       (nestedRow cfg (freezeTs st4) ⟨.inductDecl lps nps tys false, recs⟩ st.sp lps nps tys).2.1 := hv2
   obtain ⟨ud, tr, b, fams, env', -, hPrem, hTy, hData, hRef, hExt, hV, hFl, hinvπ, hleπ, hfrN, hlitN, hpreS, hsrcx, c, fl_ix, fl_rs⟩ :=
     nestedRow_pass RE hR.sp hrowN
-  obtain ⟨fl_litIn, fl_pend, fl_lz, fl_dfs, fl_nat, fl_sp, fl_on, fl_er, fl_pj⟩ := nestedRow_fields hrowN
+  obtain ⟨fl_litIn, fl_pend, fl_lz, fl_dfs, fl_nat, fl_sp, fl_on, fl_er, fl_pj, fl_chr⟩ := nestedRow_fields hrowN
   have hl4 : SwLit cfg (freezeTs st4) envL := l4.freeze
   have hon' : (freezeTs st4).litOn = true ↔ kL < E.length + 1 := by
     show st4.litOn = true ↔ _
@@ -149,7 +149,7 @@ theorem nested_entry {cfg : Cfg} {d : Dec} {kL : Nat} (hP : PiInjK) (hbase : cfg
   rw [hS]
   generalize (nestedRow cfg (freezeTs st4) ⟨.inductDecl lps nps tys false, recs⟩ st.sp lps nps tys).2.1 = S at *
   have hlit : E.length < kL ∧ declLits (.inductDecl lps nps tys false) = [] ∨
-      kL ≤ E.length ∧ nestFreeB tr b ud.types.length = true := by
+      kL ≤ E.length ∧ nestFreeB cfg.km.prof tr b ud.types.length = true := by
     by_cases hl : E.length < kL
     · exact Or.inl ⟨hl, hk0 hl⟩
     · exact Or.inr ⟨by omega, hFl (hon'.2 (by omega))⟩
@@ -157,7 +157,7 @@ theorem nested_entry {cfg : Cfg} {d : Dec} {kL : Nat} (hP : PiInjK) (hbase : cfg
     rw [fl_sp]; show st4.sp = _; rw [hsp4, x_sp]
   refine ⟨env', rec ++ [{ b := b, nuser := ud.types.length, tr := tr }], ⟨hinvπ, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, fun hTk => ?_⟩
   ·
-    refine ⟨fun s => ?_, fun s hs => ?_, fun s hs => ?_, fun s hs => ?_, ?_, fun s => ?_, fun s => ?_⟩
+    refine ⟨fun s => ?_, fun s hs => ?_, fun s hs => ?_, fun s hs => ?_, ?_, fun s => ?_, fun s => ?_, ?_⟩
     · rw [fl_litIn, hfrN _ (hlitN s).1, ← hl4.mirror s]
     · rw [fl_litIn] at hs; rw [hfrN _ (hlitN s).1]; exact hl4.ty s hs
     · rw [fl_litIn] at hs; exact hleπ.2 (hl4.eq s hs)
@@ -165,8 +165,9 @@ theorem nested_entry {cfg : Cfg} {d : Dec} {kL : Nat} (hP : PiInjK) (hbase : cfg
     · exact ⟨Nat.lt_of_lt_of_le hl4.strTP.1 hpreS.size, by rw [hpreS.tm _ hl4.strTP.1]; exact hl4.strTP.2⟩
     · rw [fl_lz]; exact hl4.lzNone s
     · rw [fl_dfs]; exact hl4.dfsLit s
+    · rw [fl_chr]; exact hl4.chr.pre hpreS
   ·
-    have h0 : IxInvR cfg.base { st.ix with con := con4 } E rec := hR.ix.setCon con4
+    have h0 : IxInvR cfg.km cfg.base { st.ix with con := con4 } E rec := hR.ix.setCon con4
     rw [fl_ix, hix']
     exact (((h0.addE _).addR _).addQ _).setCon c
   · rw [hspS]; exact hR.sp.add _
@@ -186,8 +187,8 @@ theorem nested_entry {cfg : Cfg} {d : Dec} {kL : Nat} (hP : PiInjK) (hbase : cfg
     exact FormerOf.snoc (hR.projF r u fns (by rw [← hpc r]; exact h')) _
   · exact hbe.trans (hL.2.1.trans hleπ)
   · rw [fl_on, List.length_append]; simpa using hon'
-  · have hAU : AdmitsKT cfg.axs baseU E env rec := by rw [hBU]; exact hA
-    obtain ⟨hAd, hFr⟩ := nested_step (base := baseU) (kL := kL) hAU hF hL hPrem hTy hData hRef hExt hV hlit hTk
+  · have hAU : AdmitsKT cfg.km cfg.axs (baseU cfg.km.prof) E env rec := by rw [hBU]; exact hA
+    obtain ⟨hAd, hFr⟩ := nested_step (base := (baseU cfg.km.prof)) (kL := kL) hAU hF hL hPrem hTy hData hRef hExt hV hlit hTk
     rw [hBU] at hAd
     exact ⟨hAd, hFr⟩
 

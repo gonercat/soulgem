@@ -3,8 +3,9 @@ import Lean4Lean.Theory.Meta
 open Lean Lean4Lean Soulgem
 
 #eval show MetaM Unit from do
+  let T ← Checks.tie436
   let same (env : VEnv) (n k : Name) : MetaM Bool := do
-    let some ci := (← getEnv).find? k | throwError "{k} missing"
+    let some ci := T[k]? | throwError "{k} missing"
     let kty ← Lean4Lean.Meta.ofExpr ci.levelParams {} ci.type
     pure <| match env.constants n with
       | some vc => vc.uvars == ci.levelParams.length && toExpr vc.type == toExpr kty

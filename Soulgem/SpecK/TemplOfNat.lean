@@ -77,61 +77,61 @@ theorem inst4 {e₁ e₂ T a b c d : VExpr} (ha : ofNatEnv.HasType 0 [] a natTy)
 /-! ## The certified answers (OfNatQ.lean's questions, by index) -/
 
 theorem o_inst : ofNatEnv.HasType 0 [natTy, natTy, natTy, natTy] (instK (.bvar 0) (.bvar 3) (.bvar 2) (.bvar 1))
-    (decTV (orK (.bvar 0) (.bvar 3) (.bvar 2) (.bvar 1))) := typ_sound q_t0
-theorem o_t : ofNatEnv.HasType 0 [natTy] (tV (.bvar 0)) (.forallE (ivcV (.bvar 0)) charTy) := typ_sound q_t1
-theorem o_ivc : ofNatEnv.HasType 0 [natTy] (ivcV (.bvar 0)) (.sort .zero) := typ_sound q_t2
-theorem o_not : ofNatEnv.HasType 0 [natTy] (notV (ivcV (.bvar 0))) (.sort .zero) := typ_sound q_t3
-theorem o_dval : ofNatEnv.HasType 0 [] dvalV u32Ty := typ_sound q_t4
+    (decTV (orK (.bvar 0) (.bvar 3) (.bvar 2) (.bvar 1))) := Replay.typings_of_rows ofNatTypings_ok 0
+theorem o_t : ofNatEnv.HasType 0 [natTy] (tV (.bvar 0)) (.forallE (ivcV (.bvar 0)) charTy) := Replay.typings_of_rows ofNatTypings_ok 1
+theorem o_ivc : ofNatEnv.HasType 0 [natTy] (ivcV (.bvar 0)) (.sort .zero) := Replay.typings_of_rows ofNatTypings_ok 2
+theorem o_not : ofNatEnv.HasType 0 [natTy] (notV (ivcV (.bvar 0))) (.sort .zero) := Replay.typings_of_rows ofNatTypings_ok 3
+theorem o_dval : ofNatEnv.HasType 0 [] dvalV u32Ty := Replay.typings_of_rows ofNatTypings_ok 4
 theorem o_p2 : ofNatEnv.HasType 0 [] (.const `Char.ofNat._proof_2 [])
-    (orK (.app (.const ``UInt32.toNat []) dvalV) (natB 0xd800) (natB 0xdfff) (natB 0x110000)) := typ_sound q_t5
-theorem o_tn : ofNatEnv.HasType 0 [] (.app (.const ``UInt32.toNat []) dvalV) natTy := typ_sound q_t6
-theorem o_dec : ofNatEnv.HasType 0 [] (.const ``Decidable []) (.forallE (.sort .zero) (.sort (.succ .zero))) := typ_sound q_t8
+    (orK (.app (.const ``UInt32.toNat []) dvalV) (natB 0xd800) (natB 0xdfff) (natB 0x110000)) := Replay.typings_of_rows ofNatTypings_ok 5
+theorem o_tn : ofNatEnv.HasType 0 [] (.app (.const ``UInt32.toNat []) dvalV) natTy := Replay.typings_of_rows ofNatTypings_ok 6
+theorem o_dec : ofNatEnv.HasType 0 [] (.const ``Decidable []) (.forallE (.sort .zero) (.sort (.succ .zero))) := Replay.typings_of_rows ofNatTypings_ok 8
 theorem o_decide : ofNatEnv.HasType 0 [] (.const ``Decidable.decide []) (.forallE (.sort .zero) (.forallE (decTV (.bvar 0)) boolT)) :=
-  typ_sound q_t9
+  Replay.typings_of_rows ofNatTypings_ok 9
 theorem o_uval : ofNatEnv.HasType 0 [ltV (.bvar 1) hpowK, ivcV (.bvar 0), natTy]
-    (.app (.const ``UInt32.ofBitVec []) (ofNatLTV (.bvar 2) (.bvar 0))) u32Ty := typ_sound q_t11
+    (.app (.const ``UInt32.ofBitVec []) (ofNatLTV (.bvar 2) (.bvar 0))) u32Ty := Replay.typings_of_rows ofNatTypings_ok 11
 theorem o_priv : ofNatEnv.HasType 0 [ivcV (.bvar 0), natTy] (privV (.bvar 1) (.bvar 0)) (ltV (.bvar 1) (.const ``UInt32.size [])) :=
-  typ_sound q_t12
+  Replay.typings_of_rows ofNatTypings_ok 12
 theorem o_dite : ofNatEnv.HasType 0 [.forallE (notV (ivcV (.bvar 1))) charTy, decTV (ivcV (.bvar 0)), natTy]
-    (diteV (ivcV (.bvar 2)) (.bvar 1) (tV (.bvar 2)) (.bvar 0)) charTy := typ_sound q_t13
-theorem o_or : ofNatEnv.HasType 0 [] (.const ``Bool.or []) (.forallE boolT (.forallE boolT boolT)) := typ_sound q_t14
-theorem o_and : ofNatEnv.HasType 0 [] (.const ``Bool.and []) (.forallE boolT (.forallE boolT boolT)) := typ_sound q_t15
-theorem o_bool : ofNatEnv.HasType 0 [] boolT (.sort (.succ .zero)) := typ_sound q_t18
-theorem o_uivc : ofNatEnv.HasType 0 [] (.const ``UInt32.isValidChar []) (.forallE u32Ty (.sort .zero)) := typ_sound q_t19
+    (diteV (ivcV (.bvar 2)) (.bvar 1) (tV (.bvar 2)) (.bvar 0)) charTy := Replay.typings_of_rows ofNatTypings_ok 13
+theorem o_or : ofNatEnv.HasType 0 [] (.const ``Bool.or []) (.forallE boolT (.forallE boolT boolT)) := Replay.typings_of_rows ofNatTypings_ok 14
+theorem o_and : ofNatEnv.HasType 0 [] (.const ``Bool.and []) (.forallE boolT (.forallE boolT boolT)) := Replay.typings_of_rows ofNatTypings_ok 15
+theorem o_bool : ofNatEnv.HasType 0 [] boolT (.sort (.succ .zero)) := Replay.typings_of_rows ofNatTypings_ok 18
+theorem o_uivc : ofNatEnv.HasType 0 [] (.const ``UInt32.isValidChar []) (.forallE u32Ty (.sort .zero)) := Replay.typings_of_rows ofNatTypings_ok 19
 
 theorem o_dg : ofNatEnv.IsDefEq 0 [.forallE (notV (.bvar 2)) charTy, .forallE (.bvar 1) charTy, decTV (.bvar 0), .sort .zero]
     (diteV (.bvar 3) (.bvar 2) (.bvar 1) (.bvar 0))
     (.app (csV (.bvar 3) (decideV (.bvar 3) (.bvar 2)) (.bvar 0) (.bvar 1)) (reflDecV (.bvar 3) (.bvar 2))) charTy :=
-  row_sound q_r0
+  Replay.row_of_rows ofNatRows_ok 0
 theorem o_cs : ofNatEnv.IsDefEq 0 [boolT, .forallE (notV (ivcV (.bvar 1))) charTy, decTV (ivcV (.bvar 0)), natTy] csB csB
-    (.forallE rtB charTy) := row_sound q_r1
+    (.forallE rtB charTy) := Replay.row_of_rows ofNatRows_ok 1
 theorem o_fam : ofNatEnv.IsDefEq 0 [boolT, .forallE (notV (ivcV (.bvar 1))) charTy, decTV (ivcV (.bvar 0)), natTy]
-    (.forallE rtB charTy) (.forallE rtB charTy) (.sort (.imax .zero (.succ .zero))) := row_sound q_r2
+    (.forallE rtB charTy) (.forallE rtB charTy) (.sort (.imax .zero (.succ .zero))) := Replay.row_of_rows ofNatRows_ok 2
 theorem o_rt : ofNatEnv.IsDefEq 0 [boolT, .forallE (notV (ivcV (.bvar 1))) charTy, decTV (ivcV (.bvar 0)), natTy] rtB rtB
-    (.sort .zero) := row_sound q_r3
+    (.sort .zero) := Replay.row_of_rows ofNatRows_ok 3
 theorem o_refl : ofNatEnv.IsDefEq 0 [.forallE (notV (ivcV (.bvar 1))) charTy, decTV (ivcV (.bvar 0)), natTy]
     (reflDecV (ivcV (.bvar 2)) (.bvar 1)) (reflDecV (ivcV (.bvar 2)) (.bvar 1))
-    (reflectsV (decideV (ivcV (.bvar 2)) (.bvar 1)) (ivcV (.bvar 2))) := row_sound q_r4
+    (reflectsV (decideV (ivcV (.bvar 2)) (.bvar 1)) (ivcV (.bvar 2))) := Replay.row_of_rows ofNatRows_ok 4
 theorem o_iota : ofNatEnv.IsDefEq 0 [reflectsV trueV (ivcV (.bvar 2)), .forallE (notV (ivcV (.bvar 1))) charTy,
     decTV (ivcV (.bvar 0)), natTy]
     (.app (csV (ivcV (.bvar 3)) trueV (.bvar 1) (tV (.bvar 3))) (.bvar 0)) (auxV (.bvar 3) (.bvar 0)) charTy :=
-  row_sound q_r5
+  Replay.row_of_rows ofNatRows_ok 5
 theorem o_rprop : ofNatEnv.IsDefEq 0 [reflectsV trueV (ivcV (.bvar 0)), natTy] (.bvar 0) (.bvar 0) (ivcV (.bvar 1)) :=
-  row_sound q_r6
+  Replay.row_of_rows ofNatRows_ok 6
 theorem o_rdec : ofNatEnv.IsDefEq 0 [natTy, natTy, natTy, natTy]
     (decideV (orK (.bvar 0) (.bvar 3) (.bvar 2) (.bvar 1)) (instK (.bvar 0) (.bvar 3) (.bvar 2) (.bvar 1)))
-    (decK (.bvar 0) (.bvar 3) (.bvar 2) (.bvar 1)) boolT := row_sound q_r7
-theorem o_orT : ofNatEnv.IsDefEq 0 [boolT] (orB trueV (.bvar 0)) trueV boolT := row_sound q_r8
-theorem o_orF : ofNatEnv.IsDefEq 0 [boolT] (orB falseV (.bvar 0)) (.bvar 0) boolT := row_sound q_r9
-theorem o_andT : ofNatEnv.IsDefEq 0 [boolT] (andB trueV (.bvar 0)) (.bvar 0) boolT := row_sound q_r10
+    (decK (.bvar 0) (.bvar 3) (.bvar 2) (.bvar 1)) boolT := Replay.row_of_rows ofNatRows_ok 7
+theorem o_orT : ofNatEnv.IsDefEq 0 [boolT] (orB trueV (.bvar 0)) trueV boolT := Replay.row_of_rows ofNatRows_ok 8
+theorem o_orF : ofNatEnv.IsDefEq 0 [boolT] (orB falseV (.bvar 0)) (.bvar 0) boolT := Replay.row_of_rows ofNatRows_ok 9
+theorem o_andT : ofNatEnv.IsDefEq 0 [boolT] (andB trueV (.bvar 0)) (.bvar 0) boolT := Replay.row_of_rows ofNatRows_ok 10
 theorem o_uivcR : ofNatEnv.IsDefEq 0 [u32Ty] (.app (.const ``UInt32.isValidChar []) (.bvar 0))
-    (ivcV (.app (.const ``UInt32.toNat []) (.bvar 0))) (.sort .zero) := row_sound q_r11
+    (ivcV (.app (.const ``UInt32.toNat []) (.bvar 0))) (.sort .zero) := Replay.row_of_rows ofNatRows_ok 11
 theorem o_bv : ofNatEnv.IsDefEq 0 [ltV (.bvar 0) hpowK, natTy] (.app (.const ``UInt32.ofBitVec []) (ofNatLTV (.bvar 1) (.bvar 0)))
-    (uvalT (.bvar 1) (.bvar 0)) u32Ty := row_sound q_r12
+    (uvalT (.bvar 1) (.bvar 0)) u32Ty := Replay.row_of_rows ofNatRows_ok 12
 theorem o_toNat : ofNatEnv.IsDefEq 0 [ltV (.bvar 1) hpowK, ivcV (.bvar 0), natTy]
     (.app (.const ``UInt32.toNat []) (.app (.const ``UInt32.ofBitVec []) (ofNatLTV (.bvar 2) (.bvar 0)))) (.bvar 2) natTy :=
-  row_sound q_r13
-theorem o_hpow : ofNatEnv.IsDefEq 0 [] hpowK templBnd natTy := row_sound q_r14
+  Replay.row_of_rows ofNatRows_ok 13
+theorem o_hpow : ofNatEnv.IsDefEq 0 [] hpowK templBnd natTy := Replay.row_of_rows ofNatRows_ok 14
 
 /-! ## The pinned equations read here -/
 

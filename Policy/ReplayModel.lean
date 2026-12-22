@@ -1,7 +1,7 @@
 module
 
 public import Lean.Util.FoldConsts
-public import Lean.Declaration
+public import Policy.Lean436
 public import Policy.Struct
 import all Init.Data.Iterators.Basic
 import all Init.Data.Iterators.Consumers.Loop
@@ -44,7 +44,13 @@ structure DeclKey where
   lps : List Name
   nps : Nat
   types : List (Name × Expr × List (Name × Expr))
-  deriving BEq, Hashable
+  deriving BEq
+
+/-- v4.36.0's derived `Hashable` body. -/
+def instHashableDeclKey.hash : DeclKey → UInt64
+  | { lps := a, nps := a_1, types := a_2 } => mixHash (mixHash (mixHash 0 (Hashable.hash a)) (Hashable.hash a_1)) (Hashable.hash a_2)
+
+instance instHashableDeclKey : Hashable DeclKey := ⟨instHashableDeclKey.hash⟩
 
 def DeclKey.ofTypes (lps : List Name) (nps : Nat) (types : List InductiveType) : DeclKey :=
   { lps, nps, types := types.map fun t => (t.name, t.type, t.ctors.map fun c => (c.name, c.type)) }

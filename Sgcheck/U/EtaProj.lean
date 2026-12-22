@@ -16,8 +16,8 @@ open Lean Lean4Lean
 
 variable {b : SBlock} {c : SCtor}
 
-theorem etaCtor_facts (hc : b.etaCtor? = some c) :
-    ∃ t, b.types = [t] ∧ t.indices = [] ∧ b.large = true ∧ t.ctors = [c] ∧
+theorem etaCtor_facts {kp : Soulgem.Spec.KProfile} (hc : b.etaCtor? kp = some c) :
+    ∃ t, b.types = [t] ∧ t.indices = [] ∧ b.largeK kp = true ∧ t.ctors = [c] ∧
       ∀ f ∈ c.fields, (f.cert matches .plain _) = true ∧ mentions b.names f.ty = false := by
   unfold etaCtor? at hc
   split at hc
@@ -39,17 +39,17 @@ theorem etaCtor_facts (hc : b.etaCtor? = some c) :
     · cases hc
   · cases hc
 
-def rhoF (c : SCtor) (d i : Nat) : VExpr.Subst := fun k =>
-  if k < i then b.projVM 0 c (d + 1) (var (d + 1) d) (i - 1 - k) else var (d + 1) (b.nparams - 1 - (k - i))
+def rhoF (kp : Soulgem.Spec.KProfile) (c : SCtor) (d i : Nat) : VExpr.Subst := fun k =>
+  if k < i then b.projVM kp 0 c (d + 1) (var (d + 1) d) (i - 1 - k) else var (d + 1) (b.nparams - 1 - (k - i))
 
 /-- The function part of `projVM 0`: everything but the major (motive body written as one substitution). -/
-def projFn (c : SCtor) (d i : Nat) : VExpr :=
+def projFn (kp : Soulgem.Spec.KProfile) (c : SCtor) (d i : Nat) : VExpr :=
   let n := b.nparams
   let own := ownLevels b.uvars
   let f := c.fields[i]!
   let S := appN (.const (b.types[0]!).name own) (vars d 0 n)
   appN (.const (b.recName 0) (f.sort :: own))
-    (vars d 0 n ++ [.lam S (f.ty.subst (b.rhoF c d i)),
+    (vars d 0 n ++ [.lam S (f.ty.subst (b.rhoF kp c d i)),
       lamTel (b.etaFields c d) (var (d + c.fields.length) (d + i))])
 
 theorem hasVar_lt : ∀ (e : VExpr) (k v : Nat), e.ClosedN k → hasVar e v = true → v < k
@@ -75,7 +75,7 @@ theorem hasVar_lt : ∀ (e : VExpr) (k v : Nat), e.ClosedN k → hasVar e v = tr
     · exact hasVar_lt A k v h.1 hv
     · have := hasVar_lt B (k + 1) (v + 1) h.2 hv; omega
 
-theorem recFields_nil (hc : b.etaCtor? = some c) : c.recFields = [] := by
+theorem recFields_nil {kp : Soulgem.Spec.KProfile} (hc : b.etaCtor? kp = some c) : c.recFields = [] := by
   obtain ⟨t, ht, hi, hl, hcs, hf⟩ := etaCtor_facts hc
   unfold SCtor.recFields
   rw [List.filterMap_eq_nil_iff]
@@ -86,10 +86,10 @@ theorem recFields_nil (hc : b.etaCtor? = some c) : c.recFields = [] := by
   revert this
   cases (c.fields[a]'hlt).cert <;> simp
 
-theorem recType_eta (hc : b.etaCtor? = some c) :
-    b.recType 0 = forallTel ((List.range b.nparams).map (fun i => b.binder b.params[i]!) ++
-      [b.motiveTy 0, b.minorTy 0 c (b.nparams + 1)] ++
-      [appN (b.tconst 0) (vars (b.nparams + 2) 0 b.nparams)])
+theorem recType_eta {kp : Soulgem.Spec.KProfile} (hc : b.etaCtor? kp = some c) :
+    b.recType kp 0 = forallTel ((List.range b.nparams).map (fun i => b.binder kp b.params[i]!) ++
+      [b.motiveTy kp 0, b.minorTy kp 0 c (b.nparams + 1)] ++
+      [appN (b.tconst kp 0) (vars (b.nparams + 2) 0 b.nparams)])
       (.app (var (b.nparams + 3) b.nparams) (var (b.nparams + 3) (b.nparams + 2))) := by
   obtain ⟨t, ht, hi, hl, hcs, hf⟩ := etaCtor_facts hc
   have h1 : b.nctors = 1 := by simp [nctors, ctors, ht, hcs]
@@ -98,16 +98,16 @@ theorem recType_eta (hc : b.etaCtor? = some c) :
   simp [recType, preTel, pre, h1, h2, h3, ht, hi, hcs, List.range_succ]
   simp [vars, appN]
 
-theorem blockLevels_inst (hl : b.large = true) (u : VLevel) :
-    b.blockLevels.map (VLevel.inst (u :: ownLevels b.uvars)) = ownLevels b.uvars := by
+theorem blockLevels_inst {kp : Soulgem.Spec.KProfile} (hl : b.largeK kp = true) (u : VLevel) :
+    (b.blockLevels kp).map (VLevel.inst (u :: ownLevels b.uvars)) = ownLevels b.uvars := by
   unfold blockLevels ownLevels
   rw [List.map_map]
   refine List.map_congr_left fun i hi => ?_
   have hi' := List.mem_range.1 hi
   simp [hl, VLevel.inst, List.getD_eq_getElem?_getD, hi']
 
-theorem sh_instL (hl : b.large = true) (u : VLevel) {e : VExpr} (he : e.LevelWF b.uvars) :
-    (b.sh e).instL (u :: ownLevels b.uvars) = e := by
+theorem sh_instL {kp : Soulgem.Spec.KProfile} (hl : b.largeK kp = true) (u : VLevel) {e : VExpr} (he : e.LevelWF b.uvars) :
+    (b.sh kp e).instL (u :: ownLevels b.uvars) = e := by
   unfold sh
   rw [VExpr.instL_instL, blockLevels_inst hl u]
   exact he.instL_id
@@ -235,13 +235,13 @@ theorem subst_congr_hasVar : ∀ (e : VExpr) (k : Nat) (σ τ : VExpr.Subst),
     exact congrArg _ this
 
 open Lean4Lean.VEnv.Glued in
-theorem F_eq (d i : Nat) (c : SCtor) (hd : b.nparams ≤ d) (hcl : (c.fields[i]!).ty.ClosedN (b.nparams + i)) :
+theorem F_eq {kp : Soulgem.Spec.KProfile} (d i : Nat) (c : SCtor) (hd : b.nparams ≤ d) (hcl : (c.fields[i]!).ty.ClosedN (b.nparams + i)) :
     (if !c.fieldDep i then b.place' (b.nparams + i) d (d + 1) (c.fields[i]!).ty
       else subst (fun k => if h : k < i then
           have : i - 1 - k < i := by omega
-          b.projVM 0 c (d + 1) (var (d + 1) d) (i - 1 - k)
+          (b.projVM kp) 0 c (d + 1) (var (d + 1) d) (i - 1 - k)
         else var (d + 1) (b.nparams - 1 - (k - i))) (c.fields[i]!).ty) =
-      (c.fields[i]!).ty.subst (b.rhoF c d i) := by
+      (c.fields[i]!).ty.subst (b.rhoF kp c d i) := by
   split
   · rename_i hnd
     have hnd' : ∀ j < i, hasVar (c.fields[i]!).ty j = false := by
@@ -251,7 +251,7 @@ theorem F_eq (d i : Nat) (c : SCtor) (hd : b.nparams ≤ d) (hcl : (c.fields[i]!
     unfold place' Spec.place
     rw [remap_eq_subst]
     have := subst_congr_hasVar (c.fields[i]!).ty 0 (fun x => .bvar ((d + 1) - 1 - b.σ1 d (b.nparams + i - 1 - x)))
-      (b.rhoF c d i) (fun v hv => by
+      (b.rhoF kp c d i) (fun v hv => by
         rw [Nat.add_zero] at hv
         have hv1 : ¬ v < i := fun h => by rw [hnd' v h] at hv; cases hv
         have hv2 := hasVar_lt _ _ _ hcl hv
@@ -264,11 +264,13 @@ theorem F_eq (d i : Nat) (c : SCtor) (hd : b.nparams ≤ d) (hcl : (c.fields[i]!
     congr 1
 
 
-theorem projVM_eq (hc : b.etaCtor? = some c) (d i : Nat) (hd : b.nparams ≤ d)
+theorem projVM_eq {kp : Soulgem.Spec.KProfile} (hc : b.etaCtor? kp = some c) (d i : Nat) (hd : b.nparams ≤ d)
     (hcl : (c.fields[i]!).ty.ClosedN (b.nparams + i)) (y : VExpr) :
-    b.projVM 0 c d y i = .app (b.projFn c d i) y := by
+    b.projVM kp 0 c d y i = .app (b.projFn kp c d i) y := by
   obtain ⟨t, ht, hi, hl, hcs, -⟩ := etaCtor_facts hc
-  rw [projVM, projFn, ← F_eq d i c hd hcl]
+  rw [projVM, projFn]
+  dsimp only
+  rw [← F_eq d i c hd hcl]
   simp [SBlock.ntypes, ht, hl, hcs, appN, List.foldl_append]
 
 
@@ -316,7 +318,7 @@ theorem vars_lift (d n t : Nat) (h : t + n ≤ d) :
   simp only [Function.comp, Nat.zero_add]
   exact liftN_var d i t (by omega)
 
-theorem etaFields_lift (_hc : b.etaCtor? = some c) (hFc : ∀ a < c.fields.length, (c.fields[a]!).ty.ClosedN (b.nparams + a))
+theorem etaFields_lift {kp : Soulgem.Spec.KProfile} (_hc : b.etaCtor? kp = some c) (hFc : ∀ a < c.fields.length, (c.fields[a]!).ty.ClosedN (b.nparams + a))
     (d t : Nat) (h : t + b.nparams ≤ d) :
     b.etaFields c (d + 1) = liftTel t (b.etaFields c d) := by
   apply liftTel_of_get
@@ -336,10 +338,10 @@ theorem etaFields_lift (_hc : b.etaCtor? = some c) (hFc : ∀ a < c.fields.lengt
     simpa using this.symm
 
 
-theorem projFn_succ (hc : b.etaCtor? = some c)
+theorem projFn_succ {kp : Soulgem.Spec.KProfile} (hc : b.etaCtor? kp = some c)
     (hFc : ∀ a < c.fields.length, (c.fields[a]!).ty.ClosedN (b.nparams + a)) :
     ∀ i, i < c.fields.length → ∀ d t, t + b.nparams ≤ d →
-      b.projFn c (d + 1) i = (b.projFn c d i).liftN 1 t := by
+      b.projFn kp c (d + 1) i = (b.projFn kp c d i).liftN 1 t := by
   intro i
   induction i using Nat.strongRecOn with
   | _ i ih =>
@@ -353,8 +355,8 @@ theorem projFn_succ (hc : b.etaCtor? = some c)
   rw [liftN_appN, List.map_append, vars_lift d b.nparams t hd]
   simp only [VExpr.liftN, List.map_cons, List.map_nil]
   rw [hS, liftN_lamTel, ← etaFields_lift hc hFc d t hd]
-  have hF : ((c.fields[i]!).ty.subst (b.rhoF c d i)).liftN 1 (t + 1) =
-      (c.fields[i]!).ty.subst (b.rhoF c (d + 1) i) := by
+  have hF : ((c.fields[i]!).ty.subst (b.rhoF kp c d i)).liftN 1 (t + 1) =
+      (c.fields[i]!).ty.subst (b.rhoF kp c (d + 1) i) := by
     rw [← VExpr.lift'_consN_skipN, VExpr.lift'_subst]
     refine Lean4Lean.VEnv.Glued.subst_congr_closed hFi fun k hk => ?_
     simp only [VExpr.Subst.lift_r, rhoF]

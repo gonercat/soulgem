@@ -77,23 +77,24 @@ theorem valueCommit_fields (cfg : Cfg) (st : SwSt) (e : KDecl) (nm : Name) (lps 
     (vI : Option Nat) :
     (valueCommit cfg st e nm lps ts3 tyI' vI).litIn = st.litIn ∧ (valueCommit cfg st e nm lps ts3 tyI' vI).litPend = st.litPend ∧
     (∃ tyT, (valueCommit cfg st e nm lps ts3 tyI' vI).lz = st.lz.insert nm (lps.length, tyT)) ∧
-    (∀ c, c ≠ nm → (valueCommit cfg st e nm lps ts3 tyI' vI).dfsV[c]? = st.dfsV[c]?) := by
+    (∀ c, c ≠ nm → (valueCommit cfg st e nm lps ts3 tyI' vI).dfsV[c]? = st.dfsV[c]?) ∧
+    (valueCommit cfg st e nm lps ts3 tyI' vI).chr = st.chr := by
   obtain ⟨ts', ent, dfs', hv, hd⟩ := valueTables_eq cfg st e nm lps ts3 tyI' vI
   unfold valueCommit
   rw [hv]
-  exact ⟨rfl, rfl, ⟨_, rfl⟩, hd⟩
+  exact ⟨rfl, rfl, ⟨_, rfl⟩, hd, rfl⟩
 
 theorem SwLit.value {cfg : Cfg} {st : SwSt} {e : KDecl} {nm : Name} {lps : List Name} {ts3 : TSt} {tyI' : Nat}
     {vI : Option Nat} {envL env' : VEnv} {ci : VConstant} (dq : Option VDefEq) (hlit : SwLit cfg st envL)
     (hnl : ∀ s, nm ≠ litName s ∧ nm ≠ litNameQ s ∧ nm ≠ litNameV s) (hadd : envL.addConst nm ci = some env')
     (hsz : StPre st.ts.u (valueCommit cfg st e nm lps ts3 tyI' vI).ts.u) :
     SwLit cfg (valueCommit cfg st e nm lps ts3 tyI' vI) (addDq env' dq) := by
-  obtain ⟨h1, h2, ⟨tyT, h3⟩, h4⟩ := valueCommit_fields cfg st e nm lps ts3 tyI' vI
+  obtain ⟨h1, h2, ⟨tyT, h3⟩, h4, h5⟩ := valueCommit_fields cfg st e nm lps ts3 tyI' vI
   obtain ⟨-, hc, -⟩ := addConst_cases hadd
   have hle : envL ≤ env' := VEnv.addConst_le hadd
   have hcon : ∀ s, (addDq env' dq).constants (litName s) = envL.constants (litName s) := fun s => by
     rw [addDq_constants]; exact hc _ (hnl s).1.symm
-  refine ⟨fun s => ?_, fun s hs => ?_, fun s hs => ?_, fun s hs => ?_, ?_, fun s => ?_, fun s => ?_⟩
+  refine ⟨fun s => ?_, fun s hs => ?_, fun s hs => ?_, fun s hs => ?_, ?_, fun s => ?_, fun s => ?_, ?_⟩
   · rw [h1, hcon]; exact hlit.mirror s
   · rw [h1] at hs; rw [hcon]; exact hlit.ty s hs
   · rw [h1] at hs; exact (hle.trans (le_addDq _ _)).2 (hlit.eq s hs)
@@ -101,19 +102,13 @@ theorem SwLit.value {cfg : Cfg} {st : SwSt} {e : KDecl} {nm : Name} {lps : List 
   · exact ⟨Nat.lt_of_lt_of_le hlit.strTP.1 hsz.size, by rw [hsz.tm _ hlit.strTP.1]; exact hlit.strTP.2⟩
   · rw [h3, NT.find?_insert, ite_eq_right (hnl s).1]; exact hlit.lzNone s
   · rw [h4 _ (hnl s).1.symm]; exact hlit.dfsLit s
+  · rw [h5]; exact hlit.chr.pre hsz
 
 theorem SwLit.value' {cfg : Cfg} {st : SwSt} {e : KDecl} {nm : Name} {lps : List Name} {ts3 : TSt} {tyI' : Nat}
     {vI : Option Nat} {S : SwSt} {envL env' : VEnv} {ci : VConstant} (dq : Option VDefEq) (hS : S = valueCommit cfg st e nm lps ts3 tyI' vI)
     (hlit : SwLit cfg st envL) (hnl : ∀ s, nm ≠ litName s ∧ nm ≠ litNameQ s ∧ nm ≠ litNameV s)
     (hadd : envL.addConst nm ci = some env') (hsz : StPre st.ts.u S.ts.u) : SwLit cfg S (addDq env' dq) := by
   subst hS; exact SwLit.value dq hlit hnl hadd hsz
-
-theorem valueRow_okS {cfg : Cfg} {st : SwSt} {e : KDecl} {spP : SpS} {nm : Name} {lps : List Name} {tyS valS : Nat}
-    (h : (valueRow cfg st e spP nm lps tyS valS).1 = true) :
-    valSpecS st.ts.src spP e.decl nm tyS valS = true := by
-  cases hax : axRowB cfg e nm tyS valS
-  · exact (let ⟨_, _, _, _, _, _, hS, _⟩ := valueRow_pass_cases h hax; hS)
-  · exact (let ⟨_, _, _, _, hS, _⟩ := valueRow_pass_cases_ax h hax; hS)
 
 theorem valParts_tv {e : KDecl} {eid : Array Nat} {nm : Name} {lps : List Name} {tyS valS : Nat}
     (h : valParts e eid = some (nm, lps, tyS, valS)) :
@@ -148,7 +143,8 @@ theorem valueCommit_keep' {cfg : Cfg} {st : SwSt} {e : KDecl} {nm : Name} {lps :
     ∃ c, S.ix = { st.ix.addE e with con := c } := by
   subst h; exact valueCommit_keep cfg st e nm lps ts3 tyI' vI
 
-theorem natLitFacts {env : VEnv} (hN : Soulgem.SpecK.NatIn env) : NatOps.LitFacts env :=
+theorem natLitFacts {kp : Soulgem.Spec.KProfile} {env : VEnv}
+    (hN : Soulgem.SpecK.NatIn kp env) : NatOps.LitFacts env :=
   fun {_ _} n => Soulgem.SpecK.NatOps.natB_unary hN n
 
 theorem pre3_facts {cfg : Cfg} {st : SwSt} {env : VEnv} (hinv : SwInv cfg st env) (hlit : SwLit cfg st env)
@@ -172,34 +168,35 @@ theorem pre3_facts {cfg : Cfg} {st : SwSt} {env : VEnv} (hinv : SwInv cfg st env
   split
   · rename_i hc
     simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] at hc
-    exact ⟨h2inv.setNat (hLF hc.2), ⟨h2lit.mirror, h2lit.ty, h2lit.eq, h2lit.pend, h2lit.strTP, h2lit.lzNone, h2lit.dfsLit⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => Or.inr hc.2⟩
+    exact ⟨h2inv.setNat (hLF hc.2), ⟨h2lit.mirror, h2lit.ty, h2lit.eq, h2lit.pend, h2lit.strTP, h2lit.lzNone, h2lit.dfsLit, h2lit.chr⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => Or.inr hc.2⟩
   · exact ⟨h2inv, h2lit, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun h => Or.inl h⟩
 
 
 theorem value_entry_core {cfg : Cfg} {d : Dec} {kL : Nat} {E : List KDecl} {rec : List RBlock} {st : SwSt} {env : VEnv}
     {e : KDecl} {eid : Array Nat} {nm : Name} {lps : List Name} {tyS valS : Nat}
-    (hP : PiInjK) (hbase : cfg.base = Core.coreEnv)
-    (hR : Rr cfg d E st env rec) (hA : AdmitsKT cfg.axs cfg.base E env rec) (hF : Frame kL E env)
-    (hcore : coreLikeB cfg.base e.decl = false) (hvp : valParts e eid = some (nm, lps, tyS, valS))
+    (hP : PiInjK cfg.km) (hbase : cfg.base = Core.coreEnvK cfg.km.prof)
+    (hR : Rr cfg d E st env rec) (hA : AdmitsKT cfg.km cfg.axs cfg.base E env rec) (hF : Frame kL E env)
+    (hvp : valParts e eid = some (nm, lps, tyS, valS))
     (hEid : ∀ a b ty val, eid[0]? = some a → eid[1]? = some b → valTV e.decl = some (ty, val) →
       st.ts.src.tm a = ty ∧ st.ts.src.tm b = val ∧ a < st.ts.src.size ∧ b < st.ts.src.size)
     (hk0 : E.length < kL → declLits e.decl = [])
-    (hrow : (entryRow cfg st e eid).1 = true) :
+    {R V : Bool × SwSt × Tr} (hv1 : R.1 = ((templRow (preRow st e) e eid).1 && ((litRow cfg (pre3 st e eid) e eid).1 && V.1)))
+    (hv2 : R.2.1 = V.2.1) (hV : ValuePass cfg (litRow cfg (pre3 st e eid) e eid).2.1 e st.sp nm lps tyS valS V)
+    (hrow : R.1 = true) :
     ∃ envL ci env', LitPhase E e.decl env envL ∧
-      DefImage (defValOf E) (recViewG (coreAt cfg.base) E rec) envL rec nm lps (valTerms e.decl).1 (valTerms e.decl).2 ci ∧
+      DefImage cfg.km.prof (defValOf E) (recViewG cfg.km (coreAt cfg.base) E rec) envL rec nm lps (valTerms e.decl).1 (valTerms e.decl).2 ci ∧
       ValWF cfg.axs e.decl nm (valTerms e.decl).1 (valTerms e.decl).2 envL ci ∧ stagesK E e.decl = true ∧
       IsLitNameG nm = false ∧ isLitVB nm = false ∧
       envL.addConst ci.name ci.toVConstant = some env' ∧ valSpecS st.ts.src st.sp e.decl nm tyS valS = true ∧
-      (entryRow cfg st e eid).2.1.litOn = (st.litOn || (!st.litOn && !(declLitsS st.ts.src e.decl eid).isEmpty)) ∧
+      R.2.1.litOn = (st.litOn || (!st.litOn && !(declLitsS st.ts.src e.decl eid).isEmpty)) ∧
       ∀ dq : Option VDefEq, (match e.decl with | .defnDecl _ => dq = some ci.toDefEq | _ => True) →
-        AdmitsKT cfg.axs cfg.base (E ++ [e]) (addDq env' dq) rec →
-        Rr cfg d (E ++ [e]) (entryRow cfg st e eid).2.1 (addDq env' dq) rec := by
-  obtain ⟨hv1, hv2⟩ := entryRow_value cfg st e eid hcore hvp
+        AdmitsKT cfg.km cfg.axs cfg.base (E ++ [e]) (addDq env' dq) rec →
+        Rr cfg d (E ++ [e]) R.2.1 (addDq env' dq) rec := by
   obtain ⟨ty, val, hv, he0, he1⟩ := valParts_tv hvp
-  have hBU : baseU = cfg.base := by rw [hbase]; exact Core.coreEnvOf_all
-  have hc : coreAt cfg.base = fun _ => true := by rw [hbase]; exact coreAt_coreEnv
+  have hBU : (baseU cfg.km.prof) = cfg.base := by rw [hbase]; exact Core.coreEnvOfK_all _
+  have hc : coreAt cfg.base = fun _ => true := by rw [hbase]; exact coreAt_coreEnvK _
   have hbe : cfg.base ≤ env := by
-    have hs := AdmitsKT.steps (hbase ▸ hbase_coreEnv) hA
+    have hs := AdmitsKT.steps (hbase ▸ hbase_coreEnvK _) hA
     exact hs.inv.le
   obtain ⟨i3, l3, x_ix, x_ts, x_rs, x_pr, x_er, x_sp, x_li, x_on, x_nat⟩ := pre3_facts hR.inv hR.lit (fun h => natLitFacts (AdmitsKT.natIn hA (hR.rs ▸ h))) e eid
   have hsrc3 : (pre3 st e eid).ts.src = st.ts.src := by rw [x_ts]
@@ -217,32 +214,31 @@ theorem value_entry_core {cfg : Cfg} {d : Dec} {kL : Nat} {E : List KDecl} {rec 
     exact h
   obtain ⟨i4, l4⟩ := litRow_sound (cfg := cfg) (st := pre3 st e eid) (e := e) (eid := eid) i3 l3 hL.2.1 hn
   obtain ⟨⟨con4, hix4⟩, hrs4, hnat4, hsp4, hproj4, hEr4, hon4, hsrc4⟩ := litRow_same cfg (pre3 st e eid) e eid
-  have hCE : CheckEnvKR envL rec := Or.inl ⟨_, E, env, e.decl, by rw [hBU]; exact hA, hL.1⟩
+  have hCE : CheckEnvKR cfg.km envL rec := Or.inl ⟨_, E, env, e.decl, by rw [hBU]; exact hA, hL.1⟩
   have hM : MetaK envL := hP.1 envL ⟨rec, hCE⟩
   have hpc : ∀ r, (((litRow cfg (pre3 st e eid) e eid).2.1).cx cfg).projs r = (st.cx cfg).projs r := fun r => by
     show ((litRow cfg (pre3 st e eid) e eid).2.1).projs[r]? = st.projs[r]?
     rw [hproj4, x_pr]
   have hI : ProjInj envL (((litRow cfg (pre3 st e eid) e eid).2.1).cx cfg) := fun {r u fns} h =>
     hP.2 envL rec hCE r.getPrefix (hR.projF r u fns (by rw [← hpc r]; exact h))
-  have hrow' : (valueRow cfg (litRow cfg (pre3 st e eid) e eid).2.1 e st.sp nm lps tyS valS).1 = true := by
+  have hrow' : V.1 = true := by
     rw [hv1] at hrow
     simp only [Bool.and_eq_true] at hrow
     exact hrow.2.2
   have hsrc4' : (litRow cfg (pre3 st e eid) e eid).2.1.ts.src = st.ts.src := by rw [hsrc4, hsrc3]
   obtain ⟨hty, hvl, hts, hvs⟩ := hEid tyS valS ty val he0 he1 hv
-  have hsb : cfg.srcBase ≤ (litRow cfg (pre3 st e eid) e eid).2.1.ts.src.size := by
-    rw [hsrc4']; exact Nat.le_of_eq hR.src.2.1.symm
-  obtain ⟨ci, himg, hwf, hstg, hnG, hnV, env', hadd, ts3, rs', hinv5, hcm, hpre, hsrc5, S2, hS2a, hS2b, hS2c⟩ :=
-    valueRow_sound (cfg := cfg) (st := (litRow cfg (pre3 st e eid) e eid).2.1) (env := envL) (E := E) (rec := rec) (e := e)
-      (spP := st.sp) (nm := nm) (lps := lps) (tyS := tyS) (valS := valS) (ty := ty) (val := val) i4 hM hI
-      (by rw [hix4, x_ix]; exact hR.ix.look)
-      (by rw [hix4, x_ix, hc, recViewG_open]; exact hR.ix.kv)
-      (by rw [hrs4, x_rs]; exact hR.rs)
-      (by rw [hnat4]; intro h; rcases x_nat h with h | h; exact hR.nat h; rw [hR.rs] at h; exact h)
-      hR.sp hv (by rw [hsrc4']; exact ⟨hty, hvl⟩) (by rw [hsrc4']; exact hts) (by rw [hsrc4']; exact hvs) hsb
-      (lookClosed_of_admitsKT hA) hrow'
-  have hS5 : (entryRow cfg st e eid).2.1 = (valueRow cfg (litRow cfg (pre3 st e eid) e eid).2.1 e st.sp nm lps tyS valS).2.1 := hv2
-  have hokS := valueRow_okS hrow'
+  obtain ⟨hokS, hImg⟩ := hV envL E rec ty val
+    { inv := i4, hM := hM, proj := hI, look := by rw [hix4, x_ix]; exact hR.ix.look
+      kv := by rw [hix4, x_ix, hc, recViewG_open]; exact hR.ix.kv
+      rs := by rw [hrs4, x_rs]; exact hR.rs
+      nat := by rw [hnat4]; intro h; rcases x_nat h with h | h; exact hR.nat h; rw [hR.rs] at h; exact h
+      sp := hR.sp, tv := hv, src := by rw [hsrc4']; exact ⟨hty, hvl⟩
+      tyLt := by rw [hsrc4']; exact hts
+      valLt := by rw [hsrc4']; exact hvs
+      base := by rw [hsrc4']; exact hR.src.2.1
+      cl := lookClosed_of_admitsKT hA } hrow'
+  obtain ⟨ci, himg, hwf, hstg, hnG, hnV, env', hadd, ts3, rs', hinv5, hcm, hpre, hsrc5, S2, hS2a, hS2b, hS2c⟩ := hImg.sound
+  have hS5 : R.2.1 = V.2.1 := hv2
   rw [hsrc4'] at hokS
   obtain ⟨k_rs, k_nat, k_sp, k_pr, k_on, k_er, c5, k_ix⟩ := valueCommit_keep' hcm
   have hnl := NotRoot.ne (x := nm) ⟨hnG, hnV⟩
@@ -251,7 +247,7 @@ theorem value_entry_core {cfg : Cfg} {d : Dec} {kL : Nat} {E : List KDecl} {rec 
   · rw [valTerms_of_valTV hv]; exact himg
   · rw [valTerms_of_valTV hv]; exact hwf
   · rw [hS5, k_on, hon4, x_on]
-  · have hCE2 : CheckEnvKR (addDq env' dq) rec := Or.inl ⟨_, E ++ [e], addDq env' dq, .quotDecl, by rw [hBU]; exact hA2, litsPre_of_nil rfl⟩
+  · have hCE2 : CheckEnvKR cfg.km (addDq env' dq) rec := Or.inl ⟨_, E ++ [e], addDq env' dq, .quotDecl, by rw [hBU]; exact hA2, litsPre_of_nil rfl⟩
     have hM2 : MetaK (addDq env' dq) := hP.1 (addDq env' dq) ⟨rec, hCE2⟩
     have hpr2 : ∀ r, ((valueTables cfg (litRow cfg (pre3 st e eid) e eid).2.1 e nm lps ts3 rs'[0]!
         (match e.decl with | .defnDecl _ => some rs'[1]! | _ => none)).cx cfg).projs r = (st.cx cfg).projs r := fun r => by
@@ -280,17 +276,17 @@ theorem value_entry_core {cfg : Cfg} {d : Dec} {kL : Nat} {E : List KDecl} {rec 
       exact ⟨ext_prefix h1 hS2b h2, hS2c, hR.src.2.2⟩
     · intro r u fns h
       have h' : (st.cx cfg).projs r = some (u, fns) := by
-        have : ((valueRow cfg (litRow cfg (pre3 st e eid) e eid).2.1 e st.sp nm lps tyS valS).2.1.cx cfg).projs r =
+        have : (V.2.1.cx cfg).projs r =
             (st.cx cfg).projs r := by
-          show ((valueRow cfg (litRow cfg (pre3 st e eid) e eid).2.1 e st.sp nm lps tyS valS).2.1).projs[r]? = st.projs[r]?
+          show (V.2.1).projs[r]? = st.projs[r]?
           rw [k_pr, hproj4, x_pr]
         rw [← this]; exact h
       exact hR.projF r u fns h'
     · exact hbe.trans (hL.2.1.trans ((VEnv.addConst_le hadd).trans (le_addDq _ _)))
 
 theorem templ_first {cfg : Cfg} {st : SwSt} {env : VEnv} {e : KDecl} {eid : Array Nat} (hinv : SwInv cfg st env)
-    (hle : Core.coreEnv ≤ env) (hT : (templRow (preRow st e) e eid).1 = true) (hoff : st.litOn = false)
-    (hne : (declLitsS st.ts.src e.decl eid).isEmpty = false) : TemplCore env := by
+    (hle : templBase ≤ env) (hT : (templRow (preRow st e) e eid).1 = true) (hoff : st.litOn = false)
+    (hne : (declLitsS st.ts.src e.decl eid).isEmpty = false) : TemplAny env := by
   unfold templRow at hT
   have hf : (!(preRow st e).litOn && !(declLitsS (preRow st e).ts.src e.decl eid).isEmpty) = true := by
     simp [preRow, hoff, hne]
@@ -403,48 +399,49 @@ theorem entryRow_templ {cfg : Cfg} {st : SwSt} {e : KDecl} {eid : Array Nat} (h 
   exact h.1
 
 theorem entry_templ {cfg : Cfg} {kL : Nat} {E : List KDecl} {st : SwSt} {env : VEnv} {e : KDecl} {eid : Array Nat}
-    (hbase : cfg.base = Core.coreEnv) (hinv : SwInv cfg st env) (hbe : cfg.base ≤ env)
+    (hbase : cfg.base = Core.coreEnvK cfg.km.prof) (hinv : SwInv cfg st env) (hbe : cfg.base ≤ env)
     (hon : st.litOn = true ↔ kL < E.length) (hk1 : E.length = kL → declLits e.decl ≠ [])
     (hmem : ∀ y, y ∈ declLitsS st.ts.src e.decl eid ↔ y ∈ declLits e.decl)
-    (hrow : (entryRow cfg st e eid).1 = true) (hEk : E.length = kL) : TemplCore env := by
+    (hrow : (entryRow cfg st e eid).1 = true) (hEk : E.length = kL) : TemplAny env := by
   have hoff : st.litOn = false := by
     cases hlo : st.litOn
     · rfl
     · exfalso; have := hon.1 hlo; omega
-  exact templ_first hinv (hbase ▸ hbe) (entryRow_templ hrow) hoff ((litsEmpty_false_iff hmem).2 (hk1 hEk))
+  exact templ_first hinv ((templBase_le_coreEnvK cfg.km.prof).trans (hbase ▸ hbe)) (entryRow_templ hrow) hoff ((litsEmpty_false_iff hmem).2 (hk1 hEk))
 
 
 theorem value_entry {cfg : Cfg} {d : Dec} {kL : Nat} {E : List KDecl} {rec : List RBlock} {st : SwSt} {env : VEnv}
     {e : KDecl} {eid : Array Nat} {nm : Name} {lps : List Name} {tyS valS : Nat}
-    (hP : PiInjK) (hbase : cfg.base = Core.coreEnv)
-    (hR : Rr cfg d E st env rec) (hA : AdmitsKT cfg.axs cfg.base E env rec) (hF : Frame kL E env)
-    (hcore : coreLikeB cfg.base e.decl = false) (hvp : valParts e eid = some (nm, lps, tyS, valS))
+    (hP : PiInjK cfg.km) (hbase : cfg.base = Core.coreEnvK cfg.km.prof)
+    (hR : Rr cfg d E st env rec) (hA : AdmitsKT cfg.km cfg.axs cfg.base E env rec) (hF : Frame kL E env)
+    (hvp : valParts e eid = some (nm, lps, tyS, valS))
     (hrecs : e.recs = [])
     (hEid : ∀ a b ty val, eid[0]? = some a → eid[1]? = some b → valTV e.decl = some (ty, val) →
       st.ts.src.tm a = ty ∧ st.ts.src.tm b = val ∧ a < st.ts.src.size ∧ b < st.ts.src.size)
     (hon : st.litOn = true ↔ kL < E.length)
     (hk0 : E.length < kL → declLits e.decl = []) (hk1 : E.length = kL → declLits e.decl ≠ [])
-    (hrow : (entryRow cfg st e eid).1 = true) :
-    (E.length = kL → TemplCore env) ∧
-    ∃ env', Rr cfg d (E ++ [e]) (entryRow cfg st e eid).2.1 env' rec ∧
-      ((entryRow cfg st e eid).2.1.litOn = true ↔ kL < (E ++ [e]).length) ∧
-      ((E.length + 1 = kL → TemplCore env') → AdmitsKT cfg.axs cfg.base (E ++ [e]) env' rec ∧ Frame kL (E ++ [e]) env') := by
-  obtain ⟨hv1, hv2⟩ := entryRow_value cfg st e eid hcore hvp
+    {R V : Bool × SwSt × Tr} (hv1 : R.1 = ((templRow (preRow st e) e eid).1 && ((litRow cfg (pre3 st e eid) e eid).1 && V.1)))
+    (hv2 : R.2.1 = V.2.1) (hV : ValuePass cfg (litRow cfg (pre3 st e eid) e eid).2.1 e st.sp nm lps tyS valS V)
+    (hrow : R.1 = true) :
+    (E.length = kL → TemplAny env) ∧
+    ∃ env', Rr cfg d (E ++ [e]) R.2.1 env' rec ∧
+      (R.2.1.litOn = true ↔ kL < (E ++ [e]).length) ∧
+      ((E.length + 1 = kL → TemplAny env') → AdmitsKT cfg.km cfg.axs cfg.base (E ++ [e]) env' rec ∧ Frame kL (E ++ [e]) env') := by
   have hmem : ∀ y, y ∈ declLitsS st.ts.src e.decl eid ↔ y ∈ declLits e.decl :=
     declLitsS_mem hR.inv.src (fun a b ty' val' h0 h1 hv' => hEid a b ty' val' h0 h1 hv')
   have hT : (templRow (preRow st e) e eid).1 = true := by
     rw [hv1] at hrow; simp only [Bool.and_eq_true] at hrow; exact hrow.1
   have hbe : cfg.base ≤ env :=
-    (AdmitsKT.steps (hbase ▸ hbase_coreEnv) hA).inv.le
+    (AdmitsKT.steps (hbase ▸ hbase_coreEnvK _) hA).inv.le
   have hlitiff := lit_on_iff (eid := eid) hon hk0 hk1 hmem
   refine ⟨fun hEk => ?_, ?_⟩
   · have hoff : st.litOn = false := by
       cases hlo : st.litOn
       · rfl
       · exfalso; have := hon.1 hlo; omega
-    exact templ_first hR.inv (hbase ▸ hbe) hT hoff ((litsEmpty_false_iff hmem).2 (hk1 hEk))
+    exact templ_first hR.inv ((templBase_le_coreEnvK cfg.km.prof).trans (hbase ▸ hbe)) hT hoff ((litsEmpty_false_iff hmem).2 (hk1 hEk))
   obtain ⟨envL, ci, env', hL, himg, hwf, hstg, hnG, hnV, hadd, hokS, hon', hRr⟩ :=
-    value_entry_core hP hbase hR hA hF hcore hvp hEid hk0 hrow
+    value_entry_core hP hbase hR hA hF hvp hEid hk0 hv1 hv2 hV hrow
   have hlon : (templRow (preRow st e) e eid).2.1.litOn = true ↔ kL < E.length + 1 := hlitiff
   have hlit : ∀ n, n ∈ declNamesK e → E.length < kL ∧ declLits e.decl = [] ∨ kL ≤ E.length ∧ templFreeB n = true := by
     intro n hn

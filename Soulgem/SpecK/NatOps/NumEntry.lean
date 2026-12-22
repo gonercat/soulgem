@@ -11,7 +11,7 @@ import all Lean.Level
 
 @[expose] public section
 
-/-! # `Nat.div` / `Nat.mod` family: the entry (a file that this repository does not hold §10) -/
+/-! # `Nat.div` / `Nat.mod` family: the entry -/
 
 namespace Soulgem.SpecK.NatOps
 open Lean4Lean VExpr VEnv

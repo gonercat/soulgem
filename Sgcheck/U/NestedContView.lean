@@ -66,8 +66,8 @@ theorem userView_blockNames (hu : nuser ≤ b.ntypes) (hn : (nestedNames tr b nu
       (by rw [← nrecName_user hd]; exact List.mem_map_of_mem (List.mem_range.2 hdb)) h.symm
 
 
-theorem contAt_userView {E : VEnv} (srt : Name → Nat → VLevel) (hD : NestedUserData tr b nuser)
-    (hS : NestedStage tr b nuser E)
+theorem contAt_userView {E : VEnv} (srt : Name → Nat → VLevel) (hD : NestedUserData km.prof tr b nuser)
+    (hS : NestedStage km tr b nuser E)
     (hUF : ∀ d q, d < nuser → d < b.ntypes → q < (b.types[d]!).ctors.length → CtorFacts E (userView tr b nuser srt) d q) :
     ContAt (userView tr b nuser srt) E := by
   have hu : nuser ≤ b.ntypes := by have := hD.members.2; omega
@@ -77,11 +77,11 @@ theorem contAt_userView {E : VEnv} (srt : Name → Nat → VLevel) (hD : NestedU
     rw [userView_ntypes hu] at hj
     have hjb : j < b.ntypes := by omega
     have hq' : q < (b.types[j]!).ctors.length := by rw [userView_type hj hjb] at hq; simpa using hq
-    have hT : ∀ x ∈ nTypeConsts b nuser ++ nCtorConsts tr b nuser ++ nRecConsts tr b nuser,
+    have hT : ∀ x ∈ nTypeConsts b nuser ++ nCtorConsts tr b nuser ++ nRecConsts km.prof tr b nuser,
         E.constants x.1 = some x.2 ∧ x.2.WF E := hS.consts
     refine ⟨?_, ?_⟩
     · have hx : ((b.types[j]!).name, (⟨b.uvars, (b.types[j]!).type⟩ : VConstant)) ∈
-          nTypeConsts b nuser ++ nCtorConsts tr b nuser ++ nRecConsts tr b nuser := by
+          nTypeConsts b nuser ++ nCtorConsts tr b nuser ++ nRecConsts km.prof tr b nuser := by
         refine List.mem_append_left _ (List.mem_append_left _ ?_)
         unfold nTypeConsts
         refine List.mem_map.2 ⟨b.types[j]!, ?_, rfl⟩
@@ -90,7 +90,7 @@ theorem contAt_userView {E : VEnv} (srt : Name → Nat → VLevel) (hD : NestedU
       rw [userView_type hj hjb]
       exact (hT _ hx).1
     · have hx : ((iCtor b j q).name, (⟨b.uvars, tr.restore [] b.nparams (iCtor b j q).type⟩ : VConstant)) ∈
-          nTypeConsts b nuser ++ nCtorConsts tr b nuser ++ nRecConsts tr b nuser := by
+          nTypeConsts b nuser ++ nCtorConsts tr b nuser ++ nRecConsts km.prof tr b nuser := by
         refine List.mem_append_left _ (List.mem_append_right _ ?_)
         unfold nCtorConsts
         refine List.mem_map.2 ⟨iCtor b j q, ?_, rfl⟩
@@ -125,20 +125,20 @@ theorem contAt_userView {E : VEnv} (srt : Name → Nat → VLevel) (hD : NestedU
 end View
 
 
-theorem nestedRows_userView_type {conts : List SBlock} {K : Base} {d : Nat} (hN : UNames b nuser) (hu : nuser ≤ b.ntypes)
+theorem nestedRows_userView_type {kp : Soulgem.Spec.KProfile} {conts : List SBlock} {K : Base} {d : Nat} (hN : UNames b nuser) (hu : nuser ≤ b.ntypes)
     (hBN : BlockNames (userView tr b nuser srt)) (hd : d < nuser) (hdb : d < b.ntypes) (O : Oracle) (ls : List VLevel) :
-    nestedRows tr b nuser conts K O (b.types[d]!).name ls =
-      blockRows K [userView tr b nuser srt] O ((userView tr b nuser srt).types[d]!).name ls := by
+    nestedRows kp tr b nuser conts K O (b.types[d]!).name ls =
+      blockRows kp K [userView tr b nuser srt] O ((userView tr b nuser srt).types[d]!).name ls := by
   have hdU : d < (userView tr b nuser srt).ntypes := by rw [userView_ntypes hu]; exact hd
   have hn : ((userView tr b nuser srt).types[d]!).name = (b.types[d]!).name := by rw [userView_type hd hdb]
   rw [blockRows_type hBN hdU, nestedRows_user_type hN hu hd hdb, userRows_type hN hu hd hdb,
     typeRow_srt K hd hdb O ls]
 
-theorem nestedRows_userView_ctor {conts : List SBlock} {K : Base} {d q : Nat} (hN : UNames b nuser) (hu : nuser ≤ b.ntypes)
+theorem nestedRows_userView_ctor {kp : Soulgem.Spec.KProfile} {conts : List SBlock} {K : Base} {d q : Nat} (hN : UNames b nuser) (hu : nuser ≤ b.ntypes)
     (hBN : BlockNames (userView tr b nuser srt)) (hd : d < nuser) (hdb : d < b.ntypes)
     (hq : q < (b.types[d]!).ctors.length) (O : Oracle) (ls : List VLevel) :
-    nestedRows tr b nuser conts K O (iCtor b d q).name ls =
-      blockRows K [userView tr b nuser srt] O (iCtor (userView tr b nuser srt) d q).name ls := by
+    nestedRows kp tr b nuser conts K O (iCtor b d q).name ls =
+      blockRows kp K [userView tr b nuser srt] O (iCtor (userView tr b nuser srt) d q).name ls := by
   have hdU : d < (userView tr b nuser srt).ntypes := by rw [userView_ntypes hu]; exact hd
   have hqU : q < ((userView tr b nuser srt).types[d]!).ctors.length := by
     rw [userView_type hd hdb]; simpa using hq

@@ -18,24 +18,32 @@ open Lean Lean4Lean
 variable (b : SBlock)
 
 /-- The frozen pre-S1 eta rules: the one-member rule, then one per member of a larger block. -/
-def etaRulesOld : List VDefEq :=
-  b.etaRule.toList ++ (List.range b.ntypes).filterMap b.etaRuleM
+def etaRulesOld (kp : Soulgem.Spec.KProfile) : List VDefEq :=
+  (b.etaRule kp).toList ++ (List.range b.ntypes).filterMap (b.etaRuleM kp)
 
 /-- The environment after a plain block without `etaRuleS` (`addEta` over `etaRulesOld`). -/
-def addEtaOld (env : VEnv) : VEnv := b.etaRulesOld.foldl VEnv.addDefEq env
+def addEtaOld (kp : Soulgem.Spec.KProfile) (env : VEnv) : VEnv := (b.etaRulesOld kp).foldl VEnv.addDefEq env
+
+theorem largeK_and_neverZero (kp : Soulgem.Spec.KProfile) :
+    (b.largeK kp && b.level.isNeverZero) = (b.large && b.level.isNeverZero) := by
+  cases h : b.level.isNeverZero
+  · simp
+  · have hl : b.large = true := by unfold SBlock.large; rw [h]; rfl
+    unfold SBlock.largeK
+    cases kp.largeEta <;> simp [hl]
 
 def hasD2 (c : SCtor) : Bool :=
   (List.range c.fields.length).any fun i =>
     c.fieldDep i && b.large && b.level.isNeverZero && !c.substField i
 
-def fieldAt (c : SCtor) (d : Nat) (y : VExpr) (i : Nat) : VExpr :=
+def fieldAt (kp : Soulgem.Spec.KProfile) (c : SCtor) (d : Nat) (y : VExpr) (i : Nat) : VExpr :=
   let n := b.nparams
   let f := c.fields[i]!
   if !c.fieldDep i then b.place' (n + i) d d f.ty
-  else subst (fun k => if k < i then b.projVM 0 c d y (i - 1 - k) else var d (n - 1 - (k - i))) f.ty
+  else subst (fun k => if k < i then b.projVM kp 0 c d y (i - 1 - k) else var d (n - 1 - (k - i))) f.ty
 
-theorem etaRuleS_shape {c : SCtor} (hc : b.etaCtor? = some c) :
-    ∃ rO rS, b.etaRule = some rO ∧ b.etaRuleS = some rS ∧
+theorem etaRuleS_shape {kp : Soulgem.Spec.KProfile} {c : SCtor} (hc : b.etaCtor? kp = some c) :
+    ∃ rO rS, b.etaRule kp = some rO ∧ b.etaRuleS kp = some rS ∧
       rO.uvars = rS.uvars ∧ rO.lhs = rS.lhs ∧ rO.type = rS.type := by
   unfold etaRule etaRuleS
   rw [hc]
@@ -104,7 +112,7 @@ theorem foldl_addDefEq_defeqs (l : List VDefEq) (env : VEnv) (x : VDefEq) :
       · exact .inl h
       · exact .inr (.inr h)
 
-theorem addEtaOld_le_addEta (b : SBlock) (env : VEnv) : b.addEtaOld env ≤ b.addEta env where
+theorem addEtaOld_le_addEta {kp : Soulgem.Spec.KProfile} (b : SBlock) (env : VEnv) : b.addEtaOld kp env ≤ b.addEta kp env where
   constants h := by
     rw [SBlock.addEta, foldl_addDefEq_constants]
     rwa [SBlock.addEtaOld, foldl_addDefEq_constants] at h

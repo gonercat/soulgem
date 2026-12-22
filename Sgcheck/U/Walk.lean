@@ -36,8 +36,8 @@ open Lean Lean4Lean Soulgem Soulgem.Core Soulgem.Spec Soulgem.Nested Soulgem.Blo
 def LitRows (env : VEnv) : Prop :=
   ∀ df, env.defeqs df → ∀ s, (DeltaRow df (litName s) → df = litRule s) ∧ (DeltaRow df (litNameQ s) → df = litRuleQ s)
 
-structure Inv0 (tbl : List Kind) (env : VEnv) : Prop where
-  ord : OrdS (RuleAt tbl) env
+structure Inv0 (p : Soulgem.Spec.KProfile) (tbl : List Kind) (env : VEnv) : Prop where
+  ord : OrdS p (RuleAt tbl) env
   ok : TableOK tbl env
   fresh : ∀ k ∈ tbl, ∀ c ∈ k.names, env.constants c ≠ none
   nolit : ∀ k ∈ tbl, ∀ c ∈ k.names, IsLitNameG c = false
@@ -64,8 +64,8 @@ theorem isType_of_defWF {env : VEnv} (henv : env.Ordered) {ci : VDefVal} (h : De
     ci.toVConstant.WF env :=
   VEnv.IsDefEq.isType henv trivial h
 
-theorem Inv0.addConst {tbl : List Kind} {env env' : VEnv} {n : Name} {ci : VConstant} (h : Inv0 tbl env)
-    (hwf : ci.WF env) (hadd : env.addConst n ci = some env') : Inv0 tbl env' := by
+theorem Inv0.addConst {tbl : List Kind} {env env' : VEnv} {n : Name} {ci : VConstant} (h : Inv0 p tbl env)
+    (hwf : ci.WF env) (hadd : env.addConst n ci = some env') : Inv0 p tbl env' := by
   have hd := addConst_defeqs hadd
   refine ⟨h.ord.const hwf hadd, ⟨h.ok.disj, h.ok.core, fun k hk c hc df hdf => ?_, fun df hdf => ?_, ?_, h.ok.dep_owner⟩,
     fun k hk c hc => addConst_ne hadd (h.fresh k hk c hc), h.nolit, fun df hdf c hr => ?_, fun df hdf => ?_⟩
@@ -78,12 +78,12 @@ theorem Inv0.addConst {tbl : List Kind} {env env' : VEnv} {n : Name} {ci : VCons
 theorem deltaRow_name {df : VDefEq} {c c' : Name} (h : DeltaRow df c) (h' : DeltaRow df c') : c = c' := by
   unfold DeltaRow at h h'; rw [h] at h'; injection h'
 
-theorem Inv0.addDelta {tbl : List Kind} {env : VEnv} {df : VDefEq} {c : Name} (h : Inv0 tbl env)
+theorem Inv0.addDelta {tbl : List Kind} {env : VEnv} {df : VDefEq} {c : Name} (h : Inv0 p tbl env)
     (hwf : df.WF env) (hrow : DeltaRow df c) (hty : ∃ ci, env.constants c = some ci ∧ ci.type = df.type)
     (hnc : c ∉ coreNames) (hnk : ∀ k ∈ tbl, c ∉ k.names)
     (huniq : ∀ df', env.defeqs df' → DeltaRow df' c → df' = df)
     (hlit : (∀ s, c = litName s → df = litRule s) ∧ (∀ s, c = litNameQ s → df = litRuleQ s)) :
-    Inv0 tbl (env.addDefEq df) := by
+    Inv0 p tbl (env.addDefEq df) := by
   obtain ⟨ci, hci, hcty⟩ := hty
   have hr : RuleAt tbl env df := .inl (.inr ⟨c, ci, hrow, hci, hcty⟩)
   refine ⟨h.ord.defeq hwf hr, ⟨h.ok.disj, h.ok.core, fun k hk c' hc' df' hdf' => ?_, fun df' hdf' => ?_, ?_, h.ok.dep_owner⟩,
@@ -107,14 +107,14 @@ theorem Inv0.addDelta {tbl : List Kind} {env : VEnv} {df : VDefEq} {c : Name} (h
     · exact ⟨fun r => hlit.1 s (deltaRow_name hrow r), fun r => hlit.2 s (deltaRow_name hrow r)⟩
     · exact h.lits df' hdf' s
 
-theorem core_noDeltaRow {df : VDefEq} (hd : Sgcheck.U.baseU.defeqs df) {c : Name} (hr : DeltaRow df c) : False := by
-  rw [baseU_eq] at hd
-  simp only [coreEnv, coreDefeqs, List.mem_cons, List.mem_nil_iff, or_false] at hd
+theorem core_noDeltaRow {df : VDefEq} (hd : (Sgcheck.U.baseU p).defeqs df) {c : Name} (hr : DeltaRow df c) : False := by
+  have hd := Glued.coreEnvK_defeqs p (show (coreEnvK p).defeqs df by rw [← Glued.baseU_eq p]; exact hd)
+  simp only [coreDefeqs, List.mem_cons, List.mem_nil_iff, or_false] at hd
   rcases hd with rfl | rfl | rfl | rfl <;> cases hr
 
-theorem Inv0.base : Inv0 [] Sgcheck.U.baseU where
+theorem Inv0.base : Inv0 p [] (Sgcheck.U.baseU p) where
   ord := .base
-  ok := tableOK_baseU
+  ok := tableOK_baseU p
   fresh := nofun
   nolit := nofun
   delta _ hd _ hr := (core_noDeltaRow hd hr).elim
@@ -122,25 +122,26 @@ theorem Inv0.base : Inv0 [] Sgcheck.U.baseU where
 
 theorem coreNames_nolit : ∀ c ∈ coreNames, IsLitNameG c = false := by decide
 
-theorem coreNames_declared : ∀ c ∈ coreNames, Sgcheck.U.baseU.constants c ≠ none := by
-  intro c hc; rw [baseU_eq]; revert c; decide
+theorem coreNames_declared : ∀ c ∈ coreNames, (Sgcheck.U.baseU p).constants c ≠ none := by
+  intro c hc; rw [Sgcheck.U.baseU, Glued.baseU_eq]; revert c
+  unfold coreEnvK; cases p.quotMax1 <;> decide
 
-theorem Inv0.litName_free {tbl : List Kind} {env : VEnv} (h : Inv0 tbl env) {c : Name} (hc : IsLitNameG c = true) :
+theorem Inv0.litName_free {tbl : List Kind} {env : VEnv} (h : Inv0 p tbl env) {c : Name} (hc : IsLitNameG c = true) :
     c ∉ coreNames ∧ ∀ k ∈ tbl, c ∉ k.names := by
   refine ⟨fun hm => ?_, fun k hk hm => ?_⟩
   · have := coreNames_nolit c hm; rw [this] at hc; cases hc
   · have := h.nolit k hk c hm; rw [this] at hc; cases hc
 
-theorem Inv0.free_of_fresh {tbl : List Kind} {env : VEnv} (h : Inv0 tbl env) {c : Name} (hc : env.constants c = none)
-    (hb : Sgcheck.U.baseU ≤ env) : c ∉ coreNames ∧ ∀ k ∈ tbl, c ∉ k.names := by
+theorem Inv0.free_of_fresh {tbl : List Kind} {env : VEnv} (h : Inv0 p tbl env) {c : Name} (hc : env.constants c = none)
+    (hb : (Sgcheck.U.baseU p) ≤ env) : c ∉ coreNames ∧ ∀ k ∈ tbl, c ∉ k.names := by
   refine ⟨fun hm => ?_, fun k hk hm => h.fresh k hk c hm hc⟩
   obtain ⟨hmem, -⟩ := hb
   obtain ⟨ci, hci⟩ := Option.ne_none_iff_exists'.1 (coreNames_declared c hm)
   rw [hmem hci] at hc; cases hc
 
-theorem Inv0.defn {tbl : List Kind} {env env₁ : VEnv} {ci : VDefVal} (h : Inv0 tbl env) (hwf : DefWF env ci) (hadd : env.addConst ci.name ci.toVConstant = some env₁)
+theorem Inv0.defn {tbl : List Kind} {env env₁ : VEnv} {ci : VDefVal} (h : Inv0 p tbl env) (hwf : DefWF env ci) (hadd : env.addConst ci.name ci.toVConstant = some env₁)
     (hl : IsLitNameG ci.name = false) :
-    Inv0 tbl (env₁.addDefEq ci.toDefEq) := by
+    Inv0 p tbl (env₁.addDefEq ci.toDefEq) := by
   have hord := h.ord.ordered
   have h1 := h.addConst (isType_of_defWF hord hwf) hadd
   have hfresh := addConst_fresh hadd
@@ -159,21 +160,21 @@ theorem Inv0.defn {tbl : List Kind} {env env₁ : VEnv} {ci : VDefVal} (h : Inv0
     · rw [hs] at hl; cases hl
     · rw [hs] at hl; cases hl
 
-theorem Inv0.bnd {tbl : List Kind} {env env' : VEnv} (h : Inv0 tbl env) (hi : BndIntro env env') :
-    Inv0 tbl env' := by
+theorem Inv0.bnd {tbl : List Kind} {env env' : VEnv} (h : Inv0 p tbl env) (hi : BndIntro env env') :
+    Inv0 p tbl env' := by
   cases hi with
   | old _ => exact h
   | new hnone _ hwf hadd => exact h.defn (ci := bndVal _) hwf hadd (by show IsLitNameG bndName = false; rfl)
 
 theorem Inv0.slots {tbl : List Kind} {env env' : VEnv} {ks : List Slot} (hi : SlotsIntro env ks env') :
-    Inv0 tbl env → Inv0 tbl env' := by
+    Inv0 p tbl env → Inv0 p tbl env' := by
   induction hi with
   | nil => exact id
   | old _ _ ih => exact ih
   | new _ _ hT _ hadd _ ih => exact fun h => ih (h.addConst (ci := ⟨0, _⟩) ⟨_, hT⟩ hadd)
 
 theorem Inv0.litsIntro {tbl : List Kind} {env env' : VEnv} {ss : List String}
-    (hi : LitsIntro env ss env') : Inv0 tbl env → Inv0 tbl env' := by
+    (hi : LitsIntro env ss env') : Inv0 p tbl env → Inv0 p tbl env' := by
   induction hi with
   | nil => exact id
   | old _ _ ih => exact ih
@@ -185,9 +186,9 @@ theorem Inv0.litsIntro {tbl : List Kind} {env env' : VEnv} {ss : List String}
     exact fun h => let ⟨v, hv⟩ := hv
       ih (h.addConst (ci := ⟨0, strTy⟩) (VEnv.IsDefEq.isType h.ord.ordered trivial hv) hadd)
 
-theorem Inv0.litRule {tbl : List Kind} {env : VEnv} {s : String} (h : Inv0 tbl env)
+theorem Inv0.litRule {tbl : List Kind} {env : VEnv} {s : String} (h : Inv0 p tbl env)
     (hc : env.constants (litName s) = some ⟨0, strTy⟩) (hd : env.IsDefEq 0 [] (strC s) (templ s) strTy) :
-    Inv0 tbl (env.addDefEq (litRule s)) := by
+    Inv0 p tbl (env.addDefEq (litRule s)) := by
   have hord := h.ord.ordered
   have hty : env.IsType 0 [] strTy := VEnv.IsDefEq.isType hord trivial hd
   obtain ⟨hnc, hnk⟩ := h.litName_free (isLitNameG_litName s)
@@ -197,9 +198,9 @@ theorem Inv0.litRule {tbl : List Kind} {env : VEnv} {s : String} (h : Inv0 tbl e
     exact (h.lits df' hd' s).1 hr'
   · exact ⟨fun t ht => by rw [litName_injective ht], fun t ht => absurd ht (litName_ne_litNameQ s t)⟩
 
-theorem Inv0.litRuleQ {tbl : List Kind} {env : VEnv} {s : String} (h : Inv0 tbl env)
+theorem Inv0.litRuleQ {tbl : List Kind} {env : VEnv} {s : String} (h : Inv0 p tbl env)
     (hc : env.constants (litNameQ s) = some ⟨0, strTy⟩) (hd : env.IsDefEq 0 [] (strCQ s) (templQ s) strTy) :
-    Inv0 tbl (env.addDefEq (litRuleQ s)) := by
+    Inv0 p tbl (env.addDefEq (litRuleQ s)) := by
   have hord := h.ord.ordered
   have hty : env.IsType 0 [] strTy := VEnv.IsDefEq.isType hord trivial hd
   obtain ⟨hnc, hnk⟩ := h.litName_free (isLitNameG_litNameQ s)
@@ -210,14 +211,14 @@ theorem Inv0.litRuleQ {tbl : List Kind} {env : VEnv} {s : String} (h : Inv0 tbl 
   · exact ⟨fun t ht => absurd ht.symm (litName_ne_litNameQ t s), fun t ht => by rw [litNameQ_injective ht]⟩
 
 theorem Inv0.litsEq {tbl : List Kind} {env env' : VEnv} {ss : List String} (hi : LitsEq env ss env') :
-    Inv0 tbl env → Inv0 tbl env' := by
+    Inv0 p tbl env → Inv0 p tbl env' := by
   induction hi with
   | nil => exact id
   | cons hc hd _ ih => exact fun h => ih (h.litRule hc hd)
   | consQ _ hc hd _ ih => exact fun h => ih (h.litRuleQ hc hd)
 
 theorem Inv0.litsPre {tbl : List Kind} {E : List KDecl} {d : Declaration} {envP env : VEnv}
-    (hp : LitsPre E d envP env) (h : Inv0 tbl envP) : Inv0 tbl env :=
+    (hp : LitsPre E d envP env) (h : Inv0 p tbl envP) : Inv0 p tbl env :=
   let ⟨_, hi, he⟩ := hp
   Inv0.litsEq he (Inv0.litsIntro hi h)
 
@@ -257,22 +258,22 @@ theorem foldl_le {α : Type} (g : VEnv → α → VEnv) (hg : ∀ e x, e ≤ g e
   | [], _ => .rfl
   | x :: xs, e => (hg e x).trans (foldl_le g hg xs _)
 
-theorem le_iotaFold (b : SBlock) (env : VEnv) : env ≤ iotaFold b env :=
+theorem le_iotaFold {kp : Soulgem.Spec.KProfile} (b : SBlock) (env : VEnv) : env ≤ iotaFold kp b env :=
   foldl_le _ (fun e _d => foldl_le _ (fun _e' _q => addDefEq_le) _ e) _ env
 
-theorem blockAt_mono {b : SBlock} {E E' : VEnv} (h : BlockAt b E) (hle : E ≤ E') : BlockAt b E' :=
+theorem blockAt_mono {kp : Soulgem.Spec.KProfile} {b : SBlock} {E E' : VEnv} (h : BlockAt kp b E) (hle : E ≤ E') : BlockAt kp b E' :=
   let ⟨e0, eT, e2, e3, h0, h1, h2, h3, h4⟩ := h
   ⟨e0, eT, e2, e3, h0, h1, h2, h3, h4.trans hle⟩
 
 theorem le_withTypes {b : SBlock} {env env' : VEnv} (h : b.withTypes env = some env') : env ≤ env' := by
   rw [withTypes_eq] at h; exact (addFold_spec h).2.2.1
 
-theorem le_add {b : SBlock} {env env' : VEnv} (h : b.add env = some env') : env ≤ env' := by
+theorem le_add {kp : Soulgem.Spec.KProfile} {b : SBlock} {env env' : VEnv} (h : b.add kp env = some env') : env ≤ env' := by
   obtain ⟨e1, e2, e3, h1, h2, h3, rfl⟩ := add_spec h
   exact (le_withTypes h1).trans ((addFold_spec h2).2.2.1.trans ((addFold_spec h3).2.2.1.trans (le_iotaFold b e3)))
 
-theorem blockAt_add {b : SBlock} {env env' : VEnv} (hwf : b.WF env) (hadd : b.add env = some env') :
-    BlockAt b env' := by
+theorem blockAt_add {kp : Soulgem.Spec.KProfile} {b : SBlock} {env env' : VEnv} (hwf : b.WF env) (hadd : b.add kp env = some env') :
+    BlockAt kp b env' := by
   obtain ⟨e1, e2, e3, h1, h2, h3, rfl⟩ := add_spec hadd
   exact ⟨env, e1, e2, e3, hwf, h1, h2, h3, le_iotaFold b e3⟩
 
@@ -284,49 +285,49 @@ theorem typed_le {e e' : VEnv} {gs : List Gen} (h : Typed e gs e') : e ≤ e' :=
   | const _ hadd _ ih => exact (addConst_le hadd).trans ih
   | rule _ _ ih => exact addDefEq_le.trans ih
 
-def PlainStepOwed : Prop :=
+def PlainStepOwed (km : Soulgem.SpecK.KMode) : Prop :=
   ∀ {ax : List Name} {tbl : List Kind} {E : List KDecl} {envP env env' envπ : VEnv} {rec : List RBlock} {lps : List Name} {nps : Nat}
     {tys : List InductiveType} {recs : List KRec} {n : Nat} {b : SBlock},
-    AdmitsKT ax Sgcheck.U.baseU E envP rec → Inv0 tbl env →
-    PlainPrem Sgcheck.U.baseU E envP env env' envπ rec lps nps tys recs n b →
-    plainRefusedB tys b = true →
+    AdmitsKT km ax (Sgcheck.U.baseU km.prof) E envP rec → Inv0 km.prof tbl env →
+    PlainPrem km (Sgcheck.U.baseU km.prof) E envP env env' envπ rec lps nps tys recs n b →
+    plainRefusedB km.prof tys b = true →
     (∃ env₁ env₂, b.withTypes env = some env₁ ∧ addFold env₁ (ctorConsts b) = some env₂ ∧
-      Typed env₂ (plainGen tys b) envπ) →
-    ∃ tbl', (∀ k ∈ tbl, k ∈ tbl') ∧ Kind.block b ∈ tbl' ∧ Inv0 tbl' envπ ∧ env' ≤ envπ
+      Typed env₂ (plainGen km.prof tys b) envπ) →
+    ∃ tbl', (∀ k ∈ tbl, k ∈ tbl') ∧ Kind.block km.prof b ∈ tbl' ∧ Inv0 km.prof tbl' envπ ∧ env' ≤ envπ
 
 /-- The plain step's stages: the invariant at each typed prefix of what the step generates (`PlainStage`). -/
-def PlainStageOwed : Prop :=
+def PlainStageOwed (km : Soulgem.SpecK.KMode) : Prop :=
   ∀ {ax : List Name} {tbl : List Kind} {E : List KDecl} {envP env env' envπ env₁ env₂ envm : VEnv} {rec : List RBlock}
     {lps : List Name} {nps : Nat} {tys : List InductiveType} {recs : List KRec} {n : Nat} {b : SBlock} {gs : List Gen},
-    AdmitsKT ax Sgcheck.U.baseU E envP rec → Inv0 tbl env →
-    PlainPrem Sgcheck.U.baseU E envP env env' envπ rec lps nps tys recs n b →
-    plainRefusedB tys b = true → b.withTypes env = some env₁ → addFold env₁ (ctorConsts b) = some env₂ →
-    gs <+: plainGen tys b →
-    Typed env₂ gs envm → ∃ tbl', (∀ k ∈ tbl, k ∈ tbl') ∧ Inv0 tbl' envm
+    AdmitsKT km ax (Sgcheck.U.baseU km.prof) E envP rec → Inv0 km.prof tbl env →
+    PlainPrem km (Sgcheck.U.baseU km.prof) E envP env env' envπ rec lps nps tys recs n b →
+    plainRefusedB km.prof tys b = true → b.withTypes env = some env₁ → addFold env₁ (ctorConsts b) = some env₂ →
+    gs <+: plainGen km.prof tys b →
+    Typed env₂ gs envm → ∃ tbl', (∀ k ∈ tbl, k ∈ tbl') ∧ Inv0 km.prof tbl' envm
 
 /-- Every plain record but the core step's `Nonempty` has its kind in the table and its block at the environment. -/
-def PlainIn (tbl : List Kind) (rec : List RBlock) (env : VEnv) : Prop :=
-  ∀ b, RBlock.plain b ∈ rec → b ≠ Core.nonemptyBlock → Kind.block b ∈ tbl ∧ BlockAt b env
+def PlainIn (kp : Soulgem.Spec.KProfile) (tbl : List Kind) (rec : List RBlock) (env : VEnv) : Prop :=
+  ∀ b, RBlock.plain b ∈ rec → b ≠ Core.nonemptyBlock → Kind.block kp b ∈ tbl ∧ BlockAt kp b env
 
-theorem PlainIn.mono {tbl tbl' : List Kind} {rec : List RBlock} {env env' : VEnv} (h : PlainIn tbl rec env)
-    (hs : ∀ k ∈ tbl, k ∈ tbl') (hle : env ≤ env') : PlainIn tbl' rec env' :=
+theorem PlainIn.mono {kp : Soulgem.Spec.KProfile} {tbl tbl' : List Kind} {rec : List RBlock} {env env' : VEnv} (h : PlainIn kp tbl rec env)
+    (hs : ∀ k ∈ tbl, k ∈ tbl') (hle : env ≤ env') : PlainIn kp tbl' rec env' :=
   fun b hb hne => let ⟨h1, h2⟩ := h b hb hne; ⟨hs _ h1, blockAt_mono h2 hle⟩
 
-theorem PlainIn.nested {tbl : List Kind} {rec : List RBlock} {env : VEnv} (h : PlainIn tbl rec env) (r : RBlock)
-    (hr : r.tr.aux ≠ []) : PlainIn tbl (rec ++ [r]) env := fun b hb hne => by
+theorem PlainIn.nested {kp : Soulgem.Spec.KProfile} {tbl : List Kind} {rec : List RBlock} {env : VEnv} (h : PlainIn kp tbl rec env) (r : RBlock)
+    (hr : r.tr.aux ≠ []) : PlainIn kp tbl (rec ++ [r]) env := fun b hb hne => by
   rcases List.mem_append.1 hb with hb | hb
   · exact h b hb hne
   · exact absurd (congrArg (·.tr.aux) (List.mem_singleton.1 hb).symm) hr
 
-def NestedOne (tbl : List Kind) (env : VEnv) (r : RBlock) : Prop :=
-  (∃ rec0 fams0 conts0 isP, Kind.nested r.tr r.b r.nuser rec0 fams0 conts0 isP ∈ tbl) ∧
-  NestedUserData r.tr r.b r.nuser ∧ NestedStage r.tr r.b r.nuser env ∧
+def NestedOne (km : Soulgem.SpecK.KMode) (tbl : List Kind) (env : VEnv) (r : RBlock) : Prop :=
+  (∃ rec0 fams0 conts0 isP, Kind.nested km r.tr r.b r.nuser rec0 fams0 conts0 isP ∈ tbl) ∧
+  NestedUserData km.prof r.tr r.b r.nuser ∧ NestedStage km r.tr r.b r.nuser env ∧
   ∀ d q, d < r.nuser → d < r.b.ntypes → q < (r.b.types[d]!).ctors.length →
     CtorFacts env (userView r.tr r.b r.nuser (srtB r.b)) d q
 
 /-- Every large nested record of the walk has its `NestedOne`. -/
-def NestedIn (tbl : List Kind) (rec : List RBlock) (env : VEnv) : Prop :=
-  ∀ r ∈ rec, r.tr.aux ≠ [] → r.b.large = true → NestedOne tbl env r
+def NestedIn (km : Soulgem.SpecK.KMode) (tbl : List Kind) (rec : List RBlock) (env : VEnv) : Prop :=
+  ∀ r ∈ rec, r.tr.aux ≠ [] → r.b.large = true → NestedOne km tbl env r
 
 /-- The containers (`allConts`) declare no name twice, and no block is both a plain block and a nested user view. -/
 def ContsDisj (rec : List RBlock) : Prop :=
@@ -334,53 +335,53 @@ def ContsDisj (rec : List RBlock) : Prop :=
   ∀ b ∈ plainConts rec, b ∉ nestedUserConts rec
 
 /-- What the nested step reads of the walk besides `Inv0`. -/
-structure WInv (tbl : List Kind) (rec : List RBlock) (env : VEnv) : Prop where
-  plain : PlainIn tbl rec env
-  nested : NestedIn tbl rec env
+structure WInv (km : Soulgem.SpecK.KMode) (tbl : List Kind) (rec : List RBlock) (env : VEnv) : Prop where
+  plain : PlainIn km.prof tbl rec env
+  nested : NestedIn km tbl rec env
   disj : ContsDisj rec
 
 /-- The nested step: as `PlainStepOwed`, no kind of its own is named (no former of a nested record is asked for). -/
-def NestedStepOwed : Prop :=
+def NestedStepOwed (km : Soulgem.SpecK.KMode) : Prop :=
   ∀ {ax : List Name} {tbl : List Kind} {E : List KDecl} {envP env env' envπ : VEnv} {rec : List RBlock} {lps : List Name} {nps : Nat}
     {tys : List InductiveType} {recs : List KRec} {n : Nat} {ud : UDecl} {b : SBlock} {tr : Translated}
     {fams : List Fam},
-    AdmitsKT ax Sgcheck.U.baseU E envP rec → Inv0 tbl env → WInv tbl rec env →
-    NestedPrem Sgcheck.U.baseU E envP env env' envπ rec lps nps tys recs n ud b tr fams →
-    Typed env (nestedGen tys tr b ud.types.length rec fams) envπ → nestedDataB tr b ud.types.length = true →
-    NestedRefused tys tr b ud.types.length rec fams → NestedExtra tr b ud.types.length rec env →
-    ∃ tbl', (∀ k ∈ tbl, k ∈ tbl') ∧ Inv0 tbl' envπ ∧ env ≤ envπ ∧
+    AdmitsKT km ax (Sgcheck.U.baseU km.prof) E envP rec → Inv0 km.prof tbl env → WInv km tbl rec env →
+    NestedPrem km (Sgcheck.U.baseU km.prof) E envP env env' envπ rec lps nps tys recs n ud b tr fams →
+    Typed env (nestedGen km.prof tys tr b ud.types.length rec fams) envπ → nestedDataB km.prof tr b ud.types.length = true →
+    NestedRefused km.prof tys tr b ud.types.length rec fams → NestedExtra km.prof tr b ud.types.length rec env →
+    ∃ tbl', (∀ k ∈ tbl, k ∈ tbl') ∧ Inv0 km.prof tbl' envπ ∧ env ≤ envπ ∧
       (∀ c ∈ nestedNames tr b ud.types.length, env.constants c = none) ∧
-      (b.large = true → NestedOne tbl' envπ { b, nuser := ud.types.length, tr })
+      (b.large = true → NestedOne km tbl' envπ { b, nuser := ud.types.length, tr })
 
 /-- The nested step's stages (`NestedStage`). -/
-def NestedStageOwed : Prop :=
+def NestedStageOwed (km : Soulgem.SpecK.KMode) : Prop :=
   ∀ {ax : List Name} {tbl : List Kind} {E : List KDecl} {envP env env' envπ envm : VEnv} {rec : List RBlock} {lps : List Name}
     {nps : Nat} {tys : List InductiveType} {recs : List KRec} {n : Nat} {ud : UDecl} {b : SBlock} {tr : Translated}
     {fams : List Fam} {gs : List Gen},
-    AdmitsKT ax Sgcheck.U.baseU E envP rec → Inv0 tbl env → WInv tbl rec env →
-    NestedPrem Sgcheck.U.baseU E envP env env' envπ rec lps nps tys recs n ud b tr fams →
-    gs <+: nestedGen tys tr b ud.types.length rec fams → Typed env gs envm →
-    nestedDataB tr b ud.types.length = true → NestedRefused tys tr b ud.types.length rec fams →
-    NestedExtra tr b ud.types.length rec env → ∃ tbl', (∀ k ∈ tbl, k ∈ tbl') ∧ Inv0 tbl' envm
+    AdmitsKT km ax (Sgcheck.U.baseU km.prof) E envP rec → Inv0 km.prof tbl env → WInv km tbl rec env →
+    NestedPrem km (Sgcheck.U.baseU km.prof) E envP env env' envπ rec lps nps tys recs n ud b tr fams →
+    gs <+: nestedGen km.prof tys tr b ud.types.length rec fams → Typed env gs envm →
+    nestedDataB km.prof tr b ud.types.length = true → NestedRefused km.prof tys tr b ud.types.length rec fams →
+    NestedExtra km.prof tr b ud.types.length rec env → ∃ tbl', (∀ k ∈ tbl, k ∈ tbl') ∧ Inv0 km.prof tbl' envm
 
 /-- What the Π-injectivity line proves about the block steps. -/
-structure Owed : Prop where
-  plain : PlainStepOwed
-  plainStage : PlainStageOwed
-  nested : NestedStepOwed
-  nestedStage : NestedStageOwed
+structure Owed (km : Soulgem.SpecK.KMode) : Prop where
+  plain : PlainStepOwed km
+  plainStage : PlainStageOwed km
+  nested : NestedStepOwed km
+  nestedStage : NestedStageOwed km
 
 theorem fresh_of_le {e e' : VEnv} (hle : e ≤ e') {c : Name} (h : e'.constants c = none) : e.constants c = none := by
   cases hc : e.constants c with
   | none => rfl
   | some ci => rw [hle.constants hc] at h; cases h
 
-theorem block_names {b : SBlock} :
-    (Kind.block b).names = (typeConsts b ++ ctorConsts b ++ recConsts b).map (·.1) := by
+theorem block_names {kp : Soulgem.Spec.KProfile} {b : SBlock} :
+    (Kind.block kp b).names = (typeConsts b ++ ctorConsts b ++ recConsts kp b).map (·.1) := by
   simp [Kind.block, typeConsts, ctorConsts, recConsts, List.map_map, Function.comp_def]
 
-theorem block_names_fresh {b : SBlock} {env env' : VEnv} (hadd : b.add env = some env') :
-    ∀ c ∈ (Kind.block b).names, env.constants c = none := by
+theorem block_names_fresh {kp : Soulgem.Spec.KProfile} {b : SBlock} {env env' : VEnv} (hadd : b.add kp env = some env') :
+    ∀ c ∈ (Kind.block kp b).names, env.constants c = none := by
   obtain ⟨e₁, e₂, e₃, h1, h2, h3, -⟩ := add_spec hadd
   rw [withTypes_eq] at h1
   obtain ⟨hf1, -, hl1, -, -, -⟩ := addFold_spec h1
@@ -395,7 +396,7 @@ theorem block_names_fresh {b : SBlock} {env env' : VEnv} (hadd : b.add env = som
     · exact fresh_of_le hl1 (hf2 x hx)
   · exact fresh_of_le (hl1.trans hl2) (hf3 x hx)
 
-theorem BlockHas.names {b : SBlock} {c : Name} (h : BlockHas b c) : c ∈ (Kind.block b).names := by
+theorem BlockHas.names {kp : Soulgem.Spec.KProfile} {b : SBlock} {c : Name} (h : BlockHas b c) : c ∈ (Kind.block kp b).names := by
   rcases h with ⟨j, hj, rfl⟩ | ⟨j, hj, c', hc', rfl⟩ | ⟨d, hd, rfl⟩
   · exact List.mem_append_left _ (List.mem_append_left _ (List.mem_map.2 ⟨_, types_mem hj, rfl⟩))
   · exact List.mem_append_left _ (List.mem_append_right _ (List.mem_map.2 ⟨c', List.mem_flatMap.2 ⟨_, types_mem hj, hc'⟩, rfl⟩))
@@ -444,8 +445,8 @@ theorem plainConts_coreRecK (d : Declaration) (rec : List RBlock) : plainConts (
     simp [plainConts, RBlock.plain, nonemptyBlock_name']
   · rfl
 
-theorem userData_of_B {tr : Translated} {b : SBlock} {nu : Nat} (h : nestedDataB tr b nu = true) :
-    NestedUserData tr b nu := let hND := nestedData_of_B h; ⟨hND.1, hND.2.1, hND⟩
+theorem userData_of_B {kp : Soulgem.Spec.KProfile} {tr : Translated} {b : SBlock} {nu : Nat} (h : nestedDataB kp tr b nu = true) :
+    NestedUserData kp tr b nu := let hND := nestedData_of_B h; ⟨hND.1, (nestedNames_eq_consts kp tr b nu) ▸ hND.2.1, hND⟩
 
 theorem _root_.Lean4Lean.VEnv.Glued.CtorFacts.mono {E E' : VEnv} (hle : E ≤ E') {b : SBlock} {d q : Nat}
     (h : CtorFacts E b d q) : CtorFacts E' b d q := by
@@ -460,25 +461,25 @@ theorem _root_.Lean4Lean.VEnv.Glued.CtorFacts.mono {E E' : VEnv} (hle : E ≤ E'
   · obtain ⟨u, h1⟩ := h.types; exact ⟨u, h1.mono hle⟩
   · obtain ⟨u, h1⟩ := h.indices a ha; exact ⟨u, h1.mono hle⟩
 
-theorem _root_.Lean4Lean.VEnv.Glued.NestedStage.mono {tr : Translated} {b : SBlock} {nu : Nat} {E E' : VEnv} (h : NestedStage tr b nu E)
-    (hle : E ≤ E') : NestedStage tr b nu E' where
+theorem _root_.Lean4Lean.VEnv.Glued.NestedStage.mono {tr : Translated} {b : SBlock} {nu : Nat} {E E' : VEnv} (h : NestedStage km tr b nu E)
+    (hle : E ≤ E') : NestedStage km tr b nu E' where
   wB := let ⟨e0, h1, h2⟩ := h.wB; ⟨e0, h1, h2.trans hle⟩
   uf := let ⟨srt, hf⟩ := h.uf; ⟨srt, fun d q hd hdb hq => (hf d q hd hdb hq).mono hle⟩
   consts := fun x hx => ⟨hle.constants (h.consts x hx).1, VConstant.WF.mono hle (h.consts x hx).2⟩
 
-theorem NestedOne.mono {tbl tbl' : List Kind} {env env' : VEnv} {r : RBlock} (h : NestedOne tbl env r)
-    (hs : ∀ k ∈ tbl, k ∈ tbl') (hle : env ≤ env') : NestedOne tbl' env' r :=
+theorem NestedOne.mono {tbl tbl' : List Kind} {env env' : VEnv} {r : RBlock} (h : NestedOne km tbl env r)
+    (hs : ∀ k ∈ tbl, k ∈ tbl') (hle : env ≤ env') : NestedOne km tbl' env' r :=
   ⟨let ⟨a, b, c, d, hk⟩ := h.1; ⟨a, b, c, d, hs _ hk⟩, h.2.1, h.2.2.1.mono hle,
     fun d q hd hdb hq => (h.2.2.2 d q hd hdb hq).mono hle⟩
 
-theorem WInv.mono {tbl tbl' : List Kind} {rec : List RBlock} {env env' : VEnv} (h : WInv tbl rec env)
-    (hs : ∀ k ∈ tbl, k ∈ tbl') (hle : env ≤ env') : WInv tbl' rec env' :=
+theorem WInv.mono {tbl tbl' : List Kind} {rec : List RBlock} {env env' : VEnv} (h : WInv km tbl rec env)
+    (hs : ∀ k ∈ tbl, k ∈ tbl') (hle : env ≤ env') : WInv km tbl' rec env' :=
   ⟨h.plain.mono hs hle, fun r hr h1 h2 => (h.nested r hr h1 h2).mono hs hle, h.disj⟩
 
 theorem userView_names_sub {tr : Translated} {b : SBlock} {nu : Nat} {srt : Name → Nat → VLevel} (hu : nu ≤ b.ntypes)
     {c : Name} (h : BlockHas (userView tr b nu srt) c) : c ∈ nestedNames tr b nu := by
   have h' : c ∈ (userView tr b nu srt).types.map (·.name) ++ (userView tr b nu srt).ctors.map (·.name) ++
-      (List.range (userView tr b nu srt).ntypes).map (userView tr b nu srt).recName := BlockHas.names h
+      (List.range (userView tr b nu srt).ntypes).map (userView tr b nu srt).recName := BlockHas.names (kp := Soulgem.Spec.KProfile.k436) h
   rw [nestedNames_eq]
   rcases List.mem_append.1 h' with h' | h'
   · rcases List.mem_append.1 h' with h' | h'
@@ -491,7 +492,7 @@ theorem userView_names_sub {tr : Translated} {b : SBlock} {nu : Nat} {srt : Name
     rw [userView_recName hdn (by omega)]
     exact List.mem_append_right _ (List.mem_map.2 ⟨d, List.mem_range.2 (by omega), nrecName_user hdn⟩)
 
-theorem conts_declared {tbl : List Kind} {rec : List RBlock} {env : VEnv} (hI : Inv0 tbl env) (hW : WInv tbl rec env) :
+theorem conts_declared {tbl : List Kind} {rec : List RBlock} {env : VEnv} (hI : Inv0 km.prof tbl env) (hW : WInv km tbl rec env) :
     ∀ z ∈ allConts rec, ∀ c, BlockHas z c → env.constants c ≠ none := by
   intro z hz c hc
   rcases List.mem_append.1 hz with hz | hz
@@ -525,8 +526,8 @@ theorem mem_nestedUserConts_single {r : RBlock} {z : SBlock} (h : z ∈ nestedUs
   obtain rfl := List.mem_singleton.1 hr'
   exact ⟨ha, hl, rfl⟩
 
-theorem contsDisj_plain {tbl : List Kind} {rec : List RBlock} {env env' : VEnv} {b : SBlock} (hI : Inv0 tbl env)
-    (hW : WInv tbl rec env) (hadd : b.add env = some env') : ContsDisj (rec ++ [RBlock.plain b]) := by
+theorem contsDisj_plain {tbl : List Kind} {rec : List RBlock} {env env' : VEnv} {b : SBlock} (hI : Inv0 km.prof tbl env)
+    (hW : WInv km tbl rec env) (hadd : b.add km.prof env = some env') : ContsDisj (rec ++ [RBlock.plain b]) := by
   have hfr := block_names_fresh hadd
   have hdecl := conts_declared hI hW
   have hall : allConts (rec ++ [RBlock.plain b]) = (plainConts rec ++ plainConts [RBlock.plain b]) ++ nestedUserConts rec := by
@@ -559,10 +560,10 @@ theorem contsDisj_plain {tbl : List Kind} {rec : List RBlock} {env env' : VEnv} 
       have hBH : BlockHas b (b.types[0]!).name := .inl ⟨0, by rw [hb]; exact hn, rfl⟩
       exact key b (List.mem_append_right _ hxn) _ hBH hBH
 
-theorem contsDisj_nested {tbl : List Kind} {rec : List RBlock} {env : VEnv} {r : RBlock} (hI : Inv0 tbl env)
-    (hW : WInv tbl rec env) (ha : r.tr.aux ≠ [])
+theorem contsDisj_nested {tbl : List Kind} {rec : List RBlock} {env : VEnv} {r : RBlock} (hI : Inv0 km.prof tbl env)
+    (hW : WInv km tbl rec env) (ha : r.tr.aux ≠ [])
     (hfr : ∀ c ∈ nestedNames r.tr r.b r.nuser, env.constants c = none)
-    (hD : r.b.large = true → NestedUserData r.tr r.b r.nuser) : ContsDisj (rec ++ [r]) := by
+    (hD : r.b.large = true → NestedUserData km.prof r.tr r.b r.nuser) : ContsDisj (rec ++ [r]) := by
   have hdecl := conts_declared hI hW
   have hall : allConts (rec ++ [r]) = plainConts rec ++ (nestedUserConts rec ++ nestedUserConts [r]) := by
     unfold allConts; rw [plainConts_append, plainConts_nested _ ha, List.append_nil, nestedUserConts_append]
@@ -596,9 +597,9 @@ theorem contsDisj_nested {tbl : List Kind} {rec : List RBlock} {env : VEnv} {r :
         .inl ⟨0, hn, rfl⟩
       exact key _ (List.mem_append_left _ hx) _ hBH hl hBH
 
-theorem walk_of_admitsK (hO : Owed) {ax : List Name} {E : List KDecl} {env : VEnv}
-    {rec : List RBlock} (h : AdmitsKT ax Sgcheck.U.baseU E env rec) :
-    ∃ tbl, Inv0 tbl env ∧ WInv tbl rec env := by
+theorem walk_of_admitsK (hO : Owed km) {ax : List Name} {E : List KDecl} {env : VEnv}
+    {rec : List RBlock} (h : AdmitsKT km ax (Sgcheck.U.baseU km.prof) E env rec) :
+    ∃ tbl, Inv0 km.prof tbl env ∧ WInv km tbl rec env := by
   induction h with
   | base =>
     refine ⟨[], Inv0.base, { plain := fun b hb => (nomatch hb), nested := fun r hr => (nomatch hr), disj := ?_ }⟩
@@ -668,8 +669,8 @@ theorem walk_of_admitsK (hO : Owed) {ax : List Name} {E : List KDecl} {env : VEn
 /-! ## The checking environments -/
 
 theorem Inv0.types {tbl : List Kind} {u : Nat} :
-    ∀ (ts : List Soulgem.Spec.SType) {env env' : VEnv}, Inv0 tbl env → (∀ t ∈ ts, env.IsType u [] t.type) →
-      ts.foldlM (fun e t => e.addConst t.name { uvars := u, type := t.type }) env = some env' → Inv0 tbl env'
+    ∀ (ts : List Soulgem.Spec.SType) {env env' : VEnv}, Inv0 p tbl env → (∀ t ∈ ts, env.IsType u [] t.type) →
+      ts.foldlM (fun e t => e.addConst t.name { uvars := u, type := t.type }) env = some env' → Inv0 p tbl env'
   | [], _, _, h, _, he => by cases he; exact h
   | t :: ts, env, env', h, hT, he => by
     rw [List.foldlM_cons] at he

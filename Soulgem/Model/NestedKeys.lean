@@ -23,7 +23,7 @@ variable {M : CInterp V} {env env₁ : VEnv} {b : SBlock} (S : Setting M env env
   {a : Aux} {J : Name} {lv : List VLevel} {Ds : List VExpr} {r : RBlock} {m d : Nat}
 
 include S in
-theorem aux_keys (cJ : CanonR M env r MJ envJ envJ₁) (hs : Slot rec n tr b nuser fams a J
+theorem aux_keys (cJ : CanonR kp M env r MJ envJ envJ₁) (hs : Slot rec n tr b nuser fams a J
     lv Ds r m d) (hm : m < r.b.ntypes) (hnd : b.names.Nodup)
     (hlv : lv.length = r.b.uvars) {C : List Nat → List V → Nat → V}
     {ls : List Nat} {ps : List V} (hps : Ext M ls b.params [] ps)

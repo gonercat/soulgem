@@ -1,8 +1,9 @@
 module
 
-public import Sgcheck.U.SweepRun
+public import Sgcheck.U.ArenaRun
 public import Sgcheck.U.Link
 public import Policy.Run
+public import LeanExport.Parse
 import all Init.Data.Array.Basic
 import all Init.Data.Array.QSort.Basic
 import all Init.Data.ByteArray.Lex
@@ -83,29 +84,44 @@ def runExportCore (mode : RunMode) (filePath outPath : String) (limit? : Option 
       IO.println "LINK off (policy=off)"
       pure ((0 : UInt32), (0 : UInt32))
     | .claim =>
-      let E? : Except String (Option LeanExport.ExportedEnv) ← try
-        pure (.ok (← Soulgem.Policy.Run.parseE filePath))
-      catch e =>
-        pure (.error (toString e))
-      match E? with
-      | .error msg =>
-        let outc := Outcome.decline (.decodeError s!"policy parseE: {msg}")
-        IO.eprintln outc.summary
-        IO.println outc.summary
-        return outc
-      | .ok (some E) =>
-        let pRc ← Soulgem.Policy.Run.evalOn E.constMap none
-        IO.println s!"POLICY exit {pRc}"
-        let lRc ← Sgcheck.U.Link.report dec.out E.constMap
-        IO.println s!"LINK exit {lRc}"
-        pure (pRc, lRc)
-      | .ok none =>
-        IO.println "POLICY exit 3"
-        IO.println "LINK exit 3"
-        pure ((3 : UInt32), (3 : UInt32))
-  let decR ← IO.mkRef dec
+      if dec.profile.statedFlags then
+        let E? : Except String LeanExport.ExportedEnv ← try
+          pure (.ok (← IO.FS.withFile filePath .read fun h => LeanExport.parseStream (.ofHandle h)))
+        catch e =>
+          pure (.error (toString e))
+        match E? with
+        | .error msg =>
+          let outc := Outcome.decline (.decodeError s!"policy parseE: {msg}")
+          IO.eprintln outc.summary
+          IO.println outc.summary
+          return outc
+        | .ok E =>
+          IO.println "POLICY exit 3 (P is stated over v4.36.0 data; this export is read under v4.38.0-rc1)"
+          let lRc ← Sgcheck.U.Link.report dec.out (E.constMap.map fun _ c => Sgcheck.Rd.byteLitNorm c)
+          IO.println s!"LINK exit {lRc}"
+          let outc := Outcome.decline (.policyNotEvaluated 3)
+          IO.println outc.summary
+          return outc
+      else
+        let E? : Except String Soulgem.Policy.LeanExport.ExportedEnv ← try
+          pure (.ok (← Soulgem.Policy.Run.parseE filePath))
+        catch e =>
+          pure (.error (toString e))
+        match E? with
+        | .error msg =>
+          let outc := Outcome.decline (.decodeError s!"policy parseE: {msg}")
+          IO.eprintln outc.summary
+          IO.println outc.summary
+          return outc
+        | .ok E =>
+          let pRc ← Soulgem.Policy.Run.evalOn E.constMap none
+          IO.println s!"POLICY exit {pRc}"
+          let lRc ← Sgcheck.U.Link.report dec.out (E.constMap.map fun _ c => Sgcheck.U.Link.ofPolicy436 c)
+          IO.println s!"LINK exit {lRc}"
+          pure (pRc, lRc)
+  let decR ← IO.mkRef (some (⟨dec, trivial⟩ : {d : Dec // True}))
   try
-    let outc ← IO.FS.withFile outPath .write fun h => runSweep decR mode limit? cap pRc lRc h
+    let outc ← IO.FS.withFile outPath .write fun h => (·.1) <$> runSweep decR mode limit? cap pRc lRc h
     IO.println outc.summary
     return outc
   catch e =>

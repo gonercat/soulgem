@@ -46,7 +46,7 @@ include henv hΓ₀
 def RuleP.asArgs (p : RuleP) (n : Nat) (ls : List VLevel) : List VExpr :=
   p.introPar.map (VExpr.instL ls) ++ Spec.vars n p.pre p.nf
 
-theorem aux_declEntries {p : RuleP} (hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
+theorem aux_declEntries {kp : Soulgem.Spec.KProfile} {p : RuleP} (hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
     (hnC : p.ctorC = (iCtor bJ jJ qJ).name)
     (hnp : p.introPar.length = bJ.nparams) (hnf : p.nf = (iCtor bJ jJ qJ).fields.length)
     (hLs : p.ctorLs.length = bJ.uvars)
@@ -55,11 +55,11 @@ theorem aux_declEntries {p : RuleP} (hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
     (hF : CtorFacts E bJ jJ qJ)
     (hTT : TelTyped E p.uvars [] p.tel p.lb p.res)
     {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U)
-    {ls' : List VLevel} (hls'wf : ∀ l ∈ ls', l.WF K.U) (hbl : blockLs bJ ls' = p.ctorLs.map (VLevel.inst ls))
+    {ls' : List VLevel} (hls'wf : ∀ l ∈ ls', l.WF K.U) (hbl : blockLs kp bJ ls' = p.ctorLs.map (VLevel.inst ls))
     {es : List (VExpr × VExpr × List Tok)} {σ' : Subst} {ρ' : SEnv}
     (htel : TelRaw K (rowO K P) (p.tel.map (VExpr.instL ls)) .id ρnil es σ' ρ') :
       ∃ (esM : List (VExpr × VExpr × List Tok)) (σM : Subst) (ρM : SEnv),
-        TelRaw K (rowO K P) (midTgt bJ jJ qJ ls') .id ρnil esM σM ρM ∧
+        TelRaw K (rowO K P) (midTgt kp bJ jJ qJ ls') .id ρnil esM σM ρM ∧
         entArgs esM = (p.asArgs es.length ls).map (·.subst σ') ∧
         ∀ j (hj : j < esM.length) (hj' : j < (p.asArgs es.length ls).length) (A : VExpr),
           E.HasType K.U (p.tel.map (VExpr.instL ls)).reverse ((p.asArgs es.length ls)[j]) A → TyEq K K.Γ (A.subst σ') (esM[j]).1 := by
@@ -93,16 +93,16 @@ theorem aux_declEntries {p : RuleP} (hp : p.Wf) {bJ : SBlock} {jJ qJ : Nat}
     rw [hintroE] at hi
     exact ⟨_, hi⟩
   obtain ⟨A0, hintroT⟩ := hintroT
-  have hresJ := ctor_type_instL hF ls'
+  have hresJ := ctor_type_instL (kp := kp) hF ls'
   rw [hbl] at hresJ
-  have hc0 : (Soulgem.forallTel (ctorTel bJ jJ qJ ls')
+  have hc0 : (Soulgem.forallTel (ctorTel kp bJ jJ qJ ls')
       ((bJ.indApp jJ (bJ.nparams + (iCtor bJ jJ qJ).fields.length) (iCtor bJ jJ qJ).idx).instL lsJ)).ClosedN 0 := by
-    have hh : (Soulgem.forallTel (ctorTel bJ jJ qJ ls')
-        ((bJ.indApp jJ (bJ.nparams + (iCtor bJ jJ qJ).fields.length) (iCtor bJ jJ qJ).idx).instL (blockLs bJ ls'))).ClosedN 0 := by
+    have hh : (Soulgem.forallTel (ctorTel kp bJ jJ qJ ls')
+        ((bJ.indApp jJ (bJ.nparams + (iCtor bJ jJ qJ).fields.length) (iCtor bJ jJ qJ).idx).instL (blockLs kp bJ ls'))).ClosedN 0 := by
       rw [← ctor_type_instL hF ls']; rw [hbl]; exact (hE.closedC hcC).instL
     rwa [hbl] at hh
   have hhead : E.HasType K.U tI.reverse (.const (iCtor bJ jJ qJ).name lsJ)
-      ((Soulgem.forallTel (ctorTel bJ jJ qJ ls')
+      ((Soulgem.forallTel (ctorTel kp bJ jJ qJ ls')
         ((bJ.indApp jJ (bJ.nparams + (iCtor bJ jJ qJ).fields.length) (iCtor bJ jJ qJ).idx).instL lsJ)).subst .id) := by
     rw [subst_id, ← hresJ]; exact HasType.const hcC hlsJwf hlsJlen
   obtain ⟨esR, σR, ρR, htelR, hts, -, -, htyR⟩ := spine_cover henv hΓ₀ hE hI hv hΓf.1 hΓf.2

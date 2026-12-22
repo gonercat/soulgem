@@ -32,17 +32,17 @@ import all Lean.Level
 namespace Sgcheck.U.Walk
 open Lean Lean4Lean Soulgem Soulgem.Spec
 
-theorem plainStepOwed : PlainStepOwed := fun hA hI hP hR hT =>
+theorem plainStepOwed : PlainStepOwed km := fun hA hI hP hR hT =>
   plainStep_proved hA hI hP hT (plainRefusedB_sound hR)
 
-theorem plainStageOwed : PlainStageOwed := fun hA hI hP hR h1 h2 hp hT =>
+theorem plainStageOwed : PlainStageOwed km := fun hA hI hP hR h1 h2 hp hT =>
   plainStage_proved hA hI hP h1 h2 hp hT (plainRefusedB_sound hR)
 
-theorem nestedStepOwed : NestedStepOwed := nestedStep_proved
+theorem nestedStepOwed : NestedStepOwed km := nestedStep_proved
 
-theorem nestedStageOwed : NestedStageOwed := nestedStage_proved
+theorem nestedStageOwed : NestedStageOwed km := nestedStage_proved
 
-theorem owed : Owed := ⟨plainStepOwed, plainStageOwed, nestedStepOwed, nestedStageOwed⟩
+theorem owed : Owed km := ⟨plainStepOwed, plainStageOwed, nestedStepOwed, nestedStageOwed⟩
 
 #print axioms owed
 

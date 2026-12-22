@@ -280,7 +280,7 @@ def cached (Γ : List VExpr) (a b : VExpr) (x : CM VExpr) : CM VExpr :=
   | (none, C) => C.spend.bind fun C =>
     (do let T ← x; modify fun (C : TCache) => C.insertM key T; pure T).run C
 
-/-! ## Lowering (a file that this repository does not hold §9) -/
+/-! ## Lowering -/
 
 /-- The smaller of two optional indices (`none`: no index). -/
 def minO : Option Nat → Option Nat → Option Nat
@@ -349,7 +349,7 @@ def liftM (k : Nat) : VExpr → Nat → CM VExpr
   | .sort u, _ => pure (.sort u)
   | .const c ls, _ => pure (.const c ls)
 
-/-! ## Memoized substitution (a file that this repository does not hold §B.2) -/
+/-! ## Memoized substitution -/
 
 /-- `(b, a, k)`'s answer from the memo, or `x` run with one miss spent and its answer remembered. -/
 def memoIns (b a : VExpr) (k : Nat) (x : CM VExpr) : CM VExpr :=
@@ -474,7 +474,7 @@ def toSort (cv : Conv) (Γ : List VExpr) (S : VExpr) (chk : VExpr → VExpr → 
 def lookupM (Γ : List VExpr) (a b : VExpr) : CM (Option VExpr) :=
   fun C => .ok (C.findP (HKey.of (Γ, a, b)))
 
-/-! ## C1: the closed key (a file that this repository does not hold §10p, §10r) -/
+/-! ## The closed key -/
 
 /-- The least `n` such that `e` has no loose bound variable at or above `n` (`0`: closed). -/
 def looseRange : VExpr → Nat

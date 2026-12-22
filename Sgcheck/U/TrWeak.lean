@@ -109,11 +109,11 @@ theorem getElem?_liftN {n : Nat} : ∀ {k : Nat} {Γ Γ' : List VExpr}, Ctx.Lift
       rw [e]
       simpa using h'
 
-theorem trK_weakN {look : Name → Option (List Name × Expr)} {kv : RecView} {env : VEnv} {rec : List RBlock}
+theorem trK_weakN {kp : Soulgem.Spec.KProfile} {look : Name → Option (List Name × Expr)} {kv : RecView} {env : VEnv} {rec : List RBlock}
     {Us : List Name} {U : Nat} (hO : env.Ordered) {Γk : List Expr} {Γ : List VExpr} {e : Expr} {img : VExpr}
-    (h : TrK look kv env rec Us U Γk Γ e img) :
+    (h : TrK kp look kv env rec Us U Γk Γ e img) :
     noProj e = true → ∀ {n k : Nat} {Γ' : List VExpr}, Ctx.LiftN n k Γ Γ' → ∀ Γk' : List Expr,
-      TrK look kv env rec Us U Γk' Γ' (liftE n e k) (img.liftN n k) := by
+      TrK kp look kv env rec Us U Γk' Γ' (liftE n e k) (img.liftN n k) := by
   induction h with
   | @bvar Γk Γ i A hi =>
     intro _ n k Γ' W Γk'

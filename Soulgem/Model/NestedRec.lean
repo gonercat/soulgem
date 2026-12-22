@@ -18,20 +18,20 @@ open ConLeche ConLeche.SetTheory ConLeche.SetTheory.Tower Lean4Lean Spec BlockSe
 universe u
 variable {V : Type u} [SetTheory V]
 
-noncomputable def Mrec (M : CInterp V) (b : SBlock) (nuser : Nat) : CInterp V := fun x =>
+noncomputable def Mrec (kp : KProfile) (M : CInterp V) (b : SBlock) (nuser : Nat) : CInterp V := fun x =>
   match (auxRecTable b nuser).find? (fun p => decide (p.2 = x)) with
-  | some p => M₃ M b p.1
-  | none => M₃ M b x
+  | some p => M₃ kp M b p.1
+  | none => M₃ kp M b x
 
 theorem Mrec_of_not_fin {M : CInterp V} {b : SBlock} {nuser : Nat} {x : Name}
-    (hx : x ∉ (auxRecTable b nuser).map (·.2)) : Mrec M b nuser x = M₃ M b x := by
+    (hx : x ∉ (auxRecTable b nuser).map (·.2)) : Mrec kp M b nuser x = M₃ kp M b x := by
   unfold Mrec
   rw [List.find?_eq_none.mpr fun p hp h => hx (List.mem_map.mpr ⟨p, hp, by simpa using h⟩)]
 
 theorem Mrec_fin {M : CInterp V} {b : SBlock} {nuser : Nat}
     (hnd : ((auxRecTable b nuser).map (·.2)).Nodup) {p : Name × Name}
         (hp : p ∈ auxRecTable b nuser) :
-    Mrec M b nuser p.2 = M₃ M b p.1 := by
+    Mrec kp M b nuser p.2 = M₃ kp M b p.1 := by
   unfold Mrec
   rw [find?_of_nodup_map (f := (·.2)) hnd hp]
 
@@ -40,7 +40,7 @@ theorem rename_nil (c : Name) : rename [] c = c := rfl
 namespace NWF
 variable {M : CInterp V} {env env₁ envT : VEnv} {b : SBlock} {rec : List RBlock} {tr : Translated}
   {nuser : Nat} {fams : List Fam} {MJf : RBlock → CInterp V} {envJf envJ₁f : RBlock → VEnv}
-  (N : NWF M env env₁ envT b rec tr nuser fams MJf envJf envJ₁f)
+  (N : NWF kp M env env₁ envT b rec tr nuser fams MJf envJf envJ₁f)
   (hRN : RecNames b nuser = true)
   (hfin : ∀ x ∈ (auxRecTable b nuser).map (·.2), env.constants x = none)
   (hrecu : ∀ d < nuser, env.constants (b.recName d) = none)
@@ -105,7 +105,7 @@ theorem ctor_none {c : SCtor} (hc : c ∈ b.ctors) : env₁.constants c.name = n
     simpa using h2
 
 include hRN hfin hrecu hctu in
-theorem Mrec_dom₁ {x : Name} (hx : Dom env₁ x) : Mrec M b nuser x = Setting.Mc M b x := by
+theorem Mrec_dom₁ {x : Name} (hx : Dom env₁ x) : Mrec kp M b nuser x = Setting.Mc M b x := by
   rw [Mrec_of_not_fin fun h => hx (N.fin_none hRN hfin h)]
   rw [M₃_other fun h => by
     obtain ⟨d, hd, rfl⟩ := List.mem_map.mp h
@@ -116,7 +116,7 @@ theorem Mrec_dom₁ {x : Name} (hx : Dom env₁ x) : Mrec M b nuser x = Setting.
 
 include hRN hfin hrecu hctu in
 theorem Mrec_key {x : Name} (hx : Dom env₁ x ∨ x ∈ b.ctors.map (·.name)) :
-    Mrec M b nuser x = Setting.Mc M b x := by
+    Mrec kp M b nuser x = Setting.Mc M b x := by
   rcases hx with hx | hx
   · exact N.Mrec_dom₁ hRN hfin hrecu hctu hx
   have RN := RecNames.spec hRN
@@ -127,7 +127,7 @@ theorem Mrec_key {x : Name} (hx : Dom env₁ x ∨ x ∈ b.ctors.map (·.name)) 
 
 include hRN hfin hrecu hctu in
 theorem restoreHyp_ctor {ls : List Nat} (hl : ls.length = b.uvars) :
-    RestoreHyp (Mrec M b nuser) (Mrec M b nuser) ls tr [] (auxNs tr b nuser) (auxMs tr b nuser)
+    RestoreHyp (Mrec kp M b nuser) (Mrec kp M b nuser) ls tr [] (auxNs tr b nuser) (auxMs tr b nuser)
       (ownLevels b.uvars) b.nparams (fun xs => Ext M ls b.params [] xs) where
   ns_iff := N.ns_iff
   ms_ns := fun _ h => List.mem_append_left _ h
@@ -194,14 +194,14 @@ theorem restoreHyp_ctor {ls : List Nat} (hl : ls.length = b.uvars) :
         (r.b.types[m]!).name c0)
         us0) as0).ClosedN (0 + Ds.length) := by
       rw [Nat.zero_add, hs.nDs]; exact closedN_appN_of trivial (closedN_appN_inv hkc).2
-    have hat := interp_atKey (Mrec M b nuser) ls lv Ds xs.reverse hcl [] rfl
+    have hat := interp_atKey (Mrec kp M b nuser) ls lv Ds xs.reverse hcl [] rfl
     simp only [List.nil_append] at hat
     rw [hrc, interp_EqL _ _ (EqL.appN_congr
       (show (VExpr.const _ us').EqL (.const _ (us0.map (·.inst lv))) from ⟨rfl, hu⟩) has),
       ← atKey_appN_const, hat]
-    have hagM : ∀ x, Dom env x → Mrec M b nuser x = M x := fun x hx =>
+    have hagM : ∀ x, Dom env x → Mrec kp M b nuser x = M x := fun x hx =>
       (N.Mrec_dom₁ hRN hfin hrecu hctu (Dom.mono N.S.le₁ hx)).trans (M₁_other (N.S.not_name hx))
-    have hka : keyArgs (Mrec M b nuser) ls Ds xs.reverse =
+    have hka : keyArgs (Mrec kp M b nuser) ls Ds xs.reverse =
         keyArgs (M₁ M b (carrierFn M b)) ls Ds xs.reverse := by
       unfold keyArgs
       congr 1

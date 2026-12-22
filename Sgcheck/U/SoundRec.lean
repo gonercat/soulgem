@@ -1,6 +1,7 @@
 module
 
 public meta import Sgcheck.U.Inst
+public import Sgcheck.U.SoundNat
 public import Sgcheck.U.SoundConv
 import all Init.Data.ByteArray.Lex
 import all Init.Data.Iterators.Basic
@@ -538,9 +539,20 @@ theorem reduceRec_succ (hM : MetaK env) {cx : Cx} {n : Nat} (hI : ProjInj env cx
     intro major1 st₁ hS₁ hE₁ hq
     have hargs1 : ∀ a ∈ args, a < st₁.s.size := fun a ha => hE₁.lt (hargs a ha)
     simp only [jp1]
-    refine ok_bind _ (ih.whnf c major1 st₁ hS₁ (hx.ext hE₁) hq.1) fun major st₂ hS₂ hE₂ hr => ?_
-    have F2 := hE₁.trans hE₂
-    have hq2 := (hq.ext hS₁ hE₂ hargs1).step hM hS₂.store hr
+    refine ok_bind (fun _ _ => True) ?_ fun pm st₁' hS₁' hE₁' _ => ?_
+    · split
+      · exact ok_bind _ (ih.infer c major1 st₁ hS₁ (hx.ext hE₁) hq.1) fun T st' hS' hE' hT =>
+          ok_weaken (ih.isProp c T st' hS' (hx.ext (hE₁.trans hE')) hT.1) fun _ _ _ _ _ => trivial
+      · exact ok_pure _ hS₁ trivial
+    have hq' := hq.ext hS₁ hE₁' hargs1
+    have hargs1' : ∀ a ∈ args, a < st₁'.s.size := fun a ha => hE₁'.lt (hargs1 a ha)
+    refine ok_bind (fun major st₂ => MajQ env U (.const rec ls) args m major st₂) ?_
+      fun major st₂ hS₂ hE₂ hq2 => ?_
+    · split
+      · exact ok_pure _ hS₁' hq'
+      · exact ok_weaken (ih.whnf c major1 st₁' hS₁' (hx.ext (hE₁.trans hE₁')) hq'.1) fun major st₂ hS₂ hE₂ hr =>
+          (hq'.ext hS₁' hE₂ hargs1').step hM hS₂.store hr
+    have F2 := hE₁.trans (hE₁'.trans hE₂)
     refine ok_bind _ (ok_litOfG (cx := cx) (i := major) hS₂ (hx.ext F2)) fun o st₃ hS₃ hE₃ ho => ?_
     have F3 := F2.trans hE₃
     have hq3 := hq2.ext hS₂ hE₃ (fun a ha => F2.lt (hargs a ha))
@@ -549,7 +561,7 @@ theorem reduceRec_succ (hM : MetaK env) {cx : Cx} {n : Nat} (hI : ProjInj env cx
     dsimp only
     split
     · rename_i hv
-      refine ok_bind _ (ok_ofV hS₃ (Soulgem.Spec.natB (v - 1))) fun j st₄ hS₄ hE₄ hj => ?_
+      refine ok_bind _ (ok_natC hS₃ (v - 1)) fun j st₄ hS₄ hE₄ hj => ?_
       refine ok_bind _ (ok_get hS₄) fun a st₅ hS₅ hE₅ ha => ?_
       subst ha
       have F5 := F3.trans (hE₄.trans hE₅)

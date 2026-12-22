@@ -35,8 +35,9 @@ theorem mod_facts : ModFacts modEnv :=
     (modOp.bleFacts modPins_ok (by decide +kernel) ble_eqns_ok)
     (modOp.subFacts modPins_ok (by decide +kernel) sub_eqns_ok)
 
-theorem mod_step {env : VEnv} {U : Nat} {Γ : List VExpr} (hG : Core.coreEnvOf [.eq] ≤ env)
-    (hB : PinCore modConsts modDefs env) (hN : Soulgem.SpecK.NatIn env) (a b : Nat) :
+theorem mod_step {kp : Soulgem.Spec.KProfile}
+    {env : VEnv} {U : Nat} {Γ : List VExpr} (hG : Core.coreEnvOf [.eq] ≤ env)
+    (hB : PinCore modConsts modDefs env) (hN : Soulgem.SpecK.NatIn kp env) (a b : Nat) :
     env.IsDefEq U Γ (NatStep.mod a b).lhsB (NatStep.mod a b).rhsB (NatStep.mod a b).ty :=
   modOp.step mod_facts hG hB hN a b
 

@@ -1,6 +1,7 @@
 module
 
 public import Sgcheck.U.GluedCore
+public import Soulgem.Model.CoreBase438
 import all Init.Data.Nat.Bitwise.Basic
 import all Init.Data.Repr
 import all Init.Prelude
@@ -150,6 +151,26 @@ theorem coreEnv_ordered : coreEnv.Ordered := by
 theorem injChain_baseU : (Core.coreEnvOf Core.CoreGroup.all).InjChain := by
   rw [coreEnvOf_all]; exact Glued.injChain_coreEnv coreEnv_ordered
 
+theorem coreEnv438_ordered : Core.coreEnv438.Ordered := by
+  have h1 := ordered_consts Core.coreConsts438 [] (envR_nil ▸ .empty) (by decide +kernel)
+  have h2 := ordered_defeqs _ coreDefeqs [] h1 (by decide +kernel)
+  have e : Core.coreEnv438 = envR Core.coreConsts438.reverse
+      [quotDefEq, Nonempty_rec_iota0, Iff_rec_iota0, Eq_rec_iota0] := by
+    refine VEnv.ext ?_ ?_
+    · funext n
+      show lookupC Core.coreConsts438 n = lookupR Core.coreConsts438.reverse n
+      rw [lookupR_reverse Core.coreConsts438_nodup, lookupC_eq_lookupR]
+    · exact (congrArg VEnv.defeqs coreEnv_eq :)
+  rw [e]
+  simpa [coreDefeqs] using h2
+
+theorem coreEnvK_ordered (p : Soulgem.Spec.KProfile) : (Core.coreEnvK p).Ordered := by
+  rcases p with ⟨_, _, _, _, _, _ | _, _⟩
+  · exact coreEnv_ordered
+  · exact coreEnv438_ordered
+
+theorem injChain_baseK (p : Soulgem.Spec.KProfile) : (Core.coreEnvOfK p Core.CoreGroup.all).InjChain := by
+  rw [Core.coreEnvOfK_all]; exact Glued.injChain_coreEnvK p (coreEnvK_ordered p)
 
 /-! Controls -/
 example : chkConsts [] coreConsts.reverse = false := by decide +kernel

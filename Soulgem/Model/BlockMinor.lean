@@ -130,11 +130,11 @@ theorem fctx_closed {j : Nat} (hj : j < b.ntypes) {c : SCtor} (hc : c ∈ (b.typ
 theorem ext_fields {M' : CInterp V} (hM' : IsModel M' env₁) {ls' : List Nat} {ps : List V}
     (hplen : ps.length = b.nparams) {j : Nat} (hj : j < b.ntypes) {c : SCtor}
     (hc : c ∈ (b.types[j]!).ctors) {mid : List V} {D : Nat} (hD : ps.length + mid.length = D)
-    (hpsat : Sat M' (blev b ls') b.params.reverse ps.reverse) (zs : List V) :
+    (hpsat : Sat M' (blev kp b ls') b.params.reverse ps.reverse) (zs : List V) :
     Ext M' ls' ((List.range c.fields.length).map fun a =>
-        b.binder (place (b.nparams + a) (b.σ1 D) (D + a) (c.fields[a]!).ty))
+        b.binder kp (place (b.nparams + a) (b.σ1 D) (D + a) (c.fields[a]!).ty))
             (ps ++ mid).reverse zs ↔
-      Ext M' (blev b ls') (c.fields.map (·.ty)) ps.reverse zs := by
+      Ext M' (blev kp b ls') (c.fields.map (·.ty)) ps.reverse zs := by
   refine ext_transfer (by simp) fun a ha ha' ys hys => ?_
   have ha2 : a < c.fields.length := by simpa using ha'
   have hya : ys.length = a := by
@@ -142,7 +142,7 @@ theorem ext_fields {M' : CInterp V} (hM' : IsModel M' env₁) {ls' : List Nat} {
   have hrev : ys.reverse ++ (ps ++ mid).reverse = (ps ++ mid ++ ys).reverse := by simp
   rw [hrev]
   simp only [List.getElem_map, List.getElem_range]
-  have hsat : Sat M' (blev b ls') (fctx b c a) (ps ++ ys).reverse := by
+  have hsat : Sat M' (blev kp b ls') (fctx b c a) (ps ++ ys).reverse := by
     have := Sat.of_ext hpsat hys
     simpa [fctx, List.map_take] using this
   rw [interp_binder_place hM' S.good₁.1 ls' b (S.fctx_closed hj hc a (Nat.le_of_lt ha2))
@@ -221,19 +221,19 @@ theorem fields_sat {M' : CInterp V} (hag : ∀ x, Dom env₁ x → M' x = Mc M b
   exact Ext.of_sat (by simp [hfl]) h'
 
 theorem ih_mem {M' : CInterp V} (hag : ∀ x, Dom env₁ x → M' x = Mc M b x) (hM' : IsModel M' env₁)
-    {ls' : List Nat} {ps : List V} (hps : Ext M (blev b ls') b.params [] ps) {j : Nat}
+    {ls' : List Nat} {ps : List V} (hps : Ext M (blev kp b ls') b.params [] ps) {j : Nat}
     (hj : j < b.ntypes) {q : Nat} {c : SCtor} (hcq : (ctorsOf b j)[q]? = some c)
     {mots mid : List V} {D : Nat} (hD : ps.length + mid.length = D) (hmidl : b.ntypes ≤ mid.length)
     (hmid : ∀ k < b.ntypes, mid.getD k pt = mots.getD k pt) {fsv : List V}
-    (hfit : FFit M (blev b ls') (carrier M (blev b ls') b ps.reverse) c.fields ps.reverse fsv)
-    {g : V} (hg : g ∈ˢ piSet (pred M (blev b ls') b ps.reverse (j, q, fsv)) (Bnd b mots))
+    (hfit : FFit M (blev kp b ls') (carrier M (blev kp b ls') b ps.reverse) c.fields ps.reverse fsv)
+    {g : V} (hg : g ∈ˢ piSet (pred M (blev kp b ls') b ps.reverse (j, q, fsv)) (Bnd b mots))
     {a : Nat} {xs : List VExpr} {k : Nat} {idx : List VExpr} (hR : (a, xs, k, idx) ∈ c.recFields)
     (ys : List V) {E : Nat} (hE : D + fsv.length + ys.length = E) :
-    ihVal M (blev b ls') ps.reverse g fsv (a, xs, k, idx) ∈ˢ
+    ihVal M (blev kp b ls') ps.reverse g fsv (a, xs, k, idx) ∈ˢ
       interp M' ls' (Spec.forallTel ((List.range xs.length).map fun e =>
-          b.binder (place (b.nparams + a + e) (b.σ2 a D E) (E + e) xs[e]!))
+          b.binder kp (place (b.nparams + a + e) (b.σ2 a D E) (E + e) xs[e]!))
         (.app (appN (var (E + xs.length) (b.nparams + k))
-            (idx.map fun t => b.sh (place (b.nparams + a + xs.length) (b.σ2 a D E)
+            (idx.map fun t => b.sh kp (place (b.nparams + a + xs.length) (b.σ2 a D E)
                 (E + xs.length) t)))
           (appN (var (E + xs.length) (D + a)) (vars (E + xs.length) E xs.length))))
         (ps ++ mid ++ fsv ++ ys).reverse := by
@@ -241,11 +241,11 @@ theorem ih_mem {M' : CInterp V} (hag : ∀ x, Dom env₁ x → M' x = Mc M b x) 
   obtain ⟨ha, hcert⟩ := recFields_mem hR
   simp only at ha hcert
   obtain ⟨hk, hidxl, hxs, hidx, hann, hcl, hidxc⟩ := S.rec_field hj hc ha hcert
-  have hl := blev_length b ls'
+  have hl := blev_length kp b ls'
   have hplen : ps.length = b.nparams := by rw [Ext.length_eq M _ hps]; rfl
   have hfl : fsv.length = c.fields.length := hfit.length_eq
   obtain ⟨hpS, hfE⟩ := S.fields_sat hag hl hps hj hc hfit
-  have hsatA : Sat M' (blev b ls') (fctx b c a) (ps ++ fsv.take a).reverse := by
+  have hsatA : Sat M' (blev kp b ls') (fctx b c a) (ps ++ fsv.take a).reverse := by
     have h1 := (Ext.split (As := (c.fields.map (·.ty)).take a) (Bs := (c.fields.map (·.ty)).drop a)
       (by rw [List.take_append_drop]; exact hfE)).1
     have h2 := Sat.of_ext hpS h1
@@ -261,9 +261,9 @@ theorem ih_mem {M' : CInterp V} (hag : ∀ x, Dom env₁ x → M' x = Mc M b x) 
   simp only []
   have hcert' : (c.fields[a]).cert = .recursive xs k idx := by
     rw [← hcert, List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem ha]; rfl
-  rw [piTel_transfer (M₂ := M) (ls₂ := blev b ls') (Bs := xs) (ρ₂ := pre ps.reverse fsv a)
+  rw [piTel_transfer (M₂ := M) (ls₂ := blev kp b ls') (Bs := xs) (ρ₂ := pre ps.reverse fsv a)
     (B₂ := fun ρ' => Bnd b mots
-      (recCall M (blev b ls') ps.reverse fsv a k idx (ρ'.take xs.length).reverse))
+      (recCall M (blev kp b ls') ps.reverse fsv a k idx (ρ'.take xs.length).reverse))
     (by simp) (fun e he he' zs hzs => ?bind) fun zs hzs => ?body]
   · refine lamTel_mem_piTel fun zs hzs => ?_
     have hzl : zs.length = xs.length := Ext.length_eq _ _ hzs
@@ -284,7 +284,7 @@ theorem ih_mem {M' : CInterp V} (hag : ∀ x, Dom env₁ x → M' x = Mc M b x) 
     have hpull := pull_σ2 b (mid := mid) (fs := fsv) (mid2 := ys) (zs := zs) hplen hD hE
       (Nat.le_of_lt (hfl ▸ ha))
     rw [hze] at hpull
-    have hzs' : Ext M' (blev b ls') (xs.take e) (ps ++ fsv.take a).reverse zs := by
+    have hzs' : Ext M' (blev kp b ls') (xs.take e) (ps ++ fsv.take a).reverse zs := by
       have := (Ext.congrM (fun _ h => h) fun A hA => hag' A (List.mem_of_mem_take hA)).mp hzs
       simpa [pre] using this
     rw [interp_binder_place hM' S.good₁.1 ls' b (hcl e (Nat.le_of_lt he')) (b.nparams + a + e)
@@ -366,24 +366,24 @@ theorem ctor_idx {j : Nat} (hj : j < b.ntypes) {c : SCtor} (hc : c ∈ (b.types[
   rwa [hlen] at this
 
 theorem minor_apply {M' : CInterp V} (hag : ∀ x, Dom env₁ x → M' x = Mc M b x)
-    (hM' : IsModel M' env₁) {ls' : List Nat} {ps : List V} (hps : Ext M (blev b ls') b.params [] ps)
+    (hM' : IsModel M' env₁) {ls' : List Nat} {ps : List V} (hps : Ext M (blev kp b ls') b.params [] ps)
     {j : Nat} (hj : j < b.ntypes) {q : Nat} {c : SCtor} (hcq : (ctorsOf b j)[q]? = some c)
     (hctor : M' c.name = fun ls => ctorVal b (Mc M b) ls q c)
     {mots mid : List V} {D : Nat} (hD : ps.length + mid.length = D) (hmidl : b.ntypes ≤ mid.length)
     (hmid : ∀ k < b.ntypes, mid.getD k pt = mots.getD k pt) {fsv : List V}
-    (hfit : FFit M (blev b ls') (carrier M (blev b ls') b ps.reverse) c.fields ps.reverse fsv)
-    {g : V} (hg : g ∈ˢ piSet (pred M (blev b ls') b ps.reverse (j, q, fsv)) (Bnd b mots))
-    {mn : V} (hmn : mn ∈ˢ interp M' ls' (b.minorTy j c D) (ps ++ mid).reverse) :
-    (fsv ++ c.recFields.map (ihVal M (blev b ls') ps.reverse g fsv)).foldl app mn ∈ˢ
-      Bnd b mots (tagged j (cidx M (blev b ls') ps.reverse c fsv) (enc (blev b ls') b q fsv)) := by
+    (hfit : FFit M (blev kp b ls') (carrier M (blev kp b ls') b ps.reverse) c.fields ps.reverse fsv)
+    {g : V} (hg : g ∈ˢ piSet (pred M (blev kp b ls') b ps.reverse (j, q, fsv)) (Bnd b mots))
+    {mn : V} (hmn : mn ∈ˢ interp M' ls' (b.minorTy kp j c D) (ps ++ mid).reverse) :
+    (fsv ++ c.recFields.map (ihVal M (blev kp b ls') ps.reverse g fsv)).foldl app mn ∈ˢ
+      Bnd b mots (tagged j (cidx M (blev kp b ls') ps.reverse c fsv) (enc (blev kp b ls') b q fsv)) := by
   have hc : c ∈ (b.types[j]!).ctors := List.mem_of_getElem? hcq
-  have hl := blev_length b ls'
+  have hl := blev_length kp b ls'
   have hplen : ps.length = b.nparams := by rw [Ext.length_eq M _ hps]; rfl
   have hfl : fsv.length = c.fields.length := hfit.length_eq
   obtain ⟨hpS, hfE⟩ := S.fields_sat hag hl hps hj hc hfit
   obtain ⟨hidxl, hidx⟩ := S.ctor_idx hj hc
   let R := c.recFields
-  let ihv := R.map (ihVal M (blev b ls') ps.reverse g fsv)
+  let ihv := R.map (ihVal M (blev kp b ls') ps.reverse g fsv)
   unfold SBlock.minorTy at hmn
   simp only [] at hmn
   rw [interp_forallTel] at hmn
@@ -393,9 +393,9 @@ theorem minor_apply {M' : CInterp V} (hag : ∀ x, Dom env₁ x → M' x = Mc M 
       let E := D + c.fields.length + r
       let nx := xs.length
       let xsP := (List.range nx).map fun e =>
-        b.binder (place (b.nparams + a + e) (b.σ2 a D E) (E + e) xs[e]!)
+        b.binder kp (place (b.nparams + a + e) (b.σ2 a D E) (E + e) xs[e]!)
       let d := E + nx
-      let idxP := idx.map fun t => b.sh (place (b.nparams + a + nx) (b.σ2 a D E) d t)
+      let idxP := idx.map fun t => b.sh kp (place (b.nparams + a + nx) (b.σ2 a D E) d t)
       Spec.forallTel xsP (.app (appN (var d (b.nparams + k)) idxP)
         (appN (var d (D + a)) (vars d E nx))))
       (fsv.reverse ++ (ps ++ mid).reverse) ihv := by
@@ -407,11 +407,11 @@ theorem minor_apply {M' : CInterp V} (hag : ∀ x, Dom env₁ x → M' x = Mc M 
     rw [hR]
     rcases hx : R[r] with ⟨a, xs, k, idx⟩
     have hmem : (a, xs, k, idx) ∈ c.recFields := hx ▸ List.getElem_mem hr
-    have htk : ((R.map (ihVal M (blev b ls') ps.reverse g fsv)).take r).length = r := by
+    have htk : ((R.map (ihVal M (blev kp b ls') ps.reverse g fsv)).take r).length = r := by
       simp; omega
-    have hrev : ((R.map (ihVal M (blev b ls') ps.reverse g fsv)).take r).reverse ++
+    have hrev : ((R.map (ihVal M (blev kp b ls') ps.reverse g fsv)).take r).reverse ++
         (fsv.reverse ++ (ps ++ mid).reverse) =
-        (ps ++ mid ++ fsv ++ (R.map (ihVal M (blev b ls') ps.reverse g fsv)).take r).reverse := by
+        (ps ++ mid ++ fsv ++ (R.map (ihVal M (blev kp b ls') ps.reverse g fsv)).take r).reverse := by
       simp
     simp only []
     rw [hrev]
@@ -437,15 +437,15 @@ theorem minor_apply {M' : CInterp V} (hag : ∀ x, Dom env₁ x → M' x = Mc M 
       List.take_left]
   rw [hmot, hd0, hdD] at h
   simp only [interp, hctor] at h
-  have hpsc : Ext (Mc M b) (blev b ls') b.params [] ps :=
+  have hpsc : Ext (Mc M b) (blev kp b ls') b.params [] ps :=
     (Ext.congrM (M := M) (M' := Mc M b) (fun _ h => h) fun A hA =>
       (S.free₀ (S.params_consts' A hA)).mono fun _ h => h.symm).mp hps
-  have hfsc : Ext (Mc M b) (blev b ls') (c.fields.map (·.ty)) ps.reverse fsv := by
+  have hfsc : Ext (Mc M b) (blev kp b ls') (c.fields.map (·.ty)) ps.reverse fsv := by
     refine (Ext.congrM (M := M') (M' := Mc M b) (fun x hx => hag x hx) fun A hA => ?_).mp hfE
     exact S.fctx_consts hj hc c.fields.length (Nat.le_refl _) A
         (by simp only [fctx, List.take_length, List.mem_reverse, List.mem_append]; exact .inr hA)
-  have hval : (ps ++ fsv).foldl app (ctorVal b (Mc M b) (blev b ls') q c) =
-      enc (blev b ls') b q fsv := by
+  have hval : (ps ++ fsv).foldl app (ctorVal b (Mc M b) (blev kp b ls') q c) =
+      enc (blev kp b ls') b q fsv := by
     unfold ctorVal
     rw [List.foldl_append, apps_lamTel hpsc]
     simp only [List.append_nil]
@@ -453,13 +453,13 @@ theorem minor_apply {M' : CInterp V} (hag : ∀ x, Dom env₁ x → M' x = Mc M 
     have htk : (fsv.reverse ++ ps.reverse).take c.fields.length = fsv.reverse :=
       (List.take_append_of_le_length (by simp [hfl])).trans (List.take_of_length_le (by simp [hfl]))
     rw [htk, List.reverse_reverse]
-  have hval' : List.foldl app (ctorVal b (Mc M b) (List.map (VLevel.eval ls') b.blockLevels) q c)
-      (ps ++ fsv) = enc (blev b ls') b q fsv := hval
+  have hval' : List.foldl app (ctorVal b (Mc M b) (List.map (VLevel.eval ls') (b.blockLevels kp)) q c)
+      (ps ++ fsv) = enc (blev kp b ls') b q fsv := hval
   rw [hval'] at h
-  have hidx' : ((c.idx.map fun t => b.sh (place (b.nparams + c.fields.length) (b.σ1 D)
+  have hidx' : ((c.idx.map fun t => b.sh kp (place (b.nparams + c.fields.length) (b.σ1 D)
       (D + c.fields.length + c.recFields.length) t)).map fun x =>
         interp M' ls' x (ps ++ mid ++ fsv ++ ihv).reverse) =
-      c.idx.map (interp M (blev b ls') · (fsv.reverse ++ ps.reverse)) := by
+      c.idx.map (interp M (blev kp b ls') · (fsv.reverse ++ ps.reverse)) := by
     rw [List.map_map]
     apply List.map_congr_left
     intro t ht
@@ -485,13 +485,13 @@ theorem minor_apply {M' : CInterp V} (hag : ∀ x, Dom env₁ x → M' x = Mc M 
 theorem hMin {M' : CInterp V} (hag : ∀ x, Dom env₁ x → M' x = Mc M b x) (hM' : IsModel M' env₁)
     (hctor : ∀ j < b.ntypes, ∀ q c, (ctorsOf b j)[q]? = some c →
       M' c.name = fun ls => ctorVal b (Mc M b) ls q c)
-    {ls' : List Nat} {ps : List V} (hps : Ext M (blev b ls') b.params [] ps)
+    {ls' : List Nat} {ps : List V} (hps : Ext M (blev kp b ls') b.params [] ps)
     {mots mins : List V} (hmotl : mots.length = b.ntypes) (hminl : b.nctors ≤ mins.length)
     (hmins : ∀ j < b.ntypes, ∀ q c, (ctorsOf b j)[q]? = some c →
       mins.getD (b.ctorBase j + q) pt ∈ˢ interp M' ls'
-        (b.minorTy j c (b.nparams + b.ntypes + b.ctorBase j + q))
+        (b.minorTy kp j c (b.nparams + b.ntypes + b.ctorBase j + q))
         (ps ++ mots ++ mins.take (b.ctorBase j + q)).reverse) :
-    HMin M (blev b ls') b ps.reverse mots mins := by
+    HMin M (blev kp b ls') b ps.reverse mots mins := by
   intro u d hd g hg
   obtain ⟨m, q, fsv⟩ := d
   obtain ⟨i, _, ⟨c, hc, hfit, rfl⟩, rfl⟩ := hd

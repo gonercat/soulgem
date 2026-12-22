@@ -39,22 +39,22 @@ theorem padE_core {n : Nat} {es : List (VExpr × VExpr × List Tok)} (h : n ≤ 
     (padE n es).take n ++ (padE n es).drop (n + 2) = es := by
   rw [padE_take h, padE_drop h, List.take_append_drop]
 
-theorem ctor_inj_plain (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
-    (H : EtaEnv E b c) (hctx : CtxOK E b b.params.reverse b.nparams) {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U)
+theorem ctor_inj_plain {kp : Soulgem.Spec.KProfile} (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hle : E ≤ K.env)
+    (H : EtaEnv kp E b c) (hctx : CtxOK E b b.params.reverse b.nparams) {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U)
     {es1 es2 : List (VExpr × VExpr × List Tok)} (h1 : es1.length = b.nparams + c.fields.length)
     (h2 : es2.length = b.nparams + c.fields.length)
     (W1 : Ctx.SubstEq K.env K.U K.Γ (entσ .id es1) (entσ .id es1)
-      ((b.fieldCtx c c.fields.length).map (VExpr.instL (blockLs b ls))))
+      ((b.fieldCtx c c.fields.length).map (VExpr.instL (blockLs kp b ls))))
     (W2 : Ctx.SubstEq K.env K.U K.Γ (entσ .id es2) (entσ .id es2)
-      ((b.fieldCtx c c.fields.length).map (VExpr.instL (blockLs b ls))))
+      ((b.fieldCtx c c.fields.length).map (VExpr.instL (blockLs kp b ls))))
     (Wp : Ctx.SubstEq K.env K.U K.Γ (entσ .id (es1.take b.nparams)) (entσ .id (es2.take b.nparams))
-      ((b.fieldCtx c 0).map (VExpr.instL (blockLs b ls))))
-    (hmk : K.env.IsDefEq K.U K.Γ (((b.mkTm c b.nparams).instL (blockLs b ls)).subst (entσ .id es1))
-      (((b.mkTm c b.nparams).instL (blockLs b ls)).subst (entσ .id es2))
-      (((b.Sd b.nparams).instL (blockLs b ls)).subst (entσ .id (es1.take b.nparams)))) :
+      ((b.fieldCtx c 0).map (VExpr.instL (blockLs kp b ls))))
+    (hmk : K.env.IsDefEq K.U K.Γ (((b.mkTm c b.nparams).instL (blockLs kp b ls)).subst (entσ .id es1))
+      (((b.mkTm c b.nparams).instL (blockLs kp b ls)).subst (entσ .id es2))
+      (((b.Sd b.nparams).instL (blockLs kp b ls)).subst (entσ .id (es1.take b.nparams)))) :
     ∀ a (ha : a < c.fields.length), K.env.IsDefEq K.U K.Γ (es1[b.nparams + a]'(by omega)).2.1
       (es2[b.nparams + a]'(by omega)).2.1
-      ((((c.fields[a]!).ty).instL (blockLs b ls)).subst
+      ((((c.fields[a]!).ty).instL (blockLs kp b ls)).subst
         (entσ .id (es1.take b.nparams ++ (es1.drop b.nparams).take a))) := by
   have hl1 : b.nparams ≤ es1.length := by omega
   have hl2 : b.nparams ≤ es2.length := by omega
@@ -68,9 +68,9 @@ theorem ctor_inj_plain (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType 
   have key := ctor_inj hKo hΓ₀ hle H hctx hls hP1 hP2 (by rw [p1]; exact W1) (by rw [p2]; exact W2)
     (by rw [tk1, tk2]; exact Wp)
     (by
-      have e1 : b.mkA c ls (padE b.nparams es1) = ((b.mkTm c b.nparams).instL (blockLs b ls)).subst (entσ .id es1) := by
+      have e1 : b.mkA kp c ls (padE b.nparams es1) = ((b.mkTm c b.nparams).instL (blockLs kp b ls)).subst (entσ .id es1) := by
         unfold mkA; rw [p1]
-      have e2 : b.mkA c ls (padE b.nparams es2) = ((b.mkTm c b.nparams).instL (blockLs b ls)).subst (entσ .id es2) := by
+      have e2 : b.mkA kp c ls (padE b.nparams es2) = ((b.mkTm c b.nparams).instL (blockLs kp b ls)).subst (entσ .id es2) := by
         unfold mkA; rw [p2]
       rw [e1, e2, tk1]; exact hmk)
   intro a ha
@@ -98,19 +98,19 @@ section Fit
 variable {K : Base} {P : RowKind} (henv : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U))
 
 include henv hΓ₀ in
-theorem midTgt_fits {bJ : SBlock} {jJ qJ : Nat} {E : VEnv} (hE : E.Ordered) (hv : Valid K (rowO K P) E)
+theorem midTgt_fits {kp : Soulgem.Spec.KProfile} {bJ : SBlock} {jJ qJ : Nat} {E : VEnv} (hE : E.Ordered) (hv : Valid K (rowO K P) E)
     (hF : CtorFacts E bJ jJ qJ) {ls' : List VLevel} (hls' : ∀ l ∈ ls', l.WF K.U)
     {esM : List (VExpr × VExpr × List Tok)} {σM : Subst} {ρM : SEnv}
-    (hM : TelRaw K (rowO K P) (midTgt bJ jJ qJ ls') .id ρnil esM σM ρM) :
+    (hM : TelRaw K (rowO K P) (midTgt kp bJ jJ qJ ls') .id ρnil esM σM ρM) :
     σM = entσ .id esM ∧
     Ctx.SubstEq K.env K.U K.Γ σM σM ((bJ.fieldCtx (iCtor bJ jJ qJ) (iCtor bJ jJ qJ).fields.length).map
-      (VExpr.instL (blockLs bJ ls'))) := by
-  have hTT := (telTyped_of_get hF.midOK).instL (blockLs_wf (b := bJ) hls')
+      (VExpr.instL (blockLs kp bJ ls'))) := by
+  have hTT := (telTyped_of_get hF.midOK).instL (blockLs_wf (kp := kp) (b := bJ) hls')
   have hTy := TelTyped.isType hE hTT trivial
   have hfit := (TelRaw.fitsR henv hΓ₀ hE hv hM (Γ0 := []) trivial hTy (fits_nil _ _ _)).2
   refine ⟨(TelRaw.ent hM).1, ?_⟩
-  have e : (midTgt bJ jJ qJ ls').reverse ++ [] = ((bJ.fieldCtx (iCtor bJ jJ qJ) (iCtor bJ jJ qJ).fields.length).map
-      (VExpr.instL (blockLs bJ ls'))) := by
+  have e : (midTgt kp bJ jJ qJ ls').reverse ++ [] = ((bJ.fieldCtx (iCtor bJ jJ qJ) (iCtor bJ jJ qJ).fields.length).map
+      (VExpr.instL (blockLs kp bJ ls'))) := by
     simp [midTgt, SBlock.fieldCtx, List.map_reverse]
   rw [e] at hfit
   exact hfit.sub12

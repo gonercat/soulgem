@@ -105,7 +105,7 @@ theorem addFold_cons_mono {e1 e2 r1 r2 : VEnv} {cs : List (Name × VConstant)}
     · rw [hn2 x hx] at hold2; cases hold2
   · exact VEnv.LE.constants hl2 (hle c ci hold)
 
-theorem add_cons_mono {b : SBlock} {e1 e2 r1 r2 : VEnv} (h1 : b.add e1 = some r1) (h2 : b.add e2 = some r2)
+theorem add_cons_mono {kp : Soulgem.Spec.KProfile} {b : SBlock} {e1 e2 r1 r2 : VEnv} (h1 : b.add kp e1 = some r1) (h2 : b.add kp e2 = some r2)
     (hle : ∀ c ci, e1.constants c = some ci → e2.constants c = some ci) :
     ∀ c ci, r1.constants c = some ci → r2.constants c = some ci := by
   obtain ⟨a1, a2, a3, t1, t2, t3, rfl⟩ := BlockModel.add_spec h1
@@ -185,14 +185,14 @@ theorem IdOK.pre {U S envS} {ts ts' : TSt} {j : Nat} (h : IdOK U S envS ts j) (h
     IdOK U S envS ts' j :=
   ⟨Nat.lt_of_lt_of_le h.1 hp.size, let ⟨fe, h1, h2, h3, h4⟩ := h.2; ⟨fe, (hp.tm j h.1).trans h1, h2, h3, h4⟩⟩
 
-theorem projIdStep_sound (b : SBlock) (ps : PSite) (env₁ : VEnv) {p : Array (Option Nat) × TSt × Tr} (hso : SOk p.2.1.u)
+theorem projIdStep_sound {kp : Soulgem.Spec.KProfile} (b : SBlock) (ps : PSite) (env₁ : VEnv) {p : Array (Option Nat) × TSt × Tr} (hso : SOk p.2.1.u)
     (i : Nat) :
-    ∃ x? : Option Nat, (projIdStep b ps env₁ p i).1 = p.1.push x? ∧
-      (∀ x, x? = some x → IdOK b.uvars (b.types[0]!).name env₁ (projIdStep b ps env₁ p i).2.1 x) ∧
-      SOk (projIdStep b ps env₁ p i).2.1.u ∧ StPre p.2.1.u (projIdStep b ps env₁ p i).2.1.u ∧
-      (projIdStep b ps env₁ p i).2.1.src = p.2.1.src := by
+    ∃ x? : Option Nat, (projIdStep kp b ps env₁ p i).1 = p.1.push x? ∧
+      (∀ x, x? = some x → IdOK b.uvars (b.types[0]!).name env₁ (projIdStep kp b ps env₁ p i).2.1 x) ∧
+      SOk (projIdStep kp b ps env₁ p i).2.1.u ∧ StPre p.2.1.u (projIdStep kp b ps env₁ p i).2.1.u ∧
+      (projIdStep kp b ps env₁ p i).2.1.src = p.2.1.src := by
   unfold projIdStep
-  obtain ⟨j, ts1, hr⟩ := runTM_ofV p.2.1 (Soulgem.Spec.lamTel (ps.tel.map Soulgem.Spec.consumeAnn) (ps.body i))
+  obtain ⟨j, ts1, hr⟩ := runTM_ofV p.2.1 (Soulgem.Spec.lamTel (ps.tel.map Soulgem.Spec.consumeAnn) (ps.body kp i))
   obtain ⟨hso1, hpre1, hj, hjt, hsrc⟩ := sok_ofV_run hso hr
   simp only [hr]
   split
@@ -210,10 +210,10 @@ open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK Soulgem.SpecK.Transfer So
 
 /-! ## The projection templates: the two folds -/
 
-theorem projId_fold_sound (b : SBlock) (ps : PSite) (env₁ : VEnv) {ts0 : TSt} (_h0 : SOk ts0.u) :
+theorem projId_fold_sound {kp : Soulgem.Spec.KProfile} (b : SBlock) (ps : PSite) (env₁ : VEnv) {ts0 : TSt} (_h0 : SOk ts0.u) :
     ∀ (xs : List Nat) (p : Array (Option Nat) × TSt × Tr), SOk p.2.1.u → StPre ts0.u p.2.1.u → p.2.1.src = ts0.src →
       (∀ x, some x ∈ p.1.toList → IdOK b.uvars (b.types[0]!).name env₁ p.2.1 x) →
-      let q := xs.foldl (projIdStep b ps env₁) p
+      let q := xs.foldl (projIdStep kp b ps env₁) p
       SOk q.2.1.u ∧ StPre ts0.u q.2.1.u ∧ q.2.1.src = ts0.src ∧
         ∀ x, some x ∈ q.1.toList → IdOK b.uvars (b.types[0]!).name env₁ q.2.1 x := by
   intro xs
@@ -325,10 +325,10 @@ theorem projPhase_sound {cfg : Cfg} {st : SwSt} {ts : TSt} {b : SBlock} {env₁ 
     · rename_i hnn
       split
       · dsimp only
-        generalize hid : (List.range (PSite.block b' c').nfields).foldl (projIdStep b (PSite.block b' c') env₁) (#[], ts, #[]) = q1
+        generalize hid : (List.range (PSite.block b' c').nfields).foldl (projIdStep cfg.km.prof b (PSite.block b' c') env₁) (#[], ts, #[]) = q1
         obtain ⟨ids, ts1, tr1⟩ := q1
         dsimp only
-        have hId := projId_fold_sound b (PSite.block b' c') env₁ hso (List.range (PSite.block b' c').nfields)
+        have hId := projId_fold_sound (kp := cfg.km.prof) b (PSite.block b' c') env₁ hso (List.range (PSite.block b' c').nfields)
           (#[], ts, #[]) hso (StPre.refl _) rfl (fun x hx => by simp at hx)
         rw [hid] at hId
         obtain ⟨hs1, hp1, hsrc1, hids⟩ := hId
@@ -373,7 +373,7 @@ theorem rulesVAdd_get (dqs : List VDefEq) : ∀ (m : Std.HashMap Name (Array VDe
   | nil => intro m r i df h; exact Or.inl h
   | cons dq dqs ih =>
     intro m r i df h
-    unfold rulesVAdd ShareCommon.shareCommon' at h
+    unfold rulesVAdd ShareCommon.shareCommon at h
     rw [List.foldl_cons] at h
     have h' := ih _ r i df h
     rcases h' with h' | h'
@@ -393,7 +393,7 @@ theorem rulesVAdd_pres (dqs : List VDefEq) : ∀ (m : Std.HashMap Name (Array VD
   | nil => intro m r i df h; exact h
   | cons dq dqs ih =>
     intro m r i df h
-    unfold rulesVAdd ShareCommon.shareCommon'; rw [List.foldl_cons]
+    unfold rulesVAdd ShareCommon.shareCommon; rw [List.foldl_cons]
     apply ih
     by_cases hr : vhead (lamBody dq.lhs) = r
     · subst hr
@@ -436,36 +436,51 @@ theorem etaFold_get (cfg : Cfg) (st : SwSt) (ctyI : Std.HashMap Name (Nat × Nat
       simp only [show ¬ (vhead (lamBody dq.rhs) == k) = true by simpa using hne dq (List.mem_cons_self ..)]
       exact h
 
-theorem plainEtas_head {tys : List InductiveType} {b : SBlock} (hM : (List.range b.ntypes).filterMap b.etaRuleM = [])
-    {dq : VDefEq} (hd : dq ∈ plainEtas tys b) : vhead (lamBody dq.rhs) ∈ plainNames b := by
+theorem plainEtas_head {kp : Soulgem.Spec.KProfile} {tys : List InductiveType} {b : SBlock}
+    {dq : VDefEq} (hd : dq ∈ plainEtas kp tys b) : vhead (lamBody dq.rhs) ∈ plainNames b := by
   unfold plainEtas at hd
   split at hd
   · cases hd
-  have hmem : ∀ c : SCtor, b.etaCtor? = some c → c.name ∈ plainNames b := by
+  have hmem : ∀ c : SCtor, b.etaCtor? kp = some c → c.name ∈ plainNames b := by
     intro c hc
     obtain ⟨t, ht, -, -, hct, -⟩ := BlockModel.etaCtor_spec hc
     simp [plainNames, SBlock.ctors, ht, hct]
   unfold SBlock.etaRules at hd
-  rw [hM] at hd
-  simp only [List.append_nil, List.mem_append, Option.mem_toList] at hd
-  rcases hd with hd | hd
+  simp only [List.mem_append, Option.mem_toList] at hd
+  rcases hd with (hd | hd) | hd
+  rotate_right
+  · obtain ⟨j, -, hM⟩ := List.mem_filterMap.1 hd
+    obtain ⟨c, hc⟩ : ∃ c, b.etaCtorM? kp j = some c := by
+      cases h : b.etaCtorM? kp j with
+      | none => simp [SBlock.etaRuleM, h] at hM
+      | some c => exact ⟨c, rfl⟩
+    obtain ⟨-, hj, -, hcs, -⟩ := BlockModel.etaCtorM_spec hc
+    rw [BlockModel.etaRuleM_eq hc] at hM
+    obtain rfl := Option.some.inj hM
+    dsimp only [BlockModel.ruleM]
+    rw [vhead_lamBody_lamTel]
+    have hct : c ∈ (b.types[j]!).ctors := by rw [show (b.types[j]!).ctors = BlockSem.ctorsOf b j from rfl, hcs]; simp
+    have htm : b.types[j]! ∈ b.types := by rw [getElem!_pos b.types j hj]; exact List.getElem_mem hj
+    have : c ∈ b.ctors := List.mem_flatMap.2 ⟨_, htm, hct⟩
+    simp only [plainNames, List.mem_append, List.mem_map]
+    exact .inl (.inr ⟨c, this, rfl⟩)
   · unfold SBlock.etaRuleS at hd
-    cases hc : b.etaCtor? with
+    cases hc : b.etaCtor? kp with
     | none => simp [hc] at hd
     | some c =>
       simp [hc] at hd
       subst hd
       rw [vhead_lamBody_lamTel]; exact hmem c hc
   · unfold SBlock.etaRule at hd
-    cases hc : b.etaCtor? with
+    cases hc : b.etaCtor? kp with
     | none => simp [hc] at hd
     | some c =>
       simp [hc] at hd
       subst hd
       rw [vhead_lamBody_lamTel]; exact hmem c hc
 
-theorem plainNames_sub (b : SBlock) {c : Name} (hc : c ∈ plainNames b) :
-    c ∈ (typeConsts b ++ ctorConsts b ++ recConsts b).map (·.1) := by
+theorem plainNames_sub {kp : Soulgem.Spec.KProfile} (b : SBlock) {c : Name} (hc : c ∈ plainNames b) :
+    c ∈ (typeConsts b ++ ctorConsts b ++ recConsts kp b).map (·.1) := by
   unfold plainNames at hc
   simp only [List.mem_append] at hc
   simp only [List.map_append, List.mem_append]
@@ -490,25 +505,25 @@ theorem dsNow_grow {st stF : SwSt}
 theorem plainBlock_pass {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDecl} {rec : List RBlock} {ds : List VDefEq}
     {spP : SpS} {lps : List Name} {nps : Nat} {tys : List InductiveType} {recs : List KRec} {b : SBlock}
     (R : RowEnv cfg st envP env E rec ds (.inductDecl lps nps tys false)) (hsp : spP.Inv E)
-    (hbk : buildK linkFuel st.ix.look st.ix.kv (typeOfEnvV st.ix.kv.small st.env) st.rs lps nps tys = some b)
+    (hbk : buildK cfg.km.prof linkFuel st.ix.look (st.ix.kv cfg.km) (typeOfEnvV (st.ix.kv cfg.km).small st.env) st.rs lps nps tys = some b)
     (hrow : (plainBlock cfg st ⟨.inductDecl lps nps tys false, recs⟩ spP lps nps tys b).1 = true) :
-    ∃ env' envπ env₁ env₂, (∃ ax, AdmitsKT ax baseU E envP rec) ∧
-      PlainPrem baseU E envP env env' envπ rec lps nps tys recs linkFuel b ∧ plainRefusedB tys b = true ∧
-      b.withTypes env = some env₁ ∧ addFold env₁ (ctorConsts b) = some env₂ ∧ Typed env₂ (plainGen tys b) envπ ∧
+    ∃ env' envπ env₁ env₂, (∃ ax, AdmitsKT cfg.km ax (baseU cfg.km.prof) E envP rec) ∧
+      PlainPrem cfg.km (baseU cfg.km.prof) E envP env env' envπ rec lps nps tys recs linkFuel b ∧ plainRefusedB cfg.km.prof tys b = true ∧
+      b.withTypes env = some env₁ ∧ addFold env₁ (ctorConsts b) = some env₂ ∧ Typed env₂ (plainGen cfg.km.prof tys b) envπ ∧
       SwInv cfg (plainBlock cfg st ⟨.inductDecl lps nps tys false, recs⟩ spP lps nps tys b).2.1 envπ ∧
-      (((typeConsts b ++ ctorConsts b ++ recConsts b).map (·.1)).all (!isLitVB ·) = true) ∧
-      (st.litOn = true → blockFreeB b = true) ∧ env ≤ envπ ∧ (∀ c, c ∉ plainNames b → envπ.constants c = env.constants c) ∧
+      (((typeConsts b ++ ctorConsts b ++ recConsts cfg.km.prof b).map (·.1)).all (!isLitVB ·) = true) ∧
+      (st.litOn = true → blockFreeB cfg.km.prof b = true) ∧ env ≤ envπ ∧ (∀ c, c ∉ plainNames b → envπ.constants c = env.constants c) ∧
       (∀ s, litName s ∉ plainNames b ∧ litNameQ s ∉ plainNames b ∧ litNameV s ∉ plainNames b) ∧
       StPre st.ts.u (plainBlock cfg st ⟨.inductDecl lps nps tys false, recs⟩ spP lps nps tys b).2.1.ts.u ∧
       (st.ts.src.size = cfg.srcBase → SStore.Ext st.ts.src (plainBlock cfg st ⟨.inductDecl lps nps tys false, recs⟩ spP lps nps tys b).2.1.ts.src ∧
         (plainBlock cfg st ⟨.inductDecl lps nps tys false, recs⟩ spP lps nps tys b).2.1.ts.src.size = cfg.srcBase) := by
   unfold plainBlock at hrow ⊢
-  rcases hadd : b.add { st with ts := (letPhase cfg st lps tys b).2.1 }.env with _ | senv₁
+  rcases hadd : b.add cfg.km.prof { st with ts := (letPhase cfg st lps tys b).2.1 }.env with _ | senv₁
   · simp only [hadd] at hrow; exact absurd hrow (by simp)
   simp only [hadd, Bool.and_eq_true] at hrow ⊢
   obtain ⟨⟨⟨⟨⟨hS, hN⟩, hF⟩, hL⟩, hW⟩, hG⟩ := hrow
   obtain ⟨⟨hg1, hio⟩, hge⟩ := hG
-  have hRef : plainRefusedB tys b = true := genConsts_ok_mono _ _ hg1
+  have hRef : plainRefusedB cfg.km.prof tys b = true := genConsts_ok_mono _ _ hg1
   obtain ⟨⟨hNa, hNd⟩, hV⟩ := hN
   obtain ⟨env', env₁, env₂, ⟨ax, hA⟩, hPrem, hadd', hw1, hw2, hCE, hinv1, hsb1, hpl, hxl⟩ :=
     plain_prem R hsp hbk hS hNa hNd hV hW hL hRef
@@ -516,8 +531,8 @@ theorem plainBlock_pass {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDec
   obtain ⟨e1, e2, e3, h1, h2, h3, hen⟩ := BlockModel.add_spec hadd'
   obtain rfl : env₁ = e1 := (Option.some.inj (h1.symm.trans hw1)).symm
   obtain rfl : env₂ = e2 := (Option.some.inj (h2.symm.trans hw2)).symm
-  have hSt : ∀ done envX, done <+: plainGen tys b → Typed env₂ done envX → CheckEnvKR envX rec := fun done envX hp hT =>
-    Or.inr (Or.inr (Or.inl ⟨_, E, envP, env, env', plainEnvK tys b env', env₁, env₂, lps, nps, tys, recs, linkFuel, b, done,
+  have hSt : ∀ done envX, done <+: plainGen cfg.km.prof tys b → Typed env₂ done envX → CheckEnvKR cfg.km envX rec := fun done envX hp hT =>
+    Or.inr (Or.inr (Or.inl ⟨_, E, envP, env, env', plainEnvK cfg.km.prof tys b env', env₁, env₂, lps, nps, tys, recs, linkFuel, b, done,
       hA, hPrem, hRef, hw1, hw2, hp, hT⟩))
   have hle12 : env ≤ env₂ := (addFold_spec (by rwa [BlockModel.withTypes_eq] at hw1)).2.2.1.trans (addFold_spec hw2).2.2.1
   have hcs : ∀ c ∈ typeConsts b ++ ctorConsts b, env₂.constants c.1 = some c.2 := by
@@ -527,56 +542,56 @@ theorem plainBlock_pass {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDec
     · exact addFold_get _ hw2 c hc
   obtain ⟨hcxA, hsoA, hpA, hsrcA⟩ := cxOK_addTyAll hle12 (typeConsts b ++ ctorConsts b) _ st.cty hinv1.cx hinv1.su hcs
   let st1 : SwSt := { st with ts := (letPhase cfg st lps tys b).2.1 }
-  let g0 : GenSt := { ts := (addTyAll st1.ts st.cty (typeConsts b ++ ctorConsts b)).1, cty := (addTyAll st1.ts st.cty (typeConsts b ++ ctorConsts b)).2, ok := plainRefusedB tys b, tr := #[] }
-  have hT1 := genConsts_sound (st := st1) hP R.PI (shapes := plainShapesNo st1 b) (kind := "rec") (gensAll := plainGen tys b) (env₂ := env₂) hSt
-    (recConsts b) g0 [] Typed.nil (by simp [plainGen, constGens]) h3 (hcxA.congr rfl rfl rfl rfl) hsoA
+  let g0 : GenSt := { ts := (addTyAll st1.ts st.cty (typeConsts b ++ ctorConsts b)).1, cty := (addTyAll st1.ts st.cty (typeConsts b ++ ctorConsts b)).2, ok := plainRefusedB cfg.km.prof tys b, tr := #[] }
+  have hT1 := genConsts_sound (st := st1) hP R.PI (shapes := plainShapesNo cfg.km.prof st1 b) (kind := "rec") (gensAll := plainGen cfg.km.prof tys b) (env₂ := env₂) hSt
+    (recConsts cfg.km.prof b) g0 [] Typed.nil (by simp [plainGen, constGens]) h3 (hcxA.congr rfl rfl rfl rfl) hsoA
     (by rw [hsrcA]; exact hinv1.src) hg1
   obtain ⟨hTc, hcx3, hso3, hsrc3, hpre3, hsrceq3⟩ := hT1
-  have pf1 : constGens (recConsts b) <+: plainGen tys b := by
+  have pf1 : constGens (recConsts cfg.km.prof b) <+: plainGen cfg.km.prof tys b := by
     simp only [plainGen, List.append_assoc]; exact List.prefix_append _ _
-  have hE3 : CheckEnvKR e3 rec := hSt _ _ pf1 hTc
-  have hT2 := genRules_sound (cx := st1.cxL cfg (plainG1 cfg st1 tys b).cty (plainShapesNo st1 b) st1.rules st1.etas)
+  have hE3 : CheckEnvKR cfg.km e3 rec := hSt _ _ pf1 hTc
+  have hT2 := genRules_sound (cx := st1.cxL cfg (plainG1 cfg st1 tys b).cty (plainShapesNo cfg.km.prof st1 b) st1.rules st1.etas)
     (ts := (plainG1 cfg st1 tys b).ts) (kind := "iota") hP hE3 (fun {r u fns} hp => R.PI e3 hE3 hp) hcx3 hso3
-    (dqs := iotaList b) hio
-  have henv' : env' = (iotaList b).foldl VEnv.addDefEq e3 := by rw [hen]; exact iotaFold_eq b e3
+    (dqs := iotaList cfg.km.prof b) hio
+  have henv' : env' = (iotaList cfg.km.prof b).foldl VEnv.addDefEq e3 := by rw [hen]; exact iotaFold_eq b e3
   have hcons : ∀ c ci, senv₁.constants c = some ci → env'.constants c = some ci :=
     add_cons_mono hadd hadd' (fun c ci hc => hinv1.le.cons hc)
-  have hdf : ∀ dq ∈ iotaList b, env'.defeqs dq := fun dq hdq => by
+  have hdf : ∀ dq ∈ iotaList cfg.km.prof b, env'.defeqs dq := fun dq hdq => by
     rw [henv']; exact foldl_addDefEq_new _ hdq
   have hle3 : e3 ≤ env' := by rw [henv']; exact BlockModel.foldl_addDefEq_le _ _
-  have hT2' : Typed e3 (ruleGens (iotaList b)) env' := by rw [henv']; exact hT2
-  have hTc2 : Typed env₂ (constGens (recConsts b) ++ ruleGens (iotaList b)) env' := hTc.append hT2'
+  have hT2' : Typed e3 (ruleGens (iotaList cfg.km.prof b)) env' := by rw [henv']; exact hT2
+  have hTc2 : Typed env₂ (constGens (recConsts cfg.km.prof b) ++ ruleGens (iotaList cfg.km.prof b)) env' := hTc.append hT2'
   have hO' : env'.Ordered := (R.P.1 _ ⟨rec, hSt _ _ (by
     simp only [plainGen, List.append_assoc]; exact (List.prefix_append_right_inj _).2 (List.prefix_append _ _)) hTc2⟩).ordered
   have hT3 := iotaSlots_sound (envR := senv₁) (envF := env') (cty := (plainG1 cfg st1 tys b).cty) (defs := st.defs)
-    (etas := st.etas) (kenv := st.kenv) (shapes := plainShapesNo st1 b) (fams := st.famL) (cap := cfg.cap)
-    (projs := st.projs) (dqs := iotaList b) hdf (fun dq _ hd => detB_det hO' hcons hd)
+    (etas := st.etas) (kenv := st.kenv) (shapes := plainShapesNo cfg.km.prof st1 b) (fams := st.famL) (cap := cfg.cap)
+    (projs := st.projs) (dqs := iotaList cfg.km.prof b) hdf (fun dq _ hd => detB_det hO' hcons hd)
     ((plainG1 cfg st1 tys b).ts, st1.rules, #[]) (hcx3.mono hle3) hso3
   obtain ⟨hcx4, hso4, hpre4, hsrc4⟩ := hT3
-  have hpg : piGen tys (RBlock.plain b) = [] := (plainRefusedB_sound hRef).2
-  have hCEe : ∀ k, k < (plainEtas tys b).length → ∀ e, Typed env' (ruleGens ((plainEtas tys b).take k)) e →
-      CheckEnvKR e rec := by
+  have hpg : piGen cfg.km.prof tys (RBlock.plain b) = [] := (plainRefusedB_sound hRef).2
+  have hCEe : ∀ k, k < (plainEtas cfg.km.prof tys b).length → ∀ e, Typed env' (ruleGens ((plainEtas cfg.km.prof tys b).take k)) e →
+      CheckEnvKR cfg.km e rec := by
     intro k _ e hT
     refine hSt _ _ ?_ (hTc2.append hT)
-    have pk : ruleGens ((plainEtas tys b).take k) <+: ruleGens (plainEtas tys b) := by
+    have pk : ruleGens ((plainEtas cfg.km.prof tys b).take k) <+: ruleGens (plainEtas cfg.km.prof tys b) := by
       unfold ruleGens; rw [List.map_take]; exact List.take_prefix _ _
     simp only [plainGen, List.append_assoc]
     exact (List.prefix_append_right_inj _).2 ((List.prefix_append_right_inj _).2 (pk.trans (List.prefix_append _ _)))
   have hT4 := plainEta_sound (cfg := cfg) (st := st1) (rec := rec) hP R.PI (ctyI := (plainG1 cfg st1 tys b).cty)
-    (rules := (plainSlots cfg st1 senv₁ tys b).2.1) (plainEtas tys b)
+    (rules := (plainSlots cfg st1 senv₁ tys b).2.1) (plainEtas cfg.km.prof tys b)
     { ts := (plainSlots cfg st1 senv₁ tys b).1, etas := st1.etas, etasV := st1.etasV, ok := true, tr := #[] } env'
-    (hcx4.congr rfl rfl rfl rfl) hso4 hCEe hge
-  have hfoldE : plainEnvK tys b env' = (plainEtas tys b).foldl VEnv.addDefEq env' := by
+    (hcx4.congr rfl rfl rfl rfl) hso4 (fun _ h => nomatch h) hCEe hge
+  have hfoldE : plainEnvK cfg.km.prof tys b env' = (plainEtas cfg.km.prof tys b).foldl VEnv.addDefEq env' := by
     unfold plainEnvK plainEtas SBlock.addEta; split <;> simp
-  have hTall : Typed env₂ (plainGen tys b) (plainEnvK tys b env') := by
+  have hTall : Typed env₂ (plainGen cfg.km.prof tys b) (plainEnvK cfg.km.prof tys b env') := by
     rw [hfoldE]; unfold plainGen; rw [hpg, List.append_nil]
     simpa [List.append_assoc] using hTc2.append hT4.1
-  refine ⟨env', plainEnvK tys b env', env₁, env₂, ⟨ax, hA⟩, hPrem, hRef, hw1, hw2, hTall, ?_⟩
+  refine ⟨env', plainEnvK cfg.km.prof tys b env', env₁, env₂, ⟨ax, hA⟩, hPrem, hRef, hw1, hw2, hTall, ?_⟩
   obtain ⟨hcx5, hso5, hpre5, hsrc5⟩ := hT4.2
-  have hCEπ : CheckEnvKR (plainEnvK tys b env') rec := hSt _ _ (List.prefix_refl _) hTall
-  have hMπ : MetaK (plainEnvK tys b env') := R.P.1 _ ⟨rec, hCEπ⟩
-  have hleπ : env ≤ plainEnvK tys b env' := (add_le hadd').trans (plainEnvK_le tys b env')
-  have hconsπ : ∀ c, (plainEnvK tys b env').constants c = env'.constants c := fun c => by rw [plainEnvK_constants]
+  have hCEπ : CheckEnvKR cfg.km (plainEnvK cfg.km.prof tys b env') rec := hSt _ _ (List.prefix_refl _) hTall
+  have hMπ : MetaK (plainEnvK cfg.km.prof tys b env') := R.P.1 _ ⟨rec, hCEπ⟩
+  have hleπ : env ≤ plainEnvK cfg.km.prof tys b env' := (add_le hadd').trans (plainEnvK_le tys b env')
+  have hconsπ : ∀ c, (plainEnvK cfg.km.prof tys b env').constants c = env'.constants c := fun c => by rw [plainEnvK_constants]
   have hsenv : ∀ c ∈ plainNames b, ∃ v, senv₁.constants c = some v := by
     intro c hc
     obtain ⟨v, hv⟩ := plain_added hadd hc
@@ -591,33 +606,33 @@ theorem plainBlock_pass {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDec
     · have := hLitG _ (plainNames_sub b h); simp [IsLitNameG, litNameQ] at this
     · have := List.all_eq_true.1 hV _ (plainNames_sub b h); simp [isLitVB, litNameV] at this
   have hconN : ∀ c ∈ plainNames b, ∃ v, (plainSt2 cfg st1 ⟨.inductDecl lps nps tys false, recs⟩ senv₁ tys b).ix.con.find? c = some v ∧
-      (plainEnvK tys b env').constants c = some v := by
+      (plainEnvK cfg.km.prof tys b env').constants c = some v := by
     intro c hc
     obtain ⟨v, hv⟩ := hsenv c hc
     refine ⟨v, ?_, by rw [hconsπ]; exact hcons c v hv⟩
     simp only [plainSt2]
     rw [conAdd_find?, ite_eq_left hc, plainEnvK_constants, hv]; rfl
-  have hhd : ∀ dq ∈ plainEtas tys b, vhead (lamBody dq.rhs) ∈ plainNames b := fun dq hd =>
-    plainEtas_head (plainRefusedB_sound hRef).1 hd
-  have hrulesπ : ∀ df ∈ iotaList b ++ plainEtas tys b, (plainEnvK tys b env').defeqs df := fun df hd =>
+  have hhd : ∀ dq ∈ plainEtas cfg.km.prof tys b, vhead (lamBody dq.rhs) ∈ plainNames b := fun dq hd =>
+    plainEtas_head hd
+  have hrulesπ : ∀ df ∈ iotaList cfg.km.prof b ++ plainEtas cfg.km.prof tys b, (plainEnvK cfg.km.prof tys b env').defeqs df := fun df hd =>
     plainK_defeqs hadd' hd
   have hrul : ∀ (r : Name) (i : Nat) (df : VDefEq),
-      ((rulesVAdd st1.rulesV (iotaList b ++ plainEtas tys b)).getD r #[])[i]? = some df →
-      (plainEnvK tys b env').defeqs df := by
+      ((rulesVAdd st1.rulesV (iotaList cfg.km.prof b ++ plainEtas cfg.km.prof tys b)).getD r #[])[i]? = some df →
+      (plainEnvK cfg.km.prof tys b env').defeqs df := by
     intro r i df h
     rcases rulesVAdd_get _ _ r i df h with h | h
     · exact hleπ.2 (hinv1.rul r i df h)
     · exact hrulesπ df h
   have hetaV : ∀ (k : Name) (df : VDefEq), (plainEtaG cfg st1 senv₁ tys b).etasV[k]? = some df →
-      st1.etasV[k]? = some df ∨ (df ∈ plainEtas tys b ∧ vhead (lamBody df.rhs) = k) := fun k df h =>
-    (etaFold_get cfg st1 (plainG1 cfg st1 tys b).cty (plainSlots cfg st1 senv₁ tys b).2.1 (plainEtas tys b) _ k df).1 h
+      st1.etasV[k]? = some df ∨ (df ∈ plainEtas cfg.km.prof tys b ∧ vhead (lamBody df.rhs) = k) := fun k df h =>
+    (etaFold_get cfg st1 (plainG1 cfg st1 tys b).cty (plainSlots cfg st1 senv₁ tys b).2.1 (plainEtas cfg.km.prof tys b) _ k df).1 h
   have heta : ∀ (k : Name) (df : VDefEq), (plainEtaG cfg st1 senv₁ tys b).etasV[k]? = some df →
-      (plainEnvK tys b env').defeqs df := by
+      (plainEnvK cfg.km.prof tys b env').defeqs df := by
     intro k df h
     rcases hetaV k df h with h | h
     · exact hleπ.2 (hinv1.eta k df h)
     · exact hrulesπ df (List.mem_append_right _ h.1)
-  have hetaK : ∀ k, ((plainEtaG cfg st1 senv₁ tys b).etasV[k]?).isSome → ((plainEnvK tys b env').constants k).isSome := by
+  have hetaK : ∀ k, ((plainEtaG cfg st1 senv₁ tys b).etasV[k]?).isSome → ((plainEnvK cfg.km.prof tys b env').constants k).isSome := by
     intro k hk
     obtain ⟨df, hdf'⟩ := Option.isSome_iff_exists.1 hk
     rcases hetaV k df hdf' with h | h
@@ -627,7 +642,7 @@ theorem plainBlock_pass {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDec
       exact Option.isSome_iff_exists.2 ⟨v, by rw [hconsπ]; exact hcons k v hv⟩
   have hds : ∀ c df, st1.dsNow c = some df → ∃ c', (plainSt2 cfg st1 ⟨.inductDecl lps nps tys false, recs⟩ senv₁ tys b).dsNow c' = some df := by
     refine dsNow_grow (fun r i df h => rulesVAdd_pres _ st1.rulesV r i df h) (fun k df h => ?_) rfl
-    refine (etaFold_get cfg st1 (plainG1 cfg st1 tys b).cty (plainSlots cfg st1 senv₁ tys b).2.1 (plainEtas tys b) _ k df).2
+    refine (etaFold_get cfg st1 (plainG1 cfg st1 tys b).cty (plainSlots cfg st1 senv₁ tys b).2.1 (plainEtas cfg.km.prof tys b) _ k df).2
       (fun dq hd hk => ?_) h
     obtain ⟨ci, hci⟩ := Option.isSome_iff_exists.1 (hinv1.etaKeys k (by rw [h]; rfl))
     rw [← hk, hnoneN _ (hhd dq hd)] at hci; cases hci
@@ -636,17 +651,17 @@ theorem plainBlock_pass {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDec
     intro c hc
     show (conAdd _ _ _).find? c = _
     rw [conAdd_find?, ite_eq_right hc]; rfl
-  have hfrN : ∀ c, c ∉ plainNames b → (plainEnvK tys b env').constants c = env.constants c := by
+  have hfrN : ∀ c, c ∉ plainNames b → (plainEnvK cfg.km.prof tys b env').constants c = env.constants c := by
     intro c hc
     have := plain_frame hadd' hc
     rw [addEta_constants] at this
     rw [hconsπ]; exact this
-  have hx5 : CxOK (plainEnvK tys b env') (cxOf (plainG1 cfg st1 tys b).cty st1.defs (plainSlots cfg st1 senv₁ tys b).snd.fst
+  have hx5 : CxOK (plainEnvK cfg.km.prof tys b env') (cxOf (plainG1 cfg st1 tys b).cty st1.defs (plainSlots cfg st1 senv₁ tys b).snd.fst
       (plainEtaG cfg st1 senv₁ tys b).etas st1.kenv st1.shapes st1.famL cfg.cap st1.projs) (plainEtaG cfg st1 senv₁ tys b).ts.u := by
     rw [hfoldE]; exact hcx5
   have hcsN : ∀ c ∈ (plainNames b).filterMap (fun nm =>
       ((plainSt2 cfg st1 ⟨.inductDecl lps nps tys false, recs⟩ senv₁ tys b).ix.con.find? nm).map (nm, ·)),
-      (plainEnvK tys b env').constants c.1 = some c.2 := by
+      (plainEnvK cfg.km.prof tys b env').constants c.1 = some c.2 := by
     intro c hc
     obtain ⟨nm, hnm, hh⟩ := List.mem_filterMap.1 hc
     obtain ⟨v, hv1, hv2⟩ := hconN nm hnm

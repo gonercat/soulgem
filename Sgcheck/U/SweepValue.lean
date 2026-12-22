@@ -37,10 +37,10 @@ theorem _root_.Sgcheck.U.EnvLE.typeOf_lit {a b : VEnv} (h : EnvLE a b) (sm : Nam
   obtain ⟨h1, h2, h3⟩ := h.lit s
   simp [typeOfEnvV, h1, h2, h3]
 
-theorem trF_sweep_eq {senv genv : VEnv} (h : EnvLE senv genv) {look : Name → Option (List Name × Expr)} {kv : RecView}
+theorem trF_sweep_eq {kp : Soulgem.Spec.KProfile} {senv genv : VEnv} (h : EnvLE senv genv) {look : Name → Option (List Name × Expr)} {kv : RecView}
     {rs : List RBlock} {lps : List Name} {e : Expr} {img t : VExpr}
-    (hTr : TrK look kv genv rs lps lps.length [] [] e img)
-    (ht : trF look kv (typeOfEnvV kv.small senv) rs lps linkFuel [] e = some t) : t = img :=
+    (hTr : TrK kp look kv genv rs lps lps.length [] [] e img)
+    (ht : trF kp look kv (typeOfEnvV kv.small senv) rs lps linkFuel [] e = some t) : t = img :=
   trF_trK_eq hTr ((trF_monoT (fun c => h.ty _ c) (fun s => h.typeOf_lit _ s) linkFuel [] e).le t ht)
 
 /-! ### What `cxOf` reads after a row inserts a type and an equation -/
@@ -179,7 +179,7 @@ theorem valueTables_core {cfg : Cfg} {st : SwSt} {e : KDecl} {nm : Name} {lps : 
     (hsrc : tsF.src.Inv)
     (hty : tyI' < tsF.u.s.size ∧ tsF.u.s.tm tyI' = (fun _ _ => normLvE ci.type))
     (hname : ci.name = nm) (huv : ci.uvars = lps.length) (hadd : env.addConst nm ci.toVConstant = some env')
-    (htyT : ∀ t, (lazyTy st lps (valTerms e.decl).1).get = some t → t = ci.type)
+    (htyT : ∀ t, (lazyTy cfg.km st lps (valTerms e.decl).1).get = some t → t = ci.type)
     (hlit : ∀ s, nm ≠ litName s ∧ nm ≠ litNameQ s ∧ nm ≠ litNameV s)
     {ent : Option (Nat × Nat × Nat)}
     (hent : ∀ w, ent = some w → w.1 = lps.length ∧ w.2.1 < tsF.u.s.size ∧ w.2.2 < tsF.u.s.size ∧
@@ -247,8 +247,8 @@ theorem valueTables_inv {cfg : Cfg} {st : SwSt} {e : KDecl} {nm : Name} {lps : L
     (hty : tyI' < ts3.u.s.size ∧ ts3.u.s.tm tyI' = (fun _ _ => normLvE ci.type))
     (hval : ∀ v, vI = some v → v < ts3.u.s.size ∧ ts3.u.s.tm v = (fun _ _ => normLvE ci.value))
     (hname : ci.name = nm) (huv : ci.uvars = lps.length) (hadd : env.addConst nm ci.toVConstant = some env')
-    (htyT : ∀ t, (lazyTy st lps (valTerms e.decl).1).get = some t → t = ci.type)
-    (hvalT : ∀ x, trF st.ix.look st.ix.kv (typeOfEnvV st.ix.kv.small st.env) st.rs lps linkFuel [] (valTerms e.decl).2 =
+    (htyT : ∀ t, (lazyTy cfg.km st lps (valTerms e.decl).1).get = some t → t = ci.type)
+    (hvalT : ∀ x, trF cfg.km.prof st.ix.look (st.ix.kv cfg.km) (typeOfEnvV (st.ix.kv cfg.km).small st.env) st.rs lps linkFuel [] (valTerms e.decl).2 =
       some x → x = ci.value)
     (hlit : ∀ s, nm ≠ litName s ∧ nm ≠ litNameQ s ∧ nm ≠ litNameV s) :
     SwInv cfg (valueTables cfg st e nm lps ts3 tyI' vI) (addDq env' (vI.map fun _ => ci.toDefEq)) := by
@@ -282,8 +282,8 @@ theorem valueTables_inv {cfg : Cfg} {st : SwSt} {e : KDecl} {nm : Name} {lps : L
         by_cases hc : nm = c
         · subst hc
           simp only [Std.HashMap.getElem?_insert, beq_self_eq_true, if_true, Option.bind_some] at h
-          have hh : (match (lazyTy st lps (valTerms e.decl).1).get, trF st.ix.look st.ix.kv
-              (typeOfEnvV st.ix.kv.small st.env) st.rs lps linkFuel [] (valTerms e.decl).2 with
+          have hh : (match (lazyTy cfg.km st lps (valTerms e.decl).1).get, trF cfg.km.prof st.ix.look (st.ix.kv cfg.km)
+              (typeOfEnvV (st.ix.kv cfg.km).small st.env) st.rs lps linkFuel [] (valTerms e.decl).2 with
               | some ty, some x => some (⟨lps.length, .const nm (ownLevels lps.length), x, ty⟩ : VDefEq)
               | _, _ => none) = some df := h
           split at hh

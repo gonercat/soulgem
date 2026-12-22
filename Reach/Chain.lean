@@ -54,10 +54,10 @@ theorem bind_eq_some' {α β : Type} {a : Option α} {f : α → Option β} {r :
   | none => exact nomatch h
   | some x => exact ⟨x, rfl, h⟩
 
-theorem trF_trK_eq {look : Name → Option (List Name × Expr)} {kv : RecView} {env : VEnv} {rec : List RBlock}
+theorem trF_trK_eq {kp : Soulgem.Spec.KProfile} {look : Name → Option (List Name × Expr)} {kv : RecView} {env : VEnv} {rec : List RBlock}
     {Us : List Name} {U : Nat} {Γk : List Expr} {Γ : List VExpr} {e : Expr} {e' : VExpr}
-    (h : TrK look kv env rec Us U Γk Γ e e') :
-    ∀ {m : Nat} {x : VExpr}, trF look kv (typeOfEnvV kv.small env) rec Us m Γk e = some x → x = e' := by
+    (h : TrK kp look kv env rec Us U Γk Γ e e') :
+    ∀ {m : Nat} {x : VExpr}, trF kp look kv (typeOfEnvV kv.small env) rec Us m Γk e = some x → x = e' := by
   induction h with
   | bvar =>
     intro m x hx; cases m with
@@ -187,17 +187,17 @@ theorem trF_trK_eq {look : Name → Option (List Name × Expr)} {kv : RecView} {
 
 /-! ## Chain shape -/
 
-def rbNames (r : RBlock) : List Name :=
+def rbNames (kp : Soulgem.Spec.KProfile) (r : RBlock) : List Name :=
   (r.b.types.take r.nuser).map (·.name) ++ ((r.b.types.take r.nuser).flatMap (·.ctors)).map (·.name) ++
-    (if r.tr.aux.isEmpty then (List.range r.b.ntypes).map r.b.recName else (nestedRecs r.tr r.b r.nuser).map (·.name))
+    (if r.tr.aux.isEmpty then (List.range r.b.ntypes).map r.b.recName else (nestedRecs kp r.tr r.b r.nuser).map (·.name))
 
 def CoreLike (base : VEnv) (d : Declaration) : Prop :=
   d = .quotDecl ∨ (∃ v, d = .axiomDecl v) ∨
     ∃ lps nps t, d = .inductDecl lps nps [t] false ∧ (t.name, nps, t.ctors.map (·.name)) ∈ coreShape ∧
       base.constants t.name ≠ none
 
-theorem CoreMatches.coreLike {look : Name → Option (List Name × Expr)} {kv : RecView} {env : VEnv}
-    {rec : List RBlock} {base : VEnv} {d : Declaration} (h : CoreMatches look kv env rec base d) : CoreLike base d := by
+theorem CoreMatches.coreLike {kp : Soulgem.Spec.KProfile} {look : Name → Option (List Name × Expr)} {kv : RecView} {env : VEnv}
+    {rec : List RBlock} {base : VEnv} {d : Declaration} (h : CoreMatches kp look kv env rec base d) : CoreLike base d := by
   rcases h with ⟨h, -⟩ | ⟨-, hcs, hm⟩
   · exact .inl h
   · cases d with
@@ -248,25 +248,25 @@ theorem neOk_spec {E : List KDecl} {env : VEnv} {d : Declaration} (h : neOk E en
 theorem neOk_first {E : List KDecl} {env : VEnv} {d : Declaration} (h : neOk E env d = true) : coreFirst E d = true := by
   simp only [neOk, Bool.and_eq_true] at h; exact h.1
 
-inductive Step (base : VEnv) : List KDecl → VEnv → List RBlock → List KDecl → VEnv → List RBlock → Prop where
+inductive Step (kp : Soulgem.Spec.KProfile) (base : VEnv) : List KDecl → VEnv → List RBlock → List KDecl → VEnv → List RBlock → Prop where
   | core {E env rec k} : CoreLike base k.decl → neOk E env k.decl = true →
-      Step base E env rec (E ++ [k]) env (coreRecK k.decl rec)
+      Step kp base E env rec (E ++ [k]) env (coreRecK k.decl rec)
   | defn {E env env₁ rec} {dv : DefinitionVal} {ci : VDefVal} : ci.name = dv.name →
       env.addConst ci.name ci.toVConstant = some env₁ →
-      Step base E env rec (E ++ [⟨.defnDecl dv, []⟩]) (env₁.addDefEq ci.toDefEq) rec
+      Step kp base E env rec (E ++ [⟨.defnDecl dv, []⟩]) (env₁.addDefEq ci.toDefEq) rec
   | thm {E env env₁ env' rec} {tv : TheoremVal} {ci : VConstant} {nm : Name} {dfs : List VDefEq} : nm = tv.name →
       env.addConst nm ci = some env₁ → env' = dfs.foldl VEnv.addDefEq env₁ →
-      Step base E env rec (E ++ [⟨.thmDecl tv, []⟩]) env' rec
+      Step kp base E env rec (E ++ [⟨.thmDecl tv, []⟩]) env' rec
   | opaq {E env env₁ rec} {ov : OpaqueVal} {ci : VConstant} {nm : Name} : nm = ov.name →
-      env.addConst nm ci = some env₁ → Step base E env rec (E ++ [⟨.opaqueDecl ov, []⟩]) env₁ rec
+      env.addConst nm ci = some env₁ → Step kp base E env rec (E ++ [⟨.opaqueDecl ov, []⟩]) env₁ rec
   | plain {E env env₁ rec lps nps tys recs} {b : SBlock} : b.types.map (·.name) = tys.map (·.name) →
-      b.add env = some env₁ →
-      Step base E env rec (E ++ [⟨.inductDecl lps nps tys false, recs⟩]) (plainEnvK tys b env₁)
+      b.add kp env = some env₁ →
+      Step kp base E env rec (E ++ [⟨.inductDecl lps nps tys false, recs⟩]) (plainEnvK kp tys b env₁)
         (rec ++ [RBlock.plain b])
   | nested {E env env₁ rec lps nps tys recs} {b : SBlock} {tr : Translated} {nuser : Nat} {fams : List Fam} :
       tr.aux ≠ [] → (∀ a ∈ tr.aux, AuxHeadIn rec a) → (b.types.take nuser).map (·.name) = tys.map (·.name) →
-      nuser ≤ b.ntypes → addNested tr b nuser env = some env₁ → Step base E env rec (E ++ [⟨.inductDecl lps nps tys false, recs⟩])
-        (addCertified tr b nuser rec fams env₁) (rec ++ [({ b := b, nuser := nuser, tr := tr } : RBlock)])
+      nuser ≤ b.ntypes → addNested kp tr b nuser env = some env₁ → Step kp base E env rec (E ++ [⟨.inductDecl lps nps tys false, recs⟩])
+        (addCertified kp tr b nuser rec fams env₁) (rec ++ [({ b := b, nuser := nuser, tr := tr } : RBlock)])
 
 /-! G29 R3 -/
 
@@ -363,10 +363,10 @@ theorem litsPre_grow {E : List KDecl} {d : Declaration} {env env' : VEnv} (h : L
   let ⟨_, h1, h2⟩ := h
   (litsIntro_grow h1).trans (litsEq_grow h2)
 
-inductive Steps (base : VEnv) : List KDecl → VEnv → List RBlock → Prop where
-  | base : Steps base [] base []
-  | step {E env rec E' env' rec'} : Steps base E env rec → Step base E env rec E' env' rec' → Steps base E' env' rec'
-  | grow {E env env' rec} : Steps base E env rec → LitGrow env env' → Steps base E env' rec
+inductive Steps (kp : Soulgem.Spec.KProfile) (base : VEnv) : List KDecl → VEnv → List RBlock → Prop where
+  | base : Steps kp base [] base []
+  | step {E env rec E' env' rec'} : Steps kp base E env rec → Step kp base E env rec E' env' rec' → Steps kp base E' env' rec'
+  | grow {E env env' rec} : Steps kp base E env rec → LitGrow env env' → Steps kp base E env' rec
 
 theorem foldl_addDefEq_constants (dfs : List VDefEq) (e : VEnv) : (dfs.foldl VEnv.addDefEq e).constants = e.constants := by
   induction dfs generalizing e with
@@ -386,7 +386,7 @@ theorem addPiProj_grow {r : RBlock} {j : Nat} {c : SCtor} {env env' : VEnv}
     exact isStandIn_piNames r j i
   · rw [hn] at h0; cases h0
 
-theorem piEnvK_grow {tys : List InductiveType} {r : RBlock} {env env' : VEnv} (h : piEnvK tys r env = some env') :
+theorem piEnvK_grow {kp : Soulgem.Spec.KProfile} {tys : List InductiveType} {r : RBlock} {env env' : VEnv} (h : piEnvK kp tys r env = some env') :
     LitGrow env env' := by
   unfold piEnvK at h
   refine foldlM_inv (P := LitGrow env) _ (fun j _ e e' he hs => he.trans ?_) (LitGrow.refl env) h
@@ -404,20 +404,20 @@ theorem piEnvK_grow {tys : List InductiveType} {r : RBlock} {env env' : VEnv} (h
     · obtain rfl := Option.some.inj h₂
       exact LitGrow.refl _
 
-theorem addEta_constants (b : SBlock) (e : VEnv) : (b.addEta e).constants = e.constants :=
+theorem addEta_constants {kp : Soulgem.Spec.KProfile} (b : SBlock) (e : VEnv) : (b.addEta kp e).constants = e.constants :=
   foldl_addDefEq_constants _ e
 
-theorem plainEnvK_constants (tys : List InductiveType) (b : SBlock) (e : VEnv) :
-    (plainEnvK tys b e).constants = e.constants := by
+theorem plainEnvK_constants {kp : Soulgem.Spec.KProfile} (tys : List InductiveType) (b : SBlock) (e : VEnv) :
+    (plainEnvK kp tys b e).constants = e.constants := by
   unfold plainEnvK; split
   · rfl
   · exact addEta_constants b e
 
-theorem addCertified_constants (tr : Translated) (b : SBlock) (nuser : Nat) (rec : List RBlock) (fams : List Fam)
-    (e : VEnv) : (addCertified tr b nuser rec fams e).constants = e.constants :=
+theorem addCertified_constants {kp : Soulgem.Spec.KProfile} (tr : Translated) (b : SBlock) (nuser : Nat) (rec : List RBlock) (fams : List Fam)
+    (e : VEnv) : (addCertified kp tr b nuser rec fams e).constants = e.constants :=
   foldl_addDefEq_constants _ e
 
-theorem iotaFold_constants (b : SBlock) (e : VEnv) : (BlockModel.iotaFold b e).constants = e.constants := by
+theorem iotaFold_constants {kp : Soulgem.Spec.KProfile} (b : SBlock) (e : VEnv) : (BlockModel.iotaFold kp b e).constants = e.constants := by
   unfold BlockModel.iotaFold
   induction List.range b.ntypes generalizing e with
   | nil => rfl
@@ -428,11 +428,11 @@ theorem iotaFold_constants (b : SBlock) (e : VEnv) : (BlockModel.iotaFold b e).c
     | nil => rfl
     | cons q qs ih' => exact ih' (e.addDefEq _)
 
-theorem nIotaFold_constants (tr : Translated) (b : SBlock) (nuser : Nat) (e : VEnv) :
-    (Nested.nIotaFold tr b nuser e).constants = e.constants :=
+theorem nIotaFold_constants {kp : Soulgem.Spec.KProfile} (tr : Translated) (b : SBlock) (nuser : Nat) (e : VEnv) :
+    (Nested.nIotaFold kp tr b nuser e).constants = e.constants :=
   foldl_addDefEq_constants _ e
 
-theorem Step.le {base : VEnv} {E env rec E' env' rec'} (h : Step base E env rec E' env' rec') : env ≤ env' := by
+theorem Step.le {kp : Soulgem.Spec.KProfile} {base : VEnv} {E env rec E' env' rec'} (h : Step kp base E env rec E' env' rec') : env ≤ env' := by
   cases h with
   | core => exact .rfl
   | defn _ hadd => exact (VEnv.addConst_le hadd).trans VEnv.addDefEq_le
@@ -472,13 +472,13 @@ theorem ne_of_fresh {e : VEnv} {x y : Name} (hx : e.constants x ≠ none) (hy : 
   rintro rfl; exact hx hy
 
 /-- A record a step adds: its user types, their constructors and its recursors are fresh. -/
-structure RFresh (env : VEnv) (r : RBlock) : Prop where
+structure RFresh (kp : Soulgem.Spec.KProfile) (env : VEnv) (r : RBlock) : Prop where
   types : ∀ t ∈ r.b.types.take r.nuser, env.constants t.name = none
   ctors : ∀ t ∈ r.b.types.take r.nuser, ∀ c ∈ t.ctors, env.constants c.name = none
   shape : (r.tr.types = [] ∧ r.tr.aux = [] ∧ r.nuser = r.b.ntypes ∧ ∀ d < r.b.ntypes, env.constants (r.b.recName d) = none)
-    ∨ (r.tr.aux ≠ [] ∧ ∀ o ∈ nestedRecs r.tr r.b r.nuser, env.constants o.name = none)
+    ∨ (r.tr.aux ≠ [] ∧ ∀ o ∈ nestedRecs kp r.tr r.b r.nuser, env.constants o.name = none)
 
-theorem plain_fresh {env env₁ : VEnv} {b : SBlock} (hadd : b.add env = some env₁) : RFresh env (RBlock.plain b) := by
+theorem plain_fresh {kp : Soulgem.Spec.KProfile} {env env₁ : VEnv} {b : SBlock} (hadd : b.add kp env = some env₁) : RFresh kp env (RBlock.plain b) := by
   obtain ⟨e₁, e₂, e₃, h1, h2, h3, -⟩ := BlockModel.add_spec hadd
   rw [BlockModel.withTypes_eq] at h1
   have s1 := addFold_spec h1
@@ -494,9 +494,9 @@ theorem plain_fresh {env env₁ : VEnv} {b : SBlock} (hadd : b.add env = some en
   · intro d hd
     exact fresh_of_le s1.2.2.1 (fresh_of_le s2.2.2.1 (s3.1 _ (List.mem_map.mpr ⟨d, List.mem_range.mpr hd, rfl⟩)))
 
-theorem nested_fresh {env env₁ : VEnv} {b : SBlock} {tr : Translated} {nuser : Nat} (haux : tr.aux ≠ [])
-    (hadd : addNested tr b nuser env = some env₁) :
-    RFresh env ({ b := b, nuser := nuser, tr := tr } : RBlock) := by
+theorem nested_fresh {kp : Soulgem.Spec.KProfile} {env env₁ : VEnv} {b : SBlock} {tr : Translated} {nuser : Nat} (haux : tr.aux ≠ [])
+    (hadd : addNested kp tr b nuser env = some env₁) :
+    RFresh kp env ({ b := b, nuser := nuser, tr := tr } : RBlock) := by
   obtain ⟨e₁, e₂, e₃, h1, h2, h3, -⟩ := Nested.addNested_spec hadd
   have s1 := addFold_spec h1
   have s2 := addFold_spec h2
@@ -509,8 +509,8 @@ theorem nested_fresh {env env₁ : VEnv} {b : SBlock} {tr : Translated} {nuser :
   · intro o ho
     exact fresh_of_le s1.2.2.1 (fresh_of_le s2.2.2.1 (s3.1 _ (List.mem_map.mpr ⟨o, ho, rfl⟩)))
 
-theorem RFresh.rbNames {env : VEnv} {r : RBlock} (hr : RFresh env r) :
-    ∀ y ∈ rbNames r, env.constants y = none := by
+theorem RFresh.rbNames {kp : Soulgem.Spec.KProfile} {env : VEnv} {r : RBlock} (hr : RFresh kp env r) :
+    ∀ y ∈ rbNames kp r, env.constants y = none := by
   intro y hy
   unfold Transfer.rbNames at hy
   simp only [List.mem_append, List.mem_map, List.mem_flatMap] at hy
@@ -533,24 +533,24 @@ def RShape (r : RBlock) : Prop :=
   (r.tr.types = [] ∧ r.tr.aux = [] ∧ r.nuser = r.b.ntypes) ∨ (r.tr.aux ≠ [] ∧ r.nuser ≤ r.b.ntypes)
 
 /-- A record a step appends: fresh (a block), or `Nonempty`'s core record before any `Nonempty` entry. -/
-def RNew (E : List KDecl) (env : VEnv) (r : RBlock) : Prop :=
-  RShape r ∧ (RFresh env r ∨ (r = neR ∧ hasCoreDecl E `Nonempty = false))
+def RNew (kp : Soulgem.Spec.KProfile) (E : List KDecl) (env : VEnv) (r : RBlock) : Prop :=
+  RShape r ∧ (RFresh kp env r ∨ (r = neR ∧ hasCoreDecl E `Nonempty = false))
 
 /-- A name a step keeps every reader at: present, with its core declaration taken. -/
 def Kept (E : List KDecl) (env : VEnv) (x : Name) : Prop :=
   env.constants x ≠ none ∧ ∀ m, coreDep x = some m → hasCoreDecl E m = true
 
-theorem rbNames_neR : rbNames neR = neNames := rfl
+theorem rbNames_neR {kp : Soulgem.Spec.KProfile} : rbNames kp neR = neNames := rfl
 
 theorem coreDep_neNames {x : Name} (hx : x ∈ neNames) : coreDep x = some `Nonempty := by
   simp only [neNames, List.mem_cons, List.not_mem_nil, or_false] at hx
   rcases hx with rfl | rfl | rfl <;> decide
 
-theorem RFresh.not_mem {env : VEnv} {r : RBlock} (hr : RFresh env r) {x : Name} (hx : env.constants x ≠ none) :
-    x ∉ Transfer.rbNames r := fun hm => hx (hr.rbNames x hm)
+theorem RFresh.not_mem {kp : Soulgem.Spec.KProfile} {env : VEnv} {r : RBlock} (hr : RFresh kp env r) {x : Name} (hx : env.constants x ≠ none) :
+    x ∉ Transfer.rbNames kp r := fun hm => hx (hr.rbNames x hm)
 
-theorem RNew.not_mem {E : List KDecl} {env : VEnv} {r : RBlock} (hr : RNew E env r) {x : Name}
-    (hx : Kept E env x) : x ∉ rbNames r := by
+theorem RNew.not_mem {kp : Soulgem.Spec.KProfile} {E : List KDecl} {env : VEnv} {r : RBlock} (hr : RNew kp E env r) {x : Name}
+    (hx : Kept E env x) : x ∉ rbNames kp r := by
   rcases hr.2 with hr | ⟨rfl, hne⟩
   · exact hr.not_mem hx.1
   · intro hm
@@ -569,8 +569,8 @@ theorem coreRecK_nil_plain (d : Declaration) : ∀ r ∈ coreRecK d [], r.tr.aux
   · obtain rfl := List.mem_singleton.mp (by simpa using hr); rfl
   · cases hr
 
-theorem Step.shape {base : VEnv} {E env rec E' env' rec'} (h : Step base E env rec E' env' rec') :
-    ∃ k, E' = E ++ [k] ∧ (rec' = rec ∨ ∃ r, rec' = rec ++ [r] ∧ RNew E env r) := by
+theorem Step.shape {kp : Soulgem.Spec.KProfile} {base : VEnv} {E env rec E' env' rec'} (h : Step kp base E env rec E' env' rec') :
+    ∃ k, E' = E ++ [k] ∧ (rec' = rec ∨ ∃ r, rec' = rec ++ [r] ∧ RNew kp E env r) := by
   cases h with
   | core _ hne =>
     rw [coreRecK_eq]; split
@@ -601,7 +601,7 @@ theorem hasCoreDecl_single_ne {k : KDecl} (h : isNonemptyDecl k.decl = true) : h
     rcases tys with _ | ⟨t, _ | ⟨t2, tys⟩⟩ <;> simp_all [isNonemptyDecl]
   | _ => simp [isNonemptyDecl] at h
 
-theorem Step.hasCoreDecl_mono {base : VEnv} {E env rec E' env' rec'} (h : Step base E env rec E' env' rec')
+theorem Step.hasCoreDecl_mono {kp : Soulgem.Spec.KProfile} {base : VEnv} {E env rec E' env' rec'} (h : Step kp base E env rec E' env' rec')
     {m : Name} (hm : hasCoreDecl E m = true) : hasCoreDecl E' m = true := by
   obtain ⟨k, rfl, -⟩ := h.shape
   rw [hasCoreDecl_append, hm, Bool.true_or]
@@ -616,7 +616,7 @@ theorem defValOf_append (E : List KDecl) (k : KDecl) (x : Name) :
   rcases k with ⟨d, rs⟩
   cases d <;> rfl
 
-theorem Step.defValOf_eq {base : VEnv} {E env rec E' env' rec'} (h : Step base E env rec E' env' rec') {x : Name}
+theorem Step.defValOf_eq {kp : Soulgem.Spec.KProfile} {base : VEnv} {E env rec E' env' rec'} (h : Step kp base E env rec E' env' rec') {x : Name}
     (hx : env.constants x ≠ none) : defValOf E' x = defValOf E x := by
   cases h with
   | core hc =>
@@ -645,7 +645,7 @@ theorem RShape.plain_take {r : RBlock} (h : RShape r) (ha : r.tr.aux = []) :
   · exact take_nuser h
   · exact absurd ha h
 
-theorem RFresh.plain_take {env : VEnv} {r : RBlock} (hr : RFresh env r) (ha : r.tr.aux = []) :
+theorem RFresh.plain_take {kp : Soulgem.Spec.KProfile} {env : VEnv} {r : RBlock} (hr : RFresh kp env r) (ha : r.tr.aux = []) :
     r.b.types.take r.nuser = r.b.types := by
   rcases hr.shape with ⟨-, -, h, -⟩ | ⟨h, -⟩
   · exact take_nuser h
@@ -665,58 +665,58 @@ def declDefName : Declaration → Option Name
   | .opaqueDecl v => some v.name
   | _ => none
 
-structure Inv2 (base : VEnv) (E : List KDecl) (env : VEnv) (rec : List RBlock) : Prop where
-  names : ∀ r ∈ rec, ∀ y ∈ rbNames r, env.constants y ≠ none ∧
+structure Inv2 (kp : Soulgem.Spec.KProfile) (base : VEnv) (E : List KDecl) (env : VEnv) (rec : List RBlock) : Prop where
+  names : ∀ r ∈ rec, ∀ y ∈ rbNames kp r, env.constants y ≠ none ∧
     (base.constants y = none ∨ (r = neR ∧ hasCoreDecl E `Nonempty = true))
   defs : ∀ k ∈ E, ∀ y, declDefName k.decl = some y → env.constants y ≠ none ∧ base.constants y = none
   entCore : ∀ k ∈ E, ∀ lps nps tys u, k.decl = .inductDecl lps nps tys u → ∀ t ∈ tys,
     base.constants t.name ≠ none → tys = [t] ∧ (t.name, nps, t.ctors.map (·.name)) ∈ coreShape
 
-theorem plain_present' {env env₁ : VEnv} {b : SBlock} (hadd : b.add env = some env₁) :
+theorem plain_present' {kp : Soulgem.Spec.KProfile} {env env₁ : VEnv} {b : SBlock} (hadd : b.add kp env = some env₁) :
     ∀ t ∈ b.types, env₁.constants t.name ≠ none := by
   intro t ht hn
   obtain ⟨e₁, e₂, e₃, h1, h2, h3, rfl⟩ := BlockModel.add_spec hadd
   rw [BlockModel.withTypes_eq] at h1
   obtain ⟨ci, hci⟩ := (addFold_spec h1).2.2.2.2.2 _ (List.mem_map.mpr ⟨t, ht, rfl⟩)
-  have hle : e₁ ≤ BlockModel.iotaFold b e₃ :=
+  have hle : e₁ ≤ BlockModel.iotaFold kp b e₃ :=
     ((addFold_spec h2).2.2.1.trans (addFold_spec h3).2.2.1).trans (Nested.le_iotaFold _ _)
-  have h' : (BlockModel.iotaFold b e₃).constants t.name = some ci := hle.1 hci
+  have h' : (BlockModel.iotaFold kp b e₃).constants t.name = some ci := hle.1 hci
   rw [hn] at h'; cases h'
 
-theorem plain_present {env env₁ : VEnv} {b : SBlock} (hadd : b.add env = some env₁) :
-    ∀ t ∈ b.types, (b.addEta env₁).constants t.name ≠ none := by
+theorem plain_present {kp : Soulgem.Spec.KProfile} {env env₁ : VEnv} {b : SBlock} (hadd : b.add kp env = some env₁) :
+    ∀ t ∈ b.types, (b.addEta kp env₁).constants t.name ≠ none := by
   intro t ht hn
   obtain ⟨e₁, e₂, e₃, h1, h2, h3, rfl⟩ := BlockModel.add_spec hadd
   rw [BlockModel.withTypes_eq] at h1
   obtain ⟨ci, hci⟩ := (addFold_spec h1).2.2.2.2.2 _ (List.mem_map.mpr ⟨t, ht, rfl⟩)
-  have hle : e₁ ≤ b.addEta (BlockModel.iotaFold b e₃) :=
+  have hle : e₁ ≤ b.addEta kp (BlockModel.iotaFold kp b e₃) :=
     (((addFold_spec h2).2.2.1.trans (addFold_spec h3).2.2.1).trans (Nested.le_iotaFold _ _)).trans
       (BlockModel.addEta_le _ _)
-  have h' : (b.addEta (BlockModel.iotaFold b e₃)).constants t.name = some ci := hle.1 hci
+  have h' : (b.addEta kp (BlockModel.iotaFold kp b e₃)).constants t.name = some ci := hle.1 hci
   rw [hn] at h'; cases h'
 
-theorem nested_present {env env₁ : VEnv} {b : SBlock} {tr : Translated} {nuser : Nat}
-    (hadd : addNested tr b nuser env = some env₁) (rec : List RBlock) (fams : List Fam) :
-    ∀ t ∈ b.types.take nuser, (addCertified tr b nuser rec fams env₁).constants t.name ≠ none := by
+theorem nested_present {kp : Soulgem.Spec.KProfile} {env env₁ : VEnv} {b : SBlock} {tr : Translated} {nuser : Nat}
+    (hadd : addNested kp tr b nuser env = some env₁) (rec : List RBlock) (fams : List Fam) :
+    ∀ t ∈ b.types.take nuser, (addCertified kp tr b nuser rec fams env₁).constants t.name ≠ none := by
   intro t ht hn
   obtain ⟨e₁, e₂, e₃, h1, h2, h3, rfl⟩ := Nested.addNested_spec hadd
   obtain ⟨ci, hci⟩ := (addFold_spec h1).2.2.2.2.2 _ (List.mem_map.mpr ⟨t, ht, rfl⟩)
-  have hle : e₁ ≤ addCertified tr b nuser rec fams (Nested.nIotaFold tr b nuser e₃) :=
+  have hle : e₁ ≤ addCertified kp tr b nuser rec fams (Nested.nIotaFold kp tr b nuser e₃) :=
     (((addFold_spec h2).2.2.1.trans (addFold_spec h3).2.2.1).trans (Nested.le_foldl_addDefEq _ _)).trans
       (Nested.le_foldl_addDefEq _ _)
-  have h' : (addCertified tr b nuser rec fams (Nested.nIotaFold tr b nuser e₃)).constants t.name = some ci :=
+  have h' : (addCertified kp tr b nuser rec fams (Nested.nIotaFold kp tr b nuser e₃)).constants t.name = some ci :=
     hle.1 hci
   rw [hn] at h'; cases h'
 
-theorem nested_ctor_present {env env₁ : VEnv} {b : SBlock} {tr : Translated} {nuser : Nat}
-    (hadd : addNested tr b nuser env = some env₁) (rec : List RBlock) (fams : List Fam) :
-    ∀ c ∈ (b.types.take nuser).flatMap (·.ctors), (addCertified tr b nuser rec fams env₁).constants c.name ≠ none := by
+theorem nested_ctor_present {kp : Soulgem.Spec.KProfile} {env env₁ : VEnv} {b : SBlock} {tr : Translated} {nuser : Nat}
+    (hadd : addNested kp tr b nuser env = some env₁) (rec : List RBlock) (fams : List Fam) :
+    ∀ c ∈ (b.types.take nuser).flatMap (·.ctors), (addCertified kp tr b nuser rec fams env₁).constants c.name ≠ none := by
   intro c hc hn
   obtain ⟨e₁, e₂, e₃, h1, h2, h3, rfl⟩ := Nested.addNested_spec hadd
   obtain ⟨ci, hci⟩ := (addFold_spec h2).2.2.2.2.2 _ (List.mem_map.mpr ⟨c, hc, rfl⟩)
-  have hle : e₂ ≤ addCertified tr b nuser rec fams (Nested.nIotaFold tr b nuser e₃) :=
+  have hle : e₂ ≤ addCertified kp tr b nuser rec fams (Nested.nIotaFold kp tr b nuser e₃) :=
     ((addFold_spec h3).2.2.1.trans (Nested.le_foldl_addDefEq _ _)).trans (Nested.le_foldl_addDefEq _ _)
-  have h' : (addCertified tr b nuser rec fams (Nested.nIotaFold tr b nuser e₃)).constants c.name = some ci :=
+  have h' : (addCertified kp tr b nuser rec fams (Nested.nIotaFold kp tr b nuser e₃)).constants c.name = some ci :=
     hle.1 hci
   rw [hn] at h'; cases h'
 
@@ -742,7 +742,7 @@ theorem present_of_le {e e' : VEnv} (h : e ≤ e') {x : Name} (hx : e.constants 
   obtain ⟨ci, hci⟩ := Option.ne_none_iff_exists'.mp hx
   rw [h.1 hci] at hn; cases hn
 
-theorem Step.auxHead {base : VEnv} {E env rec E' env' rec'} (h : Step base E env rec E' env' rec')
+theorem Step.auxHead {kp : Soulgem.Spec.KProfile} {base : VEnv} {E env rec E' env' rec'} (h : Step kp base E env rec E' env' rec')
     (hI : Inv base E env rec) : ∀ i (hi : i < rec'.length), ∀ a ∈ (rec'[i]'hi).tr.aux, AuxHeadIn (rec'.take i) a := by
   have old : ∀ (r : RBlock) i (hi : i < (rec ++ [r]).length), i < rec.length →
       ∀ a ∈ ((rec ++ [r])[i]'hi).tr.aux, AuxHeadIn ((rec ++ [r]).take i) a := by
@@ -781,7 +781,7 @@ theorem Step.auxHead {base : VEnv} {E env rec E' env' rec'} (h : Step base E env
     · exact old _ i hi hlt a ha
     · exact last _ i hi hlt hah a ha
 
-theorem Step.inv3 {base : VEnv} {E env rec E' env' rec'} (h : Step base E env rec E' env' rec')
+theorem Step.inv3 {kp : Soulgem.Spec.KProfile} {base : VEnv} {E env rec E' env' rec'} (h : Step kp base E env rec E' env' rec')
     (hI : Inv base E env rec) : base ≤ env' ∧
       (∀ k ∈ E', ∀ lps nps tys u, k.decl = .inductDecl lps nps tys u → ∀ t ∈ tys, env'.constants t.name ≠ none) ∧
       ∀ r ∈ rec', RShape r ∧
@@ -848,7 +848,7 @@ theorem Step.inv3 {base : VEnv} {E env rec E' env' rec'} (h : Step base E env re
         have hf := nested_fresh haux hadd
         exact ⟨.inr ⟨haux, hnu⟩, fun t ht => ⟨.inl (fresh_of_le hI.le (hf.types t ht)), nested_present hadd _ _ t ht⟩⟩
 
-theorem Step.inv {base : VEnv} {E env rec E' env' rec'} (h : Step base E env rec E' env' rec')
+theorem Step.inv {kp : Soulgem.Spec.KProfile} {base : VEnv} {E env rec E' env' rec'} (h : Step kp base E env rec E' env' rec')
     (hI : Inv base E env rec) : Inv base E' env' rec' :=
   have h3 := h.inv3 hI
   ⟨h3.1, h3.2.1, h3.2.2, h.auxHead hI⟩
@@ -858,7 +858,7 @@ theorem Inv.grow {base : VEnv} {E env env' rec} (hI : Inv base E env rec) (h : e
    fun r hr => ⟨(hI.recs r hr).1, fun t ht => ⟨((hI.recs r hr).2 t ht).1, present_of_le h ((hI.recs r hr).2 t ht).2⟩⟩,
    hI.auxHead⟩
 
-theorem Steps.inv {base : VEnv} {E env rec} (h : Steps base E env rec) : Inv base E env rec := by
+theorem Steps.inv {kp : Soulgem.Spec.KProfile} {base : VEnv} {E env rec} (h : Steps kp base E env rec) : Inv base E env rec := by
   induction h with
   | base => exact ⟨.rfl, (fun _ h => nomatch h), (fun _ h => nomatch h), fun _ hi => absurd hi (Nat.not_lt_zero _)⟩
   | step _ hs ih => exact hs.inv ih
@@ -902,21 +902,36 @@ theorem any_congr' {α : Type} {l : List α} {f g : α → Bool} (h : ∀ a ∈ 
   | nil => rfl
   | cons a l ih => simp only [List.any_cons, h a (.head _), ih fun b hb => h b (.tail _ hb)]
 
-theorem smallCond_true {r : RBlock} {tys : List InductiveType} {nps : Nat}
-    (hc : (r.tr.types.isEmpty && r.tr.aux.isEmpty && r.b.large && r.b.types.map (·.name) == tys.map (·.name) &&
-      rawSmall r.b tys nps) = true) :
-    r.tr.aux = [] ∧ ∀ t ∈ tys, ∃ t' ∈ r.b.types, t'.name = t.name := by
-  simp only [Bool.and_eq_true, List.isEmpty_iff, beq_iff_eq] at hc
-  obtain ⟨⟨⟨⟨-, ha⟩, -⟩, hn⟩, -⟩ := hc
-  exact ⟨ha, fun t ht => name_mem_of_map hn ht⟩
+theorem nestedRecs_urec {kp : Soulgem.Spec.KProfile} {tr : Translated} {b : SBlock} {nuser j : Nat} (hj : j < b.ntypes)
+    (hju : j < nuser) : ∃ o ∈ nestedRecs kp tr b nuser, o.name = b.recName j := by
+  unfold nestedRecs
+  exact ⟨_, List.mem_map.mpr ⟨j, List.mem_range.mpr hj, rfl⟩, by simp [hju]⟩
 
-theorem smallCond_nested {r : RBlock} {tys : List InductiveType} {nps : Nat} (haux : r.tr.aux ≠ []) :
-    (r.tr.types.isEmpty && r.tr.aux.isEmpty && r.b.large && r.b.types.map (·.name) == tys.map (·.name) &&
-      rawSmall r.b tys nps) = false := by
-  cases hc : (r.tr.types.isEmpty && r.tr.aux.isEmpty && r.b.large && r.b.types.map (·.name) == tys.map (·.name) &&
-      rawSmall r.b tys nps)
-  · rfl
-  · exact absurd (smallCond_true hc).1 haux
+theorem smallCond_cases {r : RBlock} {tys : List InductiveType} {nps : Nat} (hc : smallCond km r tys nps = true) :
+    (r.tr.aux ≠ [] ∧ (r.b.types.take r.nuser).map (·.name) = tys.map (·.name)) ∨
+    (r.tr.aux = [] ∧ r.b.types.map (·.name) = tys.map (·.name)) := by
+  unfold smallCond at hc
+  simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq, List.isEmpty_iff, Bool.not_eq_true'] at hc
+  rcases hc with ⟨⟨⟨-, ha⟩, hn⟩, -⟩ | ⟨⟨⟨⟨-, ha⟩, -⟩, hn⟩, -⟩
+  · refine .inl ⟨fun h => ?_, hn⟩
+    simp [h] at ha
+  · exact .inr ⟨ha, hn⟩
+
+theorem smallCond_types {r : RBlock} {tys : List InductiveType} {nps : Nat} (hc : smallCond km r tys nps = true) :
+    ∀ t ∈ tys, ∃ t' ∈ r.b.types, t'.name = t.name := by
+  intro t ht
+  rcases smallCond_cases hc with ⟨-, hn⟩ | ⟨-, hn⟩
+  · obtain ⟨t', ht', he⟩ := name_mem_of_map hn ht
+    exact ⟨t', List.mem_of_mem_take ht', he⟩
+  · exact name_mem_of_map hn ht
+
+theorem smallCond_take {r : RBlock} {tys : List InductiveType} {nps : Nat}
+    (hpt : r.tr.aux = [] → r.b.types.take r.nuser = r.b.types) (hc : smallCond km r tys nps = true) :
+    ∀ t ∈ tys, ∃ t' ∈ r.b.types.take r.nuser, t'.name = t.name := by
+  intro t ht
+  rcases smallCond_cases hc with ⟨-, hn⟩ | ⟨ha, hn⟩
+  · exact name_mem_of_map hn ht
+  · rw [hpt ha]; exact name_mem_of_map hn ht
 
 theorem recName_of_mem {b : SBlock} {t : InductiveType} {tys : List InductiveType}
     (hn : b.types.map (·.name) = tys.map (·.name)) (ht : t ∈ tys) :
@@ -927,14 +942,13 @@ theorem recName_of_mem {b : SBlock} {t : InductiveType} {tys : List InductiveTyp
   simp only [SBlock.recName, getElem!_pos b.types d hd, he]
 
 theorem smallRec_append (E : List KDecl) (k : KDecl) (rec : List RBlock) (x : Name) :
-    smallRec (E ++ [k]) rec x = (smallRec E rec x || smallRec [k] rec x) := by
+    smallRec km (E ++ [k]) rec x = (smallRec km E rec x || smallRec km [k] rec x) := by
   simp only [smallRec, List.map_append, List.any_append]
 
 theorem smallRec_rec_append {E : List KDecl} {rec : List RBlock} {r : RBlock} {x : Name}
     (h : ∀ k ∈ E, ∀ lps nps tys u, k.decl = .inductDecl lps nps tys u → ∀ t ∈ tys,
-      (r.tr.types.isEmpty && r.tr.aux.isEmpty && r.b.large && r.b.types.map (·.name) == tys.map (·.name) &&
-        rawSmall r.b tys nps) = false) :
-    smallRec E (rec ++ [r]) x = smallRec E rec x := by
+      smallCond km r tys nps = false) :
+    smallRec km E (rec ++ [r]) x = smallRec km E rec x := by
   unfold smallRec
   apply any_congr'
   intro d hd
@@ -950,9 +964,8 @@ theorem smallRec_rec_append {E : List KDecl} {rec : List RBlock} {r : RBlock} {x
 
 theorem smallRec_single_false {k : KDecl} {rec : List RBlock} {x : Name}
     (h : ∀ lps nps tys u, k.decl = .inductDecl lps nps tys u → ∀ t ∈ tys, x ≠ .str t.name "rec" ∨
-      ∀ r ∈ rec, (r.tr.types.isEmpty && r.tr.aux.isEmpty && r.b.large &&
-        r.b.types.map (·.name) == tys.map (·.name) && rawSmall r.b tys nps) = false) :
-    smallRec [k] rec x = false := by
+      ∀ r ∈ rec, smallCond km r tys nps = false) :
+    smallRec km [k] rec x = false := by
   unfold smallRec
   simp only [List.map_cons, List.map_nil, List.any_cons, List.any_nil, Bool.or_false]
   split
@@ -985,7 +998,7 @@ theorem hasCoreDecl_of_mem {E : List KDecl} {k : KDecl} (hk : k ∈ E) {lps : Li
   unfold hasCoreDecl
   exact List.any_eq_true.mpr ⟨k.decl, List.mem_map_of_mem hk, by rw [hd]; simp⟩
 
-theorem ne_undeclared {base : VEnv} {E env rec} (hJ : Inv2 base E env rec) (hE : hasCoreDecl E `Nonempty = false)
+theorem ne_undeclared {kp : Soulgem.Spec.KProfile} {base : VEnv} {E env rec} (hJ : Inv2 kp base E env rec) (hE : hasCoreDecl E `Nonempty = false)
     (hb : base.constants `Nonempty ≠ none) :
     ∀ k' ∈ E, ∀ lps nps tys u, k'.decl = .inductDecl lps nps tys u → ∀ t ∈ tys, t.name ≠ `Nonempty := by
   intro k' hk' lps nps tys u hd t ht he
@@ -993,40 +1006,34 @@ theorem ne_undeclared {base : VEnv} {E env rec} (hJ : Inv2 base E env rec) (hE :
   have := hasCoreDecl_of_mem hk' hd
   rw [he, hE] at this; cases this
 
-theorem neR_not_mem {base : VEnv} {E env rec} (hJ : Inv2 base E env rec) (hE : hasCoreDecl E `Nonempty = false)
+theorem neR_not_mem {kp : Soulgem.Spec.KProfile} {base : VEnv} {E env rec} (hJ : Inv2 kp base E env rec) (hE : hasCoreDecl E `Nonempty = false)
     (hb : base.constants `Nonempty ≠ none) : neR ∉ rec := fun hr => by
   rcases (hJ.names neR hr `Nonempty (by rw [rbNames_neR]; exact .head _)).2 with h | ⟨-, h⟩
   · exact hb h
   · rw [hE] at h; cases h
 
-theorem Step.smallRec_eq {base : VEnv} {E env rec E' env' rec'} (h : Step base E env rec E' env' rec')
-    (hI : Inv base E env rec) (hJ : Inv2 base E env rec) {x : Name} (hx : Kept E env x) :
-    smallRec E' rec' x = smallRec E rec x := by
-  have hold : ∀ {r : RBlock}, RFresh env r → ∀ k ∈ E, ∀ lps nps tys u, k.decl = .inductDecl lps nps tys u →
-      ∀ t ∈ tys, (r.tr.types.isEmpty && r.tr.aux.isEmpty && r.b.large &&
-        r.b.types.map (·.name) == tys.map (·.name) && rawSmall r.b tys nps) = false := by
+theorem Step.smallRec_eq {base : VEnv} {E env rec E' env' rec'} (h : Step km.prof base E env rec E' env' rec')
+    (hI : Inv base E env rec) (hJ : Inv2 km.prof base E env rec) {x : Name} (hx : Kept E env x) :
+    smallRec km E' rec' x = smallRec km E rec x := by
+  have hold : ∀ {r : RBlock}, RFresh km.prof env r → ∀ k ∈ E, ∀ lps nps tys u, k.decl = .inductDecl lps nps tys u →
+      ∀ t ∈ tys, smallCond km r tys nps = false := by
     intro r hf k hk lps nps tys u hd t ht
-    cases hc : (r.tr.types.isEmpty && r.tr.aux.isEmpty && r.b.large &&
-        r.b.types.map (·.name) == tys.map (·.name) && rawSmall r.b tys nps)
+    cases hc : smallCond km r tys nps
     · rfl
     · exfalso
-      obtain ⟨ha, hn⟩ := smallCond_true hc
-      obtain ⟨t', ht', he⟩ := hn t ht
+      obtain ⟨t', ht', he⟩ := smallCond_take hf.plain_take hc t ht
       apply hI.ent k hk lps nps tys u hd t ht
       rw [← he]
-      exact hf.types t' (by rw [hf.plain_take ha]; exact ht')
+      exact hf.types t' ht'
   have hrec : ∀ r ∈ rec, ∀ {tys : List InductiveType} {nps : Nat}, (∃ t ∈ tys,
       (base.constants t.name ≠ none ∧ t.name ≠ `Nonempty) ∨
-      env.constants t.name = none) → (r.tr.types.isEmpty && r.tr.aux.isEmpty && r.b.large &&
-        r.b.types.map (·.name) == tys.map (·.name) && rawSmall r.b tys nps) = false := by
+      env.constants t.name = none) → smallCond km r tys nps = false := by
     intro r hr tys nps ⟨t, ht, hb⟩
-    cases hc : (r.tr.types.isEmpty && r.tr.aux.isEmpty && r.b.large &&
-        r.b.types.map (·.name) == tys.map (·.name) && rawSmall r.b tys nps)
+    cases hc : smallCond km r tys nps
     · rfl
     · exfalso
-      obtain ⟨ha, hn⟩ := smallCond_true hc
-      obtain ⟨t', ht', he⟩ := hn t ht
-      have := (hI.recs r hr).2 t' (by rw [(hI.recs r hr).1.plain_take ha]; exact ht')
+      obtain ⟨t', ht', he⟩ := smallCond_take (hI.recs r hr).1.plain_take hc t ht
+      have := (hI.recs r hr).2 t' ht'
       rw [he] at this
       rcases hb with ⟨hb, hne⟩ | hb
       · rcases this.1 with hb' | rfl
@@ -1046,12 +1053,10 @@ theorem Step.smallRec_eq {base : VEnv} {E env rec E' env' rec'} (h : Step base E
         have := hx.2 `Nonempty (by rw [hxe, isNonemptyDecl_mem hn ht]; decide)
         rw [this] at hne'; cases hne'
       · intro k' hk' lps nps tys u hd t ht
-        cases hc' : (neR.tr.types.isEmpty && neR.tr.aux.isEmpty && neR.b.large &&
-            neR.b.types.map (·.name) == tys.map (·.name) && rawSmall neR.b tys nps)
+        cases hc' : smallCond km neR tys nps
         · rfl
         · exfalso
-          obtain ⟨-, hn'⟩ := smallCond_true hc'
-          obtain ⟨t', ht', he⟩ := hn' t ht
+          obtain ⟨t', ht', he⟩ := smallCond_types hc' t ht
           have htn : t.name = `Nonempty := he ▸ neR_types ht'
           rcases hc with hq | ⟨v, hv⟩ | ⟨lps₀, nps₀, t₀, hd₀, -, hb₀⟩
           · rw [hq] at hn; cases hn
@@ -1084,18 +1089,22 @@ theorem Step.smallRec_eq {base : VEnv} {E env rec E' env' rec'} (h : Step base E
     rcases hf.shape with ⟨-, -, -, hr⟩ | ⟨h1, -⟩
     · exact hx.1 (by rw [hxe, ← hrn]; exact hr d hd)
     · exact h1 rfl
-  | nested haux _ hnm hnu hadd =>
+  | @nested _ _ _ _ _ _ b tr nuser _ haux _ hnm hnu hadd =>
     have hf := nested_fresh haux hadd
-    rw [smallRec_append, smallRec_rec_append, smallRec_single_false, Bool.or_false]
-    · intro lps nps tys u hd t ht
-      cases hd
-      refine .inr fun r hr => ?_
-      rcases List.mem_append.mp hr with hr | hr
-      · obtain ⟨t', ht', he⟩ := name_mem_of_map hnm ht
-        exact hrec r hr ⟨t, ht, .inr (by rw [← he]; exact hf.types t' ht')⟩
-      · rw [List.mem_singleton.mp hr]; exact smallCond_nested haux
-    · intro k _ lps nps tys u _ t _
-      exact smallCond_nested haux
+    rw [smallRec_append, smallRec_rec_append (hold hf), smallRec_single_false, Bool.or_false]
+    intro lps nps tys u hd t ht
+    cases hd
+    refine .inl fun hxe => hx.1 ?_
+    obtain ⟨t', ht', he⟩ := name_mem_of_map hnm ht
+    obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp ht'
+    have hjt : j < b.types.length := by simp only [List.length_take] at hj; omega
+    obtain ⟨o, ho, hon⟩ := nestedRecs_urec (kp := km.prof) (tr := tr) (nuser := nuser) (by unfold SBlock.ntypes; exact hjt)
+      (by simp only [List.length_take] at hj; omega)
+    rcases hf.shape with ⟨-, h1, -⟩ | ⟨-, hr⟩
+    · exact absurd h1 haux
+    · rw [hxe, ← he, List.getElem_take]
+      have := hr o ho
+      rwa [hon, SBlock.recName, getElem!_pos b.types j hjt] at this
 
 /-! ### Iota and constructor views -/
 
@@ -1120,9 +1129,9 @@ theorem findSome?_congr' {α β : Type} {f g : α → Option β} :
       refine findSome?_congr' (fun c hc => h1 c (.tail _ hc)) fun b hb c hc => h2 b ?_ c (.tail _ hc)
       rw [List.findSome?_cons, hf]; exact hb
 
-theorem iotaOfNested_none {s ir : Name → Bool} {rec : List RBlock} {x : Name}
-    (h : ∀ r ∈ rec, r.tr.aux ≠ [] → ∀ o ∈ nestedRecs r.tr r.b r.nuser, o.name ≠ x) :
-    iotaOfNested s ir rec x = none := by
+theorem iotaOfNested_none {kp : Soulgem.Spec.KProfile} {s ir : Name → Bool} {rec : List RBlock} {x : Name}
+    (h : ∀ r ∈ rec, r.tr.aux ≠ [] → ∀ o ∈ nestedRecs kp r.tr r.b r.nuser, o.name ≠ x) :
+    iotaOfNested kp s ir rec x = none := by
   unfold iotaOfNested
   rw [List.findSome?_eq_none_iff]
   intro r hr
@@ -1135,7 +1144,7 @@ theorem iotaOfNested_none {s ir : Name → Bool} {rec : List RBlock} {x : Name}
     · rw [List.findSome?_eq_none_iff]
       intro d hd
       simp only [bind, Option.bind]
-      cases ho : (nestedRecs r.tr r.b r.nuser)[d]? with
+      cases ho : (nestedRecs kp r.tr r.b r.nuser)[d]? with
       | none => rfl
       | some o =>
         simp only [guard]
@@ -1143,10 +1152,10 @@ theorem iotaOfNested_none {s ir : Name → Bool} {rec : List RBlock} {x : Name}
         rw [ite_eq_right (by simp only [beq_iff_eq]; exact hne)]
         rfl
 
-theorem iotaOfPlain_congr {s s' ir ir' : Name → Bool} {Q : Name → Prop} (hs : ∀ y, Q y → s' y = s y) {x : Name}
+theorem iotaOfPlain_congr {kp : Soulgem.Spec.KProfile} {s s' ir ir' : Name → Bool} {Q : Name → Prop} (hs : ∀ y, Q y → s' y = s y) {x : Name}
     (hx : s' x = s x) {rec : List RBlock} (hir : ∀ r ∈ rec, r.tr.aux = [] → ∀ t ∈ r.b.types, ir' t.name = ir t.name)
-    (hg : ∀ I, iotaOfPlain s ir rec x = some I → ∀ r ∈ I.rules, Good Q r.2.2) :
-    iotaOfPlain s' ir' rec x = iotaOfPlain s ir rec x := by
+    (hg : ∀ I, iotaOfPlain kp s ir rec x = some I → ∀ r ∈ I.rules, Good Q r.2.2) :
+    iotaOfPlain kp s' ir' rec x = iotaOfPlain kp s ir rec x := by
   unfold iotaOfPlain at hg ⊢
   apply findSome?_congr'
   · intro r _ hn
@@ -1196,7 +1205,7 @@ theorem iotaOfPlain_congr {s s' ir ir' : Name → Bool} {Q : Name → Prop} (hs 
           exact hgI _ (List.mem_map_of_mem hq)
         · cases hd
 
-theorem Step.natRec {base : VEnv} {E env rec E' env' rec'} (h : Step base E env rec E' env' rec') :
+theorem Step.natRec {kp : Soulgem.Spec.KProfile} {base : VEnv} {E env rec E' env' rec'} (h : Step kp base E env rec E' env' rec') :
     NatRec rec → NatRec rec' := by
   obtain ⟨_, _, hr | ⟨r, rfl, _⟩⟩ := h.shape
   · subst hr; exact id
@@ -1210,11 +1219,11 @@ theorem addFold_present {e e' e'' : VEnv} {cs : List (Name × VConstant)} (h : a
   obtain ⟨ci, hci⟩ := (addFold_spec h).2.2.2.2.2 x hx
   rw [hle.1 hci] at hn; cases hn
 
-theorem plain_rb_present {env env₁ : VEnv} {b : SBlock} (tys : List InductiveType) (hadd : b.add env = some env₁) :
-    ∀ y ∈ rbNames (RBlock.plain b), (plainEnvK tys b env₁).constants y ≠ none := by
+theorem plain_rb_present {kp : Soulgem.Spec.KProfile} {env env₁ : VEnv} {b : SBlock} (tys : List InductiveType) (hadd : b.add kp env = some env₁) :
+    ∀ y ∈ rbNames kp (RBlock.plain b), (plainEnvK kp tys b env₁).constants y ≠ none := by
   obtain ⟨e₁, e₂, e₃, h1, h2, h3, rfl⟩ := BlockModel.add_spec hadd
   rw [BlockModel.withTypes_eq] at h1
-  have l3 : e₃ ≤ plainEnvK tys b (BlockModel.iotaFold b e₃) :=
+  have l3 : e₃ ≤ plainEnvK kp tys b (BlockModel.iotaFold kp b e₃) :=
     (Nested.le_iotaFold _ _).trans (plainEnvK_le _ _ _)
   have l2 := (addFold_spec h3).2.2.1.trans l3
   have l1 := (addFold_spec h2).2.2.1.trans l2
@@ -1229,12 +1238,12 @@ theorem plain_rb_present {env env₁ : VEnv} {b : SBlock} (tys : List InductiveT
   · exact addFold_present h2 l2 _ (List.mem_map.mpr ⟨c, List.mem_flatMap.mpr ⟨t, ht, hc⟩, rfl⟩)
   · exact addFold_present h3 l3 _ (List.mem_map.mpr ⟨d, hd, rfl⟩)
 
-theorem nested_rb_present {env env₁ : VEnv} {b : SBlock} {tr : Translated} {nuser : Nat} (haux : tr.aux ≠ [])
-    (hadd : addNested tr b nuser env = some env₁) (rec : List RBlock) (fams : List Fam) :
-    ∀ y ∈ rbNames ({ b := b, nuser := nuser, tr := tr } : RBlock),
-      (addCertified tr b nuser rec fams env₁).constants y ≠ none := by
+theorem nested_rb_present {kp : Soulgem.Spec.KProfile} {env env₁ : VEnv} {b : SBlock} {tr : Translated} {nuser : Nat} (haux : tr.aux ≠ [])
+    (hadd : addNested kp tr b nuser env = some env₁) (rec : List RBlock) (fams : List Fam) :
+    ∀ y ∈ rbNames kp ({ b := b, nuser := nuser, tr := tr } : RBlock),
+      (addCertified kp tr b nuser rec fams env₁).constants y ≠ none := by
   obtain ⟨e₁, e₂, e₃, h1, h2, h3, rfl⟩ := Nested.addNested_spec hadd
-  have l3 : e₃ ≤ addCertified tr b nuser rec fams (Nested.nIotaFold tr b nuser e₃) :=
+  have l3 : e₃ ≤ addCertified kp tr b nuser rec fams (Nested.nIotaFold kp tr b nuser e₃) :=
     (Nested.le_foldl_addDefEq _ _).trans (Nested.le_foldl_addDefEq _ _)
   have l2 := (addFold_spec h3).2.2.1.trans l3
   have l1 := (addFold_spec h2).2.2.1.trans l2
@@ -1253,11 +1262,11 @@ theorem addConst_self {e e' : VEnv} {x : Name} {ci : VConstant} (h : e.addConst 
   · cases h
   · cases h; simp
 
-theorem Step.inv2 {base : VEnv} {E env rec E' env' rec'} (h : Step base E env rec E' env' rec')
-    (hI : Inv base E env rec) (hJ : Inv2 base E env rec) : Inv2 base E' env' rec' := by
+theorem Step.inv2 {kp : Soulgem.Spec.KProfile} {base : VEnv} {E env rec E' env' rec'} (h : Step kp base E env rec E' env' rec')
+    (hI : Inv base E env rec) (hJ : Inv2 kp base E env rec) : Inv2 kp base E' env' rec' := by
   have hle := h.le
   have hcm : ∀ {m}, hasCoreDecl E m = true → hasCoreDecl E' m = true := fun hm => h.hasCoreDecl_mono hm
-  have old_names : ∀ r ∈ rec, ∀ y ∈ rbNames r, env'.constants y ≠ none ∧
+  have old_names : ∀ r ∈ rec, ∀ y ∈ rbNames kp r, env'.constants y ≠ none ∧
       (base.constants y = none ∨ (r = neR ∧ hasCoreDecl E' `Nonempty = true)) :=
     fun r hr y hy => ⟨present_of_le hle (hJ.names r hr y hy).1,
       (hJ.names r hr y hy).2.imp_right fun h' => ⟨h'.1, hcm h'.2⟩⟩
@@ -1368,12 +1377,12 @@ theorem Step.inv2 {base : VEnv} {E env rec E' env' rec'} (h : Step base E env re
         apply hb; rw [← he]
         exact fresh_of_le hI.le (hf.types t' ht')
 
-theorem Inv2.grow {base : VEnv} {E env env' rec} (hJ : Inv2 base E env rec) (h : env ≤ env') :
-    Inv2 base E env' rec :=
+theorem Inv2.grow {kp : Soulgem.Spec.KProfile} {base : VEnv} {E env env' rec} (hJ : Inv2 kp base E env rec) (h : env ≤ env') :
+    Inv2 kp base E env' rec :=
   ⟨fun r hr y hy => ⟨present_of_le h (hJ.names r hr y hy).1, (hJ.names r hr y hy).2⟩,
    fun k hk y hy => ⟨present_of_le h (hJ.defs k hk y hy).1, (hJ.defs k hk y hy).2⟩, hJ.entCore⟩
 
-theorem Steps.inv2 {base : VEnv} {E env rec} (h : Steps base E env rec) : Inv2 base E env rec := by
+theorem Steps.inv2 {kp : Soulgem.Spec.KProfile} {base : VEnv} {E env rec} (h : Steps kp base E env rec) : Inv2 kp base E env rec := by
   induction h with
   | base => exact ⟨fun _ h => (nomatch h), fun _ h => (nomatch h), fun _ h => (nomatch h)⟩
   | step hs h ih => exact h.inv2 hs.inv ih
@@ -1382,17 +1391,17 @@ theorem Steps.inv2 {base : VEnv} {E env rec} (h : Steps base E env rec) : Inv2 b
 /-! ### Foreign names -/
 
 /-- `x` is no definition's name and no record's name, and the records are plain or nested. -/
-structure Foreign (E : List KDecl) (rec : List RBlock) (x : Name) : Prop where
+structure Foreign (kp : Soulgem.Spec.KProfile) (E : List KDecl) (rec : List RBlock) (x : Name) : Prop where
   defs : ∀ k ∈ E, declDefName k.decl ≠ some x
-  names : ∀ r ∈ rec, x ∉ rbNames r
+  names : ∀ r ∈ rec, x ∉ rbNames kp r
   shape : ∀ r ∈ rec, RShape r
 
-theorem foreign_fresh {base : VEnv} {E env rec} (hI : Inv base E env rec) (hJ : Inv2 base E env rec) {x : Name}
-    (hx : env.constants x = none) : Foreign E rec x :=
+theorem foreign_fresh {kp : Soulgem.Spec.KProfile} {base : VEnv} {E env rec} (hI : Inv base E env rec) (hJ : Inv2 kp base E env rec) {x : Name}
+    (hx : env.constants x = none) : Foreign kp E rec x :=
   ⟨fun k hk h => (hJ.defs k hk x h).1 hx, fun r hr h => (hJ.names r hr x h).1 hx, fun r hr => (hI.recs r hr).1⟩
 
-theorem foreign_base {base : VEnv} {E env rec} (hI : Inv base E env rec) (hJ : Inv2 base E env rec) {x : Name}
-    (hx : base.constants x ≠ none) (hne : x ∉ neNames ∨ hasCoreDecl E `Nonempty = false) : Foreign E rec x := by
+theorem foreign_base {kp : Soulgem.Spec.KProfile} {base : VEnv} {E env rec} (hI : Inv base E env rec) (hJ : Inv2 kp base E env rec) {x : Name}
+    (hx : base.constants x ≠ none) (hne : x ∉ neNames ∨ hasCoreDecl E `Nonempty = false) : Foreign kp E rec x := by
   refine ⟨fun k hk h => hx (hJ.defs k hk x h).2, fun r hr h => ?_, fun r hr => (hI.recs r hr).1⟩
   rcases (hJ.names r hr x h).2 with hb | ⟨rfl, hc⟩
   · exact hx hb
@@ -1413,30 +1422,52 @@ theorem defValOf_foreign {E : List KDecl} {x : Name} (h : ∀ k ∈ E, declDefNa
     · next v hv => rw [ite_eq_right (fun e => hk (by rw [hv]; simp [declDefName, e]))]; exact ih
     · exact ih
 
-theorem mem_rbNames_rec {r : RBlock} (ha : r.tr.aux = []) {j : Nat} (hj : j < r.b.ntypes) :
-    r.b.recName j ∈ rbNames r := by
+theorem mem_rbNames_rec {kp : Soulgem.Spec.KProfile} {r : RBlock} (ha : r.tr.aux = []) {j : Nat} (hj : j < r.b.ntypes) :
+    r.b.recName j ∈ rbNames kp r := by
   unfold Transfer.rbNames
   rw [ite_eq_left (List.isEmpty_iff.mpr ha)]
   exact List.mem_append_right _ (List.mem_map.mpr ⟨j, List.mem_range.mpr hj, rfl⟩)
 
-theorem mem_rbNames_type {r : RBlock} {t : SType} (ht : t ∈ r.b.types.take r.nuser) :
-    t.name ∈ rbNames r := by
+theorem mem_rbNames_type {kp : Soulgem.Spec.KProfile} {r : RBlock} {t : SType} (ht : t ∈ r.b.types.take r.nuser) :
+    t.name ∈ rbNames kp r := by
   unfold Transfer.rbNames
   exact List.mem_append_left _ (List.mem_append_left _ (List.mem_map.mpr ⟨t, ht, rfl⟩))
 
-theorem mem_rbNames_ctor {r : RBlock} {t : SType} (ht : t ∈ r.b.types.take r.nuser) {c : SCtor}
-    (hc : c ∈ t.ctors) : c.name ∈ rbNames r := by
+theorem mem_rbNames_ctor {kp : Soulgem.Spec.KProfile} {r : RBlock} {t : SType} (ht : t ∈ r.b.types.take r.nuser) {c : SCtor}
+    (hc : c ∈ t.ctors) : c.name ∈ rbNames kp r := by
   unfold Transfer.rbNames
   exact List.mem_append_left _ (List.mem_append_right _ (List.mem_map.mpr ⟨c, List.mem_flatMap.mpr ⟨t, ht, hc⟩, rfl⟩))
 
-theorem mem_rbNames_nested {r : RBlock} (ha : r.tr.aux ≠ []) {o : RecOut} (ho : o ∈ nestedRecs r.tr r.b r.nuser) :
-    o.name ∈ rbNames r := by
+theorem mem_rbNames_nested {kp : Soulgem.Spec.KProfile} {r : RBlock} (ha : r.tr.aux ≠ []) {o : RecOut} (ho : o ∈ nestedRecs kp r.tr r.b r.nuser) :
+    o.name ∈ rbNames kp r := by
   unfold Transfer.rbNames
   rw [ite_eq_right (by simpa using ha)]
   exact List.mem_append_right _ (List.mem_map.mpr ⟨o, ho, rfl⟩)
 
-theorem smallRec_foreign {E : List KDecl} {rec : List RBlock} {x : Name} (hx : ∀ r ∈ rec, x ∉ rbNames r) :
-    smallRec E rec x = false := by
+theorem mem_rbNames_urec {kp : Soulgem.Spec.KProfile} {r : RBlock} (ha : r.tr.aux ≠ []) {j : Nat} (hj : j < r.b.ntypes)
+    (hju : j < r.nuser) : r.b.recName j ∈ rbNames kp r := by
+  obtain ⟨o, ho, he⟩ := nestedRecs_urec (kp := kp) (tr := r.tr) hj hju
+  exact he ▸ mem_rbNames_nested ha ho
+
+theorem rec_mem_rbNames_of_smallCond {r : RBlock} {tys : List InductiveType} {nps : Nat}
+    (hc : smallCond km r tys nps = true) {t : InductiveType} (ht : t ∈ tys) : Name.str t.name "rec" ∈ rbNames km.prof r := by
+  rcases smallCond_cases hc with ⟨ha, hn⟩ | ⟨ha, hn⟩
+  · obtain ⟨t', ht', he⟩ := name_mem_of_map hn ht
+    obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp ht'
+    have hjt : j < r.b.types.length := by simp only [List.length_take] at hj; omega
+    have hrn : r.b.recName j = .str t.name "rec" := by
+      rw [List.getElem_take] at he
+      simp only [SBlock.recName, getElem!_pos r.b.types j hjt, he]
+    exact hrn ▸ mem_rbNames_urec ha (by unfold SBlock.ntypes; exact hjt)
+      (by simp only [List.length_take] at hj; omega)
+  · obtain ⟨t', ht', he⟩ := name_mem_of_map hn ht
+    obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp ht'
+    have hrn : r.b.recName j = .str t.name "rec" := by
+      simp only [SBlock.recName, getElem!_pos r.b.types j hj, he]
+    exact hrn ▸ mem_rbNames_rec ha (by unfold SBlock.ntypes; exact hj)
+
+theorem smallRec_foreign {E : List KDecl} {rec : List RBlock} {x : Name} (hx : ∀ r ∈ rec, x ∉ rbNames km.prof r) :
+    smallRec km E rec x = false := by
   unfold smallRec
   rw [List.any_eq_false]
   intro d _ hd
@@ -1445,17 +1476,11 @@ theorem smallRec_foreign {E : List KDecl} {rec : List RBlock} {x : Name} (hx : �
     simp only [Bool.and_eq_true, beq_iff_eq] at hc
     obtain ⟨hxt, hr⟩ := hc
     obtain ⟨r, hr, hcr⟩ := List.any_eq_true.mp hr
-    obtain ⟨ha, hn⟩ := smallCond_true hcr
-    obtain ⟨t', ht', he⟩ := hn t ht
-    obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem ht'
-    apply hx r hr
-    have hrn : r.b.recName j = x := by
-      rw [hxt]; simp only [SBlock.recName, getElem!_pos r.b.types j hj, he]
-    rw [← hrn]; exact mem_rbNames_rec ha hj
+    exact hx r hr (hxt ▸ rec_mem_rbNames_of_smallCond hcr ht)
   · cases hd
 
-theorem iotaOfPlain_foreign {s ir : Name → Bool} {rec : List RBlock} {x : Name} (hx : ∀ r ∈ rec, x ∉ rbNames r) :
-    iotaOfPlain s ir rec x = none := by
+theorem iotaOfPlain_foreign {kp : Soulgem.Spec.KProfile} {s ir : Name → Bool} {rec : List RBlock} {x : Name} (hx : ∀ r ∈ rec, x ∉ rbNames kp r) :
+    iotaOfPlain kp s ir rec x = none := by
   unfold iotaOfPlain
   rw [List.findSome?_eq_none_iff]
   intro r hr
@@ -1472,15 +1497,15 @@ theorem iotaOfPlain_foreign {s ir : Name → Bool} {rec : List RBlock} {x : Name
     rw [← beq_iff_eq.mp he]
     exact mem_rbNames_rec ha (List.mem_range.mp hd)
 
-theorem iotaOfNested_foreign {s ir : Name → Bool} {rec : List RBlock} {x : Name} (hx : ∀ r ∈ rec, x ∉ rbNames r) :
-    iotaOfNested s ir rec x = none :=
+theorem iotaOfNested_foreign {kp : Soulgem.Spec.KProfile} {s ir : Name → Bool} {rec : List RBlock} {x : Name} (hx : ∀ r ∈ rec, x ∉ rbNames kp r) :
+    iotaOfNested kp s ir rec x = none :=
   iotaOfNested_none fun r hr ha _o ho he => hx r hr (he ▸ mem_rbNames_nested ha ho)
 
-theorem iotaOf_foreign {s ir : Name → Bool} {rec : List RBlock} {x : Name} (hx : ∀ r ∈ rec, x ∉ rbNames r) :
-    iotaOf s ir rec x = none := by
+theorem iotaOf_foreign {kp : Soulgem.Spec.KProfile} {s ir : Name → Bool} {rec : List RBlock} {x : Name} (hx : ∀ r ∈ rec, x ∉ rbNames kp r) :
+    iotaOf kp s ir rec x = none := by
   unfold iotaOf; rw [iotaOfPlain_foreign hx, iotaOfNested_foreign hx]; rfl
 
-theorem ctorParamsOf_foreign {rec : List RBlock} {x : Name} (hx : ∀ r ∈ rec, x ∉ rbNames r) :
+theorem ctorParamsOf_foreign {kp : Soulgem.Spec.KProfile} {rec : List RBlock} {x : Name} (hx : ∀ r ∈ rec, x ∉ rbNames kp r) :
     ctorParamsOf rec x = none := by
   unfold ctorParamsOf
   rw [List.findSome?_eq_none_iff]
@@ -1491,8 +1516,8 @@ theorem ctorParamsOf_foreign {rec : List RBlock} {x : Name} (hx : ∀ r ∈ rec,
   obtain ⟨c, hc, he⟩ := List.any_eq_true.mp hc
   exact hx r hr (beq_iff_eq.mp he ▸ mem_rbNames_ctor ht hc)
 
-theorem siteOfBlock_foreign {r : RBlock} (hs : RShape r) {S : Name} (hx : S ∉ rbNames r) :
-    siteOfBlock S r = none := by
+theorem siteOfBlock_foreign {kp : Soulgem.Spec.KProfile} {r : RBlock} (hs : RShape r) {S : Name} (hx : S ∉ rbNames kp r) :
+    siteOfBlock kp S r = none := by
   unfold siteOfBlock
   split
   · next hpl =>
@@ -1513,7 +1538,7 @@ theorem siteOfBlock_foreign {r : RBlock} (hs : RShape r) {S : Name} (hx : S ∉ 
     · rfl
   · rfl
 
-theorem msiteOfBlock_foreign {r : RBlock} {S : Name} (hx : S ∉ rbNames r) : msiteOfBlock S r = none := by
+theorem msiteOfBlock_foreign {kp : Soulgem.Spec.KProfile} {r : RBlock} {S : Name} (hx : S ∉ rbNames kp r) : msiteOfBlock kp S r = none := by
   unfold msiteOfBlock
   split
   · rfl
@@ -1531,7 +1556,7 @@ theorem msiteOfBlock_foreign {r : RBlock} {S : Name} (hx : S ∉ rbNames r) : ms
       exact List.mem_of_getElem? this
     · rfl
 
-theorem piSiteOfBlock_foreign {r : RBlock} {S : Name} (hx : S ∉ rbNames r) : piSiteOfBlock S r = none := by
+theorem piSiteOfBlock_foreign {kp : Soulgem.Spec.KProfile} {r : RBlock} {S : Name} (hx : S ∉ rbNames kp r) : piSiteOfBlock kp S r = none := by
   unfold piSiteOfBlock
   split
   · next j hj =>
@@ -1547,28 +1572,28 @@ theorem piSiteOfBlock_foreign {r : RBlock} {S : Name} (hx : S ∉ rbNames r) : p
     exact List.mem_of_getElem? this
   · rfl
 
-theorem piSiteOf_congr {rec rec' : List RBlock} {S : Name}
-    (hsa : siteOfAll (fun _ => true) rec' S = siteOfAll (fun _ => true) rec S)
-    (hf : rec'.findSome? (piSiteOfBlock S) = rec.findSome? (piSiteOfBlock S)) :
-    piSiteOf (fun _ => true) rec' S = piSiteOf (fun _ => true) rec S := by
+theorem piSiteOf_congr {kp : Soulgem.Spec.KProfile} {rec rec' : List RBlock} {S : Name}
+    (hsa : siteOfAll kp (fun _ => true) rec' S = siteOfAll kp (fun _ => true) rec S)
+    (hf : rec'.findSome? (piSiteOfBlock kp S) = rec.findSome? (piSiteOfBlock kp S)) :
+    piSiteOf kp (fun _ => true) rec' S = piSiteOf kp (fun _ => true) rec S := by
   unfold piSiteOf; rw [hsa, hf]
 
-theorem piFind_append_foreign {rec l : List RBlock} {S : Name} (hx : ∀ r ∈ rec, S ∉ rbNames r) :
-    (rec ++ l).findSome? (piSiteOfBlock S) = l.findSome? (piSiteOfBlock S) := by
+theorem piFind_append_foreign {kp : Soulgem.Spec.KProfile} {rec l : List RBlock} {S : Name} (hx : ∀ r ∈ rec, S ∉ rbNames kp r) :
+    (rec ++ l).findSome? (piSiteOfBlock kp S) = l.findSome? (piSiteOfBlock kp S) := by
   rw [List.findSome?_append, List.findSome?_eq_none_iff.mpr fun r hr => piSiteOfBlock_foreign (hx r hr)]
   rfl
 
-theorem piFind_snoc_foreign {rec : List RBlock} {r : RBlock} {S : Name} (hx : S ∉ rbNames r) :
-    (rec ++ [r]).findSome? (piSiteOfBlock S) = rec.findSome? (piSiteOfBlock S) := by
+theorem piFind_snoc_foreign {kp : Soulgem.Spec.KProfile} {rec : List RBlock} {r : RBlock} {S : Name} (hx : S ∉ rbNames kp r) :
+    (rec ++ [r]).findSome? (piSiteOfBlock kp S) = rec.findSome? (piSiteOfBlock kp S) := by
   rw [List.findSome?_append, List.findSome?_cons, piSiteOfBlock_foreign hx]
   simp only [List.findSome?_nil, Option.or_none]
 
-theorem piSiteOf_nil (S : Name) : piSiteOf (fun _ => true) [] S = none := by
+theorem piSiteOf_nil {kp : Soulgem.Spec.KProfile} (S : Name) : piSiteOf kp (fun _ => true) [] S = none := by
   unfold piSiteOf; split <;> rfl
 
-theorem piSiteOf_none_of_indOf {rec : List RBlock} {x : Name} (h : indOf rec x = none) :
-    piSiteOf (fun _ => true) rec x = none := by
-  have hf : rec.findSome? (piSiteOfBlock x) = none := by
+theorem piSiteOf_none_of_indOf {kp : Soulgem.Spec.KProfile} {rec : List RBlock} {x : Name} (h : indOf rec x = none) :
+    piSiteOf kp (fun _ => true) rec x = none := by
+  have hf : rec.findSome? (piSiteOfBlock kp x) = none := by
     unfold indOf RBlock.find at h
     rw [Option.map_eq_none_iff, List.findSome?_eq_none_iff] at h
     rw [List.findSome?_eq_none_iff]
@@ -1589,20 +1614,20 @@ theorem piSiteOf_none_of_indOf {rec : List RBlock} {x : Name} (h : indOf rec x =
   · rfl
   · exact hf
 
-theorem siteOf_foreign {rec : List RBlock} {S : Name} (hs : ∀ r ∈ rec, RShape r) (hx : ∀ r ∈ rec, S ∉ rbNames r) :
-    siteOf (fun _ => true) rec S = siteOf (fun _ => true) [] S := by
+theorem siteOf_foreign {kp : Soulgem.Spec.KProfile} {rec : List RBlock} {S : Name} (hs : ∀ r ∈ rec, RShape r) (hx : ∀ r ∈ rec, S ∉ rbNames kp r) :
+    siteOf kp (fun _ => true) rec S = siteOf kp (fun _ => true) [] S := by
   unfold siteOf
   split; · rfl
   split; · rfl
   rw [List.findSome?_eq_none_iff.mpr fun r hr => siteOfBlock_foreign (hs r hr) (hx r hr)]
   rfl
 
-theorem Step.siteOf_eq {base : VEnv} {E env rec E' env' rec'} (h : Step base E env rec E' env' rec') {S : Name}
-    (hS : Kept E env S) : siteOf (fun _ => true) rec' S = siteOf (fun _ => true) rec S ∧ siteOfAll (fun _ => true) rec' S = siteOfAll (fun _ => true) rec S := by
+theorem Step.siteOf_eq {kp : Soulgem.Spec.KProfile} {base : VEnv} {E env rec E' env' rec'} (h : Step kp base E env rec E' env' rec') {S : Name}
+    (hS : Kept E env S) : siteOf kp (fun _ => true) rec' S = siteOf kp (fun _ => true) rec S ∧ siteOfAll kp (fun _ => true) rec' S = siteOfAll kp (fun _ => true) rec S := by
   obtain ⟨_, _, hr | ⟨r, rfl, hf⟩⟩ := h.shape
   · subst hr; exact ⟨rfl, rfl⟩
-  · have hn : S ∉ rbNames r := hf.not_mem hS
-    have h1 : siteOf (fun _ => true) (rec ++ [r]) S = siteOf (fun _ => true) rec S := by
+  · have hn : S ∉ rbNames kp r := hf.not_mem hS
+    have h1 : siteOf kp (fun _ => true) (rec ++ [r]) S = siteOf kp (fun _ => true) rec S := by
       unfold siteOf
       split; · rfl
       split; · rfl
@@ -1613,20 +1638,20 @@ theorem Step.siteOf_eq {base : VEnv} {E env rec E' env' rec'} (h : Step base E e
     rw [h1, List.findSome?_append, List.findSome?_cons, msiteOfBlock_foreign hn]
     simp only [List.findSome?_nil, Option.or_none]
 
-theorem Step.piSiteOf_eq {base : VEnv} {E env rec E' env' rec'} (h : Step base E env rec E' env' rec') {S : Name}
-    (hS : Kept E env S) : piSiteOf (fun _ => true) rec' S = piSiteOf (fun _ => true) rec S := by
+theorem Step.piSiteOf_eq {kp : Soulgem.Spec.KProfile} {base : VEnv} {E env rec E' env' rec'} (h : Step kp base E env rec E' env' rec') {S : Name}
+    (hS : Kept E env S) : piSiteOf kp (fun _ => true) rec' S = piSiteOf kp (fun _ => true) rec S := by
   obtain ⟨_, _, hr | ⟨r, rfl, hf⟩⟩ := h.shape
   · subst hr; rfl
   · exact piSiteOf_congr (h.siteOf_eq hS).2 (piFind_snoc_foreign (hf.not_mem hS))
 
-theorem siteOfAll_foreign {rec : List RBlock} {S : Name} (hs : ∀ r ∈ rec, RShape r)
-    (hx : ∀ r ∈ rec, S ∉ rbNames r) : siteOfAll (fun _ => true) rec S = siteOfAll (fun _ => true) [] S := by
+theorem siteOfAll_foreign {kp : Soulgem.Spec.KProfile} {rec : List RBlock} {S : Name} (hs : ∀ r ∈ rec, RShape r)
+    (hx : ∀ r ∈ rec, S ∉ rbNames kp r) : siteOfAll kp (fun _ => true) rec S = siteOfAll kp (fun _ => true) [] S := by
   unfold siteOfAll
   rw [siteOf_foreign hs hx, List.findSome?_eq_none_iff.mpr fun r hr => msiteOfBlock_foreign (hx r hr)]
   rfl
 
-theorem piSiteOf_foreign {rec : List RBlock} {S : Name} (hs : ∀ r ∈ rec, RShape r)
-    (hx : ∀ r ∈ rec, S ∉ rbNames r) : piSiteOf (fun _ => true) rec S = piSiteOf (fun _ => true) [] S :=
+theorem piSiteOf_foreign {kp : Soulgem.Spec.KProfile} {rec : List RBlock} {S : Name} (hs : ∀ r ∈ rec, RShape r)
+    (hx : ∀ r ∈ rec, S ∉ rbNames kp r) : piSiteOf kp (fun _ => true) rec S = piSiteOf kp (fun _ => true) [] S :=
   piSiteOf_congr (siteOfAll_foreign hs hx) (by
     rw [List.findSome?_eq_none_iff.mpr fun r hr => piSiteOfBlock_foreign (hx r hr)]; rfl)
 
@@ -1659,9 +1684,9 @@ theorem coreAt_of_hbase {base : VEnv} (hb : HBase base) : coreAt base = fun _ =>
     simp only [gateNames, List.mem_cons, List.not_mem_nil, or_false] at hn
     rcases hn with rfl | rfl | rfl | rfl <;> decide)
 
-theorem recViewG_open {E : List KDecl} {rec : List RBlock} : recViewG (fun _ => true) E rec = recView E rec := rfl
+theorem recViewG_open {E : List KDecl} {rec : List RBlock} : recViewG km (fun _ => true) E rec = recView km E rec := rfl
 
-theorem recView_core {E : List KDecl} {rec : List RBlock} : (recView E rec).core = fun _ => true := rfl
+theorem recView_core {E : List KDecl} {rec : List RBlock} : (recView km E rec).core = fun _ => true := rfl
 
 theorem hbase_quot {base : VEnv} (hb : HBase base) (hq : ∀ c ∈ quotNamesK, base.constants c = none) : False :=
   hb.1 `Quot.lift (by decide) (hq _ (by decide))
@@ -1847,40 +1872,40 @@ theorem indKOf_fresh {E : List KDecl} {env : VEnv}
 /-! ## Part 5: a step keeps every reader at the names it is asked to keep (`Step.same`) -/
 
 /-- The readers `Agree` and `notNested` take, equal at `P` between two states. -/
-structure Same (P : Name → Prop) (E : List KDecl) (rec : List RBlock) (E' : List KDecl) (rec' : List RBlock) :
+structure Same (km : Soulgem.SpecK.KMode) (P : Name → Prop) (E : List KDecl) (rec : List RBlock) (E' : List KDecl) (rec' : List RBlock) :
     Prop where
   look : ∀ c, P c → defValOf E' c = defValOf E c
-  small : ∀ c, P c → smallRec E' rec' c = smallRec E rec c
-  iota : ∀ c, P c → (recView E' rec').iota c = (recView E rec).iota c
-  ctor : ∀ c, P c → (recView E' rec').ctor c = (recView E rec).ctor c
-  site : ∀ c, P c → siteOf (fun _ => true) rec' c = siteOf (fun _ => true) rec c
-  siteAll : ∀ c, P c → siteOfAll (fun _ => true) rec' c = siteOfAll (fun _ => true) rec c
+  small : ∀ c, P c → smallRec km E' rec' c = smallRec km E rec c
+  iota : ∀ c, P c → (recView km E' rec').iota c = (recView km E rec).iota c
+  ctor : ∀ c, P c → (recView km E' rec').ctor c = (recView km E rec).ctor c
+  site : ∀ c, P c → siteOf km.prof (fun _ => true) rec' c = siteOf km.prof (fun _ => true) rec c
+  siteAll : ∀ c, P c → siteOfAll km.prof (fun _ => true) rec' c = siteOfAll km.prof (fun _ => true) rec c
   np : ∀ c, P c → indParamsOf (E'.map KDecl.decl) c = indParamsOf (E.map KDecl.decl) c
   ind : ∀ c, P c → indOf rec' c = indOf rec c
   indK : ∀ c, P c → indKOf (E'.map KDecl.decl) c = indKOf (E.map KDecl.decl) c
-  piSite : ∀ c, P c → piSiteOf (fun _ => true) rec' c = piSiteOf (fun _ => true) rec c
+  piSite : ∀ c, P c → piSiteOf km.prof (fun _ => true) rec' c = piSiteOf km.prof (fun _ => true) rec c
 
-theorem Same.refl (P : Name → Prop) (E : List KDecl) (rec : List RBlock) : Same P E rec E rec :=
+theorem Same.refl (P : Name → Prop) (E : List KDecl) (rec : List RBlock) : Same km P E rec E rec :=
   ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
    fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩
 
-theorem Same.trans {P : Name → Prop} {E₁ E₂ E₃ : List KDecl} {r₁ r₂ r₃ : List RBlock} (h₁ : Same P E₁ r₁ E₂ r₂)
-    (h₂ : Same P E₂ r₂ E₃ r₃) : Same P E₁ r₁ E₃ r₃ :=
+theorem Same.trans {P : Name → Prop} {E₁ E₂ E₃ : List KDecl} {r₁ r₂ r₃ : List RBlock} (h₁ : Same km P E₁ r₁ E₂ r₂)
+    (h₂ : Same km P E₂ r₂ E₃ r₃) : Same km P E₁ r₁ E₃ r₃ :=
   ⟨fun c hc => (h₂.look c hc).trans (h₁.look c hc), fun c hc => (h₂.small c hc).trans (h₁.small c hc),
    fun c hc => (h₂.iota c hc).trans (h₁.iota c hc), fun c hc => (h₂.ctor c hc).trans (h₁.ctor c hc),
    fun c hc => (h₂.site c hc).trans (h₁.site c hc), fun c hc => (h₂.siteAll c hc).trans (h₁.siteAll c hc),
    fun c hc => (h₂.np c hc).trans (h₁.np c hc), fun c hc => (h₂.ind c hc).trans (h₁.ind c hc),
    fun c hc => (h₂.indK c hc).trans (h₁.indK c hc), fun c hc => (h₂.piSite c hc).trans (h₁.piSite c hc)⟩
 
-theorem Same.symm {P : Name → Prop} {E E' : List KDecl} {rec rec' : List RBlock} (h : Same P E rec E' rec') :
-    Same P E' rec' E rec :=
+theorem Same.symm {P : Name → Prop} {E E' : List KDecl} {rec rec' : List RBlock} (h : Same km P E rec E' rec') :
+    Same km P E' rec' E rec :=
   ⟨fun c hc => (h.look c hc).symm, fun c hc => (h.small c hc).symm, fun c hc => (h.iota c hc).symm,
    fun c hc => (h.ctor c hc).symm, fun c hc => (h.site c hc).symm, fun c hc => (h.siteAll c hc).symm,
    fun c hc => (h.np c hc).symm, fun c hc => (h.ind c hc).symm, fun c hc => (h.indK c hc).symm,
    fun c hc => (h.piSite c hc).symm⟩
 
 theorem Same.mono {P Q : Name → Prop} (hPQ : ∀ c, Q c → P c) {E E' : List KDecl} {rec rec' : List RBlock}
-    (h : Same P E rec E' rec') : Same Q E rec E' rec' :=
+    (h : Same km P E rec E' rec') : Same km Q E rec E' rec' :=
   ⟨fun c hc => h.look c (hPQ c hc), fun c hc => h.small c (hPQ c hc), fun c hc => h.iota c (hPQ c hc),
    fun c hc => h.ctor c (hPQ c hc), fun c hc => h.site c (hPQ c hc), fun c hc => h.siteAll c (hPQ c hc),
    fun c hc => h.np c (hPQ c hc), fun c hc => h.ind c (hPQ c hc), fun c hc => h.indK c (hPQ c hc),
@@ -1891,27 +1916,27 @@ theorem findSome?_append_none {α β : Type} {f : α → Option β} {l₂ : List
   | [] => h
   | a :: l => by rw [List.cons_append, List.findSome?_cons, List.findSome?_cons, findSome?_append_none h l]
 
-theorem not_mem_rbNames_of_present {env : VEnv} {r : RBlock} (hr : RFresh env r) {x : Name}
-    (hx : env.constants x ≠ none) : ∀ r' ∈ [r], x ∉ rbNames r' := by
+theorem not_mem_rbNames_of_present {kp : Soulgem.Spec.KProfile} {env : VEnv} {r : RBlock} (hr : RFresh kp env r) {x : Name}
+    (hx : env.constants x ≠ none) : ∀ r' ∈ [r], x ∉ rbNames kp r' := by
   intro r' hr' hm
   rw [List.mem_singleton.mp hr'] at hm
   exact hx (hr.rbNames x hm)
 
-theorem iotaOfPlain_append_fresh {r : RBlock} {x : Name} (hxr : x ∉ rbNames r) (s ir : Name → Bool)
-    (rec : List RBlock) : iotaOfPlain s ir (rec ++ [r]) x = iotaOfPlain s ir rec x := by
+theorem iotaOfPlain_append_fresh {kp : Soulgem.Spec.KProfile} {r : RBlock} {x : Name} (hxr : x ∉ rbNames kp r) (s ir : Name → Bool)
+    (rec : List RBlock) : iotaOfPlain kp s ir (rec ++ [r]) x = iotaOfPlain kp s ir rec x := by
   have h := iotaOfPlain_foreign (s := s) (ir := ir) (rec := [r])
     fun r' hr' => by rw [List.mem_singleton.mp hr']; exact hxr
   unfold iotaOfPlain at h ⊢
   exact findSome?_append_none h rec
 
-theorem ctorParamsOf_append_fresh {r : RBlock} {x : Name} (hxr : x ∉ rbNames r) (rec : List RBlock) :
+theorem ctorParamsOf_append_fresh {kp : Soulgem.Spec.KProfile} {r : RBlock} {x : Name} (hxr : x ∉ rbNames kp r) (rec : List RBlock) :
     ctorParamsOf (rec ++ [r]) x = ctorParamsOf rec x := by
   have h := ctorParamsOf_foreign (rec := [r]) fun r' hr' => by rw [List.mem_singleton.mp hr']; exact hxr
   unfold ctorParamsOf at h ⊢
   exact findSome?_append_none h rec
 
-theorem Step.newShape {base : VEnv} {E env rec E' env' rec'} (h : Step base E env rec E' env' rec') :
-    rec' = rec ∨ ∃ r, rec' = rec ++ [r] ∧ RNew E env r := by
+theorem Step.newShape {kp : Soulgem.Spec.KProfile} {base : VEnv} {E env rec E' env' rec'} (h : Step kp base E env rec E' env' rec') :
+    rec' = rec ∨ ∃ r, rec' = rec ++ [r] ∧ RNew kp E env r := by
   obtain ⟨_, _, h⟩ := h.shape
   exact h
 
@@ -1953,15 +1978,16 @@ theorem filterMap_congr_good {α : Type} {Q : Name → Prop} {f g : α → Optio
       have hy : Good Q y.2.2 := h3 y (by rw [List.filterMap_cons, hf]; exact .head _)
       rw [h1 a (.head _) y hf hy, ih fun q hq => h3 q (by rw [List.filterMap_cons, hf]; exact .tail _ hq)]
 
-theorem iotaOfNested_congr {s s' ir ir' : Name → Bool} {R T : List RBlock} {Q : Name → Prop}
+theorem iotaOfNested_congr {kp : Soulgem.Spec.KProfile} {s s' ir ir' : Name → Bool} {R T : List RBlock} {Q : Name → Prop}
     (hs : ∀ y, Q y → s' y = s y) {x : Name}
     (hir : ∀ r ∈ R, ∀ d < r.nuser, ∀ t, r.b.types[d]? = some t → ir' t.name = ir t.name)
     (hin : ∀ r ∈ R, ∀ a ∈ r.tr.aux, ∀ C us, (headArgs a.key).1 = .const C us →
       indFactsOf ir' (R ++ T) C = indFactsOf ir R C)
-    (hT : ∀ r ∈ T, x ∉ rbNames r)
-    (hg : ∀ I, iotaOfNested s ir R x = some I → ∀ q ∈ I.rules, Good Q q.2.2) :
-    iotaOfNested s' ir' (R ++ T) x = iotaOfNested s ir R x := by
+    (hT : ∀ r ∈ T, x ∉ rbNames kp r)
+    (hg : ∀ I, iotaOfNested kp s ir R x = some I → ∀ q ∈ I.rules, Good Q q.2.2) (hx : s' x = s x) :
+    iotaOfNested kp s' ir' (R ++ T) x = iotaOfNested kp s ir R x := by
   unfold iotaOfNested at hg ⊢
+  rw [hx]
   rw [List.findSome?_append, (List.findSome?_eq_none_iff (l := T)).mpr ?hT, Option.or_none]
   case hT =>
     intro r hr
@@ -1974,7 +2000,7 @@ theorem iotaOfNested_congr {s s' ir ir' : Name → Bool} {R T : List RBlock} {Q 
       · rw [List.findSome?_eq_none_iff]
         intro d hd
         simp only [bind, Option.bind]
-        cases ho : (nestedRecs r.tr r.b r.nuser)[d]? with
+        cases ho : (nestedRecs kp r.tr r.b r.nuser)[d]? with
         | none => rfl
         | some o =>
           simp only [guard]
@@ -1997,7 +2023,7 @@ theorem iotaOfNested_congr {s s' ir ir' : Name → Bool} {R T : List RBlock} {Q 
       intro d hd hPd
       simp only [bind, Option.bind] at hPd ⊢
       revert hPd
-      cases (nestedRecs r.tr r.b r.nuser)[d]? with
+      cases (nestedRecs kp r.tr r.b r.nuser)[d]? with
       | none => intro; rfl
       | some o =>
         simp only
@@ -2121,7 +2147,7 @@ theorem isRecK_append_core (E : List KDecl) (k : KDecl) {J : Name} (h : hasCoreD
   · simp_all
   · cases hdJ
 
-theorem Step.isRecK_of {base : VEnv} {E env rec E' env' rec'} (h : Step base E env rec E' env' rec') {J : Name}
+theorem Step.isRecK_of {kp : Soulgem.Spec.KProfile} {base : VEnv} {E env rec E' env' rec'} (h : Step kp base E env rec E' env' rec') {J : Name}
     (hp : env.constants J ≠ none) (hc : base.constants J ≠ none → coreDep J = some J → hasCoreDecl E J = true) :
     isRecK E' J = isRecK E J := by
   cases h with
@@ -2148,8 +2174,8 @@ theorem Step.isRecK_of {base : VEnv} {E env rec E' env' rec'} (h : Step base E e
     apply hp; rw [← hJ, ← he]
     exact (nested_fresh haux hadd).types t' ht'
 
-theorem Step.isRecK_rec {base : VEnv} {E env rec E' env' rec'} (h : Step base E env rec E' env' rec')
-    (hI : Inv base E env rec) (hJ : Inv2 base E env rec) {r : RBlock} (hr : r ∈ rec) {t : SType}
+theorem Step.isRecK_rec {kp : Soulgem.Spec.KProfile} {base : VEnv} {E env rec E' env' rec'} (h : Step kp base E env rec E' env' rec')
+    (hI : Inv base E env rec) (hJ : Inv2 kp base E env rec) {r : RBlock} (hr : r ∈ rec) {t : SType}
     (ht : t ∈ r.b.types.take r.nuser) : isRecK E' t.name = isRecK E t.name :=
   h.isRecK_of ((hI.recs r hr).2 t ht).2 fun hb _ => by
     rcases (hJ.names r hr t.name (mem_rbNames_type ht)).2 with hb' | ⟨rfl, hc⟩
@@ -2161,8 +2187,8 @@ theorem find_append_some {R T : List RBlock} {x : Name} {p : RBlock × Nat} (h :
   unfold RBlock.find at h ⊢
   rw [List.findSome?_append, h]; rfl
 
-theorem Step.indFactsOf_aux {base : VEnv} {E env rec E' env' rec'} (h : Step base E env rec E' env' rec')
-    (hI : Inv base E env rec) (hJ : Inv2 base E env rec) {r : RBlock} (hr : r ∈ rec) {a : Aux} (ha : a ∈ r.tr.aux)
+theorem Step.indFactsOf_aux {kp : Soulgem.Spec.KProfile} {base : VEnv} {E env rec E' env' rec'} (h : Step kp base E env rec E' env' rec')
+    (hI : Inv base E env rec) (hJ : Inv2 kp base E env rec) {r : RBlock} (hr : r ∈ rec) {a : Aux} (ha : a ∈ r.tr.aux)
     {C : Name} {us : List VLevel} (hh : (headArgs a.key).1 = .const C us) (T : List RBlock) :
     indFactsOf (isRecK E') (rec ++ T) C = indFactsOf (isRecK E) rec C := by
   obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hr
@@ -2180,43 +2206,43 @@ theorem Step.indFactsOf_aux {base : VEnv} {E env rec E' env' rec'} (h : Step bas
   unfold indFactsOf
   rw [find_append_some h1, h1, hir]
 
-theorem Step.iotaOf_eq {base : VEnv} {E env rec E' env' rec'} (h : Step base E env rec E' env' rec')
-    (hI : Inv base E env rec) (hJ : Inv2 base E env rec) {x : Name} (hx : Kept E env x) {Q : Name → Prop}
+theorem Step.iotaOf_eq {base : VEnv} {E env rec E' env' rec'} (h : Step km.prof base E env rec E' env' rec')
+    (hI : Inv base E env rec) (hJ : Inv2 km.prof base E env rec) {x : Name} (hx : Kept E env x) {Q : Name → Prop}
     (hQ : ∀ y, Q y → Kept E env y)
-    (hg : ∀ I, iotaOf (smallRec E rec) (isRecK E) rec x = some I → ∀ r ∈ I.rules, Good Q r.2.2) :
-    iotaOf (smallRec E' rec') (isRecK E') rec' x = iotaOf (smallRec E rec) (isRecK E) rec x := by
-  have hs : ∀ y, Q y → smallRec E' rec' y = smallRec E rec y := fun y hy => h.smallRec_eq hI hJ (hQ y hy)
+    (hg : ∀ I, iotaOf km.prof (smallRec km E rec) (isRecK E) rec x = some I → ∀ r ∈ I.rules, Good Q r.2.2) :
+    iotaOf km.prof (smallRec km E' rec') (isRecK E') rec' x = iotaOf km.prof (smallRec km E rec) (isRecK E) rec x := by
+  have hs : ∀ y, Q y → smallRec km E' rec' y = smallRec km E rec y := fun y hy => h.smallRec_eq hI hJ (hQ y hy)
   have hsx := h.smallRec_eq hI hJ hx
-  have hgP : ∀ I, iotaOfPlain (smallRec E rec) (isRecK E) rec x = some I → ∀ r ∈ I.rules, Good Q r.2.2 :=
+  have hgP : ∀ I, iotaOfPlain km.prof (smallRec km E rec) (isRecK E) rec x = some I → ∀ r ∈ I.rules, Good Q r.2.2 :=
     fun I hI' => hg I (by unfold iotaOf; rw [hI']; rfl)
   have hirP : ∀ r ∈ rec, r.tr.aux = [] → ∀ t ∈ r.b.types, isRecK E' t.name = isRecK E t.name :=
     fun r hr ha t ht => h.isRecK_rec hI hJ hr (by rw [(hI.recs r hr).1.plain_take ha]; exact ht)
-  obtain ⟨T, hT, hTn⟩ : ∃ T, rec' = rec ++ T ∧ ∀ r ∈ T, RNew E env r := by
+  obtain ⟨T, hT, hTn⟩ : ∃ T, rec' = rec ++ T ∧ ∀ r ∈ T, RNew km.prof E env r := by
     rcases h.newShape with rfl | ⟨r, rfl, hrn⟩
     · exact ⟨[], (List.append_nil _).symm, fun _ h => nomatch h⟩
     · exact ⟨[r], rfl, fun r' hr' => List.mem_singleton.mp hr' ▸ hrn⟩
-  have hP : iotaOfPlain (smallRec E' rec') (isRecK E') rec' x =
-      iotaOfPlain (smallRec E rec) (isRecK E) rec x := by
+  have hP : iotaOfPlain km.prof (smallRec km E' rec') (isRecK E') rec' x =
+      iotaOfPlain km.prof (smallRec km E rec) (isRecK E) rec x := by
     rcases h.newShape with rfl | ⟨r, rfl, hrn⟩
     · exact iotaOfPlain_congr hs hsx hirP hgP
     · rw [iotaOfPlain_append_fresh (hrn.not_mem hx), iotaOfPlain_congr hs hsx hirP hgP]
   unfold iotaOf
   rw [hP]
-  cases hp : iotaOfPlain (smallRec E rec) (isRecK E) rec x with
+  cases hp : iotaOfPlain km.prof (smallRec km E rec) (isRecK E) rec x with
   | some I => simp only [Option.orElse]
   | none =>
-    have hgN : ∀ I, iotaOfNested (smallRec E rec) (isRecK E) rec x = some I → ∀ r ∈ I.rules, Good Q r.2.2 :=
+    have hgN : ∀ I, iotaOfNested km.prof (smallRec km E rec) (isRecK E) rec x = some I → ∀ r ∈ I.rules, Good Q r.2.2 :=
       fun I hI' => hg I (by unfold iotaOf; rw [hp]; exact hI')
-    show iotaOfNested _ _ rec' x = iotaOfNested _ _ rec x
+    show iotaOfNested km.prof _ _ rec' x = iotaOfNested km.prof _ _ rec x
     subst hT
     refine iotaOfNested_congr hs (fun r hr d hd t ht => ?_)
-      (fun r hr a ha C us hh => h.indFactsOf_aux hI hJ hr ha hh T) (fun r hr => (hTn r hr).not_mem hx) hgN
+      (fun r hr a ha C us hh => h.indFactsOf_aux hI hJ hr ha hh T) (fun r hr => (hTn r hr).not_mem hx) hgN hsx
     obtain ⟨hlt, heq⟩ := List.getElem?_eq_some_iff.mp ht
     have hm := (hI.recs r hr).1.getElem_mem_take hd
     rw [getElem!_pos r.b.types d hlt, heq] at hm
     exact h.isRecK_rec hI hJ hr hm
 
-theorem find_none_of_foreign {r : RBlock} {x : Name} (hs : RShape r) (hx : x ∉ rbNames r) :
+theorem find_none_of_foreign {kp : Soulgem.Spec.KProfile} {r : RBlock} {x : Name} (hs : RShape r) (hx : x ∉ rbNames kp r) :
     ((List.range r.nuser).find? fun d => (r.b.types[d]!).name == x) = none := by
   rw [List.find?_eq_none]
   intro d hd heq
@@ -2232,12 +2258,12 @@ theorem find_none_of_foreign {r : RBlock} {x : Name} (hs : RShape r) (hx : x ∉
   rw [List.getElem_take] at hm
   exact List.mem_append_left _ (List.mem_append_left _ (List.mem_map.mpr ⟨_, hm, beq_iff_eq.mp heq⟩))
 
-theorem find_none_foreign {rec : List RBlock} {x : Name} (hs : ∀ r ∈ rec, RShape r)
-    (hx : ∀ r ∈ rec, x ∉ rbNames r) :
+theorem find_none_foreign {kp : Soulgem.Spec.KProfile} {rec : List RBlock} {x : Name} (hs : ∀ r ∈ rec, RShape r)
+    (hx : ∀ r ∈ rec, x ∉ rbNames kp r) :
     rec.findSome? (fun r => ((List.range r.nuser).find? fun d => (r.b.types[d]!).name == x).map (r, ·)) = none :=
   List.findSome?_eq_none_iff.mpr fun r hr => by rw [find_none_of_foreign (hs r hr) (hx r hr)]; rfl
 
-theorem Step.indOf_eq {base : VEnv} {E env rec E' env' rec'} (h : Step base E env rec E' env' rec')
+theorem Step.indOf_eq {kp : Soulgem.Spec.KProfile} {base : VEnv} {E env rec E' env' rec'} (h : Step kp base E env rec E' env' rec')
     {x : Name} (hx : Kept E env x) : indOf rec' x = indOf rec x := by
   rcases h.newShape with rfl | ⟨r, rfl, hrn⟩
   · rfl
@@ -2247,7 +2273,7 @@ theorem Step.indOf_eq {base : VEnv} {E env rec E' env' rec'} (h : Step base E en
     unfold indOf RBlock.find
     rw [findSome?_append_none hn rec]
 
-theorem Step.indFactsOf_eq {base : VEnv} {E env rec E' env' rec'} (h : Step base E env rec E' env' rec')
+theorem Step.indFactsOf_eq {kp : Soulgem.Spec.KProfile} {base : VEnv} {E env rec E' env' rec'} (h : Step kp base E env rec E' env' rec')
     {x : Name} (hx : Kept E env x) : indFactsOf (isRecK E') rec' x = indFactsOf (isRecK E) rec x := by
   have hir := h.isRecK_of hx.1 fun _ hd => hx.2 x hd
   have hfind : RBlock.find rec' x = RBlock.find rec x := by
@@ -2261,35 +2287,35 @@ theorem Step.indFactsOf_eq {base : VEnv} {E env rec E' env' rec'} (h : Step base
   unfold indFactsOf
   rw [hfind, hir]
 
-theorem indOf_foreign {rec : List RBlock} {x : Name} (hs : ∀ r ∈ rec, RShape r) (hx : ∀ r ∈ rec, x ∉ rbNames r) :
+theorem indOf_foreign {kp : Soulgem.Spec.KProfile} {rec : List RBlock} {x : Name} (hs : ∀ r ∈ rec, RShape r) (hx : ∀ r ∈ rec, x ∉ rbNames kp r) :
     indOf rec x = none := by
   unfold indOf RBlock.find
   rw [find_none_foreign hs hx]; rfl
 
-theorem indOf_append_foreign {rec : List RBlock} {x : Name} (hs : ∀ r ∈ rec, RShape r) (hx : ∀ r ∈ rec, x ∉ rbNames r)
+theorem indOf_append_foreign {kp : Soulgem.Spec.KProfile} {rec : List RBlock} {x : Name} (hs : ∀ r ∈ rec, RShape r) (hx : ∀ r ∈ rec, x ∉ rbNames kp r)
     (l : List RBlock) :
     indOf (rec ++ l) x = indOf l x := by
   unfold indOf RBlock.find
   rw [List.findSome?_append, find_none_foreign hs hx]; rfl
 
-theorem Step.ctorParamsOf_eq {base : VEnv} {E env rec E' env' rec'} (h : Step base E env rec E' env' rec')
+theorem Step.ctorParamsOf_eq {kp : Soulgem.Spec.KProfile} {base : VEnv} {E env rec E' env' rec'} (h : Step kp base E env rec E' env' rec')
     {x : Name} (hx : Kept E env x) : ctorParamsOf rec' x = ctorParamsOf rec x := by
   obtain ⟨k, -, hr⟩ := h.shape
   rcases hr with rfl | ⟨r, rfl, hrn⟩
   · rfl
   · exact ctorParamsOf_append_fresh (hrn.not_mem hx) rec
 
-theorem Step.coreIota_eq {base : VEnv} {E env rec E' env' rec'} (h : Step base E env rec E' env' rec')
+theorem Step.coreIota_eq {kp : Soulgem.Spec.KProfile} {base : VEnv} {E env rec E' env' rec'} (h : Step kp base E env rec E' env' rec')
     {x : Name} (hcore : ∀ m, coreDep x = some m → hasCoreDecl E m = true) : coreIota (fun _ => true) E' x = coreIota (fun _ => true) E x :=
   coreIota_congr fun m hm => by rw [hcore m hm, h.hasCoreDecl_mono (hcore m hm)]
 
-theorem Step.coreCtorParams_eq {base : VEnv} {E env rec E' env' rec'} (h : Step base E env rec E' env' rec')
+theorem Step.coreCtorParams_eq {kp : Soulgem.Spec.KProfile} {base : VEnv} {E env rec E' env' rec'} (h : Step kp base E env rec E' env' rec')
     {x : Name} (hcore : ∀ m, coreDep x = some m → hasCoreDecl E m = true) :
     coreCtorParams (fun _ => true) E' x = coreCtorParams (fun _ => true) E x :=
   coreCtorParams_congr fun m hm => by rw [hcore m hm, h.hasCoreDecl_mono (hcore m hm)]
 
-theorem Step.indParamsOf_eq {base : VEnv} {E env rec E' env' rec'} (h : Step base E env rec E' env' rec')
-    (_hI : Inv base E env rec) (hJ : Inv2 base E env rec) {x : Name} (hx : env.constants x ≠ none)
+theorem Step.indParamsOf_eq {kp : Soulgem.Spec.KProfile} {base : VEnv} {E env rec E' env' rec'} (h : Step kp base E env rec E' env' rec')
+    (_hI : Inv base E env rec) (hJ : Inv2 kp base E env rec) {x : Name} (hx : env.constants x ≠ none)
     (hcore : ∀ m, coreDep x = some m → hasCoreDecl E m = true) :
     indParamsOf (E'.map KDecl.decl) x = indParamsOf (E.map KDecl.decl) x := by
   have hfresh : ∀ (tys : List InductiveType) (ns : List Name), tys.map (·.name) = ns →
@@ -2332,7 +2358,7 @@ theorem Step.indParamsOf_eq {base : VEnv} {E env rec E' env' rec'} (h : Step bas
       exact (nested_fresh haux hadd).types t ht)]
     rfl
 
-theorem Step.indKOf_eq {base : VEnv} {E env rec E' env' rec'} (h : Step base E env rec E' env' rec')
+theorem Step.indKOf_eq {kp : Soulgem.Spec.KProfile} {base : VEnv} {E env rec E' env' rec'} (h : Step kp base E env rec E' env' rec')
     {x : Name} (hx : env.constants x ≠ none) (hcore : ∀ m, coreDep x = some m → hasCoreDecl E m = true) :
     indKOf (E'.map KDecl.decl) x = indKOf (E.map KDecl.decl) x := by
   have hfresh : ∀ (tys : List InductiveType) (ns : List Name), tys.map (·.name) = ns →
@@ -2378,22 +2404,22 @@ theorem Step.indKOf_eq {base : VEnv} {E env rec E' env' rec'} (h : Step base E e
       obtain ⟨t, ht, rfl⟩ := List.mem_map.mp hn'
       exact (nested_fresh haux hadd).types t ht)
 
-theorem Step.same {base : VEnv} {E env rec E' env' rec'} (h : Step base E env rec E' env' rec')
-    (hI : Inv base E env rec) (hJ : Inv2 base E env rec) {P : Name → Prop}
+theorem Step.same {base : VEnv} {E env rec E' env' rec'} (h : Step km.prof base E env rec E' env' rec')
+    (hI : Inv base E env rec) (hJ : Inv2 km.prof base E env rec) {P : Name → Prop}
     (hpres : ∀ c, P c → env.constants c ≠ none)
     (hcore : ∀ c, P c → ∀ m, coreDep c = some m → hasCoreDecl E m = true)
-    (hg : ∀ c, P c → ∀ I, (recView E rec).iota c = some I → ∀ r ∈ I.rules, Good P r.2.2) :
-    Same P E rec E' rec' := by
+    (hg : ∀ c, P c → ∀ I, (recView km E rec).iota c = some I → ∀ r ∈ I.rules, Good P r.2.2) :
+    Same km P E rec E' rec' := by
   refine ⟨fun c hc => h.defValOf_eq (hpres c hc), fun c hc => h.smallRec_eq hI hJ ⟨hpres c hc, hcore c hc⟩, fun c hc => ?_,
     fun c hc => ?_, fun c hc => (h.siteOf_eq ⟨hpres c hc, hcore c hc⟩).1,
     fun c hc => (h.siteOf_eq ⟨hpres c hc, hcore c hc⟩).2,
     fun c hc => h.indParamsOf_eq hI hJ (hpres c hc) (hcore c hc), fun c hc => h.indOf_eq ⟨hpres c hc, hcore c hc⟩,
     fun c hc => h.indKOf_eq (hpres c hc) (hcore c hc), fun c hc => h.piSiteOf_eq ⟨hpres c hc, hcore c hc⟩⟩
-  · show ((iotaOf (smallRec E' rec') (isRecK E') rec' c).orElse fun _ => coreIota (fun _ => true) E' c) =
-      ((iotaOf (smallRec E rec) (isRecK E) rec c).orElse fun _ => coreIota (fun _ => true) E c)
+  · show ((iotaOf km.prof (smallRec km E' rec') (isRecK E') rec' c).orElse fun _ => coreIota (fun _ => true) E' c) =
+      ((iotaOf km.prof (smallRec km E rec) (isRecK E) rec c).orElse fun _ => coreIota (fun _ => true) E c)
     rw [h.coreIota_eq (hcore c hc), h.iotaOf_eq hI hJ ⟨hpres c hc, hcore c hc⟩ (fun y hy => ⟨hpres y hy, hcore y hy⟩)
       fun I hI' => hg c hc I (by
-      show ((iotaOf (smallRec E rec) (isRecK E) rec c).orElse fun _ => coreIota (fun _ => true) E c) = some I
+      show ((iotaOf km.prof (smallRec km E rec) (isRecK E) rec c).orElse fun _ => coreIota (fun _ => true) E c) = some I
       rw [hI']; rfl)]
   · show ((ctorParamsOf rec' c).orElse fun _ => coreCtorParams (fun _ => true) E' c) =
       ((ctorParamsOf rec c).orElse fun _ => coreCtorParams (fun _ => true) E c)
@@ -2416,18 +2442,20 @@ theorem good_mono {P Q : Name → Prop} (h : ∀ c, P c → Q c) : ∀ {e : Expr
   | .lit (.natVal _), ⟨h1, h2, h3⟩ => ⟨h _ h1, h _ h2, h _ h3⟩
   | .lit (.strVal _), ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ =>
     ⟨h _ h1, h _ h2, h _ h3, h _ h4, h _ h5, h _ h6, h _ h7, h _ h8, h _ h9⟩
+  | .lit (.byteArrayVal _), ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ =>
+    ⟨h _ h1, h _ h2, h _ h3, h _ h4, h _ h5, h _ h6, h _ h7, h _ h8, h _ h9⟩
 
 theorem nested_names {E : List KDecl} {env : VEnv} {rec : List RBlock} {lps : List Name} {nps n : Nat}
     {tys : List InductiveType} {recs : List KRec} {ud : UDecl} {b : SBlock} {tr : Translated} {fams : List Fam}
-    (hne : nestedE (fun _ => true) n E env rec lps nps tys recs = some (ud, tr, b, fams)) :
+    (hne : nestedE km (fun _ => true) n E env rec lps nps tys recs = some (ud, tr, b, fams)) :
     (b.types.take ud.types.length).map (·.name) = tys.map (·.name) :=
   nestedE_names hne
 
 theorem nested_nuser_le {E : List KDecl} {env : VEnv} {rec : List RBlock} {lps : List Name} {nps n : Nat}
     {tys : List InductiveType} {recs : List KRec} {ud : UDecl} {b : SBlock} {tr : Translated} {fams : List Fam}
-    (hne : nestedE (fun _ => true) n E env rec lps nps tys recs = some (ud, tr, b, fams))
-    (_hnwf : NestedWF tr b ud.types.length rec env ud fams)
-    {env' : VEnv} (himg : UDeclImage (defValOf E) (recView E rec) env' rec lps nps tys ud) :
+    (hne : nestedE km (fun _ => true) n E env rec lps nps tys recs = some (ud, tr, b, fams))
+    (_hnwf : NestedWF km.prof tr b ud.types.length rec env ud fams)
+    {env' : VEnv} (himg : UDeclImage km.prof (defValOf E) (recView km E rec) env' rec lps nps tys ud) :
     ud.types.length ≤ b.ntypes := by
   have h := congrArg List.length (nested_names hne)
   have hl := himg.2.2.1
@@ -2458,8 +2486,8 @@ theorem hasCoreDecl_declared {E : List KDecl} {n : Name} (h : hasCoreDecl E n = 
     simp [beq_iff_eq.mp hdn]
   · cases hdn
 
-theorem add_rb_present {env env₁ : VEnv} {b : SBlock} (hadd : b.add env = some env₁) :
-    ∀ y ∈ rbNames (RBlock.plain b), env₁.constants y ≠ none := by
+theorem add_rb_present {kp : Soulgem.Spec.KProfile} {env env₁ : VEnv} {b : SBlock} (hadd : b.add kp env = some env₁) :
+    ∀ y ∈ rbNames kp (RBlock.plain b), env₁.constants y ≠ none := by
   intro y hy
   have h := plain_rb_present [] hadd y hy
   unfold plainEnvK at h
@@ -2467,9 +2495,9 @@ theorem add_rb_present {env env₁ : VEnv} {b : SBlock} (hadd : b.add env = some
   · exact h
   · rwa [addEta_constants] at h
 
-theorem coreLogK_neOk {base env : VEnv} {E : List KDecl} {rec : List RBlock} {k : KDecl} (hle : base ≤ env)
+theorem coreLogK_neOk {kp : Soulgem.Spec.KProfile} {base env : VEnv} {E : List KDecl} {rec : List RBlock} {k : KDecl} (hle : base ≤ env)
     (hlog : coreLogK E k = true)
-    (hne : isNonemptyDecl k.decl = true → Core.NonemptyIn base ∧ recNamedK rec `Nonempty = false) :
+    (hne : isNonemptyDecl k.decl = true → Core.NonemptyIn kp base ∧ recNamedK rec `Nonempty = false) :
     neOk E env k.decl = true := by
   have hfirst : coreFirst E k.decl = true := by
     rcases hk : k with ⟨d, rs⟩
@@ -2505,12 +2533,12 @@ theorem coreLogK_neOk {base env : VEnv} {E : List KDecl} {rec : List RBlock} {k 
       · rw [hasCoreDecl_declared hh] at hdec; cases hdec
     simp only [hc, Bool.not_false, Bool.true_and, Bool.not_true, Bool.false_or, List.all_eq_true]
     intro y hy
-    have h1 := add_rb_present he y (show y ∈ rbNames neR by rw [rbNames_neR]; exact hy)
+    have h1 := add_rb_present he y (show y ∈ rbNames kp neR by rw [rbNames_neR]; exact hy)
     obtain ⟨ci, hci⟩ := Option.ne_none_iff_exists'.mp h1
     rw [(hle'.trans hle).1 hci]; rfl
 
-theorem AdmitsK.steps {base : VEnv} (hbase : HBase base) {E env rec} (h : AdmitsK base E env rec) :
-    Steps base E env rec := by
+theorem AdmitsK.steps {base : VEnv} (hbase : HBase base) {E env rec} (h : AdmitsK km base E env rec) :
+    Steps km.prof base E env rec := by
   induction h with
   | base => exact .base
   | core _ hc _ hlog hne ih => exact .step ih (.core (CoreMatches.coreLike hc) (coreLogK_neOk ih.inv.le hlog hne))
@@ -2530,7 +2558,7 @@ theorem AdmitsK.steps {base : VEnv} (hbase : HBase base) {E env rec} (h : Admits
   | quotU _ hq _ _ _ _ _ _ => exact (hbase_quot hbase hq).elim
   | quotAgain _ hq _ _ => exact (hbase_quot hbase hq).elim
 
-/-- The printed closure environment: gen/GenItem's `zEnv` (ZGateHead.lean 27-29) over its `zConsts` and `zDefs`. -/
+/-- The closure environment over a link module's `zConsts` and `zDefs`. -/
 def zEnvOf (zConsts : List (Name × VConstant)) (zDefs : List (Name × VDefEq)) : VEnv where
   constants n := zConsts.lookup n
   defeqs d := ∃ p ∈ zDefs, p.2 = d
@@ -2552,53 +2580,53 @@ def PAt (zN : Name → Prop) (E : List KDecl) (env : VEnv) (c : Name) : Prop :=
     ∀ m ∈ typeDeps c, hasCoreDecl E m = true
 
 /-- A closure state's readers return only terms over its own names. -/
-def CG (zN : Name → Prop) (E : List KDecl) (env : VEnv) (rec : List RBlock) : Prop :=
-  ClosedAt (PAt zN E env) (defValOf E) (recView E rec) (typeOfEnvV (recView E rec).small env) (siteInfo (fun _ => true) rec)
+def CG (km : Soulgem.SpecK.KMode) (zN : Name → Prop) (E : List KDecl) (env : VEnv) (rec : List RBlock) : Prop :=
+  ClosedAt (PAt zN E env) (defValOf E) (recView km E rec) (typeOfEnvV (recView km E rec).small env) (siteInfo km.prof (fun _ => true) rec)
 
-inductive ZSteps (base : VEnv) (zN : Name → Prop) : List KDecl → VEnv → List RBlock → Prop where
-  | base : CG zN [] base [] → ZSteps base zN [] base []
-  | core {E env rec k} : ZSteps base zN E env rec → CoreLike base k.decl → neOk E env k.decl = true →
-      CG zN (E ++ [k]) env (coreRecK k.decl rec) → ZSteps base zN (E ++ [k]) env (coreRecK k.decl rec)
-  | defn {E env env₁ rec n} {dv : DefinitionVal} {ci : VDefVal} : ZSteps base zN E env rec →
+inductive ZSteps (km : Soulgem.SpecK.KMode) (base : VEnv) (zN : Name → Prop) : List KDecl → VEnv → List RBlock → Prop where
+  | base : CG km zN [] base [] → ZSteps km base zN [] base []
+  | core {E env rec k} : ZSteps km base zN E env rec → CoreLike base k.decl → neOk E env k.decl = true →
+      CG km zN (E ++ [k]) env (coreRecK k.decl rec) → ZSteps km base zN (E ++ [k]) env (coreRecK k.decl rec)
+  | defn {E env env₁ rec n} {dv : DefinitionVal} {ci : VDefVal} : ZSteps km base zN E env rec →
       ci.name = dv.name → ci.uvars = dv.levelParams.length →
-      trClosed n E (recView E rec) env rec dv.levelParams dv.type = some ci.type →
-      trClosed n E (recView E rec) env rec dv.levelParams dv.value = some ci.value →
+      trClosed km.prof n E (recView km E rec) env rec dv.levelParams dv.type = some ci.type →
+      trClosed km.prof n E (recView km E rec) env rec dv.levelParams dv.value = some ci.value →
       Good (PAt zN E env) dv.type → Good (PAt zN E env) dv.value →
       env.addConst ci.name ci.toVConstant = some env₁ →
-      CG zN (E ++ [⟨.defnDecl dv, []⟩]) (env₁.addDefEq ci.toDefEq) rec →
-      ZSteps base zN (E ++ [⟨.defnDecl dv, []⟩]) (env₁.addDefEq ci.toDefEq) rec
-  | thm {E env env₁ rec n} {tv : TheoremVal} {ci : VConstant} : ZSteps base zN E env rec →
-      ci.uvars = tv.levelParams.length → trClosed n E (recView E rec) env rec tv.levelParams tv.type = some ci.type →
+      CG km zN (E ++ [⟨.defnDecl dv, []⟩]) (env₁.addDefEq ci.toDefEq) rec →
+      ZSteps km base zN (E ++ [⟨.defnDecl dv, []⟩]) (env₁.addDefEq ci.toDefEq) rec
+  | thm {E env env₁ rec n} {tv : TheoremVal} {ci : VConstant} : ZSteps km base zN E env rec →
+      ci.uvars = tv.levelParams.length → trClosed km.prof n E (recView km E rec) env rec tv.levelParams tv.type = some ci.type →
       Good (PAt zN E env) tv.type → env.addConst tv.name ci = some env₁ →
-      CG zN (E ++ [⟨.thmDecl tv, []⟩]) env₁ rec → ZSteps base zN (E ++ [⟨.thmDecl tv, []⟩]) env₁ rec
-  | opaq {E env env₁ rec n} {ov : OpaqueVal} {ci : VConstant} : ZSteps base zN E env rec →
-      ci.uvars = ov.levelParams.length → trClosed n E (recView E rec) env rec ov.levelParams ov.type = some ci.type →
+      CG km zN (E ++ [⟨.thmDecl tv, []⟩]) env₁ rec → ZSteps km base zN (E ++ [⟨.thmDecl tv, []⟩]) env₁ rec
+  | opaq {E env env₁ rec n} {ov : OpaqueVal} {ci : VConstant} : ZSteps km base zN E env rec →
+      ci.uvars = ov.levelParams.length → trClosed km.prof n E (recView km E rec) env rec ov.levelParams ov.type = some ci.type →
       Good (PAt zN E env) ov.type → env.addConst ov.name ci = some env₁ →
-      CG zN (E ++ [⟨.opaqueDecl ov, []⟩]) env₁ rec → ZSteps base zN (E ++ [⟨.opaqueDecl ov, []⟩]) env₁ rec
-  | plain {E env env₁ rec lps nps tys recs n} {b : SBlock} : ZSteps base zN E env rec →
-      buildE (fun _ => true) n E env rec lps nps tys = some b → notNested E nps tys = true →
+      CG km zN (E ++ [⟨.opaqueDecl ov, []⟩]) env₁ rec → ZSteps km base zN (E ++ [⟨.opaqueDecl ov, []⟩]) env₁ rec
+  | plain {E env env₁ rec lps nps tys recs n} {b : SBlock} : ZSteps km base zN E env rec →
+      buildE km (fun _ => true) n E env rec lps nps tys = some b → notNested E nps tys = true →
       (∀ t ∈ tys, Good (fun c => PAt zN E env c ∨ c ∈ tys.map (·.name)) t.type ∧
         ∀ c ∈ t.ctors, Good (fun c => PAt zN E env c ∨ c ∈ tys.map (·.name)) c.type) →
-      b.add env = some env₁ →
-      CG zN (E ++ [⟨.inductDecl lps nps tys false, recs⟩]) (plainEnvK tys b env₁) (rec ++ [RBlock.plain b]) →
-      ZSteps base zN (E ++ [⟨.inductDecl lps nps tys false, recs⟩]) (plainEnvK tys b env₁)
+      b.add km.prof env = some env₁ →
+      CG km zN (E ++ [⟨.inductDecl lps nps tys false, recs⟩]) (plainEnvK km.prof tys b env₁) (rec ++ [RBlock.plain b]) →
+      ZSteps km base zN (E ++ [⟨.inductDecl lps nps tys false, recs⟩]) (plainEnvK km.prof tys b env₁)
         (rec ++ [RBlock.plain b])
   | nested {E env env₁ rec lps nps tys recs n} {ud : UDecl} {b : SBlock} {tr : Translated} {fams : List Fam} :
-      ZSteps base zN E env rec →
-      nestedE (fun _ => true) n E env rec lps nps tys recs = some (ud, tr, b, fams) → tr.aux ≠ [] → notNested E nps tys = false →
+      ZSteps km base zN E env rec →
+      nestedE km (fun _ => true) n E env rec lps nps tys recs = some (ud, tr, b, fams) → tr.aux ≠ [] → notNested E nps tys = false →
       (b.types.take ud.types.length).map (·.name) = tys.map (·.name) → ud.types.length ≤ b.ntypes →
       (∀ t ∈ tys, Good (fun c => PAt zN E env c ∨ c ∈ tys.map (·.name)) t.type ∧
         ∀ c ∈ t.ctors, Good (fun c => PAt zN E env c ∨ c ∈ tys.map (·.name)) c.type) →
       IndKClosed (fun c => PAt zN E env c ∨ c ∈ tys.map (·.name)) E →
       (∀ a ∈ tr.aux, ∃ C us, (headArgs a.key).1 = .const C us ∧ PAt zN E env C) →
-      addNested tr b ud.types.length env = some env₁ →
-      CG zN (E ++ [⟨.inductDecl lps nps tys false, recs⟩]) (addCertified tr b ud.types.length rec [] env₁)
+      addNested km.prof tr b ud.types.length env = some env₁ →
+      CG km zN (E ++ [⟨.inductDecl lps nps tys false, recs⟩]) (addCertified km.prof tr b ud.types.length rec [] env₁)
         (rec ++ [({ b := b, nuser := ud.types.length, tr := tr } : RBlock)]) →
-      ZSteps base zN (E ++ [⟨.inductDecl lps nps tys false, recs⟩]) (addCertified tr b ud.types.length rec [] env₁)
+      ZSteps km base zN (E ++ [⟨.inductDecl lps nps tys false, recs⟩]) (addCertified km.prof tr b ud.types.length rec [] env₁)
         (rec ++ [({ b := b, nuser := ud.types.length, tr := tr } : RBlock)])
 
-theorem ZSteps.steps {base : VEnv} {zN : Name → Prop} {E env rec} (h : ZSteps base zN E env rec) :
-    Steps base E env rec := by
+theorem ZSteps.steps {base : VEnv} {zN : Name → Prop} {E env rec} (h : ZSteps km base zN E env rec) :
+    Steps km.prof base E env rec := by
   induction h with
   | base => exact .base
   | core _ hc hne _ ih => exact .step ih (.core hc hne)
@@ -2609,8 +2637,8 @@ theorem ZSteps.steps {base : VEnv} {zN : Name → Prop} {E env rec} (h : ZSteps 
   | nested _ hne haux _ hnm hnu _ _ _ hadd _ ih =>
     exact .step ih (.nested haux (nestedE_auxHeads hne) hnm hnu hadd)
 
-theorem ZSteps.cg {base : VEnv} {zN : Name → Prop} {E env rec} (h : ZSteps base zN E env rec) :
-    CG zN E env rec := by
+theorem ZSteps.cg {base : VEnv} {zN : Name → Prop} {E env rec} (h : ZSteps km base zN E env rec) :
+    CG km zN E env rec := by
   cases h with
   | base h => exact h
   | core _ _ _ h => exact h
@@ -2621,9 +2649,9 @@ theorem ZSteps.cg {base : VEnv} {zN : Name → Prop} {E env rec} (h : ZSteps bas
   | nested _ _ _ _ _ _ _ _ _ _ h => exact h
 
 /-- The closure state `(zE, zenv, zrec)` against the prefix state `(E, env, rec)`. -/
-structure Rel (zN : Name → Prop) (zE : List KDecl) (zenv : VEnv) (zrec : List RBlock) (E : List KDecl) (env : VEnv)
+structure Rel (km : Soulgem.SpecK.KMode) (zN : Name → Prop) (zE : List KDecl) (zenv : VEnv) (zrec : List RBlock) (E : List KDecl) (env : VEnv)
     (rec : List RBlock) : Prop where
-  same : Same (PAt zN zE zenv) zE zrec E rec
+  same : Same km (PAt zN zE zenv) zE zrec E rec
   le : zenv ≤ env
   core : ∀ m, hasCoreDecl zE m = true → hasCoreDecl E m = true
   nat : NatRec zrec → NatRec rec
@@ -2646,11 +2674,11 @@ theorem qvFree_of_names {env : VEnv} (hN : NoNewRoots env) {tys : List Inductive
   ⟨fun he => hx (he ▸ (hN s).1), fun he => hx (he ▸ (hN s).2)⟩
 
 theorem Rel.agree {zN : Name → Prop} {zE : List KDecl} {zenv : VEnv} {zrec : List RBlock} {E : List KDecl}
-    {env : VEnv} {rec : List RBlock} (hR : Rel zN zE zenv zrec E env rec) (hcg : CG zN zE zenv zrec)
+    {env : VEnv} {rec : List RBlock} (hR : Rel km zN zE zenv zrec E env rec) (hcg : CG km zN zE zenv zrec)
     (hN : NoNewRoots env) :
-    Agree (PAt zN zE zenv) (defValOf zE) (defValOf E) (recView zE zrec) (recView E rec)
-      (typeOfEnvV (recView zE zrec).small zenv) (typeOfEnvV (recView E rec).small env) (siteInfo (fun _ => true) zrec)
-      (siteInfo (fun _ => true) rec) := by
+    Agree (PAt zN zE zenv) (defValOf zE) (defValOf E) (recView km zE zrec) (recView km E rec)
+      (typeOfEnvV (recView km zE zrec).small zenv) (typeOfEnvV (recView km E rec).small env) (siteInfo km.prof (fun _ => true) zrec)
+      (siteInfo km.prof (fun _ => true) rec) := by
   refine ⟨hR.same.look, hcg.lookGood, hR.same.iota, hcg.iotaGood, hR.same.ctor, hR.same.small, rfl, rfl, ?_, hcg.typeOfGood,
     ?_, hcg.siteGood, rootEq_of_nnr (NoNewRoots.of_le hN hR.le) hN⟩
   · intro c hc
@@ -2665,13 +2693,13 @@ theorem Rel.agree {zN : Name → Prop} {zE : List KDecl} {zenv : VEnv} {zrec : L
 /-! ## Part 7: readers at base and at fresh names; a prefix step the closure skips (case A) -/
 
 theorem Same.of_pointwise {P : Name → Prop} {E E' : List KDecl} {rec rec' : List RBlock}
-    (h : ∀ c, P c → Same (· = c) E rec E' rec') : Same P E rec E' rec' :=
+    (h : ∀ c, P c → Same km (· = c) E rec E' rec') : Same km P E rec E' rec' :=
   ⟨fun c hc => (h c hc).look c rfl, fun c hc => (h c hc).small c rfl, fun c hc => (h c hc).iota c rfl,
    fun c hc => (h c hc).ctor c rfl, fun c hc => (h c hc).site c rfl, fun c hc => (h c hc).siteAll c rfl,
    fun c hc => (h c hc).np c rfl, fun c hc => (h c hc).ind c rfl, fun c hc => (h c hc).indK c rfl,
    fun c hc => (h c hc).piSite c rfl⟩
 
-theorem hasCoreDecl_base {base : VEnv} {E env rec} (hJ : Inv2 base E env rec) {c : Name}
+theorem hasCoreDecl_base {kp : Soulgem.Spec.KProfile} {base : VEnv} {E env rec} (hJ : Inv2 kp base E env rec) {c : Name}
     (h : hasCoreDecl E c = true) (hc : base.constants c ≠ none) : coreDep c = some c := by
   unfold hasCoreDecl at h
   obtain ⟨d, hd, hm⟩ := List.any_eq_true.mp h
@@ -2686,25 +2714,25 @@ theorem hasCoreDecl_base {base : VEnv} {E env rec} (hJ : Inv2 base E env rec) {c
     · simp at hm
   | _ => simp at hm
 
-theorem readers_base {base : VEnv} {E env rec} (hI : Inv base E env rec) (hJ : Inv2 base E env rec) {c : Name}
+theorem readers_base {base : VEnv} {E env rec} (hI : Inv base E env rec) (hJ : Inv2 km.prof base E env rec) {c : Name}
     (hc : base.constants c ≠ none) (hne : c ∉ neNames ∨ hasCoreDecl E `Nonempty = false) :
-    defValOf E c = none ∧ smallRec E rec c = false ∧ (recView E rec).iota c = coreIota (fun _ => true) E c ∧
-      (recView E rec).ctor c = coreCtorParams (fun _ => true) E c ∧ siteOf (fun _ => true) rec c = siteOf (fun _ => true) [] c ∧ siteOfAll (fun _ => true) rec c = siteOfAll (fun _ => true) [] c ∧
+    defValOf E c = none ∧ smallRec km E rec c = false ∧ (recView km E rec).iota c = coreIota (fun _ => true) E c ∧
+      (recView km E rec).ctor c = coreCtorParams (fun _ => true) E c ∧ siteOf km.prof (fun _ => true) rec c = siteOf km.prof (fun _ => true) [] c ∧ siteOfAll km.prof (fun _ => true) rec c = siteOfAll km.prof (fun _ => true) [] c ∧
       indParamsOf (E.map KDecl.decl) c = (if hasCoreDecl E c then coreNps c else none) := by
   have hf := foreign_base hI hJ hc hne
   refine ⟨defValOf_foreign hf.defs, smallRec_foreign hf.names, ?_, ?_, siteOf_foreign hf.shape hf.names,
     siteOfAll_foreign hf.shape hf.names, indParamsOf_base hJ.entCore hc⟩
-  · show ((iotaOf (smallRec E rec) (isRecK E) rec c).orElse fun _ => coreIota (fun _ => true) E c) = coreIota (fun _ => true) E c
+  · show ((iotaOf km.prof (smallRec km E rec) (isRecK E) rec c).orElse fun _ => coreIota (fun _ => true) E c) = coreIota (fun _ => true) E c
     rw [iotaOf_foreign hf.names]; rfl
   · show ((ctorParamsOf rec c).orElse fun _ => coreCtorParams (fun _ => true) E c) = coreCtorParams (fun _ => true) E c
     rw [ctorParamsOf_foreign hf.names]; rfl
 
-theorem same_base {base : VEnv} {E env rec E' env' rec'} (hI : Inv base E env rec) (hJ : Inv2 base E env rec)
-    (hI' : Inv base E' env' rec') (hJ' : Inv2 base E' env' rec') {c : Name} (hc : base.constants c ≠ none)
+theorem same_base {base : VEnv} {E env rec E' env' rec'} (hI : Inv base E env rec) (hJ : Inv2 km.prof base E env rec)
+    (hI' : Inv base E' env' rec') (hJ' : Inv2 km.prof base E' env' rec') {c : Name} (hc : base.constants c ≠ none)
     (hcd : ∀ m, coreDep c = some m → hasCoreDecl E' m = hasCoreDecl E m)
     (hne : c ∉ neNames ∨ (hasCoreDecl E `Nonempty = false ∧ hasCoreDecl E' `Nonempty = false))
     (hK : indKOf (E'.map KDecl.decl) c = indKOf (E.map KDecl.decl) c) :
-    Same (· = c) E rec E' rec' := by
+    Same km (· = c) E rec E' rec' := by
   have hne₁ : c ∉ neNames ∨ hasCoreDecl E `Nonempty = false := hne.imp_right (·.1)
   have hne₂ : c ∉ neNames ∨ hasCoreDecl E' `Nonempty = false := hne.imp_right (·.2)
   obtain ⟨a1, a2, a3, a4, a5, a6, a7⟩ := readers_base hI hJ hc hne₁
@@ -2763,9 +2791,9 @@ theorem coreCtorParams_fresh {x : Name} (hx : x ∉ coreNames) (E : List KDecl) 
     rcases coreCtorParams_some h with rfl | rfl | rfl <;> decide
 
 theorem Rel.stepA {base : VEnv} {zN : Name → Prop} {zE : List KDecl} {zenv : VEnv} {zrec : List RBlock}
-    {E : List KDecl} {env : VEnv} {rec : List RBlock} {E' env' rec'} (hR : Rel zN zE zenv zrec E env rec)
-    (hcg : CG zN zE zenv zrec) (hI : Inv base E env rec) (hJ : Inv2 base E env rec)
-    (h : Step base E env rec E' env' rec') : Rel zN zE zenv zrec E' env' rec' := by
+    {E : List KDecl} {env : VEnv} {rec : List RBlock} {E' env' rec'} (hR : Rel km zN zE zenv zrec E env rec)
+    (hcg : CG km zN zE zenv zrec) (hI : Inv base E env rec) (hJ : Inv2 km.prof base E env rec)
+    (h : Step km.prof base E env rec E' env' rec') : Rel km zN zE zenv zrec E' env' rec' := by
   have hpres : ∀ c, PAt zN zE zenv c → env.constants c ≠ none := fun c hc => by
     obtain ⟨ci, hci⟩ := Option.ne_none_iff_exists'.mp hc.2.1
     rw [hR.le.1 hci]; exact Option.some_ne_none _
@@ -2813,25 +2841,25 @@ theorem addFold_mono : ∀ {cs : List (Name × VConstant)} {e f e' f' : VEnv}, e
     obtain ⟨f₁, hf₁, hf'⟩ := hf
     exact addFold_mono (addConst_mono hle he₁ hf₁) he' hf'
 
-theorem add_mono {b : SBlock} {e f e' f' : VEnv} (hle : e ≤ f) (he : b.add e = some e')
-    (hf : b.add f = some f') : e' ≤ f' := by
+theorem add_mono {kp : Soulgem.Spec.KProfile} {b : SBlock} {e f e' f' : VEnv} (hle : e ≤ f) (he : b.add kp e = some e')
+    (hf : b.add kp f = some f') : e' ≤ f' := by
   obtain ⟨e₁, e₂, e₃, h1, h2, h3, rfl⟩ := BlockModel.add_spec he
   obtain ⟨f₁, f₂, f₃, g1, g2, g3, rfl⟩ := BlockModel.add_spec hf
   rw [BlockModel.withTypes_eq] at h1 g1
   rw [BlockModel.iotaFold_eq, BlockModel.iotaFold_eq]
   exact foldl_addDefEq_mono _ (addFold_mono (addFold_mono (addFold_mono hle h1 g1) h2 g2) h3 g3)
 
-theorem addEta_mono (b : SBlock) {e f : VEnv} (hle : e ≤ f) : b.addEta e ≤ b.addEta f :=
+theorem addEta_mono {kp : Soulgem.Spec.KProfile} (b : SBlock) {e f : VEnv} (hle : e ≤ f) : b.addEta kp e ≤ b.addEta kp f :=
   foldl_addDefEq_mono _ hle
 
-theorem plainEnvK_mono (tys : List InductiveType) (b : SBlock) {e f : VEnv} (hle : e ≤ f) :
-    plainEnvK tys b e ≤ plainEnvK tys b f := by
+theorem plainEnvK_mono {kp : Soulgem.Spec.KProfile} (tys : List InductiveType) (b : SBlock) {e f : VEnv} (hle : e ≤ f) :
+    plainEnvK kp tys b e ≤ plainEnvK kp tys b f := by
   unfold plainEnvK; split
   · exact hle
   · exact addEta_mono b hle
 
-theorem plain_new {env env₁ : VEnv} {b : SBlock} (hadd : b.add env = some env₁) {x : Name}
-    (hx : env.constants x = none) (hx' : (b.addEta env₁).constants x ≠ none) : x ∈ rbNames (RBlock.plain b) := by
+theorem plain_new {kp : Soulgem.Spec.KProfile} {env env₁ : VEnv} {b : SBlock} (hadd : b.add kp env = some env₁) {x : Name}
+    (hx : env.constants x = none) (hx' : (b.addEta kp env₁).constants x ≠ none) : x ∈ rbNames kp (RBlock.plain b) := by
   obtain ⟨e₁, e₂, e₃, h1, h2, h3, rfl⟩ := BlockModel.add_spec hadd
   rw [BlockModel.withTypes_eq] at h1
   rw [addEta_constants, BlockModel.iotaFold_eq, foldl_addDefEq_constants] at hx'
@@ -2855,32 +2883,26 @@ theorem plain_new {env env₁ : VEnv} {b : SBlock} (hadd : b.add env = some env�
 
 /-! ### Readers at a name fresh before a step -/
 
-theorem smallCond_fresh {base : VEnv} {E env rec} (hI : Inv base E env rec) {r : RBlock} (hf : RFresh env r)
+theorem smallCond_fresh {base : VEnv} {E env rec} (hI : Inv base E env rec) {r : RBlock} (hf : RFresh km.prof env r)
     {k : KDecl} (hk : k ∈ E) {lps nps tys u} (hd : k.decl = .inductDecl lps nps tys u) {t : InductiveType}
-    (ht : t ∈ tys) : (r.tr.types.isEmpty && r.tr.aux.isEmpty && r.b.large &&
-      r.b.types.map (·.name) == tys.map (·.name) && rawSmall r.b tys nps) = false := by
-  cases hc : (r.tr.types.isEmpty && r.tr.aux.isEmpty && r.b.large &&
-      r.b.types.map (·.name) == tys.map (·.name) && rawSmall r.b tys nps)
+    (ht : t ∈ tys) : smallCond km r tys nps = false := by
+  cases hc : smallCond km r tys nps
   · rfl
   · exfalso
-    obtain ⟨ha, hn⟩ := smallCond_true hc
-    obtain ⟨t', ht', he⟩ := hn t ht
+    obtain ⟨t', ht', he⟩ := smallCond_take hf.plain_take hc t ht
     apply hI.ent k hk lps nps tys u hd t ht
     rw [← he]
-    exact hf.types t' (by rw [hf.plain_take ha]; exact ht')
+    exact hf.types t' ht'
 
 theorem smallCond_old {base : VEnv} {E env rec} (hI : Inv base E env rec) {r : RBlock} (hr : r ∈ rec)
     {tys : List InductiveType} {nps : Nat} {t : InductiveType} (ht : t ∈ tys)
     (hb : (base.constants t.name ≠ none ∧ (t.name ≠ `Nonempty ∨ neR ∉ rec)) ∨ env.constants t.name = none) :
-    (r.tr.types.isEmpty && r.tr.aux.isEmpty && r.b.large &&
-      r.b.types.map (·.name) == tys.map (·.name) && rawSmall r.b tys nps) = false := by
-  cases hc : (r.tr.types.isEmpty && r.tr.aux.isEmpty && r.b.large &&
-      r.b.types.map (·.name) == tys.map (·.name) && rawSmall r.b tys nps)
+    smallCond km r tys nps = false := by
+  cases hc : smallCond km r tys nps
   · rfl
   · exfalso
-    obtain ⟨ha, hn⟩ := smallCond_true hc
-    obtain ⟨t', ht', he⟩ := hn t ht
-    have := (hI.recs r hr).2 t' (by rw [(hI.recs r hr).1.plain_take ha]; exact ht')
+    obtain ⟨t', ht', he⟩ := smallCond_take (hI.recs r hr).1.plain_take hc t ht
+    have := (hI.recs r hr).2 t' ht'
     rw [he] at this
     rcases hb with ⟨hb, hne⟩ | hb
     · rcases this.1 with hb' | rfl
@@ -2892,9 +2914,8 @@ theorem smallCond_old {base : VEnv} {E env rec} (hI : Inv base E env rec) {r : R
 
 theorem smallRec_single_drop {k : KDecl} {rec l : List RBlock} {x : Name}
     (h : ∀ lps nps tys u, k.decl = .inductDecl lps nps tys u → ∀ t ∈ tys, x = .str t.name "rec" →
-      ∀ r ∈ rec, (r.tr.types.isEmpty && r.tr.aux.isEmpty && r.b.large &&
-        r.b.types.map (·.name) == tys.map (·.name) && rawSmall r.b tys nps) = false) :
-    smallRec [k] (rec ++ l) x = smallRec [k] l x := by
+      ∀ r ∈ rec, smallCond km r tys nps = false) :
+    smallRec km [k] (rec ++ l) x = smallRec km [k] l x := by
   unfold smallRec
   simp only [List.map_cons, List.map_nil, List.any_cons, List.any_nil, Bool.or_false]
   split
@@ -2908,10 +2929,10 @@ theorem smallRec_single_drop {k : KDecl} {rec l : List RBlock} {x : Name}
         (rw [h lps nps tys u hdk t ht (beq_iff_eq.mp hx) r hr] at hc; cases hc), Bool.false_or]
   · rfl
 
-theorem Step.fresh_small {base : VEnv} {E env rec E' env' rec'} (h : Step base E env rec E' env' rec')
-    (hI : Inv base E env rec) (hJ : Inv2 base E env rec) {x : Name} (hf : Foreign E rec x) {k : KDecl}
+theorem Step.fresh_small {base : VEnv} {E env rec E' env' rec'} (h : Step km.prof base E env rec E' env' rec')
+    (hI : Inv base E env rec) (hJ : Inv2 km.prof base E env rec) {x : Name} (hf : Foreign km.prof E rec x) {k : KDecl}
     {l : List RBlock} (hE : E' = E ++ [k]) (hr : rec' = rec ++ l) (hpl : ∀ r ∈ l, r.tr.aux = []) :
-    smallRec E (rec ++ l) x = false ∧ smallRec [k] (rec ++ l) x = smallRec [k] l x := by
+    smallRec km E (rec ++ l) x = false ∧ smallRec km [k] (rec ++ l) x = smallRec km [k] l x := by
   cases h with
   | core hc hne =>
     obtain rfl := List.singleton_inj.mp (List.append_cancel_left hE.symm)
@@ -2927,12 +2948,10 @@ theorem Step.fresh_small {base : VEnv} {E env rec E' env' rec'} (h : Step base E
       · rw [smallRec_rec_append]
         · exact smallRec_foreign hf.names
         intro k' hk' lps nps tys u hd t ht
-        cases hc' : (neR.tr.types.isEmpty && neR.tr.aux.isEmpty && neR.b.large &&
-            neR.b.types.map (·.name) == tys.map (·.name) && rawSmall neR.b tys nps)
+        cases hc' : smallCond km neR tys nps
         · rfl
         · exfalso
-          obtain ⟨-, hn'⟩ := smallCond_true hc'
-          obtain ⟨t', ht', he⟩ := hn' t ht
+          obtain ⟨t', ht', he⟩ := smallCond_types hc' t ht
           exact ne_undeclared hJ hE' hb k' hk' lps nps tys u hd t ht (he ▸ neR_types ht')
       · intro lps nps tys u hd t ht _ r hr
         rw [hd] at hc
@@ -2975,23 +2994,23 @@ theorem Step.fresh_small {base : VEnv} {E env rec E' env' rec'} (h : Step base E
 
 theorem orElse_none' {α : Type} (a : Option α) : (a.orElse fun _ => none) = a := by cases a <;> rfl
 
-theorem iotaOfPlain_append_foreign {s ir : Name → Bool} {rec l : List RBlock} {x : Name}
-    (hx : ∀ r ∈ rec, x ∉ rbNames r) : iotaOfPlain s ir (rec ++ l) x = iotaOfPlain s ir l x := by
+theorem iotaOfPlain_append_foreign {kp : Soulgem.Spec.KProfile} {s ir : Name → Bool} {rec l : List RBlock} {x : Name}
+    (hx : ∀ r ∈ rec, x ∉ rbNames kp r) : iotaOfPlain kp s ir (rec ++ l) x = iotaOfPlain kp s ir l x := by
   have h0 := iotaOfPlain_foreign (s := s) (ir := ir) hx
   unfold iotaOfPlain at h0 ⊢
   rw [List.findSome?_append, h0]; rfl
 
 theorem post_foreign {E : List KDecl} {rec : List RBlock} {k : KDecl} {l : List RBlock} {x : Name}
-    (hf : Foreign E rec x) (hnp : indParamsOf (E.map KDecl.decl) x = none)
-    (hpl : ∀ r ∈ l, r.tr.aux = []) (hs1 : smallRec E (rec ++ l) x = false)
-    (hs2 : smallRec [k] (rec ++ l) x = smallRec [k] l x) :
-    defValOf (E ++ [k]) x = defValOf [k] x ∧ smallRec (E ++ [k]) (rec ++ l) x = smallRec [k] l x ∧
-      (recView (E ++ [k]) (rec ++ l)).iota x = (iotaOfPlain (smallRec (E ++ [k]) (rec ++ l)) (isRecK (E ++ [k])) l x).orElse
+    (hf : Foreign km.prof E rec x) (hnp : indParamsOf (E.map KDecl.decl) x = none)
+    (hpl : ∀ r ∈ l, r.tr.aux = []) (hs1 : smallRec km E (rec ++ l) x = false)
+    (hs2 : smallRec km [k] (rec ++ l) x = smallRec km [k] l x) :
+    defValOf (E ++ [k]) x = defValOf [k] x ∧ smallRec km (E ++ [k]) (rec ++ l) x = smallRec km [k] l x ∧
+      (recView km (E ++ [k]) (rec ++ l)).iota x = (iotaOfPlain km.prof (smallRec km (E ++ [k]) (rec ++ l)) (isRecK (E ++ [k])) l x).orElse
         (fun _ => coreIota (fun _ => true) (E ++ [k]) x) ∧
-      (recView (E ++ [k]) (rec ++ l)).ctor x = (ctorParamsOf l x).orElse (fun _ => coreCtorParams (fun _ => true) (E ++ [k]) x) ∧ siteOf (fun _ => true) (rec ++ l) x = siteOf (fun _ => true) l x ∧
-      siteOfAll (fun _ => true) (rec ++ l) x = siteOfAll (fun _ => true) l x ∧
+      (recView km (E ++ [k]) (rec ++ l)).ctor x = (ctorParamsOf l x).orElse (fun _ => coreCtorParams (fun _ => true) (E ++ [k]) x) ∧ siteOf km.prof (fun _ => true) (rec ++ l) x = siteOf km.prof (fun _ => true) l x ∧
+      siteOfAll km.prof (fun _ => true) (rec ++ l) x = siteOfAll km.prof (fun _ => true) l x ∧
       indParamsOf ((E ++ [k]).map KDecl.decl) x = indParamsOf [k.decl] x := by
-  have hsite : siteOf (fun _ => true) (rec ++ l) x = siteOf (fun _ => true) l x := by
+  have hsite : siteOf km.prof (fun _ => true) (rec ++ l) x = siteOf km.prof (fun _ => true) l x := by
     unfold siteOf
     split; · rfl
     split; · rfl
@@ -3003,7 +3022,7 @@ theorem post_foreign {E : List KDecl} {rec : List RBlock} {k : KDecl} {l : List 
       defValOf_foreign hf.defs]
     rfl
   · rw [smallRec_append, hs1, hs2]; rfl
-  · show ((iotaOf (smallRec (E ++ [k]) (rec ++ l)) (isRecK (E ++ [k])) (rec ++ l) x).orElse
+  · show ((iotaOf km.prof (smallRec km (E ++ [k]) (rec ++ l)) (isRecK (E ++ [k])) (rec ++ l) x).orElse
       fun _ => coreIota (fun _ => true) (E ++ [k]) x) = _
     unfold iotaOf
     rw [iotaOfNested_none fun r hr ha o ho he => ?_, iotaOfPlain_append_foreign hf.names, orElse_none']
@@ -3022,13 +3041,13 @@ theorem post_foreign {E : List KDecl} {rec : List RBlock} {k : KDecl} {l : List 
     rfl
 
 theorem post_fresh {E : List KDecl} {rec : List RBlock} {k : KDecl} {l : List RBlock} {x : Name}
-    (hf : Foreign E rec x) (hxc : x ∉ coreNames) (hnp : indParamsOf (E.map KDecl.decl) x = none)
-    (hpl : ∀ r ∈ l, r.tr.aux = []) (hs1 : smallRec E (rec ++ l) x = false)
-    (hs2 : smallRec [k] (rec ++ l) x = smallRec [k] l x) :
-    defValOf (E ++ [k]) x = defValOf [k] x ∧ smallRec (E ++ [k]) (rec ++ l) x = smallRec [k] l x ∧
-      (recView (E ++ [k]) (rec ++ l)).iota x = iotaOfPlain (smallRec (E ++ [k]) (rec ++ l)) (isRecK (E ++ [k])) l x ∧
-      (recView (E ++ [k]) (rec ++ l)).ctor x = ctorParamsOf l x ∧ siteOf (fun _ => true) (rec ++ l) x = siteOf (fun _ => true) l x ∧
-      siteOfAll (fun _ => true) (rec ++ l) x = siteOfAll (fun _ => true) l x ∧
+    (hf : Foreign km.prof E rec x) (hxc : x ∉ coreNames) (hnp : indParamsOf (E.map KDecl.decl) x = none)
+    (hpl : ∀ r ∈ l, r.tr.aux = []) (hs1 : smallRec km E (rec ++ l) x = false)
+    (hs2 : smallRec km [k] (rec ++ l) x = smallRec km [k] l x) :
+    defValOf (E ++ [k]) x = defValOf [k] x ∧ smallRec km (E ++ [k]) (rec ++ l) x = smallRec km [k] l x ∧
+      (recView km (E ++ [k]) (rec ++ l)).iota x = iotaOfPlain km.prof (smallRec km (E ++ [k]) (rec ++ l)) (isRecK (E ++ [k])) l x ∧
+      (recView km (E ++ [k]) (rec ++ l)).ctor x = ctorParamsOf l x ∧ siteOf km.prof (fun _ => true) (rec ++ l) x = siteOf km.prof (fun _ => true) l x ∧
+      siteOfAll km.prof (fun _ => true) (rec ++ l) x = siteOfAll km.prof (fun _ => true) l x ∧
       indParamsOf ((E ++ [k]).map KDecl.decl) x = indParamsOf [k.decl] x := by
   obtain ⟨a1, a2, a3, a4, a5, a6, a7⟩ := post_foreign (k := k) hf hnp hpl hs1 hs2
   rw [coreIota_fresh hxc, orElse_none'] at a3
@@ -3036,12 +3055,12 @@ theorem post_fresh {E : List KDecl} {rec : List RBlock} {k : KDecl} {l : List RB
   exact ⟨a1, a2, a3, a4, a5, a6, a7⟩
 
 theorem post_freshN {E : List KDecl} {rec : List RBlock} {k : KDecl} {l : List RBlock} {x : Name}
-    (hf : Foreign E rec x) (hxc : x ∉ coreNames) (hnp : indParamsOf (E.map KDecl.decl) x = none) :
+    (hf : Foreign km.prof E rec x) (hxc : x ∉ coreNames) (hnp : indParamsOf (E.map KDecl.decl) x = none) :
     defValOf (E ++ [k]) x = defValOf [k] x ∧
-      (recView (E ++ [k]) (rec ++ l)).ctor x = ctorParamsOf l x ∧ siteOf (fun _ => true) (rec ++ l) x = siteOf (fun _ => true) l x ∧
-      siteOfAll (fun _ => true) (rec ++ l) x = siteOfAll (fun _ => true) l x ∧
+      (recView km (E ++ [k]) (rec ++ l)).ctor x = ctorParamsOf l x ∧ siteOf km.prof (fun _ => true) (rec ++ l) x = siteOf km.prof (fun _ => true) l x ∧
+      siteOfAll km.prof (fun _ => true) (rec ++ l) x = siteOfAll km.prof (fun _ => true) l x ∧
       indParamsOf ((E ++ [k]).map KDecl.decl) x = indParamsOf [k.decl] x ∧ indOf (rec ++ l) x = indOf l x := by
-  have hsite : siteOf (fun _ => true) (rec ++ l) x = siteOf (fun _ => true) l x := by
+  have hsite : siteOf km.prof (fun _ => true) (rec ++ l) x = siteOf km.prof (fun _ => true) l x := by
     unfold siteOf
     split; · rfl
     split; · rfl
@@ -3064,31 +3083,18 @@ theorem post_freshN {E : List KDecl} {rec : List RBlock} {k : KDecl} {l : List R
     rw [indParamsOf_append, show [k.decl] = [] ++ [k.decl] from rfl, indParamsOf_append, hnp]
     rfl
 
-theorem smallRec_fresh_nested {E : List KDecl} {rec : List RBlock} {x : Name} (hf : Foreign E rec x) {k : KDecl}
-    {r : RBlock} (haux : r.tr.aux ≠ []) : smallRec (E ++ [k]) (rec ++ [r]) x = false := by
-  rw [smallRec_rec_append fun _ _ _ _ _ _ _ _ _ => smallCond_nested haux, smallRec_append,
+theorem smallRec_fresh_nested {base : VEnv} {E env rec} (hI : Inv base E env rec) {x : Name}
+    (hf : Foreign km.prof E rec x) {k : KDecl} {r : RBlock} (hfr : RFresh km.prof env r) :
+    smallRec km (E ++ [k]) (rec ++ [r]) x = smallRec km [k] [r] x := by
+  rw [smallRec_append, smallRec_rec_append fun k hk lps nps tys u hd t ht => smallCond_fresh hI hfr hk hd ht,
     smallRec_foreign hf.names, Bool.false_or]
-  apply smallRec_single_false
-  intro lps nps tys u _ t ht
-  by_cases hx : x = .str t.name "rec"
-  · refine .inr fun r' hr' => ?_
-    cases hc : (r'.tr.types.isEmpty && r'.tr.aux.isEmpty && r'.b.large &&
-        r'.b.types.map (·.name) == tys.map (·.name) && rawSmall r'.b tys nps)
-    · rfl
-    · exfalso
-      obtain ⟨ha, hn⟩ := smallCond_true hc
-      obtain ⟨t', ht', he⟩ := hn t ht
-      obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp ht'
-      apply hf.names r' hr'
-      have hm := mem_rbNames_rec ha (j := j) (by unfold SBlock.ntypes; exact hj)
-      have hrn : r'.b.recName j = .str (r'.b.types[j]'hj).name "rec" := by
-        simp only [SBlock.recName, getElem!_pos r'.b.types j hj]
-      rw [hrn, he, ← hx] at hm
-      exact hm
-  · exact .inl hx
+  refine smallRec_single_drop fun lps nps tys u _ t ht hx r' hr' => ?_
+  cases hc : smallCond km r' tys nps
+  · rfl
+  · exact absurd (hx ▸ rec_mem_rbNames_of_smallCond hc ht) (hf.names r' hr')
 
-theorem iotaOfPlain_single_nested {s ir : Name → Bool} {r : RBlock} (haux : r.tr.aux ≠ []) (x : Name) :
-    iotaOfPlain s ir [r] x = none := by
+theorem iotaOfPlain_single_nested {kp : Soulgem.Spec.KProfile} {s ir : Name → Bool} {r : RBlock} (haux : r.tr.aux ≠ []) (x : Name) :
+    iotaOfPlain kp s ir [r] x = none := by
   unfold iotaOfPlain
   rw [List.findSome?_eq_none_iff]
   intro r' hr'
@@ -3100,33 +3106,34 @@ theorem iotaOfPlain_single_nested {s ir : Name → Bool} {r : RBlock} (haux : r.
   dsimp only
   rw [ite_eq_left (by rw [ha, Bool.and_false]; rfl)]
 
-theorem iota_fresh_nested {E : List KDecl} {rec : List RBlock} {x : Name} (hf : Foreign E rec x)
+theorem iota_fresh_nested {E : List KDecl} {rec : List RBlock} {x : Name} (hf : Foreign km.prof E rec x)
     (hxc : x ∉ coreNames) {k : KDecl} {r : RBlock} (haux : r.tr.aux ≠ []) :
-    (recView (E ++ [k]) (rec ++ [r])).iota x =
-      iotaOfNested (smallRec (E ++ [k]) (rec ++ [r])) (isRecK (E ++ [k])) (rec ++ [r]) x := by
-  show ((iotaOf (smallRec (E ++ [k]) (rec ++ [r])) (isRecK (E ++ [k])) (rec ++ [r]) x).orElse
+    (recView km (E ++ [k]) (rec ++ [r])).iota x =
+      iotaOfNested km.prof (smallRec km (E ++ [k]) (rec ++ [r])) (isRecK (E ++ [k])) (rec ++ [r]) x := by
+  show ((iotaOf km.prof (smallRec km (E ++ [k]) (rec ++ [r])) (isRecK (E ++ [k])) (rec ++ [r]) x).orElse
     fun _ => coreIota (fun _ => true) (E ++ [k]) x) = _
   rw [coreIota_fresh hxc, orElse_none']
   unfold iotaOf
   rw [iotaOfPlain_append_foreign hf.names, iotaOfPlain_single_nested haux]
   rfl
 
-def nestedAt (small : Name → Bool) (isRec : Name → Bool) (rec : List RBlock) (c : Name) (r : RBlock) :
+def nestedAt (kp : Soulgem.Spec.KProfile) (small : Name → Bool) (isRec : Name → Bool) (rec : List RBlock) (c : Name) (r : RBlock) :
     Option IotaK :=
     if r.tr.aux.isEmpty then none else
     let b := r.b
     let names := (List.range r.nuser).map b.recName ++ (auxRecTable b r.nuser).map (·.2)
     if !names.contains c then none else
-    let outs := nestedRecs r.tr b r.nuser
+    let outs := nestedRecs kp r.tr b r.nuser
     (List.range outs.length).findSome? fun d => do
       let o ← outs[d]?
       guard (o.name == c)
       let t ← b.types[d]?
-      let lps := (List.range b.recUvars).map (.num `_u ·)
+      let sm := kp.statedFlags && small c
+      let lps := (List.range (if sm then b.uvars else b.recUvars kp)).map (.num `_u ·)
       let rules := (List.range t.ctors.length).filterMap fun q => do
         let (cn, rhs) ← o.rules[q]?
         let sc ← t.ctors[q]?
-        some (cn, sc.fields.length, toExprK small rhs)
+        some (cn, sc.fields.length, toExprK small (if sm then rhs.instL (.zero :: ownLevels b.uvars) else rhs))
       if d < r.nuser then
         some { lps, nparams := b.nparams, npre := b.pre, nidx := t.indices.length, rules, indName := t.name,
                isK := false, structLike := t.ctors.length == 1 && t.indices.isEmpty && !isRec t.name }
@@ -3137,15 +3144,15 @@ def nestedAt (small : Name → Bool) (isRec : Name → Bool) (rec : List RBlock)
         some { lps, nparams := np, npre := b.pre, nidx := t.indices.length, rules, indName := C,
                isK := false, structLike := sl }
 
-theorem iotaOfNested_eq (small : Name → Bool) (isRec : Name → Bool) (rec : List RBlock) (c : Name) :
-    iotaOfNested small isRec rec c = rec.findSome? (nestedAt small isRec rec c) := rfl
+theorem iotaOfNested_eq {kp : Soulgem.Spec.KProfile} (small : Name → Bool) (isRec : Name → Bool) (rec : List RBlock) (c : Name) :
+    iotaOfNested kp small isRec rec c = rec.findSome? (nestedAt kp small isRec rec c) := rfl
 
 theorem findSome?_single {α β : Type} (f : α → Option β) (a : α) : [a].findSome? f = f a := by
   simp only [List.findSome?_cons, List.findSome?_nil]
   cases f a <;> rfl
 
-theorem nestedAt_foreign {s ir : Name → Bool} {W : List RBlock} {x : Name} {r : RBlock} (hx : x ∉ rbNames r) :
-    nestedAt s ir W x r = none := by
+theorem nestedAt_foreign {kp : Soulgem.Spec.KProfile} {s ir : Name → Bool} {W : List RBlock} {x : Name} {r : RBlock} (hx : x ∉ rbNames kp r) :
+    nestedAt kp s ir W x r = none := by
   unfold nestedAt
   split
   · rfl
@@ -3156,7 +3163,7 @@ theorem nestedAt_foreign {s ir : Name → Bool} {W : List RBlock} {x : Name} {r 
     · rw [List.findSome?_eq_none_iff]
       intro d hd
       simp only [bind, Option.bind]
-      cases ho : (nestedRecs r.tr r.b r.nuser)[d]? with
+      cases ho : (nestedRecs kp r.tr r.b r.nuser)[d]? with
       | none => rfl
       | some o =>
         simp only [guard]
@@ -3165,13 +3172,14 @@ theorem nestedAt_foreign {s ir : Name → Bool} {W : List RBlock} {x : Name} {r 
         rw [ite_eq_right (by simp only [beq_iff_eq]; exact hne)]
         rfl
 
-theorem nestedAt_congr {s s' ir ir' : Name → Bool} {W W' : List RBlock} {Q : Name → Prop}
+theorem nestedAt_congr {kp : Soulgem.Spec.KProfile} {s s' ir ir' : Name → Bool} {W W' : List RBlock} {Q : Name → Prop}
     (hs : ∀ y, Q y → s' y = s y) {x : Name} {r : RBlock}
     (hir : ∀ d < r.nuser, ∀ t, r.b.types[d]? = some t → ir' t.name = ir t.name)
     (hin : ∀ a ∈ r.tr.aux, ∀ C us, (headArgs a.key).1 = .const C us → indFactsOf ir' W' C = indFactsOf ir W C)
-    (hP : ∀ I, nestedAt s ir W x r = some I → ∀ q ∈ I.rules, Good Q q.2.2) :
-    nestedAt s' ir' W' x r = nestedAt s ir W x r := by
+    (hP : ∀ I, nestedAt kp s ir W x r = some I → ∀ q ∈ I.rules, Good Q q.2.2) (hx : s' x = s x) :
+    nestedAt kp s' ir' W' x r = nestedAt kp s ir W x r := by
   unfold nestedAt at hP ⊢
+  rw [hx]
   split
   · rfl
   · next ha =>
@@ -3185,7 +3193,7 @@ theorem nestedAt_congr {s s' ir ir' : Name → Bool} {W W' : List RBlock} {Q : N
       intro d hd hPd
       simp only [bind, Option.bind] at hPd ⊢
       revert hPd
-      cases (nestedRecs r.tr r.b r.nuser)[d]? with
+      cases (nestedRecs kp r.tr r.b r.nuser)[d]? with
       | none => intro; rfl
       | some o =>
         simp only
@@ -3266,21 +3274,21 @@ theorem nestedAt_congr {s s' ir ir' : Name → Bool} {W W' : List RBlock} {Q : N
                           | some sc => intro hy; cases hy
                 | _ => intro; rfl
 
-theorem iotaOfNested_congr2 {s s' ir ir' : Name → Bool} {L L' : List RBlock} {r : RBlock} {Q : Name → Prop}
-    (hs : ∀ y, Q y → s' y = s y) {x : Name} (hL : ∀ r ∈ L, x ∉ rbNames r) (hL' : ∀ r ∈ L', x ∉ rbNames r)
+theorem iotaOfNested_congr2 {kp : Soulgem.Spec.KProfile} {s s' ir ir' : Name → Bool} {L L' : List RBlock} {r : RBlock} {Q : Name → Prop}
+    (hs : ∀ y, Q y → s' y = s y) {x : Name} (hL : ∀ r ∈ L, x ∉ rbNames kp r) (hL' : ∀ r ∈ L', x ∉ rbNames kp r)
     (hir : ∀ d < r.nuser, ∀ t, r.b.types[d]? = some t → ir' t.name = ir t.name)
     (hin : ∀ a ∈ r.tr.aux, ∀ C us, (headArgs a.key).1 = .const C us →
       indFactsOf ir' (L' ++ [r]) C = indFactsOf ir (L ++ [r]) C)
-    (hg : ∀ I, iotaOfNested s ir (L ++ [r]) x = some I → ∀ q ∈ I.rules, Good Q q.2.2) :
-    iotaOfNested s' ir' (L' ++ [r]) x = iotaOfNested s ir (L ++ [r]) x := by
-  have h1 : L.findSome? (nestedAt s ir (L ++ [r]) x) = none :=
+    (hg : ∀ I, iotaOfNested kp s ir (L ++ [r]) x = some I → ∀ q ∈ I.rules, Good Q q.2.2) (hx : s' x = s x) :
+    iotaOfNested kp s' ir' (L' ++ [r]) x = iotaOfNested kp s ir (L ++ [r]) x := by
+  have h1 : L.findSome? (nestedAt kp s ir (L ++ [r]) x) = none :=
     List.findSome?_eq_none_iff.mpr fun r' hr' => nestedAt_foreign (hL r' hr')
-  have h2 : L'.findSome? (nestedAt s' ir' (L' ++ [r]) x) = none :=
+  have h2 : L'.findSome? (nestedAt kp s' ir' (L' ++ [r]) x) = none :=
     List.findSome?_eq_none_iff.mpr fun r' hr' => nestedAt_foreign (hL' r' hr')
-  have hz : iotaOfNested s ir (L ++ [r]) x = nestedAt s ir (L ++ [r]) x r := by
+  have hz : iotaOfNested kp s ir (L ++ [r]) x = nestedAt kp s ir (L ++ [r]) x r := by
     rw [iotaOfNested_eq, List.findSome?_append, h1, Option.none_or, findSome?_single]
   rw [hz, iotaOfNested_eq, List.findSome?_append, h2, Option.none_or, findSome?_single]
-  exact nestedAt_congr hs hir hin fun I hI => hg I (hz ▸ hI)
+  exact nestedAt_congr hs hir hin (fun I hI => hg I (hz ▸ hI)) hx
 
 theorem isRecK_undeclared {E : List KDecl} {x : Name}
     (h : ∀ k' ∈ E, ∀ lps nps tys u, k'.decl = .inductDecl lps nps tys u → ∀ t ∈ tys, t.name ≠ x) (k : KDecl) :
@@ -3321,14 +3329,14 @@ theorem find_none_of_types {rec : List RBlock} {x : Name} (hs : ∀ r ∈ rec, R
   unfold RBlock.find
   exact List.findSome?_eq_none_iff.mpr fun r hr => by rw [hf r hr]; rfl
 
-theorem find_base_none {base : VEnv} {E env rec} (hI : Inv base E env rec) (hJ : Inv2 base E env rec) {c : Name}
+theorem find_base_none {kp : Soulgem.Spec.KProfile} {base : VEnv} {E env rec} (hI : Inv base E env rec) (hJ : Inv2 kp base E env rec) {c : Name}
     (hb : ¬base.constants c = none) (hcN : c ≠ `Nonempty) : RBlock.find rec c = none :=
   find_none_of_types (fun r hr => (hI.recs r hr).1) fun r hr t ht he => by
     rcases (hJ.names r hr t.name (mem_rbNames_type ht)).2 with h | ⟨rfl, -⟩
     · exact hb (he ▸ h)
     · exact hcN (he ▸ neR_types (List.mem_of_mem_take ht))
 
-theorem find_ne_none {base : VEnv} {E env rec} (hI : Inv base E env rec) (hJ : Inv2 base E env rec)
+theorem find_ne_none {kp : Soulgem.Spec.KProfile} {base : VEnv} {E env rec} (hI : Inv base E env rec) (hJ : Inv2 kp base E env rec)
     (hE : hasCoreDecl E `Nonempty = false) (hb : base.constants `Nonempty ≠ none) :
     RBlock.find rec `Nonempty = none :=
   find_none_of_types (fun r hr => (hI.recs r hr).1) fun r hr t ht he => by
@@ -3349,7 +3357,7 @@ theorem indFactsOf_none {ir : Name → Bool} {rec : List RBlock} {x : Name} (h :
     indFactsOf ir rec x = none := by
   unfold indFactsOf; rw [h]; rfl
 
-theorem Step.ne_new {base : VEnv} {E env rec E' env' rec'} (h : Step base E env rec E' env' rec') {k : KDecl}
+theorem Step.ne_new {kp : Soulgem.Spec.KProfile} {base : VEnv} {E env rec E' env' rec'} (h : Step kp base E env rec E' env' rec') {k : KDecl}
     {l : List RBlock} (hE : E' = E ++ [k]) (hr : rec' = rec ++ l) (hI : Inv base E env rec)
     (hk : isNonemptyDecl k.decl = true) (hb : base.constants `Nonempty ≠ none) :
     hasCoreDecl E `Nonempty = false ∧ l = [neR] := by
@@ -3380,12 +3388,12 @@ theorem Step.ne_new {base : VEnv} {E env rec E' env' rec'} (h : Step base E env 
 
 theorem Rel.facts_step {base : VEnv} (hbase : HBase base) {zN : Name → Prop} {zE : List KDecl} {zenv : VEnv}
     {zrec : List RBlock} {E : List KDecl} {env : VEnv} {rec : List RBlock} {k : KDecl} {l : List RBlock}
-    {zenv' env' : VEnv} (hR : Rel zN zE zenv zrec E env rec)
-    (hzI : Inv base zE zenv zrec) (hzJ : Inv2 base zE zenv zrec) (hI : Inv base E env rec)
-    (hJ : Inv2 base E env rec) (hzJ' : Inv2 base (zE ++ [k]) zenv' (zrec ++ l))
-    (hJ' : Inv2 base (E ++ [k]) env' (rec ++ l))
-    (hzs : Step base zE zenv zrec (zE ++ [k]) zenv' (zrec ++ l))
-    (hs : Step base E env rec (E ++ [k]) env' (rec ++ l))
+    {zenv' env' : VEnv} (hR : Rel km zN zE zenv zrec E env rec)
+    (hzI : Inv base zE zenv zrec) (hzJ : Inv2 km.prof base zE zenv zrec) (hI : Inv base E env rec)
+    (hJ : Inv2 km.prof base E env rec) (hzJ' : Inv2 km.prof base (zE ++ [k]) zenv' (zrec ++ l))
+    (hJ' : Inv2 km.prof base (E ++ [k]) env' (rec ++ l))
+    (hzs : Step km.prof base zE zenv zrec (zE ++ [k]) zenv' (zrec ++ l))
+    (hs : Step km.prof base E env rec (E ++ [k]) env' (rec ++ l))
     (hnew : ∀ x, zenv.constants x = none → zenv'.constants x ≠ none → env.constants x = none) :
     ∀ c, PAt zN (zE ++ [k]) zenv' c → indFactsOf (isRecK (E ++ [k])) (rec ++ l) c =
       indFactsOf (isRecK (zE ++ [k])) (zrec ++ l) c := by
@@ -3426,8 +3434,8 @@ theorem Rel.facts_step {base : VEnv} (hbase : HBase base) {zN : Name → Prop} {
     · rw [indFactsOf_none (find_base_none (hs.inv hI) hJ' hb hcN),
         indFactsOf_none (find_base_none (hzs.inv hzI) hzJ' hb hcN)]
 
-theorem Step.isRecK_new {base : VEnv} {E env rec E' env' rec'} (h : Step base E env rec E' env' rec')
-    (hI : Inv base E env rec) (hJ : Inv2 base E env rec) (hb : base.constants `Nonempty ≠ none) {k : KDecl}
+theorem Step.isRecK_new {kp : Soulgem.Spec.KProfile} {base : VEnv} {E env rec E' env' rec'} (h : Step kp base E env rec E' env' rec')
+    (hI : Inv base E env rec) (hJ : Inv2 kp base E env rec) (hb : base.constants `Nonempty ≠ none) {k : KDecl}
     {l : List RBlock} (hr : rec' = rec ++ l) :
     ∀ r ∈ l, r.tr.aux = [] → ∀ t ∈ r.b.types, isRecK (E ++ [k]) t.name = isRecK [k] t.name := by
   intro r hrl ha t ht
@@ -3519,17 +3527,17 @@ theorem indKOf_step_fresh {zE E : List KDecl} {zenv env : VEnv} {k : KDecl}
 
 theorem same_post {base : VEnv} {Q : Name → Prop} {zE E : List KDecl} {zenv env zenv' env' : VEnv}
     {zrec rec : List RBlock} {k : KDecl} {l : List RBlock} {c : Name}
-    (hzI : Inv base zE zenv zrec) (hzJ : Inv2 base zE zenv zrec) (hI : Inv base E env rec)
-    (hJ : Inv2 base E env rec) (hb : base.constants `Nonempty ≠ none)
-    (hzs : Step base zE zenv zrec (zE ++ [k]) zenv' (zrec ++ l))
-    (hs : Step base E env rec (E ++ [k]) env' (rec ++ l)) (hpl : ∀ r ∈ l, r.tr.aux = [])
-    (hfz : Foreign zE zrec c) (hfp : Foreign E rec c) (hnpz : indParamsOf (zE.map KDecl.decl) c = none)
+    (hzI : Inv base zE zenv zrec) (hzJ : Inv2 km.prof base zE zenv zrec) (hI : Inv base E env rec)
+    (hJ : Inv2 km.prof base E env rec) (hb : base.constants `Nonempty ≠ none)
+    (hzs : Step km.prof base zE zenv zrec (zE ++ [k]) zenv' (zrec ++ l))
+    (hs : Step km.prof base E env rec (E ++ [k]) env' (rec ++ l)) (hpl : ∀ r ∈ l, r.tr.aux = [])
+    (hfz : Foreign km.prof zE zrec c) (hfp : Foreign km.prof E rec c) (hnpz : indParamsOf (zE.map KDecl.decl) c = none)
     (hnp : indParamsOf (E.map KDecl.decl) c = none)
     (hcd : ∀ m, coreDep c = some m → hasCoreDecl (E ++ [k]) m = hasCoreDecl (zE ++ [k]) m)
-    (hsmall : ∀ y, Q y → smallRec (E ++ [k]) (rec ++ l) y = smallRec (zE ++ [k]) (zrec ++ l) y) (hc : Q c)
-    (hg : ∀ I, (recView (zE ++ [k]) (zrec ++ l)).iota c = some I → ∀ r ∈ I.rules, Good Q r.2.2)
+    (hsmall : ∀ y, Q y → smallRec km (E ++ [k]) (rec ++ l) y = smallRec km (zE ++ [k]) (zrec ++ l) y) (hc : Q c)
+    (hg : ∀ I, (recView km (zE ++ [k]) (zrec ++ l)).iota c = some I → ∀ r ∈ I.rules, Good Q r.2.2)
     (hK : indKOf ((E ++ [k]).map KDecl.decl) c = indKOf ((zE ++ [k]).map KDecl.decl) c) :
-    Same (· = c) (zE ++ [k]) (zrec ++ l) (E ++ [k]) (rec ++ l) := by
+    Same km (· = c) (zE ++ [k]) (zrec ++ l) (E ++ [k]) (rec ++ l) := by
   have hsz := hzs.fresh_small hzI hzJ hfz rfl rfl hpl
   have hsp := hs.fresh_small hI hJ hfp rfl rfl hpl
   obtain ⟨a1, -, a3, a4, a5, a6, a7⟩ := post_foreign (k := k) hfp hnp hpl hsp.1 hsp.2
@@ -3550,7 +3558,7 @@ theorem same_post {base : VEnv} {Q : Name → Prop} {zE E : List KDecl} {zenv en
   · exact hK
   · rw [piSiteOf_congr a6 (piFind_append_foreign hfp.names), piSiteOf_congr b6 (piFind_append_foreign hfz.names)]
 
-theorem hasCoreDecl_neNames {base : VEnv} {E env rec} (hJ : Inv2 base E env rec)
+theorem hasCoreDecl_neNames {kp : Soulgem.Spec.KProfile} {base : VEnv} {E env rec} (hJ : Inv2 kp base E env rec)
     (hE : hasCoreDecl E `Nonempty = false) {c : Name} (hc : c ∈ neNames) (hb : base.constants c ≠ none) :
     hasCoreDecl E c = false := by
   cases h : hasCoreDecl E c
@@ -3566,15 +3574,15 @@ theorem typeDeps_neNames {c : Name} (hc : c ∈ neNames) : typeDeps c = [] := by
 
 theorem Rel.stepB {base : VEnv} (hbase : HBase base) {zN : Name → Prop} {zE : List KDecl} {zenv : VEnv}
     {zrec : List RBlock} {E : List KDecl} {env : VEnv} {rec : List RBlock} {k : KDecl} {l : List RBlock}
-    {zenv' env' : VEnv} (hR : Rel zN zE zenv zrec E env rec) (hcg : CG zN zE zenv zrec)
-    (hcg' : CG zN (zE ++ [k]) zenv' (zrec ++ l))
-    (hzI : Inv base zE zenv zrec) (hzJ : Inv2 base zE zenv zrec)
-    (hI : Inv base E env rec) (hJ : Inv2 base E env rec)
-    (hzs : Step base zE zenv zrec (zE ++ [k]) zenv' (zrec ++ l))
-    (hs : Step base E env rec (E ++ [k]) env' (rec ++ l)) (hpl : ∀ r ∈ l, r.tr.aux = [])
+    {zenv' env' : VEnv} (hR : Rel km zN zE zenv zrec E env rec) (hcg : CG km zN zE zenv zrec)
+    (hcg' : CG km zN (zE ++ [k]) zenv' (zrec ++ l))
+    (hzI : Inv base zE zenv zrec) (hzJ : Inv2 km.prof base zE zenv zrec)
+    (hI : Inv base E env rec) (hJ : Inv2 km.prof base E env rec)
+    (hzs : Step km.prof base zE zenv zrec (zE ++ [k]) zenv' (zrec ++ l))
+    (hs : Step km.prof base E env rec (E ++ [k]) env' (rec ++ l)) (hpl : ∀ r ∈ l, r.tr.aux = [])
     (hnew : ∀ x, zenv.constants x = none → zenv'.constants x ≠ none → env.constants x = none)
     (hle : zenv' ≤ env') :
-    Rel zN (zE ++ [k]) zenv' (zrec ++ l) (E ++ [k]) env' (rec ++ l) := by
+    Rel km zN (zE ++ [k]) zenv' (zrec ++ l) (E ++ [k]) env' (rec ++ l) := by
   have hzI' := hzs.inv hzI
   have hzJ' := hzs.inv2 hzI hzJ
   have hI' := hs.inv hI
@@ -3589,7 +3597,7 @@ theorem Rel.stepB {base : VEnv} (hbase : HBase base) {zN : Name → Prop} {zE : 
       PAt zN zE zenv c := fun c hc hb hz => ⟨hc.1, hz,
         fun m hm => absurd hb (hbase.1 c (List.mem_append_left _ (coreDep_mem hm))),
         fun m hm => absurd hb (hbase.1 c (List.mem_append_right _ (typeDeps_mem hm)))⟩
-  have hSB : Same (PAt zN zE zenv) (zE ++ [k]) (zrec ++ l) (E ++ [k]) (rec ++ l) :=
+  have hSB : Same km (PAt zN zE zenv) (zE ++ [k]) (zrec ++ l) (E ++ [k]) (rec ++ l) :=
     (hzs.same hzI hzJ (fun c hc => hc.2.1) (fun c hc => hc.2.2.1)
       (fun c hc I hI' r hr => (hcg.iotaGood c hc I hI' r hr).2)).symm.trans (hR.stepA hcg hI hJ hs).same
   have hbNe : base.constants `Nonempty ≠ none := hbase.1 _ (by decide)
@@ -3621,11 +3629,11 @@ theorem Rel.stepB {base : VEnv} (hbase : HBase base) {zN : Name → Prop} {zE : 
     have hf := foreign_fresh hI hJ hx
     have hsm := hs.fresh_small hI hJ hf rfl rfl hpl
     post_fresh (k := k) hf (coreNames_base hbase hI.le hx) (indParamsOf_fresh hI.ent hx) hpl hsm.1 hsm.2
-  have hnpne : ∀ {E env rec}, Inv2 base E env rec → hasCoreDecl E `Nonempty = false → ∀ c ∈ neNames,
+  have hnpne : ∀ {E env rec}, Inv2 km.prof base E env rec → hasCoreDecl E `Nonempty = false → ∀ c ∈ neNames,
       base.constants c ≠ none → indParamsOf (E.map KDecl.decl) c = none := fun hJ hE c hn hb => by
     rw [indParamsOf_base hJ.entCore hb, hasCoreDecl_neNames hJ hE hn hb]; rfl
   have hsmall : ∀ c, PAt zN (zE ++ [k]) zenv' c →
-      smallRec (E ++ [k]) (rec ++ l) c = smallRec (zE ++ [k]) (zrec ++ l) c := by
+      smallRec km (E ++ [k]) (rec ++ l) c = smallRec km (zE ++ [k]) (zrec ++ l) c := by
     intro c hc
     by_cases hb : base.constants c = none
     · by_cases hz : zenv.constants c = none
@@ -3642,7 +3650,7 @@ theorem Rel.stepB {base : VEnv} (hbase : HBase base) {zN : Name → Prop} {zE : 
       · exact (same_base hzI' hzJ' hI' hJ' hb (fun m hm => by rw [hc.2.2.1 m hm, hcoreP m (hc.2.2.1 m hm)])
           (.inl hne) (hKB c hc hb)).small c rfl
   have hSA : ∀ c, PAt zN (zE ++ [k]) zenv' c → base.constants c ≠ none →
-      Same (· = c) (zE ++ [k]) (zrec ++ l) (E ++ [k]) (rec ++ l) := fun c hc hb => by
+      Same km (· = c) (zE ++ [k]) (zrec ++ l) (E ++ [k]) (rec ++ l) := fun c hc hb => by
     rcases hcase c hc hb with ⟨-, -, hp⟩ | ⟨hn, hk, hE, hzE, -⟩ | hne
     · exact hSB.mono (fun y hy => hy ▸ hp)
     · have hcd : ∀ m, coreDep c = some m → hasCoreDecl (E ++ [k]) m = hasCoreDecl (zE ++ [k]) m := by
@@ -3734,50 +3742,50 @@ theorem notNestedP_congr {np np' : Name → Option Nat} {Q : Name → Prop} (h :
   | none => rfl
   | some e => dsimp only; rw [hasNestedK_congr h _ (good_dropPis nps (htys t ht c hc) hd)]
 
-theorem siteOfAll_nil_none {x : Name} (hx : x ∉ coreNames) : siteOfAll (fun _ => true) [] x = none := by
+theorem siteOfAll_nil_none {kp : Soulgem.Spec.KProfile} {x : Name} (hx : x ∉ coreNames) : siteOfAll kp (fun _ => true) [] x = none := by
   have h1 : (x == `Iff) = false := beq_false_of_ne' fun h => hx (by rw [h]; decide)
   have h2 : (x == `Nonempty) = false := beq_false_of_ne' fun h => hx (by rw [h]; decide)
   unfold siteOfAll siteOf
   rw [h1, h2]; rfl
 
 theorem readers_fresh {base : VEnv} (hbase : HBase base) {E env rec} (hI : Inv base E env rec)
-    (hJ : Inv2 base E env rec) {x : Name} (hx : env.constants x = none) :
-    defValOf E x = none ∧ (recView E rec).iota x = none ∧ (recView E rec).ctor x = none ∧
-      (recView E rec).small x = false ∧ typeOfEnvV (recView E rec).small env x = none ∧ siteOfAll (fun _ => true) rec x = none := by
+    (hJ : Inv2 km.prof base E env rec) {x : Name} (hx : env.constants x = none) :
+    defValOf E x = none ∧ (recView km E rec).iota x = none ∧ (recView km E rec).ctor x = none ∧
+      (recView km E rec).small x = false ∧ typeOfEnvV (recView km E rec).small env x = none ∧ siteOfAll km.prof (fun _ => true) rec x = none := by
   have hf := foreign_fresh hI hJ hx
   have hxc := coreNames_base hbase hI.le hx
   refine ⟨defValOf_foreign hf.defs, ?_, ?_, smallRec_foreign hf.names, by unfold typeOfEnvV; rw [hx]; rfl, ?_⟩
-  · show ((iotaOf (smallRec E rec) (isRecK E) rec x).orElse fun _ => coreIota (fun _ => true) E x) = none
+  · show ((iotaOf km.prof (smallRec km E rec) (isRecK E) rec x).orElse fun _ => coreIota (fun _ => true) E x) = none
     rw [iotaOf_foreign hf.names, coreIota_fresh hxc]; rfl
   · show ((ctorParamsOf rec x).orElse fun _ => coreCtorParams (fun _ => true) E x) = none
     rw [ctorParamsOf_foreign hf.names, coreCtorParams_fresh hxc]; rfl
   · rw [siteOfAll_foreign hf.shape hf.names, siteOfAll_nil_none hxc]
 
 theorem agree_extend_fresh {base : VEnv} (hbase : HBase base) {zE : List KDecl} {zenv : VEnv} {zrec : List RBlock}
-    {E : List KDecl} {env : VEnv} {rec : List RBlock} (hzI : Inv base zE zenv zrec) (hzJ : Inv2 base zE zenv zrec)
-    (hI : Inv base E env rec) (hJ : Inv2 base E env rec) {P F : Name → Prop}
-    (hA : Agree P (defValOf zE) (defValOf E) (recView zE zrec) (recView E rec)
-      (typeOfEnvV (recView zE zrec).small zenv) (typeOfEnvV (recView E rec).small env) (siteInfo (fun _ => true) zrec) (siteInfo (fun _ => true) rec))
-    (hsa : ∀ S, P S → siteOfAll (fun _ => true) rec S = siteOfAll (fun _ => true) zrec S)
-    (hpa : ∀ S, P S → piSiteOf (fun _ => true) rec S = piSiteOf (fun _ => true) zrec S)
+    {E : List KDecl} {env : VEnv} {rec : List RBlock} (hzI : Inv base zE zenv zrec) (hzJ : Inv2 km.prof base zE zenv zrec)
+    (hI : Inv base E env rec) (hJ : Inv2 km.prof base E env rec) {P F : Name → Prop}
+    (hA : Agree P (defValOf zE) (defValOf E) (recView km zE zrec) (recView km E rec)
+      (typeOfEnvV (recView km zE zrec).small zenv) (typeOfEnvV (recView km E rec).small env) (siteInfo km.prof (fun _ => true) zrec) (siteInfo km.prof (fun _ => true) rec))
+    (hsa : ∀ S, P S → siteOfAll km.prof (fun _ => true) rec S = siteOfAll km.prof (fun _ => true) zrec S)
+    (hpa : ∀ S, P S → piSiteOf km.prof (fun _ => true) rec S = piSiteOf km.prof (fun _ => true) zrec S)
     (hF : ∀ x, F x → zenv.constants x = none ∧ env.constants x = none) :
-    Agree (fun c => P c ∨ F c) (defValOf zE) (defValOf E) (recView zE zrec) (recView E rec)
-        (typeOfEnvV (recView zE zrec).small zenv) (typeOfEnvV (recView E rec).small env) (siteInfo (fun _ => true) zrec)
-        (siteInfo (fun _ => true) rec) ∧
-      (∀ S, (P S ∨ F S) → siteOfAll (fun _ => true) rec S = siteOfAll (fun _ => true) zrec S) ∧
-      ∀ S, (P S ∨ F S) → piSiteOf (fun _ => true) rec S = piSiteOf (fun _ => true) zrec S := by
+    Agree (fun c => P c ∨ F c) (defValOf zE) (defValOf E) (recView km zE zrec) (recView km E rec)
+        (typeOfEnvV (recView km zE zrec).small zenv) (typeOfEnvV (recView km E rec).small env) (siteInfo km.prof (fun _ => true) zrec)
+        (siteInfo km.prof (fun _ => true) rec) ∧
+      (∀ S, (P S ∨ F S) → siteOfAll km.prof (fun _ => true) rec S = siteOfAll km.prof (fun _ => true) zrec S) ∧
+      ∀ S, (P S ∨ F S) → piSiteOf km.prof (fun _ => true) rec S = piSiteOf km.prof (fun _ => true) zrec S := by
   have hm : ∀ c, P c → P c ∨ F c := fun c h => .inl h
   have rz := fun x (hx : F x) => readers_fresh hbase hzI hzJ (hF x hx).1
   have rp := fun x (hx : F x) => readers_fresh hbase hI hJ (hF x hx).2
-  have pz : ∀ x, F x → piSiteOf (fun _ => true) zrec x = none := fun x hx => by
+  have pz : ∀ x, F x → piSiteOf km.prof (fun _ => true) zrec x = none := fun x hx => by
     have hf := foreign_fresh hzI hzJ (hF x hx).1
     rw [piSiteOf_foreign hf.shape hf.names, piSiteOf_nil]
-  have pp : ∀ x, F x → piSiteOf (fun _ => true) rec x = none := fun x hx => by
+  have pp : ∀ x, F x → piSiteOf km.prof (fun _ => true) rec x = none := fun x hx => by
     have hf := foreign_fresh hI hJ (hF x hx).2
     rw [piSiteOf_foreign hf.shape hf.names, piSiteOf_nil]
-  have sz : ∀ x, F x → siteInfo (fun _ => true) zrec x = none := fun x hx => by
+  have sz : ∀ x, F x → siteInfo km.prof (fun _ => true) zrec x = none := fun x hx => by
     unfold siteInfo; rw [(rz x hx).2.2.2.2.2, pz x hx]; rfl
-  have sp : ∀ x, F x → siteInfo (fun _ => true) rec x = none := fun x hx => by
+  have sp : ∀ x, F x → siteInfo km.prof (fun _ => true) rec x = none := fun x hx => by
     unfold siteInfo; rw [(rp x hx).2.2.2.2.2, pp x hx]; rfl
   refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, hA.coreEq, hA.quotEq, ?_, ?_, ?_, ?_, hA.rootEq⟩, ?_, ?_⟩
   · rintro c (hc | hc)
@@ -3821,7 +3829,7 @@ theorem agree_extend_fresh {base : VEnv} (hbase : HBase base) {zE : List KDecl} 
 /-! ### The closure chain's shape -/
 
 theorem ZSteps.nil {base : VEnv} {zN : Name → Prop} {zenv : VEnv} {zrec : List RBlock}
-    (h : ZSteps base zN [] zenv zrec) : zenv = base ∧ zrec = [] := by
+    (h : ZSteps km base zN [] zenv zrec) : zenv = base ∧ zrec = [] := by
   generalize hZ : ([] : List KDecl) = Z at h
   cases h
   all_goals first
@@ -3844,31 +3852,31 @@ theorem coreLike_ind {base : VEnv} {lps : List Name} {nps : Nat} {tys : List Ind
   · cases h
   · cases h; exact ⟨t, rfl, hb⟩
 
-theorem plain_tys_fresh {env env₁ : VEnv} {b : SBlock} (hadd : b.add env = some env₁) {tys : List InductiveType}
+theorem plain_tys_fresh {kp : Soulgem.Spec.KProfile} {env env₁ : VEnv} {b : SBlock} (hadd : b.add kp env = some env₁) {tys : List InductiveType}
     (hnm : b.types.map (·.name) = tys.map (·.name)) {c : Name} (hc : c ∈ tys.map (·.name)) :
     env.constants c = none := by
   rw [← hnm] at hc
   obtain ⟨t, ht, rfl⟩ := List.mem_map.mp hc
   exact (plain_fresh hadd).types t (by simpa [RBlock.plain, SBlock.ntypes] using ht)
 
-theorem nested_tys_fresh {env env₁ : VEnv} {b : SBlock} {tr : Translated} {nuser : Nat} (haux : tr.aux ≠ [])
-    (hadd : addNested tr b nuser env = some env₁) {tys : List InductiveType}
+theorem nested_tys_fresh {kp : Soulgem.Spec.KProfile} {env env₁ : VEnv} {b : SBlock} {tr : Translated} {nuser : Nat} (haux : tr.aux ≠ [])
+    (hadd : addNested kp tr b nuser env = some env₁) {tys : List InductiveType}
     (hnm : (b.types.take nuser).map (·.name) = tys.map (·.name)) {c : Name} (hc : c ∈ tys.map (·.name)) :
     env.constants c = none := by
   rw [← hnm] at hc
   obtain ⟨t, ht, rfl⟩ := List.mem_map.mp hc
   exact (nested_fresh haux hadd).types t ht
 
-theorem plain_core_absurd' {base env env₁ : VEnv} (hle : base ≤ env) {lps : List Name} {nps : Nat}
+theorem plain_core_absurd' {kp : Soulgem.Spec.KProfile} {base env env₁ : VEnv} (hle : base ≤ env) {lps : List Name} {nps : Nat}
     {tys : List InductiveType} {u : Bool} (hc : CoreLike base (.inductDecl lps nps tys u)) {b : SBlock}
-    (hnm : b.types.map (·.name) = tys.map (·.name)) (hadd : b.add env = some env₁) : False := by
+    (hnm : b.types.map (·.name) = tys.map (·.name)) (hadd : b.add kp env = some env₁) : False := by
   obtain ⟨t, rfl, hb⟩ := coreLike_ind hc
   exact hb (fresh_of_le hle (plain_tys_fresh hadd hnm (List.mem_map_of_mem (f := fun t : InductiveType => t.name) (List.mem_singleton_self t))))
 
-theorem nested_core_absurd' {base env env₁ : VEnv} (hle : base ≤ env) {lps : List Name} {nps : Nat}
+theorem nested_core_absurd' {kp : Soulgem.Spec.KProfile} {base env env₁ : VEnv} (hle : base ≤ env) {lps : List Name} {nps : Nat}
     {tys : List InductiveType} {u : Bool} (hc : CoreLike base (.inductDecl lps nps tys u)) {b : SBlock}
     {tr : Translated} {nuser : Nat} (haux : tr.aux ≠ []) (hnm : (b.types.take nuser).map (·.name) = tys.map (·.name))
-    (hadd : addNested tr b nuser env = some env₁) : False := by
+    (hadd : addNested kp tr b nuser env = some env₁) : False := by
   obtain ⟨t, rfl, hb⟩ := coreLike_ind hc
   exact hb (fresh_of_le hle (nested_tys_fresh haux hadd hnm (List.mem_map_of_mem (f := fun t : InductiveType => t.name) (List.mem_singleton_self t))))
 
@@ -3887,26 +3895,26 @@ theorem vconstant_ext {a b : VConstant} (h1 : a.uvars = b.uvars) (h2 : a.type = 
 
 theorem Rel.stepN {base : VEnv} (hbase : HBase base) {zN : Name → Prop} {zE : List KDecl} {zenv : VEnv}
     {zrec : List RBlock} {E : List KDecl} {env : VEnv} {rec : List RBlock} {k : KDecl} {r : RBlock}
-    {zenv' env' : VEnv} (hR : Rel zN zE zenv zrec E env rec) (hcg : CG zN zE zenv zrec)
-    (hcg' : CG zN (zE ++ [k]) zenv' (zrec ++ [r]))
-    (hzI : Inv base zE zenv zrec) (hzJ : Inv2 base zE zenv zrec)
-    (hI : Inv base E env rec) (hJ : Inv2 base E env rec)
-    (hzs : Step base zE zenv zrec (zE ++ [k]) zenv' (zrec ++ [r]))
-    (hs : Step base E env rec (E ++ [k]) env' (rec ++ [r])) (haux : r.tr.aux ≠ [])
+    {zenv' env' : VEnv} (hR : Rel km zN zE zenv zrec E env rec) (hcg : CG km zN zE zenv zrec)
+    (hcg' : CG km zN (zE ++ [k]) zenv' (zrec ++ [r]))
+    (hzI : Inv base zE zenv zrec) (hzJ : Inv2 km.prof base zE zenv zrec)
+    (hI : Inv base E env rec) (hJ : Inv2 km.prof base E env rec)
+    (hzs : Step km.prof base zE zenv zrec (zE ++ [k]) zenv' (zrec ++ [r]))
+    (hs : Step km.prof base E env rec (E ++ [k]) env' (rec ++ [r])) (haux : r.tr.aux ≠ [])
     (hrecs : ∀ a ∈ r.tr.aux, ∃ C us, (headArgs a.key).1 = .const C us ∧ PAt zN zE zenv C)
     (hnew : ∀ x, zenv.constants x = none → zenv'.constants x ≠ none → env.constants x = none)
     (hle : zenv' ≤ env') :
-    Rel zN (zE ++ [k]) zenv' (zrec ++ [r]) (E ++ [k]) env' (rec ++ [r]) := by
+    Rel km zN (zE ++ [k]) zenv' (zrec ++ [r]) (E ++ [k]) env' (rec ++ [r]) := by
   have hzI' := hzs.inv hzI
   have hzJ' := hzs.inv2 hzI hzJ
   have hI' := hs.inv hI
   have hJ' := hs.inv2 hI hJ
-  have hrfz : RFresh zenv r := by
+  have hrfz : RFresh km.prof zenv r := by
     rcases hzs.newShape with h | ⟨r', h, -, hrf | ⟨rfl, -⟩⟩
     · exact absurd (congrArg List.length h) (by simp)
     · rwa [List.singleton_inj.mp (List.append_cancel_left h)]
     · exact absurd (by rw [List.singleton_inj.mp (List.append_cancel_left h)]; rfl) haux
-  have hrfp : RFresh env r := by
+  have hrfp : RFresh km.prof env r := by
     rcases hs.newShape with h | ⟨r', h, -, hrf | ⟨rfl, -⟩⟩
     · exact absurd (congrArg List.length h) (by simp)
     · rwa [List.singleton_inj.mp (List.append_cancel_left h)]
@@ -3921,7 +3929,7 @@ theorem Rel.stepN {base : VEnv} (hbase : HBase base) {zN : Name → Prop} {zE : 
       PAt zN zE zenv c := fun c hc hb hz => ⟨hc.1, hz,
         fun m hm => absurd hb (hbase.1 c (List.mem_append_left _ (coreDep_mem hm))),
         fun m hm => absurd hb (hbase.1 c (List.mem_append_right _ (typeDeps_mem hm)))⟩
-  have hSB : Same (PAt zN zE zenv) (zE ++ [k]) (zrec ++ [r]) (E ++ [k]) (rec ++ [r]) :=
+  have hSB : Same km (PAt zN zE zenv) (zE ++ [k]) (zrec ++ [r]) (E ++ [k]) (rec ++ [r]) :=
     (hzs.same hzI hzJ (fun c hc => hc.2.1) (fun c hc => hc.2.2.1)
       (fun c hc I hI' r hr => (hcg.iotaGood c hc I hI' r hr).2)).symm.trans (hR.stepA hcg hI hJ hs).same
   have hbNe : base.constants `Nonempty ≠ none := hbase.1 _ (by decide)
@@ -3929,7 +3937,7 @@ theorem Rel.stepN {base : VEnv} (hbase : HBase base) {zN : Name → Prop} {zE : 
       indKOf ((E ++ [k]).map KDecl.decl) c = indKOf ((zE ++ [k]).map KDecl.decl) c :=
     fun c hc hb => indKOf_step_base hzJ.entCore hJ.entCore hzI.le hR.same.indK hb hc
   have hSA : ∀ c, PAt zN (zE ++ [k]) zenv' c → base.constants c ≠ none →
-      Same (· = c) (zE ++ [k]) (zrec ++ [r]) (E ++ [k]) (rec ++ [r]) := fun c hc hb => by
+      Same km (· = c) (zE ++ [k]) (zrec ++ [r]) (E ++ [k]) (rec ++ [r]) := fun c hc hb => by
     by_cases hn : c ∈ neNames
     · have hdep := coreDep_neNames hn
       by_cases hzc : hasCoreDecl zE `Nonempty = true
@@ -3944,12 +3952,12 @@ theorem Rel.stepN {base : VEnv} (hbase : HBase base) {zN : Name → Prop} {zE : 
     · exact same_base hzI' hzJ' hI' hJ' hb (fun m hm => by rw [hc.2.2.1 m hm, hcoreP m (hc.2.2.1 m hm)]) (.inl hn)
         (hKB c hc hb)
   have hsmall : ∀ c, PAt zN (zE ++ [k]) zenv' c →
-      smallRec (E ++ [k]) (rec ++ [r]) c = smallRec (zE ++ [k]) (zrec ++ [r]) c := by
+      smallRec km (E ++ [k]) (rec ++ [r]) c = smallRec km (zE ++ [k]) (zrec ++ [r]) c := by
     intro c hc
     by_cases hb : base.constants c = none
     · by_cases hz : zenv.constants c = none
-      · rw [smallRec_fresh_nested (foreign_fresh hI hJ (hnew c hz hc.2.1)) haux,
-          smallRec_fresh_nested (foreign_fresh hzI hzJ hz) haux]
+      · rw [smallRec_fresh_nested hI (foreign_fresh hI hJ (hnew c hz hc.2.1)) hrfp,
+          smallRec_fresh_nested hzI (foreign_fresh hzI hzJ hz) hrfz]
       · exact hSB.small c (hpre c hc hb hz)
     · exact (hSA c hc hb).small c rfl
   refine ⟨Same.of_pointwise fun c hc => ?_, hle, hcoreP, fun hn => ?_,
@@ -3970,7 +3978,7 @@ theorem Rel.stepN {base : VEnv} (hbase : HBase base) {zN : Name → Prop} {zE : 
         · exact hsmall y hc
         · rw [hip, hiz]
           refine iotaOfNested_congr2 (Q := PAt zN (zE ++ [k]) zenv') hsmall hfz.names hfp.names
-            (fun d hd t ht => ?_) (fun a ha C us hh => ?_) (fun I hI'' q hq => ?_)
+            (fun d hd t ht => ?_) (fun a ha C us hh => ?_) (fun I hI'' q hq => ?_) (hsmall y hc)
           · have htk : t ∈ r.b.types.take r.nuser := by
               have : (r.b.types.take r.nuser)[d]? = some t := by rw [List.getElem?_take, ite_eq_left hd, ht]
               exact List.mem_of_getElem? this
@@ -3994,23 +4002,23 @@ theorem Rel.stepN {base : VEnv} (hbase : HBase base) {zN : Name → Prop} {zE : 
     · exact List.mem_append_left _ (hR.nat h)
     · exact List.mem_append_right _ h
 
-theorem addCertified_nil {tr : Translated} {b : SBlock} {nuser : Nat} {rec : List RBlock} {env : VEnv} :
-    addCertified tr b nuser rec [] env = env := rfl
+theorem addCertified_nil {kp : Soulgem.Spec.KProfile} {tr : Translated} {b : SBlock} {nuser : Nat} {rec : List RBlock} {env : VEnv} :
+    addCertified kp tr b nuser rec [] env = env := rfl
 
-theorem addCertified_le {tr : Translated} {b : SBlock} {nuser : Nat} {rec : List RBlock} {fams : List Fam}
-    {env : VEnv} : env ≤ addCertified tr b nuser rec fams env :=
+theorem addCertified_le {kp : Soulgem.Spec.KProfile} {tr : Translated} {b : SBlock} {nuser : Nat} {rec : List RBlock} {fams : List Fam}
+    {env : VEnv} : env ≤ addCertified kp tr b nuser rec fams env :=
   Nested.le_foldl_addDefEq _ _
 
 def kNames (k : KDecl) : List Name := k.decl.getNames ++ k.recs.map (·.name)
 
 def AuxCover (zE E : List KDecl) : Prop := ∀ k ∈ E, (∃ x ∈ kNames k, AuxName x) → k ∈ zE
 
-def NestedIn (rec : List RBlock) : Prop := ∃ r ∈ rec, r.tr.aux ≠ []
+def NestedIn (km : Soulgem.SpecK.KMode) (rec : List RBlock) : Prop := ∃ r ∈ rec, r.tr.aux ≠ []
 
-theorem NestedIn.snoc {rec : List RBlock} {r : RBlock} (h : r.tr.aux ≠ []) : NestedIn (rec ++ [r]) :=
+theorem NestedIn.snoc {rec : List RBlock} {r : RBlock} (h : r.tr.aux ≠ []) : NestedIn km (rec ++ [r]) :=
   ⟨r, List.mem_append_right _ (List.mem_singleton_self _), h⟩
 
-theorem not_nestedIn {rec : List RBlock} (h : rec.all (fun r => r.tr.aux.isEmpty) = true) : ¬ NestedIn rec := by
+theorem not_nestedIn {rec : List RBlock} (h : rec.all (fun r => r.tr.aux.isEmpty) = true) : ¬ NestedIn km rec := by
   rintro ⟨r, hr, ha⟩
   exact ha (List.isEmpty_iff.mp (List.all_eq_true.mp h r hr))
 
@@ -4064,7 +4072,7 @@ theorem auxCover_of_free {E : List KDecl} (h : E.all auxFreeB = true) (zE : List
     absurd ha (not_auxName_of_free (List.all_eq_true.mp (List.all_eq_true.mp h k hk) x hx))
 
 theorem cov_skip {zrec : List RBlock} {zE E : List KDecl} {k : KDecl}
-    (h : NestedIn zrec → AuxCover zE (E ++ [k])) : NestedIn zrec → AuxCover zE E :=
+    (h : NestedIn km zrec → AuxCover zE (E ++ [k])) : NestedIn km zrec → AuxCover zE E :=
   fun hn k' hk' ha => h hn k' (List.mem_append_left _ hk') ha
 
 def AuxNoRepeat (E : List KDecl) : Prop :=
@@ -4087,8 +4095,8 @@ theorem AuxCover.pop {zE E : List KDecl} {k : KDecl} (hnr : ∀ x ∈ kNames k, 
 
 theorem cov_take {zrec0 zrec : List RBlock} {zE E : List KDecl} {k : KDecl}
     (hnr : ∀ x ∈ kNames k, AuxName x → ∀ k' ∈ E, x ∉ kNames k')
-    (hsub : ∀ r ∈ zrec0, r ∈ zrec) (h : NestedIn zrec → AuxCover (zE ++ [k]) (E ++ [k])) :
-    NestedIn zrec0 → AuxCover zE E :=
+    (hsub : ∀ r ∈ zrec0, r ∈ zrec) (h : NestedIn km zrec → AuxCover (zE ++ [k]) (E ++ [k])) :
+    NestedIn km zrec0 → AuxCover zE E :=
   fun ⟨r, hr, ha⟩ => (h ⟨r, hsub r hr, ha⟩).pop hnr
 
 theorem indOf_absent {base : VEnv} {E : List KDecl} {env : VEnv} {rec : List RBlock} (hI : Inv base E env rec)
@@ -4114,8 +4122,8 @@ theorem indOf_absent {base : VEnv} {E : List KDecl} {env : VEnv} {rec : List RBl
   rw [hn]; rfl
 
 theorem Rel.indOf_agree {base : VEnv} {zN : Name → Prop} {zE : List KDecl} {zenv : VEnv} {zrec : List RBlock}
-    {E : List KDecl} {env : VEnv} {rec : List RBlock} (hR : Rel zN zE zenv zrec E env rec)
-    (_hcg : CG zN zE zenv zrec) (hzI : Inv base zE zenv zrec) (hI : Inv base E env rec) {tys : List InductiveType}
+    {E : List KDecl} {env : VEnv} {rec : List RBlock} (hR : Rel km zN zE zenv zrec E env rec)
+    (_hcg : CG km zN zE zenv zrec) (hzI : Inv base zE zenv zrec) (hI : Inv base E env rec) {tys : List InductiveType}
     (hF : ∀ c, c ∈ tys.map (·.name) → zenv.constants c = none ∧ env.constants c = none) :
     ∀ c, PAt zN zE zenv c ∨ c ∈ tys.map (·.name) → indOf rec c = indOf zrec c := by
   rintro c (hc | hc)
@@ -4123,7 +4131,7 @@ theorem Rel.indOf_agree {base : VEnv} {zN : Name → Prop} {zE : List KDecl} {ze
   · rw [indOf_absent hI (hF c hc).2, indOf_absent hzI (hF c hc).1]
 
 theorem Rel.indKOf_agree {base : VEnv} {zN : Name → Prop} {zE : List KDecl} {zenv : VEnv} {zrec : List RBlock}
-    {E : List KDecl} {env : VEnv} {rec : List RBlock} (hR : Rel zN zE zenv zrec E env rec)
+    {E : List KDecl} {env : VEnv} {rec : List RBlock} (hR : Rel km zN zE zenv zrec E env rec)
     (hzI : Inv base zE zenv zrec) (hI : Inv base E env rec) {tys : List InductiveType}
     (hF : ∀ c, c ∈ tys.map (·.name) → zenv.constants c = none ∧ env.constants c = none) :
     ∀ c, PAt zN zE zenv c ∨ c ∈ tys.map (·.name) →
@@ -4145,8 +4153,8 @@ theorem readers_absent {base : VEnv} {E : List KDecl} {env : VEnv} {rec : List R
     exact absurd hx this
 
 theorem readersNone_fresh {base : VEnv} (hbase : HBase base) {E : List KDecl} {env : VEnv} {rec : List RBlock}
-    (hI : Inv base E env rec) (hJ : Inv2 base E env rec) {x : Name} (hx : env.constants x = none) :
-    ReadersNone (fun _ => true) E env rec x :=
+    (hI : Inv base E env rec) (hJ : Inv2 km.prof base E env rec) {x : Name} (hx : env.constants x = none) :
+    ReadersNone km (fun _ => true) E env rec x :=
   have h := readers_fresh hbase hI hJ hx
   ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2, readers_absent hI hx, indKOf_fresh hI.ent hx⟩
 
@@ -4177,13 +4185,13 @@ theorem auxName_not_standIn {x : Name} (h : AuxName x) : IsStandIn x = false := 
 
 /-! ### `udOfK`, the readers at absent auxiliary names, and the rendering -/
 
-theorem udOfK_agree {P : Name → Prop} {look look' : Name → Option (List Name × Expr)} {kv kv' : RecView}
+theorem udOfK_agree {kp : Soulgem.Spec.KProfile} {P : Name → Prop} {look look' : Name → Option (List Name × Expr)} {kv kv' : RecView}
     {typeOf typeOf' : Name → Option (List Name × Expr)} {rec rec' : List RBlock}
-    (hA : Agree P look look' kv kv' typeOf typeOf' (siteInfo kv.core rec) (siteInfo kv'.core rec'))
-    (hsiteAll : ∀ S, P S → siteOfAll kv'.core rec' S = siteOfAll kv.core rec S)
-    (hpi : ∀ S, P S → piSiteOf kv'.core rec' S = piSiteOf kv.core rec S) {n : Nat} {lps : List Name} {nps : Nat}
+    (hA : Agree P look look' kv kv' typeOf typeOf' (siteInfo kp kv.core rec) (siteInfo kp kv'.core rec'))
+    (hsiteAll : ∀ S, P S → siteOfAll kp kv'.core rec' S = siteOfAll kp kv.core rec S)
+    (hpi : ∀ S, P S → piSiteOf kp kv'.core rec' S = piSiteOf kp kv.core rec S) {n : Nat} {lps : List Name} {nps : Nat}
     {tys : List InductiveType} (htys : ∀ t ∈ tys, Good P t.type ∧ ∀ c ∈ t.ctors, Good P c.type) (htq : QVFree tys) :
-    Ag (fun _ => True) (udOfK n look kv typeOf rec lps nps tys) (udOfK n look' kv' typeOf' rec' lps nps tys) := by
+    Ag (fun _ => True) (udOfK kp n look kv typeOf rec lps nps tys) (udOfK kp n look' kv' typeOf' rec' lps nps tys) := by
   have hA' := agree_withTys (lps := lps) (fun t ht => (htys t ht).1) htq hA
   have hnil : GoodC P [] := fun _ h => nomatch h
   have htr := trF_agree (Us := lps) hA' hsiteAll hpi n []
@@ -4194,27 +4202,27 @@ theorem udOfK_agree {P : Name → Prop} {look look' : Name → Option (List Name
   exact Ag.bind (htr c.type hnil ((htys t ht).2 c hc)) fun _ _ => Ag.true _
 
 theorem agree_extend_none {zE E : List KDecl} {zenv env : VEnv} {zrec rec : List RBlock} {P F : Name → Prop}
-    (hA : Agree P (defValOf zE) (defValOf E) (recView zE zrec) (recView E rec)
-      (typeOfEnvV (recView zE zrec).small zenv) (typeOfEnvV (recView E rec).small env) (siteInfo (fun _ => true) zrec) (siteInfo (fun _ => true) rec))
-    (hsa : ∀ S, P S → siteOfAll (fun _ => true) rec S = siteOfAll (fun _ => true) zrec S)
-    (hpa : ∀ S, P S → piSiteOf (fun _ => true) rec S = piSiteOf (fun _ => true) zrec S)
-    (hF : ∀ x, F x → ReadersNone (fun _ => true) zE zenv zrec x ∧ ReadersNone (fun _ => true) E env rec x) :
-    Agree (fun c => P c ∨ F c) (defValOf zE) (defValOf E) (recView zE zrec) (recView E rec)
-        (typeOfEnvV (recView zE zrec).small zenv) (typeOfEnvV (recView E rec).small env) (siteInfo (fun _ => true) zrec)
-        (siteInfo (fun _ => true) rec) ∧
-      (∀ S, (P S ∨ F S) → siteOfAll (fun _ => true) rec S = siteOfAll (fun _ => true) zrec S) ∧
-      ∀ S, (P S ∨ F S) → piSiteOf (fun _ => true) rec S = piSiteOf (fun _ => true) zrec S := by
+    (hA : Agree P (defValOf zE) (defValOf E) (recView km zE zrec) (recView km E rec)
+      (typeOfEnvV (recView km zE zrec).small zenv) (typeOfEnvV (recView km E rec).small env) (siteInfo km.prof (fun _ => true) zrec) (siteInfo km.prof (fun _ => true) rec))
+    (hsa : ∀ S, P S → siteOfAll km.prof (fun _ => true) rec S = siteOfAll km.prof (fun _ => true) zrec S)
+    (hpa : ∀ S, P S → piSiteOf km.prof (fun _ => true) rec S = piSiteOf km.prof (fun _ => true) zrec S)
+    (hF : ∀ x, F x → ReadersNone km (fun _ => true) zE zenv zrec x ∧ ReadersNone km (fun _ => true) E env rec x) :
+    Agree (fun c => P c ∨ F c) (defValOf zE) (defValOf E) (recView km zE zrec) (recView km E rec)
+        (typeOfEnvV (recView km zE zrec).small zenv) (typeOfEnvV (recView km E rec).small env) (siteInfo km.prof (fun _ => true) zrec)
+        (siteInfo km.prof (fun _ => true) rec) ∧
+      (∀ S, (P S ∨ F S) → siteOfAll km.prof (fun _ => true) rec S = siteOfAll km.prof (fun _ => true) zrec S) ∧
+      ∀ S, (P S ∨ F S) → piSiteOf km.prof (fun _ => true) rec S = piSiteOf km.prof (fun _ => true) zrec S := by
   have hm : ∀ c, P c → P c ∨ F c := fun c h => .inl h
   have rz := fun x (hx : F x) => (hF x hx).1
   have rp := fun x (hx : F x) => (hF x hx).2
   simp only [ReadersNone, recViewG_open] at rz rp
-  have pz : ∀ x, F x → piSiteOf (fun _ => true) zrec x = none := fun x hx =>
+  have pz : ∀ x, F x → piSiteOf km.prof (fun _ => true) zrec x = none := fun x hx =>
     piSiteOf_none_of_indOf (rz x hx).2.2.2.2.2.2.1
-  have pp : ∀ x, F x → piSiteOf (fun _ => true) rec x = none := fun x hx =>
+  have pp : ∀ x, F x → piSiteOf km.prof (fun _ => true) rec x = none := fun x hx =>
     piSiteOf_none_of_indOf (rp x hx).2.2.2.2.2.2.1
-  have sz : ∀ x, F x → siteInfo (fun _ => true) zrec x = none := fun x hx => by
+  have sz : ∀ x, F x → siteInfo km.prof (fun _ => true) zrec x = none := fun x hx => by
     unfold siteInfo; rw [(rz x hx).2.2.2.2.2.1, pz x hx]; rfl
-  have sp : ∀ x, F x → siteInfo (fun _ => true) rec x = none := fun x hx => by
+  have sp : ∀ x, F x → siteInfo km.prof (fun _ => true) rec x = none := fun x hx => by
     unfold siteInfo; rw [(rp x hx).2.2.2.2.2.1, pp x hx]; rfl
   refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, hA.coreEq, hA.quotEq, ?_, ?_, ?_, ?_, hA.rootEq⟩, ?_, ?_⟩
   · rintro c (hc | hc)
@@ -4276,26 +4284,26 @@ theorem piHead?_some {f : VExpr} {I : Name} {i : Nat} (h : piHead? f = some (I, 
 
 theorem nestedE_agree {P : Name → Prop} {E E' : List KDecl} {env env' : VEnv} {rec rec' : List RBlock}
     {n : Nat} {lps : List Name} {nps : Nat} {tys : List InductiveType} {recs : List KRec}
-    (hA : Agree P (defValOf E) (defValOf E') (recView E rec) (recView E' rec')
-      (typeOfEnvV (recView E rec).small env) (typeOfEnvV (recView E' rec').small env') (siteInfo (fun _ => true) rec)
-      (siteInfo (fun _ => true) rec'))
-    (hsiteAll : ∀ S, P S → siteOfAll (fun _ => true) rec' S = siteOfAll (fun _ => true) rec S)
-    (hpi : ∀ S, P S → piSiteOf (fun _ => true) rec' S = piSiteOf (fun _ => true) rec S)
+    (hA : Agree P (defValOf E) (defValOf E') (recView km E rec) (recView km E' rec')
+      (typeOfEnvV (recView km E rec).small env) (typeOfEnvV (recView km E' rec').small env') (siteInfo km.prof (fun _ => true) rec)
+      (siteInfo km.prof (fun _ => true) rec'))
+    (hsiteAll : ∀ S, P S → siteOfAll km.prof (fun _ => true) rec' S = siteOfAll km.prof (fun _ => true) rec S)
+    (hpi : ∀ S, P S → piSiteOf km.prof (fun _ => true) rec' S = piSiteOf km.prof (fun _ => true) rec S)
     (hind : ∀ c, P c → indOf rec' c = indOf rec c)
     (hindK : ∀ c, P c → indKOf (E'.map KDecl.decl) c = indKOf (E.map KDecl.decl) c)
     (hindKG : IndKClosed P E)
     (haux : ∀ x, AuxName x → (env'.constants x).isSome = (env.constants x).isSome)
     (hauxR : ∀ x, AuxName x → env.constants x = none → env'.constants x = none →
-      ReadersNone (fun _ => true) E env rec x ∧ ReadersNone (fun _ => true) E' env' rec' x)
-    (hhead : ∀ x, nestedCore (nestedE (fun _ => true) n E env rec lps nps tys recs) = some x →
+      ReadersNone km (fun _ => true) E env rec x ∧ ReadersNone km (fun _ => true) E' env' rec' x)
+    (hhead : ∀ x, nestedCore (nestedE km (fun _ => true) n E env rec lps nps tys recs) = some x →
       ∀ a ∈ x.2.1.aux, ∃ C us, (headArgs a.key).1 = .const C us ∧ P C)
     (htys : ∀ t ∈ tys, Good P t.type ∧ ∀ c ∈ t.ctors, Good P c.type) (htq : QVFree tys) (htqc : QVFreeC tys) :
-    Ag (fun _ => True) (nestedCore (nestedE (fun _ => true) n E env rec lps nps tys recs))
-      (nestedCore (nestedE (fun _ => true) n E' env' rec' lps nps tys recs)) := by
+    Ag (fun _ => True) (nestedCore (nestedE km (fun _ => true) n E env rec lps nps tys recs))
+      (nestedCore (nestedE km (fun _ => true) n E' env' rec' lps nps tys recs)) := by
   intro x hx
   have hhx := hhead x hx
   unfold nestedCore at hx
-  cases hN : nestedE (fun _ => true) n E env rec lps nps tys recs with
+  cases hN : nestedE km (fun _ => true) n E env rec lps nps tys recs with
   | none => rw [hN] at hx; cases hx
   | some q =>
   rw [hN] at hx
@@ -4309,7 +4317,7 @@ theorem nestedE_agree {P : Name → Prop} {E E' : List KDecl} {env env' : VEnv} 
   simp only [pure, Option.some.injEq, Prod.mk.injEq] at hq
   obtain ⟨rfl, rfl, rfl, -⟩ := hq
   let F : Name → Prop := fun c => AuxName c ∧ env.constants c = none ∧ env'.constants c = none
-  have hF : ∀ x, F x → ReadersNone (fun _ => true) E env rec x ∧ ReadersNone (fun _ => true) E' env' rec' x :=
+  have hF : ∀ x, F x → ReadersNone km (fun _ => true) E env rec x ∧ ReadersNone km (fun _ => true) E' env' rec' x :=
     fun x hx => hauxR x hx.1 hx.2.1 hx.2.2
   obtain ⟨hA', hsa', hpa'⟩ := agree_extend_none (F := F) hA hsiteAll hpi hF
   have hmono : ∀ c, P c → P c ∨ F c := fun c h => .inl h
@@ -4391,28 +4399,28 @@ theorem nestedE_agree {P : Name → Prop} {E E' : List KDecl} {env env' : VEnv} 
 
 theorem nestedE_fuel {n n' : Nat} {E : List KDecl} {env : VEnv} {rec : List RBlock} {lps : List Name} {nps : Nat}
     {tys : List InductiveType} {recs : List KRec} {x y : UDecl × Translated × SBlock}
-    (h : nestedCore (nestedE (fun _ => true) n E env rec lps nps tys recs) = some x)
-    (h' : nestedCore (nestedE (fun _ => true) n' E env rec lps nps tys recs) = some y) : x = y := by
+    (h : nestedCore (nestedE km (fun _ => true) n E env rec lps nps tys recs) = some x)
+    (h' : nestedCore (nestedE km (fun _ => true) n' E env rec lps nps tys recs) = some y) : x = y := by
   unfold nestedCore at h h'
-  cases h1 : nestedE (fun _ => true) n E env rec lps nps tys recs with
+  cases h1 : nestedE km (fun _ => true) n E env rec lps nps tys recs with
   | none => rw [h1] at h; cases h
   | some a =>
-    cases h2 : nestedE (fun _ => true) n' E env rec lps nps tys recs with
+    cases h2 : nestedE km (fun _ => true) n' E env rec lps nps tys recs with
     | none => rw [h2] at h'; cases h'
     | some b =>
       rw [h1] at h; rw [h2] at h'
       cases h; cases h'
       rw [nestedE_eq h1 h2]
 
-theorem addNested_mono {tr : Translated} {b : SBlock} {nuser : Nat} {e f e' f' : VEnv} (hle : e ≤ f)
-    (he : addNested tr b nuser e = some e') (hf : addNested tr b nuser f = some f') : e' ≤ f' := by
+theorem addNested_mono {kp : Soulgem.Spec.KProfile} {tr : Translated} {b : SBlock} {nuser : Nat} {e f e' f' : VEnv} (hle : e ≤ f)
+    (he : addNested kp tr b nuser e = some e') (hf : addNested kp tr b nuser f = some f') : e' ≤ f' := by
   obtain ⟨e₁, e₂, e₃, h1, h2, h3, rfl⟩ := Nested.addNested_spec he
   obtain ⟨f₁, f₂, f₃, g1, g2, g3, rfl⟩ := Nested.addNested_spec hf
   exact foldl_addDefEq_mono _ (addFold_mono (addFold_mono (addFold_mono hle h1 g1) h2 g2) h3 g3)
 
-theorem nested_new {env env₁ : VEnv} {b : SBlock} {tr : Translated} {nuser : Nat} (haux : tr.aux ≠ [])
-    (hadd : addNested tr b nuser env = some env₁) {x : Name} (hx : env.constants x = none)
-    (hx' : env₁.constants x ≠ none) : x ∈ rbNames ({ b := b, nuser := nuser, tr := tr } : RBlock) := by
+theorem nested_new {kp : Soulgem.Spec.KProfile} {env env₁ : VEnv} {b : SBlock} {tr : Translated} {nuser : Nat} (haux : tr.aux ≠ [])
+    (hadd : addNested kp tr b nuser env = some env₁) {x : Name} (hx : env.constants x = none)
+    (hx' : env₁.constants x ≠ none) : x ∈ rbNames kp ({ b := b, nuser := nuser, tr := tr } : RBlock) := by
   obtain ⟨e₁, e₂, e₃, h1, h2, h3, rfl⟩ := Nested.addNested_spec hadd
   rw [Nested.nIotaFold, foldl_addDefEq_constants] at hx'
   obtain ⟨ci, hci⟩ := Option.ne_none_iff_exists'.mp hx'
@@ -4433,21 +4441,21 @@ theorem nested_new {env env₁ : VEnv} {b : SBlock} {tr : Translated} {nuser : N
 
 theorem Rel.stepB0 {base : VEnv} (hbase : HBase base) {zN : Name → Prop} {zE : List KDecl} {zenv : VEnv}
     {zrec : List RBlock} {E : List KDecl} {env : VEnv} {rec : List RBlock} {k : KDecl} {zenv' env' : VEnv}
-    (hR : Rel zN zE zenv zrec E env rec) (hcg : CG zN zE zenv zrec) (hcg' : CG zN (zE ++ [k]) zenv' zrec)
-    (hzI : Inv base zE zenv zrec) (hzJ : Inv2 base zE zenv zrec)
-    (hI : Inv base E env rec) (hJ : Inv2 base E env rec)
-    (hzs : Step base zE zenv zrec (zE ++ [k]) zenv' zrec) (hs : Step base E env rec (E ++ [k]) env' rec)
+    (hR : Rel km zN zE zenv zrec E env rec) (hcg : CG km zN zE zenv zrec) (hcg' : CG km zN (zE ++ [k]) zenv' zrec)
+    (hzI : Inv base zE zenv zrec) (hzJ : Inv2 km.prof base zE zenv zrec)
+    (hI : Inv base E env rec) (hJ : Inv2 km.prof base E env rec)
+    (hzs : Step km.prof base zE zenv zrec (zE ++ [k]) zenv' zrec) (hs : Step km.prof base E env rec (E ++ [k]) env' rec)
     (hnew : ∀ x, zenv.constants x = none → zenv'.constants x ≠ none → env.constants x = none)
-    (hle : zenv' ≤ env') : Rel zN (zE ++ [k]) zenv' zrec (E ++ [k]) env' rec := by
+    (hle : zenv' ≤ env') : Rel km zN (zE ++ [k]) zenv' zrec (E ++ [k]) env' rec := by
   have h := Rel.stepB (l := []) hbase hR hcg (by rw [List.append_nil]; exact hcg') hzI hzJ hI hJ
     (by rw [List.append_nil]; exact hzs) (by rw [List.append_nil]; exact hs) (fun _ h => nomatch h) hnew hle
   rwa [List.append_nil, List.append_nil] at h
 
 theorem Rel.tr_eq {zN : Name → Prop} {zE : List KDecl} {zenv : VEnv} {zrec : List RBlock} {E : List KDecl}
-    {env : VEnv} {rec : List RBlock} (hR : Rel zN zE zenv zrec E env rec) (hcg : CG zN zE zenv zrec)
+    {env : VEnv} {rec : List RBlock} (hR : Rel km zN zE zenv zrec E env rec) (hcg : CG km zN zE zenv zrec)
     {n : Nat} {Us : List Name} {e : Expr} {x x' : VExpr} (hg : Good (PAt zN zE zenv) e)
-    (hz : trClosed n zE (recView zE zrec) zenv zrec Us e = some x)
-    (hp : TrK (defValOf E) (recView E rec) env rec Us Us.length [] [] e x') (hN : NoNewRoots env) : x = x' :=
+    (hz : trClosed km.prof n zE (recView km zE zrec) zenv zrec Us e = some x)
+    (hp : TrK km.prof (defValOf E) (recView km E rec) env rec Us Us.length [] [] e x') (hN : NoNewRoots env) : x = x' :=
   trF_trK_eq hp ((trF_agree (hR.agree hcg hN) (fun S hS => hR.same.siteAll S hS) (fun S hS => hR.same.piSite S hS) n [] e (fun _ h => nomatch h) hg
     x hz).1)
 
@@ -4490,12 +4498,12 @@ theorem declDefName_mem {d : Declaration} {y : Name} (h : declDefName d = some y
     simp [Declaration.getNames, h]
 
 /-- The names a step gains: its records' names, or its definition's name. -/
-def gainOf (k : KDecl) (rs : List RBlock) (x : Name) : Prop :=
-  (∃ r ∈ rs, x ∈ rbNames r) ∨ declDefName k.decl = some x
+def gainOf (kp : Soulgem.Spec.KProfile) (k : KDecl) (rs : List RBlock) (x : Name) : Prop :=
+  (∃ r ∈ rs, x ∈ rbNames kp r) ∨ declDefName k.decl = some x
 
 theorem coreRecPinB_name {tr : List Name → Expr → Option VExpr} {base : VEnv} {lps : List Name} {nps : Nat}
     {t : InductiveType} {u : Bool} {recs : List KRec}
-    (h : coreRecPinB tr base (.inductDecl lps nps [t] u) recs = true) : ∀ r ∈ recs, r.name = .str t.name "rec" := by
+    (h : coreRecPinB km tr base (.inductDecl lps nps [t] u) recs = true) : ∀ r ∈ recs, r.name = .str t.name "rec" := by
   intro r hr
   match recs, h with
   | [], _ => cases hr
@@ -4521,7 +4529,7 @@ theorem coreRecPinB_name {tr : List Name → Expr → Option VExpr} {base : VEnv
 
 theorem core_noAux {base : VEnv} (hbase : HBase base) {k : KDecl} {tr : List Name → Expr → Option VExpr}
     {look : Name → Option (List Name × Expr)} {kv : RecView} {env : VEnv} {rec : List RBlock}
-    (hcm : CoreMatches look kv env rec base k.decl) (hpin : coreRecPinB tr base k.decl k.recs = true) :
+    (hcm : CoreMatches km.prof look kv env rec base k.decl) (hpin : coreRecPinB km tr base k.decl k.recs = true) :
     ∀ x ∈ kNames k, ¬ AuxName x := by
   obtain ⟨d, recs⟩ := k
   intro x hx ha
@@ -4613,8 +4621,8 @@ theorem kNames_ind {lps : List Name} {nps : Nat} {tys : List InductiveType} {rec
     · exact Or.inl ⟨t, ht, Or.inr (Or.inr (List.mem_map.mp hc))⟩
     · exact Or.inr h
 
-theorem recPinG_names {tr : List Name → Expr → Option VExpr} {b : SBlock} {recs : List KRec} {uv : Nat}
-    {f : VExpr → VExpr} (h : recPinG tr b recs uv f = true) : ∀ r ∈ recs, ∃ d, r.name = b.recName d := by
+theorem recPinG_names {m : KMode} {tr : List Name → Expr → Option VExpr} {b : SBlock} {recs : List KRec} {uv : Nat}
+    {f : VExpr → VExpr} (h : recPinG m tr b recs uv f hd = true) : ∀ r ∈ recs, ∃ d, r.name = b.recName d := by
   intro r hr
   unfold recPinG at h
   simp only [Bool.and_eq_true] at h
@@ -4625,15 +4633,15 @@ theorem recPinG_names {tr : List Name → Expr → Option VExpr} {b : SBlock} {r
   | some d => intro _; exact ⟨d, by simpa using List.find?_some hf⟩
 
 theorem plainPin_names {n : Nat} {E : List KDecl} {env : VEnv} {rec : List RBlock} {lps : List Name} {nps : Nat}
-    {tys : List InductiveType} {recs : List KRec} {b : SBlock} (h : plainPin (fun _ => true) n E env rec lps nps tys recs b = true) :
+    {tys : List InductiveType} {recs : List KRec} {b : SBlock} (h : plainPin km (fun _ => true) n E env rec lps nps tys recs b = true) :
     ∀ r ∈ recs, ∃ d, r.name = b.recName d := by
   unfold plainPin recPinB at h
   split at h <;> exact recPinG_names h
 
 theorem nestedPin_names {n : Nat} {E : List KDecl} {env : VEnv} {rec : List RBlock} {lps : List Name} {nps : Nat}
     {tys : List InductiveType} {recs : List KRec} {tr : Translated} {b : SBlock} {nuser : Nat}
-    (h : nestedPin (fun _ => true) n E env rec lps nps tys recs tr b nuser = true) (x : Name) :
-    x ∈ recs.map (·.name) ↔ x ∈ (nestedRecs tr b nuser).map (·.name) := by
+    (h : nestedPin km (fun _ => true) n E env rec lps nps tys recs tr b nuser = true) (x : Name) :
+    x ∈ recs.map (·.name) ↔ x ∈ (nestedRecs km.prof tr b nuser).map (·.name) := by
   unfold nestedPin nestedPinB at h
   simp only [Bool.and_eq_true] at h
   obtain ⟨⟨-, hs⟩, hk⟩ := h
@@ -4642,13 +4650,13 @@ theorem nestedPin_names {n : Nat} {E : List KDecl} {env : VEnv} {rec : List RBlo
   · rintro ⟨r, hr, rfl⟩
     have h2 := (List.all_eq_true.mp hk) r hr
     revert h2
-    cases hf : (List.range (nestedRecs tr b nuser).length).find?
-        (fun d => ((nestedRecs tr b nuser)[d]?.map (·.name)) == some r.name) with
+    cases hf : (List.range (nestedRecs km.prof tr b nuser).length).find?
+        (fun d => ((nestedRecs km.prof tr b nuser)[d]?.map (·.name)) == some r.name) with
     | none => simp
     | some d =>
       intro _
       have hd := List.find?_some hf
-      cases ho : (nestedRecs tr b nuser)[d]? with
+      cases ho : (nestedRecs km.prof tr b nuser)[d]? with
       | none => simp [ho] at hd
       | some o =>
         rw [ho] at hd
@@ -4660,10 +4668,10 @@ theorem nestedPin_names {n : Nat} {E : List KDecl} {env : VEnv} {rec : List RBlo
 
 theorem kgain_plain {n : Nat} {E : List KDecl} {env : VEnv} {rec : List RBlock} {lps : List Name} {nps : Nat}
     {tys : List InductiveType} {recs : List KRec} {b : SBlock}
-    (hb : buildE (fun _ => true) n E env rec lps nps tys = some b) (hpin : plainPin (fun _ => true) n E env rec lps nps tys recs b = true)
+    (hb : buildE km (fun _ => true) n E env rec lps nps tys = some b) (hpin : plainPin km (fun _ => true) n E env rec lps nps tys recs b = true)
     {x : Name} (ha : AuxName x) :
     x ∈ kNames ⟨.inductDecl lps nps tys false, recs⟩ ↔
-      gainOf ⟨.inductDecl lps nps tys false, recs⟩ [RBlock.plain b] x := by
+      gainOf km.prof ⟨.inductDecl lps nps tys false, recs⟩ [RBlock.plain b] x := by
   have hrec : ∀ d, x ≠ b.recName d := fun d h => not_auxName_rec _ (h ▸ ha)
   rw [kNames_ind (ts := b.types) (R := []) (buildK_names hb) (buildK_ctorNames hb) ha]
   · simp only [gainOf, List.mem_singleton, exists_eq_left, declDefName, reduceCtorEq, or_false, rbNames,
@@ -4681,18 +4689,18 @@ theorem kgain_plain {n : Nat} {E : List KDecl} {env : VEnv} {rec : List RBlock} 
 
 theorem kgain_nested {n : Nat} {E : List KDecl} {env : VEnv} {rec : List RBlock} {lps : List Name} {nps : Nat}
     {tys : List InductiveType} {recs : List KRec} {ud : UDecl} {b : SBlock} {tr : Translated} {fams : List Fam}
-    (hne : nestedE (fun _ => true) n E env rec lps nps tys recs = some (ud, tr, b, fams)) (haux : tr.aux ≠ [])
+    (hne : nestedE km (fun _ => true) n E env rec lps nps tys recs = some (ud, tr, b, fams)) (haux : tr.aux ≠ [])
     (hnm : (b.types.take ud.types.length).map (·.name) = tys.map (·.name))
-    (hpin : nestedPin (fun _ => true) n E env rec lps nps tys recs tr b ud.types.length = true) {x : Name} (ha : AuxName x) :
+    (hpin : nestedPin km (fun _ => true) n E env rec lps nps tys recs tr b ud.types.length = true) {x : Name} (ha : AuxName x) :
     x ∈ kNames ⟨.inductDecl lps nps tys false, recs⟩ ↔
-      gainOf ⟨.inductDecl lps nps tys false, recs⟩ [{ b := b, nuser := ud.types.length, tr := tr }] x := by
-  rw [kNames_ind (ts := b.types.take ud.types.length) (R := (nestedRecs tr b ud.types.length).map (·.name)) hnm
+      gainOf km.prof ⟨.inductDecl lps nps tys false, recs⟩ [{ b := b, nuser := ud.types.length, tr := tr }] x := by
+  rw [kNames_ind (ts := b.types.take ud.types.length) (R := (nestedRecs km.prof tr b ud.types.length).map (·.name)) hnm
     (nestedE_ctorNames hne) ha (nestedPin_names hpin x)]
   have hne' : tr.aux.isEmpty = false := by cases h : tr.aux <;> simp_all
   simp only [gainOf, List.mem_singleton, exists_eq_left, declDefName, reduceCtorEq, or_false, rbNames, hne']
   simp
 
-theorem kgain_def {k : KDecl} {x : Name} (h : gainOf k [] x) : x ∈ kNames k := by
+theorem kgain_def {kp : Soulgem.Spec.KProfile} {k : KDecl} {x : Name} (h : gainOf kp k [] x) : x ∈ kNames k := by
   rcases h with ⟨r, hr, -⟩ | h
   · cases hr
   · exact List.mem_append_left _ (declDefName_mem h)
@@ -4704,9 +4712,9 @@ theorem CoreLike.declDefName {base : VEnv} {d : Declaration} (h : CoreLike base 
 theorem rs_nil {rec rs : List RBlock} (h : rec = rec ++ rs) : rs = [] :=
   (List.append_cancel_left ((List.append_nil rec).trans h)).symm
 
-theorem Step.gain_iff {base : VEnv} {E env rec E' env' rec'} (hs : Step base E env rec E' env' rec')
-    (hI : Inv base E env rec) (hJ : Inv2 base E env rec) {k : KDecl} {rs : List RBlock} (hE : E' = E ++ [k])
-    (hR : rec' = rec ++ rs) (x : Name) : env'.constants x ≠ none ↔ env.constants x ≠ none ∨ gainOf k rs x := by
+theorem Step.gain_iff {kp : Soulgem.Spec.KProfile} {base : VEnv} {E env rec E' env' rec'} (hs : Step kp base E env rec E' env' rec')
+    (hI : Inv base E env rec) (hJ : Inv2 kp base E env rec) {k : KDecl} {rs : List RBlock} (hE : E' = E ++ [k])
+    (hR : rec' = rec ++ rs) (x : Name) : env'.constants x ≠ none ↔ env.constants x ≠ none ∨ gainOf kp k rs x := by
   have hJ' := hs.inv2 hI hJ
   constructor
   · intro hx'
@@ -4739,9 +4747,9 @@ theorem Step.gain_iff {base : VEnv} {E env rec E' env' rec'} (hs : Step base E e
     · exact (hJ'.names r (by rw [hR]; exact List.mem_append_right _ hr) x hx).1
     · exact (hJ'.defs k (by rw [hE]; exact List.mem_append_right _ (List.mem_singleton_self _)) x hd).1
 
-theorem Step.gain_fresh {base : VEnv} {E env rec E' env' rec'} (hs : Step base E env rec E' env' rec')
+theorem Step.gain_fresh {kp : Soulgem.Spec.KProfile} {base : VEnv} {E env rec E' env' rec'} (hs : Step kp base E env rec E' env' rec')
     {k : KDecl} {rs : List RBlock} (hE : E' = E ++ [k]) (hR : rec' = rec ++ rs) {x : Name} (ha : AuxName x)
-    (hg : gainOf k rs x) : env.constants x = none := by
+    (hg : gainOf kp k rs x) : env.constants x = none := by
   cases hs with
   | core hc =>
     cases List.singleton_inj.mp (List.append_cancel_left hE)
@@ -4795,9 +4803,9 @@ theorem AuxNoRepeat.snoc {E : List KDecl} {k : KDecl} (h : AuxNoRepeat E)
     obtain ⟨hE, -⟩ := List.append_inj' he' rfl
     exact h E₁ k₁ L hE x hx ha k' hk'
 
-theorem auxNR_step {base : VEnv} {E : List KDecl} {env : VEnv} {rec : List RBlock} {k : KDecl} {env' : VEnv}
-    {rec' rs : List RBlock} (hs : Step base E env rec (E ++ [k]) env' rec') (hI : Inv base E env rec)
-    (hJ : Inv2 base E env rec) (hR : rec' = rec ++ rs) (hk : ∀ x ∈ kNames k, AuxName x → gainOf k rs x)
+theorem auxNR_step {kp : Soulgem.Spec.KProfile} {base : VEnv} {E : List KDecl} {env : VEnv} {rec : List RBlock} {k : KDecl} {env' : VEnv}
+    {rec' rs : List RBlock} (hs : Step kp base E env rec (E ++ [k]) env' rec') (hI : Inv base E env rec)
+    (hJ : Inv2 kp base E env rec) (hR : rec' = rec ++ rs) (hk : ∀ x ∈ kNames k, AuxName x → gainOf kp k rs x)
     (ih : AuxNoRepeat E ∧ ∀ k ∈ E, ∀ x ∈ kNames k, AuxName x → env.constants x ≠ none) :
     AuxNoRepeat (E ++ [k]) ∧ ∀ k' ∈ E ++ [k], ∀ x ∈ kNames k', AuxName x → env'.constants x ≠ none := by
   refine ⟨ih.1.snoc fun x hx ha k' hk' hx' => ?_, fun k' hk' x hx ha => ?_⟩
@@ -4807,16 +4815,16 @@ theorem auxNR_step {base : VEnv} {E : List KDecl} {env : VEnv} {rec : List RBloc
     · obtain rfl := List.mem_singleton.mp hk'
       exact (hs.gain_iff hI hJ rfl hR x).mpr (Or.inr (hk x hx ha))
 
-theorem kgain_core {k : KDecl} {x : Name} (ha : AuxName x) (hg : gainOf k (coreRecK k.decl []) x) : x ∈ kNames k := by
+theorem kgain_core {kp : Soulgem.Spec.KProfile} {k : KDecl} {x : Name} (ha : AuxName x) (hg : gainOf kp k (coreRecK k.decl []) x) : x ∈ kNames k := by
   rcases hg with ⟨r, hr, hx⟩ | hd
   · unfold coreRecK at hr; split at hr
     · obtain rfl := List.mem_singleton.mp (by simpa using hr)
       exact absurd ha (neNames_noAux x (by rw [← rbNames_neR]; exact hx))
     · cases hr
-  · exact kgain_def (.inr hd)
+  · exact kgain_def (kp := kp) (.inr hd)
 
-theorem kNames_def {d : Declaration} {y x : Name} (hd : declDefName d = some y) (hn : d.getNames = [y])
-    (hx : x ∈ kNames ⟨d, []⟩) : gainOf ⟨d, []⟩ [] x := by
+theorem kNames_def {kp : Soulgem.Spec.KProfile} {d : Declaration} {y x : Name} (hd : declDefName d = some y) (hn : d.getNames = [y])
+    (hx : x ∈ kNames ⟨d, []⟩) : gainOf kp ⟨d, []⟩ [] x := by
   simp only [kNames, hn, List.map_nil, List.append_nil, List.mem_singleton] at hx
   subst hx
   exact Or.inr hd
@@ -4827,13 +4835,13 @@ theorem auxNR_grow {E : List KDecl} {env env' : VEnv}
   ⟨h.1, fun k hk x hx ha => present_of_le hle (h.2 k hk x hx ha)⟩
 
 theorem AdmitsK.auxNR {base : VEnv} (hbase : HBase base) {E : List KDecl} {env : VEnv} {rec : List RBlock}
-    (hA : AdmitsK base E env rec) :
+    (hA : AdmitsK km base E env rec) :
     AuxNoRepeat E ∧ ∀ k ∈ E, ∀ x ∈ kNames k, AuxName x → env.constants x ≠ none := by
   induction hA with
   | base => exact ⟨fun E₁ k E₂ h => absurd h (by simp), fun k hk => by cases hk⟩
   | @core E env rec k n hprev hcm hpin hlog hne ih =>
     have hst := AdmitsK.steps hbase hprev
-    have hs : Step base E env rec (E ++ [k]) env (coreRecK k.decl rec) :=
+    have hs : Step km.prof base E env rec (E ++ [k]) env (coreRecK k.decl rec) :=
       .core (CoreMatches.coreLike hcm) (coreLogK_neOk hst.inv.le hlog hne)
     rw [coreRecK_eq] at hs
     split at hs
@@ -4885,14 +4893,14 @@ theorem AuxPres.grow {zenv env env' : VEnv} (h : AuxPres zenv env) (hg : LitGrow
     rw [auxName_not_standIn hx] at this; cases this
 
 theorem Rel.grow {zN : Name → Prop} {zE : List KDecl} {zenv : VEnv} {zrec : List RBlock} {E : List KDecl}
-    {env env' : VEnv} {rec : List RBlock} (hR : Rel zN zE zenv zrec E env rec) (h : env ≤ env') :
-    Rel zN zE zenv zrec E env' rec :=
+    {env env' : VEnv} {rec : List RBlock} (hR : Rel km zN zE zenv zrec E env rec) (h : env ≤ env') :
+    Rel km zN zE zenv zrec E env' rec :=
   ⟨hR.same, hR.le.trans h, hR.core, hR.nat, hR.facts⟩
 
 theorem crGrow {zN : Name → Prop} {zE : List KDecl} {zenv : VEnv} {zrec : List RBlock} {E : List KDecl}
     {env env' : VEnv} {rec : List RBlock}
-    (h : Rel zN zE zenv zrec E env rec ∧ (AuxCover zE E → AuxPres zenv env)) (hg : LitGrow env env') :
-    Rel zN zE zenv zrec E env' rec ∧ (AuxCover zE E → AuxPres zenv env') :=
+    (h : Rel km zN zE zenv zrec E env rec ∧ (AuxCover zE E → AuxPres zenv env)) (hg : LitGrow env env') :
+    Rel km zN zE zenv zrec E env' rec ∧ (AuxCover zE E → AuxPres zenv env') :=
   ⟨h.1.grow hg.1, fun hc => (h.2 hc).grow hg⟩
 
 theorem auxPres_skip {zenv env env' : VEnv} {G : Name → Prop} (h : AuxPres zenv env)
@@ -4906,11 +4914,11 @@ theorem auxPres_both {zenv env zenv' env' : VEnv} {G : Name → Prop} (h : AuxPr
     (hz : ∀ x, zenv'.constants x ≠ none ↔ zenv.constants x ≠ none ∨ G x) : AuxPres zenv' env' := fun x hx => by
   rw [he x, hz x, h x hx]
 
-theorem cr_skip {base : VEnv} {P Q : Prop} {zE E : List KDecl} {k : KDecl} {zenv env env' : VEnv}
+theorem cr_skip {kp : Soulgem.Spec.KProfile} {base : VEnv} {P Q : Prop} {zE E : List KDecl} {k : KDecl} {zenv env env' : VEnv}
     {rec rec' rs : List RBlock} (ih : P ∧ (AuxCover zE E → AuxPres zenv env)) (hq : P → Q)
-    (hs : Step base E env rec (E ++ [k]) env' rec') (hI : Inv base E env rec) (hJ : Inv2 base E env rec)
+    (hs : Step kp base E env rec (E ++ [k]) env' rec') (hI : Inv base E env rec) (hJ : Inv2 kp base E env rec)
     (hR : rec' = rec ++ rs) (hsub : zE.Sublist E) (hnr : AuxNoRepeat (E ++ [k]))
-    (hkg : ∀ x, AuxName x → gainOf k rs x → x ∈ kNames k) :
+    (hkg : ∀ x, AuxName x → gainOf kp k rs x → x ∈ kNames k) :
     Q ∧ (AuxCover zE (E ++ [k]) → AuxPres zenv env') := by
   refine ⟨hq ih.1, fun hc => ?_⟩
   refine auxPres_skip (ih.2 fun k' hk' ha => hc k' (List.mem_append_left _ hk') ha) (hs.gain_iff hI hJ rfl hR)
@@ -4919,11 +4927,11 @@ theorem cr_skip {base : VEnv} {P Q : Prop} {zE E : List KDecl} {k : KDecl} {zenv
   have hkz := hc k (List.mem_append_right _ (List.mem_singleton_self _)) ⟨x, hx, ha⟩
   exact hnr.last x hx ha k (hsub.subset hkz) hx
 
-theorem cr_both {base : VEnv} {zE E : List KDecl} {k : KDecl} {zenv env zenv' env' : VEnv}
+theorem cr_both {kp : Soulgem.Spec.KProfile} {base : VEnv} {zE E : List KDecl} {k : KDecl} {zenv env zenv' env' : VEnv}
     {zrec rec zrec' rec' rs : List RBlock} (ihP : AuxCover zE E → AuxPres zenv env) (hnr : AuxNoRepeat (E ++ [k]))
-    (hs : Step base E env rec (E ++ [k]) env' rec') (hI : Inv base E env rec) (hJ : Inv2 base E env rec)
-    (hR : rec' = rec ++ rs) (hzs : Step base zE zenv zrec (zE ++ [k]) zenv' zrec') (hzI : Inv base zE zenv zrec)
-    (hzJ : Inv2 base zE zenv zrec) (hzR : zrec' = zrec ++ rs) :
+    (hs : Step kp base E env rec (E ++ [k]) env' rec') (hI : Inv base E env rec) (hJ : Inv2 kp base E env rec)
+    (hR : rec' = rec ++ rs) (hzs : Step kp base zE zenv zrec (zE ++ [k]) zenv' zrec') (hzI : Inv base zE zenv zrec)
+    (hzJ : Inv2 kp base zE zenv zrec) (hzR : zrec' = zrec ++ rs) :
     AuxCover (zE ++ [k]) (E ++ [k]) → AuxPres zenv' env' := fun hc =>
   auxPres_both (ihP (hc.pop hnr.last)) (hs.gain_iff hI hJ rfl hR) (hzs.gain_iff hzI hzJ rfl hzR)
 
@@ -4933,13 +4941,13 @@ theorem auxPres_isSome {zenv env : VEnv} (h : AuxPres zenv env) :
   cases h1 : env.constants x <;> cases h2 : zenv.constants x <;> simp_all
 
 theorem AdmitsK.auxNoRepeat {base : VEnv} (hbase : HBase base) {E : List KDecl} {env : VEnv} {rec : List RBlock}
-    (hA : AdmitsK base E env rec) : AuxNoRepeat E :=
+    (hA : AdmitsK km base E env rec) : AuxNoRepeat E :=
   (AdmitsK.auxNR hbase hA).1
 
 theorem chain_rel_nr {base : VEnv} (hbase : HBase base) {zN : Name → Prop} {E : List KDecl} {env : VEnv}
-    {rec : List RBlock} (hA : AdmitsK base E env rec) : AuxNoRepeat E → NoNewRoots env →
-    ∀ {zE zenv zrec}, ZSteps base zN zE zenv zrec → zE.Sublist E → (NestedIn zrec → AuxCover zE E) →
-      Rel zN zE zenv zrec E env rec ∧ (AuxCover zE E → AuxPres zenv env) := by
+    {rec : List RBlock} (hA : AdmitsK km base E env rec) : AuxNoRepeat E → NoNewRoots env →
+    ∀ {zE zenv zrec}, ZSteps km base zN zE zenv zrec → zE.Sublist E → (NestedIn km zrec → AuxCover zE E) →
+      Rel km zN zE zenv zrec E env rec ∧ (AuxCover zE E → AuxPres zenv env) := by
   induction hA with
   | base =>
     intro hnr hN zE zenv zrec hz hsub hax
@@ -4950,7 +4958,7 @@ theorem chain_rel_nr {base : VEnv} (hbase : HBase base) {zN : Name → Prop} {E 
     intro hnr hN zE zenv zrec hz hsub hax
     have hI := (AdmitsK.steps hbase hprev).inv
     have hJ := (AdmitsK.steps hbase hprev).inv2
-    have hs : Step base E env rec (E ++ [k]) env (rec ++ coreRecK k.decl []) := by
+    have hs : Step km.prof base E env rec (E ++ [k]) env (rec ++ coreRecK k.decl []) := by
       rw [← coreRecK_split]; exact .core (CoreMatches.coreLike hcm) (coreLogK_neOk hI.le hlog hne)
     rw [coreRecK_split]
     have hNe := hN
@@ -4967,7 +4975,7 @@ theorem chain_rel_nr {base : VEnv} (hbase : HBase base) {zN : Name → Prop} {E 
       have hR0 := ih hnr.init hNe hz0 hsub' (cov_take hnr.last (fun r hr => by
         rw [coreRecK_split]; exact List.mem_append_left _ hr) hax)
       have hR := hR0.1
-      have hzs : Step base zE' zenv zrec0 (zE' ++ [k]) zenv (zrec0 ++ coreRecK k.decl []) := by
+      have hzs : Step km.prof base zE' zenv zrec0 (zE' ++ [k]) zenv (zrec0 ++ coreRecK k.decl []) := by
         rw [← coreRecK_split]; exact .core hc hzne
       rw [coreRecK_split] at hcg' ⊢
       exact ⟨Rel.stepB hbase hR hz0.cg hcg' hz0.steps.inv hz0.steps.inv2 hI hJ hzs hs (coreRecK_nil_plain _)
@@ -4995,8 +5003,8 @@ theorem chain_rel_nr {base : VEnv} (hbase : HBase base) {zN : Name → Prop} {E 
       exact (nested_core_absurd' hz0.steps.inv.le (CoreMatches.coreLike hcm) hauxz hnmz haddz).elim
   | @defn E envP env env' envQ rec dv ci hprev _ himg _ hadd _ hpre _ heq ih =>
     simp only [coreAt_of_hbase hbase] at *
-    have ih : AuxNoRepeat E → NoNewRoots env → ∀ {zE zenv zrec}, ZSteps base zN zE zenv zrec → zE.Sublist E →
-        (NestedIn zrec → AuxCover zE E) → Rel zN zE zenv zrec E env rec ∧ (AuxCover zE E → AuxPres zenv env) :=
+    have ih : AuxNoRepeat E → NoNewRoots env → ∀ {zE zenv zrec}, ZSteps km base zN zE zenv zrec → zE.Sublist E →
+        (NestedIn km zrec → AuxCover zE E) → Rel km zN zE zenv zrec E env rec ∧ (AuxCover zE E → AuxPres zenv env) :=
       fun hnr' hN' _ _ _ hz' hs' hx' =>
         crGrow (ih hnr' (NoNewRoots.of_le hN' (litsPre_grow hpre).1) hz' hs' hx') (litsPre_grow hpre)
     have hS := (AdmitsK.steps hbase hprev).grow (litsPre_grow hpre)
@@ -5004,7 +5012,7 @@ theorem chain_rel_nr {base : VEnv} (hbase : HBase base) {zN : Name → Prop} {E 
     refine crGrow ?_ (litsEq_grow heq)
     have hI := hS.inv
     have hJ := hS.inv2
-    have hs : Step base E env rec (E ++ [⟨.defnDecl dv, []⟩]) (env'.addDefEq ci.toDefEq) rec := .defn himg.1 hadd
+    have hs : Step km.prof base E env rec (E ++ [⟨.defnDecl dv, []⟩]) (env'.addDefEq ci.toDefEq) rec := .defn himg.1 hadd
     have hNe : NoNewRoots env := NoNewRoots.of_le hN (hs.le.trans (litsEq_grow heq).1)
     rcases sublist_snoc hsub with hsub | ⟨zE', rfl, hsub'⟩
     · exact cr_skip (ih hnr.init hNe hz hsub (cov_skip hax)) (fun hR => hR.stepA hz.cg hI hJ hs) hs hI hJ
@@ -5036,8 +5044,8 @@ theorem chain_rel_nr {base : VEnv} (hbase : HBase base) {zN : Name → Prop} {E 
     | nested => obtain ⟨rfl, hk⟩ := List.append_inj' hZ rfl; cases List.singleton_inj.mp hk
   | @thm E envP env env' envQ rec tv ci hprev himg _ hadd _ hpre _ heq ih =>
     simp only [coreAt_of_hbase hbase] at *
-    have ih : AuxNoRepeat E → NoNewRoots env → ∀ {zE zenv zrec}, ZSteps base zN zE zenv zrec → zE.Sublist E →
-        (NestedIn zrec → AuxCover zE E) → Rel zN zE zenv zrec E env rec ∧ (AuxCover zE E → AuxPres zenv env) :=
+    have ih : AuxNoRepeat E → NoNewRoots env → ∀ {zE zenv zrec}, ZSteps km base zN zE zenv zrec → zE.Sublist E →
+        (NestedIn km zrec → AuxCover zE E) → Rel km zN zE zenv zrec E env rec ∧ (AuxCover zE E → AuxPres zenv env) :=
       fun hnr' hN' _ _ _ hz' hs' hx' =>
         crGrow (ih hnr' (NoNewRoots.of_le hN' (litsPre_grow hpre).1) hz' hs' hx') (litsPre_grow hpre)
     have hS := (AdmitsK.steps hbase hprev).grow (litsPre_grow hpre)
@@ -5045,7 +5053,7 @@ theorem chain_rel_nr {base : VEnv} (hbase : HBase base) {zN : Name → Prop} {E 
     refine crGrow ?_ (litsEq_grow heq)
     have hI := hS.inv
     have hJ := hS.inv2
-    have hs : Step base E env rec (E ++ [⟨.thmDecl tv, []⟩]) (env'.addDefEq ci.toDefEq) rec :=
+    have hs : Step km.prof base E env rec (E ++ [⟨.thmDecl tv, []⟩]) (env'.addDefEq ci.toDefEq) rec :=
       Step.thm (dfs := [ci.toDefEq]) himg.1 hadd rfl
     have hNe : NoNewRoots env := NoNewRoots.of_le hN (hs.le.trans (litsEq_grow heq).1)
     rcases sublist_snoc hsub with hsub | ⟨zE', rfl, hsub'⟩
@@ -5079,8 +5087,8 @@ theorem chain_rel_nr {base : VEnv} (hbase : HBase base) {zN : Name → Prop} {E 
     | nested => obtain ⟨rfl, hk⟩ := List.append_inj' hZ rfl; cases List.singleton_inj.mp hk
   | @opaq E envP env env' envQ rec ov ci hprev _ himg _ hadd _ hpre _ heq ih =>
     simp only [coreAt_of_hbase hbase] at *
-    have ih : AuxNoRepeat E → NoNewRoots env → ∀ {zE zenv zrec}, ZSteps base zN zE zenv zrec → zE.Sublist E →
-        (NestedIn zrec → AuxCover zE E) → Rel zN zE zenv zrec E env rec ∧ (AuxCover zE E → AuxPres zenv env) :=
+    have ih : AuxNoRepeat E → NoNewRoots env → ∀ {zE zenv zrec}, ZSteps km base zN zE zenv zrec → zE.Sublist E →
+        (NestedIn km zrec → AuxCover zE E) → Rel km zN zE zenv zrec E env rec ∧ (AuxCover zE E → AuxPres zenv env) :=
       fun hnr' hN' _ _ _ hz' hs' hx' =>
         crGrow (ih hnr' (NoNewRoots.of_le hN' (litsPre_grow hpre).1) hz' hs' hx') (litsPre_grow hpre)
     have hS := (AdmitsK.steps hbase hprev).grow (litsPre_grow hpre)
@@ -5088,7 +5096,7 @@ theorem chain_rel_nr {base : VEnv} (hbase : HBase base) {zN : Name → Prop} {E 
     refine crGrow ?_ (litsEq_grow heq)
     have hI := hS.inv
     have hJ := hS.inv2
-    have hs : Step base E env rec (E ++ [⟨.opaqueDecl ov, []⟩]) env' rec := .opaq himg.1 hadd
+    have hs : Step km.prof base E env rec (E ++ [⟨.opaqueDecl ov, []⟩]) env' rec := .opaq himg.1 hadd
     have hNe : NoNewRoots env := NoNewRoots.of_le hN (hs.le.trans (litsEq_grow heq).1)
     rcases sublist_snoc hsub with hsub | ⟨zE', rfl, hsub'⟩
     · exact cr_skip (ih hnr.init hNe hz hsub (cov_skip hax)) (fun hR => hR.stepA hz.cg hI hJ hs) hs hI hJ
@@ -5121,8 +5129,8 @@ theorem chain_rel_nr {base : VEnv} (hbase : HBase base) {zN : Name → Prop} {E 
     | nested => obtain ⟨rfl, hk⟩ := List.append_inj' hZ rfl; cases List.singleton_inj.mp hk
   | @plain E envP env env' envπ envQ rec lps nps tys recs n b hprev hb hnnp _ hadd hpin _ _ _ hpre _ hpi heq ih =>
     simp only [coreAt_of_hbase hbase] at *
-    have ih : AuxNoRepeat E → NoNewRoots env → ∀ {zE zenv zrec}, ZSteps base zN zE zenv zrec → zE.Sublist E →
-        (NestedIn zrec → AuxCover zE E) → Rel zN zE zenv zrec E env rec ∧ (AuxCover zE E → AuxPres zenv env) :=
+    have ih : AuxNoRepeat E → NoNewRoots env → ∀ {zE zenv zrec}, ZSteps km base zN zE zenv zrec → zE.Sublist E →
+        (NestedIn km zrec → AuxCover zE E) → Rel km zN zE zenv zrec E env rec ∧ (AuxCover zE E → AuxPres zenv env) :=
       fun hnr' hN' _ _ _ hz' hs' hx' =>
         crGrow (ih hnr' (NoNewRoots.of_le hN' (litsPre_grow hpre).1) hz' hs' hx') (litsPre_grow hpre)
     have hS := (AdmitsK.steps hbase hprev).grow (litsPre_grow hpre)
@@ -5131,7 +5139,7 @@ theorem chain_rel_nr {base : VEnv} (hbase : HBase base) {zN : Name → Prop} {E 
     have hNQ : NoNewRoots _ := NoNewRoots.of_le hN (litsEq_grow heq).1
     have hI := hS.inv
     have hJ := hS.inv2
-    have hs : Step base E env rec (E ++ [⟨.inductDecl lps nps tys false, recs⟩]) (plainEnvK tys b env')
+    have hs : Step km.prof base E env rec (E ++ [⟨.inductDecl lps nps tys false, recs⟩]) (plainEnvK km.prof tys b env')
         (rec ++ [RBlock.plain b]) := .plain (buildK_names hb) hadd
     have hNe : NoNewRoots env := NoNewRoots.of_le hNQ (hs.le.trans (piEnvK_grow hpi).1)
     rcases sublist_snoc hsub with hsub | ⟨zE', rfl, hsub'⟩
@@ -5189,8 +5197,8 @@ theorem chain_rel_nr {base : VEnv} (hbase : HBase base) {zN : Name → Prop} {E 
   | @nested E envP env env' envπ envQ rec lps nps tys recs n ud b tr fams hprev hne haux hnn hnwf hadd himg _ _ hpin
       _ _ hpre _ hpi heq ih =>
     simp only [coreAt_of_hbase hbase] at *
-    have ih : AuxNoRepeat E → NoNewRoots env → ∀ {zE zenv zrec}, ZSteps base zN zE zenv zrec → zE.Sublist E →
-        (NestedIn zrec → AuxCover zE E) → Rel zN zE zenv zrec E env rec ∧ (AuxCover zE E → AuxPres zenv env) :=
+    have ih : AuxNoRepeat E → NoNewRoots env → ∀ {zE zenv zrec}, ZSteps km base zN zE zenv zrec → zE.Sublist E →
+        (NestedIn km zrec → AuxCover zE E) → Rel km zN zE zenv zrec E env rec ∧ (AuxCover zE E → AuxPres zenv env) :=
       fun hnr' hN' _ _ _ hz' hs' hx' =>
         crGrow (ih hnr' (NoNewRoots.of_le hN' (litsPre_grow hpre).1) hz' hs' hx') (litsPre_grow hpre)
     have hS := (AdmitsK.steps hbase hprev).grow (litsPre_grow hpre)
@@ -5200,8 +5208,8 @@ theorem chain_rel_nr {base : VEnv} (hbase : HBase base) {zN : Name → Prop} {E 
     have hI := hS.inv
     have hJ := hS.inv2
     have hnm := nested_names hne
-    have hs : Step base E env rec (E ++ [⟨.inductDecl lps nps tys false, recs⟩])
-        (addCertified tr b ud.types.length rec fams env') (rec ++ [{ b, nuser := ud.types.length, tr }]) :=
+    have hs : Step km.prof base E env rec (E ++ [⟨.inductDecl lps nps tys false, recs⟩])
+        (addCertified km.prof tr b ud.types.length rec fams env') (rec ++ [{ b, nuser := ud.types.length, tr }]) :=
       .nested haux (nestedE_auxHeads hne) hnm (nested_nuser_le hne hnwf himg) hadd
     have hNe : NoNewRoots env := NoNewRoots.of_le hNQ (hs.le.trans (piEnvK_grow hpi).1)
     rcases sublist_snoc hsub with hsub | ⟨zE', rfl, hsub'⟩
@@ -5276,14 +5284,14 @@ theorem chain_rel_nr {base : VEnv} (hbase : HBase base) {zN : Name → Prop} {E 
   | quotAgain _ hq _ _ => exact (hbase_quot hbase hq).elim
 
 theorem chain_rel {base : VEnv} (hbase : HBase base) {zN : Name → Prop} {E : List KDecl} {env : VEnv}
-    {rec : List RBlock} (hA : AdmitsK base E env rec) (hN : NoNewRoots env) :
-    ∀ {zE zenv zrec}, ZSteps base zN zE zenv zrec → zE.Sublist E → (NestedIn zrec → AuxCover zE E) →
-      Rel zN zE zenv zrec E env rec :=
+    {rec : List RBlock} (hA : AdmitsK km base E env rec) (hN : NoNewRoots env) :
+    ∀ {zE zenv zrec}, ZSteps km base zN zE zenv zrec → zE.Sublist E → (NestedIn km zrec → AuxCover zE E) →
+      Rel km zN zE zenv zrec E env rec :=
   fun hz hsub hax => (chain_rel_nr hbase hA (AdmitsK.auxNoRepeat hbase hA) hN hz hsub hax).1
 
 theorem aux_presence {base : VEnv} (hbase : HBase base) {zN : Name → Prop} {zE : List KDecl} {zenv : VEnv}
-    {zrec : List RBlock} {E : List KDecl} {env : VEnv} {rec : List RBlock} (hA : AdmitsK base E env rec)
-    (hz : ZSteps base zN zE zenv zrec) (hsub : zE.Sublist E) (hcov : AuxCover zE E) (_hle : zenv ≤ env)
+    {zrec : List RBlock} {E : List KDecl} {env : VEnv} {rec : List RBlock} (hA : AdmitsK km base E env rec)
+    (hz : ZSteps km base zN zE zenv zrec) (hsub : zE.Sublist E) (hcov : AuxCover zE E) (_hle : zenv ≤ env)
     (hN : NoNewRoots env) : ∀ x, AuxName x → (env.constants x).isSome = (zenv.constants x).isSome :=
   auxPres_isSome ((chain_rel_nr hbase hA (AdmitsK.auxNoRepeat hbase hA) hN hz hsub (fun _ => hcov)).2 hcov)
 
@@ -5309,6 +5317,8 @@ def goodF (p : Name → Bool) : Expr → Bool
   | .lit (.natVal _) => p ``Nat && p ``Nat.zero && p ``Nat.succ
   | .lit (.strVal _) => p ``Nat && p ``Nat.zero && p ``Nat.succ && p ``String && p ``Char && p ``List.nil &&
       p ``List.cons && p ``String.ofList && p ``Char.ofNat
+  | .lit (.byteArrayVal _) => p ``ByteArray.mk && p ``Array.mk && p ``UInt8 && p ``UInt8.ofNat && p ``List.nil &&
+      p ``List.cons && p ``Nat && p ``Nat.zero && p ``Nat.succ
   | _ => true
 
 theorem goodF_sound {p : Name → Bool} {P : Name → Prop} (hp : ∀ c, p c = true → P c) :
@@ -5338,6 +5348,10 @@ theorem goodF_sound {p : Name → Bool} {P : Name → Prop} (hp : ∀ c, p c = t
     simp only [goodF, Bool.and_eq_true] at h
     exact ⟨hp _ h.1.1, hp _ h.1.2, hp _ h.2⟩
   | .lit (.strVal _), h => by
+    simp only [goodF, Bool.and_eq_true] at h
+    obtain ⟨⟨⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩, h8⟩, h9⟩ := h
+    exact ⟨hp _ h1, hp _ h2, hp _ h3, hp _ h4, hp _ h5, hp _ h6, hp _ h7, hp _ h8, hp _ h9⟩
+  | .lit (.byteArrayVal _), h => by
     simp only [goodF, Bool.and_eq_true] at h
     obtain ⟨⟨⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩, h8⟩, h9⟩ := h
     exact ⟨hp _ h1, hp _ h2, hp _ h3, hp _ h4, hp _ h5, hp _ h6, hp _ h7, hp _ h8, hp _ h9⟩
@@ -5394,16 +5408,16 @@ theorem ClosedAt.of_one {P : Name → Prop} {look : Name → Option (List Name �
   ⟨fun c hc => (h c hc).look, fun c hc => (h c hc).iota, fun c hc => (h c hc).type, fun c hc => (h c hc).site⟩
 
 /-- The four readers at `c` return only terms over `p`. -/
-def oneB (p : Name → Bool) (E : List KDecl) (env : VEnv) (rec : List RBlock) (c : Name) : Bool :=
+def oneB (km : Soulgem.SpecK.KMode) (p : Name → Bool) (E : List KDecl) (env : VEnv) (rec : List RBlock) (c : Name) : Bool :=
   (match defValOf E c with | some q => goodF p q.2 | none => true) &&
-  (match (recView E rec).iota c with
+  (match (recView km E rec).iota c with
     | some I => I.rules.all (fun r => p r.1 && goodF p r.2.2) | none => true) &&
-  (match typeOfEnvV (recView E rec).small env c with | some q => goodF p q.2 | none => true) &&
-  (match siteInfo (fun _ => true) rec c with | some r => p r.1 | none => true)
+  (match typeOfEnvV (recView km E rec).small env c with | some q => goodF p q.2 | none => true) &&
+  (match siteInfo km.prof (fun _ => true) rec c with | some r => p r.1 | none => true)
 
 theorem oneB_sound {p : Name → Bool} {P : Name → Prop} (hp : ∀ c, p c = true → P c) {E : List KDecl} {env : VEnv}
-    {rec : List RBlock} {c : Name} (h : oneB p E env rec c = true) :
-    ClosedOne P (defValOf E) (recView E rec) (typeOfEnvV (recView E rec).small env) (siteInfo (fun _ => true) rec) c := by
+    {rec : List RBlock} {c : Name} (h : oneB km p E env rec c = true) :
+    ClosedOne P (defValOf E) (recView km E rec) (typeOfEnvV (recView km E rec).small env) (siteInfo km.prof (fun _ => true) rec) c := by
   unfold oneB at h
   simp only [Bool.and_eq_true] at h
   obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ := h
@@ -5417,13 +5431,13 @@ theorem oneB_sound {p : Name → Bool} {P : Name → Prop} (hp : ∀ c, p c = tr
   · rw [hr] at h4; exact hp _ h4
 
 /-- Closedness at the names `cs`, where they are in `PAt`. -/
-def checkAt (zNs : List Name) (E : List KDecl) (env : VEnv) (rec : List RBlock) (cs : List Name) : Bool :=
-  cs.all fun c => !PAtB zNs E env c || oneB (PAtB zNs E env) E env rec c
+def checkAt (km : Soulgem.SpecK.KMode) (zNs : List Name) (E : List KDecl) (env : VEnv) (rec : List RBlock) (cs : List Name) : Bool :=
+  cs.all fun c => !PAtB zNs E env c || oneB km (PAtB zNs E env) E env rec c
 
 theorem checkAt_sound {zNs : List Name} {E : List KDecl} {env : VEnv} {rec : List RBlock} {cs : List Name}
-    (h : checkAt zNs E env rec cs = true) {c : Name} (hc : c ∈ cs) (hP : PAt (fun c => c ∈ zNs) E env c) :
-    ClosedOne (PAt (fun c => c ∈ zNs) E env) (defValOf E) (recView E rec) (typeOfEnvV (recView E rec).small env)
-      (siteInfo (fun _ => true) rec) c := by
+    (h : checkAt km zNs E env rec cs = true) {c : Name} (hc : c ∈ cs) (hP : PAt (fun c => c ∈ zNs) E env c) :
+    ClosedOne (PAt (fun c => c ∈ zNs) E env) (defValOf E) (recView km E rec) (typeOfEnvV (recView km E rec).small env)
+      (siteInfo km.prof (fun _ => true) rec) c := by
   have := List.all_eq_true.mp h c hc
   rw [PAtB_of hP] at this
   exact oneB_sound (fun _ h => PAtB_sound h) this
@@ -5444,12 +5458,12 @@ theorem newPAt {zN : Name → Prop} {E E' : List KDecl} {env env' : VEnv} {c : N
           (fun m hm => by rw [ht] at hm; cases hm)⟩ hold
       | cons m ms => exact List.mem_append_right _ (typeDeps_mem (m := m) (by rw [ht]; exact List.mem_cons_self))
 
-theorem CG.step {base : VEnv} {zN : Name → Prop} {E env rec E' env' rec'} (hS : Steps base E env rec)
-    (h : Step base E env rec E' env' rec') (hcg : CG zN E env rec)
+theorem CG.step {base : VEnv} {zN : Name → Prop} {E env rec E' env' rec'} (hS : Steps km.prof base E env rec)
+    (h : Step km.prof base E env rec E' env' rec') (hcg : CG km zN E env rec)
     (hnew : ∀ c, PAt zN E' env' c → ¬ PAt zN E env c →
-      ClosedOne (PAt zN E' env') (defValOf E') (recView E' rec') (typeOfEnvV (recView E' rec').small env')
-        (siteInfo (fun _ => true) rec') c) :
-    CG zN E' env' rec' := by
+      ClosedOne (PAt zN E' env') (defValOf E') (recView km E' rec') (typeOfEnvV (recView km E' rec').small env')
+        (siteInfo km.prof (fun _ => true) rec') c) :
+    CG km zN E' env' rec' := by
   have hI := hS.inv
   have hJ := hS.inv2
   have hle := h.le
@@ -5457,7 +5471,7 @@ theorem CG.step {base : VEnv} {zN : Name → Prop} {E env rec E' env' rec'} (hS 
     obtain ⟨ci, hci⟩ := Option.ne_none_iff_exists'.mp hc.2.1
     exact ⟨hc.1, by rw [hle.1 hci]; exact Option.some_ne_none _, fun m hm => h.hasCoreDecl_mono (hc.2.2.1 m hm),
       fun m hm => h.hasCoreDecl_mono (hc.2.2.2 m hm)⟩
-  have hsame : Same (PAt zN E env) E rec E' rec' :=
+  have hsame : Same km (PAt zN E env) E rec E' rec' :=
     h.same hI hJ (fun c hc => hc.2.1) (fun c hc => hc.2.2.1)
       (fun c hc I hI' r hr => (hcg.iotaGood c hc I hI' r hr).2)
   refine ClosedAt.of_one fun c hc => ?_
@@ -5472,10 +5486,10 @@ theorem CG.step {base : VEnv} {zN : Name → Prop} {E env rec E' env' rec'} (hS 
       have hg := hcg.typeOfGood c hold _ (by simp only [typeOfEnvV, hci, Option.map_some]; rfl)
       simp only [typeOfEnvV, hle.1 hci, Option.map_some, Option.some.injEq] at hq
       subst hq
-      show Good _ (toExprK (smallRec E' rec') ci.type)
+      show Good _ (toExprK (smallRec km E' rec') ci.type)
       rw [toExprK_congr (fun y hy => hsame.small y hy) hg]
       exact good_mono hmono hg
-    · have hs : siteInfo (fun _ => true) rec' c = siteInfo (fun _ => true) rec c := by
+    · have hs : siteInfo km.prof (fun _ => true) rec' c = siteInfo km.prof (fun _ => true) rec c := by
         unfold siteInfo
         rw [hsame.siteAll c hold, hsame.piSite c hold]
       rw [hs] at hr
@@ -5495,8 +5509,8 @@ structure LS where
   ds : List VDefEq
 
 /-- What a stage of the run satisfies. -/
-def LInv (base : VEnv) (zNs : List Name) (s : LS) : Prop :=
-  ZSteps base (fun c => c ∈ zNs) s.E s.env s.rs ∧ ∀ d ∈ s.ds, s.env.defeqs d
+def LInv (km : Soulgem.SpecK.KMode) (base : VEnv) (zNs : List Name) (s : LS) : Prop :=
+  ZSteps km base (fun c => c ∈ zNs) s.E s.env s.rs ∧ ∀ d ∈ s.ds, s.env.defeqs d
 
 /-- `CoreLike` as a Bool. -/
 def coreLikeB (base : VEnv) : Declaration → Bool
@@ -5520,8 +5534,8 @@ theorem coreLikeB_sound {base : VEnv} : ∀ {d : Declaration}, coreLikeB base d 
   | .opaqueDecl _, h => nomatch h
   | .mutualDefnDecl _, h => nomatch h
 
-def stepCore (zNs : List Name) (s : LS) (k : KDecl) : Option LS :=
-  if neOk s.E s.env k.decl && checkAt zNs (s.E ++ [k]) s.env (coreRecK k.decl s.rs) checkNames then
+def stepCore (km : Soulgem.SpecK.KMode) (zNs : List Name) (s : LS) (k : KDecl) : Option LS :=
+  if neOk s.E s.env k.decl && checkAt km zNs (s.E ++ [k]) s.env (coreRecK k.decl s.rs) checkNames then
     some ⟨s.E ++ [k], s.env, coreRecK k.decl s.rs, s.ds⟩
   else none
 
@@ -5529,14 +5543,14 @@ def stepCore (zNs : List Name) (s : LS) (k : KDecl) : Option LS :=
 def mkDV (dv : DefinitionVal) (ty val : VExpr) : VDefVal :=
   { uvars := dv.levelParams.length, type := ty, name := dv.name, value := val }
 
-def stepDefn (zNs : List Name) (s : LS) (dv : DefinitionVal) : Option LS :=
-  match trClosed linkFuel s.E (recView s.E s.rs) s.env s.rs dv.levelParams dv.type,
-      trClosed linkFuel s.E (recView s.E s.rs) s.env s.rs dv.levelParams dv.value with
+def stepDefn (km : Soulgem.SpecK.KMode) (zNs : List Name) (s : LS) (dv : DefinitionVal) : Option LS :=
+  match trClosed km.prof linkFuel s.E (recView km s.E s.rs) s.env s.rs dv.levelParams dv.type,
+      trClosed km.prof linkFuel s.E (recView km s.E s.rs) s.env s.rs dv.levelParams dv.value with
   | some ty, some val =>
     if goodF (PAtB zNs s.E s.env) dv.type && goodF (PAtB zNs s.E s.env) dv.value then
       match s.env.addConst dv.name (mkDV dv ty val).toVConstant with
       | some env₁ =>
-        if checkAt zNs (s.E ++ [⟨.defnDecl dv, []⟩]) (env₁.addDefEq (mkDV dv ty val).toDefEq) s.rs
+        if checkAt km zNs (s.E ++ [⟨.defnDecl dv, []⟩]) (env₁.addDefEq (mkDV dv ty val).toDefEq) s.rs
             (dv.name :: checkNames) then
           some ⟨s.E ++ [⟨.defnDecl dv, []⟩], env₁.addDefEq (mkDV dv ty val).toDefEq, s.rs,
             s.ds ++ [(mkDV dv ty val).toDefEq]⟩
@@ -5545,26 +5559,26 @@ def stepDefn (zNs : List Name) (s : LS) (dv : DefinitionVal) : Option LS :=
     else none
   | _, _ => none
 
-def stepThm (zNs : List Name) (s : LS) (tv : TheoremVal) : Option LS :=
-  match trClosed linkFuel s.E (recView s.E s.rs) s.env s.rs tv.levelParams tv.type with
+def stepThm (km : Soulgem.SpecK.KMode) (zNs : List Name) (s : LS) (tv : TheoremVal) : Option LS :=
+  match trClosed km.prof linkFuel s.E (recView km s.E s.rs) s.env s.rs tv.levelParams tv.type with
   | some ty =>
     if goodF (PAtB zNs s.E s.env) tv.type then
       match s.env.addConst tv.name ⟨tv.levelParams.length, ty⟩ with
       | some env₁ =>
-        if checkAt zNs (s.E ++ [⟨.thmDecl tv, []⟩]) env₁ s.rs (tv.name :: checkNames) then
+        if checkAt km zNs (s.E ++ [⟨.thmDecl tv, []⟩]) env₁ s.rs (tv.name :: checkNames) then
           some ⟨s.E ++ [⟨.thmDecl tv, []⟩], env₁, s.rs, s.ds⟩
         else none
       | none => none
     else none
   | none => none
 
-def stepOpaq (zNs : List Name) (s : LS) (ov : OpaqueVal) : Option LS :=
-  match trClosed linkFuel s.E (recView s.E s.rs) s.env s.rs ov.levelParams ov.type with
+def stepOpaq (km : Soulgem.SpecK.KMode) (zNs : List Name) (s : LS) (ov : OpaqueVal) : Option LS :=
+  match trClosed km.prof linkFuel s.E (recView km s.E s.rs) s.env s.rs ov.levelParams ov.type with
   | some ty =>
     if goodF (PAtB zNs s.E s.env) ov.type then
       match s.env.addConst ov.name ⟨ov.levelParams.length, ty⟩ with
       | some env₁ =>
-        if checkAt zNs (s.E ++ [⟨.opaqueDecl ov, []⟩]) env₁ s.rs (ov.name :: checkNames) then
+        if checkAt km zNs (s.E ++ [⟨.opaqueDecl ov, []⟩]) env₁ s.rs (ov.name :: checkNames) then
           some ⟨s.E ++ [⟨.opaqueDecl ov, []⟩], env₁, s.rs, s.ds⟩
         else none
       | none => none
@@ -5572,34 +5586,34 @@ def stepOpaq (zNs : List Name) (s : LS) (ov : OpaqueVal) : Option LS :=
   | none => none
 
 /-- The equations `SBlock.add` adds (`iotaFold_eq`). -/
-def iotaList (b : SBlock) : List VDefEq :=
-  (List.range b.ntypes).flatMap fun d => (List.range (b.types[d]!).ctors.length).map (b.iota d)
+def iotaList (kp : Soulgem.Spec.KProfile) (b : SBlock) : List VDefEq :=
+  (List.range b.ntypes).flatMap fun d => (List.range (b.types[d]!).ctors.length).map (b.iota kp d)
 
 /-- The eta rules `plainEnvK` adds: none for a recursive stated declaration (G4). -/
-def plainEtas (tys : List InductiveType) (b : SBlock) : List VDefEq :=
-  if isRecTys tys then [] else b.etaRules
+def plainEtas (kp : Soulgem.Spec.KProfile) (tys : List InductiveType) (b : SBlock) : List VDefEq :=
+  if isRecTys tys then [] else b.etaRules kp
 
-def stepPlain (zNs : List Name) (s : LS) (lps : List Name) (nps : Nat) (tys : List InductiveType)
+def stepPlain (km : Soulgem.SpecK.KMode) (zNs : List Name) (s : LS) (lps : List Name) (nps : Nat) (tys : List InductiveType)
     (recs : List KRec) : Option LS :=
-  match buildE (fun _ => true) linkFuel s.E s.env s.rs lps nps tys with
+  match buildE km (fun _ => true) linkFuel s.E s.env s.rs lps nps tys with
   | some b =>
     if notNested s.E nps tys && tys.all (fun t =>
         goodF (fun c => PAtB zNs s.E s.env c || (tys.map (·.name)).contains c) t.type &&
         t.ctors.all fun c => goodF (fun c => PAtB zNs s.E s.env c || (tys.map (·.name)).contains c) c.type) then
-      match b.add s.env with
+      match b.add km.prof s.env with
       | some env₁ =>
-        if checkAt zNs (s.E ++ [⟨.inductDecl lps nps tys false, recs⟩]) (plainEnvK tys b env₁)
-            (s.rs ++ [RBlock.plain b]) (rbNames (RBlock.plain b) ++ checkNames) then
-          some ⟨s.E ++ [⟨.inductDecl lps nps tys false, recs⟩], plainEnvK tys b env₁, s.rs ++ [RBlock.plain b],
-            s.ds ++ (iotaList b ++ plainEtas tys b)⟩
+        if checkAt km zNs (s.E ++ [⟨.inductDecl lps nps tys false, recs⟩]) (plainEnvK km.prof tys b env₁)
+            (s.rs ++ [RBlock.plain b]) (rbNames km.prof (RBlock.plain b) ++ checkNames) then
+          some ⟨s.E ++ [⟨.inductDecl lps nps tys false, recs⟩], plainEnvK km.prof tys b env₁, s.rs ++ [RBlock.plain b],
+            s.ds ++ (iotaList km.prof b ++ plainEtas km.prof tys b)⟩
         else none
       | none => none
     else none
   | none => none
 
 /-- The equations `addNested` adds (Spec/WF.lean 277). -/
-def nestedIotas (tr : Translated) (b : SBlock) (nuser : Nat) : List VDefEq :=
-  (nestedRecs tr b nuser).flatMap (·.iota)
+def nestedIotas (kp : Soulgem.Spec.KProfile) (tr : Translated) (b : SBlock) (nuser : Nat) : List VDefEq :=
+  (nestedRecs kp tr b nuser).flatMap (·.iota)
 
 /-- `IndKClosed` over every inductive entry of the log (a superset of what `indKOf`'s last match reads). -/
 def indKClosedB (p : Name → Bool) (E : List KDecl) : Bool :=
@@ -5666,9 +5680,9 @@ theorem auxRecsB_sound {p : Name → Bool} {tr : Translated} (h : auxRecsB p tr 
   | const C us => exact fun h1 => ⟨C, us, rfl, h1⟩
   | _ => intro h1; cases h1
 
-def stepNested (zNs : List Name) (s : LS) (lps : List Name) (nps : Nat) (tys : List InductiveType)
+def stepNested (km : Soulgem.SpecK.KMode) (zNs : List Name) (s : LS) (lps : List Name) (nps : Nat) (tys : List InductiveType)
     (recs : List KRec) : Option LS :=
-  match nestedE (fun _ => true) linkFuel s.E s.env s.rs lps nps tys recs with
+  match nestedE km (fun _ => true) linkFuel s.E s.env s.rs lps nps tys recs with
   | some (ud, tr, b, _) =>
     if !tr.aux.isEmpty && !notNested s.E nps tys &&
         (b.types.take ud.types.length).map (·.name) == tys.map (·.name) && decide (ud.types.length ≤ b.ntypes) &&
@@ -5677,35 +5691,35 @@ def stepNested (zNs : List Name) (s : LS) (lps : List Name) (nps : Nat) (tys : L
         t.ctors.all fun c => goodF (fun c => PAtB zNs s.E s.env c || (tys.map (·.name)).contains c) c.type) &&
         indKClosedB (fun c => PAtB zNs s.E s.env c || (tys.map (·.name)).contains c) s.E &&
         auxRecsB (PAtB zNs s.E s.env) tr then
-      match addNested tr b ud.types.length s.env with
+      match addNested km.prof tr b ud.types.length s.env with
       | some env₁ =>
         let r : RBlock := { b := b, nuser := ud.types.length, tr := tr }
-        let env' := addCertified tr b ud.types.length s.rs [] env₁
-        if checkAt zNs (s.E ++ [⟨.inductDecl lps nps tys false, recs⟩]) env' (s.rs ++ [r])
-            (rbNames r ++ checkNames) then
+        let env' := addCertified km.prof tr b ud.types.length s.rs [] env₁
+        if checkAt km zNs (s.E ++ [⟨.inductDecl lps nps tys false, recs⟩]) env' (s.rs ++ [r])
+            (rbNames km.prof r ++ checkNames) then
           some ⟨s.E ++ [⟨.inductDecl lps nps tys false, recs⟩], env', s.rs ++ [r],
-            s.ds ++ nestedIotas tr b ud.types.length⟩
+            s.ds ++ nestedIotas km.prof tr b ud.types.length⟩
         else none
       | none => none
     else none
   | none => none
 
 /-- One closure entry: a core entry first (as `AdmitsK.core` reads it), else the entry's own step. -/
-def stepB (base : VEnv) (zNs : List Name) (s : LS) (k : KDecl) : Option LS :=
-  if coreLikeB base k.decl then stepCore zNs s k
+def stepB (km : Soulgem.SpecK.KMode) (base : VEnv) (zNs : List Name) (s : LS) (k : KDecl) : Option LS :=
+  if coreLikeB base k.decl then stepCore km zNs s k
   else match k with
-    | ⟨.defnDecl dv, []⟩ => stepDefn zNs s dv
-    | ⟨.thmDecl tv, []⟩ => stepThm zNs s tv
-    | ⟨.opaqueDecl ov, []⟩ => stepOpaq zNs s ov
-    | ⟨.inductDecl lps nps tys false, recs⟩ => match stepPlain zNs s lps nps tys recs with
+    | ⟨.defnDecl dv, []⟩ => stepDefn km zNs s dv
+    | ⟨.thmDecl tv, []⟩ => stepThm km zNs s tv
+    | ⟨.opaqueDecl ov, []⟩ => stepOpaq km zNs s ov
+    | ⟨.inductDecl lps nps tys false, recs⟩ => match stepPlain km zNs s lps nps tys recs with
       | some s₁ => some s₁
-      | none => stepNested zNs s lps nps tys recs
+      | none => stepNested km zNs s lps nps tys recs
     | _ => none
 
-def runB (base : VEnv) (zNs : List Name) : LS → List KDecl → Option LS
+def runB (km : Soulgem.SpecK.KMode) (base : VEnv) (zNs : List Name) : LS → List KDecl → Option LS
   | s, [] => some s
-  | s, k :: ks => match stepB base zNs s k with
-    | some s' => runB base zNs s' ks
+  | s, k :: ks => match stepB km base zNs s k with
+    | some s' => runB km base zNs s' ks
     | none => none
 
 /-! ### The run's soundness: each stage is a `ZSteps` state and its equations are in its environment -/
@@ -5723,16 +5737,16 @@ theorem foldl_addDefEq_new : ∀ (dfs : List VDefEq) {e : VEnv} {d : VDefEq}, d 
     · exact foldl_addDefEq_old dfs (Or.inl rfl)
     · exact foldl_addDefEq_new dfs h
 
-theorem plain_defeqs {env env₁ : VEnv} {b : SBlock} (hadd : b.add env = some env₁) {d : VDefEq}
-    (hd : d ∈ iotaList b ++ b.etaRules) : (b.addEta env₁).defeqs d := by
+theorem plain_defeqs {kp : Soulgem.Spec.KProfile} {env env₁ : VEnv} {b : SBlock} (hadd : b.add kp env = some env₁) {d : VDefEq}
+    (hd : d ∈ iotaList kp b ++ b.etaRules kp) : (b.addEta kp env₁).defeqs d := by
   rcases List.mem_append.mp hd with hd | hd
   · obtain ⟨e₁, e₂, e₃, -, -, -, rfl⟩ := BlockModel.add_spec hadd
     rw [BlockModel.iotaFold_eq]
     exact foldl_addDefEq_old _ (foldl_addDefEq_new _ hd)
   · exact foldl_addDefEq_new _ hd
 
-theorem plainK_defeqs {env env₁ : VEnv} {b : SBlock} {tys : List InductiveType} (hadd : b.add env = some env₁)
-    {d : VDefEq} (hd : d ∈ iotaList b ++ plainEtas tys b) : (plainEnvK tys b env₁).defeqs d := by
+theorem plainK_defeqs {kp : Soulgem.Spec.KProfile} {env env₁ : VEnv} {b : SBlock} {tys : List InductiveType} (hadd : b.add kp env = some env₁)
+    {d : VDefEq} (hd : d ∈ iotaList kp b ++ plainEtas kp tys b) : (plainEnvK kp tys b env₁).defeqs d := by
   unfold plainEnvK plainEtas at *
   split
   · next hr =>
@@ -5744,30 +5758,30 @@ theorem plainK_defeqs {env env₁ : VEnv} {b : SBlock} {tys : List InductiveType
     rw [ite_eq_right hr] at hd
     exact plain_defeqs hadd hd
 
-theorem LInv.cg_step {base : VEnv} {zNs : List Name} {s : LS} (hL : LInv base zNs s) {E' : List KDecl}
-    {env' : VEnv} {rs' : List RBlock} (h : Step base s.E s.env s.rs E' env' rs') {cs : List Name}
-    (hck : checkAt zNs E' env' rs' cs = true)
+theorem LInv.cg_step {base : VEnv} {zNs : List Name} {s : LS} (hL : LInv km base zNs s) {E' : List KDecl}
+    {env' : VEnv} {rs' : List RBlock} (h : Step km.prof base s.E s.env s.rs E' env' rs') {cs : List Name}
+    (hck : checkAt km zNs E' env' rs' cs = true)
     (hcs : ∀ c, s.env.constants c = none → env'.constants c ≠ none → c ∈ cs) (hcore : ∀ c ∈ checkNames, c ∈ cs) :
-    CG (fun c => c ∈ zNs) E' env' rs' :=
+    CG km (fun c => c ∈ zNs) E' env' rs' :=
   CG.step hL.1.steps h hL.1.cg fun c hc hold => by
     refine checkAt_sound hck ?_ hc
     rcases newPAt hc hold with h' | h'
     · exact hcore c h'
     · exact hcs c h' hc.2.1
 
-theorem stepCore_sound {base : VEnv} {zNs : List Name} {s s' : LS} {k : KDecl} (hL : LInv base zNs s)
-    (hc : CoreLike base k.decl) (h : stepCore zNs s k = some s') : LInv base zNs s' ∧ s'.E = s.E ++ [k] := by
+theorem stepCore_sound {base : VEnv} {zNs : List Name} {s s' : LS} {k : KDecl} (hL : LInv km base zNs s)
+    (hc : CoreLike base k.decl) (h : stepCore km zNs s k = some s') : LInv km base zNs s' ∧ s'.E = s.E ++ [k] := by
   unfold stepCore at h
   split at h
   · next hck =>
     cases h
     simp only [Bool.and_eq_true] at hck
-    have hst : Step base s.E s.env s.rs (s.E ++ [k]) s.env (coreRecK k.decl s.rs) := .core hc hck.1
+    have hst : Step km.prof base s.E s.env s.rs (s.E ++ [k]) s.env (coreRecK k.decl s.rs) := .core hc hck.1
     exact ⟨⟨.core hL.1 hc hck.1 (hL.cg_step hst hck.2 (fun c h1 h2 => absurd h1 h2) fun c h => h), hL.2⟩, rfl⟩
   · cases h
 
-theorem stepDefn_sound {base : VEnv} {zNs : List Name} {s s' : LS} {dv : DefinitionVal} (hL : LInv base zNs s)
-    (h : stepDefn zNs s dv = some s') : LInv base zNs s' ∧ s'.E = s.E ++ [⟨.defnDecl dv, []⟩] := by
+theorem stepDefn_sound {base : VEnv} {zNs : List Name} {s s' : LS} {dv : DefinitionVal} (hL : LInv km base zNs s)
+    (h : stepDefn km zNs s dv = some s') : LInv km base zNs s' ∧ s'.E = s.E ++ [⟨.defnDecl dv, []⟩] := by
   unfold stepDefn at h
   split at h
   · next ty val hty hval =>
@@ -5779,7 +5793,7 @@ theorem stepDefn_sound {base : VEnv} {zNs : List Name} {s s' : LS} {dv : Definit
         split at h
         · next hck =>
           cases h
-          have hst := Step.defn (base := base) (E := s.E) (rec := s.rs) (dv := dv) (ci := mkDV dv ty val) rfl hadd
+          have hst := Step.defn (kp := km.prof) (base := base) (E := s.E) (rec := s.rs) (dv := dv) (ci := mkDV dv ty val) rfl hadd
           refine ⟨⟨.defn hL.1 (ci := mkDV dv ty val) rfl rfl hty hval (goodF_sound (fun _ h => PAtB_sound h) hg.1)
             (goodF_sound (fun _ h => PAtB_sound h) hg.2) hadd
             (hL.cg_step hst hck (fun c h1 h2 => List.mem_cons.mpr (.inl (addConst_new hadd h1 h2)))
@@ -5793,8 +5807,8 @@ theorem stepDefn_sound {base : VEnv} {zNs : List Name} {s s' : LS} {dv : Definit
     · cases h
   · cases h
 
-theorem stepThm_sound {base : VEnv} {zNs : List Name} {s s' : LS} {tv : TheoremVal} (hL : LInv base zNs s)
-    (h : stepThm zNs s tv = some s') : LInv base zNs s' ∧ s'.E = s.E ++ [⟨.thmDecl tv, []⟩] := by
+theorem stepThm_sound {base : VEnv} {zNs : List Name} {s s' : LS} {tv : TheoremVal} (hL : LInv km base zNs s)
+    (h : stepThm km zNs s tv = some s') : LInv km base zNs s' ∧ s'.E = s.E ++ [⟨.thmDecl tv, []⟩] := by
   unfold stepThm at h
   split at h
   · next ty hty =>
@@ -5805,7 +5819,7 @@ theorem stepThm_sound {base : VEnv} {zNs : List Name} {s s' : LS} {tv : TheoremV
         split at h
         · next hck =>
           cases h
-          have hst := Step.thm (base := base) (E := s.E) (rec := s.rs) (tv := tv) (dfs := []) rfl hadd rfl
+          have hst := Step.thm (kp := km.prof) (base := base) (E := s.E) (rec := s.rs) (tv := tv) (dfs := []) rfl hadd rfl
           exact ⟨⟨.thm hL.1 (ci := ⟨tv.levelParams.length, ty⟩) rfl hty
             (goodF_sound (fun _ h => PAtB_sound h) hg) hadd
             (hL.cg_step hst hck (fun c h1 h2 => List.mem_cons.mpr (.inl (addConst_new hadd h1 h2)))
@@ -5816,8 +5830,8 @@ theorem stepThm_sound {base : VEnv} {zNs : List Name} {s s' : LS} {tv : TheoremV
     · cases h
   · cases h
 
-theorem stepOpaq_sound {base : VEnv} {zNs : List Name} {s s' : LS} {ov : OpaqueVal} (hL : LInv base zNs s)
-    (h : stepOpaq zNs s ov = some s') : LInv base zNs s' ∧ s'.E = s.E ++ [⟨.opaqueDecl ov, []⟩] := by
+theorem stepOpaq_sound {base : VEnv} {zNs : List Name} {s s' : LS} {ov : OpaqueVal} (hL : LInv km base zNs s)
+    (h : stepOpaq km zNs s ov = some s') : LInv km base zNs s' ∧ s'.E = s.E ++ [⟨.opaqueDecl ov, []⟩] := by
   unfold stepOpaq at h
   split at h
   · next ty hty =>
@@ -5828,7 +5842,7 @@ theorem stepOpaq_sound {base : VEnv} {zNs : List Name} {s s' : LS} {ov : OpaqueV
         split at h
         · next hck =>
           cases h
-          have hst := Step.opaq (base := base) (E := s.E) (rec := s.rs) (ov := ov) rfl hadd
+          have hst := Step.opaq (kp := km.prof) (base := base) (E := s.E) (rec := s.rs) (ov := ov) rfl hadd
           exact ⟨⟨.opaq hL.1 (ci := ⟨ov.levelParams.length, ty⟩) rfl hty
             (goodF_sound (fun _ h => PAtB_sound h) hg) hadd
             (hL.cg_step hst hck (fun c h1 h2 => List.mem_cons.mpr (.inl (addConst_new hadd h1 h2)))
@@ -5840,9 +5854,9 @@ theorem stepOpaq_sound {base : VEnv} {zNs : List Name} {s s' : LS} {ov : OpaqueV
   · cases h
 
 theorem stepPlain_sound {base : VEnv} {zNs : List Name} {s s' : LS} {lps : List Name} {nps : Nat}
-    {tys : List InductiveType} {recs : List KRec} (hL : LInv base zNs s)
-    (h : stepPlain zNs s lps nps tys recs = some s') :
-    LInv base zNs s' ∧ s'.E = s.E ++ [⟨.inductDecl lps nps tys false, recs⟩] := by
+    {tys : List InductiveType} {recs : List KRec} (hL : LInv km base zNs s)
+    (h : stepPlain km zNs s lps nps tys recs = some s') :
+    LInv km base zNs s' ∧ s'.E = s.E ++ [⟨.inductDecl lps nps tys false, recs⟩] := by
   unfold stepPlain at h
   split at h
   · next b hb =>
@@ -5877,9 +5891,9 @@ theorem stepPlain_sound {base : VEnv} {zNs : List Name} {s s' : LS} {lps : List 
   · cases h
 
 theorem stepNested_sound {base : VEnv} {zNs : List Name} {s s' : LS} {lps : List Name} {nps : Nat}
-    {tys : List InductiveType} {recs : List KRec} (hL : LInv base zNs s)
-    (h : stepNested zNs s lps nps tys recs = some s') :
-    LInv base zNs s' ∧ s'.E = s.E ++ [⟨.inductDecl lps nps tys false, recs⟩] := by
+    {tys : List InductiveType} {recs : List KRec} (hL : LInv km base zNs s)
+    (h : stepNested km zNs s lps nps tys recs = some s') :
+    LInv km base zNs s' ∧ s'.E = s.E ++ [⟨.inductDecl lps nps tys false, recs⟩] := by
   have hpEq : (fun c => (PAtB zNs s.E s.env c || (tys.map (·.name)).contains c) = true) =
       (fun c => PAt (fun c => c ∈ zNs) s.E s.env c ∨ c ∈ tys.map (·.name)) := by
     funext c
@@ -5923,18 +5937,18 @@ theorem stepNested_sound {base : VEnv} {zNs : List Name} {s s' : LS} {lps : List
             exact ⟨goodF_sound hp this.1, fun c hc => goodF_sound hp (List.all_eq_true.mp this.2 c hc)⟩
           · obtain ⟨C, us, hh, hC'⟩ := auxRecsB_sound hH a ha
             exact ⟨C, us, hh, PAtB_sound hC'⟩
-          · rcases List.mem_append.mp (show d ∈ s.ds ++ nestedIotas tr b ud.types.length from hd) with hd1 | hd1
+          · rcases List.mem_append.mp (show d ∈ s.ds ++ nestedIotas km.prof tr b ud.types.length from hd) with hd1 | hd1
             · exact hst.le.2 (hL.2 d hd1)
             · obtain ⟨e₁, e₂, e₃, -, -, -, rfl⟩ := Nested.addNested_spec hadd
-              show (Nested.nIotaFold tr b ud.types.length e₃).defeqs d
+              show (Nested.nIotaFold km.prof tr b ud.types.length e₃).defeqs d
               exact foldl_addDefEq_new _ hd1
         · cases h
       · cases h
     · cases h
   · cases h
 
-theorem stepB_sound {base : VEnv} {zNs : List Name} {s s' : LS} {k : KDecl} (hL : LInv base zNs s)
-    (h : stepB base zNs s k = some s') : LInv base zNs s' ∧ s'.E = s.E ++ [k] := by
+theorem stepB_sound {base : VEnv} {zNs : List Name} {s s' : LS} {k : KDecl} (hL : LInv km base zNs s)
+    (h : stepB km base zNs s k = some s') : LInv km base zNs s' ∧ s'.E = s.E ++ [k] := by
   unfold stepB at h
   split at h
   · next hc => exact stepCore_sound hL (coreLikeB_sound hc) h
@@ -5948,8 +5962,8 @@ theorem stepB_sound {base : VEnv} {zNs : List Name} {s s' : LS} {k : KDecl} (hL 
     · cases h
 
 theorem runB_sound {base : VEnv} {zNs : List Name} :
-    ∀ {ks : List KDecl} {s s' : LS}, LInv base zNs s → runB base zNs s ks = some s' →
-      LInv base zNs s' ∧ s'.E = s.E ++ ks
+    ∀ {ks : List KDecl} {s s' : LS}, LInv km base zNs s → runB km base zNs s ks = some s' →
+      LInv km base zNs s' ∧ s'.E = s.E ++ ks
   | [], s, s', hL, h => by
     cases h; exact ⟨hL, (List.append_nil _).symm⟩
   | k :: ks, s, s', hL, h => by
@@ -5987,10 +6001,10 @@ theorem defEqB_sound {d d' : VDefEq} (h : defEqB d d' = true) : d = d' := by
   obtain ⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩ := h
   rfl
 
-def linkB (base : VEnv) (zE : List KDecl) (zConsts : List (Name × VConstant)) (zDefs : List (Name × VDefEq))
+def linkB (km : Soulgem.SpecK.KMode) (base : VEnv) (zE : List KDecl) (zConsts : List (Name × VConstant)) (zDefs : List (Name × VDefEq))
     (zRcs : List RBlock) : Bool :=
-  checkAt (zConsts.map Prod.fst) [] base [] (zConsts.map Prod.fst) &&
-  match runB base (zConsts.map Prod.fst) ⟨[], base, [], []⟩ zE with
+  checkAt km (zConsts.map Prod.fst) [] base [] (zConsts.map Prod.fst) &&
+  match runB km base (zConsts.map Prod.fst) ⟨[], base, [], []⟩ zE with
   | some s => decide (s.rs = zRcs) && zConsts.all (fun p => constB s.env p.1 p.2 && coreClosedB zE p.1 && (typeDeps p.1).all (hasCoreDecl zE)) &&
       zDefs.all (fun p => s.ds.any (fun d => defEqB d p.2))
   | none => false
@@ -6045,8 +6059,8 @@ theorem lookup_append {α : Type} {n : Name} {l₂ : List (Name × α)} :
     · rfl
 
 theorem linkB_sound {base : VEnv} {zE : List KDecl} {zConsts : List (Name × VConstant)}
-    {zDefs : List (Name × VDefEq)} {zRcs : List RBlock} (h : linkB base zE zConsts zDefs zRcs = true) :
-    ∃ zenv, ZSteps base (zNames zConsts) zE zenv zRcs ∧ zEnvOf zConsts zDefs ≤ zenv ∧
+    {zDefs : List (Name × VDefEq)} {zRcs : List RBlock} (h : linkB km base zE zConsts zDefs zRcs = true) :
+    ∃ zenv, ZSteps km base (zNames zConsts) zE zenv zRcs ∧ zEnvOf zConsts zDefs ≤ zenv ∧
       ∀ c, zNames zConsts c → PAt (zNames zConsts) zE zenv c := by
   unfold linkB at h
   rw [Bool.and_eq_true] at h
@@ -6055,7 +6069,7 @@ theorem linkB_sound {base : VEnv} {zE : List KDecl} {zConsts : List (Name × VCo
   · next s hrun =>
     simp only [Bool.and_eq_true, decide_eq_true_eq] at h1
     obtain ⟨⟨hrs, hcs⟩, hds⟩ := h1
-    have hL0 : LInv base (zConsts.map Prod.fst) ⟨[], base, [], []⟩ :=
+    have hL0 : LInv km base (zConsts.map Prod.fst) ⟨[], base, [], []⟩ :=
       ⟨.base (ClosedAt.of_one fun c hc => checkAt_sound h0 hc.1 hc), fun d hd => nomatch hd⟩
     obtain ⟨hL, hE⟩ := runB_sound hL0 hrun
     have hE' : s.E = zE := hE
@@ -6090,23 +6104,23 @@ theorem Agree.congr_typeOf {P : Name → Prop} {look look' : Name → Option (Li
     fun s => (h.rootEq s).trans (hr s).symm⟩
 
 theorem chain_agree {base : VEnv} (hbase : HBase base) {zE : List KDecl} {zConsts : List (Name × VConstant)}
-    {zDefs : List (Name × VDefEq)} {zRcs : List RBlock} (hlink : linkB base zE zConsts zDefs zRcs = true)
-    {E : List KDecl} {envP env : VEnv} {rec : List RBlock} (hA : AdmitsK base E envP rec) (hle' : envP ≤ env)
-    (hsub : zE.Sublist E) (hcov : NestedIn zRcs → AuxCover zE E) (hN : NoNewRoots env) :
-    Agree (zNames zConsts) (defValOf zE) (defValOf E) (recView zE zRcs) (recView E rec)
-        (typeOfEnvV (recView zE zRcs).small (zEnvOf zConsts zDefs)) (typeOfEnvV (recView E rec).small env)
-        (siteInfo (fun _ => true) zRcs) (siteInfo (fun _ => true) rec) ∧
+    {zDefs : List (Name × VDefEq)} {zRcs : List RBlock} (hlink : linkB km base zE zConsts zDefs zRcs = true)
+    {E : List KDecl} {envP env : VEnv} {rec : List RBlock} (hA : AdmitsK km base E envP rec) (hle' : envP ≤ env)
+    (hsub : zE.Sublist E) (hcov : NestedIn km zRcs → AuxCover zE E) (hN : NoNewRoots env) :
+    Agree (zNames zConsts) (defValOf zE) (defValOf E) (recView km zE zRcs) (recView km E rec)
+        (typeOfEnvV (recView km zE zRcs).small (zEnvOf zConsts zDefs)) (typeOfEnvV (recView km E rec).small env)
+        (siteInfo km.prof (fun _ => true) zRcs) (siteInfo km.prof (fun _ => true) rec) ∧
       zEnvOf zConsts zDefs ≤ env ∧ (NatRec zRcs → NatRec rec) ∧
-      (∀ S, zNames zConsts S → siteOf (fun _ => true) rec S = siteOf (fun _ => true) zRcs S) ∧
-      (∀ S, zNames zConsts S → siteOfAll (fun _ => true) rec S = siteOfAll (fun _ => true) zRcs S) ∧
-      (∀ S, zNames zConsts S → piSiteOf (fun _ => true) rec S = piSiteOf (fun _ => true) zRcs S) := by
+      (∀ S, zNames zConsts S → siteOf km.prof (fun _ => true) rec S = siteOf km.prof (fun _ => true) zRcs S) ∧
+      (∀ S, zNames zConsts S → siteOfAll km.prof (fun _ => true) rec S = siteOfAll km.prof (fun _ => true) zRcs S) ∧
+      (∀ S, zNames zConsts S → piSiteOf km.prof (fun _ => true) rec S = piSiteOf km.prof (fun _ => true) zRcs S) := by
   obtain ⟨zenv, hZ, hle, hP⟩ := linkB_sound hlink
   have hR := (chain_rel hbase hA (NoNewRoots.of_le hN hle') hZ hsub hcov).grow hle'
   have hPeq : PAt (zNames zConsts) zE zenv = zNames zConsts := funext fun c => propext ⟨fun h => h.1, hP c⟩
   have hAg := hR.agree hZ.cg hN
   rw [hPeq] at hAg
-  have hty : ∀ c, zNames zConsts c → typeOfEnvV (recView zE zRcs).small (zEnvOf zConsts zDefs) c =
-      typeOfEnvV (recView zE zRcs).small zenv c := by
+  have hty : ∀ c, zNames zConsts c → typeOfEnvV (recView km zE zRcs).small (zEnvOf zConsts zDefs) c =
+      typeOfEnvV (recView km zE zRcs).small zenv c := by
     intro c hc
     obtain ⟨ci, hci⟩ := lookup_some_of_mem hc
     have h1 : (zEnvOf zConsts zDefs).constants c = some ci := hci
@@ -6148,6 +6162,12 @@ theorem goodB_sound {P : List Name} : ∀ {e : Expr}, CheckerReach.GoodB.goodB P
     obtain ⟨h1, h2, h3⟩ := h
     exact ⟨inPB_sound h1, inPB_sound h2, inPB_sound h3⟩
   | .lit (.strVal _), h => by
+    simp only [CheckerReach.GoodB.goodB, CheckerReach.GoodB.goodLB, List.all_cons, List.all_nil, Bool.and_true,
+      Bool.and_eq_true] at h
+    obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ := h
+    exact ⟨inPB_sound h1, inPB_sound h2, inPB_sound h3, inPB_sound h4, inPB_sound h5, inPB_sound h6,
+      inPB_sound h7, inPB_sound h8, inPB_sound h9⟩
+  | .lit (.byteArrayVal _), h => by
     simp only [CheckerReach.GoodB.goodB, CheckerReach.GoodB.goodLB, List.all_cons, List.all_nil, Bool.and_true,
       Bool.and_eq_true] at h
     obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ := h
@@ -6238,9 +6258,9 @@ theorem defValOf_good {P : Name → Prop} {c : Name} (E : List KDecl)
 
 theorem closureGoodB_sound {zE : List KDecl} {zConsts : List (Name × VConstant)} {zDefs : List (Name × VDefEq)}
     {zRcs : List RBlock} {ty val : Expr}
-    (h : CheckerReach.GoodB.closureGoodB (zConsts.map Prod.fst) zE zRcs (recView zE zRcs) zConsts ty val = true) :
-    ClosedAt (zNames zConsts) (defValOf zE) (recView zE zRcs)
-        (typeOfEnvV (recView zE zRcs).small (zEnvOf zConsts zDefs)) (siteInfo (fun _ => true) zRcs) ∧
+    (h : CheckerReach.GoodB.closureGoodB km.prof (zConsts.map Prod.fst) zE zRcs (recView km zE zRcs) zConsts ty val = true) :
+    ClosedAt (zNames zConsts) (defValOf zE) (recView km zE zRcs)
+        (typeOfEnvV (recView km zE zRcs).small (zEnvOf zConsts zDefs)) (siteInfo km.prof (fun _ => true) zRcs) ∧
       Good (zNames zConsts) ty ∧ Good (zNames zConsts) val := by
   unfold CheckerReach.GoodB.closureGoodB at h
   simp only [Bool.and_eq_true] at h
@@ -6298,20 +6318,20 @@ theorem zEnvOf_lits_le {zConsts : List (Name × VConstant)} {zDefs : List (Name 
 
 theorem item_image_at_prefix {base : VEnv} (hbase : HBase base) {zE : List KDecl}
     {zConsts : List (Name × VConstant)} {zDefs : List (Name × VDefEq)} {zRcs : List RBlock}
-    (hlink : linkB base zE zConsts zDefs zRcs = true) {n : Name} {lps : List Name} {ty val : Expr} {ci : VDefVal}
-    (hgood : CheckerReach.GoodB.closureGoodB (zConsts.map Prod.fst) zE zRcs (recView zE zRcs) zConsts ty val = true)
+    (hlink : linkB km base zE zConsts zDefs zRcs = true) {n : Name} {lps : List Name} {ty val : Expr} {ci : VDefVal}
+    (hgood : CheckerReach.GoodB.closureGoodB km.prof (zConsts.map Prod.fst) zE zRcs (recView km zE zRcs) zConsts ty val = true)
     {zLits : List String}
-    (hz : DefImage (defValOf zE) (recView zE zRcs) (zEnvOf (zConsts ++ litConsts zLits) zDefs) zRcs n lps ty val ci)
-    {E : List KDecl} {d : Declaration} {envP env : VEnv} {rec : List RBlock} (hA : AdmitsK base E envP rec)
-    (hP : LitsPre E d envP env) (hsub : zE.Sublist E) (hcov : NestedIn zRcs → AuxCover zE E)
+    (hz : DefImage km.prof (defValOf zE) (recView km zE zRcs) (zEnvOf (zConsts ++ litConsts zLits) zDefs) zRcs n lps ty val ci)
+    {E : List KDecl} {d : Declaration} {envP env : VEnv} {rec : List RBlock} (hA : AdmitsK km base E envP rec)
+    (hP : LitsPre E d envP env) (hsub : zE.Sublist E) (hcov : NestedIn km zRcs → AuxCover zE E)
     (hN : NoNewRoots env) (hL : ∀ s ∈ zLits, env.constants (litName s) = some ⟨0, strTy⟩) :
-    DefImage (defValOf E) (recView E rec) env rec n lps ty val ci ∧
+    DefImage km.prof (defValOf E) (recView km E rec) env rec n lps ty val ci ∧
       zEnvOf (zConsts ++ litConsts zLits) zDefs ≤ env := by
   obtain ⟨-, hty, hval⟩ := closureGoodB_sound (zDefs := zDefs) hgood
   obtain ⟨hAg, hle, hnat, hs, hsa, hpa⟩ := chain_agree hbase hlink hA (litsPre_grow hP).1 hsub hcov hN
   have hleL := zEnvOf_lits_le hle hL
   have hAgL := hAg.congr_typeOf
-    (typeOf₂ := typeOfEnvV (recView zE zRcs).small (zEnvOf (zConsts ++ litConsts zLits) zDefs))
+    (typeOf₂ := typeOfEnvV (recView km zE zRcs).small (zEnvOf (zConsts ++ litConsts zLits) zDefs))
     (fun c hc => by
       obtain ⟨a, ha⟩ := lookup_some_of_mem hc
       have h1 : (zEnvOf (zConsts ++ litConsts zLits) zDefs).constants c = some a := by

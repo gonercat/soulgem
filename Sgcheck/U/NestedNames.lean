@@ -20,12 +20,21 @@ def nrecName (b : SBlock) (nuser j : Nat) : Name :=
 
 /-- The constants a nested step adds: user types, user constructors at restored types, restored recursors. -/
 def nestedNames (tr : Translated) (b : SBlock) (nuser : Nat) : List Name :=
-  (nTypeConsts b nuser ++ nCtorConsts tr b nuser ++ nRecConsts tr b nuser).map (·.1)
+  (nTypeConsts b nuser ++ nCtorConsts tr b nuser ++ nRecConsts .k436 tr b nuser).map (·.1)
 
 theorem nestedNames_eq (tr : Translated) (b : SBlock) (nuser : Nat) :
     nestedNames tr b nuser = (b.types.take nuser).map (·.name) ++
       ((b.types.take nuser).flatMap (·.ctors)).map (·.name) ++ (List.range b.ntypes).map (nrecName b nuser) := by
   simp [nestedNames, nTypeConsts, nCtorConsts, nRecConsts, nestedRecs, nrecName, List.map_map, Function.comp_def]
+
+theorem nestedNames_eq_consts (kp : Soulgem.Spec.KProfile) (tr : Translated) (b : SBlock) (nuser : Nat) :
+    nestedNames tr b nuser = (nTypeConsts b nuser ++ nCtorConsts tr b nuser ++ nRecConsts kp tr b nuser).map (·.1) := by
+  simp [nestedNames, nTypeConsts, nCtorConsts, nRecConsts, nestedRecs, nrecName, List.map_map, Function.comp_def]
+
+theorem mem_nestedNames_consts (kp : Soulgem.Spec.KProfile) {tr : Translated} {b : SBlock} {nuser : Nat} {c : Name}
+    (h : c ∈ nestedNames tr b nuser) :
+    c ∈ (nTypeConsts b nuser ++ nCtorConsts tr b nuser ++ nRecConsts kp tr b nuser).map (·.1) :=
+  nestedNames_eq_consts kp tr b nuser ▸ h
 
 end Lean4Lean.VEnv.Glued
 

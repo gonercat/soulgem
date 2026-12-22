@@ -4,6 +4,7 @@ public import Sgcheck.U.GluedProp
 public import Sgcheck.U.CoreOrdered
 public import Sgcheck.U.EtaKind
 public import Sgcheck.U.EtaT2
+public import Soulgem.Model.BlockEtaM
 import all Init.Data.Nat.Bitwise.Basic
 import all Init.Data.Repr
 import all Init.Prelude
@@ -19,21 +20,25 @@ namespace Glued
 open VExpr Soulgem Soulgem.Core
 
 /-- An `Ordered` derivation from the core base whose rule steps carry `S` at their stage. -/
-inductive OrdS (S : VEnv → VDefEq → Prop) : VEnv → Prop where
-  | base : OrdS S Sgcheck.U.baseU
-  | const {E E' : VEnv} {n : Name} {ci : VConstant} : OrdS S E → ci.WF E → E.addConst n ci = some E' →
-      OrdS S E'
-  | defeq {E : VEnv} {df : VDefEq} : OrdS S E → df.WF E → S E df → OrdS S (E.addDefEq df)
+inductive OrdS (p : Spec.KProfile) (S : VEnv → VDefEq → Prop) : VEnv → Prop where
+  | base : OrdS p S (Sgcheck.U.baseU p)
+  | const {E E' : VEnv} {n : Name} {ci : VConstant} : OrdS p S E → ci.WF E → E.addConst n ci = some E' →
+      OrdS p S E'
+  | defeq {E : VEnv} {df : VDefEq} : OrdS p S E → df.WF E → S E df → OrdS p S (E.addDefEq df)
 
-theorem baseU_eq : Sgcheck.U.baseU = coreEnv := coreEnvOf_all
+theorem baseU_eq (p : Spec.KProfile) : coreEnvOfK p CoreGroup.all = coreEnvK p := coreEnvOfK_all p
 
-theorem OrdS.ordered {S : VEnv → VDefEq → Prop} {E : VEnv} (h : OrdS S E) : E.Ordered := by
+theorem coreEnvK_defeqs (p : Spec.KProfile) {df : VDefEq} (h : (coreEnvK p).defeqs df) : df ∈ coreDefeqs := by
+  rcases p with ⟨_, _, _, _, _, _ | _, _⟩ <;> exact h
+
+theorem OrdS.ordered {p : Spec.KProfile} {S : VEnv → VDefEq → Prop} {E : VEnv} (h : OrdS p S E) : E.Ordered := by
   induction h with
-  | base => rw [baseU_eq]; exact CoreOrd.coreEnv_ordered
+  | base => show (coreEnvOfK p CoreGroup.all).Ordered; rw [baseU_eq]; exact CoreOrd.coreEnvK_ordered p
   | const _ hci hadd ih => exact .const ih hci hadd
   | defeq _ hdf _ ih => exact .defeq ih hdf
 
-theorem OrdS.base_le {S : VEnv → VDefEq → Prop} {E : VEnv} (h : OrdS S E) : Sgcheck.U.baseU ≤ E := by
+theorem OrdS.base_le {p : Spec.KProfile} {S : VEnv → VDefEq → Prop} {E : VEnv} (h : OrdS p S E) :
+    coreEnvOfK p CoreGroup.all ≤ E := by
   induction h with
   | base => exact .rfl
   | const _ _ hadd ih => exact ih.trans (addConst_le hadd)
@@ -133,8 +138,8 @@ theorem tblBase_quot : ¬(tblBase tbl env U Γ).etaT `Quot :=
 
 end Rows
 
-theorem ruleAt_sound {tbl : List Kind} {env : VEnv} {U : Nat} {Γ : List VExpr} (henv : env.Ordered)
-    (hΓ : OnCtx Γ (env.IsType U)) (ht : TableOK tbl env) (hb : Sgcheck.U.baseU ≤ env) {E : VEnv} {df : VDefEq}
+theorem ruleAt_sound {p : Spec.KProfile} {tbl : List Kind} {env : VEnv} {U : Nat} {Γ : List VExpr} (henv : env.Ordered)
+    (hΓ : OnCtx Γ (env.IsType U)) (ht : TableOK tbl env) (hb : coreEnvOfK p CoreGroup.all ≤ env) {E : VEnv} {df : VDefEq}
     (hr : RuleAt tbl E df) (hE : E.Ordered) (hI : E.InjChain)
     (hv : Valid (tblBase tbl env U Γ) (rowO (tblBase tbl env U Γ) (tblRows tbl (tblBase tbl env U Γ))) E) (hle : E ≤ env)
     (hwf : df.WF E) (hd : env.defeqs df) :
@@ -142,7 +147,7 @@ theorem ruleAt_sound {tbl : List Kind} {env : VEnv} {U : Nat} {Γ : List VExpr} 
   intro E' h1 h2 h3 h4 ls hls hlen
   rcases hr with (h | ⟨c, ci, hrow, hc, hty⟩) | ⟨k, hk, h⟩
   · have hK : CoreEnv env :=
-      ⟨ht.coreNoDelta, fun c ci h => hb.1 (by rw [baseU_eq]; exact coreEnv_coreEnv.consts c ci h)⟩
+      (coreEnvK_coreEnv p).of_le (baseU_eq p ▸ hb) ht.coreNoDelta
     exact coreRule_sound (K := tblBase tbl env U Γ) henv hΓ hK (tblRows_mono _ _)
       (fun O c ls hc => tblRows_core ht hc O ls) (tblBase_quot ht) h hd h1 h2 h3 h4 hls hlen
   · exact deltaSound (K := tblBase tbl env U Γ) henv hΓ (tblRows_mono _ _) hrow hd (hle.1 hc) hty
@@ -151,19 +156,18 @@ theorem ruleAt_sound {tbl : List Kind} {env : VEnv} {U : Nat} {Γ : List VExpr} 
       (fun O c ls hc => tblRows_dep ht hk hc O ls) (fun n hn => tblBase_eta ht hk hn) (fun n hn => tblBase_depEta ht hk hn) h hE hI hv hle hwf hd
       h1 h2 h3 h4 hls hlen
 
-theorem valid_staged {tbl : List Kind} {env : VEnv} {U : Nat} {Γ : List VExpr} (henv : env.Ordered)
-    (hΓ : OnCtx Γ (env.IsType U)) (ht : TableOK tbl env) (hb : Sgcheck.U.baseU ≤ env) {E : VEnv}
-    (h : OrdS (fun E df => RuleAt tbl E df ∧ E.InjChain) E) (hle : E ≤ env) :
+theorem valid_staged {p : Spec.KProfile} {tbl : List Kind} {env : VEnv} {U : Nat} {Γ : List VExpr}
+    (henv : env.Ordered) (hΓ : OnCtx Γ (env.IsType U)) (ht : TableOK tbl env) (hb : coreEnvOfK p CoreGroup.all ≤ env)
+    {E : VEnv} (h : OrdS p (fun E df => RuleAt tbl E df ∧ E.InjChain) E) (hle : E ≤ env) :
     Valid (tblBase tbl env U Γ) (rowO (tblBase tbl env U Γ) (tblRows tbl (tblBase tbl env U Γ))) E := by
   induction h with
   | base =>
     have hc : CoreEnv env :=
-      ⟨ht.coreNoDelta, fun c ci h => hb.1 (by rw [baseU_eq]; exact coreEnv_coreEnv.consts c ci h)⟩
-    refine valid_rowO_le (K := tblBase tbl env U Γ) henv hΓ (tblRows_mono _ _) (OrdS.base (S := fun _ _ => True)).ordered hle
-      fun df hd => ?_
-    rw [baseU_eq] at hd
+      (coreEnvK_coreEnv p).of_le (baseU_eq p ▸ hb) ht.coreNoDelta
+    refine valid_rowO_le (K := tblBase tbl env U Γ) henv hΓ (tblRows_mono _ _)
+      (OrdS.base (p := p) (S := fun _ _ => True)).ordered hle fun df hd => ?_
     exact coreRule_sound (K := tblBase tbl env U Γ) henv hΓ hc (tblRows_mono _ _)
-      (fun O c ls hc => tblRows_core ht hc O ls) (tblBase_quot ht) hd (hle.2 (by rw [baseU_eq]; exact hd))
+      (fun O c ls hc => tblRows_core ht hc O ls) (tblBase_quot ht) (coreEnvK_defeqs p (baseU_eq p ▸ hd)) (hle.2 hd)
   | const hS hci hadd ih =>
     exact Valid.addConst_rowO (K := tblBase tbl env U Γ) henv hΓ (tblRows_mono _ _) hS.ordered
       (ih ((addConst_le hadd).trans hle)) hci hadd hle
@@ -174,15 +178,16 @@ theorem valid_staged {tbl : List Kind} {env : VEnv} {U : Nat} {Γ : List VExpr} 
       ruleAt_sound henv hΓ ht hb hr.1 hS.ordered hr.2 hv hle' hwf (hle.2 addDefEq_self) hS.ordered hv hle' hwf
         hls hlen σ₁ σ₂ ρ τ
 
-theorem injChain_strong {tbl : List Kind} {env : VEnv} (h : OrdS (fun E df => RuleAt tbl E df ∧ E.InjChain) env)
+theorem injChain_strong {p : Spec.KProfile} {tbl : List Kind} {env : VEnv}
+    (h : OrdS p (fun E df => RuleAt tbl E df ∧ E.InjChain) env)
     (ht : TableOK tbl env) : env.InjChain :=
   injChain_of_valid (fun n => ∃ k ∈ tbl, k.eta env n) h.ordered fun {U Γ} hΓ =>
     ⟨_, valid_staged (U := U) (Γ := Γ) h.ordered hΓ ht h.base_le h .rfl⟩
 
-theorem OrdS.strong {tbl : List Kind} {env : VEnv} (h : OrdS (RuleAt tbl) env) (ht : TableOK tbl env) :
-    OrdS (fun E df => RuleAt tbl E df ∧ E.InjChain) env := by
-  suffices H : ∀ {E : VEnv}, OrdS (RuleAt tbl) E → E ≤ env →
-      OrdS (fun E df => RuleAt tbl E df ∧ E.InjChain) E from H h .rfl
+theorem OrdS.strong {p : Spec.KProfile} {tbl : List Kind} {env : VEnv} (h : OrdS p (RuleAt tbl) env)
+    (ht : TableOK tbl env) : OrdS p (fun E df => RuleAt tbl E df ∧ E.InjChain) env := by
+  suffices H : ∀ {E : VEnv}, OrdS p (RuleAt tbl) E → E ≤ env →
+      OrdS p (fun E df => RuleAt tbl E df ∧ E.InjChain) E from H h .rfl
   intro E hE
   induction hE with
   | base => exact fun _ => .base
@@ -192,22 +197,24 @@ theorem OrdS.strong {tbl : List Kind} {env : VEnv} (h : OrdS (RuleAt tbl) env) (
     have h' := ih (addDefEq_le.trans hle)
     exact .defeq h' hwf ⟨hr, injChain_strong h' (ht.le (addDefEq_le.trans hle))⟩
 
-theorem injChain_of_staged {tbl : List Kind} {env : VEnv} (h : OrdS (RuleAt tbl) env) (ht : TableOK tbl env) :
+theorem injChain_of_staged {p : Spec.KProfile} {tbl : List Kind} {env : VEnv} (h : OrdS p (RuleAt tbl) env)
+    (ht : TableOK tbl env) :
     env.InjChain :=
   injChain_strong (h.strong ht) ht
 
-theorem tableOK_baseU : TableOK [] Sgcheck.U.baseU where
+theorem tableOK_baseU (p : Spec.KProfile) : TableOK [] (coreEnvOfK p CoreGroup.all) where
   disj := nofun
   dep_owner := nofun
   core := nofun
   noDelta := nofun
-  coreNoDelta df hd := by rw [baseU_eq] at hd; exact coreEnv_coreEnv.noDelta df hd
+  coreNoDelta df hd := (coreEnvK_coreEnv p).noDelta df (baseU_eq p ▸ hd)
   deltaUniq df _ c hd _ hr _ := by
-    rw [baseU_eq] at hd
-    simp only [coreEnv, coreDefeqs, List.mem_cons, List.mem_nil_iff, or_false] at hd
+    have hd := coreEnvK_defeqs p (baseU_eq p ▸ hd)
+    simp only [coreDefeqs, List.mem_cons, List.mem_nil_iff, or_false] at hd
     rcases hd with rfl | rfl | rfl | rfl <;> cases hr
 
-example : Sgcheck.U.baseU.InjChain := injChain_of_staged (tbl := []) .base tableOK_baseU
+example (p : Spec.KProfile) : (coreEnvOfK p CoreGroup.all).InjChain :=
+  injChain_of_staged (tbl := []) .base (tableOK_baseU p)
 
 /-! ## The kind of a plain block whose level is never zero (M0/M1) -/
 
@@ -253,7 +260,7 @@ structure BlockNames (b : SBlock) : Prop where
   rc : ∀ d < b.ntypes, ∀ c ∈ b.ctors, b.recName d ≠ c.name
 
 open Soulgem.Spec Soulgem.Nested Soulgem.BlockModel in
-theorem BlockAt.names {b : SBlock} {E : VEnv} (hb : BlockAt b E) : BlockNames b := by
+theorem BlockAt.names {kp : Soulgem.Spec.KProfile} {b : SBlock} {E : VEnv} (hb : BlockAt kp b E) : BlockNames b := by
   obtain ⟨env₀, envT, env₂, env₃, hwb, hwt, h2, h3, -⟩ := hb
   rw [withTypes_eq] at hwt
   have hn := List.nodup_append.1 hwb.syn.nodup
@@ -276,8 +283,8 @@ omit N hd in
 theorem types_mem {b : SBlock} {j : Nat} (hj : j < b.ntypes) : b.types[j]! ∈ b.types := by
   rw [getElem!_pos b.types j hj]; exact List.getElem_mem hj
 
-theorem blockRows_type (O : Oracle) (ls : List VLevel) :
-    blockRows K [b] O (b.types[d]!).name ls = typeRow K b d O ls := by
+theorem blockRows_type {kp : Soulgem.Spec.KProfile} (O : Oracle) (ls : List VLevel) :
+    blockRows kp K [b] O (b.types[d]!).name ls = typeRow K b d O ls := by
   funext τ
   refine propext ⟨fun ⟨b', hb', h⟩ => ?_, fun h => ⟨b, List.mem_singleton_self b, .inl ⟨d, hd, rfl, h⟩⟩⟩
   have hbb := List.mem_singleton.1 hb'
@@ -289,8 +296,8 @@ theorem blockRows_type (O : Oracle) (ls : List VLevel) :
   · exact (N.tc _ (types_mem hd) c' (List.mem_flatMap.2 ⟨_, types_mem hj, hc'⟩) hc).elim
   · exact (N.rt d' hd' _ (types_mem hd) hc.symm).elim
 
-theorem blockRows_ctor {q : Nat} (hq : q < (b.types[d]!).ctors.length) (O : Oracle) (ls : List VLevel) :
-    blockRows K [b] O (iCtor b d q).name ls = ctorRow b d (iCtor b d q) ls := by
+theorem blockRows_ctor {kp : Soulgem.Spec.KProfile} {q : Nat} (hq : q < (b.types[d]!).ctors.length) (O : Oracle) (ls : List VLevel) :
+    blockRows kp K [b] O (iCtor b d q).name ls = ctorRow b d (iCtor b d q) ls := by
   have hcm : iCtor b d q ∈ b.ctors := List.mem_flatMap.2 ⟨_, types_mem hd, iCtor_mem hq⟩
   funext τ
   refine propext ⟨fun ⟨b', hb', h⟩ => ?_,
@@ -308,8 +315,8 @@ theorem blockRows_ctor {q : Nat} (hq : q < (b.types[d]!).ctors.length) (O : Orac
     exact h
   · exact (N.rc d' hd' _ hcm hc.symm).elim
 
-theorem blockRows_rec (O : Oracle) (ls : List VLevel) :
-    blockRows K [b] O (b.recName d) ls = recRow K b d O ls := by
+theorem blockRows_rec {kp : Soulgem.Spec.KProfile} (O : Oracle) (ls : List VLevel) :
+    blockRows kp K [b] O (b.recName d) ls = recRow kp K b d O ls := by
   funext τ
   refine propext ⟨fun ⟨b', hb', h⟩ => ?_,
     fun h => ⟨b, List.mem_singleton_self b, .inr (.inr ⟨d, hd, rfl, h⟩)⟩⟩
@@ -326,26 +333,112 @@ theorem blockRows_rec (O : Oracle) (ls : List VLevel) :
 
 end BlockRows
 
+theorem _root_.Soulgem.Spec.SBlock.large_or_largeEta_of_largeK {kp : Soulgem.Spec.KProfile} {b : Soulgem.Spec.SBlock}
+    (h : b.largeK kp = true) : b.large = true ∨ (kp.largeEta = true ∧ b.largeEta = true) := by
+  unfold Soulgem.Spec.SBlock.largeK at h; cases hk : kp.largeEta <;> simp_all [cond]
+
+theorem TelTyped.defeq_lamTel {env : VEnv} {U : Nat} : ∀ {Γ tel : List VExpr} {b b' res : VExpr},
+    Infer.TelTyped env U Γ tel b res → env.IsDefEq U (tel.reverse ++ Γ) b b' res →
+    env.IsDefEq U Γ (lamTelE tel b) (lamTelE tel b') (forallTel tel res)
+  | _, [], _, _, _, _, e => e
+  | _, _ :: _, _, _, _, ⟨⟨_, hA⟩, h⟩, e => by
+    rw [List.reverse_cons, List.append_assoc] at e
+    exact .lamDF hA (TelTyped.defeq_lamTel h e)
+
+theorem hasType_appN_res_sort {env : VEnv} (hI : env.InjChain) (henv : env.Ordered) {U : Nat} {Γ : List VExpr}
+    (hΓ : OnCtx Γ (env.IsType U)) : ∀ (as tel : List VExpr) (f res : VExpr) (σ : Subst) {R : VExpr},
+    as.length = tel.length → env.HasType U Γ (appN f as) R →
+    env.HasType U Γ f ((Soulgem.forallTel tel res).subst σ) →
+    ∃ u, env.IsDefEq U Γ R (res.subst (tσ σ as)) (.sort u)
+  | [], [], f, res, σ, _, _, h, hf => by
+    obtain ⟨u, e⟩ := hI.uniq henv hΓ h hf
+    exact ⟨u, e⟩
+  | [], _ :: _, _, _, _, _, hl, _, _ => absurd hl (by simp)
+  | _ :: _, [], _, _, _, _, hl, _, _ => absurd hl (by simp)
+  | a :: as, A :: tel, f, res, σ, _, hl, h, hf => by
+    obtain ⟨T, hT⟩ := appN_head_typed henv hΓ as (.app f a) h
+    obtain ⟨A', B', hf', ha⟩ := HasType.app_inv henv hΓ hT
+    obtain ⟨u, e⟩ := hI.uniq henv hΓ hf hf'
+    obtain ⟨⟨v, eA⟩, -⟩ := hI.forallE_inv' henv hΓ ⟨_, e⟩
+    have ha' : env.HasType U Γ a (A.subst σ) := .defeqDF eA.symm ha
+    have hfa : env.HasType U Γ (.app f a) ((Soulgem.forallTel tel res).subst (σ.cons a)) := by
+      have := IsDefEq.appDF hf ha'; rwa [inst_subst_lift] at this
+    exact hasType_appN_res_sort hI henv hΓ as tel (.app f a) res (σ.cons a) (by simpa using hl) h hfa
+
+open Soulgem.Spec Soulgem.BlockModel in
+theorem etaRuleM_derivable_prop {kp : Soulgem.Spec.KProfile} {b : SBlock} {E : VEnv} (hI : E.InjChain) (hE : E.Ordered)
+    (hb : BlockAt kp b E) (hz : b.level.isAlwaysZero = true) {df : VDefEq}
+    (hdf : df ∈ (List.range b.ntypes).filterMap (b.etaRuleM kp)) (hwf : df.WF E) :
+    E.IsDefEq df.uvars [] df.lhs df.rhs df.type := by
+  obtain ⟨j, -, hM⟩ := List.mem_filterMap.1 hdf
+  obtain ⟨c, hc⟩ : ∃ c, b.etaCtorM? kp j = some c := by
+    cases h : b.etaCtorM? kp j with
+    | none => simp [SBlock.etaRuleM, h] at hM
+    | some c => exact ⟨c, rfl⟩
+  obtain ⟨-, hj, hidx, -, -⟩ := etaCtorM_spec hc
+  rw [etaRuleM_eq hc] at hM
+  obtain rfl := Option.some.inj hM
+  obtain ⟨h1, h2⟩ := hwf
+  dsimp only [ruleM] at h1 h2 ⊢
+  simp only [spec_lamTel_eq, spec_forallTel_eq] at h1 h2 ⊢
+  have T1 := telTyped_of_hasType hI hE (Γ := []) trivial h1
+  have T2 := telTyped_of_hasType hI hE (Γ := []) trivial h2
+  have hΓ := TelTyped.ctx T1 trivial
+  have hx := TelTyped.body T1
+  have hmk := TelTyped.body T2
+  obtain ⟨v, hS⟩ := IsDefEq.isType hE hΓ hx
+  obtain ⟨env₀, envT, env₂, env₃, hwb, hwt, h2', h3, h3E⟩ := hb
+  rw [withTypes_eq] at hwt
+  have h0T := (addFold_spec hwt).2.2.1
+  have hTE : envT ≤ E := ((addFold_spec h2').2.2.1.trans (addFold_spec h3).2.2.1).trans h3E
+  have htm := types_mem hj
+  have hcS : E.constants (b.types[j]!).name = some ⟨b.uvars, (b.types[j]!).type⟩ :=
+    hTE.constants (Soulgem.Nested.addFold_get hwt (List.mem_map_of_mem htm))
+  obtain ⟨u, hT⟩ := (hwb.types _ htm).2
+  have hT := hT.mono (h0T.trans hTE)
+  have hls : ∀ l ∈ ownLevels b.uvars, l.WF b.uvars := fun l hl =>
+    Soulgem.Spec.SBlock.ownLevels_wf b.uvars .zero (by simp [VLevel.WF]) l (List.mem_cons_of_mem _ hl)
+  have hinst : ((b.types[j]!).type).instL (ownLevels b.uvars) = (b.types[j]!).type := by
+    simpa [ownLevels, VLevel.params] using (hT.levelWF (W := trivial)).1.instL_id
+  have key : ∀ Γ, E.HasType b.uvars Γ (.const (b.types[j]!).name (ownLevels b.uvars))
+      (Soulgem.forallTel b.params (.sort b.level)) := by
+    intro Γ
+    have hconst := VEnv.IsDefEq.constDF (Γ := Γ) hcS hls hls (by simp [ownLevels]) (lvs_refl _)
+    have e : ({ uvars := b.uvars, type := (b.types[j]!).type } : VConstant).type.instL (ownLevels b.uvars) =
+        (b.types[j]!).type := hinst
+    rw [e] at hconst
+    have hc1 := VEnv.IsDefEq.defeqDF (hT.weak0 hE (Γ := Γ)) hconst
+    simp only [hidx, List.append_nil, spec_forallTel_eq] at hc1
+    exact hc1
+  obtain ⟨w, ew⟩ := hasType_appN_res_sort hI hE hΓ (Soulgem.Spec.vars (b.nparams + 1) 0 b.nparams) b.params _
+    (.sort b.level) .id (by simp [Soulgem.Spec.vars, SBlock.nparams]) hS (by rw [VExpr.subst_id]; exact key _)
+  have hS1 := IsDefEq.defeqDF ew hS
+  have hzz : b.level ≈ .zero := VLevel.equiv_def.2 fun _ => VLevel.eval_of_isAlwaysZero hz
+  have hS0 := IsDefEq.defeqDF (.sortDF hwb.level (by simp [VLevel.WF]) hzz) hS1
+  exact TelTyped.defeq_lamTel T1 (.proofIrrel hS0 hx hmk)
+
 open Soulgem.Spec in
-def Kind.block (b : SBlock) : Kind where
+def Kind.block (kp : Soulgem.Spec.KProfile) (b : SBlock) : Kind where
   names := b.types.map (·.name) ++ b.ctors.map (·.name) ++ (List.range b.ntypes).map b.recName
   deps := []
   depEta _ _ := False
-  rows K := blockRows K [b]
+  rows K := blockRows kp K [b]
   mono K := blockRows_mono K [b]
-  eta env n := b.EtaIn env n
+  eta env n := b.EtaIn kp env n
   eta_names env n := by
     rintro ⟨c, hc, rfl, -⟩
     obtain ⟨t, ht, -⟩ := SBlock.etaCtor_facts hc
     simp [ht]
-  rule E df := (b.etaRuleS = some df ∧ BlockAt b E ∧ E.defeqs (b.iota 0 0)) ∨
-    (b.etaRule = some df ∧ BlockAt b E ∧ E.defeqs (b.iota 0 0) ∧ ∃ rS, b.etaRuleS = some rS ∧ E.defeqs rS) ∨
-    ∃ d q, d < b.ntypes ∧ q < (b.types[d]!).ctors.length ∧ df = b.iota d q ∧ BlockAt b E
+  rule E df := (b.etaRuleS kp = some df ∧ BlockAt kp b E ∧ E.defeqs (b.iota kp 0 0)) ∨
+    (b.etaRule kp = some df ∧ BlockAt kp b E ∧ E.defeqs (b.iota kp 0 0) ∧ ∃ rS, b.etaRuleS kp = some rS ∧ E.defeqs rS) ∨
+    (kp.statedFlags = true ∧ b.level.isAlwaysZero = true ∧ df ∈ (List.range b.ntypes).filterMap (b.etaRuleM kp) ∧
+      BlockAt kp b E) ∨
+    ∃ d q, d < b.ntypes ∧ q < (b.types[d]!).ctors.length ∧ df = b.iota kp d q ∧ BlockAt kp b E
   sound := by
     intro K P henv hΓ hP hrows heta _ E df hrule hE hI hv hle hwf hK
-    rcases hrule with ⟨hS, hb, hiota⟩ | ⟨hO, hb, hiota, rS, hS, hdf⟩ | ⟨d, q, hd, hq, hdf, hb⟩
-    · obtain ⟨c, hc⟩ : ∃ c, b.etaCtor? = some c := by
-        cases h : b.etaCtor? with
+    rcases hrule with ⟨hS, hb, hiota⟩ | ⟨hO, hb, hiota, rS, hS, hdf⟩ | ⟨-, hz, hdfM, hb⟩ | ⟨d, q, hd, hq, hdf, hb⟩
+    · obtain ⟨c, hc⟩ : ∃ c, b.etaCtor? kp = some c := by
+        cases h : b.etaCtor? kp with
         | none => simp [SBlock.etaRuleS, h] at hS
         | some c => exact ⟨c, rfl⟩
       obtain ⟨hEE, hctx⟩ := SBlock.etaStage hc hb hE hI hiota
@@ -371,16 +464,18 @@ def Kind.block (b : SBlock) : Kind where
         exact TelTyped.mono hle (telTyped_of_hasType hI hE trivial h1)
       exact (SBlock.etaSound_rS ⟨hP, fun O ls => by rw [hrows O _ ls (List.mem_append_left [] hmT)]; exact blockRows_type N hd0 O ls,
         fun O ls => by rw [hrows O _ ls (List.mem_append_left [] mC)]; exact blockRows_ctor N hd0 hq0 O ls, hcT, hcC⟩ hv henv hΓ hEE hctx hη hS hK hT : DefeqSound K (rowO K P) df)
-    · obtain ⟨c, hc⟩ : ∃ c, b.etaCtor? = some c := by
-        cases h : b.etaCtor? with
+    · obtain ⟨c, hc⟩ : ∃ c, b.etaCtor? kp = some c := by
+        cases h : b.etaCtor? kp with
         | none => simp [SBlock.etaRule, h] at hO
         | some c => exact ⟨c, rfl⟩
       obtain ⟨hEE, hctx⟩ := SBlock.etaStage hc hb hE hI hiota
-      have C : SBlock.S1Ctx E E b c rS := ⟨hEE, ⟨fun h => h, fun h => h⟩, hE, hS, hdf, hE.defEqWF hdf, hctx⟩
+      have C : SBlock.S1Ctx kp E E b c rS := ⟨hEE, ⟨fun h => h, fun h => h⟩, hE, hS, hdf, hE.defEqWF hdf, hctx⟩
       intro E' _ _ _ _ ls hls hlen σ₁ σ₂ ρ τ
       exact obs_closed henv hΓ hE hv (etaRule_derivable_ctx C hc hO hls hlen) σ₁ σ₂ ρ τ
+    · intro E' _ _ _ _ ls hls _ σ₁ σ₂ ρ τ
+      exact obs_closed henv hΓ hE hv ((etaRuleM_derivable_prop hI hE hb hz hdfM hwf).instL hls) σ₁ σ₂ ρ τ
     subst hdf
-    by_cases hlg : b.large = true
+    by_cases hlg : b.largeK kp = true
     · have N := hb.names
       have hcm : iCtor b d q ∈ b.ctors := List.mem_flatMap.2 ⟨_, types_mem hd, iCtor_mem hq⟩
       have mT := List.mem_append_left ((List.range b.ntypes).map b.recName)
@@ -389,10 +484,10 @@ def Kind.block (b : SBlock) : Kind where
         (List.mem_append_right (b.types.map (·.name)) (List.mem_map_of_mem (f := (·.name)) hcm))
       have mR := List.mem_append_right (b.types.map (·.name) ++ b.ctors.map (·.name))
         (List.mem_map_of_mem (f := b.recName) (List.mem_range.2 hd))
-      have hEtaC : K.etaT (b.types[d]!).name → ∃ c, b.etaCtor? = some c := fun h => by
+      have hEtaC : K.etaT (b.types[d]!).name → ∃ c, b.etaCtor? kp = some c := fun h => by
         obtain ⟨c, hc, -⟩ := (heta _ mT).1 h
         exact ⟨c, hc⟩
-      have hEta : b.EtaAt K := fun c hc hη => by
+      have hEta : b.EtaAt kp K := fun c hc hη => by
         obtain ⟨t, ht, -⟩ := SBlock.etaCtor_facts hc
         have hmem : (b.types[0]!).name ∈ b.types.map (·.name) ++ b.ctors.map (·.name) ++
             (List.range b.ntypes).map b.recName := by simp [ht]
@@ -403,15 +498,15 @@ def Kind.block (b : SBlock) : Kind where
         (fun O ls => ?_) hb hE hI hv hle hwf hK
       · by_cases hnz : b.level.isNeverZero = true
         · exact .inl hnz
-        · exact .inr ⟨hlg, by revert hnz; cases b.level.isNeverZero <;> simp⟩
+        · exact .inr ⟨SBlock.large_or_largeEta_of_largeK hlg, by revert hnz; cases b.level.isNeverZero <;> simp⟩
       · rw [hrows O _ ls (List.mem_append_left [] mT)]; exact blockRows_type N hd O ls
       · rw [hrows O _ ls (List.mem_append_left [] mC)]; exact blockRows_ctor N hd hq O ls
       · rw [hrows O _ ls (List.mem_append_left [] mR)]; exact blockRows_rec N hd O ls
-    · have hlg' : b.large = false := by revert hlg; cases b.large <;> simp
+    · have hlg' : b.largeK kp = false := by revert hlg; cases b.largeK kp <;> simp
       have hidx : (iCtor b d q).idx.length = (b.types[d]!).indices.length := by
         obtain ⟨env₀, -, -, -, hwb, -⟩ := hb
         exact (hwb.syn.ctors d hd _ (iCtor_mem hq)).idx_len
-      have heq := iota_eq b d q
+      have heq := iota_eq (kp := kp) b d q
       exact propRule_sound (K := K) (O := rowO K P) henv hΓ (by rw [heq]; exact ⟨rfl, rfl, rfl⟩) hE hv hwf
         (by rw [heq]; exact iotaRes_prop hlg' hd hidx hE hI hwf)
 

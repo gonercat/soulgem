@@ -65,7 +65,7 @@ def NestedP (cfg : Cfg) : SwSt → KDecl → Array Nat → Prop := fun st e eid 
   coreLikeB cfg.base e.decl = false ∧ valParts e eid = none ∧
     ∃ lps nps tys, e.decl = .inductDecl lps nps tys false ∧ notNestedP st.ix.np nps tys = false
 
-theorem entryLemma_of_kinds {cfg : Cfg} {d : Dec} {kL : Nat} (hP : PiInjK) (hbase : cfg.base = Core.coreEnv)
+theorem entryLemma_of_kinds {cfg : Cfg} {d : Dec} {kL : Nat} (hP : PiInjK cfg.km) (hbase : cfg.base = Core.coreEnvK cfg.km.prof)
     (hc : EntryLemmaP cfg d kL (CoreP cfg)) (hp : EntryLemmaP cfg d kL (PlainP cfg))
     (hn : EntryLemmaP cfg d kL (NestedP cfg)) : EntryLemma cfg d kL := by
   intro E rec st env e eid _ hrecs hR hA hF hon hk0 hk1 hEid hrow
@@ -143,7 +143,7 @@ theorem kLg_spec (log : List (KDecl × Array Nat)) :
       simp at hl; omega
 
 theorem initSt_base {d : Dec} {cap : Nat} {memoR : IO.Ref Search.MemoTbl} {zI : NT Unit} {cfg : Cfg} {st0 : SwSt}
-    {axs : List Name} (h : initSt d cap memoR zI axs = .ok (cfg, st0)) : cfg.base = Core.coreEnv := by
+    {axs : List Name} (h : initSt d cap memoR zI axs = .ok (cfg, st0)) : cfg.base = Core.coreEnvK cfg.km.prof := by
   unfold initSt at h
   dsimp only at h
   split at h
@@ -166,19 +166,19 @@ theorem foldRows_pass (cfg : Cfg) (log : List (KDecl × Array Nat)) (st0 : SwSt)
   exact this h k x (List.getElem?_eq_some_iff.1 hx).1 hx
 
 theorem usweep_sound {d : Dec} {cap : Nat} {memoR : IO.Ref Search.MemoTbl} {zI : NT Unit} {cfg : Cfg} {st0 : SwSt}
-    (hP : PiInjK) {axs : List Name} (hinit : initSt d cap memoR zI axs = .ok (cfg, st0)) (hE : Sgcheck.EidInv d) (hI : DecInv d)
+    (hP : PiInjK cfg.km) {axs : List Name} (hinit : initSt d cap memoR zI axs = .ok (cfg, st0)) (hE : Sgcheck.EidInv d) (hI : DecInv d)
     (hRr0 : Rr cfg d [] st0 cfg.base []) (hon0 : st0.litOn = false)
     (hrecs : ∀ (k : Nat) (x : KDecl × Array Nat), (claimLog d)[k]? = some x → (valTV x.1.decl).isSome = true → x.1.recs = [])
     (hcoreE : EntryLemmaP cfg d (kLg ((claimLog d).map Prod.fst)) (CoreP cfg))
     (hplainE : EntryLemmaP cfg d (kLg ((claimLog d).map Prod.fst)) (PlainP cfg))
     (hnestedE : EntryLemmaP cfg d (kLg ((claimLog d).map Prod.fst)) (NestedP cfg))
     (hacc : (foldRows cfg (claimLog d) st0).1 = true) :
-    ∃ env rec, AdmitsKT cfg.axs cfg.base ((claimLog d).map Prod.fst) env rec := by
+    ∃ env rec, AdmitsKT cfg.km cfg.axs cfg.base ((claimLog d).map Prod.fst) env rec := by
   have hbase := initSt_base hinit
   obtain ⟨hk0, hk1, hkn⟩ := kLg_spec (claimLog d)
   refine fold_admits (d := d) (kL := kLg ((claimLog d).map Prod.fst)) hbase ?_ hRr0 (by simp [hon0]) hk0 hk1
     (fun k x hx S hS => eidFacts hE hI (claimLog_idx hx) S hS) hrecs hkn
     (entryLemma_of_kinds hP hbase hcoreE hplainE hnestedE) (foldRows_pass cfg _ st0 hacc)
-  rw [hbase, ← Core.coreEnvOf_all]; exact litInvK_coreEnvOf _
+  rw [hbase, ← Core.coreEnvOfK_all]; exact litInvK_coreEnvOfK _ _
 
 end Sgcheck.U.Sweep

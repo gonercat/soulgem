@@ -16,12 +16,12 @@ def sdep (level : VLevel) : SBlock :=
   struct 1 [.sort .zero, .forallE (.bvar 0) (.sort .zero)] level
     [field (.bvar 1) .zero, field (.app (.bvar 1) (.bvar 0)) .zero]
 
-example : (sdep (.param 0)).etaCtor?.isSome = true := by decide
-example : (sdep (.succ (.param 0))).etaCtor?.isSome = true := by decide
-example : (struct 1 [.sort .zero, .sort .zero] (.param 0)
-    [field (.bvar 1) .zero, field (.bvar 1) .zero]).etaCtor?.isSome = true := by decide
+example : ((sdep (.param 0)).etaCtor? Soulgem.Spec.KProfile.k436).isSome = true := by decide
+example : ((sdep (.succ (.param 0))).etaCtor? Soulgem.Spec.KProfile.k436).isSome = true := by decide
+example : ((struct 1 [.sort .zero, .sort .zero] (.param 0)
+    [field (.bvar 1) .zero, field (.bvar 1) .zero]).etaCtor? Soulgem.Spec.KProfile.k436).isSome = true := by decide
 example :
-    (struct 1 [.sort (.param 0)] (.param 0) [field (.bvar 0) (.param 0)]).etaCtor?.isSome = false :=
+    ((struct 1 [.sort (.param 0)] (.param 0) [field (.bvar 0) (.param 0)]).etaCtor? Soulgem.Spec.KProfile.k436).isSome = false :=
   by decide
 def mutualMAMB : SBlock :=
   let b := struct 0 [] (.succ .zero) [field (.const `Nat []) (.succ .zero)]
@@ -30,7 +30,7 @@ def mutualMAMB : SBlock :=
   let mb : SType := { name := `MB, type := .sort (.succ .zero), indices := [], ctors := [mbc] }
   { b with types := b.types ++ [mb] }
 
-example : mutualMAMB.etaCtor?.isSome = false := by decide
+example : (mutualMAMB.etaCtor? Soulgem.Spec.KProfile.k436).isSome = false := by decide
 
 /-! Eta on members of larger blocks. -/
 
@@ -41,27 +41,27 @@ def two (uvars : Nat) (params : List VExpr) (level : VLevel) (fa fb : List SFiel
     types := [{ name := `A, type := .sort level, indices := [], ctors := [ca] },
               { name := `B, type := .sort level, indices := [], ctors := [cb] }] }
 
-example : (mutualMAMB.etaRuleM 0).isSome = true ∧ (mutualMAMB.etaRuleM 1).isSome = true := by decide
-example : ((two 1 [] (.param 0) [] []).etaRuleM 0).isSome = true ∧
-    ((two 1 [] (.param 0) [] []).etaRuleM 1).isSome = true := by decide
+example : (mutualMAMB.etaRuleM Soulgem.Spec.KProfile.k436 0).isSome = true ∧ (mutualMAMB.etaRuleM Soulgem.Spec.KProfile.k436 1).isSome = true := by decide
+example : ((two 1 [] (.param 0) [] []).etaRuleM Soulgem.Spec.KProfile.k436 0).isSome = true ∧
+    ((two 1 [] (.param 0) [] []).etaRuleM Soulgem.Spec.KProfile.k436 1).isSome = true := by decide
 example : (two 1 [] (.param 0) [] []).large = false := by decide
-example : ((two 1 [.sort .zero] (.param 0) [field (.bvar 0) .zero] []).etaRuleM 0).isSome = true := by decide
-example : ((two 1 [.sort (.param 0)] (.param 0) [field (.bvar 0) (.param 0)] []).etaRuleM 0).isSome = false := by
+example : ((two 1 [.sort .zero] (.param 0) [field (.bvar 0) .zero] []).etaRuleM Soulgem.Spec.KProfile.k436 0).isSome = true := by decide
+example : ((two 1 [.sort (.param 0)] (.param 0) [field (.bvar 0) (.param 0)] []).etaRuleM Soulgem.Spec.KProfile.k436 0).isSome = false := by
   decide
-example : ((two 0 [] (.succ .zero) [field (.const `B []) (.succ .zero)] []).etaRuleM 0).isSome = false ∧
-    ((two 0 [] (.succ .zero) [field (.const `B []) (.succ .zero)] []).etaRuleM 1).isSome = false := by decide
+example : ((two 0 [] (.succ .zero) [field (.const `B []) (.succ .zero)] []).etaRuleM Soulgem.Spec.KProfile.k436 0).isSome = false ∧
+    ((two 0 [] (.succ .zero) [field (.const `B []) (.succ .zero)] []).etaRuleM Soulgem.Spec.KProfile.k436 1).isSome = false := by decide
 example : (({ two 0 [] (.succ .zero) [] [] with
     types := [{ name := `A, type := .sort (.succ .zero), indices := [.sort .zero],
                 ctors := [{ name := `A.mk, type := .sort (.succ .zero), fields := [], idx := [.const `True []] }] },
-              (two 0 [] (.succ .zero) [] []).types[1]!] } : SBlock).etaRuleM 0).isSome = false := by decide
+              (two 0 [] (.succ .zero) [] []).types[1]!] } : SBlock).etaRuleM Soulgem.Spec.KProfile.k436 0).isSome = false := by decide
 example : (({ two 0 [] (.succ .zero) [] [] with
     types := [{ name := `A, type := .sort (.succ .zero), indices := [],
                 ctors := [{ name := `A.mk, type := .sort (.succ .zero), fields := [], idx := [] },
                           { name := `A.mk2, type := .sort (.succ .zero), fields := [], idx := [] }] },
-              (two 0 [] (.succ .zero) [] []).types[1]!] } : SBlock).etaRuleM 0).isSome = false := by decide
-example : ((sdep (.param 0)).etaRuleM 0).isSome = false ∧ (sdep (.param 0)).etaRuleS.isSome = true ∧
-    (sdep (.param 0)).etaRule.isSome = true ∧ (sdep (.param 0)).etaRules.length = 2 := by decide
-example : (struct 1 [.sort (.param 0)] (.param 0) [field (.bvar 0) (.param 0)]).etaRules.length = 0 := by decide
+              (two 0 [] (.succ .zero) [] []).types[1]!] } : SBlock).etaRuleM Soulgem.Spec.KProfile.k436 0).isSome = false := by decide
+example : ((sdep (.param 0)).etaRuleM Soulgem.Spec.KProfile.k436 0).isSome = false ∧ ((sdep (.param 0)).etaRuleS Soulgem.Spec.KProfile.k436).isSome = true ∧
+    ((sdep (.param 0)).etaRule Soulgem.Spec.KProfile.k436).isSome = true ∧ ((sdep (.param 0)).etaRules Soulgem.Spec.KProfile.k436).length = 2 := by decide
+example : ((struct 1 [.sort (.param 0)] (.param 0) [field (.bvar 0) (.param 0)]).etaRules Soulgem.Spec.KProfile.k436).length = 0 := by decide
 
 def hasMaxL : VLevel → Bool
   | .max .. => true

@@ -2,9 +2,8 @@ import Lean.Meta.Basic
 import ConLeche.SetTheory.Core
 /-! # The release conditions
 
-The one definition of what the audited tree must satisfy. The gate's AUDIT-ALL (soulgem
-`scripts/gate/landedaudit_files.sh`, which writes files that import this module and pins its blob) and
-`Checks.ReleaseRoots` both call `audit`; neither holds its own copy.
+The one definition of what the audited tree must satisfy: `Checks.ReleaseRoots` and the release gate's audit of every
+module both call `audit`.
 
 1. Axioms: the walk from every safe non-axiom constant of the audited modules reaches no axiom outside `propext`,
    `Classical.choice`, `Quot.sound`, and no such axiom is declared outside the named probe modules (the kernel probes
@@ -16,8 +15,8 @@ The one definition of what the audited tree must satisfy. The gate's AUDIT-ALL (
    cannot write a carrier at a closed universe, a concrete, `ULift`, `let`- or `fun`-bound carrier, or name a
    class-reaching polymorphic constant at a closed level (`D.{0}`). Not decided: a carrier fixed inside the body of a
    definition with no universe parameter (`def M : Prop := ∀ (V : Type) [SetTheory V], ..`, named as `M`), and whether
-   a statement's premises hold in F2's model (a file that this repository does not hold; a premise `False`, or one that pins or bounds the
-   carrier's universe, passes). Those are read at meaning review, from the statements `audit` prints for the
+   a statement's premises hold in a model (a premise `False`, or one that pins or bounds the carrier's
+   universe, passes). Those are read at meaning review, from the statements `audit` prints for the
    class-reaching `roots`.
 -/
 open Lean Meta
@@ -109,26 +108,23 @@ def audit (label : String) (mods probes roots : List Name) : CoreM Nat := do
   let mut declared : Array Name := #[]
   let mut memo : NameMap Bool := {}
   let mut st : NameSet × Array Name := ({}, #[])
-  -- membership by a mask over module indices: `idxs.any` per constant is quadratic over the tree
-  let mut inMods : Array Bool := Array.replicate env.header.moduleNames.size false
-  for i in idxs do inMods := inMods.set! i.toNat true
-  for (n, ci) in env.constants.map₁.toList do
-    let some i := env.getModuleIdxFor? n | continue
-    unless inMods.getD i.toNat false do continue
-    total := total + 1
-    -- the kernel refuses a safe constant that names an unsafe one, so an unsafe constant reaches no claim
-    if ci.isUnsafe then unsafeN := unsafeN + 1; continue
-    if ci.isTheorem then
-      thms := thms + 1
-      if ci.type.getUsedConstants.contains ``ConLeche.SetTheory then naming := naming + 1
-      for d in ci.type.getUsedConstants do memo := ((reachMemo env d).run memo).2
-      if let some m := carrierFault? memo [] ci.type then refused := refused.push s!"{n}: {m}"
-    if let .axiomInfo _ := ci then
-      unless stdAxioms.contains n do
-        if probes.contains env.header.moduleNames[i.toNat]! then probeAx := probeAx + 1
-        else declared := declared.push n
-      continue
-    st := ((axWalk env n).run st).2
+  for i in idxs do
+    for ci in env.header.moduleData[i.toNat]!.constants do
+      let n := ci.name
+      total := total + 1
+      -- the kernel refuses a safe constant that names an unsafe one, so an unsafe constant reaches no claim
+      if ci.isUnsafe then unsafeN := unsafeN + 1; continue
+      if ci.isTheorem then
+        thms := thms + 1
+        if ci.type.getUsedConstants.contains ``ConLeche.SetTheory then naming := naming + 1
+        for d in ci.type.getUsedConstants do memo := ((reachMemo env d).run memo).2
+        if let some m := carrierFault? memo [] ci.type then refused := refused.push s!"{n}: {m}"
+      if let .axiomInfo _ := ci then
+        unless stdAxioms.contains n do
+          if probes.contains env.header.moduleNames[i.toNat]! then probeAx := probeAx + 1
+          else declared := declared.push n
+        continue
+      st := ((axWalk env n).run st).2
   let bad := declared ++ st.2.filter fun a => !stdAxioms.contains a
   let reaching := roots.filter (reachesSetTheory env)
   for r in reaching do

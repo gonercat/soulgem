@@ -41,15 +41,15 @@ def IndKClosed (P : Name → Prop) (E : List KDecl) : Prop :=
 def AuxHeadIn (rec : List RBlock) (a : Aux) : Prop :=
   ∃ C us, (headArgs a.key).1 = .const C us ∧ (RBlock.find rec C).isSome
 
-def ReadersNone (core : Name → Bool) (E : List KDecl) (env : VEnv) (rec : List RBlock) (x : Name) : Prop :=
-  defValOf E x = none ∧ (recViewG core E rec).iota x = none ∧ (recViewG core E rec).ctor x = none ∧
-    (recViewG core E rec).small x = false ∧ typeOfEnvV (recViewG core E rec).small env x = none ∧
-    siteOfAll core rec x = none ∧
+def ReadersNone (km : Soulgem.SpecK.KMode) (core : Name → Bool) (E : List KDecl) (env : VEnv) (rec : List RBlock) (x : Name) : Prop :=
+  defValOf E x = none ∧ (recViewG km core E rec).iota x = none ∧ (recViewG km core E rec).ctor x = none ∧
+    (recViewG km core E rec).small x = false ∧ typeOfEnvV (recViewG km core E rec).small env x = none ∧
+    siteOfAll km.prof core rec x = none ∧
     indOf rec x = none ∧ indKOf (E.map KDecl.decl) x = none
 
 theorem nestedE_auxHeads {core : Name → Bool} {n : Nat} {E : List KDecl} {env : VEnv} {rec : List RBlock} {lps : List Name} {nps : Nat}
     {tys : List InductiveType} {recs : List KRec} {ud : UDecl} {tr : Translated} {b : SBlock} {fams : List Fam}
-    (h : nestedE core n E env rec lps nps tys recs = some (ud, tr, b, fams)) : ∀ a ∈ tr.aux, AuxHeadIn rec a := by
+    (h : nestedE km core n E env rec lps nps tys recs = some (ud, tr, b, fams)) : ∀ a ∈ tr.aux, AuxHeadIn rec a := by
   unfold nestedE at h
   simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, guard, Option.pure_def] at h
   obtain ⟨ud', -, et, -, b', -, u, -, Ps, -, aux, -, u', hg, certs, -, h⟩ := h
@@ -68,16 +68,16 @@ theorem nestedE_auxHeads {core : Name → Bool} {n : Nat} {E : List KDecl} {env 
 
 /-! ### The stated constructor names are the record's: `buildK`, `udOfK` and `elim` keep them -/
 
-theorem buildK_ctorNames {look : Name → Option (List Name × Expr)} {kv : RecView}
+theorem buildK_ctorNames {kp : Soulgem.Spec.KProfile} {look : Name → Option (List Name × Expr)} {kv : RecView}
     {typeOf : Name → Option (List Name × Expr)} {rec : List RBlock} {lps : List Name} {nps : Nat}
-    {tys : List InductiveType} {b : SBlock} {n : Nat} (h : buildK n look kv typeOf rec lps nps tys = some b) :
+    {tys : List InductiveType} {b : SBlock} {n : Nat} (h : buildK kp n look kv typeOf rec lps nps tys = some b) :
     b.types.map (fun t => t.ctors.map (·.name)) = tys.map (fun t => t.ctors.map (·.name)) := by
   unfold buildK at h
   simp only [bind, Option.bind_eq_some_iff, Option.some.injEq] at h
   obtain ⟨teles, hteles, _, _, _, _, types, htypes, _, _, _, _, rfl⟩ := h
   have hlen : teles.length = tys.length := by
     simpa using congrArg List.length
-      (mapM_some_map (fun t => teleK (whnfK look kv _ (siteInfo kv.core rec) n) n [] t.type) (fun _ => ()) (fun _ => ())
+      (mapM_some_map (fun t => teleK (whnfK look kv _ (siteInfo kp kv.core rec) n) n [] t.type) (fun _ => ()) (fun _ => ())
         (fun _ _ _ => rfl) hteles)
   rw [mapM_some_map _ (fun x => x.1.ctors.map (·.name)) (fun t => t.ctors.map (·.name)) ?_ htypes]
   · show (tys.zip teles).map ((fun t => t.ctors.map (·.name)) ∘ Prod.fst) = _
@@ -90,9 +90,9 @@ theorem buildK_ctorNames {look : Name → Option (List Name × Expr)} {kv : RecV
     obtain ⟨-, -, ⟨-, -⟩, -, -, -, rfl⟩ := e
     rfl
 
-theorem udOfK_ctorNames {n : Nat} {look : Name → Option (List Name × Expr)} {kv : RecView}
+theorem udOfK_ctorNames {kp : Soulgem.Spec.KProfile} {n : Nat} {look : Name → Option (List Name × Expr)} {kv : RecView}
     {typeOf : Name → Option (List Name × Expr)} {rec : List RBlock} {lps : List Name} {nps : Nat}
-    {tys : List InductiveType} {ud : UDecl} (h : udOfK n look kv typeOf rec lps nps tys = some ud) :
+    {tys : List InductiveType} {ud : UDecl} (h : udOfK kp n look kv typeOf rec lps nps tys = some ud) :
     ud.types.map (fun t => t.ctors.map Prod.fst) = tys.map (fun t => t.ctors.map (·.name)) := by
   unfold udOfK at h
   simp only [bind, Option.bind_eq_some_iff, pure, Option.some.injEq] at h
@@ -107,7 +107,7 @@ theorem udOfK_ctorNames {n : Nat} {look : Name → Option (List Name × Expr)} {
 
 theorem nestedE_ctorNames {core : Name → Bool} {n : Nat} {E : List KDecl} {env : VEnv} {rec : List RBlock} {lps : List Name}
     {nps : Nat} {tys : List InductiveType} {recs : List KRec} {ud : UDecl} {tr : Translated} {b : SBlock} {fams : List Fam}
-    (h : nestedE core n E env rec lps nps tys recs = some (ud, tr, b, fams)) :
+    (h : nestedE km core n E env rec lps nps tys recs = some (ud, tr, b, fams)) :
     (b.types.take ud.types.length).map (fun t => t.ctors.map (·.name)) = tys.map (fun t => t.ctors.map (·.name)) := by
   unfold nestedE at h
   simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, guard, Option.pure_def] at h
@@ -131,7 +131,7 @@ theorem nestedE_ctorNames {core : Name → Bool} {n : Nat} {E : List KDecl} {env
 
 theorem nestedE_names {core : Name → Bool} {n : Nat} {E : List KDecl} {env : VEnv} {rec : List RBlock} {lps : List Name}
     {nps : Nat} {tys : List InductiveType} {recs : List KRec} {ud : UDecl} {tr : Translated} {b : SBlock} {fams : List Fam}
-    (h : nestedE core n E env rec lps nps tys recs = some (ud, tr, b, fams)) :
+    (h : nestedE km core n E env rec lps nps tys recs = some (ud, tr, b, fams)) :
     (b.types.take ud.types.length).map (·.name) = tys.map (·.name) := by
   unfold nestedE at h
   simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, guard, Option.pure_def] at h

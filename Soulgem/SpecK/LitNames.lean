@@ -53,9 +53,9 @@ theorem ConstsOf.dblV_names (hf : ConstsOf f) :
 theorem ConstsOf.repeat_sub (hf : ConstsOf f) (n : Nat) :
     ∀ c ∈ f (Nat.repeat natSuccV n natZeroV), c ∈ natNames := by
   induction n with
-  | zero => simp [Nat.repeat, natZeroV, hf.const, natNames]
+  | zero => simp [Nat.repeat, Nat.iterate, natZeroV, hf.const, natNames]
   | succ n ih =>
-    simp only [Nat.repeat, natSuccV, hf.app, hf.const, List.forall_mem_append, List.forall_mem_singleton]
+    simp only [Nat.repeat, Nat.iterate, natSuccV, hf.app, hf.const, List.forall_mem_append, List.forall_mem_singleton]
     exact ⟨by simp [natNames], ih⟩
 
 theorem ConstsOf.natBGo_sub (hf : ConstsOf f) (k n : Nat) : ∀ c ∈ f (natBGo k n), c ∈ natNames := by

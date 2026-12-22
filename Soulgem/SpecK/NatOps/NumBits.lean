@@ -11,7 +11,7 @@ import all Lean.Level
 
 @[expose] public section
 
-/-! The bitwise family (a file that this repository does not hold §12) -/
+/-! The bitwise family -/
 
 namespace Soulgem.SpecK.NatOps
 open Lean4Lean VExpr VEnv
@@ -61,7 +61,7 @@ def R0 : VExpr :=
 /-- `R0` under K's reflects binder (written as a lift, so a leaf's value does not depend on that binder). -/
 def R : VExpr := h.R0.liftN 1
 
-/-- The body's rows (§12), Δ outermost first. Indices in `S`: q 0, m 1, n 2, K 3, g 4. -/
+/-- The body's rows, Δ outermost first. Indices in `S`: q 0, m 1, n 2, K 3, g 4. -/
 def rows : List (List VExpr × VExpr × VExpr × VExpr) :=
   [(h.S, .app (.app (h.fx.F.liftN 4) (h.fx.stE (.bvar 2) (.bvar 1))) h.fx.recT, h.t1.dt, natTy),
    (h.S, h.t1.dc, natBeq (.bvar 2) (unary 0), boolTy),

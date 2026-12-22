@@ -41,34 +41,34 @@ namespace Sgcheck.U
 open Lean Lean4Lean Soulgem Soulgem.SpecK Soulgem.SpecK.Transfer Lean4Lean.VEnv Soulgem.BlockModel
 
 
-def TypingEnvKR (env : VEnv) (rec : List Spec.RBlock) : Prop :=
-  ∃ ax E envP d, AdmitsKT ax baseU E envP rec ∧ LitsPre E d envP env
+def TypingEnvKR (km : Soulgem.SpecK.KMode) (env : VEnv) (rec : List Spec.RBlock) : Prop :=
+  ∃ ax E envP d, AdmitsKT km ax (baseU km.prof) E envP rec ∧ LitsPre E d envP env
 
-def PlainStage (env : VEnv) (rec : List Spec.RBlock) : Prop :=
+def PlainStage (km : Soulgem.SpecK.KMode) (env : VEnv) (rec : List Spec.RBlock) : Prop :=
   ∃ (ax : List Name) (E : List KDecl) (envP env₀ env' envπ env₁ env₂ : VEnv) (lps : List Name) (nps : Nat) (tys : List InductiveType)
     (recs : List KRec) (n : Nat) (b : Spec.SBlock) (gs : List Gen),
-    AdmitsKT ax baseU E envP rec ∧ PlainPrem baseU E envP env₀ env' envπ rec lps nps tys recs n b ∧
-    plainRefusedB tys b = true ∧
+    AdmitsKT km ax (baseU km.prof) E envP rec ∧ PlainPrem km (baseU km.prof) E envP env₀ env' envπ rec lps nps tys recs n b ∧
+    plainRefusedB km.prof tys b = true ∧
     b.withTypes env₀ = some env₁ ∧ addFold env₁ (ctorConsts b) = some env₂ ∧
-    gs <+: plainGen tys b ∧ Typed env₂ gs env
+    gs <+: plainGen km.prof tys b ∧ Typed env₂ gs env
 
-def NestedStage (env : VEnv) (rec : List Spec.RBlock) : Prop :=
+def NestedStage (km : Soulgem.SpecK.KMode) (env : VEnv) (rec : List Spec.RBlock) : Prop :=
   ∃ (ax : List Name) (E : List KDecl) (envP env₀ env' envπ : VEnv) (lps : List Name) (nps : Nat) (tys : List InductiveType)
     (recs : List KRec) (n : Nat) (ud : Spec.UDecl) (b : Spec.SBlock) (tr : Spec.Translated) (fams : List Spec.Fam)
     (gs : List Gen),
-    AdmitsKT ax baseU E envP rec ∧ NestedPrem baseU E envP env₀ env' envπ rec lps nps tys recs n ud b tr fams ∧
-    gs <+: nestedGen tys tr b ud.types.length rec fams ∧ Typed env₀ gs env ∧
-      nestedDataB tr b ud.types.length = true ∧ Glued.NestedRefused tys tr b ud.types.length rec fams ∧
-      Glued.NestedExtra tr b ud.types.length rec env₀
+    AdmitsKT km ax (baseU km.prof) E envP rec ∧ NestedPrem km (baseU km.prof) E envP env₀ env' envπ rec lps nps tys recs n ud b tr fams ∧
+    gs <+: nestedGen km.prof tys tr b ud.types.length rec fams ∧ Typed env₀ gs env ∧
+      nestedDataB km.prof tr b ud.types.length = true ∧ Glued.NestedRefused km.prof tys tr b ud.types.length rec fams ∧
+      Glued.NestedExtra km.prof tr b ud.types.length rec env₀
 
-def CheckEnvKR (env : VEnv) (rec : List Spec.RBlock) : Prop :=
-  TypingEnvKR env rec ∨ (∃ (env₀ : VEnv) (b : Spec.SBlock), TypingEnvKR env₀ rec ∧
+def CheckEnvKR (km : Soulgem.SpecK.KMode) (env : VEnv) (rec : List Spec.RBlock) : Prop :=
+  TypingEnvKR km env rec ∨ (∃ (env₀ : VEnv) (b : Spec.SBlock), TypingEnvKR km env₀ rec ∧
     (∀ t ∈ b.types, env₀.IsType b.uvars [] t.type) ∧ b.withTypes env₀ = some env) ∨
-  PlainStage env rec ∨ NestedStage env rec
+  PlainStage km env rec ∨ NestedStage km env rec
 
 /-- `CheckEnvKR` with the records forgotten. -/
-def TypingEnvK (env : VEnv) : Prop := ∃ rec, TypingEnvKR env rec
-def CheckEnvK (env : VEnv) : Prop := ∃ rec, CheckEnvKR env rec
+def TypingEnvK (km : Soulgem.SpecK.KMode) (env : VEnv) : Prop := ∃ rec, TypingEnvKR km env rec
+def CheckEnvK (km : Soulgem.SpecK.KMode) (env : VEnv) : Prop := ∃ rec, CheckEnvKR km env rec
 
 structure MetaK (env : VEnv) : Prop where
   ordered : env.Ordered
@@ -90,9 +90,9 @@ def InjAt (env : VEnv) (S : Name) : Prop :=
     env.IsDefEq U Γ (as.foldl .app (.const S ls)) (as'.foldl .app (.const S ls')) (.sort u) →
     List.Forall₂ (env.IsDefEqU U Γ) as as'
 
-def FormerInjK : Prop := ∀ env rec, CheckEnvKR env rec → ∀ S, FormerOf rec S → InjAt env S
+def FormerInjK (km : Soulgem.SpecK.KMode) : Prop := ∀ env rec, CheckEnvKR km env rec → ∀ S, FormerOf rec S → InjAt env S
 
-def PiInjK : Prop := (∀ env, CheckEnvK env → MetaK env) ∧ FormerInjK
+def PiInjK (km : Soulgem.SpecK.KMode) : Prop := (∀ env, CheckEnvK km env → MetaK env) ∧ FormerInjK km
 
 /-! ## The state's meaning -/
 
@@ -265,5 +265,9 @@ structure StOK (env : VEnv) (U : Nat) (st : St) : Prop where
   eqv {a b} : (a, b) ∈ st.eqv → a < st.s.size ∧ b < st.s.size ∧ EqQ env U a b true st
   il {i ls j} : st.il[(i, ls)]? = some j → i < st.s.size ∧ j < st.s.size ∧
     (ls.isEmpty ∧ j = i ∨ ¬ls.isEmpty ∧ LLR ls st.s i j)
+  nat {n i} : st.nat[n]? = some i → i < st.s.size ∧ (∀ L k, st.s.tm i L k = Soulgem.Spec.natB n) ∧
+    st.s.lvl i = 0 ∧ st.s.rng i = 0
+  lit {i n} : st.lit[i]? = some n → i < st.s.size ∧ (∀ L k, st.s.tm i L k = Soulgem.Spec.natB n) ∧
+    st.s.lvl i = 0 ∧ st.s.rng i = 0
 
 end Sgcheck.U

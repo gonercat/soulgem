@@ -33,8 +33,8 @@ open Lean Lean4Lean Lean4Lean.VEnv Lean4Lean.VEnv.Glued Soulgem.BlockModel Soulg
 
 variable {K : Base} {O : Oracle} {E : VEnv} {b : SBlock} {c : SCtor} {ls : List VLevel}
 
-theorem canon_fit_le (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hE : E.Ordered)
-    (hv : Valid K O E) (H : EtaBase E b c) (hls : ∀ l ∈ ls, l.WF K.U)
+theorem canon_fit_le {kp : Soulgem.Spec.KProfile} (hKo : K.env.Ordered) (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (hE : E.Ordered)
+    (hv : Valid K O E) (H : EtaBase kp E b c) (hls : ∀ l ∈ ls, l.WF K.U)
     {k : Nat} (hk : k ≤ c.fields.length)
     {esP : List (VExpr × VExpr × List Tok)} {σP : VExpr.Subst} {ρP : SEnv}
     (hTelP : TelRaw K O (b.params.map (VExpr.instL ls)) .id ρnil esP σP ρP)
@@ -76,8 +76,8 @@ def ChainPkg (K : Base) (E : VEnv) (b : SBlock) (c : SCtor) (ls : List VLevel) (
     y = mkChain fE (.cnil (b.types[0]!).name c.name L) ∧ List.Forall₂ (· ≈ ·) L ls ∧
     ChainOK K Pt m T fE (.cnil (b.types[0]!).name c.name L) ∧ ChainData K E b c ls σP m as fE
 
-theorem chainPkg_of_real {esP : List (VExpr × VExpr × List Tok)} {σP : VExpr.Subst} {ρP : SEnv}
-    (R : RuleCtx K O E b c ls esP σP ρP) (hη : K.etaT (b.types[0]!).name) {Pt : Tok → Prop}
+theorem chainPkg_of_real {kp : Soulgem.Spec.KProfile} {esP : List (VExpr × VExpr × List Tok)} {σP : VExpr.Subst} {ρP : SEnv}
+    (R : RuleCtx kp K O E b c ls esP σP ρP) (hη : K.etaT (b.types[0]!).name) {Pt : Tok → Prop}
     (hPt : ∀ τ, Pt τ → Down K (TT K O b (b.types[0]!).name c.name ls (Spec.vars esP.length 0 b.nparams)
       (entσ .id esP) (entρ ρnil esP)) τ)
     {m : VExpr} {y : Tok} (hy : RealAt K Pt m (((b.Sd b.nparams).instL ls).subst σP) y) :
@@ -93,8 +93,8 @@ def chainLs : Tok → List VLevel
   | _ => []
 
 
-theorem ent_of_chain {esP : List (VExpr × VExpr × List Tok)} {σP : VExpr.Subst} {ρP : SEnv}
-    (R : RuleCtx K O E b c ls esP σP ρP) (hη : K.etaT (b.types[0]!).name) {Pt : Tok → Prop} {m : VExpr}
+theorem ent_of_chain {kp : Soulgem.Spec.KProfile} {esP : List (VExpr × VExpr × List Tok)} {σP : VExpr.Subst} {ρP : SEnv}
+    (R : RuleCtx kp K O E b c ls esP σP ρP) (hη : K.etaT (b.types[0]!).name) {Pt : Tok → Prop} {m : VExpr}
     {T : VExpr} {X : List Tok} (hX : ∀ y ∈ X, ChainPkg K E b c ls σP m Pt T y)
     {z : Tok} (hz : ChainPkg K E b c ls σP m Pt T z)
     (htok : ∀ (fZ : List (VExpr × VExpr × List Tok)) (L : List VLevel),
@@ -103,7 +103,7 @@ theorem ent_of_chain {esP : List (VExpr × VExpr × List Tok)} {σP : VExpr.Subs
     Ent K X z := by
   obtain ⟨fZ, L, as, rfl, hLz, hokz, hDz⟩ := hz
   have htok := htok fZ L rfl
-  have hrls := blockLs_lsOf (b := b) R.hlen
+  have hrls := blockLs_lsOf (kp := kp) (b := b) R.hlen
   by_cases hXe : X = []
   · subst hXe
     unfold ChainOK at hokz
@@ -164,9 +164,9 @@ theorem ent_of_chain {esP : List (VExpr × VExpr × List Tok)} {σP : VExpr.Subs
 abbrev EtaPt (K : Base) (O : Oracle) (b : SBlock) (ls : List VLevel) (σP : VExpr.Subst) (ρP : SEnv) : Tok → Prop :=
   Down K (Raw K O ((b.Sd b.nparams).instL ls) σP ρP)
 
-structure EtaX (K : Base) (O : Oracle) (E : VEnv) (b : SBlock) (c : SCtor) (ls : List VLevel)
+structure EtaX (kp : Soulgem.Spec.KProfile) (K : Base) (O : Oracle) (E : VEnv) (b : SBlock) (c : SCtor) (ls : List VLevel)
     (esP : List (VExpr × VExpr × List Tok)) (σP : VExpr.Subst) (ρP : SEnv) (m : VExpr) (X : List Tok) : Prop where
-  R : RuleCtx K O E b c ls esP σP ρP
+  R : RuleCtx kp K O E b c ls esP σP ρP
   hη : K.etaT (b.types[0]!).name
   hPt : ∀ τ, EtaPt K O b ls σP ρP τ → Down K (TT K O b (b.types[0]!).name c.name ls (Spec.vars esP.length 0 b.nparams)
     (entσ .id esP) (entρ ρnil esP)) τ
@@ -175,13 +175,13 @@ structure EtaX (K : Base) (O : Oracle) (E : VEnv) (b : SBlock) (c : SCtor) (ls :
 
 variable {esP : List (VExpr × VExpr × List Tok)} {σP : VExpr.Subst} {ρP : SEnv} {m : VExpr} {X : List Tok}
 
-theorem EtaX.pkg (H : EtaX K O E b c ls esP σP ρP m X) : ∀ y ∈ X,
+theorem EtaX.pkg {kp : Soulgem.Spec.KProfile} (H : EtaX kp K O E b c ls esP σP ρP m X) : ∀ y ∈ X,
     ChainPkg K E b c ls σP m (EtaPt K O b ls σP ρP) (((b.Sd b.nparams).instL ls).subst σP) y :=
   fun y hy => chainPkg_of_real H.R H.hη H.hPt (H.hXr y hy)
 
-theorem EtaX.canon (H : EtaX K O E b c ls esP σP ρP m X) :
+theorem EtaX.canon {kp : Soulgem.Spec.KProfile} (H : EtaX kp K O E b c ls esP σP ρP m X) :
     ∃ (σC : VExpr.Subst) (ρC : SEnv), TelRaw K O (((c.fields.map (·.ty)).take c.fields.length).map (VExpr.instL ls))
-      σP ρP ((List.range c.fields.length).map (b.canonE c ls σP m X)) σC ρC :=
+      σP ρP ((List.range c.fields.length).map (b.canonE kp c ls σP m X)) σC ρC :=
   canon_telraw H.R H.hPt H.hm (fun y hy => by
     obtain ⟨fE, L, as, rfl, -, -, hD⟩ := H.pkg y hy
     exact ⟨fE, L, as, rfl, H.hXr _ hy, hD⟩) c.fields.length (Nat.le_refl _)
@@ -195,27 +195,27 @@ structure RowCtx (K : Base) (P : RowKind) (b : SBlock) : Prop where
   hcT : K.env.constants (b.types[0]!).name = some ⟨b.uvars, (b.types[0]!).type⟩
   hcC : K.env.constants (iCtor b 0 0).name = some ⟨b.uvars, (iCtor b 0 0).type⟩
 
-theorem lsOf_wf (F : EtaFacts b c) {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U) : ∀ l ∈ b.lsOf ls, l.WF K.U := by
+theorem lsOf_wf {kp : Soulgem.Spec.KProfile} (F : EtaFacts kp b c) {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U) : ∀ l ∈ b.lsOf kp ls, l.WF K.U := by
   intro l hl
   simp only [lsOf, F.large, ite_true, List.mem_cons] at hl
   rcases hl with rfl | hl
   · exact trivial
   · exact hls l hl
 
-theorem eta_ctor_row {P : RowKind} (RC : RowCtx K P b)
-    (H : EtaX K (rowO K P) E b c ls esP σP ρP m X) {y0 : Tok} (hy0 : y0 ∈ X) :
+theorem eta_ctor_row {kp : Soulgem.Spec.KProfile} {P : RowKind} (RC : RowCtx K P b)
+    (H : EtaX kp K (rowO K P) E b c ls esP σP ρP m X) {y0 : Tok} (hy0 : y0 ∈ X) :
     ∃ esC : List (VExpr × VExpr × List Tok),
-      esC.map (·.2) = (esP ++ (List.range c.fields.length).map (b.canonE c ls σP m X)).map (·.2) ∧
+      esC.map (·.2) = (esP ++ (List.range c.fields.length).map (b.canonE kp c ls σP m X)).map (·.2) ∧
       (∀ k (_hk : k < c.fields.length) (h : b.nparams + k < esC.length),
-        esC[b.nparams + k]'h = b.canonE c ls σP m X k) ∧
+        esC[b.nparams + k]'h = b.canonE kp c ls σP m X k) ∧
       rowO K P c.name ls (lamN esC (mkChain (esC.drop b.nparams) (.cnil (b.types[0]!).name c.name ls))) := by
   have R := H.R
   have F := R.H.facts
   have hls' := lsOf_wf F R.hls
   obtain ⟨σC, ρC, hcan⟩ := H.canon
-  have hrls := blockLs_lsOf (b := b) R.hlen
-  have hM : TelRaw K (rowO K P) (midTgt b 0 0 (b.lsOf ls)) .id ρnil
-      (esP ++ (List.range c.fields.length).map (b.canonE c ls σP m X)) σC ρC := by
+  have hrls := blockLs_lsOf (kp := kp) (b := b) R.hlen
+  have hM : TelRaw K (rowO K P) (midTgt kp b 0 0 (b.lsOf kp ls)) .id ρnil
+      (esP ++ (List.range c.fields.length).map (b.canonE kp c ls σP m X)) σC ρC := by
     have := TelRaw.append R.hTelP hcan
     rw [List.take_of_length_le (by simp)] at this
     simp only [midTgt, iCtor_eta F, hrls, List.map_append]
@@ -223,7 +223,7 @@ theorem eta_ctor_row {P : RowKind} (RC : RowCtx K P b)
   have hF := R.H.ctorFacts
   obtain ⟨esC, hCt, hmap⟩ := TelRaw.convS R.hKo R.hΓ₀ R.H.ordered R.hv hM (hF.convCtor hls') trivial
     (fits_nil _ _ _)
-  have hesM : (esP ++ (List.range c.fields.length).map (b.canonE c ls σP m X)).length = b.nparams + c.fields.length := by
+  have hesM : (esP ++ (List.range c.fields.length).map (b.canonE kp c ls σP m X)).length = b.nparams + c.fields.length := by
     simp [R.hesP]
   have hCl : esC.length = b.nparams + c.fields.length := by
     have := congrArg List.length hmap
@@ -249,7 +249,7 @@ theorem eta_ctor_row {P : RowKind} (RC : RowCtx K P b)
       List.mem_flatMap.2 ⟨y0, hy0, by rw [e0, fldToks_mkChain _ _ _ _ _ hk]; exact hu⟩
     rw [hem] at this
     exact absurd this (List.not_mem_nil)
-  have hl : ¬b.level.inst (blockLs b (b.lsOf ls)) ≈ .zero := by rw [hrls]; exact hD0.hlev
+  have hl : ¬b.level.inst (blockLs kp b (b.lsOf kp ls)) ≈ .zero := by rw [hrls]; exact hD0.hlev
   have hidx : (iCtor b 0 0).idx.length = (b.types[0]!).indices.length := by
     rw [iCtor_eta F, F.idx, F.tidx]
   have hηI : K.etaT (b.types[0]!).name → (b.types[0]!).indices = [] := fun _ => F.tidx
@@ -261,15 +261,15 @@ theorem eta_ctor_row {P : RowKind} (RC : RowCtx K P b)
     rw [getElem_map_snd_eq hmap h (by omega), List.getElem_append_right (by simp [R.hesP])]
     simp [R.hesP, canonE])
   have hfc : (iCtor b 0 0).fields.length = c.fields.length := by rw [iCtor_eta F]
-  have hM2 : b.nparams + k < (esP ++ (List.range c.fields.length).map (b.canonE c ls σP m X)).length := by omega
+  have hM2 : b.nparams + k < (esP ++ (List.range c.fields.length).map (b.canonE kp c ls σP m X)).length := by omega
   have e1 := TelRaw.entry_type hCt (b.nparams + k) h (by simp [ctorTel, hF.plen]; omega)
   have e2 := TelRaw.entry_type hM (b.nparams + k) hM2 (by rw [midTgt_length]; simp [iCtor_eta F]; omega)
   have hsnd : ((esC.take (b.nparams + k)).map (·.2)) =
-      (((esP ++ (List.range c.fields.length).map (b.canonE c ls σP m X)).take (b.nparams + k)).map (·.2)) := by
+      (((esP ++ (List.range c.fields.length).map (b.canonE kp c ls σP m X)).take (b.nparams + k)).map (·.2)) := by
     rw [List.map_take, List.map_take, hmap]
   rw [(ent_congr hsnd .id ρnil).1] at e1
-  have h1 : (ctorTel b 0 0 (b.lsOf ls))[b.nparams + k]'(by simp [ctorTel, hF.plen]; omega) =
-      (midTgt b 0 0 (b.lsOf ls))[b.nparams + k]'(by rw [midTgt_length]; simp [iCtor_eta F]; omega) := by
+  have h1 : (ctorTel kp b 0 0 (b.lsOf kp ls))[b.nparams + k]'(by simp [ctorTel, hF.plen]; omega) =
+      (midTgt kp b 0 0 (b.lsOf kp ls))[b.nparams + k]'(by rw [midTgt_length]; simp [iCtor_eta F]; omega) := by
     have hkf : k < (iCtor b 0 0).fields.length := by rw [iCtor_eta F]; exact hk
     rw [midTgt_field hkf]
     simp only [ctorTel, List.getElem_map]
@@ -280,14 +280,14 @@ theorem eta_ctor_row {P : RowKind} (RC : RowCtx K P b)
 
 
 
-theorem eta_out_ent {P : RowKind} (H : EtaX K (rowO K P) E b c ls esP σP ρP m X)
+theorem eta_out_ent {kp : Soulgem.Spec.KProfile} {P : RowKind} (H : EtaX kp K (rowO K P) E b c ls esP σP ρP m X)
     {esC : List (VExpr × VExpr × List Tok)}
     (hCl : esC.length = b.nparams + c.fields.length)
     (hfld : ∀ k (_hk : k < c.fields.length) (h : b.nparams + k < esC.length),
-        esC[b.nparams + k]'h = b.canonE c ls σP m X k) {y : Tok} (hy : y ∈ X) :
+        esC[b.nparams + k]'h = b.canonE kp c ls σP m X k) {y : Tok} (hy : y ∈ X) :
     Ent K [mkChain (esC.drop b.nparams) (.cnil (b.types[0]!).name c.name ls)] y := by
   have R := H.R
-  have hrls := blockLs_lsOf (b := b) R.hlen
+  have hrls := blockLs_lsOf (kp := kp) (b := b) R.hlen
   obtain ⟨fE, L, as, rfl, hL, -, hD⟩ := H.pkg y hy
   have hdl : (esC.drop b.nparams).length = c.fields.length := by simp; omega
   have key := ent_join (K := K) (I := (b.types[0]!).name) (c := c.name) (L := L) fE
@@ -296,7 +296,7 @@ theorem eta_out_ent {P : RowKind} (H : EtaX K (rowO K P) E b c ls esP σP ρP m 
     (fun p hp k hk hk' => by
       simp at hp; subst hp
       have hkc : k < c.fields.length := by rw [← hD.hT]; exact hk
-      have hd : (esC.drop b.nparams)[k]'hk' = b.canonE c ls σP m X k := by
+      have hd : (esC.drop b.nparams)[k]'hk' = b.canonE kp c ls σP m X k := by
         rw [List.getElem_drop]; exact hfld k hkc _
       have ty := chain_ty R.hKo R.hΓ₀ R.hv.le R.H R.hctx R.hls hrls R.W0 hD k hkc
       have py := projm_chain R.hKo R.hΓ₀ R.hv.le R.H R.hctx R.hls hrls R.W0 hD.hA (by simp [hD.hT]) hD.hsp
@@ -307,7 +307,7 @@ theorem eta_out_ent {P : RowKind} (H : EtaX K (rowO K P) E b c ls esP σP ρP m 
     (fun k hk u hu => by
       have hkc : k < c.fields.length := by rw [← hD.hT]; exact hk
       refine Down.self ⟨(esC.drop b.nparams, ls), by simp, by simp; omega, ?_⟩
-      have hd : (esC.drop b.nparams)[k]'(by omega) = b.canonE c ls σP m X k := by
+      have hd : (esC.drop b.nparams)[k]'(by omega) = b.canonE kp c ls σP m X k := by
         rw [List.getElem_drop]; exact hfld k hkc _
       rw [hd]
       simp only [canonE]
@@ -315,12 +315,12 @@ theorem eta_out_ent {P : RowKind} (H : EtaX K (rowO K P) E b c ls esP σP ρP m 
   simpa using key
 
 
-theorem mconv {esP : List (VExpr × VExpr × List Tok)} {σP : VExpr.Subst} {ρP : SEnv}
-    (R : RuleCtx K O E b c ls esP σP ρP) {m : VExpr} {as : List (VExpr × VExpr)}
+theorem mconv {kp : Soulgem.Spec.KProfile} {esP : List (VExpr × VExpr × List Tok)} {σP : VExpr.Subst} {ρP : SEnv}
+    (R : RuleCtx kp K O E b c ls esP σP ρP) {m : VExpr} {as : List (VExpr × VExpr)}
     {fE : List (VExpr × VExpr × List Tok)} (hD : ChainData K E b c ls σP m as fE) :
-    K.env.IsDefEq K.U K.Γ m (((b.mkTm c b.nparams).instL ls).subst (tσ σP (b.projms c ls (σP.cons m) c.fields.length)))
+    K.env.IsDefEq K.U K.Γ m (((b.mkTm c b.nparams).instL ls).subst (tσ σP (b.projms kp c ls (σP.cons m) c.fields.length)))
       (((b.Sd b.nparams).instL ls).subst σP) := by
-  have hrls := blockLs_lsOf (b := b) R.hlen
+  have hrls := blockLs_lsOf (kp := kp) (b := b) R.hlen
   have hT : (fE.map (·.2.1)).length = c.fields.length := by simp [hD.hT]
   have ih := projm_chain R.hKo R.hΓ₀ R.hv.le R.H R.hctx R.hls hrls R.W0 hD.hA hT hD.hsp hD.hmk hD.hseA
   have Q := projs_se R.hKo R.hΓ₀ R.hv.le R.H R.hls R.W0 (m := m) hT (n := c.fields.length) (Nat.le_refl _)
@@ -332,7 +332,7 @@ theorem mconv {esP : List (VExpr × VExpr × List Tok)} {σP : VExpr.Subst} {ρP
   have hI2 := hI.substDF R.hKo SE.left.wf R.hΓ₀ SE
   have h1 := hD.hmk
   unfold mkAt at h1
-  have hSd := Sd_tau (b := b) (c := c) (b.lsOf ls) (es := chainEnts as (fE.map (·.2.1)))
+  have hSd := Sd_tau (kp := kp) (b := b) (c := c) (b.lsOf kp ls) (es := chainEnts as (fE.map (·.2.1)))
     (by rw [chainEnts_length, hD.hA, hT])
   rw [blockLs_lsOf R.hlen, chainEnts_σ hD.hA, chainEnts_σP hD.hA] at hSd
   rw [hSd] at hI2
@@ -344,28 +344,28 @@ theorem mconv {esP : List (VExpr × VExpr × List Tok)} {σP : VExpr.Subst} {ρP
   exact h1.trans (hTy.defeq hI2)
 
 
-theorem EtaX.full (H : EtaX K O E b c ls esP σP ρP m X) :
+theorem EtaX.full {kp : Soulgem.Spec.KProfile} (H : EtaX kp K O E b c ls esP σP ρP m X) :
     ∃ (σC : VExpr.Subst) (ρC : SEnv),
       TelRaw K O ((b.params ++ c.fields.map (·.ty)).map (VExpr.instL ls)) .id ρnil
-        (esP ++ (List.range c.fields.length).map (b.canonE c ls σP m X)) σC ρC := by
+        (esP ++ (List.range c.fields.length).map (b.canonE kp c ls σP m X)) σC ρC := by
   obtain ⟨σC, ρC, hcan⟩ := H.canon
   refine ⟨σC, ρC, ?_⟩
   have := TelRaw.append H.R.hTelP hcan
   rw [List.take_of_length_le (by simp)] at this
   simpa [List.map_append] using this
 
-theorem raw_canon_var (H : EtaX K O E b c ls esP σP ρP m X) {a : Nat} (ha : a < c.fields.length)
+theorem raw_canon_var {kp : Soulgem.Spec.KProfile} (H : EtaX kp K O E b c ls esP σP ρP m X) {a : Nat} (ha : a < c.fields.length)
     {σC : VExpr.Subst} {ρC : SEnv}
     (hcan : TelRaw K O (((c.fields.map (·.ty)).take c.fields.length).map (VExpr.instL ls)) σP ρP
-      ((List.range c.fields.length).map (b.canonE c ls σP m X)) σC ρC) :
+      ((List.range c.fields.length).map (b.canonE kp c ls σP m X)) σC ρC) :
     Raw K O ((Spec.var (b.nparams + c.fields.length) (b.nparams + a)).instL ls) σC ρC =
-      (· ∈ (b.canonE c ls σP m X a).2.2) := by
+      (· ∈ (b.canonE kp c ls σP m X a).2.2) := by
   have R := H.R
-  have hρ : ρC = entρ ρnil (esP ++ (List.range c.fields.length).map (b.canonE c ls σP m X)) := by
+  have hρ : ρC = entρ ρnil (esP ++ (List.range c.fields.length).map (b.canonE kp c ls σP m X)) := by
     rw [entρ_append, ← (TelRaw.ent R.hTelP).2, ← (TelRaw.ent hcan).2]
-  have hl : (esP ++ (List.range c.fields.length).map (b.canonE c ls σP m X)).length =
+  have hl : (esP ++ (List.range c.fields.length).map (b.canonE kp c ls σP m X)).length =
       b.nparams + c.fields.length := by simp [R.hesP]
-  have hi : b.nparams + a < (esP ++ (List.range c.fields.length).map (b.canonE c ls σP m X)).length := by omega
+  have hi : b.nparams + a < (esP ++ (List.range c.fields.length).map (b.canonE kp c ls σP m X)).length := by omega
   have hv := var_entρ hi ρnil
   rw [hl, ← hρ] at hv
   have : (Spec.var (b.nparams + c.fields.length) (b.nparams + a)).instL ls =
@@ -375,12 +375,12 @@ theorem raw_canon_var (H : EtaX K O E b c ls esP σP ρP m X) {a : Nat} (ha : a 
   rw [hv, List.getElem_append_right (by simp [R.hesP])]
   simp [R.hesP, canonE]
 
-theorem proj_join (H : EtaX K O E b c ls esP σP ρP m X) {a : Nat} (ha : a < c.fields.length)
+theorem proj_join {kp : Soulgem.Spec.KProfile} (H : EtaX kp K O E b c ls esP σP ρP m X) {a : Nat} (ha : a < c.fields.length)
     {σC : VExpr.Subst} {ρC : SEnv}
     (hcan : TelRaw K O (((c.fields.map (·.ty)).take c.fields.length).map (VExpr.instL ls)) σP ρP
-      ((List.range c.fields.length).map (b.canonE c ls σP m X)) σC ρC) (u : Tok) :
-    Obs K O ((b.projVM 0 c (b.nparams + c.fields.length) (b.mkTm c b.nparams) a).instL ls) σC ρC u ↔
-      Down K (· ∈ (b.canonE c ls σP m X a).2.2) u := by
+      ((List.range c.fields.length).map (b.canonE kp c ls σP m X)) σC ρC) (u : Tok) :
+    Obs K O ((b.projVM kp 0 c (b.nparams + c.fields.length) (b.mkTm c b.nparams) a).instL ls) σC ρC u ↔
+      Down K (· ∈ (b.canonE kp c ls σP m X a).2.2) u := by
   have R := H.R
   have hΓk : OnCtx ((b.fieldCtx c c.fields.length).map (VExpr.instL ls)) (E.IsType K.U) :=
     (fieldCtx_ok R.H.toEtaBase c.fields.length (Nat.le_refl _)).instL R.hls
@@ -394,23 +394,23 @@ theorem proj_join (H : EtaX K O E b c ls esP σP ρP m X) {a : Nat} (ha : a < c.
   rw [hraw]
 
 
-theorem proj_subst (H : EtaX K O E b c ls esP σP ρP m X) {a : Nat} (ha : a < c.fields.length)
+theorem proj_subst {kp : Soulgem.Spec.KProfile} (H : EtaX kp K O E b c ls esP σP ρP m X) {a : Nat} (ha : a < c.fields.length)
     {σC : VExpr.Subst} {ρC : SEnv}
     (hcan : TelRaw K O (((c.fields.map (·.ty)).take c.fields.length).map (VExpr.instL ls)) σP ρP
-      ((List.range c.fields.length).map (b.canonE c ls σP m X)) σC ρC) (u : Tok) :
-    Obs K O ((b.projB c a).instL ls) (σP.cons (((b.mkTm c b.nparams).instL ls).subst σC))
+      ((List.range c.fields.length).map (b.canonE kp c ls σP m X)) σC ρC) (u : Tok) :
+    Obs K O ((b.projB kp c a).instL ls) (σP.cons (((b.mkTm c b.nparams).instL ls).subst σC))
       (ρP.cons (Raw K O ((b.mkTm c b.nparams).instL ls) σC ρC)) u ↔
-    Obs K O ((b.projVM 0 c (b.nparams + c.fields.length) (b.mkTm c b.nparams) a).instL ls) σC ρC u := by
+    Obs K O ((b.projVM kp 0 c (b.nparams + c.fields.length) (b.mkTm c b.nparams) a).instL ls) σC ρC u := by
   have R := H.R
   have e := projVM_subst_nat R.H R.H.hc R.hctx ha (D := b.nparams + c.fields.length) (by omega) (b.mkTm c b.nparams)
-  have e2 : (b.projVM 0 c (b.nparams + c.fields.length) (b.mkTm c b.nparams) a).instL ls =
-      ((b.projB c a).instL ls).subst (fun i => ((tσ .id (vars (b.nparams + c.fields.length) 0 b.nparams ++
+  have e2 : (b.projVM kp 0 c (b.nparams + c.fields.length) (b.mkTm c b.nparams) a).instL ls =
+      ((b.projB kp c a).instL ls).subst (fun i => ((tσ .id (vars (b.nparams + c.fields.length) 0 b.nparams ++
         [b.mkTm c b.nparams])) i).instL ls) := by
     rw [← e, instL_subst]; rfl
   have hcl := (projB_closed R.H R.hctx ha).instL (ls := ls)
-  have hσ : σC = entσ σP ((List.range c.fields.length).map (b.canonE c ls σP m X)) := (TelRaw.ent hcan).1
-  have hρ : ρC = entρ ρP ((List.range c.fields.length).map (b.canonE c ls σP m X)) := (TelRaw.ent hcan).2
-  have hnf : ((List.range c.fields.length).map (b.canonE c ls σP m X)).length = c.fields.length := by simp
+  have hσ : σC = entσ σP ((List.range c.fields.length).map (b.canonE kp c ls σP m X)) := (TelRaw.ent hcan).1
+  have hρ : ρC = entρ ρP ((List.range c.fields.length).map (b.canonE kp c ls σP m X)) := (TelRaw.ent hcan).2
+  have hnf : ((List.range c.fields.length).map (b.canonE kp c ls σP m X)).length = c.fields.length := by simp
   have hσ' : ∀ j, j < b.nparams → σC (c.fields.length + j) = σP j := fun j _ => by
     rw [hσ, entσ_apply, dite_eq_right (by rw [hnf]; omega), hnf]; congr 1; omega
   have hρ' : ∀ j, j < b.nparams → ρC (c.fields.length + j) = ρP j := fun j _ => by
@@ -425,7 +425,7 @@ theorem proj_subst (H : EtaX K O E b c ls esP σP ρP m X) {a : Nat} (ha : a < c
   have hτ1' : ∀ i, τ1 i = ((tσ .id (vars (b.nparams + c.fields.length) 0 b.nparams ++
         [b.mkTm c b.nparams])) i).instL ls := fun i => by rw [← hτ1]
   rw [e2]
-  refine Iff.trans ?_ (obs_subst (O := O) ((b.projB c a).instL ls) τ1 σC ρC u).symm
+  refine Iff.trans ?_ (obs_subst (O := O) ((b.projB kp c a).instL ls) τ1 σC ρC u).symm
   have hσe : ∀ i < b.nparams + 1, (σP.cons (((b.mkTm c b.nparams).instL ls).subst σC)) i =
       (VExpr.Subst.comp τ1 σC) i := by
     intro i hi
@@ -449,20 +449,20 @@ theorem proj_subst (H : EtaX K O E b c ls esP σP ρP m X) {a : Nat} (ha : a < c
       simp only [Spec.var, VExpr.instL]
       show ρP j = ρC _
       rw [← hρ' j hj]; congr 1; omega
-  have hRaw : Raw K O ((b.projB c a).instL ls) (σP.cons (((b.mkTm c b.nparams).instL ls).subst σC))
+  have hRaw : Raw K O ((b.projB kp c a).instL ls) (σP.cons (((b.mkTm c b.nparams).instL ls).subst σC))
       (ρP.cons (Raw K O ((b.mkTm c b.nparams).instL ls) σC ρC)) =
-      Raw K O ((b.projB c a).instL ls) (VExpr.Subst.comp τ1 σC) (fun i => Raw K O (τ1 i) σC ρC) :=
+      Raw K O ((b.projB kp c a).instL ls) (VExpr.Subst.comp τ1 σC) (fun i => Raw K O (τ1 i) σC ρC) :=
     funext fun t => propext ⟨Raw_closed hcl hσe hρe t, Raw_closed hcl (fun i hi => (hσe i hi).symm)
       (fun i hi => (hρe i hi).symm) t⟩
   unfold Obs
   rw [hRaw]
 
 
-theorem canon_shift (_H : EtaX K O E b c ls esP σP ρP m X) {σC : VExpr.Subst} {ρC : SEnv}
+theorem canon_shift {kp : Soulgem.Spec.KProfile} (_H : EtaX kp K O E b c ls esP σP ρP m X) {σC : VExpr.Subst} {ρC : SEnv}
     (hcan : TelRaw K O (((c.fields.map (·.ty)).take c.fields.length).map (VExpr.instL ls)) σP ρP
-      ((List.range c.fields.length).map (b.canonE c ls σP m X)) σC ρC) :
+      ((List.range c.fields.length).map (b.canonE kp c ls σP m X)) σC ρC) :
     (∀ j, σC (c.fields.length + j) = σP j) ∧ (∀ j, ρC (c.fields.length + j) = ρP j) := by
-  have hnf : ((List.range c.fields.length).map (b.canonE c ls σP m X)).length = c.fields.length := by simp
+  have hnf : ((List.range c.fields.length).map (b.canonE kp c ls σP m X)).length = c.fields.length := by simp
   constructor
   · intro j
     rw [(TelRaw.ent hcan).1, entσ_apply, dite_eq_right (by rw [hnf]; omega), hnf]; congr 1; omega
@@ -478,9 +478,9 @@ theorem sd_shift (ls : List VLevel) :
   rw [← h, liftN_shiftS, instL_subst]
   rfl
 
-theorem sd_raw (H : EtaX K O E b c ls esP σP ρP m X) {σC : VExpr.Subst} {ρC : SEnv}
+theorem sd_raw {kp : Soulgem.Spec.KProfile} (H : EtaX kp K O E b c ls esP σP ρP m X) {σC : VExpr.Subst} {ρC : SEnv}
     (hcan : TelRaw K O (((c.fields.map (·.ty)).take c.fields.length).map (VExpr.instL ls)) σP ρP
-      ((List.range c.fields.length).map (b.canonE c ls σP m X)) σC ρC) :
+      ((List.range c.fields.length).map (b.canonE kp c ls σP m X)) σC ρC) :
     Raw K O ((b.Sd (b.nparams + c.fields.length)).instL ls) σC ρC = Raw K O ((b.Sd b.nparams).instL ls) σP ρP ∧
     ((b.Sd (b.nparams + c.fields.length)).instL ls).subst σC = ((b.Sd b.nparams).instL ls).subst σP := by
   obtain ⟨hs, hr⟩ := canon_shift H hcan
@@ -502,7 +502,7 @@ theorem sd_raw (H : EtaX K O E b c ls esP σP ρP m X) {σC : VExpr.Subst} {ρC 
       show σC (i + c.fields.length) = _; rw [Nat.add_comm]; exact hs i
 
 
-theorem params_fit (H : EtaX K O E b c ls esP σP ρP m X) :
+theorem params_fit {kp : Soulgem.Spec.KProfile} (H : EtaX kp K O E b c ls esP σP ρP m X) :
     Sound K O (b.params.reverse.map (VExpr.instL ls)) ((b.Sd b.nparams).instL ls) ((b.Sd b.nparams).instL ls)
       (.sort (H.R.hctx.2.2.choose.inst ls)) ∧
     Fits K O (b.params.reverse.map (VExpr.instL ls)) σP σP ρP := by
@@ -519,9 +519,9 @@ theorem params_fit (H : EtaX K O E b c ls esP σP ρP m X) :
       (esC := []) (σC := σP) (ρC := ρP) (by simpa using TelRaw.nil)
     simpa [fieldCtx, List.map_reverse] using this
 
-theorem Mtok_real (H : EtaX K O E b c ls esP σP ρP m X) {σC : VExpr.Subst} {ρC : SEnv}
+theorem Mtok_real {kp : Soulgem.Spec.KProfile} (H : EtaX kp K O E b c ls esP σP ρP m X) {σC : VExpr.Subst} {ρC : SEnv}
     (hcan : TelRaw K O (((c.fields.map (·.ty)).take c.fields.length).map (VExpr.instL ls)) σP ρP
-      ((List.range c.fields.length).map (b.canonE c ls σP m X)) σC ρC)
+      ((List.range c.fields.length).map (b.canonE kp c ls σP m X)) σC ρC)
     (hconvm : K.env.IsDefEq K.U K.Γ m (((b.mkTm c b.nparams).instL ls).subst σC)
       (((b.Sd b.nparams).instL ls).subst σP)) (t : Tok)
     (ht : Raw K O ((b.mkTm c b.nparams).instL ls) σC ρC t) :
@@ -542,9 +542,9 @@ theorem Mtok_real (H : EtaX K O E b c ls esP σP ρP m X) {σC : VExpr.Subst} {�
   rw [← hraw]; exact hτ
 
 
-theorem fits_major (H : EtaX K O E b c ls esP σP ρP m X) {σC : VExpr.Subst} {ρC : SEnv}
+theorem fits_major {kp : Soulgem.Spec.KProfile} (H : EtaX kp K O E b c ls esP σP ρP m X) {σC : VExpr.Subst} {ρC : SEnv}
     (hcan : TelRaw K O (((c.fields.map (·.ty)).take c.fields.length).map (VExpr.instL ls)) σP ρP
-      ((List.range c.fields.length).map (b.canonE c ls σP m X)) σC ρC)
+      ((List.range c.fields.length).map (b.canonE kp c ls σP m X)) σC ρC)
     (hconvm : K.env.IsDefEq K.U K.Γ m (((b.mkTm c b.nparams).instL ls).subst σC)
       (((b.Sd b.nparams).instL ls).subst σP)) :
     Fits K O ((b.Sd b.nparams :: b.params.reverse).map (VExpr.instL ls)) (σP.cons m)
@@ -558,16 +558,16 @@ theorem fits_major (H : EtaX K O E b c ls esP σP ρP m X) {σC : VExpr.Subst} {
     simpa [List.map_reverse, VExpr.instL] using this
   exact Fits.cons' R.hKo R.hΓ₀ fitP hA sSd hconvm (fun t ht => Mtok_real H hcan hconvm t ht)
 
-theorem proj_obs (H : EtaX K O E b c ls esP σP ρP m X) {σC : VExpr.Subst} {ρC : SEnv}
+theorem proj_obs {kp : Soulgem.Spec.KProfile} (H : EtaX kp K O E b c ls esP σP ρP m X) {σC : VExpr.Subst} {ρC : SEnv}
     (hcan : TelRaw K O (((c.fields.map (·.ty)).take c.fields.length).map (VExpr.instL ls)) σP ρP
-      ((List.range c.fields.length).map (b.canonE c ls σP m X)) σC ρC)
+      ((List.range c.fields.length).map (b.canonE kp c ls σP m X)) σC ρC)
     (hconvm : K.env.IsDefEq K.U K.Γ m (((b.mkTm c b.nparams).instL ls).subst σC)
       (((b.Sd b.nparams).instL ls).subst σP))
     (hXM : ∀ y ∈ X, Down K (Raw K O ((b.mkTm c b.nparams).instL ls) σC ρC) y)
     (hMX : ∀ t, Raw K O ((b.mkTm c b.nparams).instL ls) σC ρC t → Down K (· ∈ X) t)
     {a : Nat} (ha : a < c.fields.length) (u : Tok) :
-    Obs K O ((b.projB c a).instL ls) (σP.cons m) (ρP.cons (· ∈ X)) u ↔
-      Down K (· ∈ (b.canonE c ls σP m X a).2.2) u := by
+    Obs K O ((b.projB kp c a).instL ls) (σP.cons m) (ρP.cons (· ∈ X)) u ↔
+      Down K (· ∈ (b.canonE kp c ls σP m X a).2.2) u := by
   have R := H.R
   obtain ⟨hcons, hz⟩ := ctxOK_cons R.H.toEtaBase R.hctx
   have hty := projVM0_typedE R.H hcons.1 hcons.2.1 hz ha
@@ -599,14 +599,14 @@ theorem mkArgs_get (b : SBlock) (c : SCtor) {i : Nat} (hi : i < b.nparams + c.fi
   · rw [List.getElem_append_right (by simpa [vars] using h'), vars_getElem _ _ _ _ (by simp [vars]; omega)]
     simp [vars]; congr 1; omega
 
-theorem out_mem {P : RowKind} (RC : RowCtx K P b) (H : EtaX K (rowO K P) E b c ls esP σP ρP m X) {y0 : Tok}
+theorem out_mem {kp : Soulgem.Spec.KProfile} {P : RowKind} (RC : RowCtx K P b) (H : EtaX kp K (rowO K P) E b c ls esP σP ρP m X) {y0 : Tok}
     (hy0 : y0 ∈ X) {σC : VExpr.Subst} {ρC : SEnv}
     (hcan : TelRaw K (rowO K P) (((c.fields.map (·.ty)).take c.fields.length).map (VExpr.instL ls)) σP ρP
-      ((List.range c.fields.length).map (b.canonE c ls σP m X)) σC ρC) :
+      ((List.range c.fields.length).map (b.canonE kp c ls σP m X)) σC ρC) :
     ∃ out : Tok, Raw K (rowO K P) ((b.mkTm c b.nparams).instL ls) σC ρC out ∧ ∀ y ∈ X, Ent K [out] y := by
   have R := H.R
   obtain ⟨esC, hmap, hfld, hrow⟩ := eta_ctor_row RC H hy0
-  have hesF : ((List.range c.fields.length).map (b.canonE c ls σP m X)).length = c.fields.length := by simp
+  have hesF : ((List.range c.fields.length).map (b.canonE kp c ls σP m X)).length = c.fields.length := by simp
   have hCl : esC.length = b.nparams + c.fields.length := by
     have := congrArg List.length hmap
     simp only [List.length_map, List.length_append, R.hesP, hesF] at this
@@ -623,11 +623,11 @@ theorem out_mem {P : RowKind} (RC : RowCtx K P b) (H : EtaX K (rowO K P) E b c l
   rw [eL]
   refine (raw_appN _ _ _).2 ⟨esC, hrow, forall₂_of_get (by simp [hCl, vars]) fun i h h' => ?_⟩
   have hD : i < b.nparams + c.fields.length := by omega
-  have hl : (esP ++ (List.range c.fields.length).map (b.canonE c ls σP m X)).length = b.nparams + c.fields.length := by
+  have hl : (esP ++ (List.range c.fields.length).map (b.canonE kp c ls σP m X)).length = b.nparams + c.fields.length := by
     simp [R.hesP]
-  have hσC : σC = entσ .id (esP ++ (List.range c.fields.length).map (b.canonE c ls σP m X)) := by
+  have hσC : σC = entσ .id (esP ++ (List.range c.fields.length).map (b.canonE kp c ls σP m X)) := by
     rw [entσ_append, ← (TelRaw.ent R.hTelP).1, (TelRaw.ent hcan).1]
-  have hρC : ρC = entρ ρnil (esP ++ (List.range c.fields.length).map (b.canonE c ls σP m X)) := by
+  have hρC : ρC = entρ ρnil (esP ++ (List.range c.fields.length).map (b.canonE kp c ls σP m X)) := by
     rw [entρ_append, ← (TelRaw.ent R.hTelP).2, (TelRaw.ent hcan).2]
   have hsnd := getElem_map_snd_eq hmap (by omega) (by omega)
   have hread := var_ent_read (K := K) (O := rowO K P) hσC hρC (L := i) (by omega) (e := esC[i]'(by omega)) hsnd
@@ -637,7 +637,7 @@ theorem out_mem {P : RowKind} (RC : RowCtx K P b) (H : EtaX K (rowO K P) E b c l
   simpa [Spec.var, VExpr.instL] using hread
 
 
-theorem ctor_row_inv {P : RowKind} (RC : RowCtx K P b) (F : EtaFacts b c) {ls : List VLevel}
+theorem ctor_row_inv {kp : Soulgem.Spec.KProfile} {P : RowKind} (RC : RowCtx K P b) (F : EtaFacts kp b c) {ls : List VLevel}
     {es : List (VExpr × VExpr × List Tok)} {t : Tok} (hlen : es.length = b.nparams + c.fields.length)
     (hf : rowO K P c.name ls (lamN es t)) :
     ∃ (esP' fZ : List (VExpr × VExpr × List Tok)) (ls0 : List VLevel), es = esP' ++ fZ ∧ esP'.length = b.nparams ∧
@@ -650,10 +650,10 @@ theorem ctor_row_inv {P : RowKind} (RC : RowCtx K P b) (F : EtaFacts b c) {ls : 
   obtain ⟨hes, rfl⟩ := lamN_inj hτ hl2
   exact ⟨esP', esF', ls0, hes, h1, h2, rfl⟩
 
-theorem raw_mk_inv {P : RowKind} (RC : RowCtx K P b) (H : EtaX K (rowO K P) E b c ls esP σP ρP m X)
+theorem raw_mk_inv {kp : Soulgem.Spec.KProfile} {P : RowKind} (RC : RowCtx K P b) (H : EtaX kp K (rowO K P) E b c ls esP σP ρP m X)
     {σC : VExpr.Subst} {ρC : SEnv}
     (hcan : TelRaw K (rowO K P) (((c.fields.map (·.ty)).take c.fields.length).map (VExpr.instL ls)) σP ρP
-      ((List.range c.fields.length).map (b.canonE c ls σP m X)) σC ρC) {t : Tok}
+      ((List.range c.fields.length).map (b.canonE kp c ls σP m X)) σC ρC) {t : Tok}
     (ht : Raw K (rowO K P) ((b.mkTm c b.nparams).instL ls) σC ρC t) :
     ∃ (fZ : List (VExpr × VExpr × List Tok)) (ls0 : List VLevel),
       t = mkChain fZ (.cnil (b.types[0]!).name c.name ls0) ∧ fZ.length = c.fields.length ∧
@@ -685,19 +685,19 @@ theorem raw_mk_inv {P : RowKind} (RC : RowCtx K P b) (H : EtaX K (rowO K P) E b 
   exact hr.2 u hu
 
 
-theorem hconvm_of_data (H : EtaX K O E b c ls esP σP ρP m X) {σC : VExpr.Subst} {ρC : SEnv}
+theorem hconvm_of_data {kp : Soulgem.Spec.KProfile} (H : EtaX kp K O E b c ls esP σP ρP m X) {σC : VExpr.Subst} {ρC : SEnv}
     (hcan : TelRaw K O (((c.fields.map (·.ty)).take c.fields.length).map (VExpr.instL ls)) σP ρP
-      ((List.range c.fields.length).map (b.canonE c ls σP m X)) σC ρC)
+      ((List.range c.fields.length).map (b.canonE kp c ls σP m X)) σC ρC)
     {as : List (VExpr × VExpr)} {fE : List (VExpr × VExpr × List Tok)} (hD : ChainData K E b c ls σP m as fE) :
     K.env.IsDefEq K.U K.Γ m (((b.mkTm c b.nparams).instL ls).subst σC) (((b.Sd b.nparams).instL ls).subst σP) := by
-  have hσ := canon_σ (b := b) (m := m) (k := c.fields.length) hcan (by simp) (fun j hj => by simp [canonE])
+  have hσ := canon_σ (b := b) (kp := kp) (m := m) (k := c.fields.length) hcan (by simp) (fun j hj => by simp [canonE])
   rw [hσ]
   exact mconv H.R hD
 
-theorem M_ent {P : RowKind} (RC : RowCtx K P b) (H : EtaX K (rowO K P) E b c ls esP σP ρP m X)
+theorem M_ent {kp : Soulgem.Spec.KProfile} {P : RowKind} (RC : RowCtx K P b) (H : EtaX kp K (rowO K P) E b c ls esP σP ρP m X)
     {σC : VExpr.Subst} {ρC : SEnv}
     (hcan : TelRaw K (rowO K P) (((c.fields.map (·.ty)).take c.fields.length).map (VExpr.instL ls)) σP ρP
-      ((List.range c.fields.length).map (b.canonE c ls σP m X)) σC ρC)
+      ((List.range c.fields.length).map (b.canonE kp c ls σP m X)) σC ρC)
     (hconvm : K.env.IsDefEq K.U K.Γ m (((b.mkTm c b.nparams).instL ls).subst σC)
       (((b.Sd b.nparams).instL ls).subst σP)) {t : Tok}
     (ht : Raw K (rowO K P) ((b.mkTm c b.nparams).instL ls) σC ρC t) : Down K (· ∈ X) t := by
@@ -724,21 +724,21 @@ theorem var_cons_raw {O : Oracle} (n i : Nat) (hi : i < n) (σ : VExpr.Subst) (m
   rw [show n + 1 - 1 - i = (n - 1 - i) + 1 by omega]; rfl
 
 /-- The rule's constructor application `c ps (projB 0 x) … (projB (nf-1) x)` over the parameters and the major. -/
-def ruleMk (b : SBlock) (c : SCtor) : VExpr :=
+def ruleMk (kp : Soulgem.Spec.KProfile) (b : SBlock) (c : SCtor) : VExpr :=
   Glued.appN (.const c.name (ownLevels b.uvars))
-    (vars (b.nparams + 1) 0 b.nparams ++ (List.range c.fields.length).map (b.projB c))
+    (vars (b.nparams + 1) 0 b.nparams ++ (List.range c.fields.length).map (b.projB kp c))
 
-theorem out_rule {P : RowKind} (RC : RowCtx K P b) (H : EtaX K (rowO K P) E b c ls esP σP ρP m X) {y0 : Tok}
+theorem out_rule {kp : Soulgem.Spec.KProfile} {P : RowKind} (RC : RowCtx K P b) (H : EtaX kp K (rowO K P) E b c ls esP σP ρP m X) {y0 : Tok}
     (hy0 : y0 ∈ X) {σC : VExpr.Subst} {ρC : SEnv}
     (hcan : TelRaw K (rowO K P) (((c.fields.map (·.ty)).take c.fields.length).map (VExpr.instL ls)) σP ρP
-      ((List.range c.fields.length).map (b.canonE c ls σP m X)) σC ρC)
+      ((List.range c.fields.length).map (b.canonE kp c ls σP m X)) σC ρC)
     (hconvm : K.env.IsDefEq K.U K.Γ m (((b.mkTm c b.nparams).instL ls).subst σC)
       (((b.Sd b.nparams).instL ls).subst σP)) :
-    ∃ out : Tok, Raw K (rowO K P) ((ruleMk b c).instL ls) (σP.cons m) (ρP.cons (· ∈ X)) out ∧
+    ∃ out : Tok, Raw K (rowO K P) ((ruleMk kp b c).instL ls) (σP.cons m) (ρP.cons (· ∈ X)) out ∧
       ∀ y ∈ X, Ent K [out] y := by
   have R := H.R
   obtain ⟨esC, hmap, hfld, hrow⟩ := eta_ctor_row RC H hy0
-  have hesF : ((List.range c.fields.length).map (b.canonE c ls σP m X)).length = c.fields.length := by simp
+  have hesF : ((List.range c.fields.length).map (b.canonE kp c ls σP m X)).length = c.fields.length := by simp
   have hCl : esC.length = b.nparams + c.fields.length := by
     have := congrArg List.length hmap
     simp only [List.length_map, List.length_append, R.hesP, hesF] at this
@@ -750,18 +750,18 @@ theorem out_rule {P : RowKind} (RC : RowCtx K P b) (H : EtaX K (rowO K P) E b c 
   have hMX := fun t ht => M_ent RC H hcan hconvm (t := t) ht
   refine ⟨mkChain (esC.drop b.nparams) (.cnil (b.types[0]!).name c.name ls), ?_,
     fun y hy => eta_out_ent H hCl hfld hy⟩
-  have eL : (ruleMk b c).instL ls = Glued.appN (.const c.name ls)
-      ((vars (b.nparams + 1) 0 b.nparams ++ (List.range c.fields.length).map (b.projB c)).map (VExpr.instL ls)) := by
+  have eL : (ruleMk kp b c).instL ls = Glued.appN (.const c.name ls)
+      ((vars (b.nparams + 1) 0 b.nparams ++ (List.range c.fields.length).map (b.projB kp c)).map (VExpr.instL ls)) := by
     unfold ruleMk
     rw [Glued.instL_appN]
     simp only [VExpr.instL, Glued.ownLevels_inst R.hlen]
   rw [eL]
   refine (raw_appN _ _ _).2 ⟨esC, hrow, forall₂_of_get (by simp [hCl, vars]) fun i h h' => ?_⟩
   have hlP : esP.length = b.nparams := R.hesP
-  have hl : (esP ++ (List.range c.fields.length).map (b.canonE c ls σP m X)).length = b.nparams + c.fields.length := by
+  have hl : (esP ++ (List.range c.fields.length).map (b.canonE kp c ls σP m X)).length = b.nparams + c.fields.length := by
     simp [R.hesP]
   by_cases hi : i < b.nparams
-  · have hA : ((vars (b.nparams + 1) 0 b.nparams ++ (List.range c.fields.length).map (b.projB c)).map
+  · have hA : ((vars (b.nparams + 1) 0 b.nparams ++ (List.range c.fields.length).map (b.projB kp c)).map
         (VExpr.instL ls))[i] = Spec.var (b.nparams + 1) i := by
       simp only [List.getElem_map]
       rw [List.getElem_append_left (by simpa [vars] using hi), vars_getElem _ _ _ _ (by simpa [vars] using hi)]
@@ -775,8 +775,8 @@ theorem out_rule {P : RowKind} (RC : RowCtx K P b) (H : EtaX K (rowO K P) E b c 
     exact hr
   · obtain ⟨j, rfl⟩ : ∃ j, i = b.nparams + j := ⟨i - b.nparams, by omega⟩
     have hj : j < c.fields.length := by omega
-    have hA : ((vars (b.nparams + 1) 0 b.nparams ++ (List.range c.fields.length).map (b.projB c)).map
-        (VExpr.instL ls))[b.nparams + j] = (b.projB c j).instL ls := by
+    have hA : ((vars (b.nparams + 1) 0 b.nparams ++ (List.range c.fields.length).map (b.projB kp c)).map
+        (VExpr.instL ls))[b.nparams + j] = (b.projB kp c j).instL ls := by
       simp only [List.getElem_map]
       rw [List.getElem_append_right (by simp [vars])]
       simp [vars]
@@ -787,8 +787,8 @@ theorem out_rule {P : RowKind} (RC : RowCtx K P b) (H : EtaX K (rowO K P) E b c 
     exact (proj_obs H hcan hconvm hXM hMX hj u).2 (Down.self hu)
 
 
-theorem etaPt_TT {P : RowKind} (RC : RowCtx K P b) {esP : List (VExpr × VExpr × List Tok)} {σP : VExpr.Subst}
-    {ρP : SEnv} (R : RuleCtx K (rowO K P) E b c ls esP σP ρP) :
+theorem etaPt_TT {kp : Soulgem.Spec.KProfile} {P : RowKind} (RC : RowCtx K P b) {esP : List (VExpr × VExpr × List Tok)} {σP : VExpr.Subst}
+    {ρP : SEnv} (R : RuleCtx kp K (rowO K P) E b c ls esP σP ρP) :
     ∀ τ, EtaPt K (rowO K P) b ls σP ρP τ → Down K (TT K (rowO K P) b (b.types[0]!).name c.name ls
       (Spec.vars esP.length 0 b.nparams) (entσ .id esP) (entρ ρnil esP)) τ := by
   have hSd : (b.Sd b.nparams).instL ls = Glued.appN (.const (b.types[0]!).name ls)
@@ -821,12 +821,12 @@ theorem rule_tel {es : List (VExpr × VExpr × List Tok)} {σ' : VExpr.Subst} {�
     exact ⟨_, σP, ρP, _, _, h1, rfl, rfl, ht, hx⟩
 
 
-theorem sd_closed (R : RuleCtx K O E b c ls esP σP ρP) : ((b.Sd b.nparams).instL ls).ClosedN b.nparams := by
+theorem sd_closed {kp : Soulgem.Spec.KProfile} (R : RuleCtx kp K O E b c ls esP σP ρP) : ((b.Sd b.nparams).instL ls).ClosedN b.nparams := by
   obtain ⟨uS, huS⟩ := R.hctx.2.2
   have := huS.closedN R.H.ordered (VEnv.CtxWF.closed R.H.ordered R.hctx.2.1)
   simpa [nparams] using this.instL (ls := ls)
 
-theorem sd_raw_cons (R : RuleCtx K O E b c ls esP σP ρP) (m : VExpr) (S : Tok → Prop) :
+theorem sd_raw_cons {kp : Soulgem.Spec.KProfile} (R : RuleCtx kp K O E b c ls esP σP ρP) (m : VExpr) (S : Tok → Prop) :
     Raw K O ((b.Sd (b.nparams + 1)).instL ls) (σP.cons m) (ρP.cons S) = Raw K O ((b.Sd b.nparams).instL ls) σP ρP ∧
     ((b.Sd (b.nparams + 1)).instL ls).subst (σP.cons m) = ((b.Sd b.nparams).instL ls).subst σP := by
   have hcl := sd_closed R
@@ -844,16 +844,16 @@ theorem sd_raw_cons (R : RuleCtx K O E b c ls esP σP ρP) (m : VExpr) (S : Tok 
   · rw [VExpr.subst_subst]
     exact subst_congr_closed hcl fun i _ => rfl
 
-theorem eta_fwd {P : RowKind} (RC : RowCtx K P b) (hv : Valid K (rowO K P) E) (hKo : K.env.Ordered)
-    (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (H : EtaEnv E b c) (hctx : CtxOK E b b.params.reverse b.nparams)
+theorem eta_fwd {kp : Soulgem.Spec.KProfile} {P : RowKind} (RC : RowCtx K P b) (hv : Valid K (rowO K P) E) (hKo : K.env.Ordered)
+    (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (H : EtaEnv kp E b c) (hctx : CtxOK E b b.params.reverse b.nparams)
     (hη : K.etaT (b.types[0]!).name) {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U) (hlen : ls.length = b.uvars)
     {es : List (VExpr × VExpr × List Tok)} {σ' : VExpr.Subst} {ρ' : SEnv} {y : Tok}
     (htel : TelRaw K (rowO K P) ((b.params ++ [b.Sd b.nparams]).map (VExpr.instL ls)) .id ρnil es σ' ρ')
     (hy : Raw K (rowO K P) ((Spec.var (b.nparams + 1) b.nparams).instL ls) σ' ρ' y) :
-    Obs K (rowO K P) ((ruleMk b c).instL ls) σ' ρ' y := by
+    Obs K (rowO K P) ((ruleMk kp b c).instL ls) σ' ρ' y := by
   obtain ⟨esP, σP, ρP, m, X, hTelP, rfl, rfl, hm, hx⟩ := rule_tel htel
-  have R : RuleCtx K (rowO K P) E b c ls esP σP ρP := ⟨hKo, hΓ₀, hv, H, hctx, hls, hlen, hTelP⟩
-  have H' : EtaX K (rowO K P) E b c ls esP σP ρP m X := ⟨R, hη, etaPt_TT RC R, hm, (realAtL_iff _).1 hx⟩
+  have R : RuleCtx kp K (rowO K P) E b c ls esP σP ρP := ⟨hKo, hΓ₀, hv, H, hctx, hls, hlen, hTelP⟩
+  have H' : EtaX kp K (rowO K P) E b c ls esP σP ρP m X := ⟨R, hη, etaPt_TT RC R, hm, (realAtL_iff _).1 hx⟩
   have hvar : (Spec.var (b.nparams + 1) b.nparams).instL ls = .bvar 0 := by simp [Spec.var, VExpr.instL]
   rw [hvar] at hy
   have hyX : y ∈ X := hy
@@ -864,18 +864,18 @@ theorem eta_fwd {P : RowKind} (RC : RowCtx K P b) (hv : Valid K (rowO K P) E) (h
   exact ⟨[out], fun t ht => by rw [List.mem_singleton.1 ht]; exact hout, hent y hyX⟩
 
 
-theorem eta_bwd {P : RowKind} (RC : RowCtx K P b) (hv : Valid K (rowO K P) E) (hKo : K.env.Ordered)
-    (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (H : EtaEnv E b c) (hctx : CtxOK E b b.params.reverse b.nparams)
+theorem eta_bwd {kp : Soulgem.Spec.KProfile} {P : RowKind} (RC : RowCtx K P b) (hv : Valid K (rowO K P) E) (hKo : K.env.Ordered)
+    (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (H : EtaEnv kp E b c) (hctx : CtxOK E b b.params.reverse b.nparams)
     (hη : K.etaT (b.types[0]!).name) {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U) (hlen : ls.length = b.uvars)
     {es : List (VExpr × VExpr × List Tok)} {σ' : VExpr.Subst} {ρ' : SEnv} {z : Tok}
     (htel : TelRaw K (rowO K P) ((b.params ++ [b.Sd b.nparams]).map (VExpr.instL ls)) .id ρnil es σ' ρ')
-    (hz : Raw K (rowO K P) ((ruleMk b c).instL ls) σ' ρ' z)
+    (hz : Raw K (rowO K P) ((ruleMk kp b c).instL ls) σ' ρ' z)
     (hreal : RealAt K (Obs K (rowO K P) ((b.Sd (b.nparams + 1)).instL ls) σ' ρ')
       (((Spec.var (b.nparams + 1) b.nparams).instL ls).subst σ') (((b.Sd (b.nparams + 1)).instL ls).subst σ') z) :
     Obs K (rowO K P) ((Spec.var (b.nparams + 1) b.nparams).instL ls) σ' ρ' z := by
   obtain ⟨esP, σP, ρP, m, X, hTelP, rfl, rfl, hm, hx⟩ := rule_tel htel
-  have R : RuleCtx K (rowO K P) E b c ls esP σP ρP := ⟨hKo, hΓ₀, hv, H, hctx, hls, hlen, hTelP⟩
-  have H' : EtaX K (rowO K P) E b c ls esP σP ρP m X := ⟨R, hη, etaPt_TT RC R, hm, (realAtL_iff _).1 hx⟩
+  have R : RuleCtx kp K (rowO K P) E b c ls esP σP ρP := ⟨hKo, hΓ₀, hv, H, hctx, hls, hlen, hTelP⟩
+  have H' : EtaX kp K (rowO K P) E b c ls esP σP ρP m X := ⟨R, hη, etaPt_TT RC R, hm, (realAtL_iff _).1 hx⟩
   have hvar : (Spec.var (b.nparams + 1) b.nparams).instL ls = .bvar 0 := by simp [Spec.var, VExpr.instL]
   obtain ⟨hraw, hsub⟩ := sd_raw_cons R m (· ∈ X)
   have hreal' : RealAt K (EtaPt K (rowO K P) b ls σP ρP) m (((b.Sd b.nparams).instL ls).subst σP) z := by
@@ -893,8 +893,8 @@ theorem eta_bwd {P : RowKind} (RC : RowCtx K P b) (hv : Valid K (rowO K P) E) (h
     obtain ⟨out, hout, hent⟩ := out_mem RC H' hy hcan
     exact ⟨[out], fun t ht => by rw [List.mem_singleton.1 ht]; exact hout, hent y hy⟩
   have hMX := fun t ht => M_ent RC H' hcan hconvm (t := t) ht
-  have eL : (ruleMk b c).instL ls = Glued.appN (.const c.name ls)
-      ((vars (b.nparams + 1) 0 b.nparams ++ (List.range c.fields.length).map (b.projB c)).map (VExpr.instL ls)) := by
+  have eL : (ruleMk kp b c).instL ls = Glued.appN (.const c.name ls)
+      ((vars (b.nparams + 1) 0 b.nparams ++ (List.range c.fields.length).map (b.projB kp c)).map (VExpr.instL ls)) := by
     unfold ruleMk
     rw [Glued.instL_appN]
     simp only [VExpr.instL, Glued.ownLevels_inst hlen]
@@ -914,8 +914,8 @@ theorem eta_bwd {P : RowKind} (RC : RowCtx K P b) (hv : Valid K (rowO K P) E) (h
     have hkf : k < c.fields.length := by rw [← h2]; exact hk
     have hi : b.nparams + k < (esP' ++ fZ').length := by simp [h1]; omega
     have hr := forall₂_getElem hF (b.nparams + k) hi (by simp [vars]; omega)
-    have hA : ((vars (b.nparams + 1) 0 b.nparams ++ (List.range c.fields.length).map (b.projB c)).map
-        (VExpr.instL ls))[b.nparams + k]'(by simp [vars]; omega) = (b.projB c k).instL ls := by
+    have hA : ((vars (b.nparams + 1) 0 b.nparams ++ (List.range c.fields.length).map (b.projB kp c)).map
+        (VExpr.instL ls))[b.nparams + k]'(by simp [vars]; omega) = (b.projB kp c k).instL ls := by
       simp only [List.getElem_map]
       rw [List.getElem_append_right (by simp [vars])]
       simp [vars]
@@ -927,14 +927,14 @@ theorem eta_bwd {P : RowKind} (RC : RowCtx K P b) (hv : Valid K (rowO K P) E) (h
   exact ⟨X, fun t ht => ht, hent⟩
 
 
-theorem etaSound_rS {P : RowKind} (RC : RowCtx K P b) (hv : Valid K (rowO K P) E) (hKo : K.env.Ordered)
-    (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (H : EtaEnv E b c) (hctx : CtxOK E b b.params.reverse b.nparams)
-    (hη : K.etaT (b.types[0]!).name) {rS : VDefEq} (hS : b.etaRuleS = some rS) (hdf : K.env.defeqs rS)
+theorem etaSound_rS {kp : Soulgem.Spec.KProfile} {P : RowKind} (RC : RowCtx K P b) (hv : Valid K (rowO K P) E) (hKo : K.env.Ordered)
+    (hΓ₀ : OnCtx K.Γ (K.env.IsType K.U)) (H : EtaEnv kp E b c) (hctx : CtxOK E b b.params.reverse b.nparams)
+    (hη : K.etaT (b.types[0]!).name) {rS : VDefEq} (hS : b.etaRuleS kp = some rS) (hdf : K.env.defeqs rS)
     (hT : Lean4Lean.VEnv.Infer.TelTyped K.env b.uvars [] (b.params ++ [b.Sd b.nparams]) (Spec.var (b.nparams + 1) b.nparams)
       (b.Sd (b.nparams + 1))) :
     DefeqSound K (rowO K P) rS := by
   have hrS : rS = ⟨b.uvars, Spec.lamTel (b.params ++ [b.Sd b.nparams]) (Spec.var (b.nparams + 1) b.nparams),
-      Spec.lamTel (b.params ++ [b.Sd b.nparams]) (ruleMk b c),
+      Spec.lamTel (b.params ++ [b.Sd b.nparams]) (ruleMk kp b c),
       Spec.forallTel (b.params ++ [b.Sd b.nparams]) (b.Sd (b.nparams + 1))⟩ := by
     unfold SBlock.etaRuleS at hS
     rw [H.hc] at hS
@@ -942,7 +942,7 @@ theorem etaSound_rS {P : RowKind} (RC : RowCtx K P b) (hv : Valid K (rowO K P) E
   subst hrS
   intro E' hE' hv' hle' hwf' ls' hls' hlen'
   refine defeqSound_tel (O := rowO K P) (tel := b.params ++ [b.Sd b.nparams])
-    (lb := Spec.var (b.nparams + 1) b.nparams) (rb := ruleMk b c) (res := b.Sd (b.nparams + 1)) hKo hΓ₀
+    (lb := Spec.var (b.nparams + 1) b.nparams) (rb := ruleMk kp b c) (res := b.Sd (b.nparams + 1)) hKo hΓ₀
     ⟨spec_lamTel_eq _ _, spec_lamTel_eq _ _, spec_forallTel_eq _ _⟩ hdf hT ?_ ?_ hE' hv' hle' hwf' hls' hlen'
   · intro ls hls hlen es σ' ρ' y htel hy
     exact eta_fwd RC hv hKo hΓ₀ H hctx hη hls hlen htel hy

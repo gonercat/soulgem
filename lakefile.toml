@@ -1,7 +1,7 @@
 name = "soulgem"
 defaultTargets = ["Soulgem", "ConLeche", "Lean4Lean", "Batteries"]
 
-# batteries @ 66e469188fe07963e5cf666c7d4433f45b8131c5, lean4lean @ 23fd0341e823a332ce5df21a1897c8afcbf34471,
+# batteries @ 8002ef06ee5effdaac88429206cffe6a99bd5bfc (v4.38.0-rc1), lean4lean @ 23fd0341e823a332ce5df21a1897c8afcbf34471,
 # con-leche @ 65e74db49e89ad2bbd1e90aa4f784954db41fa3a: vendored sources, upstream module names.
 
 [[lean_lib]]
@@ -24,21 +24,25 @@ name = "Soulgem"
 globs = ["Soulgem.Base", "Soulgem.Collapse", "Soulgem.CoreDecls", "Soulgem.CoreModel", "Soulgem.Extend",
          "Soulgem.Main", "Soulgem.NatAdmitted", "Soulgem.NatBlock", "Soulgem.Quot", "Soulgem.Sound",
          "Soulgem.Standard", "Soulgem.Tel", "Soulgem.Model.+", "Soulgem.Spec.+", "Soulgem.SpecK.Defs",
-         "Soulgem.SpecK.Escape", "Soulgem.SpecK.ProjM", "Soulgem.SpecK.Sound", "Soulgem.SpecK.SubBase"]
+         "Soulgem.SpecK.Escape", "Soulgem.SpecK.ModeCongr", "Soulgem.SpecK.ProjM", "Soulgem.SpecK.Sound", "Soulgem.SpecK.Sound438", "Soulgem.SpecK.SubBase"]
 
 [[lean_lib]]
 name = "SoulgemNatOps"
 roots = ["Soulgem"]
-globs = ["Soulgem.SpecK.NatOps.+", "Soulgem.SpecK.Templ", "Soulgem.SpecK.TemplQ", "Soulgem.SpecK.TemplCertData",
+globs = ["Soulgem.SpecK.NatOps.+", "Soulgem.SpecK.Templ", "Soulgem.SpecK.TemplQ",
          "Soulgem.SpecK.TemplPinData", "Soulgem.SpecK.TemplOfNat", "Soulgem.SpecK.OfNatCore",
-         "Soulgem.SpecK.OfNatCertData", "Soulgem.SpecK.OfNatPinData", "Soulgem.SpecK.OfNatQ",
-         "Soulgem.SpecK.KNTable", "Soulgem.SpecK.LitNames", "Soulgem.SpecK.LitNamesQ", "Soulgem.SpecK.LitReady"]
+         "Soulgem.SpecK.OfNatPinData", "Soulgem.SpecK.OfNatQ",
+         "Soulgem.SpecK.KNTable", "Soulgem.SpecK.Pin438.+", "Soulgem.K438.+", "Soulgem.SpecK.LitNames", "Soulgem.SpecK.LitNamesQ", "Soulgem.SpecK.LitReady"]
+
+[[lean_lib]]
+name = "NatOpsControls"
+globs = ["Soulgem.SpecK.NatOps.Bridge.DivLinkX", "Soulgem.SpecK.NatOps.Bridge.GcdLinkX", "Soulgem.SpecK.NatOps.Bridge.LandLinkX", "Soulgem.SpecK.NatOps.Bridge.LorLinkX", "Soulgem.SpecK.NatOps.Bridge.ModLinkX", "Soulgem.SpecK.NatOps.Bridge.ShiftRightLinkX", "Soulgem.SpecK.NatOps.Bridge.XorLinkX"]
 
 [[lean_lib]]
 name = "Checks"
 globs = ["Checks.CoreTie", "Checks.KDerive", "Checks.KReduce", "Checks.Kernel", "Checks.LevelPin", "Checks.NPBeta",
          "Checks.PolicyCore", "Checks.ReleaseCond", "Checks.Roots", "Checks.SpecKGaps", "Checks.SpecProbes",
-         "Checks.StandInK4"]
+         "Checks.StandInK4", "Checks.V436.*"]
 
 [[lean_lib]]
 name = "Examples"
@@ -54,15 +58,11 @@ roots = ["Checks.ReleaseRoots"]
 
 [[lean_lib]]
 name = "Policy"
-globs = ["Policy.Defs", "Policy.Struct", "Policy.ReplayModel", "Policy.ReplayVendored", "Policy.Pin436", "Policy.Pinned", "Policy.Excl", "Policy.Run"]
+globs = ["Policy.Lean436", "Policy.Export436", "Policy.Defs", "Policy.Struct", "Policy.ReplayModel", "Policy.ReplayVendored", "Policy.Pin436", "Policy.Pinned", "Policy.Excl", "Policy.Run"]
 
 [[lean_exe]]
 name = "policy"
 root = "Policy.Main"
-
-[[lean_exe]]
-name = "account"
-root = "Policy.Account"
 
 [[lean_exe]]
 name = "mutants"
@@ -90,7 +90,7 @@ moreLinkArgs = ["Sgcheck/U/stack_init.c"]
 [[lean_exe]]
 name = "sgarena"
 root = "Sgcheck.U.Arena"
-moreLinkArgs = ["-Wl,--wrap=lean_initialize", "Sgcheck/U/arena_init.c", "Sgcheck/U/stack_init.c"]
+moreLinkArgs = ["-Wl,--wrap=lean_initialize", "-Wl,--wrap=_Exit", "Sgcheck/U/arena_init.c", "Sgcheck/U/stack_init.c"]
 
 [[lean_exe]]
 name = "pingen"

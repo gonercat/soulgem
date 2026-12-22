@@ -56,8 +56,12 @@ def exclTable : List (String × List Name) := [
 
 theorem exclTable_rootsOk : exclTable.all (fun r => RootsOk r.2) = true := by decide +kernel
 
+theorem exclTable_exclP (P : LeanExport.ExportedEnv → Prop)
+    (hP : ∀ {E : LeanExport.ExportedEnv}, P E → litClosed = true ∧ (clauseLit E.constMap).isEmpty = true) : ∀ r ∈ exclTable, PinExclP P r.2 :=
+  fun r hr => pinExclP P hP r.2 (List.all_eq_true.1 exclTable_rootsOk r hr)
+
 theorem exclTable_excl : ∀ r ∈ exclTable, PinExcl r.2 :=
-  fun r hr => pinExcl r.2 (List.all_eq_true.1 exclTable_rootsOk r hr)
+  exclTable_exclP InPolicy inPolicy_lit
 
 end Soulgem.Policy
 

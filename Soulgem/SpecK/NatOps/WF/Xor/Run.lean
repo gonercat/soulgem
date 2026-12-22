@@ -38,8 +38,9 @@ theorem xor_facts : XorFacts xorEnv :=
     (div_facts.mono (xorOp.liftOp (o' := divOp) xorPins_ok rfl (by decide +kernel)))
     (mod_facts.mono (xorOp.liftOp (o' := modOp) xorPins_ok rfl (by decide +kernel)))
 
-theorem xor_step {env : VEnv} {U : Nat} {Γ : List VExpr} (hG : Core.coreEnvOf [.eq] ≤ env)
-    (hB : PinCore xorConsts xorDefs env) (hN : Soulgem.SpecK.NatIn env) (a b : Nat) :
+theorem xor_step {kp : Soulgem.Spec.KProfile}
+    {env : VEnv} {U : Nat} {Γ : List VExpr} (hG : Core.coreEnvOf [.eq] ≤ env)
+    (hB : PinCore xorConsts xorDefs env) (hN : Soulgem.SpecK.NatIn kp env) (a b : Nat) :
     env.IsDefEq U Γ (NatStep.xor a b).lhsB (NatStep.xor a b).rhsB (NatStep.xor a b).ty :=
   xorOp.step xor_facts hG hB hN a b
 

@@ -43,24 +43,24 @@ open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK Soulgem.SpecK.Transfer So
 theorem plain_of_checks {ax : List Name} {base : VEnv} {kL : Nat} {ix : Ix} {s : LS} {sp : SpS} {envP env' envπ : VEnv}
     {lps : List Name} {nps : Nat} {tys : List InductiveType} {recs : List KRec} {b : SBlock}
     (hI : IxInv base ix s) (hS : sp.Inv s.E) (hc : coreAt base = fun _ => true)
-    (hA : AdmitsKT ax base s.E envP s.rs) (hF : Frame kL s.E envP)
+    (hA : AdmitsKT km ax base s.E envP s.rs) (hF : Frame kL s.E envP)
     (hL : LitPhase s.E (.inductDecl lps nps tys false) envP s.env)
-    (hb : buildK linkFuel ix.look ix.kv (typeOfEnvV ix.kv.small s.env) s.rs lps nps tys = some b)
-    (hspec : plainSpecB linkFuel ix sp s.env s.rs lps nps tys recs b = true)
-    (hwf : b.WF s.env) (hadd : b.add s.env = some env')
-    (hlet : LetTyped (defValOf s.E) (recViewG (coreAt base) s.E s.rs) s.env s.rs lps b tys)
-    (hπ : piEnvK tys (RBlock.plain b) (plainEnvK tys b env') = some envπ)
-    (hRef : plainRefusedB tys b = true)
+    (hb : buildK km.prof linkFuel ix.look (ix.kv km) (typeOfEnvV (ix.kv km).small s.env) s.rs lps nps tys = some b)
+    (hspec : plainSpecB km linkFuel ix sp s.env s.rs lps nps tys recs b = true)
+    (hwf : b.WF s.env) (hadd : b.add km.prof s.env = some env')
+    (hlet : LetTyped km.prof (defValOf s.E) (recViewG km (coreAt base) s.E s.rs) s.env s.rs lps b tys)
+    (hπ : piEnvK km.prof tys (RBlock.plain b) (plainEnvK km.prof tys b env') = some envπ)
+    (hRef : plainRefusedB km.prof tys b = true)
     (hTy : ∃ env₁ env₂, b.withTypes s.env = some env₁ ∧ addFold env₁ (ctorConsts b) = some env₂ ∧
-      Typed env₂ (plainGen tys b) envπ)
-    (hv : ((typeConsts b ++ ctorConsts b ++ recConsts b).map (·.1)).all (!isLitVB ·) = true)
+      Typed env₂ (plainGen km.prof tys b) envπ)
+    (hv : ((typeConsts b ++ ctorConsts b ++ recConsts km.prof b).map (·.1)).all (!isLitVB ·) = true)
     (hlit : s.E.length < kL ∧ declLits (.inductDecl lps nps tys false) = [] ∨
-      kL ≤ s.E.length ∧ blockFreeB b = true)
-    (hTk : s.E.length + 1 = kL → TemplCore envπ) :
-    AdmitsKT ax base (s.E ++ [⟨.inductDecl lps nps tys false, recs⟩]) envπ (s.rs ++ [RBlock.plain b]) ∧
+      kL ≤ s.E.length ∧ blockFreeB km.prof b = true)
+    (hTk : s.E.length + 1 = kL → TemplAny envπ) :
+    AdmitsKT km ax base (s.E ++ [⟨.inductDecl lps nps tys false, recs⟩]) envπ (s.rs ++ [RBlock.plain b]) ∧
       Frame kL (s.E ++ [⟨.inductDecl lps nps tys false, recs⟩]) envπ := by
   obtain ⟨hnn, hpin, hu, hst, hnames⟩ := plainSpecB_sound hI hS hc hspec
-  have hbE : buildE (coreAt base) linkFuel s.E s.env s.rs lps nps tys = some b := by
+  have hbE : buildE km (coreAt base) linkFuel s.E s.env s.rs lps nps tys = some b := by
     rw [hc, ← hI.buildK]; exact hb
   exact plain_step hA hF hL ⟨hbE, hnn, hwf, hadd, hpin, hlet, hu, hst, hL.1, hnames, hπ⟩ hRef hTy hv hlit hTk
 
@@ -68,46 +68,46 @@ theorem nested_of_checks {ax : List Name} {base : VEnv} {kL : Nat} {ix : Ix} {s 
     {lps : List Name} {nps : Nat} {tys : List InductiveType} {recs : List KRec} {ud : UDecl} {b : SBlock}
     {tr : Translated} {fams : List Fam}
     (hI : IxInv base ix s) (hS : sp.Inv s.E) (hc : coreAt base = fun _ => true)
-    (hA : AdmitsKT ax base s.E envP s.rs) (hF : Frame kL s.E envP)
+    (hA : AdmitsKT km ax base s.E envP s.rs) (hF : Frame kL s.E envP)
     (hL : LitPhase s.E (.inductDecl lps nps tys false) envP s.env)
-    (hn : nestedT ix s.env s.rs lps nps tys recs = some (ud, tr, b, fams)) (haux : tr.aux ≠ [])
+    (hn : nestedT km ix s.env s.rs lps nps tys recs = some (ud, tr, b, fams)) (haux : tr.aux ≠ [])
     (hnn : notNested s.E nps tys = false)
-    (hspec : nestedSpecB linkFuel ix sp s.env s.rs lps nps tys recs tr b ud.types.length = true)
-    (hwf : NestedWF tr b ud.types.length s.rs s.env ud fams)
-    (hadd : addNested tr b ud.types.length s.env = some env')
-    (himg : UDeclImage (defValOf s.E) (recViewG (coreAt base) s.E s.rs)
-      (addCertified tr b ud.types.length s.rs fams env') s.rs lps nps tys ud)
+    (hspec : nestedSpecB km linkFuel ix sp s.env s.rs lps nps tys recs tr b ud.types.length = true)
+    (hwf : NestedWF km.prof tr b ud.types.length s.rs s.env ud fams)
+    (hadd : addNested km.prof tr b ud.types.length s.env = some env')
+    (himg : UDeclImage km.prof (defValOf s.E) (recViewG km (coreAt base) s.E s.rs)
+      (addCertified km.prof tr b ud.types.length s.rs fams env') s.rs lps nps tys ud)
     (hlet : ∀ et ∈ elimE s.E s.env lps nps tys recs,
-      LetTyped (defValOf s.E) (recViewG (coreAt base) s.E s.rs) s.env s.rs lps b et.types)
-    (hπ : piEnvK tys { b, nuser := ud.types.length, tr } (addCertified tr b ud.types.length s.rs fams env') =
+      LetTyped km.prof (defValOf s.E) (recViewG km (coreAt base) s.E s.rs) s.env s.rs lps b et.types)
+    (hπ : piEnvK km.prof tys { b, nuser := ud.types.length, tr } (addCertified km.prof tr b ud.types.length s.rs fams env') =
       some envπ)
-    (hTy : Typed s.env (nestedGen tys tr b ud.types.length s.rs fams) envπ)
-    (hData : nestedDataB tr b ud.types.length = true)
-    (hRef : Lean4Lean.VEnv.Glued.NestedRefused tys tr b ud.types.length s.rs fams)
-    (hExt : Lean4Lean.VEnv.Glued.NestedExtra tr b ud.types.length s.rs s.env)
+    (hTy : Typed s.env (nestedGen km.prof tys tr b ud.types.length s.rs fams) envπ)
+    (hData : nestedDataB km.prof tr b ud.types.length = true)
+    (hRef : Lean4Lean.VEnv.Glued.NestedRefused km.prof tys tr b ud.types.length s.rs fams)
+    (hExt : Lean4Lean.VEnv.Glued.NestedExtra km.prof tr b ud.types.length s.rs s.env)
     (hv : ((Nested.nTypeConsts b ud.types.length ++ Nested.nCtorConsts tr b ud.types.length ++
-      Nested.nRecConsts tr b ud.types.length).map (·.1)).all (!isLitVB ·) = true)
+      Nested.nRecConsts km.prof tr b ud.types.length).map (·.1)).all (!isLitVB ·) = true)
     (hlit : s.E.length < kL ∧ declLits (.inductDecl lps nps tys false) = [] ∨
-      kL ≤ s.E.length ∧ nestFreeB tr b ud.types.length = true)
-    (hTk : s.E.length + 1 = kL → TemplCore envπ) :
-    AdmitsKT ax base (s.E ++ [⟨.inductDecl lps nps tys false, recs⟩]) envπ
+      kL ≤ s.E.length ∧ nestFreeB km.prof tr b ud.types.length = true)
+    (hTk : s.E.length + 1 = kL → TemplAny envπ) :
+    AdmitsKT km ax base (s.E ++ [⟨.inductDecl lps nps tys false, recs⟩]) envπ
         (s.rs ++ [{ b, nuser := ud.types.length, tr }]) ∧
       Frame kL (s.E ++ [⟨.inductDecl lps nps tys false, recs⟩]) envπ := by
   obtain ⟨hlev, hpin, hu, hst, hnames⟩ := nestedSpecB_sound hI hS hc hspec
-  have hnE : nestedE (coreAt base) linkFuel s.E s.env s.rs lps nps tys recs = some (ud, tr, b, fams) := by
+  have hnE : nestedE km (coreAt base) linkFuel s.E s.env s.rs lps nps tys recs = some (ud, tr, b, fams) := by
     rw [hc, ← hI.nestedR]; exact hn
   exact nested_step hA hF hL ⟨hnE, haux, hnn, hwf, hadd, himg, hlev, hlet, hpin, hu, hst, hL.1, hnames, hπ⟩ hTy
     hData hRef hExt hv hlit hTk
 
 
 theorem core_of_checks {ax : List Name} {base : VEnv} {kL : Nat} {ix : Ix} {s : LS} {sp : SpS} {k : KDecl}
-    (hI : IxInv base ix s) (hS : sp.Inv s.E) (hc : coreAt base = fun _ => true) (hN : Core.NonemptyIn base)
-    (hA : AdmitsKT ax base s.E s.env s.rs) (hF : Frame kL s.E s.env)
-    (hT : ∀ c ∈ declConsts k.decl, ∃ img, TrK (defValOf s.E) (recViewG (coreAt base) s.E s.rs) s.env s.rs c.2.1
+    (hI : IxInv base ix s) (hS : sp.Inv s.E) (hc : coreAt base = fun _ => true) (hN : Core.NonemptyIn km.prof base)
+    (hA : AdmitsKT km ax base s.E s.env s.rs) (hF : Frame kL s.E s.env)
+    (hT : ∀ c ∈ declConsts k.decl, ∃ img, TrK km.prof (defValOf s.E) (recViewG km (coreAt base) s.E s.rs) s.env s.rs c.2.1
       c.2.1.length [] [] c.2.2 img)
-    (hspec : coreSpecB linkFuel ix sp s.env s.rs base k = true)
-    (hl0 : s.E.length < kL → declLits k.decl = []) (hTk : s.E.length + 1 = kL → TemplCore s.env) :
-    AdmitsKT ax base (s.E ++ [k]) s.env (coreRecK k.decl s.rs) ∧ Frame kL (s.E ++ [k]) s.env := by
+    (hspec : coreSpecB km linkFuel ix sp s.env s.rs base k = true)
+    (hl0 : s.E.length < kL → declLits k.decl = []) (hTk : s.E.length + 1 = kL → TemplAny s.env) :
+    AdmitsKT km ax base (s.E ++ [k]) s.env (coreRecK k.decl s.rs) ∧ Frame kL (s.E ++ [k]) s.env := by
   obtain ⟨h1, h2, h3, h4⟩ := coreSpecB_sound hI hS hc hN hT hspec
   exact core_step hA hF h1 h2 h3 h4 hl0 hTk
 
@@ -119,11 +119,11 @@ theorem val_checks {st : SStore} {sp : SpS} {E : List KDecl} {d : Declaration} {
 
 theorem admitsKT_of_sweep {ax : List Name} {base : VEnv} {kL : Nat} {E : List KDecl} (R : Nat → VEnv → List RBlock → Prop)
     (hkL : 0 < kL) (hbase : LitInvK base) (h0 : R 0 base [])
-    (step : ∀ k, k < E.length → ∀ env rec, AdmitsKT ax base (E.take k) env rec → Frame kL (E.take k) env →
-      R k env rec → ∃ env' rec', AdmitsKT ax base (E.take (k + 1)) env' rec' ∧ Frame kL (E.take (k + 1)) env' ∧
+    (step : ∀ k, k < E.length → ∀ env rec, AdmitsKT km ax base (E.take k) env rec → Frame kL (E.take k) env →
+      R k env rec → ∃ env' rec', AdmitsKT km ax base (E.take (k + 1)) env' rec' ∧ Frame kL (E.take (k + 1)) env' ∧
         R (k + 1) env' rec') :
-    ∃ env rec, AdmitsKT ax base E env rec := by
-  have key : ∀ k, k ≤ E.length → ∃ env rec, AdmitsKT ax base (E.take k) env rec ∧ Frame kL (E.take k) env ∧ R k env rec := by
+    ∃ env rec, AdmitsKT km ax base E env rec := by
+  have key : ∀ k, k ≤ E.length → ∃ env rec, AdmitsKT km ax base (E.take k) env rec ∧ Frame kL (E.take k) env ∧ R k env rec := by
     intro k
     induction k with
     | zero =>
@@ -137,7 +137,7 @@ theorem admitsKT_of_sweep {ax : List Name} {base : VEnv} {kL : Nat} {E : List KD
   exact ⟨env, rec, by simpa using hA⟩
 
 
-/-! ## `kL`: the first entry with a literal -/
+/-! ## `kLOf`: the first entry with a literal -/
 
 def kLOf (E : List KDecl) : Nat := E.findIdx fun k => !(declLits k.decl).isEmpty
 

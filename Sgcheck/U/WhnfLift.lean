@@ -78,6 +78,11 @@ theorem closedE_toConstructor : ∀ l : Literal, closedE l.toConstructor 0 = tru
     induction s.toList with
     | nil => simp [closedE]
     | cons c cs ih => simp only [List.foldr_cons, closedE, Bool.true_and, ih]
+  | .byteArrayVal bs => by
+    simp only [Literal.toConstructor, Expr.byteArrayLitToConstructor, closedE, Bool.true_and]
+    induction bs.toList with
+    | nil => simp [closedE]
+    | cons b bs ih => simp [closedE, ih]
 
 /-! ## Lifting commutes with the term builders -/
 
@@ -508,6 +513,9 @@ theorem majorNorm_lift
     | natVal v =>
       simp only [majorNorm] at h; simp only [liftE, majorNorm]
       cases h; rw [liftE_closed (closedE_toConstructor _)]
+    | byteArrayVal v =>
+      simp only [majorNorm] at h; simp only [liftE, majorNorm]
+      cases h; rw [liftE_closed (closedE_toConstructor _)]
   | _ =>
     simp only [majorNorm] at h
     obtain ⟨o, ho, rfl⟩ := omap_eq_some.mp h
@@ -663,6 +671,11 @@ theorem projStep_lift
       refine obind_eq_some.mpr ⟨liftE nn c k, ?_, key c h⟩
       have := hw hc; rwa [liftE_closed (closedE_toConstructor _)] at this
     | natVal v =>
+      dsimp only at h ⊢
+      obtain ⟨c, hc, h⟩ := obind_eq_some.mp h
+      refine obind_eq_some.mpr ⟨liftE nn c k, ?_, key c h⟩
+      cases hc; rfl
+    | byteArrayVal v =>
       dsimp only at h ⊢
       obtain ⟨c, hc, h⟩ := obind_eq_some.mp h
       refine obind_eq_some.mpr ⟨liftE nn c k, ?_, key c h⟩

@@ -97,7 +97,7 @@ namespace TM
   let (a, s) := f s
   .ok a { ts with src := s }
 
-/-- The expression of source id `i` (`SStore.exprAt`). -/
+/-- The expression of source id `i`. -/
 def srcE (i : Nat) : TM Expr := do
   match (← get).src.exprOf i with
   | some e => pure e
@@ -194,8 +194,11 @@ def hasType (cx : TCx) (c e T : Nat) : TM Bool := do
 def projLevelsOK (fn : VExpr) (lsE : List VLevel) : Bool :=
   decide (normLvE ((normLvE fn).instL (lsE.map Soulgem.SpecK.NatOps.lnorm)) = normLvE (fn.instL lsE))
 
+def projFnOK (fn : VExpr) (ls lsE : List VLevel) : Bool :=
+  if ls.isEmpty then levelsWFB 0 fn else projLevelsOK fn lsE
+
 def projFn (key : Name × Nat × Nat) (fn : VExpr) (ls lsE : List VLevel) : TM Nat := do
-  if (!ls.isEmpty || levelsWFB 0 fn) && projLevelsOK fn lsE then u (M.instL ls (← fnId key fun _ => fn))
+  if projFnOK fn ls lsE then u (M.instL ls (← fnId key fun _ => fn))
   else u (M.ofV (fn.instL lsE))
 
 def projImg (cx : TCx) (c : Nat) (key : Name × Nat × Nat) (fn : VExpr) (needsProof : Bool) (e' : Nat)
@@ -207,21 +210,21 @@ def projImg (cx : TCx) (c : Nat) (key : Name × Nat × Nat) (fn : VExpr) (needsP
   if needsProof then unless ← isProof A do throw "proj: a proof site's field is not a proof"
   pure img
 
-def projSite (cx : TCx) (S : Name) (c i e' : Nat) (ls : List VLevel) (ps : List Nat) (lsE : List VLevel) : TM Nat := do
-  match siteOf cx.kv.core cx.recs S with
+def projSite (kp : Soulgem.Spec.KProfile) (cx : TCx) (S : Name) (c i e' : Nat) (ls : List VLevel) (ps : List Nat) (lsE : List VLevel) : TM Nat := do
+  match siteOf kp cx.kv.core cx.recs S with
   | some st =>
     unless i < st.nfields ∧ ls.length = st.uvars ∧ ps.length = st.nparams do throw "proj: site shape"
-    unless levelsWFB cx.Us.length ((st.fn i).instL lsE) do throw "proj: site function levels"
-    projImg cx c (S, i, 0) (st.fn i) st.needsProof e' ls ps lsE
-  | none => match siteOfAll cx.kv.core cx.recs S with
+    unless levelsWFB cx.Us.length ((st.fn kp i).instL lsE) do throw "proj: site function levels"
+    projImg cx c (S, i, 0) (st.fn kp i) (st.needsProof kp) e' ls ps lsE
+  | none => match siteOfAll kp cx.kv.core cx.recs S with
     | some (.inr s) =>
       unless i < s.nfields ∧ ls.length = s.uvars ∧ ps.length = s.nparams + s.nidx do
         throw "proj: member site shape"
-      unless levelsWFB cx.Us.length ((s.fn i).instL lsE) do throw "proj: member function levels"
-      projImg cx c (S, i, 1) (s.fn i) s.needsProof e' ls ps lsE
+      unless levelsWFB cx.Us.length ((s.fn kp i).instL lsE) do throw "proj: member function levels"
+      projImg cx c (S, i, 1) (s.fn kp i) (s.needsProof kp) e' ls ps lsE
     | _ => throw s!"proj: {S} has no site"
 
-def trCase (cx : TCx) (rec : Nat → Nat → TM Nat) (t c : Nat) : SNode → TM Nat
+def trCase (kp : Soulgem.Spec.KProfile) (cx : TCx) (rec : Nat → Nat → TM Nat) (t c : Nat) : SNode → TM Nat
   | .bvar i => do
     unless i < (← gk t).length do throw s!"loose bvar {i}"
     match (← xsOf t)[i]? with
@@ -265,11 +268,12 @@ def trCase (cx : TCx) (rec : Nat → Nat → TM Nat) (t c : Nat) : SNode → TM 
   | .lit (.strVal s) => match litK cx.env s with
     | some e' => u (M.ofV e')
     | none => throw "string literal: no literal constant"
+  | .lit (.byteArrayVal _) => throw "byte array literal"
   | .proj S i x => do
     let e' ← rec t x
     let Γk ← gk t
     let typeOf := typeOfEnvV cx.kv.small cx.env
-    let site := siteInfo cx.kv.core cx.recs
+    let site := siteInfo kp cx.kv.core cx.recs
     let xE ← srcE x
     let some Tk := inferK cx.look cx.kv typeOf site projFuel Γk xE | throw "proj: inferK"
     let some T := whnfK cx.look cx.kv typeOf site projFuel Γk Tk | throw "proj: whnfK"
@@ -282,9 +286,9 @@ def trCase (cx : TCx) (rec : Nat → Nat → TM Nat) (t c : Nat) : SNode → TM 
     unless S' = S do throw "proj: the major's type is another structure"
     let _ ← u (M.checkSort cx.u M.depth c Timg)
     unless ← hasType cx c e' Timg do throw "proj: major type mismatch"
-    projSite cx S c i e' ls ps lsE
+    projSite kp cx S c i e' ls ps lsE
 
-def trPNode (cx : TCx) (rec : Nat → TM (Option Nat)) : SNode → TM (Option Nat)
+def trPNode (kp : Soulgem.Spec.KProfile) (cx : TCx) (rec : Nat → TM (Option Nat)) : SNode → TM (Option Nat)
   | .bvar i => do return some (← u (M.intern (.bvar i)))
   | .app f a => do
     let o1 ← rec f
@@ -305,26 +309,26 @@ def trPNode (cx : TCx) (rec : Nat → TM (Option Nat)) : SNode → TM (Option Na
     | some t', some b' => return some (← u (M.intern (.pi t' b')))
     | _, _ => return none
   | .letE .. | .proj .. => return none
-  | x => do return some (← trCase cx (fun _ _ => throw "unreachable") 0 0 x)
+  | x => do return some (← trCase kp cx (fun _ _ => throw "unreachable") 0 0 x)
 
-def trP (cx : TCx) : Nat → Nat → TM (Option Nat)
+def trP (kp : Soulgem.Spec.KProfile) (cx : TCx) : Nat → Nat → TM (Option Nat)
   | 0, _ => pure none
   | n + 1, e => do
     if let some j := (← get).pm[e]? then return some j
     if (← get).pn.contains e then return none
-    let r ← trPNode cx (trP cx n) (← snode e)
+    let r ← trPNode kp cx (trP kp cx n) (← snode e)
     match r with
     | some j => modify fun st => let m := st.pm; let st := { st with pm := {} }; { st with pm := m.insert e j }
     | none => modify fun st => let p := st.pn; let st := { st with pn := {} }; { st with pn := p.insert e }
     return r
 
-def trNode (cx : TCx) (rec : Nat → Nat → TM Nat) (t e : Nat) : TM Nat := do
+def trNode (kp : Soulgem.Spec.KProfile) (cx : TCx) (rec : Nat → Nat → TM Nat) (t e : Nat) : TM Nat := do
   let c ← ucx t
-  if let some j ← trP cx M.depth e then
+  if let some j ← trP kp cx M.depth e then
     let j ← if (← u (M.rng j)) = 0 then pure j else u (M.openL j (← xsOf t))
     let _ ← u (M.check cx.u M.depth c j)
     return j
-  trCase cx rec t c (← snode e)
+  trCase kp cx rec t c (← snode e)
 
 def smaskGo (s : SStore) (i : Nat) : StateM (Std.HashMap Nat Nat) Nat := do
   if let some m := (← get)[i]? then return m
@@ -384,63 +388,63 @@ def trLow (rec : Nat → Nat → TM Nat) (t e : Nat) : TM (Option Nat) := do
     | none => pure none
   else pure none
 
-def trOne (cx : TCx) (rec : Nat → Nat → TM Nat) (t e : Nat) : TM Nat := do
+def trOne (kp : Soulgem.Spec.KProfile) (cx : TCx) (rec : Nat → Nat → TM Nat) (t e : Nat) : TM Nat := do
   match ← (if cx.cl then trLow rec t e else pure none) with
   | some r => pure r
-  | none => trNode cx rec t e
+  | none => trNode kp cx rec t e
 
-def tr (cx : TCx) : Nat → Nat → Nat → TM Nat
+def tr (kp : Soulgem.Spec.KProfile) (cx : TCx) : Nat → Nat → Nat → TM Nat
   | 0, _, _ => throw "translation depth"
   | n + 1, t, e => do
     if let some j := (← get).memo[(t, e)]? then return j
-    let j ← trOne cx (tr cx n) t e
+    let j ← trOne kp cx (tr kp cx n) t e
     modify fun st => let m := st.memo; let st := { st with memo := {} }; { st with memo := m.insert (t, e) j }
     return j
 
-theorem tr_congr (cx : TCx) {env' : VEnv} (h : env'.constants = cx.env.constants) :
-    ∀ n t e, tr { cx with env := env' } n t e = tr cx n t e := by
+theorem tr_congr {kp : Soulgem.Spec.KProfile} (cx : TCx) {env' : VEnv} (h : env'.constants = cx.env.constants) :
+    ∀ n t e, tr kp { cx with env := env' } n t e = tr kp cx n t e := by
   have hl : ∀ s, litK env' s = litK cx.env s := fun s => by simp only [litK, strConstB, h]
   have ht : ∀ sm, typeOfEnvV sm env' = typeOfEnvV sm cx.env := fun sm => by funext c; simp only [typeOfEnvV, h]
   have hH : ∀ c e T, hasType { cx with env := env' } c e T = hasType cx c e T := fun _ _ _ => rfl
   have hI : ∀ c k fn np e' ls ps lsE,
       projImg { cx with env := env' } c k fn np e' ls ps lsE = projImg cx c k fn np e' ls ps lsE :=
     fun _ _ _ _ _ _ _ _ => rfl
-  have hS : ∀ S c i e' ls ps lsE, projSite { cx with env := env' } S c i e' ls ps lsE = projSite cx S c i e' ls ps lsE :=
+  have hS : ∀ S c i e' ls ps lsE, projSite kp { cx with env := env' } S c i e' ls ps lsE = projSite kp cx S c i e' ls ps lsE :=
     fun _ _ _ _ _ _ _ => rfl
-  have hc : ∀ rec t c nd, trCase { cx with env := env' } rec t c nd = trCase cx rec t c nd := by
+  have hc : ∀ rec t c nd, trCase kp { cx with env := env' } rec t c nd = trCase kp cx rec t c nd := by
     intro rec t c nd
     cases nd <;> first
       | (simp only [trCase, hl, ht, hH, hS]; done)
       | (rename_i l; cases l <;> simp only [trCase, hl, ht, hH, hS])
-  have hp : ∀ n e, trP { cx with env := env' } n e = trP cx n e := by
+  have hp : ∀ n e, trP kp { cx with env := env' } n e = trP kp cx n e := by
     intro n
     induction n with
     | zero => intro e; rfl
     | succ n ih =>
-      have ih' : trP { cx with env := env' } n = trP cx n := funext ih
+      have ih' : trP kp { cx with env := env' } n = trP kp cx n := funext ih
       intro e; simp only [trP, trPNode, ih', hc]
   intro n
   induction n with
   | zero => intro t e; rfl
   | succ n ih =>
-    have ih' : tr { cx with env := env' } n = tr cx n := funext fun t => funext fun e => ih t e
+    have ih' : tr kp { cx with env := env' } n = tr kp cx n := funext fun t => funext fun e => ih t e
     intro t e
     simp only [tr, trOne, trNode, hc, hp, ih']
 
-theorem tr_genv (cx : TCx) (g : VEnv) : ∀ n t e, tr { cx with genv := g } n t e = tr cx n t e := by
-  have hc : ∀ rec t c nd, trCase { cx with genv := g } rec t c nd = trCase cx rec t c nd := fun _ _ _ _ => rfl
-  have hp : ∀ n e, trP { cx with genv := g } n e = trP cx n e := by
+theorem tr_genv {kp : Soulgem.Spec.KProfile} (cx : TCx) (g : VEnv) : ∀ n t e, tr kp { cx with genv := g } n t e = tr kp cx n t e := by
+  have hc : ∀ rec t c nd, trCase kp { cx with genv := g } rec t c nd = trCase kp cx rec t c nd := fun _ _ _ _ => rfl
+  have hp : ∀ n e, trP kp { cx with genv := g } n e = trP kp cx n e := by
     intro n
     induction n with
     | zero => intro e; rfl
     | succ n ih =>
-      have ih' : trP { cx with genv := g } n = trP cx n := funext ih
+      have ih' : trP kp { cx with genv := g } n = trP kp cx n := funext ih
       intro e; simp only [trP, trPNode, ih', hc]
   intro n
   induction n with
   | zero => intro t e; rfl
   | succ n ih =>
-    have ih' : tr { cx with genv := g } n = tr cx n := funext fun t => funext fun e => ih t e
+    have ih' : tr kp { cx with genv := g } n = tr kp cx n := funext fun t => funext fun e => ih t e
     intro t e
     simp only [tr, trOne, trNode, hc, hp, ih']
 

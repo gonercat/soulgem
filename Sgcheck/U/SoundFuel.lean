@@ -2,6 +2,7 @@ module
 
 public meta import Sgcheck.U.Inst
 public import Sgcheck.U.SoundDelta
+public import Sgcheck.U.SoundUnit
 public import Sgcheck.U.SoundRec
 import all Init.Data.ByteArray.Lex
 import all Init.Data.Iterators.Basic
@@ -66,19 +67,20 @@ theorem checksOK_succ {env : VEnv} {U : Nat} {cx : Cx} {n : Nat} (hM : MetaK env
   ⟨whnfCore_succ hM ih, reduceRec_succ hM hI ih, toCtorWhenK_succ hM ih, toCtorWhenStructure_succ hM ih, whnf_succ hM ih, reduceNat_succ hM ih,
    infer_succ hM ih, sortOf_succ hM ih, check_succ hM hI ihA, checkProj_succ hM ih, checkSort_succ hM ih, isProp_succ hM ih, defeq_succ hM ih,
    quick_succ hM ih, defeqCore_succ hM ih, proofIrrel_succ hM ih, defeqArgs_succ ih, defeqApp_succ hM ih,
-   projEq_succ hM ih, offset_succ hM ih, lazyDelta_succ hM ih, etaExp_succ hM ih, etaStruct_succ hM ih, unitLike_succ hM ih,
-   hI⟩
+   projEq_succ hM ih, offset_succ hM ih, lazyDelta_succ hM ih, etaExp_succ hM ih, etaStruct_succ hM ih, etaSat_succ hM ih, unitLike_succ hM ih,
+   isUnitLike_succ hM ih, ulStruct_succ hM ih, ulFields_succ hM ih, hI⟩
 
 theorem checksOK_zero {env : VEnv} {U : Nat} {cx : Cx} (hI : ProjInj env cx) : ChecksOK env U cx 0 := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hI⟩ <;>
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hI⟩ <;>
     simp only [WhnfCoreOK, ReduceRecOK, ToCtorWhenKOK, ToCtorWhenStructureOK, WhnfOK, ReduceNatOK, InferOK,
       SortOfOK, CheckOK, CheckProjOK, CheckSortOK, IsPropOK, DefeqOK, QuickOK, DefeqCoreOK, ProofIrrelOK,
-      DefeqArgsOK, DefeqAppOK, ProjEqOK, OffsetOK, LazyDeltaOK, EtaExpOK, EtaStructOK, UnitLikeOK] <;>
+      DefeqArgsOK, DefeqAppOK, ProjEqOK, OffsetOK, LazyDeltaOK, EtaExpOK, EtaStructOK, EtaSatOK, UnitLikeOK, IsUnitLikeOK, UlStructOK, UlFieldsOK] <;>
     intros <;>
     simp only [M.whnfCore.eq_1, M.reduceRec.eq_1, M.toCtorWhenK.eq_1, M.toCtorWhenStructure.eq_1, M.whnf.eq_1,
       M.reduceNat.eq_1, M.infer.eq_1, M.sortOf.eq_1, M.check.eq_1, M.checkProj.eq_1, M.checkSort.eq_1, M.isProp.eq_1, M.defeq.eq_1,
       M.quick.eq_1, M.defeqCore.eq_1, M.proofIrrel.eq_1, M.defeqArgs.eq_1, M.defeqApp.eq_1, M.projEq.eq_1, M.offset.eq_1,
-      M.lazyDelta.eq_1, M.etaExp.eq_1, M.etaStruct.eq_1, M.unitLike.eq_1] <;>
+      M.lazyDelta.eq_1, M.etaExp.eq_1, M.etaStruct.eq_1, M.etaSat.eq_1, M.unitLike.eq_1, M.isUnitLike.eq_1,
+      M.ulStruct.eq_1, M.ulFields.eq_1] <;>
     exact ok_throw _ _ _
 
 theorem checksOK {env : VEnv} {U : Nat} (hM : MetaK env) :
@@ -143,7 +145,7 @@ end
 
 
 theorem checkValue_sound {env : VEnv} {U : Nat} {cx : Cx} {st st' : St} {ty val : Nat}
-    (hP : PiInjK) (hE : CheckEnvK env) (hI : ProjInj env cx) (hx : CxOK env cx st) (hS : StOK env U st)
+    (hP : PiInjK km) (hE : CheckEnvK km env) (hI : ProjInj env cx) (hx : CxOK env cx st) (hS : StOK env U st)
     (ht : ty < st.s.size) (hv : val < st.s.size)
     (hrt : st.s.rng ty = 0) (hrv : st.s.rng val = 0) (hct : st.s.lvl ty = 0) (hcv : st.s.lvl val = 0)
     (hlt : LevelsWF U (st.s.tm ty 0 0)) (hlv : LevelsWF U (st.s.tm val 0 0))

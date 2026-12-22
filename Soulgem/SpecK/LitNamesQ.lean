@@ -27,16 +27,16 @@ variable {f : VExpr → List Name}
 theorem ConstsOf.repeat_lo (hf : ConstsOf f) (n : Nat) :
     ∀ c ∈ f (Nat.repeat natSuccV n natZeroV), c ∈ [``Nat.succ, ``Nat.zero] := by
   induction n with
-  | zero => simp [Nat.repeat, natZeroV, hf.const]
+  | zero => simp [Nat.repeat, Nat.iterate, natZeroV, hf.const]
   | succ n ih =>
-    simp only [Nat.repeat, natSuccV, hf.app, hf.const, List.forall_mem_append, List.forall_mem_singleton]
+    simp only [Nat.repeat, Nat.iterate, natSuccV, hf.app, hf.const, List.forall_mem_append, List.forall_mem_singleton]
     exact ⟨by simp, ih⟩
 
 theorem ConstsOf.zero_mem_repeat (hf : ConstsOf f) (n : Nat) :
     ``Nat.zero ∈ f (Nat.repeat natSuccV n natZeroV) := by
   induction n with
-  | zero => simp [Nat.repeat, natZeroV, hf.const]
-  | succ n ih => simp only [Nat.repeat, natSuccV, hf.app, List.mem_append]; exact Or.inr ih
+  | zero => simp [Nat.repeat, Nat.iterate, natZeroV, hf.const]
+  | succ n ih => simp only [Nat.repeat, Nat.iterate, natSuccV, hf.app, List.mem_append] at ih ⊢; exact Or.inr ih
 
 theorem ConstsOf.natB_lo (hf : ConstsOf f) {n : Nat} (h : n < natUnaryBelow) :
     ∀ c ∈ f (natB n), c ∈ [``Nat.succ, ``Nat.zero] := by
@@ -47,7 +47,7 @@ theorem ConstsOf.natB_lo (hf : ConstsOf f) {n : Nat} (h : n < natUnaryBelow) :
 theorem ConstsOf.natB_32 (hf : ConstsOf f) : ∀ c ∈ [``Nat.succ, ``Nat.zero], c ∈ f (natB 32) := by
   have h : (32 : Nat) < natUnaryBelow := by unfold natUnaryBelow; omega
   simp only [natB, natBGo, h, ite_true, List.forall_mem_cons]
-  exact ⟨by simp only [Nat.repeat, natSuccV, hf.app, hf.const, List.mem_append]; simp,
+  exact ⟨by simp [Nat.repeat, Nat.iterate, natSuccV, hf.app, hf.const],
     hf.zero_mem_repeat 32, fun _ hx => absurd hx List.not_mem_nil⟩
 
 theorem ConstsOf.templCharWith_names (hf : ConstsOf f) (n : Nat) :

@@ -75,9 +75,9 @@ def dupLps (is : Array RawInd) (t : RawInd) : Bool := ownBlock is t && !decide t
 
 def paramArity (is : Array RawInd) (t : RawInd) : Bool := ownBlock is t && Rd.piArity t.type < t.np
 
-/-- `whnf` is a `λ`, literal or axiom: neither Π nor sort (type_checker.cpp 702-732, inductive.cpp 252-276). -/
 def notSortHead (axs : Std.HashSet Name) (vals : Vals) : Expr → Bool
-  | .lam .. | .lit _ => true
+  | .forallE _ _ b _ => notSortHead axs vals b
+  | .bvar _ | .lam .. | .lit _ => true
   | .const c _ => axs.contains c || (vals.get? c).any fun (_, v) => (v matches .lam ..)
   | _ => false
 
@@ -168,7 +168,7 @@ def shapeSite? (d : Dec) (is : Array RawInd) (cs : Array RawCtor) : Option (Nat 
 def shapeReject? (path : System.FilePath) : IO (Option RejectReason) := do
   let some (d, inds) ← readLenient path | return none
   let some (is, cs) := rawRecords d inds | return none
-  return (shapeSite? d is cs).map fun (n, ns, c) => .kernelSim n ns c
+  return (shapeSite? d is cs).map fun (n, ns, c) => .kernelSim n ns c d.profile
 
 def safeVal : Declaration → Option ConstantVal
   | .axiomDecl v => if v.isUnsafe then none else some v.toConstantVal
@@ -227,7 +227,33 @@ def checkedExprs : Declaration → List Expr
   | .opaqueDecl v => if v.isUnsafe then [] else [v.type, v.value]
   | _ => []
 
+/-- The types `add_inductive` checks. -/
+def blockTypes : Declaration → List Expr
+  | .inductDecl _ _ ts false => ts.flatMap fun t => t.type :: t.ctors.map (·.type)
+  | _ => []
+
+/-- `get_params` strips Π binders of the first type without whnf; `check_no_nested_aux` refuses the names it lists. -/
+def blockClause? (d : Dec) : Option (Nat × List Name × KernelClause) :=
+  let reserved : Expr → Bool
+    | .const c _ | .proj c _ _ => (`_nested).isPrefixOf c
+    | _ => false
+  (List.range d.out.size).findSome? fun i => d.out[i]?.bind fun k => match k.decl with
+    | .inductDecl _ np (t :: _) false =>
+      if Rd.piArity t.type < np then some (i, declNamesK k, .paramArity)
+      else if (blockTypes k.decl).any (·.find? reserved |>.isSome) then some (i, declNamesK k, .nestedPrefix)
+      else none
+    | _ => none
+
 def projFaultBudget : Nat := 50000000
+
+/-- The first entry whose checked expressions or inductive types project out of a type stated without `hasProjections`. -/
+def projNoFlag? (d : Dec) : Option (Nat × List Name) :=
+  let off : Std.HashSet Name := d.iflags.foldl (init := {}) fun s (n, f) => if f.hasProjections then s else s.insert n
+  if off.isEmpty then none else
+  (List.range d.out.size).findSome? fun i => d.out[i]?.bind fun k =>
+    if (checkedExprs k.decl ++ blockTypes k.decl).any (fun e => (e.find? fun x => match x with
+        | .proj S _ _ => off.contains S
+        | _ => false).isSome) then some (i, declNamesK k) else none
 
 /-- A projection of a bound variable of type `S ls ..`, in a checked expression, where `projMustFault` holds. -/
 def projScan? (d : Dec) (tys : Tys) (ind : Std.HashMap Name StructInfo) : Option (Nat × Name × Nat × List Level) :=

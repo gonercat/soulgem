@@ -23,7 +23,7 @@ def _root_.Soulgem.Spec.RBlock.userNames (r : RBlock) : List Name := (r.b.types.
 
 namespace CanonR
 variable {M MJ : CInterp V} {env envJ envJ₁ : VEnv} {r : RBlock}
-  (C : CanonR M env r MJ envJ envJ₁)
+  (C : CanonR kp M env r MJ envJ envJ₁)
 include C
 
 theorem names_split : r.b.names = r.userNames ++ r.tr.aux.map (·.name) := by
@@ -148,7 +148,7 @@ theorem contOverride_other {c : Name} (h1 : r.tr.aux.find? (·.name == c) = none
     (h2 : r.tr.auxOfCtor? c = none) : contOverride M' MJ r lsJ psJ c = M' c := by
   funext lvls; simp [contOverride, h1, h2]
 
-theorem CanonR.restoreHyp (C : CanonR M env r MJ envJ envJ₁) (hl : lsJ.length = r.b.uvars)
+theorem CanonR.restoreHyp (C : CanonR kp M env r MJ envJ envJ₁) (hl : lsJ.length = r.b.uvars)
     (hpsJ : Ext MJ lsJ r.b.params [] psJ) (hM' : ∀ c, Dom env c → M' c = M c) :
     RestoreHyp (contOverride M' MJ r lsJ psJ) M' lsJ r.tr [] (auxNames r.tr r.b r.nuser)
       (auxNames r.tr r.b r.nuser ++ (List.range (r.b.ntypes - r.nuser)).map fun i => r.b.recName (r.nuser + i))
@@ -237,7 +237,7 @@ theorem interp_uniform {X Y : CInterp V} {ls : List Nat} {ns : List Name} {us : 
     congr 1; funext x
     exact interp_uniform hps hc ho b (d + 1) (x :: zs) hu.2 hP.2 (by simp; omega)
 
-theorem contOverride_uniform (C : CanonR M env r MJ envJ envJ₁) (hl : lsJ.length = r.b.uvars)
+theorem contOverride_uniform (C : CanonR kp M env r MJ envJ envJ₁) (hl : lsJ.length = r.b.uvars)
     (hpsJ : Ext MJ lsJ r.b.params [] psJ) (hM' : ∀ c, Dom env c → M' c = M c) {e : VExpr} {d : Nat}
     (hP : ConstsIn (Dom envJ₁) e)
     (huni : uniformOcc r.userNames (ownLevels r.b.uvars) r.b.nparams e d = true)
@@ -293,14 +293,14 @@ variable {M : CInterp V} {env env₁ : VEnv} {b : SBlock} {MJ : CInterp V} {envJ
   {rec : List RBlock} {n : Nat} {tr : Translated} {a : Aux} {J : Name} {lv : List VLevel}
   {Ds : List VExpr} {r : RBlock} {m d : Nat} {ns ms : List Name} {us : List VLevel}
 
-theorem field_restoredRR (C : CanonR M env r MJ envJ envJ₁)
+theorem field_restoredRR (C : CanonR kp M env r MJ envJ envJ₁)
     (hs : Slot rec n tr b nuser fams a J lv Ds r m d) (hm : m < r.b.ntypes) {q : Nat}
     (hq : q < (b.types[d]!).ctors.length) {k : Nat}
     (hkJ : k < ((r.b.types[m]!).ctors[q]!).fields.length)
     (hfc : (tr.restoreBody [] n (((b.types[d]!).ctors[q]!).fields[k]!).ty (n + k)).EqL
       (atKey lv Ds k (r.tr.restoreBody [] r.b.nparams (((r.b.types[m]!).ctors[q]!).fields[k]!).ty
         (r.b.nparams + k))))
-    (hrsJ : RestoreSafe r.tr r.b r.nuser = true)
+    (hrsJ : RestoreSafe kp r.tr r.b r.nuser = true)
     (huni : uniformOcc r.userNames (ownLevels r.b.uvars) r.b.nparams
       (((r.b.types[m]!).ctors[q]!).fields[k]!).ty (r.b.nparams + k) = true)
     {M₂ M' : CInterp V} {ls : List Nat} {ps : List V}
@@ -340,7 +340,7 @@ theorem field_restoredRR (C : CanonR M env r MJ envJ envJ₁)
     (by simp only [List.reverse_append, List.reverse_reverse]; exact List.take_left' hpJl) hsafeJ]
   exact contOverride_uniform C hlJ hpsJ hM' hsc.2 huni ys.reverse (by simp [hys]; omega)
 
-theorem fdom_plainRR_corr (S : Setting M env env₁ b) (C : CanonR M env r MJ envJ envJ₁)
+theorem fdom_plainRR_corr (S : Setting M env env₁ b) (C : CanonR kp M env r MJ envJ envJ₁)
     (hs : Slot rec n tr b nuser fams a J lv Ds r m d)
     (hn : n = b.nparams) (hm : m < r.b.ntypes) {q : Nat} (hq : q < (b.types[d]!).ctors.length)
     {k : Nat} (hk : k < ((b.types[d]!).ctors[q]!).fields.length)
@@ -348,7 +348,7 @@ theorem fdom_plainRR_corr (S : Setting M env env₁ b) (C : CanonR M env r MJ en
     (hfc : (tr.restoreBody [] n (((b.types[d]!).ctors[q]!).fields[k]!).ty (n + k)).EqL
       (atKey lv Ds k (r.tr.restoreBody [] r.b.nparams (((r.b.types[m]!).ctors[q]!).fields[k]!).ty
         (r.b.nparams + k))))
-    (hrsJ : RestoreSafe r.tr r.b r.nuser = true)
+    (hrsJ : RestoreSafe kp r.tr r.b r.nuser = true)
     (huni : uniformOcc r.userNames (ownLevels r.b.uvars) r.b.nparams
       (((r.b.types[m]!).ctors[q]!).fields[k]!).ty (r.b.nparams + k) = true)
     {XB Y : Nat → V} {ls : List Nat} {ps : List V} (hl : ls.length = b.uvars)

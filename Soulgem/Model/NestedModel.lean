@@ -21,34 +21,34 @@ variable {V : Type u} [SetTheory V]
 namespace NWF
 variable {M : CInterp V} {env env₁ envT : VEnv} {b : SBlock} {rec : List RBlock} {tr : Translated}
   {nuser : Nat} {fams : List Fam} {MJf : RBlock → CInterp V} {envJf envJ₁f : RBlock → VEnv}
-  (N : NWF M env env₁ envT b rec tr nuser fams MJf envJf envJ₁f)
+  (N : NWF kp M env env₁ envT b rec tr nuser fams MJf envJf envJ₁f)
   (hRN : RecNames b nuser = true)
   {e₁ e₂ e₃ : VEnv}
   (h1 : addFold env (nTypeConsts b nuser) = some e₁) (h2 : addFold e₁
       (nCtorConsts tr b nuser) = some e₂)
-  (h3 : addFold e₂ (nRecConsts tr b nuser) = some e₃)
+  (h3 : addFold e₂ (nRecConsts kp tr b nuser) = some e₃)
 include N
 
 include hRN h1 h2 h3 in
 theorem trans_add : ∃ e₂T e₃T, addFold env₁ (ctorConsts b) = some e₂T ∧
-    addFold e₂T (recConsts b) = some e₃T ∧ b.add env = some (iotaFold b e₃T) := by
+    addFold e₂T (recConsts kp b) = some e₃T ∧ b.add kp env = some (iotaFold kp b e₃T) := by
   have hle₁ := (addFold_spec h1).2.2.1
   obtain ⟨e₂T, h2T⟩ := trans_ctors N.S hle₁ h2 N.fresh
-  obtain ⟨e₃T, h3T⟩ := trans_recs N.S hle₁ h2 h3 N.fresh hRN h2T
+  obtain ⟨e₃T, h3T⟩ := trans_recs (kp := kp) N.S hle₁ h2 h3 N.fresh hRN h2T
   refine ⟨e₂T, e₃T, h2T, h3T, ?_⟩
   unfold SBlock.add
   have h2' : b.ctors.foldlM (fun e c => e.addConst c.name { uvars := b.uvars, type := c.type }) env₁
       =
       some e₂T := by simpa [addFold, ctorConsts, List.foldlM_map] using h2T
   have h3' : (List.range b.ntypes).foldlM
-      (fun e d => e.addConst (b.recName d) { uvars := b.recUvars, type := b.recType d }) e₂T =
+      (fun e d => e.addConst (b.recName d) { uvars := b.recUvars kp, type := b.recType kp d }) e₂T =
       some e₃T := by simpa [addFold, recConsts, List.foldlM_map] using h3T
   simp only [bind, Option.bind, N.S.hwt, h2', h3', pure]
   rfl
 
 omit [SetTheory V] N in
 theorem dom_trans {e₂T e₃T : VEnv} (h2T : addFold env₁ (ctorConsts b) = some e₂T)
-    (h3T : addFold e₂T (recConsts b) = some e₃T) {c : Name} (hc : Dom (iotaFold b e₃T) c) :
+    (h3T : addFold e₂T (recConsts kp b) = some e₃T) {c : Name} (hc : Dom (iotaFold kp b e₃T) c) :
     Dom env₁ c ∨ c ∈ b.ctors.map (·.name) ∨ c ∈ (List.range b.ntypes).map b.recName := by
   unfold Dom at hc; rw [constants_iotaFold] at hc
   obtain ⟨_, _, _, hcs3, _⟩ := addFold_spec h3T
@@ -65,11 +65,11 @@ theorem dom_trans {e₂T e₃T : VEnv} (h2T : addFold env₁ (ctorConsts b) = so
         | (left; unfold Dom; rw [e1]; nofun)
 
 omit N in
-theorem fin_not_trans (N : NWF M env env₁ envT b rec tr nuser fams MJf envJf envJ₁f)
+theorem fin_not_trans (N : NWF kp M env env₁ envT b rec tr nuser fams MJf envJf envJ₁f)
     (hRN : RecNames b nuser = true)
     (hfin : ∀ x ∈ (auxRecTable b nuser).map (·.2), env.constants x = none)
     {e₂T e₃T : VEnv} (h2T : addFold env₁ (ctorConsts b) = some e₂T)
-    (h3T : addFold e₂T (recConsts b) = some e₃T) {c : Name} (hc : Dom (iotaFold b e₃T) c) :
+    (h3T : addFold e₂T (recConsts kp b) = some e₃T) {c : Name} (hc : Dom (iotaFold kp b e₃T) c) :
     c ∉ (auxRecTable b nuser).map (·.2) := fun hf => by
   have RN := RecNames.spec hRN
   rcases NWF.dom_trans h2T h3T hc with h | h | h
@@ -158,9 +158,9 @@ theorem fin_dom {p : Name × Name} (hp : p ∈ auxRecTable b nuser) : Dom e₃ p
   obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hp
   have hi' : i < b.ntypes - nuser := by rw [auxRecTable_length] at hi; exact hi
   have hd : nuser + i < b.ntypes := by omega
-  have hdl : nuser + i < (nestedRecs tr b nuser).length := by
+  have hdl : nuser + i < (nestedRecs kp tr b nuser).length := by
     rw [nestedRecs_length]; exact hd
-  have hname := nestedRecs_name tr b nuser hd
+  have hname := nestedRecs_name (kp := kp) tr b nuser hd
   rw [ite_eq_right (by omega), Nat.add_sub_cancel_left, ← getElem_eq_getElem! hi] at hname
   obtain ⟨ci, hci⟩ := hex (_, _) (List.mem_map.mpr ⟨_, List.getElem_mem hdl, rfl⟩)
   unfold Dom; simp only at hci; rw [← hname, hci]; nofun
@@ -168,9 +168,9 @@ theorem fin_dom {p : Name × Name} (hp : p ∈ auxRecTable b nuser) : Dom e₃ p
 include hRN h1 h2 h3 in
 theorem scopeHyp_rec
     {e₂T e₃T : VEnv} (h2T : addFold env₁ (ctorConsts b) = some e₂T)
-    (h3T : addFold e₂T (recConsts b) = some e₃T) :
-    ScopeHyp (shiftTr tr b.blockLevels) (auxRecTable b nuser) (auxNs tr b nuser) (auxMs tr b nuser)
-      b.nparams (Dom (iotaFold b e₃T)) (Dom e₃) := by
+    (h3T : addFold e₂T (recConsts kp b) = some e₃T) :
+    ScopeHyp (shiftTr tr (b.blockLevels kp)) (auxRecTable b nuser) (auxNs tr b nuser) (auxMs tr b nuser)
+      b.nparams (Dom (iotaFold kp b e₃T)) (Dom e₃) := by
   have hle₁₃ : e₁ ≤ e₃ := VEnv.LE.trans (addFold_spec h2).2.2.1 (addFold_spec h3).2.2.1
   have hle₂₃ : e₂ ≤ e₃ := (addFold_spec h3).2.2.1
   have SC := N.scopeHyp_ctor h1 h2
@@ -190,7 +190,7 @@ theorem scopeHyp_rec
   key_head := fun a' ha' => by
     obtain ⟨a, ha, rfl⟩ := List.mem_map.mp ha'
     obtain ⟨Ic, Ils, Ds, hh⟩ := SC.key_head a ha
-    exact ⟨Ic, Ils.map (·.inst b.blockLevels), Ds.map (·.instL b.blockLevels), by
+    exact ⟨Ic, Ils.map (·.inst (b.blockLevels kp)), Ds.map (·.instL (b.blockLevels kp)), by
       simp only [headArgs_instL, hh, VExpr.instL]⟩
   ctor := fun c a' hca Ic Ils' Ds' hk => by
     rw [shiftTr_auxOfCtor] at hca
@@ -222,8 +222,8 @@ theorem scopeHyp_rec
     · obtain ⟨d, hd, rfl⟩ := List.mem_map.mp h
       have hd := List.mem_range.mp hd
       by_cases hdu : d < nuser
-      · have hdl : d < (nestedRecs tr b nuser).length := by rw [nestedRecs_length]; exact hd
-        have hname := nestedRecs_name tr b nuser hd
+      · have hdl : d < (nestedRecs kp tr b nuser).length := by rw [nestedRecs_length (kp := kp)]; exact hd
+        have hname := nestedRecs_name (kp := kp) tr b nuser hd
         rw [ite_eq_left hdu] at hname
         rw [← hname]; exact addFold_dom h3 (List.mem_map.mpr ⟨_, List.getElem_mem hdl, rfl⟩)
       · have hi : d - nuser < (auxRecTable b nuser).length := by rw [auxRecTable_length]; omega

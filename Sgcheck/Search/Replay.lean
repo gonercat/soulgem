@@ -46,13 +46,10 @@ import all Std.Data.DHashMap.Raw
 /-!
 # Untrusted conversion search for the certified checker
 
-`replayConv` supplies `Conv` for a kernel environment: its equations are `Gen.Eqns`'s
-(the kernel's definitions and iota rules), and its search proposes certificates by head β,
-ι and δ (`whnfC`) and a lazy comparison that tries congruence before unfolding (`defeqC`). Nothing here is trusted:
-`checkEq` checks every certificate. The environment the certificates are checked in,
-`replayVEnv`, is assembled here from kernel data (constant types, these equations), so the result
-is derivability in that environment; `replayVEnv_eqns` is true by its definition. A search failure is written to
-stderr (`recordMiss`, `replayConvDiag`).
+`ctxConv` supplies `Conv` for a kernel environment: its equations are the kernel's definitions and iota rules. Its search proposes certificates by head β, ι and δ (`whnfC`) and a lazy comparison that tries
+congruence before unfolding (`defeqC`). Nothing here is trusted: `checkEq` checks every certificate. The environment the
+certificates are checked in is assembled from kernel data (constant types, these equations), so the result is
+derivability in that environment. A search failure is written to stderr (`recordMiss`) for classifying the residue.
 -/
 
 namespace Sgcheck.Search
@@ -174,7 +171,7 @@ structure Ctx where
   o2 : Bool := false
   /-- FOLD_O2LOG: one O2FB line per second-pass search (item, |Γ|, families in force, outcome). -/
   o2Log : Bool := false
-  /-- The comparisons in progress above this one (for `cycleCut`), by a shallow key of (|Γ|, a, b) (`cycleKey`);
+  /-- The comparisons in progress above this one (for `cycleCut`), by a shallow key of (|Γ|, a, b);
   persistent and passed down by value, so siblings never see each other's entries. -/
   seen : Lean.PersistentHashMap UInt64 (List (List VExpr × VExpr × VExpr)) := {}
   /-- The context the current comparison's `eqc` works in (set by `defeqC`, `whnfTop`, the inference closure);
@@ -199,7 +196,7 @@ structure Ctx where
   backOffOn : Bool := false
   /-- The item this search serves, for FOLD_BIGTRACE lines. -/
   item : String := ""
-  /-- The answer memo's table, made at run time by the fold (Gen/Fold.lean), not an `initialize` ref: an update behind
+  /-- The answer memo's table, made at run time by the fold, not an `initialize` ref: an update behind
   a global ref copied the table on every add. `none`: the global `failMemoRef`. -/
   memoRef : Option (IO.Ref MemoTbl) := none
   /-- S (shared substitution) for this item only (FOLD_SHARE lists it); FOLD_SHAREINST=1 turns S on for all. -/
@@ -221,9 +218,8 @@ structure Ctx where
 speculative try, so the step budget alone does not bound work: nested refunded failures multiply. -/
 def workCap : Nat := 5000000
 
-/-- Per-item search work: the steps (`SS.work`) of all of an item's `eq` comparisons, by item name.
-`workCap` bounds one comparison; an item makes many. Untrusted: past the bound the search returns no certificate,
-which the checker refuses. -/
+/-- Per-item search work: the steps (`SS.work`) of all of an item's `eq` comparisons, by item name; `workCap` bounds
+one comparison. Untrusted: past the bound the search returns no certificate, which the checker refuses. -/
 initialize itemWorkRef : IO.Ref (Std.HashMap String Nat) ← IO.mkRef {}
 
 /-- FOLD_ITEMWORK=N: an item whose comparisons together pass N steps gets no more certificates (N = 0: tally only,
@@ -283,10 +279,10 @@ structure SS where
   left : Nat
   /-- The comparison's node allowance: `allocMax`, times the item's FOLD_ABOOST multiplier (`Ctx.ss0`). -/
   allocCap : Nat := allocMax
-  /-- The largest single step (`bounded`, `buildS`): `maxStepSize`, raised only inside the AC evaluator (FOLD_ACEVAL). -/
+  /-- The largest single step (`bounded`, `buildC`): `maxStepSize`, raised only inside the AC evaluator. -/
   stepMax : Nat := maxStepSize
   /-- The largest single instantiation (`instS`): `maxStepSize` times the item's ABOOST multiplier (`Ctx.ss0`); unlike `stepMax`
-      the AC evaluator does not raise it (with FOLD_ACEVAL the 639b0527 change had let `instS` read the 20x). -/
+      the AC evaluator does not raise it. -/
   instMax : Nat := maxStepSize
   work : Nat := 0
   nums : Std.HashMap VExpr (Nat × VExpr × Cert) := {}
@@ -300,7 +296,7 @@ structure SS where
   /-- The back-off probe's answers, by context and term. -/
   stuck : Std.HashMap (List VExpr × VExpr) Bool := {}
   /-- F: failures whose cause depends on where they were asked: an exhausted budget, allowance or work cap (`tick`),
-  comparison fuel, a cycle cut (ancestors), an alloc allowance (`buildS`). A sub-comparison that fails with `taint`
+  comparison fuel, a cycle cut (ancestors), an alloc allowance (`buildC`). A sub-comparison that fails with `taint`
   unchanged failed for reasons in (Γ, a, b) alone, and is remembered in `fails`. -/
   taint : Nat := 0
   /-- F: the untainted failures, by the cycle cut's shallow key; exact (Γ, a, b) in the bucket. -/
@@ -349,7 +345,7 @@ def matcherHead (e : VExpr) : Bool :=
   | _ => false
 
 /-- FOLD_ACEVAL=1: a comparison of `Bool.true`/`Bool.false` with a
-`BEq.beq`/`List.beq` application (an `ac_rfl` certificate's `List.beq (AC.norm ctx a) (AC.norm ctx b) = true`) is
+`BEq.beq`/`List.beq` application (an AC certificate's `List.beq (AC.norm ctx a) (AC.norm ctx b) = true`) is
 decided by evaluating the application to weak head normal form (whnfC: β, native, ι with memoized majors, δ), on its
 own budget and with a larger step size, instead of by the lazy comparison. The certificate is whnfC's δ/ι/β chain. -/
 initialize acEval : Bool ← envSwitch "FOLD_ACEVAL"
@@ -361,8 +357,8 @@ initialize acEvalLog : Bool ← envSwitch "FOLD_ACEVALLOG"
 re-building past `allocMax`. -/
 def acEvalSteps : Nat := stepBudget * 10
 
-/-- The evaluator's largest single step: 20 x maxStepSize. r_trans's one refused β step needs 142,414 nodes
-(P-S); allocMax still bounds the comparison's total. -/
+/-- The evaluator's largest single step: 20 x maxStepSize. r_trans's one refused β step needs 142,414 nodes;
+allocMax still bounds the comparison's total. -/
 def acEvalStepMax : Nat := maxStepSize * 20
 
 /-- FOLD_CVAL=1: a closed computation compared with a closed application
@@ -459,8 +455,8 @@ def attempt {α} (x : SM α) : SM (Option α) := (some <$> x) <|> pure none
 
 /-- `attempt` on an allowance of at most `k` steps: a success is charged the steps it used, a failure
 nothing. A speculative try (reducing a native operation's arguments to numerals) cannot exhaust the
-comparison's budget, however often it fails, and
-`k` bounds only the work a failure wastes, so arguments of `UIntN.size` scale still reduce. -/
+comparison's budget, however often it fails (BitVec.toNat_smod, whose arguments carry variables), and
+`k` bounds only the work a failure wastes, so arguments of `UInt64.size` scale still reduce (H64). -/
 def attemptWithin {α} (k : Nat) (x : SM α) : SM (Option α) := do
   let s ← get; let n := s.left; let k := min k n
   set { s with left := k }; let r ← attempt x; let s' ← get
@@ -625,7 +621,7 @@ where
       else (decide (i < np) || !mentionsBelow A 0 (i - np)) && go B (i + 1)
     | _, i => decide (np + nf ≤ i)
 
-/-- `m` is a field selector `λ x₀ … x_{nf-1}, xᵢ`: the minor premise of a projection (`projV`, `projC`). -/
+/-- `m` is a field selector `λ x₀ … x_{nf-1}, xᵢ`: the minor premise of a projection (`projV`). -/
 def isSelector (nf : Nat) (m : VExpr) : Bool := go nf m
 where
   go : Nat → VExpr → Bool
@@ -1306,8 +1302,7 @@ state (`Ctx.ss0`) and the back-off pass on another, so its certificate is a func
 the run's switches (constants of the process); the one IO read on the way (`itemWorkOver`) is checked before the
 lookup, and the other refs the search touches are counters it writes. Within one item's checks the `Ctx` is fixed
 (one hint, one `ds`, one `fams`), and the key also carries the fields a diagnostic re-check may change (`sb`, `ab`,
-`shareS`, `o2`, `fams.length`). The entries are dropped when the item's result is taken (`failMemoClear`, Gen/Fold.lean
-admitOne), before any diagnostic asks through another `Ctx`. Only failures are kept: a success's certificate can be
+`shareS`, `o2`, `fams.length`). The entries are dropped when the item's result is taken (`failMemoClear`), before any diagnostic asks through another `Ctx`. Only failures are kept: a success's certificate can be
 large and the checker caches what it derives from it. A remembered answer is the certificate the question returned
 (its `MISS` line printed once, its search work counted once: ITEMWORK can only drop). -/
 initialize failMemoOn : Bool ← envSwitch "FOLD_FAILMEMO"
@@ -1371,7 +1366,7 @@ def failMemoKey (cx : Ctx) (Γ : List VExpr) (A B : VExpr) : UInt64 :=
       mm.insert cx.item (m.insert k ((Γ, A, B, c) :: m.getD k []))
     return c)
 
-/-- Drop an item's remembered answers (Gen/Fold.lean admitOne, once its result is taken). FOLD_MEMOPROF was removed:
+/-- Drop an item's remembered answers, once its result is taken. FOLD_MEMOPROF was removed:
 its candidate-key tallies lived in global refs, so every tally marked the keys multi-threaded and the profiler cost
 more than the memo. -/
 def failMemoClear (tbl : IO.Ref MemoTbl) (item : String) : IO Unit :=

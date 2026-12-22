@@ -2,6 +2,7 @@ module
 
 public import Reach.Chain
 public import Soulgem.SpecK.Templ
+public import Soulgem.Model.CoreBase438
 public meta import Soulgem.Model.Admits
 import all Init.Control.State
 import all Init.Data.ByteArray.Lex
@@ -176,7 +177,7 @@ theorem addPiProj_root {r : RBlock} {j : Nat} {c : SCtor} {env env' : VEnv}
     exact rootS_prefixRoot _ _
   · rw [hn] at h0; cases h0
 
-theorem piEnvK_root {tys : List InductiveType} {r : RBlock} {env env' : VEnv} (h : piEnvK tys r env = some env') :
+theorem piEnvK_root {kp : Soulgem.Spec.KProfile} {tys : List InductiveType} {r : RBlock} {env env' : VEnv} (h : piEnvK kp tys r env = some env') :
     GrowRoot "_litj" env env' := by
   unfold piEnvK at h
   refine foldlM_inv (P := GrowRoot "_litj" env) _ (fun j _ e e' he hs => he.trans ?_) (GrowRoot.refl _ env) h
@@ -204,8 +205,8 @@ theorem notRoot_of_litj {x : Name} (h : rootP x = some "_litj") : NotRoot x := b
     · simp [rootP, rootS] at h
     · rfl
 
-theorem LitInvK.pi {tys : List InductiveType} {r : RBlock} {env env' : VEnv} (hI : LitInvK env)
-    (h : piEnvK tys r env = some env') : LitInvK env' :=
+theorem LitInvK.pi {kp : Soulgem.Spec.KProfile} {tys : List InductiveType} {r : RBlock} {env env' : VEnv} (hI : LitInvK env)
+    (h : piEnvK kp tys r env = some env') : LitInvK env' :=
   let hg := piEnvK_root h
   hI.grow hg.1 fun c hc hn => notRoot_of_litj (hg.2 c hc hn)
 
@@ -213,36 +214,36 @@ theorem notRoot_of_list {l : List Name} (hl : ∀ x ∈ l, IsLitNameG x = false)
     ∀ x ∈ l, NotRoot x := fun x hx =>
   ⟨hl x hx, by simpa using List.all_eq_true.mp hv x hx⟩
 
-theorem LitInvK.plain {tys : List InductiveType} {b : SBlock} {env env' envπ : VEnv} (hI : LitInvK env)
-    (hadd : b.add env = some env')
-    (hn : ∀ x ∈ (BlockModel.typeConsts b ++ BlockModel.ctorConsts b ++ BlockModel.recConsts b).map (·.1), IsLitNameG x = false)
-    (hv : ((BlockModel.typeConsts b ++ BlockModel.ctorConsts b ++ BlockModel.recConsts b).map (·.1)).all (!isLitVB ·) = true)
-    (hπ : piEnvK tys (RBlock.plain b) (plainEnvK tys b env') = some envπ) : LitInvK envπ := by
-  have hle : env ≤ plainEnvK tys b env' :=
+theorem LitInvK.plain {kp : Soulgem.Spec.KProfile} {tys : List InductiveType} {b : SBlock} {env env' envπ : VEnv} (hI : LitInvK env)
+    (hadd : b.add kp env = some env')
+    (hn : ∀ x ∈ (BlockModel.typeConsts b ++ BlockModel.ctorConsts b ++ BlockModel.recConsts kp b).map (·.1), IsLitNameG x = false)
+    (hv : ((BlockModel.typeConsts b ++ BlockModel.ctorConsts b ++ BlockModel.recConsts kp b).map (·.1)).all (!isLitVB ·) = true)
+    (hπ : piEnvK kp tys (RBlock.plain b) (plainEnvK kp tys b env') = some envπ) : LitInvK envπ := by
+  have hle : env ≤ plainEnvK kp tys b env' :=
     (Nested.add_le hadd).trans (plainEnvK_le tys b env')
-  have h1 : LitInvK (plainEnvK tys b env') := hI.grow hle fun c hc hnone => by
+  have h1 : LitInvK (plainEnvK kp tys b env') := hI.grow hle fun c hc hnone => by
     rw [plainEnvK_constants] at hc
-    have hd : Dom (b.addEta env') c := by
+    have hd : Dom (b.addEta kp env') c := by
       unfold Dom; rw [addEta_constants]; exact hc
     exact notRoot_of_list hn hv c (Nested.plain_new_names hadd hd fun hd' => hd' hnone)
   exact h1.pi hπ
 
-theorem LitInvK.nested {tys : List InductiveType} {tr : Translated} {b : SBlock} {nuser : Nat}
+theorem LitInvK.nested {kp : Soulgem.Spec.KProfile} {tys : List InductiveType} {tr : Translated} {b : SBlock} {nuser : Nat}
     {rec : List RBlock} {fams : List Fam} {env env' envπ : VEnv} (hI : LitInvK env)
-    (hadd : addNested tr b nuser env = some env')
-    (hn : ∀ x ∈ (Nested.nTypeConsts b nuser ++ Nested.nCtorConsts tr b nuser ++ Nested.nRecConsts tr b nuser).map (·.1),
+    (hadd : addNested kp tr b nuser env = some env')
+    (hn : ∀ x ∈ (Nested.nTypeConsts b nuser ++ Nested.nCtorConsts tr b nuser ++ Nested.nRecConsts kp tr b nuser).map (·.1),
       IsLitNameG x = false)
-    (hv : ((Nested.nTypeConsts b nuser ++ Nested.nCtorConsts tr b nuser ++ Nested.nRecConsts tr b nuser).map (·.1)).all
+    (hv : ((Nested.nTypeConsts b nuser ++ Nested.nCtorConsts tr b nuser ++ Nested.nRecConsts kp tr b nuser).map (·.1)).all
       (!isLitVB ·) = true)
-    (hπ : piEnvK tys { b, nuser, tr } (addCertified tr b nuser rec fams env') = some envπ) :
+    (hπ : piEnvK kp tys { b, nuser, tr } (addCertified kp tr b nuser rec fams env') = some envπ) :
     LitInvK envπ := by
-  have hle : env ≤ addCertified tr b nuser rec fams env' :=
+  have hle : env ≤ addCertified kp tr b nuser rec fams env' :=
     (show env ≤ env' by
         obtain ⟨e₁, e₂, e₃, h1, h2, h3, rfl⟩ := Nested.addNested_spec hadd
         exact (((addFold_spec h1).2.2.1.trans (addFold_spec h2).2.2.1).trans (addFold_spec h3).2.2.1).trans
           (by unfold Nested.nIotaFold; exact Nested.le_foldl_addDefEq _ _)).trans
       (Nested.le_foldl_addDefEq _ _)
-  have h1 : LitInvK (addCertified tr b nuser rec fams env') := hI.grow hle fun c hc hnone =>
+  have h1 : LitInvK (addCertified kp tr b nuser rec fams env') := hI.grow hle fun c hc hnone =>
     notRoot_of_list hn hv c (Nested.nested_new_names hadd hc fun hd' => hd' hnone)
   exact h1.pi hπ
 
@@ -251,7 +252,7 @@ theorem quotNames_notRoot : ∀ c ∈ QuotId.quotNames, NotRoot c := by
   simp only [QuotId.quotNames, List.mem_cons, List.not_mem_nil, or_false] at hc
   rcases hc with rfl | rfl | rfl | rfl <;> exact ⟨rfl, rfl⟩
 
-theorem LitInvK.quot {env env' : VEnv} (hI : LitInvK env) (h : env.addQuot = some env') : LitInvK env' :=
+theorem LitInvK.quot {kp : Soulgem.Spec.KProfile} {env env' : VEnv} (hI : LitInvK env) (h : Soulgem.Spec.addQuotK kp env = some env') : LitInvK env' :=
   hI.grow (QuotId.addQuot_le h) fun c hc hn =>
     quotNames_notRoot c (QuotId.addQuot_new h c hc fun hd => hd hn)
 
@@ -269,26 +270,26 @@ theorem LitInvK.opaq {E : List KDecl} {d : Declaration} {envP env env' envQ : VE
     (hv : isLitVB ci.name = false) (hQ : LitsEq env' ss envQ) : LitInvK envQ :=
   ((hI.litsPre hP hT).1.addConst hadd ⟨hn, hv⟩).litsEq hQ |>.1
 
-theorem LitInvK.plainStep {E : List KDecl} {d : Declaration} {tys : List InductiveType} {b : SBlock}
+theorem LitInvK.plainStep {kp : Soulgem.Spec.KProfile} {E : List KDecl} {d : Declaration} {tys : List InductiveType} {b : SBlock}
     {envP env env' envπ envQ : VEnv} {ss : List String} (hI : LitInvK envP) (hP : LitsPre E d envP env)
-    (hT : declLits d = [] ∨ ∀ s, DefWF envP (litVal s)) (hadd : b.add env = some env')
-    (hn : ∀ x ∈ (BlockModel.typeConsts b ++ BlockModel.ctorConsts b ++ BlockModel.recConsts b).map (·.1),
+    (hT : declLits d = [] ∨ ∀ s, DefWF envP (litVal s)) (hadd : b.add kp env = some env')
+    (hn : ∀ x ∈ (BlockModel.typeConsts b ++ BlockModel.ctorConsts b ++ BlockModel.recConsts kp b).map (·.1),
       IsLitNameG x = false)
-    (hv : ((BlockModel.typeConsts b ++ BlockModel.ctorConsts b ++ BlockModel.recConsts b).map (·.1)).all
+    (hv : ((BlockModel.typeConsts b ++ BlockModel.ctorConsts b ++ BlockModel.recConsts kp b).map (·.1)).all
       (!isLitVB ·) = true)
-    (hπ : piEnvK tys (RBlock.plain b) (plainEnvK tys b env') = some envπ) (hQ : LitsEq envπ ss envQ) :
+    (hπ : piEnvK kp tys (RBlock.plain b) (plainEnvK kp tys b env') = some envπ) (hQ : LitsEq envπ ss envQ) :
     LitInvK envQ :=
   ((hI.litsPre hP hT).1.plain hadd hn hv hπ).litsEq hQ |>.1
 
-theorem LitInvK.nestedStep {E : List KDecl} {d : Declaration} {tys : List InductiveType} {tr : Translated}
+theorem LitInvK.nestedStep {kp : Soulgem.Spec.KProfile} {E : List KDecl} {d : Declaration} {tys : List InductiveType} {tr : Translated}
     {b : SBlock} {nuser : Nat} {rec : List RBlock} {fams : List Fam} {envP env env' envπ envQ : VEnv}
     {ss : List String} (hI : LitInvK envP) (hP : LitsPre E d envP env) (hT : declLits d = [] ∨ ∀ s, DefWF envP (litVal s))
-    (hadd : addNested tr b nuser env = some env')
+    (hadd : addNested kp tr b nuser env = some env')
     (hn : ∀ x ∈ (Nested.nTypeConsts b nuser ++ Nested.nCtorConsts tr b nuser ++
-      Nested.nRecConsts tr b nuser).map (·.1), IsLitNameG x = false)
+      Nested.nRecConsts kp tr b nuser).map (·.1), IsLitNameG x = false)
     (hv : ((Nested.nTypeConsts b nuser ++ Nested.nCtorConsts tr b nuser ++
-      Nested.nRecConsts tr b nuser).map (·.1)).all (!isLitVB ·) = true)
-    (hπ : piEnvK tys { b, nuser, tr } (addCertified tr b nuser rec fams env') = some envπ)
+      Nested.nRecConsts kp tr b nuser).map (·.1)).all (!isLitVB ·) = true)
+    (hπ : piEnvK kp tys { b, nuser, tr } (addCertified kp tr b nuser rec fams env') = some envπ)
     (hQ : LitsEq envπ ss envQ) : LitInvK envQ :=
   ((hI.litsPre hP hT).1.nested hadd hn hv hπ).litsEq hQ |>.1
 
@@ -312,7 +313,33 @@ theorem litInvK_coreEnvOf (S : List Core.CoreGroup) : LitInvK (Core.coreEnvOf S)
     | none => rfl
     | some c => exact absurd rfl ((hnr _ _ h).ne s).2.2
 
-/-! ### The per-item theorem with the invariant in place of `hN`, `hL`, `hcov` -/
+theorem coreConsts438_notRoot :
+    (Core.coreConsts438.map (·.1)).all (fun n => !IsLitNameG n && !isLitVB n) = true := by decide
+
+theorem litInvK_coreEnvOf438 (S : List Core.CoreGroup) : LitInvK (Core.coreEnvOf438 S) := by
+  have hnr : ∀ n c, (Core.coreEnvOf438 S).constants n = some c → NotRoot n := by
+    intro n c h
+    have hm := (List.mem_filter.mp (Core.lookupC_mem h)).1
+    have := List.all_eq_true.mp coreConsts438_notRoot n (List.mem_map.mpr ⟨_, hm, rfl⟩)
+    simp only [Bool.and_eq_true, Bool.not_eq_true'] at this
+    exact this
+  refine ⟨fun s => ⟨?_, ?_⟩, fun s c hc => absurd rfl ((hnr _ _ hc).ne s).1⟩
+  · cases h : (Core.coreEnvOf438 S).constants (litNameQ s) with
+    | none => rfl
+    | some c => exact absurd rfl ((hnr _ _ h).ne s).2.1
+  · cases h : (Core.coreEnvOf438 S).constants (litNameV s) with
+    | none => rfl
+    | some c => exact absurd rfl ((hnr _ _ h).ne s).2.2
+
+theorem litInvK_coreEnvOfK (p : Soulgem.Spec.KProfile) (S : List Core.CoreGroup) :
+    LitInvK (Core.coreEnvOfK p S) := by
+  unfold Core.coreEnvOfK
+  cases p.quotMax1
+  · exact litInvK_coreEnvOf S
+  · exact litInvK_coreEnvOf438 S
+
+/-! ### The per-item theorem: `item_image_at_prefix` with the invariant in place of its root, literal and cover
+hypotheses -/
 
 theorem all_of_sublist {α : Type} {p : α → Bool} {l l' : List α} (hs : l.Sublist l') (h : l'.all p = true) :
     l.all p = true :=
@@ -320,17 +347,17 @@ theorem all_of_sublist {α : Type} {p : α → Bool} {l l' : List α} (hs : l.Su
 
 theorem item_image_step {base : VEnv} (hbase : HBase base) {zE : List KDecl}
     {zConsts : List (Name × VConstant)} {zDefs : List (Name × VDefEq)} {zRcs : List RBlock}
-    (hlink : linkB base zE zConsts zDefs zRcs = true) {n : Name} {lps : List Name} {ty val : Expr} {ci : VDefVal}
-    (hgood : CheckerReach.GoodB.closureGoodB (zConsts.map Prod.fst) zE zRcs (recView zE zRcs) zConsts ty val = true)
+    (hlink : linkB km base zE zConsts zDefs zRcs = true) {n : Name} {lps : List Name} {ty val : Expr} {ci : VDefVal}
+    (hgood : CheckerReach.GoodB.closureGoodB km.prof (zConsts.map Prod.fst) zE zRcs (recView km zE zRcs) zConsts ty val = true)
     {zLits : List String}
-    (hz : DefImage (defValOf zE) (recView zE zRcs) (zEnvOf (zConsts ++ litConsts zLits) zDefs) zRcs n lps ty val ci)
-    {Ef E : List KDecl} {d : Declaration} {envP env : VEnv} {rec : List RBlock} (hA : AdmitsK base E envP rec)
+    (hz : DefImage km.prof (defValOf zE) (recView km zE zRcs) (zEnvOf (zConsts ++ litConsts zLits) zDefs) zRcs n lps ty val ci)
+    {Ef E : List KDecl} {d : Declaration} {envP env : VEnv} {rec : List RBlock} (hA : AdmitsK km base E envP rec)
     (hI : LitInvK envP) (hP : LitsPre E d envP env) (hT : declLits d = [] ∨ ∀ s, DefWF envP (litVal s))
     (hsub : zE.Sublist E) (hpre : E <+: Ef) (hfree : Ef.all auxFreeB = true) (hzl : ∀ s ∈ zLits, s ∈ declLits d) :
-    DefImage (defValOf E) (recView E rec) env rec n lps ty val ci ∧
+    DefImage km.prof (defValOf E) (recView km E rec) env rec n lps ty val ci ∧
       zEnvOf (zConsts ++ litConsts zLits) zDefs ≤ env ∧ LitInvK env := by
   obtain ⟨hI', -, hL⟩ := hI.litsPre hP hT
-  have hcov : NestedIn zRcs → AuxCover zE E := fun _ =>
+  have hcov : NestedIn km zRcs → AuxCover zE E := fun _ =>
     auxCover_of_free (all_of_sublist hpre.sublist hfree) zE
   obtain ⟨h1, h2⟩ := item_image_at_prefix hbase hlink hgood hz hA hP hsub hcov hI'.nnr
     (fun s hs => hL s (hzl s hs))
@@ -338,27 +365,28 @@ theorem item_image_step {base : VEnv} (hbase : HBase base) {zE : List KDecl}
 
 /-! ### Composition over a whole log -/
 
-def PK (Inv : Nat → VEnv → List RBlock → Prop) (base : VEnv) (E : List KDecl) (k : Nat) : Prop :=
-  ∃ env rec, AdmitsK base (E.take k) env rec ∧ LitInvK env ∧ Inv k env rec
+def PK (km : Soulgem.SpecK.KMode) (Inv : Nat → VEnv → List RBlock → Prop) (base : VEnv) (E : List KDecl) (k : Nat) : Prop :=
+  ∃ env rec, AdmitsK km base (E.take k) env rec ∧ LitInvK env ∧ Inv k env rec
 
 theorem pk_zero {Inv : Nat → VEnv → List RBlock → Prop} {S : List Core.CoreGroup} (E : List KDecl)
-    (h0 : Inv 0 (Core.coreEnvOf S) []) : PK Inv (Core.coreEnvOf S) E 0 :=
-  ⟨_, _, by rw [List.take_zero]; exact .base, litInvK_coreEnvOf S, h0⟩
+    (h0 : Inv 0 (Core.coreEnvOfK km.prof S) []) : PK km Inv (Core.coreEnvOfK km.prof S) E 0 :=
+  ⟨_, _, by rw [List.take_zero]; exact .base, litInvK_coreEnvOfK km.prof S, h0⟩
 
 theorem pk_chain {Inv : Nat → VEnv → List RBlock → Prop} {base : VEnv} {E : List KDecl}
-    (h0 : PK Inv base E 0) (hs : ∀ k < E.length, PK Inv base E k → PK Inv base E (k + 1)) :
-    ∀ k ≤ E.length, PK Inv base E k
+    (h0 : PK km Inv base E 0) (hs : ∀ k < E.length, PK km Inv base E k → PK km Inv base E (k + 1)) :
+    ∀ k ≤ E.length, PK km Inv base E k
   | 0, _ => h0
   | k + 1, hk => hs k hk (pk_chain h0 hs k (Nat.le_of_succ_le hk))
 
 theorem acceptsK_of_steps {S : List Core.CoreGroup} (hS : Core.Closed S) {E : List KDecl}
-    {Inv : Nat → VEnv → List RBlock → Prop} (h0 : Inv 0 (Core.coreEnvOf S) [])
-    (hs : ∀ k < E.length, PK Inv (Core.coreEnvOf S) E k → PK Inv (Core.coreEnvOf S) E (k + 1)) : AcceptsK E := by
+    {Inv : Nat → VEnv → List RBlock → Prop} (h0 : Inv 0 (Core.coreEnvOfK km.prof S) [])
+    (hs : ∀ k < E.length, PK km Inv (Core.coreEnvOfK km.prof S) E k → PK km Inv (Core.coreEnvOfK km.prof S) E (k + 1)) :
+    AcceptsK km E := by
   obtain ⟨env, rec, hA, -, -⟩ := pk_chain (pk_zero E h0) hs E.length (Nat.le_refl _)
   rw [List.take_length] at hA
   exact ⟨S, hS, env, rec, hA⟩
 
-theorem acceptsK_of_steps_nil : AcceptsK [] :=
+theorem acceptsK_of_steps_nil : AcceptsK km [] :=
   acceptsK_of_steps (S := []) (fun _ h => nomatch h) (Inv := fun _ _ _ => True) trivial
     (fun _ hk => absurd hk (Nat.not_lt_zero _))
 

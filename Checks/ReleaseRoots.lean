@@ -14,8 +14,10 @@ import Reach.Tab
 import Sgcheck.U.SweepC3
 import Sgcheck.U.SweepClaim
 import Sgcheck.U.SweepRunLog
+import Sgcheck.U.ArenaRunSound
 import Policy.Excl
 import Checks.ReleaseCond
+import Checks.V436
 /-! # The release roots: every theorem a claim cites, and their axioms -/
 open Lean
 
@@ -43,10 +45,13 @@ def releaseRoots : List Name :=
    ``Soulgem.SpecK.Transfer.item_image_at_prefix, ``Soulgem.SpecK.Transfer.linkT_sound,
    ``Soulgem.SpecK.Transfer.acceptsK_of_steps, ``Soulgem.SpecK.Transfer.acceptsK_of_windows] ++
   [``Sgcheck.U.Sweep.usweep_consistent, ``Sgcheck.U.Sweep.usweep_acceptsK, ``Sgcheck.U.Sweep.usweep_sound_final,
-   ``Sgcheck.U.Sweep.usweep_outcome_consistent,
-   ``Sgcheck.U.Sweep.runLog_eq_claimLog, ``Sgcheck.U.Walk.owed, ``Sgcheck.U.Walk.piInjK_of_walk] ++
-  [``Soulgem.Policy.exclTable_excl, ``Soulgem.Policy.inPolicy_pinned, ``Soulgem.Policy.inPolicy_of_inPolicyB,
-   ``Soulgem.Policy.keyedNames_pinned, ``Soulgem.Policy.pinExcl, ``Soulgem.Policy.PinExcl.nonvacuous]
+   ``Sgcheck.U.Sweep.usweep_outcome_consistent, ``Sgcheck.U.Sweep.usweep_consistent_any,
+   ``Sgcheck.U.Sweep.usweep_acceptsK_any, ``Sgcheck.U.Sweep.usweep_sound_final_any,
+   ``Sgcheck.U.Sweep.usweep_outcome_consistent_any,
+   ``Sgcheck.U.Sweep.runLog_eq_claimLog, ``Sgcheck.U.Walk.owed, ``Sgcheck.U.Walk.piInjK_of_walk,
+   ``Sgcheck.U.Sweep.arena_outcome_consistentA, ``Sgcheck.U.Sweep.arena_sound] ++
+  [``Soulgem.Policy.exclTable_exclP, ``Soulgem.Policy.pinned_of_litP, ``Soulgem.Policy.inPolicy_of_inPolicyB,
+   ``Soulgem.Policy.keyedNames_pinned, ``Soulgem.Policy.pinExclP, ``Soulgem.Policy.PinExclP.nonvacuous]
 
 #eval show CoreM Unit from do
   let mods := (← getEnv).header.moduleNames.toList.filter fun m => ![`Init, `Std, `Lean, `Lake].contains m.getRoot

@@ -9,7 +9,6 @@ import all Init.Prelude
 @[expose] public section
 
 /-! # Structure eta -/
--- type_checker.cpp:859, 1119
 
 namespace Soulgem.Spec
 open Lean Lean4Lean
@@ -23,7 +22,7 @@ def _root_.Soulgem.Spec.SCtor.substField (c : SCtor) (i : Nat) : Bool :=
   (List.range i).all fun j => !SBlock.hasVar (c.fields[i]!).ty j || !c.fieldDep (i - 1 - j)
 
 namespace SBlock
-variable (b : SBlock)
+variable (kp : KProfile) (b : SBlock)
 
 /-- A fragment over `params ++ fields` placed at depth `D`, fields at level `d`. -/
 def place' (d0 d D : Nat) (e : VExpr) : VExpr := place d0 (b.σ1 d) D e
@@ -32,7 +31,7 @@ def place' (d0 d D : Nat) (e : VExpr) : VExpr := place d0 (b.σ1 d) D e
 def etaCtor? : Option SCtor :=
   match b.types with
   | [t] =>
-    if t.indices.isEmpty && b.large then
+    if t.indices.isEmpty && b.largeK kp then
       match t.ctors with
       | [c] =>
         if c.fields.all (fun f => f.cert matches .plain _ && !mentions b.names f.ty) then some c
@@ -63,25 +62,25 @@ def projV (c : SCtor) (d : Nat) (y : VExpr) (i : Nat) : VExpr :=
   let S := appN (.const (b.types[0]!).name own) (vars d 0 n)
   let minor := lamTel (b.etaFields c d) (var (d + c.fields.length) (d + i))
   let F := if !c.fieldDep i then b.place' (n + i) d (d + 1) f.ty
-    else if b.large && b.level.isNeverZero && !c.substField i then
+    else if b.largeK kp && b.level.isNeverZero && !c.substField i then
       b.etaFieldTy c (d + 1) (var (d + 1) d) i
     else subst (fun j => if h : j < i then
         have : i - 1 - j < i := by omega
         projV c (d + 1) (var (d + 1) d) (i - 1 - j)
       else var (d + 1) (n - 1 - (j - i))) f.ty
-  appN (.const (b.recName 0) (if b.large then f.sort :: own else own))
+  appN (.const (b.recName 0) (if b.largeK kp then f.sort :: own else own))
     (vars d 0 n ++ [.lam S F, minor, y])
 termination_by i
 
 def etaRule : Option VDefEq := do
-  let c ← b.etaCtor?
+  let c ← b.etaCtor? kp
   let n := b.nparams
   let own := ownLevels b.uvars
   let D := n + 1
   let Δ := b.params ++ [appN (.const (b.types[0]!).name own) (vars n 0 n)]
   let x := var D n
   let mk := appN (.const c.name own) (vars D 0 n ++ (List.range c.fields.length).map
-      (b.projV c D x))
+      (b.projV kp c D x))
   return { uvars := b.uvars, lhs := lamTel Δ x, rhs := lamTel Δ mk,
            type := forallTel Δ (appN (.const (b.types[0]!).name own) (vars D 0 n)) }
 
@@ -103,16 +102,16 @@ def projDefP (nm : Nat → Name) (c : SCtor) (i : Nat) : VExpr × VExpr :=
   let Δ := b.params ++ [appN (.const (b.types[0]!).name own) (vars n 0 n)]
   let S := appN (.const (b.types[0]!).name own) (vars D 0 n)
   let minor := lamTel (b.etaFields c D) (var (D + c.fields.length) (D + i))
-  let rec_ := appN (.const (b.recName 0) (if b.large then f.sort :: own else own))
+  let rec_ := appN (.const (b.recName 0) (if b.largeK kp then f.sort :: own else own))
     (vars D 0 n ++ [.lam S (b.fieldTyP nm c (D + 1) D i), minor, var D n])
   (forallTel Δ (b.fieldTyP nm c D n i), lamTel Δ rec_)
 
-def projTyP (nm : Nat → Name) (c : SCtor) (i : Nat) : VExpr := (b.projDefP nm c i).1
+def projTyP (nm : Nat → Name) (c : SCtor) (i : Nat) : VExpr := (b.projDefP kp nm c i).1
 
-def projValP (nm : Nat → Name) (c : SCtor) (i : Nat) : VExpr := (b.projDefP nm c i).2
+def projValP (nm : Nat → Name) (c : SCtor) (i : Nat) : VExpr := (b.projDefP kp nm c i).2
 
 def projDefVal (n : Name) (nm : Nat → Name) (c : SCtor) (i : Nat) : VDefVal :=
-  { name := n, uvars := b.uvars, type := b.projTyP nm c i, value := b.projValP nm c i }
+  { name := n, uvars := b.uvars, type := b.projTyP kp nm c i, value := b.projValP kp nm c i }
 
 def etaRuleP (nm : Nat → Name) (c : SCtor) : VDefEq :=
   let n := b.nparams
@@ -127,7 +126,7 @@ def etaRuleP (nm : Nat → Name) (c : SCtor) : VDefEq :=
 /-! ## Hidden projections of a small block -/
 
 def smallCtor? (j : Nat) : Option SCtor :=
-  if b.large || b.level.isAlwaysZero then none else
+  if b.largeK kp || b.level.isAlwaysZero then none else
   match b.types[j]? with
   | some t => match t.ctors with
     | [c] => some c
@@ -156,7 +155,6 @@ def projTyPM (nm : Nat → Name) (j : Nat) (c : SCtor) (i : Nat) : VExpr :=
   let D := b.nparams + m + 1
   forallTel (b.projTelM j) (b.fieldTyPM nm m c D (D - 1) i)
 
--- type_checker.cpp: reduce_proj, whnf_core
 def projIotaPM (nm : Nat → Name) (c : SCtor) (i : Nat) : VDefEq :=
   let n := b.nparams
   let k := c.fields.length
@@ -180,7 +178,6 @@ def etaRulePM (nm : Nat → Name) (j : Nat) (c : SCtor) : VDefEq :=
         (b.projApp nm D n))),
     type := forallTel Δ (appN (.const (b.types[j]!).name own) (vars D 0 n)) }
 
--- inductive.cpp: is_rec
 def nonRec : Bool :=
   b.ctors.all fun c => c.fields.all fun f => f.cert matches .plain _ && !mentions b.names f.ty
 
@@ -190,7 +187,7 @@ def etaCtorM? (j : Nat) : Option SCtor :=
   | some t =>
     if !t.indices.isEmpty then none else
     match t.ctors with
-    | [c] => if b.large || c.fields.all (·.sort.isAlwaysZero) then some c else none
+    | [c] => if b.largeK kp || c.fields.all (·.sort.isAlwaysZero) then some c else none
     | _ => none
   | none => none
 
@@ -225,39 +222,39 @@ def projVM (j : Nat) (c : SCtor) (d : Nat) (y : VExpr) (i : Nat) : VExpr :=
   let minor (k : Nat) (c' : SCtor) : VExpr :=
     if k = j then lamTel (b.etaFields c d) (var (d + c.fields.length) (d + i))
     else b.dummyMinor c' d T
-  appN (.const (b.recName j) (if b.large then f.sort :: own else own))
+  appN (.const (b.recName j) (if b.largeK kp then f.sort :: own else own))
     (vars d 0 n ++ (List.range b.ntypes).map motive ++
       (List.range b.ntypes).flatMap (fun k => (b.types[k]!).ctors.map (minor k)) ++ [y])
 termination_by i
 
 def etaRuleM (j : Nat) : Option VDefEq := do
-  let c ← b.etaCtorM? j
+  let c ← b.etaCtorM? kp j
   let n := b.nparams
   let own := ownLevels b.uvars
   let D := n + 1
   let S := appN (.const (b.types[j]!).name own) (vars n 0 n)
   let Δ := b.params ++ [S]
   let x := var D n
-  let mk := appN (.const c.name own) (vars D 0 n ++ (List.range c.fields.length).map (b.projVM j c D x))
+  let mk := appN (.const c.name own) (vars D 0 n ++ (List.range c.fields.length).map (b.projVM kp j c D x))
   return { uvars := b.uvars, lhs := lamTel Δ x, rhs := lamTel Δ mk,
            type := forallTel Δ (appN (.const (b.types[j]!).name own) (vars D 0 n)) }
 
 def etaRuleS : Option VDefEq := do
-  let c ← b.etaCtor?
+  let c ← b.etaCtor? kp
   let n := b.nparams
   let own := ownLevels b.uvars
   let D := n + 1
   let Δ := b.params ++ [appN (.const (b.types[0]!).name own) (vars n 0 n)]
   let x := var D n
-  let mk := appN (.const c.name own) (vars D 0 n ++ (List.range c.fields.length).map (b.projVM 0 c D x))
+  let mk := appN (.const c.name own) (vars D 0 n ++ (List.range c.fields.length).map (b.projVM kp 0 c D x))
   return { uvars := b.uvars, lhs := lamTel Δ x, rhs := lamTel Δ mk,
            type := forallTel Δ (appN (.const (b.types[0]!).name own) (vars D 0 n)) }
 
 def etaRules : List VDefEq :=
-  b.etaRuleS.toList ++ b.etaRule.toList ++ (List.range b.ntypes).filterMap b.etaRuleM
+  (b.etaRuleS kp).toList ++ (b.etaRule kp).toList ++ (List.range b.ntypes).filterMap (b.etaRuleM kp)
 
 def addEta (env : VEnv) : VEnv :=
-  b.etaRules.foldl VEnv.addDefEq env
+  (b.etaRules kp).foldl VEnv.addDefEq env
 
 end SBlock
 end Soulgem.Spec

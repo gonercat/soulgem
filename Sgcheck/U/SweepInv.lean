@@ -56,6 +56,12 @@ theorem SOk.fresh {ts : TSt} (h : SOk ts.u) (env : VEnv) (U : Nat) : StOK env U 
   il hr := by
     have h0 : (Sweep.fresh ts).u.il = {} := rfl
     rw [h0] at hr; simp at hr
+  nat hr := by
+    have h0 : (Sweep.fresh ts).u.nat = {} := rfl
+    rw [h0] at hr; simp at hr
+  lit hr := by
+    have h0 : (Sweep.fresh ts).u.lit = {} := rfl
+    rw [h0] at hr; simp at hr
 
 /-- Every equation a definition's thunk can yield is the chain's. -/
 def DfsOK (env : VEnv) (dfsV : Std.HashMap Name (Thunk (Option VDefEq))) : Prop :=
@@ -121,10 +127,10 @@ theorem fresh_tc_get {ts : TSt} {t : Nat} {x : Nat × Nat × Nat} (h : (Sweep.fr
   obtain ⟨hl, -⟩ := Array.getElem?_eq_some_iff.1 h
   simp at hl; omega
 
-theorem tok_fresh {env : VEnv} {tcx : TCx} {ts : TSt} (hx : CxOK env tcx.u ts.u) (hsu : SOk ts.u)
+theorem tok_fresh {kp : Soulgem.Spec.KProfile} {env : VEnv} {tcx : TCx} {ts : TSt} (hx : CxOK env tcx.u ts.u) (hsu : SOk ts.u)
     (hs : ts.src.Inv) (hle : EnvLE tcx.env tcx.genv)
-    (hcl : tcx.cl = true → LookClosed tcx.look ∧ IotaClosed tcx.kv ∧ SiteClosed tcx.kv.core tcx.recs) :
-    TOK env tcx (Sweep.fresh ts) where
+    (hcl : tcx.cl = true → LookClosed tcx.look ∧ IotaClosed tcx.kv ∧ SiteClosed kp tcx.kv.core tcx.recs) :
+    TOK kp env tcx (Sweep.fresh ts) where
   hu := hsu.fresh env tcx.Us.length
   hx := hx.pre ⟨Nat.le_refl _, fun _ _ => rfl, rfl, rfl, rfl, rfl⟩
   hs := hs

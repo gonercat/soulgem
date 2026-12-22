@@ -49,20 +49,42 @@ def checkOutcomePure : IO Bool := do
   ok := (← expect "pure/short-count-declines" (shortCnt.code == 2) s!"got {shortCnt.code}") && ok
   return ok
 
+def checkDecodeDomain (fixDir : String) : IO Bool := do
+  let src ← IO.FS.readFile s!"{fixDir}/tie436.ndjson"
+  let lines (s : String) : List ByteArray := ((s.splitOn "\n").filter (· ≠ "")).map String.toUTF8
+  let okE {α : Type} (x : Except String α) : Bool := match x with | .ok _ => true | .error _ => false
+  let flags := "\"isImpredicative\":false,\"isK\":false,\"hasProjections\":false,\"hasEta\":false,\"hasLargeElim\":false"
+  let h32 := (src.replace "\"format\":{\"version\":\"3.1.0\"}" "\"format\":{\"version\":\"3.2.0\"}").replace "\"isReflexive\":false" flags
+  let s32 := src.replace "\"isReflexive\":false" flags
+  let stated (s : String) : Option Bool := match (lines s).foldlM Sgcheck.decodeLineAny {} with
+    | .ok d => some d.profile.statedFlags
+    | .error _ => none
+  let mut ok := (← expect "decode/plants-differ" (h32 != src && s32 != src && h32 != s32))
+  ok := (← expect "decode/31-read-at-k436" (okE (Sgcheck.decodeLines (lines src)) && stated src == some false)) && ok
+  ok := (← expect "decode/32-header-refused-by-decodeLines"
+    (!okE (Sgcheck.decodeLines (lines h32)) && okE (Sgcheck.decodeLinesAny (lines h32)) && stated h32 == some true)) && ok
+  let n31 := ((lines src).foldlM Sgcheck.decodeLine {}).toOption.map (·.out.size)
+  ok := (← expect "decode/31-header-32-records-read-at-k436-flags-unread"
+    (match (lines s32).foldlM Sgcheck.decodeLine {} with
+      | .ok d => !d.profile.statedFlags && d.iflags.isEmpty && some d.out.size == n31
+      | .error _ => false)) && ok
+  return ok
+
 def checkLinkControls (fixDir : String) : IO Bool := do
   let mut ok := true
   let path := s!"{fixDir}/link_two_defs.ndjson"
   let .ok dec ← decodeFileOutcome path | return ← expect "link/decode" false s!"failed to decode {path}"
-  let some E ← Soulgem.Policy.Run.parseE path | return ← expect "link/parseE" false "parseE returned none"
-  let r0 ← Sgcheck.U.Link.report dec.out E.constMap
+  let E ← Soulgem.Policy.Run.parseE path
+  let M : Sgcheck.U.Link.Env := E.constMap.map fun _ c => Sgcheck.U.Link.ofPolicy436 c
+  let r0 ← Sgcheck.U.Link.report dec.out M
   ok := (← expect "link/honest-agree" (r0 == 0) s!"got {r0}") && ok
-  let ctl := Sgcheck.U.Link.control E.constMap dec.out
+  let ctl := Sgcheck.U.Link.control M dec.out
   ok := (← expect "link/control-swap-2" (ctl == 2) s!"expected 2, got {ctl}") && ok
-  let ctlB := Sgcheck.U.Link.controlBinder E.constMap dec.out
+  let ctlB := Sgcheck.U.Link.controlBinder M dec.out
   ok := (← expect "link/control-binder-1" (ctlB == 1) s!"expected 1, got {ctlB}") && ok
-  let perturbed := match E.constMap[`g]? with
-    | some (.defnInfo d) => E.constMap.insert `g (.defnInfo { d with type := .sort .zero })
-    | _ => E.constMap.erase `g
+  let perturbed := match M[`g]? with
+    | some (.defnInfo d) => M.insert `g (.defnInfo { d with type := .sort .zero })
+    | _ => M.erase `g
   let r1 ← Sgcheck.U.Link.report dec.out perturbed
   ok := (← expect "link/perturbed-rejects" (r1 == 1) s!"expected 1, got {r1}") && ok
   let linkOutcome := mkSweepOutcome .claim true dec.out.size (runLog dec).length none 0 r1 (runLog dec).length true none none
@@ -94,6 +116,18 @@ def checkFixtures (fixDir : String) : IO Bool := do
   ok := (← expect "fixture/plant_decode-exit-2" (oDec.code == 2 && oDec matches .decline (.decodeError ..)) oDec.summary) && ok
   let oAx ← runExport .arena s!"{fixDir}/plant_axiom.ndjson" nullOut none defaultCap
   ok := (← expect "fixture/plant_axiom-exit-2" (oAx.code == 2 && oAx matches .decline (.unsupportedAxiom ..)) oAx.summary) && ok
+  let oLn ← runExport .arena s!"{fixDir}/plant_litb_name.ndjson" nullOut none defaultCap
+  ok := (← expect "fixture/plant_litb_name-k436-exit-0" (oLn.code == 0) oLn.summary) && ok
+  let oBl ← runExport .arena s!"{fixDir}/plant_bytelit_31.ndjson" nullOut none defaultCap
+  let blMal := match oBl with
+    | .decline (.decodeError m) => m.startsWith "line 9: malformed: record shape: byteArrayVal"
+    | _ => false
+  ok := (← expect "fixture/plant_bytelit_31-malformed-line-9" blMal oBl.summary) && ok
+  let oPh ← runExport .arena s!"{fixDir}/plant_bytelit_preheader.ndjson" nullOut none defaultCap
+  let phMal := match oPh with
+    | .decline (.decodeError m) => m.startsWith "line 2: malformed: record shape: byteArrayVal"
+    | _ => false
+  ok := (← expect "fixture/plant_bytelit_preheader-malformed-line-2" phMal oPh.summary) && ok
   let oIo ← runExport .arena s!"{fixDir}/does_not_exist.ndjson" nullOut none defaultCap
   ok := (← expect "fixture/missing-file-exit-2" (oIo.code == 2 && oIo matches .decline (.ioError ..)) oIo.summary) && ok
   return ok
@@ -143,7 +177,8 @@ def main (args : List String) : IO UInt32 := do
   let ok2 ← Sgcheck.U.VerdictFixtures.checkLinkControls fixDir
   let ok3 ← Sgcheck.U.VerdictFixtures.checkFixtures fixDir
   let ok4 ← Sgcheck.U.VerdictFixtures.checkCliBinaries fixDir
-  if ok1 && ok2 && ok3 && ok4 then
+  let ok5 ← Sgcheck.U.VerdictFixtures.checkDecodeDomain fixDir
+  if ok1 && ok2 && ok3 && ok4 && ok5 then
     IO.println "ALL VERDICT FIXTURES PASSED"
     return 0
   else

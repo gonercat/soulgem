@@ -48,14 +48,14 @@ open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK Soulgem.SpecK.Transfer So
 theorem nestedRow_some {cfg : Cfg} {st : SwSt} {spP : SpS} {lps : List Name} {nps : Nat} {tys : List InductiveType}
     {recs : List KRec}
     (h : (nestedRow cfg st ⟨.inductDecl lps nps tys false, recs⟩ spP lps nps tys).1 = true) :
-    ∃ t' ud tr b fams,
-      stepNestedTP (st.idxP cfg) cfg.base cfg.zI ⟨⟨st.Erev.reverse, st.env, st.rs, []⟩, st.ix⟩ lps nps tys recs = some t' ∧
-      nestedTP (st.idxP cfg) st.ix st.env st.rs lps nps tys recs = some (ud, tr, b, fams) ∧
-      nestedWFU tr b ud.types.length st.rs st.env ud fams (st.cx cfg) (fresh st.ts).u = true ∧
+    ∃ t' sn' ud tr b fams,
+      stepNestedTP cfg.km (st.idxP cfg) cfg.base cfg.zI ⟨⟨st.Erev.reverse, st.env, st.rs, []⟩, st.ix⟩ lps nps tys recs = some t' ∧
+      nestedTP cfg.km (st.idxP cfg) st.ix st.env st.rs lps nps tys recs = some (ud, tr, b, fams) ∧
+      nestedWFU cfg.km.prof tr b ud.types.length st.rs st.env ud fams (st.cx cfg) (fresh st.ts).u = true ∧
       (nestedGenRow cfg st ⟨.inductDecl lps nps tys false, recs⟩ spP lps nps tys ud tr b fams).1 = true ∧
       (nestedRow cfg st ⟨.inductDecl lps nps tys false, recs⟩ spP lps nps tys).2.1 =
         (nestedSt2 cfg st ⟨.inductDecl lps nps tys false, recs⟩ t'
-          (nestedGenRow cfg st ⟨.inductDecl lps nps tys false, recs⟩ spP lps nps tys ud tr b fams).2.1).1 := by
+          (nestedGenRow cfg st ⟨.inductDecl lps nps tys false, recs⟩ spP lps nps tys ud tr b fams).2.1 sn').1 := by
   unfold nestedRow at h ⊢
   dsimp only at h ⊢
   split at h
@@ -65,28 +65,28 @@ theorem nestedRow_some {cfg : Cfg} {st : SwSt} {spP : SpS} {lps : List Name} {np
     · rename_i ud tr b fams hnt
       simp only [hnt] at h ⊢
       simp only [Bool.and_eq_true] at h
-      exact ⟨t', ud, tr, b, fams, hstep, rfl, h.1, h.2, rfl⟩
+      exact ⟨t', _, ud, tr, b, fams, hstep, rfl, h.1, h.2, rfl⟩
     · simp at h
 
 /-- The checks a passing nested row made, read off the row. -/
 structure NestedOk (cfg : Cfg) (st : SwSt) (spP : SpS) (lps : List Name) (nps : Nat) (tys : List InductiveType)
     (recs : List KRec) (t' : LT) (ud : UDecl) (tr : Translated) (b : SBlock) (fams : List Fam) : Prop where
-  step : stepNestedTP (st.idxP cfg) cfg.base cfg.zI ⟨⟨st.Erev.reverse, st.env, st.rs, []⟩, st.ix⟩ lps nps tys recs = some t'
-  nt : nestedTP (st.idxP cfg) st.ix st.env st.rs lps nps tys recs = some (ud, tr, b, fams)
-  wf : nestedWFU tr b ud.types.length st.rs st.env ud fams (st.cx cfg) (fresh st.ts).u = true
-  spec : nestedSpecBP (st.idxP cfg) linkFuel st.ix spP st.env st.rs lps nps tys recs tr b ud.types.length = true
-  abs : namesAbsentB st.ix cfg.base ((typeConsts b ++ ctorConsts b ++ recConsts b).map (·.1) ++
-    (nConsts tr b ud.types.length).map (·.1)) = true
-  nodB : namesNodupB ((typeConsts b ++ ctorConsts b ++ recConsts b).map (·.1)) = true
-  nodC : namesNodupB ((nConsts tr b ud.types.length).map (·.1)) = true
-  litV : ((typeConsts b ++ ctorConsts b ++ recConsts b).map (·.1) ++ (nConsts tr b ud.types.length).map (·.1)).all
+  step : stepNestedTP cfg.km (st.idxP cfg) cfg.base cfg.zI ⟨⟨st.Erev.reverse, st.env, st.rs, []⟩, st.ix⟩ lps nps tys recs = some t'
+  nt : nestedTP cfg.km (st.idxP cfg) st.ix st.env st.rs lps nps tys recs = some (ud, tr, b, fams)
+  wf : nestedWFU cfg.km.prof tr b ud.types.length st.rs st.env ud fams (st.cx cfg) (fresh st.ts).u = true
+  spec : nestedSpecBP cfg.km (st.idxP cfg) linkFuel st.ix spP st.env st.rs lps nps tys recs tr b ud.types.length = true
+  abs : namesAbsentB st.ix cfg.base ((typeConsts b ++ ctorConsts b ++ recConsts cfg.km.prof b).map (·.1) ++
+    (nConsts cfg.km.prof tr b ud.types.length).map (·.1)) = true
+  nodB : namesNodupB ((typeConsts b ++ ctorConsts b ++ recConsts cfg.km.prof b).map (·.1)) = true
+  nodC : namesNodupB ((nConsts cfg.km.prof tr b ud.types.length).map (·.1)) = true
+  litV : ((typeConsts b ++ ctorConsts b ++ recConsts cfg.km.prof b).map (·.1) ++ (nConsts cfg.km.prof tr b ud.types.length).map (·.1)).all
     (fun x => !isLitVB x && !IsLitNameG x) = true
-  free : (!st.litOn || nestFreeB tr b ud.types.length) = true
+  free : (!st.litOn || nestFreeB cfg.km.prof tr b ud.types.length) = true
   letOk : (nestedLetP cfg st lps nps tys recs b).1 = true
-  piE : (piGen tys { b := b, nuser := ud.types.length, tr := tr }).isEmpty = true
-  certE : (certTypings tr b ud.types.length st.rs fams).isEmpty = true
-  data : nestedDataB tr b ud.types.length = true
-  aux : (!b.large || Lean4Lean.VEnv.Glued.nestedAuxB tr b ud.types.length (Lean4Lean.VEnv.Glued.allConts st.rs)) = true
+  piE : (piGen cfg.km.prof tys { b := b, nuser := ud.types.length, tr := tr }).isEmpty = true
+  certE : (certTypings cfg.km.prof tr b ud.types.length st.rs fams).isEmpty = true
+  data : nestedDataB cfg.km.prof tr b ud.types.length = true
+  aux : (!b.large || Lean4Lean.VEnv.Glued.nestedAuxB cfg.km.prof tr b ud.types.length (Lean4Lean.VEnv.Glued.allConts st.rs)) = true
   uv : (!b.large || userOkB tr b ud.types.length (st.cx cfg) (fresh st.ts).u) = true
   g1ok : (nestedG1 cfg (nestedSt1 cfg st lps nps tys recs b ud.types.length) tr b ud.types.length).ok = true
   ioOk : (nestedIotaOk cfg (nestedSt1 cfg st lps nps tys recs b ud.types.length) tr b ud.types.length).1 = true
@@ -96,12 +96,12 @@ structure NestedOk (cfg : Cfg) (st : SwSt) (spP : SpS) (lps : List Name) (nps : 
 theorem nestedRow_ok {cfg : Cfg} {st : SwSt} {spP : SpS} {lps : List Name} {nps : Nat} {tys : List InductiveType}
     {recs : List KRec}
     (h : (nestedRow cfg st ⟨.inductDecl lps nps tys false, recs⟩ spP lps nps tys).1 = true) :
-    ∃ t' ud tr b fams, NestedOk cfg st spP lps nps tys recs t' ud tr b fams ∧
+    ∃ t' sn' ud tr b fams, NestedOk cfg st spP lps nps tys recs t' ud tr b fams ∧
       (nestedRow cfg st ⟨.inductDecl lps nps tys false, recs⟩ spP lps nps tys).2.1 =
         (nestedSt2 cfg st ⟨.inductDecl lps nps tys false, recs⟩ t'
-          (nestedGenRow cfg st ⟨.inductDecl lps nps tys false, recs⟩ spP lps nps tys ud tr b fams).2.1).1 := by
-  obtain ⟨t', ud, tr, b, fams, hstep, hnt, hwf, hg, hst⟩ := nestedRow_some h
-  refine ⟨t', ud, tr, b, fams, ?_, hst⟩
+          (nestedGenRow cfg st ⟨.inductDecl lps nps tys false, recs⟩ spP lps nps tys ud tr b fams).2.1 sn').1 := by
+  obtain ⟨t', sn', ud, tr, b, fams, hstep, hnt, hwf, hg, hst⟩ := nestedRow_some h
+  refine ⟨t', sn', ud, tr, b, fams, ?_, hst⟩
   unfold nestedGenRow at hg
   simp only [Bool.and_eq_true, and_assoc] at hg
   obtain ⟨hS, hN, hD, hD2, hV, hF, hL, hp, hc, hd, hax, huv, hg1, hio, hnp, hu⟩ := hg
@@ -112,15 +112,15 @@ theorem nested_prem1 {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDecl} 
     {tr : Translated} {b : SBlock} {fams : List Fam}
     (R : RowEnv cfg st envP env E rec ds (.inductDecl lps nps tys false)) (hsp : spP.Inv E)
     (K : NestedOk cfg st spP lps nps tys recs t' ud tr b fams) :
-    ∃ env' env₁ envA, addNested tr b ud.types.length env = some env' ∧ b.withTypes env = some env₁ ∧
-      b.add env = some envA ∧ NestedWF tr b ud.types.length rec env ud fams ∧ CheckEnvKR env₁ rec ∧
-      nestedE (coreAt cfg.base) linkFuel E env rec lps nps tys recs = some (ud, tr, b, fams) ∧ tr.aux ≠ [] ∧
+    ∃ env' env₁ envA, addNested cfg.km.prof tr b ud.types.length env = some env' ∧ b.withTypes env = some env₁ ∧
+      b.add cfg.km.prof env = some envA ∧ NestedWF cfg.km.prof tr b ud.types.length rec env ud fams ∧ CheckEnvKR cfg.km env₁ rec ∧
+      nestedE cfg.km (coreAt cfg.base) linkFuel E env rec lps nps tys recs = some (ud, tr, b, fams) ∧ tr.aux ≠ [] ∧
       notNested E nps tys = false ∧
-      LevelPin (coreAt cfg.base) linkFuel E env rec lps tys b.level ∧
-      nestedPin (coreAt cfg.base) linkFuel E env rec lps nps tys recs tr b ud.types.length = true ∧
+      LevelPin cfg.km (coreAt cfg.base) linkFuel E env rec lps tys b.level ∧
+      nestedPin cfg.km (coreAt cfg.base) linkFuel E env rec lps nps tys recs tr b ud.types.length = true ∧
       uniformK lps nps tys = true ∧ stagesNestedK E env lps nps tys recs = true ∧
       ∀ x ∈ (nTypeConsts b ud.types.length ++ nCtorConsts tr b ud.types.length ++
-        nRecConsts tr b ud.types.length).map (·.1), IsLitNameG x = false := by
+        nRecConsts cfg.km.prof tr b ud.types.length).map (·.1), IsLitNameG x = false := by
   obtain ⟨ud', tr', b', fams', env₁s, hn', hax, hnn, -, hadd, ht'⟩ := stepNestedTP_some K.step
   have hu : ud = ud' ∧ tr = tr' ∧ b = b' ∧ fams = fams' := by
     have := hn'.symm.trans K.nt
@@ -140,7 +140,7 @@ theorem nested_prem1 {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDecl} 
 theorem notRoot_of_litV {cfg : Cfg} {st : SwSt} {spP : SpS} {lps : List Name} {nps : Nat} {tys : List InductiveType}
     {recs : List KRec} {t' : LT} {ud : UDecl} {tr : Translated} {b : SBlock} {fams : List Fam}
     (K : NestedOk cfg st spP lps nps tys recs t' ud tr b fams) {x : Name}
-    (hx : x ∈ (typeConsts b ++ ctorConsts b ++ recConsts b).map (·.1) ++ (nConsts tr b ud.types.length).map (·.1)) :
+    (hx : x ∈ (typeConsts b ++ ctorConsts b ++ recConsts cfg.km.prof b).map (·.1) ++ (nConsts cfg.km.prof tr b ud.types.length).map (·.1)) :
     NotRoot x := by
   have := List.all_eq_true.1 K.litV x hx
   simp only [Bool.and_eq_true, Bool.not_eq_true'] at this
@@ -151,9 +151,9 @@ theorem nested_let {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDecl} {r
     {tr : Translated} {b : SBlock} {fams : List Fam} {env₁ : VEnv}
     (R : RowEnv cfg st envP env E rec ds (.inductDecl lps nps tys false))
     (K : NestedOk cfg st spP lps nps tys recs t' ud tr b fams) (hw : b.withTypes env = some env₁)
-    (hCE : CheckEnvKR env₁ rec) :
+    (hCE : CheckEnvKR cfg.km env₁ rec) :
     (∀ et ∈ elimE E env lps nps tys recs,
-      LetTyped (defValOf E) (recViewG (coreAt cfg.base) E rec) env rec lps b et.types) ∧
+      LetTyped cfg.km.prof (defValOf E) (recViewG cfg.km (coreAt cfg.base) E rec) env rec lps b et.types) ∧
     SwInv cfg (nestedSt0 cfg st lps nps tys recs b) env ∧ cfg.srcBase ≤ (nestedSt0 cfg st lps nps tys recs b).ts.src.size ∧
     StPre st.ts.u (nestedSt0 cfg st lps nps tys recs b).ts.u ∧
     (st.ts.src.size = cfg.srcBase → SStore.Ext st.ts.src (nestedSt0 cfg st lps nps tys recs b).ts.src ∧
@@ -184,25 +184,25 @@ theorem RowEnv.setTs {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDecl} 
     (hsb : cfg.srcBase ≤ ts.src.size) : RowEnv cfg { st with ts := ts } envP env E rec ds d :=
   { R with inv := hinv, sb := hsb }
 
-theorem addCertified_nil (tr : Translated) (b : SBlock) (nu : Nat) (rs : List RBlock) (env : VEnv) :
-    addCertified tr b nu rs [] env = env := by
+theorem addCertified_nil {kp : Soulgem.Spec.KProfile} (tr : Translated) (b : SBlock) (nu : Nat) (rs : List RBlock) (env : VEnv) :
+    addCertified kp tr b nu rs [] env = env := by
   simp [addCertified, certTypings]
 
-theorem certTypings_nil {tr : Translated} {b : SBlock} {nu : Nat} {rs : List RBlock} {fams : List Fam}
-    (h : (certTypings tr b nu rs fams).isEmpty = true) (env : VEnv) : addCertified tr b nu rs fams env = env := by
-  have : certTypings tr b nu rs fams = [] := List.isEmpty_iff.1 h
+theorem certTypings_nil {kp : Soulgem.Spec.KProfile} {tr : Translated} {b : SBlock} {nu : Nat} {rs : List RBlock} {fams : List Fam}
+    (h : (certTypings kp tr b nu rs fams).isEmpty = true) (env : VEnv) : addCertified kp tr b nu rs fams env = env := by
+  have : certTypings kp tr b nu rs fams = [] := List.isEmpty_iff.1 h
   simp [addCertified, this]
 
 theorem nested_litN {cfg : Cfg} {st : SwSt} {spP : SpS} {lps : List Name} {nps : Nat} {tys : List InductiveType}
     {recs : List KRec} {t' : LT} {ud : UDecl} {tr : Translated} {b : SBlock} {fams : List Fam}
     (K : NestedOk cfg st spP lps nps tys recs t' ud tr b fams) {c : Name}
-    (hc : c ∈ (nConsts tr b ud.types.length).map (·.1)) (s : String) :
+    (hc : c ∈ (nConsts cfg.km.prof tr b ud.types.length).map (·.1)) (s : String) :
     c ≠ litName s ∧ c ≠ litNameQ s ∧ c ≠ litNameV s := by
   have hnr := notRoot_of_litV K (List.mem_append_right _ hc)
   exact hnr.ne s
 
-theorem nestedNames_eq (tr : Translated) (b : SBlock) (nu : Nat) :
-    nestedNames tr b nu = (nConsts tr b nu).map (·.1) := by
+theorem nestedNames_eq {kp : Soulgem.Spec.KProfile} (tr : Translated) (b : SBlock) (nu : Nat) :
+    nestedNames kp tr b nu = (nConsts kp tr b nu).map (·.1) := by
   simp [nestedNames, nConsts, nTypeConsts, nCtorConsts, nRecConsts, List.map_map, Function.comp_def]
 
 theorem nUserBlk_typeConsts (b : SBlock) (nu : Nat) : typeConsts (nUserBlk b nu) = nTypeConsts b nu := by
@@ -214,12 +214,12 @@ theorem nested_img {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDecl} {r
     (R : RowEnv cfg st envP env E rec ds (.inductDecl lps nps tys false))
     (K : NestedOk cfg st spP lps nps tys recs t' ud tr b fams)
     (hnames : (b.types.take ud.types.length).map (·.name) = tys.map (·.name))
-    (hadd : addNested tr b ud.types.length env = some env') (hnw : NestedWF tr b ud.types.length rec env ud fams)
+    (hadd : addNested cfg.km.prof tr b ud.types.length env = some env') (hnw : NestedWF cfg.km.prof tr b ud.types.length rec env ud fams)
     (hlet : SwInv cfg (nestedSt0 cfg st lps nps tys recs b) env)
     (hsb : cfg.srcBase ≤ (nestedSt0 cfg st lps nps tys recs b).ts.src.size)
-    (hlitN : ∀ s, litName s ∉ (nConsts tr b ud.types.length).map (·.1) ∧
-      litNameQ s ∉ (nConsts tr b ud.types.length).map (·.1) ∧ litNameV s ∉ (nConsts tr b ud.types.length).map (·.1)) :
-    UDeclImage (defValOf E) (recViewG (coreAt cfg.base) E rec) env' rec lps nps tys ud ∧
+    (hlitN : ∀ s, litName s ∉ (nConsts cfg.km.prof tr b ud.types.length).map (·.1) ∧
+      litNameQ s ∉ (nConsts cfg.km.prof tr b ud.types.length).map (·.1) ∧ litNameV s ∉ (nConsts cfg.km.prof tr b ud.types.length).map (·.1)) :
+    UDeclImage cfg.km.prof (defValOf E) (recViewG cfg.km (coreAt cfg.base) E rec) env' rec lps nps tys ud ∧
     SwInv cfg (nestedSt1 cfg st lps nps tys recs b ud.types.length) env ∧
     cfg.srcBase ≤ (nestedSt1 cfg st lps nps tys recs b ud.types.length).ts.src.size ∧
     StPre (nestedSt0 cfg st lps nps tys recs b).ts.u (nestedSt1 cfg st lps nps tys recs b ud.types.length).ts.u ∧
@@ -229,7 +229,7 @@ theorem nested_img {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDecl} {r
   obtain ⟨e1, e2, e3, hA1, hA2, hA3, henv'⟩ := Nested.addNested_spec hadd
   have hw₀ : (nUserBlk b ud.types.length).withTypes env = some e1 := by
     rw [BlockModel.withTypes_eq, nUserBlk_typeConsts]; exact hA1
-  have hmemT : ∀ x ∈ (nTypeConsts b ud.types.length).map (·.1), x ∈ (nConsts tr b ud.types.length).map (·.1) := fun x hx => by
+  have hmemT : ∀ x ∈ (nTypeConsts b ud.types.length).map (·.1), x ∈ (nConsts cfg.km.prof tr b ud.types.length).map (·.1) := fun x hx => by
     simp only [nConsts, List.map_append, List.mem_append]; exact .inl (.inl hx)
   have hnr : ∀ x ∈ (typeConsts (nUserBlk b ud.types.length)).map (·.1), NotRoot x := fun x hx => by
     rw [nUserBlk_typeConsts] at hx
@@ -237,12 +237,12 @@ theorem nested_img {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDecl} {r
   have hT : ∀ t ∈ (nUserBlk b ud.types.length).types, env.IsType (nUserBlk b ud.types.length).uvars [] t.type := fun t ht => by
     obtain ⟨u, hu⟩ := (hnw.2.1.types t (List.mem_of_mem_take ht)).2
     exact ⟨u, hu.hasType.1⟩
-  have hCE : CheckEnvKR e1 rec := Or.inr (Or.inl ⟨env, nUserBlk b ud.types.length, R.T, hT, hw₀⟩)
+  have hCE : CheckEnvKR cfg.km e1 rec := Or.inr (Or.inl ⟨env, nUserBlk b ud.types.length, R.T, hT, hw₀⟩)
   have R0 : RowEnv cfg (nestedSt0 cfg st lps nps tys recs b) envP env E rec ds (.inductDecl lps nps tys false) :=
     R.setTs (ts := (nestedLetP cfg st lps nps tys recs b).2.1) hlet hsb
   obtain ⟨hT1, hT2, hinv1, hsb1, hpi, hxi⟩ := imgPhase_sound R0 hw₀ hnr (R.P.1 e1 ⟨rec, hCE⟩) (fun {r u fns} hp => R.PI e1 hCE hp) K.imgOk
   refine ⟨?_, hinv1, hsb1, hpi, hxi⟩
-  have hud := (udOfK_monoT linkFuel st.ix.look st.ix.kv (R.inv.le.tyLE st.ix.kv.small) st.rs lps nps tys).le ud (nestedTP_ud K.nt)
+  have hud := (udOfK_monoT linkFuel st.ix.look (st.ix.kv cfg.km) (R.inv.le.tyLE (st.ix.kv cfg.km).small) st.rs lps nps tys).le ud (nestedTP_ud K.nt)
   rw [R.look, R.kv, R.rs] at hud
   have hpf : ∀ t ∈ tys, hasProjE t.type = false ∧ ∀ c ∈ t.ctors, hasProjE c.type = false := fun t ht => by
     have := List.all_eq_true.1 K.noProj t ht
@@ -259,9 +259,9 @@ theorem nested_img {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDecl} {r
     List.find?_eq_none.2 fun t ht hh => h t ht (by simpa using hh)
   have hudTO : ∀ c, (∀ t ∈ tys, t.name ≠ c) → ∀ tO, udTO lps tys tO c = tO c := fun c h tO => by
     unfold udTO; rw [hfind c h]
-  have hfr0 : ∀ c, c ∉ (nConsts tr b ud.types.length).map (·.1) → e1.constants c = env.constants c := fun c hc =>
+  have hfr0 : ∀ c, c ∉ (nConsts cfg.km.prof tr b ud.types.length).map (·.1) → e1.constants c = env.constants c := fun c hc =>
     addFold_frame hA1 (fun h => hc (hmemT c h))
-  have hfr1 : ∀ c, c ∉ (nConsts tr b ud.types.length).map (·.1) → env'.constants c = env.constants c := fun c hc => by
+  have hfr1 : ∀ c, c ∉ (nConsts cfg.km.prof tr b ud.types.length).map (·.1) → env'.constants c = env.constants c := fun c hc => by
     have := nested_frame rec hadd (c := c) (by rw [nestedNames_eq]; exact hc)
     rwa [addCertified_nil] at this
   have hle1 : env ≤ env' := addNested_le' hadd
@@ -284,8 +284,8 @@ theorem nested_img {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDecl} {r
   · exact ⟨by rw [hfr0 _ (hlitN s).1, hfr1 _ (hlitN s).1], by rw [hfr0 _ (hlitN s).2.1, hfr1 _ (hlitN s).2.1],
       by rw [hfr0 _ (hlitN s).2.2, hfr1 _ (hlitN s).2.2]⟩
 
-theorem nestedGen_prefix (tys : List InductiveType) (tr : Translated) (b : SBlock) (nu : Nat) (rec : List RBlock)
-    (fams : List Fam) : constGens (nConsts tr b nu) <+: nestedGen tys tr b nu rec fams := by
+theorem nestedGen_prefix {kp : Soulgem.Spec.KProfile} (tys : List InductiveType) (tr : Translated) (b : SBlock) (nu : Nat) (rec : List RBlock)
+    (fams : List Fam) : constGens (nConsts kp tr b nu) <+: nestedGen kp tys tr b nu rec fams := by
   unfold nestedGen nConsts
   simp only [List.append_assoc]
   exact List.prefix_append _ _
@@ -300,13 +300,13 @@ theorem nested_typed {ax : List Name} {cfg : Cfg} {st : SwSt} {envP env : VEnv} 
     {tr : Translated} {b : SBlock} {fams : List Fam} {env' : VEnv}
     (R : RowEnv cfg st envP env E rec ds (.inductDecl lps nps tys false))
     (K : NestedOk cfg st spP lps nps tys recs t' ud tr b fams)
-    (hA : AdmitsKT ax baseU E envP rec)
-    (hPrem : NestedPrem baseU E envP env env' env' rec lps nps tys recs linkFuel ud b tr fams)
-    (hadd : addNested tr b ud.types.length env = some env')
-    (hRef : Lean4Lean.VEnv.Glued.NestedRefused tys tr b ud.types.length rec fams)
-    (hExt : Lean4Lean.VEnv.Glued.NestedExtra tr b ud.types.length rec env)
+    (hA : AdmitsKT cfg.km ax (baseU cfg.km.prof) E envP rec)
+    (hPrem : NestedPrem cfg.km (baseU cfg.km.prof) E envP env env' env' rec lps nps tys recs linkFuel ud b tr fams)
+    (hadd : addNested cfg.km.prof tr b ud.types.length env = some env')
+    (hRef : Lean4Lean.VEnv.Glued.NestedRefused cfg.km.prof tys tr b ud.types.length rec fams)
+    (hExt : Lean4Lean.VEnv.Glued.NestedExtra cfg.km.prof tr b ud.types.length rec env)
     (hinv1 : SwInv cfg (nestedSt1 cfg st lps nps tys recs b ud.types.length) env) :
-    Typed env (nestedGen tys tr b ud.types.length rec fams) env' ∧
+    Typed env (nestedGen cfg.km.prof tys tr b ud.types.length rec fams) env' ∧
     CxOK env' ((nestedSt1 cfg st lps nps tys recs b ud.types.length).cx cfg)
       (nestedG1 cfg (nestedSt1 cfg st lps nps tys recs b ud.types.length) tr b ud.types.length).ts.u ∧
     SOk (nestedG1 cfg (nestedSt1 cfg st lps nps tys recs b ud.types.length) tr b ud.types.length).ts.u ∧
@@ -316,30 +316,30 @@ theorem nested_typed {ax : List Name} {cfg : Cfg} {st : SwSt} {envP env : VEnv} 
     (nestedG1 cfg (nestedSt1 cfg st lps nps tys recs b ud.types.length) tr b ud.types.length).ts.src =
       (nestedSt1 cfg st lps nps tys recs b ud.types.length).ts.src := by
   obtain ⟨e1, e2, e3, h1, h2, h3, henv'⟩ := Nested.addNested_spec hadd
-  have hall : addFold env (nConsts tr b ud.types.length) = some e3 := by
+  have hall : addFold env (nConsts cfg.km.prof tr b ud.types.length) = some e3 := by
     simp only [nConsts, addFold_append, h1, h2, h3, Option.bind_some]
-  have hSt : ∀ done envX, done <+: nestedGen tys tr b ud.types.length rec fams → Typed env done envX → CheckEnvKR envX rec :=
+  have hSt : ∀ done envX, done <+: nestedGen cfg.km.prof tys tr b ud.types.length rec fams → Typed env done envX → CheckEnvKR cfg.km envX rec :=
     fun done envX hp hT => Or.inr (Or.inr (Or.inr ⟨_, E, envP, env, env', env', lps, nps, tys, recs, linkFuel, ud, b, tr,
       fams, done, hA, hPrem, hp, hT, K.data, hRef, hExt⟩))
-  have hcxL : CxOK env ((nestedSt1 cfg st lps nps tys recs b ud.types.length).cxL cfg (nestedSt1 cfg st lps nps tys recs b ud.types.length).cty (nShapesNo (nestedSt1 cfg st lps nps tys recs b ud.types.length) tr b ud.types.length) (nestedSt1 cfg st lps nps tys recs b ud.types.length).rules (nestedSt1 cfg st lps nps tys recs b ud.types.length).etas) (nestedSt1 cfg st lps nps tys recs b ud.types.length).ts.u :=
+  have hcxL : CxOK env ((nestedSt1 cfg st lps nps tys recs b ud.types.length).cxL cfg (nestedSt1 cfg st lps nps tys recs b ud.types.length).cty (nShapesNo cfg.km.prof (nestedSt1 cfg st lps nps tys recs b ud.types.length) tr b ud.types.length) (nestedSt1 cfg st lps nps tys recs b ud.types.length).rules (nestedSt1 cfg st lps nps tys recs b ud.types.length).etas) (nestedSt1 cfg st lps nps tys recs b ud.types.length).ts.u :=
     hinv1.cx.congr rfl rfl rfl rfl
-  have hT1 := genConsts_sound (st := (nestedSt1 cfg st lps nps tys recs b ud.types.length)) R.P R.PI (shapes := nShapesNo (nestedSt1 cfg st lps nps tys recs b ud.types.length) tr b ud.types.length) (kind := "nconst")
-    (gensAll := nestedGen tys tr b ud.types.length rec fams) (env₂ := env) hSt (nConsts tr b ud.types.length)
+  have hT1 := genConsts_sound (st := (nestedSt1 cfg st lps nps tys recs b ud.types.length)) R.P R.PI (shapes := nShapesNo cfg.km.prof (nestedSt1 cfg st lps nps tys recs b ud.types.length) tr b ud.types.length) (kind := "nconst")
+    (gensAll := nestedGen cfg.km.prof tys tr b ud.types.length rec fams) (env₂ := env) hSt (nConsts cfg.km.prof tr b ud.types.length)
     { ts := (nestedSt1 cfg st lps nps tys recs b ud.types.length).ts, cty := (nestedSt1 cfg st lps nps tys recs b ud.types.length).cty, ok := true, tr := #[] } [] Typed.nil
     (by simpa using nestedGen_prefix tys tr b ud.types.length rec fams) hall hcxL hinv1.su hinv1.src K.g1ok
   obtain ⟨hTc, hcx3, hso3, hsrc3, hpre3, hsrceq3⟩ := hT1
-  have pf1 := nestedGen_prefix tys tr b ud.types.length rec fams
-  have hE3 : CheckEnvKR e3 rec := hSt _ _ pf1 hTc
-  have hT2 := genRules_sound (cx := (nestedSt1 cfg st lps nps tys recs b ud.types.length).cxL cfg (nestedG1 cfg (nestedSt1 cfg st lps nps tys recs b ud.types.length) tr b ud.types.length).cty (nShapesNo (nestedSt1 cfg st lps nps tys recs b ud.types.length) tr b ud.types.length) (nestedSt1 cfg st lps nps tys recs b ud.types.length).rules (nestedSt1 cfg st lps nps tys recs b ud.types.length).etas)
+  have pf1 := nestedGen_prefix (kp := cfg.km.prof) tys tr b ud.types.length rec fams
+  have hE3 : CheckEnvKR cfg.km e3 rec := hSt _ _ pf1 hTc
+  have hT2 := genRules_sound (cx := (nestedSt1 cfg st lps nps tys recs b ud.types.length).cxL cfg (nestedG1 cfg (nestedSt1 cfg st lps nps tys recs b ud.types.length) tr b ud.types.length).cty (nShapesNo cfg.km.prof (nestedSt1 cfg st lps nps tys recs b ud.types.length) tr b ud.types.length) (nestedSt1 cfg st lps nps tys recs b ud.types.length).rules (nestedSt1 cfg st lps nps tys recs b ud.types.length).etas)
     (ts := (nestedG1 cfg (nestedSt1 cfg st lps nps tys recs b ud.types.length) tr b ud.types.length).ts) (kind := "niota") R.P hE3 (fun {r u fns} hp => R.PI e3 hE3 hp) hcx3 hso3
-    (dqs := nestedIotas tr b ud.types.length) K.ioOk
-  have henv'' : env' = (nestedIotas tr b ud.types.length).foldl VEnv.addDefEq e3 := by rw [henv']; rfl
-  have hT2' : Typed e3 (ruleGens (nestedIotas tr b ud.types.length)) env' := by rw [henv'']; exact hT2
-  have hcert : ruleGens (certTypings tr b ud.types.length rec fams) = [] := by
-    have : certTypings tr b ud.types.length st.rs fams = [] := List.isEmpty_iff.1 K.certE
+    (dqs := nestedIotas cfg.km.prof tr b ud.types.length) K.ioOk
+  have henv'' : env' = (nestedIotas cfg.km.prof tr b ud.types.length).foldl VEnv.addDefEq e3 := by rw [henv']; rfl
+  have hT2' : Typed e3 (ruleGens (nestedIotas cfg.km.prof tr b ud.types.length)) env' := by rw [henv'']; exact hT2
+  have hcert : ruleGens (certTypings cfg.km.prof tr b ud.types.length rec fams) = [] := by
+    have : certTypings cfg.km.prof tr b ud.types.length st.rs fams = [] := List.isEmpty_iff.1 K.certE
     rw [R.rs] at this; rw [this]; rfl
-  have hpg : piGen tys { b := b, nuser := ud.types.length, tr := tr } = [] := List.isEmpty_iff.1 K.piE
-  have hTall : Typed env (nestedGen tys tr b ud.types.length rec fams) env' := by
+  have hpg : piGen cfg.km.prof tys { b := b, nuser := ud.types.length, tr := tr } = [] := List.isEmpty_iff.1 K.piE
+  have hTall : Typed env (nestedGen cfg.km.prof tys tr b ud.types.length rec fams) env' := by
     unfold nestedGen
     rw [hcert, hpg, List.append_nil, List.append_nil]
     exact hTc.append hT2'
@@ -348,14 +348,14 @@ theorem nested_typed {ax : List Name} {cfg : Cfg} {st : SwSt} {envP env : VEnv} 
   refine ⟨hTall, ?_, hso3, hsrc3, hpre3, hsrceq3⟩
   exact (hinv1.cx.mono hle).pre hpre3
 
-theorem nested_get {tr : Translated} {b : SBlock} {nu : Nat} {env env' : VEnv}
-    (h : addNested tr b nu env = some env') : ∀ x ∈ nConsts tr b nu, env'.constants x.1 = some x.2 := by
+theorem nested_get {kp : Soulgem.Spec.KProfile} {tr : Translated} {b : SBlock} {nu : Nat} {env env' : VEnv}
+    (h : addNested kp tr b nu env = some env') : ∀ x ∈ nConsts kp tr b nu, env'.constants x.1 = some x.2 := by
   obtain ⟨e1, e2, e3, h1, h2, h3, henv'⟩ := Nested.addNested_spec h
-  have hall : addFold env (nConsts tr b nu) = some e3 := by
+  have hall : addFold env (nConsts kp tr b nu) = some e3 := by
     simp only [nConsts, addFold_append, h1, h2, h3, Option.bind_some]
   intro x hx
   rw [henv']
-  show (Nested.nIotaFold tr b nu e3).constants x.1 = some x.2
+  show (Nested.nIotaFold kp tr b nu e3).constants x.1 = some x.2
   rw [nIotaFold_constants]
   exact addFold_get _ hall x hx
 
@@ -374,13 +374,13 @@ theorem conAdd_congr (e1 e2 : VEnv) : ∀ (ns : List Name) (con : NT VConstant),
 theorem nested_t' {cfg : Cfg} {st : SwSt} {spP : SpS} {lps : List Name} {nps : Nat} {tys : List InductiveType}
     {recs : List KRec} {t' : LT} {ud : UDecl} {tr : Translated} {b : SBlock} {fams : List Fam}
     (K : NestedOk cfg st spP lps nps tys recs t' ud tr b fams) :
-    ∃ env₁s, addNested tr b ud.types.length st.env = some env₁s ∧
+    ∃ env₁s, addNested cfg.km.prof tr b ud.types.length st.env = some env₁s ∧
       (b.types.take ud.types.length).map (·.name) = tys.map (·.name) ∧
-      t'.ix = nestedIx st.ix ⟨.inductDecl lps nps tys false, recs⟩ { b := b, nuser := ud.types.length, tr := tr } tr b
+      t'.ix = nestedIx cfg.km.prof st.ix ⟨.inductDecl lps nps tys false, recs⟩ { b := b, nuser := ud.types.length, tr := tr } tr b
         ud.types.length env₁s ∧
       t'.s.env = reix cfg.base t'.ix.con env₁s ∧
       t'.s.rs = st.rs ++ [{ b := b, nuser := ud.types.length, tr := tr }] ∧
-      t'.s.ds = nestedIotas tr b ud.types.length := by
+      t'.s.ds = nestedIotas cfg.km.prof tr b ud.types.length := by
   obtain ⟨ud', tr', b', fams', env₁s, hn', hax, hnn, hnames, hadd, ht'⟩ := stepNestedTP_some K.step
   have hu : ud = ud' ∧ tr = tr' ∧ b = b' ∧ fams = fams' := by
     have := hn'.symm.trans K.nt
@@ -395,7 +395,7 @@ theorem nested_post {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDecl} {
     {tr : Translated} {b : SBlock} {fams : List Fam} {env' : VEnv}
     (R : RowEnv cfg st envP env E rec ds (.inductDecl lps nps tys false))
     (K : NestedOk cfg st spP lps nps tys recs t' ud tr b fams)
-    (hadd : addNested tr b ud.types.length env = some env')
+    (hadd : addNested cfg.km.prof tr b ud.types.length env = some env')
     (hinv1 : SwInv cfg (nestedSt1 cfg st lps nps tys recs b ud.types.length) env)
     (hsb1 : cfg.srcBase ≤ (nestedSt1 cfg st lps nps tys recs b ud.types.length).ts.src.size)
     (hx0 : CxOK env' ((nestedSt1 cfg st lps nps tys recs b ud.types.length).cx cfg)
@@ -405,57 +405,57 @@ theorem nested_post {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDecl} {
       (nestedSt1 cfg st lps nps tys recs b ud.types.length).ts.src)
     (hpre : StPre (nestedSt1 cfg st lps nps tys recs b ud.types.length).ts.u
       (nestedG1 cfg (nestedSt1 cfg st lps nps tys recs b ud.types.length) tr b ud.types.length).ts.u)
-    (hO' : env'.Ordered) :
+    (hO' : env'.Ordered) (sn' : Snap t'.ix.con t'.ix.dv st.lz) :
     SwInv cfg (nestedSt2 cfg st ⟨.inductDecl lps nps tys false, recs⟩ t'
-      (nestedG1 cfg (nestedSt1 cfg st lps nps tys recs b ud.types.length) tr b ud.types.length).ts).1 env' ∧
+      (nestedG1 cfg (nestedSt1 cfg st lps nps tys recs b ud.types.length) tr b ud.types.length).ts sn').1 env' ∧
     cfg.srcBase ≤ (nestedSt2 cfg st ⟨.inductDecl lps nps tys false, recs⟩ t'
-      (nestedG1 cfg (nestedSt1 cfg st lps nps tys recs b ud.types.length) tr b ud.types.length).ts).1.ts.src.size ∧
+      (nestedG1 cfg (nestedSt1 cfg st lps nps tys recs b ud.types.length) tr b ud.types.length).ts sn').1.ts.src.size ∧
     StPre (nestedSt1 cfg st lps nps tys recs b ud.types.length).ts.u (nestedSt2 cfg st ⟨.inductDecl lps nps tys false, recs⟩ t'
-      (nestedG1 cfg (nestedSt1 cfg st lps nps tys recs b ud.types.length) tr b ud.types.length).ts).1.ts.u ∧
+      (nestedG1 cfg (nestedSt1 cfg st lps nps tys recs b ud.types.length) tr b ud.types.length).ts sn').1.ts.u ∧
     (nestedSt2 cfg st ⟨.inductDecl lps nps tys false, recs⟩ t'
-      (nestedG1 cfg (nestedSt1 cfg st lps nps tys recs b ud.types.length) tr b ud.types.length).ts).1.ts.src =
+      (nestedG1 cfg (nestedSt1 cfg st lps nps tys recs b ud.types.length) tr b ud.types.length).ts sn').1.ts.src =
       (nestedSt1 cfg st lps nps tys recs b ud.types.length).ts.src := by
   obtain ⟨env₁s, hadds, hnames, hix, henv, hrs, hds⟩ := nested_t' K
   have hle : env ≤ env' := addNested_le' hadd
-  have hnones : ∀ c ∈ (nConsts tr b ud.types.length).map (·.1), env.constants c = none := fun c hc =>
+  have hnones : ∀ c ∈ (nConsts cfg.km.prof tr b ud.types.length).map (·.1), env.constants c = none := fun c hc =>
     absent_of_check R.inv.dom K.abs c (List.mem_append_right _ hc)
-  have hfrN : ∀ c, c ∉ (nConsts tr b ud.types.length).map (·.1) → env'.constants c = env.constants c := fun c hc => by
+  have hfrN : ∀ c, c ∉ (nConsts cfg.km.prof tr b ud.types.length).map (·.1) → env'.constants c = env.constants c := fun c hc => by
     have := nested_frame rec hadd (c := c) (by rw [nestedNames_eq]; exact hc)
     rwa [addCertified_nil] at this
-  have hconFind : ∀ c, t'.ix.con.find? c = if c ∈ (nConsts tr b ud.types.length).map (·.1) then
+  have hconFind : ∀ c, t'.ix.con.find? c = if c ∈ (nConsts cfg.km.prof tr b ud.types.length).map (·.1) then
       (env₁s.constants c).or (st.ix.con.find? c) else st.ix.con.find? c := by
     intro c
     rw [hix]; unfold nestedIx; dsimp only
     rw [conAdd_find?, nestedNames_eq]
     rfl
-  have hconN : ∀ c, c ∈ (nConsts tr b ud.types.length).map (·.1) → ∃ v, t'.ix.con.find? c = some v ∧
+  have hconN : ∀ c, c ∈ (nConsts cfg.km.prof tr b ud.types.length).map (·.1) → ∃ v, t'.ix.con.find? c = some v ∧
       env'.constants c = some v := by
     intro c hc
     obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hc
     refine ⟨x.2, ?_, nested_get hadd x hx⟩
     rw [hconFind, ite_eq_left hc, nested_get hadds x hx]; rfl
-  have hconF : ∀ c, c ∉ (nConsts tr b ud.types.length).map (·.1) → t'.ix.con.find? c = st.ix.con.find? c := by
+  have hconF : ∀ c, c ∉ (nConsts cfg.km.prof tr b ud.types.length).map (·.1) → t'.ix.con.find? c = st.ix.con.find? c := by
     intro c hc; rw [hconFind, ite_eq_right hc]
-  have hlitN : ∀ s, litName s ∉ (nConsts tr b ud.types.length).map (·.1) ∧
-      litNameQ s ∉ (nConsts tr b ud.types.length).map (·.1) ∧ litNameV s ∉ (nConsts tr b ud.types.length).map (·.1) :=
+  have hlitN : ∀ s, litName s ∉ (nConsts cfg.km.prof tr b ud.types.length).map (·.1) ∧
+      litNameQ s ∉ (nConsts cfg.km.prof tr b ud.types.length).map (·.1) ∧ litNameV s ∉ (nConsts cfg.km.prof tr b ud.types.length).map (·.1) :=
     fun s => ⟨fun h => (nested_litN K h s).1 rfl, fun h => (nested_litN K h s).2.1 rfl, fun h => (nested_litN K h s).2.2 rfl⟩
-  have hdf : ∀ dq ∈ nestedIotas tr b ud.types.length, env'.defeqs dq := by
+  have hdf : ∀ dq ∈ nestedIotas cfg.km.prof tr b ud.types.length, env'.defeqs dq := by
     obtain ⟨e1, e2, e3, h1, h2, h3, henv'⟩ := Nested.addNested_spec hadd
     intro dq hdq
     rw [henv']
     exact foldl_addDefEq_new _ hdq
-  have hsame : ∀ c, c ∉ (nConsts tr b ud.types.length).map (·.1) →
+  have hsame : ∀ c, c ∉ (nConsts cfg.km.prof tr b ud.types.length).map (·.1) →
       (nestedEnv cfg st t').constants c = st.env.constants c := by
     intro c hc
     rw [nestedEnv, R.inv.envEq, withLazy_constants, withLazy_constants, reix_constants, reix_constants, hconF c hc]
-  have hstN : ∀ c, c ∈ (nConsts tr b ud.types.length).map (·.1) → st.env.constants c = none := by
+  have hstN : ∀ c, c ∈ (nConsts cfg.km.prof tr b ud.types.length).map (·.1) → st.env.constants c = none := by
     intro c hc
     cases h : st.env.constants c with
     | none => rfl
     | some ci => have := R.inv.le.cons h; rw [hnones c hc] at this; cases this
   have hcons : ∀ c ci, (nestedEnv cfg st t').constants c = some ci → env'.constants c = some ci := by
     intro nm v hv
-    by_cases hN : nm ∈ (nConsts tr b ud.types.length).map (·.1)
+    by_cases hN : nm ∈ (nConsts cfg.km.prof tr b ud.types.length).map (·.1)
     · obtain ⟨w, hw1, hw2⟩ := hconN nm hN
       cases hl : st.lz.find? nm with
       | some p =>
@@ -487,7 +487,7 @@ theorem nested_post {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDecl} {
     hcxA hsoA
   obtain ⟨hcx4, hso4, hpre4, hsrc4⟩ := hT3
   have hsrcF : (nestedSt2 cfg st ⟨.inductDecl lps nps tys false, recs⟩ t'
-      (nestedG1 cfg (nestedSt1 cfg st lps nps tys recs b ud.types.length) tr b ud.types.length).ts).1.ts.src =
+      (nestedG1 cfg (nestedSt1 cfg st lps nps tys recs b ud.types.length) tr b ud.types.length).ts sn').1.ts.src =
       (nestedSt1 cfg st lps nps tys recs b ud.types.length).ts.src := hsrc4.trans (hsrcA.trans hsrceq)
   refine ⟨blockTables_inv (st := nestedSt1 cfg st lps nps tys recs b ud.types.length) _ hinv1 hle hcx4 hso4
     (by rw [hsrcF]; exact hinv1.src) rfl rfl rfl rfl hconF hconN hfrN hnones hlitN ?_ ?_ ?_ ?_, by rw [hsrcF]; exact hsb1,
@@ -506,50 +506,50 @@ theorem nestedRow_pass {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDecl
     {spP : SpS} {lps : List Name} {nps : Nat} {tys : List InductiveType} {recs : List KRec}
     (R : RowEnv cfg st envP env E rec ds (.inductDecl lps nps tys false)) (hsp : spP.Inv E)
     (hrow : (nestedRow cfg st ⟨.inductDecl lps nps tys false, recs⟩ spP lps nps tys).1 = true) :
-    ∃ ud tr b fams env', (∃ ax, AdmitsKT ax baseU E envP rec) ∧
-      NestedPrem baseU E envP env env' env' rec lps nps tys recs linkFuel ud b tr fams ∧
-      Typed env (nestedGen tys tr b ud.types.length rec fams) env' ∧ nestedDataB tr b ud.types.length = true ∧
-      Lean4Lean.VEnv.Glued.NestedRefused tys tr b ud.types.length rec fams ∧
-      Lean4Lean.VEnv.Glued.NestedExtra tr b ud.types.length rec env ∧
-      ((nTypeConsts b ud.types.length ++ nCtorConsts tr b ud.types.length ++ nRecConsts tr b ud.types.length).map (·.1)).all
+    ∃ ud tr b fams env', (∃ ax, AdmitsKT cfg.km ax (baseU cfg.km.prof) E envP rec) ∧
+      NestedPrem cfg.km (baseU cfg.km.prof) E envP env env' env' rec lps nps tys recs linkFuel ud b tr fams ∧
+      Typed env (nestedGen cfg.km.prof tys tr b ud.types.length rec fams) env' ∧ nestedDataB cfg.km.prof tr b ud.types.length = true ∧
+      Lean4Lean.VEnv.Glued.NestedRefused cfg.km.prof tys tr b ud.types.length rec fams ∧
+      Lean4Lean.VEnv.Glued.NestedExtra cfg.km.prof tr b ud.types.length rec env ∧
+      ((nTypeConsts b ud.types.length ++ nCtorConsts tr b ud.types.length ++ nRecConsts cfg.km.prof tr b ud.types.length).map (·.1)).all
         (!isLitVB ·) = true ∧
-      (st.litOn = true → nestFreeB tr b ud.types.length = true) ∧
+      (st.litOn = true → nestFreeB cfg.km.prof tr b ud.types.length = true) ∧
       SwInv cfg (nestedRow cfg st ⟨.inductDecl lps nps tys false, recs⟩ spP lps nps tys).2.1 env' ∧
       env ≤ env' ∧
-      (∀ c, c ∉ (nConsts tr b ud.types.length).map (·.1) → env'.constants c = env.constants c) ∧
-      (∀ s, litName s ∉ (nConsts tr b ud.types.length).map (·.1) ∧ litNameQ s ∉ (nConsts tr b ud.types.length).map (·.1) ∧
-        litNameV s ∉ (nConsts tr b ud.types.length).map (·.1)) ∧
+      (∀ c, c ∉ (nConsts cfg.km.prof tr b ud.types.length).map (·.1) → env'.constants c = env.constants c) ∧
+      (∀ s, litName s ∉ (nConsts cfg.km.prof tr b ud.types.length).map (·.1) ∧ litNameQ s ∉ (nConsts cfg.km.prof tr b ud.types.length).map (·.1) ∧
+        litNameV s ∉ (nConsts cfg.km.prof tr b ud.types.length).map (·.1)) ∧
       StPre st.ts.u (nestedRow cfg st ⟨.inductDecl lps nps tys false, recs⟩ spP lps nps tys).2.1.ts.u ∧
       (st.ts.src.size = cfg.srcBase →
         SStore.Ext st.ts.src (nestedRow cfg st ⟨.inductDecl lps nps tys false, recs⟩ spP lps nps tys).2.1.ts.src ∧
         (nestedRow cfg st ⟨.inductDecl lps nps tys false, recs⟩ spP lps nps tys).2.1.ts.src.size = cfg.srcBase) ∧
       (∃ r, (nestedRow cfg st ⟨.inductDecl lps nps tys false, recs⟩ spP lps nps tys).2.1.ix =
         { (((st.ix.addE ⟨.inductDecl lps nps tys false, recs⟩).addR { b := b, nuser := ud.types.length, tr := tr }).addQ
-          (nestedIotas tr b ud.types.length)) with con := r } ∧
+          (nestedIotas cfg.km.prof tr b ud.types.length)) with con := r } ∧
         (nestedRow cfg st ⟨.inductDecl lps nps tys false, recs⟩ spP lps nps tys).2.1.rs =
           rec ++ [{ b := b, nuser := ud.types.length, tr := tr }]) := by
-  obtain ⟨t', ud, tr, b, fams, K, hst⟩ := nestedRow_ok hrow
+  obtain ⟨t', sn', ud, tr, b, fams, K, hst⟩ := nestedRow_ok hrow
   obtain ⟨ax, hA⟩ := R.A.1
   have hLP := R.A.2
   obtain ⟨env', env₁, envA, hadd, hw1, hw2, hnw, hCE, hnE, haux, hnn, hlev, hpin, huni, hstg, hnames⟩ :=
     nested_prem1 R hsp K
   obtain ⟨env₁s, hadds, hnm, hix, henv, hrs, hds⟩ := nested_t' K
   obtain ⟨hlet, hinv0, hsb0, hpl, hxl⟩ := nested_let R K hw1 hCE
-  have hlitN : ∀ s, litName s ∉ (nConsts tr b ud.types.length).map (·.1) ∧
-      litNameQ s ∉ (nConsts tr b ud.types.length).map (·.1) ∧ litNameV s ∉ (nConsts tr b ud.types.length).map (·.1) :=
+  have hlitN : ∀ s, litName s ∉ (nConsts cfg.km.prof tr b ud.types.length).map (·.1) ∧
+      litNameQ s ∉ (nConsts cfg.km.prof tr b ud.types.length).map (·.1) ∧ litNameV s ∉ (nConsts cfg.km.prof tr b ud.types.length).map (·.1) :=
     fun s => ⟨fun h => (nested_litN K h s).1 rfl, fun h => (nested_litN K h s).2.1 rfl, fun h => (nested_litN K h s).2.2 rfl⟩
   obtain ⟨himg, hinv1, hsb1, hpi, hxi⟩ := nested_img R K hnm hadd hnw hinv0 hsb0 hlitN
   have hcert := certTypings_nil K.certE
-  have hpg : piGen tys { b := b, nuser := ud.types.length, tr := tr } = [] := List.isEmpty_iff.1 K.piE
-  have hRef : Lean4Lean.VEnv.Glued.NestedRefused tys tr b ud.types.length rec fams := ⟨hpg, by rw [← R.rs]; exact List.isEmpty_iff.1 K.certE⟩
-  have hExt : Lean4Lean.VEnv.Glued.NestedExtra tr b ud.types.length rec env := by
+  have hpg : piGen cfg.km.prof tys { b := b, nuser := ud.types.length, tr := tr } = [] := List.isEmpty_iff.1 K.piE
+  have hRef : Lean4Lean.VEnv.Glued.NestedRefused cfg.km.prof tys tr b ud.types.length rec fams := ⟨hpg, by rw [← R.rs]; exact List.isEmpty_iff.1 K.certE⟩
+  have hExt : Lean4Lean.VEnv.Glued.NestedExtra cfg.km.prof tr b ud.types.length rec env := by
     intro hl
-    have hax : Lean4Lean.VEnv.Glued.nestedAuxB tr b ud.types.length (Lean4Lean.VEnv.Glued.allConts rec) = true := by
+    have hax : Lean4Lean.VEnv.Glued.nestedAuxB cfg.km.prof tr b ud.types.length (Lean4Lean.VEnv.Glued.allConts rec) = true := by
       have := K.aux; rw [R.rs] at this; simpa [hl] using this
     refine ⟨hax, userFacts_chain R K.abs K.nodC hnw (Nat.le_of_lt (nestedData_of_B K.data).1.2) ?_⟩
     have := K.uv; simpa [hl] using this
   have hbU := R.bU
-  have hPrem : NestedPrem baseU E envP env env' env' rec lps nps tys recs linkFuel ud b tr fams := by
+  have hPrem : NestedPrem cfg.km (baseU cfg.km.prof) E envP env env' env' rec lps nps tys recs linkFuel ud b tr fams := by
     rw [← hbU]
     refine ⟨hnE, haux, hnn, hnw, hadd, ?_, hlev, hlet, hpin, huni, hstg, hLP, hnames, ?_⟩
     · rw [R.rs] at hcert; rw [hcert]; exact himg
@@ -557,8 +557,8 @@ theorem nestedRow_pass {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDecl
   obtain ⟨hTy, hx0, hso, hsrc, hpre, hsrceq⟩ := nested_typed R K hA hPrem hadd hRef hExt hinv1
   have hO' : env'.Ordered := (R.P.1 env' ⟨rec, Or.inr (Or.inr (Or.inr ⟨_, E, envP, env, env', env', lps, nps, tys, recs,
     linkFuel, ud, b, tr, fams, _, hA, hPrem, List.prefix_refl _, hTy, K.data, hRef, hExt⟩))⟩).ordered
-  obtain ⟨hinv2, hsb2, hpre2, hsrc2⟩ := nested_post R K hadd hinv1 hsb1 hx0 hso hsrceq hpre hO'
-  have hfrN : ∀ c, c ∉ (nConsts tr b ud.types.length).map (·.1) → env'.constants c = env.constants c := fun c hc => by
+  obtain ⟨hinv2, hsb2, hpre2, hsrc2⟩ := nested_post R K hadd hinv1 hsb1 hx0 hso hsrceq hpre hO' sn'
+  have hfrN : ∀ c, c ∉ (nConsts cfg.km.prof tr b ud.types.length).map (·.1) → env'.constants c = env.constants c := fun c hc => by
     have := nested_frame rec hadd (c := c) (by rw [nestedNames_eq]; exact hc)
     rwa [addCertified_nil] at this
   have hgen : (nestedGenRow cfg st ⟨.inductDecl lps nps tys false, recs⟩ spP lps nps tys ud tr b fams).2.1 =
@@ -578,9 +578,11 @@ theorem nestedRow_pass {cfg : Cfg} {st : SwSt} {envP env : VEnv} {E : List KDecl
     rw [hst]
     exact ⟨e0.trans (by rw [hsrc2]; exact e1), by rw [hsrc2]; exact z1⟩
   · refine ⟨conAdd (((st.ix.addE ⟨.inductDecl lps nps tys false, recs⟩).addR { b := b, nuser := ud.types.length, tr := tr }).addQ
-      (nestedIotas tr b ud.types.length)).con env₁s (nestedNames tr b ud.types.length), ?_, ?_⟩
+      (nestedIotas cfg.km.prof tr b ud.types.length)).con env₁s (nestedNames cfg.km.prof tr b ud.types.length), ?_, ?_⟩
     · rw [hst]; show t'.ix = _; rw [hix]; rfl
-    · rw [hst]; show st.rs ++ t'.s.rs.drop st.rs.length = _; rw [hrs, List.drop_left, R.rs]
+    · rw [hst]; show ((t'.s.rs.drop st.rs.length).reverse ++ st.rsRev).reverse = _
+      rw [List.reverse_append, List.reverse_reverse]
+      show st.rs ++ t'.s.rs.drop st.rs.length = _; rw [hrs, List.drop_left, R.rs]
 theorem nestedRow_fields {cfg : Cfg} {st : SwSt} {spP : SpS} {lps : List Name} {nps : Nat} {tys : List InductiveType}
     {recs : List KRec}
     (h : (nestedRow cfg st ⟨.inductDecl lps nps tys false, recs⟩ spP lps nps tys).1 = true) :
@@ -593,9 +595,10 @@ theorem nestedRow_fields {cfg : Cfg} {st : SwSt} {spP : SpS} {lps : List Name} {
     (nestedRow cfg st ⟨.inductDecl lps nps tys false, recs⟩ spP lps nps tys).2.1.litOn = st.litOn ∧
     (nestedRow cfg st ⟨.inductDecl lps nps tys false, recs⟩ spP lps nps tys).2.1.Erev =
       ⟨.inductDecl lps nps tys false, recs⟩ :: st.Erev ∧
-    (nestedRow cfg st ⟨.inductDecl lps nps tys false, recs⟩ spP lps nps tys).2.1.projs = st.projs := by
-  obtain ⟨t', ud, tr, b, fams, K, hst⟩ := nestedRow_ok h
+    (nestedRow cfg st ⟨.inductDecl lps nps tys false, recs⟩ spP lps nps tys).2.1.projs = st.projs ∧
+    (nestedRow cfg st ⟨.inductDecl lps nps tys false, recs⟩ spP lps nps tys).2.1.chr = st.chr := by
+  obtain ⟨t', sn', ud, tr, b, fams, K, hst⟩ := nestedRow_ok h
   rw [hst]
-  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 end Sgcheck.U.Sweep

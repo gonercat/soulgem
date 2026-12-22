@@ -38,8 +38,9 @@ theorem land_facts : LandFacts landEnv :=
     (div_facts.mono (landOp.liftOp (o' := divOp) landPins_ok rfl (by decide +kernel)))
     (mod_facts.mono (landOp.liftOp (o' := modOp) landPins_ok rfl (by decide +kernel)))
 
-theorem land_step {env : VEnv} {U : Nat} {Γ : List VExpr} (hG : Core.coreEnvOf [.eq] ≤ env)
-    (hB : PinCore landConsts landDefs env) (hN : Soulgem.SpecK.NatIn env) (a b : Nat) :
+theorem land_step {kp : Soulgem.Spec.KProfile}
+    {env : VEnv} {U : Nat} {Γ : List VExpr} (hG : Core.coreEnvOf [.eq] ≤ env)
+    (hB : PinCore landConsts landDefs env) (hN : Soulgem.SpecK.NatIn kp env) (a b : Nat) :
     env.IsDefEq U Γ (NatStep.land a b).lhsB (NatStep.land a b).rhsB (NatStep.land a b).ty :=
   landOp.step land_facts hG hB hN a b
 

@@ -22,9 +22,9 @@ namespace Sgcheck.U
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK
 
 /-- The projection functions of the sites are closed. -/
-def SiteClosed (core : Name → Bool) (rec : List RBlock) : Prop :=
-  (∀ S st, siteOf core rec S = some st → ∀ i, i < st.nfields → (st.fn i).ClosedN) ∧
-  (∀ S s, siteOfAll core rec S = some (.inr s) → ∀ i, i < s.nfields → (s.fn i).ClosedN)
+def SiteClosed (kp : Soulgem.Spec.KProfile) (core : Name → Bool) (rec : List RBlock) : Prop :=
+  (∀ S st, siteOf kp core rec S = some st → ∀ i, i < st.nfields → (st.fn kp i).ClosedN) ∧
+  (∀ S s, siteOfAll kp core rec S = some (.inr s) → ∀ i, i < s.nfields → (s.fn kp i).ClosedN)
 
 theorem closedE_toExprK (small : Name → Bool) : ∀ (v : VExpr) (k : Nat), v.ClosedN k → closedE (toExprK small v) k = true
   | .bvar i, k, h => by simp only [toExprK, closedE, decide_eq_true_eq]; exact h
@@ -66,16 +66,16 @@ theorem spineV_liftN (n : Nat) : ∀ (e : VExpr) (k : Nat),
   | .bvar _, _ | .sort _, _ | .const .., _ | .lam .., _ | .forallE .., _ => by
     simp only [VExpr.liftN, spineV, List.map_nil]
 
-theorem projImage_liftN {st : PSite} {i : Nat} (hc : (st.fn i).ClosedN) (ls : List VLevel) (ps : List VExpr)
+theorem projImage_liftN {kp : Soulgem.Spec.KProfile} {st : PSite} {i : Nat} (hc : (st.fn kp i).ClosedN) (ls : List VLevel) (ps : List VExpr)
     (e : VExpr) (n k : Nat) :
-    (projImage st i ls ps e).liftN n k = projImage st i ls (ps.map (VExpr.liftN n · k)) (e.liftN n k) := by
+    (projImage kp st i ls ps e).liftN n k = projImage kp st i ls (ps.map (VExpr.liftN n · k)) (e.liftN n k) := by
   simp only [projImage, appBeta_liftN, (hc.instL).liftN_eq (Nat.zero_le _), List.map_append, List.map_cons,
     List.map_nil]
 
-theorem mImage_liftN {s : MSite} {i : Nat} (hc : (s.fn i).ClosedN) (ls : List VLevel) (ps is : List VExpr)
+theorem mImage_liftN {kp : Soulgem.Spec.KProfile} {s : MSite} {i : Nat} (hc : (s.fn kp i).ClosedN) (ls : List VLevel) (ps is : List VExpr)
     (e : VExpr) (n k : Nat) :
-    (mImage s i ls ps is e).liftN n k =
-      mImage s i ls (ps.map (VExpr.liftN n · k)) (is.map (VExpr.liftN n · k)) (e.liftN n k) := by
+    (mImage kp s i ls ps is e).liftN n k =
+      mImage kp s i ls (ps.map (VExpr.liftN n · k)) (is.map (VExpr.liftN n · k)) (e.liftN n k) := by
   simp only [mImage, appBeta_liftN, (hc.instL).liftN_eq (Nat.zero_le _), List.map_append, List.map_cons,
     List.map_nil]
 
@@ -83,12 +83,12 @@ theorem piImage_liftN (s : MSite) (i : Nat) (ls : List VLevel) (args : List VExp
     (piImage s i ls args e).liftN n k = piImage s i ls (args.map (VExpr.liftN n · k)) (e.liftN n k) := by
   simp only [piImage, appN_liftN', VExpr.liftN, List.map_append, List.map_cons, List.map_nil]
 
-theorem trK_weakK {look : Name → Option (List Name × Expr)} {kv : RecView} {env : VEnv} {rec : List RBlock}
+theorem trK_weakK {kp : Soulgem.Spec.KProfile} {look : Name → Option (List Name × Expr)} {kv : RecView} {env : VEnv} {rec : List RBlock}
     {Us : List Name} {U : Nat} (hO : env.Ordered) (hL : LookClosed look) (hI : IotaClosed kv)
-    (hS : SiteClosed kv.core rec) {Γk : List Expr} {Γ : List VExpr} {e : Expr} {img : VExpr}
-    (h : TrK look kv env rec Us U Γk Γ e img) :
+    (hS : SiteClosed kp kv.core rec) {Γk : List Expr} {Γ : List VExpr} {e : Expr} {img : VExpr}
+    (h : TrK kp look kv env rec Us U Γk Γ e img) :
     ∀ {n k : Nat} {Γ' : List VExpr} {Γk' : List Expr}, Ctx.LiftN n k Γ Γ' → KLiftN n k Γk Γk' →
-      TrK look kv env rec Us U Γk' Γ' (liftE n e k) (img.liftN n k) := by
+      TrK kp look kv env rec Us U Γk' Γ' (liftE n e k) (img.liftN n k) := by
   have hT := typeClosed_of_ordered hO kv.small
   induction h with
   | @bvar Γk Γ i A hi =>
@@ -142,8 +142,8 @@ theorem trK_weakK {look : Name → Option (List Name × Expr)} {kv : RecView} {e
     intro n k Γ' Γk' W K
     simp only [liftE]
     have hc := hS.2 S s hsite i hi
-    have e1 : (mImage s i ls (args.take s.nparams) (args.drop s.nparams) e').liftN n k =
-        mImage s i ls ((args.map (VExpr.liftN n · k)).take s.nparams) ((args.map (VExpr.liftN n · k)).drop s.nparams)
+    have e1 : (mImage kp s i ls (args.take s.nparams) (args.drop s.nparams) e').liftN n k =
+        mImage kp s i ls ((args.map (VExpr.liftN n · k)).take s.nparams) ((args.map (VExpr.liftN n · k)).drop s.nparams)
           (e'.liftN n k) := by
       rw [mImage_liftN hc, List.map_take, List.map_drop]
     rw [e1]

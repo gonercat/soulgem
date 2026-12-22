@@ -29,7 +29,7 @@ theorem _root_.Soulgem.IsModel.prop_inhabited {M : CInterp V} {env : VEnv}
   ⟨_, (hM.sound he ls [] trivial).2⟩
 
 theorem CanonR.stdNat {M : CInterp V} {env : VEnv} {r : RBlock} {MJ : CInterp V}
-    {envJ envJ₁ : VEnv} (C : CanonR M env r MJ envJ envJ₁) (hb : r.b = natBlock)
+    {envJ envJ₁ : VEnv} (C : CanonR kp M env r MJ envJ envJ₁) (hb : r.b = natBlock)
     (hn : 0 < r.nuser) : StdNat (M `Nat []) (M `Nat.zero []) (M `Nat.succ []) := by
   obtain ⟨k, hk, -, -, -, hkv⟩ := C.slots 0 (by rw [hb]; decide)
   have hk' : k = .const `Nat [] := by
@@ -164,7 +164,7 @@ theorem _root_.Soulgem.IsModel.eqNat_sound {M : CInterp V} {env : VEnv} (hM : Is
   hM.eqNat_sound_mem hEq hc (by simpa [interp] using (hM.sound hs [] [] trivial).2)
     (by simpa [interp] using (hM.sound ht [] [] trivial).2) he
 
-theorem nat_const_of_admits {env : VEnv} {rec : List RBlock} (H : Admits Core.coreEnv env rec)
+theorem nat_const_of_admits {env : VEnv} {rec : List RBlock} (H : Admits kp Core.coreEnv env rec)
     {r : RBlock} (hr : r ∈ rec) (hb : r.b = natBlock) (hn : 0 < r.nuser) :
     env.constants `Nat = some { uvars := 0, type := .sort (.succ .zero) } := by
   obtain ⟨k, hk⟩ : ∃ k, r.nuser = k + 1 := ⟨r.nuser - 1, by omega⟩
@@ -175,7 +175,7 @@ theorem nat_const_of_admits {env : VEnv} {rec : List RBlock} (H : Admits Core.co
   simpa [natBlock] using this
 
 theorem Core.sound_standard (V : Type u) [SetTheory V] {env : VEnv} {rec : List RBlock}
-    (H : Admits Core.coreEnv env rec) {r : RBlock} (hr : r ∈ rec) (hb : r.b = natBlock)
+    (H : Admits kp Core.coreEnv env rec) {r : RBlock} (hr : r ∈ rec) (hb : r.b = natBlock)
     (hn : 0 < r.nuser) :
     ∃ M : CInterp V, IsModel M env ∧
       (∀ {U e p}, env.HasType U [] e p → ∀ ls, ∃ x, x ∈ˢ interp M ls p []) ∧
@@ -190,7 +190,7 @@ theorem Core.sound_standard (V : Type u) [SetTheory V] {env : VEnv} {rec : List 
     fun hs ht he => hM.eqNat_sound hEq (nat_const_of_admits H hr hb hn) hs ht he⟩
 
 theorem Core.not_succ_zero_eq_zero (V : Type u) [SetTheory V] {env : VEnv} {rec : List RBlock}
-    (H : Admits Core.coreEnv env rec) {r : RBlock} (hr : r ∈ rec) (hb : r.b = natBlock)
+    (H : Admits kp Core.coreEnv env rec) {r : RBlock} (hr : r ∈ rec) (hb : r.b = natBlock)
     (hn : 0 < r.nuser) {U : Nat} :
     ¬ ∃ e, env.HasType U [] e (eqNat (.app (.const `Nat.succ []) (.const `Nat.zero []))
       (.const `Nat.zero [])) := by

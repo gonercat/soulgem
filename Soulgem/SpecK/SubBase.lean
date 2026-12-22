@@ -1,6 +1,7 @@
 module
 
 public import Soulgem.SpecK.Sound
+public import Soulgem.Model.Core438
 import all Init.Data.ByteArray.Lex
 import all Init.Data.Iterators.Basic
 import all Init.Data.Iterators.Consumers.Loop
@@ -30,15 +31,15 @@ import all Lean.Level
 namespace Soulgem.SpecK
 open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.Nested ConLeche
 
-theorem acceptsK_consistent (V : Type u) [SetTheory V] {E : List KDecl} (h : AcceptsK E) :
-    ∃ S env rec, Core.Closed S ∧ AdmitsK (Core.coreEnvOf S) E env rec ∧
+theorem acceptsK_consistent (V : Type u) [SetTheory V] {E : List KDecl} (h : AcceptsK km E) :
+    ∃ S env rec, Core.Closed S ∧ AdmitsK km (Core.coreEnvOfK km.prof S) E env rec ∧
       ∀ U, ¬ ∃ e, env.HasType U [] e VExpr.false := by
   obtain ⟨S, hS, env, rec, H⟩ := h
-  exact ⟨S, env, rec, hS, H, Core.consistency_sub V S hS H.toAdmits⟩
+  exact ⟨S, env, rec, hS, H, Core.consistency_subK V km.prof S hS H.toAdmits⟩
 
-theorem addQuot_none_of_core {env : VEnv} {rec : List RBlock} (H : Admits Core.coreEnv env rec) :
-    env.addQuot = none := by
-  cases h : env.addQuot with
+theorem addQuot_none_of_core {kp : Soulgem.Spec.KProfile} {env : VEnv} {rec : List RBlock} (H : Admits kp Core.coreEnv env rec) :
+    Spec.addQuotK kp env = none := by
+  cases h : Spec.addQuotK kp env with
   | none => rfl
   | some env' =>
     obtain ⟨hf, -, -⟩ := QuotId.addQuot_spec h
@@ -64,7 +65,7 @@ theorem coreAt_coreEnv : coreAt Core.coreEnv = fun _ => true :=
   coreAt_of_holds (by decide +kernel)
 
 theorem recViewG_coreEnv (E : List KDecl) (rec : List RBlock) :
-    recViewG (coreAt Core.coreEnv) E rec = recView E rec := by
+    recViewG km (coreAt Core.coreEnv) E rec = recView km E rec := by
   rw [coreAt_coreEnv]; rfl
 
 theorem quot_premise_false_coreEnv : ¬ ∀ c ∈ quotNamesK, Core.coreEnv.constants c = none := fun h =>
@@ -73,8 +74,8 @@ theorem quot_premise_false_coreEnv : ¬ ∀ c ∈ quotNamesK, Core.coreEnv.const
 theorem coreEnv_holds_quot : ∀ c ∈ quotNamesK, Core.coreEnv.constants c ≠ none := by
   decide +kernel
 
-theorem siteOf_closed (rec : List RBlock) (core : Name → Bool) (hI : core `Iff = false)
-    (hN : core `Nonempty = false) (S : Name) : siteOf core rec S = rec.findSome? (siteOfBlock S) := by
+theorem siteOf_closed {kp : Soulgem.Spec.KProfile} (rec : List RBlock) (core : Name → Bool) (hI : core `Iff = false)
+    (hN : core `Nonempty = false) (S : Name) : siteOf kp core rec S = rec.findSome? (siteOfBlock kp S) := by
   simp only [siteOf, hI, hN, Bool.false_and, Bool.false_eq_true, ite_false]
 
 end Soulgem.SpecK

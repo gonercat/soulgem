@@ -100,8 +100,8 @@ variable {V : Type u} [SetTheory V]
 theorem interp_sh_place (M' : CInterp V) (ls' : List Nat) (b : SBlock) (d0 : Nat) (σ : Nat → Nat)
     (d : Nat) (e : VExpr) (xs : List V) (hc : e.ClosedN d0) (hd : xs.length = d)
     (hσ : ∀ L < d0, σ L < d) :
-    interp M' ls' (b.sh (place d0 σ d e)) xs.reverse =
-      interp M' (b.blockLevels.map (VLevel.eval ls')) e
+    interp M' ls' (b.sh kp (place d0 σ d e)) xs.reverse =
+      interp M' ((b.blockLevels kp).map (VLevel.eval ls')) e
         ((List.range d0).map fun L => xs.getD (σ L) pt).reverse := by
   unfold SBlock.sh
   rw [interp_instL, interp_place _ _ d0 σ d e xs hc hd hσ]
@@ -111,10 +111,10 @@ theorem interp_binder_place {M' : CInterp V} {env : VEnv} (hM : IsModel M' env)
     (ls' : List Nat) (b : SBlock) {U : Nat} {Γ0 : List VExpr} (hΓ : CtxClosed Γ0)
     (d0 : Nat) (hd0 : Γ0.length = d0) (σ : Nat → Nat) (d : Nat) (e : VExpr)
     (hann : AnnOK env U Γ0 e) (xs : List V) (hd : xs.length = d) (hσ : ∀ L < d0, σ L < d)
-    (hsat : Sat M' (b.blockLevels.map (VLevel.eval ls')) Γ0
+    (hsat : Sat M' ((b.blockLevels kp).map (VLevel.eval ls')) Γ0
       ((List.range d0).map fun L => xs.getD (σ L) pt).reverse) :
-    interp M' ls' (b.binder (place d0 σ d e)) xs.reverse =
-      interp M' (b.blockLevels.map (VLevel.eval ls')) e
+    interp M' ls' (b.binder kp (place d0 σ d e)) xs.reverse =
+      interp M' ((b.blockLevels kp).map (VLevel.eval ls')) e
         ((List.range d0).map fun L => xs.getD (σ L) pt).reverse := by
   obtain ⟨_, hdf⟩ := hann
   have hcl' := (hdf.closedN' hcl hΓ)

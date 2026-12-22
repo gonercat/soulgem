@@ -61,14 +61,14 @@ def AllPassE (cfg : Cfg) (log : List (KDecl × Array Nat)) (st0 : SwSt) : Prop :
 def EntryLemmaP (cfg : Cfg) (d : Dec) (kL : Nat) (P : SwSt → KDecl → Array Nat → Prop) : Prop :=
   ∀ (E : List KDecl) (rec : List RBlock) (st : SwSt) (env : VEnv) (e : KDecl) (eid : Array Nat),
     P st e eid → ((valTV e.decl).isSome = true → e.recs = []) →
-    Rr cfg d E st env rec → AdmitsKT cfg.axs cfg.base E env rec → Frame kL E env →
+    Rr cfg d E st env rec → AdmitsKT cfg.km cfg.axs cfg.base E env rec → Frame kL E env →
     (st.litOn = true ↔ kL < E.length) → (E.length < kL → declLits e.decl = []) → (E.length = kL → declLits e.decl ≠ []) →
     (∀ a b ty val, eid[0]? = some a → eid[1]? = some b → valTV e.decl = some (ty, val) →
       st.ts.src.tm a = ty ∧ st.ts.src.tm b = val ∧ a < st.ts.src.size ∧ b < st.ts.src.size) →
     (entryRow cfg st e eid).1 = true →
     ∃ env' rec', Rr cfg d (E ++ [e]) (entryRow cfg st e eid).2.1 env' rec' ∧
       ((entryRow cfg st e eid).2.1.litOn = true ↔ kL < (E ++ [e]).length) ∧
-      ((E.length + 1 = kL → TemplCore env') → AdmitsKT cfg.axs cfg.base (E ++ [e]) env' rec' ∧ Frame kL (E ++ [e]) env')
+      ((E.length + 1 = kL → TemplAny env') → AdmitsKT cfg.km cfg.axs cfg.base (E ++ [e]) env' rec' ∧ Frame kL (E ++ [e]) env')
 
 /-- The lemma for every entry. -/
 abbrev EntryLemma (cfg : Cfg) (d : Dec) (kL : Nat) : Prop := EntryLemmaP cfg d kL fun _ _ _ => True
@@ -80,7 +80,7 @@ theorem take_succ_log (log : List (KDecl × Array Nat)) {k : Nat} {x : KDecl × 
   rw [this]; rfl
 
 theorem fold_admits {cfg : Cfg} {d : Dec} {kL : Nat} {log : List (KDecl × Array Nat)} {st0 : SwSt}
-    (hbase : cfg.base = Core.coreEnv) (hlit0 : LitInvK cfg.base)
+    (hbase : cfg.base = Core.coreEnvK cfg.km.prof) (hlit0 : LitInvK cfg.base)
     (h0 : Rr cfg d [] st0 cfg.base []) (hon0 : st0.litOn = true ↔ kL < 0)
     (hk0 : ∀ (k : Nat) (x : KDecl × Array Nat), log[k]? = some x → k < kL → declLits x.1.decl = [])
     (hk1 : ∀ (k : Nat) (x : KDecl × Array Nat), log[k]? = some x → k = kL → declLits x.1.decl ≠ [])
@@ -89,10 +89,10 @@ theorem fold_admits {cfg : Cfg} {d : Dec} {kL : Nat} {log : List (KDecl × Array
         S.tm a = ty ∧ S.tm b = val ∧ a < S.size ∧ b < S.size)
     (hlogQ : ∀ (k : Nat) (x : KDecl × Array Nat), log[k]? = some x → (valTV x.1.decl).isSome = true → x.1.recs = [])
     (hkn : log.length ≠ kL) (hentry : EntryLemma cfg d kL) (hall : AllPassE cfg log st0) :
-    ∃ env rec, AdmitsKT cfg.axs cfg.base (log.map Prod.fst) env rec := by
+    ∃ env rec, AdmitsKT cfg.km cfg.axs cfg.base (log.map Prod.fst) env rec := by
   have key : ∀ k, k ≤ log.length → ∃ env rec, Rr cfg d ((log.map Prod.fst).take k) (stAtE cfg log st0 k) env rec ∧
       ((stAtE cfg log st0 k).litOn = true ↔ kL < k) ∧
-      ((k = kL → TemplCore env) → AdmitsKT cfg.axs cfg.base ((log.map Prod.fst).take k) env rec ∧
+      ((k = kL → TemplAny env) → AdmitsKT cfg.km cfg.axs cfg.base ((log.map Prod.fst).take k) env rec ∧
         Frame kL ((log.map Prod.fst).take k) env) := by
     intro k
     induction k with
@@ -113,7 +113,7 @@ theorem fold_admits {cfg : Cfg} {d : Dec} {kL : Nat} {log : List (KDecl × Array
         declLitsS_mem hR.inv.src (fun a b ty val h0 h1 hv => hEid' a b ty val h0 h1 hv)
       have hk1' : ((log.map Prod.fst).take k).length = kL → declLits x.1.decl ≠ [] := fun h => hk1 k x hx (by omega)
       have hk0' : ((log.map Prod.fst).take k).length < kL → declLits x.1.decl = [] := fun h => hk0 k x hx (by omega)
-      have hQ' : AdmitsKT cfg.axs cfg.base ((log.map Prod.fst).take k) env rec ∧ Frame kL ((log.map Prod.fst).take k) env :=
+      have hQ' : AdmitsKT cfg.km cfg.axs cfg.base ((log.map Prod.fst).take k) env rec ∧ Frame kL ((log.map Prod.fst).take k) env :=
         hQ (fun hkk => entry_templ hbase hR.inv hR.base (by rw [hlen]; exact hon) (by rw [hlen] at hk1' ⊢; exact hk1' ) hmem
           hrow (by rw [hlen]; exact hkk.symm ▸ rfl))
       obtain ⟨env', rec', hR', hon', hstep⟩ :=
@@ -128,11 +128,11 @@ theorem fold_admits {cfg : Cfg} {d : Dec} {kL : Nat} {log : List (KDecl × Array
   have := (hQ fun h => absurd h hkn).1
   rw [List.take_of_length_le (by simp)] at this
   exact ⟨env, rec, this⟩
-theorem entryLemma_value {cfg : Cfg} {d : Dec} {kL : Nat} (hP : PiInjK) (hbase : cfg.base = Core.coreEnv)
+theorem entryLemma_value {cfg : Cfg} {d : Dec} {kL : Nat} (hP : PiInjK cfg.km) (hbase : cfg.base = Core.coreEnvK cfg.km.prof)
     {E : List KDecl} {rec : List RBlock} {st : SwSt} {env : VEnv} {e : KDecl} {eid : Array Nat} {nm : Name}
     {lps : List Name} {tyS valS : Nat} (hcore : coreLikeB cfg.base e.decl = false)
     (hvp : valParts e eid = some (nm, lps, tyS, valS)) (hrecs : e.recs = [])
-    (hR : Rr cfg d E st env rec) (hA : AdmitsKT cfg.axs cfg.base E env rec) (hF : Frame kL E env)
+    (hR : Rr cfg d E st env rec) (hA : AdmitsKT cfg.km cfg.axs cfg.base E env rec) (hF : Frame kL E env)
     (hon : st.litOn = true ↔ kL < E.length) (hk0 : E.length < kL → declLits e.decl = [])
     (hk1 : E.length = kL → declLits e.decl ≠ [])
     (hEid : ∀ a b ty val, eid[0]? = some a → eid[1]? = some b → valTV e.decl = some (ty, val) →
@@ -140,8 +140,9 @@ theorem entryLemma_value {cfg : Cfg} {d : Dec} {kL : Nat} (hP : PiInjK) (hbase :
     (hrow : (entryRow cfg st e eid).1 = true) :
     ∃ env' rec', Rr cfg d (E ++ [e]) (entryRow cfg st e eid).2.1 env' rec' ∧
       ((entryRow cfg st e eid).2.1.litOn = true ↔ kL < (E ++ [e]).length) ∧
-      ((E.length + 1 = kL → TemplCore env') → AdmitsKT cfg.axs cfg.base (E ++ [e]) env' rec' ∧ Frame kL (E ++ [e]) env') := by
-  obtain ⟨-, env', h1, h2, h3⟩ := value_entry hP hbase hR hA hF hcore hvp hrecs hEid hon hk0 hk1 hrow
+      ((E.length + 1 = kL → TemplAny env') → AdmitsKT cfg.km cfg.axs cfg.base (E ++ [e]) env' rec' ∧ Frame kL (E ++ [e]) env') := by
+  obtain ⟨hv1, hv2⟩ := entryRow_value cfg st e eid hcore hvp
+  obtain ⟨-, env', h1, h2, h3⟩ := value_entry hP hbase hR hA hF hvp hrecs hEid hon hk0 hk1 hv1 hv2 (valueRow_pass _ _ _ _ _ _ _ _) hrow
   exact ⟨env', rec, h1, h2, h3⟩
 
 theorem foldRows_take (cfg : Cfg) (log : List (KDecl × Array Nat)) (st0 : SwSt) : ∀ k, k ≤ log.length →

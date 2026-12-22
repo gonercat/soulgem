@@ -27,23 +27,23 @@ theorem freeze_tm (s : Store) (i : Nat) : s.freeze.tm i = s.tm i := by
 theorem freeze_inv {s : Store} (h : s.Inv) : s.freeze.Inv := by
   obtain ⟨nodes, r, lv, ids, bids⟩ := s
   have hr : ∀ x : Node, x.range r.freeze = x.range r := fun x => by
-    cases x <;> simp only [Node.range, CArr.getElem?_freeze]
+    cases x <;> simp only [Node.range, NArr.getElem?_freeze]
   have hl : ∀ x : Node, x.level lv.freeze = x.level lv := fun x => by
-    cases x <;> simp only [Node.level, CArr.getElem?_freeze]
+    cases x <;> simp only [Node.level, NArr.getElem?_freeze]
   have hv := freeze_v ⟨nodes, r, lv, ids, bids⟩
   simp only [freeze] at hv ⊢
-  refine ⟨by rw [hv, CArr.size_freeze]; exact h.v_size, by simp only [CArr.size_freeze]; exact h.r_size,
-    by simp only [CArr.size_freeze]; exact h.lv_size, fun i x hx => ?_, fun i x hx => ?_, fun i x hx => ?_,
+  refine ⟨by rw [hv, CArr.size_freeze]; exact h.v_size, by simp only [CArr.size_freeze, NArr.size_freeze]; exact h.r_size,
+    by simp only [CArr.size_freeze, NArr.size_freeze]; exact h.lv_size, fun i x hx => ?_, fun i x hx => ?_, fun i x hx => ?_,
     fun i L k hL => ?_⟩
   · rw [CArr.getElem?_freeze] at hx
     obtain ⟨h1, h2⟩ := h.node i x hx
     exact ⟨h1, by simp only [tm, hv]; exact h2⟩
   · rw [CArr.getElem?_freeze] at hx
-    simp only [rng, CArr.getElem?_freeze, hr]; exact h.r_eq i x hx
+    simp only [rng, NArr.getElem?_freeze, hr]; exact h.r_eq i x hx
   · rw [CArr.getElem?_freeze] at hx
-    simp only [lvl, CArr.getElem?_freeze, hl]; exact h.lv_eq i x hx
-  · simp only [lvl, CArr.getElem?_freeze] at hL
-    simp only [tm, rng, hv, CArr.getElem?_freeze]; exact h.closed i L k hL
+    simp only [lvl, NArr.getElem?_freeze, hl]; exact h.lv_eq i x hx
+  · simp only [lvl, NArr.getElem?_freeze] at hL
+    simp only [tm, rng, hv, NArr.getElem?_freeze]; exact h.closed i L k hL
 
 end Store
 

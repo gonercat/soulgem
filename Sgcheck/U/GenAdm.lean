@@ -34,52 +34,52 @@ open Lean Lean4Lean Soulgem Soulgem.Spec Soulgem.SpecK Soulgem.SpecK.Transfer So
 def AxWF (ax : List Name) (ov : OpaqueVal) (env : VEnv) (ci : VDefVal) : Prop :=
   ov.name ∈ ax ∧ ov.value = ov.type ∧ env.IsType ci.uvars [] ci.type
 
-inductive AdmitsKT (ax : List Name) (base : VEnv) : List KDecl → VEnv → List RBlock → Prop where
-  | base : AdmitsKT ax base [] base []
-  | core {E env rec k n} : AdmitsKT ax base E env rec → CoreMatches (defValOf E) (recViewG (coreAt base) E rec) env rec base k.decl →
-      coreRecPinB (trClosed n E (recViewG (coreAt base) E rec) env rec) base k.decl k.recs = true → coreLogK E k = true →
-      (isNonemptyDecl k.decl = true → Core.NonemptyIn base ∧ recNamedK rec `Nonempty = false) →
-      AdmitsKT ax base (E ++ [k]) env (coreRecK k.decl rec)
-  | defn {E envP env env' envQ rec} {dv : DefinitionVal} {ci : VDefVal} : AdmitsKT ax base E envP rec →
-      dv.safety = .safe → DefImage (defValOf E) (recViewG (coreAt base) E rec) env rec dv.name dv.levelParams dv.type dv.value ci →
+inductive AdmitsKT (km : Soulgem.SpecK.KMode) (ax : List Name) (base : VEnv) : List KDecl → VEnv → List RBlock → Prop where
+  | base : AdmitsKT km ax base [] base []
+  | core {E env rec k n} : AdmitsKT km ax base E env rec → CoreMatches km.prof (defValOf E) (recViewG km (coreAt base) E rec) env rec base k.decl →
+      coreRecPinB km (trClosed km.prof n E (recViewG km (coreAt base) E rec) env rec) base k.decl k.recs = true → coreLogK E k = true →
+      (isNonemptyDecl k.decl = true → Core.NonemptyIn km.prof base ∧ recNamedK rec `Nonempty = false) →
+      AdmitsKT km ax base (E ++ [k]) env (coreRecK k.decl rec)
+  | defn {E envP env env' envQ rec} {dv : DefinitionVal} {ci : VDefVal} : AdmitsKT km ax base E envP rec →
+      dv.safety = .safe → DefImage km.prof (defValOf E) (recViewG km (coreAt base) E rec) env rec dv.name dv.levelParams dv.type dv.value ci →
       DefWF env ci → env.addConst ci.name ci.toVConstant = some env' → stagesK E (.defnDecl dv) = true →
       LitsPre E (.defnDecl dv) envP env → IsLitNameG dv.name = false →
       LitsEq (env'.addDefEq ci.toDefEq) (litsNew E (.defnDecl dv) env (env'.addDefEq ci.toDefEq)) envQ →
-      AdmitsKT ax base (E ++ [⟨.defnDecl dv, []⟩]) envQ rec
-  | thm {E envP env env' envQ rec} {tv : TheoremVal} {ci : VDefVal} : AdmitsKT ax base E envP rec →
-      DefImage (defValOf E) (recViewG (coreAt base) E rec) env rec tv.name tv.levelParams tv.type tv.value ci →
+      AdmitsKT km ax base (E ++ [⟨.defnDecl dv, []⟩]) envQ rec
+  | thm {E envP env env' envQ rec} {tv : TheoremVal} {ci : VDefVal} : AdmitsKT km ax base E envP rec →
+      DefImage km.prof (defValOf E) (recViewG km (coreAt base) E rec) env rec tv.name tv.levelParams tv.type tv.value ci →
       DefWF env ci → env.addConst ci.name ci.toVConstant = some env' → stagesK E (.thmDecl tv) = true →
       LitsPre E (.thmDecl tv) envP env → IsLitNameG tv.name = false →
       LitsEq (env'.addDefEq ci.toDefEq) (litsNew E (.thmDecl tv) env (env'.addDefEq ci.toDefEq)) envQ →
-      AdmitsKT ax base (E ++ [⟨.thmDecl tv, []⟩]) envQ rec
-  | opaq {E envP env env' envQ rec} {ov : OpaqueVal} {ci : VDefVal} : AdmitsKT ax base E envP rec → ov.isUnsafe = false →
-      DefImage (defValOf E) (recViewG (coreAt base) E rec) env rec ov.name ov.levelParams ov.type ov.value ci →
+      AdmitsKT km ax base (E ++ [⟨.thmDecl tv, []⟩]) envQ rec
+  | opaq {E envP env env' envQ rec} {ov : OpaqueVal} {ci : VDefVal} : AdmitsKT km ax base E envP rec → ov.isUnsafe = false →
+      DefImage km.prof (defValOf E) (recViewG km (coreAt base) E rec) env rec ov.name ov.levelParams ov.type ov.value ci →
       (DefWF env ci ∨ AxWF ax ov env ci) → env.addConst ci.name ci.toVConstant = some env' → stagesK E (.opaqueDecl ov) = true →
       LitsPre E (.opaqueDecl ov) envP env → IsLitNameG ov.name = false →
       LitsEq env' (litsNew E (.opaqueDecl ov) env env') envQ →
-      AdmitsKT ax base (E ++ [⟨.opaqueDecl ov, []⟩]) envQ rec
-  | plain {E envP env env' envπ envQ rec lps nps tys recs n} {b : SBlock} : AdmitsKT ax base E envP rec →
-      PlainPrem base E envP env env' envπ rec lps nps tys recs n b →
-      plainRefusedB tys b = true →
+      AdmitsKT km ax base (E ++ [⟨.opaqueDecl ov, []⟩]) envQ rec
+  | plain {E envP env env' envπ envQ rec lps nps tys recs n} {b : SBlock} : AdmitsKT km ax base E envP rec →
+      PlainPrem km base E envP env env' envπ rec lps nps tys recs n b →
+      plainRefusedB km.prof tys b = true →
       (∃ env₁ env₂, b.withTypes env = some env₁ ∧ addFold env₁ (ctorConsts b) = some env₂ ∧
-        Typed env₂ (plainGen tys b) envπ) →
+        Typed env₂ (plainGen km.prof tys b) envπ) →
       LitsEq envπ (litsNew E (.inductDecl lps nps tys false) env envπ) envQ →
-      AdmitsKT ax base (E ++ [⟨.inductDecl lps nps tys false, recs⟩]) envQ (rec ++ [RBlock.plain b])
+      AdmitsKT km ax base (E ++ [⟨.inductDecl lps nps tys false, recs⟩]) envQ (rec ++ [RBlock.plain b])
   | nested {E envP env env' envπ envQ rec lps nps tys recs n} {ud : UDecl} {b : SBlock} {tr : Translated}
-      {fams : List Fam} : AdmitsKT ax base E envP rec →
-      NestedPrem base E envP env env' envπ rec lps nps tys recs n ud b tr fams →
-      Typed env (nestedGen tys tr b ud.types.length rec fams) envπ → nestedDataB tr b ud.types.length = true →
-      NestedRefused tys tr b ud.types.length rec fams → NestedExtra tr b ud.types.length rec env →
+      {fams : List Fam} : AdmitsKT km ax base E envP rec →
+      NestedPrem km base E envP env env' envπ rec lps nps tys recs n ud b tr fams →
+      Typed env (nestedGen km.prof tys tr b ud.types.length rec fams) envπ → nestedDataB km.prof tr b ud.types.length = true →
+      NestedRefused km.prof tys tr b ud.types.length rec fams → NestedExtra km.prof tr b ud.types.length rec env →
       LitsEq envπ (litsNew E (.inductDecl lps nps tys false) env envπ) envQ →
-      AdmitsKT ax base (E ++ [⟨.inductDecl lps nps tys false, recs⟩]) envQ (rec ++ [{ b, nuser := ud.types.length, tr }])
-  | quotU {E env env' rec} : AdmitsKT ax base E env rec → (∀ c ∈ quotNamesK, base.constants c = none) →
+      AdmitsKT km ax base (E ++ [⟨.inductDecl lps nps tys false, recs⟩]) envQ (rec ++ [{ b, nuser := ud.types.length, tr }])
+  | quotU {E env env' rec} : AdmitsKT km ax base E env rec → (∀ c ∈ quotNamesK, base.constants c = none) →
       base.constants `Eq = none → quotInK E = false → quotK E = true →
-      env.QuotReady → env.addQuot = some env' → AdmitsKT ax base (E ++ [⟨.quotDecl, []⟩]) env' rec
-  | quotAgain {E env rec} : AdmitsKT ax base E env rec → (∀ c ∈ quotNamesK, base.constants c = none) →
-      quotInK E = true → AdmitsKT ax base (E ++ [⟨.quotDecl, []⟩]) env rec
+      env.QuotReady → Spec.addQuotK km.prof env = some env' → AdmitsKT km ax base (E ++ [⟨.quotDecl, []⟩]) env' rec
+  | quotAgain {E env rec} : AdmitsKT km ax base E env rec → (∀ c ∈ quotNamesK, base.constants c = none) →
+      quotInK E = true → AdmitsKT km ax base (E ++ [⟨.quotDecl, []⟩]) env rec
 
 theorem AdmitsKT.toAdmitsK {base : VEnv} {E : List KDecl} {env : VEnv} {rec : List RBlock}
-    (h : AdmitsKT [] base E env rec) : AdmitsK base E env rec := by
+    (h : AdmitsKT km [] base E env rec) : AdmitsK km base E env rec := by
   induction h with
   | base => exact .base
   | core _ h1 h2 h3 h4 ih => exact .core ih h1 h2 h3 h4
@@ -96,7 +96,7 @@ theorem AdmitsKT.toAdmitsK {base : VEnv} {E : List KDecl} {env : VEnv} {rec : Li
   | quotAgain _ h1 h2 ih => exact .quotAgain ih h1 h2
 
 theorem AdmitsKT.steps {ax : List Name} {base : VEnv} (hbase : HBase base) {E : List KDecl} {env : VEnv}
-    {rec : List RBlock} (h : AdmitsKT ax base E env rec) : Steps base E env rec := by
+    {rec : List RBlock} (h : AdmitsKT km ax base E env rec) : Steps km.prof base E env rec := by
   induction h with
   | base => exact .base
   | core _ hc _ hlog hne ih => exact .step ih (.core (CoreMatches.coreLike hc) (coreLogK_neOk ih.inv.le hlog hne))
@@ -119,8 +119,8 @@ theorem AdmitsKT.steps {ax : List Name} {base : VEnv} (hbase : HBase base) {E : 
   | quotAgain _ hq _ _ => exact (hbase_quot hbase hq).elim
 
 theorem AdmitsKT.natIn {ax : List Name} {base : VEnv} {E : List KDecl} {env : VEnv} {rec : List RBlock}
-    (H : AdmitsKT ax base E env rec) (h : NatRec rec) : NatIn env := by
-  have mono : ∀ {e e' : VEnv}, e ≤ e' → NatIn e → NatIn e' :=
+    (H : AdmitsKT km ax base E env rec) (h : NatRec rec) : NatIn km.prof env := by
+  have mono : ∀ {e e' : VEnv}, e ≤ e' → NatIn km.prof e → NatIn km.prof e' :=
     fun hle ⟨e₀, e₁, ha, hl⟩ => ⟨e₀, e₁, ha, hl.trans hle⟩
   induction H with
   | base => exact absurd h (by decide)

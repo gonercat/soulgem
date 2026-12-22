@@ -220,10 +220,15 @@ theorem mem_pinned_of_pinOf {n : Name} {c : ConstantInfo} (h : pinOf n = some c)
   unfold pinOf at h
   exact ⟨List.mem_of_find?_eq_some h, by simpa using List.find?_some h⟩
 
-theorem inPolicy_pinned {E : LeanExport.ExportedEnv} (h : InPolicy E) {n : Name} {c : ConstantInfo}
+theorem pinned_of_litP (P : LeanExport.ExportedEnv → Prop)
+    (hP : ∀ {E : LeanExport.ExportedEnv}, P E → litClosed = true ∧ (clauseLit E.constMap).isEmpty = true) {E : LeanExport.ExportedEnv} (h : P E) {n : Name} {c : ConstantInfo}
     (hc : pinOf n = some c) : ∃ e, E.constMap[n]? = some e ∧ ciEq c e = true := by
   obtain ⟨hmem, rfl⟩ := mem_pinned_of_pinOf hc
-  exact clauseLit_at (inPolicy_lit h).2 hmem
+  exact clauseLit_at (hP h).2 hmem
+
+theorem inPolicy_pinned {E : LeanExport.ExportedEnv} (h : InPolicy E) {n : Name} {c : ConstantInfo}
+    (hc : pinOf n = some c) : ∃ e, E.constMap[n]? = some e ∧ ciEq c e = true :=
+  pinned_of_litP InPolicy inPolicy_lit h hc
 
 theorem inPolicy_of_inPolicyB {B E : LeanExport.ExportedEnv} (h : InPolicyB B E) : InPolicy E := by
   unfold InPolicyB policyB at h
@@ -259,11 +264,12 @@ theorem differsAt_of_unpinned (E : LeanExport.ExportedEnv) {n : Name} (hn : pinO
   rw [hn] at hc
   cases hc
 
-theorem not_differsAt {E : LeanExport.ExportedEnv} (h : InPolicy E) {n : Name} (hn : (pinOf n).isSome = true) :
+theorem not_differsAtP (P : LeanExport.ExportedEnv → Prop)
+    (hP : ∀ {E : LeanExport.ExportedEnv}, P E → litClosed = true ∧ (clauseLit E.constMap).isEmpty = true) {E : LeanExport.ExportedEnv} (h : P E) {n : Name} (hn : (pinOf n).isSome = true) :
     ¬ DiffersAt E n := by
   intro hd
   obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1 hn
-  obtain ⟨e, he, hce⟩ := inPolicy_pinned h hc
+  obtain ⟨e, he, hce⟩ := pinned_of_litP P hP h hc
   rw [hd c hc e he] at hce
   contradiction
 
@@ -280,10 +286,15 @@ def RootsOk (roots : List Name) : Bool := !roots.isEmpty && roots.all (fun n => 
 def PinExcl (roots : List Name) : Prop :=
   RootsOk roots = true ∧ ∀ E, InPolicy E → ∀ n, PinReach roots n → ¬ DiffersAt E n
 
-theorem pinReach_pinned {E : LeanExport.ExportedEnv} (h : InPolicy E) {roots : List Name}
+/-- `PinExcl` over an acceptance predicate `P` in place of `InPolicy`. -/
+def PinExclP (P : LeanExport.ExportedEnv → Prop) (roots : List Name) : Prop :=
+  RootsOk roots = true ∧ ∀ E, P E → ∀ n, PinReach roots n → ¬ DiffersAt E n
+
+theorem pinReach_pinnedP (P : LeanExport.ExportedEnv → Prop)
+    (hP : ∀ {E : LeanExport.ExportedEnv}, P E → litClosed = true ∧ (clauseLit E.constMap).isEmpty = true) {E : LeanExport.ExportedEnv} (h : P E) {roots : List Name}
     (hr : roots.all (fun n => (pinOf n).isSome) = true) {n : Name} (hn : PinReach roots n) :
     (pinOf n).isSome = true := by
-  have hl := (inPolicy_lit h).1
+  have hl := (hP h).1
   unfold litClosed at hl
   simp only [refsPinned_eq] at hl
   induction hn with
@@ -292,17 +303,25 @@ theorem pinReach_pinned {E : LeanExport.ExportedEnv} (h : InPolicy E) {roots : L
     obtain ⟨hmem, -⟩ := mem_pinned_of_pinOf hc
     exact Array.all_eq_true_iff_forall_mem.1 (List.all_eq_true.1 hl _ hmem) _ hm
 
-theorem pinExcl (roots : List Name) (h : RootsOk roots = true) : PinExcl roots :=
+theorem pinExclP (P : LeanExport.ExportedEnv → Prop)
+    (hP : ∀ {E : LeanExport.ExportedEnv}, P E → litClosed = true ∧ (clauseLit E.constMap).isEmpty = true) (roots : List Name) (h : RootsOk roots = true) : PinExclP P roots :=
   have hr : roots.all (fun n => (pinOf n).isSome) = true := by
     simp only [RootsOk, Bool.and_eq_true] at h; exact h.2
-  ⟨h, fun _ hP _ hn => not_differsAt hP (pinReach_pinned hP hr hn)⟩
+  ⟨h, fun _ hE _ hn => not_differsAtP P hP hE (pinReach_pinnedP P hP hE hr hn)⟩
 
-theorem PinExcl.nonvacuous {roots : List Name} (h : PinExcl roots) :
+theorem pinExcl (roots : List Name) (h : RootsOk roots = true) : PinExcl roots :=
+  pinExclP InPolicy inPolicy_lit roots h
+
+theorem PinExclP.nonvacuous (P : LeanExport.ExportedEnv → Prop) {roots : List Name} (h : PinExclP P roots) :
     ∃ n, PinReach roots n ∧ ∀ E : LeanExport.ExportedEnv, E.constMap[n]? = none → DiffersAt E n := by
   obtain ⟨h0, -⟩ := h
   cases roots with
   | nil => simp [RootsOk] at h0
   | cons n _ => exact ⟨n, .root (by simp), fun E hE _ _ e he => by rw [hE] at he; cases he⟩
+
+theorem PinExcl.nonvacuous {roots : List Name} (h : PinExcl roots) :
+    ∃ n, PinReach roots n ∧ ∀ E : LeanExport.ExportedEnv, E.constMap[n]? = none → DiffersAt E n :=
+  PinExclP.nonvacuous InPolicy h
 
 example : pinOf `Soulgem.NotInInit = none := by decide +kernel
 example : (pinOf `Bool.false).isSome = true := by decide +kernel
@@ -313,4 +332,7 @@ end Soulgem.Policy
 #print axioms Soulgem.Policy.inPolicy_of_inPolicyB
 #print axioms Soulgem.Policy.keyedNames_pinned
 #print axioms Soulgem.Policy.pinExcl
+#print axioms Soulgem.Policy.pinExclP
+#print axioms Soulgem.Policy.pinned_of_litP
 #print axioms Soulgem.Policy.PinExcl.nonvacuous
+#print axioms Soulgem.Policy.PinExclP.nonvacuous

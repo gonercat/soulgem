@@ -1,8 +1,10 @@
 module
 
-public import Sgcheck.U.Sweep
+public import Sgcheck.U.Snap
 public meta import Sgcheck.U.SweepTab
 public import Sgcheck.U.TabClosed
+public import Soulgem.SpecK.Pin438.NatOps.FuelHoleData
+public import Sgcheck.U.Holes434
 import all Init.Data.Array.Basic
 import all Init.Data.ByteArray.Lex
 import all Init.Data.Iterators.Basic
@@ -59,14 +61,17 @@ structure Cfg where
   memoR : IO.Ref Search.MemoTbl
   zI : NT Unit
   axs : List Name := []
+  km : KMode
 
-/-- `Sweep.run`'s locals. -/
+/-- The sweep's state, threaded through `foldRows`. -/
 structure SwSt where
   ts : TSt
   ix : Ix
   sp : SpS
   env : VEnv
-  rs : List RBlock
+  rsRev : List RBlock
+  rsF : List RBlock
+  rsF_eq : rsF = rsRev.reverse
   Erev : List KDecl
   kenv : MetaEnv
   shapes : Std.HashMap Name Search.RecShape
@@ -77,23 +82,35 @@ structure SwSt where
   projs : Std.HashMap Name (Nat × Array (Option Nat))
   dfsV : Std.HashMap Name (Thunk (Option VDefEq))
   lz : Lazy
+  sn : Snap ix.con ix.dv lz
   rulesV : Std.HashMap Name (Array VDefEq)
   etasV : Std.HashMap Name VDefEq
   fams : List NatOps.NumFam
   litIn : Std.HashSet String
   litPend : Array String
   natIn : Bool
+  rclP : Soulgem.Spec.KProfile
   rcl : Bool
-  rclOK : rcl = true → ∀ r ∈ rs, recClB r = true
+  rclOK : rcl = true → ∀ r ∈ rsRev, recClB rclP r = true
   litOn : Bool
+  chr : Std.HashMap Nat Nat := {}
 
-theorem rclOK_append {rs xs : List RBlock} {a : Bool} (h : a = true → ∀ r ∈ rs, recClB r = true) :
-    (a && xs.all recClB) = true → ∀ r ∈ rs ++ xs, recClB r = true := by
+/-- The blocks in admission order; stored reversed so each extension shares the earlier list. -/
+def SwSt.rs (st : SwSt) : List RBlock := st.rsRev.reverse
+
+@[csimp] theorem SwSt.rs_eq_rsF : @SwSt.rs = @SwSt.rsF := funext fun st => st.rsF_eq.symm
+
+theorem SwSt.rclOK_rs (st : SwSt) : st.rcl = true → ∀ r ∈ st.rs, recClB st.rclP r = true :=
+  fun h r hr => st.rclOK h r (List.mem_reverse.1 hr)
+
+theorem rclOK_prepend {kp : Soulgem.Spec.KProfile} {rsRev xs : List RBlock} {a : Bool}
+    (h : a = true → ∀ r ∈ rsRev, recClB kp r = true) :
+    (a && xs.all (recClB kp)) = true → ∀ r ∈ xs.reverse ++ rsRev, recClB kp r = true := by
   intro hb r hr
   rw [Bool.and_eq_true] at hb
   rcases List.mem_append.1 hr with hr | hr
+  · exact List.all_eq_true.1 hb.2 r (List.mem_reverse.1 hr)
   · exact h hb.1 r hr
-  · exact List.all_eq_true.1 hb.2 r hr
 
 theorem coreRecK_eq (d : Declaration) (rs : List RBlock) : coreRecK d rs = rs ++ coreRecK d [] := by
   unfold coreRecK; split <;> simp
@@ -120,9 +137,21 @@ def valTerms (d : Declaration) : Expr × Expr :=
   | .defnDecl v => (v.type, v.value) | .thmDecl v => (v.type, v.value) | .opaqueDecl v => (v.type, v.value)
   | _ => (default, default)
 
-def lazyTy (st : SwSt) (lps : List Name) (tyE : Expr) : Thunk (Option VExpr) :=
-  let (lk, kvk, envk, rsk) := (st.ix.look, st.ix.kv, st.env, st.rs)
-  Thunk.mk fun _ => ShareCommon.shareCommon' (trF lk kvk (typeOfEnvV kvk.small envk) rsk lps linkFuel [] tyE)
+def lazyTy (km : Soulgem.SpecK.KMode) (st : SwSt) (lps : List Name) (tyE : Expr) : Thunk (Option VExpr) :=
+  let (lk, kvk, envk, rsRev) := (st.ix.look, st.ix.kv km, st.env, st.rsRev)
+  Thunk.mk fun _ => ShareCommon.shareCommon (trF km.prof lk kvk (typeOfEnvV kvk.small envk) rsRev.reverse lps linkFuel [] tyE)
+
+theorem kv_low (km : KMode) (ix : Ix) : Ix.kv km ⟨.nil, .nil, ix.ind, ix.rc, .nil, .nil⟩ = ix.kv km := rfl
+
+def lazyTyC (km : Soulgem.SpecK.KMode) (st : SwSt) (lps : List Name) (tyE : Expr) : Thunk (Option VExpr) :=
+  let (t, ind, rc, envk, rsRev) := (st.sn.t, st.ix.ind, st.ix.rc, st.env, st.rsRev)
+  Thunk.mk fun _ =>
+    let kvk := Ix.kv km ⟨.nil, .nil, ind, rc, .nil, .nil⟩
+    ShareCommon.shareCommon (trF km.prof t.lookE kvk (typeOfEnvV kvk.small envk) rsRev.reverse lps linkFuel [] tyE)
+
+@[csimp] theorem lazyTy_eq_lazyTyC : @lazyTy = @lazyTyC := by
+  funext km st lps tyE
+  simp only [lazyTy, lazyTyC, kv_low, Snap.look_eq]
 
 /-- The equations the search is offered, by name: ι rules (`_rule`/`_iota` by position), η rules, definitions and literals. -/
 def SwSt.dsNow (st : SwSt) : Name → Option VDefEq := fun c => match c with
@@ -182,10 +211,20 @@ def unitNames (f : NatOps.NumFam) : List Name :=
 def unitNeeds (f : NatOps.NumFam) : List NatOps.NumFam :=
   NatOps.NumFam.all.filter fun g => g != f && (unitNames f).any fun c => (NatOps.NatStep.ofOp? c 0 0).map (·.fam) == some g
 
-def certFamU (cfg : Cfg) (st : SwSt) (f : NatOps.NumFam) : Bool :=
-  let u := unitOwn NatOps.fuelDivModHoles NatOps.fuelBitsHoles NatOps.fuelGcdHoles f
+abbrev Holes := NatOps.DivModHoles × NatOps.BitsHoles × NatOps.GcdHoles
+
+def holeSets (p : Soulgem.Spec.KProfile) : List Holes :=
+  let h436 : Holes := (NatOps.fuelDivModHoles, NatOps.fuelBitsHoles, NatOps.fuelGcdHoles)
+  let h438 : Holes := (Pin438.NatOps.fuelDivModHoles, Pin438.NatOps.fuelBitsHoles, Pin438.NatOps.fuelGcdHoles)
+  let h434 : Holes := (Holes434.divMod, NatOps.fuelBitsHoles, NatOps.fuelGcdHoles)
+  if p == .k438 then [h438, h436] else [h436, h434, h438]
+
+def certFamWith (cfg : Cfg) (st : SwSt) (f : NatOps.NumFam) (h : Holes) : Bool :=
+  let u := unitOwn h.1 h.2.1 h.2.2 f
   f != .lit && certEqnsU st.env (st.cx cfg) (fresh st.ts).u (baseConsts ++ u.1) u.2.1 &&
     u.2.2.all (uCheckRow (st.cx cfg) (fresh st.ts).u)
+
+def certFamU (cfg : Cfg) (st : SwSt) (f : NatOps.NumFam) : Bool := (holeSets cfg.km.prof).any (certFamWith cfg st f)
 
 def unitTrigger (f : NatOps.NumFam) (nm : Name) : Bool := f == .succ || (NatOps.NatStep.ofOp? nm 0 0).isSome
 
@@ -205,24 +244,40 @@ def insOpt (defs : Std.HashMap Name (Nat × Nat × Nat)) (nm : Name) : Option (N
   | none => defs
   | some w => defs.insert nm w
 
-def dfThunk (lk : Name → Option (List Name × Expr)) (kvk : RecView) (envk : VEnv) (rsk : List RBlock) (nm : Name)
-    (lps : List Name) (tyT : Thunk (Option VExpr)) (valE : Expr) : Thunk (Option VDefEq) :=
-  Thunk.mk fun _ => ShareCommon.shareCommon'
-    (match tyT.get, trF lk kvk (typeOfEnvV kvk.small envk) rsk lps linkFuel [] valE with
+def dfThunk (km : KMode) (st : SwSt) (nm : Name) (lps : List Name) (tyT : Thunk (Option VExpr)) (valE : Expr) :
+    Thunk (Option VDefEq) :=
+  let (lk, kvk, envk, rsRev) := (st.ix.look, st.ix.kv km, st.env, st.rsRev)
+  Thunk.mk fun _ => ShareCommon.shareCommon
+    (match tyT.get, trF km.prof lk kvk (typeOfEnvV kvk.small envk) rsRev.reverse lps linkFuel [] valE with
     | some ty, some x => some ⟨lps.length, .const nm (ownLevels lps.length), x, ty⟩
     | _, _ => none)
 
+def dfThunkC (km : KMode) (st : SwSt) (nm : Name) (lps : List Name) (tyT : Thunk (Option VExpr)) (valE : Expr) :
+    Thunk (Option VDefEq) :=
+  let (t, ind, rc, envk, rsRev) := (st.sn.t, st.ix.ind, st.ix.rc, st.env, st.rsRev)
+  Thunk.mk fun _ =>
+    let kvk := Ix.kv km ⟨.nil, .nil, ind, rc, .nil, .nil⟩
+    ShareCommon.shareCommon
+      (match tyT.get, trF km.prof t.lookE kvk (typeOfEnvV kvk.small envk) rsRev.reverse lps linkFuel [] valE with
+      | some ty, some x => some ⟨lps.length, .const nm (ownLevels lps.length), x, ty⟩
+      | _, _ => none)
+
+@[csimp] theorem dfThunk_eq_dfThunkC : @dfThunk = @dfThunkC := by
+  funext km st nm lps tyT valE
+  simp only [dfThunk, dfThunkC, kv_low, Snap.look_eq]
+
 def valueTablesWith (cfg : Cfg) (st : SwSt) (e : KDecl) (nm : Name) (lps : List Name) (tsF : TSt) (tyI' : Nat)
     (ent : Option (Nat × Nat × Nat)) (dfOpt : Option (Thunk (Option VDefEq))) : SwSt :=
-  let tyT := lazyTy st lps (valTerms e.decl).1
-  let ix' := { st.ix.addE e with con := st.ix.con.insert nm { uvars := lps.length, type := .bvar 0 } }
-  let lz' := st.lz.insert nm (lps.length, tyT)
-  let env' := withLazy (reix cfg.base ix'.con cfg.base) lz'
+  let tyT := lazyTy cfg.km st lps (valTerms e.decl).1
+  let ix' : Ix := { st.ix.addE e with con := st.ix.con.insert nm { uvars := lps.length, type := .bvar 0 } }
+  let lz' : Lazy := st.lz.insert nm (lps.length, tyT)
+  let sn' : Snap ix'.con ix'.dv lz' := (st.sn.addK e (Thunk.pure (kValE e))).insVal nm _ _
+  let env' := envOf cfg.base ix'.con ix'.dv lz' sn'
   match st with
-  | ⟨_, _, sp, _, rs, Erev, kenv, shapes, cty, defs, rules, etas, projs, dfsV, _, rulesV, etasV, fams, litIn, litPend, natIn, rcl, rclOK, litOn⟩ =>
+  | ⟨_, _, sp, _, rs, rsF, hF, Erev, kenv, shapes, cty, defs, rules, etas, projs, dfsV, _, _, rulesV, etasV, fams, litIn, litPend, natIn, rclP, rcl, rclOK, litOn, chr⟩ =>
     let dfs' := match dfOpt with | some th => dfsV.insert nm th | none => dfsV
-    ⟨tsF, ix', sp, env', rs, Erev, kenv, shapes, cty.insert nm (lps.length, tyI'), insOpt defs nm ent,
-      rules, etas, projs, dfs', lz', rulesV, etasV, fams, litIn, litPend, natIn, rcl, rclOK, litOn⟩
+    ⟨tsF, ix', sp, env', rs, rsF, hF, Erev, kenv, shapes, cty.insert nm (lps.length, tyI'), insOpt defs nm ent,
+      rules, etas, projs, dfs', lz', sn', rulesV, etasV, fams, litIn, litPend, natIn, rclP, rcl, rclOK, litOn, chr⟩
 
 def valueTables (cfg : Cfg) (st : SwSt) (e : KDecl) (nm : Name) (lps : List Name) (ts3 : TSt) (tyI' : Nat)
     (vI : Option Nat) : SwSt :=
@@ -232,9 +287,9 @@ def valueTables (cfg : Cfg) (st : SwSt) (e : KDecl) (nm : Name) (lps : List Name
     match runTM ts3 (TM.u (M.ofV (.const nm (ownLevels lps.length)))) with
     | (.ok lhs, ts4) =>
       let (tyE, valE) := valTerms e.decl
-      let tyT := lazyTy st lps tyE
+      let tyT := lazyTy cfg.km st lps tyE
       valueTablesWith cfg st e nm lps ts4 tyI' (some (lps.length, lhs, v))
-        (some (dfThunk st.ix.look st.ix.kv st.env st.rs nm lps tyT valE))
+        (some (dfThunk cfg.km st nm lps tyT valE))
     | (.error _, _) => valueTablesWith cfg st e nm lps ts3 tyI' none none
 
 def valueCommit (cfg : Cfg) (st : SwSt) (e : KDecl) (nm : Name) (lps : List Name) (ts3 : TSt) (tyI' : Nat)
@@ -263,13 +318,13 @@ def valueTail (cfg : Cfg) (st : SwSt) (mark : Nat) (e : KDecl) (nm : Name) (lps 
       bumpT #[] s!"{kindOf e.decl}-{if valR matches .ok _ then "pass" else "fail"}" ++ #[line])
 
 def SwSt.tcx (st : SwSt) (cfg : Cfg) (lps : List Name) : TCx :=
-  { look := st.ix.look, kv := st.ix.kv, env := st.env, recs := st.rs, Us := lps, natRec := st.natIn, u := st.cx cfg }
+  { look := st.ix.look, kv := st.ix.kv cfg.km, env := st.env, recs := st.rs, Us := lps, natRec := st.natIn, u := st.cx cfg }
 
-def SwSt.tcxV (st : SwSt) (cfg : Cfg) (lps : List Name) : TCx := { st.tcx cfg lps with cl := st.rcl }
+def SwSt.tcxV (st : SwSt) (cfg : Cfg) (lps : List Name) : TCx := { st.tcx cfg lps with cl := st.rcl && decide (st.rclP = cfg.km.prof) }
 
-@[noinline] def tyRunWithMark (mark : Nat) (d : Declaration) (tcx : TCx) (tyS : Nat) (ts0 : TSt) :
+@[noinline] def tyRunWithMark (kp : Soulgem.Spec.KProfile) (mark : Nat) (d : Declaration) (tcx : TCx) (tyS : Nat) (ts0 : TSt) :
     Nat × Except String Nat × TSt :=
-  (mark, tyRunK d tcx tyS ts0)
+  (mark, tyRunK kp d tcx tyS ts0)
 
 def axRowB (cfg : Cfg) (e : KDecl) (nm : Name) (tyS valS : Nat) : Bool :=
   (e.decl matches .opaqueDecl _) && tyS == valS && cfg.axs.contains nm
@@ -281,7 +336,7 @@ def valueRow (cfg : Cfg) (st : SwSt) (e : KDecl) (spP : SpS) (nm : Name) (lps : 
   let ts0 := st.ts
   let st0 : SwSt := { st with ts := TSt.blank }
   let mark := ts0.u.s.size
-  let (mark, tyR, ts1) := tyRunWithMark mark e.decl tcx tyS ts0
+  let (mark, tyR, ts1) := tyRunWithMark cfg.km.prof mark e.decl tcx tyS ts0
   match tyR with
   | .error m =>
     let line := s!"#row {kindOf e.decl}\t{nm}\tfail:type {m}\t0\t{ts1.u.steps}\t{ts1.u.s.size}\t{ts1.src.size}"
@@ -290,7 +345,7 @@ def valueRow (cfg : Cfg) (st : SwSt) (e : KDecl) (spP : SpS) (nm : Name) (lps : 
     | none => (false, st0, #["STOP compaction"])
   | .ok tyI =>
     if axRowB cfg e nm tyS valS then valueTail cfg st0 mark e nm lps okS tyI (.ok tyI) ts1 else
-    match valRun tcx valS tyI ts1 with
+    match valRun cfg.km.prof tcx valS tyI ts1 with
     | (valR, ts2) => valueTail cfg st0 mark e nm lps okS tyI valR ts2
 
 /-! ## A declaration's string literals over the source store -/

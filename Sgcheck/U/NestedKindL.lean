@@ -19,19 +19,19 @@ theorem headArgs_args_closed {n : Nat} {e : VExpr} (h : e.ClosedN n) : ∀ a ∈
   have h' : (Spec.appN (headArgs e).1 (headArgs e).2).ClosedN n := by rw [Soulgem.appN_headArgs]; exact h
   exact (Soulgem.Nested.closedN_appN_inv h').2
 
-theorem auxParsPre_of_key {tr : Translated} {b : SBlock} {nuser d q : Nat} (hcl : AuxClean tr b nuser d q)
-    (hk : (auxOf tr b nuser d).key.ClosedN b.nparams) : AuxParsPre (auxRuleC tr b nuser d q) b.nparams := by
+theorem auxParsPre_of_key {kp : Soulgem.Spec.KProfile} {tr : Translated} {b : SBlock} {nuser d q : Nat} (hcl : AuxClean kp tr b nuser d q)
+    (hk : (auxOf kp tr b nuser d).key.ClosedN b.nparams) : AuxParsPre (auxRuleC kp tr b nuser d q) b.nparams := by
   obtain ⟨Ic, Ils, Ds, hk'⟩ := hcl.keyHead
-  have e : auxHead tr b nuser d q = (Ic, Ils, Ds) := by simp [auxHead, hk']
+  have e : auxHead kp tr b nuser d q = (Ic, Ils, Ds) := by simp [auxHead, hk']
   have hr := Soulgem.headArgs_remap
-    (fun i => (b.pre + (iCtor b d q).fields.length) - 1 - id (b.nparams - 1 - i)) 0 (auxOf tr b nuser d).key
-  have hp : place b.nparams id (b.pre + (iCtor b d q).fields.length) (auxOf tr b nuser d).key =
-      remap (fun i => (b.pre + (iCtor b d q).fields.length) - 1 - id (b.nparams - 1 - i)) (auxOf tr b nuser d).key 0 := rfl
+    (fun i => (b.pre + (iCtor b d q).fields.length) - 1 - id (b.nparams - 1 - i)) 0 (auxOf kp tr b nuser d).key
+  have hp : place b.nparams id (b.pre + (iCtor b d q).fields.length) (auxOf kp tr b nuser d).key =
+      remap (fun i => (b.pre + (iCtor b d q).fields.length) - 1 - id (b.nparams - 1 - i)) (auxOf kp tr b nuser d).key 0 := rfl
   rw [← hp, hk'] at hr
-  refine ⟨(headArgs (auxOf tr b nuser d).key).2, ?_, headArgs_args_closed hk⟩
+  refine ⟨(headArgs (auxOf kp tr b nuser d).key).2, ?_, headArgs_args_closed hk⟩
   have h2 := congrArg Prod.snd hr
   simp only at h2
-  show (auxHead tr b nuser d q).2.2 = _
+  show (auxHead kp tr b nuser d q).2.2 = _
   rw [e]
   exact h2
 
@@ -44,9 +44,9 @@ namespace Lean4Lean.VEnv.Glued
 open VExpr Soulgem Soulgem.Spec Soulgem.Nested
 
 /-- The recursor rows of the auxiliary members. -/
-def auxRecRows (tr : Translated) (b : SBlock) (nuser : Nat) (K : Base) (O : Oracle) (c : Name)
+def auxRecRows (kp : Soulgem.Spec.KProfile) (tr : Translated) (b : SBlock) (nuser : Nat) (K : Base) (O : Oracle) (c : Name)
     (ls : List VLevel) (τ : Tok) : Prop :=
-  ∃ j, nuser ≤ j ∧ j < b.ntypes ∧ c = nrecName b nuser j ∧ recRowA K (auxRules tr b nuser j) O ls τ
+  ∃ j, nuser ≤ j ∧ j < b.ntypes ∧ c = nrecName b nuser j ∧ recRowA K (auxRules kp tr b nuser j) O ls τ
 
 /-- The block declares the name `c` (a type former, a constructor or a recursor). -/
 def BlockHas (b : SBlock) (c : Name) : Prop :=
@@ -54,15 +54,15 @@ def BlockHas (b : SBlock) (c : Name) : Prop :=
     ∃ d < b.ntypes, c = b.recName d
 
 /-- The rows of a large nested block: its own at its names, the containers' at theirs. -/
-def nestedRows (tr : Translated) (b : SBlock) (nuser : Nat) (conts : List SBlock) (K : Base) (O : Oracle)
+def nestedRows (kp : Soulgem.Spec.KProfile) (tr : Translated) (b : SBlock) (nuser : Nat) (conts : List SBlock) (K : Base) (O : Oracle)
     (c : Name) (ls : List VLevel) (τ : Tok) : Prop :=
   (c ∈ nestedNames tr b nuser ∧
-    (userRows tr b nuser (auxRecTable b nuser) K O c ls τ ∨ auxRecRows tr b nuser K O c ls τ)) ∨
-  (c ∉ nestedNames tr b nuser ∧ blockRows K conts O c ls τ)
+    (userRows kp tr b nuser (auxRecTable b nuser) K O c ls τ ∨ auxRecRows kp tr b nuser K O c ls τ)) ∨
+  (c ∉ nestedNames tr b nuser ∧ blockRows kp K conts O c ls τ)
 
-theorem nestedRows_mono (tr : Translated) (b : SBlock) (nuser : Nat) (conts : List SBlock) (K : Base)
+theorem nestedRows_mono {kp : Soulgem.Spec.KProfile} (tr : Translated) (b : SBlock) (nuser : Nat) (conts : List SBlock) (K : Base)
     {O O' : Oracle} (hO : ∀ c ls τ, O c ls τ → O' c ls τ) (c : Name) (ls : List VLevel) (τ : Tok) :
-    nestedRows tr b nuser conts K O c ls τ → nestedRows tr b nuser conts K O' c ls τ := by
+    nestedRows kp tr b nuser conts K O c ls τ → nestedRows kp tr b nuser conts K O' c ls τ := by
   rintro (⟨h1, h3 | ⟨j, hj, hjb, hc, h⟩⟩ | ⟨h1, h2⟩)
   · exact .inl ⟨h1, .inl (userRows_mono tr b nuser _ K hO c ls τ h3)⟩
   · exact .inl ⟨h1, .inr ⟨j, hj, hjb, hc, recRowA_mono K _ hO h⟩⟩
@@ -92,8 +92,8 @@ theorem mem_nestedNames_ctor {d q : Nat} (hu : nuser ≤ b.ntypes) (hd : d < nus
 variable (hN : UNames b nuser) (hu : nuser ≤ b.ntypes)
 include hN hu
 
-theorem nestedRows_auxRec {d : Nat} (hd : nuser ≤ d) (hdb : d < b.ntypes) (O : Oracle) (ls : List VLevel) :
-    nestedRows tr b nuser conts K O (nrecName b nuser d) ls = recRowA K (auxRules tr b nuser d) O ls := by
+theorem nestedRows_auxRec {kp : Soulgem.Spec.KProfile} {d : Nat} (hd : nuser ≤ d) (hdb : d < b.ntypes) (O : Oracle) (ls : List VLevel) :
+    nestedRows kp tr b nuser conts K O (nrecName b nuser d) ls = recRowA K (auxRules kp tr b nuser d) O ls := by
   let _ := hu
   funext τ
   refine propext ⟨fun h => ?_, fun h => .inl ⟨mem_nestedNames_rec hdb, .inr ⟨d, hd, hdb, rfl, h⟩⟩⟩
@@ -107,9 +107,9 @@ theorem nestedRows_auxRec {d : Nat} (hd : nuser ≤ d) (hdb : d < b.ntypes) (O :
     exact h
   · exact (hn (mem_nestedNames_rec hdb)).elim
 
-theorem nestedRows_user_type {d : Nat} (hd : d < nuser) (hdb : d < b.ntypes) (O : Oracle) (ls : List VLevel) :
-    nestedRows tr b nuser conts K O (b.types[d]!).name ls =
-      userRows tr b nuser (auxRecTable b nuser) K O (b.types[d]!).name ls := by
+theorem nestedRows_user_type {kp : Soulgem.Spec.KProfile} {d : Nat} (hd : d < nuser) (hdb : d < b.ntypes) (O : Oracle) (ls : List VLevel) :
+    nestedRows kp tr b nuser conts K O (b.types[d]!).name ls =
+      userRows kp tr b nuser (auxRecTable b nuser) K O (b.types[d]!).name ls := by
   funext τ
   refine propext ⟨fun h => ?_, fun h => .inl ⟨mem_nestedNames_type hu hd hdb, (.inl h)⟩⟩
   rcases h with ⟨-, hr | ⟨j, hj, hjb, hc, -⟩⟩ | ⟨hn, -⟩
@@ -117,10 +117,10 @@ theorem nestedRows_user_type {d : Nat} (hd : d < nuser) (hdb : d < b.ntypes) (O 
   · exact (hN.type_rec hd hjb hdb hc).elim
   · exact (hn (mem_nestedNames_type hu hd hdb)).elim
 
-theorem nestedRows_user_ctor {d q : Nat} (hd : d < nuser) (hdb : d < b.ntypes)
+theorem nestedRows_user_ctor {kp : Soulgem.Spec.KProfile} {d q : Nat} (hd : d < nuser) (hdb : d < b.ntypes)
     (hq : q < (b.types[d]!).ctors.length) (O : Oracle) (ls : List VLevel) :
-    nestedRows tr b nuser conts K O (iCtor b d q).name ls =
-      userRows tr b nuser (auxRecTable b nuser) K O (iCtor b d q).name ls := by
+    nestedRows kp tr b nuser conts K O (iCtor b d q).name ls =
+      userRows kp tr b nuser (auxRecTable b nuser) K O (iCtor b d q).name ls := by
   funext τ
   refine propext ⟨fun h => ?_, fun h => .inl ⟨mem_nestedNames_ctor hu hd hdb hq, (.inl h)⟩⟩
   rcases h with ⟨-, hr | ⟨j, hj, hjb, hc, -⟩⟩ | ⟨hn, -⟩
@@ -128,9 +128,9 @@ theorem nestedRows_user_ctor {d q : Nat} (hd : d < nuser) (hdb : d < b.ntypes)
   · exact (hN.ctor_rec hd hdb hq hjb hc).elim
   · exact (hn (mem_nestedNames_ctor hu hd hdb hq)).elim
 
-theorem nestedRows_user_rec {d : Nat} (hd : d < nuser) (hdb : d < b.ntypes) (O : Oracle) (ls : List VLevel) :
-    nestedRows tr b nuser conts K O (b.recName d) ls =
-      userRows tr b nuser (auxRecTable b nuser) K O (b.recName d) ls := by
+theorem nestedRows_user_rec {kp : Soulgem.Spec.KProfile} {d : Nat} (hd : d < nuser) (hdb : d < b.ntypes) (O : Oracle) (ls : List VLevel) :
+    nestedRows kp tr b nuser conts K O (b.recName d) ls =
+      userRows kp tr b nuser (auxRecTable b nuser) K O (b.recName d) ls := by
   let _ := hu
   have hm : b.recName d ∈ nestedNames tr b nuser := by
     rw [← nrecName_user hd]; exact mem_nestedNames_rec hdb
@@ -143,11 +143,11 @@ theorem nestedRows_user_rec {d : Nat} (hd : d < nuser) (hdb : d < b.ntypes) (O :
   · exact (hn hm).elim
 
 omit hN hu in
-theorem nestedStage_recConst {E : VEnv} (hS : NestedStage tr b nuser E) {d : Nat} (hdb : d < b.ntypes) :
+theorem nestedStage_recConst {E : VEnv} (hS : NestedStage km tr b nuser E) {d : Nat} (hdb : d < b.ntypes) :
     E.constants (nrecName b nuser d) =
-      some ⟨b.recUvars, (nestedTr tr b).restore (auxRecTable b nuser) b.nparams (b.recType d)⟩ := by
-  have hx : (nrecName b nuser d, (⟨b.recUvars, (nestedTr tr b).restore (auxRecTable b nuser) b.nparams (b.recType d)⟩ :
-      VConstant)) ∈ nTypeConsts b nuser ++ nCtorConsts tr b nuser ++ nRecConsts tr b nuser := by
+      some ⟨b.recUvars km.prof, (nestedTr km.prof tr b).restore (auxRecTable b nuser) b.nparams (b.recType km.prof d)⟩ := by
+  have hx : (nrecName b nuser d, (⟨b.recUvars km.prof, (nestedTr km.prof tr b).restore (auxRecTable b nuser) b.nparams (b.recType km.prof d)⟩ :
+      VConstant)) ∈ nTypeConsts b nuser ++ nCtorConsts tr b nuser ++ nRecConsts km.prof tr b nuser := by
     refine List.mem_append_right _ ?_
     unfold nRecConsts nestedRecs
     simp only [List.mem_map]
@@ -156,18 +156,18 @@ theorem nestedStage_recConst {E : VEnv} (hS : NestedStage tr b nuser E) {d : Nat
 
 end Extract
 
-theorem blockHas_of_row {K : Base} {b : SBlock} {O : Oracle} {c : Name} {ls : List VLevel} {τ : Tok}
+theorem blockHas_of_row {kp : Soulgem.Spec.KProfile} {K : Base} {b : SBlock} {O : Oracle} {c : Name} {ls : List VLevel} {τ : Tok}
     (h : (∃ j < b.ntypes, c = (b.types[j]!).name ∧ typeRow K b j O ls τ) ∨
       (∃ j < b.ntypes, ∃ c' ∈ (b.types[j]!).ctors, c = c'.name ∧ ctorRow b j c' ls τ) ∨
-      (∃ d < b.ntypes, c = b.recName d ∧ recRow K b d O ls τ)) : BlockHas b c := by
+      (∃ d < b.ntypes, c = b.recName d ∧ recRow kp K b d O ls τ)) : BlockHas b c := by
   rcases h with ⟨j, hj, hc, -⟩ | ⟨j, hj, c', hc', hc, -⟩ | ⟨d, hd, hc, -⟩
   · exact .inl ⟨j, hj, hc⟩
   · exact .inr (.inl ⟨j, hj, c', hc', hc⟩)
   · exact .inr (.inr ⟨d, hd, hc⟩)
 
-theorem blockRows_conts {K : Base} {conts : List SBlock} {bJ : SBlock} (hbJ : bJ ∈ conts) {c : Name}
+theorem blockRows_conts {kp : Soulgem.Spec.KProfile} {K : Base} {conts : List SBlock} {bJ : SBlock} (hbJ : bJ ∈ conts) {c : Name}
     (hone : ∀ b' ∈ conts, BlockHas b' c → b' = bJ) (O : Oracle) (ls : List VLevel) :
-    blockRows K conts O c ls = blockRows K [bJ] O c ls := by
+    blockRows kp K conts O c ls = blockRows kp K [bJ] O c ls := by
   funext τ
   refine propext ⟨fun ⟨b', hb', h⟩ => ?_, fun ⟨b', hb', h⟩ => ⟨b', ?_, h⟩⟩
   · obtain rfl := hone b' hb' (blockHas_of_row h)
@@ -175,35 +175,35 @@ theorem blockRows_conts {K : Base} {conts : List SBlock} {bJ : SBlock} (hbJ : bJ
   · obtain rfl := List.mem_singleton.1 hb'
     exact hbJ
 
-theorem nestedRows_dep {tr : Translated} {b : SBlock} {nuser : Nat} {conts : List SBlock} {K : Base} {c : Name}
+theorem nestedRows_dep {kp : Soulgem.Spec.KProfile} {tr : Translated} {b : SBlock} {nuser : Nat} {conts : List SBlock} {K : Base} {c : Name}
     (hn : c ∉ nestedNames tr b nuser) (O : Oracle) (ls : List VLevel) :
-    nestedRows tr b nuser conts K O c ls = blockRows K conts O c ls := by
+    nestedRows kp tr b nuser conts K O c ls = blockRows kp K conts O c ls := by
   funext τ
   exact propext ⟨fun h => h.elim (fun h => (hn h.1).elim) (·.2), fun h => .inr ⟨hn, h⟩⟩
 
 #print axioms nestedRows_user_rec
 #print axioms nestedRows_auxRec
 
-structure AuxRuleFacts (tr : Translated) (b : SBlock) (nuser : Nat) (conts : List SBlock) (E : VEnv) (d q : Nat)
+structure AuxRuleFacts (kp : Soulgem.Spec.KProfile) (tr : Translated) (b : SBlock) (nuser : Nat) (conts : List SBlock) (E : VEnv) (d q : Nat)
     (bJ : SBlock) (jJ : Nat) : Prop where
   aux : nuser ≤ d
   mem : bJ ∈ conts
-  link : AuxLink tr b nuser d bJ jJ
-  clean : AuxClean tr b nuser d q
+  link : AuxLink kp tr b nuser d bJ jJ
+  clean : AuxClean kp tr b nuser d q
   block : ContAt bJ E
-  keyClosed : (auxOf tr b nuser d).key.ClosedN b.nparams
+  keyClosed : (auxOf kp tr b nuser d).key.ClosedN b.nparams
   freshT : (bJ.types[jJ]!).name ∉ nestedNames tr b nuser
   freshC : (iCtor bJ jJ q).name ∉ nestedNames tr b nuser
   oneT : ∀ b' ∈ conts, BlockHas b' (bJ.types[jJ]!).name → b' = bJ
   oneC : ∀ b' ∈ conts, BlockHas b' (iCtor bJ jJ q).name → b' = bJ
   wfb : ∃ env₀, b.WF env₀
 
-def NestedLargeRule (tr : Translated) (b : SBlock) (nuser : Nat) (conts : List SBlock) (E : VEnv)
+def NestedLargeRule (km : Soulgem.SpecK.KMode) (tr : Translated) (b : SBlock) (nuser : Nat) (conts : List SBlock) (E : VEnv)
     (df : VDefEq) : Prop :=
-  b.large = true ∧ NestedUserData tr b nuser ∧ NestedStage tr b nuser E ∧
+  b.large = true ∧ NestedUserData km.prof tr b nuser ∧ NestedStage km tr b nuser E ∧
     ∃ d q, d < b.ntypes ∧ q < (b.types[d]!).ctors.length ∧
-      df = restoredIota (nestedTr tr b) (auxRecTable b nuser) b d q ∧
-      (d < nuser ∨ ∃ bJ jJ, AuxRuleFacts tr b nuser conts E d q bJ jJ)
+      df = restoredIota km.prof (nestedTr km.prof tr b) (auxRecTable b nuser) b d q ∧
+      (d < nuser ∨ ∃ bJ jJ, AuxRuleFacts km.prof tr b nuser conts E d q bJ jJ)
 
 /-- The names of the containers' type formers and constructors. -/
 def contNames (conts : List SBlock) : List Name :=
@@ -219,21 +219,29 @@ theorem mem_contNames_ctor {conts : List SBlock} {bJ : SBlock} (h : bJ ∈ conts
   refine List.mem_flatMap.2 ⟨bJ, h, List.mem_append_right _ (List.mem_map_of_mem (List.mem_flatMap.2 ⟨_, ?_, iCtor_mem hq⟩))⟩
   rw [getElem!_pos bJ.types jJ hj]; exact List.getElem_mem hj
 
-def NestedPropRule (tr : Translated) (b : SBlock) (nuser : Nat) (rec : List RBlock) (fams : List Fam)
-    (df : VDefEq) : Prop :=
-  (b.large = false ∧ (∃ env₀, b.WF env₀) ∧ ∃ trx, (trx = tr ∨ trx = certTr tr rec fams) ∧
-    ∃ d q, d < b.ntypes ∧ q < (b.types[d]!).ctors.length ∧
-      df = restoredIota (nestedTr trx b) (auxRecTable b nuser) b d q) ∨ df.lhs = df.rhs
+theorem _root_.Soulgem.Spec.SBlock.largeK_eq_large_of_two_le {kp : Soulgem.Spec.KProfile} {b : Soulgem.Spec.SBlock}
+    (h : 2 ≤ b.ntypes) : b.largeK kp = b.large := by
+  have he : b.largeEta = false := by
+    unfold Soulgem.Spec.SBlock.ntypes at h
+    unfold Soulgem.Spec.SBlock.largeEta
+    rcases hT : b.types with _ | ⟨t, _ | ⟨t2, rest⟩⟩ <;> simp_all
+  unfold Soulgem.Spec.SBlock.largeK; cases kp.largeEta <;> simp [he]
 
-theorem nestedPropRule_addNested {tr : Translated} {b : SBlock} {nuser : Nat} (rec : List RBlock) (fams : List Fam)
-    (hl : b.large = false) (hwb : ∃ env₀, b.WF env₀) {df : VDefEq}
-    (h : df ∈ (nestedRecs tr b nuser).flatMap (·.iota)) : NestedPropRule tr b nuser rec fams df := by
+def NestedPropRule (kp : Soulgem.Spec.KProfile) (tr : Translated) (b : SBlock) (nuser : Nat) (rec : List RBlock) (fams : List Fam)
+    (df : VDefEq) : Prop :=
+  (b.largeK kp = false ∧ (∃ env₀, b.WF env₀) ∧ ∃ trx, (trx = tr ∨ trx = certTr tr rec fams) ∧
+    ∃ d q, d < b.ntypes ∧ q < (b.types[d]!).ctors.length ∧
+      df = restoredIota kp (nestedTr kp trx b) (auxRecTable b nuser) b d q) ∨ df.lhs = df.rhs
+
+theorem nestedPropRule_addNested {kp : Soulgem.Spec.KProfile} {tr : Translated} {b : SBlock} {nuser : Nat} (rec : List RBlock) (fams : List Fam)
+    (hl : b.largeK kp = false) (hwb : ∃ env₀, b.WF env₀) {df : VDefEq}
+    (h : df ∈ (nestedRecs kp tr b nuser).flatMap (·.iota)) : NestedPropRule kp tr b nuser rec fams df := by
   obtain ⟨d, q, hd, hq, rfl⟩ := mem_nestedRecs_iota tr b nuser h
   exact .inl ⟨hl, hwb, tr, .inl rfl, d, q, hd, hq, rfl⟩
 
-theorem nestedPropRule_certTypings {tr : Translated} {b : SBlock} {nuser : Nat} (rec : List RBlock) (fams : List Fam)
-    (hl : b.large = false) (hwb : ∃ env₀, b.WF env₀) {df : VDefEq}
-    (h : df ∈ certTypings tr b nuser rec fams) : NestedPropRule tr b nuser rec fams df := by
+theorem nestedPropRule_certTypings {kp : Soulgem.Spec.KProfile} {tr : Translated} {b : SBlock} {nuser : Nat} (rec : List RBlock) (fams : List Fam)
+    (hl : b.largeK kp = false) (hwb : ∃ env₀, b.WF env₀) {df : VDefEq}
+    (h : df ∈ certTypings kp tr b nuser rec fams) : NestedPropRule kp tr b nuser rec fams df := by
   unfold certTypings at h
   split at h
   · cases h
@@ -244,16 +252,16 @@ theorem nestedPropRule_certTypings {tr : Translated} {b : SBlock} {nuser : Nat} 
     · obtain ⟨d, q, hd, hq, rfl⟩ := mem_nestedRecs_iota (certTr tr rec fams) b nuser h
       exact .inl ⟨hl, hwb, certTr tr rec fams, .inr rfl, d, q, hd, hq, rfl⟩
 
-def Kind.nested (tr : Translated) (b : SBlock) (nuser : Nat) (rec : List RBlock) (fams : List Fam)
+def Kind.nested (km : Soulgem.SpecK.KMode) (tr : Translated) (b : SBlock) (nuser : Nat) (rec : List RBlock) (fams : List Fam)
     (conts : List SBlock) (isPlain : SBlock → Prop := fun _ => True) : Kind where
   names := nestedNames tr b nuser
   deps := contNames conts
-  depEta env n := ∃ b' ∈ conts, isPlain b' ∧ b'.EtaIn env n
-  rows K := nestedRows tr b nuser conts K
+  depEta env n := ∃ b' ∈ conts, isPlain b' ∧ b'.EtaIn km.prof env n
+  rows K := nestedRows km.prof tr b nuser conts K
   mono K O O' hO c ls τ h := nestedRows_mono tr b nuser conts K hO c ls τ h
   eta _ _ := False
   eta_names _ _ h := h.elim
-  rule E df := NestedPropRule tr b nuser rec fams df ∨ NestedLargeRule tr b nuser conts E df
+  rule E df := NestedPropRule km.prof tr b nuser rec fams df ∨ NestedLargeRule km tr b nuser conts E df
   sound := by
     intro K P henv hΓ hP hrows heta hdeta E df hr hE hI hv hle hwf hK
     rcases hr with hr | ⟨hlarge, hD, hS, d, q, hdb, hq, hdfe, hcase⟩
@@ -265,7 +273,7 @@ def Kind.nested (tr : Translated) (b : SBlock) (nuser : Nat) (rec : List RBlock)
       · exact refl_const_sound hrefl
     · have hu : nuser ≤ b.ntypes := by have := hD.members.2; omega
       have hN := UNames.of_nodup hu hD.names
-      have hrowN : ∀ O c ls, c ∈ nestedNames tr b nuser → P O c ls = nestedRows tr b nuser conts K O c ls :=
+      have hrowN : ∀ O c ls, c ∈ nestedNames tr b nuser → P O c ls = nestedRows km.prof tr b nuser conts K O c ls :=
         fun O c ls hc => hrows O c ls (List.mem_append_left _ hc)
       rcases hcase with hd | ⟨bJ, jJ, hF⟩
       · have key : DefeqSound K (rowO K P) df := userRule_sound henv hΓ hD hlarge hd hq hP
@@ -282,7 +290,7 @@ def Kind.nested (tr : Translated) (b : SBlock) (nuser : Nat) (rec : List RBlock)
       · obtain ⟨hd', hmem, hL, hcl, hB, hkey, hfT, hfC, hoT, hoC, ⟨env₀, hwb⟩⟩ := hF
         have hq' : q < (bJ.types[jJ]!).ctors.length := hL.nq ▸ hq
         have hBN := hB.names
-        have hrc : (auxRuleC tr b nuser d q).recC = nrecName b nuser d := by
+        have hrc : (auxRuleC km.prof tr b nuser d q).recC = nrecName b nuser d := by
           simp [auxRuleC, auxRuleP, nrecName, Nat.not_lt.2 hd']
         have hPT : ∀ O ls, P O (bJ.types[jJ]!).name ls = typeRow K bJ jJ O ls := fun O ls => by
           rw [hrows O _ ls (List.mem_append_right _ (mem_contNames_type hmem hL.jj)), nestedRows_dep hfT,
@@ -290,16 +298,16 @@ def Kind.nested (tr : Translated) (b : SBlock) (nuser : Nat) (rec : List RBlock)
         have hPC : ∀ O ls, P O (iCtor bJ jJ q).name ls = ctorRow bJ jJ (iCtor bJ jJ q) ls := fun O ls => by
           rw [hrows O _ ls (List.mem_append_right _ (mem_contNames_ctor hmem hL.jj hq')), nestedRows_dep hfC,
             blockRows_conts hmem hoC, blockRows_ctor hBN hL.jj hq' O ls]
-        have hPR : ∀ O ls, P O (auxRuleC tr b nuser d q).recC ls = recRowA K (auxRules tr b nuser d) O ls :=
+        have hPR : ∀ O ls, P O (auxRuleC km.prof tr b nuser d q).recC ls = recRowA K (auxRules km.prof tr b nuser d) O ls :=
           fun O ls => by
             rw [hrc, hrowN O _ ls (mem_nestedNames_rec hdb), nestedRows_auxRec hN hu hd' hdb O ls]
-        have hcR : E.constants (auxRuleC tr b nuser d q).recC =
-            some ⟨b.recUvars, (nestedTr tr b).restore (auxRecTable b nuser) b.nparams (b.recType d)⟩ := by
+        have hcR : E.constants (auxRuleC km.prof tr b nuser d q).recC =
+            some ⟨b.recUvars km.prof, (nestedTr km.prof tr b).restore (auxRecTable b nuser) b.nparams (b.recType km.prof d)⟩ := by
           rw [hrc]; exact nestedStage_recConst hS hdb
-        have hcR' : E.constants (auxRuleC tr b nuser d q).recC =
-            some ⟨(auxRuleC tr b nuser d q).uvars, Soulgem.forallTel (auxRuleC tr b nuser d q).recTel
-              (auxRuleC tr b nuser d q).recRes⟩ := by
-          rw [hcR, userRuleP_recType (nestedTr tr b) (auxRecTable b nuser) b d q]; rfl
+        have hcR' : E.constants (auxRuleC km.prof tr b nuser d q).recC =
+            some ⟨(auxRuleC km.prof tr b nuser d q).uvars, Soulgem.forallTel (auxRuleC km.prof tr b nuser d q).recTel
+              (auxRuleC km.prof tr b nuser d q).recRes⟩ := by
+          rw [hcR, userRuleP_recType (nestedTr km.prof tr b) (auxRecTable b nuser) b d q]; rfl
         rcases Classical.em (K.etaT (bJ.types[jJ]!).name) with hηJ | hηJ
         ·
           obtain ⟨b', hb', -, c, hc, hn, -, E', hle', H, hctx⟩ := (hdeta _ (mem_contNames_type hmem hL.jj)).1 hηJ
@@ -307,13 +315,13 @@ def Kind.nested (tr : Translated) (b : SBlock) (nuser : Nat) (rec : List RBlock)
           have h1 : b'.ntypes = 1 := by simp [SBlock.ntypes, ht]
           have hbb : bJ = b' := (hoT b' hb' (.inl ⟨0, by omega, hn⟩)).symm
           subst hbb
-          have hdfp : df = (auxRuleC tr b nuser d q).df := by rw [hdfe]; exact restoredIota_auxC hdb hcl
+          have hdfp : df = (auxRuleC km.prof tr b nuser d q).df := by rw [hdfe]; exact restoredIota_auxC hdb hcl
           have hidx : (iCtor b d q).idx.length = (b.types[d]!).indices.length :=
             (hwb.syn.ctors d hdb _ (iCtor_mem hq)).idx_len
-          have hp := auxRuleC_wf (tr := tr) (nuser := nuser) hdb hidx
-          have hmemR : auxRuleC tr b nuser d q ∈ auxRules tr b nuser d :=
+          have hp := auxRuleC_wf (kp := km.prof) (tr := tr) (nuser := nuser) hdb hidx
+          have hmemR : auxRuleC km.prof tr b nuser d q ∈ auxRules km.prof tr b nuser d :=
             List.mem_map.2 ⟨q, List.mem_range.2 hq, rfl⟩
-          have hone : ∀ p' ∈ auxRules tr b nuser d, K.etaT p'.ctorI → p' = auxRuleC tr b nuser d q := by
+          have hone : ∀ p' ∈ auxRules km.prof tr b nuser d, K.etaT p'.ctorI → p' = auxRuleC km.prof tr b nuser d q := by
             intro p' hp' _
             obtain ⟨q', hq'', rfl⟩ := List.mem_map.1 hp'
             have hq1 : (bJ.types[jJ]!).ctors.length = 1 := by
@@ -325,7 +333,7 @@ def Kind.nested (tr : Translated) (b : SBlock) (nuser : Nat) (rec : List RBlock)
             congr 1; omega
           obtain ⟨hcT, hcC⟩ := hB.consts jJ q hL.jj hq'
           subst hdfp
-          have key : DefeqSound K (rowO K P) (auxRuleC tr b nuser d q).df :=
+          have key : DefeqSound K (rowO K P) (auxRuleC km.prof tr b nuser d q).df :=
             iota_soundA henv hΓ hP hp hmemR (auxRules_nodup hL hB)
               (fun p' hp' => by obtain ⟨q', -, rfl⟩ := List.mem_map.1 hp'; exact ⟨rfl, rfl⟩) hone hc
               (hL.nI q hq) (hL.nC q hq) hL.jj hq' (hL.np q hq) (hL.nf q hq) (hL.ls q hq) (auxParsPre_of_key hcl hkey)
@@ -343,14 +351,14 @@ def Kind.nested (tr : Translated) (b : SBlock) (nuser : Nat) (rec : List RBlock)
           exact @key
 
 /-- The sweep's facts for every auxiliary member's rules. -/
-def NestedAuxFacts (tr : Translated) (b : SBlock) (nuser : Nat) (conts : List SBlock) (E : VEnv) : Prop :=
+def NestedAuxFacts (kp : Soulgem.Spec.KProfile) (tr : Translated) (b : SBlock) (nuser : Nat) (conts : List SBlock) (E : VEnv) : Prop :=
   ∀ d q, nuser ≤ d → d < b.ntypes → q < (b.types[d]!).ctors.length →
-    ∃ bJ jJ, AuxRuleFacts tr b nuser conts E d q bJ jJ
+    ∃ bJ jJ, AuxRuleFacts kp tr b nuser conts E d q bJ jJ
 
 theorem nestedLargeRule_addNested {tr : Translated} {b : SBlock} {nuser : Nat} (rec : List RBlock) (fams : List Fam)
-    (conts : List SBlock) {E : VEnv} (hl : b.large = true) (hD : NestedUserData tr b nuser)
-    (hS : NestedStage tr b nuser E) (hA : NestedAuxFacts tr b nuser conts E) {df : VDefEq}
-    (h : df ∈ (nestedRecs tr b nuser).flatMap (·.iota)) : (Kind.nested tr b nuser rec fams conts).rule E df := by
+    (conts : List SBlock) {E : VEnv} (hl : b.large = true) (hD : NestedUserData km.prof tr b nuser)
+    (hS : NestedStage km tr b nuser E) (hA : NestedAuxFacts km.prof tr b nuser conts E) {df : VDefEq}
+    (h : df ∈ (nestedRecs km.prof tr b nuser).flatMap (·.iota)) : (Kind.nested km tr b nuser rec fams conts).rule E df := by
   obtain ⟨d, q, hd, hq, rfl⟩ := mem_nestedRecs_iota tr b nuser h
   refine .inr ⟨hl, hD, hS, d, q, hd, hq, rfl, ?_⟩
   by_cases hu : d < nuser
@@ -358,13 +366,13 @@ theorem nestedLargeRule_addNested {tr : Translated} {b : SBlock} {nuser : Nat} (
   · exact .inr (hA d q (by omega) hd hq)
 
 theorem nestedRule_certTypings_prop {tr : Translated} {b : SBlock} {nuser : Nat} (rec : List RBlock) (fams : List Fam)
-    (conts : List SBlock) {E : VEnv} (hl : b.large = false) (hwb : ∃ env₀, b.WF env₀) {df : VDefEq}
-    (h : df ∈ certTypings tr b nuser rec fams) : (Kind.nested tr b nuser rec fams conts).rule E df :=
+    (conts : List SBlock) {E : VEnv} (hl : b.largeK km.prof = false) (hwb : ∃ env₀, b.WF env₀) {df : VDefEq}
+    (h : df ∈ certTypings km.prof tr b nuser rec fams) : (Kind.nested km tr b nuser rec fams conts).rule E df :=
   .inl (nestedPropRule_certTypings rec fams hl hwb h)
 
 theorem nestedRule_addNested_prop {tr : Translated} {b : SBlock} {nuser : Nat} (rec : List RBlock) (fams : List Fam)
-    (conts : List SBlock) {E : VEnv} (hl : b.large = false) (hwb : ∃ env₀, b.WF env₀) {df : VDefEq}
-    (h : df ∈ (nestedRecs tr b nuser).flatMap (·.iota)) : (Kind.nested tr b nuser rec fams conts).rule E df :=
+    (conts : List SBlock) {E : VEnv} (hl : b.largeK km.prof = false) (hwb : ∃ env₀, b.WF env₀) {df : VDefEq}
+    (h : df ∈ (nestedRecs km.prof tr b nuser).flatMap (·.iota)) : (Kind.nested km tr b nuser rec fams conts).rule E df :=
   .inl (nestedPropRule_addNested rec fams hl hwb h)
 
 #print axioms nestedLargeRule_addNested

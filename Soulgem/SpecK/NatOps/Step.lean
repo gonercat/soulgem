@@ -20,11 +20,11 @@ theorem unary_eq_repeat (n : Nat) :
   | zero => rfl
   | succ n ih => simp only [unary, Nat.repeat, ih]; rfl
 
-theorem natB_unary {env : VEnv} {U : Nat} {Γ : List VExpr} (hN : Soulgem.SpecK.NatIn env) (n : Nat) :
+theorem natB_unary {kp : Soulgem.Spec.KProfile} {env : VEnv} {U : Nat} {Γ : List VExpr} (hN : Soulgem.SpecK.NatIn kp env) (n : Nat) :
     env.IsDefEq U Γ (Soulgem.Spec.natB n) (unary n) natTy := by
   rw [unary_eq_repeat]; exact Soulgem.SpecK.natB_defeq_unary hN n
 
-theorem NatStep.soundB {env : VEnv} {U : Nat} {Γ : List VExpr} (hN : Soulgem.SpecK.NatIn env) (q : NatStep)
+theorem NatStep.soundB {kp : Soulgem.Spec.KProfile} {env : VEnv} {U : Nat} {Γ : List VExpr} (hN : Soulgem.SpecK.NatIn kp env) (q : NatStep)
     (hf : q.fam.Facts env) : env.IsDefEq U Γ q.lhsB q.rhsB q.ty :=
   q.soundL (fun n => natB_unary hN n) hf
 
@@ -43,7 +43,7 @@ def NatStep.ofOpB? (op : Name) (a b : Nat) : Option NatStep :=
   else if op == ``Nat.xor then some (.xor a b)
   else if op == ``Nat.gcd then some (.gcd a b) else none
 
-theorem certified_soundB {env : VEnv} {fams : List NumFam} (hN : Soulgem.SpecK.NatIn env)
+theorem certified_soundB {kp : Soulgem.Spec.KProfile} {env : VEnv} {fams : List NumFam} (hN : Soulgem.SpecK.NatIn kp env)
     (H : ∀ f ∈ fams, f.Facts env) {U Γ} {q : NatStep} (h : certified fams q = true) :
     env.IsDefEq U Γ q.lhsB q.rhsB q.ty :=
   q.soundB hN (H _ (by simpa [certified] using h))

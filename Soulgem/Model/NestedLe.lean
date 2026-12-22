@@ -21,7 +21,7 @@ variable {M : CInterp V} {env env₁ : VEnv} {b : SBlock} (S : Setting M env env
   {MJ : CInterp V} {envJ envJ₁ : VEnv} {r : RBlock} {lv : List VLevel} {Ds : List VExpr}
 
 include S in
-theorem keyArgs_ext (cJ : CanonR M env r MJ envJ envJ₁) {MT : CInterp V}
+theorem keyArgs_ext (cJ : CanonR kp M env r MJ envJ envJ₁) {MT : CInterp V}
     (hTenv : ∀ c, Dom env c → MT c = M c)
     (hkt : ArgsTyped (fun D A => ∃ E, IsModel MT E ∧ E.HasType b.uvars b.params.reverse D A)
       (r.b.params.map (·.instL lv)) Ds)
@@ -73,7 +73,7 @@ variable {M : CInterp V} {env env₁ : VEnv} {b : SBlock} (S : Setting M env env
   {rec : List RBlock} {n : Nat} {tr : Translated} {a : Aux} {J : Name} {lv : List VLevel}
   {Ds : List VExpr} {r : RBlock} {m d : Nat}
 
-theorem key_closed (cJ : CanonR M' env' r MJ envJ envJ₁)
+theorem key_closed (cJ : CanonR kp M' env' r MJ envJ envJ₁)
     (hs : Slot rec n tr b nuser fams a J lv Ds r m d) (hD : ∀ D ∈ Ds, D.ClosedN b.nparams) :
     a.key.ClosedN b.nparams := by
   obtain ⟨k, -, he, hc, -⟩ := hs.read cJ

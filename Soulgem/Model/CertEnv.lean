@@ -191,7 +191,7 @@ theorem interp_etaParams {M' : CInterp V} {b : SBlock} {x : Name} {ls : List Nat
 
 variable {M : CInterp V} {env env₁ envT : VEnv} {b : SBlock} {rec : List RBlock} {tr : Translated}
   {nuser : Nat} {fams : List Fam} {MJf : RBlock → CInterp V} {envJf envJ₁f : RBlock → VEnv}
-  (N : NWF M env env₁ envT b rec (certTr tr rec fams) nuser fams MJf envJf envJ₁f)
+  (N : NWF kp M env env₁ envT b rec (certTr tr rec fams) nuser fams MJf envJf envJ₁f)
   (hRN : RecNames b nuser = true)
   (hfin : ∀ x ∈ (auxRecTable b nuser).map (·.2), env.constants x = none)
   (hrecu : ∀ d < nuser, env.constants (b.recName d) = none)
@@ -200,18 +200,18 @@ variable {M : CInterp V} {env env₁ envT : VEnv} {b : SBlock} {rec : List RBloc
   (h1 : addFold env (nTypeConsts b nuser) = some e₁)
   (h2 : addFold e₁ (nCtorConsts (certTr tr rec fams) b nuser) = some e₂)
   {e₂T e₃T : VEnv} (h2T : addFold env₁ (ctorConsts b) = some e₂T)
-  (h3T : addFold e₂T (recConsts b) = some e₃T) (hT : b.add env = some (iotaFold b e₃T))
+  (h3T : addFold e₂T (recConsts kp b) = some e₃T) (hT : b.add kp env = some (iotaFold kp b e₃T))
 include N
 
 include hT in
-theorem envT_eq : envT = iotaFold b e₃T := Option.some.inj (N.hT.symm.trans hT)
+theorem envT_eq : envT = iotaFold kp b e₃T := Option.some.inj (N.hT.symm.trans hT)
 
 include hRN hfin h2T h3T hT in
-theorem hagT' {x : Name} (hx : Dom envT x) : Mrec M b nuser x = M₃ M b x :=
+theorem hagT' {x : Name} (hx : Dom envT x) : Mrec kp M b nuser x = M₃ kp M b x :=
   N.hagT hRN hfin h2T h3T (N.envT_eq hT ▸ hx)
 
 include hRN hfin h2T h3T hT in
-theorem model_envT_rec : IsModel (Mrec M b nuser) envT :=
+theorem model_envT_rec : IsModel (Mrec kp M b nuser) envT :=
   IsModel.congr N.modelT.1 N.modelT.2 fun _ hc => N.hagT' hRN hfin h2T h3T hT hc
 
 theorem names_not_dom {c : Name} (hc : c ∈ b.names) : ¬ Dom env c := by
@@ -258,7 +258,7 @@ theorem dom_envT_block {c : Name} (hc : c ∈ b.names ∨ c ∈ b.ctors.map (·.
     obtain ⟨ci, hci⟩ := (addFold_spec h).2.2.2.2.2 _ (List.mem_map.mpr ⟨t, ht, rfl⟩)
     exact domT h2T h3T (by unfold Dom; rw [hci]; nofun)
   · obtain ⟨c', hc', rfl⟩ := List.mem_map.mp hc
-    have hcT := constT h3T (addFold_get h2T (List.mem_map.mpr ⟨c', hc', rfl⟩))
+    have hcT := constT (kp := kp) h3T (addFold_get h2T (List.mem_map.mpr ⟨c', hc', rfl⟩))
     unfold Dom; rw [hcT]; nofun
 
 include hT h2T h3T in
@@ -286,14 +286,14 @@ theorem dom_e₂ {c : Name} (hc : Dom e₂ c) : Dom envT c := by
     exact domT h2T h3T (Dom.mono N.S.le₁ (by unfold Dom; rw [h]; nofun))
 
 include hRN hfin hrecu hctu in
-theorem model_env₁_rec : IsModel (Mrec M b nuser) env₁ :=
+theorem model_env₁_rec : IsModel (Mrec kp M b nuser) env₁ :=
   have hM₁ := N.S.model₁ (carrier_tupleFn M b)
   IsModel.congr hM₁.1 hM₁.2 fun _ hx => N.Mrec_dom₁ hRN hfin hrecu hctu hx
 
 include hRN hfin hrecu hctu h2T h3T hT in
 theorem aux_mem {x : Name} (hx : x ∈ auxNames tr b nuser) {ci : VConstant}
     (hci : envT.constants x = some ci) {ls : List Nat} (hl : ls.length = b.uvars) :
-    ci.uvars = b.uvars ∧ ∃ B, Mrec M b nuser x ls ∈ˢ piTel (Mrec M b nuser) ls b.params B [] := by
+    ci.uvars = b.uvars ∧ ∃ B, Mrec kp M b nuser x ls ∈ˢ piTel (Mrec kp M b nuser) ls b.params B [] := by
   have hMT := N.model_envT_rec hRN hfin h2T h3T hT
   have hM₁ := N.model_env₁_rec hRN hfin hrecu hctu
   rw [N.envT_eq hT] at hci
@@ -305,10 +305,10 @@ theorem aux_mem {x : Name} (hx : x ∈ auxNames tr b nuser) {ci : VConstant}
     obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp (List.mem_of_mem_drop ht)
     have h := N.S.hwt; rw [withTypes_eq] at h
     have hc₁ := addFold_get h (List.mem_map.mpr ⟨_, List.getElem_mem hj, rfl⟩)
-    have hcT := constT h3T ((addFold_spec h2T).2.2.1.constants hc₁)
+    have hcT := constT (kp := kp) h3T ((addFold_spec h2T).2.2.1.constants hc₁)
     rw [hci] at hcT; cases hcT
     refine ⟨rfl, ?_⟩
-    have hmem := hMT.const (N.envT_eq hT ▸ hci) ls hl []
+    have hmem := hMT.const (N.envT_eq (kp := kp) hT ▸ hci) ls hl []
     obtain ⟨_, hd⟩ := N.S.types_defeq j hj
     have heq := ((Nested.IsModel.of_le hM₁ N.S.le₁).sound hd ls [] trivial).1
     simp only at hmem
@@ -319,10 +319,10 @@ theorem aux_mem {x : Name} (hx : x ∈ auxNames tr b nuser) {ci : VConstant}
     obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hct
     obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp (List.mem_of_mem_drop ht)
     have hcb : c ∈ b.ctors := List.mem_flatMap.mpr ⟨_, List.getElem_mem hj, hc⟩
-    have hcT := constT h3T (addFold_get h2T (List.mem_map.mpr ⟨c, hcb, rfl⟩))
+    have hcT := constT (kp := kp) h3T (addFold_get h2T (List.mem_map.mpr ⟨c, hcb, rfl⟩))
     rw [hci] at hcT; cases hcT
     refine ⟨rfl, ?_⟩
-    have hmem := hMT.const (N.envT_eq hT ▸ hci) ls hl []
+    have hmem := hMT.const (N.envT_eq (kp := kp) hT ▸ hci) ls hl []
     rw [getElem_eq_getElem! hj] at hc
     obtain ⟨Ps, hPl, hty, hPd⟩ := N.S.ctor_shape j hj c hc
     simp only at hmem
@@ -339,8 +339,8 @@ include hRN hfin hrecu hctu h1 h2 h2T h3T hT in
 theorem aux_read {x : Name} (hx : x ∈ auxNames tr b nuser) {ls : List Nat}
     (hl : ls.length = b.uvars) :
     Scoped (Dom e₂) 0 ((certTr tr rec fams).restore [] b.nparams (etaParams b x)) ∧ ∀ ρ,
-      interp (Mrec M b nuser) ls ((certTr tr rec fams).restore [] b.nparams (etaParams b x)) ρ =
-        interp (Mrec M b nuser) ls (etaParams b x) ρ := by
+      interp (Mrec kp M b nuser) ls ((certTr tr rec fams).restore [] b.nparams (etaParams b x)) ρ =
+        interp (Mrec kp M b nuser) ls (etaParams b x) ρ := by
   have hx' : x ∈ auxNs (certTr tr rec fams) b nuser := by
     simpa [auxNs, auxNames_certTr] using hx
   have SH := (N.scopeHyp_ctor h1 h2).mono_source
@@ -354,7 +354,7 @@ theorem aux_read {x : Name} (hx : x ∈ auxNames tr b nuser) {ls : List Nat}
       (by rw [List.drop_eq_nil_of_le (by simp [vars])]; rfl)
     rw [Nat.zero_add, hn, List.take_of_length_le (by simp [vars])]
   have he := N.etaParams_scoped hx
-  have hQ : ∀ ys, Ext (Mrec M b nuser) ls b.params [] ys → Ext M ls b.params [] ys := fun ys h =>
+  have hQ : ∀ ys, Ext (Mrec kp M b nuser) ls b.params [] ys → Ext M ls b.params [] ys := fun ys h =>
     (Ext.congrM (P := Dom env) (fun c hc => by
         rw [N.hagT' hRN hfin h2T h3T hT (N.envT_eq hT ▸ domT h2T h3T (Dom.mono N.S.le₁ hc)),
           N.envT_agree c hc])
@@ -365,16 +365,16 @@ theorem aux_read {x : Name} (hx : x ∈ auxNames tr b nuser) {ls : List Nat}
 include hRN hfin hrecu hctu h1 h2 h2T h3T hT in
 theorem aux_eq {x : Name} (hx : x ∈ auxNames tr b nuser) {ls : List Nat} (hl : ls.length = b.uvars)
     (ρ : List V) :
-    interp (Mrec M b nuser) ls ((certTr tr rec fams).restore [] b.nparams (etaParams b x)) ρ =
-      interp (Mrec M b nuser) ls (etaParams b x) ρ :=
+    interp (Mrec kp M b nuser) ls ((certTr tr rec fams).restore [] b.nparams (etaParams b x)) ρ =
+      interp (Mrec kp M b nuser) ls (etaParams b x) ρ :=
   (N.aux_read hRN hfin hrecu hctu h1 h2 h2T h3T hT hx hl).2 ρ
 
 include hRN hfin hrecu hctu h1 h2 h2T h3T hT in
 theorem aux_law {x : Name} (hx : x ∈ auxNames tr b nuser) {ci : VConstant}
     (hci : envT.constants x = some ci) {ls : List Nat} (hl : ls.length = b.uvars) (ρ : List V) :
-    interp (Mrec M b nuser) ls (etaParams b x) ρ =
-        interp (Mrec M b nuser) ls ((certTr tr rec fams).restore [] b.nparams (etaParams b x)) ρ ∧
-      interp (Mrec M b nuser) ls (etaParams b x) ρ ∈ˢ interp (Mrec M b nuser) ls ci.type ρ := by
+    interp (Mrec kp M b nuser) ls (etaParams b x) ρ =
+        interp (Mrec kp M b nuser) ls ((certTr tr rec fams).restore [] b.nparams (etaParams b x)) ρ ∧
+      interp (Mrec kp M b nuser) ls (etaParams b x) ρ ∈ˢ interp (Mrec kp M b nuser) ls ci.type ρ := by
   refine ⟨(N.aux_eq hRN hfin hrecu hctu h1 h2 h2T h3T hT hx hl ρ).symm, ?_⟩
   obtain ⟨hu, B, hB⟩ := N.aux_mem hRN hfin hrecu hctu h2T h3T hT hx hci hl
   rw [interp_closed _ _ (N.etaParams_scoped hx).1 ρ, interp_etaParams hl hB]
@@ -499,19 +499,19 @@ theorem certEnv_good {E : VEnv} (hE : certEnv tr b nuser rec fams envT = some E)
 
 include hRN hfin hrecu hctu h1 h2 h2T h3T hT in
 theorem certEnv_model {E : VEnv} (hE : certEnv tr b nuser rec fams envT = some E) :
-    IsModel (Mrec M b nuser) E := by
+    IsModel (Mrec kp M b nuser) E := by
   have hMT := N.model_envT_rec hRN hfin h2T h3T hT
   unfold certEnv at hE
   obtain ⟨e, he₁, he₂⟩ := Option.bind_eq_some_iff.mp hE
   have hA : ∀ (ps : List (Name × Name)) (e₀ e : VEnv), (∀ p ∈ ps, p ∈ auxRecTable b nuser) →
-      IsModel (Mrec M b nuser) e₀ →
+      IsModel (Mrec kp M b nuser) e₀ →
       ps.foldlM (fun e p => do
         let ci ← envT.constants p.1
         let e ← e.addConst p.2 ci
         let lv := ownLevels ci.uvars
         pure (e.addDefEq { uvars := ci.uvars, lhs := .const p.2 lv, rhs := .const p.1 lv,
                            type := ci.type })) e₀ = some e →
-      IsModel (Mrec M b nuser) e := by
+      IsModel (Mrec kp M b nuser) e := by
     intro ps
     induction ps with
     | nil => intro e₀ e _ h he; cases he; exact h
@@ -524,11 +524,11 @@ theorem certEnv_model {E : VEnv} (hE : certEnv tr b nuser rec fams envT = some E
       obtain ⟨e₁, he₁, h'⟩ := Option.bind_eq_some_iff.mp h'
       cases h'
       have hp := hps p List.mem_cons_self
-      have hval : Mrec M b nuser p.2 = Mrec M b nuser p.1 := by
+      have hval : Mrec kp M b nuser p.2 = Mrec kp M b nuser p.1 := by
         rw [Mrec_fin (RecNames.spec hRN).fin_nodup hp, N.hagT' hRN hfin h2T h3T hT
             (by simp [Dom, hci])]
       have hmem : ∀ ls : List Nat, ls.length = ci.uvars → ∀ ρ,
-          Mrec M b nuser p.2 ls ∈ˢ interp (Mrec M b nuser) ls ci.type ρ := fun ls hl ρ => by
+          Mrec kp M b nuser p.2 ls ∈ˢ interp (Mrec kp M b nuser) ls ci.type ρ := fun ls hl ρ => by
         rw [hval]; exact hMT.const hci ls hl ρ
       refine IsModel.addDefEq (IsModel.addConst_same h he₁ hmem) fun ls hl ρ =>
         ⟨by simp only [interp, hval], ?_⟩
@@ -537,13 +537,13 @@ theorem certEnv_model {E : VEnv} (hE : certEnv tr b nuser rec fams envT = some E
       exact hmem ls hl ρ
   have hM₁ := hA _ envT e (fun _ h => h) hMT he₁
   have hB : ∀ (xs : List Name) (e₀ e : VEnv), (∀ x ∈ xs, x ∈ auxNames tr b nuser) →
-      IsModel (Mrec M b nuser) e₀ →
+      IsModel (Mrec kp M b nuser) e₀ →
       xs.foldlM (fun e x => do
         let ci ← envT.constants x
         pure (e.addDefEq { uvars := b.uvars, lhs := etaParams b x,
                            rhs := (certTr tr rec fams).restore [] b.nparams (etaParams b x),
                            type := ci.type })) e₀ = some e →
-      IsModel (Mrec M b nuser) e := by
+      IsModel (Mrec kp M b nuser) e := by
     intro xs
     induction xs with
     | nil => intro e₀ e _ h he; cases he; exact h
@@ -592,7 +592,7 @@ theorem cert_key_agree
     (hok : CertsOK tr b nuser rec fams envT)
     {g : Nat} {K : VExpr} (hK : certKey rec fams g = some K) {a : Aux}
     (ha : tr.aux[g]? = some a) (ls : List Nat) :
-    KeyAgree (Mrec M b nuser) ls b.nparams (Ext M ls b.params []) K a.key := by
+    KeyAgree (Mrec kp M b nuser) ls b.nparams (Ext M ls b.params []) K a.key := by
   obtain ⟨j, hj, Ks, r, E, key, -, -, hE, ⟨hlenK, -, hconv⟩, hDl, rfl, hEqL, hkc, -,
     ⟨c, us, as, rfl⟩⟩ := N.certKey_data hok hK ha
   have hKl : Ks.length = r.b.nparams := by simpa [SBlock.nparams] using hlenK
@@ -621,22 +621,22 @@ theorem cert_key_agree
       (e := y.instL fams[j].lv) (by rw [Nat.zero_add, hKl]; exact (hasc y hy).instL)
     simpa using this
   · intro xs hxs hQ
-    have hQ' : Ext (Mrec M b nuser) ls b.params [] xs :=
+    have hQ' : Ext (Mrec kp M b nuser) ls b.params [] xs :=
       (Ext.congrM (P := Dom env) (fun c hc => by
           rw [N.hagT' hRN hfin h2T h3T hT (N.envT_eq hT ▸ domT h2T h3T (Dom.mono N.S.le₁ hc)),
             N.envT_agree c hc])
         fun A hA => N.S.params_consts' A hA).mpr hQ
-    have hsat : Sat (Mrec M b nuser) ls b.params.reverse xs.reverse := by
+    have hsat : Sat (Mrec kp M b nuser) ls b.params.reverse xs.reverse := by
       simpa using Sat.of_ext (Γ := []) (ρ := []) trivial hQ'
-    have hargs : keyArgs (Mrec M b nuser) ls fams[j].Ds xs.reverse =
-        keyArgs (Mrec M b nuser) ls Ks xs.reverse := by
+    have hargs : keyArgs (Mrec kp M b nuser) ls fams[j].Ds xs.reverse =
+        keyArgs (Mrec kp M b nuser) ls Ks xs.reverse := by
       unfold keyArgs; congr 1
       refine List.ext_getElem (by simp [hKl, hDl]) fun i h₁ h₂ => ?_
       simp only [List.getElem_map]
       exact ((hME.sound (hconv' i (by simpa using h₂)) ls xs.reverse hsat).1).symm
-    have hm : as'.map (interp (Mrec M b nuser) ls · xs.reverse) =
+    have hm : as'.map (interp (Mrec kp M b nuser) ls · xs.reverse) =
         (as.map fun x => subst (argSubst Ks) (x.instL fams[j].lv) 0).map
-          (interp (Mrec M b nuser) ls · xs.reverse) :=
+          (interp (Mrec kp M b nuser) ls · xs.reverse) :=
       map_eq_of_forall₂ (R := VExpr.EqL) (fun _ _ h => interp_EqL _ ls h xs.reverse) has
     rw [hm, List.map_map, List.map_map]
     refine List.map_congr_left fun y hy => ?_
@@ -650,7 +650,7 @@ include hRN hfin hrecu hctu h1 h2 h2T h3T hT in
 theorem aux_agree
     (hok : CertsOK tr b nuser rec fams envT)
     {ls : List Nat} (hl : ls.length = b.uvars) :
-    List.Forall₂ (AuxAgree (Mrec M b nuser) ls b.nparams (Ext M ls b.params []))
+    List.Forall₂ (AuxAgree (Mrec kp M b nuser) ls b.nparams (Ext M ls b.params []))
       (certTr tr rec fams).aux tr.aux := by
   have H := N.restoreHyp_ctor hRN hfin hrecu hctu hl
   refine forall₂_mapIdx fun g hg => ⟨rfl, ?_⟩

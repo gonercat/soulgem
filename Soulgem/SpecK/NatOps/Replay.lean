@@ -201,6 +201,25 @@ theorem defeq_of_lookup (o : WFOp) {n : Lean.Name} {df : VDefEq} (h : o.defs.loo
     o.env.defeqs df :=
   Or.inr ⟨(n, df), lookup_mem h, rfl⟩
 
+theorem pin_of_lookup (C : Consts) (D : Defs) {n : Lean.Name} {df : VDefEq} (h : D.lookup n = some df) :
+    (pinEnv C D).defeqs df :=
+  ⟨(n, df), lookup_mem h, rfl⟩
+
+theorem eqnsOk_of_rows (C : Consts) (D : Defs) (E : Eqns)
+    (h : RowsOk (pinEnv C D) (E.map fun x => (Γ2.reverse, x))) : EqnsOk C D E := fun x hx => by
+  have := h _ (List.mem_map.mpr ⟨x, hx, rfl⟩)
+  rwa [RowOk, List.reverse_reverse] at this
+
+theorem typings_of_rows {env : VEnv} {xs : List (List VExpr × VExpr × VExpr)}
+    (h : RowsOk env (xs.map fun x => (x.1.reverse, x.2.1, x.2.1, x.2.2))) (i : Nat) (hi : i < xs.length := by decide) :
+    env.HasType 0 xs[i].1 xs[i].2.1 xs[i].2.2 := by
+  have := h _ (List.mem_map.mpr ⟨xs[i], List.getElem_mem hi, rfl⟩)
+  rwa [RowOk, List.reverse_reverse] at this
+
+theorem row_of_rows {env : VEnv} {xs : List Row} (h : RowsOk env xs) (i : Nat) (hi : i < xs.length := by decide) :
+    env.IsDefEq 0 xs[i].1.reverse xs[i].2.1 xs[i].2.2.1 xs[i].2.2.2 :=
+  h _ (List.getElem_mem hi)
+
 theorem rowsOk_nil (env : VEnv) : RowsOk env [] := fun _ h => nomatch h
 
 theorem rowsOk_cons (env : VEnv) (Δ : List VExpr) (l r T : VExpr) (rs : List Row)
@@ -252,6 +271,9 @@ unsafe def evalDataImpl (α : Type) (e : Expr) : MetaM α := do
 
 @[implemented_by evalDataImpl] opaque evalData (α : Type) (e : Expr) : MetaM α
 
+def kwhnf (e : Expr) : MetaM Expr := do
+  ofExceptKernelException (Kernel.whnf (← getEnv) (← getLCtx) e)
+
 structure DecState where
   nm : Std.HashMap Name Name := {}
   lv : Std.HashMap Name VLevel := {}
@@ -266,10 +288,9 @@ partial def decNat (e : Expr) : MetaM Nat := do
     | (``OfNat.ofNat, #[_, n, _]) => decNat n
     | (``Nat.zero, #[]) => pure 0
     | (``Nat.succ, #[n]) => return (← decNat n) + 1
-    | (n, #[]) => match ← defValue? n with
-      | some v => decNat v
-      | none => throwError "decNat: {e}"
-    | _ => throwError "decNat: {e}"
+    | _ =>
+      let e' ← kwhnf e
+      if e' == e then throwError "decNat: {e}" else decNat e'
 
 /-- A constant reference to a generated definition, decoded once. -/
 def viaConst {α} (n : Name) (get : DecState → Option α) (put : α → DecState → DecState)
@@ -288,8 +309,10 @@ partial def decName (e : Expr) : DecM Name := do
     | .lit (.strVal s) => return .str (← decName p) s
     | s => throwError "decName: {s}"
   | (``Name.num, #[p, n]) => return .num (← decName p) (← decNat n)
-  | (n, #[]) => viaConst n (·.nm[n]?) (fun a s => { s with nm := s.nm.insert n a }) decName
-  | _ => throwError "decName: {e}"
+  | (n@(.str ..), #[]) => viaConst n (·.nm[n]?) (fun a s => { s with nm := s.nm.insert n a }) decName
+  | _ =>
+    let e' ← kwhnf e
+    if e' == e then throwError "decName: {e}" else decName e'
 
 partial def decLevel (e : Expr) : DecM VLevel := do
   let e := norm e
@@ -299,7 +322,7 @@ partial def decLevel (e : Expr) : DecM VLevel := do
   | (``VLevel.max, #[a, b]) => return .max (← decLevel a) (← decLevel b)
   | (``VLevel.imax, #[a, b]) => return .imax (← decLevel a) (← decLevel b)
   | (``VLevel.param, #[n]) => return .param (← decNat n)
-  | (n, #[]) => viaConst n (·.lv[n]?) (fun a s => { s with lv := s.lv.insert n a }) decLevel
+  | (n@(.str ..), #[]) => viaConst n (·.lv[n]?) (fun a s => { s with lv := s.lv.insert n a }) decLevel
   | _ => throwError "decLevel: {e}"
 
 partial def decList {α} (f : Expr → DecM α) (e : Expr) : DecM (List α) := do
@@ -307,7 +330,7 @@ partial def decList {α} (f : Expr → DecM α) (e : Expr) : DecM (List α) := d
   match e.getAppFnArgs with
   | (``List.nil, #[_]) => pure []
   | (``List.cons, #[_, x, xs]) => return (← f x) :: (← decList f xs)
-  | (n, #[]) => do
+  | (n@(.str ..), #[]) => do
     let some v ← defValue? n | throwError "decList: {e}"
     decList f v
   | _ => throwError "decList: {e}"
@@ -321,16 +344,27 @@ partial def decExpr (e : Expr) : DecM VExpr := do
   | (``VExpr.app, #[f, a]) => return .app (← decExpr f) (← decExpr a)
   | (``VExpr.lam, #[A, b]) => return .lam (← decExpr A) (← decExpr b)
   | (``VExpr.forallE, #[A, b]) => return .forallE (← decExpr A) (← decExpr b)
-  | (n, #[]) => viaConst n (·.ex[n]?) (fun a s => { s with ex := s.ex.insert n a }) decExpr
-  | _ => throwError "decExpr: {e}"
+  | (n@(.str ..), #[]) => viaConst n (·.ex[n]?) (fun a s => { s with ex := s.ex.insert n a }) decExpr
+  | _ =>
+    let e' ← kwhnf e
+    if e' == e then throwError "decExpr: {e}" else decExpr e'
+
+/-- `decList` on a list whose cells need evaluation. -/
+partial def decListW {α} (f : Expr → DecM α) (e : Expr) : DecM (List α) := do
+  match (← kwhnf e).getAppFnArgs with
+  | (``List.nil, _) => pure []
+  | (``List.cons, #[_, x, xs]) => return (← f x) :: (← decListW f xs)
+  | _ => throwError "decListW: {e}"
 
 partial def decPair {α β} (f : Expr → DecM α) (g : Expr → DecM β) (e : Expr) : DecM (α × β) := do
   match (norm e).getAppFnArgs with
   | (``Prod.mk, #[_, _, a, b]) => return (← f a, ← g b)
-  | (n, #[]) => do
+  | (n@(.str ..), #[]) => do
     let some v ← defValue? n | throwError "decPair: {e}"
     decPair f g v
-  | _ => throwError "decPair: {e}"
+  | _ =>
+    let e' ← kwhnf e
+    if e' == e then throwError "decPair: {e}" else decPair f g e'
 
 /-- The positional fields of a structure literal (after unfolding constant references). -/
 partial def ctorArgs (ctor : Name) (e : Expr) : MetaM (Array Expr) := do
@@ -449,8 +483,9 @@ structure RState where
   searches : Nat := 0
 
 structure Ctx where
-  opE : Expr
   envE : Expr
+  /-- `D.lookup n = some df → env.defeqs df`, `n` and `df` implicit. -/
+  defPf : Expr
   consts : Name → Option VConstant
   defs : Name → Option VDefEq
   ix : EqIndex
@@ -552,7 +587,7 @@ def defeqPf (c : Name) : RM (VDefEq × Expr) := do
   let h := eqRefl (mkApp (mkConst ``Option [.zero]) (mkConst ``VDefEq))
     (mkApp2 (mkConst ``Option.some [.zero]) (mkConst ``VDefEq) dfE)
   let r := (df, ← newHave (mkApp2 (mkConst ``VEnv.defeqs) ctx.envE dfE)
-    (mkApp4 (mkConst ``defeq_of_lookup) ctx.opE (← rName c) dfE h))
+    (mkApp3 ctx.defPf (← rName c) dfE h))
   modify fun s => { s with hd := s.hd.insert c r }
   return r
 
@@ -899,24 +934,12 @@ def row (Δ : List VExpr) (l r T : VExpr) : RM Expr := do
 
 /-! ## The tactic -/
 
-def replayRows (op : Name) : MetaM Expr := do
-  let t0 ← IO.monoMsNow
-  let opE := mkConst op
-  let some ov ← defValue? op | throwError "replay_rows: {op} is not a definition"
-  let a ← ctorArgs ``WFOp.mk ov
-  progress s!"{op}: evaluating groups and rows"
-  let groups ← evalData (List Core.CoreGroup) a[0]!
-  let rows ← evalData (List Row) a[3]!
-  progress s!"{op}: decoding pins"
-  let (C, D) ← (do
-    return (← decList (decPair decName decConstant) a[1]!, ← decList (decPair decName decDefEq) a[2]!) : DecM _).run' {}
-  let core := Core.coreEnvOf groups
-  let ctx : Ctx := { opE, envE := mkApp (mkConst ``WFOp.env) opE,
-                     consts := fun n => match core.constants n with | some c => some c | none => List.lookup n C,
-                     defs := (List.lookup · D), ix := EqIndex.ofDefs D,
-                     trace := (← IO.getEnv "REPLAY_TRACE").isSome }
+/-- A proof of `RowsOk env rowsE` from the pins `C`, `D` of `env`, `rows` the value of `rowsE`. -/
+def replayCore (tag : String) (envE defPf rowsE : Expr) (consts : Name → Option VConstant)
+    (D : List (Name × VDefEq)) (rows : List Row) : MetaM Expr := do
   let t1 ← IO.monoMsNow
-  logInfo s!"{op}: decode {t1 - t0} ms; {rows.length} rows, {C.length} constants, {D.length} equations"
+  let ctx : Ctx := { envE, defPf, consts, defs := (List.lookup · D), ix := EqIndex.ofDefs D,
+                     trace := (← IO.getEnv "REPLAY_TRACE").isSome }
   let mut st : RState := {}
   let mut pfs : Array Expr := #[]
   for ((Δ, l, r, T), i) in rows.zipIdx do
@@ -926,30 +949,55 @@ def replayRows (op : Name) : MetaM Expr := do
     let (pf, st') ← (row Δ l r T : RM _).run ctx |>.run st
     st := st'
     pfs := pfs.push pf
-    logInfo s!"row {i}: replay {(← IO.monoMsNow) - ta} ms ({st.nodes - n0} rule nodes)"
-  let rowTy ← inferType a[3]!
+    progress s!"row {i}: replay {(← IO.monoMsNow) - ta} ms ({st.nodes - n0} rule nodes)"
   let (lit, hs) ← (do
       let mut lit := mkApp (mkConst ``List.nil [.zero]) (mkConst ``Row)
-      let mut hs := mkApp (mkConst ``rowsOk_nil) ctx.envE
+      let mut hs := mkApp (mkConst ``rowsOk_nil) envE
       for ((Δ, l, r, T), h) in (rows.zip pfs.toList).reverse do
         let (ΔE, lE, rE, TE) := (← rList vexprTy rx Δ, ← rx l, ← rx r, ← rx T)
-        hs := mkAppN (mkConst ``rowsOk_cons) #[ctx.envE, ΔE, lE, rE, TE, lit, h, hs]
+        hs := mkAppN (mkConst ``rowsOk_cons) #[envE, ΔE, lE, rE, TE, lit, h, hs]
         let rowE ← mkAppM ``Prod.mk #[ΔE, ← mkAppM ``Prod.mk #[lE, ← mkAppM ``Prod.mk #[rE, TE]]]
         lit := mkApp3 (mkConst ``List.cons [.zero]) (mkConst ``Row) rowE lit
       return (lit, hs) : RM _).run ctx |>.run' st
-  let rowsE := mkApp (mkConst ``WFOp.rows) opE
-  let body := mkAppN (mkConst ``rowsOk_of_eq) #[ctx.envE, rowsE, lit, eqRefl rowTy lit, hs]
+  let rowTy := mkApp (mkConst ``List [.zero]) (mkConst ``Row)
+  let body := mkAppN (mkConst ``rowsOk_of_eq) #[envE, rowsE, lit, eqRefl rowTy lit, hs]
   let hv := st.haves
   let fvs := hv.map fun (id, _, _) => mkFVar id
   let mut tel := body.abstract fvs
   for k in [0:hv.size] do
     let i := hv.size - 1 - k
     let ty := hv[i]!.2.1
-    unless !ty.hasFVar do throwError "replay_rows: fact {i}'s statement mentions another fact"
+    unless !ty.hasFVar do throwError "replay: fact {i}'s statement mentions another fact"
     tel := Expr.lam (Name.mkSimple s!"h{i}") ty tel .default
   let t2 ← IO.monoMsNow
-  logInfo s!"{op}: {rows.length} rows, {hv.size} shared facts, {st.nodes} rule nodes, {st.searches} searches, {t2 - t0} ms in all"
+  logInfo s!"{tag}: {rows.length} rows, {hv.size} shared facts, {st.nodes} rule nodes, {st.searches} searches, {t2 - t1} ms"
   return mkAppN tel (hv.map fun (_, _, v) => v)
+
+def decPins (C D : Expr) : MetaM (List (Name × VConstant) × List (Name × VDefEq)) := (do
+  return (← decList (decPair decName decConstant) C, ← decList (decPair decName decDefEq) D) : DecM _).run' {}
+
+def replayRows (op : Name) : MetaM Expr := do
+  let opE := mkConst op
+  let some ov ← defValue? op | throwError "replay_rows: {op} is not a definition"
+  let a ← ctorArgs ``WFOp.mk ov
+  let core := Core.coreEnvOf (← evalData (List Core.CoreGroup) a[0]!)
+  let (C, D) ← decPins a[1]! a[2]!
+  replayCore s!"{op}" (mkApp (mkConst ``WFOp.env) opE) (mkApp (mkConst ``defeq_of_lookup) opE)
+    (mkApp (mkConst ``WFOp.rows) opE)
+    (fun n => match core.constants n with | some c => some c | none => List.lookup n C) D
+    (← evalData (List Row) a[3]!)
+
+/-- A proof of `EqnsOk C D E`. -/
+def replayEqns (C D E : Expr) : MetaM Expr := do
+  let (Cv, Dv) ← decPins C D
+  let h := mkApp3 (mkConst ``eqnsOk_of_rows) C D E
+  let .forallE _ hTy _ _ ← inferType h | throwError "replay_eqns: {h}"
+  let rowsE := hTy.appArg!
+  let rows ← (do
+    let Δ := (← decList decExpr (mkConst ``Γ2)).reverse
+    return (← decListW (decPair decExpr (decPair decExpr decExpr)) E).map (Δ, ·) : DecM _).run' {}
+  return mkApp h (← replayCore s!"{E}" (mkApp2 (mkConst ``pinEnv) C D) (mkApp2 (mkConst ``pin_of_lookup) C D) rowsE
+    (List.lookup · Cv) Dv rows)
 
 open Elab Tactic in
 elab "replay_rows " op:ident : tactic => do
@@ -957,6 +1005,28 @@ elab "replay_rows " op:ident : tactic => do
   g.withContext do
     let o ← realizeGlobalConstNoOverloadWithInfo op
     g.assign (← replayRows o)
+
+open Elab Tactic in
+/-- Closes `RowsOk env rows` from the core groups and the pins `C`, `D` that `env` holds (`h`: `D.lookup n = some df`
+in `env`'s own rule list gives `env.defeqs df`). -/
+elab "replay_in " C:ident* " ; " D:ident* " ; " h:ident : tactic => do
+  let g ← getMainGoal
+  g.withContext do
+    let (``RowsOk, #[env, rows]) := (← instantiateMVars (← g.getType)).getAppFnArgs | throwError "replay_in: not RowsOk"
+    let ref (x : Ident) : MetaM Expr := return mkConst (← realizeGlobalConstNoOverloadWithInfo x)
+    let Cv := (← (C.mapM fun c => do decList (decPair decName decConstant) (← ref c) : DecM _).run' {}).toList.flatten
+    let Dv := (← (D.mapM fun d => do decList (decPair decName decDefEq) (← ref d) : DecM _).run' {}).toList.flatten
+    let rowsV ← (decListW (decPair (decListW decExpr) (decPair decExpr (decPair decExpr decExpr))) rows : DecM _).run' {}
+    g.assign (← replayCore s!"{env}" env (← ref h) rows
+      (fun n => match Core.coreEnv.constants n with | some c => some c | none => List.lookup n Cv) Dv rowsV)
+
+open Elab Tactic in
+/-- Closes `EqnsOk C D E`. -/
+elab "replay_eqns" : tactic => do
+  let g ← getMainGoal
+  g.withContext do
+    let (``EqnsOk, #[C, D, E]) := (← instantiateMVars (← g.getType)).getAppFnArgs | throwError "replay_eqns: not EqnsOk"
+    g.assign (← replayEqns C D E)
 
 end
 

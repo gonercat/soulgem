@@ -56,8 +56,8 @@ open Lean Lean4Lean Lean4Lean.VEnv Lean4Lean.VEnv.Glued Lean4Lean.VEnv.EtaTyped 
 
 variable {b : SBlock} {c : SCtor}
 
-theorem recCongr {E : VEnv} (henv : E.Ordered) (F : EtaFacts b c) (hc : b.etaCtor? = some c)
-    (hrec : E.constants (b.recName 0) = some ⟨b.recUvars, b.recType 0⟩) {Γ : List VExpr} {d : Nat}
+theorem recCongr {kp : Soulgem.Spec.KProfile} {E : VEnv} (henv : E.Ordered) (F : EtaFacts kp b c) (hc : b.etaCtor? kp = some c)
+    (hrec : E.constants (b.recName 0) = some ⟨b.recUvars kp, b.recType kp 0⟩) {Γ : List VExpr} {d : Nat}
     (hΓ : b.ParamCtx Γ d)
     (hP : ∀ i < b.nparams, E.IsType b.uvars (b.params.take i).reverse b.params[i]! ∧
       AnnOK E b.uvars (b.params.take i).reverse b.params[i]!) {u : VLevel} (hu : u.WF b.uvars)
@@ -68,15 +68,15 @@ theorem recCongr {E : VEnv} (henv : E.Ordered) (F : EtaFacts b c) (hc : b.etaCto
       (appN (.const (b.recName 0) (u :: ownLevels b.uvars)) (vars d 0 b.nparams ++ [M2, mn, z2])) (.app M1 z1) := by
   have hd := hΓ.2.1
   have hls := ownLevels_wf b.uvars u hu
-  have hlen : (u :: ownLevels b.uvars).length = b.recUvars := by simp [recUvars, F.large, ownLevels]
+  have hlen : (u :: ownLevels b.uvars).length = b.recUvars kp := by simp [recUvars, F.large, ownLevels]
   have hc0 := VEnv.IsDefEq.constDF (Γ := Γ) hrec hls hls hlen (lvs_refl _)
   rw [recType_eta hc, instL_forallTel'] at hc0
   have hT1 := paramArgs henv F hΓ hP u
   have e1 : (tσ .id (vars d 0 b.nparams)).cons M1 = tσ .id (vars d 0 b.nparams ++ [M1]) := tσ_snoc ..
   have e2 : (tσ .id (vars d 0 b.nparams ++ [M1])).cons mn = tσ .id (vars d 0 b.nparams ++ [M1, mn]) := by
     rw [tσ_snoc]; simp
-  have hT2 : TelArgsEq E b.uvars Γ ([b.motiveTy 0, b.minorTy 0 c (b.nparams + 1),
-        appN (b.tconst 0) (vars (b.nparams + 2) 0 b.nparams)].map (VExpr.instL (u :: ownLevels b.uvars)))
+  have hT2 : TelArgsEq E b.uvars Γ ([b.motiveTy kp 0, b.minorTy kp 0 c (b.nparams + 1),
+        appN (b.tconst kp 0) (vars (b.nparams + 2) 0 b.nparams)].map (VExpr.instL (u :: ownLevels b.uvars)))
       (tσ .id (vars d 0 b.nparams)) [M1, mn, z1] [M2, mn, z2]
       ((((tσ .id (vars d 0 b.nparams)).cons M1).cons mn).cons z1) := by
     refine .cons (by rw [tel_motive F hd u]; exact hM) (.cons ?_ (.cons ?_ .nil))
@@ -85,10 +85,10 @@ theorem recCongr {E : VEnv} (henv : E.Ordered) (F : EtaFacts b c) (hc : b.etaCto
   have hT := hT1.toEq.append hT2
   have hc1 : E.IsDefEq b.uvars Γ (.const (b.recName 0) (u :: ownLevels b.uvars))
       (.const (b.recName 0) (u :: ownLevels b.uvars))
-      (forallTel (((List.range b.nparams).map (fun i => b.binder b.params[i]!)).map
+      (forallTel (((List.range b.nparams).map (fun i => b.binder kp b.params[i]!)).map
           (VExpr.instL (u :: ownLevels b.uvars)) ++
-        [b.motiveTy 0, b.minorTy 0 c (b.nparams + 1),
-          appN (b.tconst 0) (vars (b.nparams + 2) 0 b.nparams)].map (VExpr.instL (u :: ownLevels b.uvars)))
+        [b.motiveTy kp 0, b.minorTy kp 0 c (b.nparams + 1),
+          appN (b.tconst kp 0) (vars (b.nparams + 2) 0 b.nparams)].map (VExpr.instL (u :: ownLevels b.uvars)))
         ((VExpr.app (var (b.nparams + 3) b.nparams) (var (b.nparams + 3) (b.nparams + 2))).instL
           (u :: ownLevels b.uvars))) := by
     have h0 := hc0
@@ -116,16 +116,16 @@ theorem telArgs_mono {E E' : VEnv} (hle : E ≤ E') {U : Nat} {Γ : List VExpr} 
   | nil => exact .nil
   | cons ht _ ih => exact .cons (ht.mono hle) ih
 
-structure S1Ctx (env₁ env : VEnv) (b : SBlock) (c : SCtor) (rS : VDefEq) : Prop where
-  H : EtaEnv env₁ b c
+structure S1Ctx (kp : Soulgem.Spec.KProfile) (env₁ env : VEnv) (b : SBlock) (c : SCtor) (rS : VDefEq) : Prop where
+  H : EtaEnv kp env₁ b c
   hle : env₁ ≤ env
   henv : env.Ordered
-  hS : b.etaRuleS = some rS
+  hS : b.etaRuleS kp = some rS
   hdf : env.defeqs rS
   hwf : rS.WF env₁
   hctx : CtxOK env₁ b b.params.reverse b.nparams
 
-theorem param_var_ann {E : VEnv} (H : EtaBase E b c) {Γ : List VExpr} {d : Nat} (hΓ : b.ParamCtx Γ d)
+theorem param_var_ann {kp : Soulgem.Spec.KProfile} {E : VEnv} (H : EtaBase kp E b c) {Γ : List VExpr} {d : Nat} (hΓ : b.ParamCtx Γ d)
     {k : Nat} (hk : k < b.nparams) :
     E.HasType b.uvars Γ (var d k) ((b.params[k]!).liftN (d - k) 0) := by
   have h1 := param_var_typed H.ordered hΓ H.hP hk
@@ -133,7 +133,7 @@ theorem param_var_ann {E : VEnv} (H : EtaBase E b c) {Γ : List VExpr} {d : Nat}
   obtain ⟨u', hc⟩ := conv_weak H hΓ hk ⟨u, hu⟩
   exact .defeqDF hc.symm h1
 
-theorem paramArgs_ann {E : VEnv} (H : EtaBase E b c) {Γ : List VExpr} {d : Nat} (hΓ : b.ParamCtx Γ d) :
+theorem paramArgs_ann {kp : Soulgem.Spec.KProfile} {E : VEnv} (H : EtaBase kp E b c) {Γ : List VExpr} {d : Nat} (hΓ : b.ParamCtx Γ d) :
     TelArgs E b.uvars Γ b.params .id (vars d 0 b.nparams) (tσ .id (vars d 0 b.nparams)) := by
   have hd := hΓ.2.1
   refine TelArgs.of_get _ _ _ (by simp [vars, nparams]) fun a h1 h2 => ?_
@@ -143,11 +143,11 @@ theorem paramArgs_ann {E : VEnv} (H : EtaBase E b c) {Γ : List VExpr} {d : Nat}
   have := param_var_ann H hΓ ha
   simpa using this
 
-theorem eta_inst {env₁ env : VEnv} {rS : VDefEq} (C : S1Ctx env₁ env b c rS) {Γ : List VExpr} {d : Nat}
+theorem eta_inst {kp : Soulgem.Spec.KProfile} {env₁ env : VEnv} {rS : VDefEq} (C : S1Ctx kp env₁ env b c rS) {Γ : List VExpr} {d : Nat}
     (hΓ : b.ParamCtx Γ d) (hok : OnCtx Γ (env₁.IsType b.uvars)) {y : VExpr}
     (hy : env₁.HasType b.uvars Γ y (b.Sd d)) :
     env.IsDefEq b.uvars Γ y (appN (.const c.name (ownLevels b.uvars)) (vars d 0 b.nparams ++
-      (List.range c.fields.length).map (b.projVM 0 c d y))) (b.Sd d) := by
+      (List.range c.fields.length).map (b.projVM kp 0 c d y))) (b.Sd d) := by
   have hd := hΓ.2.1
   have hrS := etaRuleS_eq C.H.hc
   rw [C.hS] at hrS
@@ -180,10 +180,10 @@ theorem eta_inst {env₁ env : VEnv} {rS : VDefEq} (C : S1Ctx env₁ env b c rS)
   have hres : (b.Sd (b.nparams + 1)).subst (tσ .id (vars d 0 b.nparams ++ [y])) = b.Sd d := by
     simpa using Sd_subst_ps hd (b := b) [y]
   have hmk : (appN (.const c.name (ownLevels b.uvars)) (vars (b.nparams + 1) 0 b.nparams ++
-      (List.range c.fields.length).map (b.projVM 0 c (b.nparams + 1) (var (b.nparams + 1) b.nparams)))).subst
+      (List.range c.fields.length).map (b.projVM kp 0 c (b.nparams + 1) (var (b.nparams + 1) b.nparams)))).subst
         (tσ .id (vars d 0 b.nparams ++ [y])) =
       appN (.const c.name (ownLevels b.uvars)) (vars d 0 b.nparams ++
-        (List.range c.fields.length).map (b.projVM 0 c d y)) := by
+        (List.range c.fields.length).map (b.projVM kp 0 c d y)) := by
     rw [subst_appN']
     simp only [VExpr.subst, List.map_append, List.map_map]
     have h1 := subst_vars_ps hd [y]

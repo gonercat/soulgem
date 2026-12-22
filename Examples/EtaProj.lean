@@ -113,29 +113,31 @@ theorem hasTypeCB_sound {env : VEnv} {U : Nat} {Γ : List VExpr} {e A : VExpr}
   · cases h
 
 
-theorem prod_add_isSome : (Prod_block.add Core.coreEnv).isSome = true := by decide +kernel
+abbrev kp : KProfile := .k436
+
+theorem prod_add_isSome : (Prod_block.add kp Core.coreEnv).isSome = true := by decide +kernel
 
 /-- `Prod` over the core logic, with its eta rule. -/
-def prodEnv : VEnv := Prod_block.addEta ((Prod_block.add Core.coreEnv).get prod_add_isSome)
+def prodEnv : VEnv := Prod_block.addEta kp ((Prod_block.add kp Core.coreEnv).get prod_add_isSome)
 
-theorem prod_admitted : Admits Core.coreEnv prodEnv [RBlock.plain Prod_block] :=
+theorem prod_admitted : Admits kp Core.coreEnv prodEnv [RBlock.plain Prod_block] :=
   .plain .base (Prod_block.checkWF_sound (by decide +kernel))
     (Option.eq_some_of_isSome prod_add_isSome)
     (Soulgem.Nested.newNotLit_plain (Option.eq_some_of_isSome prod_add_isSome) (by decide +kernel))
 
-theorem prod_etaRule_isSome : Prod_block.etaRule.isSome = true := by decide +kernel
+theorem prod_etaRule_isSome : (Prod_block.etaRule kp).isSome = true := by decide +kernel
 
-theorem prod_etaCtor_isSome : Prod_block.etaCtor?.isSome = true := by decide +kernel
+theorem prod_etaCtor_isSome : (Prod_block.etaCtor? kp).isSome = true := by decide +kernel
 
-def prodMk : SCtor := Prod_block.etaCtor?.get prod_etaCtor_isSome
+def prodMk : SCtor := (Prod_block.etaCtor? kp).get prod_etaCtor_isSome
 
 def prodNames : List Name := [`Prod.fst, `Prod.snd]
 
 def prodNm : Nat → Name := (prodNames.getD · .anonymous)
 
-def fstDef : VDefVal := Prod_block.projDefVal `Prod.fst prodNm prodMk 0
+def fstDef : VDefVal := Prod_block.projDefVal kp `Prod.fst prodNm prodMk 0
 
-def sndDef : VDefVal := Prod_block.projDefVal `Prod.snd prodNm prodMk 1
+def sndDef : VDefVal := Prod_block.projDefVal kp `Prod.snd prodNm prodMk 1
 
 theorem fst_infer_none : Checks.infer prodEnv 2 [] fstDef.value = none := by decide +kernel
 
@@ -155,25 +157,25 @@ theorem snd_add_isSome : (fstEnv.addConst sndDef.name sndDef.toVConstant).isSome
 def sndEnv : VEnv :=
   ((fstEnv.addConst sndDef.name sndDef.toVConstant).get snd_add_isSome).addDefEq sndDef.toDefEq
 
-theorem snd_admitted : Admits Core.coreEnv sndEnv [RBlock.plain Prod_block] :=
+theorem snd_admitted : Admits kp Core.coreEnv sndEnv [RBlock.plain Prod_block] :=
   .def (.def prod_admitted fst_wf (Option.eq_some_of_isSome fst_add_isSome) (by decide)) snd_wf
     (Option.eq_some_of_isSome snd_add_isSome) (by decide)
 
 deriving instance DecidableEq for VConstant
 
 theorem sndEnv_constants : ∀ i < prodNames.length, sndEnv.constants (prodNames.getD i .anonymous) =
-    some ⟨Prod_block.uvars, Prod_block.projTyP prodNm prodMk i⟩ := by
+    some ⟨Prod_block.uvars, Prod_block.projTyP kp prodNm prodMk i⟩ := by
   decide +kernel
 
 theorem sndEnv_defeqs : ∀ i < prodNames.length, (prodMk.fields[i]!).sort.isAlwaysZero = false →
-    sndEnv.defeqs (Prod_block.projDefVal (prodNames.getD i .anonymous) prodNm prodMk i).toDefEq
+    sndEnv.defeqs (Prod_block.projDefVal kp (prodNames.getD i .anonymous) prodNm prodMk i).toDefEq
   | 0, _, _ => .inr (by
       rw [addConst_defeqs (Option.eq_some_of_isSome snd_add_isSome)]; exact .inl rfl)
   | 1, _, _ => .inl rfl
   | _ + 2, h, _ => by simp only [prodNames, List.length_cons, List.length_nil] at h; omega
 
 theorem prod_etaProj_admitted :
-    Admits Core.coreEnv (sndEnv.addDefEq (Prod_block.etaRuleP prodNm prodMk))
+    Admits kp Core.coreEnv (sndEnv.addDefEq (Prod_block.etaRuleP prodNm prodMk))
       [RBlock.plain Prod_block] :=
   .etaProj snd_admitted (List.mem_singleton.mpr rfl) (Option.eq_some_of_isSome prod_etaCtor_isSome)
     (by decide +kernel) sndEnv_constants sndEnv_defeqs

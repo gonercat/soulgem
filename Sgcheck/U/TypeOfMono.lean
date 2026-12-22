@@ -55,14 +55,14 @@ theorem inferK_monoT {look : Name → Option (List Name × Expr)} {kv : RecView}
     OLe (inferK look kv typeOf site n Γ e) (inferK look kv typeOf' site n Γ e) :=
   inferW_monoT (whnfK_monoT hT n) _ hT _ n Γ e
 
-theorem trGo_monoT {look : Name → Option (List Name × Expr)} {kv : RecView}
+theorem trGo_monoT {kp : Soulgem.Spec.KProfile} {look : Name → Option (List Name × Expr)} {kv : RecView}
     {typeOf typeOf' : Name → Option (List Name × Expr)} (hT : ∀ c, OLe (typeOf c) (typeOf' c))
     (hl : ∀ s, (typeOf (litName s)).isSome = (typeOf' (litName s)).isSome ∧
       (typeOf (litNameQ s)).isSome = (typeOf' (litNameQ s)).isSome ∧
       (typeOf (litNameV s)).isSome = (typeOf' (litNameV s)).isSome)
     {rec : List RBlock} {Us : List Name} {n : Nat} {tr tr' : List Expr → Expr → Option VExpr}
     (htr : ∀ Γ e, OLe (tr Γ e) (tr' Γ e)) :
-    ∀ Γ e, OLe (trGo look kv typeOf rec Us n tr Γ e) (trGo look kv typeOf' rec Us n tr' Γ e) := by
+    ∀ Γ e, OLe (trGo kp look kv typeOf rec Us n tr Γ e) (trGo kp look kv typeOf' rec Us n tr' Γ e) := by
   intro Γ e
   induction e generalizing Γ with
   | app f a hm1 hm2 => simp only [trGo]; omono
@@ -71,27 +71,28 @@ theorem trGo_monoT {look : Name → Option (List Name × Expr)} {kv : RecView}
   | mdata _ e hm1 => simp only [trGo]; omono
   | letE _ t v b _ hm1 hm2 _ => have hm3 := htr; simp only [trGo]; omono
   | proj S i e hm1 =>
-    have hm2 := htr; have hm3 := whnfK_monoT (look := look) (kv := kv) hT (site := siteInfo kv.core rec) n
-    have hm4 := inferK_monoT (look := look) (kv := kv) hT (site := siteInfo kv.core rec) n
+    have hm2 := htr; have hm3 := whnfK_monoT (look := look) (kv := kv) hT (site := siteInfo kp kv.core rec) n
+    have hm4 := inferK_monoT (look := look) (kv := kv) hT (site := siteInfo kp kv.core rec) n
     simp only [trGo]; omono
   | lit l =>
     refine ⟨fun r h => ?_⟩
-    simp only [trGo, Option.some.injEq] at h ⊢
-    subst h
     cases l with
-    | natVal m => rfl
+    | natVal m => simp only [trGo, Option.some.injEq] at h ⊢; subst h; rfl
     | strVal s =>
+      simp only [trGo, Option.some.injEq] at h ⊢
+      subst h
       obtain ⟨h1, h2, h3⟩ := hl s
       simp only [litImage, litRoot, h1, h2, h3]
+    | byteArrayVal _ => simp only [trGo, reduceCtorEq] at h
   | _ => first | exact OLe.none' _ | (simp only [trGo]; omono)
 
-theorem trF_monoT {look : Name → Option (List Name × Expr)} {kv : RecView}
+theorem trF_monoT {kp : Soulgem.Spec.KProfile} {look : Name → Option (List Name × Expr)} {kv : RecView}
     {typeOf typeOf' : Name → Option (List Name × Expr)} (hT : ∀ c, OLe (typeOf c) (typeOf' c))
     (hl : ∀ s, (typeOf (litName s)).isSome = (typeOf' (litName s)).isSome ∧
       (typeOf (litNameQ s)).isSome = (typeOf' (litNameQ s)).isSome ∧
       (typeOf (litNameV s)).isSome = (typeOf' (litNameV s)).isSome)
     {rec : List RBlock} {Us : List Name} :
-    ∀ (n : Nat) Γ e, OLe (trF look kv typeOf rec Us n Γ e) (trF look kv typeOf' rec Us n Γ e) := by
+    ∀ (n : Nat) Γ e, OLe (trF kp look kv typeOf rec Us n Γ e) (trF kp look kv typeOf' rec Us n Γ e) := by
   intro n
   induction n with
   | zero => intro Γ e; exact OLe.none' _

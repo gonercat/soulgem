@@ -157,11 +157,20 @@ theorem koe_cval (d : JV) : KOE (Rd.cval d) := by
 
 macro "koe" : tactic => `(tactic| (repeat' (first | exact koe_pure _ | exact koe_throw _ | exact koe_cval _ | (apply koe_listMapM; intro _) | (apply koe_arrayMapM; intro _) | refine koe_bind ?_ fun _ => ?_ | (apply Keeps.koe; keeps) | split)))
 
+theorem koe_modify (g : Dec → Dec) (hg : ∀ s, (g s).out = s.out ∧ (g s).eids = s.eids) :
+    KOE (modify g : DM Unit) := by
+  intro s a s' h; cases h; exact hg s
+
+theorem koe_flags (t : JV) : KOE (Rd.flags? t) := by
+  unfold Rd.flags?
+  dsimp only
+  repeat' (first | exact koe_pure _ | exact koe_throw _ | (apply koe_modify; intro _; exact ⟨rfl, rfl⟩) | refine koe_bind ?_ fun _ => ?_ | split | (apply Keeps.koe; keeps))
+
 set_option maxHeartbeats 1000000 in
 theorem inductive_koe (d : JV) : KOE (Rd.inductive_ d) := by
   unfold Rd.inductive_
   dsimp only
-  repeat' (first | exact koe_pure _ | exact koe_throw _ | exact koe_cval _ | (apply koe_listMapM; intro _) | (apply koe_arrayMapM; intro _) | refine koe_bind ?_ fun _ => ?_ | split)
+  repeat' (first | exact koe_pure _ | exact koe_throw _ | exact koe_cval _ | exact koe_flags _ | (apply koe_modify; intro _; exact ⟨rfl, rfl⟩) | (apply koe_listMapM; intro _) | (apply koe_arrayMapM; intro _) | refine koe_bind ?_ fun _ => ?_ | split)
   all_goals (try (apply Keeps.koe; keeps; done))
   all_goals (try (apply koe_listMapM))
 theorem declOf_spec {j : JV} {s s' : Dec} {k : KDecl} (h : Rd.declOf j s = .ok (k, s')) (hc : s.cur = #[]) :
@@ -438,9 +447,11 @@ theorem record_eid {j : JV} {s s' : Dec} (hI : EidInv s) (h : Rd.record j s = .o
     · cases h4; exact hI.congr (by rfl) (by rfl) (by rfl)
     · obtain ⟨u, s3, h5, h6⟩ := bind_inv h4; cases h5
 
-theorem decodeLine_eid {s s' : Dec} {l : ByteArray} (hI : EidInv s) (h : decodeLine s l = .ok s') : EidInv s' := by
-  unfold decodeLine at h
+theorem decodeLine_eid {s s' : Dec} {l : ByteArray} (hI : EidInv s) (h : decodeLineAny s l = .ok s') : EidInv s' := by
+  unfold decodeLineAny at h
   simp only at h
+  split at h
+  · cases h
   split at h
   · cases h
   · rename_i j hj
@@ -451,13 +462,13 @@ theorem decodeLine_eid {s s' : Dec} {l : ByteArray} (hI : EidInv s) (h : decodeL
       exact record_eid (s := { s with line := s.line + 1 }) (EidInv.congr (d := s) rfl rfl rfl hI) hp
     · cases h
 
-theorem decodeLines_eid {ls : List ByteArray} {s s0 : Dec} (hI : EidInv s0) (h : ls.foldlM decodeLine s0 = .ok s) :
+theorem decodeLines_eid {ls : List ByteArray} {s s0 : Dec} (hI : EidInv s0) (h : ls.foldlM decodeLineAny s0 = .ok s) :
     EidInv s := by
   induction ls generalizing s0 with
   | nil => simp only [List.foldlM_nil] at h; cases h; exact hI
   | cons l ls ih =>
     simp only [List.foldlM_cons] at h
-    cases h1 : decodeLine s0 l with
+    cases h1 : decodeLineAny s0 l with
     | error e => rw [h1] at h; cases h
     | ok s1 => rw [h1] at h; exact ih (decodeLine_eid hI h1) h
 

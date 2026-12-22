@@ -19,7 +19,7 @@ section Obs
 open Soulgem.Spec
 variable {K : Base} {P : RowKind}
 
-theorem raw_typeRow_TT (hP : P.Mono) {b : SBlock} {c : SCtor} (hc : b.etaCtor? = some c)
+theorem raw_typeRow_TT {kp : Soulgem.Spec.KProfile} (hP : P.Mono) {b : SBlock} {c : SCtor} (hc : b.etaCtor? kp = some c)
     (hT : ∀ O ls, P O (b.types[0]!).name ls = typeRow K b 0 O ls)
     {L : List VLevel} {as : List VExpr} (hlen : as.length = b.nparams) {σ : Subst} {ρ : SEnv} {τ : Tok}
     (h : Raw K (rowO K P) (appN (.const (b.types[0]!).name L) as) σ ρ τ) :
@@ -79,7 +79,7 @@ namespace Soulgem.Spec
 namespace SBlock
 open Lean Lean4Lean Lean4Lean.VEnv Lean4Lean.VEnv.Glued Soulgem.BlockModel Soulgem.Nested
 
-theorem ctor_type_eta {E : VEnv} {b : SBlock} {c : SCtor} (F : EtaFacts b c) (_hc : b.etaCtor? = some c)
+theorem ctor_type_eta {kp : Soulgem.Spec.KProfile} {E : VEnv} {b : SBlock} {c : SCtor} (F : EtaFacts kp b c) (_hc : b.etaCtor? kp = some c)
     (hF : CtorFacts E b 0 0) :
     c.type = Soulgem.forallTel (c.paramTys b.nparams ++ c.fields.map (·.ty))
       (b.indApp 0 (b.nparams + c.fields.length) c.idx) := by
@@ -87,7 +87,7 @@ theorem ctor_type_eta {E : VEnv} {b : SBlock} {c : SCtor} (F : EtaFacts b c) (_h
   rw [iCtor_eta F] at h
   rw [h, ← BlockModel.forallTel_append, spec_forallTel_eq]
 
-theorem chain_facts {K : Base} {E : VEnv} {b : SBlock} {c : SCtor} (F : EtaFacts b c) (hc : b.etaCtor? = some c)
+theorem chain_facts {kp : Soulgem.Spec.KProfile} {K : Base} {E : VEnv} {b : SBlock} {c : SCtor} (F : EtaFacts kp b c) (hc : b.etaCtor? kp = some c)
     (hF : CtorFacts E b 0 0) (hle : E ≤ K.env) (hcC : E.constants c.name = some ⟨b.uvars, c.type⟩)
     {P : Tok → Prop} {m T : VExpr} {fs : List (VExpr × VExpr × List Tok)} {I : Name} {L : List VLevel}
     (hη : K.etaT I) (hok : ChainOK K P m T fs (.cnil I c.name L)) :

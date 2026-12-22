@@ -74,7 +74,7 @@ theorem typeRow_fty (hP : P.Mono) {b : SBlock} {d : Nat}
     show (∃ l, _) ∧ ∃ l', _
     exact ⟨⟨_, (obs_sort ..).2 ⟨_, rfl, lv_refl⟩⟩, hreal⟩
 
-theorem ctorRow_chain (hP : P.Mono) {b : SBlock} {d q : Nat}
+theorem ctorRow_chain {kp : Soulgem.Spec.KProfile} (hP : P.Mono) {b : SBlock} {d q : Nat}
     (hT : ∀ O ls, P O (b.types[d]!).name ls = typeRow K b d O ls)
     (hC : ∀ O ls, P O (iCtor b d q).name ls = ctorRow b d (iCtor b d q) ls)
     (hcT : K.env.constants (b.types[d]!).name = some ⟨b.uvars, (b.types[d]!).type⟩)
@@ -82,18 +82,18 @@ theorem ctorRow_chain (hP : P.Mono) {b : SBlock} {d q : Nat}
     {E : VEnv} (hE : E.Ordered) (hv : Valid K (rowO K P) E) (hF : CtorFacts E b d q)
     (hidx : (iCtor b d q).idx.length = (b.types[d]!).indices.length)
     {ls : List VLevel} (hls : ∀ l ∈ ls, l.WF K.U)
-    (hl : ¬b.level.inst (blockLs b ls) ≈ .zero)
+    (hl : ¬b.level.inst (blockLs kp b ls) ≈ .zero)
     {esM esC : List (VExpr × VExpr × List Tok)} {σM : Subst} {ρM : SEnv}
-    (hM : TelRaw K (rowO K P) (midTgt b d q ls) .id ρnil esM σM ρM)
-    (hCt : TelRaw K (rowO K P) (ctorTel b d q ls) .id ρnil esC σM ρM)
+    (hM : TelRaw K (rowO K P) (midTgt kp b d q ls) .id ρnil esM σM ρM)
+    (hCt : TelRaw K (rowO K P) (ctorTel kp b d q ls) .id ρnil esC σM ρM)
     (h2 : esC.map (·.2) = esM.map (·.2))
     (hη : K.etaT (b.types[d]!).name → ∃ f ∈ esC.drop b.nparams, f.2.2 ≠ [])
     (hηI : K.etaT (b.types[d]!).name → (b.types[d]!).indices = []) :
-    rowO K P (iCtor b d q).name (blockLs b ls)
+    rowO K P (iCtor b d q).name (blockLs kp b ls)
       (lamN esC (mkChain (esC.drop b.nparams)
-        (.cnil (b.types[d]!).name (iCtor b d q).name (blockLs b ls)))) := by
-  have hLwf := blockLs_wf (b := b) hls
-  have hLlen : (blockLs b ls).length = b.uvars := by simp [blockLs, SBlock.blockLevels]
+        (.cnil (b.types[d]!).name (iCtor b d q).name (blockLs kp b ls)))) := by
+  have hLwf := blockLs_wf (kp := kp) (b := b) hls
+  have hLlen : (blockLs kp b ls).length = b.uvars := by simp [blockLs, SBlock.blockLevels]
   have hCl : esC.length = b.nparams + (iCtor b d q).fields.length := by
     rw [TelRaw.length_eq hCt]; simp [ctorTel, hF.plen]
   have hMl : esM.length = b.nparams + (iCtor b d q).fields.length := by
@@ -101,13 +101,13 @@ theorem ctorRow_chain (hP : P.Mono) {b : SBlock} {d q : Nat}
   obtain ⟨hσC, hρC⟩ := TelRaw.ent hCt
   obtain ⟨esT, σT, ρT, hTt, hTa, hTtake⟩ := tyTel_of_mid henv hΓ₀ hE hv hF hidx hLwf hM
   have hind := typeRow_ind henv hΓ₀ hP hT hcT hE hv hF.types hLwf hLlen hTt
-  have e : (iCtor b d q).type.instL (blockLs b ls) = Soulgem.forallTel (ctorTel b d q ls)
-      ((b.indApp d (b.nparams + (iCtor b d q).fields.length) (iCtor b d q).idx).instL (blockLs b ls)) := by
+  have e : (iCtor b d q).type.instL (blockLs kp b ls) = Soulgem.forallTel (ctorTel kp b d q ls)
+      ((b.indApp d (b.nparams + (iCtor b d q).fields.length) (iCtor b d q).idx).instL (blockLs kp b ls)) := by
     rw [hF.shape, ← BlockModel.forallTel_append, spec_forallTel_eq, instL_forallTel, ctorTel]
-  have hres : (b.indApp d (b.nparams + (iCtor b d q).fields.length) (iCtor b d q).idx).instL (blockLs b ls) =
-      appN (.const (b.types[d]!).name (blockLs b ls))
+  have hres : (b.indApp d (b.nparams + (iCtor b d q).fields.length) (iCtor b d q).idx).instL (blockLs kp b ls) =
+      appN (.const (b.types[d]!).name (blockLs kp b ls))
         ((Spec.vars (b.nparams + (iCtor b d q).fields.length) 0 b.nparams ++ (iCtor b d q).idx).map
-          (VExpr.instL (blockLs b ls))) := by
+          (VExpr.instL (blockLs kp b ls))) := by
     unfold SBlock.indApp
     rw [spec_appN_eq, instL_appN]
     simp only [VExpr.instL, ownLevels_inst hLlen]
@@ -129,12 +129,12 @@ theorem ctorRow_chain (hP : P.Mono) {b : SBlock} {d q : Nat}
     rw [hpa, List.length_drop, hCl, show b.nparams + (iCtor b d q).fields.length -
       (b.nparams + (iCtor b d q).fields.length - b.nparams) = b.nparams by omega, h3, ← List.map_append,
       List.take_append_drop]
-  have hm : K.env.HasType K.U K.Γ (.const (iCtor b d q).name (blockLs b ls))
-      (Soulgem.forallTel (ctorTel b d q ls)
-        ((b.indApp d (b.nparams + (iCtor b d q).fields.length) (iCtor b d q).idx).instL (blockLs b ls))) := by
+  have hm : K.env.HasType K.U K.Γ (.const (iCtor b d q).name (blockLs kp b ls))
+      (Soulgem.forallTel (ctorTel kp b d q ls)
+        ((b.indApp d (b.nparams + (iCtor b d q).fields.length) (iCtor b d q).idx).instL (blockLs kp b ls))) := by
     rw [← e]; exact .constDF hcC hLwf hLwf hLlen (lvs_refl _)
   rw [rowO_fix hP]
-  refine ⟨⟨blockLs b ls, hLwf, lvs_refl _, ?_⟩, _, hcC, ?_⟩
+  refine ⟨⟨blockLs kp b ls, hLwf, lvs_refl _, ?_⟩, _, hcC, ?_⟩
   · rw [hC]
     exact ⟨esC.take b.nparams, esC.drop b.nparams, by rw [List.take_append_drop], by simp [hCl],
       by simp [hCl]⟩
@@ -147,21 +147,21 @@ theorem ctorRow_chain (hP : P.Mono) {b : SBlock} {d q : Nat}
   rw [hres] at e hm hT0
   rw [e]
   generalize hA : (Spec.vars (b.nparams + (iCtor b d q).fields.length) 0 b.nparams ++ (iCtor b d q).idx).map
-    (VExpr.instL (blockLs b ls)) = A at e hm hT0 hTa ⊢
+    (VExpr.instL (blockLs kp b ls)) = A at e hm hT0 hTa ⊢
   refine real_lamN_closed henv hΓ₀ hE hv hT0 hm hCt ?_
   refine real_mkChain ?_ ?_
   · unfold ChainOK
-    refine ⟨b.level.inst (blockLs b ls), esT.map (fun e => (e.1, e.2.1)), ⟨b.uvars, (iCtor b d q).type⟩,
-      (appN (.const (b.types[d]!).name (blockLs b ls)) A).subst σM, A.map (VExpr.subst · σM), hl, ?_, hcC,
+    refine ⟨b.level.inst (blockLs kp b ls), esT.map (fun e => (e.1, e.2.1)), ⟨b.uvars, (iCtor b d q).type⟩,
+      (appN (.const (b.types[d]!).name (blockLs kp b ls)) A).subst σM, A.map (VExpr.subst · σM), hl, ?_, hcC,
       ?_, ?_, ?_, ?_, fun h => ⟨hη h, ?_⟩, ?_⟩
     · exact Down.self ((raw_appN _ _ _).2 ⟨esT, hind, forall₂_imp (fun _ _ h => ⟨Or.inl h.1, h.2⟩) hTa⟩)
-    · show piInst ((iCtor b d q).type.instL (blockLs b ls)) .id _ = _
+    · show piInst ((iCtor b d q).type.instL (blockLs kp b ls)) .id _ = _
       rw [hca, e, hσC]
       exact piInst_forallTel _ _ _ _ (TelRaw.length_eq hCt)
     · rw [subst_appN, spine_appN]; rfl
     · exact forall₂_map (f := fun e => (e.1, e.2.1)) (g := (VExpr.subst · σM))
         (S := fun a r => TmEq K a.1 a.2 r) (fun _ _ h => Or.inl h.1) hTa
-    · show K.env.IsDefEq K.U K.Γ _ (appN (.const (iCtor b d q).name (blockLs b ls))
+    · show K.env.IsDefEq K.U K.Γ _ (appN (.const (iCtor b d q).name (blockLs kp b ls))
         (chainArgs ⟨b.uvars, (iCtor b d q).type⟩ _ _)) _
       rw [hca]
       exact hasType_appN_tel hCt (by rw [subst_id]; exact hm)
@@ -176,7 +176,7 @@ theorem ctorRow_chain (hP : P.Mono) {b : SBlock} {d q : Nat}
       intro k hk
       have hk' : k < (iCtor b d q).fields.length := by simp at hk; omega
       have hp : b.nparams + k < esC.length := by omega
-      have hq : b.nparams + k < (ctorTel b d q ls).length := by rw [← TelRaw.length_eq hCt]; exact hp
+      have hq : b.nparams + k < (ctorTel kp b d q ls).length := by rw [← TelRaw.length_eq hCt]; exact hp
       obtain ⟨hD, hDt, -⟩ := (telAt_of_telRaw hCt).2 (b.nparams + k) hp hq
       have h3 : ((esT.map fun e => (e.1, e.2.1)).take b.nparams).map Prod.snd =
           (esC.take b.nparams).map (·.2.1) := by rw [hCM]; simp [Function.comp_def]
@@ -187,21 +187,21 @@ theorem ctorRow_chain (hP : P.Mono) {b : SBlock} {d q : Nat}
           (b.nparams + (iCtor b d q).fields.length - b.nparams) = b.nparams by omega, h3,
           ← List.map_append, ← List.take_add]
         rfl
-      have hp2 := piInst_forallTel_append ((ctorTel b d q ls).take (b.nparams + k))
-        ((ctorTel b d q ls).drop (b.nparams + k)) (appN (.const (b.types[d]!).name (blockLs b ls)) A) .id
+      have hp2 := piInst_forallTel_append ((ctorTel kp b d q ls).take (b.nparams + k))
+        ((ctorTel kp b d q ls).drop (b.nparams + k)) (appN (.const (b.types[d]!).name (blockLs kp b ls)) A) .id
         (esC.take (b.nparams + k))
         (by simp [hCl]; omega)
       rw [List.take_append_drop, List.drop_eq_getElem_cons hq] at hp2
       refine ⟨by rw [List.getElem_drop, hD]; exact hDt, (esC.drop b.nparams)[k].1, ?B, ?hpi, .inl rfl⟩
-      show piInst ((iCtor b d q).type.instL (blockLs b ls)) .id _ = _
+      show piInst ((iCtor b d q).type.instL (blockLs kp b ls)) .id _ = _
       rw [hargs, e, List.getElem_drop, hD]
       exact hp2
   · intro k hk
     have hk' : k < (iCtor b d q).fields.length := by simp [hCl] at hk; omega
     have hp : b.nparams + k < esC.length := by omega
-    have hq : b.nparams + k < (ctorTel b d q ls).length := by rw [← TelRaw.length_eq hCt]; exact hp
+    have hq : b.nparams + k < (ctorTel kp b d q ls).length := by rw [← TelRaw.length_eq hCt]; exact hp
     obtain ⟨hD, -, hx⟩ := (telAt_of_telRaw hCt).2 (b.nparams + k) hp hq
-    have hct : (ctorTel b d q ls)[b.nparams + k] = ((iCtor b d q).fields[k]!).ty.instL (blockLs b ls) := by
+    have hct : (ctorTel kp b d q ls)[b.nparams + k] = ((iCtor b d q).fields[k]!).ty.instL (blockLs kp b ls) := by
       simp only [ctorTel, List.getElem_map]
       rw [List.getElem_append_right (by rw [hF.plen]; omega), List.getElem_map, getElem!_pos _ k hk']
       simp [hF.plen]
@@ -209,11 +209,11 @@ theorem ctorRow_chain (hP : P.Mono) {b : SBlock} {d q : Nat}
     rw [eget]
     rw [hct] at hD hx
     rw [hD]
-    have hMu : TelRaw K (rowO K P) ((midTgt b d q ls).take (b.nparams + k) ++
-        (midTgt b d q ls).drop (b.nparams + k)) .id ρnil esM σM ρM := by
+    have hMu : TelRaw K (rowO K P) ((midTgt kp b d q ls).take (b.nparams + k) ++
+        (midTgt kp b d q ls).drop (b.nparams + k)) .id ρnil esM σM ρM := by
       rw [List.take_append_drop]; exact hM
     obtain ⟨σ1, ρ1, hM1, -⟩ := TelRaw.split hMu
-    have hpl : ((midTgt b d q ls).take (b.nparams + k)).length = b.nparams + k := by
+    have hpl : ((midTgt kp b d q ls).take (b.nparams + k)).length = b.nparams + k := by
       simp [midTgt, SBlock.nparams]; omega
     rw [hpl] at hM1
     obtain ⟨hσ1, hρ1⟩ := TelRaw.ent hM1
@@ -244,9 +244,9 @@ theorem ctorRow_chain (hP : P.Mono) {b : SBlock} {d q : Nat}
 end CtorRow
 
 open Soulgem.Spec Soulgem.Nested Soulgem.BlockModel in
-def BlockAt (b : SBlock) (E : VEnv) : Prop :=
+def BlockAt (kp : Soulgem.Spec.KProfile) (b : SBlock) (E : VEnv) : Prop :=
   ∃ env₀ envT env₂ env₃, b.WF env₀ ∧ b.withTypes env₀ = some envT ∧ addFold envT (ctorConsts b) = some env₂ ∧
-    addFold env₂ (recConsts b) = some env₃ ∧ env₃ ≤ E
+    addFold env₂ (recConsts kp b) = some env₃ ∧ env₃ ≤ E
 
 
 end Glued

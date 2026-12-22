@@ -45,7 +45,6 @@ def vB (x : VExpr) : VExpr := appN (.const ``And []) [vC x, vD x]
 def templRows : List (List VExpr × VExpr × VExpr × VExpr) :=
   [([natTy, natTy], ltV (.bvar 1) (.bvar 0), leV (natSuccV (.bvar 1)) (.bvar 0), .sort .zero),
    ([], templBnd, natPowV (natB 2) (natB 32), natTy),
-   ([listCharTy], .app (.const ``String.ofList []) (.bvar 0), templOf (.bvar 0), strTy),
    ([natTy, ltV (.bvar 0) templBnd], .app (.const ``UInt32.isValidChar []) uvalB,
      .app (.const ``Nat.isValidChar []) (.bvar 1), .sort .zero),
    ([natTy], ofNatV (.bvar 0), .bvar 0, natTy)]

@@ -33,8 +33,10 @@ theorem shiftRight_facts : ShrFacts shiftRightEnv :=
     (shiftRightOp.addFacts shiftRightPins_ok (by decide +kernel) add_eqns_ok)
     (div_facts.mono (shiftRightOp.liftOp (o' := divOp) shiftRightPins_ok rfl (by decide +kernel)))
 
-theorem shiftRight_step {env : VEnv} {U : Nat} {Γ : List VExpr} (hG : Core.coreEnvOf [.eq] ≤ env)
-    (hB : PinCore shiftRightConsts shiftRightDefs env) (hN : Soulgem.SpecK.NatIn env) (a b : Nat) :
+theorem shiftRight_step {kp : Soulgem.Spec.KProfile}
+    {env : VEnv} {U : Nat} {Γ : List VExpr} (hG : Core.coreEnvOf [.eq] ≤ env)
+    (hB : PinCore shiftRightConsts shiftRightDefs env)
+    (hN : Soulgem.SpecK.NatIn kp env) (a b : Nat) :
     env.IsDefEq U Γ (NatStep.shr a b).lhsB (NatStep.shr a b).rhsB (NatStep.shr a b).ty :=
   shiftRightOp.step shiftRight_facts hG hB hN a b
 

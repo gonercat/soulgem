@@ -3,6 +3,7 @@ module
 public meta import Sgcheck.U.Inst
 public import Sgcheck.U.SoundWhnf
 public import Sgcheck.U.SoundInfer
+public import Sgcheck.U.UnitLike
 import all Init.Data.ByteArray.Lex
 import all Init.Data.Iterators.Basic
 import all Init.Data.Iterators.Consumers.Loop
@@ -187,16 +188,160 @@ end
 section
 variable {env : VEnv} {U : Nat} {cx : Cx} {n : Nat}
 
+theorem ok_recMissing {st : St} {s : Nat} (hS : StOK env U st) (hs : s < st.s.size) :
+    Ok env U (M.recMissing cx s) st (fun _ _ => True) := by
+  unfold M.recMissing
+  refine ok_bind _ (ok_spine hS hs) fun sp st₁ hS₁ _ _ => ?_
+  refine ok_bind _ (ok_node hS₁) fun nd st₂ hS₂ _ _ => ?_
+  repeat' (first | exact ok_pure _ hS₂ trivial | split)
+
+theorem EqTQ.of_eqQ {st : St} {t s : Nat} (h : EqQ env U t s true st) : EqTQ env U t s st :=
+  fun h0t h0s Γ0 l Γ' hlen hft hfs hl hΓ _ hT hS => h rfl h0t h0s Γ0 l Γ' hlen hft hfs hl hΓ ⟨_, hT⟩ ⟨_, hS⟩
+
+theorem EqQ.of_tq (hM : MetaK env) {st : St} (hst : st.s.Inv) {t s tT sT : Nat} (ht : InferQ env U t tT st)
+    (hs : InferQ env U s sT st) (hT : EqQ env U tT sT true st)
+    (h : st.s.rng t = 0 → st.s.rng s = 0 → EqTQ env U t s st) : EqQ env U t s true st := by
+  intro _ h0t h0s Γ0 l Γ' hlen hft hfs hl hΓ hwt hws
+  obtain ⟨htT0, hftT, -⟩ := ht.2 h0t
+  obtain ⟨hsT0, hfsT, -⟩ := hs.2 h0s
+  have h1 := InferQ.hit hst ht h0t hft hl hΓ hwt
+  have h2 := InferQ.hit hst hs h0s hfs hl hΓ hws
+  have h3 := EqQ.hit hst hT htT0 hsT0 (Store.Fits.sub hst hft hftT) (Store.Fits.sub hst hfs hfsT) hl hΓ
+    (wf_of_hasType hM hΓ h1) (wf_of_hasType hM hΓ h2)
+  exact h h0t h0s h0t h0s Γ0 l Γ' hlen hft hfs hl hΓ _ (hasType_of_red hM hΓ h1 fun _ => h3) h2
+
+theorem EqTQ.of_app_fvar (hM : MetaK env) {st : St} (hs : st.s.Inv) {t s T W A B x t1 s1 : Nat}
+    (hT : InferQ env U s T st) (hW : RedQ env U T W st) (hWn : st.s.nodes[W]? = some (.pi A B))
+    (hxn : st.s.nodes[x]? = some (.fvar (max (st.s.lvl t) (st.s.lvl s)) A))
+    (ht1 : st.s.nodes[t1]? = some (.app t x)) (hs1 : st.s.nodes[s1]? = some (.app s x))
+    (h : EqTQ env U t1 s1 st) : EqTQ env U t s st := by
+  intro h0t h0s Γ0 l Γ' hlen hft hfs hl hΓ C htC hsC
+  obtain ⟨h0T, hfT, -⟩ := hT.2 h0s
+  have FT := Store.Fits.sub hs hfs hfT
+  have hsT := InferQ.hit hs hT h0s hfs hl hΓ ⟨_, hsC⟩
+  obtain ⟨-, hfW, -⟩ := hW.2 h0T
+  have FW := Store.Fits.sub hs FT hfW
+  have hTW := RedQ.hit hs hW h0T FT hl hΓ (wf_of_hasType hM hΓ hsT)
+  obtain ⟨htm, -, -, hfA, -, -, -⟩ := Store.pi_parts hs hWn
+  have FA := Store.Fits.sub hs FW hfA
+  rw [htm] at hTW
+  simp only [VExpr.lift'] at hTW
+  have hsW := hasType_of_red hM hΓ hsT fun _ => hTW
+  obtain ⟨_, eC⟩ := hM.uniq hΓ hsC hsW
+  have htW : env.HasType U Γ' _ _ := .defeqDF eC htC
+  obtain ⟨_, hPi⟩ := VEnv.IsDefEq.isType hM.ordered hΓ hsW
+  obtain ⟨⟨u, hAt⟩, -⟩ := VEnv.HasType.forallE_inv hM.ordered hPi
+  have hxn' : st.s.nodes[x]? = some (.fvar Γ0.length A) := by rw [hlen]; exact hxn
+  have Fx := Store.Fits.fvar_top hs FA hxn'
+  have hrx : st.s.rng x = 0 := by rw [hs.r_eq x _ hxn]; rfl
+  have hlv : st.s.lvl t1 = Γ0.length + 1 ∧ st.s.lvl s1 = Γ0.length + 1 := by
+    have e1 := hs.lv_eq t1 _ ht1
+    have e2 := hs.lv_eq s1 _ hs1
+    have ex := hs.lv_eq x _ hxn'
+    have a1 := FA.1
+    have a2 := hft.1
+    have a3 := hfs.1
+    simp only [Node.level, Store.lvl] at e1 e2 ex a1 a2 a3 ⊢
+    omega
+  have h0t1 : st.s.rng t1 = 0 := by rw [hs.r_eq t1 _ ht1]; simp only [Node.range, Store.rng] at h0t hrx ⊢; omega
+  have h0s1 : st.s.rng s1 = 0 := by rw [hs.r_eq s1 _ hs1]; simp only [Node.range, Store.rng] at h0s hrx ⊢; omega
+  have hfit : ∀ {e e1 : Nat}, st.s.nodes[e1]? = some (.app e x) → st.s.lvl e1 = Γ0.length + 1 →
+      st.s.Fits Γ0 e → st.s.Fits (st.s.tm A Γ0.length 0 :: Γ0) e1 := fun {e e1} hn hl1 hf => by
+    refine Store.Fits.of_from (srcs := [e, x]) (fun y hy => ?_) (by simp only [List.length_cons]; omega)
+      (fvFrom_app hn)
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hy
+    rcases hy with rfl | rfl
+    · exact Store.Fits.cons hs _ hf
+    · exact Fx
+  have hx1 : st.s.tm x (Γ0.length + 1) 0 = .bvar 0 := by
+    rw [Store.tm_node hs hxn']; simp [Node.denote]
+  have htm1 : ∀ {e e1 : Nat}, st.s.nodes[e1]? = some (.app e x) → st.s.Fits Γ0 e → st.s.rng e = 0 →
+      (st.s.tm e1 (Γ0.length + 1) 0).lift' (.cons l) = .app ((st.s.tm e Γ0.length 0).lift' l).lift (.bvar 0) :=
+    fun {e e1} hn hf h0 => by
+      rw [Store.tm_node hs hn, Node.denote]
+      show (VExpr.app (st.s.tm e (Γ0.length + 1) 0) (st.s.tm x (Γ0.length + 1) 0)).lift' _ = _
+      have hw : st.s.tm e (Γ0.length + 1) 0 = (st.s.tm e Γ0.length 0).lift :=
+        Store.tm_weak hs 1 e Γ0.length 0 hf.1 (by omega)
+      rw [hw, hx1]
+      simp only [VExpr.lift', Lift.liftVar, lift_lift'_cons]
+  have hΓ1 : OnCtx ((st.s.tm A Γ0.length 0).lift' l :: Γ') (env.IsType U) := ⟨hΓ, u, hAt⟩
+  have hq := h h0t1 h0s1 _ (.cons l) _ (by simp only [List.length_cons, hlv.1, hlv.2, Nat.max_self])
+    (hfit ht1 hlv.1 hft) (hfit hs1 hlv.2 hfs) (.cons hl) hΓ1 _
+    (by simp only [List.length_cons]; rw [htm1 ht1 hft h0t]; exact HasType.app_bvar0 hM htW ⟨u, hAt⟩)
+    (by simp only [List.length_cons]; rw [htm1 hs1 hfs h0s]; exact HasType.app_bvar0 hM hsW ⟨u, hAt⟩)
+  simp only [List.length_cons] at hq
+  rw [htm1 ht1 hft h0t, htm1 hs1 hfs h0s] at hq
+  exact IsDefEqU.of_app_bvar0 hM hΓ hAt htW hsW hq
+
+theorem etaSat_succ (hM : MetaK env) (ih : ChecksOK env U cx n) : EtaSatOK env U cx (n + 1) := by
+  intro c t s k st hS hx ht hs
+  cases k with
+  | zero =>
+    rw [M.etaSat.eq_2]
+    refine ok_pure _ hS fun p hp => ?_
+    cases hp
+    exact ⟨ht, hs, fun _ _ _ h0t h0s => ⟨h0t, h0s, EqTQ.of_eqQ⟩⟩
+  | succ k =>
+    rw [M.etaSat.eq_3]
+    refine ok_bind _ (ih.infer c s st hS hx hs) fun T st₁ hS₁ hE₁ hq₁ => ?_
+    refine ok_bind _ (ih.whnf c T st₁ hS₁ (hx.ext hE₁) hq₁.1) fun W st₂ hS₂ hE₂ hq₂ => ?_
+    refine ok_bind _ (ok_node hS₂) fun nd st₃ hS₃ hE₃ hnd => ?_
+    split
+    · rename_i A B
+      have hWA := (Store.pi_parts hS₃.store hnd).2.2.2.2.2.1
+      have hW3 := hE₃.lt hq₂.1
+      refine ok_bind _ (ok_lvlOf hS₃) fun a st₄ hS₄ hE₄ ha => ?_
+      refine ok_bind _ (ok_lvlOf hS₄) fun b st₅ hS₅ hE₅ hb => ?_
+      have E35 := hE₄.trans hE₅
+      refine ok_bind _ (ok_internN hS₅ (x := .fvar (max a b) A) (E35.lt (Nat.lt_trans hWA hW3)))
+        fun x st₆ hS₆ hE₆ hxq => ?_
+      have E1t : st.Ext st₆ := hE₁.trans (hE₂.trans (hE₃.trans (E35.trans hE₆)))
+      refine ok_bind _ (ok_internN hS₆ (x := .app t x) ⟨E1t.lt ht, hxq.1⟩) fun t1 st₇ hS₇ hE₇ ht1 => ?_
+      refine ok_bind _ (ok_internN hS₇ (x := .app s x) ⟨(E1t.trans hE₇).lt hs, hE₇.lt hxq.1⟩)
+        fun s1 st₈ hS₈ hE₈ hs1 => ?_
+      have E8 := E1t.trans (hE₇.trans hE₈)
+      refine ok_weaken (ih.etaSat c t1 s1 k st₈ hS₈ (hx.ext E8) (hE₈.lt ht1.1) hs1.1)
+        fun o st₉ hS₉ hE₉ hq₉ => ?_
+      intro p hp
+      obtain ⟨hp1, hp2, hK⟩ := hq₉ p hp
+      refine ⟨hp1, hp2, fun st' hS' hE' h0t h0s => ?_⟩
+      have G8 : st₈.Ext st' := hE₉.trans hE'
+      have G6 : st₆.Ext st' := hE₇.trans (hE₈.trans G8)
+      have G3 : st₃.Ext st' := E35.trans (hE₆.trans G6)
+      have G5 : st₅.Ext st' := hE₆.trans G6
+      have G4 : st₄.Ext st' := hE₅.trans G5
+      have hsF := hS'.store
+      have hxn : st'.s.nodes[x]? = some (.fvar (max (st'.s.lvl t) (st'.s.lvl s)) A) := by
+        rw [G6.store.nodes x hxq.1, hxq.2.2, ha, hb,
+          G4.store.lvl t ((hE₁.trans (hE₂.trans (hE₃.trans hE₄))).lt ht),
+          G5.store.lvl s ((hE₁.trans (hE₂.trans (hE₃.trans E35))).lt hs)]
+        rfl
+      have ht1n : st'.s.nodes[t1]? = some (.app t x) := by
+        rw [(hE₈.trans G8).store.nodes t1 ht1.1]; exact ht1.2.2
+      have hs1n : st'.s.nodes[s1]? = some (.app s x) := by
+        rw [G8.store.nodes s1 hs1.1]; exact hs1.2.2
+      have hrx : st'.s.rng x = 0 := by rw [hsF.r_eq x _ hxn]; rfl
+      have h0t1 : st'.s.rng t1 = 0 := by
+        rw [hsF.r_eq t1 _ ht1n]; simp only [Node.range, Store.rng] at h0t hrx ⊢; omega
+      have h0s1 : st'.s.rng s1 = 0 := by
+        rw [hsF.r_eq s1 _ hs1n]; simp only [Node.range, Store.rng] at h0s hrx ⊢; omega
+      obtain ⟨h0p1, h0p2, himp⟩ := hK st' hS' hE' h0t1 h0s1
+      refine ⟨h0p1, h0p2, fun hq => EqTQ.of_app_fvar hM hsF
+        (hq₁.ext hS₁ (hE₂.trans (hE₃.trans (E35.trans (hE₆.trans G6)))) (hE₁.lt hs))
+        (hq₂.ext hS₂ (hE₃.trans (E35.trans (hE₆.trans G6))) (hE₂.lt hq₁.1))
+        (by rw [G3.store.nodes _ hW3]; exact hnd) hxn ht1n hs1n (himp hq)⟩
+    · exact ok_pure _ hS₃ fun _ h => nomatch h
+
 theorem etaExp_succ (hM : MetaK env) (ih : ChecksOK env U cx n) : EtaExpOK env U cx (n + 1) := by
   intro c t s st hS hx ht hs
   rw [M.etaExp.eq_2]
-  refine ok_bind _ (ok_node hS) fun x st₁ hS₁ hE₁ _ => ?_
+  refine ok_bind _ (ok_node hS) fun zs st₁ hS₁ hE₁ _ => ?_
   split
-  · refine ok_bind _ (ok_node hS₁) fun y st₂ hS₂ hE₂ _ => ?_
-    have E2 := hE₁.trans hE₂
-    split
-    · exact ok_pure _ hS₂ fun h => absurd h (by decide)
-    refine ok_bind _ (ih.infer c s st₂ hS₂ (hx.ext E2) (E2.lt hs)) fun T st₃ hS₃ hE₃ hq₃ => ?_
+  · exact ok_pure _ hS₁ fun h => absurd h (by decide)
+  refine ok_bind _ (ok_node hS₁) fun zt st₂ hS₂ hE₂ _ => ?_
+  have E2 := hE₁.trans hE₂
+  split
+  · refine ok_bind _ (ih.infer c s st₂ hS₂ (hx.ext E2) (E2.lt hs)) fun T st₃ hS₃ hE₃ hq₃ => ?_
     have E3 := E2.trans hE₃
     refine ok_bind _ (ih.whnf c T st₃ hS₃ (hx.ext E3) hq₃.1) fun r st₄ hS₄ hE₄ hq₄ => ?_
     have E4 := E3.trans hE₄
@@ -271,7 +416,46 @@ theorem etaExp_succ (hM : MetaK env) (ih : ChecksOK env U cx n) : EtaExpOK env U
       rw [hexl] at hq'
       exact IsDefEqU.trans_defEq hM hΓ hq' heta
     · exact ok_pure _ hS₅ fun h => absurd h (by decide)
-  · exact ok_pure _ hS₁ fun h => absurd h (by decide)
+  · refine ok_bind _ (ok_recMissing hS₂ (E2.lt hs)) fun km st₃ hS₃ hE₃ _ => ?_
+    have E3 := E2.trans hE₃
+    split
+    rotate_left
+    · exact ok_pure _ hS₃ fun h => absurd h (by decide)
+    rename_i k
+    refine ok_bind _ (ih.infer c t st₃ hS₃ (hx.ext E3) (E3.lt ht)) fun tT st₄ hS₄ hE₄ hq₄ => ?_
+    have E4 := E3.trans hE₄
+    refine ok_bind _ (ih.infer c s st₄ hS₄ (hx.ext E4) (E4.lt hs)) fun sT st₅ hS₅ hE₅ hq₅ => ?_
+    have E5 := E4.trans hE₅
+    refine ok_bind _ (ih.defeq c tT sT st₅ hS₅ (hx.ext E5) (hE₅.lt hq₄.1) hq₅.1) fun b st₆ hS₆ hE₆ hq₆ => ?_
+    have E6 := E5.trans hE₆
+    split
+    rotate_left
+    · exact ok_pure _ hS₆ fun h => absurd h (by decide)
+    rename_i hb
+    have hbt : b = true := by simpa using hb
+    subst hbt
+    refine ok_bind _ (ih.etaSat c t s k st₆ hS₆ (hx.ext E6) (E6.lt ht) (E6.lt hs)) fun o st₇ hS₇ hE₇ hq₇ => ?_
+    have E7 := E6.trans hE₇
+    split
+    rotate_left
+    · exact ok_pure _ hS₇ fun h => absurd h (by decide)
+    rename_i t' s'
+    obtain ⟨hp1, hp2, hK⟩ := hq₇ (t', s') rfl
+    refine ok_bind _ (ih.whnfCore c s' st₇ hS₇ (hx.ext E7) hp2) fun r st₈ hS₈ hE₈ hq₈ => ?_
+    split
+    · exact ok_pure _ hS₈ fun h => absurd h (by decide)
+    refine ok_weaken (ih.defeq c t' r st₈ hS₈ (hx.ext (E7.trans hE₈)) (hE₈.lt hp1) hq₈.1)
+      fun b2 st₉ hS₉ hE₉ hq₉ => ?_
+    intro hb2
+    have hb2' : b2 = true := hb2
+    subst hb2'
+    have F7 : st₇.Ext st₉ := hE₈.trans hE₉
+    have hsF := hS₉.store
+    refine EqQ.of_tq hM hsF (hq₄.ext hS₄ (hE₅.trans (hE₆.trans (hE₇.trans F7))) (E4.lt ht))
+      (hq₅.ext hS₅ (hE₆.trans (hE₇.trans F7)) (E5.lt hs))
+      (hq₆.ext hS₆ (hE₇.trans F7) (hE₆.lt (hE₅.lt hq₄.1)) (hE₆.lt hq₅.1)) (fun h0t h0s => ?_) rfl
+    obtain ⟨-, -, himp⟩ := hK st₉ hS₉ F7 h0t h0s
+    exact himp (EqQ.of_red hM hsF (RedQ.refl (F7.lt hp1)) (hq₈.ext hS₈ hE₉ (hE₈.lt hp2)) hq₉)
 
 theorem Store.lvl_le_of_fromL {s : Store} (hs : s.Inv) {r n : Nat} {srcs : List Nat} (h : s.FvFrom r srcs)
     (hn : ∀ e ∈ srcs, s.lvl e ≤ n) : s.lvl r ≤ n := by
@@ -292,7 +476,16 @@ theorem etaStruct_succ (hM : MetaK env) (ih : ChecksOK env U cx n) : EtaStructOK
   dsimp only at hh hargs hsm hps
   refine ok_bind _ (ok_node hS₁) fun nd st₂ hS₂ hE₂ _ => ?_
   have E2 := hE₁.trans hE₂
-  repeat' (first | (exact ok_pure _ hS₂ fun h => absurd h (by decide)) | split)
+  split
+  rotate_left
+  · exact ok_pure _ hS₂ fun h => absurd h (by decide)
+  split
+  rotate_left
+  · exact ok_pure _ hS₂ fun h => absurd h (by decide)
+  split
+  · exact ok_pure _ hS₂ fun h => absurd h (by decide)
+  split
+  · exact ok_pure _ hS₂ fun h => absurd h (by decide)
   refine ok_bind _ (ih.infer c s st₂ hS₂ (hx.ext E2) (E2.lt hs)) fun sT st₃ hS₃ hE₃ hq₃ => ?_
   have E3 := E2.trans hE₃
   refine ok_bind _ (ih.infer c t st₃ hS₃ (hx.ext E3) (E3.lt ht)) fun tT st₄ hS₄ hE₄ hq₄ => ?_
@@ -307,6 +500,21 @@ theorem etaStruct_succ (hM : MetaK env) (ih : ChecksOK env U cx n) : EtaStructOK
   have hbt : b = true := by simpa using hb
   subst hbt
   have hsT5 : sT < st₅.s.size := (hE₄.trans hE₅).lt hq₃.1
+  split
+  · refine ok_bind _ (ih.etaSat c t s _ st₅ hS₅ (hx.ext E5) (E5.lt ht) (E5.lt hs)) fun o st₆ hS₆ hE₆ hq₆ => ?_
+    split
+    rotate_left
+    · exact ok_pure _ hS₆ fun h => absurd h (by decide)
+    rename_i t' s'
+    obtain ⟨hp1, hp2, hK⟩ := hq₆ (t', s') rfl
+    refine ok_weaken (ih.etaStruct c t' s' st₆ hS₆ (hx.ext (E5.trans hE₆)) hp1 hp2) fun b st₇ hS₇ hE₇ hq₇ => ?_
+    intro hb
+    have hb' : b = true := hb
+    subst hb'
+    exact EqQ.of_tq hM hS₇.store (hq₄.ext hS₄ (hE₅.trans (hE₆.trans hE₇)) (E4.lt ht))
+      (hq₃.ext hS₃ (hE₄.trans (hE₅.trans (hE₆.trans hE₇))) (E3.lt hs))
+      (hq₅.ext hS₅ (hE₆.trans hE₇) (hE₅.lt hq₄.1) hsT5)
+      (fun h0t h0s => (hK st₇ hS₇ hE₇ h0t h0s).2.2 hq₇) rfl
   refine ok_bind _ (ih.whnf c sT st₅ hS₅ (hx.ext E5) hsT5) fun T st₆ hS₆ hE₆ hq₆ => ?_
   have E6 := E5.trans hE₆
   refine ok_bind _ (Sgcheck.U.ok_etaRule (c := 0) hM hS₆ (hx.ext E6) hq₆.1 (E6.lt ht)) fun o st₇ hS₇ hE₇ hq₇ => ?_
@@ -414,8 +622,12 @@ theorem defeqCore_succ (hM : MetaK env) (ih : ChecksOK env U cx n) : DefeqCoreOK
   have hjp : ∀ st', StOK env U st' → st.Ext st' → Ok env U (jp ()) st' (EqQ env U t s) := by
     intro st₃ hS₃ hE₃
     simp (config := { zeta := false }) only [jp]
-    refine ok_bind _ (ih.whnfCore c t st₃ hS₃ (hx.ext hE₃) (hE₃.lt ht)) fun tn st₄ hS₄ hE₄ htn => ?_
-    have E4 := hE₃.trans hE₄
+    refine ok_bind _ (ih.proofIrrel c t s st₃ hS₃ (hx.ext hE₃) (hE₃.lt ht) (hE₃.lt hs)) fun p st₃' hS₃' hE₃' hp => ?_
+    split
+    · exact ok_pure _ hS₃' (EqOQ.some' hp)
+    have E3' := hE₃.trans hE₃'
+    refine ok_bind _ (ih.whnfCore c t st₃' hS₃' (hx.ext E3') (E3'.lt ht)) fun tn st₄ hS₄ hE₄ htn => ?_
+    have E4 := E3'.trans hE₄
     refine ok_bind _ (ih.whnfCore c s st₄ hS₄ (hx.ext E4) (E4.lt hs)) fun sn st₅ hS₅ hE₅ hsn => ?_
     have E5 := E4.trans hE₅
     have htn5 := htn.ext hS₄ hE₅ (E4.lt ht)
@@ -426,16 +638,11 @@ theorem defeqCore_succ (hM : MetaK env) (ih : ChecksOK env U cx n) : DefeqCoreOK
       intro st₆ hS₆ hE₆
       simp (config := { zeta := false }) only [jp2]
       have E6 := E5.trans hE₆
-      refine ok_bind _ (ih.proofIrrel c tn sn st₆ hS₆ (hx.ext E6) (hE₆.lt htn5.1) (hE₆.lt hsn.1))
-        fun p st₇ hS₇ hE₇ hp => ?_
-      have E57 := hE₆.trans hE₇
-      split
-      · exact ok_pure _ hS₇ (fin _ _ hS₇ E57 (EqOQ.some' hp))
-      refine ok_bind _ (ih.lazyDelta c tn sn st₇ hS₇ (hx.ext (E6.trans hE₇)) (E57.lt htn5.1) (E57.lt hsn.1))
+      refine ok_bind _ (ih.lazyDelta c tn sn st₆ hS₆ (hx.ext E6) (hE₆.lt htn5.1) (hE₆.lt hsn.1))
         fun l st₈ hS₈ hE₈ hl => ?_
       rcases l with ⟨r, tn', sn'⟩
       obtain ⟨hr, htn', hsn'⟩ := hl
-      have E58 := E57.trans hE₈
+      have E58 := hE₆.trans hE₈
       have fin2 : ∀ st' b, StOK env U st' → st₈.Ext st' → EqQ env U tn' sn' b st' → EqQ env U t s b st' :=
         fun st' b hS' h hq => fin st' b hS' (E58.trans h) (EqQ.of_red hM hS'.store
           (htn'.ext hS₈ h (E58.lt htn5.1)) (hsn'.ext hS₈ h (E58.lt hsn.1)) hq)
@@ -453,7 +660,7 @@ theorem defeqCore_succ (hM : MetaK env) (ih : ChecksOK env U cx n) : DefeqCoreOK
         intro st₀ hS₀ hE₀
         simp (config := { zeta := false }) only [jp3]
         have F0 := E810.trans hE₀
-        have G0 := E6.trans (hE₇.trans (hE₈.trans F0))
+        have G0 := E6.trans (hE₈.trans F0)
         refine ok_bind _ (ih.projEq c tn' sn' st₀ hS₀ (hx.ext G0) (hE₀.lt ht10) (hE₀.lt hs10))
           fun bp st₁₁ hS₁₁ hE₁₁p hbp => ?_
         split

@@ -1,6 +1,3 @@
--- Placed from a generated file (sha256 b97f9364d3ae1eed),
--- then edited here in place for core entries (natops-wf ilcore, spec eb94354): this file is the source now, and
--- the soulgem r7 copy is history; re-placing it would drop the core-entry cases.
 module
 
 public import Soulgem.SpecK.NatOps.Bridge.ILAny
@@ -28,18 +25,18 @@ import all Lean.Level
 
 @[expose] public section
 
-/-! # The order premise from `AdmitsK` (kname r9)
+/-! # The order premise from `AdmitsK`
 
 `il_any`'s order premise `OrdOK` (a closure entry's direct references are declared by earlier closure entries of the
-log) follows from the admitted log itself. Every `AdmitsK` step carries G27's `stagesK` (Defs.lean `stagesKP`): each
+log) follows from the admitted log itself. Every `AdmitsK` step carries `stagesK` (Defs.lean `stagesKP`): each
 constant and projection structure of the entry's terms is declared by an earlier entry. Each admitting step of a
-closure entry adds its names fresh, or for a core block or axiom is fresh in the log (`coreLogK`), and every name
-an entry declares stays present, so no earlier entry declares a closure entry's names (`admitsK_noRep`). This holds
-for `Eq`, whose names `base` holds from the start: a user entry reading `Eq` needs an earlier entry declaring it.
-With `hsub` (the closure's own entries are in the log) the earlier declaring entry is the closure's own. `refsN`
-counts `stagesK`'s references and, for a Nat literal, the Nat block's names; the decided facts `natB`/`natOwnB` put
-those after `Nat` itself, which the entry references. A string literal's names are in no `refsN`, so `fineB` refuses a closure
-holding one: the theorems here do not apply to it (G29, the kernel admits string literals before `String.ofList`). -/
+closure entry adds its names fresh, or for a core block or axiom is fresh in the log (`coreLogK`), and every name an
+entry declares stays present, so no earlier entry declares a closure entry's names (`admitsK_noRep`). This holds for
+`Eq`, whose names `base` holds from the start: a user entry reading `Eq` needs an earlier entry declaring it. With
+`hsub` (the closure's own entries are in the log) the earlier declaring entry is the closure's own. `refsN` counts
+`stagesK`'s references and, for a Nat literal, the Nat block's names; the decided facts `natB`/`natOwnB` put those
+after `Nat` itself, which the entry references. A string literal's names are in no `refsN`, so `fineB` refuses a
+closure holding one: the theorems here do not apply to it. -/
 
 namespace Soulgem.SpecK.Transfer
 
@@ -77,7 +74,6 @@ theorem scope_ref {ok : Name → Bool} {d : Name} : ∀ {own : List Name} {e : E
   | _, .sort _, _, h' => by simp [scopeKP] at h'
   | _, .lit _, _, h' => by simp [scopeKP] at h'
 
-/-- A reference `stagesK` reads in an entry's terms, not the entry's own, is declared by the log before it. -/
 theorem stages_ref {ok : Name → Bool} {k : KDecl} (h : stagesKP ok k.decl = true) {d : Name} (hd : d ∉ ownN k) :
     ∀ e ∈ termsOf k, stRef d e = true → ok d = true := by
   intro e he hr
@@ -115,9 +111,6 @@ theorem stages_ref {ok : Name → Bool} {k : KDecl} (h : stagesKP ok k.decl = tr
   | quotDecl => cases he
   | mutualDefnDecl => cases he
 
-/-- The stage check an admitted entry passed against the entries before it, or the nested step's route test. A nested
-step's `stagesNestedK` reads the auxiliary translation, so arguments of replaced occurrences are not covered
-; a closure entry cannot be admitted that way (`nested_closure_false`). -/
 def StagesOrNested (E : List KDecl) (k : KDecl) : Prop :=
   stagesK E k.decl = true ∨
     ∃ lps nps tys recs, k = ⟨.inductDecl lps nps tys false, recs⟩ ∧ notNested E nps tys = false
@@ -130,10 +123,8 @@ def isIndK (k : KDecl) : Bool :=
 /-- Where `NoRepK` is asked: a closure kind, or any inductive entry (`coreLogK`, `plain` and `nested` are fresh). -/
 def kindN (k : KDecl) : Bool := kindOK k || isIndK k
 
-/-- Every entry of an admitted log passed `stagesK` against the entries before it (`coreLogK` carries it for a core
-block and an axiom; a `.quotDecl` has no terms). -/
 theorem stages_of_admitsK {base : VEnv} {E : List KDecl} {env : VEnv} {rec : List RBlock}
-    (hA : AdmitsK base E env rec) : ∀ E₁ k E₂, E = E₁ ++ k :: E₂ → StagesOrNested E₁ k := by
+    (hA : AdmitsK km base E env rec) : ∀ E₁ k E₂, E = E₁ ++ k :: E₂ → StagesOrNested E₁ k := by
   induction hA with
   | base => intro E₁ k E₂ h; exact absurd h (by simp)
   | @core E env rec k n _ _ _ hlog _ ih =>
@@ -197,7 +188,6 @@ theorem PresLogK.snoc {E : List KDecl} {k : KDecl} {env : VEnv} (h : PresLogK E 
   · exact h k' hk' x hx
   · rw [List.mem_singleton.mp hk'] at hx; exact hk x hx
 
-/-- One admitting step: the entry's names fresh before it, present after it. -/
 theorem nr_step {E : List KDecl} {k : KDecl} {env env₁ : VEnv}
     (ih : NoRepK E ∧ PresLogK E env) (hle : env ≤ env₁) (hfr : ∀ x ∈ declNamesK k, env.constants x = none)
     (hnew : ∀ x ∈ declNamesK k, env₁.constants x ≠ none) : NoRepK (E ++ [k]) ∧ PresLogK (E ++ [k]) env₁ :=
@@ -209,7 +199,6 @@ theorem nr_grow {E : List KDecl} {env env' : VEnv} (h : NoRepK E ∧ PresLogK E 
 theorem declNamesK_const {d : Declaration} {y x : Name} (hd : declNamesK ⟨d, []⟩ = [y]) (hx : x ∈ declNamesK ⟨d, []⟩) :
     x = y := by rw [hd] at hx; exact List.mem_singleton.mp hx
 
-/-- An inductive entry's names: its types, its constructors, its kernel recursors. -/
 theorem mem_declNamesK_ind {lps : List Name} {nps : Nat} {tys : List InductiveType} {u : Bool} {recs : List KRec}
     {x : Name} (hx : x ∈ declNamesK ⟨.inductDecl lps nps tys u, recs⟩) :
     x ∈ tys.map (·.name) ∨ x ∈ (tys.map fun t => t.ctors.map (·.name)).flatten ∨ x ∈ recs.map (·.name) := by
@@ -219,8 +208,8 @@ theorem mem_declNamesK_ind {lps : List Name} {nps : Nat} {tys : List InductiveTy
   · exact .inr (.inl (List.mem_flatten.mpr ⟨_, List.mem_map_of_mem ht, hc⟩))
   · exact .inr (.inr hr)
 
-theorem recPinG_names_lt {tr : List Name → Expr → Option VExpr} {b : SBlock} {recs : List KRec} {uv : Nat}
-    {f : VExpr → VExpr} (h : recPinG tr b recs uv f = true) : ∀ r ∈ recs, ∃ d < b.ntypes, r.name = b.recName d := by
+theorem recPinG_names_lt {m : KMode} {tr : List Name → Expr → Option VExpr} {b : SBlock} {recs : List KRec} {uv : Nat}
+    {f : VExpr → VExpr} (h : recPinG m tr b recs uv f hd = true) : ∀ r ∈ recs, ∃ d < b.ntypes, r.name = b.recName d := by
   intro r hr
   unfold recPinG at h
   simp only [Bool.and_eq_true] at h
@@ -229,12 +218,11 @@ theorem recPinG_names_lt {tr : List Name → Expr → Option VExpr} {b : SBlock}
   | none => rw [hf] at h3; cases h3
   | some d => exact ⟨d, List.mem_range.mp (List.mem_of_find?_eq_some hf), beq_iff_eq.mp (show (r.name == b.recName d) = true from (List.find?_eq_some_iff_append.mp hf).1)⟩
 
-/-- A plain entry's names are its block's constants. -/
-theorem declNamesK_plain {b : SBlock} {lps : List Name} {nps : Nat} {tys : List InductiveType} {u : Bool}
+theorem declNamesK_plain {kp : Soulgem.Spec.KProfile} {b : SBlock} {lps : List Name} {nps : Nat} {tys : List InductiveType} {u : Bool}
     {recs : List KRec} (hn : b.types.map (·.name) = tys.map (·.name))
     (hc : b.types.map (fun t => t.ctors.map (·.name)) = tys.map (fun t => t.ctors.map (·.name)))
     (hr : ∀ r ∈ recs, ∃ d < b.ntypes, r.name = b.recName d) :
-    ∀ x ∈ declNamesK ⟨.inductDecl lps nps tys u, recs⟩, x ∈ (blockConsts b).map Prod.fst := by
+    ∀ x ∈ declNamesK ⟨.inductDecl lps nps tys u, recs⟩, x ∈ (blockConsts kp b).map Prod.fst := by
   intro x hx
   rcases mem_declNamesK_ind hx with hx | hx | hx
   · exact own_mem_plain (recs := recs) (u := u) (lps := lps) (nps := nps) hn hc x
@@ -250,13 +238,12 @@ theorem declNamesK_plain {b : SBlock} {lps : List Name} {nps : Nat} {tys : List 
     simp only [blockConsts, typeConsts, ctorConsts, recConsts, List.map_append, List.map_map, List.mem_append]
     exact .inr (List.mem_map.mpr ⟨d, List.mem_range.mpr hd, he.symm⟩)
 
-/-- A nested entry's names are its record's. -/
-theorem declNamesK_nested {lps : List Name} {nps : Nat} {tys : List InductiveType} {recs : List KRec} {b : SBlock}
+theorem declNamesK_nested {kp : Soulgem.Spec.KProfile} {lps : List Name} {nps : Nat} {tys : List InductiveType} {recs : List KRec} {b : SBlock}
     {tr : Translated} {nuser : Nat} (haux : tr.aux ≠ [])
     (hn : (b.types.take nuser).map (·.name) = tys.map (·.name))
     (hc : (b.types.take nuser).map (fun t => t.ctors.map (·.name)) = tys.map (fun t => t.ctors.map (·.name)))
-    (hr : ∀ x, x ∈ recs.map (·.name) ↔ x ∈ (nestedRecs tr b nuser).map (·.name)) :
-    ∀ x ∈ declNamesK ⟨.inductDecl lps nps tys false, recs⟩, x ∈ rbNames { b := b, nuser := nuser, tr := tr } := by
+    (hr : ∀ x, x ∈ recs.map (·.name) ↔ x ∈ (nestedRecs kp tr b nuser).map (·.name)) :
+    ∀ x ∈ declNamesK ⟨.inductDecl lps nps tys false, recs⟩, x ∈ rbNames kp { b := b, nuser := nuser, tr := tr } := by
   intro x hx
   have hne' : tr.aux.isEmpty = false := by cases h : tr.aux <;> simp_all
   unfold rbNames
@@ -267,10 +254,9 @@ theorem declNamesK_nested {lps : List Name} {nps : Nat} {tys : List InductiveTyp
     rw [flatMap_ctors_names, hc]; exact hx
   · exact .inr ((hr x).mp hx)
 
-/-- A core entry's names are `base`'s. -/
 theorem core_inBase {base : VEnv} {k : KDecl} {tr : List Name → Expr → Option VExpr}
     {look : Name → Option (List Name × Expr)} {kv : RecView} {env : VEnv} {rec : List RBlock}
-    (hcm : CoreMatches look kv env rec base k.decl) (hpin : coreRecPinB tr base k.decl k.recs = true) :
+    (hcm : CoreMatches km.prof look kv env rec base k.decl) (hpin : coreRecPinB km tr base k.decl k.recs = true) :
     ∀ x ∈ declNamesK k, base.constants x ≠ none := by
   obtain ⟨d, recs⟩ := k
   intro x hx
@@ -327,18 +313,14 @@ theorem core_inBase {base : VEnv} {k : KDecl} {tr : List Name → Expr → Optio
     · cases h
     · nomatch hm
 
-/-- A closure-kind core entry (a core block or an axiom) passed `freshK` (`coreLogK`). -/
 theorem coreLogK_fresh {E : List KDecl} {k : KDecl} (hlog : coreLogK E k = true) (hk : kindN k = true) :
     freshK E k = true := by
   rcases k with ⟨d, recs⟩
   cases d <;> simp only [coreLogK, kindN, kindOK, isIndK, Bool.and_eq_true, Bool.or_eq_true] at hlog hk
   all_goals first | exact hlog.1 | exact hlog.1.1.1 | cases hlog | (rcases hk with hk | hk <;> cases hk)
 
-/-- In an admitted log every declared name is present, and a closure-kind entry declares none an earlier entry
-declares: a block or constant step adds its names to an environment that lacks them, and a core entry of a
-closure kind is fresh in the log (`coreLogK`). -/
 theorem admitsK_noRep {base : VEnv} (hbase : HBase base) {E : List KDecl} {env : VEnv} {rec : List RBlock}
-    (hA : AdmitsK base E env rec) : NoRepK E ∧ PresLogK E env := by
+    (hA : AdmitsK km base E env rec) : NoRepK E ∧ PresLogK E env := by
   induction hA with
   | base => exact ⟨fun E₁ k E₂ h => absurd h (by simp), fun k hk => by cases hk⟩
   | @core E env rec k n hprev hcm hpin hlog _ ih =>
@@ -383,7 +365,7 @@ theorem admitsK_noRep {base : VEnv} (hbase : HBase base) {E : List KDecl} {env :
   | @plain E envP env env' envπ envQ rec lps nps tys recs n b hprev hb _ _ hadd hpin _ _ _ hpre _ hpiE heq ih =>
     simp only [coreAt_of_hbase hbase] at *
     have hD := delta_plain hadd tys
-    have hm := declNamesK_plain (u := false) (lps := lps) (nps := nps) (buildK_names hb) (buildK_ctorNames hb)
+    have hm := declNamesK_plain (kp := km.prof) (u := false) (lps := lps) (nps := nps) (buildK_names hb) (buildK_ctorNames hb)
       (by unfold plainPin recPinB at hpin; split at hpin <;> exact recPinG_names_lt hpin)
     exact nr_grow (nr_step (nr_grow ih (litsPre_grow hpre).1) hD.le
       (fun x h => by
@@ -397,8 +379,8 @@ theorem admitsK_noRep {base : VEnv} (hbase : HBase base) {E : List KDecl} {env :
     simp only [coreAt_of_hbase hbase] at *
     have hnm := nested_names hne
     have hS := (AdmitsK.steps hbase hprev).grow (litsPre_grow hpre)
-    have hs : Step base E env rec (E ++ [⟨.inductDecl lps nps tys false, recs⟩])
-        (addCertified tr b ud.types.length rec fams env') (rec ++ [{ b := b, nuser := ud.types.length, tr := tr }]) :=
+    have hs : Step km.prof base E env rec (E ++ [⟨.inductDecl lps nps tys false, recs⟩])
+        (addCertified km.prof tr b ud.types.length rec fams env') (rec ++ [{ b := b, nuser := ud.types.length, tr := tr }]) :=
       .nested haux (nestedE_auxHeads hne) hnm (nested_nuser_le hne hnwf himg) hadd
     have hm := declNamesK_nested (lps := lps) (nps := nps) haux hnm (nestedE_ctorNames hne) (nestedPin_names hpin)
     exact nr_grow (nr_step (nr_grow ih (litsPre_grow hpre).1) hs.le
@@ -413,14 +395,10 @@ theorem admitsK_noRep {base : VEnv} (hbase : HBase base) {E : List KDecl} {env :
 /-- Decided of the closure: each entry's own names are names it declares. -/
 def ownDeclB (X : List KDecl) : Bool := X.all fun j => (ownN j).all (declNamesK j).contains
 
-/-- Decided of the closure: an entry holding a Nat literal and not owning a Nat-block name of the closure references
-`Nat` itself, which is a closure name it does not own. -/
 def natB (zNs : List Name) (X : List KDecl) : Bool :=
   X.all fun j => !(termsOf j).any natLitIn || natBlock.all fun d => !zNs.contains d || (ownN j).contains d ||
     (zNs.contains ``Nat && !(ownN j).contains ``Nat && (termsOf j).any (stRef ``Nat))
 
-/-- `e` holds a string literal (each closure is checked for none, since `il_any` does not
-apply to one: G29). -/
 def strLitIn : Expr → Bool
   | .lit (.strVal _) => true
   | .app f a => strLitIn f || strLitIn a
@@ -431,7 +409,6 @@ def strLitIn : Expr → Bool
   | .proj _ _ e => strLitIn e
   | _ => false
 
-/-- Control: `strLitIn` sees a literal under an application, so each closure's `zE_noStr` could have failed. -/
 theorem strLitIn_control : strLitIn (.app (.const .anonymous []) (.lit (.strVal "a"))) = true := rfl
 
 /-- Decided of the closure: the entry owning `Nat` owns the Nat block's names. -/
@@ -490,7 +467,6 @@ theorem hasNestedK_mono {np np' : Name → Option Nat} {Q : Name → Prop}
   | .const _ _, _, hn => by simp [hasNestedK] at hn
   | .lit _, _, hn => by simp [hasNestedK] at hn
 
-/-- A route test that finds no nested occurrence with more parameter counts known finds none with fewer. -/
 theorem notNestedP_mono {np np' : Name → Option Nat} {Q : Name → Prop}
     (h : ∀ c, Q c → ∀ p, np' c = some p → np c = some p) {nps : Nat} {tys : List InductiveType}
     (htys : ∀ t ∈ tys, ∀ c ∈ t.ctors, Good Q c.type) (hn : notNestedP np nps tys = true) :
@@ -586,7 +562,6 @@ theorem ipo_unique {c : Name} {d0 : Declaration} {p : Nat} (hd0 : ∃ lps tys u,
         · rw [hd0e] at hm; cases hm
         · exact hm
 
-/-- An inductive entry declares its types' names. -/
 theorem mem_declNamesK_types {lps : List Name} {nps : Nat} {tys : List InductiveType} {u : Bool} {recs : List KRec}
     {c : Name} (h : tys.any (·.name == c) = true) : c ∈ declNamesK ⟨.inductDecl lps nps tys u, recs⟩ := by
   obtain ⟨t, ht, hc⟩ := List.any_eq_true.mp h
@@ -606,10 +581,8 @@ theorem noRep_unique {E : List KDecl} (h : NoRepK E) {i1 i2 : KDecl} (h1 : i1 �
       exact absurd hx1 (h (A ++ i1 :: B1) i2 B2 (by rw [hAB, hB]; simp) k2 x hx2 i1
         (List.mem_append_right _ (.head _)))
 
-/-- A closure entry `j` is not admitted by the nested step: its route test, at the log before it, finds no
-nested occurrence, because the parameter counts the log knows at `j`'s constants are the closure's. -/
 theorem nested_closure_false {base : VEnv} {zNs : List Name} {X E : List KDecl} {xenv : VEnv} {xrec : List RBlock}
-    (hF : Fine base zNs X xenv xrec) (hNR : NoRepK E) (hsub : ∀ j ∈ X, j ∈ E) (hown : ownDeclB X = true)
+    (hF : Fine km base zNs X xenv xrec) (hNR : NoRepK E) (hsub : ∀ j ∈ X, j ∈ E) (hown : ownDeclB X = true)
     {E₁ E₂ : List KDecl} {lps : List Name} {nps : Nat} {tys : List InductiveType} {recs : List KRec}
     (hE : E = E₁ ++ ⟨.inductDecl lps nps tys false, recs⟩ :: E₂) (hjX : ⟨.inductDecl lps nps tys false, recs⟩ ∈ X)
     (hn : notNested E₁ nps tys = false) : False := by
@@ -661,10 +634,9 @@ theorem nested_closure_false {base : VEnv} {zNs : List Name} {X E : List KDecl} 
   rw [this] at hn
   cases hn
 
-/-- A reference `stagesK` reads is declared by an earlier closure entry of the log. -/
 theorem ref_earlier {base : VEnv} (hbase : HBase base) {zNs : List Name} {X E : List KDecl} {env : VEnv}
-    {rec : List RBlock} {xenv : VEnv} {xrec : List RBlock} (hF : Fine base zNs X xenv xrec)
-    (hA : AdmitsK base E env rec) (hsub : ∀ j ∈ X, j ∈ E) (hown : ownDeclB X = true) {E₁ E₂ : List KDecl}
+    {rec : List RBlock} {xenv : VEnv} {xrec : List RBlock} (hF : Fine km base zNs X xenv xrec)
+    (hA : AdmitsK km base E env rec) (hsub : ∀ j ∈ X, j ∈ E) (hown : ownDeclB X = true) {E₁ E₂ : List KDecl}
     {j : KDecl} (hE : E = E₁ ++ j :: E₂) (hjX : j ∈ X) {d : Name} (hz : d ∈ zNs) (hdj : d ∉ ownN j) (hr : ∃ e ∈ termsOf j, stRef d e = true) :
     ∃ i ∈ E₁, i ∈ X ∧ d ∈ ownN i := by
   obtain ⟨e, he, hre⟩ := hr
@@ -690,11 +662,9 @@ theorem ref_earlier {base : VEnv} (hbase : HBase base) {zNs : List Name} {X E : 
   exact (admitsK_noRep hbase hA).1 (E₁ ++ M) j' N (by rw [hE, hMN]; simp) (by simp [kindN, hF.kind j' hj'X]) d hown' i₀
     (List.mem_append_left _ hi₀) hdi₀
 
-/-- `OrdOK` holds for every admitted log holding the closure, from `stagesK` and names declared
-once (no premise about the order beyond `AdmitsK`). -/
 theorem ordOK_of_admitsK {base : VEnv} (hbase : HBase base) {zNs : List Name} {X E : List KDecl} {env : VEnv}
-    {rec : List RBlock} {xenv : VEnv} {xrec : List RBlock} (hF : Fine base zNs X xenv xrec)
-    (hA : AdmitsK base E env rec) (hsub : ∀ j ∈ X, j ∈ E) (hown : ownDeclB X = true) (hnat : natB zNs X = true)
+    {rec : List RBlock} {xenv : VEnv} {xrec : List RBlock} (hF : Fine km base zNs X xenv xrec)
+    (hA : AdmitsK km base E env rec) (hsub : ∀ j ∈ X, j ∈ E) (hown : ownDeclB X = true) (hnat : natB zNs X = true)
     (hnatOwn : natOwnB X = true) : OrdOK zNs X E := by
   have notC : ∀ {l : List Name} {a : Name}, l.contains a = false → a ∉ l := fun h hm => by
     rw [List.contains_iff_mem.mpr hm] at h; cases h

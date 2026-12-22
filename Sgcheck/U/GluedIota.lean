@@ -485,46 +485,46 @@ theorem nodup_map_inj {α β : Type} (f : α → β) : ∀ {l : List α} {i j : 
 
 open Soulgem.Spec in
 /-- The index arguments of the ι rule's left side. -/
-def iIdx (b : SBlock) (d q : Nat) : List VExpr := (b.rulePieces d q).2.2.1
+def iIdx (kp : Soulgem.Spec.KProfile) (b : SBlock) (d q : Nat) : List VExpr := (b.rulePieces kp d q).2.2.1
 
 open Soulgem.Spec in
 /-- The constructor application of the ι rule's left side. -/
-def iIntro (b : SBlock) (d q : Nat) : VExpr := (b.rulePieces d q).2.2.2.1
+def iIntro (kp : Soulgem.Spec.KProfile) (b : SBlock) (d q : Nat) : VExpr := (b.rulePieces kp d q).2.2.2.1
 
 open Soulgem.Spec in
 /-- The left side of the ι rule under its telescope. -/
-def iotaLb (b : SBlock) (d q : Nat) : VExpr :=
-  .app (appN (.const (b.recName d) b.recLevels)
-    (Spec.vars (b.pre + (iCtor b d q).fields.length) 0 b.pre ++ iIdx b d q)) (iIntro b d q)
+def iotaLb (kp : Soulgem.Spec.KProfile) (b : SBlock) (d q : Nat) : VExpr :=
+  .app (appN (.const (b.recName d) (b.recLevels kp))
+    (Spec.vars (b.pre + (iCtor b d q).fields.length) 0 b.pre ++ iIdx kp b d q)) (iIntro kp b d q)
 
 open Soulgem.Spec in
 /-- The result type of the ι rule under its telescope. -/
-def iotaRes (b : SBlock) (d q : Nat) : VExpr :=
-  .app (appN (Spec.var (b.pre + (iCtor b d q).fields.length) (b.nparams + d)) (iIdx b d q)) (iIntro b d q)
+def iotaRes (kp : Soulgem.Spec.KProfile) (b : SBlock) (d q : Nat) : VExpr :=
+  .app (appN (Spec.var (b.pre + (iCtor b d q).fields.length) (b.nparams + d)) (iIdx kp b d q)) (iIntro kp b d q)
 
 open Soulgem.Spec in
-theorem iFs_length (b : SBlock) (d q : Nat) : (b.rulePieces d q).1.length = (iCtor b d q).fields.length := by
+theorem iFs_length {kp : Soulgem.Spec.KProfile} (b : SBlock) (d q : Nat) : (b.rulePieces kp d q).1.length = (iCtor b d q).fields.length := by
   simp [SBlock.rulePieces, iCtor]
 
 open Soulgem.Spec in
-theorem iotaTel_length (b : SBlock) (d q : Nat) :
-    (iotaTel b d q).length = b.pre + (iCtor b d q).fields.length := by
+theorem iotaTel_length {kp : Soulgem.Spec.KProfile} (b : SBlock) (d q : Nat) :
+    (iotaTel kp b d q).length = b.pre + (iCtor b d q).fields.length := by
   rw [iotaTel, List.length_append, iFs_length]
   simp [SBlock.preTel, SBlock.pre, SBlock.nctors, SBlock.ctors, SBlock.ctorBase, SBlock.ntypes,
     List.length_flatMap]
   rw [map_range_getD b.types (fun t => t.ctors.length), Nat.add_assoc]
 
 open Soulgem.Spec in
-theorem iota_eq (b : SBlock) (d q : Nat) : b.iota d q =
-    { uvars := b.recUvars, lhs := lamTelE (iotaTel b d q) (iotaLb b d q),
-      rhs := lamTelE (iotaTel b d q) (iotaRhs b d q), type := Soulgem.forallTel (iotaTel b d q) (iotaRes b d q) } := by
-  have h := iFs_length b d q
+theorem iota_eq {kp : Soulgem.Spec.KProfile} (b : SBlock) (d q : Nat) : b.iota kp d q =
+    { uvars := b.recUvars kp, lhs := lamTelE (iotaTel kp b d q) (iotaLb kp b d q),
+      rhs := lamTelE (iotaTel kp b d q) (iotaRhs kp b d q), type := Soulgem.forallTel (iotaTel kp b d q) (iotaRes kp b d q) } := by
+  have h := iFs_length (kp := kp) b d q
   simp only [SBlock.iota, iotaTel, iotaLb, iotaRhs, iotaRes, iIdx, iIntro, spec_lamTel_eq, spec_forallTel_eq,
     spec_appN_eq, h]
 
 open Soulgem.Spec in
-theorem iIntro_eq (b : SBlock) (d q : Nat) : iIntro b d q =
-    appN (.const (iCtor b d q).name b.blockLevels)
+theorem iIntro_eq {kp : Soulgem.Spec.KProfile} (b : SBlock) (d q : Nat) : iIntro kp b d q =
+    appN (.const (iCtor b d q).name (b.blockLevels kp))
       (Spec.vars (b.pre + (iCtor b d q).fields.length) 0 b.nparams ++
         Spec.vars (b.pre + (iCtor b d q).fields.length) b.pre (iCtor b d q).fields.length) := rfl
 

@@ -32,7 +32,6 @@ theorem constEqB_sound : ∀ {a b : VConstant}, constEqB a b = true → a = b
     subst h1 h2
     rfl
 
-/-- Equal equations, decided. -/
 def defEqB (a b : VDefEq) : Bool := a.uvars == b.uvars && a.lhs == b.lhs && a.rhs == b.rhs && a.type == b.type
 
 theorem defEqB_sound : ∀ {a b : VDefEq}, defEqB a b = true → a = b
@@ -74,38 +73,12 @@ theorem PinCore.mono {C D C' D' env} (hc : C.all (fun p => (C'.lookup p.1).any (
     rw [← defEqB_sound e]
     exact h.2 q hq
 
-def opConv (D : Defs) : Conv := natCertTable.conv (fun n => D.lookup n) 100000
+/-- Every equation of `E` holds in the least environment with the pins `C`, `D`. -/
+def EqnsOk (C : Consts) (D : Defs) (E : Eqns) : Prop := ∀ x ∈ E, (pinEnv C D).IsDefEq 0 Γ2 x.1 x.2.1 x.2.2
 
-theorem opConv_sound (C : Consts) (D : Defs) : (opConv D).Sound (pinEnv C D) :=
-  natCertTable.conv_sound _ fun c df h => ⟨(c, df), lookup_mem h, rfl⟩
-
-def linkCount (D : Defs) (E : Eqns) (i : Nat) : Nat :=
-  match E[i]? with
-  | some (l, r, _) => (chainLeaves (opConv D) Γ2 l r).length
-  | none => 0
-
-def linkAt (C : Consts) (D : Defs) (E : Eqns) (i k : Nat) : Bool :=
-  match E[i]? with
-  | some (l, r, T) => linkOk (pinEnv C D) (opConv D) Γ2 l r T k
-  | none => false
-
-def eqnOk (C : Consts) (D : Defs) (E : Eqns) (i : Nat) : Bool :=
-  atOk E (fun (l, r, T) => chainOk (pinEnv C D) (opConv D) Γ2 l r T) i
-
-theorem eqnOk_of_links {C D E i N} (hi : i < E.length) (hN : linkCount D E i = N)
-    (h : ∀ k, k < N → linkAt C D E i k = true) : eqnOk C D E i = true := by
-  have hs : E[i]? = some (E[i]'hi) := List.getElem?_eq_getElem hi
-  simp only [eqnOk, atOk, hs]
-  simp only [linkCount, hs] at hN
-  simp only [linkAt, hs] at h
-  exact chainOk_of_links hN h
-
-theorem eqn_isDefEq {C D E i l r T} (hE : E[i]? = some (l, r, T)) (h : eqnOk C D E i = true) :
-    (pinEnv C D).IsDefEq 0 Γ2 l r T := by
-  simp only [eqnOk, atOk, hE] at h
-  have hcv : ({ opConv D with fams := [] } : Conv).Sound (pinEnv C D) :=
-    ⟨(opConv_sound C D).1, (fun _ h => nomatch h), (opConv_sound C D).2.2⟩
-  exact chainOk_sound hcv h
+theorem eqn_isDefEq {C D E} {i : Nat} {l r T} (hE : E[i]? = some (l, r, T)) (h : EqnsOk C D E) :
+    (pinEnv C D).IsDefEq 0 Γ2 l r T :=
+  h _ (List.mem_of_getElem? hE)
 
 end
 end Soulgem.SpecK.NatOps.Op

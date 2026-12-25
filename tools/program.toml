@@ -1,0 +1,32 @@
+name = "program"
+buildDir = ".lake/program/lean"
+
+[leanOptions]
+autoImplicit = false
+Elab.async = false
+weak.linter.all = false
+debug.byAsSorry = true
+warn.sorry = false
+
+[[lean_exe]]
+name = "print"
+srcDir = "tools"
+root = "Print"
+
+[[lean_lib]]
+name = "Tables"
+srcDir = "tools"
+
+[[lean_lib]]
+name = "Soulgem"
+
+[[lean_lib]]
+name = "Metalean"
+
+[[lean_lib]]
+name = "Kraken"
+
+[[lean_lib]]
+name = "Proofs"
+roots = ["Soulgem.Checker.Blocks.InCxt", "Soulgem.Checker.Blocks.BlkSelf"]
+leanOptions = { debug.byAsSorry = false }

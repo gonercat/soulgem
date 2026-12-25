@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""python3 tools/rebuild.py [CLANG LLD]: compiles the C sources in unproved/ and compares the result with bin/soulgem, byte for byte.
+"""python3 tools/rebuild.py: builds the program from the sources of this repository, as .lake/program/soulgem, and compares it with bin/soulgem.
 
-These sources are not proved. They load the file and search for proofs; the proof only confines their machine code (where it writes and
-jumps), and the theorems hold whatever values it writes. So no check of the proof needs this tool: it shows what the bytes of the program were
-compiled from that no Lean file explains. The other bytes, the proved code in front, are taken from bin/soulgem.
+The proved code comes first in the program: Lean compiles Soulgem/Image/Final.lean and what it imports, and tools/Print.lean writes the
+instructions. tools/program.toml leaves out the tactic proofs, but for two files where a term takes a type from one. The C sources in
+unproved/ follow, with tables that tools/Tables.lean writes. They load the file and search for proofs; the proof only confines their
+machine code (where it writes and jumps), and the theorems hold whatever values it writes.
 
-The compiler is the clang of Lean's toolchain, which lean-toolchain fixes. unproved/addresses names the places in the proved code that
-the C code calls. PASS means that each byte agrees."""
+The theorems are about the bytes of bin/soulgem, so no check of the proof needs this tool: it shows what those bytes are made from.
+The compiler, assembler and linker are those of Lean's toolchain, which lean-toolchain fixes. PASS means that each byte agrees."""
 import struct
 import subprocess
 import sys
@@ -15,6 +16,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parents[1]
 SOURCE = HERE / 'unproved'
+OUT = HERE / '.lake/program/soulgem'
+PRINT = HERE / '.lake/program/lean/bin/print'
 # Size of the ELF header and its one program header; the file is loaded as a whole at LOAD.
 HEADER, LOAD = 120, 0x400000
 UNITS = ('loader', '-O2'), ('search', '-O3'), ('layout', '-O3')
@@ -22,6 +25,7 @@ FLAGS = ('-w -std=gnu23 -nostdinc -mno-red-zone -fno-pie -fomit-frame-pointer -f
          '-fcf-protection=none -mno-sse -fno-jump-tables -ffreestanding -fno-builtin -mpopcnt -Xclang -target-feature -Xclang +slow-shld').split()
 SCRIPT = """SECTIONS {{ .text {start:#x} : SUBALIGN(8) {{ {objects} *(.text*) *(.rodata*) }} .data : {{ *(.data*) }}
 .bss 0x1f000000 (NOLOAD) : {{ *(.bss*) *(COMMON) }} /DISCARD/ : {{ *(.comment) *(.note*) *(.eh_frame*) }} }}
+ASSERT(SIZEOF(.data) == 0, "the program has no segment for data")
 """
 
 
@@ -43,35 +47,44 @@ def text_section(elf):
     return found[0]
 
 
-def main(clang=None, lld=None):
-    if not clang:
-        want = (HERE / 'lean-toolchain').read_text(encoding='utf-8').strip().rpartition(':v')[2]
-        if f'version {want},' not in (said := do('lean', '--version', cwd=HERE)):
-            sys.exit(f'FAILED: lean-toolchain wants {want}, but `lean` is {said}')
-        tools = Path(do('lean', '--print-prefix', cwd=HERE)) / 'bin'
-        clang, lld = tools / 'clang', tools / 'ld.lld'
-    image = (HERE / 'bin/soulgem').read_bytes()
-    names = {n: int(a, 16) for n, a in (x.split() for x in (SOURCE / 'addresses').read_text(encoding='utf-8').splitlines())}
-    front = names.pop('unproved')
-    print(do(clang, '--version', cwd=HERE).splitlines()[0])
+def program(text, entry):
+    """A 64-bit file for Linux on x86-64 with one segment, readable and executable."""
+    size = HEADER + len(text)
+    return (b'\x7fELF\x02\x01\x01' + bytes(9) + struct.pack('<HHIQQQIHHHHHH', 2, 62, 1, entry, 64, 0, 0, 64, 56, 1, 0, 0, 0)
+            + struct.pack('<IIQQQQQQ', 1, 5, 0, LOAD, LOAD, size, size, 4096) + text)
+
+
+def main():
+    OUT.unlink(missing_ok=True)
+    want = (HERE / 'lean-toolchain').read_text(encoding='utf-8').strip().rpartition(':v')[2]
+    if f'version {want},' not in (said := do('lean', '--version', cwd=HERE)):
+        sys.exit(f'FAILED: lean-toolchain wants {want}, but `lean` is {said}')
+    tools = Path(do('lean', '--print-prefix', cwd=HERE)) / 'bin'
+    clang, lld = tools / 'clang', tools / 'ld.lld'
+    do('lake', '--log-level=error', '-f', 'tools/program.toml', 'build', 'print', cwd=HERE)
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
+        do(PRINT, tmp, cwd=HERE)
         for unit, level in UNITS:
-            do(clang, *FLAGS, '-isystem', SOURCE, level, '-S', '-o', tmp / f'{unit}.0', SOURCE / f'{unit}_.c', cwd=tmp)
-            do(sys.executable, '-I', '-B', SOURCE / 'stores.py', tmp / f'{unit}.0', tmp / f'{unit}.s', cwd=SOURCE)
-            do(clang, '-c', '-o', f'{unit}.o', f'{unit}.s', cwd=tmp)
-        objects = ' '.join(f'{unit}.o(.text)' for unit, _ in UNITS)
-        script = ''.join(f'{n} = {a:#x};\n' for n, a in names.items()) + SCRIPT.format(start=LOAD + front, objects=objects)
+            do(clang, *FLAGS, '-isystem', SOURCE, '-isystem', tmp, level, '-S', '-o', tmp / f'{unit}.0', SOURCE / f'{unit}_.c', cwd=tmp)
+            do(sys.executable, '-I', '-B', SOURCE / 'stores.py', tmp / f'{unit}.0', tmp / f'{unit}.s', cwd=tmp)
+        parts = ['proved', *(unit for unit, _ in UNITS)]
+        for part in parts:
+            do(clang, '-c', '-o', f'{part}.o', f'{part}.s', cwd=tmp)
+        script = SCRIPT.format(start=LOAD + HEADER, objects=' '.join(f'{part}.o(.text)' for part in parts))
         (tmp / 'link').write_text(script, encoding='utf-8')
-        do(lld, '-static', '-T', 'link', '-e', 'start', '-o', 'linked', *(f'{unit}.o' for unit, _ in UNITS), cwd=tmp)
-        built = text_section((tmp / 'linked').read_bytes())
-    shipped = image[front:]
-    print(f'proved code: {front - HEADER} bytes; code from unproved/: {len(built)} bytes, in bin/soulgem {len(shipped)}')
+        do(lld, '-static', '-T', 'link', '-e', 'start', '-o', 'linked', *(f'{part}.o' for part in parts), cwd=tmp)
+        linked = (tmp / 'linked').read_bytes()
+    built = program(text_section(linked), struct.unpack_from('<Q', linked, 24)[0])
+    OUT.write_bytes(built)
+    OUT.chmod(0o755)
+    shipped = (HERE / 'bin/soulgem').read_bytes()
+    print(f'{OUT.relative_to(HERE)}: {len(built)} bytes; bin/soulgem: {len(shipped)} bytes')
     if built != shipped:
         at = next((i for i, (a, b) in enumerate(zip(built, shipped)) if a != b), min(len(built), len(shipped)))
-        sys.exit(f'FAILED: the first other byte is at {front + at}')
+        sys.exit(f'FAILED: the first other byte is at {at}')
     print('PASS')
 
 
 if __name__ == '__main__':
-    main(*sys.argv[1:])
+    main()

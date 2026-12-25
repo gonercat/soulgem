@@ -11,7 +11,7 @@ Refusing everything that the kernel refuses is currently best effort.
 
 This project builds on metalean.
 
-soulgem v0.2.3 is based on Lean v4.38.0-rc2.
+soulgem v0.2.4 is based on Lean v4.38.0-rc2.
 
 ## Main theorems
 
@@ -117,6 +117,7 @@ Checking the proof requires Linux on x86-64, Python 3.11 and [elan](https://gith
 python3 check.py              # build, replay, statement, program and test files
 python3 tools/checkers.py     # other checkers, after check.py; needs network, git and rustup
 python3 tools/accepts.py FILE # proves that the program can accept FILE, if it is small; after check.py
+python3 tools/rebuild.py      # builds the program from source and compares it with bin/soulgem
 ```
 
 `check.py` builds the proof, replays it with a second checker from Lean's toolchain, compares it with `STATEMENT.lean` and

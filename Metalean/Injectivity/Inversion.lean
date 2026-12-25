@@ -1,0 +1,162 @@
+/-
+Copyright (c) 2026 Jeremy Chen. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Jeremy Chen
+Modified by the soulgem authors, 2026.
+-/
+module
+
+import Metalean.Data.Basic
+public import Metalean.Typing.Env
+
+import Metalean.Injectivity.Identity
+import Metalean.Typing.Structure
+
+@[expose] public section
+
+namespace Metalean
+
+variable {ζ : Sigs} {E : Env ζ} {ℓ n : Nat} {Γ : Ctx ζ ℓ 0 n}
+
+theorem TypeEq.sort_inj (hE : EnvWF E) (hΓ : E[Γ] ⊢ ok) {l₁ l₂ : Level ℓ}
+    (h : E[Γ] ⊢ .sort l₁ ≡ .sort l₂ typ) : l₁ = l₂ := by
+  simpa [value, eval_eq E Γ (.sort _), evaluate] using congrArg unpack (typeValue_eq hE hΓ h)
+
+theorem TypeEq.forallE_inj
+    {t₁ t₂ : Expr ζ ℓ n} {t₁' t₂' : Expr ζ ℓ (n + 1)} :
+    EnvWF E →
+    E[Γ] ⊢ ok →
+    E[Γ] ⊢ .forallE t₁ t₁' ≡ .forallE t₂ t₂' typ →
+    E[Γ] ⊢ t₁ ≡ t₂ typ ∧ E[Γ.snoc t₁] ⊢ t₁' ≡ t₂' typ ∧ E[Γ.snoc t₂] ⊢ t₁' ≡ t₂' typ := by
+  intro hE hΓ h
+  have e := congrArg unpack (typeValue_eq hE hΓ h)
+  simp [value, eval_pi, pi] at e
+  have ⟨hd, hc, _⟩ := e
+  exact piName_inj h.left h.right (congrArg₂ Expr.forallE hd hc)
+
+theorem TypeEq.ind_head {ι₁ ι₂ : IndSig} {a₁ : IndArgs ζ ℓ n ι₁} {a₂ : IndArgs ζ ℓ n ι₂}
+    {s₁ : Fin ι₁.nsorts} {s₂ : Fin ι₂.nsorts}
+    {is₁ : Subst ζ ℓ (ι₁.nindices s₁) n} {is₂ : Subst ζ ℓ (ι₂.nindices s₂) n}
+    (hE : EnvWF E) (hΓ : E[Γ] ⊢ ok)
+    (h : E[Γ] ⊢ a₁.ind s₁ is₁ ≡ a₂.ind s₂ is₂ typ) :
+    ι₁ = ι₂ ∧ HEq a₁.head a₂.head ∧ HEq s₁ s₂ := by
+  have e := congrArg unpack (typeValue_eq hE hΓ h)
+  simp [IndArgs.ind, value, eval_eq E Γ (.ind ..), evaluate, inductiveCode] at e
+  have ⟨rfl, hb, hs, _⟩ := e
+  have hh := congrArg IndArgs.head (eq_of_heq hb)
+  exact ⟨rfl, heq_of_eq hh, hs⟩
+
+theorem TypeEq.ind_inj {ι : IndSig} {a₁ a₂ : IndArgs ζ ℓ n ι} {s : Fin ι.nsorts}
+    {is₁ is₂ : Subst ζ ℓ (ι.nindices s) n} (hE : EnvWF E) (hΓ : E[Γ] ⊢ ok)
+    (h : E[Γ] ⊢ a₁.ind s is₁ ≡ a₂.ind s is₂ typ) :
+    IndArgsEq E Γ a₁ a₂ ∧ ∀ i, E[Γ] ⊢ is₁ i ≡ is₂ i : (a₁.block E).indexType a₁.levels s a₁.params is₁ i := by
+  have e := congrArg unpack (typeValue_eq hE hΓ h)
+  simp [IndArgs.ind, value, eval_eq E Γ (.ind ..), evaluate, inductiveCode] at e
+  have ⟨hb, hi, _⟩ := e
+  have ⟨_, h₁⟩ := h.left
+  have ⟨_, h₂⟩ := h.right
+  exact indName_inj hE (congrArg₂ (IndArgs.ind · s ·) hb hi) h₁ h₂
+
+theorem Defeq.ind_inj {ι : IndSig} {a₁ a₂ : IndArgs ζ ℓ n ι} {s : Fin ι.nsorts}
+    {is₁ is₂ : Subst ζ ℓ (ι.nindices s) n} {X : Expr ζ ℓ n} (hE : EnvWF E) (hΓ : E[Γ] ⊢ ok)
+    (h : E[Γ] ⊢ a₁.ind s is₁ ≡ a₂.ind s is₂ : X) :
+    IndArgsEq E Γ a₁ a₂ ∧ ∀ i, E[Γ] ⊢ is₁ i ≡ is₂ i : (a₁.block E).indexType a₁.levels s a₁.params is₁ i :=
+  (TypeEq.ofDefEq ((Defeq.ind_result (a₂ := a₁) h.left).conv h)).ind_inj hE hΓ
+
+theorem TypeEq.quot_inj
+    {η : Head ζ .init_quot} {l₁ l₂ : Level ℓ} {α α' r r' : Expr ζ ℓ n} :
+    EnvWF E →
+    E[Γ] ⊢ ok →
+    E[Γ] ⊢ .quot η l₁ α r ≡ .quot η l₂ α' r' typ →
+    l₁ = l₂ ∧ E[Γ] ⊢ α ≡ α' : .sort l₁ ∧ E[Γ] ⊢ r ≡ r' : Quot.relType α := by
+  intro hE hΓ h
+  have e := congrArg unpack (typeValue_eq hE hΓ h)
+  simp [value, eval_eq E Γ (.quot ..), evaluate] at e
+  have ⟨hu, ha, hr⟩ := e
+  exact quotName_inj h.left h.right (show Expr.quot η _ _ _ = Expr.quot η _ _ _ from congr (congrArg₂ (Expr.quot η) hu ha) hr)
+
+variable {e e₁ e₂ t₁ t₂ : Expr ζ ℓ n}
+
+theorem Defeq.uniqTy :
+    EnvWF E →
+    E[Γ] ⊢ ok →
+    E[Γ] ⊢ e : t₁ →
+    E[Γ] ⊢ e : t₂ →
+    E[Γ] ⊢ t₁ ≡ t₂ typ := by
+  intro hE hΓ h₁ h₂
+  induction h₁.generation with
+  | var ht => exact ht.trans h₂.var_inv.symm
+  | sort ht => exact ht.trans h₂.sort_inv.symm
+  | const ht => exact ht.trans h₂.const_inv.symm
+  | @ind _ _ _ a₁ a₂ s is₁ is₂ _ ht hη hl =>
+    simp only [IndArgs.block, hη, hl] at ht
+    exact ht.trans (Defeq.ind_result (a₂ := a₂) h₂).symm
+  | ctor ht _ _ _ _ _ hres => exact (ht.trans (.ofDefEq hres)).trans h₂.ctor_result.symm
+  | @proj _ _ ι₁ a₁ _ s₁ c₁ f₁ _ _ _ _ _ hc₁ hw₁ hf₁ ht₁ _ _ _ hm₁ _ _ ih =>
+    cases h₂.generation with
+    | @proj _ _ ι₂ a₂ _ s₂ c₂ f₂ _ _ _ _ _ hc₂ _ hf₂ ht₂ _ _ _ hm₂ _ _ =>
+      have hA := ih hΓ hm₁.right hm₂.right
+      have ⟨rfl, _, hs⟩ := TypeEq.ind_head hE hΓ hA
+      obtain rfl := eq_of_heq hs
+      obtain rfl := hc₁.ctor_unique c₂
+      obtain rfl := Fin.ext (hf₁.trans hf₂.symm)
+      have ht := (hA.ind_inj hE hΓ).1.projType hE hc₁ f₁ hw₁ (hm₁.trans (hA.symm.conv hm₂.symm))
+      exact ht₁.trans ((TypeEq.ofDefEq ht).trans ht₂.symm)
+  | recr ht _ _ _ _ _ _ _ _ _ hres =>
+    exact (ht.trans (.ofDefEq hres)).trans h₂.recr_result.symm
+  | quot ht => exact ht.trans h₂.quot_inv.symm
+  | quotMk ht hα hr => exact (ht.trans (.ofDefEq (.quotDF hα hr))).trans h₂.quotMk_inv.symm
+  | quotLift ht _ _ hβ => exact (ht.trans (.ofDefEq hβ)).trans h₂.quotLift_inv.symm
+  | quotInd ht _ _ _ _ _ hres => exact (ht.trans (.ofDefEq hres)).trans h₂.quotInd_inv.symm
+  | app ht hf ha _ ih =>
+    have ⟨_, _, hf₂, _, ht₂⟩ := h₂.app_inv
+    have hc := ((ih hΓ hf hf₂).forallE_inj hE hΓ).2.1
+    exact ht.trans ((hc.inst_congr₂ ha).trans ht₂.symm)
+  | lam ht hd hb _ ih =>
+    have ⟨_, _, hb₂, ht₂⟩ := h₂.lam_inv
+    have ⟨_, hd⟩ := hd
+    exact ht.trans ((TypeEq.forallE_cod hd (ih (hΓ.snoc ⟨_, hd⟩) hb hb₂)).trans ht₂.symm)
+  | forallE ht hd hc _ _ ihd ihc =>
+    have ⟨_, _, hd₂, hc₂, ht₂⟩ := h₂.forallE_ty_inv
+    obtain rfl := (ihd hΓ hd hd₂).sort_inj hE hΓ
+    have hΓ' := hΓ.snoc ⟨_, hd⟩
+    obtain rfl := (ihc hΓ' hc hc₂).sort_inj hE hΓ'
+    exact ht.trans ht₂.symm
+  | letE ht _ _ hb _ ih =>
+    have ⟨_, _, _, hb₂, ht₂⟩ := h₂.letE_inv
+    exact ht.trans ((ih hΓ hb hb₂).trans ht₂.symm)
+
+theorem TypeEq.sort_uniq :
+    EnvWF E →
+    E[Γ] ⊢ ok →
+    E[Γ] ⊢ t₁ ≡ t₂ typ →
+    ∃ l, E[Γ] ⊢ t₁ ≡ t₂ : .sort l := by
+  intro hE hΓ h
+  induction h using Relation.TransGen.trans_induction_on with
+  | single h => exact h
+  | trans _ _ ih₁ ih₂ =>
+    have ⟨l₁, h₁⟩ := ih₁
+    have ⟨l₂, h₂⟩ := ih₂
+    obtain rfl := TypeEq.sort_inj hE hΓ (Defeq.uniqTy hE hΓ h₁.right h₂.left)
+    exact ⟨l₁, h₁.trans h₂⟩
+
+theorem TypeEq.sortEq {u : Level ℓ} (hE : EnvWF E) (hΓ : E[Γ] ⊢ ok)
+    (h : E[Γ] ⊢ t₁ ≡ t₂ typ) (ht : E[Γ] ⊢ t₁ : .sort u) :
+    E[Γ] ⊢ t₁ ≡ t₂ : .sort u := by
+  have ⟨_, he⟩ := h.sort_uniq hE hΓ
+  exact (Defeq.uniqTy hE hΓ he.left ht).conv he
+
+theorem TypeEq.level_eq {u v : Level ℓ} (hE : EnvWF E) (hΓ : E[Γ] ⊢ ok)
+    (h : E[Γ] ⊢ t₁ ≡ t₂ typ) (h₁ : E[Γ] ⊢ t₁ : .sort u) (h₂ : E[Γ] ⊢ t₂ : .sort v) :
+    u = v :=
+  (Defeq.uniqTy hE hΓ (h.sortEq hE hΓ h₁).right h₂).sort_inj hE hΓ
+
+theorem Defeq.retype :
+    EnvWF E →
+    E[Γ] ⊢ ok →
+    E[Γ] ⊢ e₁ ≡ e₂ : t₁ →
+    E[Γ] ⊢ e₁ : t₂ →
+    E[Γ] ⊢ e₁ ≡ e₂ : t₂ :=
+  fun hE hΓ h ht₂ => (Defeq.uniqTy hE hΓ h.left ht₂).conv h
+
+end Metalean

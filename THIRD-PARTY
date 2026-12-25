@@ -1,0 +1,217 @@
+component	folder	origin	commit	licence
+metalean	Metalean/	https://github.com/intgrah/metalean	a235a1cf77dd2cc6140209f9325406819e029da2	Apache-2.0, LICENSE
+Kraken	Kraken/	https://github.com/AeneasVerif/kraken	ba12834902fd19e837c97d0e5ea585d41348ee7e	MIT, Kraken/LICENSE
+Changes to Kraken: List.allSome is List.everySome (Mem.lean); an import follows a module that Lean 4.38 moved (X64).
+mathlib	parts, named below	https://github.com/leanprover-community/mathlib4	3b556f815b813d7d43e156c4ffc2c07abb413ce0	Apache-2.0, LICENSE
+batteries	parts, named below	https://github.com/leanprover-community/batteries	208461cbfb241b1a1c2bcb0b3f8e5d8f26a0d5a4	Apache-2.0, LICENSE
+
+Files with adapted parts of other projects:
+Metalean/Data/Fin.lean	mathlib	Mathlib/Data/Fin/Tuple/Basic.lean	Apache 2.0	Copyright (c) 2019 Floris van Doorn	Floris van Doorn, Yury Kudryashov, Sébastien Gouëzel, Chris Hughes, Antoine Chambert-Loir
+Metalean/Data/Fin.lean	mathlib	Mathlib/Data/Fin/VecNotation.lean	Apache 2.0	Copyright (c) 2020 Anne Baanen	Anne Baanen, Eric Wieser
+Metalean/Data/List.lean	batteries	Batteries/Data/List/Basic.lean	Apache 2.0	Copyright (c) 2016 Microsoft Corporation	Leonardo de Moura
+Metalean/Data/Relation.lean	mathlib	Mathlib/Logic/Relation.lean	Apache 2.0	Copyright (c) 2018 Johannes Hölzl	Johannes Hölzl
+Metalean/Injectivity/Elimination.lean	metalean	Metalean/Injectivity/Applications.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+Metalean/Injectivity/Elimination.lean	metalean	Metalean/Injectivity/Elimination.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+Metalean/Injectivity/Iota.lean	metalean	Metalean/Injectivity/FieldFamily.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+Metalean/Injectivity/Iota.lean	metalean	Metalean/Injectivity/Iota.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+Metalean/Injectivity/Recursion.lean	metalean	Metalean/Injectivity/Computation.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+Metalean/Injectivity/Recursive.lean	metalean	Metalean/Injectivity/Applications.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+Metalean/Injectivity/Recursive.lean	metalean	Metalean/Injectivity/Case.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+Metalean/Injectivity/Recursive.lean	metalean	Metalean/Injectivity/Recursive.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+Metalean/Order/Basic.lean	mathlib	Mathlib/Order/Hom/Basic.lean	Apache 2.0	Copyright (c) 2020 Johan Commelin	Johan Commelin
+Metalean/Order/OmegaCompletePartialOrder.lean	mathlib	Mathlib/Order/OmegaCompletePartialOrder.lean	Apache 2.0	Copyright (c) 2020 Simon Hudon	Simon Hudon, Ira Fesefeldt
+Metalean/Order/OmegaCompletePartialOrder.lean	mathlib	Mathlib/Topology/MetricSpace/Dilation.lean	Apache 2.0	Copyright (c) 2022 Hanting Zhang	Hanting Zhang
+Metalean/SetSemantics/Inductive.lean	metalean	Metalean/Normalisation/Inductive/RecursorValidity.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+Metalean/SetSemantics/Value.lean	metalean	Metalean/SetSemantics/Field.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+Metalean/SetTheory/ZFC/Basic.lean	mathlib	Mathlib/SetTheory/ZFC/Basic.lean	Apache 2.0	Copyright (c) 2018 Mario Carneiro	Mario Carneiro
+Metalean/SetTheory/ZFC/Basic.lean	mathlib	Mathlib/SetTheory/ZFC/PSet.lean	Apache 2.0	Copyright (c) 2018 Mario Carneiro	Mario Carneiro
+Metalean/SetTheory/ZFC/Universe.lean	metalean	Metalean/SetTheory/ZFC/Closure.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+Metalean/Syntax/Inductive/Naturality.lean	metalean	Metalean/Syntax/Inductive/Iota/Naturality.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+Metalean/Syntax/Inductive/Naturality.lean	metalean	Metalean/Syntax/Inductive/Recursor.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+Metalean/Syntax/Inductive/Naturality.lean	metalean	Metalean/Syntax/Inductive/Recursor/Naturality.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+Metalean/Syntax/Inductive/Naturality.lean	metalean	Metalean/Syntax/Structure/Naturality.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+Metalean/Syntax/Inductive/Naturality.lean	metalean	Metalean/Syntax/Structure/Projection.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+Metalean/Syntax/Inductive/Naturality.lean	metalean	Metalean/Syntax/Substitution.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+Metalean/Typing/Env/Within.lean	metalean	Metalean/Injectivity/Fundamental.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+Metalean/Typing/Env/Within.lean	metalean	Metalean/SetSemantics/Consistency.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+Metalean/Typing/Inductive/Positive/Sound.lean	metalean	Metalean/Syntax/Expr.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+Metalean/Typing/Inductive/Positive/Sound.lean	metalean	Metalean/Syntax/Weakening.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+STATEMENT.lean	batteries	Batteries/Data/List/Basic.lean	Apache 2.0	Copyright (c) 2016 Microsoft Corporation	Leonardo de Moura
+STATEMENT.lean	mathlib	Mathlib/Data/Fin/Tuple/Basic.lean	Apache 2.0	Copyright (c) 2019 Floris van Doorn	Floris van Doorn, Yury Kudryashov, Sébastien Gouëzel, Chris Hughes, Antoine Chambert-Loir
+STATEMENT.lean	mathlib	Mathlib/Order/Hom/Basic.lean	Apache 2.0	Copyright (c) 2020 Johan Commelin	Johan Commelin
+STATEMENT.lean	mathlib	Mathlib/SetTheory/ZFC/PSet.lean	Apache 2.0	Copyright (c) 2018 Mario Carneiro	Mario Carneiro
+STATEMENT.lean	metalean	Metalean/Builtin/Env.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+STATEMENT.lean	metalean	Metalean/Checker/Frontend/Intrinsic/Translate.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+STATEMENT.lean	metalean	Metalean/Data/Tele.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+STATEMENT.lean	metalean	Metalean/Injectivity/Erased.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+STATEMENT.lean	metalean	Metalean/Injectivity/Structure.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+STATEMENT.lean	metalean	Metalean/Level/Inst.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+STATEMENT.lean	metalean	Metalean/Level/Quot/Basic.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+STATEMENT.lean	metalean	Metalean/Level/Quot/Nat.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+STATEMENT.lean	metalean	Metalean/Level/Quot/Order.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+STATEMENT.lean	metalean	Metalean/Level/Raw/Basic.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+STATEMENT.lean	metalean	Metalean/Level/Raw/Equiv.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+STATEMENT.lean	metalean	Metalean/Level/Raw/Order.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+STATEMENT.lean	metalean	Metalean/Meta/Judgement.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+STATEMENT.lean	metalean	Metalean/NormalForm/Evaluation.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+STATEMENT.lean	metalean	Metalean/NormalForm/Normal.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+STATEMENT.lean	metalean	Metalean/NormalForm/Syntax.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+STATEMENT.lean	metalean	Metalean/SetSemantics/Denotation.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+STATEMENT.lean	metalean	Metalean/SetTheory/ZFC/Coding.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+STATEMENT.lean	metalean	Metalean/Syntax/Ctx.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+STATEMENT.lean	metalean	Metalean/Syntax/Env.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+STATEMENT.lean	metalean	Metalean/Syntax/Eq.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+STATEMENT.lean	metalean	Metalean/Syntax/Expr.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+STATEMENT.lean	metalean	Metalean/Syntax/Expr/Application.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+STATEMENT.lean	metalean	Metalean/Syntax/Inductive/Basic.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+STATEMENT.lean	metalean	Metalean/Syntax/Inductive/Iota.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+STATEMENT.lean	metalean	Metalean/Syntax/Inductive/RecField.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+STATEMENT.lean	metalean	Metalean/Syntax/Inductive/Recursor.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+STATEMENT.lean	metalean	Metalean/Syntax/Lookup.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+STATEMENT.lean	metalean	Metalean/Syntax/Quot.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+STATEMENT.lean	metalean	Metalean/Syntax/Reduction.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+STATEMENT.lean	metalean	Metalean/Syntax/Ren.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+STATEMENT.lean	metalean	Metalean/Syntax/Sig.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+STATEMENT.lean	metalean	Metalean/Syntax/Structure.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+STATEMENT.lean	metalean	Metalean/Typing/Defs.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+STATEMENT.lean	metalean	Metalean/Typing/Env/Defs.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+STATEMENT.lean	metalean	Metalean/Typing/Inversion.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+Soulgem/Machine/Extra.lean	kraken	Kraken/AArch64/Semantics.lean	MIT	Copyright (c) 2026 AeneasVerif	
+Soulgem/Machine/Wp.lean	kraken	Kraken/KVCGen.lean	MIT	Copyright (c) 2026 AeneasVerif	
+Soulgem/Statement/RulesDef.lean	metalean	Metalean/NormalForm/Evaluation.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+Soulgem/Statement/RulesDef.lean	metalean	Metalean/Typing/Defs.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+Soulgem/Statement/RulesDef.lean	metalean	Metalean/Typing/Inversion.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+Soulgem/Statement/RulesIff.lean	metalean	Metalean/Typing/InstLevel.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+Soulgem/Statement/Term.lean	metalean	Metalean/Checker/Frontend/Intrinsic/Translate.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+Soulgem/Theory/Blocks/TypeRows.lean	metalean	Metalean/NormalForm/Syntax.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+Soulgem/Theory/Typing/Basics.lean	batteries	Batteries/Data/List/Basic.lean	Apache 2.0	Copyright (c) 2016 Microsoft Corporation	Leonardo de Moura
+Soulgem/Theory/Typing/Basics.lean	mathlib	Mathlib/Basic/Logic/Basic.lean	Apache 2.0	Copyright (c) 2016 Jeremy Avigad	Jeremy Avigad, Leonardo de Moura
+Soulgem/Theory/Typing/Basics.lean	mathlib	Mathlib/Data/Finset/Lattice/Basic.lean	Apache 2.0	Copyright (c) 2015 Microsoft Corporation	Leonardo de Moura, Jeremy Avigad, Minchao Wu, Mario Carneiro
+Soulgem/Theory/Typing/Basics.lean	mathlib	Mathlib/Data/Multiset/Defs.lean	Apache 2.0	Copyright (c) 2015 Microsoft Corporation	Mario Carneiro
+Soulgem/Theory/Typing/Basics.lean	mathlib	Mathlib/Data/Nat/Init.lean	Apache 2.0	Copyright (c) 2014 Floris van Doorn (c) 2016 Microsoft Corporation	Floris van Doorn, Leonardo de Moura, Jeremy Avigad, Mario Carneiro
+Soulgem/Theory/Typing/Basics.lean	mathlib	Mathlib/Data/Nat/Size.lean	Apache 2.0	Copyright (c) 2014 Floris van Doorn (c) 2016 Microsoft Corporation	Floris van Doorn, Leonardo de Moura, Jeremy Avigad, Mario Carneiro
+Soulgem/Theory/Typing/Basics.lean	mathlib	Mathlib/Data/Set/Basic.lean	Apache 2.0	Copyright (c) 2014 Jeremy Avigad	Jeremy Avigad, Leonardo de Moura
+Soulgem/Theory/Typing/Basics.lean	mathlib	Mathlib/Data/Set/Insert.lean	Apache 2.0	Copyright (c) 2014 Jeremy Avigad	Jeremy Avigad, Leonardo de Moura
+Soulgem/Theory/Typing/Basics.lean	mathlib	Mathlib/Data/Set/Semiring.lean	Apache 2.0	Copyright (c) 2020 Floris van Doorn	Floris van Doorn
+Soulgem/Theory/Typing/Basics.lean	mathlib	Mathlib/Logic/Function/Basic.lean	Apache 2.0	Copyright (c) 2016 Johannes Hölzl	Johannes Hölzl, Mario Carneiro
+Soulgem/Theory/Typing/Facts.lean	mathlib	Mathlib/Logic/Relation.lean	Apache 2.0	Copyright (c) 2018 Johannes Hölzl	Johannes Hölzl
+Soulgem/Theory/Typing/QuotType.lean	metalean	Metalean/Syntax/Quot.lean	Apache 2.0	Copyright (c) 2026 Jeremy Chen	Jeremy Chen
+
+Files of Metalean/: 11 unchanged, 78 modified, 13 new with adapted parts, 14 new.
+
+modified	Metalean.Builtin.Env
+modified	Metalean.Coherence
+modified	Metalean.Data.Fin
+modified	Metalean.Data.List
+modified	Metalean.Data.Tele
+modified	Metalean.Injectivity.Approximation
+modified	Metalean.Injectivity.Block
+modified	Metalean.Injectivity.Destructors
+modified	Metalean.Injectivity.Domain
+modified	Metalean.Injectivity.Expr
+modified	Metalean.Injectivity.Fields
+modified	Metalean.Injectivity.Formation
+modified	Metalean.Injectivity.Fundamental
+modified	Metalean.Injectivity.Inductive
+modified	Metalean.Injectivity.Inversion
+modified	Metalean.Injectivity.Judgment
+modified	Metalean.Injectivity.Prop
+modified	Metalean.Injectivity.Quot
+modified	Metalean.Injectivity.Recursor
+modified	Metalean.Injectivity.Reflector
+modified	Metalean.Injectivity.Structure
+modified	Metalean.Injectivity.Substitution
+modified	Metalean.Injectivity.Telescope
+modified	Metalean.Level.Inst
+modified	Metalean.Level.Quot.Basic
+modified	Metalean.Level.Quot.Nat
+modified	Metalean.Level.Quot.Order
+modified	Metalean.Level.Quot.Relevance
+modified	Metalean.Meta.Typing
+modified	Metalean.Order.OmegaCompletePartialOrder
+modified	Metalean.Order.Tower
+modified	Metalean.SetSemantics.Axioms
+modified	Metalean.SetSemantics.Consistency
+modified	Metalean.SetSemantics.Context
+modified	Metalean.SetSemantics.Denotation
+modified	Metalean.SetSemantics.Environment
+modified	Metalean.SetSemantics.Quotient
+modified	Metalean.SetSemantics.Realization
+modified	Metalean.SetSemantics.Soundness
+modified	Metalean.SetSemantics.Telescope
+modified	Metalean.SetTheory.ZFC.Aczel
+modified	Metalean.SetTheory.ZFC.Aczel.Spine
+modified	Metalean.SetTheory.ZFC.Coding
+modified	Metalean.SetTheory.ZFC.Erasure
+modified	Metalean.SetTheory.ZFC.Function
+modified	Metalean.SetTheory.ZFC.Quotient
+modified	Metalean.SetTheory.ZFC.Sort
+modified	Metalean.SetTheory.ZFC.Truth
+modified	Metalean.SubjectReduction
+modified	Metalean.Syntax.Ctx
+modified	Metalean.Syntax.Env
+modified	Metalean.Syntax.Eq
+modified	Metalean.Syntax.Expr
+modified	Metalean.Syntax.Inductive.Basic
+modified	Metalean.Syntax.Inductive.Class
+modified	Metalean.Syntax.Inductive.LargeElimination
+modified	Metalean.Syntax.Lookup
+modified	Metalean.Syntax.Quot
+modified	Metalean.Syntax.Reduction
+modified	Metalean.Syntax.Sig
+modified	Metalean.Syntax.Structure
+modified	Metalean.Syntax.Substitution
+modified	Metalean.Syntax.Substitution.Basic
+modified	Metalean.Syntax.Weakening
+modified	Metalean.Typing.Defs
+modified	Metalean.Typing.Env
+modified	Metalean.Typing.Env.Defs
+modified	Metalean.Typing.Env.Map
+modified	Metalean.Typing.Inductive.Basic
+modified	Metalean.Typing.InstLevel
+modified	Metalean.Typing.Inversion
+modified	Metalean.Typing.Map
+modified	Metalean.Typing.Names
+modified	Metalean.Typing.Quot
+modified	Metalean.Typing.Structure
+modified	Metalean.Typing.Substitution
+modified	Metalean.Typing.Telescope
+modified	Metalean.Typing.TypeEq
+new	Metalean.Data.Basic
+new	Metalean.Meta.BoundedCopy
+new	Metalean.Order.Attr
+new	Metalean.Order.Eventually
+new	Metalean.SetSemantics.Class
+new	Metalean.SetSemantics.Container
+new	Metalean.SetSemantics.Group
+new	Metalean.SetSemantics.Positive
+new	Metalean.SetSemantics.Recursion
+new	Metalean.Typing.Inductive.Hypotheses
+new	Metalean.Typing.Inductive.Positive.Check
+new	Metalean.Typing.Inductive.Rule
+new	Metalean.Typing.Inductive.Transport
+new	Metalean.Typing.Within
+new with adapted parts	Metalean.Data.Relation
+new with adapted parts	Metalean.Injectivity.Elimination
+new with adapted parts	Metalean.Injectivity.Iota
+new with adapted parts	Metalean.Injectivity.Recursion
+new with adapted parts	Metalean.Injectivity.Recursive
+new with adapted parts	Metalean.Order.Basic
+new with adapted parts	Metalean.SetSemantics.Inductive
+new with adapted parts	Metalean.SetSemantics.Value
+new with adapted parts	Metalean.SetTheory.ZFC.Basic
+new with adapted parts	Metalean.SetTheory.ZFC.Universe
+new with adapted parts	Metalean.Syntax.Inductive.Naturality
+new with adapted parts	Metalean.Typing.Env.Within
+new with adapted parts	Metalean.Typing.Inductive.Positive.Sound
+unchanged	Metalean.Injectivity.Binder
+unchanged	Metalean.Injectivity.Identity
+unchanged	Metalean.Injectivity.Pi
+unchanged	Metalean.Injectivity.Valuation
+unchanged	Metalean.Level.Raw.Basic
+unchanged	Metalean.Level.Raw.Equiv
+unchanged	Metalean.Meta.Judgement
+unchanged	Metalean.Syntax.Expr.Application
+unchanged	Metalean.Syntax.Ren
+unchanged	Metalean.Syntax.Var
+unchanged	Metalean.Typing.Context

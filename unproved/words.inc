@@ -1,0 +1,4 @@
+// Not proved: the proof only confines this code (where it writes and jumps), and the theorems hold whatever values it writes. See tools/rebuild.py.
+// The words of Soulgem/Checker/Report/Layout.lean and what they abbreviate.
+const char wordName[15][9] = {"+ ", "monus ", "* ", "div ", "mod ", "^ ", "gcd ", "<= ", "< ", "divides ", "prime ", "and ", "or ", "", ""};
+const char wordPattern[15][58] = {"LNLNAAAARLNN1LNLNAS00", "LNLNAAAARLNN1LNLNA@0n00", "LNLNAAAARLNNZLNLNAA@0a030", "LNLNAAAARLNNZLNLNAAA@0oAA@1eAS12AS001", "LNLNAAAARLNNZLNLNAAA@0oAA@1aAA@2bAS02AA@2b2AS0ZAS01", "LNLNAAAARLNNASZLNLNAA@0c030", "LNLNAAAARLNNZLNLNAAA@0oAA@1aAA@2e3AS1AA@2e2AS1AS10AA@1a10", "LNLNAAAENAA@0b10Z", "LNLNAA@0hAS10", "LNLNPPNPAAAEN1AA@0c20FF", "LNAALTLTPP1P1FFAA@0hASASZ0PNPAA@1j01AA@2mAAAEN1ASZAAAEN12", "LTLTPP1P1FF", "LTLTPP1F1", "LNAAAARLNNZLNLN10", "LNLNLNAAAARLNN1LNLN22"};

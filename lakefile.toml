@@ -1,97 +1,20 @@
 name = "soulgem"
-defaultTargets = ["Soulgem", "ConLeche", "Lean4Lean", "Batteries"]
+version = "0.2.3"
+defaultTargets = ["Soulgem"]
 
-# batteries @ 8002ef06ee5effdaac88429206cffe6a99bd5bfc (v4.38.0-rc1), lean4lean @ 23fd0341e823a332ce5df21a1897c8afcbf34471,
-# con-leche @ 65e74db49e89ad2bbd1e90aa4f784954db41fa3a: vendored sources, upstream module names.
-
-[[lean_lib]]
-name = "Batteries"
-srcDir = "vendor/batteries"
-globs = ["Batteries.+"]
-leanOptions = {linter.missingDocs = true}
-
-[[lean_lib]]
-name = "Lean4Lean"
-srcDir = "vendor/lean4lean"
-globs = ["Lean4Lean.+"]
-
-[[lean_lib]]
-name = "ConLeche"
-globs = ["ConLeche.+"]
+[leanOptions]
+autoImplicit = false
+Elab.async = false
+weak.linter.all = false
 
 [[lean_lib]]
 name = "Soulgem"
-globs = ["Soulgem.Base", "Soulgem.Collapse", "Soulgem.CoreDecls", "Soulgem.CoreModel", "Soulgem.Extend",
-         "Soulgem.Main", "Soulgem.NatAdmitted", "Soulgem.NatBlock", "Soulgem.Quot", "Soulgem.Sound",
-         "Soulgem.Standard", "Soulgem.Tel", "Soulgem.Model.+", "Soulgem.Spec.+", "Soulgem.SpecK.Defs",
-         "Soulgem.SpecK.Escape", "Soulgem.SpecK.ModeCongr", "Soulgem.SpecK.ProjM", "Soulgem.SpecK.Sound", "Soulgem.SpecK.Sound438", "Soulgem.SpecK.SubBase"]
+globs = ["Soulgem.+"]
 
 [[lean_lib]]
-name = "SoulgemNatOps"
-roots = ["Soulgem"]
-globs = ["Soulgem.SpecK.NatOps.+", "Soulgem.SpecK.Templ", "Soulgem.SpecK.TemplQ",
-         "Soulgem.SpecK.TemplPinData", "Soulgem.SpecK.TemplOfNat", "Soulgem.SpecK.OfNatCore",
-         "Soulgem.SpecK.OfNatPinData", "Soulgem.SpecK.OfNatQ",
-         "Soulgem.SpecK.KNTable", "Soulgem.SpecK.Pin438.+", "Soulgem.K438.+", "Soulgem.SpecK.LitNames", "Soulgem.SpecK.LitNamesQ", "Soulgem.SpecK.LitReady"]
+name = "Metalean"
+globs = ["Metalean.+"]
 
 [[lean_lib]]
-name = "NatOpsControls"
-globs = ["Soulgem.SpecK.NatOps.Bridge.DivLinkX", "Soulgem.SpecK.NatOps.Bridge.GcdLinkX", "Soulgem.SpecK.NatOps.Bridge.LandLinkX", "Soulgem.SpecK.NatOps.Bridge.LorLinkX", "Soulgem.SpecK.NatOps.Bridge.ModLinkX", "Soulgem.SpecK.NatOps.Bridge.ShiftRightLinkX", "Soulgem.SpecK.NatOps.Bridge.XorLinkX"]
-
-[[lean_lib]]
-name = "Checks"
-globs = ["Checks.CoreTie", "Checks.KDerive", "Checks.KReduce", "Checks.Kernel", "Checks.LevelPin", "Checks.NPBeta",
-         "Checks.PolicyCore", "Checks.ReleaseCond", "Checks.Roots", "Checks.SpecKGaps", "Checks.SpecProbes",
-         "Checks.StandInK4", "Checks.V436.*"]
-
-[[lean_lib]]
-name = "Examples"
-globs = ["Examples.+"]
-
-[[lean_lib]]
-name = "SoulgemReach"
-globs = ["Reach.+"]
-
-[[lean_lib]]
-name = "Release"
-roots = ["Checks.ReleaseRoots"]
-
-[[lean_lib]]
-name = "Policy"
-globs = ["Policy.Lean436", "Policy.Export436", "Policy.Defs", "Policy.Struct", "Policy.ReplayModel", "Policy.ReplayVendored", "Policy.Pin436", "Policy.Pinned", "Policy.Excl", "Policy.Run"]
-
-[[lean_exe]]
-name = "policy"
-root = "Policy.Main"
-
-[[lean_exe]]
-name = "mutants"
-root = "Policy.Mutants"
-
-[[lean_lib]]
-name = "Sgcheck"
-globs = ["Sgcheck.+"]
-
-[[lean_exe]]
-name = "sgcheck-u"
-root = "Sgcheck.U.Main"
-moreLinkArgs = ["Sgcheck/U/stack_init.c"]
-
-[[lean_exe]]
-name = "soulgem-claim"
-root = "Sgcheck.U.ClaimMain"
-moreLinkArgs = ["Sgcheck/U/stack_init.c"]
-
-[[lean_exe]]
-name = "sgcheck-fixtures"
-root = "Sgcheck.U.VerdictFixtures"
-moreLinkArgs = ["Sgcheck/U/stack_init.c"]
-
-[[lean_exe]]
-name = "sgarena"
-root = "Sgcheck.U.Arena"
-moreLinkArgs = ["-Wl,--wrap=lean_initialize", "-Wl,--wrap=_Exit", "Sgcheck/U/arena_init.c", "Sgcheck/U/stack_init.c"]
-
-[[lean_exe]]
-name = "pingen"
-root = "Policy.PinGen"
+name = "Kraken"
+globs = ["Kraken.+"]

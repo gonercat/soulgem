@@ -1,0 +1,84 @@
+/-
+Copyright (c) 2026 Jeremy Chen. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Jeremy Chen
+Modified by the soulgem authors, 2026.
+-/
+module
+
+public import Metalean.Data.Relation
+public import Metalean.Syntax.Structure
+
+import Metalean.Meta.Judgement
+
+@[expose] public section
+
+namespace Metalean
+
+open Relation
+
+variable {ζ : Sigs}
+
+inductive Frame (ζ : Sigs) (ℓ n : Nat) where
+  | app (a : Expr ζ ℓ n)
+  | proj (idx : Nat)
+  | recr {ι : IndSig} (F : Eliminator ζ ℓ n ι) (k : ι.Cls) (is : Subst ζ ℓ (ι.ar k) n)
+  | quotLift (η : Head ζ .init_quot) (l₁ l₂ : Level ℓ) (α r β f h : Expr ζ ℓ n)
+  | quotInd (η : Head ζ .init_quot) (l : Level ℓ) (α r β f : Expr ζ ℓ n)
+
+def Frame.plug {ℓ n : Nat} (e : Expr ζ ℓ n) : Frame ζ ℓ n → Expr ζ ℓ n
+  | .app a => .app e a
+  | .proj idx => .proj idx e
+  | .recr F k is => F.apply k is e
+  | .quotLift η l₁ l₂ α r β f h => .quotLift η l₁ l₂ α r β f h e
+  | .quotInd η l α r β f => .quotInd η l α r β f e
+
+set_option hygiene false in
+notation:65 E " ⊢ " e₁ " ⤳ " e₂:lead => WHRed E e₁ e₂
+
+judgement WHRed (E : Env ζ) {ℓ : Nat} :
+    {n : Nat} → Expr ζ ℓ n → Expr ζ ℓ n → Prop where
+
+  E ⊢ e₁ ⤳ e₂
+  ──────────────────── frame {n} {e₁ e₂ : Expr ζ ℓ n} (K : Frame ζ ℓ n)
+  E ⊢ K.plug e₁ ⤳ K.plug e₂
+
+  ──────────────────── beta {n} {t a : Expr ζ ℓ n} {e' : Expr ζ ℓ (n + 1)}
+  E ⊢ .app (.lam t e') a ⤳ e'.inst a
+
+  ──────────────────── zeta {n} {t v : Expr ζ ℓ n} {e' : Expr ζ ℓ (n + 1)}
+  E ⊢ .letE t v e' ⤳ e'.inst v
+
+  ──────────────────── delta {n nlevels : Nat} {η : Head ζ (.const .def nlevels)} {ls}
+  E ⊢ .const η (n := n) ls ⤳ (E.get η).defValue{ls}.wkClosed
+
+  ──────────────────── proj {n : Nat} {ι : IndSig} {η : Head ζ (.inductive ι)}
+    {s : Fin ι.nsorts} {c : Fin (ι.nctors s)} {f : Fin (ι.nfields s c)}
+    {ls : Fin ι.nlevels → Level ℓ} {ps : Subst ζ ℓ ι.nparams n} {fs}
+  E ⊢ .proj f.val (.ctor η s c ls ps fs) ⤳ fs f
+
+  ──────────────────── iota {n : Nat} {ι : IndSig} {F : Eliminator ζ ℓ n ι} {g : ι.Grp}
+    {s : Fin (ι.sigOf g).nsorts} {c : Fin ((ι.sigOf g).nctors s)}
+    {ls : Fin (ι.sigOf g).nlevels → Level ℓ} {ps : Subst ζ ℓ (ι.sigOf g).nparams n}
+    {is : Subst ζ ℓ ((ι.sigOf g).nindices s) n} {fs : Subst ζ ℓ ((ι.sigOf g).nfields s c) n}
+  E ⊢ F.apply ⟨g, s⟩ is (.ctor (F.args.grp E g).head s c ls ps fs) ⤳ F.iotaRhs E g s c fs
+
+  ──────────────────── quotIota {n : Nat} {η : Head ζ .init_quot}
+    {l₁ l₁' l₂ : Level ℓ} {α α' r r' β f h a : Expr ζ ℓ n}
+  E ⊢ .quotLift η l₁ l₂ α r β f h (.quotMk η l₁' α' r' a) ⤳ f.app a
+
+  ──────────────────── quotIndIota {n : Nat} {η : Head ζ .init_quot}
+    {l l' : Level ℓ} {α α' r r' β f a : Expr ζ ℓ n}
+  E ⊢ .quotInd η l α r β f (.quotMk η l' α' r' a) ⤳ f.app a
+
+def WHRedS (E : Env ζ) {ℓ n : Nat} : Expr ζ ℓ n → Expr ζ ℓ n → Prop :=
+  ReflTransGen (WHRed E)
+
+notation:65 E " ⊢ " e₁ " ⤳* " e₂:lead => WHRedS E e₁ e₂
+
+theorem WHRedS.frame {E : Env ζ} {ℓ n : Nat} {e₁ e₂ : Expr ζ ℓ n} (K : Frame ζ ℓ n) :
+    E ⊢ e₁ ⤳* e₂ →
+    E ⊢ K.plug e₁ ⤳* K.plug e₂ :=
+  fun h => h.lift K.plug fun _ _ => .frame K
+
+end Metalean

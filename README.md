@@ -1,165 +1,163 @@
 # soulgem: Lean 4 Consistency Project
 
-soulgem provides Spec_K, a formal specification of the Lean 4 kernel's rules, with a proof of its consistency and
-soundness. Every environment Spec_K admits has a model in any `V` with a `ConLeche.SetTheory V` instance: ZF-style
-axioms with replacement over Lean functions and an ω-chain of Grothendieck universes. An instance exists given ω + 1
-inaccessible cardinals.
+soulgem provides a checker for Lean 4 export files and a proof about the bytes of its executable. When it accepts a
+file, each declaration of the file that is not `unsafe` or `partial` has a derivation in soulgem's type theory, whose
+rules largely follow Lean 4's. A theorem of the file counts as proved only if no `UNPROVED` line names it. A file that
+uses `sorry` or its own axioms can be accepted too.
 
-soulgem also has two checkers. `sgcheck-u` checks that Spec_K admits the pinned v4.36.0 Init and Mathlib exports, apart
-from their axioms outside the core. The resulting environments have a set model and contain no closed term of type
-`∀ p : Prop, p`. `sgarena` checks any export in format 3.1.0 or 3.2.0 for the Lean Kernel Arena.
+soulgem's checker checks exports in format 3.1.0 or 3.2.0. No theorem of an accepted file is stated as
+`∀ p : Prop, p`, unless an `UNPROVED` line names it. The trusted base is detailed under [Trusted base](#trusted-base).
+Refusing everything that the kernel refuses is currently best effort.
 
-A proof that Spec_K admits everything the kernel accepts within the scope of policy P is in progress. Refusing
-everything that the kernel refuses is currently best effort.
+This project builds on metalean.
 
-This project builds on lean4lean and con-leche.
-
-soulgem v0.2.2 is based on Lean v4.38.0-rc1. Spec_K has two kernel profiles, one for the v4.36.0 kernel and one for
-the v4.38.0-rc1 kernel. The Init and Mathlib results are for Lean v4.36.0 and Mathlib at `fc4f59e5`.
+soulgem v0.2.3 is based on Lean v4.38.0-rc2.
 
 ## Main theorems
 
 ```lean
-theorem Soulgem.SpecK.specK_consistent (V : Type u) [SetTheory V] {E : List KDecl} {env : VEnv} {rec : List RBlock}
-    (H : AdmitsK km Core.coreEnv E env rec) (U : Nat) : ¬ ∃ e, env.HasType U [] e VExpr.false
+theorem Soulgem.C.Fin.image_claim (universes : ∀ n, Upto n) : Claim (Cpu.Performs image) Short.Typed
 ```
 
-Consistency: Spec_K admits no environment over the core environment that contains a closed term of type
-`∀ p : Prop, p`. `Soulgem/SpecK/Sound.lean`
+Checker: `image` is the file `bin/soulgem`. `Cpu.Performs image` are its runs on an x86-64 processor under
+Linux, as soulgem describes them. When a run ends with exit code 0, the bytes that it read are a Lean export file, and each
+safe declaration of that file has a derivation in the type theory. The output of the run then consists of these lines:
+
+- `UNPROVED a ;` - These lines detail exactly the constants that are unsafe or partial, or that need an axiom other than
+  `propext`, `Classical.choice` and `Quot.sound` as Lean declares them.
+- `TRUE φ ;` - The sentence `φ` about numbers, propositions and functions is true.
+  `Op.eval` in `STATEMENT.lean` defines its words, such as `monus` and `div`.
+- `# text` - A note. It says nothing about the file.
+- `ACCEPT n BYTES k LINES` - The last line. The file has `n` bytes, and `k` lines stand above this one.
+
+In `UNPROVED` lines each part of a name follows a `.`, or a `#` if it is a number, and `#`, `%`, `.` and bytes outside
+of visible ASCII are written as `%` and two hex digits: `Foo.α` is `.Foo.%CE%B1`. `Soulgem/Main.lean`
 
 ```lean
-theorem Soulgem.SpecK.specK_model (V : Type u) [SetTheory V] {E : List KDecl} {env : VEnv} {rec : List RBlock}
-    (H : AdmitsK km Core.coreEnv E env rec) :
-    ∃ (M : CInterp V) (MJf : RBlock → CInterp V) (envJf envJ₁f : RBlock → VEnv),
-      IsModel M env ∧ RecInv km.prof M env rec MJf envJf envJ₁f
+theorem Soulgem.C.Fin.image_sound (universes : ∀ n, Upto n) : Claim (Cpu.Performs image) fun _ => True
 ```
 
-Soundness: every environment that Spec_K admits has a model that satisfies the recursor invariant.
-`Soulgem/SpecK/Sound.lean`
-
-`specK_consistentK` and `specK_modelK` state both results over the core environment `Core.coreEnvK p` of every profile
-`p`. `Soulgem/SpecK/Sound438.lean`
+Soundness: the same without the type theory. A theorem of an accepted file is true if no `UNPROVED` line names it and its
+type is literally one of the sentences that `STATEMENT.lean` calls `Plain`. These are written with nothing but `Prop`, `→`,
+`∀`, `fun` and Lean's own `Nat`, `Nat.zero`, `Nat.succ`, `Nat.rec`, `Eq` and `False`. `Soulgem/Main.lean`
 
 ```lean
-theorem Sgcheck.U.Sweep.usweep_consistent {ls : List ByteArray} {d : Sgcheck.V021.Dec} {cap : Nat}
-    {memoR : IO.Ref Search.MemoTbl} {zI : NT Unit} {cfg : Cfg} {st0 : SwSt}
-    (hd : ls.foldlM Sgcheck.V021.decodeLine {} = .ok d) (hh : d.header = true)
-    (hinit : initSt (ofV021 d) cap memoR zI = .ok (cfg, st0))
-    (hacc : (foldRows cfg (claimLog (ofV021 d)) st0).1 = true) :
-    Sgcheck.V021.decodeLines ls = .ok d.out.toList ∧
-    ∃ (env : VEnv) (rec : List RBlock), AdmitsK KMode.k436 Core.coreEnv (keepCoreAxioms d.out.toList) env rec ∧
-      ∀ (V : Type u) [SetTheory V],
-        (∃ (M : CInterp V) (MJf : RBlock → CInterp V) (envJf envJ₁f : RBlock → VEnv),
-          IsModel M env ∧ RecInv KProfile.k436 M env rec MJf envJf envJ₁f) ∧
-        ∀ U, ¬ ∃ e, env.HasType U [] e VExpr.false
+theorem Soulgem.Upto.of_chain {n : Nat} (h : UniverseChain.{u} n) : Upto n
 ```
 
-Checker: when an export's lines decode and the sweep returns true, Spec_K admits the export's declarations apart from
-axioms outside the core, and the environment has a model and contains no closed proof of `False`. This statement uses
-the v0.2.1 decoder; `usweep_consistent_any` covers the current one. `Sgcheck/U/SweepC3.lean`
+Universes: `Upto n` says that a sentence is true if its proof needs at most `n` universes of sets (`n` also bounds how
+deep definitions use each other). Lean proves it from a chain of `n + 1` Grothendieck universes, and it proves that such a
+chain exists for each single numeral `n`. For all `n` together, `Upto n` is assumed.
+`Soulgem/Theory/Truth/Main.lean`
 
-Π-injectivity and unique typing: `Sgcheck.U.Walk.piInjK_of_walk` proves both for every environment that the checker's
-walk reaches. `Sgcheck/U/WalkPiInj.lean`
+Π-injectivity and unique typing: `Metalean.TypeEq.forallE_inj` and `Metalean.Defeq.uniqTy` prove both for every well-formed
+environment of the type theory. `Metalean/Injectivity/Inversion.lean`
 
 ## Init and Mathlib
 
-`sgcheck-u` reads a kernel export, checks each declaration with an algorithm that is proved to accept only what Spec_K
-admits, and prints `FOLD true` when the whole log passes.
+`bin/soulgem` reads a kernel export from standard input, checks each safe declaration, and prints `ACCEPT` when the whole
+file passes. It accepts the exports of Init, Std and Mathlib that the Lean Kernel Arena uses.
 
-Policy P (`Policy/`) defines the scope: the declarations that the kernel treats by name, the core, and everything these
-depend on must be those of Lean v4.36.0.
-
-The theorems and their closure are also replayed by `leanchecker --from-export`.
-
-To check Init, use the Lean Kernel Arena's `init` export at Lean v4.36.0 (lean4export 3.1.0) as `init.ndjson`:
+To check Init, use the Lean Kernel Arena's `init` export as `init.ndjson`:
 
 ```
-lake build sgcheck-u
-.lake/build/bin/sgcheck-u usweep init.ndjson init-out.txt cap=10000000
+bin/soulgem < init.ndjson
 ```
+
+The input has to be a file. The program needs Linux 5.5 or newer and an x86-64 processor with POPCNT,
+BMI1 and BMI2.
 
 ## Lean Kernel Arena checker
 
-`sgarena` (`Sgcheck/U/Arena.lean`) checks any export in format 3.1.0 or 3.2.0.
+Exit codes:
 
-- 0 - Accept: every declaration passed.
-- 1 - Reject: a declaration or a simulated kernel check failed. This does not prove that Spec_K refuses the export.
+- 0 - Accept: every safe declaration passed.
+- 1 - Reject: a check failed. That the file is wrong is not proved.
 - 2 - Decline: no verdict, for example because of a resource limit or an unsupported declaration.
+- 3 - The output could not be written.
 
-An accept is relative to the axioms on the `AXIOMS assumed` line. When that line lists none, Spec_K admits the checked
-declarations, and the environment has a set model and contains no closed proof of `False`. The checked declarations
-leave out unsafe axioms and replace axioms that only declare a type, a proposition or a family of
-these by opaque definitions. The theorem is `Sgcheck.U.Sweep.arena_sound`.
-`Sgcheck/U/ArenaRunSound.lean`
-
-Unsafe and partial definitions are rejected, although Lean's replay skips them.
+Unsafe and partial definitions are not checked, shown with `UNPROVED` lines. A file in which a safe declaration uses one
+is not accepted.
 
 ## Trusted base
 
-The theorems are checked by the kernel of Lean v4.38.0-rc1. The compiled checkers also rely on Lean's compiler and
-runtime, GMP, the C compiler, the operating system, and two short C files in `Sgcheck/U/`.
+The theorems are checked by the kernel of Lean v4.38.0-rc2, with the axioms `propext`, `Classical.choice` and `Quot.sound`.
 
-For an accept, `arena_sound` covers decoding, checking, the parallel scheduler and the exit code of `sgarena`, and
-`usweep_consistent_any` covers decoding and checking in `sgcheck-u`. The rest of the program code, such as file reading
-and printed output, is argued from the source and is not yet proved.
+An accept also relies on:
 
-## Spec_K
+- set theory: the assumption `∀ n, Upto n`
+- the processor and Linux: that they do what soulgem's description of them says, in `STATEMENT.lean`
+- the file: that the `bin/soulgem` you run is the `image` of the theorem, which `check.py` compares
+- the run: no debugger, emulator or system call filter that answers in Linux's place, and that there are no changes to the program, its
+  memory, its input or its output
+- the input and the output: that the bytes Linux sends to the program are those of the file, and that what the program writes
+  reaches you. The theorem pertains to the bytes that the run read, and the `ACCEPT` line gives only their number
+- the definitions in `STATEMENT.lean`: that they say what is meant by an export file, a derivation and a true sentence
+- Lean's front end and exporter: that the export file says what the Lean source means
 
-- Profiles: k436 largely follows the v4.36.0 kernel, and k438 largely follows the v4.38.0-rc1 kernel.
-  `Checks/SpecKGaps.lean` records known differences from v4.36.0.
-- Base environment: `Eq`, `Iff`, `Nonempty`, `Quot`, and the standard axioms `propext`, `Classical.choice` and
-  `Quot.sound`.
-- Terms: lean4lean's `VExpr`.
-- Extension steps: `def`, `theorem`, `opaque`, mutual inductive blocks with recursors, ι rules and structure η, nested
-  inductives, and, over a base without `Quot`, quotients.
+`image_claim` covers the whole run, from the first instruction to the exit code, with file reading, the worker processes
+and printed output. The compiler, the assembler, the linker and Lean's runtime are not trusted for the checker.
+
+## Type theory
+
+- Rules: a modified copy of metalean's. They largely follow Lean v4.38.0-rc2 and are a little wider. For example, they
+  allow some nested propositions that Lean v4.38.0-rc2 refuses, and files in format 3.1.0 get the rules of the older versions
+  that write them.
+- Axioms: any. `propext`, `Classical.choice` and `Quot.sound` count as standard.
+- Terms: metalean's `Expr`.
+- Declarations: `axiom`, `def`, `theorem`, `opaque`, mutual inductive blocks with recursors, ι rules and structure η, nested
+  inductives, and quotients.
 
 ## Building
 
-Building requires [elan](https://github.com/leanprover/elan). The toolchain is pinned to `leanprover/lean4:v4.38.0-rc1`.
+Checking the proof requires Linux on x86-64, Python 3.11 and [elan](https://github.com/leanprover/elan). The toolchain is pinned to
+`leanprover/lean4:v4.38.0-rc2`.
 
 ```
-lake build
-lake build Checks         # axiom check and kernel probes
-lake build SoulgemNatOps  # Nat and String literal proofs
-lake build Release        # release claim modules
-lake build sgcheck-u      # Init and Mathlib checker
-lake build sgarena        # Lean Kernel Arena checker
+python3 check.py              # build, replay, statement, program and test files
+python3 tools/checkers.py     # other checkers, after check.py; needs network, git and rustup
+python3 tools/accepts.py FILE # proves that the program can accept FILE, if it is small; after check.py
 ```
+
+`check.py` builds the proof, replays it with a second checker from Lean's toolchain, compares it with `STATEMENT.lean` and
+`bin/soulgem`, and runs the program on the files in `cases/`.
 
 The build has no external Lake dependencies.
-
-Lake starts one `lean` process per hardware thread. On Linux, `tools/leanbudget.sh` limits their total memory.
 
 ## Layout
 
 ```
-Soulgem/Spec/       VExpr-level spec
-Soulgem/SpecK/      Spec_K, soundness proof, Nat literal operations
-Soulgem/Model/      set model of each extension step
-Soulgem/            core logic, collapse model, soundness and Nat witness
-Sgcheck/            Init and Mathlib checker, Arena checker
-Policy/             policy P
-Reach/              whole-log lemmas for AdmitsK
-Checks/             axiom check, kernel probes, Spec_K gap register
-Examples/           typed WF, Tr and level checkers used by Sgcheck
-ConLeche/           con-leche's set theory and set-model library
-vendor/lean4lean/   lean4lean's VExpr, VLevel and typing judgment
-vendor/batteries/   batteries
+bin/soulgem         the checker
+STATEMENT.lean      the theorems and every definition behind them, except the bytes of `image`
+Soulgem/Main.lean   the theorems with their proofs
+Soulgem/Statement/  export format, claim, short form of the typing rules
+Soulgem/Theory/     from export files to the type theory
+Soulgem/Machine/    x86-64 processor and Linux
+Soulgem/Checker/    the checker's program and its proof
+Soulgem/Compiler/   compiler from this program to x86-64
+Soulgem/Image/      bytes of the executable
+Soulgem/Whole/      parts of the proof put together
+Metalean/           modified copy of metalean: type theory, set model, injectivity
+Kraken/             x86-64 semantics
+unproved/           C sources of the unproved parts of the program
+cases/              small export files with expected results
+check.py            checks the repository
 tools/              tools
-scripts/            scripts
 ```
 
 ## Future work
 
-Close gaps between Spec_K and the kernel, improve checker optimization, functionality, soundness, verify kernel
+Close gaps between the type theory and the kernel, improve checker optimization, functionality, soundness, verify kernel
 
 ## Contributions
 
-soulgem is implemented by Claude. Its checker follows lean4lean's type-checking algorithm on
-its own term representation. Thanks to con-leche, lean4lean and batteries for the groundwork that soulgem builds on.
+soulgem is implemented by Claude. Thanks to metalean, lean4lean, and con-leche for the groundwork that soulgem builds on.
 
 | Path | Upstream | Commit |
 |---|---|---|
-| ConLeche/ | [leanprover/con-leche](https://github.com/leanprover/con-leche) | 65e74db |
-| vendor/lean4lean/ | [digama0/lean4lean](https://github.com/digama0/lean4lean) | 23fd034, adapted to v4.38.0-rc1 |
-| vendor/batteries/ | [leanprover-community/batteries](https://github.com/leanprover-community/batteries) | 8002ef06 |
+| Metalean/, parts of Soulgem/ | [intgrah/metalean](https://github.com/intgrah/metalean) | a235a1c, modified |
+| Kraken/, parts of Soulgem/ | [AeneasVerif/kraken](https://github.com/AeneasVerif/kraken) | ba12834, modified |
+| parts of Metalean/ and Soulgem/ | [leanprover-community/mathlib4](https://github.com/leanprover-community/mathlib4) | 3b556f8, modified |
+| parts of Metalean/ and Soulgem/ | [leanprover-community/batteries](https://github.com/leanprover-community/batteries) | 208461c, modified |
+
+`THIRD-PARTY` lists each file with sources from these projects.

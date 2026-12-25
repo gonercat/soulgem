@@ -2,5 +2,4 @@
  "packagesDir": ".lake/packages",
  "packages": [],
  "name": "soulgem",
- "lakeDir": ".lake",
- "fixedToolchain": false}
+ "lakeDir": ".lake"}

@@ -1,0 +1,10 @@
+case	exit	limit_s
+three.ndjson	0	10
+basicDef.ndjson	0	10
+thmProof.ndjson	0	10
+numbers.ndjson	0	10
+badDef.ndjson	1	10
+direct.ndjson	0	10
+poly.ndjson	0	10
+chain3.ndjson	0	10
+falsepair.ndjson	1	10

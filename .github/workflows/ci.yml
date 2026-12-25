@@ -5,42 +5,19 @@ on:
   pull_request:
   workflow_dispatch:
 
-jobs:
-  # The default targets (lean-action's `lake build`): the headline closure; then the headline roots' axiom check and
-  # kernel probes (Checks.Roots imports LitReady, so this reaches 158 SoulgemNatOps modules) and the examples.
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: leanprover/lean-action@v1
-      - name: Kernel probes and the roots' axioms
-        run: lake build Checks
-      - name: Admitted examples
-        run: lake build Examples
-      - name: Verdict controls and fixed CI fixtures
-        run: |
-          lake build sgcheck-u soulgem-claim sgcheck-fixtures Sgcheck.U.SweepC3
-          .lake/build/bin/sgcheck-fixtures
+permissions:
+  contents: read
 
-  # Every claim's roots and their axioms (lakefile.toml, library Release: the NatOps proof, the Reach chain, the
-  # compiled checker's proofs, the policy). lake would run several 9-11 GiB modules at once on a free runner (4 cpus,
-  # 16 GB; run 49455938111 was killed so at Bridge/XorLinkF), so lean runs under tools/leanbudget.sh: at most 4 calls
-  # whose reservations (tools/leanbudget.tsv, from a measured build; a module it lacks runs alone) sum to at most 12.5 GiB,
-  # and the editor-only .ilean files are written empty (their generation was 93% of Bridge/XorLinkD's build). Manual
-  # (Actions tab, "Run workflow") or on a tag; its limit is the 6 h job maximum.
-  release:
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+jobs:
+  check:
     runs-on: ubuntu-latest
-    timeout-minutes: 360
     steps:
       - uses: actions/checkout@v5
       - uses: leanprover/lean-action@v1
         with:
           auto-config: false
-      - name: Release roots under a memory budget
-        run: |
-          tools/leanbudget.sh setup "$RUNNER_TEMP/sr" tools/leanbudget.tsv 12800 4 "$RUNNER_TEMP/lean-rss.txt"
-          LAKE_OVERRIDE_LEAN=true LEAN_SYSROOT="$RUNNER_TEMP/sr" lake build Release
-      - name: Per-module memory and wall
-        if: always()
-        run: sort -rn "$RUNNER_TEMP/lean-rss.txt" | head -20
+          use-github-cache: false
+      - run: python3 check.py
+      - run: python3 tools/rebuild.py
+      - if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
+        run: python3 tools/checkers.py

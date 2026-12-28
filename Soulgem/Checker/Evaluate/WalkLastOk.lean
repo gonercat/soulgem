@@ -6,9 +6,7 @@ public import Soulgem.Checker.Evaluate.WalkStepOk
 
 namespace Soulgem.R.Walk
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {Y : Fn → Stmt} {n : Nat} {m₀ m m' : Mem} {G₀ G G' : Ghost} {sp : Nat}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {Y : Fn → Stmt} {n : Nat} {m₀ m m' : Mem} {G₀ G G' : Ghost} {sp : Nat}
   {l₀ l l' : Loc} {S : Named B → Tree → Prop} {R q q' t e s : Nat}
 
 structure Tail (S : Named B → Tree → Prop) (m : Mem) (G : Ghost) (R q f k s : Nat) (mid : List Nat) : Prop where

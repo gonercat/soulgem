@@ -13,8 +13,6 @@ variables, 9 not 0 if a type variable may occur, 10 group of the head variable i
 
 namespace Soulgem
 
-open Metalean
-
 theorem Tree.head_reads : ∀ {t : Tree} {i : Nat}, t.head = .bvar i → t.reads i
   | .app f _, _, h => .inl (head_reads (t := f) h)
   | .bvar _, _, h => by cases h; rfl
@@ -63,11 +61,11 @@ end RawBlock
 
 namespace R.Blk
 
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {P : Fn → Stmt} {m : Mem} {G : Ghost} {l l' : Loc} {x : Nat} {b : Nat → Nat}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {P : Fn → Stmt} {m : Mem} {G : Ghost} {l l' : Loc} {x : Nat} {b : Nat → Nat}
   {find : Name → Option RawBlock} {κ : Nat → Option (Nat × Nat)} {z j : Nat}
 
 def EntGood (find : Name → Option RawBlock) (κ : Nat → Option (Nat × Nat)) (T : Nat → Option Tree) (b : Nat → Nat) (z j : Nat) (t : Tree) : Prop :=
-  RawBlock.Scans find κ (b (z + 16 * j + 1)) t (b (z + 16 * j + 2)) (b (z + 16 * j + 3)) ∧ (b (z + 16 * j + 7) ≠ 0 → T (b (z + 16 * j + 7)) = some t.head) ∧
+  RawBlock.Scans find κ (b (z + 16 * j + 1)) t (b (z + 16 * j + 2)) (b (z + 16 * j + 3)) ∧ (b (z + 16 * j + 7) ≠ 2 ^ 31 → T (b (z + 16 * j + 7)) = some t.head) ∧
     RawBlock.Flagged κ (b (z + 16 * j + 1)) t (b (z + 16 * j + 2)) (b (z + 16 * j + 3)) (b (z + 16 * j + 10))
 
 def EntBefore (find : Name → Option RawBlock) (κ : Nat → Option (Nat × Nat)) (T : Nat → Option Tree) (b : Nat → Nat) (z j : Nat) : Prop :=
@@ -99,7 +97,7 @@ abbrev outE (x i : Nat) : Exp := partE x i 3
 def noTypeP (y : Nat) (a : Exp) : Stmt := y ≔ L .ci a ⊟ #1 ;; need (&y ≺ C 145 ⋏ gcE (&y) 0 ≐ a ⋏ .not (gcE (&y) 1 ≐ #2))
 
 def entHeadP (x : Nat) : Stmt :=
-  .ite (&(x + 10) ≐ #0) .skip (.ite (&(x + 9) ≺ #(2 ^ 62))
+  .ite (&(x + 10) ≐ #(2 ^ 31)) .skip (.ite (&(x + 9) ≺ #(2 ^ 62))
     (let p := &x ⊞ .shl 4 (at_ (&(x + 7)) 4)
      need (at_ (&(x + 7)) 4 ≺ &(x + 6) ⋏ L .bs p ≐ fnE (&(x + 9)) ⋏ at_ p 7 ≐ &(x + 10))) (need (&(x + 10) ≐ &(x + 8))))
 
@@ -113,7 +111,7 @@ def entP (x : Nat) : Stmt :=
   let e := &(x + 7); let w := &(x + 9)
   .ite (at_ e 9 ≐ #0) (need (at_ e 3 ≐ at_ e 2 ⋏ &(x + 2) ⊞ at_ e 1 ≺ #(2 ^ 32) ⋏ at_ e 10 ≐ #0) ;; onlyP (x + 11) (&(x + 8)) (&(x + 2) ⊞ at_ e 1) (&(x + 2)) (&(x + 1)) (at_ e 8) 1) (
   .ite (w ≺ #(2 ^ 62)) (need (subC x 4 (fnE w) (at_ e 1) (at_ e 2) (outE x 4) ⋏ at_ e 10 ≐ partE x 4 10) ;;
-    .ite (at_ e 10 ≐ #0) (need (subC x 5 (argE w) (at_ e 1) (outE x 4) (at_ e 3) ⋏ .not (&(x + 10) ≐ #0)) ;;
+    .ite (at_ e 10 ≐ #0) (need (subC x 5 (argE w) (at_ e 1) (outE x 4) (at_ e 3) ⋏ .not (&(x + 10) ≐ #(2 ^ 31))) ;;
       .ite (.shr 58 (L .nd (&(x + 10))) ≐ #50) (noTypeP (x + 11) (idxE (L .nd (&(x + 10))))) .skip)
       (need (at_ e 3 ≐ outE x 4 ⋏ &(x + 2) ⊞ at_ e 1 ≺ #(2 ^ 32)) ;;
         onlyE (x + 11) (argE w) (&(x + 2) ⊞ at_ e 1) (&(x + 2)) (&(x + 1)) (at_ e 8) (#(2 ^ 16) ⊞ L .bs (&(x + 4) ⊞ #1)))) (
@@ -204,7 +202,7 @@ theorem AtEnt.sub (A : AtEnt m b l x z j t) {i d n n' : Nat} {a ed en en' : Exp}
 
 include hI hb in
 theorem entHeadP_ok (A : AtEnt m b l x z j t) (hu : G.term t = some tt) :
-    Shows P m (x + 11) (entHeadP x) l (EntBefore find κ G.term b z j → b (z + 16 * j + 7) ≠ 0 → G.term (b (z + 16 * j + 7)) = some tt.head) := by
+    Shows P m (x + 11) (entHeadP x) l (EntBefore find κ G.term b z j → b (z + 16 * j + 7) ≠ 2 ^ 31 → G.term (b (z + 16 * j + 7)) = some tt.head) := by
   have node := (hI.terms _ _ hu).node
   refine .ite (fun c => .skip fun _ h => absurd (A.hd.symm.trans c) h) fun c => .ite (fun c1 => .need fun ⟨g1, g2, g3⟩ H _ => ?_) fun c1 => .need fun g _ _ => ?_
   · have c1 : rd m .nd t < 2 ^ 62 := A.nd ▸ c1
@@ -230,7 +228,7 @@ theorem entHeadP_ok (A : AtEnt m b l x z j t) (hu : G.term t = some tt) :
 include N hI hb in
 theorem entP_ok {r np nF o ni : Nat} (E : ScanEnv m b κ l x z r np nF o ni) (A : AtEnt m b l x z j t) (hu : G.term t = some tt) (ha : tt.atoms = ∅)
     (hf : ∀ {l' : Loc} {y a : Nat} {e : Exp}, Is m l' y e a → Shows P m y (noTypeP y e) l' (∀ c, G.name a = some c → find c = none)) :
-    Shows P m (x + 11) (entP x) l (EntBefore find κ G.term b z j → (b (z + 16 * j + 7) ≠ 0 → G.term (b (z + 16 * j + 7)) = some tt.head) →
+    Shows P m (x + 11) (entP x) l (EntBefore find κ G.term b z j → (b (z + 16 * j + 7) ≠ 2 ^ 31 → G.term (b (z + 16 * j + 7)) = some tt.head) →
       RawBlock.Scans find κ (b (z + 16 * j + 1)) tt (b (z + 16 * j + 2)) (b (z + 16 * j + 3)) ∧
         RawBlock.Flagged κ (b (z + 16 * j + 1)) tt (b (z + 16 * j + 2)) (b (z + 16 * j + 3)) (b (z + 16 * j + 10))) := by
   have node := (hI.terms _ _ hu).node
@@ -284,11 +282,11 @@ theorem entP_ok {r np nF o ni : Nat} (E : ScanEnv m b κ l x z r np nF o ni) (A 
       refine .ite (fun c0 => .need' fun ⟨g2, g3⟩ => ?_) fun c0 => .need' fun ⟨g2, g3⟩ => ?_
       · have c0 : _ = 0 := c0
         rw [q10] at c0
-        have h0 : b (z + 16 * j + 7) ≠ 0 := fun h => g3 (A.hd.trans h)
+        have h0 : b (z + 16 * j + 7) ≠ 2 ^ 31 := fun h => g3 (A.hd.trans h)
         have fin : ∀ {l'}, Shows P m (x + 11) (.ite (.shr 58 (L .nd (&(x + 10))) ≐ #50) (noTypeP (x + 11) (idxE (L .nd (&(x + 10))))) .skip) l'
             (G.term (b (z + 16 * j + 7)) = some (Tree.app f a).head → ∀ c us, (Tree.app f a).head = .const c us → find c = none) → Shows P m (x + 11)
             (.ite (.shr 58 (L .nd (&(x + 10))) ≐ #50) (noTypeP (x + 11) (idxE (L .nd (&(x + 10))))) .skip) l' (EntBefore find κ G.term b z j →
-            (b (z + 16 * j + 7) ≠ 0 → G.term (b (z + 16 * j + 7)) = some (Tree.app f a).head) →
+            (b (z + 16 * j + 7) ≠ 2 ^ 31 → G.term (b (z + 16 * j + 7)) = some (Tree.app f a).head) →
             RawBlock.Scans find κ (b (z + 16 * j + 1)) (.app f a) (b (z + 16 * j + 2)) (b (z + 16 * j + 3)) ∧
               RawBlock.Flagged κ (b (z + 16 * j + 1)) (.app f a) (b (z + 16 * j + 2)) (b (z + 16 * j + 3)) (b (z + 16 * j + 10))) := fun h => h.weaken fun h H H' =>
           have no : RawBlock.NotHead κ (b (z + 16 * j + 1)) (.app f a) := (fst H).2.1 c0

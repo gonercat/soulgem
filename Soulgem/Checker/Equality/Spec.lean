@@ -4,15 +4,17 @@ public import Soulgem.Checker.Equality.GoalOk
 
 @[expose] public section
 
+set_option linter.unusedSectionVars false
+
 namespace Soulgem.R
 
 variable {Φ : Table}
 
-def Reduct (m : Mem) (G' : Ghost) (m' : Mem) (B : Blocks Φ) (v r : Nat) : Prop := r ≠ 0 →
+def Reduct (m : Mem) (G' : Ghost) (m' : Mem) (B : Judge Φ) (v r : Nat) : Prop := r ≠ 0 →
   (kind m v = 11 → r = v) ∧ Ok (B := B) m' G' (fun W s => Fill m' G' W v s) r
 
 /-- 0 means no result: no step, or a pair that must be decided first. -/
-structure Beyond (B : Blocks Φ) [Tabs B] (P : Fn → Stmt) : Prop where
+structure Beyond (B : Judge Φ) [Tabs B] (P : Fn → Stmt) : Prop where
   eval : ∀ n, Inside B P n
   whnf : ∀ n m G v sp, Inv m G B → Is m v → border ≤ sp → sp ≤ 2 ^ 31 →
     Runs P n .whnf [v, sp] m fun m' r => ∃ G', Step m G B m' G' sp ∧ Reduct m G' m' B v r
@@ -26,16 +28,16 @@ structure Beyond (B : Blocks Φ) [Tabs B] (P : Fn → Stmt) : Prop where
     Runs P n .ncmp [a, b] m fun m' r => ∃ G', Step m G B m' G' border ∧ (r = 0 → EqV m G B a b)
   texts : ∀ {m G k a b n}, Inv m G B → k = 3 ∨ k = 4 → (∀ i < n, rd m .nb (a + i) = rd m .nb (b + i)) → G.leaf k a n = G.leaf k b n
 
-def Stays (B : Blocks Φ) [Tabs B] (P : Fn → Stmt) (f : Fn) : Prop :=
+def Stays (B : Judge Φ) [Tabs B] (P : Fn → Stmt) (f : Fn) : Prop :=
   ∀ m G as n, Inv m G B → Runs P n f as m fun m' _ => ∃ G', Inv m' G' B
 
-def Moves (B : Blocks Φ) [Tabs B] (P : Fn → Stmt) (f : Fn) : Prop :=
+def Moves (B : Judge Φ) [Tabs B] (P : Fn → Stmt) (f : Fn) : Prop :=
   ∀ m G as n, Inv m G B → Runs P n f as m fun m' _ => ∃ G', Step m G B m' G' border
 
-theorem Moves.stays {B : Blocks Φ} [Tabs B] {P : Fn → Stmt} {f : Fn} (h : Moves B P f) : Stays B P f :=
+theorem Moves.stays {B : Judge Φ} [Tabs B] {P : Fn → Stmt} {f : Fn} (h : Moves B P f) : Stays B P f :=
   fun m G as n hI => wp_mono (h m G as n hI) fun _ _ ⟨G', S⟩ => ⟨G', S.inv⟩
 
-variable {B : Blocks Φ} {m m' : Mem} {G G' : Ghost} {v r : Nat}
+variable {B : Judge Φ} [B.Lawful] {m m' : Mem} {G G' : Ghost} {v r : Nat}
 
 theorem call_to {P : Fn → Stmt} {n x : Nat} {l : Loc} {Q : Mem → Loc → Prop} {f : Fn} {as : List Exp} {vs : List Nat}
     {R : Mem → Nat → Prop} (e : as.map (·.eval m l) = vs) (h : ∀ k < n, Runs P k f vs m R)

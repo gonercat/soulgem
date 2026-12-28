@@ -8,9 +8,7 @@ public import Soulgem.Checker.Blocks.BlkSee
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {P : Fn → Stmt} {m : Mem} {G : Ghost} {l l' : Loc} {k x y : Nat} {b : Nat → Nat} {e e' : Exp}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {P : Fn → Stmt} {m : Mem} {G : Ghost} {l l' : Loc} {k x y : Nat} {b : Nat → Nat} {e e' : Exp}
   {F : Prop} {s : Stmt} {f : Tree → Set Name} {X : Name → Prop}
 
 structure Collects (f : Tree → Set Name) : Prop where

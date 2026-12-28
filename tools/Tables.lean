@@ -12,7 +12,7 @@ open R (Col)
 
 def placeH : String := s!"#define SP {M₀.sp}ull\n#define LIM {LIM}ull\n#define SPARE {SPARE}\n"
 def colsInc : String := String.join (allCols.map fun c =>
-  if lay.step c = (wd c).bytes then s!"COL({nm c}, {lay.base c}ull, {(wd c).bits})\n" else s!"ROW({nm c}, {lay.base c}ull, {lay.step c})\n")
+  if lay.step c = wd c / 8 then s!"COL({nm c}, {lay.base c}ull, {wd c})\n" else s!"ROW({nm c}, {lay.base c}ull, {lay.step c})\n")
 end Fin
 
 namespace Natives
@@ -27,9 +27,9 @@ def names : List String :=
   [tabU.append tabA, tabU.append tabB].flatMap (fun T => (means T.ents .nil 0).filterMap fun | .name x => some x.toString | _ => none) |>.eraseDups
 
 def entries : List (String × Lean.Name) :=
-  [("NAT", `Nat), ("STRING", `String), ("BYTES", `ByteArray), ("OFBYTES", `String.ofByteArray), ("MKBYTES", `ByteArray.mk),
-   ("ZERO", `Nat.zero), ("SUCC", `Nat.succ), ("GCD", `Nat.gcd._unary), ("BITS", `Nat.bitwise._unary), ("BITWISE", `Nat.bitwise),
-   ("FIX", `WellFounded.Nat.fix), ("LAND", `Nat.land), ("LOR", `Nat.lor), ("XOR", `Nat.xor)]
+  [("NAT", `Nat), ("STRING", `String), ("BYTES", `ByteArray), ("OFLIST", `String.ofList), ("MKBYTES", `ByteArray.mk),
+   ("ZERO", `Nat.zero), ("SUCC", `Nat.succ), ("DIV", `Nat.div), ("MOD", `Nat.mod), ("GCD", `Nat.gcd),
+   ("LAND", `Nat.land), ("LOR", `Nat.lor), ("XOR", `Nat.xor)]
 
 def table (n : String) (T : Tab) : String :=
   nums s!"ent{n}" "u32" (T.ents.map Ent.code) ++ nums s!"byte{n}" "u32" T.bytes ++

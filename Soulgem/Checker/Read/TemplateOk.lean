@@ -26,9 +26,6 @@ theorem rd_wr (m : Mem) (c c' : Col) (i v j : Nat) : rd (wr m c i v) c' j =
 
 theorem byte_lt (m : Mem) (i : Nat) : rd m .tx i < 256 := rd_lt m .tx i
 
-theorem rd_wrap (m : Mem) (c : Col) (i : Nat) : rd m c (i % 2 ^ 64) = rd m c i := by
-  unfold rd; rw [show i % 2 ^ 64 % 2 ^ 32 = i % 2 ^ 32 by omega]
-
 def taken (m : Mem) (p k : Nat) : List Nat := (List.range' p k).map (rd m .tx)
 
 theorem taken_lt {p k : Nat} : ∀ a ∈ taken m p k, a < 256 := by
@@ -47,7 +44,7 @@ theorem word_taken {p : Nat} : ∀ {k}, p % 2 ^ 32 + k ≤ 2 ^ 32 → word m p k
     have e : taken m p (k + 1) = taken m p k ++ [rd m .tx (p + k)] := by simp [taken, List.range'_concat]
     have i : (p + k) % 2 ^ 32 = p % 2 ^ 32 + k := by omega
     rw [e, lanes_append, taken_length, word, word_taken (by omega)]
-    simp only [lanes, rd, i, Col.size]; ring
+    simp only [lanes, rd, i, Col.size]; grind
 
 theorem lanes_inj : ∀ {a b : List Nat}, a.length = b.length → (∀ x ∈ a, x < 256) → (∀ x ∈ b, x < 256) →
     lanes a = lanes b → a = b
@@ -213,7 +210,7 @@ theorem bytes_ascii {c : Char} (h : c.toNat < 128) : bytes [c] = [c.toNat] := by
 
 theorem bytes_digits : ∀ {ds : List Nat}, (∀ a ∈ ds, IsDigit a) →
     bytes (ds.map Char.ofNat) = ds ∧ (∀ c ∈ ds.map Char.ofNat, c.isDigit) ∧
-      decimal (ds.map Char.ofNat) = deci (ds.map (· - 48)) := by
+      Nat.ofDigitChars 10 (ds.map Char.ofNat) 0 = deci (ds.map (· - 48)) := by
   have one : ∀ {a}, IsDigit a → (Char.ofNat a).toNat = a := fun h => ofNat_toNat (.inl (by
     unfold IsDigit at h; omega))
   intro ds h
@@ -242,17 +239,7 @@ theorem bytes_digits : ∀ {ds : List Nat}, (∀ a ∈ ds, IsDigit a) →
         intro n h
         simp only [List.map_cons, List.foldl_cons]
         rw [one (h a (by simp)), ih _ fun b hb => h b (by simp [hb])]
-    exact key ds 0 h
-
-theorem natural_digits {c : Char} {ds : List Char} (h : ∀ x ∈ c :: ds, x.isDigit) (hc : c ≠ '0') :
-    natural (c :: ds) = some (decimal (c :: ds), []) := by
-  have t : ∀ s : List Char, (∀ x ∈ s, x.isDigit) → s.takeWhile Char.isDigit = s ∧
-      s.dropWhile Char.isDigit = [] := by
-    intro s hs
-    induction s with
-    | nil => simp
-    | cons x s ih => simp [hs x (by simp), ih fun y hy => hs y (by simp [hy])]
-  exact (natural_iff _ _ _).mpr (.inr ⟨by simpa using hc, by simp [t _ h], by rw [(t _ h).1], (t _ h).2.symm⟩)
+    rw [Nat.ofDigitChars_eq_foldl]; exact key ds 0 h
 
 theorem deci_lt {ds : List Nat} (h : ∀ a ∈ ds, a < 10) : deci ds < 10 ^ ds.length := by
   have key : ∀ (ds : List Nat) n, (∀ a ∈ ds, a < 10) →
@@ -302,11 +289,10 @@ theorem digit_sub (h : IsDigit (rd m .tx (l 40))) : digit.eval m l = rd m .tx (l
   have := byte_lt m (l 40); unfold IsDigit at h
   simp only [digit, IN, P, Exp.eval]; omega
 
-theorem digit1_ok (h : Reading m l n l' ds) (hn : n ≤ 12) (hp : l 40 + (n + 1) < 2 ^ 32) (h0 : ds.head? ≠ some 48) :
-    Ends Pr k digit1 (fun m' l'' => m' = m ∧ ∃ ds', Reading m l (n + 1) l'' ds' ∧ ds'.head? ≠ some 48 ∧
-      l'' 42 ≤ 10 * l' 42 + digit.eval m l') m l' := by
-  have hl := h.length; have hq := h.pos
-  refine wp_ite (fun hd => ?_) fun _ => wp_skip ⟨rfl, ds, h.mono (by omega), h0, by omega⟩
+theorem digit1_ok {s : Stmt} {Q : Mem → Loc → Prop} (h : Reading m l n l' ds) (hn : n ≤ 12) (hp : l 40 + (n + 1) < 2 ^ 32) (h0 : ds.head? ≠ some 48)
+    (hs : ∀ l'' ds', Reading m l (n + 1) l'' ds' → ds'.head? ≠ some 48 → Ends Pr k s Q m l'') (hq : Q m l') : Ends Pr k (digit1 s) Q m l' := by
+  have hl := h.length; have hq' := h.pos
+  refine wp_ite (fun hd => ?_) fun _ => wp_skip hq
   have hd := digit_eval.mp hd
   have e := digit_sub hd
   have lt := Nat.lt_of_lt_of_le h.lt (Nat.pow_le_pow_right (by decide) hn : 10 ^ n ≤ 10 ^ 12)
@@ -314,10 +300,10 @@ theorem digit1_ok (h : Reading m l n l' ds) (hn : n ≤ 12) (hp : l 40 + (n + 1)
     have : digit.eval m l' < 10 := digit_eval.mpr hd
     show (l' 42 * 10 % 2 ^ 64 + digit.eval m l') % 2 ^ 64 = _
     omega
-  refine wp_seq (wp_set ?_)
+  refine wp_seq (wp_set (wp_seq ?_))
   rw [ev]
-  refine skip_ok (by rw [set_ne (by decide)]; omega) ⟨rfl, ds ++ [rd m .tx (l' 40)], ?_, ?_, ?_⟩
-  · refine ⟨?_, ?_, by rw [List.length_append, List.length_singleton]; omega, at_append.mpr ⟨h.text, hq ▸ rfl, trivial⟩, ?_, ?_, fun y a b c => ?_⟩
+  refine skip_ok (by rw [set_ne (by decide)]; omega) (hs _ (ds ++ [rd m .tx (l' 40)]) ?_ ?_)
+  · refine ⟨?_, ?_, by rw [List.length_append, List.length_singleton]; omega, at_append.mpr ⟨h.text, hq' ▸ rfl, trivial⟩, ?_, ?_, fun y a b c => ?_⟩
     · intro a ha
       rcases List.mem_append.mp ha with ha | ha
       · exact h.digit a ha
@@ -325,27 +311,12 @@ theorem digit1_ok (h : Reading m l n l' ds) (hn : n ≤ 12) (hp : l 40 + (n + 1)
     · cases ds with
       | nil => simp at hl
       | cons a ds => intro h1; exact absurd h1 h0
-    · rw [set_same, set_ne (by decide), List.length_append, hq]; rfl
+    · rw [set_same, set_ne (by decide), List.length_append, hq']; rfl
     · rw [set_ne (by decide), set_same, List.map_append, List.map_singleton, deci_snoc, h.val, e]
     · rw [set_ne a, set_ne b, h.loc y a b c]
   · cases ds with
     | nil => simp at hl
     | cons a ds => exact h0
-  · rw [set_ne (by decide), set_same]
-
-theorem digit10_ok (h : Reading m l 9 l' ds) (hp : l 40 + 10 < 2 ^ 32) (h0 : ds.head? ≠ some 48) :
-    Ends Pr k digit10 (fun m' l'' => m' = m ∧ ∃ ds', Reading m l 10 l'' ds' ∧ ds'.head? ≠ some 48 ∧
-      l'' 42 < 2 ^ 32) m l' := by
-  refine wp_ite (fun hd => wp_seq (wp_need fun hv => ?_)) fun _ => wp_skip ⟨rfl, ds, h.mono (by decide), h0, by
-    have := h.lt; omega⟩
-  refine wp_mono (digit1_ok h (by decide) hp h0) fun m' l'' ⟨e, ds', R, h1, h2⟩ => ⟨e, ds', R, h1, ?_⟩
-  have hd : digit.eval m l' < 10 := hd
-  rcases hv with hv | ⟨hv, hv'⟩
-  · have : l' 42 < 429496729 := hv
-    omega
-  · have : l' 42 = 429496729 := hv
-    have : digit.eval m l' < 6 := hv'
-    omega
 
 theorem mod_and {a c : Nat} (hc : c < 2 ^ 64) : a % 2 ^ 64 &&& c = a &&& c := by
   apply Nat.eq_of_testBit_eq; intro i
@@ -387,23 +358,19 @@ theorem split_digits : ∀ s : List Nat, (∃ ds, s = ds ∧ ∀ a ∈ ds, IsDig
       · exact .inr ⟨a :: ds, b, t, rfl, by simpa [h] using h1, h2⟩
     · exact .inr ⟨[], a, s, rfl, by simp, h⟩
 
-theorem number_ok {last : Stmt} (hn : 9 ≤ n) (hr : Room (n + 1) l) {X : Nat → Prop}
-    (hX : ∀ v < 10 ^ 9, X v) (hX' : ∀ v, X v → v < 2 ^ 32)
-    (hlast : ∀ {l' ds}, Reading m l 9 l' ds → ds.head? ≠ some 48 →
-      Ends Pr k last (fun m' l'' => m' = m ∧ ∃ ds', Reading m l n l'' ds' ∧ ds'.head? ≠ some 48 ∧ X (l'' 42)) m l') :
-    Ends Pr k (number last) (fun m' l' => ∃ cs ws, (∃ v, ws = [v] ∧ natural cs = some (v, []) ∧ X v) ∧
-      Step d (n + 1) m l m' l' cs ws) m l := by
+theorem number_ok (hr : Room 11 l) : Ends Pr k number (fun m' l' => ∃ cs ws, (∃ v, ws = [v] ∧ cs = v.repr.toList ∧ v < 2 ^ 32) ∧
+    Step d 11 m l m' l' cs ws) m l := by
   have hp := hr.pos
-  have fin : ∀ {l' ds}, Reading m l n l' ds → X (l' 42) → Ends Pr k (push (.var 42)) (fun m' l' =>
-      ∃ cs ws, (∃ v, ws = [v] ∧ natural cs = some (v, []) ∧ X v) ∧ Step d (n + 1) m l m' l' cs ws) m l' := by
+  have fin : ∀ {l' ds}, Reading m l 10 l' ds → l' 42 < 2 ^ 32 → Ends Pr k (push (.var 42)) (fun m' l' =>
+      ∃ cs ws, (∃ v, ws = [v] ∧ cs = v.repr.toList ∧ v < 2 ^ 32) ∧ Step d 11 m l m' l' cs ws) m l' := by
     intro l' ds R hx
     obtain ⟨b1, b2, b3⟩ := bytes_digits R.digit
-    have S : Step d n m l m l' (ds.map Char.ofNat) [] :=
+    have S : Step d 10 m l m l' (ds.map Char.ofNat) [] :=
       ⟨by rw [Has, b1]; exact R.text, by rw [b1]; exact R.pos, trivial, R.loc 41 (by decide) (by decide) (by decide),
         by rw [R.pos, R.loc 41 (by decide) (by decide) (by decide)]; have := R.length; omega,
         fun _ _ _ => rfl, fun y hy => R.loc y (by omega) (by omega) (by omega)⟩
-    refine wp_push S hr (hX' _ hx) fun m' l'' S _ => ⟨_, _, ⟨_, rfl, ?_, hx⟩, S⟩
-    show natural _ = some (l' 42, [])
+    refine wp_push S hr hx fun m' l'' S _ => ⟨_, _, ⟨_, rfl, ?_, hx⟩, S⟩
+    show _ = (l' 42).repr.toList
     rw [R.val, ← b3]
     have hl := R.length; have hf := R.first
     cases ds with
@@ -412,8 +379,9 @@ theorem number_ok {last : Stmt} (hn : 9 ≤ n) (hr : Room (n + 1) l) {X : Nat �
       by_cases ha : a = 48
       · subst ha
         have : ds = [] := by simpa using hf rfl
-        subst this; decide
-      · refine natural_digits b2 fun e => ha ?_
+        subst this
+        rw [show Nat.ofDigitChars 10 (List.map Char.ofNat [48]) 0 = 0 from Nat.ofDigitChars_replicate_zero (n := 1), Nat.toList_repr, Nat.toDigits_zero]; rfl
+      · refine (Short.repr_digits (fun e => ha ?_) b2).symm
         have := R.digit a (by simp); unfold IsDigit at this
         rw [← ofNat_toNat (v := a) (.inl (by omega)), e]; rfl
   have e8 : (256 : Nat) ^ 8 = 2 ^ 64 := by decide
@@ -443,7 +411,7 @@ theorem number_ok {last : Stmt} (hn : 9 ≤ n) (hr : Room (n + 1) l) {X : Nat �
     | nil => simp at h0
     | cons a ds =>
       have := hd a (by simp); unfold IsDigit at this
-      rw [e, List.length_cons, Nat.pow_succ, show 256 ^ ds.length * 256 * r = 256 * (256 ^ ds.length * r) by ring]
+      rw [e, List.length_cons, Nat.pow_succ, show 256 ^ ds.length * 256 * r = 256 * (256 ^ ds.length * r) by grind]
       simp only [List.map_cons, lanes, List.head?_cons, Option.some.injEq]; omega
   have small : ∀ {ds : List Nat}, (∀ a ∈ ds, IsDigit a) → ∀ a ∈ ds.map (· - 48), a < 10 := by
     intro ds hd a ha
@@ -466,11 +434,10 @@ theorem number_ok {last : Stmt} (hn : 9 ≤ n) (hr : Room (n + 1) l) {X : Nat �
       · rw [set_ne (by decide), e1, set_ne (by decide), set_same, q2]
         exact eight_deci (small hd) (by simpa using hl)
       · rw [set_ne a, f1 y b, set_ne c, set_ne b]
-    refine wp_seq (wp_mono (digit1_ok R8 (by decide) (by omega) h0) ?_)
-    rintro m1 l2 ⟨rfl, ds', R9, h9, -⟩
-    refine wp_mono (hlast R9 h9) ?_
-    rintro m1 l3 ⟨rfl, ds'', R, -, hx⟩
-    exact fin R hx
+    have f8 := R8.lt
+    refine digit1_ok R8 (by decide) (by omega) h0 (fun l2 _ R9 h9 => ?_) (fin (R8.mono (by decide)) (by omega))
+    have f9 := R9.lt
+    exact digit1_ok R9 (by decide) (by omega) h9 (fun l3 _ R h => wp_need fun g => fin R g) (fin (R9.mono (by decide)) (by omega))
   · -- fewer
     obtain ⟨⟨j, u, j1, j2, q1⟩, r, q2⟩ := scan_part hd (hb b (by simp)) hb' t
     have hl' : ds.length + 1 + t.length = 8 := by
@@ -506,6 +473,6 @@ theorem number_ok {last : Stmt} (hn : 9 ≤ n) (hr : Room (n + 1) l) {X : Nat �
     have e4 : (Exp.add P (.var 43)).eval m l1 = l 40 + ds.length := by
       simp only [Exp.eval, P, g3, g 40 (by decide) (by decide)]; omega
     rw [e4]
-    exact fin (R7.mono hn) (hX _ (by simpa using R7.lt))
+    exact fin (R7.mono (by decide)) (Nat.lt_trans R7.lt (by decide))
 
 end Soulgem.Reader

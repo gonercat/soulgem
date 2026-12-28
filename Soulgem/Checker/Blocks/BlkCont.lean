@@ -1,12 +1,10 @@
 module
 
-public import Soulgem.Checker.Blocks.BlkPlace
+public import Soulgem.Checker.Blocks.BlkTypes
 
 @[expose] public section
 
 namespace Soulgem.R.Blk
-
-open Metalean
 
 structure ContOk (Φ : Table) (ps : List Name) (us : List RawLevel) (T : Nat → Option Tree) (b : Nat → Nat) (J : Nat) (v : RawLevel)
     (c : Name) (ls : List RawLevel) (r : RawBlock) : Prop where

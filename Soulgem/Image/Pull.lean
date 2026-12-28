@@ -77,44 +77,39 @@ theorem Text.fill {m m' : Mem} {s got rest : Bytes} (h : Text m s m') : Text m (
 
 /-- `pread64(0, text + r15, r13 - r15, r12 + r15)` until `r15 = r13`; goes to `done`. `b` is the place of the first instruction. -/
 def pullItems (stop text b done : Nat) : List Item :=
-  [some (.mov .W32 .r15 (.i 0)),
-   some (.cmp .W64 (.r .r15) (.r .r13)), some (.jcc .e done),
-   some (.big .rsi text), some (.bin .add .rsi (.r .r15)), some (.mov .W64 .rdx (.r .r13)), some (.bin .sub .rdx (.r .r15)),
-   some (.mov .W64 .r10 (.r .r12)), some (.bin .add .r10 (.r .r15)), some (.mov .W32 .rdi (.i 0)), some (.mov .W32 .rax (.i 17)), none,
-   some (.cmp .W64 (.r .rax) (.i 1)), some (.jcc .b stop), some (.cmp .W64 (.r .rax) (.r .rdx)), some (.jcc .a stop),
+  [some (.mov 32 .r15 (.i 0)),
+   some (.cmp 64 (.r .r15) (.r .r13)), some (.jcc .e done),
+   some (.big .rsi text), some (.bin .add .rsi (.r .r15)), some (.mov 64 .rdx (.r .r13)), some (.bin .sub .rdx (.r .r15)),
+   some (.mov 64 .r10 (.r .r12)), some (.bin .add .r10 (.r .r15)), some (.mov 32 .rdi (.i 0)), some (.mov 32 .rax (.i 17)), none,
+   some (.cmp 64 (.r .rax) (.i 1)), some (.jcc .b stop), some (.cmp 64 (.r .rax) (.r .rdx)), some (.jcc .a stop),
    some (.bin .add .r15 (.r .rax)), some (.jmp (b + 1))]
 
 variable {M : Im} {E : Ends} [M.Away E] {gs : List Range} {rs : List ReadEv} {out : Bytes} {d : E.run ⟨rs, out, .killed⟩}
-variable {n i j : Nat} {m : Mem} {s : MachineData} {A : DataMem → Prop}
+variable {n i j : Nat} {m : Mem} {s : Cpu.State} {A : Cpu.Mem → Prop}
 
-theorem reg_val (s : MachineData) (r : Reg64) : Opd.val .W64 s (V s r) (.r r) := Nat.mod_eq_of_lt (s.regs.get64 r).isLt
-
-theorem reg_nat (s : MachineData) (r : Reg64) : BitVec.ofNat 64 (V s r) = s.regs.get64 r := by
-  show BitVec.ofNat 64 (s.regs.get64 r).toNat = _; rw [BitVec.ofNat_toNat, BitVec.setWidth_eq]
-
-theorem V_nat {s : MachineData} {d r : Reg64} {v : Nat} {st : StatusFlags} : V (put s d (.ofNat 64 v) st) r = if r = d then v % 2 ^ 64 else V s r := by
+theorem V_nat {s : Cpu.State} {d r : Gpr} {v : Nat} {st : Cpu.Flags} : V (put s d (.ofNat 64 v) st) r = if r = d then v % 2 ^ 64 else V s r := by
   rw [V_put, BitVec.toNat_ofNat]
 
-theorem V_add {s : MachineData} {d r : Reg64} {v : Nat} {st : StatusFlags} :
-    V (put s d (Bin.f .add (s.regs.get64 d) (.ofNat 64 v)) st) r = if r = d then (V s d + v) % 2 ^ 64 else V s r := by
+theorem V_add {s : Cpu.State} {d r : Gpr} {v : Nat} {st : Cpu.Flags} :
+    V (put s d (Bin.f .add (s.get d) (.ofNat 64 v)) st) r = if r = d then (V s d + v) % 2 ^ 64 else V s r := by
   rw [V_put]; congr 1
-  show (s.regs.get64 d + .ofNat 64 v).toNat = _
+  show (s.get d + .ofNat 64 v).toNat = _
   rw [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.add_mod_mod]; rfl
 
-theorem V_sub {s : MachineData} {d r : Reg64} {v : Nat} {st : StatusFlags} :
-    V (put s d (Bin.f .sub (s.regs.get64 d) (.ofNat 64 v)) st) r = if r = d then (2 ^ 64 - v % 2 ^ 64 + V s d) % 2 ^ 64 else V s r := by
+theorem V_sub {s : Cpu.State} {d r : Gpr} {v : Nat} {st : Cpu.Flags} :
+    V (put s d (Bin.f .sub (s.get d) (.ofNat 64 v)) st) r = if r = d then (2 ^ 64 - v % 2 ^ 64 + V s d) % 2 ^ 64 else V s r := by
   rw [V_put]; congr 1
 
-theorem V_flags {s : MachineData} {r : Reg64} {st : StatusFlags} : V { s with status := st } r = V s r := rfl
+theorem V_flags {s : Cpu.State} {r : Gpr} {st : Cpu.Flags} : V { s with flags := st } r = V s r := rfl
 
-def Calm (r : Reg64) : Prop := r ≠ .rax ∧ r ≠ .rcx ∧ r ≠ .r11 ∧ r ≠ .r15 ∧ r ≠ .rsi ∧ r ≠ .rdx ∧ r ≠ .r10 ∧ r ≠ .rdi
+def Calm (r : Gpr) : Prop := r ≠ .rax ∧ r ≠ .rcx ∧ r ≠ .r11 ∧ r ≠ .r15 ∧ r ≠ .rsi ∧ r ≠ .rdx ∧ r ≠ .r10 ∧ r ≠ .rdi
 
 theorem pull_loop (hM : M.Ok) (h1 : M.L.step .tx = 1) (hA : M.Clear A) {b done o w : Nat} (hc : M.Items b (pullItems M.quit (M.L.pl .tx 0) b done))
-    (hw : w ≤ 2 ^ 32) (ho : o + w < 2 ^ 64) (quit : ∀ rs x, x = .killed ∨ x = .code 2 → E.run ⟨rs, out, x⟩)
+    (hw : w ≤ 2 ^ 32) (ho : o + w < 2 ^ 64) (quit : ∀ rs x, x ≠ .code 0 → E.run ⟨rs, out, x⟩)
     (k : ∀ n' ≤ n, ∀ rs' l t m' s', rs' = rs ++ l → t.length = w → Part o t l → Text m t m' → Stand M A m' s' → V s' .r12 = o → V s' .r13 = w → (∀ r, Calm r → V s' r = V s r) →
-      (M.X E gs rs' out (quit _ _ (.inl rfl))).Sf n' done s') :
-    ∀ (n' : Nat), n' ≤ n → ∀ (rs' l : List ReadEv) (t : Bytes) (m' : Mem) (s' : MachineData), rs' = rs ++ l → t.length ≤ w → Part o t l → Text m t m' → Stand M A m' s' →
-      V s' .r12 = o → V s' .r13 = w → V s' .r15 = t.length → (∀ r, Calm r → V s' r = V s r) → (M.X E gs rs' out (quit _ _ (.inl rfl))).Sf n' (b + 1) s' := by
+      (M.X E gs rs' out (quit _ _ nofun)).Sf n' done s') :
+    ∀ (n' : Nat), n' ≤ n → ∀ (rs' l : List ReadEv) (t : Bytes) (m' : Mem) (s' : Cpu.State), rs' = rs ++ l → t.length ≤ w → Part o t l → Text m t m' → Stand M A m' s' →
+      V s' .r12 = o → V s' .r13 = w → V s' .r15 = t.length → (∀ r, Calm r → V s' r = V s r) → (M.X E gs rs' out (quit _ _ nofun)).Sf n' (b + 1) s' := by
   intro n'
   induction n' with
   | zero => intros; trivial
@@ -123,7 +118,7 @@ theorem pull_loop (hM : M.Ok) (h1 : M.L.step .tx = 1) (hA : M.Clear A) {b done o
   have hh := hM.high
   have htx := hM.L.bound .tx 0 (by decide)
   refine Ctx.Sf.mono (n := n' + 2) ?_ (by omega)
-  refine s_cmp (.inr rfl) (hc.to 1 rfl) (reg_val _ .r15) nofun (reg_val _ .r13) (s'.regs.get64 .r15).isLt (s'.regs.get64 .r13).isLt fun st hz _ => ?_
+  refine s_cmp (.inr rfl) (hc.to 1 rfl) (reg_val _ .r15) nofun (reg_val _ .r13) (s'.get .r15).isLt (s'.get .r13).isLt fun st hz _ => ?_
   refine s_jcc (hc.to 2 rfl) (fun hj => ?_) fun hj => ?_
   · have hj : st.zf = true := hj
     rw [hz, r15, r13] at hj
@@ -142,11 +137,11 @@ theorem pull_loop (hM : M.Ok) (h1 : M.L.step .tx = 1) (hA : M.Clear A) {b done o
   refine s_bin (hc.to 8 rfl) (reg_val _ .r15) fun st8 => ?_
   refine s_mov (.inl rfl) (hc.to 9 rfl) (v := 0) ⟨by decide, rfl⟩ (fun st9 => ?_) (by decide)
   refine s_mov (.inl rfl) (hc.to 10 rfl) (v := 17) ⟨by decide, rfl⟩ (fun st10 => ?_) (by decide)
-  generalize hs1 : put _ Reg64.rax _ st10 = s1
+  generalize hs1 : put _ Gpr.rax _ st10 = s1
   have f1 : ∀ r, Calm r → V s1 r = V s' r := by
     rintro r ⟨a1, a2, a3, a4, a5, a6, a7, a8⟩
     rw [← hs1]; simp only [V_put, a1, a5, a6, a7, a8, ↓reduceIte]; rfl
-  have m1 : s1.dmem = s'.dmem := by rw [← hs1]; rfl
+  have m1 : s1.mem = s'.mem := by rw [← hs1]; rfl
   have g15 : V s1 .r15 = t.length := by rw [← hs1]; simp only [V_put, reduceCtorEq, ↓reduceIte]; exact r15
   have a1 : V s1 .rax = 17 := by rw [← hs1]; simp only [V_put, ↓reduceIte]; exact ofNat_nat (by decide)
   have a2 : V s1 .rdi = 0 := by rw [← hs1]; simp only [V_put, reduceCtorEq, ↓reduceIte]; exact ofNat_nat (by decide)
@@ -165,12 +160,9 @@ theorem pull_loop (hM : M.Ok) (h1 : M.L.step .tx = 1) (hA : M.Clear A) {b done o
   have c13 : Calm .r13 := by unfold Calm; decide
   have csp : Calm .rsp := by unfold Calm; decide
   have st1 : Stand M A m' s1 := ⟨(f1 _ csp).trans hs.sp, m1 ▸ hs.mem, m1 ▸ hs.kn, m1 ▸ hs.far⟩
-  refine read_ok (i := b + 11) (p := t.length) (w := w - t.length) (o := o + t.length) (m := m') hM h1 st1.mem (fun k it hk => ?_) quit (by omega) a1 a2 a3 a4 a5
+  refine read_ok (i := b + 11) (p := t.length) (w := w - t.length) (o := o + t.length) (m := m') hM h1 st1.mem (hc.call 11 rfl) quit (by omega) a1 a2 a3 a4 a5
     (fun got rest s2 hlen hm2 hb2 r2 hreg => ?_) (fun bs s2 hlen hm2 hb2 r2 hreg => ?_)
-  · cases k with
-    | zero => exact hc 11 it hk
-    | succ k => cases hk
-  · refine s_cmp (.inr rfl) (hc.to 12 rfl) (reg_val _ .rax) nofun (b := .i 1) (v := 1) ⟨by decide, rfl⟩ (s2.regs.get64 .rax).isLt (by decide) fun st12 _ hcf => ?_
+  · refine s_cmp (.inr rfl) (hc.to 12 rfl) (reg_val _ .rax) nofun (b := .i 1) (v := 1) ⟨by decide, rfl⟩ (s2.get .rax).isLt (by decide) fun st12 _ hcf => ?_
     refine s_jcc (hc.to 13 rfl) (fun _ => quit_ok (quit _) hM.quit _ _) fun hj => ?_
     have hj : st12.cf = false := hj
     rw [hcf, r2] at hj
@@ -181,11 +173,11 @@ theorem pull_loop (hM : M.Ok) (h1 : M.L.step .tx = 1) (hA : M.Clear A) {b done o
     refine s_jmp (hc.to 17 rfl) ?_
     have k15 : V s2 .r15 = t.length := (hreg .r15 nofun nofun nofun).trans g15
     have hk : ∀ r, Calm r → V s2 r = V s' r := fun r c => (hreg r c.1 c.2.1 c.2.2.1).trans (f1 r c)
-    exact ih (by omega) _ (l ++ [⟨o + t.length, w - t.length, got⟩]) (t ++ got) _ (put { s2 with status := st14 } .r15 (Bin.f .add (s2.regs.get64 .r15) (.ofNat 64 (V s2 .rax))) st16) (by rw [hl, List.append_assoc]) (by rw [List.length_append]; omega) (hp.app hne) (hx.fill (rest := rest))
+    exact ih (by omega) _ (l ++ [⟨o + t.length, w - t.length, got⟩]) (t ++ got) _ (put { s2 with flags := st14 } .r15 (Bin.f .add (s2.get .r15) (.ofNat 64 (V s2 .rax))) st16) (by rw [hl, List.append_assoc]) (by rw [List.length_append]; omega) (hp.app hne) (hx.fill (rest := rest))
       ((st1.beside hM hA hm2 hb2 (hreg .rsp nofun nofun nofun)).put (by decide))
       (by rw [V_put, ite_eq_right (by decide)]; exact (hk _ c12).trans r12) (by rw [V_put, ite_eq_right (by decide)]; exact (hk _ c13).trans r13)
-      (by simp only [V_add, V_flags, ↓reduceIte, k15, r2, List.length_append]; omega) (fun r c => by rw [V_put, ite_eq_right c.2.2.2.1]; exact (hk r c).trans (hr r c))
-  · refine s_cmp (.inr rfl) (hc.to 12 rfl) (reg_val _ .rax) nofun (b := .i 1) (v := 1) ⟨by decide, rfl⟩ (s2.regs.get64 .rax).isLt (by decide) fun st12 _ _ => ?_
+      ((V_add (s := { s2 with flags := st14 })).trans (by simp only [V_flags, ↓reduceIte, k15, r2, List.length_append]; omega)) (fun r c => by rw [V_put, ite_eq_right c.2.2.2.1]; exact (hk r c).trans (hr r c))
+  · refine s_cmp (.inr rfl) (hc.to 12 rfl) (reg_val _ .rax) nofun (b := .i 1) (v := 1) ⟨by decide, rfl⟩ (s2.get .rax).isLt (by decide) fun st12 _ _ => ?_
     refine s_jcc (hc.to 13 rfl) (fun _ => quit_ok (quit _) hM.quit _ _) fun _ => ?_
     have k4 : V s2 .rdx = w - t.length := (hreg .rdx nofun nofun nofun).trans a4
     refine s_cmp (.inr rfl) (hc.to 14 rfl) (reg_val _ .rax) nofun (reg_val _ .rdx) (BitVec.isLt _) (BitVec.isLt _) fun st14 hz hcf => ?_
@@ -193,15 +185,15 @@ theorem pull_loop (hM : M.Ok) (h1 : M.L.step .tx = 1) (hA : M.Clear A) {b done o
     exfalso
     have hz : st14.zf = decide (V s2 .rax = V s2 .rdx) := hz
     have hcf : st14.cf = decide (V s2 .rax < V s2 .rdx) := hcf
-    have hj : (!st14.cf && !st14.zf) = false := hj
+    have hj : (!(st14.cf || st14.zf)) = false := hj
     rw [hz, hcf] at hj
     simp at hj
     omega
 
 theorem pull_ok (hM : M.Ok) (h1 : M.L.step .tx = 1) (hA : M.Clear A) (hs : Stand M A m s) {b done o w : Nat} (hc : M.Items b (pullItems M.quit (M.L.pl .tx 0) b done))
-    (hw : w ≤ 2 ^ 32) (ho : o + w < 2 ^ 64) (r12 : V s .r12 = o) (r13 : V s .r13 = w) (quit : ∀ rs x, x = .killed ∨ x = .code 2 → E.run ⟨rs, out, x⟩)
+    (hw : w ≤ 2 ^ 32) (ho : o + w < 2 ^ 64) (r12 : V s .r12 = o) (r13 : V s .r13 = w) (quit : ∀ rs x, x ≠ .code 0 → E.run ⟨rs, out, x⟩)
     (k : ∀ n' ≤ n, ∀ rs' l t m' s', rs' = rs ++ l → t.length = w → Part o t l → Text m t m' → Stand M A m' s' → V s' .r12 = o → V s' .r13 = w → (∀ r, Calm r → V s' r = V s r) →
-      (M.X E gs rs' out (quit _ _ (.inl rfl))).Sf n' done s') : (M.X E gs rs out d).Sf n b s := by
+      (M.X E gs rs' out (quit _ _ nofun)).Sf n' done s') : (M.X E gs rs out d).Sf n b s := by
   refine Ctx.Sf.mono (n := n + 1) ?_ (by omega)
   refine s_mov (.inl rfl) (hc.to 0 rfl) (v := 0) ⟨by decide, rfl⟩ (fun st => ?_) (by decide)
   refine pull_loop (s := s) hM h1 hA hc hw ho quit k n (Nat.le_refl n) rs [] [] m _ (List.append_nil rs).symm (Nat.zero_le w) .nil .nil (hs.put (by decide)) ?_ ?_ ?_ fun r c => ?_

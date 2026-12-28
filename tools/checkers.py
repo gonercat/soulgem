@@ -24,6 +24,8 @@ GRUSZKA, SUSZ = 'ef1dbf34d045a24d7cb37d0a9362f5c12dfb95e9', '0.5.0'
 
 
 def do(*cmd, cwd=HERE):
+    if not shutil.which(cmd[0]):
+        sys.exit(f'FAILED: {cmd[0]} is not installed, so not every checker can run')
     done = subprocess.run(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False)
     if done.returncode:
         sys.exit(f'FAILED: {cmd[0]}, exit {done.returncode}\n{done.stdout[-3000:]}')

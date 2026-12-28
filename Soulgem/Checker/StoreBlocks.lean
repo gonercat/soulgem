@@ -9,8 +9,6 @@ public import Soulgem.Checker.Blocks.BlkHere
 
 namespace Soulgem.R
 
-open Metalean
-
 variable {Φ : Table} {C : Fixed Φ} {o : Origin C} {pn : Nat → Name} {P : Fn → Stmt} {S R L : List Fn}
 
 structure BlkFns (P : Fn → Stmt) (L : List Fn) : Prop where

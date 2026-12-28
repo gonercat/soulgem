@@ -8,25 +8,23 @@ public import Soulgem.Checker.Numbers.Recipe
 
 namespace Soulgem.R
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {X : Fn → Stmt} {n : Nat} {m m₁ m' : Mem} {G G₁ : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {X : Fn → Stmt} {n : Nat} {m m₁ m' : Mem} {G G₁ : Ghost}
 variable {Q : Mem → Loc → Prop} {l : Loc}
 
 /-- `r` is a new number `k`. -/
-def NumPost (B : Blocks Φ) [Tabs B] (m : Mem) (G : Ghost) (k : Nat) (m' : Mem) (r : Nat) : Prop :=
+def NumPost (B : Judge Φ) [Tabs B] (m : Mem) (G : Ghost) (k : Nat) (m' : Mem) (r : Nat) : Prop :=
   ∃ G', (∀ F, Step m G B m' G' F) ∧ IsNum m' G' r k
 
-def DigSpec (B : Blocks Φ) [Tabs B] (P : Fn → Stmt) (n : Nat) : Prop := ∀ m G v k, Inv m G B → IsNum m G v k →
+def DigSpec (B : Judge Φ) [Tabs B] (P : Fn → Stmt) (n : Nat) : Prop := ∀ m G v k, Inv m G B → IsNum m G v k →
   Runs P n .dig [v] m fun m' _ => ∃ G', ∀ F, Step m G B m' G' F
 
 /-- A new number for `v = 0`; else the digits of `v`, which was made like this. -/
-def RecipeSpec (B : Blocks Φ) [Tabs B] (P : Fn → Stmt) (n : Nat) : Prop := ∀ m G a b c x y w o v, Inv m G B →
+def RecipeSpec (B : Judge Φ) [Tabs B] (P : Fn → Stmt) (n : Nat) : Prop := ∀ m G a b c x y w o v, Inv m G B →
   IsNum m G a x → IsNum m G b y → IsNum m G c w → o < 2 ^ 32 → (v ≠ 0 → IsNum m G v (opval o x y w)) →
   Runs P n .recipe [a, b, c, o, v] m fun m' r => ∃ G', (∀ F, Step m G B m' G' F) ∧ (v = 0 → IsNum m' G' r (opval o x y w))
 
 /-- `x * y + w`, or a refusal. -/
-def MacSpec (B : Blocks Φ) [Tabs B] (P : Fn → Stmt) (n : Nat) : Prop := ∀ m G a b c x y w, Inv m G B →
+def MacSpec (B : Judge Φ) [Tabs B] (P : Fn → Stmt) (n : Nat) : Prop := ∀ m G a b c x y w, Inv m G B →
   IsNum m G a x → IsNum m G b y → IsNum m G c w → Runs P n .mac [a, b, c] m (NumPost B m G (x * y + w))
 
 /-! ### Digits that stand -/

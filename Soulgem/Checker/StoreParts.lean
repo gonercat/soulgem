@@ -2,7 +2,11 @@ module
 
 public import Soulgem.Checker.StoreTabs
 public import Soulgem.Checker.Records.All
-public import Soulgem.Checker.Records.Run
+public import Soulgem.Checker.Records.Prog
+public import Soulgem.Checker.Levels.Prog
+public import Soulgem.Checker.Records.Other
+public import Soulgem.Checker.Numbers.Conlit
+public import Soulgem.Checker.Marks.Prog
 public import Soulgem.Checker.Records.EvalAll
 public import Soulgem.Checker.Recursors.FormOk
 public import Soulgem.Checker.Numbers.LitSteps
@@ -11,8 +15,6 @@ public import Soulgem.Whole.RStore
 @[expose] public section
 
 namespace Soulgem.R
-
-open Metalean
 
 variable {Φ : Table} {C : Fixed Φ} {o : Origin C} {pn : Nat → Name} {P : Fn → Stmt} {S R : List Fn}
 
@@ -48,7 +50,7 @@ theorem beside_of (h : AllFns P S R) (inj : Function.Injective o.nm) (n : Nat)
   let _ := full o pn
   let _ : Host C.B := host_eq
   let _ : Forms C.B := forms_full
-  have J := eval_store (T := others o) h.link h.infer.eval others_free inj others_bears structs_of
+  have J := eval_store (T := others o) h.link h.infer.eval others_free inj others_bears structs_of inferInstance
   have N := infer_needs (T := others o) (pn := pn) h.link others_free inj others_bears
   have own := h.own
   have hN : ∀ {m G}, Inv m G C.B → Native C.B m G := fun hI => hI.tabs.2.2.2.2.2.2.1
@@ -57,13 +59,12 @@ theorem beside_of (h : AllFns P S R) (inj : Function.Injective o.nm) (n : Nat)
   have mk : ∀ j, ConSpec C.B (prog P) j .mkcapp False := by rw [own]; exact fun j => (J j).1.mkcapp
   exact {
     conty := by rw [own]; exact (N n).2
-    instkey := by rw [own]; exact (J n).2.instkey
     eqsame := by rw [own]; exact fun m G x y hI => eqsame_ok h.infer.eq hI x y
     natcall := fun m G a c us x y hI hc _ _ =>
       wp_mono (natcall_ok h.infer.eval.nat h.natcall (fun j _ => intern j) (fun j _ => mk j) hN hI hc)
         fun _ _ ⟨G', S, h⟩ => ⟨G', S, fun hr => (h.resolve_left hr).2⟩
     natcon := fun m G v hI _ =>
-      wp_mono (natcon_ok C.lawful h.infer.eval.nat h.natcon (fun j _ => intern j)
+      wp_mono (natcon_ok C.lit h.infer.eval.nat h.natcon (fun j _ => intern j)
         (fun j _ => by rw [own]; exact (J j).2.marks) hN hI) fun _ _ ⟨G', S, h⟩ => ⟨G', S, fun hr => (h.resolve_left hr).2⟩
     litfield := fun m G a i s S hI hS _ hs _ =>
       litfield_ok (by rw [own]; exact h.litfield) (fun j _ => intern j) (fun j _ => mk j) hL m G a i s hI hs
@@ -71,19 +72,11 @@ theorem beside_of (h : AllFns P S R) (inj : Function.Injective o.nm) (n : Nat)
       (fun j hj m G v sp hI hv hsp => wp_mono ((ih j hj).whnf m G v sp hI hv trivial hsp) fun _ _ ⟨G', S, h⟩ =>
         ⟨G', S, (h (.inl trivial)).1⟩) hL }
 
-theorem reduct_full (h : AllFns P S R) (inj : Function.Injective o.nm) : @OpOk Φ P C (full o pn) .reduct := by
-  let _ := full o pn
-  let _ : Forms C.B := forms_full
-  have J := eval_store (T := others o) h.link h.infer.eval others_free inj others_bears structs_of
-  have ho : ∀ n, Outside C.B (prog P) n := by rw [h.own]; exact fun n => (J n).2
-  have := reduct_op (C := C) h.red ho (beside_of h inj)
-  rwa [h.own] at this
-
 theorem parts (h : AllFns P S R) (inj : Function.Injective o.nm) (n : Nat) :
     @Parts Φ C (full o pn) P n := by
   let _ := full o pn
   let _ : Forms C.B := forms_full
-  have J := eval_store (T := others o) h.link h.infer.eval others_free inj others_bears structs_of
+  have J := eval_store (T := others o) h.link h.infer.eval others_free inj others_bears structs_of inferInstance
   have own := h.own
   have ho : ∀ n, Outside C.B (prog P) n := by rw [own]; exact fun n => (J n).2
   have hr : ∀ n, Reduces C.B (prog P) n := reduces h.red ho (beside_of h inj)
@@ -125,11 +118,10 @@ theorem outs0 : @Outs0 Φ C.B (seenStat C) (full o pn) P := by
         cod := fun m G v y sp hI iv hk iy hsp => cod_ok h.infer.eq (fun n => (p n).inside) hI iv hk iy hsp
         conty := (N k).2
         see := (N k).1 }
-    const := C.typed
-    lit := fun hs => Seen.lit hs
+    const := C.const
     leaf := fun {m G c a b t} hI hc h0 hl ht => ?_
     zero := fun hI => host_eq.zero hI.tabs
-    struct := fun hI hn h0 h1 => (types hI).struct _ _ hn h0 h1 |>.imp fun _ h => ⟨h.1, h.2.1, C.blocks ▸ h.2.2.law⟩ }
+    struct := fun hI hn h0 h1 => (types hI).struct _ _ hn h0 h1 |>.imp fun _ h => ⟨h.1, h.2.1, h.2.2.law C.facts⟩ }
   have L : LitTab C.B m G := hI.tabs.2.2.2.2.2.2.2.1
   obtain ⟨k, rfl⟩ : ∃ k, c = k + 2 := ⟨c - 2, by omega⟩
   rw [show k + 2 + 14 = 16 + k by omega] at h0 ⊢
@@ -146,10 +138,10 @@ theorem outs0 : @Outs0 Φ C.B (seenStat C) (full o pn) P := by
       · exact ⟨_, e, rfl⟩
       · exact absurd (e ▸ ht) fun h => h 0 rfl
     · exact ⟨_, Option.some.inj (hl.symm.trans (L.bytes a b)), rfl⟩
-  exact C.blocks ▸ h3.law C.proper l e
+  exact h3.law C.facts C.lit l e
 
 theorem outs : @Outs Φ C.B (seenStat C) (full o pn) P :=
-  @Outs0.outs Φ C.B (seenStat C) (full o pn) P (outs0 h inj)
+  @Outs0.outs Φ C.B _ (seenStat C) (full o pn) P (outs0 h inj)
 
 theorem marking : @Needs Φ C (full o pn) P :=
   @needs Φ C P (full o pn) host_eq h.infer.own h.infer.eq (outs0 h inj)
@@ -169,7 +161,7 @@ theorem beyond : @Beyond Φ C.B (full o pn) P := by
         fun m' l ⟨⟨G', S, o⟩, a, b⟩ => ⟨G', S, ⟨fun c hc => a c hc (by rintro rfl; revert hc; decide),
           fun i h1 h2 => b i (by simp; omega) (by omega)⟩, o⟩
       let _ : Forms C.B := forms_full
-      have J := eval_store (T := others o) h.link h.infer.eval others_free inj others_bears structs_of
+      have J := eval_store (T := others o) h.link h.infer.eval others_free inj others_bears structs_of inferInstance
       have ho : ∀ n, Outside C.B (prog P) n := by rw [h.own]; exact fun n => (J n).2
       have := reduct_form (n := n) (as := [v, how, border]) h.red ho (beside_of h inj) hI hv rfl
       rw [h.own] at this
@@ -195,12 +187,12 @@ theorem beyond : @Beyond Φ C.B (full o pn) P := by
 
 end
 
-def searchOps : List Fn := [.record, .mark, .reduct, .reset] ++ eqOps
+def searchOps : List Fn := [.record, .mark, .typing, .reset] ++ eqOps
 
-@[reducible] def tablesOf (pn : Nat → Name) {Φ : Table} (C : Fixed Φ) : Tabs C.B :=
+@[reducible] noncomputable def tablesOf (pn : Nat → Name) {Φ : Table} (C : Fixed Φ) : Tabs C.B :=
   .ex fun i : Origin C => allRecs C (others i) i.nm pn
 
-@[reducible] def allTables (pn : Nat → Name) : _root_.Soulgem.Tables := ⟨tablesOf pn, fileOf (tablesOf pn)⟩
+@[reducible] noncomputable def allTables (pn : Nat → Name) : _root_.Soulgem.Tables := ⟨tablesOf pn, fileOf (tablesOf pn)⟩
 
 theorem search_ok (h : AllFns P S R) (inj' : Function.Injective pn) {Φ : Table} (C : Fixed Φ) : ∀ f ∈ searchOps, Owes P (allTables pn) C f := by
   intro f hf
@@ -216,8 +208,8 @@ theorem search_ok (h : AllFns P S R) (inj' : Function.Injective pn) {Φ : Table}
     rcases hf with rfl | rfl | rfl | rfl
     · exact records_ok h.link others_free inj inj' others_bears hM _ (by simp)
     · exact records_ok h.link others_free inj inj' others_bears hM _ (by simp)
-    · exact reduct_full h inj
+    · exact records_ok h.link others_free inj inj' others_bears hM _ (by simp)
     · rw [← h.own]; exact reset_op
-  · exact @eqops_ok Φ C.B _ host_eq P h.infer.eq hB f hf
+  · exact @eqops_ok Φ C.B _ _ host_eq P h.infer.eq hB f hf
 
 end Soulgem.R

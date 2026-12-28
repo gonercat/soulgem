@@ -232,7 +232,7 @@ theorem flag_word {f j} (h : Enc f flag ws j) : ∃ w, ws = [w] ∧ (w = 0 ∧ j
     | 0, _ => exact ⟨_, rfl, .inl ⟨rfl, by rw [← h]; rfl⟩⟩
     | 1, _ => exact ⟨_, rfl, .inr ⟨rfl, by rw [← h]; rfl⟩⟩
 
-theorem hint_iff {f j} (h : Enc f hintT ws j) : (∃ n : Nat, ws = [1, n] ∧ j = .obj [("regular", .num n)] ∧ n < 10 ^ 9) ∨
+theorem hint_iff {f j} (h : Enc f hintT ws j) : (∃ n : Nat, ws = [1, n] ∧ j = .obj [("regular", .num n)] ∧ n < 2 ^ 32) ∨
     ws = [0, 0] ∧ j = .str "opaque" ∨ ws = [0, 1] ∧ j = .str "abbrev" := by
   cases h with
   | left h =>
@@ -345,7 +345,7 @@ theorem names_ok (h : v.ok rs) (hrs : ∀ r ∈ rs, 50 ≤ r ∧ r < d) (E : Enc
     rw [e2]
     rintro ⟨⟨g1, gr⟩, g2⟩
     have ec : cur.eval m' (R.set (R.set l1 43 (p + 1 + i)) 44 (o + 1 + i)) = us[i] := by simp [cur, x, Exp.eval, R.set, A i hi]
-    have ev := nameNo_eval ec (by have := hu _ (List.getElem_mem hi); omega)
+    have ev := nameNo_eval ec
     have g1 : cur.eval m' (R.set (R.set l1 43 (p + 1 + i)) 44 (o + 1 + i)) < R.set (R.set l1 43 (p + 1 + i)) 44 (o + 1 + i) 33 := g1
     rw [ec, set_ne (by decide), set_ne (by decide), o1 33 (by decide)] at g1
     have g1 := And.intro g1 (ev.1.mp gr)
@@ -440,7 +440,7 @@ theorem Fd.chk_ok (fd : Fd) {k d p : Nat} {rs ws : List Nat} {j : Json} {l : Loc
     obtain ⟨w, rfl, rfl, hw⟩ := E.num_iff
     have W := Val.word h h43 L hl A
     refine word_ok h43 hp fun g => ?_
-    have ev := nameNo_eval W.2.2 (by omega)
+    have ev := nameNo_eval W.2.2
     have g1 : (nameRow cur).eval m l = v.exp.eval m l := g.1
     have g2 : cur.eval m l < l 33 := g.2.1
     rw [ev.2, W.2.1] at g1

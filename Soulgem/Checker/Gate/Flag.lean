@@ -175,17 +175,24 @@ theorem wp_forAll119 {x : Nat} {n : Exp} {s : Stmt} (P : Word → Prop) (hx : x 
 
 def each {α : Type} (as : List α) (s : α → Stmt) : Stmt := as.foldr (fun a t => s a ;; t) .skip
 
-theorem wp_each {α : Type} {as : List α} {s : α → Stmt} (J : Loc → Prop) (Q : α → Prop)
-    (hs : ∀ a ∈ as, ∀ l', J l' → (s a).wp T (fun m' z' l'' => m' = m ∧ z' = z ∧ J l'' ∧ Q a) m z l') {l : Loc} (hl : J l) :
-    (each as s).wp T (fun m' z' l' => m' = m ∧ z' = z ∧ J l' ∧ ∀ a ∈ as, Q a) m z l := by
+theorem wp_each' {α : Type} {as : List α} {s : α → Stmt} (J : Loc → Prop) (Q : α → Loc → Prop)
+    (hs : ∀ a ∈ as, ∀ l', J l' → (s a).wp T (fun m' z' l'' => m' = m ∧ z' = z ∧ J l'' ∧ Q a l'' ∧ ∀ b, Q b l' → Q b l'') m z l')
+    {l : Loc} (hl : J l) :
+    (each as s).wp T (fun m' z' l' => m' = m ∧ z' = z ∧ J l' ∧ (∀ a ∈ as, Q a l') ∧ ∀ b, Q b l → Q b l') m z l := by
   induction as generalizing l with
   | nil => simp [each, wp_skip, hl]
   | cons a as ih =>
     simp only [each, List.foldr, wp_seq] at ih ⊢
-    refine wp_mono (fun m1 z1 l1 ⟨e1, e2, h1, h2⟩ => ?_) (hs a (.head _) l hl)
+    refine wp_mono (fun m1 z1 l1 ⟨e1, e2, h1, h2, k1⟩ => ?_) (hs a (.head _) l hl)
     subst e1 e2
-    refine wp_mono (fun m2 z2 l2 ⟨e1, e2, h3, h4⟩ => ⟨e1, e2, h3, List.forall_mem_cons.mpr ⟨h2, h4⟩⟩)
+    refine wp_mono (fun m2 z2 l2 ⟨e1, e2, h3, h4, k2⟩ => ⟨e1, e2, h3, List.forall_mem_cons.mpr ⟨k2 a h2, h4⟩, fun b hb => k2 b (k1 b hb)⟩)
       (ih (fun a ha => hs a (.tail _ ha)) h1)
+
+theorem wp_each {α : Type} {as : List α} {s : α → Stmt} (J : Loc → Prop) (Q : α → Prop)
+    (hs : ∀ a ∈ as, ∀ l', J l' → (s a).wp T (fun m' z' l'' => m' = m ∧ z' = z ∧ J l'' ∧ Q a) m z l') {l : Loc} (hl : J l) :
+    (each as s).wp T (fun m' z' l' => m' = m ∧ z' = z ∧ J l' ∧ ∀ a ∈ as, Q a) m z l :=
+  wp_mono (fun _ _ _ ⟨h1, h2, h3, h4, _⟩ => ⟨h1, h2, h3, h4⟩)
+    (wp_each' J (fun a _ => Q a) (fun a ha l' h => wp_mono (fun _ _ _ ⟨h1, h2, h3, h4⟩ => ⟨h1, h2, h3, h4, fun _ => id⟩) (hs a ha l' h)) hl)
 
 end
 

@@ -4,22 +4,24 @@ public import Soulgem.Checker.Infer.BinderOk
 
 @[expose] public section
 
+set_option linter.unusedSectionVars false
+
 namespace Soulgem.R
 
-open Metalean
+open Judge.Lawful
 
-variable {Φ : Table} {B : Blocks Φ} [Stat B] [Tabs B] {k n I I' F sp : Nat} {m m' : Mem} {G G' : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Stat B] [Tabs B] {k n I I' F sp : Nat} {m m' : Mem} {G G' : Ghost}
   {E E' τ τ' : Nat → Nat} {tt : Tree} {t r : Nat} {P : Named B → Tree → Prop}
 
 theorem Jd.congr (h : Jd m G B n E τ I tt P) (e : ∀ i, tt.reads i → E i = E' i ∧ τ i = τ' i) : Jd m G B n E' τ' I tt P :=
-  fun o ps us hi W ρ he hs => h o ps us hi W ρ ⟨he.closed, fun i h1 => by
-    obtain ⟨e1, e2⟩ := e i h1; rw [e1, e2]; exact he.entry i h1⟩ hs
+  fun o ps us hi W ρ he ft hs => h o ps us hi W ρ ⟨he.closed, fun i h1 => by
+    obtain ⟨e1, e2⟩ := e i h1; rw [e1, e2]; exact he.entry i h1⟩ ft hs
 
 theorem Jd.plain (h : Jd m G B n E τ I tt P) (hp : ∀ ps us, tt.instL ps us = tt) (hi : (G.inst I).isSome) :
-    Jd m G B n E τ I' tt P := fun o ps us _ W ρ he hs => by
+    Jd m G B n E τ I' tt P := fun o ps us _ W ρ he ft hs => by
   obtain ⟨⟨a, b⟩, hx⟩ := Option.isSome_iff_exists.mp hi
   have := h o a b hx W ρ he
-  rw [hp] at this hs ⊢; exact this hs
+  rw [hp] at this ft hs ⊢; exact this ft hs
 
 theorem mask_bit {a c i : Nat} (hc : i < c) (h : a.testBit i) : a % 2 ^ c ≠ 0 := fun h0 => by
   have := Nat.testBit_mod_two_pow a c i
@@ -54,32 +56,22 @@ theorem from_lt (T : TermOk m G t tt) (hr : ∀ i, tt.reads i → i < n) (h0 : r
     show ctz (rd m .mk t) ≤ n
     exact Nat.le_of_lt (hr _ ((T.mask h _).mpr ⟨by omega, a1.2⟩))
 
-theorem RowP.ty (h : rd m .nd t / 2 ^ 62 ≠ 1) : RowP (B := B) m G t r = fun N => HasTy m G N r := by
-  funext N W s; exact ite_eq_right h
-
-theorem RowP.all (h : rd m .nd t / 2 ^ 62 = 1) : RowP (B := B) m G t r = fun N => HasAll N fun W T => Fill m G W r T := by
+theorem RowP.ty (h : t < 2 ^ 31) : RowP (B := B) m G t r = fun N => HasTy m G N r := by
   funext N W s; exact ite_eq_left h
 
-def RowQ (m : Mem) (G : Ghost) (t r : Nat) : Nat → Named B → Tree → Prop :=
-  if rd m .mk t % 2 ^ 31 = 0 then fun N => HasTy m G N r else RowP m G t r
+theorem RowP.all (h : ¬ t < 2 ^ 31) : RowP (B := B) m G t r = fun N => HasAll N fun W T => Fill m G W r T := by
+  funext N W s; exact ite_eq_right h
 
-theorem RowQ.ty (h : rd m .nd t / 2 ^ 62 = 1 → rd m .mk t % 2 ^ 31 = 0) : RowQ (B := B) m G t r = fun N => HasTy m G N r := by
-  unfold RowQ; split
-  · rfl
-  · next h0 => exact RowP.ty (mt h h0)
-
-theorem TyKey.row (K : TyKey m G t tt k n E τ I)
+theorem TyKey.row {x : Nat} (K : TyKey m G t tt k n E τ I) (hx : x % 2 ^ 31 = t) (hm : x < 2 ^ 31 ∨ rd m .mk t % 2 ^ 31 ≠ 0)
     (hI : Inv m G B) (ht : G.term t = some tt) (at0 : tt.atoms = ∅) (c : CtxOk m G n E τ I) (hr : ∀ i, tt.reads i → i < n) :
-    RowOk m G B t k r ↔ Is m r ∧ Got m G B n E τ I tt (RowQ m G t r) := by
+    RowOk m G B x k r ↔ Is m r ∧ Got m G B n E τ I tt (RowP m G x r) := by
   have T := hI.terms t tt ht
-  have t31 := T.id
-  have x : ExactRow m G B t k r := fun u _ _ _ _ _ _ e => absurd e (by omega)
-  rw [RowOk, and_iff_left x]
-  unfold KeyRow RowQ
+  unfold RowOk
+  rw [hx]
   obtain ⟨E₁, I₁, hk, h⟩ := K
   have hi₁ := (hI.hist _ _ hk).2.2
   by_cases h0 : rd m .mk t % 2 ^ 31 = 0
-  · rw [ite_eq_left h0] at h ⊢
+  · rw [ite_eq_left h0] at h
     have no := mask_none T h0
     have any : ∀ {N E E' τ τ' I P}, Jd m G B N E τ I tt P → Jd m G B N E' τ' I tt P := fun h =>
       h.congr fun i hi => absurd hi (no i)
@@ -94,11 +86,12 @@ theorem TyKey.row (K : TyKey m G t tt k n E τ I)
       cases ht.symm.trans ht'
       cases hk.symm.trans hk'
       rw [ite_eq_left h0]
-      have a4 : ∀ N, Jd m G B N (fun _ => 0) (fun _ => 0) I tt (HasTy m G N r) := fun N => (a3 0 (Nat.zero_le _)).closed no at0
+      have a4 : ∀ N, Jd m G B N (fun _ => 0) (fun _ => 0) I tt (RowP m G x r N) := by
+        rw [RowP.ty (hm.resolve_right (not_not_intro h0))] at a3 ⊢; exact fun N => (a3 0 (Nat.zero_le _)).closed no at0
       rcases h with rfl | h
       · exact ⟨a1, a2, no, a4⟩
       · exact ⟨a1, Stat.plain h a2 hi₁, no, fun N => (a4 N).plain h c.inst⟩
-  · rw [ite_eq_right h0] at h ⊢
+  · rw [ite_eq_right h0] at h
     obtain ⟨rfl, h1, h2, h3⟩ := h
     have ne : ∀ j < n - from_ m t, E₁ (2 * j) ≠ 0 := fun j hj => by
       have := (h3 (from_ m t + j) (by omega) (Nat.le_add_right _ _)).1
@@ -155,7 +148,7 @@ theorem row_SI (H : Hosts B) (hI : Inv m G B) (hq : ∀ c, c ∉ [Col.gk, .gt, .
         have iv : Is m v := ⟨iv.1, Nat.lt_of_lt_of_eq iv.2 (g 0)⟩
         rw [hq .m4 (by decide)] at h0 ⊢
         obtain ⟨a, b⟩ := R.types v iv h0
-        exact ⟨K.is a, b.fwd K hI.vals iv a⟩ }
+        exact ⟨K.is a, b.fwd K hI.vals p hs iv a⟩ }
     tc := fun i _ => hq .tc (by decide) i
     kept := fun i _ _ _ => hq .cx (by decide) i
     pairs := p

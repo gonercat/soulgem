@@ -4,11 +4,11 @@ public import Soulgem.Checker.Equality.State
 
 @[expose] public section
 
+set_option linter.unusedSectionVars false
+
 namespace Soulgem.R
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} {m m' : Mem} {G G' : Ghost} {v r y D C T k q z i : Nat} {S : Name}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] {m m' : Mem} {G G' : Ghost} {v r y D C T k q z i : Nat} {S : Name}
 
 section
 variable (K : Grow m G m' G') (V : Vals m G)
@@ -35,8 +35,8 @@ theorem BodV.fwd (iv : Is m v) (iy : Is m y) (ir : Is m C) (h : BodV m G B v y C
     obtain ⟨u, h3, h4⟩ := h W q A b a (h1.back K V iv) (h2.back K V iy) g; exact ⟨u, h3.fwd K V ir, h4⟩
 
 theorem FunV.fwd (iv : Is m v) (ir : Is m D) (h : FunV m G B v D) : FunV m' G' B v D := fun W t h1 g => by
-  obtain ⟨A, u, t', A', C, s, c, h2, h3, h4⟩ := h W t (h1.back K V iv) g
-  exact ⟨A, u, t', A', C, s, c, h2, h3.fwd K V ir, h4⟩
+  obtain ⟨A, u, s, T, c, h2, h3, h4⟩ := h W t (h1.back K V iv) g
+  exact ⟨A, u, s, T, c, h2, h3.fwd K V ir, h4⟩
 
 theorem AppV.fwd (iv : Is m v) (iy : Is m y) (ir : Is m C) (h : AppV m G B v y C) : AppV m' G' B v y C :=
   fun W t u h1 h2 g => by

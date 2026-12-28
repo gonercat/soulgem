@@ -2,7 +2,7 @@ module
 
 public import Soulgem.Theory.Typing.Basics
 public import Soulgem.Theory.Typing.Close
-public import Soulgem.Theory.Typing.Rules
+public import Soulgem.Theory.Typing.Facts
 public import Soulgem.Theory.Blocks.RawTerms
 
 @[expose] public section
@@ -24,55 +24,16 @@ theorem low_body {b : Tree} {P : Nat → Prop} {c : Nat} (h : ∀ i, P i ∨ b.r
   | zero => omega
   | succ i => have := h i (.inr hi); omega
 
-theorem lift_low {s c : Nat} (h : ∀ i, t.reads i → i < c) : t.lift s c = t := by
-  induction t generalizing c with
-  | atom | sort | const | lit => rfl
-  | bvar i => simp only [lift, ite_eq_left (h i rfl)]
-  | app f a h1 h2 => simp only [lift, h1 fun i hi => h i (.inl hi), h2 fun i hi => h i (.inr hi)]
-  | lam A b h1 h2 | pi A b h1 h2 => simp only [lift, h1 fun i hi => h i (.inl hi), h2 (low_body h)]
-  | letE A v b h1 h2 h3 =>
-    simp only [lift, h1 fun i hi => h i (.inl hi), h2 fun i hi => h i (.inr (.inl hi)),
-      h3 (low_body fun i hi => h i (hi.imp id .inr))]
-  | proj S i e h1 => simp only [lift, h1 h]
-
-theorem put_low {W : Nat → Tree} {d : Nat} (h : ∀ i, t.reads i → i < d) : t.put W d = t := by
-  induction t generalizing d with
-  | atom | sort | const | lit => rfl
-  | bvar i => simp only [put, ite_eq_left (h i rfl)]
-  | app f a h1 h2 => simp only [put, h1 fun i hi => h i (.inl hi), h2 fun i hi => h i (.inr hi)]
-  | lam A b h1 h2 | pi A b h1 h2 => simp only [put, h1 fun i hi => h i (.inl hi), h2 (low_body h)]
-  | letE A v b h1 h2 h3 =>
-    simp only [put, h1 fun i hi => h i (.inl hi), h2 fun i hi => h i (.inr (.inl hi)),
-      h3 (low_body fun i hi => h i (hi.imp id .inr))]
-  | proj S i e h1 => simp only [put, h1 h]
-
-theorem reads_instL' {ps us} : ∀ {t : Tree} {i}, (t.instL ps us).reads i ↔ t.reads i
-  | atom _ _, _ | sort _, _ | const _ _, _ | lit _, _ | bvar _, _ => Iff.rfl
-  | app f a, i => or_congr reads_instL' reads_instL'
-  | lam A b, i | pi A b, i => or_congr reads_instL' reads_instL'
-  | letE A v b, i => or_congr reads_instL' (or_congr reads_instL' reads_instL')
-  | proj _ _ e, i => reads_instL' (t := e)
-
 end Tree
-
-theorem Spelt.go {ζ : Metalean.Sigs} {ℓ : Nat} (I : Interp ζ ℓ) {t u : Tree} (h : Spelt t u) :
-    ∀ {n : Nat} (v : Val ζ ℓ n) (bv), Soulgem.go I v bv t = Soulgem.go I v bv u := by
-  induction h with
-  | refl => exact fun _ _ => rfl
-  | sort h => intro n v bv; simp only [Soulgem.go, h]
-  | const h => intro n v bv; simp only [Soulgem.go, h]
-  | proj _ ih => intro n v bv; simp only [Soulgem.go, ih]
-  | app _ _ h1 h2 | lam _ _ h1 h2 | pi _ _ h1 h2 => intro n v bv; simp only [Soulgem.go, h1, h2]
-  | letE _ _ _ h1 h2 h3 => intro n v bv; simp only [Soulgem.go, h1, h2, h3]
 
 inductive Sim (A : Name → Nat → Prop) : Tree → Tree → Prop
   | refl (t : Tree) : Sim A t t
   | app {f g a b : Tree} : Sim A f g → Sim A a b → Sim A (.app f a) (.app g b)
   | lam {a b a' b' : Tree} : Sim A a a' → Sim A b b' → Sim A (.lam a b) (.lam a' b')
   | pi {a b a' b' : Tree} : Sim A a a' → Sim A b b' → Sim A (.pi a b) (.pi a' b')
-  | sort {l l' : RawLevel} : (∀ {ℓ : Nat} (lv : Name → Metalean.Level ℓ), l.eval lv = l'.eval lv) → Sim A (.sort l) (.sort l')
+  | sort {l l' : RawLevel} : (∀ v, l.at v = l'.at v) → Sim A (.sort l) (.sort l')
   | const {c : Name} {ls ls' : List RawLevel} :
-    (∀ {ℓ : Nat} (lv : Name → Metalean.Level ℓ), ls.map (·.eval lv) = ls'.map (·.eval lv)) → Sim A (.const c ls) (.const c ls')
+    (∀ v, ls.map (·.at v) = ls'.map (·.at v)) → Sim A (.const c ls) (.const c ls')
   | proj {S : Name} {i : Nat} {a b : Tree} : Sim A a b → Sim A (.proj S i a) (.proj S i b)
   | letE {a a' v v' b b' : Tree} : Sim A a a' → Spelt v v' → Sim A b b' → Sim A (.letE a v b) (.letE a' v' b')
   | ann1 {c : Name} {ls : List RawLevel} {t u : Tree} : A c 1 → Sim A t u → Sim A (.app (.const c ls) t) u
@@ -93,26 +54,32 @@ theorem of_eq : ∀ {x : Nat}, a = b → EqUpTo A x a b
   | _ + 2, h => h
 
 theorem app : ∀ {x : Nat}, EqUpTo A x a a' → EqUpTo A x b b' → EqUpTo A x (.app a b) (.app a' b')
-  | 0 => Sim.app | 1 => Spelt.app | _ + 2 => Metalean.congrArg₂ _
+  | 0 => Sim.app | 1 => Spelt.app | _ + 2 => congrArg₂ _
+
 theorem lam : ∀ {x : Nat}, EqUpTo A x a a' → EqUpTo A x b b' → EqUpTo A x (.lam a b) (.lam a' b')
-  | 0 => Sim.lam | 1 => Spelt.lam | _ + 2 => Metalean.congrArg₂ _
+  | 0 => Sim.lam | 1 => Spelt.lam | _ + 2 => congrArg₂ _
+
 theorem pi : ∀ {x : Nat}, EqUpTo A x a a' → EqUpTo A x b b' → EqUpTo A x (.pi a b) (.pi a' b')
-  | 0 => Sim.pi | 1 => Spelt.pi | _ + 2 => Metalean.congrArg₂ _
+  | 0 => Sim.pi | 1 => Spelt.pi | _ + 2 => congrArg₂ _
+
 theorem proj {S i} : ∀ {x : Nat}, EqUpTo A x a a' → EqUpTo A x (.proj S i a) (.proj S i a')
   | 0 => Sim.proj | 1 => Spelt.proj | _ + 2 => congrArg _
+
 theorem letE (hx : x < 4) (h : EqUpTo A x a a') (e : EqUpTo A (x ||| 1) v w) (h' : EqUpTo A x b b') :
     EqUpTo A x (.letE a v b) (.letE a' w b') := by
   match x, hx with
   | 0, _ => exact Sim.letE h e h'
   | 1, _ => exact Spelt.letE h e h'
   | 2, _ | 3, _ => cases h; cases (e : v = w); cases h'; rfl
-theorem sort {l l' : RawLevel} (hx : x < 2) (h : ∀ {ℓ : Nat} (lv : Name → Metalean.Level ℓ), l.eval lv = l'.eval lv) :
+
+theorem sort {l l' : RawLevel} (hx : x < 2) (h : ∀ v, l.at v = l'.at v) :
     EqUpTo A x (.sort l) (.sort l') := by
   match x, hx with
   | 0, _ => exact Sim.sort h
   | 1, _ => exact Spelt.sort h
+
 theorem const {c : Name} {ls ls' : List RawLevel} (hx : x < 2)
-    (h : ∀ {ℓ : Nat} (lv : Name → Metalean.Level ℓ), ls.map (·.eval lv) = ls'.map (·.eval lv)) :
+    (h : ∀ v, ls.map (·.at v) = ls'.map (·.at v)) :
     EqUpTo A x (.const c ls) (.const c ls') := by
   match x, hx with
   | 0, _ => exact Sim.const h
@@ -131,19 +98,12 @@ structure Frm where
   us₀ : List RawLevel
   mv : Nat := 0
 
-theorem Tree.lift_lift (a b : Nat) (t : Tree) (c : Nat) : (t.lift a c).lift b c = t.lift (a + b) c := by
-  induction t generalizing c with
-  | bvar i =>
-    by_cases h : i < c
-    · simp [lift, h]
-    · simp [lift, h, show ¬ i + a < c by omega, Nat.add_assoc]
-  | _ => simp_all only [lift]
-
 namespace Frm
 
 variable (f : Frm)
 
 def cut : Nat := f.mv / 2 ^ 16
+
 def gap : Nat := f.mv % 2 ^ 16
 
 def place (h : Nat → Tree) (i : Nat) : Tree :=
@@ -159,13 +119,19 @@ def lps (s : Nat) : List Name × List RawLevel := if s = 0 then (f.ps, f.us) els
 variable {s d : Nat} {a b v : Tree}
 
 theorem gen_app : f.gen s d (.app a b) = .app (f.gen s d a) (f.gen s d b) := by unfold gen; split <;> rfl
+
 theorem gen_lam : f.gen s d (.lam a b) = .lam (f.gen s d a) (f.gen s (d + 1) b) := by unfold gen; split <;> rfl
+
 theorem gen_pi : f.gen s d (.pi a b) = .pi (f.gen s d a) (f.gen s (d + 1) b) := by unfold gen; split <;> rfl
+
 theorem gen_letE : f.gen s d (.letE a v b) = .letE (f.gen s d a) (f.gen s d v) (f.gen s (d + 1) b) := by
   unfold gen; split <;> rfl
+
 theorem gen_proj {S i} : f.gen s d (.proj S i a) = .proj S i (f.gen s d a) := by unfold gen; split <;> rfl
+
 theorem gen_sort {l} : f.gen s d (.sort l) = .sort (l.subst (f.lps s).1 (f.lps s).2) := by
   unfold gen lps; split <;> rfl
+
 theorem gen_const {c ls} : f.gen s d (.const c ls) = .const c (ls.map (·.subst (f.lps s).1 (f.lps s).2)) := by
   unfold gen lps; split <;> rfl
 
@@ -188,7 +154,7 @@ theorem gen_bvar {i : Nat} : f.gen s d (.bvar i) = if i < d then .bvar i else
 
 theorem gen_low {t : Tree} (h : ∀ i, t.reads i → i < d)
     (hl : t.instL (f.lps s).1 (f.lps s).2 = t.instL f.ps₀ f.us₀) : f.gen s d t = t.instL f.ps₀ f.us₀ := by
-  have h' : ∀ ps us i, (t.instL ps us).reads i → i < d := fun ps us i hi => h i (Tree.reads_instL'.mp hi)
+  have h' : ∀ ps us i, (t.instL ps us).reads i → i < d := fun ps us i hi => h i ((Tree.reads_instL ..).mp hi)
   unfold gen
   split
   · next hs => rw [Tree.put_low (h' _ _), ← hl, lps, ite_eq_left hs]

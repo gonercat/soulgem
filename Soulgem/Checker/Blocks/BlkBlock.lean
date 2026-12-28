@@ -1,12 +1,10 @@
 module
 
-public import Soulgem.Checker.Blocks.BlkHere
+public import Soulgem.Checker.Blocks.BlkPlace
 
 @[expose] public section
 
 namespace Soulgem.R.Blk
-
-open Metalean
 
 def sortP (t : Exp) : Stmt := need (t ≺ #(2 ^ 31) ⋏ keptE t ⋏ .shr 58 (L .nd t) ≐ #49)
 
@@ -22,7 +20,7 @@ def indicesP : Stmt :=
     .call 13 .bstep ([#0, &13, &2, #0, #0]) ;;
     (14 ≔ L .bs (&9) ;; termP (&14) ;; domsP 14 15 16 (at' (&9) 1) (at' (&9) 2) ;; need (&14 ≐ at' (&0) 5)))
 
-def instsP : Stmt := upto 7 (at' (&0) 6) (9 ≔ nth (at' (&0) 7) (&7) ;; need (&9 ≺ #(2 ^ 32)) ;; .call 14 .bplace ([&9, &7, &3, at' (&0) 8, &0]))
+def instsP : Stmt := upto 7 (at' (&0) 6) (9 ≔ nth (at' (&0) 7) (&7) ;; need (&9 ≺ #(2 ^ 32)) ;; .call 14 .bcont ([&9, &7, &3, at' (&0) 8, &0]))
 
 def etaCtorP : Stmt :=
   need (L .bs (&10) ≺ #(2 ^ 31)) ;; upto 11 (L .bs (&10)) (12 ≔ L .bs (at' (&10) 2 ⊞ &11) ;; need (L .bs (&12) ≐ #0 ⋏ at' (&12) 4 ≐ #0) ;;
@@ -40,7 +38,7 @@ def bblockP (cont own : Stmt) : Stmt :=
   13 ≔ &2 ;; typesP (at' (&0) 3) (at' (&0) 4) (at' (&0) 8) ;; 3 ≔ &13 ;; instsP ;;
   .call 14 .bgroup ([at' (&0) 3, at' (&0) 4, at' (&0) 8, at' (&0) 5, &3, &0]) ;; etaP ;; .call 0 .bstep ([#0, &3, #0, #0, #0])
 
-variable {Φ : Table} {B : Blocks Φ} [Stat B] [Need B] [Tabs B] {P : Fn → Stmt} {n : Nat} {m : Mem} {G : Ghost} {l : Loc} {I : Nat}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Stat B] [Need B] [Tabs B] {P : Fn → Stmt} {n : Nat} {m : Mem} {G : Ghost} {l : Loc} {I : Nat}
   {ps : List Name} {us : List RawLevel} {b : Nat → Nat} {S : List Fn}
 
 omit [Stat B] [Need B] in
@@ -99,13 +97,7 @@ section
 variable (N : Naming) [CmpHost N B] (T : Terms B) (C : ∀ k < n, StepCalls B P k) (hO : Spares P outer own (8 :: 9 :: Stat.gls B))
   (hP : P .bstep = bstepP) (hb : Spares P S ([.bs]) ([])) (hbS : Fn.bstep ∈ S) {q : Nat} {Q : Mem → Loc → Prop}
 
-omit [Stat B] [Need B] in
-include N in
-theorem Shows.term (hI : Inv m G B) {k : Nat} {e : Exp} {t : Stmt} {F : Prop} (h : ∀ u, G.term (e.eval m l) = some u → Shows P m k t l F) :
-    Shows P m k (termP e ;; t) l F :=
-  .need' fun ⟨h1, h2, h3⟩ => have ⟨u, hu⟩ := CmpHost.used N hI.tabs h1 (keptE_ok h2) h3; h u hu
-
-def IndicesOk (B : Blocks Φ) [Stat B] [Need B] [Tabs B] (ps : List Name) (us : List RawLevel) (I : Nat) (T : Nat → Option Tree) (b : Nat → Nat) (q s : Nat)
+def IndicesOk (B : Judge Φ) [Stat B] [Need B] [Tabs B] (ps : List Name) (us : List RawLevel) (I : Nat) (T : Nat → Option Tree) (b : Nat → Nat) (q s : Nat)
     (m : Mem) (G : Ghost) : Prop :=
   let p := b (q + 4) + 16 * s
   TeleOk B ps us I T (paramsAt T b q) noBound (teleAt T b (b (p + 2)) (b (p + 1))) m G ∧
@@ -181,16 +173,30 @@ theorem wp_indices {Γ : List Tree} (hΓ : Γ = paramsAt G.term b q) (h : In B p
     · have := (L₄ 7 (by decide)).trans ((V₃ 7 (by decide)).trans c7)
       simp only [set, ite_true, Exp.eval, this]; omega
 
-theorem wp_insts {d : Nat} {Γ : List Tree} (h : In B ps us I b Γ.reverse m G) (D : ∀ k < n, PlaceCalls B ps us I b q G.term (PlaceDeep B ps us I G.term b q d) P k)
+def ContCalls (B : Judge Φ) [Stat B] [Need B] [Tabs B] (ps : List Name) (us : List RawLevel) (I : Nat) (b : Nat → Nat) (q : Nat) (T : Nat → Option Tree)
+    (P : Fn → Stmt) (n : Nat) : Prop :=
+  ∀ m G Γ g, In B ps us I b Γ.reverse m G → G.term = T → b (q + 7) + 16 * g < 2 ^ 32 → g < b (q + 6) →
+    Runs P n .bcont ([b (q + 7) + 16 * g, g, Γ.length, b (q + 8), q]) m fun m' x => x = Γ.length ∧
+      Ends B ps us I b m G Γ.reverse (fun m G' => PlaceSays B ps us I T b q (b (q + 8)) Γ m G' (b (q + 7) + 16 * g) g) m'
+
+theorem cont_calls (N : Naming) [CmpHost N B] [NameHost N B] (T : Terms B) (hO : Spares P outer own (8 :: 9 :: Stat.gls B)) (hP : P .bstep = bstepP)
+    (hF : P .bform = bformP) (hG : P .bgroup = bgroupP) (hL : P .bplace = bplaceP) (hK : P .bcont = bcontP) (hb : Spares P S ([.bs]) ([]))
+    (hbS : Fn.bstep ∈ S) {q : Nat} (hq : q < 2 ^ 32) (h6 : b (q + 6) < 2 ^ 32) (h8 : b (q + 8) < 2 ^ 32) {T₀ : Nat → Option Tree} (hR : Conts Φ ps us T₀ b q)
+    {n : Nat} (C : ∀ k < n, StepCalls B P k) : ContCalls B ps us I b q T₀ P n := fun m G Γ g h ht hK' hg => by
+  subst ht; unfold Runs; rw [hK]
+  exact wp_cont N T C hO hP hb hbS hR h rfl rfl rfl rfl rfl hK' (by omega) h8 hq rfl hg hL
+    fun i hi => group_calls N T hO hP hF hG hL hb hbS hq hR fun j hj => C j (by omega)
+
+theorem wp_insts {Γ : List Tree} (h : In B ps us I b Γ.reverse m G) (D : ∀ k < n, ContCalls B ps us I b q G.term P k)
     (hq : q < 2 ^ 32) (h0 : l 0 = q) (h3 : l 3 = Γ.length)
-    (hQ : ∀ m' l', Ends B ps us I b m G Γ.reverse (fun m G' => ∀ g < b (q + 6), PlaceDeep B ps us I G.term b q d (b (q + 8)) Γ (b (q + 7) + 16 * g) g m G') m' →
+    (hQ : ∀ m' l', Ends B ps us I b m G Γ.reverse (fun m G' => ∀ g < b (q + 6), PlaceSays B ps us I G.term b q (b (q + 8)) Γ m G' (b (q + 7) + 16 * g) g) m' →
       (∀ y < 7, l' y = l y) → Q m' l') :
     wp P (fun _ => True) n instsP Q m l := by
   have b32 : ∀ i, b i < 2 ^ 32 := fun i => h.bs i ▸ rd_lt m .bs i
   have low := @low7 l
   refine wp_seq (wp_set (wp_rounds (b := b) (ps := ps) (us := us) (I := I) (G := G) (i := 7) (N := b (q + 6)) (As := fun _ => Γ.reverse)
     (V := fun l' => ∀ y < 7, l' y = l y)
-    (C := fun g => PlaceDeep B ps us I G.term b q d (b (q + 8)) Γ (b (q + 7) + 16 * g) g) (fun g => PlaceDeep.stays _ _ _ _ _) h (by simp [set, Exp.eval])
+    (C := fun g m G' => PlaceSays B ps us I G.term b q (b (q + 8)) Γ m G' (b (q + 7) + 16 * g) g) (fun g => PlaceSays.stays _ _ _ _) h (by simp [set, Exp.eval])
     (low (Nat.le_refl _) fun _ _ => rfl) ?_ ?_ fun m' l' E V _ => hQ m' l' E V))
   · intro m' G' l' s h' V hi _
     have : (at' (&0) 6).eval m' l' = b (q + 6) := ev_at h'.bs (ev_loc ((V 0 (by decide)).trans h0)) (by omega) (by decide)
@@ -206,9 +212,9 @@ theorem wp_insts {d : Nat} {Γ : List Tree} (h : In B ps us I b Γ.reverse m G) 
     have V₁ := low (v := b (q + 7) + 16 * g) (y := 9) (by decide) V
     have e8 : (at' (&0) 8).eval m₁ (set l₁ 9 (b (q + 7) + 16 * g)) = b (q + 8) :=
       ev_at i₁.bs (ev_loc ((V₁ 0 (by decide)).trans h0)) (by omega) (by decide)
-    refine call_of (R := fun m' x => x = Γ.length ∧ Ends B ps us I b m₁ G₁ Γ.reverse (PlaceDeep B ps us I G.term b q d (b (q + 8)) Γ (b (q + 7) + 16 * g) g) m')
+    refine call_of (R := fun m' x => x = Γ.length ∧ Ends B ps us I b m₁ G₁ Γ.reverse (fun m G' => PlaceSays B ps us I G.term b q (b (q + 8)) Γ m G' (b (q + 7) + 16 * g) g) m')
       (fun k' hk' => ?_) ?_
-    · have := D k' (by omega) m₁ G₁ Γ (b (q + 7) + 16 * g) g (b (q + 8)) i₁ T₁ hw (by omega) (b32 _)
+    · have := D k' (by omega) m₁ G₁ Γ g i₁ T₁ hw hg
       simpa only [List.map_cons, List.map_nil, e8, ev_loc (show set l₁ 9 (b (q + 7) + 16 * g) 9 = b (q + 7) + 16 * g by simp [set]),
         ev_loc (show set l₁ 9 (b (q + 7) + 16 * g) 7 = g by simp [set, hi]), ev_loc (show set l₁ 9 (b (q + 7) + 16 * g) 3 = Γ.length by simp [set, V, h3]),
         ev_loc (show set l₁ 9 (b (q + 7) + 16 * g) 0 = q by simp [set, z0])] using this
@@ -354,10 +360,10 @@ theorem EtaOk.says {k s : Nat} {T : Nat → Option Tree} (h : EtaOk ps us T b q 
     exact (h3 i (List.mem_range.mp hi)).2.2.2
 
 include N T C hO hP hb hbS in
-theorem wp_bblock [NameHost N B] {cont ow : Stmt} {F : Prop} {W : Mem → Ghost → Prop} (hWs : Stays B W) (hF : P .bform = bformP) (hG : P .bgroup = bgroupP) (hL : P .bplace = bplaceP recP) (hS : Fn.linst ∈ S)
+theorem wp_bblock [NameHost N B] {cont ow : Stmt} {F : Prop} {W : Mem → Ghost → Prop} (hWs : Stays B W) (hF : P .bform = bformP) (hG : P .bgroup = bgroupP) (hL : P .bplace = bplaceP) (hK : P .bcont = bcontP) (hS : Fn.linst ∈ S)
     (h : In B ps us I b ([]) m G) (hq : q < 2 ^ 32) (h0 : l 0 = q)
     (hC : ∀ m' G' l', In B ps us I b ([]) m' G' → G'.term = G.term → l' 0 = q → Shows P m' 1 cont l'
-      (F ∧ ∀ g < b (q + 6), ∃ c ls r, ContOk Φ ps us G.term b (b (q + 7) + 16 * g) (lvAt G.term (b (q + 5))) c ls r))
+      (F ∧ Conts Φ ps us G.term b q))
     (hW : ∀ m' G' l', F → In B ps us I b (paramsAt G.term b q).reverse m' G' → G'.term = G.term → l' 0 = q → l' 2 = b (q + 1) →
       wp P (fun _ => True) n ow (fun m'' l'' => (∀ y < 7, l'' y = l' y) ∧ Ends B ps us I b m' G' (paramsAt G.term b q).reverse W m'') m' l') :
     wp P (fun _ => True) n (bblockP cont ow) (fun m' l' => l' 0 = 0 ∧
@@ -375,8 +381,6 @@ theorem wp_bblock [NameHost N B] {cont ow : Stmt} {F : Prop} {W : Mem → Ghost 
   refine wp_seq (wp_mono (hC m₁ G₁ l₁ i₁ T₁ z₁ n) ?_)
   rintro _ l₂ ⟨rfl, L₂, hF₀, hcont⟩
   have z₂ : l₂ 0 = q := (L₂ 0 (by decide)).trans z₁
-  have R : RecordShows B ps us I b q G.term P recP := recP_shows N hcont
-  have PG := fun (k : Nat) (hk : k < n) => place_group (B := B) (ps := ps) (us := us) (I := I) (b := b) N T hO hP hF hG hL hb hbS hq R k fun i hi => C i (by omega)
   have b1 := b32 (q + 1); have b2 := b32 (q + 2)
   refine wp_seq (wp_set (wp_seq (wp_tele (Γ := ([])) (q := b (q + 2)) (k := b (q + 1)) (u := noBound) T C hO hP hb hbS i₁ (by decide) (by decide) (by decide)
     (by simp [set, Exp.eval]) (fun m' hm a a' a'' => a0 hm (by simp [set, z₂]) 2 (by decide)) (fun m' hm a a' a'' => a0 hm (by simp [set, z₂]) 1 (by decide))
@@ -428,29 +432,28 @@ theorem wp_bblock [NameHost N B] {cont ow : Stmt} {F : Prop} {W : Mem → Ghost 
   have z₆ : set l₆ 3 ((&13 : Exp).eval m₆ l₆) 0 = q ∧ set l₆ 3 ((&13 : Exp).eval m₆ l₆) 2 = Γ.length ∧ set l₆ 3 ((&13 : Exp).eval m₆ l₆) 3 = Δ.length :=
     ⟨by simp [set, ys V₆], by simp [set, V₆ 2 (by decide), z₅], by simp [set, Exp.eval, e13, nΔ]⟩
   generalize set l₆ 3 ((&13 : Exp).eval m₆ l₆) = l₇ at z₆
-  refine wp_insts (d := n) i₆ (fun k hk m' G' Γ' K g r h' ht hK hg hr => ?_) hq z₆.1 z₆.2.2 fun m₈ l₈ E V₈ => ?_
+  refine wp_insts i₆ (fun k hk m' G' Γ' g h' ht hK' hg => ?_) hq z₆.1 z₆.2.2 fun m₈ l₈ E V₈ => ?_
   · rw [T₆] at ht ⊢
-    exact wp_mono ((PG k hk).1 m' G' Γ' K g r h' ht hK hg hr) fun _ _ ⟨e, G₁, S₁, i₁, h₁⟩ => ⟨e, G₁, S₁, i₁, h₁.mono (Nat.le_of_lt hk)⟩
+    exact cont_calls N T hO hP hF hG hL hK hb hbS hq (b32 _) (b32 _) hcont (fun i hi => C i (by omega)) m' G' Γ' g h' ht hK' hg
   rw [T₆] at E
   have hC₆ : Stays B _ := Stays.and hC₅ (Stays.upto (k := b (q + 3)) fun s => TypeOk.stays (B := B) (ps := ps) (us := us) (I := I) (b := b) G.term Γ (b (q + 8)) (b (q + 4)) s)
   obtain ⟨G₈, S₈, i₈, c₆, ins⟩ := Ends.trans hC₆ S₆ i₆.inv ⟨c₅, kinds⟩ E
   have T₈ := S₈.step.grow.ghost.term
   have z₈ : l₈ 0 = q ∧ l₈ 2 = Γ.length ∧ l₈ 3 = Δ.length := ⟨(V₈ 0 (by decide)).trans z₆.1, (V₈ 2 (by decide)).trans z₆.2.1, (V₈ 3 (by decide)).trans z₆.2.2⟩
   refine wp_seq (call_of (R := fun m' x => x = Δ.length ∧ Ends B ps us I b m₈ G₈ Δ.reverse
-    (GroupSays B ps us I G.term b q n (b (q + 3)) (b (q + 4)) (b (q + 8)) (b (q + 5)) Δ) m') (fun k hk => ?_) ?_)
+    (GroupSays B ps us I G.term b q (b (q + 3)) (b (q + 4)) (b (q + 8)) (b (q + 5)) Δ) m') (fun k hk => ?_) ?_)
   · have : Runs P k .bgroup ([b (q + 3), b (q + 4), b (q + 8), b (q + 5), Δ.length, q]) m₈ (fun m' x => x = Δ.length ∧ Ends B ps us I b m₈ G₈ Δ.reverse
-        (GroupSays B ps us I G.term b q n (b (q + 3)) (b (q + 4)) (b (q + 8)) (b (q + 5)) Δ) m') :=
-      wp_mono ((PG k hk).2 m₈ G₈ Δ (b (q + 3)) (b (q + 4)) (b (q + 8)) (b (q + 5)) i₈ T₈ (b32 _) (b32 _) (b32 _)) fun _ _ ⟨e, G₁, S₁, i₁, h₁⟩ =>
-        ⟨e, G₁, S₁, i₁, GroupSays.leads (fun _ _ h => h) _ _ hk _ _ _ _ _ h₁⟩
+        (GroupSays B ps us I G.term b q (b (q + 3)) (b (q + 4)) (b (q + 8)) (b (q + 5)) Δ) m') :=
+      group_calls N T hO hP hF hG hL hb hbS hq hcont (fun i hi => C i (by omega)) m₈ G₈ Δ (b (q + 3)) (b (q + 4)) (b (q + 8)) (b (q + 5)) i₈ T₈ (b32 _) (b32 _) (b32 _)
     simpa only [List.map_cons, List.map_nil, a0 i₈.bs z₈.1 _ (show 3 < 16 by decide), a0 i₈.bs z₈.1 _ (show 4 < 16 by decide), a0 i₈.bs z₈.1 _ (show 8 < 16 by decide),
       a0 i₈.bs z₈.1 _ (show 5 < 16 by decide), ev_loc z₈.1, ev_loc z₈.2.2] using this
   rintro m₉ _ ⟨rfl, E⟩
-  have hC₈ : Stays B _ := Stays.and hC₆ (Stays.upto (k := b (q + 6)) fun g => PlaceDeep.stays (B := B) (ps := ps) (us := us) (I := I) (T := G.term) (b := b) (q := q) n (b (q + 8)) Δ (b (q + 7) + 16 * g) g)
+  have hC₈ : Stays B _ := Stays.and hC₆ (Stays.upto (k := b (q + 6)) fun g => PlaceSays.stays (B := B) (ps := ps) (us := us) (I := I) (T := G.term) (b := b) (q := q) (b (q + 8)) Δ (b (q + 7) + 16 * g) g)
   obtain ⟨G₉, S₉, i₉, c₈, grp⟩ := Ends.trans hC₈ S₈ i₈.inv ⟨c₆, ins⟩ E
   have T₉ := S₉.step.grow.ghost.term
   refine wp_seq (wp_eta N T C hO hb hS (k := Γ.length) i₉ hq (hlt i₃) (by simp [set, z₈]) (by simp [set, z₈]) fun m₁₀ l₁₀ E V₁₀ => ?_)
   rw [T₉] at E
-  have hC₉ : Stays B _ := Stays.and hC₈ (GroupSays.stays (B := B) (ps := ps) (us := us) (I := I) (T := G.term) (b := b) (q := q) n (b (q + 3)) (b (q + 4)) (b (q + 8)) (b (q + 5)) Δ)
+  have hC₉ : Stays B _ := Stays.and hC₈ (GroupSays.stays (B := B) (ps := ps) (us := us) (I := I) (T := G.term) (b := b) (q := q) (b (q + 3)) (b (q + 4)) (b (q + 8)) (b (q + 5)) Δ)
   obtain ⟨G₁₀, S₁₀, i₁₀, c₉, eta⟩ := Ends.trans hC₉ S₉ i₉.inv ⟨c₈, grp⟩ E
   refine wp_back (Γ := ([])) (Δ := Δ) T C hO hP hb hbS i₁₀ (by simp [Exp.eval, V₁₀, set, z₈]) (by simp [Exp.eval]) fun m₁₁ E => ⟨by simp [set], ?_⟩
   have hC₁₀ : Stays B _ := Stays.and hC₉ (Stays.pure (∀ s < b (q + 3), EtaOk ps us G.term b q Γ.length s))
@@ -463,8 +466,8 @@ theorem wp_bblock [NameHost N B] {cont ow : Stmt} {F : Prop} {W : Mem → Ghost 
     stored := fun s hs => (idx s hs).2.2
     outer := fun i hi => outer i (nΓ ▸ hi)
     inner := fun s hs => nΓ ▸ inner s hs
-    own := ⟨n, hΔ ▸ grp⟩
-    insts := fun g hg => ⟨n, hΔ ▸ ins g hg⟩
+    own := hΔ ▸ grp
+    insts := fun g hg => hΔ ▸ ins g hg
     eta := fun s hs => nΓ ▸ (eta s hs).says }⟩
 
 end

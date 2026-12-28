@@ -1,4 +1,5 @@
 // Not proved: the proof only confines this code (where it writes and jumps), and the theorems hold whatever values it writes. See tools/rebuild.py.
+// Not proved: the proof only confines this code (where it writes and jumps), and the theorems hold whatever values it writes. See tools/rebuild.py.
 // Decides which rule to try, over the columns of R. It reads facts, calls operations, and writes nothing but its own block of memory.
 
 enum { NO, YES, OPEN, NODEF };
@@ -23,18 +24,29 @@ AI int leave(int r) { LOW->ntwo--; return r; }
 AI int reducible(u32 v) { u32 k = KIND(v); return k >= V_CAPP && k < V_TYLAM; }
 AI void failedpair(u64 *no, u64 key) { *no = key; LOW->kept = 1; }
 AI u32 *stillat(u32 v, u32 how) { return &LOW->still[how == GO_CORE][v & (STILLSLOTS - 1)]; }
+// The last pair noted by a reduction is final if `never` holds: the rule for K then keeps its results.
+enum { TOLD = 4, NEVERDEEP = 6, GO_FINAL = 16 };
+static int never(u32 a, u32 b, u32 deep);
 NI u32 slowgo(Two *g, u32 side, u32 how) {
   if (!g->k) {
     if (g->s[0] == g->s[1]) return g->s[side];
     if (!(g->k = (u32)W_eqpush(g->s[0], g->s[1]))) return 0;
   }
-  for (;;) {
-    const u32 r = (u32)W_eqgo(g->k, side, how), a = (u32)st[GAP], b = (u32)st[GAP + 1];
+  u64 sure = 0;
+  for (u32 told = 0, final = 0;;) {
+    const u32 r = (u32)W_eqgo(g->k, side, how + final), a = (u32)st[GAP], b = (u32)st[GAP + 1];
+    final = 0;
     if (r) g->s[side] = r;
 #ifdef TRACE
     traced(g->k, side, how, r);
 #endif
-    if (LIKELY(!a) || isasked(a, b)) return r;
+    if (LIKELY(!a)) return r;
+    if (isasked(a, b)) {
+      if (sure == pairkey(a, b)) { sure = 0; final = GO_FINAL; continue; }
+      if (told++ == TOLD || !never(a, b, NEVERDEEP)) return r;
+      sure = pairkey(a, b);  // `never` may clear the noted pair.
+      continue;
+    }
     ask(a, b);
     if (r && how > GO_WHNF) { if (how > GO_DELTA) return r; how = GO_CHEAP; }
   }
@@ -278,6 +290,50 @@ AI int noproof(u32 a) {
   if (K && KIND(K) != V_SORT) K = FULL(K);
   return K && KIND(K) == V_SORT && VA(K);
 }
+// Values that no fact learned later can make equal: constructors, numbers or variables that differ, outside of proofs. Reads known forms only.
+static u32 formed(u32 v) {
+  for (u32 i = 0; i < REACH && reducible(v); i++) {
+    const u32 to = FULL(v) ? FULL(v) : STEP(v);
+    if (!to || to == v) break;
+    v = to;
+  }
+  const u32 k = KIND(v);
+  if (k == V_CAPP) return isctor(v) || cells((u32)VA(v))[1] == C_TYPE ? v : 0;
+  return k == V_HAPP ? KIND(VA(v)) == V_VAR ? v : 0 : k == V_PROJ || k >= V_TYLAM ? 0 : v;
+}
+AI int isvar(u32 v) { return KIND(v) == V_VAR || KIND(v) == V_HAPP; }
+static int several(u32 v) {
+  const u32 T = TYPEOF(v) ? formed(TYPEOF(v)) : 0;
+  if (!T || KIND(T) != V_CAPP) return T && KIND(T) == V_SORT;
+  const cell32 *c = cells((u32)VA(T));
+  return c[1] == C_TYPE && dw[c[4]] > 1 && noproof(v);
+}
+AI int isnumber(u32 v) { return KIND(v) == V_LIT && !VB(v); }
+static int never(u32 a, u32 b, u32 deep) {
+  if (!deep || a == BLANK || b == BLANK) return 0;
+  const u32 x = formed(a), y = formed(b);
+  if (!x || !y || same(x, y)) return 0;
+  if (isnumber(x) && isnumber(y)) return 1;
+  if ((isnumber(x) && !VA(x) && issucc(y)) || (isnumber(y) && !VA(y) && issucc(x))) return 1;
+  const int vx = isvar(x), vy = isvar(y);
+  if (vx && vy && (KIND(x) == V_VAR ? x : (u32)VA(x)) == (KIND(y) == V_VAR ? y : (u32)VA(y))) return 0;
+  if (vx || vy) return (vx && vy) || isnumber(x) || isnumber(y) || isctor(x) || isctor(y) ? several(vx ? x : y) : 0;
+  if (KIND(x) == V_LAM && KIND(y) == V_LAM) {
+    const u32 k = (u32)W_eqbind(x, y), n = k ? pairs(k) : 0;
+    const int r = n > 1 && same(goalpair(k, 0, 0), goalpair(k, 0, 1)) && never(goalpair(k, n - 1, 0), goalpair(k, n - 1, 1), deep - 1);
+    if (k) W_eqclose(k);
+    return r;
+  }
+  if (KIND(x) != V_CAPP || KIND(y) != V_CAPP) return 0;
+  const u32 k = (u32)cells((u32)VA(x))[1], l = (u32)cells((u32)VA(y))[1];
+  if (k != l || !(k == C_TYPE || (k == C_CTOR && noproof(x) && noproof(y)))) return 0;
+  if (VA(x) != VA(y)) return 1;
+  const u32 n = NARGS(x);
+  if (n != NARGS(y)) return 0;
+  const u64 m = skipped(x, n);
+  for (u32 i = 0; i < n && i < 48; i++) if (!(m >> i & 1) && never(args(x)[i], args(y)[i], deep - 1)) return 1;
+  return 0;
+}
 static int istrue(u32 a, u32 t) { Two *g = two(a, t); return leave(go(g, 0, GO_WHNF) == t && done(g)); }
 AI int conv1(Two *g, u32 a, u32 b) {
   int r;
@@ -372,6 +428,15 @@ static u64 heads(u32 a, u32 b) {
   done(g);
   return leave(ok) ? both : 0;
 }
+// The rule for K met a final pair at v.
+static int settled(u32 v) {
+  const u32 k = (u32)W_eqpush(v, v);
+  if (!k) return 0;
+  W_eqgo(k, 0, GO_CORE);
+  const int met = st[GAP + 2] != 0;
+  W_eqclose(k);
+  return met;
+}
 static int firm(u32 v) {
   u32 m;
   if (KIND(v) == V_HAPP) v = (u32)VA(v);
@@ -388,7 +453,7 @@ static int firm(u32 v) {
     }
     default: return 0;
   }
-  if (m == BLANK) return KIND(v) == V_CAPP && cells((u32)VA(v))[1] == C_REC && (rank_((u32)VA(v), 3) & 3) == 2 && FULL(v) != v;
+  if (m == BLANK) return KIND(v) == V_CAPP && cells((u32)VA(v))[1] == C_REC && (rank_((u32)VA(v), 3) & 3) == 2 && (FULL(v) != v || settled(v));
   if (!(m = formof(m))) return 0;
   return !(KIND(m) == V_CAPP && (cells((u32)VA(m))[1] == C_CTOR || cells((u32)VA(m))[1] == C_QUOT)) && firm(m);
 }
@@ -504,22 +569,28 @@ static int misformed(void) {
   return kind == D_AXIOM || kind == 5 || kind == 7 || sort == C_TYPE || sort == C_CTOR;
 }
 enum { IRREGULAR = 4 };
-static int judged(u32 r) {
-  u32 n;
+static int ready(void) {
   LOW->looks = LOOKS;
   LOW->room = (u32)GL(0) + ROOMVALS;
   for (u32 i = 0; i < NEARSLOTS; i++) LOW->near[i] = 0;
-  if ((nTrue != NONE && dw[cells(nTrue)[5]]) || GL(258) & IRREGULAR) return 0;
-  if (ck[r] == D_IND ? blocknames(r) || misshaped(r) : names((u32)ct[r], r) || (valueof(r) && names(valueof(r), r))) return 1;
-  if (circle(r)) return 1;
-  if (ck[r] == D_IND) return 0;
+  return !(nTrue != NONE && dw[cells(nTrue)[5]]) && !(GL(258) & IRREGULAR);
+}
+static int reasoned(void) {
   if (!LOW->badA) { if (misformed()) return 1; if (!owing()) return 0; }
   if (LOW->lost || !apart(LOW->badA, LOW->badB)) return 0;
+  u32 n;
   do {
     n = LOW->nasked;
     for (u32 i = 0; i < ASKSLOTS; i++) if (LOW->asked[i] && !apart((u32)(LOW->asked[i] >> 32), (u32)LOW->asked[i])) return 0;
   } while (n != LOW->nasked);
   return !LOW->lost;
+}
+extern int block(u32 r), outgrown(u32 r), clashes(u32 r, u32 T, u32 t), doubled(u32 run);
+static int sharedeta(u32 r);
+static int judged(u32 r) {
+  if (ck[r] != D_IND) return names((u32)ct[r], r) || names(valueof(r), r) || circle(r) || reasoned() || clashes(r, (u32)ct[r], valueof(r));
+  if (blocknames(r) || misshaped(r) || circle(r)) return 1;
+  return ((st[GAP + 8] == 2ull * r && GL(147) == 320 && !sharedeta(r)) || outgrown(r) || clashes(r, (u32)ct[r], valueof(r))) && !doubled((u32)*(const volatile u64 *)SP);
 }
 static void prove_(u32 a, u32 b, u32 eager) { LOW->eager = eager; conv(a, b); }
 static void clear(void) {
@@ -531,9 +602,8 @@ static void clear(void) {
   LOW->nasked = LOW->ntwo = LOW->lost = LOW->kept = 0;
 }
 void forget(void) { W_reset(); clear(); }
-static void anew(void) { W_again(); clear(); }
 // A walk from t to a constant of the wanted sort that meets each node once.
-enum { OUTSIDE, MEMBERS, MOVING, LATER, WRONG, TYPES, CTORS };
+enum { OUTSIDE, MEMBERS, MOVING, LATER, NUMBER, WRONG, TYPES, CTORS };
 static int made(u32 a) {
   const cell32 *n = nm + 4ull * a, *q = n[1] ? nm + 4ull * n[1] : n;
   if (n[0] != 1) return 0;
@@ -556,16 +626,17 @@ static int later(u32 q, u32 r) {
 }
 static int wanted(u32 name, u32 r, u32 which) {
   const u32 q = rowof(name);
+  if (which == NUMBER) return 0;
   if (which == MEMBERS) return ofrecord(name, r);
   if (which == MOVING) return !q || (ck[q] != D_AXIOM && cells(name)[1] != C_TYPE && cells(name)[1] != C_CTOR);
   if (which == OUTSIDE) return q && q < r && co[q];
   if (which == LATER) return later(q, r);
   return !q ? !made(name) : recordof(q) == recordof(r) && !(which == CTORS && ofrecord(name, r));
 }
-enum { ISREC = 1 << 1, PROJS = 1 << 5, NATWRONG = 1, STRWRONG };
+enum { ISREC = 1 << 1, PROJS = 1 << 5, ETA = 1 << 6, NATWRONG = 1, STRWRONG };
 static int untyped(u32 kind, u32 name) {
   if (kind == K_PROJ) return GL(147) == 320 && rowof(name) && !(cells(name)[10] & PROJS);
-  return (kind == K_NAT && GL(258) & NATWRONG) || (kind == K_STR && GL(258) & STRWRONG);
+  return kind == K_STR && GL(258) & STRWRONG;
 }
 static int walk(u32 t, u32 r, u32 which, u32 bits) {
   const u32 slots = 1u << bits;
@@ -591,6 +662,7 @@ static int walk(u32 t, u32 r, u32 which, u32 bits) {
     else if (kind == K_LET) { const cell32 *l = (at & WINTAG ? wt : lt) + 3ull * la_(x); next = k < 3 ? (u32)l[k] : NONE; }
     else if (kind == K_PROJ) { const cell32 *l = projcells(at); if (!k) name = (u32)l[0]; else if (k == 1) next = (u32)l[2]; }
     if (which == MOVING && (kind == K_LET || kind == K_PROJ || (kind == K_APP && kindof(nd[na_(x)]) == K_LAM))) return 1;
+    if (which == NUMBER && kind == K_NAT) return 1;
     if (which >= WRONG && (name != NONE || kind >= K_NAT) && untyped(kind, name)) return 1;
     if (name != NONE && wanted(name, r, which)) { for (u32 i = 1; which == OUTSIDE && i <= n; i++) W_note(0, i, LOW->npath[i]); return 1; }
     if (kind == K_PROJ && !k) { LOW->npath[n] = 1; continue; }
@@ -606,12 +678,16 @@ static int sought(u32 t, u32 r, u32 which) {
   for (u32 bits = 14; got == 2 && 1u << bits <= SEEN; bits += 4) got = walk(t, r, which, bits);
   return got;
 }
-static int leads(u32 t, u32 r, u32 which) { return sought(t, r, which) == 1; }
+static int leads(u32 t, u32 r, u32 which) { return t != NONE && sought(t, r, which) == 1; }
 static int still(u32 t, u32 r) { return !sought(t, r, MOVING); }
 int route(u32 t, u32 r) { return leads(t, r, OUTSIDE); }
 static int names(u32 t, u32 r) { return leads(t, r, WRONG); }
-AI u32 valueof(u32 r) { return ck[r] == 6 || !cp[r] ? 0 : (u32)cp[r] - 1; }
-static int needs(u32 t, u32 q, u32 r) { return t && !(t & WINTAG && recordof(q) != recordof(r)) && leads(t, r, LATER); }
+AI u32 valueof(u32 r) { return ck[r] == 6 || !cp[r] ? NONE : (u32)cp[r] - 1; }
+// Whether a safe declaration uses a number literal.
+static int numbered(u32 r) {
+  return !(gc[16ull * r - 6] & 1) && (leads((u32)ct[r], r, NUMBER) || leads(valueof(r), r, NUMBER));
+}
+static int needs(u32 t, u32 q, u32 r) { return t != NONE && !(t & WINTAG && recordof(q) != recordof(r)) && leads(t, r, LATER); }
 static int circle(u32 r) {
   nlater = 0;
   for (u32 i = 0, q = r;; q = laters[i++]) {
@@ -660,13 +736,14 @@ static int spoils(u32 q, u32 r, u32 in, u32 deep) {
   return 0;
 }
 enum { ASSIGNMENTS = 64 };
+AI u32 assigned(u32 name, u32 v) { return v < 3 ? v : (name * 2654435761u ^ v * 40503u) * 2654435761u >> 16 & 3; }
 static u32 valued(u32 l, u32 of, u32 to, u32 v) {
   if (!l) return 0;
   const u64 x = rl[l];
   const u32 kind = (u32)(x >> 62);
   if (kind == 1) {
     for (u32 i = 1; of && i <= dw[of]; i++) if (dw[of + i] == na_(x)) return valued((u32)dw[to + i], 0, 0, v);
-    return v < 3 ? v : (na_(x) * 2654435761u ^ v * 40503u) * 2654435761u >> 16 & 3;
+    return assigned(na_(x), v);
   }
   const u32 a = valued(na_(x), of, to, v);
   if (!kind) return a + 1;
@@ -732,6 +809,15 @@ static int misshaped(u32 r) {
   }
   return 0;
 }
+// Whether a type declared together with others has eta: Lean admits that, Block.OK does not.
+static int sharedeta(u32 r) {
+  u32 types = 0, eta = 0;
+  for (u32 q = r; q <= GL(145) && recordof(q) == recordof(r); q++) {
+    const cell32 *c = gc + 16ull * q - 16;
+    if (c[1] == C_TYPE) { types++; eta |= c[10] & ETA; }
+  }
+  return types > 1 && eta;
+}
 static void show(u32 r) {
   if (ck[r] == 6 || ck[r] == 7) return;
   W_note(0, 0, 0);
@@ -739,12 +825,8 @@ static void show(u32 r) {
   W_note(0, 0, 1);
   if (cp[r]) route((u32)cp[r] - 1, r);
 }
-extern int block(u32 r);
 extern void planrun(u32 from, u32 to);
-static int finish(u32 r) {
-  LOW->owedA = 0;
-  if (!ck[r] || ck[r] == 8) return 1;
-  if (ck[r] == D_IND) { if (!block(r)) return 0; } else { if (co[r]) show(r); W_record(r); }
+static int paid(void) {
   for (u32 k = 0; k < GL(8); k++) {
     const u32 a = (u32)oa[k], b = (u32)ob[k];
     if (same(a, b)) continue;
@@ -753,6 +835,18 @@ static int finish(u32 r) {
     LOW->owedA = 0;
     if (!same(a, b)) { lost(a, b); LOW->badA = a; LOW->badB = b; return 0; }
   }
+  return 1;
+}
+static int typed(u32 q) {
+  LOW->owedA = 0;
+  W_typing(q);
+  return paid();
+}
+static int finish(u32 r) {
+  LOW->owedA = 0;
+  if (!ck[r] || ck[r] == 8) return 1;
+  if (ck[r] == D_IND) { if (!block(r)) return 0; } else { if (co[r]) show(r); W_record(r); }
+  if (!paid()) return 0;
   W_mark(r);
   return 1;
 }

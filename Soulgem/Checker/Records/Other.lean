@@ -7,27 +7,16 @@ public import Soulgem.Checker.Evaluate.EvalOk
 
 namespace Soulgem
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful]
 
 theorem red_sort {l₁ l₂ : RawLevel} (h : LevelEq l₁ l₂) (w : World B) : w.Red (.sort l₁) (.sort l₂) :=
-  have h' : Red B (.sort l₁) (.sort l₂) := .of_eq (.of_sub subset_rfl subset_rfl) (eq_sort h) fun w _ ⟨a, A, e, hA⟩ =>
-    ⟨a, A, by simpa only [World.tr, go, interp, h w.lv] using e, hA⟩
+  have h' : Red B (.sort l₁) (.sort l₂) := ⟨.of_sub subset_rfl subset_rfl, fun _ _ => Judge.Lawful.sort_eq h⟩
   h'.at w
-
-theorem World.Good.proj {w : World B} {S : Name} {i : Nat} {s : Tree} (h : w.Good (.proj S i s)) : w.Good s := by
-  have s1 : Supp B (.proj S i s) s := .of_sub Set.subset_union_right subset_rfl
-  obtain ⟨e, T, he, hT⟩ := h.2
-  simp only [World.tr, go, Option.ite_none_right_eq_some, Option.map_eq_some_iff] at he
-  obtain ⟨-, a, e1, rfl⟩ := he
-  obtain ⟨A, ha⟩ := proj_major w.builds.envWF hT
-  exact ⟨s1.sat h.1, a, A, e1, ha⟩
 
 namespace R
 
 section
-variable (B : Blocks Φ) [Tabs B] (P : Fn → Stmt) (n : Nat)
+variable (B : Judge Φ) [Tabs B] (P : Fn → Stmt) (n : Nat)
 
 def LinstSpec : Prop := ∀ m G t l I ps ls, Inv m G B → G.term t = some (.sort l) → G.inst I = some (ps, ls) →
   Runs P n .linst [idxOf (rd m .nd t), I] m fun m' r => ∃ G', (∀ F, Step m G B m' G' F) ∧ r < 2 ^ 32 ∧
@@ -39,7 +28,7 @@ def LitnumSpec : Prop := ∀ m G p k, Inv m G B →
 
 end
 
-def Structs (B : Blocks Φ) [Tabs B] : Prop := ∀ m G a S k us as i, Inv m G B → G.name a = some S →
+def Structs (B : Judge Φ) [Tabs B] : Prop := ∀ m G a S k us as i, Inv m G B → G.name a = some S →
   rd m .rr (rd m .ci a * 4) = 0 → rd m .rr (rd m .ci a * 4 + 1) ≠ 0 → G.name (rd m .rr (rd m .ci a * 4 + 1) - 1) = some k → (∀ t ∈ as, t.Closed) →
   ∀ h : rd m .rr (rd m .ci a * 4 + 2) + i < as.length, ∀ w : World B,
     w.Good (.proj S i ((Tree.const k us).apps as)) →
@@ -107,7 +96,7 @@ theorem other_ok (hX : X .other = otherP) (hl : ∀ j < n, LinstSpec B (prog X) 
   refine wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_set ?_)))))))
   refine (?_ : ∀ l' : Loc, l' 0 = t ∧ l' 1 = F ∧ l' 2 = I ∧ l' 3 = sp ∧ l' 5 = rd m .nd t / 2 ^ 58 ∧
     l' 6 = idxOf (rd m .nd t) ∧ l' 7 = rd m .nd t % 2 ^ 27 → wp (prog X) (fun _ => True) n _ _ m l') _ ?_
-  swap
+  rotate_left
   · simp [Exp.eval, set, args, idxOf, idxE, listE]
   rintro l ⟨l0, l1, l2, l3, l5, l6, l7⟩
   refine wp_ite (fun h => ?_) fun h1 => wp_ite (fun h => ?_) fun h2 => wp_ite (fun h => ?_) fun h3 => wp_seq (wp_need fun h4 => ?_)
@@ -154,14 +143,14 @@ theorem other_ok (hX : X .other = otherP) (hl : ∀ j < n, LinstSpec B (prog X) 
         refine ⟨G₁, S₁, kp, h.proj (fun w u hu hg => ?_) h.1⟩
         have k1 := S₁.inv.blank.2.1
         cases hu with
-        | blank _ hp hc => exact ⟨_, .blank k1 (hp.proj hg.2) hc, .refl _⟩
+        | blank _ hp hc => exact ⟨_, .blank k1 (Judge.Lawful.proj_proof hg.2 hp) hc, .refl _⟩
         | _ => omega
       have hS₁ := S₁.grow.ghost.name hS
       refine wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_set ?_)))))))
       refine (?_ : ∀ l' : Loc, l' 6 = pcell m t 0 ∧ l' 7 = i ∧ l' 8 = v ∧ l' 9 = rd m₁ .ci (pcell m t 0) * 4 ∧ l' 11 = cnt m₁ v ∧
         l' 10 = rd m₁ .rr (rd m₁ .ci (pcell m t 0) * 4 + 2) + i ∧ l' 12 = rd m₁ .vc v →
           wp (prog X) (fun _ => True) n _ _ m₁ l') _ ?_
-      swap
+      rotate_left
       · have b1 := rd_lt m₁ .ci (pcell m t 0)
         have b2 := rd_lt m₁ .rr (rd m₁ .ci (pcell m t 0) * 4 + 2)
         have b1 : rd m₁ .ci (pcell m t 0) < 2 ^ 32 := b1

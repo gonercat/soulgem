@@ -6,12 +6,10 @@ public import Soulgem.Checker.Evaluate.WalkMean
 
 namespace Soulgem.R.Walk
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {Y : Fn → Stmt} {n : Nat} {m₀ m m' : Mem} {G₀ G G' : Ghost} {sp : Nat}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {Y : Fn → Stmt} {n : Nat} {m₀ m m' : Mem} {G₀ G G' : Ghost} {sp : Nat}
   {l₀ l l' : Loc} {S : Named B → Tree → Prop} {Q : Mem → Loc → Prop} {R q q' t e s : Nat}
 
-structure Base (m₀ : Mem) (G₀ : Ghost) (sp : Nat) (l₀ : Loc) (B : Blocks Φ) [Tabs B] (m : Mem) (G : Ghost) (l : Loc) :
+structure Base (m₀ : Mem) (G₀ : Ghost) (sp : Nat) (l₀ : Loc) (B : Judge Φ) [Tabs B] (m : Mem) (G : Ghost) (l : Loc) :
     Prop where
   up : Up m₀ G₀ B m G sp room
   loc : ∀ i < 6, l i = l₀ i

@@ -20,7 +20,7 @@ def BitOp.fn : BitOp → Bool → Bool → Bool
   | xor => bne
 
 inductive Fn
-  | pred | add | sub | mul | pow | divGo | div | modGo | modCore | mod | gcdGo | gcd
+  | pred | add | sub | mul | pow | divGo | div | modGo | mod | gcdGo | gcd
   | bitGo (o : BitOp) | bit (o : BitOp) | shl | shr
 deriving DecidableEq
 
@@ -36,7 +36,7 @@ def val : Fn → Nat → Nat → Nat → Nat
   | divGo, a, b, _ => a / (b + 1)
   | div, a, b, _ => a / b
   | modGo, a, b, _ => a % (b + 1)
-  | modCore, a, b, _ | mod, a, b, _ => a % b
+  | mod, a, b, _ => a % b
   | gcdGo, a, b, _ | gcd, a, b, _ => Nat.gcd a b
   | bitGo o, a, b, _ | bit o, a, b, _ => Nat.bitwise o.fn a b
   | shl, a, b, _ => Nat.shiftLeft a b
@@ -49,8 +49,7 @@ def hyps : Fn → Nat
 
 def rank : Fn → Nat
   | pred => 0 | add => 1 | sub => 2 | mul => 3 | pow => 4 | divGo => 5 | div => 6 | modGo => 7
-  | modCore => 8 | mod => 9 | gcdGo => 10 | gcd => 11 | bitGo _ => 12 | bit _ => 13 | shl => 14
-  | shr => 15
+  | mod => 8 | gcdGo => 9 | gcd => 10 | bitGo _ => 11 | bit _ => 12 | shl => 13 | shr => 14
 
 def size (j : Fn) (b c : Nat) : Nat := if j.hyps = 0 then b else c
 
@@ -145,11 +144,12 @@ def Fn.rows (j : Fn) : List NRow :=
     [⟨modGo, x, y, succ z, [(x, succ z), hy, (d, z)], [⟨.ble, succ y, x, 1⟩],
         call modGo d y z 5 4⟩,
       ⟨modGo, x, y, succ z, [(x, succ z), hy], [⟨.ble, succ y, x, 0⟩], x⟩]
-  | modCore => [⟨modCore, x, zero, z, [], [], x⟩,
-      ⟨modCore, x, succ y, z, [(x, succ x), hy], [], call modGo x y (succ x) 3 4⟩]
-  | mod => [⟨mod, zero, y, z, [], [], zero⟩,
-      ⟨mod, succ x, y, z, [], [⟨.ble, y, succ x, 1⟩], op modCore (succ x) y⟩,
-      ⟨mod, succ x, y, z, [], [⟨.ble, y, succ x, 0⟩], succ x⟩]
+  | mod =>
+    let d := op sub (succ x) (succ y)
+    [⟨mod, zero, y, z, [], [], zero⟩,
+      ⟨mod, succ x, zero, z, [], [], succ x⟩,
+      ⟨mod, succ x, succ y, z, [(d, succ x), hy], [⟨.ble, succ y, succ x, 1⟩], call modGo d y (succ x) 3 4⟩,
+      ⟨mod, succ x, succ y, z, [], [⟨.ble, succ y, succ x, 0⟩], succ x⟩]
   | gcdGo =>
     let r := op mod y (succ x)
     [⟨gcdGo, zero, y, succ z, [(zero, succ z)], [], y⟩,
@@ -300,10 +300,6 @@ theorem Fn.covered (j : Fn) (a b c : Nat) (h : 1 ≤ j.hyps → a < c) :
     cases b with
     | zero => exact ⟨_, .head _, env a 0 c, by fits []⟩
     | succ b => exact ⟨_, .tail _ (.head _), env a b c, by fits []⟩
-  case modCore =>
-    cases b with
-    | zero => exact ⟨_, .head _, env a 0 c, by fits []⟩
-    | succ b => exact ⟨_, .tail _ (.head _), env a b c, by fits []⟩
   case divGo =>
     cases c with
     | zero => exact absurd (h (by decide)) (Nat.not_lt_zero _)
@@ -329,10 +325,14 @@ theorem Fn.covered (j : Fn) (a b c : Nat) (h : 1 ≤ j.hyps → a < c) :
     cases a with
     | zero => exact ⟨_, .head _, env 0 b c, by fits []⟩
     | succ a =>
-      by_cases hb : b ≤ a + 1
-      · exact ⟨_, .tail _ (.head _), env a b c, by fits [hb]⟩
-      · have e : (a + 1) % b = a + 1 := Nat.mod_eq_of_lt (by omega)
-        exact ⟨_, .tail _ (.tail _ (.head _)), env a b c, by fits [e]⟩
+      cases b with
+      | zero => exact ⟨_, .tail _ (.head _), env a 0 c, by fits []⟩
+      | succ b =>
+        by_cases hb : b + 1 ≤ a + 1
+        · have e : (a - b) % (b + 1) = (a + 1) % (b + 1) := by rw [Nat.mod_eq_sub_mod hb, Nat.add_sub_add_right]
+          exact ⟨_, .tail _ (.tail _ (.head _)), env a b c, by fits [hb, e]⟩
+        · have e : (a + 1) % (b + 1) = a + 1 := Nat.mod_eq_of_lt (by omega)
+          exact ⟨_, .tail _ (.tail _ (.tail _ (.head _))), env a b c, by fits [e]⟩
   case gcd => exact ⟨_, .head _, env a b c, by fits []⟩
   case bit o => exact ⟨_, .head _, env a b c, by fits []⟩
   case gcdGo =>

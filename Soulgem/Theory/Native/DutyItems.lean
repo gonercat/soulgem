@@ -3,15 +3,15 @@ module
 public import Soulgem.Theory.Native.DutyNeat
 public import Soulgem.Theory.Native.NativeOk
 
-/-! The duties of a file as the items and rows of `nativeP`, and why an answer other than 0 proves them. -/
+/-! The duties of a file as the items and rows of `nativeP`, and why the check proves them. -/
 
 @[expose] public section
 
 namespace Soulgem
 
-open Metalean Tree R
+open Tree R
 
-variable {Φ : Table} {B : Blocks Φ} {S : Set Name} {Ts : List Tree} {O : Holes}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] {S : Set Name} {Ts : List Tree} {O : Holes}
 
 def cod (a : Tree) : Tree :=
   match a.headArgs.1 with
@@ -80,79 +80,18 @@ def Duty.Tests (d : Duty) : Prop :=
       ∀ e ∈ es, ∃ (t : Test) (a b : Tree), Tidy 3 a ∧ Tidy 3 b ∧ e.1 = op₂ t.name a b ∧ e.2.atoms = ∅ ∧ e.2.Closed
   | _ => True
 
-theorem Cmp.out_atoms (e : Cmp) : e.out.atoms = ∅ := by
-  obtain ⟨o, a, b, v⟩ := e
-  cases o <;> simp only [Cmp.out] <;> first | rfl | (cases (v == 1) <;> rfl)
-
-theorem Cmp.out_closed (e : Cmp) : e.out.Closed := by
-  obtain ⟨o, a, b, v⟩ := e
-  cases o <;> simp only [Cmp.out] <;> first | exact fun _ h => h | (cases (v == 1) <;> exact fun _ h => h) | exact (num_tidy (N := 0) _).1
-
-theorem plain_tidy {T : Nat → Tree} {G : Fn → Tree} {hs : List (RT × RT)} (hc : ∀ i, (T i).Closed) :
-    ∀ {t : RT}, t.plain = true → t.wf hs = true → Tidy 3 (t.tree G T) := by
-  intro t hp hw
-  have h0 : t.fns = [] := by induction t <;> simp_all [RT.plain, RT.fns, RT.wf]
-  exact tree_tidy le_rfl (fun _ _ _ => by omega) hc hw (by simp [h0]) (by simp [h0])
-
-theorem Fn.rows_short (j : Fn) : ∀ r ∈ j.rows, r.hs.length ≤ 3 := by
-  cases j
-  case bitGo o => cases o <;> decide
-  case bit o => cases o <;> decide
-  all_goals decide
-
-theorem charRows_plain : ∀ r ∈ charRows, ∀ e ∈ r.eqs, (e.a.plain = true ∧ e.b.plain = true) ∧
-    e.a.wf [] = true ∧ e.b.wf [] = true := by decide
-
-theorem duty_tests (hO : O.Ok) {once : Bool} : ∀ d ∈ duties O once, d.Tests := by
-  intro d hd
-  simp only [duties, List.mem_append] at hd
-  rcases hd with (((((((((hd | hd) | hd) | hd) | hd) | hd) | hd) | hd) | hd) | hd)
-  · simp only [baseDuties, List.mem_cons, List.not_mem_nil, or_false] at hd
-    rcases hd with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> trivial
-  · obtain ⟨j, -, hd⟩ := List.mem_flatMap.mp hd
-    simp only [rowDuties, List.mem_cons, List.mem_map] at hd
-    rcases hd with rfl | ⟨r, hr, rfl⟩
-    · trivial
-    · have hl : (r.types (term O)).length = 3 + r.hs.length := by simp [NRow.types]; omega
-      have := j.rows_short r hr
-      refine ⟨by simp only; omega, by simp only; omega, fun e' he' => ?_⟩
-      obtain ⟨e, he, rfl⟩ := List.mem_map.mp he'
-      obtain ⟨h1, h2⟩ := j.rows_plain r hr e he
-      have hwf := (j.rows_wf r hr).2
-      simp only [NRow.wf, Bool.and_eq_true, List.all_eq_true] at hwf
-      have w {t} (ht : t = e.a ∨ t = e.b) : t.wf r.hs = true :=
-        hwf.2 t (List.mem_append_right _ (List.mem_flatMap.mpr ⟨e, he, by simpa using ht⟩))
-      have hc (i : Nat) : ((r.types (term O)).getD i (.sort .zero)).Closed := by
-        rw [List.getD_eq_getElem?_getD]
-        by_cases hi : i < (r.types (term O)).length
-        · rw [List.getElem?_eq_getElem hi]; exact ((row_tidy hr fun _ _ k _ => term_tidy hO k).1 i hi).1
-        · rw [List.getElem?_eq_none (by omega)]; exact fun _ h => h
-      exact ⟨e.op, _, _, plain_tidy hc h1 (w (.inl rfl)), plain_tidy hc h2 (w (.inr rfl)), rfl, e.out_atoms, e.out_closed⟩
-  · simp only [testDuties, List.mem_cons, List.not_mem_nil, or_false] at hd
-    rcases hd with rfl | rfl | rfl | rfl | rfl <;> trivial
-  · simp only [testDuties, List.mem_cons, List.not_mem_nil, or_false] at hd
-    rcases hd with rfl | rfl | rfl | rfl | rfl <;> trivial
-  · simp only [byteDuties, listDuties, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hd
-    rcases hd with (rfl | rfl) | rfl | rfl | rfl | rfl <;> trivial
-  · simp only [sizeDuties, List.mem_cons, List.not_mem_nil, or_false] at hd
-    rcases hd with rfl | rfl | rfl <;> trivial
-  · simp only [getDuties, List.mem_cons, List.not_mem_nil, or_false] at hd
-    rcases hd with rfl | rfl | rfl | rfl | rfl <;> trivial
-  · cases once
-    · simp only [arrayDuties, Bool.false_eq_true, ite_false, List.mem_cons, List.not_mem_nil, or_false] at hd
-      rcases hd with rfl | rfl | rfl | rfl | rfl <;> trivial
-    · simp only [arrayDuties, ite_true, List.mem_cons, List.not_mem_nil, or_false] at hd
-      subst hd; trivial
-  · simp only [strDuties, listDuties, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hd
-    rcases hd with (rfl | rfl) | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> trivial
-  · simp only [charDuties, List.mem_append, List.mem_cons, List.not_mem_nil, or_false, List.mem_map] at hd
-    rcases hd with (rfl | rfl) | ⟨r, hr, rfl⟩
-    · trivial
-    · trivial
-    · refine ⟨by simp, by simp, fun e' he' => ?_⟩
-      obtain ⟨e, he, rfl⟩ := List.mem_map.mp he'
-      obtain ⟨⟨h1, h2⟩, h3, h4⟩ := charRows_plain r hr e he
-      exact ⟨e.op, _, _, plain_tidy (T := fun _ => .sort .zero) (hs := []) (fun _ _ h => h) h1 h3, plain_tidy (T := fun _ => .sort .zero) (hs := []) (fun _ _ h => h) h2 h4, rfl, e.out_atoms, e.out_closed⟩
+theorem duty_tests (hO : O.Ok) {once : Bool} : ∀ d ∈ duties O once, d.Tests := fun d hd => by
+  obtain ⟨⟨of, vars, claim⟩, h, rfl⟩ := duty_from hO hd
+  cases claim with
+  | row es a b =>
+    simp only [Duty.good, Bool.and_eq_true, List.all_eq_true] at h
+    refine ⟨by simpa [Duty.fill] using Nat.ble_eq.mp h.1.1.2, by simpa [Duty.fill] using Nat.ble_eq.mp h.1.2, fun e he => ?_⟩
+    obtain ⟨⟨e, o⟩, he', rfl⟩ := List.mem_map.mp he
+    obtain ⟨t, x, y, rfl, hx, hy, ho, -⟩ := callOk.ok (h.2 _ he')
+    have k := Tree.neat.ok (Tree.neat_fill hO.cut ho)
+    exact ⟨t, _, _, .neat (Tree.neat_fill hO.cut hx) (Nat.le_refl _), .neat (Tree.neat_fill hO.cut hy) (Nat.le_refl _), rfl,
+      Set.eq_empty_of_forall_notMem fun x hx => absurd (k.2 x hx) (Nat.not_lt_zero _), k.1⟩
+  | _ => trivial
 
 theorem Brings.sees {cs : List Name} (h : ∀ c ∈ cs, Brings B S ((Tree.const c []).consts Φ)) : Sees B S cs := by
   rintro w hw _ ⟨c, hc, rfl⟩
@@ -171,8 +110,8 @@ theorem isProof_at {w : World B} {as : List Tree} (hT : Tele Ts) (h : Args w Ts 
       simp only [at_, List.getD_eq_getElem?_getD, List.getElem?_take, show x.1 < i by omega, ite_true]
   have shut0 {t : Tree} (ht : t.Closed) (ρ) : t.close ρ 0 = t := close_closed ρ t 0 fun j hj => absurd hj (ht j)
   have r := lams_red (w := w) (Ts.take i) Ts[i] [] hl n0 cl
-  have cf := w.closed_of_tr hp.choose_spec.choose_spec.1
-  have cT := w.closed_of_tr hp.choose_spec.choose_spec.2.1
+  have cf := Judge.Lawful.closed (.inl ⟨_, hp⟩)
+  have cT := Judge.Lawful.closed (.inr (Judge.Lawful.regular hp))
   have ty := lams_type (w := w) (C := .sort .zero) (Ts.take i) (f := lams 0 (Ts.take i) Ts[i]) [] hl n0 cl
     (fun k hk => by
       have := hT k (by simp at hk; omega)
@@ -185,23 +124,16 @@ theorem isProof_at {w : World B} {as : List Tree} (hT : Tele Ts) (h : Args w Ts 
     (by rw [List.length_nil, shut0 cT]; exact hp)
   have li : (as.take i).length = i := by simp; omega
   simp only [List.nil_append, List.length_nil, shut0 cf] at r ty
-  rw [abs_close Ts[i] 0 (by rw [li]; exact (hT i hi').2) fun j hj => absurd hj ((hT i hi').1 j), same le_rfl (hT i hi').2] at r
-  obtain ⟨t, U, e1, e2, h1⟩ := ty
-  obtain ⟨T, e3, h2⟩ := r.here (sat_apps hf fun a ha => hs a (List.mem_of_mem_take ha)) t U e1 h1
-  obtain ⟨a, T', e4, e5, h3⟩ := h.typed i hi
-  rw [e3] at e5; cases e5
-  have : U = .sort .zero := (World.tr_sort e2)
-  subst this
-  exact ⟨a, T, e4, h2.right, h3⟩
+  rw [abs_close Ts[i] 0 (by rw [li]; exact (hT i hi').2) fun j hj => absurd hj ((hT i hi').1 j), same (Nat.le_refl _) (hT i hi').2] at r
+  exact ⟨_, Judge.Lawful.term (r.here (sat_apps hf fun a ha => hs a (List.mem_of_mem_take ha)) (.inl ⟨_, ty⟩)) ty, h.typed i hi⟩
 
 theorem side_good {w : World B} {as : List Tree} {f C : Tree} (hT : Tele Ts) (h : Args w Ts as) (hs : ∀ a ∈ as, w.Sat a)
     (hf : w.HasType f (pis 0 Ts C)) (sf : w.Sat f) : w.Good (f.apps as) := by
-  refine ⟨sat_apps sf hs, ?_⟩
-  have cT := w.closed_of_tr hf.choose_spec.choose_spec.2.1
-  obtain ⟨t, A, e, -, ht⟩ := lams_type (w := w) (C := C) Ts (f := f) [] h.length (by simp) h.closed (by simpa [Tele] using hT)
+  have cT := Judge.Lawful.closed (.inr (Judge.Lawful.regular hf))
+  have ht := lams_type (w := w) (C := C) Ts (f := f) [] h.length (by simp) h.closed (by simpa [Tele] using hT)
     (by simpa using h.typed)
     (by rw [List.length_nil, close_closed _ _ 0 fun j hj => absurd hj (cT j)]; exact hf)
-  exact ⟨t, A, e, ht⟩
+  exact ⟨sat_apps sf hs, .inl ⟨_, ht⟩⟩
 
 theorem condOf_at {ρ : Nat → Nat} {as : List Tree} {e : Tree × Tree} {t : Test} {a b : Tree} (ha : Tidy 3 a) (hb : Tidy 3 b)
     (he : e.1 = op₂ t.name a b) (hs : ∀ i < 3, ∀ A, at_ as (i, A) = at_ (nums [ρ 0, ρ 1, ρ 2]) (i, A))
@@ -213,7 +145,7 @@ theorem condOf_at {ρ : Nat → Nat} {as : List Tree} {e : Tree × Tree} {t : Te
   simp only [Tree.sub, eq ha, eq hb] at h
   exact h
 
-theorem Duty.found (d : Duty) (hn : d.Neat) (ht : d.Tests) (hi : ∀ i ∈ d.items, i.Holds B)
+theorem Duty.found (hB : B.Facts) (d : Duty) (hn : d.Neat) (ht : d.Tests) (hi : ∀ i ∈ d.items, i.Holds B)
     (hr : ∀ ρ, ∀ r ∈ d.rows, r.At B ρ) : d.Found B := by
   obtain ⟨cs, Ts, claim⟩ := d
   cases claim with
@@ -224,9 +156,10 @@ theorem Duty.found (d : Duty) (hn : d.Neat) (ht : d.Tests) (hi : ∀ i ∈ d.ite
     have h2 := hi (sideItem ⟨cs, Ts, .eq a b⟩ b (cod a)) (.tail _ (.head _))
     refine ⟨cod a, cod_neat .., h1.1, h2.1, fun w hw => ?_⟩
     have good {t A : Tree} (h : Shut B (Φ.homes cs) t A) : w.Good t :=
-      ⟨h.sat hw, let ⟨x, X, e1, _, e2⟩ := h w hw; ⟨x, X, e1, e2⟩⟩
+      ⟨h.sat hB hw, .inl ⟨_, h w hw⟩⟩
     exact hr (fun _ => 0) _ (.head _) (by simp) ⟨w, fun _ => none⟩ [] ⟨rfl, Nat.zero_le _, by simp⟩ (good h1.1) (good h2.1)
   | row es a b =>
+    have hT := neatTele_tele hn.1
     have h1 := hi (sideItem ⟨cs, Ts, .row es a b⟩ a (cod a)) (.head _)
     have h2 := hi (sideItem ⟨cs, Ts, .row es a b⟩ b (cod a)) (.tail _ (.head _))
     obtain ⟨t1, t2, t3⟩ := ht
@@ -235,7 +168,7 @@ theorem Duty.found (d : Duty) (hn : d.Neat) (ht : d.Tests) (hi : ∀ i ∈ d.ite
       exact ⟨c1, fun x hx => absurd (c2 x hx) (Nat.not_lt_zero _)⟩
     intro ρ f w hw as has ar hes
     refine hr ρ _ (.head _) (fun c hc => ?_) ⟨w, fun _ => none⟩ as ⟨ar.length, t2, fun j hj => ⟨fun h3 => ?_, fun h3 => ?_⟩⟩
-      (side_good hn.1 ar (fun a h => (has a h).2) (h1.1 w hw) (h1.1.sat hw)) (side_good hn.1 ar (fun a h => (has a h).2) (h2.1 w hw) (h2.1.sat hw))
+      (side_good hT ar (fun a h => (has a h).2) (h1.1 w hw) (h1.1.sat hB hw)) (side_good hT ar (fun a h => (has a h).2) (h2.1 w hw) (h2.1.sat hB hw))
     · obtain ⟨e, he, rfl⟩ := List.mem_map.mp hc
       obtain ⟨t, x, y, hx, hy, e1, -⟩ := t3 e he
       refine condOf_at hx hy e1 (fun i hi A => ?_) (hes e he)
@@ -250,30 +183,43 @@ theorem Duty.found (d : Duty) (hn : d.Neat) (ht : d.Tests) (hi : ∀ i ∈ d.ite
       rw [show 3 + (j - 3) = j by omega] at hp
       have hp : Shut B (Φ.homes cs) (lams 0 (Ts.take j) (Ts.getD j (.sort .zero))) (pis 0 (Ts.take j) (.sort .zero)) := hp.1
       rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj', Option.getD_some] at hp
-      exact isProof_at hn.1 ar (fun a h => (has a h).2) hj (hp w hw) (hp.sat hw)
+      exact isProof_at hT ar (fun a h => (has a h).2) hj (hp w hw) (hp.sat hB hw)
 
-theorem test_nums {once : Bool} (hB : B.Laws) (hi : ∀ d ∈ duties O once, ∀ i ∈ d.items, i.Holds B) (t : Test) (k : Nat) :
+theorem Duty.own_names {d : Duty} (h : d.rows = []) : ∀ i ∈ d.items, i.names = d.of := by
+  obtain ⟨cs, Ts, claim⟩ := d
+  cases claim with
+  | eq | row => cases h
+  | ty a A => rintro i (_ | ⟨_, ⟨⟩⟩); rfl
+  | uses ds => intro i hi; obtain ⟨c, -, rfl⟩ := List.mem_map.mp hi; rfl
+
+def allItems (O : Holes) (once : Bool) : List Item := (duties O once).flatMap Duty.items
+
+/-- The items of duties whose names `K` holds do hold. -/
+def Items (B : Judge Φ) (O : Holes) (once : Bool) (K : List Name → Prop) : Prop := ∀ i ∈ allItems O once, K i.names → i.Holds B
+
+theorem item_nums {once : Bool} {K : List Name → Prop} (hB : B.Facts) (hi : Items B O once K) (t : Test) (k0 : K [`Nat.zero]) (k1 : K [`Nat.succ]) (kt : K [t.name]) (k : Nat) :
     Shut B {Φ.home t.name} (Tree.num k) nat := by
-  have uses {cs ds : List Name} (hd : (⟨cs, [], .uses ds⟩ : Duty) ∈ duties O once) : Duty.Holds B ⟨cs, [], .uses ds⟩ :=
-    Brings.sees fun c hc => hi _ hd _ (List.mem_map.mpr ⟨c, hc, rfl⟩)
-  have base {d : Duty} (hd : d ∈ baseDuties) : d ∈ duties O once := by simp only [duties, List.mem_append]; tauto
-  have ty {c : Name} {A : Tree} (hd : (⟨[c], [], .ty (.const c []) A⟩ : Duty) ∈ baseDuties) (hA : A.neat [] 0 = true) :
+  have hi : ∀ d ∈ duties O once, ∀ i ∈ d.items, K i.names → i.Holds B := fun d hd i h => hi i (List.mem_flatMap.mpr ⟨d, hd, h⟩)
+  have uses {cs ds : List Name} (hd : (⟨cs, [], .uses ds⟩ : Duty) ∈ duties O once) (hk : K cs) : Duty.Holds B ⟨cs, [], .uses ds⟩ :=
+    Brings.sees fun c hc => hi _ hd _ (List.mem_map.mpr ⟨c, hc, rfl⟩) hk
+  have base {d : Duty} (hd : d ∈ baseDuties) : d ∈ duties O once := by simp only [duties, List.mem_append]; grind
+  have ty {c : Name} {A : Tree} (hd : (⟨[c], [], .ty (.const c []) A⟩ : Duty) ∈ baseDuties) (hA : A.neat [] 0 = true) (hk : K [c]) :
       Duty.Holds B ⟨[c], [], .ty (.const c []) A⟩ :=
-    Duty.Found.holds (hi _ (base hd) _ (.head _)).1 fun _ => ⟨by simp [neatTele], rfl, hA⟩
-  have hz : Typed B Tree.zero nat := typed_const (ds := [`Nat]) rfl (uses (base (by simp [baseDuties]))) (ty (by simp [baseDuties]) rfl)
+    Duty.Found.holds hB (hi _ (base hd) _ (.head _) hk).1 fun _ => ⟨by simp [neatTele], rfl, hA⟩
+  have hz : Always B Tree.zero nat := typed_const (ds := [`Nat]) rfl (uses (base (by simp [baseDuties])) k0) (ty (by simp [baseDuties]) rfl k0)
     (by simp [Tree.consts])
-  have hs : Typed B (.const `Nat.succ []) (.pi nat nat) := typed_const (ds := [`Nat]) (by simp [Tree.atoms])
-    (uses (base (by simp [baseDuties]))) (ty (by simp [baseDuties]) rfl) (by simp [Tree.consts])
+  have hs : Always B (.const `Nat.succ []) (.pi nat nat) := typed_const (ds := [`Nat]) (by simp [Tree.atoms])
+    (uses (base (by simp [baseDuties])) k1) (ty (by simp [baseDuties]) rfl k1) (by simp [Tree.consts])
   have hd : ∃ ds, (⟨[t.name], [], .uses ds⟩ : Duty) ∈ duties O once ∧ `Nat.zero ∈ ds ∧ `Nat.succ ∈ ds := by
     cases t
     · exact ⟨_, by simp only [duties, List.mem_append]; exact .inl (.inl (.inl (.inl (.inl (.inl (.inl (.inr (.head _)))))))), .head _, .tail _ (.head _)⟩
     · exact ⟨_, by simp only [duties, List.mem_append]; exact .inl (.inl (.inl (.inl (.inl (.inl (.inr (.head _))))))), .head _, .tail _ (.head _)⟩
     · refine ⟨Fn.mod.needs, ?_, by simp [Fn.needs], by simp [Fn.needs]⟩
       simp only [duties, List.mem_append]
-      exact .inl (.inl (.inl (.inl (.inl (.inl (.inl (.inl (.inr (List.mem_flatMap.mpr ⟨.mod, by decide, .head _⟩))))))))) 
+      exact .inl (.inl (.inl (.inl (.inl (.inl (.inl (.inl (.inl (.inr (List.mem_flatMap.mpr ⟨.mod, by decide, .head _⟩))))))))))
   obtain ⟨ds, hd, d1, d2⟩ := hd
-  have hu := uses hd
-  have N : Nums B {Φ.home t.name} := ⟨hB.lawful, hz, hs, fun w hw => by
+  have hu := uses hd kt
+  have N : Nums B {Φ.home t.name} := ⟨hB, hz, hs, fun w hw => by
     have := hu w (by rw [show (⟨[t.name], [], .uses ds⟩ : Duty).of = [t.name] from rfl, homes_one]; exact hw)
     rintro c (rfl | rfl)
     · exact this _ ⟨_, d1, rfl⟩
@@ -281,7 +227,7 @@ theorem test_nums {once : Bool} (hB : B.Laws) (hi : ∀ d ∈ duties O once, ∀
   exact fun w hw => N.num k w ⟨hw, by simp⟩
 
 theorem Duty.fine (d : Duty) (ht : d.Tests) (hi : ∀ i ∈ d.items, i.Holds B)
-    (hN : ∀ (t : Test) k, Shut B {Φ.home t.name} (Tree.num k) nat) : ∀ r ∈ d.rows, r.Fine B := by
+    (hN : ∀ t : Test, (∃ i ∈ d.items, i.names = [t.name]) → ∀ k, Shut B {Φ.home t.name} (Tree.num k) nat) : ∀ r ∈ d.rows, r.Fine B := by
   obtain ⟨cs, Ts, claim⟩ := d
   intro r hr
   cases claim with
@@ -304,7 +250,8 @@ theorem Duty.fine (d : Duty) (ht : d.Tests) (hi : ∀ i ∈ d.items, i.Holds B)
     have h3 := hh _ (.tail _ (.tail _ (.head _)))
     simp only [Item.Holds, homes_one] at h1 h2 h3
     have hnat : nat.Closed ∧ nat.atoms = ∅ := ⟨fun _ h => h, rfl⟩
-    exact ⟨hx, hy, ⟨nat, nat, _, hnat, hnat, h1.1, h2.1, h3.1⟩, hN t, e2, h1.2.1, h2.2.1, h3.2.1⟩
+    exact ⟨hx, hy, ⟨nat, nat, _, hnat, hnat, h1.1, h2.1, h3.1⟩,
+      hN t ⟨_, List.mem_append_right _ (List.mem_flatMap.mpr ⟨_, he, .head _⟩), rfl⟩, e2, h1.2.1, h2.2.1, h3.2.1⟩
 
 theorem abs_reads {N : Nat} : ∀ {t : Tree} {d j : Nat}, t.Upto N → (abs N d t).reads j → t.reads j ∨ j < d + N
   | .atom k A, d, j, h, hj => by
@@ -358,13 +305,14 @@ theorem Duty.items_closed {d : Duty} (hn : d.Neat) (ht : d.Tests) : ∀ i ∈ d.
     · exact side (neatTele_tele h1) (.neat h3 (Nat.le_refl _)) (hc a)
   | row es a b =>
     obtain ⟨h1, h2, h3⟩ := hn
+    have h1 := neatTele_tele h1
     obtain ⟨-, -, t3⟩ := ht
     intro i hi
     rcases List.mem_append.mp hi with hi | hi
     · rcases List.mem_append.mp hi with hi | hi
       · rcases hi with _ | ⟨_, _ | ⟨_, ⟨⟩⟩⟩
-        · exact side h1 h2 (hc a)
-        · exact side h1 h3 (hc a)
+        · exact side h1 (.neat h2 (Nat.le_refl _)) (hc a)
+        · exact side h1 (.neat h3 (Nat.le_refl _)) (hc a)
       · obtain ⟨k, hk, rfl⟩ := List.mem_map.mp hi
         have hk : k < Ts.length - 3 := List.mem_range.mp hk
         have hk' : 3 + k < Ts.length := by omega
@@ -386,23 +334,17 @@ theorem Duty.items_closed {d : Duty} (hn : d.Neat) (ht : d.Tests) : ∀ i ∈ d.
         show (outTy o).Closed
         unfold outTy; split <;> exact fun _ h => h
 
-def allItems (O : Holes) (once : Bool) : List Item := (duties O once).flatMap Duty.items
-def allRows (O : Holes) (once : Bool) : List SRow := (duties O once).flatMap Duty.rows
 
 theorem allItems_closed (hO : O.Ok) {once : Bool} : ∀ i ∈ allItems O once, i.term.Closed ∧ ∀ A, i.type = some A → A.Closed := fun i hi => by
   obtain ⟨d, hd, hi⟩ := List.mem_flatMap.mp hi
   exact Duty.items_closed (duty_neat hO d hd) (duty_tests hO d hd) i hi
 
-theorem allRows_fine (hO : O.Ok) {once : Bool} (hB : B.Laws) (hi : ∀ i ∈ allItems O once, i.Holds B) :
-    ∀ r ∈ allRows O once, r.Fine B := by
-  intro r hr
-  obtain ⟨d, hd, hr⟩ := List.mem_flatMap.mp hr
-  have hi : ∀ d ∈ duties O once, ∀ i ∈ d.items, i.Holds B := fun d hd i h => hi i (List.mem_flatMap.mpr ⟨d, hd, h⟩)
-  exact d.fine (duty_tests hO d hd) (hi d hd) (test_nums hB hi) r hr
+theorem rows_fine (hO : O.Ok) {once : Bool} {K : List Name → Prop} (hB : B.Facts) (hi : Items B O once K) {d : Duty} (hd : d ∈ duties O once)
+    (hk : ∀ i ∈ d.items, K i.names) (k0 : K [`Nat.zero]) (k1 : K [`Nat.succ]) : ∀ r ∈ d.rows, r.Fine B :=
+  d.fine (duty_tests hO d hd) (fun i h => hi i (List.mem_flatMap.mpr ⟨d, hd, h⟩) (hk i h)) fun t ⟨i, h, e⟩ => item_nums hB hi t k0 k1 (e ▸ hk i h)
 
-theorem certs_of_items (hO : O.Ok) {once : Bool} (hi : ∀ i ∈ allItems O once, i.Holds B)
-    (hr : ∀ ρ, ∀ r ∈ allRows O once, r.At B ρ) : Certs B :=
-  certs_of_found hO fun d hd => d.found (duty_neat hO d hd) (duty_tests hO d hd)
-    (fun i h => hi i (List.mem_flatMap.mpr ⟨d, hd, h⟩)) (fun ρ r h => hr ρ r (List.mem_flatMap.mpr ⟨d, hd, h⟩))
+theorem certs_of_items (hB : B.Facts) (hO : O.Ok) {once : Bool} {K : List Name → Prop} (hi : ∀ d ∈ duties O once, K d.of → ∀ i ∈ d.items, i.Holds B)
+    (hr : ∀ ρ, ∀ d ∈ duties O once, K d.of → ∀ r ∈ d.rows, r.At B ρ) : Certs B K :=
+  certs_of_found hB hO fun d hd hk => d.found hB (duty_neat hO d hd) (duty_tests hO d hd) (hi d hd hk) fun ρ r h => hr ρ d hd hk r h
 
 end Soulgem

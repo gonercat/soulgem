@@ -4,11 +4,11 @@ public import Soulgem.Checker.Evaluate.SetsOk
 
 @[expose] public section
 
+set_option linter.unusedSectionVars false
+
 namespace Soulgem.R
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {X : Fn → Stmt} {n : Nat} {m m' m'' : Mem} {G G' : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {X : Fn → Stmt} {n : Nat} {m m' m'' : Mem} {G G' : Ghost}
 
 theorem wp_bits {V : Nat → Prop} {J : Nat → Mem → Loc → Prop} {x b W : Nat} {s : Stmt} {l : Loc} {Q : Mem → Loc → Prop}
     (hW : W < 2 ^ 64 ∧ ∀ i < 64, W.testBit i ↔ V (b + i))
@@ -47,7 +47,7 @@ theorem wp_bits {V : Nat → Prop} {J : Nat → Mem → Loc → Prop} {x b W : N
 
 theorem wp_words {tt : Tree} {J : Nat → Mem → Loc → Prop} {a n' j b x A N : Nat} {s : Stmt} {l : Loc}
     {Q : Mem → Loc → Prop} (hd : a ≠ j ∧ a ≠ x ∧ a ≠ b ∧ n' ≠ j ∧ n' ≠ x ∧ n' ≠ b ∧ j ≠ x ∧ j ≠ b ∧ b ≠ x)
-    (hA : A + N < 2 ^ 32) (hN : N ≤ 256)
+    (hA : A + N < 2 ^ 32) (hN : N ≤ 1024)
     (hJ : ∀ p m l, J p m l → l a = A ∧ l n' = N ∧ ∀ i < N, SetWord tt.reads i (rd m .xw (A + i)))
     (gap : ∀ p q m l, p ≤ q → (∀ i, p ≤ i → i < q → ¬ tt.reads i) → J p m l → J q m l)
     (free : ∀ p m l v, J p m l → J p m (set l x v) ∧ J p m (set l b v) ∧ J p m (set l j v))

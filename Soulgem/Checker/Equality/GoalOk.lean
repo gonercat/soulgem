@@ -4,14 +4,14 @@ public import Soulgem.Checker.Equality.TableOk
 
 @[expose] public section
 
+set_option linter.unusedSectionVars false
+
 namespace Soulgem.R
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] [Host B] {P : Fn → Stmt} {n : Nat} {m m' : Mem} {G : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] [Host B] {P : Fn → Stmt} {n : Nat} {m m' : Mem} {G : Ghost}
   {l : Loc} {a b : Nat} {Q : Mem → Loc → Prop}
 
-def Kepts (B : Blocks Φ) [Tabs B] (m : Mem) (G : Ghost) (m' : Mem) : Prop := Wrote m m' ∧ Inv m' G B
+def Kepts (B : Judge Φ) [Tabs B] (m : Mem) (G : Ghost) (m' : Mem) : Prop := Wrote m m' ∧ Inv m' G B
 
 theorem Kepts.step (h : Kepts B m G m') (F : Nat) : Step m G B m' G F :=
   ⟨h.2, h.1.grow, fun i _ => h.1.1 .cx (by decide) i, fun i _ => h.1.1 .st (by decide) i, h.1.vsp, h.1.epoch⟩

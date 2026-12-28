@@ -8,11 +8,10 @@ namespace Soulgem.GateW
 
 open RO
 
-/-- Entries of array 119: 2 is the number of declarations, 4 to 8 come from the search. -/
+/-- Entries of array 119: 2 is the number of declarations, 4 and 5 come from the search. -/
 def pass : Stmt :=
   twice ;; spelled ;; blocks ;; .set 113 (.peek 119 (.lit 2)) ;; .set 114 (.peek 119 (.lit 4)) ;;
-  .set 115 (.peek 119 (.lit 5)) ;; .set 116 (.peek 119 (.lit 6)) ;; .set 117 (.peek 119 (.lit 7)) ;;
-  .set 118 (.peek 119 (.lit 8)) ;; owners ;; repeats ;; quotes ;; rest
+  .set 115 (.peek 119 (.lit 5)) ;; owners ;; repeats ;; quotes ;; rest
 
 structure Found (z : Scr) (n nc nd : Word) (N : Nat → Name) : Prop where
   injective : ∀ a b : Word, a.toNat ≤ n.toNat → b.toNat ≤ n.toNat → N a.toNat = N b.toNat → a = b
@@ -21,7 +20,8 @@ structure Found (z : Scr) (n nc nd : Word) (N : Nat → Name) : Prop where
 
 structure Told (z : Scr) (n : Word) (N : Nat → Name) (f : File) : Prop where
   coded : Coded z n.toNat N
-  usual : ∀ i : Word, ∀ h : i.toNat < f.decls.length, z 129 i ≠ 0 → f.decls[i.toNat].usual
+  usual : ∀ i : Word, ∀ h : i.toNat < f.decls.length, (z 129 i ≠ 0 → f.decls[i.toNat].usual) ∧
+    (z 129 i = 0 → z 93 i ≠ 1 → ¬ f.decls[i.toNat].usual)
 
 theorem pass_ok {f : File} {v : Version} {m : Mem} {z : Scr} {l : Loc} {N : Nat → Name}
     {I : Nat → Bool × Info} {spell : String → List Nat}
@@ -80,7 +80,7 @@ theorem pass_ok {f : File} {v : Version} {m : Mem} {z : Scr} {l : Loc} {N : Nat 
   obtain ⟨Φ, hP, rfl⟩ := table_of_blocks ht hB (safe_recs ht hA hD) hQ hv
   have e4' : l4 107 = l 107 := (s4 107 (by simp)).trans e3'
   have e14 : l4 113 = z1 119 2 := (s4 113 (by simp)).trans e13
-  refine wp_mono (fun m1 z1 l5 ⟨e1, e2, s5, h1, h2, h3, h4, hu, hf⟩ => ?_) (rest_ok hC hN.below inj' hc hP
+  refine wp_mono (fun m1 z1 l5 ⟨e1, e2, s5, h1, h2, h3, hu, hf⟩ => ?_) (rest_ok hC hN.below inj' hc hP
     (e4' ▸ e14 ▸ hr) (e4' ▸ hn) (e4' ▸ e14 ▸ ho))
   subst e1 e2
   refine ⟨⟨rfl, rfl, ?_, ?_, ?_⟩, ⟨inj', back, ho⟩, ⟨hC, hf⟩, Φ, rfl, ?_⟩
@@ -88,7 +88,7 @@ theorem pass_ok {f : File} {v : Version} {m : Mem} {z : Scr} {l : Loc} {N : Nat 
     simp only [updL, Nat.reduceEqDiff, ite_false]; exact e5.trans e3
   · rw [s5 107 (by omega) (by omega), e4']
   · rw [s5 113 (by omega) (by omega), e14]
-  · exact ⟨hP, h1, h2, hu, h3, fun d hd => ⟨whole_of_decls ht hA hD hd, hD.pure d hd⟩, hq, h4,
+  · exact ⟨hP, h1, h2, hu, h3, fun d hd => ⟨whole_of_decls ht hA hD hd, hD.pure d hd⟩, hq,
       fun q b h => hP.filled h1 hRep h⟩
 
 /-- Entries of array 119: 0 the number of names, 1 of constants, 3 the format. -/

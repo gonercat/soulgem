@@ -6,8 +6,6 @@ public import Soulgem.Checker.Blocks.RecField
 
 namespace Soulgem
 
-open Metalean
-
 theorem Tree.reads_bdd (t : Tree) : ∃ n, ∀ i, t.reads i → i < n := by
   induction t with
   | bvar i => exact ⟨i + 1, fun j h => by cases h; omega⟩
@@ -31,13 +29,13 @@ theorem Tree.apps_inj {f f' : Tree} : ∀ {as as' : List Tree}, as.length = as'.
 
 namespace R.Blk
 
-variable {Φ : Table} {B : Blocks Φ} [Stat B] [Need B] [Tabs B] {P : Fn → Stmt} {m : Mem} {G : Ghost} {l : Loc} {k : Nat} {s : Stmt} {F : Prop} {b : Nat → Nat}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Stat B] [Need B] [Tabs B] {P : Fn → Stmt} {m : Mem} {G : Ghost} {l : Loc} {k : Nat} {s : Stmt} {F : Prop} {b : Nat → Nat}
 
 structure GroupKnown (Φ : Table) (G : Ghost) (S : DSkel) (rb : RawBlock) (ps : List Name) (g w cv n : Nat) : Prop where
   count : (S.groupAt Φ rb (selfLevels rb.params) S.np g).params.length = n
   head : ∃ a, G.term w = some ((Tree.const a (S.groupAt Φ rb (selfLevels rb.params) S.np g).levels).apps (S.groupAt Φ rb (selfLevels rb.params) S.np g).params)
   const : ∃ a T, G.term cv = some (.const a (S.groupAt Φ rb (selfLevels rb.params) S.np g).levels) ∧ Φ.typeOf a = some ((S.record Φ rb g).params, T)
-  ne : cv ≠ 0
+  ne : cv ≠ 2 ^ 31
   levels : ((Tree.const .anonymous (S.groupAt Φ rb (selfLevels rb.params) S.np g).levels).apps (S.groupAt Φ rb (selfLevels rb.params) S.np g).params).levelsIn ps
 
 def atGroup (S : DSkel) (Φ : Table) (rb : RawBlock) (g : Nat) (c : Name) : Tree :=
@@ -48,7 +46,7 @@ variable {S : DSkel} {rb : RawBlock} {ps : List Name} {g w cv n : Nat} (K : Grou
 include K
 
 theorem GroupKnown.levels_at (c : Name) : (atGroup S Φ rb g c).levelsIn ps := by
-  obtain ⟨h1, h2⟩ := Tree.levelsIn_of_apps K.levels
+  obtain ⟨h1, h2⟩ := Tree.levelsIn_args K.levels
   have : ∀ {as : List Tree} {t : Tree}, t.levelsIn ps → (∀ a ∈ as, a.levelsIn ps) → (t.apps as).levelsIn ps := by
     intro as; induction as with
     | nil => exact fun h _ => h
@@ -56,11 +54,11 @@ theorem GroupKnown.levels_at (c : Name) : (atGroup S Φ rb g c).levelsIn ps := b
   exact this h1 h2
 
 theorem GroupKnown.level (D : Nat) : ∀ u ∈ (S.groupAt Φ rb (selfLevels rb.params) D g).levels, u.levelsIn ps := by
-  have h1 := (Tree.levelsIn_of_apps K.levels).1
+  have h1 := (Tree.levelsIn_args K.levels).1
   rw [(DSkel.groupAt_levels (S := S) (Φ := Φ) (b := rb) (ls := selfLevels rb.params) D S.np g).1]
   simpa only [Tree.levelsIn, List.all_eq_true] using h1
 
-theorem GroupKnown.lifted {N : Naming} {e E s : Nat} {w' : Tree} {f : Frm} {c : Name} {t : Tree} (h : FrameIs N Φ m G e w' 0 s 0 0 ps f)
+theorem GroupKnown.lifted {N : Naming} {e E s : Nat} {w' : Tree} {f : Frm} {c : Name} {t : Tree} (h : FrameIs N Φ m G e w' 0 s 0 (2 ^ 31) ps f)
     (hN : ∀ {us}, N.own ps us → Whole ps us) (hw : w'.levelsIn ps) (hS : S.InstsOK Φ rb) (hE : S.np + s = E) (r : RowIs Φ m G e 0 (atGroup S Φ rb g c) t) :
     Written (Ann Φ) ps ((Tree.const c (S.groupAt Φ rb (selfLevels rb.params) E g).levels).apps (S.groupAt Φ rb (selfLevels rb.params) E g).params) t := by
   obtain ⟨n', hn⟩ := (atGroup S Φ rb g c).reads_bdd

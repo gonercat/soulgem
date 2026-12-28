@@ -6,7 +6,6 @@ enum { V_SORT = 1, V_LIT, V_STR, V_BYTES, V_VAR, V_LAM, V_PI, V_CAPP, V_HAPP, V_
 enum { K_APP, K_LAM, K_PI, K_BVAR, K_SORT, K_CONST, K_LET, K_PROJ, K_NAT, K_STR, K_BYTES };
 enum { D_AXIOM = 3, D_THM = 1, D_IND = 2, D_DEF = 4, C_TYPE = 2, C_CTOR, C_REC, C_QUOT };
 #define NONE 0xffffffffu
-#define NOPE NONE
 #define BLANK 1
 #define WINTAG 0x40000000u
 #define K1 0x9e3779b97f4a7c15ull
@@ -16,7 +15,6 @@ AI u32 na_(u64 n) { return (u32)(n >> 31) & 0x7fffffff; }
 AI u32 nb_(u64 n) { return (u32)n & 0x7fffffff; }
 AI u32 la_(u64 n) { return (u32)(n >> 27) & 0x7fffffff; }
 #define GL(i) (((const volatile u64 *)gl)[i])
-#define EPOCH ((u32)GL(4))
 #define KIND(v) (RD_vh(v) >> 28)
 #define NARGS(v) (RD_vh(v) >> 16 & 4095)
 #define BOUND(v) (RD_vh(v) & 0xffff)
@@ -51,8 +49,7 @@ AI u32 goalpair(u32 k, u32 i, u32 side) { u64 x = gp[ga[k - 1] + 1 + i]; return 
 
 enum { GO_CORE, GO_CHEAP, GO_WHNF, GO_UNFOLD, GO_DELTA, GO_KNOWN, GO_NATLIT, GO_NATRED, GO_PRED };
 extern u64 W_eqpush(u64, u64), W_eqone(u64, u64), W_eqgo(u64, u64, u64), W_eqclose(u64), W_eqcong(u64, u64), W_eqproof(u64, u64), W_eqbind(u64, u64), W_eqext(u64, u64),
-  W_eqstruct(u64, u64), W_record(u64), W_mark(u64), W_reset(void), W_again(void), W_note(u64, u64, u64), W_make(u64, u64, u64, u64);
-extern void drive(u32 from, u32 to);
+  W_eqstruct(u64, u64), W_record(u64), W_mark(u64), W_typing(u64), W_reset(void), W_again(void), W_note(u64, u64, u64), W_make(u64, u64, u64, u64);
 #define GAP (1ull << 31)
 #define NOTED (GAP + (1 << 13))
 

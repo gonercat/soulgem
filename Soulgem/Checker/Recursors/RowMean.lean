@@ -10,7 +10,7 @@ set_option autoImplicit true
 
 namespace Soulgem.GateR.Red
 
-open R Metalean
+open R
 
 variable {M m : Mem} {w : Nat → Tree} {ds : List Decl} {f : File} {Φ : Table}
 
@@ -44,12 +44,10 @@ structure Filled (M m : Mem) : Prop where
     gcAt M j 1 = 4 ∧ (∃ z < gcAt M j 7, y = cellR m j 2 + z) ∨ gcAt M j 1 = 5 ∧ y = cellR m j 2)
   values : ∀ j < constCount M, rd M .ck (j + 1) = 4 → rd M .cp (j + 1) ≠ 0 → Shut M (rd M .cp (j + 1) - 1)
 
-theorem level_pos {a b : RawLevel} (H : ∀ (ℓ : Nat) (lv : Name → Level ℓ) (ν : Param ℓ → Nat), (b.eval lv).eval ν = 0 → (a.eval lv).eval ν = 0)
-    (ha : ¬ LevelEq a .zero) : ¬ LevelEq b .zero := fun hb => ha fun {ℓ} lv => Level.ext fun ν => by
-  rw [H ℓ lv ν (by rw [hb lv]; rfl)]; rfl
+theorem level_pos {a b : RawLevel} (H : ∀ v, b.at v = 0 → a.at v = 0)
+    (ha : ¬ LevelEq a .zero) : ¬ LevelEq b .zero := fun hb => ha fun v => H v (hb v)
 
-theorem not_zero {a : RawLevel} (h : (a.eval fun _ => Level.succ (.zero : Level 0)).eval (fun _ => 0) ≠ 0) : ¬ LevelEq a .zero := fun e =>
-  h (by rw [e]; rfl)
+theorem not_zero {a : RawLevel} (h : (a.at fun _ => 1) ≠ 0) : ¬ LevelEq a .zero := fun e => h (e _)
 
 theorem strip_add : ∀ {a b : Nat} {t u : Tree}, t.strip (a + b) = some u → ∃ r, t.strip a = some r ∧ r.strip b = some u
   | 0, b, _, _, e => ⟨_, rfl, by rwa [Nat.zero_add] at e⟩
@@ -287,7 +285,7 @@ theorem rec_row {j : Nat} (hj : j < constCount M) (hc : flag M j 0 = false) {c0 
     | leaf _ k' => omega
   obtain ⟨l1, l2, wl⟩ := this
   rw [tree_pi d3 l1 l2] at w2
-  refine ⟨t, _, ⟨⟨⟨b, h1⟩, safe_type h hf hP F K hj hc (Nat.lt_trans wf.1 (by decide)), shut_closed wf.2 H.shut, w2⟩, ?_, ?_, ?_⟩, ⟨by omega, wl⟩, d3, d1⟩
+  refine ⟨t, _, ⟨⟨safe_type h hf hP F K hj hc (Nat.lt_trans wf.1 (by decide)), shut_closed wf.2 H.shut, w2⟩, ?_, ?_, ?_⟩, ⟨by omega, wl⟩, d3, d1⟩
   · rw [ha, e1, H.count]; rfl
   · rw [ha, e1]; rfl
   · rw [ha, e0, d2]
@@ -350,11 +348,10 @@ theorem name_ne {j : Nat} (hj : j < constCount M) (hc : flag M j 0 = false) (hk 
     simp only [constName] at e
     simp [constOf, e, quotType] at q1
 
-include Rd Fl Pt hp in
+include Rd Fl Pt in
 /-- What the filled rows say of the file. -/
-theorem red_rows {nm' : Nat → Name} {C : Fixed Φ} (Rd' : Reads M nm' G) (B : Brought M w (rd m .ci) G) (hpf : C.pf = f.proof)
-    (forms : ∀ v, 1 < v → Is m v → FormOk m G (theBlocks Φ) v) : RedRows m G (theBlocks Φ) := by
-  have hB : (theBlocks Φ).Elim := theBlocks_elim hp.noAtoms
+theorem red_rows {J : Judge Φ} [J.Lawful] (hB : J.Facts) {nm' : Nat → Name} {C : Fixed Φ} (Rd' : Reads M nm' G) (B : Brought M w (rd m .ci) G) (hpf : C.pf = f.proof)
+    (forms : ∀ v, 1 < v → Is m v → FormOk J m G v) : RedRows m G J := by
   have row := fun {a c} => row_of h hf hP F K Rd Fl Pt (a := a) (c := c)
   refine ⟨fun x c hn h0 => ?_, fun a c hn h0 h1 h2 => ?_, fun a c hn h0 h1 h2 => ?_, fun a S hn h0 h1 h2 => ?_, fun a S hn h0 h1 => ?_,
     fun a c hn h0 h1 => ?_, forms⟩
@@ -389,9 +386,9 @@ theorem red_rows {nm' : Nat → Name} {C : Fixed Φ} (Rd' : Reads M nm' G) (B : 
         rw [ru_eq x (by decide), ez, q2, rr, Pt.kept _ fj fc (Nat.lt_trans ((h.wf i' hi').low (by omega)).1 (by decide)), Nat.mul_comm]; exact q3
       rcases cs with ⟨k, a0, a1⟩ | ⟨k, a0, a1⟩
       · rw [show constName M j' = `Quot.lift by rw [← e2]; exact (quot_name fq).2.1 (by rw [k]; rfl)]
-        exact ruleOk_lift hq (by rw [er]; exact a0) (by rw [er]; exact a1) r1 r2 r3 r4
+        exact ruleOk_lift hB hq (by rw [er]; exact a0) (by rw [er]; exact a1) r1 r2 r3 r4
       · rw [show constName M j' = `Quot.ind by rw [← e2]; exact (quot_name fq).2.2 (by rw [k]; rfl)]
-        exact ruleOk_ind hq (by rw [er]; exact a0) (by rw [er]; exact a1) r1 r2 r3 r4
+        exact ruleOk_ind hB hq (by rw [er]; exact a0) (by rw [er]; exact a1) r1 r2 r3 r4
   · -- eta
     rcases row hn with z | ⟨j, hj, hc, ea, rfl, er⟩
     · exact absurd (z 0 (by decide)) h0
@@ -480,7 +477,7 @@ theorem red_rows {nm' : Nat → Name} {C : Fixed Φ} (Rd' : Reads M nm' G) (B : 
           obtain ⟨c1, b1, b2⟩ := B.value i hi g (Nat.not_lt.mp low) (by rw [← ea]; exact e) h1
           rw [← R.termAt_high (m := M) (w := w) c1] at b1 b2
           rw [b1] at ht; cases ht; exact b2
-      refine defOk_def hB.laws.lawful hd (hp.atoms _ (Φ.mem_of_decl hd) _ (by simp [RawDecl.trees])) closed ?_
+      refine defOk_def hB hd closed ?_
       rw [q .cp (by decide) (by decide) (by decide), e]; exact ht
     · omega
     · omega

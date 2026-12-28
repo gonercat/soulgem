@@ -4,21 +4,22 @@ public import Soulgem.Checker.Infer.ContextOk
 
 @[expose] public section
 
+set_option linter.unusedSectionVars false
+
 namespace Soulgem.R
 
-open Metalean
+open Judge.Lawful
 
-variable {Φ : Table} {B : Blocks Φ} [Stat B] [Tabs B] {X : Fn → Stmt} {k n I F sp g J : Nat} {m m' : Mem} {G G' : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Stat B] [Tabs B] {X : Fn → Stmt} {k n I F sp g J : Nat} {m m' : Mem} {G G' : Ghost}
   {E E₂ τ : Nat → Nat} {tt ss A b : Tree} {W : Named B} {t v r r' x : Nat} {P Q : Named B → Tree → Prop} {M : Nat → Prop}
 
-structure Outs0 (B : Blocks Φ) [Stat B] [Tabs B] (X : Fn → Stmt) : Prop where
+structure Outs0 (B : Judge Φ) [Stat B] [Tabs B] (X : Fn → Stmt) : Prop where
   hosts : Hosts B
   spares : Spares (IP X) outer own (8 :: 9 :: Stat.gls B)
   inside : ∀ j, Inside B (IP X) j
   outside : ∀ j, Outside B (IP X) j
   help : ∀ j, Helpers B (IP X) j
   const : ConstLaw B
-  lit : ∀ {m G I l}, Stat.seen B m G I (.lit l) → ∀ w : World B, w.Sat (.lit l) → w.IsTyped (.lit l)
   leaf : ∀ {m G c a b t}, Inv m G B → c = 2 ∨ c = 3 ∨ c = 4 → rd m .gl (c + 14) ≠ 0 → G.leaf c a b = some t → t.Closed →
     rd m .gl (c + 14) < 2 ^ 32 ∧ ∃ T, G.con (rd m .gl (c + 14)) 0 = some (T, []) ∧ TyOnly B t (.const T [])
   zero : ∀ {m G b t}, Inv m G B → G.leaf 1 0 b = some t → t = .sort .zero
@@ -26,7 +27,7 @@ structure Outs0 (B : Blocks Φ) [Stat B] [Tabs B] (X : Fn → Stmt) : Prop where
     ∃ k, G.name (rd m .rr (rd m .ci a * 4 + 1) - 1) = some k ∧ rd m .rr (rd m .ci a * 4 + 1) - 1 < 2 ^ 31 ∧
       ProjLaw B S k (rd m .rr (rd m .ci a * 4 + 2)) (rd m .rr (rd m .ci a * 4 + 3) % 2 = 1)
 
-structure Outs (B : Blocks Φ) [Stat B] [Tabs B] (X : Fn → Stmt) : Prop extends Outs0 B X where
+structure Outs (B : Judge Φ) [Stat B] [Tabs B] (X : Fn → Stmt) : Prop extends Outs0 B X where
   imax : ∀ j, ImaxSpec B (IP X) j
   typeof : ∀ j, TypeofSpec B (IP X) j
   projty : ∀ j, ProjtySpec B (IP X) j
@@ -76,11 +77,11 @@ theorem HasTy.whnf {s : Tree} (h : HasTy m G n r W s) (h1 : kind m r = 11 → r'
   by_cases hk : kind m r = 11
   · rwa [h1 hk]
   · obtain ⟨T, h3, s3, b3, h4⟩ := h.fill hk
-    obtain ⟨u, h5, h6⟩ := h2.2 W T h3 (h4.good s3)
-    exact .inl ⟨u, h5, h6.1.sat s3, b3.supp h6.1, h4.red s3 h6⟩
+    obtain ⟨u, h5, h6⟩ := h2.2 W T h3 (World.IsType.good (regular h4) s3)
+    exact .inl ⟨u, h5, h6.1.sat s3, b3.supp h6.1, World.HasType.red h4 s3 h6⟩
 
 theorem jd_var {i : Nat} : Jd m G B n E τ I (.bvar i) (HasTy m G n (τ i)) := by
-  intro _ ps us _ W ρ he _
+  intro _ ps us _ W ρ he _ _
   obtain ⟨T, h1, h2, h3, h4⟩ := (he.entry i rfl).ty
   exact .inl ⟨T, h1, h3, h4, h2⟩
 
@@ -341,7 +342,7 @@ theorem owe_ok (H : Hosts B) : OweSpec B (IP X) k := by
   refine wp_seq (wp_set (wp_seq (wp_need fun h31 => wp_seq (wp_store (wp_seq (wp_store (wp_seq (wp_store (wp_store ?_)))))))))
   evloc at h31
   evloc
-  generalize Nat.mod _ _ / 2 ^ 48 = i
+  generalize Exp.eval _ _ (hashRow _) = i
   generalize hj : rd m .gl 8 = j at *
   have e1 : (j + 1) % 2 ^ 64 = j + 1 := by omega
   rw [e1]
@@ -372,7 +373,7 @@ theorem owe_ok (H : Hosts B) : OweSpec B (IP X) k := by
     rcases hc with rfl | rfl | rfl | rfl | rfl <;> simp [rd_wr]
   have p : Pairs m m' := ⟨by omega, fun i hi => by
     rw [oa i (by omega), ob i (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]; exact ⟨rfl, rfl⟩⟩
-  have R := rows_own H hI hq hg p fun c hc => hr c (by simp at hc ⊢; tauto)
+  have R := rows_own H hI hq hg p fun c hc => hr c (by simp at hc ⊢; grind)
   refine ⟨fun F sp => ⟨own_step H hI hq hg p R, fun i _ => hr _ (by simp) i, fun i _ _ _ => hq _ (by decide) (by decide) i, p, g9,
     stat_own hq hg⟩, fun o => ?_⟩
   have := o j (by omega)

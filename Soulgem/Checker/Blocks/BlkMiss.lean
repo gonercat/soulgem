@@ -8,25 +8,14 @@ public import Soulgem.Checker.Evaluate.ClosureOk
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {m : Mem} {G : Ghost} {l : Loc}
-
-theorem lift_misses {s : Nat} {t : Tree} : ∀ {c i}, (t.lift s c).reads i → i < c ∨ c + s ≤ i := by
-  induction t with
-  | bvar j => intro c i h; simp only [Tree.lift, Tree.reads] at h; split at h <;> omega
-  | atom | sort | const | lit => exact fun h => h.elim
-  | app a b h1 h2 => exact fun h => h.elim h1 h2
-  | lam a b h1 h2 | pi a b h1 h2 => exact fun h => h.elim h1 fun h => by have := h2 h; omega
-  | letE a v b h1 h2 h3 => exact fun h => h.elim h1 fun h => h.elim h2 fun h => by have := h3 h; omega
-  | proj S i e ih => exact fun h => ih h
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {m : Mem} {G : Ghost} {l : Loc}
 
 theorem bit_zero {x i : Nat} (h : x / 2 ^ i % 2 ^ 1 = 0) : x.testBit i = false := by
   rw [Nat.testBit_eq_decide_div_mod_eq]; simpa using h
 
 def misses (t i r : Exp) : Cnd :=
   (.not (wideE (L .mk t)) ⋏ (.not (i ≺ #30) ⋎ .low 1 (.shrv (L .mk t) i) ≐ #0)) ⋎
-  (wideE (L .mk t) ⋏ (.not (i ≺ rangeE (L .mk t)) ⋎ (i ≺ #16 ⋏ .low 1 (.shrv (L .mk t) i) ≐ #0))) ⋎
+  (wideE (L .mk t) ⋏ (.not (i ≺ rangeE (L .mk t)) ⋎ (i ≺ #14 ⋏ .low 1 (.shrv (L .mk t) i) ≐ #0))) ⋎
   (r ≺ C 160 ⋏ i ≺ #(2 ^ 15) ⋏ .low 32 (L .xg r) ≐ t ⋏ .low 32 (L .xe r) ≐ .shl 17 i ⊞ #11)
 
 theorem misses_ok (N : Naming) [CmpHost N B] (hI : Inv m G B) {t i r : Exp} {tt : Tree} (ht : G.term (t.eval m l) = some tt) (h : (misses t i r).holds m l) :
@@ -57,9 +46,9 @@ theorem misses_ok (N : Naming) [CmpHost N B] (hI : Inv m G B) {t i r : Exp} {tt 
     have a3 : w / 2 ^ 17 % 2 ^ 15 = d := by omega
     rw [a1, a2, a3] at e4
     have e5 : (gg.instL f.ps₀ f.us₀).lift 1 d = tt.instL f.ps₀ f.us₀ := e4.rel
-    have hr' := (Tree.reads_instL' (ps := f.ps₀) (us := f.us₀)).mpr hr
+    have hr' := (Tree.reads_instL f.ps₀ f.us₀ _ _).mpr hr
     rw [← e5] at hr'
-    have := lift_misses hr'
+    have := Tree.lift_reads.mp hr'
     omega
 
 end Soulgem.R.Blk

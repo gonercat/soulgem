@@ -6,8 +6,6 @@ public import Soulgem.Checker.Blocks.RecRow
 
 namespace Soulgem
 
-open Metalean
-
 variable {A : Name → Nat → Prop}
 
 namespace DSkel

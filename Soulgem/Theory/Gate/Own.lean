@@ -1,7 +1,14 @@
 module
 
 public import Soulgem.Theory.Gate.GateFacts
-public import Soulgem.Theory.Truth.Main
+public import Soulgem.Theory.Truth.Truth
+public import Soulgem.Theory.Typing.Close
+public import Soulgem.Theory.Typing.Facts
+public import Soulgem.Theory.Truth.Words
+public import Soulgem.Theory.Typing.NoFalse
+public import Soulgem.Theory.Typing.Literals
+public import Soulgem.Theory.Gate.Fixed
+public import Soulgem.Theory.Typing.Translate
 
 /-! In a gate table, what the file declares as Lean does is Lean's own record. -/
 
@@ -11,40 +18,34 @@ namespace Soulgem
 
 open File (standardAxioms)
 
-open Metalean
-
 variable {Φ : Table} {f : File}
 
 theorem Literal.mem_number {b : Bool} {n : Name} :
     n ∈ names.number b ↔ n = `Nat.zero ∨ b = true ∧ n = `Nat.succ := by
   cases b <;> simp [names.number]
 
-theorem Literal.mem_item {b : Bool} {n : Name} :
-    n ∈ names.item b ↔ n = `List.cons ∨ n = `UInt8.ofNat ∨ n = `Nat.zero ∨ b = true ∧ n = `Nat.succ := by
-  simp [names.item, mem_number]
-
 theorem natTree_names {k : Nat} {n : Name} : n ∈ (natTree k).names ↔ n = `Nat.zero ∨ k ≠ 0 ∧ n = `Nat.succ := by
   induction k with
   | zero => simp [natTree, Tree.names]
   | succ k ih =>
-    simp only [natTree, Tree.names, Set.mem_union, Set.mem_singleton_iff, ih, ne_eq, Nat.add_one_ne_zero,
+    simp only [natTree, Tree.names, Set.mem, ih, ne_eq, Nat.add_one_ne_zero,
       not_false_eq_true, true_and]
-    tauto
+    grind
 
 theorem list_names {A : Tree} {ts : List Tree} {n : Name} : n ∈ (Tree.list A ts).names ↔
     n = `List.nil ∨ n ∈ A.names ∨ ts ≠ [] ∧ n = `List.cons ∨ ∃ t ∈ ts, n ∈ t.names := by
   induction ts with
-  | nil => simp only [Tree.list, Tree.names, Set.mem_union, Set.mem_singleton_iff]; simp
+  | nil => simp only [Tree.list, Tree.names, Set.mem]; simp
   | cons a ts ih =>
-    simp only [Tree.list, Tree.names, Set.mem_union, Set.mem_singleton_iff, ih]
+    simp only [Tree.list, Tree.names, Set.mem, ih]
     simp only [List.mem_cons, exists_eq_or_imp, ne_eq, reduceCtorEq, not_false_eq_true, true_and]
-    tauto
+    grind
 
 theorem bytesTree_names {bs : List UInt8} {n : Name} : n ∈ (Tree.bytesTree bs).names ↔
-    n ∈ Literal.names.array ∨ bs ≠ [] ∧ n ∈ Literal.names.item (bs.any (· ≠ 0)) := by
+    n ∈ (Literal.bytes bs).names := by
   have h : (∃ t ∈ bs.map Tree.byte, n ∈ t.names) ↔
       bs ≠ [] ∧ (n = `UInt8.ofNat ∨ n = `Nat.zero) ∨ (bs.any (· ≠ 0)) = true ∧ n = `Nat.succ := by
-    simp only [List.mem_map, exists_exists_and_eq_and, Tree.names, Set.mem_union, Set.mem_singleton_iff, natTree_names,
+    simp only [List.some_map, Tree.names, Set.mem, natTree_names,
       List.any_eq_true, decide_eq_true_eq]
     constructor
     · rintro ⟨b, hb, h | h | ⟨h, h'⟩⟩
@@ -56,23 +57,13 @@ theorem bytesTree_names {bs : List UInt8} {n : Name} : n ∈ (Tree.bytesTree bs)
         exact ⟨b, hb, h'.imp_right .inl⟩
       · exact ⟨b, hb, .inr (.inr ⟨fun e => h (UInt8.toNat_inj.mp e), h'⟩)⟩
   have h0 : (bs.any (· ≠ 0)) = true → bs ≠ [] := by rintro h rfl; simp at h
-  simp only [Tree.bytesTree, Tree.names, Set.mem_union, Set.mem_singleton_iff, list_names, h, Literal.mem_item,
-    Literal.names.array, List.mem_cons, List.not_mem_nil, or_false, ne_eq, List.map_eq_nil_iff] at h0 ⊢
-  tauto
-
-theorem utf8_positive {cs : List Char} :
-    ((Tree.utf8Of cs).any (· ≠ 0)) = true → (cs.any (·.toNat ≠ 0)) = true := by
-  simp only [List.any_eq_true, List.mem_flatMap, decide_eq_true_eq]
-  rintro ⟨b, ⟨c, hc, hb⟩, h⟩
-  refine ⟨c, hc, fun e => h ?_⟩
-  obtain rfl : c = Char.ofNat 0 := Char.toNat_inj.mp e
-  have : String.utf8EncodeChar (Char.ofNat 0) = [0] := by decide
-  rw [this] at hb
-  exact List.mem_singleton.mp hb
+  simp only [Tree.bytesTree, Tree.names, Set.mem, list_names, h, Literal.names, List.mem_append,
+    List.mem_cons, List.not_mem_nil, or_false, ne_eq, List.map_eq_nil_iff] at h0 ⊢
+  by_cases hb : bs = [] <;> simp only [hb, ite_true, ite_false, List.mem_append, List.mem_cons, List.not_mem_nil, or_false, Literal.mem_number] <;> grind
 
 theorem charTree_names {cs : List Char} {n : Name} : (∃ t ∈ cs.map Tree.charTree, n ∈ t.names) ↔
     cs ≠ [] ∧ (n = `Char.ofNat ∨ n = `Nat.zero) ∨ (cs.any (·.toNat ≠ 0)) = true ∧ n = `Nat.succ := by
-  simp only [List.mem_map, exists_exists_and_eq_and, Tree.names, Set.mem_union, Set.mem_singleton_iff,
+  simp only [List.some_map, Tree.names, Set.mem,
     natTree_names, List.any_eq_true, decide_eq_true_eq]
   constructor
   · rintro ⟨b, hb, h | h | ⟨h, h'⟩⟩
@@ -84,52 +75,21 @@ theorem charTree_names {cs : List Char} {n : Name} : (∃ t ∈ cs.map Tree.char
       exact ⟨b, hb, h'.imp_right .inl⟩
     · exact ⟨b, hb, .inr (.inr ⟨h, h'⟩)⟩
 
-theorem utf8Of_ne_nil {cs : List Char} (h : cs ≠ []) : Tree.utf8Of cs ≠ [] := fun e => by
-  obtain ⟨c, hc⟩ := List.exists_mem_of_ne_nil _ h
-  have h2 := congrArg List.length (List.flatMap_eq_nil_iff.mp e c hc)
-  simp only [String.length_utf8EncodeChar, List.length_nil] at h2
-  have := c.utf8Size_pos; omega
-
-theorem strTree_names {cs : List Char} {n : Name} (h0 : cs ≠ []) :
-    n ∈ Literal.names.array ∨ n = `Char.ofNat ∨ n ∈ Literal.names.item (cs.any (·.toNat ≠ 0)) ∨ n = `Char ↔
-      n ∈ (Tree.bytesTree (Tree.utf8Of cs)).names ∨ n ∈ (Tree.list Tree.char (cs.map Tree.charTree)).names := by
-  have h1 := utf8_positive (cs := cs)
-  have hA : n = `List.nil → n ∈ Literal.names.array := by rintro rfl; simp [Literal.names.array]
-  have hc : Tree.char.names = {`Char} := rfl
-  have h2 := utf8Of_ne_nil h0
-  have h3 : cs.map Tree.charTree ≠ [] := by simpa using h0
-  simp only [bytesTree_names, list_names, charTree_names, Literal.mem_item, hc, Set.mem_singleton_iff, h0, h2, h3, ne_eq,
-    not_false_eq_true, true_and]
-  generalize (n ∈ Literal.names.array) = a, (n = `Char.ofNat) = b, (n = `List.cons) = c, (n = `UInt8.ofNat) = d,
-    (n = `Nat.zero) = e, (n = `Nat.succ) = g, (n = `Char) = i, (n = `List.nil) = j at *
-  tauto
-
 theorem Literal.names_expand {l : Literal} {n : Name} : n ∈ l.names ↔ n ∈ (Φ.expand l).names := by
   cases l with
   | nat k => simp [Literal.names, mem_number, Table.expand, natTree_names]
-  | bytes bs =>
-    rw [Table.expand, bytesTree_names, Literal.names, List.mem_append]
-    split <;> simp [*]
+  | bytes bs => exact bytesTree_names.symm
   | str s =>
-    by_cases hs : s = ""
-    · subst hs
-      simp only [Table.expand, Tree.strTree, Tree.names, Set.mem_union, Set.mem_singleton_iff, bytesTree_names,
-        list_names, Literal.names, List.mem_append, List.mem_cons, List.not_mem_nil, or_false, ite_true]
-      simp [Tree.utf8Of, Literal.names.array]
-      tauto
-    · have h := strTree_names (n := n) (cs := s.toList) (by simpa using hs)
-      simp only [Table.expand, Tree.strTree, Tree.names, Set.mem_union, Set.mem_singleton_iff, or_assoc,
-        Literal.names, List.mem_append, List.mem_cons, List.not_mem_nil, false_or, hs, ite_false] at h ⊢
-      generalize (n ∈ Literal.names.array) = a, (n = `Char.ofNat) = b, (n ∈ (Tree.bytesTree _).names) = c,
-        (n ∈ (Tree.list _ _).names) = d, (n ∈ Literal.names.item _) = f, (n = `String.ofByteArray) = i,
-        (n = `ByteArray.IsValidUTF8.intro) = j, (n = `Eq.refl) = k, (n = `Char) = e, (n = `ByteArray) = g at h ⊢
-      tauto
+    have h0 : (s.toList.any (·.toNat ≠ 0)) = true → s ≠ "" := by rintro h rfl; simp at h
+    simp only [Table.expand, Tree.strTree, Tree.names, Set.mem, list_names, charTree_names, Literal.names, List.mem_append,
+      List.mem_cons, List.not_mem_nil, or_false, ne_eq, List.map_eq_nil_iff, String.toList_eq_nil_iff] at h0 ⊢
+    by_cases hs : s = "" <;> simp only [hs, ite_true, ite_false, List.mem_append, List.mem_cons, List.not_mem_nil, or_false, Literal.mem_number] <;> grind
 
 theorem Tree.names_uses {t : Tree} {n : Name} (h : n ∈ t.names) : n ∈ t.uses := by
-  induction t <;> simp_all [Tree.names, Tree.uses] <;> tauto
+  induction t <;> simp_all [Tree.names, Tree.uses] <;> grind
 
 theorem Tree.names_consts {t : Tree} {n : Name} (h : n ∈ t.names) : Φ.home n ∈ t.consts Φ := by
-  induction t <;> simp_all [Tree.names, Tree.consts] <;> tauto
+  induction t <;> simp_all [Tree.names, Tree.consts] <;> grind
 
 theorem Tree.consts_uses {t : Tree} {y : Name} (h : y ∈ t.consts Φ) : ∃ n ∈ t.uses, Φ.home n = y := by
   induction t with
@@ -160,8 +120,8 @@ def standardNeeds (c : Name) : List Name :=
   else if c = `Classical.choice then [`Classical.choice, `Nonempty]
   else [`Quot.sound, `Eq, `Quot]
 
-theorem eq_consts (h : Φ.decl `Eq = some (.block (eqRaw Φ.version))) {y : Name}
-    (hy : y ∈ (RawDecl.block (eqRaw Φ.version)).consts Φ) : y = `Eq := by
+theorem eq_consts {p : Name} (h : Φ.decl `Eq = some (.block (eqRaw Φ.version p))) {y : Name}
+    (hy : y ∈ (RawDecl.block (eqRaw Φ.version p)).consts Φ) : y = `Eq := by
   have h1 := Φ.home_of_declares h (c := `Eq) (by simp [RawDecl.declares, RawBlock.names, eqRaw])
   have h2 := Φ.home_of_declares h (c := `Eq.refl)
     (by simp [RawDecl.declares, RawBlock.names, eqRaw])
@@ -174,8 +134,8 @@ theorem iff_consts (h : Φ.decl `Iff = some (.block (iffRaw Φ.version))) {y : N
     (by simp [RawDecl.declares, RawBlock.names, iffRaw])
   simpa [RawDecl.consts, RawBlock.trees, RawBlock.members, iffRaw, Tree.consts, h1, h2] using hy
 
-theorem nonempty_consts (h : Φ.decl `Nonempty = some (.block (nonemptyRaw Φ.version))) {y : Name}
-    (hy : y ∈ (RawDecl.block (nonemptyRaw Φ.version)).consts Φ) : y = `Nonempty := by
+theorem nonempty_consts {p : Name} (h : Φ.decl `Nonempty = some (.block (nonemptyRaw Φ.version p))) {y : Name}
+    (hy : y ∈ (RawDecl.block (nonemptyRaw Φ.version p)).consts Φ) : y = `Nonempty := by
   have h1 := Φ.home_of_declares h (c := `Nonempty)
     (by simp [RawDecl.declares, RawBlock.names, nonemptyRaw])
   have h2 := Φ.home_of_declares h (c := `Nonempty.intro)
@@ -200,7 +160,7 @@ theorem standardNeeds_closed {c : Name} (hc : c ∈ standardAxioms)
       have e2 := home h2 (by simp [RawBlock.names, iffRaw])
       have e3 := home h3 (by simp [RawBlock.names, eqRaw])
       simp [RawDecl.consts, propextRaw, Tree.consts, e2, e3] at hy
-      tauto
+      grind
     · cases hd.symm.trans h2; exact .inr (.inl (iff_consts h2 hy))
     · cases hd.symm.trans h3; exact .inr (.inr (eq_consts h3 hy))
   · obtain ⟨h1, h2⟩ := h
@@ -208,7 +168,7 @@ theorem standardNeeds_closed {c : Name} (hc : c ∈ standardAxioms)
     · cases hd.symm.trans h1
       have e2 := home h2 (by simp [RawBlock.names, nonemptyRaw])
       simp [RawDecl.consts, choiceRaw, Tree.consts, e2] at hy
-      tauto
+      grind
     · cases hd.symm.trans h2; exact .inr (nonempty_consts h2 hy)
   · obtain ⟨h1, h2, h3⟩ := h
     have e2 := home h2 (by simp [RawBlock.names, eqRaw])
@@ -217,7 +177,7 @@ theorem standardNeeds_closed {c : Name} (hc : c ∈ standardAxioms)
       have e3 := Φ.home_of_declares h3 (c := `Quot) (by simp [RawDecl.declares, quotNames])
       have e4 := Φ.home_of_declares h3 (c := `Quot.mk) (by simp [RawDecl.declares, quotNames])
       simp [RawDecl.consts, quotSoundRaw, Tree.consts, e2, e3, e4] at hy
-      tauto
+      grind
     · cases hd.symm.trans h2; exact .inr (.inl (eq_consts h2 hy))
     · cases hd.symm.trans h3
       simp [RawDecl.consts, e2] at hy
@@ -242,7 +202,7 @@ theorem blockOf_spec {look : Name → Option Info} {t : IndType} {b : RawBlock}
     cases j <;> cases hk
     exact ⟨t', ht, hj⟩
   · split at h2
-    swap
+    rotate_left
     · cases h2
     obtain ⟨c, hc, h⟩ := (mapM_some h2).2 t' ht
     obtain ⟨j, hj, hk⟩ := Option.bind_eq_some_iff.mp h
@@ -354,7 +314,7 @@ theorem line_decl {q : Name} {r : RawDecl} (h : (q, r) ∈ Φ.lines) (hr : r ≠
   | «axiom» | «def» | «opaque» | thm =>
     all_goals
       rcases hP.mem_lines.mp h with ⟨i, hi, ls, h1, h2⟩ | ⟨_, h'⟩
-      swap
+      rotate_left
       · cases h'
       cases i with
       | plain c d p =>
@@ -375,7 +335,7 @@ theorem line_decl {q : Name} {r : RawDecl} (h : (q, r) ∈ Φ.lines) (hr : r ≠
             | obtain ⟨_, rfl, ⟨rfl, rfl, rfl⟩, rfl⟩ := h3
             | obtain ⟨_, rfl, ⟨rfl, rfl⟩, rfl⟩ := h3
             | obtain ⟨rfl, ⟨rfl, rfl⟩, rfl⟩ := h3
-            simp only [RawDecl.consts, Set.mem_union, Set.mem_empty_iff_false, or_false] at hy
+            simp only [RawDecl.consts, Set.mem, or_false] at hy
             simp only [Decl.uses, Decl.consts, List.flatMap_cons, List.flatMap_nil,
               List.append_nil, List.mem_append]
             first
@@ -428,33 +388,32 @@ theorem mem_declares {n y : Name} {r : RawDecl} (h : Φ.decl y = some r) (hn : �
 
 theorem needs_of_reaches {t y : Name} (ht : Φ.home t = t) (h : Reaches Φ f.proof t y) :
     (∃ n, f.Needs t n ∧ Φ.home n = y) ∨ y = `Eq ∧ Φ.decl `Eq = Φ.fixed `Eq := by
-  induction h with
-  | refl => exact .inl ⟨t, .self, ht⟩
-  | @tail x y _ hxy ih =>
-    have hxy : y ∈ ext Φ x (f.proof x) := hxy
-    cases hd : Φ.decl x with
-    | none => simp [ext, hd] at hxy
-    | some r =>
-      have hl := hP.decl_iff.mp hd
-      rcases ih with ⟨n, hn, hh⟩ | ⟨rfl, he⟩
-      · by_cases hr : r = .quot
-        · subst hr
-          have he := hP.eq (hP.quot_line hl).2
-          have he' : Φ.decl `Eq = some (.block (eqRaw Φ.version)) := by
-            rw [he]; simp [Table.fixed, fixedRecord]
-          have : y = Φ.home `Eq := by
-            simpa [ext, hd, hP.quot_proof hd, RawDecl.consts] using hxy
-          right
-          refine ⟨this.trans ?_, he⟩
-          exact Φ.home_of_declares he' (by simp [RawDecl.declares, RawBlock.names, eqRaw])
-        · obtain ⟨d, h1, _, h2, h3⟩ := hP.line_decl hl hr
-          obtain ⟨m, hm, hy⟩ := h3 y hxy
-          exact .inl ⟨m, .step hn h1 (h2 n (hP.mem_declares hd hh)) hm, hy⟩
-      · right
-        have he' : Φ.decl `Eq = some (.block (eqRaw Φ.version)) := by
+  refine h.keeps (P := fun x => (∃ n, f.Needs t n ∧ Φ.home n = x) ∨ x = `Eq ∧ Φ.decl `Eq = Φ.fixed `Eq) ?_ (.inl ⟨t, .self, ht⟩)
+  intro x y ih hxy
+  have hxy : y ∈ ext Φ x (f.proof x) := hxy
+  cases hd : Φ.decl x with
+  | none => simp [ext, hd] at hxy
+  | some r =>
+    have hl := hP.decl_iff.mp hd
+    rcases ih with ⟨n, hn, hh⟩ | ⟨rfl, he⟩
+    · by_cases hr : r = .quot
+      · subst hr
+        have he := hP.eq (hP.quot_line hl).2
+        have he' : Φ.decl `Eq = some (.block (eqRaw Φ.version (Φ.levelOf `Eq))) := by
           rw [he]; simp [Table.fixed, fixedRecord]
-        simp only [ext, he'] at hxy
-        exact absurd (eq_consts he' hxy.1) hxy.2
+        have : y = Φ.home `Eq := by
+          simpa [ext, hd, hP.quot_proof hd, RawDecl.consts] using hxy
+        right
+        refine ⟨this.trans ?_, he⟩
+        exact Φ.home_of_declares he' (by simp [RawDecl.declares, RawBlock.names, eqRaw])
+      · obtain ⟨d, h1, _, h2, h3⟩ := hP.line_decl hl hr
+        obtain ⟨m, hm, hy⟩ := h3 y hxy
+        exact .inl ⟨m, .step hn h1 (h2 n (hP.mem_declares hd hh)) hm, hy⟩
+    · right
+      have he' : Φ.decl `Eq = some (.block (eqRaw Φ.version (Φ.levelOf `Eq))) := by
+        rw [he]; simp [Table.fixed, fixedRecord]
+      simp only [ext, he'] at hxy
+      exact absurd (eq_consts he' hxy.1) hxy.2
 
 omit hP in
 theorem usual_of {c : Name} (h : f.Usual c) {d : Decl} (hd : d ∈ f.decls) (hc : c ∈ d.names) :
@@ -475,24 +434,10 @@ theorem own_of_usual {c : Name} (h : f.Usual c) {x : Name × RawDecl} (hx : x �
     unfold Table.Own
     rwa [Φ.home_of_mem hx hc]
 
-theorem standard_file {c : Const} (h : .axiom c false ∈ f.decls) (hc : c.name ∈ standardAxioms) :
-    f.Standard c.name := by
-  have h1 := hP.usualAxiom _ h hc
-  have key : ∀ n ∈ c.name :: c.type.uses, f.Usual n := fun n hn d hd hnd => by
-    obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hnd
-    exact d.usual_iff.mp (h1.2 d hd ⟨x, hx, hn⟩)
-  refine ⟨hc, key _ (.head _), fun c' u hc' hn n hu => ?_⟩
-  have := hP.unique_info (x := (!u, .plain c' (.axiom c'.params c'.type) none))
-    (y := (!false, .plain c (.axiom c.params c.type) none))
-    (List.mem_flatMap.mpr ⟨_, hc', by simp [Decl.infos]⟩)
-    (List.mem_flatMap.mpr ⟨_, h, by simp [Decl.infos]⟩) hn
-  simp only [Prod.mk.injEq, Info.plain.injEq] at this
-  exact key n (.tail _ (this.2.1 ▸ hu))
-
 theorem plain_safe {c : Const} {d : RawDecl} {p : Option Tree} (h : .plain c d p ∈ f.safe) :
     c.name ∈ Φ.safe := Table.mem_safe.mpr ⟨d, Φ.mem_of_decl (hP.plain h).1⟩
 
-theorem declared {B : Blocks Φ} {pf : Name → Option Tree} (hD : Derivable B pf) {c : Name}
+theorem declared {pf : Name → Option Tree} (hD : ClosedSet Φ pf Φ.safe) {c : Name}
     {d : RawDecl} (hd : Φ.decl c = some d) {n : Name}
     (hn : Φ.home n ∈ d.consts Φ ∨ d.statement ≠ none ∧ ∃ t ∈ pf c, Φ.home n ∈ t.consts Φ) :
     ∃ x ∈ Φ.lines, n ∈ x.2.declares x.1 := by
@@ -500,7 +445,7 @@ theorem declared {B : Blocks Φ} {pf : Name → Option Tree} (hD : Derivable B p
   have hs : Φ.home n ∈ Φ.safe := by
     by_cases h : Φ.home n = c
     · rwa [h]
-    refine hD.1 c hc _ ?_
+    refine hD c hc _ ?_
     unfold ext
     rw [hd]
     rcases hn with hn | ⟨h1, t, ht, hn⟩
@@ -516,31 +461,22 @@ theorem declared {B : Blocks Φ} {pf : Name → Option Tree} (hD : Derivable B p
     exact ⟨_, hd', hP.own_name hd'⟩
 
 omit hP in
-theorem home_of_fixed {h c : Name} {v : Version} {d : RawDecl} (hd : fixedRecord v h = some d)
-    (hc : c ∈ d.declares h) (hs : c ∈ [`Eq, `Iff, `Nonempty, `Quot]) : h = c := by
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hs
-  rcases fixedRecord_cases hd with h | h | h | h | h | h | h | h | h <;> obtain ⟨rfl, rfl⟩ := h <;>
-    rcases hs with rfl | rfl | rfl | rfl <;>
-    simp_all [RawDecl.declares, RawBlock.names, recNames, RawBlock.nnested, eqRaw, iffRaw,
-      nonemptyRaw, natRaw, falseRaw, quotNames]
+theorem needs_self {c : Name} (hc : c ∈ standardAxioms) : c ∈ standardNeeds c := by
+  simp only [standardAxioms, List.mem_cons, List.not_mem_nil, or_false] at hc
+  rcases hc with rfl | rfl | rfl <;> simp [standardNeeds]
 
-theorem standard {c : Name} (hc : c ∈ StandardAxioms) {ps : List Name} {A : Tree} (hd : Φ.decl c = some (.axiom ps A))
+theorem standard {c : Name} (hc' : c ∈ standardAxioms) (hs : ∀ a ∈ standardNeeds c, f.Usual a) {ps : List Name} {A : Tree} (hd : Φ.decl c = some (.axiom ps A))
     (hD : ∀ a ∈ A.names, ∃ x ∈ Φ.lines, a ∈ x.2.declares x.1) : IsStandard Φ c := by
-  have hc' : c ∈ standardAxioms := by simpa [StandardAxioms, standardAxioms] using hc
-  have hf := hP.of_axiom hd
-  have h1 := hP.usualAxiom _ hf hc'
-  have own {n : Name} (hn : n ∈ c :: A.uses) {x} (hx : x ∈ Φ.lines) (hnx : n ∈ x.2.declares x.1) :
-      Φ.Own n := by
-    refine hP.own_of_usual (fun d hd hnd => ?_) hx hnx
-    obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hnd
-    exact d.usual_iff.mp (h1.2 d hd ⟨y, hy, hn⟩)
+  have hc : c ∈ StandardAxioms := by simpa [StandardAxioms, standardAxioms] using hc'
+  have own {n : Name} (hn : n ∈ standardNeeds c) {x} (hx : x ∈ Φ.lines) (hnx : n ∈ x.2.declares x.1) :
+      Φ.Own n := hP.own_of_usual (hs n hn) hx hnx
   have h0 : Φ.decl c = Φ.fixed c := by
-    have := own (.head _) (Φ.mem_of_decl hd) (by simp [RawDecl.declares])
+    have := own (needs_self hc') (Φ.mem_of_decl hd) (by simp [RawDecl.declares])
     rwa [Table.Own, Φ.home_eq hd rfl] at this
-  have named {a : Name} (ha : a ∈ A.names) (hs : a ∈ [`Eq, `Iff, `Nonempty, `Quot]) :
+  have named {a : Name} (ha : a ∈ A.names) (h1 : a ∈ standardNeeds c) (hs : a ∈ [`Eq, `Iff, `Nonempty, `Quot]) :
       Φ.decl a = Φ.fixed a := by
     obtain ⟨x, hx, hax⟩ := hD a ha
-    have h2 := own (.tail _ (Tree.names_uses ha)) hx hax
+    have h2 := own h1 hx hax
     have h3 := Φ.home_of_mem hx hax
     rw [Table.Own, h3] at h2
     have h4 := home_of_fixed (h2.symm.trans (hP.decl_iff.mpr hx)) hax hs
@@ -552,28 +488,17 @@ theorem standard {c : Name} (hc : c ∈ StandardAxioms) {ps : List Name} {A : Tr
       obtain ⟨-, rfl⟩ := h5 <;> intro a ha <;> simp [standardNeeds] at ha
     · rcases ha with rfl | rfl | rfl
       · exact h0
-      · exact named (by simp [propextRaw, Tree.names]) (by simp)
-      · exact named (by simp [propextRaw, Tree.names]) (by simp)
+      · exact named (by simp [propextRaw, Tree.names]) (by simp [standardNeeds]) (by simp)
+      · exact named (by simp [propextRaw, Tree.names]) (by simp [standardNeeds]) (by simp)
     · rcases ha with rfl | rfl
       · exact h0
-      · exact named (by simp [choiceRaw, Tree.names]) (by simp)
+      · exact named (by simp [choiceRaw, Tree.names]) (by simp [standardNeeds]) (by simp)
     · rcases ha with rfl | rfl | rfl
       · exact h0
-      · exact named (by simp [quotSoundRaw, Tree.names]) (by simp)
-      · exact named (by simp [quotSoundRaw, Tree.names]) (by simp)
-  have self : c ∈ standardNeeds c := by
-    simp only [standardAxioms, List.mem_cons, List.not_mem_nil, or_false] at hc'
-    rcases hc' with rfl | rfl | rfl <;> simp [standardNeeds]
+      · exact named (by simp [quotSoundRaw, Tree.names]) (by simp [standardNeeds]) (by simp)
+      · exact named (by simp [quotSoundRaw, Tree.names]) (by simp [standardNeeds]) (by simp)
   refine ⟨hc, fun a ha => h a ?_⟩
-  induction ha with
-  | refl => exact self
-  | tail _ hs ih =>
-    obtain ⟨d, h1, h2⟩ := hs
-    exact standardNeeds_closed hc' h ih h1 h2
-
-theorem standardCopies {B : Blocks Φ} {pf : Name → Option Tree} (hD : Derivable B pf) :
-    StandardCopies Φ :=
-  fun _ hc ⟨_, _, hd⟩ => hP.standard hc hd fun _ ha => hP.declared hD hd (.inl (Tree.names_consts ha))
+  exact ha.keeps (P := (· ∈ standardNeeds c)) (fun _ _ ih ⟨_, h1, h2⟩ => standardNeeds_closed hc' h ih h1 h2) (needs_self hc')
 
 end Passed
 

@@ -1,7 +1,7 @@
 module
 
 public import Soulgem.Checker.Read.GenAll
-public import Soulgem.Statement.FormatFacts
+public import Soulgem.Statement.Spells
 
 @[expose] public section
 
@@ -27,10 +27,6 @@ inductive AlikeM : List (String × Json) → List (String × Json) → Prop
   | cons {k x y xs ys} : Alike x y → AlikeM xs ys → AlikeM ((k, x) :: xs) ((k, y) :: ys)
 
 end
-
-theorem Alikes.refl : ∀ xs, Alikes xs xs
-  | [] => .nil
-  | x :: xs => .cons (.refl x) (Alikes.refl xs)
 
 theorem Alikes.append : ∀ {a b c d : List Json}, Alikes a b → Alikes c d → Alikes (a ++ c) (b ++ d)
   | _, _, _, _, .nil, h => h
@@ -69,32 +65,21 @@ theorem AlikeM.lookup (k : String) : ∀ {a b : List (String × Json)}, AlikeM a
     · exact h'.lookup k
     · exact h
 
-theorem mapM_both {g h : α → Option Json} (H : ∀ a, Both Alike (g a) (h a)) : ∀ l : List α, Both Alikes (l.mapM g) (l.mapM h)
-  | [] => .nil
-  | a :: l => by
-    have h1 := H a
-    have h2 := mapM_both H l
-    simp only [List.mapM_cons]
-    revert h1 h2
-    cases g a <;> cases h a <;> cases l.mapM g <;> cases l.mapM h <;> simp [Both]
-    exact .cons
-
-theorem Alike.fields (h : Alike j' j) (keys : List String) : Both Alikes (j'.fields keys) (j.fields keys) := by
+theorem Alike.get {item : Json → Option α} (hi : ∀ {a b}, Alike a b → item a = item b) (h : Alike j' j) (key : String) :
+    Short.get j' key item = Short.get j key item := by
   cases h with
-  | refl => cases j.fields keys <;> simp only [Both]; exact Alikes.refl _
-  | arr => trivial
+  | refl | arr => rfl
   | @obj a b c p s nd =>
-    have hl : a.length = c.length := by have := congrArg List.length s.keys; simp at this; rw [p.length_eq, this]
-    simp only [Json.fields, hl]
-    split
-    · refine mapM_both (fun k => ?_) keys
-      rw [lookup_perm p ((p.map _).nodup_iff.mpr (s.keys ▸ nd))]
-      exact s.lookup k
-    · trivial
+    have := s.lookup key
+    rw [← lookup_perm p ((p.map _).nodup_iff.mpr (s.keys ▸ nd))] at this
+    simp only [Short.get_obj]
+    revert this; cases a.lookup key <;> cases c.lookup key <;> simp [Both]; exact hi
 
-theorem Both.bind {x y : Option (List Json)} {F : List Json → Option β} (h : Both Alikes x y)
-    (hF : ∀ {a b}, Alikes a b → F a = F b) : x.bind F = y.bind F := by
-  revert h; cases x <;> cases y <;> simp [Both]; exact hF
+theorem Alike.record {n : Nat} {r r' : Option α} (h : Alike j' j) (e : r' = r) : Short.record n r' j' = Short.record n r j := by
+  subst e
+  cases h with
+  | refl | arr => rfl
+  | obj p s => simp only [Short.record_obj, p.length_eq, show _ = _ by simpa using congrArg List.length s.keys]
 
 theorem Alike.nat? (h : Alike j' j) : j'.nat? = j.nat? := by cases h <;> rfl
 theorem Alike.bool? (h : Alike j' j) : j'.bool? = j.bool? := by cases h <;> rfl
@@ -114,11 +99,8 @@ theorem Alike.list? {item : Json → Option α} (hi : ∀ {a b}, Alike a b → i
   | refl | obj => rfl
   | arr h => exact this h
 
-theorem Alike.names (h : Alike j' j) : j'.list? τ.name = j.list? τ.name := h.list? Alike.name
+theorem Alike.names (h : Alike j' j) : Short.names τ j' = Short.names τ j := h.list? Alike.name
 theorem Alike.levels (h : Alike j' j) : j'.list? τ.level = j.list? τ.level := h.list? Alike.level
-
-theorem Alike.binder {n n' : Json} (h : Alike n' n) (h' : Alike j' j) : τ.binderOK n' j' = τ.binderOK n j := by
-  cases h' <;> simp only [State.binderOK, h.name]
 
 theorem single_perm {a : String × Json} {l : List (String × Json)} (h : l.Perm [a]) : l = [a] := List.perm_singleton.mp h
 
@@ -144,44 +126,20 @@ theorem Alike.hints (h : Alike j' j) : State.readHints j' = State.readHints j :=
 theorem Alike.safety (h : Alike j' j) : State.readSafety j' = State.readSafety j := by cases h <;> rfl
 theorem Alike.kind (h : Alike j' j) : State.readKind j' = State.readKind j := by cases h <;> rfl
 
-theorem const_same {n n' u u' t t' : Json} (h1 : Alike n' n) (h2 : Alike u' u) (h3 : Alike t' t) :
-    τ.const n' u' t' = τ.const n u t := by simp only [State.const, h1.name, h2.names, h3.term]
+/-- Equal readers of equal members read alike objects alike. -/
+local macro "alike " h:ident " [" ts:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(tactic| (
+  simp only [Short.readConst, Short.readFlags, Short.readBinder, ($h).get Alike.nat?, ($h).get Alike.bool?, ($h).get Alike.str?, ($h).get Alike.name,
+    ($h).get Alike.term, ($h).get Alike.names, ($h).get Alike.levels, ($h).get Alike.hints, ($h).get Alike.safety, ($h).get Alike.kind, $ts,*]
+  first | done | exact ($h).record rfl | simp only [($h).record rfl]))
 
-theorem Alike.rule (h : Alike j' j) : τ.readRule j' = τ.readRule j := by
-  refine Both.bind (h.fields _) fun {a b} h => ?_
-  rcases h with _ | ⟨h1, _ | ⟨h2, _ | ⟨h3, _ | _⟩⟩⟩ <;> first | rfl | simp only [h1.name, h2.nat?, h3.term]
+theorem Alike.rule (h : Alike j' j) : Short.readRule τ j' = Short.readRule τ j := by unfold Short.readRule; alike h []
+theorem Alike.ctor (h : Alike j' j) : Short.readCtor τ j' = Short.readCtor τ j := by unfold Short.readCtor; alike h []
+theorem Alike.recursor (h : Alike j' j) : Short.readRecursor τ j' = Short.readRecursor τ j := by
+  unfold Short.readRecursor; alike h [h.get fun h => h.list? Alike.rule]
+theorem Alike.indType (h : Alike j' j) : Short.readIndType τ j' = Short.readIndType τ j := by unfold Short.readIndType; alike h []
 
-theorem Alike.ctor (h : Alike j' j) : τ.readCtor j' = τ.readCtor j := by
-  refine Both.bind (h.fields _) fun {a b} h => ?_
-  rcases h with _ | ⟨h1, _ | ⟨h2, _ | ⟨h3, _ | ⟨h4, _ | ⟨h5, _ | ⟨h6, _ | ⟨h7, _ | ⟨h8, _ | _⟩⟩⟩⟩⟩⟩⟩⟩ <;>
-    first | rfl | simp only [const_same h1 h2 h3, h4.name, h5.nat?, h6.nat?, h7.nat?, h8.bool?]
-
-theorem Alike.recursor (h : Alike j' j) : τ.readRecursor j' = τ.readRecursor j := by
-  refine Both.bind (h.fields _) fun {a b} h => ?_
-  rcases h with _ | ⟨h1, _ | ⟨h2, _ | ⟨h3, _ | ⟨h4, _ | ⟨h5, _ | ⟨h6, _ | ⟨h7, _ | ⟨h8, _ | ⟨h9, _ | ⟨h10, _ | ⟨h11, _ | _⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩ <;>
-    first | rfl | simp only [const_same h1 h2 h3, h4.names, h5.nat?, h6.nat?, h7.nat?, h8.nat?, h9.list? Alike.rule, h10.bool?, h11.bool?]
-
-theorem Alikes.flags {a b : List Json} (h : Alikes a b) : State.readFlags a = State.readFlags b := by
-  rcases h with _ | ⟨h1, _ | ⟨h2, _ | ⟨h3, _ | ⟨h4, _ | ⟨h5, _ | _⟩⟩⟩⟩⟩ <;>
-    first | rfl | simp only [State.readFlags, h1.bool?, h2.bool?, h3.bool?, h4.bool?, h5.bool?] | simp only [State.readFlags, h1.bool?]
-
-theorem Both.orElse {x y x' y' : Option (List Json)} (h : Both Alikes x y) (h' : Both Alikes x' y') :
-    Both Alikes (x <|> x') (y <|> y') := by
-  revert h h'; cases x <;> cases y <;> cases x' <;> cases y' <;> simp [Both] <;> exact fun h _ => h
-
-theorem Alike.indType (h : Alike j' j) : τ.readIndType j' = τ.readIndType j := by
-  refine Both.bind ((h.fields _).orElse (h.fields _)) fun {a b} h => ?_
-  rcases h with _ | ⟨h1, _ | ⟨h2, _ | ⟨h3, _ | ⟨h4, _ | ⟨h5, _ | ⟨h6, _ | ⟨h7, _ | ⟨h8, _ | ⟨h9, _ | ⟨h10, h11⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩ <;>
-    first | rfl | simp only [const_same h1 h2 h3, h4.nat?, h5.nat?, h6.names, h7.names, h8.nat?, h9.bool?, h10.bool?, h11.flags]
-
-theorem Alike.readName (h : Alike j' j) (key : String) : τ.readName key j' = τ.readName key j := by
-  unfold State.readName
-  split
-  · refine Both.bind (h.fields _) fun {a b} h => ?_
-    rcases h with _ | ⟨h1, _ | ⟨h2, _ | _⟩⟩ <;> first | rfl | simp only [h1.name, h2.str?]
-  · refine Both.bind (h.fields _) fun {a b} h => ?_
-    rcases h with _ | ⟨h1, _ | ⟨h2, _ | _⟩⟩ <;> first | rfl | simp only [h1.name, h2.nat?]
-  · rfl
+theorem Alike.readName (h : Alike j' j) (key : String) : Short.readName τ key j' = Short.readName τ key j := by
+  unfold Short.readName; split <;> alike h []
 
 theorem Alike.readLevel (h : Alike j' j) (key : String) : τ.readLevel key j' = τ.readLevel key j := by
   cases h with
@@ -191,57 +149,18 @@ theorem Alike.readLevel (h : Alike j' j) (key : String) : τ.readLevel key j' = 
       first | (simp_all [State.level, State.name, Json.nat?]; done) | (simp_all; simp only [h1.level, h2.level])
   | obj => unfold State.readLevel; split <;> simp_all [State.level, State.name, Json.nat?]
 
-theorem Alike.readTerm (h : Alike j' j) (key : String) : τ.readTerm key j' = τ.readTerm key j := by
-  unfold State.readTerm
-  split
-  · simp only [h.nat?]
-  · simp only [h.level]
-  · refine Both.bind (h.fields _) fun {a b} h => ?_
-    rcases h with _ | ⟨h1, _ | ⟨h2, _ | _⟩⟩ <;> first | rfl | simp only [h1.name, h2.levels]
-  · refine Both.bind (h.fields _) fun {a b} h => ?_
-    rcases h with _ | ⟨h1, _ | ⟨h2, _ | _⟩⟩ <;> first | rfl | simp only [h1.term, h2.term]
-  · refine Both.bind (h.fields _) fun {a b} h => ?_
-    rcases h with _ | ⟨h1, _ | ⟨h2, _ | ⟨h3, _ | ⟨h4, _ | _⟩⟩⟩⟩ <;> first | rfl | simp only [h1.binder h4, h2.term, h3.term]
-  · refine Both.bind (h.fields _) fun {a b} h => ?_
-    rcases h with _ | ⟨h1, _ | ⟨h2, _ | ⟨h3, _ | ⟨h4, _ | _⟩⟩⟩⟩ <;> first | rfl | simp only [h1.binder h4, h2.term, h3.term]
-  · refine Both.bind (h.fields _) fun {a b} h => ?_
-    rcases h with _ | ⟨h1, _ | ⟨h2, _ | ⟨h3, _ | ⟨h4, _ | ⟨h5, _ | _⟩⟩⟩⟩⟩ <;>
-      first | rfl | simp only [h1.name, h2.term, h3.term, h4.term, h5.bool?]
-  · refine Both.bind (h.fields _) fun {a b} h => ?_
-    rcases h with _ | ⟨h1, _ | ⟨h2, _ | ⟨h3, _ | _⟩⟩⟩ <;> first | rfl | simp only [h1.name, h2.nat?, h3.term]
-  · cases h; rfl
-  · cases h; rfl
-  · cases h; rfl
-  · refine Both.bind (h.fields _) fun {a b} h => ?_
-    rcases h with _ | ⟨h1, _ | ⟨h2, _ | _⟩⟩ <;> first | rfl | (cases h2 <;> first | rfl | simp only [h1.term] |
-      (rename_i x; cases x <;> first | rfl | simp only [h1.term]))
-  · cases h with
-    | refl => split <;> simp_all
-    | _ => split <;> simp_all
+theorem Alike.readTerm (h : Alike j' j) (key : String) : Short.readTerm τ key j' = Short.readTerm τ key j := by
+  have data : ∀ {β : Type} (v : Json) (k : String) (F : Json → Option β), (Short.get v k some).bind F = Short.get v k F := fun v k F => by
+    cases v <;> try rfl
+    rw [Short.get_obj, Short.get_obj]; cases List.lookup k _ <;> rfl
+  unfold Short.readTerm
+  split <;> try alike h [h.nat?, h.level, h.str?]
+  simp only [Option.bind_eq_bind, data, h.get Alike.term]
+  exact congrArg (Short.record 2 · j) (h.get (fun {_ _} h => by cases h <;> rfl) _)
 
-theorem Alike.readDecl (h : Alike j' j) (key : String) : τ.readDecl key j' = τ.readDecl key j := by
-  unfold State.readDecl
-  split
-  · refine Both.bind (h.fields _) fun {a b} h => ?_
-    rcases h with _ | ⟨h1, _ | ⟨h2, _ | ⟨h3, _ | ⟨h4, _ | _⟩⟩⟩⟩ <;> first | rfl | simp only [const_same h1 h2 h3, h4.bool?]
-  · refine Both.bind (h.fields _) fun {a b} h => ?_
-    rcases h with _ | ⟨h1, _ | ⟨h2, _ | ⟨h3, _ | ⟨h4, _ | ⟨h5, _ | ⟨h6, _ | ⟨h7, _ | _⟩⟩⟩⟩⟩⟩⟩ <;>
-      first | rfl | simp only [const_same h1 h2 h3, h4.term, h5.hints, h6.safety, h7.names]
-  · refine Both.bind (h.fields _) fun {a b} h => ?_
-    rcases h with _ | ⟨h1, _ | ⟨h2, _ | ⟨h3, _ | ⟨h4, _ | ⟨h5, _ | ⟨h6, _ | _⟩⟩⟩⟩⟩⟩ <;>
-      first | rfl | simp only [const_same h1 h2 h3, h4.term, h5.bool?, h6.names]
-  · refine Both.bind (h.fields _) fun {a b} h => ?_
-    rcases h with _ | ⟨h1, _ | ⟨h2, _ | ⟨h3, _ | ⟨h4, _ | ⟨h5, _ | _⟩⟩⟩⟩⟩ <;>
-      first | rfl | simp only [const_same h1 h2 h3, h4.term, h5.names]
-  · refine Both.bind (h.fields _) fun {a b} h => ?_
-    rcases h with _ | ⟨h1, _ | ⟨h2, _ | ⟨h3, _ | ⟨h4, _ | _⟩⟩⟩⟩ <;> first | rfl | simp only [const_same h1 h2 h3, h4.kind]
-  · refine Both.bind (h.fields _) fun {a b} h => ?_
-    rcases h with _ | ⟨h1, _ | ⟨h2, _ | ⟨h3, _ | _⟩⟩⟩ <;>
-      first | rfl | simp only [h1.list? Alike.indType, h2.list? Alike.ctor, h3.list? Alike.recursor]
-  · rfl
-
-theorem Alike.entry (h : Alike j' j) (key kind : String) (i : Nat) : τ.entry key i kind j' = τ.entry key i kind j := by
-  simp only [State.entry, h.readName, h.readLevel, h.readTerm]
+theorem Alike.readDecl (h : Alike j' j) (key : String) : Short.readDecl τ key j' = Short.readDecl τ key j := by
+  unfold Short.readDecl
+  split <;> alike h [h.get fun h => h.list? Alike.indType, h.get fun h => h.list? Alike.ctor, h.get fun h => h.list? Alike.recursor]
 
 theorem perm_pair {a b : String × Json} {l : List (String × Json)} (h : l.Perm [a, b]) : l = [a, b] ∨ l = [b, a] := by
   match l, h.length_eq with
@@ -254,24 +173,18 @@ theorem perm_pair {a b : String × Json} {l : List (String × Json)} (h : l.Perm
     · have := single_perm (h.trans (.swap ..)).cons_inv
       simp at this; simp [this]
 
-theorem entry_none {key kind : String} {i : Nat} {v : Json} (h : key ∈ ["in", "il", "ie"] → kind ∈ ["in", "il", "ie"]) :
-    τ.entry key i kind v = none := by
-  by_cases hk : key ∈ ["in", "il", "ie"]
-  · have := h hk
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hk this
-    rcases hk with rfl | rfl | rfl <;> rcases this with rfl | rfl | rfl <;>
-      simp [State.entry, State.readName, State.readLevel, State.readTerm]
-  · simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hk
-    unfold State.entry; split <;> simp_all
-
-theorem line_swap (a b : String × Json) : τ.line (.obj [a, b]) = τ.line (.obj [b, a]) := by
+theorem line_swap (a b : String × Json) : Short.readLine τ (.obj [a, b]) = Short.readLine τ (.obj [b, a]) := by
   obtain ⟨k, v⟩ := a; obtain ⟨k', v'⟩ := b
-  simp only [State.line]
+  have none : ∀ {k : String} {v : Json}, k ∈ ["in", "il", "ie"] → Short.readName τ k v = none ∧ τ.readLevel k v = none ∧ Short.readTerm τ k v = none := by
+    intro k v h
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at h
+    rcases h with rfl | rfl | rfl <;> simp [Short.readName, State.readLevel, Short.readTerm]
+  simp only [Short.readLine]
   by_cases h : k ∈ ["in", "il", "ie"] <;> by_cases h' : k' ∈ ["in", "il", "ie"] <;> simp only [h, h', ite_true, ite_false]
-  · simp only [entry_none fun _ => h', entry_none fun _ => h]; cases v.nat? <;> cases v'.nat? <;> rfl
-  · simp only [entry_none (key := k) fun e => absurd e h, entry_none (key := k') fun e => absurd e h']; cases v.nat? <;> cases v'.nat? <;> rfl
+  · split <;> split <;> simp [none h, none h', Short.define]
+  · split <;> split <;> simp_all
 
-theorem Alike.line (h : Alike j' j) : τ.line j' = τ.line j := by
+theorem Alike.line (h : Alike j' j) : Short.readLine τ j' = Short.readLine τ j := by
   cases h with
   | refl | arr => rfl
   | @obj a b c p s nd =>
@@ -279,19 +192,21 @@ theorem Alike.line (h : Alike j' j) : τ.line j' = τ.line j := by
     | nil => rw [p.eq_nil]
     | cons h s =>
       cases s with
-      | nil => rw [single_perm p]; simp only [State.line, h.readDecl]
+      | nil => rw [single_perm p]; simp only [Short.readLine, h.readDecl]
       | cons h' s =>
         cases s with
         | nil =>
           have e : ∀ {k k' : String} {x y x' y' : Json}, Alike x y → Alike x' y' →
-              τ.line (.obj [(k, x), (k', x')]) = τ.line (.obj [(k, y), (k', y')]) := fun h h' => by
-            simp only [State.line, h.nat?, h'.nat?, h.entry, h'.entry]
+              Short.readLine τ (.obj [(k, x), (k', x')]) = Short.readLine τ (.obj [(k, y), (k', y')]) := fun {k k'} _ _ _ _ h h' => by
+            simp only [Short.readLine]
+            by_cases c : k ∈ ["in", "il", "ie"] <;>
+              simp only [c, ite_true, ite_false, h.nat?, h'.nat?, h.readName, h'.readName, h.readLevel, h'.readLevel, h.readTerm, h'.readTerm]
           rcases perm_pair p with rfl | rfl
           · exact e h h'
           · rw [line_swap]; exact e h h'
         | cons _ s =>
           match a, p.length_eq with
-          | _ :: _ :: _ :: _, _ => simp [State.line]
+          | _ :: _ :: _ :: _, _ => simp [Short.readLine]
 
 mutual
 
@@ -344,7 +259,7 @@ mutual
 
 theorem Tm.free_enc (t : Tm) (hd : t.distinct) {ws j'} (E : Enc f t.free ws j') : ∃ j, Enc f t ws j ∧ Alike j' j := by
   match t with
-  | .num | .wide | .one _ | .str | .text => exact ⟨_, E, .refl _⟩
+  | .num | .one _ | .str | .text => exact ⟨_, E, .refl _⟩
   | .list t =>
     simp only [Tm.free] at E
     cases E with

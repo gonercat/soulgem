@@ -76,7 +76,7 @@ def isK (b : RawBlock) : Option Bool :=
 /-- Whether its recursors go into every sort, in format 3.2.0 -/
 def isLarge (b : RawBlock) : Option Bool := b.flags.bind fun | .v320 _ _ _ _ l => some l | .v310 _ => none
 
-/-- The level parameters of its recursor `r`: one more than the block has, if it goes into every sort. -/
+/-- The level parameters of its recursor `r`. The flags of format 3.2.0 say how many; in format 3.1.0 they are as stated. -/
 def recParams (b : RawBlock) (r : Recursor) : List Name :=
   match b.isLarge with
   | some true => r.params.headD .anonymous :: b.params
@@ -132,11 +132,6 @@ def decl (Φ : Table) (c : Name) : Option RawDecl :=
 
 def home (Φ : Table) (c : Name) : Name :=
   ((Φ.lines.find? fun x => decide (c ∈ x.2.declares x.1)).map (·.1)).getD c
-
-def projects (Φ : Table) (S : Name) : Bool :=
-  match Φ.decl (Φ.home S) with
-  | some (.block b) => b.types.any fun t => t.name == S && t.flags.projects
-  | _ => false
 
 end Table
 

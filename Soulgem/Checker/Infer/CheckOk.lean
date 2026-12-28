@@ -4,11 +4,13 @@ public import Soulgem.Checker.Infer.ExactOk
 
 @[expose] public section
 
+set_option linter.unusedSectionVars false
+
 namespace Soulgem.R
 
-open Metalean
+open Judge.Lawful
 
-variable {Φ : Table} {B : Blocks Φ} [Stat B] [Tabs B] {X : Fn → Stmt} {k n I F sp g J : Nat} {m m' : Mem} {G G' : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Stat B] [Tabs B] {X : Fn → Stmt} {k n I F sp g J : Nat} {m m' : Mem} {G G' : Ghost}
   {E E₂ τ : Nat → Nat} {tt ss A b : Tree} {W : Named B} {t v r D a : Nat} {Q : Mem → Loc → Prop} {l : Loc}
 
 theorem PairOk.fwd (K : Grow m G m' G') (V : Vals m G) (ha : Is m a) (hr : Is m r) (h : PairOk m G B a r) :
@@ -88,17 +90,6 @@ theorem openPi_wp {v s g j : Nat} (hI : Inv m G B) (hD : Is m D) (e : l v = D) (
   exact ⟨T', h4 W T' h7, h8⟩
 
 end
-
-theorem find_wp {x key ix : Nat} (hI : Inv m G B) (H : Hosts B) (l2 : l 2 = D) (l5 : l 5 = key) (l10 : l 10 = ix) (l13 : l 13 = x)
-    (h1 : RowOk m G B x key D → Q m (set (set l 11 0) 11 1)) (h0 : Q m (set l 11 0)) :
-    wp (IP X) (fun _ => True) k checkP.find Q m l := by
-  have R := H.get hI.tabs
-  refine wp_seq (wp_set (wp_when (fun ⟨a1, a2, a3⟩ => wp_set (h1 ?_)) fun _ => h0))
-  evloc at a1
-  evloc at a2
-  evloc at a3
-  have := (R.kept (l 10)).2
-  rwa [a1, a2, a3, l13, l2, l5] at this
 
 variable (O : Outs B X)
 include O
@@ -264,123 +255,39 @@ theorem checkin_ok (ih : ∀ j < k, Infers B (IP X) j) : CheckinSpec B (IP X) k 
   · exact against_wp O ih hI ht hr hme c hss f ⟨by evloc, by evloc, by evloc⟩ (fun _ _ _ => ⟨by evloc, by evloc, by evloc, by evloc⟩)
       fun m₂ G₂ _ _ S₂ g₂ => ⟨G₂, S₂, g₂⟩
 
-theorem go_wp (ih : ∀ j < k, Infers B (IP X) j) (hI : Inv m G B) (ht : G.term t = some tt)
+theorem go_wp (ih : ∀ j < k, Infers B (IP X) j) (hI : Inv m G B) (ht : G.term t = some tt) (hk : rd m .nd t / 2 ^ 62 = 1 ∨ rd m .nd t / 2 ^ 58 = 51)
     (hr : ∀ i, tt.reads i → i < n) (hme : rd m .gl 9 = I) (c : CtxOk m G n E τ I) (hD : Is m D) (hs : border ≤ sp) (hsp : sp ≤ 2 ^ 31)
     (l0 : l 0 = t) (l1 : l 1 = n + 1) (l2 : l 2 = D) (l3 : l 3 = sp)
     (hQ : ∀ m' G' l', SI m G B m' G' (n + 1) sp → (Got m' G' B n E τ I tt fun N => HasAll N fun W T => Fill m' G' W D T) →
-      l' 13 = l 13 → l' 5 = l 5 → l' 10 = l 10 → l' 12 = D → Q m' l') : wp (IP X) (fun _ => True) k checkP.go Q m l := by
-  have le := Nat.le_refl (n + 1)
-  have hF := c.lt
-  unfold border at hF hs
-  refine wp_seq (wp_set (wp_seq (openPi_wp O.toOuts0 (D := D) (sp := sp) (F := n + 1) hI hD (by evloc; exact l2) (by evloc; exact l3)
-    (by decide) (by decide) hs hsp (by omega) ?_)))
-  intro m₁ G₁ Dt Ct g r s J E' S₁ h1 f h3 _ h4
-  refine call_eq (fun j hj => (ih j hj).checkin m₁ G₁ t tt n E τ I s _ g E' J S₁.step.inv (S₁.step.grow.ghost.term ▸ ht) hr
-    (S₁.me.trans hme) (c.step S₁ le) h1 f) (by evloc; rw [l0, l1]) ?_
-  rintro m₂ _ ⟨G₂, S₂, g₂⟩
-  have S := S₁.trans S₂ le (Nat.le_of_lt h3)
-  refine hQ m₂ G₂ _ S ⟨g₂.1, fun N hN => (g₂.2 N hN).imp fun _ W s h => h.red fun T h5 h6 => ?_⟩ (by evloc) (by evloc) (by evloc)
-    (by evloc; exact l2)
-  obtain ⟨T', h7, h8⟩ := h4 W T (h5.back S.step.grow hI.vals hD) h6
-  exact ⟨T', h7.fwd S₂.step.grow S₁.step.inv.vals f.frame.is, h8⟩
-
-theorem gokeep_wp (ih : ∀ j < k, Infers B (IP X) j) {x key : Nat} (hI : Inv m G B) (ht : G.term t = some tt)
-    (hr : ∀ i, tt.reads i → i < n) (hme : rd m .gl 9 = I) (c : CtxOk m G n E τ I) (hD : Is m D) (hs : border ≤ sp) (hsp : sp ≤ 2 ^ 31)
-    (hx : x < 2 ^ 32) (hk : (G.hist key).isSome) (R : ∀ m' G', SI m G B m' G' (n + 1) sp →
-      (Got m' G' B n E τ I tt fun N => HasAll N fun W T => Fill m' G' W D T) → RowOk m' G' B x key D)
-    (l0 : l 0 = t) (l1 : l 1 = n + 1) (l2 : l 2 = D) (l3 : l 3 = sp) (l5 : l 5 = key) (l13 : l 13 = x)
-    (h : l 11 ≠ 0 → Got m G B n E τ I tt fun N => HasAll N fun W T => Fill m G W D T) :
-    wp (IP X) (fun _ => True) k (when (&11 ≐ #0) (checkP.go ;; keepRow 10 13 5 12)) (fun m' _ => ∃ G', SI m G B m' G' (n + 1) sp ∧
-      Got m' G' B n E τ I tt fun N => HasAll N fun W T => Fill m' G' W D T) m l := by
-  refine wp_when (fun _ => wp_seq (go_wp O ih hI ht hr hme c hD hs hsp l0 l1 l2 l3 ?_)) fun h1 => ⟨G, .refl hI _ _, h h1⟩
-  intro m₂ G₂ l' S g₂ e13 e5 _ e12
-  have I₂ := S.step.inv
-  have D₂ := S.step.grow.is hD
-  obtain ⟨_, hk⟩ := Option.isSome_iff_exists.mp hk
-  have kl := (I₂.hist _ _ (S.step.grow.ghost.hist hk)).2.1
-  refine wp_seq (wp_need fun _ => wp_seq (wp_store (wp_seq (wp_store (wp_store ?_))))) <;> evloc
-  rw [e13, e5, e12, l5, l13]
-  have S₃ := kept_SI O.hosts I₂ (i := l' 10) (F := n + 1) (sp := sp) hx kl (I₂.lt32 D₂) (R _ _ S g₂)
-  exact ⟨G₂, S.trans S₃ (Nat.le_refl _) (Nat.le_refl _), g₂.step S₃ I₂ (c.step S (Nat.le_refl _)) hr
-    fun _ _ _ h T a => h T (a.back S₃.step.grow I₂.vals D₂)⟩
-
-theorem checkrow_wp (ih : ∀ j < k, Infers B (IP X) j) {key : Nat} (hI : Inv m G B) (ht : G.term t = some tt)
-    (hr : ∀ i, tt.reads i → i < n) (hme : rd m .gl 9 = I) (c : CtxOk m G n E τ I) (hD : Is m D) (hs : border ≤ sp) (hsp : sp ≤ 2 ^ 31)
-    (h : rd m .nd t / 2 ^ 62 = 1) (h0 : rd m .mk t % 2 ^ 31 ≠ 0) (K : TyKey m G t tt key n E τ I)
-    (l0 : l 0 = t) (l1 : l 1 = n + 1) (l2 : l 2 = D) (l3 : l 3 = sp) (l5 : l 5 = key) :
-    wp (IP X) (fun _ => True) k checkP.row (fun m' _ => ∃ G', SI m G B m' G' (n + 1) sp ∧
-      Got m' G' B n E τ I tt fun N => HasAll N fun W T => Fill m' G' W D T) m l := by
-  have le := Nat.le_refl (n + 1)
-  have ls := Nat.le_refl sp
-  have t31 := (hI.terms t _ ht).id
-  obtain ⟨at0, -⟩ := (O.hosts.get hI.tabs).term t tt ht
-  have row : ∀ m' G', SI m G B m' G' (n + 1) sp → (RowOk m' G' B t key D ↔ Is m' D ∧ Got m' G' B n E τ I tt
-      fun N => HasAll N fun W T => Fill m' G' W D T) := fun m' G' S => by
-    have g := S.step.grow
-    have := (K.step g).row (r := D) S.step.inv (g.ghost.term ▸ ht) at0 (c.step S le) hr
-    rwa [RowQ, g.fixed .mk (by simp) t, ite_eq_right h0, RowP.all (g.fixed .nd (by simp) t ▸ h)] at this
-  have hk : (G.hist key).isSome := by obtain ⟨_, _, hk, -⟩ := id K; rw [hk]; rfl
-  refine wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_mono (Q' := fun m' l' => m' = m ∧ (l' 11 ≠ 0 → Got m G B n E τ I tt
-    fun N => HasAll N fun W T => Fill m G W D T) ∧ l' 0 = t ∧ l' 1 = n + 1 ∧ l' 2 = D ∧ l' 3 = sp ∧ l' 5 = key ∧ l' 13 = t)
-    (find_wp hI O.hosts (D := D) (key := key) (x := t) (by evloc; exact l2) (by evloc; exact l5) rfl (by evloc; exact l0)
-      (fun h => ⟨rfl, fun _ => ((row m G (.refl hI _ _)).mp h).2, by evloc; exact ⟨l0, l1, l2, l3, l5, l0⟩⟩)
-      ⟨rfl, fun h => absurd rfl h, by evloc; exact ⟨l0, l1, l2, l3, l5, l0⟩⟩) ?_)))))
-  rintro _ l ⟨rfl, hit, l0, l1, l2, l3, l5, l13⟩
-  refine wp_seq (wp_when (fun _ => ?_) fun _ => gokeep_wp O ih hI ht hr hme c hD hs hsp (Nat.lt_trans t31 (by decide)) hk
-    (fun m' G' S g => (row m' G' S).mpr ⟨S.step.grow.is hD, g⟩) l0 l1 l2 l3 l5 l13 hit)
-  refine wp_seq (call_eq (fun j _ => exact_ok O.toOuts0 hI ht hr c (k := j)) (by evloc; rw [l0, l1]) ?_)
-  rintro m₁ key' ⟨G₁, S₁, K₁⟩
-  have S := S₁ (n + 1) sp
-  have g := S.step.grow
-  have I₁ := S.step.inv
-  have hD₁ := g.is hD
-  have row : ∀ m' G', SI m₁ G₁ B m' G' (n + 1) sp → (RowOk m' G' B (t + 2 ^ 31) key' D ↔ Is m' D ∧ Got m' G' B n E τ I tt
-      fun N => HasAll N fun W T => Fill m' G' W D T) := fun m' G' S' => by
-    have T := S.trans S' le ls
-    have g := T.step.grow
-    have := (K₁.step S'.step.grow).row (r := D) S'.step.inv (g.ghost.term ▸ ht) (c.step T le) hr
-    rwa [RowP.all (g.fixed .nd (by simp) t ▸ h)] at this
-  have hk' : (G₁.hist key').isSome := by obtain ⟨_, hk⟩ := id K₁; rw [hk]; rfl
-  have e : (t + 2 ^ 31) % 2 ^ 64 = t + 2 ^ 31 := by omega
-  refine wp_seq (wp_set (wp_seq (wp_set (wp_mono (Q' := fun m' l' => m' = m₁ ∧ (l' 11 ≠ 0 → Got m₁ G₁ B n E τ I tt
-    fun N => HasAll N fun W T => Fill m₁ G₁ W D T) ∧ l' 0 = t ∧ l' 1 = n + 1 ∧ l' 2 = D ∧ l' 3 = sp ∧ l' 5 = key' ∧ l' 13 = t + 2 ^ 31)
-    (find_wp I₁ O.hosts (D := D) (key := key') (x := t + 2 ^ 31) (by evloc; exact l2) (by evloc) rfl (by evloc; rw [l0, e])
-      (fun h => ⟨rfl, fun _ => ((row m₁ G₁ (.refl I₁ _ _)).mp h).2, by evloc; rw [l0, e]; exact ⟨rfl, l1, l2, l3, trivial, rfl⟩⟩)
-      ⟨rfl, fun h => absurd rfl h, by evloc; rw [l0, e]; exact ⟨rfl, l1, l2, l3, trivial, rfl⟩⟩) ?_))))
-  rintro _ l ⟨rfl, hit, l0, l1, l2, l3, l5, l13⟩
-  refine wp_mono (gokeep_wp O ih I₁ (g.ghost.term ▸ ht) hr (S.me.trans hme) (c.step S le) hD₁ hs hsp (by omega) hk'
-    (fun m' G' S' g' => (row m' G' S').mpr ⟨S'.step.grow.is hD₁, g'⟩) l0 l1 l2 l3 l5 l13 hit) ?_
-  exact fun _ _ ⟨G₂, S₂, g₂⟩ => ⟨G₂, S.trans S₂ le ls, g₂⟩
-
-theorem check_ok (ih : ∀ j < k, Infers B (IP X) j) : CheckSpec B (IP X) k := by
-  intro m G t tt n E τ I D sp hI ht hr hme c hD hs hsp
+      (∀ z, z = 5 ∨ 9 < z → l' z = l z) → Q m' l') : wp (IP X) (fun _ => True) k checkP.go Q m l := by
   have le := Nat.le_refl (n + 1)
   have ls := Nat.le_refl sp
   have hF := c.lt
   have hF' := hF
-  unfold border at hF'
+  have hs' := hs
+  unfold border at hF' hs'
   have T := hI.terms t _ ht
   obtain ⟨at0, N⟩ := (O.hosts.get hI.tabs).term t tt ht
-  refine wp_seq (wp_set (wp_ite (fun h => ?_) fun _ => wp_ite (fun h => ?_) fun _ => ?_))
-  · have h := h.1
-    evloc at h
-    refine wp_ite (fun _ => ?_) fun h0 => ?_
-    · exact go_wp O ih hI ht hr hme c hD hs hsp (by evloc) (by evloc) (by evloc) (by evloc) fun _ G' _ S g _ _ _ _ => ⟨G', S, g⟩
-    simp only [closedE] at h0
-    evloc at h0
-    refine wp_seq (key_wp O.toOuts0 hI ht hr hme c (by evloc) (by evloc) fun m₁ G₁ k₁ S₁ K => ?_)
-    have S := S₁ (n + 1) sp
-    have g := S.step.grow
-    exact wp_mono (checkrow_wp O ih S.step.inv (g.ghost.term ▸ ht) hr (S.me.trans hme) (c.step S le) (g.is hD) hs hsp
-      (g.fixed .nd (by simp) t ▸ h) (g.fixed .mk (by simp) t ▸ h0) K (by evloc) (by evloc) (by evloc) (by evloc) (by evloc))
-      fun _ _ ⟨G', S', h'⟩ => ⟨G', S.trans S' le ls, h'⟩
-  · evloc at h
+  refine wp_seq (wp_set (wp_ite (fun _ => wp_seq ?_) fun h => ?_))
+  · refine openPi_wp O.toOuts0 (D := D) (sp := sp) (F := n + 1) hI hD (by evloc; exact l2) (by evloc; exact l3)
+      (by decide) (by decide) hs hsp (by omega) ?_
+    intro m₁ G₁ Dt Ct g r s J E' S₁ h1 f h3 _ h4
+    refine call_eq (fun j hj => (ih j hj).checkin m₁ G₁ t tt n E τ I s _ g E' J S₁.step.inv (S₁.step.grow.ghost.term ▸ ht) hr
+      (S₁.me.trans hme) (c.step S₁ le) h1 f) (by evloc; rw [l0, l1]) ?_
+    rintro m₂ _ ⟨G₂, S₂, g₂⟩
+    have S := S₁.trans S₂ le (Nat.le_of_lt h3)
+    refine hQ m₂ G₂ _ S ⟨g₂.1, fun N hN => (g₂.2 N hN).imp fun _ W s h => h.red fun T h5 h6 => ?_⟩ fun z hz => by
+      simp only [set]; repeat rw [ite_eq_right (by omega)]
+    obtain ⟨T', h7, h8⟩ := h4 W T (h5.back S.step.grow hI.vals hD) h6
+    exact ⟨T', h7.fwd S₂.step.grow S₁.step.inv.vals f.frame.is, h8⟩
+  · evloc [l0] at h
+    have h := hk.resolve_left h
     obtain ⟨A, v, b, rfl, hA, hv, hb⟩ := node_letE T N h
-    refine wp_seq (partE_wp (t := t) (by evloc) (by decide) (wp_seq (partE_wp (t := t) (by evloc) (by decide)
-      (wp_seq (partE_wp (t := t) (by evloc) (by decide) (wp_seq ?_))))))
+    refine wp_seq (partE_wp (t := t) (by evloc; exact l0) (by decide) (wp_seq (partE_wp (t := t) (by evloc; exact l0) (by decide)
+      (wp_seq (partE_wp (t := t) (by evloc; exact l0) (by decide) (wp_seq ?_))))))
     evloc
     refine call_eq (fun j hj => (ih j hj).letv m G _ _ A v n E τ I sp hI hA hv (fun i hi => hr i (.inl hi))
-      (fun i hi => hr i (.inr (.inl hi))) hme c hs hsp) (by evloc; rfl) ?_
+      (fun i hi => hr i (.inr (.inl hi))) hme c hs hsp) (by evloc; rw [l1, l3, l0]; rfl) ?_
     rintro m₁ _ ⟨G₁, y, D₁, x, S₁, i₁, i₂, g₁, h₁, g₂, h₂, c₁⟩
     have e3 : (n + 1 + 1) % 2 ^ 64 = n + 1 + 1 := by omega
     have I₁ := S₁.step.inv
@@ -390,17 +297,105 @@ theorem check_ok (ih : ∀ j < k, Infers B (IP X) j) : CheckSpec B (IP X) k := b
         cases i with
         | zero => omega
         | succ i => exact Nat.succ_lt_succ (hr i (.inr (.inr hi)))) (S₁.me.trans hme) c₁ (S₁.step.grow.is hD) hs hsp)
-      (by evloc; rw [e3]; rfl) ?_
+      (by evloc; rw [l1, l2, l3, l0, e3]; rfl) ?_
     rintro m₂ _ ⟨G₂, S₂, g₃⟩
     have S₂' := S₂.mono (Nat.le_succ (n + 1))
     have rA : ∀ i, A.reads i → i < n := fun i hi => hr i (.inl hi)
     have rv : ∀ i, v.reads i → i < n := fun i hi => hr i (.inr (.inl hi))
     have gA := g₁.sort S₂' I₁ cn rA i₂
     have gv : Got m₂ G₂ B n E τ I v (fun N => HasAll N fun W T => Fill m₂ G₂ W D₁ T) := g₂.step S₂' I₁ cn rv fun _ W s h => h.sub fun T hT => hT.back S₂.step.grow I₁.vals i₁
-    refine ⟨G₂, S₁.trans S₂' le ls, Stat.letE gA.1 gv.1 g₃.1, fun N hN => (jd_let at0 (gA.2 N hN) (h₁.step S₂' I₁ cn rA) (gv.2 N hN)
-      (h₂.step S₂' I₁ cn rv) (g₃.2 N (Nat.le_succ_of_le hN))).imp fun _ W s h => ?_⟩
+    refine hQ m₂ G₂ _ (S₁.trans S₂' le ls) ⟨Stat.letE gA.1 gv.1 g₃.1, fun N hN => (jd_let at0 (gA.2 N hN) (h₁.step S₂' I₁ cn rA) (gv.2 N hN)
+      (h₂.step S₂' I₁ cn rv) (g₃.2 N (Nat.le_succ_of_le hN))).imp fun _ W s h => ?_⟩ fun z hz => by
+      simp only [set]; repeat rw [ite_eq_right (by omega)]
     obtain ⟨A', v', b', rfl, h1, h2, h3⟩ := h
     exact h3.letE h1 h2
+theorem checkrow_wp (ih : ∀ j < k, Infers B (IP X) j) {key : Nat} (hI : Inv m G B) (ht : G.term t = some tt)
+    (hr : ∀ i, tt.reads i → i < n) (hme : rd m .gl 9 = I) (c : CtxOk m G n E τ I) (hD : Is m D) (hs : border ≤ sp) (hsp : sp ≤ 2 ^ 31)
+    (h : rd m .nd t / 2 ^ 62 = 1 ∨ rd m .nd t / 2 ^ 58 = 51) (h0 : rd m .mk t % 2 ^ 31 ≠ 0) (K : TyKey m G t tt key n E τ I)
+    (l0 : l 0 = t) (l1 : l 1 = n + 1) (l2 : l 2 = D) (l3 : l 3 = sp) (l5 : l 5 = key) :
+    wp (IP X) (fun _ => True) k checkP.row (fun m' _ => ∃ G', SI m G B m' G' (n + 1) sp ∧
+      Got m' G' B n E τ I tt fun N => HasAll N fun W T => Fill m' G' W D T) m l := by
+  have le := Nat.le_refl (n + 1)
+  have ls := Nat.le_refl sp
+  have t31 := (hI.terms t _ ht).id
+  obtain ⟨at0, -⟩ := (O.hosts.get hI.tabs).term t tt ht
+  have hD0 : D ≠ 0 := Nat.pos_iff_ne_zero.mp hD.1
+  have row : ∀ m' G', SI m G B m' G' (n + 1) sp → (RowOk m' G' B (t + 2 ^ 31) key D ↔ Is m' D ∧ Got m' G' B n E τ I tt
+      fun N => HasAll N fun W T => Fill m' G' W D T) := fun m' G' S => by
+    have g := S.step.grow
+    have := (K.step g).row (r := D) (x := t + 2 ^ 31) (by omega) (.inr (by rw [g.fixed .mk (by simp)]; exact h0)) S.step.inv (g.ghost.term ▸ ht) at0 (c.step S le) hr
+    rwa [RowP.all (by omega)] at this
+  have e : (t + 2 ^ 31) % 2 ^ 64 = t + 2 ^ 31 := by omega
+  refine wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_set ?_)))))
+  evloc
+  generalize Exp.eval _ _ (hashRow _) = ix
+  rw [l0, e]
+  rw [l2]
+  refine wp_when (fun _ => ?_) fun hit => ⟨G, .refl hI _ _, ?_⟩
+  rotate_left
+  · obtain ⟨a1, a2, a3⟩ := Classical.not_not.mp hit
+    evloc at a1
+    evloc at a2
+    evloc at a3
+    have := ((O.hosts.get hI.tabs).kept ix).2
+    rw [a1, a2, a3, l2, l5] at this
+    exact ((row m G (.refl hI _ _)).mp this).2
+  refine wp_seq (seekS_wp O.toOuts0 (D := D) hI hme ht hr c (.inr hD) (by evloc; exact l0) (by evloc; exact l1) (fun _ => by evloc; exact l2) (by decide)
+    fun m₀ G₀ a b S₀ hN hb => ?_)
+  have S₀ := S₀ (n + 1) sp
+  have I₀ := S₀.step.inv
+  have K₀ := S₀.step.grow
+  have ht₀ : G₀.term t = some tt := K₀.ghost.term ▸ ht
+  have c₀ := c.step S₀ le
+  refine wp_seq (wp_mono (Q' := fun m₁ l' => ∃ G₁, SI m G B m₁ G₁ (n + 1) sp ∧
+    (Got m₁ G₁ B n E τ I tt fun N => HasAll N fun W T => Fill m₁ G₁ W D T) ∧ l' 13 = t + 2 ^ 31 ∧ l' 5 = key ∧ l' 10 = ix ∧ l' 12 = D) ?_ ?_)
+  · refine wp_when (fun _ => wp_seq (go_wp O ih I₀ ht₀ (by rw [K₀.fixed .nd (by simp)]; exact h) hr (S₀.me.trans hme) c₀ (K₀.is hD) hs hsp
+      (by evloc; exact l0) (by evloc; exact l1) (by evloc; exact l2) (by evloc; exact l3) ?_)) fun hb0 => ?_
+    · intro m₁ G₁ l' S₁ g₁ f
+      have f13 := f 13 (.inr (by decide)); have f5 := f 5 (.inl rfl); have f10 := f 10 (.inr (by decide)); have f12 := f 12 (.inr (by decide))
+      have f14 := f 14 (.inr (by decide))
+      evloc at f13 f5 f10 f12 f14
+      refine wp_when (fun h => wp_store ?_) fun _ => ⟨G₁, S₀.trans S₁ le ls, g₁, f13, f5.trans l5, f10, f12⟩
+      evloc [f14] at h
+      evloc [f14]
+      have I₁ := S₁.step.inv
+      have N := (hN h).step I₀.vals hr S₁.step.grow
+      have c₁ := c₀.step S₁ le
+      have M := m4_SI O.toOuts0 (F := n + 1) (sp := sp) (x := 1) I₁ N ⟨by decide, I₁.blank.1⟩ (N.checked hD0 c₁.inst (S₁.step.grow.ghost.term ▸ ht₀) g₁)
+      exact ⟨G₁, (S₀.trans S₁ le ls).trans M le ls, g₁.step M I₁ c₁ hr fun _ _ _ h T a =>
+        h T (a.back M.step.grow I₁.vals ((K₀.trans S₁.step.grow).is hD)), f13, f5.trans l5, f10, f12⟩
+    · evloc at hb0
+      obtain ⟨ha, rfl⟩ := hb hb0
+      have g := ((hN ha).get (O.hosts.get I₀.tabs) ht₀ hr hb0).2
+      rw [ite_eq_right hD0] at g
+      exact ⟨G₀, S₀, g, by evloc, by evloc; exact l5, by evloc, by evloc⟩
+  rintro m₂ l' ⟨G₂, S, g₂, e13, e5, e10, e12⟩
+  have I₂ := S.step.inv
+  have D₂ := S.step.grow.is hD
+  have kl : key ≤ ser m₂ := by obtain ⟨_, _, hk, _⟩ := K.step S.step.grow; exact (I₂.hist _ _ hk).2.1
+  refine wp_seq (wp_need fun _ => wp_seq (wp_store (wp_seq (wp_store (wp_store ?_))))) <;> evloc
+  rw [e13, e5, e12]
+  have S₃ := kept_SI O.hosts I₂ (i := l' 10) (F := n + 1) (sp := sp) (show t + 2 ^ 31 < 2 ^ 32 by omega) kl (I₂.lt32 D₂) ((row m₂ G₂ S).mpr ⟨D₂, g₂⟩)
+  exact ⟨G₂, S.trans S₃ le ls, g₂.step S₃ I₂ (c.step S le) hr fun _ _ _ h T a => h T (a.back S₃.step.grow I₂.vals D₂)⟩
+
+theorem check_ok (ih : ∀ j < k, Infers B (IP X) j) : CheckSpec B (IP X) k := by
+  intro m G t tt n E τ I D sp hI ht hr hme c hD hs hsp
+  have le := Nat.le_refl (n + 1)
+  have ls := Nat.le_refl sp
+  refine wp_seq (wp_set (wp_ite (fun h => ?_) fun _ => wp_ite (fun h => ?_) fun _ => ?_))
+  · have h := h.2.1
+    evloc at h
+    exact go_wp O ih hI ht (.inl h) hr hme c hD hs hsp (by evloc) (by evloc) (by evloc) (by evloc) fun _ G' _ S g _ => ⟨G', S, g⟩
+  · obtain ⟨h0, h⟩ := h
+    simp only [closedE, Cnd.holds] at h0 h
+    evloc at h0
+    evloc at h
+    refine wp_seq (key_wp O.toOuts0 hI ht hr hme c (by evloc) (by evloc) fun m₁ G₁ k₁ S₁ K => ?_)
+    have S := S₁ (n + 1) sp
+    have g := S.step.grow
+    exact wp_mono (checkrow_wp O ih S.step.inv (g.ghost.term ▸ ht) hr (S.me.trans hme) (c.step S le) (g.is hD) hs hsp
+      (by rw [g.fixed .nd (by simp) t]; exact h) (by rw [g.fixed .mk (by simp) t]; exact h0) K (by evloc) (by evloc) (by evloc) (by evloc) (by evloc))
+      fun _ _ ⟨G', S', h'⟩ => ⟨G', S.trans S' le ls, h'⟩
   · refine wp_seq (call_eq (fun j hj => (ih j hj).infer m G t tt n E τ I sp hI ht trivial hr hme c hs hsp) (by evloc) ?_)
     rintro m₁ r ⟨G₁, S₁, i₁, g₁⟩
     have D₁ := S₁.step.grow.is hD

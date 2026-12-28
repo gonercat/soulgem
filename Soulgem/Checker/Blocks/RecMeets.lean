@@ -8,8 +8,6 @@ public import Soulgem.Theory.Blocks.HypOpen
 
 namespace Soulgem
 
-open Metalean
-
 variable {A : Name → Nat → Prop} {ps qs : List Name} {vs : List RawLevel} {W : Nat → Tree} {n : Nat}
 
 def Written (A : Name → Nat → Prop) (ps : List Name) (g t : Tree) : Prop := Sim A g t ∧ t.levelsIn ps
@@ -79,7 +77,7 @@ theorem turns (hW : Whole f.ps₀ f.us₀) (hu : List.Forall₂ LevelEq (vs.map 
   intro d g t h hg hi
   have ht := h.2 hw hg
   refine ⟨?_, ht⟩
-  rw [← Tree.put_congr (W := f.raw) fun i h' => hr i (by have := hi _ (Tree.reads_instL'.mp h'); omega)]
+  rw [← Tree.put_congr (W := f.raw) fun i h' => hr i (by have := hi _ ((Tree.reads_instL ..).mp h'); omega)]
   exact h.1.sim hW hu hl hv hw hg ht
 
 theorem turns_own (hW : Whole f.ps₀ f.us₀) (h1 : f.ps = f.ps₀) (h2 : f.us = f.us₀) (hs : qs ⊆ f.ps₀) (hw : f.w.levelsIn f.ps₀)

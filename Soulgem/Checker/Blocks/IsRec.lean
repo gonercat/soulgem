@@ -1,27 +1,18 @@
 module
 
 public import Soulgem.Checker.Blocks.PutOwn
+public import Soulgem.Theory.Blocks.NestScan
 
 @[expose] public section
 
 namespace Soulgem
 
-open Metalean
-
 variable {Ss ps : List Name} {np : Nat}
 
 namespace Tree
 
-theorem names_apps {S : Name} (as : List Tree) : ∀ f : Tree, S ∈ (f.apps as).names ↔ S ∈ f.names ∨ ∃ a ∈ as, S ∈ a.names := by
-  induction as with
-  | nil => intro f; simp [apps]
-  | cons a as ih =>
-    intro f
-    refine (ih (.app f a)).trans ?_
-    simp [names, or_assoc]
-
 theorem ownApp_names (S S' : Name) (d : Nat) : S' ∈ (ownApp S ps np d).names ↔ S' = S := by
-  rw [ownApp, names_apps]
+  rw [ownApp, Tree.mem_names_apps]
   constructor
   · rintro (h | ⟨a, ha, h⟩)
     · exact h
@@ -29,52 +20,17 @@ theorem ownApp_names (S S' : Name) (d : Nat) : S' ∈ (ownApp S ps np d).names �
       exact h.elim
   · exact .inl
 
-theorem put_names : ∀ {G : Tree} {d : Nat}, (∀ S ∈ Ss, S ∉ G.names) →
-    ((∃ S ∈ Ss, S ∈ (G.put (ownPut Ss ps np) d).names) ↔ ∃ o < Ss.length, G.reads (d + o)) := by
-  have two {X Y : Name → Prop} {P Q : Nat → Prop} (h : (∃ S ∈ Ss, X S) ↔ ∃ o < Ss.length, P o) (h' : (∃ S ∈ Ss, Y S) ↔ ∃ o < Ss.length, Q o) :
-      (∃ S ∈ Ss, X S ∨ Y S) ↔ ∃ o < Ss.length, P o ∨ Q o := by
-    constructor
-    · rintro ⟨S, hS, h1 | h1⟩
-      · obtain ⟨o, ho, h2⟩ := h.mp ⟨S, hS, h1⟩; exact ⟨o, ho, .inl h2⟩
-      · obtain ⟨o, ho, h2⟩ := h'.mp ⟨S, hS, h1⟩; exact ⟨o, ho, .inr h2⟩
-    · rintro ⟨o, ho, h1 | h1⟩
-      · obtain ⟨S, hS, h2⟩ := h.mpr ⟨o, ho, h1⟩; exact ⟨S, hS, .inl h2⟩
-      · obtain ⟨S, hS, h2⟩ := h'.mpr ⟨o, ho, h1⟩; exact ⟨S, hS, .inr h2⟩
-  have up {b : Tree} {d : Nat} {P : Prop} (h : P ↔ ∃ o < Ss.length, b.reads (d + 1 + o)) : P ↔ ∃ o < Ss.length, b.reads (d + o + 1) := by
-    simpa only [Nat.add_right_comm] using h
-  intro G
-  induction G with
-  | bvar i =>
-    intro d _
-    simp only [put]
-    split
-    · exact ⟨fun ⟨_, _, h⟩ => h.elim, fun ⟨o, _, h⟩ => by cases (show i = d + o from h); omega⟩
-    next hi =>
-    unfold ownPut
-    split
-    next hj =>
-      rw [ownApp_lift]
-      refine ⟨fun _ => ⟨i - d, hj, show i = d + (i - d) by omega⟩, fun _ => ⟨_, ?_, (ownApp_names _ _ _).mpr rfl⟩⟩
-      have h1 : Ss.length - 1 - (i - d) < Ss.length := by omega
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h1]
-      exact List.getElem_mem h1
-    next hj =>
-      refine ⟨fun ⟨_, _, h⟩ => ?_, fun ⟨o, ho, h⟩ => by cases (show i = d + o from h); omega⟩
-      simp [lift, names] at h
-  | atom k A => exact fun hc => ⟨fun ⟨S, hS, h⟩ => absurd h (hc S hS), fun ⟨_, _, h⟩ => h.elim⟩
-  | sort | lit => exact fun _ => ⟨fun ⟨_, _, h⟩ => h.elim, fun ⟨_, _, h⟩ => h.elim⟩
-  | const c ls => exact fun hc => ⟨fun ⟨S, hS, h⟩ => absurd h (hc S hS), fun ⟨_, _, h⟩ => h.elim⟩
-  | app f a hf ha => exact fun hc => two (hf fun S hS h => hc S hS (.inl h)) (ha fun S hS h => hc S hS (.inr h))
-  | lam A b hA hb => exact fun hc => two (hA fun S hS h => hc S hS (.inl h)) (up (hb fun S hS h => hc S hS (.inr h)))
-  | pi A b hA hb => exact fun hc => two (hA fun S hS h => hc S hS (.inl h)) (up (hb fun S hS h => hc S hS (.inr h)))
-  | letE A v b hA hv hb =>
-    intro d hc
-    have := two (hA (d := d) fun S hS h => hc S hS (.inl (.inl h))) (two (hv (d := d) fun S hS h => hc S hS (.inl (.inr h))) (up (hb (d := d + 1) fun S hS h => hc S hS (.inr h))))
-    refine Iff.trans ⟨fun ⟨S, hS, h⟩ => ⟨S, hS, or_assoc.mp h⟩, fun ⟨S, hS, h⟩ => ⟨S, hS, or_assoc.mpr h⟩⟩ this
-  | proj S i e he =>
-    intro d hc
-    refine Iff.trans ⟨fun ⟨S', hS, h⟩ => ⟨S', hS, h.resolve_left fun h => hc S' hS (.inl h)⟩, fun ⟨S', hS, h⟩ => ⟨S', hS, .inr h⟩⟩
-      (he fun S hS h => hc S hS (.inr h))
+theorem put_names {G : Tree} {d : Nat} (hc : ∀ S ∈ Ss, S ∉ G.names) :
+    (∃ S ∈ Ss, S ∈ (G.put (ownPut Ss ps np) d).names) ↔ ∃ o < Ss.length, G.reads (d + o) := by
+  constructor
+  · rintro ⟨S, hS, h⟩
+    obtain ⟨o, h1, h2⟩ := ((names_part.put _ _).mp h).resolve_left (hc S hS)
+    refine ⟨o, Nat.lt_of_not_le fun h3 => ?_, h1⟩
+    rw [ownPut, ite_eq_right (Nat.not_lt.mpr h3)] at h2; exact h2
+  · rintro ⟨o, ho, h⟩
+    have h1 : Ss.length - 1 - o < Ss.length := by omega
+    refine ⟨Ss[Ss.length - 1 - o], List.getElem_mem h1, (names_part.put _ _).mpr (.inr ⟨o, h, ?_⟩)⟩
+    rw [ownPut, ite_eq_left ho, ownApp_names, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h1]; rfl
 
 theorem cut_names {b : Nat} {u g r : Tree} (h' : u.cut b = some (g, r)) : ∀ {a : Nat} {t d : Tree}, t.cut a = some (d, u) →
     ∃ x, t.cut (a + b) = some (x, r) ∧ ∀ S, S ∈ x.names ↔ S ∈ d.names ∨ S ∈ g.names
@@ -88,7 +44,7 @@ theorem cut_names {b : Nat} {u g r : Tree} (h' : u.cut b = some (g, r)) : ∀ {a
       cases h2
       obtain ⟨x, h3, h4⟩ := cut_names h' h1
       refine ⟨.pi A x, by rw [Nat.add_right_comm]; simp [cut, h3], fun S => ?_⟩
-      simp only [names, Set.mem_union, h4, or_assoc]
+      simp only [names, Set.mem, h4, or_assoc]
     | _ => cases h
 
 theorem fields_names {W : Nat → Tree} {r : Tree} : ∀ {Fs : List Tree} {d : Nat}, ∃ x u, ((Fs.foldr Tree.pi r).put W d).cut Fs.length = some (x, u) ∧
@@ -97,7 +53,7 @@ theorem fields_names {W : Nat → Tree} {r : Tree} : ∀ {Fs : List Tree} {d : N
   | A :: Fs, d => by
     obtain ⟨x, u, h1, h2⟩ := fields_names (W := W) (r := r) (Fs := Fs) (d := d + 1)
     refine ⟨.pi (A.put W d) x, u, by simp [put, cut, h1], fun S => ?_⟩
-    simp only [names, Set.mem_union, h2]
+    simp only [names, Set.mem, h2]
     constructor
     · rintro (h | ⟨j, B, h3, h4⟩)
       · exact ⟨0, A, rfl, h⟩

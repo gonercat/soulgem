@@ -51,7 +51,7 @@ elab "load_image" : command => liftCoreM do
   let C (n : String) := mkConst (name n)
   let marks := [("head", 0), ("frontP", off[FRONT]!), ("printP", off[PRINT]!), ("afterP", off[EXIT]!)]
   let blocks (p : String) := do return (← ints (p ++ ".blocks")).map fun l => (l[0]!, l[1]!, l[2]!)
-  let parts ← ["loader", "search", "layout"].mapM fun p => do return (p, (← blocks p)[0]!.1)
+  let parts ← ["loader", "search"].mapM fun p => do return (p, (← blocks p)[0]!.1)
   let ends := fun (l : List (String × Nat)) (e : Nat) => (l.zip ((l.drop 1).map (·.2) ++ [e]))
   for ((n, a), b) in ends marks off[BASE]! do piece n a b
   piece "gap" off[last]! parts.head!.2
@@ -82,7 +82,7 @@ elab "load_image" : command => liftCoreM do
 load_image
 
 noncomputable def off : Nat → Nat := places.get
-noncomputable def pieces : List Piece := .cons head <| .cons frontP <| .cons printP <| .cons afterP <| (sheets.flatten.map (·.p)) ++ .cons gap (loaderC.map (·.p) ++ searchC.map (·.p) ++ layoutC.map (·.p))
+noncomputable def pieces : List Piece := .cons head <| .cons frontP <| .cons printP <| .cons afterP <| (sheets.flatten.map (·.p)) ++ .cons gap (loaderC.map (·.p) ++ searchC.map (·.p))
 
 elab "by_kernel " n:ident " : " t:term : command => do
   let ty ← liftTermElabM do let e ← Term.elabType t; Term.synthesizeSyntheticMVarsNoPostponing; instantiateMVars e

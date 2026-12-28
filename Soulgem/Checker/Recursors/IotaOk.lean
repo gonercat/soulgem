@@ -6,9 +6,7 @@ public import Soulgem.Checker.Recursors.PutOk
 
 namespace Soulgem.R
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {Y : Fn → Stmt} {n : Nat} {m m' m'' : Mem} {G G' : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {Y : Fn → Stmt} {n : Nat} {m m' m'' : Mem} {G G' : Ghost}
 
 theorem rr_grow (K : Grow m G m' G') (a i : Nat) : rr m' a i = rr m a i := by
   rw [rr, rr, K.fixed .rr (by decide), K.fixed .ci (by decide)]
@@ -32,7 +30,7 @@ theorem Right.exists {c x us before} (side : if ru m x 3 = 0 then 3 < before.len
   · next h => exact ⟨_, .arg side h⟩
   · next h => obtain ⟨y, tt, h1, h2, -⟩ := side; exact ⟨_, .term h (.intro (A := y.2) h1 h2)⟩
 
-inductive Found (B : Blocks Φ) (m : Mem) (G : Ghost) (a p q x : Nat) (nm : Name) (us : List RawLevel) (v tag : Nat) : Prop
+inductive Found (B : Judge Φ) (m : Mem) (G : Ghost) (a p q x : Nat) (nm : Name) (us : List RawLevel) (v tag : Nat) : Prop
   | ctor : tag % 4 = 0 → kind m v = 8 → rd m .va v = ru m x 1 → ru m x 2 ≤ cnt m v → cnt m v = rr m (ru m x 1) 3 / 2 →
       Ok (B := B) m G (Of m G (rd m .st (p + (q - 1)))) v → Found B m G a p q x nm us v tag
   | eta : tag = rr m a 3 → tag % 4 = 1 → x = rr m a 2 → Ok (B := B) m G (Of m G (rd m .st (p + (q - 1)))) v →
@@ -42,7 +40,7 @@ inductive Found (B : Blocks Φ) (m : Mem) (G : Ghost) (a p q x : Nat) (nm : Name
 omit [Tabs B] in
 theorem red_last {w : World B} {f : Tree} {ts : List Tree} {e u : Tree} (h : w.Red e u) :
     w.Red (f.apps (ts ++ [e])) (f.apps (ts ++ [u])) := by
-  rw [apps_append, apps_append]; exact (World.Red.refl _).app h
+  rw [Tree.apps_append, Tree.apps_append]; exact (World.Red.refl _).app h
 
 theorem vec_parts {p nb q c : Nat} (h : nb < q) (h' : q ≤ c) :
     vec m p c = vec m p nb ++ vec m (p + nb) (q - 1 - nb) ++ [rd m .st (p + (q - 1))] ++ vec m (p + q) (c - q) := by
@@ -92,7 +90,7 @@ theorem iota_tree {a p q c x v tag nb : Nat} {nm : Name} {us : List RawLevel} {g
     cases a3 with
     | cons h _ => exact h.2.resolve_left (Nat.pos_iff_ne_zero.mp (hc _ (by omega)).1)
   have app₂ : (((Tree.const nm us).apps before).apps mid).apps [e] = (Tree.const nm us).apps (before ++ mid ++ [e]) := by
-    rw [apps_append, apps_append]
+    rw [Tree.apps_append, Tree.apps_append]
   rw [app₂] at good ⊢
   have l1 : before.length = nb := by rw [← a1.length_eq, length_vec]
   have l2 : mid.length = q - 1 - nb := by rw [← a2.length_eq, length_vec]
@@ -173,7 +171,7 @@ theorem iota_tree {a p q c x v tag nb : Nat} {nm : Name} {us : List RawLevel} {g
       have k1 : kind m' 1 = 12 := (K.kind ⟨by decide, hI.blank.1⟩).trans hI.blank.2.1
       subst hv
       cases fu with
-      | blank _ hp hc => rw [h1]; exact ⟨hc, .inr (.blank k1 (hp.proj gp.2) hc)⟩
+      | blank _ hp hc => rw [h1]; exact ⟨hc, .inr (.blank k1 (Judge.Lawful.proj_proof gp.2 hp) hc)⟩
       | _ => omega
     have := Fill.proj (w := w) p.kind p.name (p.str ▸ fu)
     rw [p.field] at this
@@ -196,7 +194,7 @@ theorem rule_eval₀ {e : Exp} {l : Loc} {x : Nat} (h : e.eval m l = x) (hx : x 
     (L .ru (.shl 2 e)).eval m l = ru m x 0 := by
   simp only [Exp.eval, h, ru]; congr 1; omega
 
-def Search (B : Blocks Φ) [Tabs B] (m : Mem) (G : Ghost) (a p q : Nat) (nm : Name) (us : List RawLevel) (sp : Nat) (l : Loc)
+def Search (B : Judge Φ) [Tabs B] (m : Mem) (G : Ghost) (a p q : Nat) (nm : Name) (us : List RawLevel) (sp : Nat) (l : Loc)
     (m₁ : Mem) (l₁ : Loc) : Prop := ∃ G₁, Step m G B m₁ G₁ sp ∧ (∀ y ∈ [0, 1, 2, 3, 4, 6, 10], l₁ y = l y) ∧
   (l₁ 13 ≠ 0 → ru m₁ (l₁ 8) 0 = a ∧ l₁ 8 < 2 ^ 34 ∧ l₁ 9 = (if l₁ 11 % 4 = 2 then 0 else ru m₁ (l₁ 8) 2) ∧ l₁ 11 < 2 ^ 32 ∧
     Found B m₁ G₁ a p q (l₁ 8) nm us (l₁ 7) (l₁ 11))

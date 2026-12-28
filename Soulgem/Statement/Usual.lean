@@ -8,13 +8,10 @@ namespace Soulgem
 
 def Literal.names : Literal → List Name
   | .nat k => number (k ≠ 0)
-  | .bytes b => array ++ if b = [] then [] else item (b.any (· ≠ 0))
-  | .str s => [`String.ofByteArray, `ByteArray.IsValidUTF8.intro, `Eq.refl, `ByteArray, `Char] ++ array ++
-      if s = "" then [] else `Char.ofNat :: item (s.toList.any (·.toNat ≠ 0))
+  | .bytes b => [`ByteArray.mk, `Array.mk, `UInt8, `List.nil] ++ if b = [] then [] else [`List.cons, `UInt8.ofNat] ++ number (b.any (· ≠ 0))
+  | .str s => [`String.ofList, `List.nil, `Char] ++ if s = "" then [] else [`List.cons, `Char.ofNat] ++ number (s.toList.any (·.toNat ≠ 0))
 where
   number (positive : Bool) := if positive then [`Nat.zero, `Nat.succ] else [`Nat.zero]
-  array := [`ByteArray.mk, `Array.mk, `UInt8, `List.nil]
-  item (positive : Bool) := [`List.cons, `UInt8.ofNat] ++ number positive
 
 def Tree.uses : Tree → List Name
   | .atom _ A => A.uses
@@ -71,7 +68,7 @@ def stated : Decl → Option Stated
   | .quot c _ => some (.quot c)
   | _ => none
 
-/-- Declarations of Lean. `v`: the level parameter. `q`: the sort of a quotient, `Sort u` before Lean 4.38. -/
+/-- `False`, `Nat`, `Eq`, `Iff`, `Nonempty`, `Quot`, `Quot.mk` and the three axioms. `v`: the level parameter, `q`: the sort of `Quot`. -/
 def usual (v : Name) (q : RawLevel) : List Stated :=
   let u : RawLevel := .param v
   let b := Tree.bvar
@@ -100,12 +97,12 @@ def usual (v : Name) (q : RawLevel) : List Stated :=
       (.pi (.app (.app (b 2) (b 1)) (b 0))
         (eq q (quot (b 4) (b 3)) (mk (b 4) (b 3) (b 2)) (mk (b 4) (b 3) (b 1)))))))⟩]
 
-/-- The file declares `c` as Lean does. -/
+/-- If the file declares `c`, then as `usual` does, for one of two sorts `q`. -/
 def Usual (c : Name) : Prop :=
   ∀ d ∈ f.decls, c ∈ d.names → ∃ s v q, (q = .param v ∨ q = .max (.succ .zero) (.param v)) ∧
     stated d = some s ∧ s ∈ usual v q
 
-/-- `a` is one of the three axioms; it and what its type names are declared as Lean does. -/
+/-- `a` is one of the three axioms; it and what its type names are declared as in `usual`. -/
 def Standard (a : Name) : Prop :=
   a ∈ standardAxioms ∧ f.Usual a ∧
     ∀ c u, .axiom c u ∈ f.decls → c.name = a → ∀ n ∈ c.type.uses, f.Usual n

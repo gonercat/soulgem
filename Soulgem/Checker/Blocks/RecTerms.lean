@@ -9,8 +9,6 @@ public import Soulgem.Checker.Blocks.BlkRest
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
 /-! Cell 19 names the binder table, the group terms, the recursor levels and the sort of the motives. -/
 
 def tabE : Exp := L .bs (at' (&0) 19)
@@ -36,7 +34,7 @@ def motiveSortP (U o : Exp) : Stmt :=
 
 def recStartP : Stmt :=
   ownHeadP 18 (&0) (L .bs groupsE) ;; when (lvlsE ≺ #(2 ^ 27)) (levelsP 18 lvlsE (&4)) ;;
-  hint 18 ;; need (frameIs (&18) (L .bs (at' (&0) 14 ⊞ &1)) #0 #0 #0 #0 (&4)) ;; tele2P 19 2 (gcE (rowE (&0)) 6) (gcE (recE #0) 6) (&18) (&1) ;;
+  hint 18 ;; need (frameIs (&18) (L .bs (at' (&0) 14 ⊞ &1)) #0 #0 #0 #(2 ^ 31) (&4)) ;; tele2P 19 2 (gcE (rowE (&0)) 6) (gcE (recE #0) 6) (&18) (&1) ;;
   alongP 22 2 (gcE (recE #0) 6) tabE (&3) ;; motiveSortP sortE (&4)
 
 def minorsP : Stmt :=

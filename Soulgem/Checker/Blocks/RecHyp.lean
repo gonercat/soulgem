@@ -8,8 +8,6 @@ public import Soulgem.Checker.Blocks.BlkPart
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
 section
 variable {T : Nat → Option Tree} {b : Nat → Nat}
 
@@ -46,7 +44,7 @@ theorem form_fit {S : DSkel} {T i : Nat} {qs : List Name} {k : Nat × Nat} {is :
       · simp only [FormReads] at h; omega
     | succ j => rw [show d + (j + 1) = d + 1 + j by omega]; exact h1 j B hB
 
-variable {Φ : Table} {B : Blocks Φ} [Stat B] [Need B] [Tabs B] {P : Fn → Stmt} {m : Mem} {G : Ghost} {l : Loc} {k : Nat} {s : Stmt} {F : Prop} {b : Nat → Nat}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Stat B] [Need B] [Tabs B] {P : Fn → Stmt} {m : Mem} {G : Ghost} {l : Loc} {k : Nat} {s : Stmt} {F : Prop} {b : Nat → Nat}
 
 /-- The head is left in the local `x + 5` when `s` begins. -/
 def hypP (x cd : Nat) (f t e V : Exp) (s : Stmt) : Stmt :=

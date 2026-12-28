@@ -6,9 +6,7 @@ public import Soulgem.Checker.Blocks.FlatLink
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {P : Fn → Stmt} {m M : Mem} {G : Ghost} {l l' : Loc} {k x y : Nat} {b : Nat → Nat} {fl : File} {T : Nat → Option Tree} {nm : Nat → Name}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {P : Fn → Stmt} {m M : Mem} {G : Ghost} {l l' : Loc} {k x y : Nat} {b : Nat → Nat} {fl : File} {T : Nat → Option Tree} {nm : Nat → Name}
 
 theorem Val.shl {e : Exp} {v : Nat} (h : Val m x l e v) (i : Nat) (hv : v * 2 ^ i < 2 ^ 64) : Val m x l (.shl i e) (v * 2 ^ i) := fun _ L => by
   simp only [Exp.eval, h _ L, Nat.mod_eq_of_lt hv]

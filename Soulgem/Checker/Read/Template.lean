@@ -2,7 +2,7 @@ module
 
 public import Soulgem.Checker.Evaluate.R
 public import Soulgem.Checker.Read.Digits
-public import Soulgem.Statement.Grammar
+public import Soulgem.Statement.Spells
 
 @[expose] public section
 
@@ -69,8 +69,7 @@ def Fixed.json : Fixed → Json
 mutual
 
 inductive Tm
-  | num                                     -- below 10 ^ 9
-  | wide                                    -- below 2 ^ 32
+  | num                                     -- below 2 ^ 32
   | one (cs : List Fixed)                   -- one of these; its place is written
   | str
   | text                                    -- a string with any escapes; its canonical spelling is written
@@ -103,8 +102,7 @@ def IsStr (f : Nat → Nat) (a n : Nat) (s : String) : Prop :=
 mutual
 
 inductive Enc (f : Nat → Nat) : Tm → List Nat → Json → Prop
-  | num {w : Nat} : w < 10 ^ 9 → Enc f .num [w] (.num w)
-  | wide {w : Nat} : w < 2 ^ 32 → Enc f .wide [w] (.num w)
+  | num {w : Nat} : w < 2 ^ 32 → Enc f .num [w] (.num w)
   | one {cs i c} : cs[i]? = some c → Enc f (.one cs) [i] c.json
   | str {a n s} : IsStr f a n s → Enc f .str [a, n] (.str s)
   | text {ds} : Enc f .text ((bytes (spell ds)).length :: bytes (spell ds)) (.str (.ofList ds))
@@ -136,8 +134,7 @@ def high : Nat := 2 ^ 31
 mutual
 
 def Tm.size : Tm → Nat
-  | .num => 10
-  | .wide => 11
+  | .num => 11
   | .one _ => 31
   | .str => 10
   | .text => 20
@@ -155,7 +152,7 @@ end
 mutual
 
 def Tm.ok : Tm → Bool
-  | .num | .wide | .str | .text => true
+  | .num | .str | .text => true
   | .one cs => cs.length < 2 ^ 32 && cs.all Fixed.ok
   | .list t | .many t => t.ok
   | .obj ms | .any ms => ms.ok
@@ -182,12 +179,9 @@ def push (e : Exp) : Stmt := .store .dg O e ;; .set 41 (.add O (.lit 1))
 
 def digit : Exp := .sub (IN P) (.lit 48)
 
-def digit1 : Stmt := .ite (.lt digit (.lit 10))
-  (.set 42 (.add (.mul (.var 42) (.lit 10)) digit) ;; skipBy 1) .skip
-
-def digit10 : Stmt := .ite (.lt digit (.lit 10))
-  (need (.or (.lt (.var 42) (.lit 429496729)) (.and (.eq (.var 42) (.lit 429496729)) (.lt digit (.lit 6)))) ;;
-    digit1) .skip
+/-- One more digit, if there is one, and then `s`. -/
+def digit1 (s : Stmt) : Stmt := .ite (.lt digit (.lit 10))
+  (.set 42 (.add (.mul (.var 42) (.lit 10)) digit) ;; skipBy 1 ;; s) .skip
 
 def value : Stmt :=
   .set 42 (.and (.add (.mul (.var 42) (.lit 10)) (.shr 8 (.var 42))) (.lit 0x00FF00FF00FF00FF)) ;;
@@ -196,11 +190,11 @@ def value : Stmt :=
 
 def first0 : Cnd := .eq (.low 8 (.var 42)) (.lit 0)
 
-def number (last : Stmt) : Stmt :=
+def number : Stmt :=
   .set 42 (.sub (.text 8 P) (.lit 0x3030303030303030)) ;;
   .set 43 (.and (.or (.add (.var 42) (.lit 0x0606060606060606)) (.var 42)) (.lit 0xF0F0F0F0F0F0F0F0)) ;;
   .ite (.eq (.var 43) (.lit 0))
-    (need (.not first0) ;; value ;; skipBy 8 ;; digit1 ;; last)
+    (need (.not first0) ;; value ;; skipBy 8 ;; digit1 (digit1 (need (.lt (.var 42) (.lit (2 ^ 32))))))
     (.set 43 (.shr 3 (.ctz (.var 43))) ;; need (.not (.eq (.var 43) (.lit 0))) ;;
       need (.or (.not first0) (.eq (.var 43) (.lit 1))) ;;
       .set 42 (.shlv (.var 42) (.sub (.lit 64) (.shl 3 (.var 43)))) ;; value ;;
@@ -378,8 +372,7 @@ def part (o : Option Fn) (s : Stmt) : Stmt := match o with
 mutual
 
 def Tm.gen (q : Tm → Option Fn) (d : Nat) : Tm → Stmt
-  | .num => number .skip
-  | .wide => number digit10
+  | .num => number
   | .one cs => choice 0 cs
   | .str => string
   | .text => text d

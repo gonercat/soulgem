@@ -9,9 +9,9 @@ public import Soulgem.Theory.Native.RowCore
 
 namespace Soulgem.R
 
-open Metalean Soulgem.Tree
+open Soulgem.Tree
 
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {P : Fn → Stmt} {n : Nat} {m m' m'' : Mem} {G G' G'' : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {P : Fn → Stmt} {n : Nat} {m m' m'' : Mem} {G G' G'' : Ghost}
   {l : Loc} {Q : Mem → Loc → Prop} {ρ : Nat → Nat} {q I : Nat}
 
 theorem StackRest.store {d i v : Nat} (hI : Inv m G B) (h : d ≤ i) (h32 : i < 2 ^ 32) : StackRest B d m G (wr m .st i v) G := by
@@ -22,7 +22,7 @@ theorem StackRest.store {d i v : Nat} (hI : Inv m G B) (h : d ≤ i) (h32 : i < 
 theorem StackRest.mono {d d' : Nat} (h : StackRest B d m G m' G') (hd : d' ≤ d) : StackRest B d' m G m' G' :=
   { h with st := fun i hi => h.st i (Nat.lt_of_lt_of_le hi hd) }
 
-structure Rig (B : Blocks Φ) [Tabs B] (q I : Nat) (m : Mem) (G : Ghost) : Prop where
+structure Rig (B : Judge Φ) [Tabs B] (q I : Nat) (m : Mem) (G : Ghost) : Prop where
   inv : Inv m G B
   room : q + nativeRoom ≤ vsp m
   frame : ∃ E, Frame m G 1 (fun _ => False) E I
@@ -40,7 +40,7 @@ theorem Rig.store {i v : Nat} (h : Rig B q I m G) (h32 : i < 2 ^ 32) : Rig B q I
   refine ⟨R.inv, by rw [R.vsp]; exact h.room, h.frame.imp fun E f => ⟨f.pos, fun _ h => h.elim, ?_⟩, h.inst, h.lt32⟩
   rw [rd_wr_col (by decide)]; exact f.top
 
-structure ArgCells (B : Blocks Φ) (ρ : Nat → Nat) (q : Nat) (m : Mem) (G : Ghost) : Prop where
+structure ArgCells (B : Judge Φ) (ρ : Nat → Nat) (q : Nat) (m : Mem) (G : Ghost) : Prop where
   num : ∀ j < 3, Is m (rd m .st (q + j)) ∧ ∀ W : Named B, Fill m G W (rd m .st (q + j)) (Tree.num (ρ j))
   one : ∀ j < 6, 3 ≤ j → rd m .st (q + j) = 1
 
@@ -84,7 +84,7 @@ theorem row_nums (W : Named B) (ρ : Nat → Nat) : RowArgs W ρ 3 (nums [ρ 0, 
   match j, hj with
   | 0, _ | 1, _ | 2, _ => rfl
 
-abbrev AtArgs (B : Blocks Φ) (q : Nat) (m : Mem) (G : Ghost) (t : Tree) (c v : Nat) : Prop := Ok (B := B) m G (Ap m G (The t) (vec m q c)) v
+abbrev AtArgs (B : Judge Φ) (q : Nat) (m : Mem) (G : Ghost) (t : Tree) (c v : Nat) : Prop := Ok (B := B) m G (Ap m G (The t) (vec m q c)) v
 
 theorem AtArgs.rest {d c v : Nat} {t : Tree} (h : AtArgs B q m G t c v) (f : ArgCells B ρ q m G) (hI : Inv m G B) (R : StackRest B d m G m' G')
     (hd : q + 6 ≤ d) (hc : c ≤ 6) : AtArgs B q m' G' t c v := by

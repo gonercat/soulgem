@@ -1,59 +1,15 @@
-/-
-Parts of this file are adapted from the files below and changed by the soulgem authors, 2026.
-* kraken, Kraken/KVCGen.lean
-  Copyright (c) 2026 AeneasVerif. MIT.
--/
-import Soulgem.Machine.Exec
+import Soulgem.Machine.Linux
 
 set_option autoImplicit true
 
-/-! Proof rules for runs. `wp` is dual to `May`; `Safe n p`: runs of `≤ n` steps end in `R`. -/
+/-! Proof rules. `Safe n p`: runs of `≤ n` steps end in `R`, and `p` may be killed at any time, so a fault needs no care.
+`Yields x W s Q`: `x` faults or its result has `Q`. -/
 
 namespace Soulgem.X86
 
-section
-variable (e : Elf) (g : List Range) (Q : Outcome → Prop)
+open Cpu (Mem Word World Known fetch)
 
-def wp : Effects → Prop
-  | .done s => Q (.next s)
-  | .unimplemented _ => Q .wild
-  | .gp_unaligned _ _ => Q .fault
-  | .nonmem_load m _ _ ret => Q .fault ∧ ∀ v, wp (ret v m)
-  | .nonmem_store m a v ret => Q .fault ∧ ∀ m', Stored m m' a v → wp (ret m')
-  | @Effects.undefined α _ ret => ∀ v : α, wp (ret v)
-  | .require_read_access a w ok =>
-    (Faults e g false a w.bytes → Q .fault) ∧ (¬ Faults e g false a w.bytes → wp (ok ()))
-  | .require_write_access a w ok =>
-    (Faults e g true a w.bytes → Q .fault) ∧ (¬ Faults e g true a w.bytes → wp (ok ()))
-  | .require_exec_access _ ok => wp (ok ())
-
-end
-
-theorem wp_iff {e g Q} : ∀ {E : Effects}, wp e g Q E ↔ ∀ o, May e g E o → Q o := by
-  intro E
-  induction E with
-  | done | unimplemented | gp_unaligned => simp [wp, May]
-  | nonmem_load _ _ _ ret ih =>
-    simp only [wp, May, ih]
-    exact ⟨fun h o ho => ho.elim (· ▸ h.1) fun ⟨v, hv⟩ => h.2 v o hv,
-      fun h => ⟨h _ (.inl rfl), fun v o hv => h o (.inr ⟨v, hv⟩)⟩⟩
-  | nonmem_store _ _ _ ret ih =>
-    simp only [wp, May, ih]
-    exact ⟨fun h o ho => ho.elim (· ▸ h.1) fun ⟨v, hs, hv⟩ => h.2 v hs o hv,
-      fun h => ⟨h _ (.inl rfl), fun v hs o hv => h o (.inr ⟨v, hs, hv⟩)⟩⟩
-  | undefined ret ih =>
-    simp only [wp, May, ih]
-    exact ⟨fun h o ⟨v, hv⟩ => h v o hv, fun h v o hv => h o ⟨v, hv⟩⟩
-  | require_read_access _ _ _ ih | require_write_access _ _ _ ih =>
-    simp only [wp, May, ih]
-    exact ⟨fun h o ho => ho.elim (fun ⟨a, b⟩ => b ▸ h.1 a) fun ⟨a, b⟩ => h.2 a o b,
-      fun h => ⟨fun a => h _ (.inl ⟨a, rfl⟩), fun a o b => h o (.inr ⟨a, b⟩)⟩⟩
-  | require_exec_access _ _ ih => simp only [wp, May, ih]
-
-def State.All (R : Run → Prop) (S : Proc → Prop) : State → Prop
-  | .live p => S p
-  | .ended x => R x
-  | .wild => False
+def Elf.addr (e : Elf) (off : Nat) : Word := e.base.plus off
 
 /-- What a run may look like (`run`), and the states in which the code passes control to code proved elsewhere (`hand`). -/
 structure Ends where
@@ -65,324 +21,279 @@ instance : CoeFun Ends fun _ => Run → Prop := ⟨Ends.run⟩
 instance : Coe (Run → Prop) Ends := ⟨fun R => ⟨R, fun _ => False⟩⟩
 
 section
-variable (img : Bytes) (e : Elf) (S : Int64 → Prop) (R : Ends)
+variable (img : Bytes) (e : Elf) (R : Ends)
+
+/-- One step of `q`, which waits for no other process, leads to `S`. -/
+def Goes (R : Run → Prop) (S : Proc → Prop) (q : Proc) : Prop :=
+  ∀ k i p, Sees R k i p q → ¬ Cpu.Waits img e k i p ∧ ∀ a, Cpu.Acts img e k i p a → Then R S k i p q a
 
 def Safe : Nat → Proc → Prop
   | 0, _ => True
-  | n + 1, p => R.hand p ∨ S p.pc ∧ R p.killed ∧ ∀ c, Step img e p c → c.All R.run (Safe n)
+  | n + 1, q => R q.killed ∧ (R.hand q ∨ Goes img e R (Safe n) q)
 
-variable {img e S R}
+variable {img e R}
 
-theorem Safe.mono {m n : Nat} (hmn : m ≤ n) {p : Proc} (h : Safe img e S R n p) : Safe img e S R m p := by
+theorem Safe.mono {m n : Nat} (hmn : m ≤ n) {p : Proc} (h : Safe img e R n p) : Safe img e R m p := by
   induction n generalizing m p with
   | zero => obtain rfl : m = 0 := by omega
             trivial
   | succ n ih =>
     cases m with
     | zero => trivial
-    | succ m =>
-      refine h.imp id fun h => ⟨h.1, h.2.1, fun c hc => ?_⟩
-      have := h.2.2 c hc
-      cases c with
-      | live p => exact ih (by omega) this
-      | _ => exact this
+    | succ m => exact ⟨h.1, h.2.imp id fun h k i p hs => ⟨(h k i p hs).1, fun a ha => ((h k i p hs).2 a ha).mono (fun _ h => h) fun _ => ih (by omega)⟩⟩
 
-theorem Safe.op {n : Nat} {d : Dec} {data pc gs rs out} (hf : fetch img e pc = some (.op d)) (hs : S pc)
-    (hk : R ⟨rs, out, .killed⟩)
-    (h : wp e gs (fun
-      | .next s => Safe img e S R (n - 1) ⟨s.data, s.pc, gs, rs, out⟩
-      | .fault => R ⟨rs, out, .killed⟩
-      | .wild => False) (d.run data pc)) : Safe img e S R n ⟨data, pc, gs, rs, out⟩ := by
+theorem Safe.op {n l : Nat} {x : Cpu.Instr} {q : Proc} (hf : fetch img e q.pc = some (.op x l)) (hk : R q.killed)
+    (h : ∀ W, Fits e q.guards W → ∀ s, x.run W { q.cpu with pc := q.pc + .ofNat 64 l } = some ((), s) → Safe img e R (n - 1) { q with cpu := s }) : Safe img e R n q := by
   cases n with
   | zero => trivial
   | succ n =>
-    refine .inr ⟨hs, hk, fun c hc => ?_⟩
-    have h := wp_iff.mp h
-    cases hc with
-    | lost h' => simp [hf] at h'
-    | call h' => simp [hf] at h'
-    | next h' hm => simp only [hf, Option.some.injEq, Fetched.op.injEq] at h'; subst h'; exact h _ hm
-    | fault h' hm => simp only [hf, Option.some.injEq, Fetched.op.injEq] at h'; subst h'; exact h _ hm
-    | wild h' hm => simp only [hf, Option.some.injEq, Fetched.op.injEq] at h'; subst h'; exact h _ hm
+    refine ⟨hk, .inr fun k i p hs => ?_⟩
+    have hf : fetch img e p.cpu.pc = _ := (congrArg (fetch img e ·.pc) hs.as.cpu).trans hf
+    refine ⟨fun hw => (by cases hf.symm.trans hw.1), fun a ha => ?_⟩
+    cases ha with
+    | next h' hW hx =>
+      cases hf.symm.trans h'
+      rw [hs.as.cpu] at hx
+      exact .quiet hs hs.as.guards id (fun _ => rfl) (h _ (fun w x => (hW w x).trans (or_congr_left (by rw [hs.as.guards]; exact bare_has))) _ hx)
+    | fault => exact .stop hk
+    | lost h' | call h' => cases hf.symm.trans h'
 
-theorem Safe.syscall {n : Nat} {data pc gs rs out} (hf : fetch img e pc = some .syscall) (hs : S pc)
-    (hk : R ⟨rs, out, .killed⟩)
-    (h : ∀ c, Answers e ⟨data, pc, gs, rs, out⟩ c → c.All R.run (Safe img e S R (n - 1))) :
-    Safe img e S R n ⟨data, pc, gs, rs, out⟩ := by
+theorem Safe.call {n c : Nat} {q : Proc} (hf : fetch img e q.pc = some .syscall) (hk : R q.killed) (h1 : q.cpu.rax.toNat = c) (hc : c ≠ 0 ∧ c ≠ 61 ∧ (c = 1 → q.cpu.rdi = 1 ∧ ¬ Mute R.run))
+    (h : ∀ k i p a, Sees R.run k i p q → p.cpu = q.cpu → Cpu.Calls e k i p a → Then R.run (Safe img e R (n - 1)) k i p q a) : Safe img e R n q := by
   cases n with
   | zero => trivial
   | succ n =>
-    refine .inr ⟨hs, hk, fun c hc => ?_⟩
-    cases hc with
-    | call _ ha => exact h c ha
-    | _ h' => simp [hf] at h'
-
-/-- `ud2` stands behind every `exit_group`, which a filter may refuse. -/
-def trap : Dec := ⟨.extra .W64 .ud2, 2, 0⟩
-
-theorem trap_wp {gs Q data pc} (h : Q .fault) : wp e gs Q (trap.run data pc) := by
-  simpa only [trap, Dec.run, Op.interp, Extra.interp, kill, wp] using h
-
-theorem Safe.exit {n : Nat} {data pc gs rs out} (hf : fetch img e pc = some .syscall) (hf' : fetch img e (pc + 2) = some (.op trap)) (hs : S pc) (hs' : S (pc + 2))
-    (h0 : data.regs.rax = 231) (hg : data.regs.rdi.toNat % 256 = 0 → torn ∉ gs) (hk : R ⟨rs, out, .killed⟩)
-    (h : R ⟨rs, out, .code (data.regs.rdi.toNat % 256)⟩) : Safe img e S R n ⟨data, pc, gs, rs, out⟩ := by
-  refine .syscall hf hs hk fun c hc => ?_
-  have h0 : data.regs.rax.toNat = 231 := by rw [h0]; rfl
-  simp only [Answers, h0] at hc
-  rcases hc with rfl | ⟨h1, h2, -⟩ | ⟨a, p', -, rfl, rcx, r11, st, z, rfl⟩
-  · exact h
-  · exact absurd h1 (hg h2)
-  · exact .op hf' hs' hk (trap_wp hk)
-
-end
-
-theorem unsigned_sub_ne {w : Nat} (a b : BitVec w) :
-    ((a - b).unsigned != a.unsigned - b.unsigned) = decide (a.toNat < b.toNat) := by
-  have ha := a.isLt; have hb := b.isLt
-  rw [Bool.eq_iff_iff]
-  simp only [BitVec.unsigned, BitVec.toNat_sub, bne_iff_ne, decide_eq_true_eq]
-  by_cases h : a.toNat < b.toNat
-  · rw [Nat.mod_eq_of_lt (by omega)]; omega
-  · rw [show 2 ^ w - b.toNat + a.toNat = (a.toNat - b.toNat) + 2 ^ w by omega, Nat.add_mod_right,
-      Nat.mod_eq_of_lt (by omega)]
-    omega
-
-theorem AddrExpr.interp_base_idx [Labels] (b i : Reg64) (d : Int64) (r : Reg64s) (p : Std.Rco Int64) :
-    ((AddrExpr.interp (address_size := .mk .W64) ⟨some (.reg b), some ⟨i, .W8⟩, .int64 d⟩ r p).zeroExtend 64)
-      = r.get64 b + r.get64 i + d.toBitVec := by
-  have ht : ∀ x : BitVec 64, x.take Width.W64.bits = x := fun x => by simp [BitVec.take, BitVec.extractLsb']
-  simp only [AddrExpr.interp, ConstExpr.interp, BitVec.toAddressSize, ht]
-  show BitVec.ofInt 64 ((r.get64 b).toInt + (r.get64 i).toInt * (1 : Nat) + d.toBitVec.toInt) = _
-  simp [BitVec.ofInt_add]
-
-theorem AddrExpr.interp_base [Labels] (b : Reg64) (d : Int64) (r : Reg64s) (p : Std.Rco Int64) :
-    ((AddrExpr.interp (address_size := .mk .W64) ⟨some (.reg b), none, .int64 d⟩ r p).zeroExtend 64)
-      = r.get64 b + d.toBitVec := by
-  rw [AddrExpr.zeroExtend_interp_base_disp]
-  exact congrArg _ (BitVec.ofInt_toInt ..)
+    refine ⟨hk, .inr fun k i p hs => ?_⟩
+    have hf : fetch img e p.cpu.pc = _ := (congrArg (fetch img e ·.pc) hs.as.cpu).trans hf
+    refine ⟨fun ⟨_, hw⟩ => ?_, fun a ha => ?_⟩
+    · rw [hs.as.cpu, h1] at hw
+      split at hw
+      · exact hc.1 rfl
+      · obtain ⟨h2, h3⟩ := hc.2.2 rfl
+        have := (hs.low.resolve_left h3).2
+        obtain ⟨_, h4, _⟩ := hw
+        rw [h2] at h4
+        rw [show k.ends 1 = _ from h4] at this; cases this
+      · exact hc.2.1 rfl
+      · exact hw
+    · cases ha with
+      | call _ ha => exact h k i p a hs hs.as.cpu ha
+      | lost h' | next h' | fault h' => cases hf.symm.trans h'
 
 section
-variable {e : Elf} {g : List Range} {Q : Outcome → Prop} {s : MachineData} {a : Addr} {w : Width}
+variable {n : Nat} {q : Proc} (hf : fetch img e q.pc = some .syscall) (hk : R q.killed)
+include hf hk
 
-theorem wp_load {ret : w.type → MachineData → Effects} {i : Int} (h : Mem.loadInt s.dmem a w.bytes = some i)
-    (hf : Faults e g false a w.bytes → Q .fault) (hr : wp e g Q (ret (.ofInt _ i) s)) :
-    wp e g Q (s.load a w ret) := by
-  unfold MachineData.load
-  exact ⟨hf, fun _ => by simpa only [h] using hr⟩
+theorem Safe.exit (h1 : q.cpu.rax.toNat = 231) (h : R ⟨q.reads, q.reported, .code (q.cpu.rdi.toNat % 256)⟩) (h0 : q.cpu.rdi.toNat % 256 = 0 → torn ∉ q.guards)
+    (err : ∀ a q', isError a → Resumes q q' a q.cpu.mem → Safe img e R (n - 1) q') : Safe img e R n q := .call hf hk h1 ⟨by decide, by decide, nofun⟩ fun k i p a hs hc ha => by
+  unfold Cpu.Calls Cpu.Leave at ha
+  simp only [hc, h1] at ha
+  rcases ha with rfl | ⟨h2, h3, h4, -⟩ | ⟨a, s, he, hr, rfl⟩
+  · exact .stop h
+  · exact absurd (hs.failed h2 h3) (h0 (Exit.code.inj h4))
+  · exact .quiet hs hs.as.guards id (fun _ => rfl) (err a _ he ⟨s, hr, rfl⟩)
 
-theorem wp_store {v : w.type} {ret : MachineData → Effects} (h : (Mem.loadInt s.dmem a w.bytes).isSome)
-    (hf : Faults e g true a w.bytes → Q .fault)
-    (hr : wp e g Q (ret { s with dmem := s.dmem.storeInt a w.bytes v.toInt })) :
-    wp e g Q (s.store a v ret) := by
-  unfold MachineData.store
-  obtain ⟨i, hi⟩ := Option.isSome_iff_exists.mp h
-  exact ⟨hf, fun _ => by simpa only [hi] using hr⟩
+theorem Safe.pread (h1 : q.cpu.rax.toNat = 17) (h2 : q.cpu.rdi = 0) (h3 : Cpu.Writable e q.cpu.mem q.cpu.rsi q.cpu.rdx.toNat) (hR : ¬ Mute R.run)
+    (good : ∀ got rest q', got.length + rest.length ≤ q.cpu.rdx.toNat → Resumes { q with reads := q.reads ++ [⟨q.cpu.r10.toNat, q.cpu.rdx.toNat, got⟩] } q' (.ofNat 64 got.length)
+      (Cpu.fill q.cpu.mem q.cpu.rsi (got ++ rest)) → Safe img e R (n - 1) q')
+    (bad : ∀ bs a q', bs.length ≤ q.cpu.rdx.toNat → isError a → Resumes q q' a (Cpu.fill q.cpu.mem q.cpu.rsi bs) → Safe img e R (n - 1) q') : Safe img e R n q := .call hf hk h1 ⟨by decide, by decide, nofun⟩ fun k i ⟨_, gp, en⟩ a hs hc ha => by
+  cases hc
+  unfold Cpu.Calls Cpu.ReadInput at ha
+  simp only [h1] at ha
+  rw [if_pos (hs.low.resolve_left hR).1, if_pos ⟨h2, h3⟩] at ha
+  obtain ⟨got, rest, a, s, hl, hr, ⟨rfl, rfl⟩ | ⟨he, rfl⟩⟩ := ha
+  · have := Then.on (R := R.run) (S := Safe img e R (n - 1)) (k := k) (i := i) (q := q) (q' := { q with cpu := s, reads := q.reads ++ [⟨q.cpu.r10.toNat, q.cpu.rdx.toNat, got⟩] }) (p := ⟨q.cpu, gp, en⟩) (p' := ⟨s, gp, en⟩) (new := [⟨q.cpu.r10.toNat, q.cpu.rdx.toNat, got⟩]) (out := []) (f := k.failed)
+      ⟨rfl, hs.as.guards⟩ rfl rfl (List.append_nil _).symm (fun _ => ⟨rfl, rfl⟩) hs.failed (fun _ _ => rfl) (good got rest _ hl ⟨s, hr, rfl⟩)
+    simpa using this
+  · exact .quiet hs hs.as.guards id (fun _ => rfl) (bad _ a _ (by rwa [List.length_append]) he ⟨s, hr, rfl⟩)
 
+theorem Safe.print (h1 : q.cpu.rax.toNat = 1) (h2 : q.cpu.rdi = 1) (h3 : 0 < q.cpu.rdx.toNat) (h4 : Known q.cpu.mem q.cpu.rsi q.cpu.rdx.toNat) (hR : ¬ Mute R.run) (hR' : ∃ x, R.run x ∧ x.reported ≠ [])
+    (good : ∀ bs q', bs.length ≤ q.cpu.rdx.toNat → Cpu.Has q.cpu.mem q.cpu.rsi bs → Resumes { q with reported := q.reported ++ bs } q' (.ofNat 64 bs.length) q.cpu.mem → Safe img e R (n - 1) q')
+    (bad : ∀ a q', isError a → Resumes { q with guards := torn :: q.guards } q' a q.cpu.mem → Safe img e R (n - 1) q') : Safe img e R n q := .call hf hk h1 ⟨by decide, by decide, fun _ => ⟨h2, hR⟩⟩ fun k i ⟨_, gp, en⟩ a hs hc ha => by
+  cases hc
+  obtain rfl : i = 0 := Classical.byContradiction fun hi => hR'.elim fun x h => h.2 (hs.place hi x h.1)
+  unfold Cpu.Calls Cpu.Write at ha
+  simp only [h1] at ha
+  rw [if_pos h2, if_pos (hs.low.resolve_left hR).2, if_pos ⟨rfl, h3, h4⟩] at ha
+  obtain ⟨bs, a, s, hb, hl, hr, ⟨rfl, rfl⟩ | ⟨he, rfl⟩⟩ := ha
+  · have := Then.on (R := R.run) (S := Safe img e R (n - 1)) (k := k) (i := 0) (q := q) (q' := { q with cpu := s, reported := q.reported ++ bs }) (p := ⟨q.cpu, gp, en⟩) (p' := ⟨s, gp, en⟩) (new := []) (out := bs) (f := k.failed)
+      ⟨rfl, hs.as.guards⟩ rfl (List.append_nil _).symm rfl (fun h => absurd rfl h) hs.failed (fun _ _ => rfl) (good bs _ hl hb ⟨s, hr, rfl⟩)
+    simpa using this
+  · have := Then.on (R := R.run) (S := Safe img e R (n - 1)) (k := k) (i := 0) (q := q) (q' := { q with cpu := s, guards := torn :: q.guards }) (p := ⟨q.cpu, gp, en⟩) (p' := ⟨s, gp, en⟩) (new := []) (out := []) (f := true)
+      ⟨rfl, hs.as.guards.trans (bare_torn _).symm⟩ rfl (List.append_nil _).symm (List.append_nil _).symm (fun h => absurd rfl h) (fun _ _ => List.mem_cons_self ..) nofun (bad a _ he ⟨s, hr, rfl⟩)
+    simpa using this
+
+theorem Safe.mmap (h1 : q.cpu.rax.toNat = 9) (h2 : q.cpu.r10 = 0x124022 ∧ q.cpu.r8 = 0xffffffffffffffff ∧ q.cpu.r9 = 0 ∧ 0 < q.cpu.rsi.toNat ∧ q.cpu.rsi.toNat % 4096 = 0 ∧
+      q.cpu.rdi.toNat + q.cpu.rsi.toNat ≤ 2 ^ 47 ∧ (q.cpu.rdx = 0 ∨ q.cpu.rdx = 3)) (bad : ∀ a q', isError a → Resumes q q' a q.cpu.mem → Safe img e R (n - 1) q')
+    (good : ∀ a q', (∀ i < q.cpu.rsi.toNat, q.cpu.mem (a.plus i) = none) → (if q.cpu.rdx = 0 then Resumes { q with guards := ⟨a, q.cpu.rsi.toNat⟩ :: q.guards } q' a q.cpu.mem
+      else Resumes q q' a (Cpu.fill q.cpu.mem a (List.replicate q.cpu.rsi.toNat 0))) → Safe img e R (n - 1) q') : Safe img e R n q := .call hf hk h1 ⟨by decide, by decide, nofun⟩ fun k i p a hs hc ha => by
+  unfold Cpu.Calls Cpu.Mmap at ha
+  simp only [hc, h1, if_pos h2] at ha
+  obtain ⟨a, s, ⟨he, hr, rfl⟩ | ⟨free, ha⟩⟩ := ha
+  · exact .quiet hs hs.as.guards id (fun _ => rfl) (bad a _ he ⟨s, hr, rfl⟩)
+  · replace good := good a
+    split at ha <;> next h0 => obtain ⟨hr, rfl⟩ := ha; first
+      | rw [hs.as.guards]; exact .quiet hs (bare_guard h2.2.2.2.1 _).symm (List.mem_cons_of_mem _) (fun h => absurd (congrArg List.length h) (by simp [hs.as.guards])) (good _ free (by rw [if_pos h0]; exact ⟨s, hr, rfl⟩))
+      | exact .quiet hs hs.as.guards id (fun _ => rfl) (good _ free (by rw [if_neg h0]; exact ⟨s, hr, rfl⟩))
+end
 end
 
-theorem getElem?_storeBytes (m : DataMem) (a b : Addr) (bs : Bytes) (h : bs.length < 2 ^ 64) :
-    (m.storeBytes a bs)[b]? = if (b - a).toNat < bs.length then bs[(b - a).toNat]? else m[b]? := by
-  rw [Mem.storeBytes, Std.ExtHashMap.union_eq, Std.ExtHashMap.getElem?_union, get?_At _ _ _ (by omega)]
+def Yields {α : Type} (x : Cpu.M α) (W : World) (s : Cpu.State) (Q : α → Cpu.State → Prop) : Prop := ∀ v t, x W s = some (v, t) → Q v t
+
+section
+variable {α β : Type} {W : World} {s : Cpu.State} {Q : α → Cpu.State → Prop}
+
+theorem Yields.bind {x : Cpu.M β} {f : β → Cpu.M α} (h : Yields x W s fun v t => Yields (f v) W t Q) : Yields (x >>= f) W s Q := fun v t e => by
+  obtain ⟨⟨u, r⟩, h1, h2⟩ := Option.bind_eq_some_iff.mp (show (x W s).bind (fun y => f y.1 W y.2) = some (v, t) from e)
+  exact h u r h1 v t h2
+
+theorem Yields.pure {v : α} (h : Q v s) : Yields (Pure.pure v) W s Q := fun _ _ e => by cases e; exact h
+theorem Yields.get {Q : Cpu.State → Cpu.State → Prop} (h : Q s s) : Yields MonadState.get W s Q := fun _ _ e => by cases e; exact h
+theorem Yields.read {Q : World → Cpu.State → Prop} (h : Q W s) : Yields MonadReader.read W s Q := fun _ _ e => by cases e; exact h
+theorem Yields.modify {f : Cpu.State → Cpu.State} {Q : Unit → Cpu.State → Prop} (h : Q () (f s)) : Yields (_root_.modify f) W s Q := fun _ _ e => by cases e; exact h
+theorem Yields.fail : Yields failure W s Q := fun _ _ e => by cases e
+
+theorem Yields.putReg {r : Cpu.Reg} {v : Word} {Q : Unit → Cpu.State → Prop} (h : Q () { s with reg := fun q => if q = r then v else s.reg q }) :
+    Yields (Cpu.putReg r v) W s Q := .modify h
+
+theorem Yields.setReg {w : Nat} {r : Cpu.Reg} {v : BitVec w} {Q : Unit → Cpu.State → Prop} (hw : 32 ≤ w)
+    (h : Q () { s with reg := fun q => if q = r then v.setWidth 64 else s.reg q }) : Yields (Cpu.setReg r v) W s Q :=
+  .bind (.get (.putReg (by rw [if_pos hw]; exact h)))
+
+theorem Yields.any_access {b : Bool} {a : Word} {n : Nat} {Q : Unit → Cpu.State → Prop} (h : Q () s) : Yields (Cpu.access b a n) W s Q :=
+  .bind (.read (.bind (.get (by split; exact .fail; exact .pure h))))
+
+theorem Yields.any_load {w : Nat} {a : Word} {Q : BitVec w → Cpu.State → Prop} (h : ∀ v, Q v s) : Yields (Cpu.load w a) W s Q :=
+  .bind (.any_access (.bind (.read (.bind (.get (.pure (h _)))))))
+
+theorem Yields.any_loc {w : Nat} {l : Cpu.Loc} {Q : BitVec w → Cpu.State → Prop} (h : ∀ v, Q v s) : Yields (l.read w) W s Q := by
+  cases l <;> refine .bind (.get ?_) <;> first | exact .pure (h _) | exact .any_load h
+
+theorem Yields.any_src {w : Nat} {o : Cpu.Src} {Q : BitVec w → Cpu.State → Prop} (h : ∀ v, Q v s) : Yields (o.read w) W s Q := by
+  cases o; exact .any_loc h; exact .pure (h _)
+end
+
+/-- Some of the `n` bytes at `a` cannot be accessed. -/
+def Faults (e : Elf) (guards : List Range) (write : Bool) (a : Word) (n : Nat) : Prop :=
+  ∃ i < n, (∃ g ∈ guards, g.Has (a.plus i)) ∨ (write = true ∧ e.text.Has (a.plus i))
+
+def byteOf (v i : Nat) : UInt8 := .ofNat (v / 256 ^ i)
+
+/-- The `n` bytes at `a` are known and are the number `v`. -/
+def Has (m : Mem) (a : Word) (n v : Nat) : Prop := v < 256 ^ n ∧ ∀ i < n, m (a.plus i) = some (byteOf v i)
+
+/-- `n` bytes of `v` written at `a`; what is unknown stays unknown. -/
+def poke (m : Mem) (a : Word) (n v : Nat) : Mem := fun b => if (b - a).toNat < n then (m b).map fun _ => byteOf v (b - a).toNat else m b
+
+section
+variable {W : World} {s : Cpu.State} {a : Word} {m : Mem} {n k v : Nat}
+
+theorem le_bytes : ∀ {n v : Nat}, v < 256 ^ n → Cpu.le ((List.range n).map (byteOf v)) = v
+  | 0, v, h => by simp [Cpu.le] at h ⊢; omega
+  | n + 1, v, h => by
+    have ih := le_bytes (n := n) (v := v / 256) (by rw [Nat.pow_succ] at h; exact Nat.div_lt_of_lt_mul (by omega))
+    rw [List.range_succ_eq_map, List.map_cons, List.map_map, Cpu.le,
+      show (byteOf v ∘ Nat.succ) = byteOf (v / 256) by funext i; simp only [byteOf, Function.comp, Nat.succ_eq_add_one, Nat.pow_succ, Nat.div_div_eq_div_mul, Nat.mul_comm], ih]
+    simp only [byteOf, Nat.pow_zero, Nat.div_one, UInt8.toNat_ofNat']; omega
+
+theorem byteOf_bits {w : Nat} (v : BitVec w) (i : Nat) : (⟨(v >>> (8 * i)).setWidth 8⟩ : UInt8) = byteOf v.toNat i := by
+  apply UInt8.toNat_inj.mp
+  simp [byteOf, Nat.shiftRight_eq_div_pow, Nat.pow_mul]
+
+theorem Yields.access {write : Bool} {Q : Unit → Cpu.State → Prop} {e : Elf} {g : List Range} (hW : Fits e g W) (h : ¬ Faults e g write a n → Q () s) :
+    Yields (Cpu.access write a n) W s Q := by
+  refine .bind (.read (.bind (.get ?_)))
   split
+  · exact .fail
+  · next hn => exact .pure (h fun ⟨i, hi, hd⟩ => hn (List.any_eq_true.mpr ⟨i, List.mem_range.mpr hi, Bool.or_eq_true_iff.mpr (.inl ((hW write _).mpr hd))⟩))
+
+theorem Yields.load {w : Nat} {Q : BitVec w → Cpu.State → Prop} {e : Elf} {g : List Range} (hW : Fits e g W)
+    (h : ¬ Faults e g false a (w / 8) → ∀ v, (∀ u, Has s.mem a (w / 8) u → v = .ofNat w u) → Q v s) : Yields (Cpu.load w a) W s Q := by
+  refine .bind (.access hW fun hf => .bind (.read (.bind (.get (.pure (h hf _ fun u hu => ?_))))))
+  rw [← le_bytes hu.1]
+  refine congrArg (fun l => BitVec.ofNat w (Cpu.le l)) (List.map_congr_left fun i hi => ?_)
+  exact congrArg (Option.getD · _) (hu.2 i (List.mem_range.mp hi))
+
+theorem Yields.store {w : Nat} {v : BitVec w} {Q : Unit → Cpu.State → Prop} {e : Elf} {g : List Range} (hW : Fits e g W)
+    (h : ¬ Faults e g true a (w / 8) → Q () { s with mem := poke s.mem a (w / 8) v.toNat }) : Yields (Cpu.store a v) W s Q := by
+  refine .bind (.access hW fun hf => .modify ?_)
+  have := h hf
+  unfold poke at this
+  simpa only [byteOf_bits] using this
+
+theorem Yields.push {v : Word} {Q : Unit → Cpu.State → Prop} {e : Elf} {g : List Range} (hW : Fits e g W) (h : ¬ Faults e g true (s.reg 4 - 8) 8 →
+    Q () { s with reg := fun q => if q = 4 then s.reg 4 - 8 else s.reg q, mem := poke s.mem (s.reg 4 - 8) 8 v.toNat }) : Yields (Cpu.pushWord v) W s Q :=
+  .bind (.get (.bind (.store hW fun hf => .setReg (by decide) (by rw [BitVec.setWidth_eq]; exact h hf))))
+
+theorem Yields.pop {Q : Word → Cpu.State → Prop} {e : Elf} {g : List Range} (hW : Fits e g W) (h : ¬ Faults e g false (s.reg 4) 8 →
+    ∀ v, (∀ u, Has s.mem (s.reg 4) 8 u → v = .ofNat 64 u) → Q v { s with reg := fun q => if q = 4 then s.reg 4 + 8 else s.reg q }) : Yields Cpu.popWord W s Q :=
+  .bind (.get (.bind (.load hW fun hf x hx => .bind (.setReg (by decide) (.pure (by rw [BitVec.setWidth_eq]; exact h hf x hx))))))
+
+theorem sub_plus (a : Word) {i : Nat} (h : i < 2 ^ 64) : (a.plus i - a).toNat = i := by
+  rw [BitVec.plus, BitVec.add_comm, BitVec.add_sub_cancel, BitVec.toNat_ofNat, Nat.mod_eq_of_lt h]
+
+theorem plus_sub (a b : Word) : a.plus (b - a).toNat = b := by
+  rw [BitVec.plus, BitVec.ofNat_toNat, BitVec.setWidth_eq, BitVec.add_comm, BitVec.sub_add_cancel]
+
+theorem toNat_plus {i : Nat} (h : a.toNat + i < 2 ^ 64) : (a.plus i).toNat = a.toNat + i := by
+  simp only [BitVec.plus, BitVec.toNat_add, BitVec.toNat_ofNat]; omega
+
+theorem plus_zero (a : Word) : a.plus 0 = a := BitVec.add_zero a
+
+theorem plus_plus (a : Word) (i j : Nat) : (a.plus i).plus j = a.plus (i + j) := by simp only [BitVec.plus, BitVec.add_assoc, BitVec.ofNat_add]
+
+theorem isSome_poke {b : Word} : (poke m a n v b).isSome = (m b).isSome := by unfold poke; split <;> simp
+
+theorem poke_other {b : Word} (ha : a.toNat + n < 2 ^ 64) (h : b.toNat < a.toNat ∨ a.toNat + n ≤ b.toNat) : poke m a n v b = m b := by
+  unfold poke; rw [if_neg]; rw [BitVec.toNat_sub]; omega
+
+theorem Has.poke (h : Known m a n) (hn : n < 2 ^ 64) (hv : v < 256 ^ n) : Has (poke m a n v) a n v := ⟨hv, fun i hi => by
+  obtain ⟨x, hx⟩ := Option.isSome_iff_exists.mp (h i hi)
+  rw [X86.poke, sub_plus a (by omega), if_pos hi, hx]; rfl⟩
+
+theorem Has.known (h : Has m a n v) : Known m a n := fun i hi => by rw [h.2 i hi]; rfl
+
+theorem Has.congr {m' : Mem} (h : Has m a n v) (e : ∀ k < n, m' (a.plus k) = m (a.plus k)) : Has m' a n v := ⟨h.1, fun i hi => (e i hi).trans (h.2 i hi)⟩
+
+theorem Has.other {b : Word} (h : Has m b k v) (ha : a.toNat + n < 2 ^ 64) (hb : b.toNat + k < 2 ^ 64) (hd : b.toNat + k ≤ a.toNat ∨ a.toNat + n ≤ b.toNat) {x : Nat} :
+    Has (X86.poke m a n x) b k v := h.congr fun i hi => poke_other ha (by rw [toNat_plus (by omega)]; omega)
+
+theorem byteOf_add (v k i : Nat) : byteOf v (k + i) = byteOf (v / 256 ^ k) i := by simp only [byteOf, Nat.pow_add, Nat.div_div_eq_div_mul]
+
+theorem byteOf_mod (v : Nat) {k i : Nat} (h : i < k) : byteOf (v % 256 ^ k) i = byteOf v i := by
+  obtain ⟨j, rfl⟩ : ∃ j, k = i + (j + 1) := ⟨k - i - 1, by omega⟩
+  apply UInt8.toNat_inj.mp
+  simp only [byteOf, UInt8.toNat_ofNat', Nat.pow_add, Nat.mod_mul_right_div_self]
+  rw [Nat.pow_one, Nat.mul_comm, Nat.mod_mul_right_mod]
+
+theorem Has.split {j : Nat} (h : Has m a (k + j) v) : Has m a k (v % 256 ^ k) ∧ Has m (a.plus k) j (v / 256 ^ k) :=
+  ⟨⟨Nat.mod_lt _ (Nat.pow_pos (by decide)), fun i hi => by rw [byteOf_mod v hi]; exact h.2 i (by omega)⟩,
+    ⟨Nat.div_lt_of_lt_mul (by rw [← Nat.pow_add]; exact h.1), fun i hi => by rw [plus_plus, ← byteOf_add]; exact h.2 _ (by omega)⟩⟩
+
+theorem Has.join {j x y : Nat} (h : Has m a k x) (h' : Has m (a.plus k) j y) : Has m a (k + j) (x + y * 256 ^ k) := by
+  have hd : (x + y * 256 ^ k) / 256 ^ k = y := by rw [Nat.add_mul_div_right _ _ (Nat.pow_pos (by decide)), Nat.div_eq_of_lt h.1, Nat.zero_add]
+  have hm : (x + y * 256 ^ k) % 256 ^ k = x := by rw [Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt h.1]
+  refine ⟨?_, fun i hi => ?_⟩
+  · have := Nat.mul_le_mul_right (256 ^ k) (Nat.succ_le_of_lt h'.1)
+    have := h.1
+    rw [Nat.pow_add, Nat.mul_comm (256 ^ k)]
+    rw [Nat.succ_mul] at *; omega
+  · by_cases hk : i < k
+    · rw [h.2 i hk, ← byteOf_mod (x + _) hk, hm]
+    · obtain ⟨t, rfl⟩ := Nat.exists_eq_add_of_le (Nat.le_of_not_lt hk)
+      rw [← plus_plus, h'.2 t (by omega), byteOf_add, hd]
+
+theorem Has.inj {u : Nat} (h : Has m a n u) (h' : Has m a n v) : u = v := by
+  rw [← le_bytes h.1, ← le_bytes h'.1]
+  exact congrArg Cpu.le (List.map_congr_left fun i hi => Option.some.inj ((h.2 i (List.mem_range.mp hi)).symm.trans (h'.2 i (List.mem_range.mp hi))))
+
+theorem fill_known {bs : Bytes} {b : Word} (h : (m b).isSome) : (Cpu.fill m a bs b).isSome := by
+  unfold Cpu.fill; split
   · next h => rw [List.getElem?_eq_getElem h]; rfl
-  · next h => rw [List.getElem?_eq_none (Nat.le_of_not_lt h)]; rfl
+  · exact h
 
-theorem isSome_storeBytes {m : DataMem} {b : Addr} (a : Addr) (bs : Bytes) (h : m[b]?.isSome) :
-    (m.storeBytes a bs)[b]?.isSome := by
-  rw [Mem.storeBytes, Std.ExtHashMap.union_eq, Std.ExtHashMap.getElem?_union]
-  cases (bs.At a)[b]? <;> simp [h]
-
-theorem Known.storeBytes {m : DataMem} {b : Addr} {n : Nat} (h : Known m b n) (a : Addr) (bs : Bytes) :
-    Known (m.storeBytes a bs) b n := fun i hi => isSome_storeBytes _ _ (h i hi)
-
-theorem loadBytes_eq {m : DataMem} {a : Addr} {bs : Bytes} (h : ∀ i < bs.length, m[a.plus i]? = bs[i]?) :
-    m.loadBytes a bs.length = some bs := by
-  show ((List.range bs.length).map fun i => m.get? (a.plus i)).everySome = _
-  rw [List.map_congr_left (g := fun i => bs[i]?) fun i hi =>
-      (Std.ExtHashMap.get?_eq_getElem? ..).trans (h i (List.mem_range.mp hi)),
-    List.map_range_getElem?, List.everySome_map_some]
-
-theorem loadBytes_known {m : DataMem} {a : Addr} {n : Nat} (h : Known m a n) : ∃ bs, m.loadBytes a n = some bs := by
-  have : ∃ bs : Bytes, bs.length = n ∧ ∀ i < n, m[a.plus i]? = bs[i]? := by
-    refine ⟨List.ofFn fun i : Fin n => m[a.plus i]?.getD 0, by simp, fun i hi => ?_⟩
-    obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp (h i hi)
-    rw [List.getElem?_ofFn, dite_eq_left hi, hb]; rfl
-  obtain ⟨bs, rfl, hbs⟩ := this
-  exact ⟨bs, loadBytes_eq hbs⟩
-
-theorem loadInt_isSome {m : DataMem} {a : Addr} {n : Nat} (h : Known m a n) : (Mem.loadInt m a n).isSome := by
-  obtain ⟨bs, hbs⟩ := loadBytes_known h
-  simp [Mem.loadInt, hbs]
-
-open Lean Meta in
-def closedWord (e : Expr) : MetaM (Option Expr) := do
-  let e ← instantiateMVars e
-  if e.hasFVar || e.hasMVar then return none
-  let ty ← whnfR (← inferType e)
-  let lit (n : Expr) : MetaM (Option Nat) := do
-    let n ← withTransparency .all (whnf n)
-    return n.rawNatLit? <|> n.nat?
-  match_expr ty with
-  | BitVec w =>
-    let some w' ← lit w | return none
-    let some n ← lit (← mkAppM ``BitVec.toNat #[e]) | return none
-    let r := mkApp2 (mkConst ``BitVec.ofNat) (mkNatLit w') (mkNatLit n)
-    return if e == r then none else some r
-  | Int64 =>
-    let some n ← lit (← mkAppM ``BitVec.toNat #[← mkAppM ``Int64.toBitVec #[e]]) | return none
-    let r ← mkNumeral (mkConst ``Int64) n
-    return if e == r then none else some r
-  | _ => return none
-
-open Lean Meta Simp in
-dsimproc_decl foldAdd (_ + _) := fun e => do
-  match ← closedWord e with | some r => return .done r | none => return .continue
-
-open Lean Meta Simp in
-dsimproc_decl foldTruncate (BitVec.truncate _ _) := fun e => do
-  match ← closedWord e with | some r => return .done r | none => return .continue
-
-open Lean Meta Simp in
-dsimproc_decl foldExtend (BitVec.zeroExtend _ _) := fun e => do
-  match ← closedWord e with | some r => return .done r | none => return .continue
-
-open Lean Meta Simp in
-dsimproc_decl foldInt64 (Int64.toBitVec _) := fun e => do
-  match ← closedWord e with | some r => return .done r | none => return .continue
-
-theorem wp_jcc {e g Q} [Labels] [AddressSize] {w : Width} {cc : CondCode} {l : Label} {p s next jmp} :
-    wp e g Q (Operation.interp (w := w) (.jcc cc l) p s next jmp) =
-      ((cc.interp s.status = true → wp e g Q (jmp (label l) s)) ∧
-        (cc.interp s.status = false → wp e g Q (next s))) := by
-  unfold Operation.interp
-  cases h : cc.interp s.status <;> simp [h]
-
-theorem sub_beq {w : Nat} (a b : BitVec w) : (a - b == BitVec.zero w) = (a == b) := by
-  rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq]
-  exact BitVec.sub_eq_iff_eq_add.trans (by simp)
-
-theorem sf_from_result {w : Nat} (v : BitVec w) (f) : (StatusFlags.from_result v f).sf = v.msb := rfl
-
-macro "x86" : tactic => `(tactic| (simp only [Dec.run, Op.interp, Instr.interp, wp]; simp only [↓wp_jcc, Operation.interp, Operand.interp, RegOrMem.interp,
-  RelRegOrMem.interp, ConstExpr.interp, MachineData.set, MachineData.setReg, wp,
-  Reg64s.get_low_W64, Reg64s.set_low_W64, Reg64s.set_low_W32, Reg64s.get_low_W32,
-  Reg64s.get64_rax, Reg64s.get64_rbx, Reg64s.get64_rcx, Reg64s.get64_rdx, Reg64s.get64_rsi, Reg64s.get64_rdi,
-  Reg64s.get64_rsp, Reg64s.get64_rbp, Reg64s.get64_r8, Reg64s.get64_r9, Reg64s.get64_r10, Reg64s.get64_r11,
-  Reg64s.get64_r12, Reg64s.get64_r13, Reg64s.get64_r14, Reg64s.get64_r15,
-  Reg64s.set64_rax, Reg64s.set64_rbx, Reg64s.set64_rcx, Reg64s.set64_rdx, Reg64s.set64_rsi, Reg64s.set64_rdi,
-  Reg64s.set64_rsp, Reg64s.set64_rbp, Reg64s.set64_r8, Reg64s.set64_r9, Reg64s.set64_r10, Reg64s.set64_r11,
-  Reg64s.set64_r12, Reg64s.set64_r13, Reg64s.set64_r14, Reg64s.set64_r15,
-  UInt64.toBitVec_ofBitVec, unsigned_sub_ne, BitVec.xor_self, AddrExpr.interp_base_idx, AddrExpr.interp_base,
-  CondCode.interp, sub_beq, sf_from_result, BitVec.and_self,
-  Bool.and_eq_true, Bool.and_eq_false_iff, Bool.not_eq_true', Bool.not_eq_false', decide_eq_true_eq,
-  decide_eq_false_iff_not, beq_iff_eq, beq_eq_false_iff_ne, Nat.not_lt, Reg64s.set_low_W8, Reg64s.get_low_W8,
-  StatusFlags.zf_from_result, StatusFlags.cf_from_result, BitVec.add_zero,
-  foldAdd, foldTruncate, foldExtend, foldInt64]))
-
-open Lean Elab Tactic Meta in
-def goalPc : TacticM Nat := withMainContext do
-  let s ← whnfR (← instantiateMVars (← getMainTarget)).consumeMData.getAppArgs.back!
-  unless s.isAppOf ``MachineState.mk || s.isAppOf ``Proc.mk do throwError "no process in the goal"
-  addressOf (s.getArg! 1)
-where
-  addressOf (pc : Expr) : MetaM Nat := do
-    let pc ← Meta.transform pc (post := fun e => return .done (← whnfR e))
-    let some n := (← whnfD (← mkAppM ``BitVec.toNat #[← mkAppM ``Int64.toBitVec #[pc]])).rawNatLit? | throwError "no address: {pc}"
-    return n
-
-open Lean Elab Tactic Meta in
-def xrun (stop : Option Nat) : TacticM Unit := do
-  let step : TacticM Unit := do
-    let hex := String.ofList (Nat.toDigits 16 (← goalPc))
-    let crew := mkIdent (`Soulgem.X86.Crew ++ .mkSimple s!"s_{hex}")
-    let own := mkIdent (.mkSimple s!"i_{hex}")
-    evalTactic (← `(tactic| first
-      | refine $(mkIdent `Soulgem.X86.Thr.op) ‹_› ($crew ‹_›) trivial ‹_› ?_
-      | refine $(mkIdent `Soulgem.X86.Crew.Host.op) ‹_› ($crew ‹_›) ?_
-      | refine $(mkIdent `Soulgem.X86.Safe.op) $own trivial ‹_› ?_))
-    evalTactic (← `(tactic| x86))
-    if (← instantiateMVars (← getMainTarget)).isForall then evalTactic (← `(tactic| intro _))
-  step
-  repeat
-    if stop.isSome && (← observing? goalPc) == stop then break
-    let saved ← saveState
-    try step catch _ => saved.restore; break
-
-/-- `xrun`: instructions up to the next branch, load, store or system call, by theorem name. -/
-elab "xrun" : tactic => xrun none
-
-open Lean Elab Tactic in
-elab "xrun " &"to " a:term : tactic => withMainContext do
-  xrun (← goalPc.addressOf (← Term.elabTermAndSynthesize a (mkConst ``Int64)))
-
-macro "xload " h:term : tactic => `(tactic| (refine $(Lean.mkIdent `Soulgem.X86.Crew.wp_cell) $h (by first | trivial | assumption) ?_; simp only [wp]))
-
-theorem May.exists {e : Elf} {g : List Range} (E : Effects) : ∃ o, May e g E o := by
-  induction E with
-  | done s => exact ⟨_, rfl⟩
-  | unimplemented => exact ⟨_, rfl⟩
-  | gp_unaligned => exact ⟨_, rfl⟩
-  | nonmem_load => exact ⟨_, .inl rfl⟩
-  | nonmem_store => exact ⟨_, .inl rfl⟩
-  | @undefined α i ret ih =>
-    have : Nonempty α := ⟨NondetSupportingType.from_hash 0⟩
-    obtain ⟨v⟩ := this
-    obtain ⟨o, h⟩ := ih v
-    exact ⟨o, v, h⟩
-  | require_read_access a w ok ih =>
-    obtain ⟨o, h⟩ := ih ()
-    by_cases hf : Faults e g false a w.bytes
-    · exact ⟨_, .inl ⟨hf, rfl⟩⟩
-    · exact ⟨o, .inr ⟨hf, h⟩⟩
-  | require_write_access a w ok ih =>
-    obtain ⟨o, h⟩ := ih ()
-    by_cases hf : Faults e g true a w.bytes
-    · exact ⟨_, .inl ⟨hf, rfl⟩⟩
-    · exact ⟨o, .inr ⟨hf, h⟩⟩
-  | require_exec_access _ _ ih => exact ih ()
-
-theorem Resumes.exists (p : Proc) (a : BitVec 64) (m : DataMem) : ∃ p', Resumes p p' a m :=
-  ⟨_, 0, 0, p.data.status, p.data.zmms, rfl⟩
-
-theorem isError_minus_one : isError (-1) := by unfold isError; decide
-
-theorem Answers.exists (e : Elf) (p : Proc) : ∃ c, Answers e p c := by
-  unfold Answers
-  dsimp only
-  split
-  · unfold Write
-    dsimp only
-    split
-    · obtain ⟨p', h⟩ := Resumes.exists { p with guards := torn :: p.guards } (-1) p.data.dmem
-      exact ⟨_, _, p', rfl, .inr ⟨isError_minus_one, h⟩⟩
-    · exact ⟨_, rfl⟩
-  · unfold Mmap
-    dsimp only
-    split
-    · obtain ⟨p', h⟩ := Resumes.exists p (-1) p.data.dmem
-      exact ⟨_, _, p', rfl, .inl ⟨isError_minus_one, h⟩⟩
-    · exact ⟨_, rfl⟩
-  · unfold Pread
-    dsimp only
-    split
-    · obtain ⟨p', h⟩ := Resumes.exists p (-1) (p.data.dmem.storeBytes p.data.regs.rsi.toBitVec ([] ++ []))
-      exact ⟨_, [], [], _, p', Nat.zero_le _, rfl, .inr ⟨isError_minus_one, h⟩⟩
-    · exact ⟨_, rfl⟩
-  · exact ⟨_, .inl rfl⟩
-  · exact ⟨_, rfl⟩
-
-/-- The model never stops without an end: what it does not describe is `wild`. -/
-theorem Step.exists (img : Bytes) (e : Elf) (p : Proc) : ∃ c, Step img e p c := by
-  cases hf : fetch img e p.pc with
-  | none => exact ⟨_, .lost hf⟩
-  | some i =>
-    cases i with
-    | syscall => obtain ⟨c, h⟩ := Answers.exists e p; exact ⟨c, .call hf h⟩
-    | op d =>
-      obtain ⟨o, h⟩ := May.exists (e := e) (g := p.guards) (d.run p.data p.pc)
-      cases o with
-      | next s => exact ⟨_, .next hf h⟩
-      | fault => exact ⟨_, .fault hf h⟩
-      | wild => exact ⟨_, .wild hf h⟩
+theorem not_faults_guard {e : Elf} {g : List Range} {r : Range} {write : Bool} (hr : r ∈ g) (hf : ¬ Faults e g write a n) : ∀ i < n, ¬ r.Has (a.plus i) :=
+  fun i hi h => hf ⟨i, hi, .inl ⟨r, hr, h⟩⟩
+end
 
 end Soulgem.X86

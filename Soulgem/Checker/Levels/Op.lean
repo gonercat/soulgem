@@ -49,7 +49,7 @@ theorem levmiss_ok (h : Lists m) {s w : Nat} (hw : w = (l * 2 ^ 32 % 2 ^ 64 + I)
   rintro m₂ x ⟨x4, e, h₂, x1, x2⟩
   have hI32 : a 1 < 2 ^ 32 := Nat.lt_of_lt_of_le h1 h.few.2
   have e₁ : a 1 < ninst m₂ := Nat.lt_of_lt_of_le h1 e.few
-  refine wp_seq (wp_stow (wp_seq (wp_store (wp_set ?_))))
+  refine wp_seq (wp_stow fun z => wp_seq (wp_store (wp_set ?_)))
   have y2 : x 2 = a 0 % 2 ^ 32 * 2 ^ 32 + a 1 := by rw [x4 2 (by decide), v2]; omega
   locals
   rw [y2]
@@ -59,12 +59,13 @@ theorem levmiss_ok (h : Lists m) {s w : Nat} (hw : w = (l * 2 ^ 32 % 2 ^ 64 + I)
     · simpa only [e.flev, e.has h1] using h6
     · rw [e.flev]; exact h7 ν μ ((e.env h h1).mp hE)
   have x32 : x 10 < 2 ^ 32 := by have := (h₂.made _ x1).1; have := h₂.room.2; simp only [maxRoom] at this; omega
-  obtain ⟨e₃, h₃⟩ := h₂.remember (s := x 3) (w := a 0 % 2 ^ 32 * 2 ^ 32 + a 1) (r := x 10) (by omega) x32
-    ⟨x1, by rwa [show (a 0 % 2 ^ 32 * 2 ^ 32 + a 1) % 2 ^ 32 = a 1 by omega], by
+  obtain ⟨e₀, h₀⟩ := h₂.marked z 1
+  obtain ⟨e₃, h₃⟩ := h₀.remember (s := x 3) (w := a 0 % 2 ^ 32 * 2 ^ 32 + a 1) (r := x 10) (by omega) x32
+    ⟨e₀.made _ x1, by rw [show (a 0 % 2 ^ 32 * 2 ^ 32 + a 1) % 2 ^ 32 = a 1 by omega]; exact Nat.lt_of_lt_of_le e₁ e₀.few, by
       rw [show (a 0 % 2 ^ 32 * 2 ^ 32 + a 1) % 2 ^ 32 = a 1 by omega,
         show (a 0 % 2 ^ 32 * 2 ^ 32 + a 1) / 2 ^ 32 = a 0 % 2 ^ 32 by omega]
-      exact R₂.cut⟩
-  exact ⟨e.trans e₃, h₃, e₃.made _ x1, fun _ _ => e₃.reads h₂ e₁ (h₂.made _ x1) R₂⟩
+      exact (e₀.reads h₂ e₁ (h₂.made _ x1) R₂).cut⟩
+  exact ⟨e.trans (e₀.trans e₃), h₃, (e₀.trans e₃).made _ x1, fun _ _ => (e₀.trans e₃).reads h₂ e₁ (h₂.made _ x1) R₂⟩
 
 theorem levels_ok (h : Lists m) (as : List Nat) (a0 : args as 0 = l) (a1 : args as 1 = I) :
     Runs n .levels as m fun m' r => Ext m m' ∧ Lists m' ∧ Made m' r ∧
@@ -96,7 +97,7 @@ structure Of (m : Mem) (o r I : Nat) : Prop where
   row : ∀ j, 0 < j → j ≤ rd m .dw o → iname m I j = rd m .dw (o + j) ∧ ilev m I j = rd m .li (r + j)
 
 theorem Lists.add (h : Lists m) {s : Nat} (hf : ninst m < maxInst) (hr : Made m r) (hc : rd m .li r = rd m .dw o) :
-    let m' := wr (wr (wr (wr m .ip (ninst m) o) .il (ninst m) r) .lj s (ninst m)) .gl 34 (ninst m + 1)
+    let m' := wr (wr (wr (wr m .lj s (ninst m)) .ip (ninst m) o) .il (ninst m) r) .gl 34 (ninst m + 1)
     Ext m m' ∧ Lists m' ∧ Of m' o r (ninst m) := by
   intro m'
   simp only [maxInst] at hf
@@ -163,11 +164,14 @@ theorem inst_ok (h : Lists m) (as : List Nat) (a0 : args as 0 = o) (a1 : args as
     have hf := h.few
     refine wp_seq (wp_set (wp_ite (fun h4 => ?_) fun h4 => wp_ite (fun h5 => wp_set ?_) fun h5 => wp_set ?_))
     · refine wp_seq (wp_set (wp_seq (wp_need fun h5 => ?_)))
-      refine wp_seq (wp_store (wp_seq (wp_store (wp_seq (wp_stow (wp_store ?_))))))
+      refine wp_seq (wp_stow fun z => wp_seq (wp_store (wp_seq (wp_store (wp_store ?_)))))
       locals
       rw [v0, v1, Nat.mod_eq_of_lt (show ninst m₁ + 1 < 2 ^ 64 by omega)]
-      obtain ⟨b1, b2, b3⟩ := h.add (s := v 2) (o := o) h5 hr h1.symm
-      exact ⟨rfl, rfl, .inr ⟨Nat.ne_of_gt (Nat.lt_trans Nat.zero_lt_one hf.1), b1, b2, b3⟩⟩
+      obtain ⟨e₀, h₀⟩ := h.marked z 1
+      have p : ∀ c i, c ≠ .lz → rd (wr m₁ .lz z 1) c i = rd m₁ c i := fun c i hc => rd_wr_col hc _ _ _ _
+      obtain ⟨b1, b2, b3⟩ := h₀.add (s := v 2) (o := o) (by rw [ninst, p _ _ (by decide)]; exact h5) (e₀.made _ hr) (by rw [p _ _ (by decide), p _ _ (by decide)]; exact h1.symm)
+      rw [ninst, p _ _ (by decide)] at b1 b2 b3
+      exact ⟨rfl, rfl, .inr ⟨Nat.ne_of_gt (Nat.lt_trans Nat.zero_lt_one hf.1), e₀.trans b1, b2, b3⟩⟩
     · locals
       rw [v0, v1] at h5
       refine ⟨v0, v1, .inr ⟨h4, .refl _, h, h.slot _, by rw [icount, h5.1], fun j _ _ => ?_⟩⟩

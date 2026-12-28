@@ -1,7 +1,20 @@
 module
 
 public import Soulgem.Checker.Blocks.Vocab
-public import Soulgem.Theory.Blocks.Good
+public import Soulgem.Theory.Blocks.Scope
+public import Soulgem.Checker.Blocks.BlockTerm
+public import Soulgem.Theory.Typing.Close
+public import Soulgem.Theory.Typing.Facts
+public import Soulgem.Theory.Blocks.Skeleton
+public import Soulgem.Theory.Blocks.Reads
+public import Soulgem.Theory.Typing.NoFalse
+public import Soulgem.Theory.Typing.Literals
+public import Soulgem.Theory.Gate.Fixed
+public import Soulgem.Theory.Typing.Translate
+public import Soulgem.Theory.Blocks.Placed
+public import Soulgem.Theory.Typing.Basics
+public import Soulgem.Theory.Typing.Raw
+public import Soulgem.Judge.Laws
 
 /-! Binders in a context are listed first one first; a term reads the last as `bvar 0`. Terms are stored at the level
 names `ps`, for which `ls` is put. -/
@@ -9,8 +22,6 @@ names `ps`, for which `ls` is put. -/
 @[expose] public section
 
 namespace Soulgem
-
-open Metalean
 
 variable {Φ : Table}
 
@@ -28,11 +39,6 @@ def DForm.Arity (ar : Nat × Nat → Option Nat) : DForm → Prop
   | .const => True
   | .pi _ φ => φ.Arity ar
   | .recur k is => ar k = some is.length
-
-def DForm.lift (e : Nat) : Nat → DForm → DForm
-  | _, .const => .const
-  | f, .pi A φ => .pi (A.lift e f) (φ.lift e (f + 1))
-  | f, .recur k is => .recur k (is.map (·.lift e f))
 
 structure DCtor where
   fields : List Tree
@@ -71,21 +77,21 @@ end Cxt
 
 section
 
-variable (Φ) (D : Set Name) (B : Blocks Φ) (ps : List Name) (ls : List RawLevel)
+variable (Y : Judgements Φ) (D : Set Name) (ps : List Name) (ls : List RawLevel)
 
 structure MeetsIn (Δ : Cxt) (t u : Tree) : Prop where
-  eq : EqIn B ps ls (Δ.map Prod.fst) t u
-  sort : ∃ l, SortIn B ps ls (Δ.map Prod.fst) u l
+  eq : Y.eq ps ls (Δ.map Prod.fst) t u
+  sort : ∃ l, Y.sort ps ls (Δ.map Prod.fst) t l ∧ Y.sort ps ls (Δ.map Prod.fst) u l
   has : Δ.Has Φ D u
 
 def DForm.Holds (F : Nat → Nat → Option Tree) (opens : Nat → List Tree → Prop) : Nat → Cxt → DForm → Tree → Prop
-  | _, Δ, .const, t => ∃ u, MeetsIn Φ D B ps ls Δ t u ∧ Δ.Only RRole.Plain u
-  | e, Δ, .pi A φ, t => ∃ b, MeetsIn Φ D B ps ls Δ t (.pi A b) ∧ Δ.Only RRole.Plain A ∧
+  | _, Δ, .const, t => ∃ u, MeetsIn Y D ps ls Δ t u ∧ Δ.Only RRole.Plain u
+  | e, Δ, .pi A φ, t => ∃ b, MeetsIn Y D ps ls Δ t (.pi A b) ∧ Δ.Only RRole.Plain A ∧
       φ.Holds F opens (e + 1) (Δ ++ [(A, .plain)]) b
   | e, Δ, .recur k is, t => (∀ i ∈ is, Δ.Only RRole.Fixed i) ∧
-      ((∃ j, Δ.role j = some (.type k) ∧ MeetsIn Φ D B ps ls Δ t ((Tree.bvar j).apps is)) ∨
+      ((∃ j, Δ.role j = some (.type k) ∧ MeetsIn Y D ps ls Δ t ((Tree.bvar j).apps is)) ∨
         ∃ g s C Ds, k = (g + 1, s) ∧ F g s = some C ∧ opens g Ds ∧
-          MeetsIn Φ D B ps ls Δ t (C.apps (Ds.map (·.lift e 0) ++ is)))
+          MeetsIn Y D ps ls Δ t (C.apps (Ds.map (·.lift e 0) ++ is)))
 
 end
 
@@ -130,8 +136,6 @@ def DForm.inVars : List Tree → DForm → RForm
 
 end
 
-def DSkel.Plain (S : DSkel) : Prop := ∀ g ∈ S.forms, ∀ φs ∈ g, ∀ φ ∈ φs, φ = .const ∨ φ.Rec
-
 def evenOdd (n k : Nat) : Nat := if k < n then 2 * k else 2 * (k - n) + 1
 
 section
@@ -149,16 +153,13 @@ def withLevels (xs : List (Nat × Tree)) (us : List RawLevel) : List ((Nat × Tr
 def ctorsIn (Γ : List Tree) (o : DGroup) (φs : List (List (List DForm))) : List (List RICtor) :=
   o.ctors.zipIdx.map fun x => x.1.zipIdx.map fun y => y.1.inVars ps ls Γ (((φs[x.2]?).bind (·[y.2]?)).getD ([]))
 
-def DGroup.inVars (Δ : Cxt) (g : Nat) (o : DGroup) (φs : List (List (List DForm))) : OGroup :=
-  let As := (Cxt.types g o.own).map Prod.fst
-  ⟨newVars ps ls (2 * ·) (Δ.map Prod.fst) As, ctorsIn ps ls (Δ.map Prod.fst ++ As) o φs⟩
-
 end
 
 namespace DSkel
 
-variable (S : DSkel) (Φ) (D : Set Name) (ps : List Name) (ls : List RawLevel)
+variable (S : DSkel) (Y : Judgements Φ) (D : Set Name) (ps : List Name) (ls : List RawLevel)
 
+variable (Φ) in
 def former (g s : Nat) : Option Tree :=
   (S.insts[g]?).bind fun J => match Φ.decl J.head with
     | some (.block b) => (b.types[s]?).map fun t => .const t.name J.levels
@@ -168,13 +169,19 @@ def paramCxt : Cxt := S.params.map fun x => (x.1, .param)
 
 def base : Cxt := S.paramCxt ++ Cxt.types 0 S.own
 
+variable (Φ) in
 def closer (Δ : Cxt) (i : Nat) : Tree := match Δ.role i with
   | some (.type (g + 1, s)) => match S.former Φ g s, S.insts[g]? with
     | some C, some J => C.apps J.params
     | _, _ => .sort .zero
   | _ => .bvar (i + S.base.length - Δ.length)
 
-structure PlaceAt (Δ : Cxt) (g : Nat) (J : DInst) (Ds : List Tree) (o : DGroup) : Prop where
+structure OccAt (Δ : Cxt) (g : Nat) (J : DInst) (Ds : List Tree) : Prop where
+  typed : ∃ s C, S.former Φ g s = some C ∧ Y.typed ps ls (Δ.map Prod.fst) (C.apps Ds)
+  has : ∀ t ∈ Ds, Δ.Has Φ D t
+  params : List.Forall₂ (fun t P => Spelt ((t.put (S.closer Φ Δ) 0).instL ps ls) (P.instL ps ls)) Ds J.params
+
+structure PlaceAt (Δ : Cxt) (g : Nat) (J : DInst) (Ds : List Tree) (o : DGroup) : Prop extends S.OccAt Y D ps ls Δ g J Ds where
   block : ∃ b, Φ.decl J.head = some (.block b) ∧ b.nparams = Ds.length ∧ b.types.length = o.own.length ∧
     (∀ t ∈ b.types, ∃ r l, ((t.type.cut b.nparams).bind fun x => x.2.cut t.nindices) = some (r, .sort l)) ∧
     (∀ (s : Nat) t A, b.types[s]? = some t → o.own[s]? = some A →
@@ -184,24 +191,17 @@ structure PlaceAt (Δ : Cxt) (g : Nat) (J : DInst) (Ds : List Tree) (o : DGroup)
         (∀ i, G.reads i → i < o.own.length + Ds.length) ∧ PutAt ps ls k.params J.levels G
           (argsAt (Ds.map (·.lift o.own.length 0) ++ (List.range o.own.length).map fun j => .bvar (o.own.length - 1 - j)))
           (C.fields.foldr .pi ((Tree.bvar (C.fields.length + (o.own.length - 1 - s))).apps C.targets))
-  typed : ∃ s C, S.former Φ g s = some C ∧ TypedIn (theBlocks Φ) ps ls (Δ.map Prod.fst) (C.apps Ds)
-  has : ∀ t ∈ Ds, Δ.Has Φ D t
-  params : List.Forall₂ (fun t P => ∃ u, Spelt ((t.put (S.closer Φ Δ) 0).instL ps ls) (u.instL ps ls) ∧ S.base.Has Φ D u ∧
-    (u = P ∨ EqIn (theBlocks Φ) ps ls (S.base.map Prod.fst) u P)) Ds J.params
   fixed : ∀ A ∈ o.own, Δ.Has Φ D A ∧ Δ.Only RRole.Fixed A
+  sorts : ∀ (s : Nat) A, o.own[s]? = some A → ∃ l, Y.sort ps ls ((Δ ++ (Cxt.types (g + 1) o.own).take s).map Prod.fst) (A.lift s 0) l
 
-def Holds : Nat → Cxt → Nat → DGroup → List (List (List DForm)) → Prop
-  | 0, _, _, _, _ => False
-  | depth + 1, Δ, g, o, φs =>
-    ∀ (s c : Nat) C, (o.ctors[s]?).bind (·[c]?) = some C → ∃ φ, (φs[s]?).bind (·[c]?) = some φ ∧ φ.length = C.fields.length ∧
-      (∀ (f : Nat) t ψ, C.fields[f]? = some t → φ[f]? = some ψ →
-        (Δ ++ Cxt.types g o.own ++ Cxt.fields C φ f).Has Φ D t ∧ ψ.Holds Φ D (theBlocks Φ) ps ls (S.former Φ) (fun g' Ds => ∃ J o', S.insts[g']? = some J ∧
-          S.PlaceAt Φ D ps ls (Δ ++ Cxt.types g o.own) g' J Ds o' ∧
-          Holds depth (Δ ++ Cxt.types g o.own) (g' + 1) o' (J.forms.map fun Φs => Φs.map fun φ =>
-            φ.zipIdx.map fun x => x.1.lift (Δ.length + o.own.length - S.base.length) x.2))
+def Holds (Δ : Cxt) (g : Nat) (o : DGroup) (φs : List (List (List DForm))) : Prop :=
+  ∀ (s c : Nat) C, (o.ctors[s]?).bind (·[c]?) = some C → ∃ φ, (φs[s]?).bind (·[c]?) = some φ ∧ φ.length = C.fields.length ∧
+    (∀ (f : Nat) t ψ, C.fields[f]? = some t → φ[f]? = some ψ →
+      (Δ ++ Cxt.types g o.own ++ Cxt.fields C φ f).Has Φ D t ∧
+        ψ.Holds Y D ps ls (S.former Φ) (fun g' Ds => ∃ J, S.insts[g']? = some J ∧ S.OccAt Y D ps ls (Δ ++ Cxt.types g o.own) g' J Ds)
           f (Δ ++ Cxt.types g o.own ++ Cxt.fields C φ f) t) ∧
-      ∀ t ∈ C.targets, (Δ ++ Cxt.types g o.own ++ Cxt.fields C φ C.fields.length).Has Φ D t ∧
-        (Δ ++ Cxt.types g o.own ++ Cxt.fields C φ C.fields.length).Only RRole.Fixed t
+    ∀ t ∈ C.targets, (Δ ++ Cxt.types g o.own ++ Cxt.fields C φ C.fields.length).Has Φ D t ∧
+      (Δ ++ Cxt.types g o.own ++ Cxt.fields C φ C.fields.length).Only RRole.Fixed t
 
 def skel (qs : List Name) : Skel where
   lps := qs
@@ -219,6 +219,7 @@ def skel (qs : List Name) : Skel where
     ctorsIn ps ls ((S.base ++ Cxt.types (x.2 + 1) x.1.group.own).map Prod.fst) x.1.group x.1.forms⟩
   eta := S.eta
 
+variable (Φ) in
 def arity : Nat × Nat → Option Nat
   | (0, s) => (S.indices[s]?).map List.length
   | (g + 1, s) => (S.insts[g]?).bind fun J => match Φ.decl J.head with
@@ -228,10 +229,11 @@ def arity : Nat × Nat → Option Nat
 structure Groups : Prop where
   params : ∀ (p : Nat) A, (S.params.map Prod.fst)[p]? = some A → Cxt.Has Φ D (S.paramCxt.take p) A
   types : ∀ A ∈ S.own, S.paramCxt.Has Φ D A
+  sorts : ∀ (s : Nat) A, S.own[s]? = some A → ∃ l, Y.sort ps ls ((S.paramCxt ++ (Cxt.types 0 S.own).take s).map Prod.fst) (A.lift s 0) l
   arity : ∀ φs ∈ S.forms :: S.insts.map (·.forms), ∀ Φs ∈ φs, ∀ φ ∈ Φs, ∀ ψ ∈ φ, ψ.Arity (S.arity Φ)
-  own : ∃ depth, S.Holds Φ D ps ls depth S.paramCxt 0 ⟨S.own, S.ctors⟩ S.forms
-  insts : ∀ (g : Nat) J, S.insts[g]? = some J → J.head ∈ D ∧ S.PlaceAt Φ D ps ls S.base g J J.params J.group ∧
-    (∃ depth, S.Holds Φ D ps ls depth S.base (g + 1) J.group J.forms) ∧
+  own : S.Holds Y D ps ls S.paramCxt 0 ⟨S.own, S.ctors⟩ S.forms
+  insts : ∀ (g : Nat) J, S.insts[g]? = some J → J.head ∈ D ∧ S.PlaceAt Y D ps ls S.base g J J.params J.group ∧
+    S.Holds Y D ps ls S.base (g + 1) J.group J.forms ∧
     ∀ b, Φ.decl J.head = some (.block b) → b.params.length = J.levels.length ∧
       ∃ (s : Nat) (t : IndType) (f : Tree) (l : RawLevel), b.types[s]? = some t ∧
         ((t.type.cut b.nparams).bind fun x => x.2.cut t.nindices) = some (f, .sort l) ∧ LevelEq (l.subst t.params (J.levels.map (·.subst ps ls))) (S.level.subst ps ls)

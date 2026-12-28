@@ -18,8 +18,6 @@ def Tree.atEnd (c : Tree → Tree → Tree) : Nat → (Tree → Tree) → Tree �
   | k + 1, r, .pi A b => c A (b.atEnd c k r)
   | _ + 1, _, _ => .sort .zero
 
-def varsAt (D a k : Nat) : List Tree := (List.range k).map fun i => .bvar (D - 1 - (a + i))
-
 def Tree.lastArgs (k : Nat) (t : Tree) : List Tree := (List.range k).map fun i => t.argR (k - 1 - i)
 
 namespace DSkel

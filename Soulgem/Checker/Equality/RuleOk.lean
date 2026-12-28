@@ -5,11 +5,11 @@ public import Soulgem.Checker.Equality.ValueOk
 
 @[expose] public section
 
+set_option linter.unusedSectionVars false
+
 namespace Soulgem.R
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] [Host B] {P : Fn → Stmt} {n : Nat} {m m' : Mem} {G G' : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] [Host B] {P : Fn → Stmt} {n : Nat} {m m' : Mem} {G G' : Ghost}
   {l : Loc} {a b v y sp : Nat} {Q : Mem → Loc → Prop}
 
 theorem wp_nay {m₀ : Mem} {G₀ : Ghost} (S : Step m₀ G₀ B m G border) : wp P (fun _ => True) n (0 ≔ #0) (fun m' _ => ∃ G', Step m₀ G₀ B m' G' border) m l :=

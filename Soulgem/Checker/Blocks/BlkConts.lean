@@ -7,9 +7,7 @@ public import Soulgem.Checker.Blocks.BlkHere
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {P : Fn → Stmt} {m M : Mem} {G : Ghost} {l l' : Loc} {k x y I : Nat} {b : Nat → Nat} {e e' : Exp}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {P : Fn → Stmt} {m M : Mem} {G : Ghost} {l l' : Loc} {k x y I : Nat} {b : Nat → Nat} {e e' : Exp}
   {F : Prop} {s : Stmt} {ps : List Name} {us : List RawLevel}
 
 def recTypeP (x : Nat) (e : Exp) : Stmt :=
@@ -23,7 +21,7 @@ def recSortP (x : Nat) (e q : Exp) : Stmt :=
     dropP (x + 2) (at' (&x) 12) (at' (&x) 1) ;; need (nodeE (&(x + 2)) 49 ⋏ nodeE (at' q 5) 49) ;; rowP (at' (&x) 14) (&(x + 2)) (at' q 5) (&(x + 1))
 
 def contP (x : Nat) (e q : Exp) : Stmt :=
-  need (.not (L .bs e ≐ #0) ⋏ nodeE (L .bs e) 50) ;; x ≔ L .nd (L .bs e) ;; linkP (x + 1) (idxE (&x)) (at' e 3) (at' e 4) ;; splitsP (x + 1) e ;;
+  need (.not (L .bs e ≐ #(2 ^ 31)) ⋏ nodeE (L .bs e) 50) ;; x ≔ L .nd (L .bs e) ;; linkP (x + 1) (idxE (&x)) (at' e 3) (at' e 4) ;; splitsP (x + 1) e ;;
     x + 1 ≔ L .bs (at' e 4 ⊞ #11) ;; need (L .dw (.low 27 (&x)) ≐ L .dw (gcE (&(x + 1)) 5)) ;;
     forP (x + 2) (at' e 3) (x + 3 ≔ nth (at' e 4) (&(x + 2)) ;; recTypeP x e) ;; recSortP (x + 2) e q
 
@@ -106,7 +104,7 @@ theorem recTypeP_ok (N : Naming) [CmpHost N B] {fl : File} [H : FileHost B M fl]
 
 theorem recSortP_ok (N : Naming) [CmpHost N B] [NameHost N B] (hI : Inv m G B) (hb : ∀ i, rd m .bs i = b i) (h9 : rd m .gl 9 = I) (hi : G.inst I = some (ps, us))
     {j q : Nat} {c : Name} {ls : List RawLevel} {r : RawBlock} {t : IndType} (hj : j < 2 ^ 32) (hq : q < 2 ^ 41) (he : Val m x l e j) (hq' : Val m x l e' q)
-    (h0 : b j ≠ 0) (hh : G.term (b j) = some (.const c ls)) (hs : ∃ A, Φ.typeOf c = some (r.params, A)) (hT : TypeRec G.term b r ls (b (j + 4)) t) :
+    (h0 : b j ≠ 2 ^ 31) (hh : G.term (b j) = some (.const c ls)) (hs : ∃ A, Φ.typeOf c = some (r.params, A)) (hT : TypeRec G.term b r ls (b (j + 4)) t) :
     Shows P m x (recSortP x e e') l (∃ (f : Tree) (lv : RawLevel), ((t.type.cut r.nparams).bind fun x => x.2.cut t.nindices) = some (f, .sort lv) ∧
       LevelEq (lv.subst t.params (ls.map (·.subst ps us))) ((lvAt G.term (b (q + 5))).subst ps us)) := by
   have b32 : ∀ i, b i < 2 ^ 32 := fun i => hb i ▸ rd_lt m .bs i
@@ -155,7 +153,7 @@ theorem recSortP_ok (N : Naming) [CmpHost N B] [NameHost N B] (hI : Inv m G B) (
   rw [← e1', ← e2'] at sp
   have hv : lvAt G.term (b (q + 5)) = v := by rw [lvAt, h9']
   rw [hv]
-  exact fun {_} lv' => (LevelEq.subst a7 lv lv').trans (spelt_level sp lv')
+  exact fun lv' => (LevelEq.subst a7 lv lv').trans (spelt_level sp lv')
 
 theorem contP_ok (N : Naming) [CmpHost N B] [NameHost N B] {fl : File} [H : FileHost B M fl] [CH : ContHost B M] (hI : Inv m G B) (hb : ∀ i, rd m .bs i = b i)
     (h9 : rd m .gl 9 = I) (hi : G.inst I = some (ps, us)) {j q : Nat} (hj : j < 2 ^ 32) (hq : q < 2 ^ 41) (he : Val m x l e j) (hq' : Val m x l e' q) :
@@ -168,7 +166,7 @@ theorem contP_ok (N : Naming) [CmpHost N B] [NameHost N B] {fl : File} [H : File
   have n3 := b32 (j + 3); have n4 := b32 (j + 4)
   refine .need' fun ⟨g0, g1⟩ => ?_
   have hj0 : (L .bs e).eval m l = b j := (he.cell hb).now
-  have g0 : b j ≠ 0 := hj0 ▸ g0
+  have g0 : b j ≠ 2 ^ 31 := hj0 ▸ g0
   obtain ⟨tt, hh, hk⟩ := nodeE_ok N hI hj0 (by decide) g1
   obtain ⟨c, ls, rfl⟩ : ∃ c ls, tt = .const c ls := by cases (hI.terms _ _ hh).node <;> first | exact ⟨_, _, rfl⟩ | omega
   obtain ⟨nm, hl⟩ : G.name (idxOf (rd m .nd (b j))) = some c ∧ G.list (rd m .nd (b j) % 2 ^ 27) = some ls := by

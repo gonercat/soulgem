@@ -4,11 +4,13 @@ public import Soulgem.Checker.Infer.CheckOk
 
 @[expose] public section
 
+set_option linter.unusedSectionVars false
+
 namespace Soulgem.R
 
-open Metalean
+open Judge.Lawful
 
-variable {Φ : Table} {B : Blocks Φ} [Stat B] [Tabs B] {X : Fn → Stmt} {k n I J F sp g s₀ q : Nat} {m m' : Mem} {G G' : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Stat B] [Tabs B] {X : Fn → Stmt} {k n I J F sp g s₀ q : Nat} {m m' : Mem} {G G' : Ghost}
   {E E₂ τ : Nat → Nat} {tt ss A : Tree} {W : Named B} {t v r D : Nat} {Q : Mem → Loc → Prop} {l : Loc}
 
 theorem close_none (ρ : Nat → Tree) (t : Tree) (h : ∀ j, ¬ t.reads j) : t.close ρ 0 = t :=
@@ -27,34 +29,25 @@ theorem jd_const {c : Name} {us vs ls : List RawLevel} {ps cps : List Name} (law
     (hv : List.Forall₂ LevelEq (us.map (·.subst ps ls)) vs) (hc : Φ.typeOf c = some (cps, A)) (hl : vs.length = cps.length)
     (hr : ∀ i, ¬ A.reads i) (hJ : G.inst J = some (cps, vs)) :
     Jd m G B n E τ I (.const c us) (FnAt m G n A E₂ J 2) := by
-  intro o ps' us' hi' W ρ he hs
+  intro o ps' us' hi' W ρ he ft hs
   cases hi.symm.trans hi'
-  obtain ⟨h1, h2⟩ := law c cps A vs hc hl
+  obtain ⟨h1, h2⟩ := law c cps A vs hc
   have hs' : W.Sat (.const c vs) := hs
-  obtain ⟨T, hT, sT, bT, h⟩ := FnAt.const (m := m) (n := n) (E₂ := E₂) h1 (h2 W.toWorld hs') hr hJ hs'
+  have ft : W.toWorld.base.IsElem (.const c (us.map fun l => l.subst ps ls)) := ft cps A hc (hv.length_eq.trans hl)
+  have ⟨_, h0⟩ := World.base_elem rfl ft
+  have e : W.DefEq (.const c (us.map (·.subst ps ls))) (.const c vs) := const_eq hv (.inl ⟨_, h0⟩)
+  obtain ⟨T, hT, sT, bT, h⟩ := FnAt.const (m := m) (n := n) (E₂ := E₂) h1 (h2 W.toWorld hs' ⟨_, term e h0⟩) hr hJ hs'
   rw [ite_eq_left rfl] at h
-  obtain ⟨t', A', e1, e2, h3⟩ := h
-  have e : W.tr (.const c (us.map (·.subst ps ls))) = W.tr (.const c vs) := by
-    have : (us.map (·.subst ps ls)).map (·.eval W.lv) = vs.map (·.eval W.lv) := by
-      clear hs hs' e1 e2 h2 h1 hl hJ hc hT
-      generalize us.map (·.subst ps ls) = vs' at hv ⊢
-      induction hv with
-      | nil => rfl
-      | cons h _ ih => simp [h W.lv, ih]
-    simp only [World.tr, go]
-    exact congrArg (fun us => ((trConst B W.env W.place c us).map (·.wkClosed))) this
-  exact ⟨T, hT, sT, bT, by rw [ite_eq_left rfl]; exact ⟨t', A', e.trans e1, e2, h3⟩⟩
+  exact ⟨T, hT, sT, bT, by rw [ite_eq_left rfl]; exact term (symm e) h⟩
 
-theorem jd_lamHead (hat : tt.atoms = ∅) (h : Jd m G B n E τ I tt fun W s => W.IsTyped s)
+theorem jd_lamHead (hat : tt.atoms = ∅) (h : Jd m G B n E τ I tt fun W s => W.IsElem s)
     (hv : Ok (B := B) m G (Cl m G tt E I) v) (hc : ∀ (W : Named B) T, Fill m G W v T → Cl m' G' ss E₂ J W T) :
     Jd m G B n E τ I tt (FnAt m' G' n ss E₂ J 1) := by
-  intro o ps us hi W ρ he hs
-  have p := h o ps us hi W ρ he hs
-  obtain ⟨u, h1, h2⟩ := he.eval hi hv ⟨hs, p⟩
-  obtain ⟨s', S, e, h3⟩ := p
-  obtain ⟨u', e3, h5⟩ := h2.here hs _ _ e h3
+  intro o ps us hi W ρ he ft hs
+  have p := h o ps us hi W ρ he ft hs
+  obtain ⟨u, h1, h2⟩ := he.eval hi hv ⟨hs, .inl p⟩
   exact ⟨u, hc W u h1, h2.1.sat hs, (he.below hat).supp h2.1, by
-    rw [ite_eq_right (by decide)]; exact ⟨s', u', S, e, e3, h5.left, h5.right⟩⟩
+    rw [ite_eq_right (by decide)]; exact .of_red ⟨hs, p⟩ h2⟩
 
 theorem HasTy.fnAt {s : Tree} (h : HasTy m G n r W s) (hq : if q = 2 then kind m r ≠ 11 else kind m r = 11)
     (hc : ∀ T, Fill m G W (if q = 2 then r else rd m .va r) T → Cl m' G' ss E₂ J W T) : FnAt m' G' n ss E₂ J q W s := by
@@ -73,7 +66,7 @@ theorem Got.fnAt (S : SI m G B m' G' F sp) (hI : Inv m G B) (c : CtxOk m G n E �
     Got m' G' B n E τ I tt fun N => FnAt m' G' N ss E₂ J q :=
   h.step S hI c hr fun _ _ _ ⟨T, h1, h2⟩ => ⟨T, h1.fwd S.step.grow hI.vals f.frame.is, h2⟩
 
-def Lasts (B : Blocks Φ) [Stat B] [Tabs B] (F : Nat) (U : Mem → Ghost → (Nat → Named B → Tree → Prop) → Prop) : Prop :=
+def Lasts (B : Judge Φ) [Stat B] [Tabs B] (F : Nat) (U : Mem → Ghost → (Nat → Named B → Tree → Prop) → Prop) : Prop :=
   ∀ {m m' G G' sp P P'}, SI m G B m' G' F sp → Inv m G B → U m G P → (∀ N W s, P N W s → P' N W s) → U m' G' P'
 
 theorem got_lasts (hr : ∀ i, tt.reads i → i < n) :
@@ -93,15 +86,14 @@ theorem FnAt.result {f : Tree} (h : FnAt m G n ss E₂ J q W f) (hq : q = 2 ∨ 
   · simp only [Std, ite_true, show (2 : Nat) ≠ 1 by decide, ite_false] at h hr
     subst hr
     obtain ⟨hs, hb, h⟩ := h
-    obtain ⟨u, h1, h2⟩ := hv.2 W S hS (h.good hs)
-    exact .inl ⟨u, h1, h2.1.sat hs, hb.supp h2.1, h.red hs h2⟩
+    obtain ⟨u, h1, h2⟩ := hv.2 W S hS (World.IsType.good (regular h) hs)
+    exact .inl ⟨u, h1, h2.1.sat hs, hb.supp h2.1, World.HasType.red h hs h2⟩
   · simp only [Std, ite_true, show (1 : Nat) ≠ 2 by decide, ite_false] at h hr
     obtain ⟨hs, hb, h⟩ := h
-    obtain ⟨_, S', T, -, e2, -, h4⟩ := id h
-    obtain ⟨u, h1, h2⟩ := hv.2 W S hS ⟨hs, _, _, e2, h4⟩
-    have h5 := World.SameTy.of_red ⟨hs, _, _, e2, h4⟩ h2
-    obtain ⟨_, u', X, -, e3, -, hu⟩ := id h5
-    exact (hr W n u h1 ⟨h2.1.sat hs, _, _, e3, hu⟩ (hb.supp h2.1)).same (h.trans h5)
+    have h4 : W.IsElem S := ⟨_, h.choose_spec.2⟩
+    obtain ⟨u, h1, h2⟩ := hv.2 W S hS ⟨hs, .inl h4⟩
+    have h5 := World.SameTy.of_red ⟨hs, h4⟩ h2
+    exact (hr W n u h1 ⟨h2.1.sat hs, _, h5.choose_spec.2⟩ (hb.supp h2.1)).same (h.trans h5)
 
 structure Due (U : Mem → Ghost → (Nat → Named B → Tree → Prop) → Prop) (m : Mem) (G : Ghost) (s g J q : Nat)
     (E₂ : Nat → Nat) (A b : Tree) : Prop where

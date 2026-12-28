@@ -93,7 +93,7 @@ structure LInv : Prop where
   memo : ∀ i, rd m .lm i ≠ 0 → Memo m (rd m .lm i) (rd m .ov i)
 
 def _root_.Soulgem.R.Col.isLev : Col → Bool
-  | .ln | .la | .lh | .lp | .lq | .lc | .lo | .lm | .ov => true
+  | .ln | .la | .lh | .lp | .lq | .lc | .lo | .lm | .ov | .lz => true
   | _ => false
 
 structure LStep (m m' : Mem) : Prop where
@@ -147,8 +147,9 @@ theorem call_of {x : Nat} {f : Fn} {as : List Exp} {S : Mem → Nat → Prop}
     wp prog (fun _ => True) n (.call x f as) Q m l :=
   wp_call fun k hk => wp_mono (h k hk) fun m' _ h' => hQ m' _ h'
 
-theorem wp_stow {c : Col} {k x : Nat} {e : Exp} (h : Q (wr m c (l x) (e.eval m l)) l) : wp prog (fun _ => True) n (stow c k x e) Q m l :=
-  wp_seq (wp_need fun _ => wp_store h)
+theorem wp_stow {c : Col} {k x : Nat} {e : Exp} (h : ∀ i, Q (wr (wr m .lz i 1) c (l x) (e.eval (wr m .lz i 1) l)) l) :
+    wp prog (fun _ => True) n (stow c k x e) Q m l :=
+  wp_seq (wp_need fun _ => wp_seq (wp_store (wp_store (h _))))
 
 macro "locals" : tactic => `(tactic| evloc [Nat.one_ne_zero, Nat.zero_ne_one, fnE, argE, kindE, orE, withE, L, C] at *)
 

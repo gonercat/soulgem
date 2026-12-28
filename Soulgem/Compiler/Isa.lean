@@ -1,22 +1,20 @@
 import Soulgem.Image.Asm
 
-/-! The instructions that generated code may use, with one rule for each. -/
+/-! The instructions that generated code may use. Sizes `w` are in bits. -/
 
 namespace Soulgem.C
 
 open X86 X86.Ops
 
-def Has (d : DataMem) (a : Addr) (w v : Nat) : Prop := Mem.loadInt d a w = some (v : Int)
-
-/-- `b + x * s + d`. -/
+/-- `b + x * s / 8 + d`. -/
 structure Ad where
-  b : Reg64
-  x : Option (Reg64 × Width)
+  b : Gpr
+  x : Option (Gpr × Nat)
   d : Nat
 deriving DecidableEq
 
 inductive Opd
-  | r (a : Reg64)
+  | r (a : Gpr)
   | i (n : Nat)
   | m (a : Ad)
   | sl (d : Nat)
@@ -29,171 +27,126 @@ inductive CC | e | ne | b | ae | a | be
 deriving DecidableEq
 
 inductive I
-  | mov (w : Width) (d : Reg64) (o : Opd)
-  | big (d : Reg64) (n : Nat)
-  | bin (f : Bin) (d : Reg64) (o : Opd)
-  | shi (l : Bool) (d : Reg64) (k : Nat)
-  | shx (l : Bool) (d a n : Reg64)
-  | lea (d : Reg64) (a : Ad)
-  | lea4 (d : Reg64) (a : Ad)
-  | tz (d a : Reg64)
-  | cnt (d a : Reg64)
-  | zx (d : Reg64) (a : Ad)
-  | st (w : Width) (m o : Opd)
-  | push (a : Reg64)
-  | pop (a : Reg64)
-  | cmp (w : Width) (a b : Opd)
-  | test (a : Reg64) (b : Opd)
+  | mov (w : Nat) (d : Gpr) (o : Opd)
+  | big (d : Gpr) (n : Nat)
+  | bin (f : Bin) (d : Gpr) (o : Opd)
+  | shi (l : Bool) (d : Gpr) (k : Nat)
+  | shx (l : Bool) (d a n : Gpr)
+  | lea (d : Gpr) (a : Ad)
+  | lea4 (d : Gpr) (a : Ad)
+  | tz (d a : Gpr)
+  | cnt (d a : Gpr)
+  | zx (d : Gpr) (a : Ad)
+  | st (w : Nat) (m o : Opd)
+  | push (a : Gpr)
+  | pop (a : Gpr)
+  | cmp (w : Nat) (a b : Opd)
+  | test (a : Gpr) (b : Opd)
   | jcc (c : CC) (t : Nat)
   | jmp (t : Nat)
   | call (t : Nat)
   | ret
 deriving DecidableEq
 
-def r64 (r : Reg64) (w : Width) : RegOrMem w := .reg (.low r w)
-def Ad.m (a : Ad) {w : Width} : RegOrMem w := .mem ⟨some (.reg a.b), a.x.map fun p => ⟨p.1, p.2⟩, .int64 (.ofNat a.d)⟩
+def Ad.to (a : Ad) : Cpu.Addr := ⟨.reg a.b.no, a.x.map fun p => (p.1.no, p.2 / 8), .ofNat 64 a.d, false⟩
 
-def Opd.rm (w : Width) : Opd → RegOrMem w
-  | .r a => r64 a w
-  | .i _ => r64 .rax w
-  | .m a => a.m
-  | .sl d => .mem ⟨some (.reg .rsp), none, .int64 (.ofNat d)⟩
+def Opd.to : Opd → Cpu.Src
+  | .r a => .loc (.reg a.no)
+  | .i n => .imm (.ofNat 64 n)
+  | .m a => .loc (.mem a.to)
+  | .sl d => .loc (.mem ⟨.reg 4, none, .ofNat 64 d, false⟩)
 
-def Opd.op (w : Width) : Opd → Operand w
-  | .i n => .imm (.int64 (.ofNat n))
-  | o => .regOrMem (o.rm w)
+/-- For an operand that is no number. -/
+def Opd.loc (o : Opd) : Cpu.Loc := match o.to with | .loc l => l | .imm _ => .reg 0
 
-def Bin.op (f : Bin) (d : RegOrMem .W64) (o : Operand .W64) : Operation .W64 :=
-  match f with
-  | .add => .add d o
-  | .sub => .sub d o
-  | .and => .and d o
-  | .xor => .xor d o
-  | .or => .or d o
-  | .mul => match o with
-    | .imm _ => .imul (some d) d o
-    | _ => .imul none d o
+def CC.code : CC → Nat
+  | .e => 4 | .ne => 5 | .b => 2 | .ae => 3 | .a => 7 | .be => 6
 
-def CC.code : CC → CondCode
-  | .e => .z | .ne => .nz | .b => .c | .ae => .nc | .a => .a | .be => .be
-
-def I.dec (c : I) (len : Nat) (rel : Int64) : Dec :=
-  let i {w : Width} (o : Operation w) : Dec := ⟨ins w o, len, 0⟩
+/-- `rel`: the distance of the jump. -/
+def I.ins (c : I) (rel : Cpu.Word) : Cpu.Instr :=
   match c with
-  | .mov w d o => i (.mov (r64 d w) (o.op w))
-  | .big d n => i (.mov (r64 d .W64) (.imm (.int64 (.ofNat n))))
-  | .bin f d o => i (f.op (r64 d .W64) (o.op .W64))
-  | .shi true d k => i (.shl (r64 d .W64) (.imm8 (.int64 (.ofNat k))))
-  | .shi false d k => i (.shr (r64 d .W64) (.imm8 (.int64 (.ofNat k))))
-  | .shx l d a n => ⟨.extra .W64 (.shiftx (if l = true then ShiftX.shl else ShiftX.shr) (.low d .W64) (r64 a .W64) (.low n .W64)), len, 0⟩
-  | .lea d a => i (.lea (.low d .W64) ⟨some (.reg a.b), a.x.map fun p => ⟨p.1, p.2⟩, .int64 (.ofNat a.d)⟩)
-  | .lea4 d a => i (.lea (.low d .W32) ⟨some (.reg a.b), a.x.map fun p => ⟨p.1, p.2⟩, .int64 (.ofNat a.d)⟩)
-  | .tz d a => ⟨.extra .W64 (.tzcnt (.low d .W64) (r64 a .W64)), len, 0⟩
-  | .cnt d a => ⟨.extra .W64 (.popcnt (.low d .W64) (r64 a .W64)), len, 0⟩
-  | .zx d a => i (.movzx (w' := .W8) (r64 d .W32) a.m)
-  | .st w m o => i (.mov (m.rm w) (o.op w))
-  | .push a => i (.push (.regOrMem (r64 a .W64)))
-  | .pop a => i (.pop (r64 a .W64))
-  | .cmp w a b => i (.cmp (a.rm w) (b.op w))
-  | .test a b => i (.test (r64 a .W64) (b.op .W64))
-  | .jcc c _ => ⟨ins .W64 (.jcc c.code ""), len, rel⟩
-  | .jmp _ => i (w := .W64) (.jmp (.rel (.int64 rel)))
-  | .call _ => i (w := .W64) (.call (.rel (.int64 rel)))
-  | .ret => i (w := .W64) .ret
+  | .mov w d o => .mov w (.reg d.no) o.to
+  | .big d n => .mov 64 (.reg d.no) (.imm (.ofNat 64 n))
+  | .bin .add d o => .alu .add 64 (.reg d.no) o.to
+  | .bin .sub d o => .alu .sub 64 (.reg d.no) o.to
+  | .bin .and d o => .alu .and 64 (.reg d.no) o.to
+  | .bin .xor d o => .alu .xor 64 (.reg d.no) o.to
+  | .bin .or d o => .alu .or 64 (.reg d.no) o.to
+  | .bin .mul d o => .imul 64 d.no (.reg d.no) o.to
+  | .shi l d k => .shift (if l then .shl else .shr) 64 (.reg d.no) (.imm (.ofNat 64 k))
+  | .shx l d a n => .shiftx (if l then .shl else .shr) 64 d.no (.reg a.no) n.no
+  | .lea d a => .lea 64 d.no a.to
+  | .lea4 d a => .lea 32 d.no a.to
+  | .tz d a => .tzcnt 64 d.no (.reg a.no)
+  | .cnt d a => .popcnt 64 d.no (.reg a.no)
+  | .zx d a => .extend false 32 8 d.no (.mem a.to)
+  | .st w m o => .mov w m.loc o.to
+  | .push a => .push (.loc (.reg a.no))
+  | .pop a => .pop a.no
+  | .cmp w a b => .alu .cmp w a.loc b.to
+  | .test a b => .alu .test 64 (.reg a.no) b.to
+  | .jcc c _ => .jcc c.code rel
+  | .jmp _ => .jmp (.imm rel)
+  | .call _ => .call (.imm rel)
+  | .ret => .ret
 
 def I.to : I → Option Nat
   | .jcc _ t | .jmp t | .call t => some t
   | _ => none
 
-variable {X : Ctx} {n i : Nat} {s : MachineData}
+variable {X : Ctx} {n i : Nat} {s : Cpu.State}
 
-structure Is (X : Ctx) (i : Nat) (c : I) (len : Nat) (rel : Int64) : Prop where
-  code : fetch X.img X.e (X.pc i) = some (.op (c.dec len rel))
-  next : X.pc i + .ofNat len = X.pc (i + 1)
+structure Is (X : Ctx) (i : Nat) (c : I) (len : Nat) (rel : Cpu.Word) : Prop where
+  code : Cpu.fetch X.img X.e (X.pc i) = some (.op (c.ins rel) len)
+  next : X.pc i + .ofNat 64 len = X.pc (i + 1)
   jump : ∀ t, c.to = some t → X.pc (i + 1) + rel = X.pc t
 
 def At (X : Ctx) (i : Nat) (c : I) : Prop := ∃ len rel, Is X i c len rel
 
-theorem go {c : I} (h : At X i c)
-    (k : ∀ len rel, Is X i c len rel → wp X.e X.gs (X.Fin n) ((c.dec len rel).run s (X.pc i))) : X.Sf (n + 1) i s := by
+theorem go {c : I} (h : At X i c) (k : ∀ rel, (∀ t, c.to = some t → X.pc (i + 1) + rel = X.pc t) → ∀ W, Fits X.e X.gs W →
+    Yields (c.ins rel).run W { s with pc := X.pc (i + 1) } fun _ t => X.From n t.pc t) : X.Sf (n + 1) i s := by
   obtain ⟨len, rel, h⟩ := h
-  refine Safe.op h.code trivial X.dead (wp_mono (fun o ho => ?_) (k _ _ h))
-  cases o <;> exact ho
+  refine Safe.op h.code X.dead fun W hW t ht => k rel h.jump W hW () t ?_
+  rw [← h.next]; exact ht
 
-def V (s : MachineData) (r : Reg64) : Nat := (s.regs.get64 r).toNat
+def V (s : Cpu.State) (r : Gpr) : Nat := (s.get r).toNat
 
-def Ad.at (a : Ad) (s : MachineData) : Addr :=
-  s.regs.get64 a.b + (match a.x with | some (x, w) => s.regs.get64 x * BitVec.ofNat 64 w.bytes | none => 0) + BitVec.ofNat 64 a.d
+def Ad.at (a : Ad) (s : Cpu.State) : Cpu.Word :=
+  s.get a.b + (match a.x with | some (x, w) => s.get x * .ofNat 64 (w / 8) | none => 0) + .ofNat 64 a.d
 
-theorem ad_eq {_ : Labels} (a : Ad) (r : MachineData) (p : Std.Rco Int64) :
-    ((AddrExpr.interp (address_size := .mk .W64) ⟨some (.reg a.b), a.x.map fun p => ⟨p.1, p.2⟩, .int64 (.ofNat a.d)⟩ r.regs p).zeroExtend 64)
-      = a.at r := by
-  have ht : ∀ x : BitVec 64, x.take Width.W64.bits = x := fun x => by simp [BitVec.take, BitVec.extractLsb']
-  obtain ⟨b, x, d⟩ := a
-  cases x with
-  | none =>
-    refine (AddrExpr.interp_base b (.ofNat d) r.regs p).trans ?_
-    show r.regs.get64 b + BitVec.ofNat 64 d = r.regs.get64 b + 0#64 + BitVec.ofNat 64 d
-    rw [BitVec.add_zero]
-  | some x =>
-    simp only [Option.map_some, AddrExpr.interp, ConstExpr.interp, BitVec.toAddressSize, ht]
-    show BitVec.ofInt 64 ((r.regs.get64 _).toInt + (r.regs.get64 _).toInt * (x.2.bytes : Int) + (Int64.ofNat d).toBitVec.toInt) = _
-    simp [BitVec.ofInt_add, BitVec.ofInt_mul, Ad.at]
+theorem ad_eq (a : Ad) : a.to.at s = a.at s := by obtain ⟨b, _ | x, d⟩ := a <;> rfl
 
-theorem sl_eq {_ : Labels} (d : Nat) (r : Reg64s) (p : Std.Rco Int64) :
-    ((AddrExpr.interp (address_size := .mk .W64) ⟨some (.reg .rsp), none, .int64 (.ofNat d)⟩ r p).zeroExtend 64)
-      = r.get64 .rsp + .ofNat 64 d := AddrExpr.interp_base ..
+theorem sl_eq (d : Nat) : Cpu.Addr.at ⟨.reg 4, none, .ofNat 64 d, false⟩ s = s.get .rsp + .ofNat 64 d := by
+  show s.get .rsp + 0 + _ = _; rw [show (0 : Cpu.Word) = 0#64 from rfl, BitVec.add_zero]
 
-def Opd.val (w : Width) (s : MachineData) (v : Nat) : Opd → Prop
-  | .r a => V s a % 2 ^ w.bits = v
+def Opd.val (w : Nat) (s : Cpu.State) (v : Nat) : Opd → Prop
+  | .r a => V s a % 2 ^ w = v
   | .i n => n < 2 ^ 31 ∧ n = v
-  | .m a => Has s.dmem (a.at s) w.bytes v
-  | .sl d => Has s.dmem (s.regs.get64 .rsp + .ofNat 64 d) w.bytes v
+  | .m a => Has s.mem (a.at s) (w / 8) v
+  | .sl d => Has s.mem (s.get .rsp + .ofNat 64 d) (w / 8) v
 
-def Big (w : Width) : Prop := w = .W32 ∨ w = .W64
-def Fit (w : Width) : Prop := w = .W8 ∨ Big w
+def Big (w : Nat) : Prop := w = 32 ∨ w = 64
+def Fit (w : Nat) : Prop := w = 8 ∨ Big w
+
+theorem num {k : Nat} (h : k < 2 ^ 64) : (BitVec.ofNat 64 k).toNat = k := by rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt h]
+
+theorem of_num {w v : Nat} (hw : w ≤ 64) (x : Cpu.Word) (h : x.toNat % 2 ^ w = v) : x.setWidth w = .ofNat w v := by
+  subst h; apply BitVec.eq_of_toNat_eq; simp
 
 section
-variable {e : Elf} {g : List Range} {Q : Outcome → Prop} {p : Std.Rco Int64} {lb : Labels}
+variable {w v : Nat} {W : Cpu.World} {o : Opd} {Q : BitVec w → Cpu.State → Prop} (hW : Fits X.e X.gs W)
+include hW
 
-theorem take_reg {w : Width} (hw : Fit w) (x : BitVec 64) : (x.drop 0).take w.bits = BitVec.ofNat w.bits (x.toNat % 2 ^ w.bits) := by
-  apply BitVec.eq_of_toNat_eq
-  have := x.isLt
-  rcases hw with rfl | rfl | rfl <;> simp [BitVec.take, BitVec.drop, BitVec.extractLsb', Width.bits] <;> omega
-
-theorem wp_rm {w : Width} (hw : Fit w) {o : Opd} {v : Nat} {ret : w.type → MachineData → Effects} (hf : Q .fault)
-    (h : o.val w s v) (hi : ∀ n, o ≠ .i n) (k : wp e g Q (ret (.ofNat w.bits v) s)) :
-    wp e g Q (@RegOrMem.interp w _ ⟨.W64⟩ (o.rm w) s p ret) := by
+theorem Yields.src (hw : w ≤ 64) (h : o.val w s v) (k : Q (.ofNat w v) s) : Yields (o.to.read w) W s Q := by
   cases o with
-  | r a =>
-    have : s.regs.get (.low a w) = BitVec.ofNat w.bits v := by
-      rw [← (show V s a % 2 ^ w.bits = v from h)]; exact take_reg hw _
-    show wp e g Q (ret (s.regs.get (.low a w)) s)
-    rw [this]; exact k
-  | i n => exact absurd rfl (hi n)
-  | m a =>
-    refine wp_load (i := (v : Int)) ?_ (fun _ => hf) ?_
-    · rw [ad_eq]; exact h
-    · rw [BitVec.ofInt_natCast]; exact k
-  | sl d =>
-    refine wp_load (i := (v : Int)) ?_ (fun _ => hf) ?_
-    · rw [AddrExpr.interp_base]; exact h
-    · rw [BitVec.ofInt_natCast]; exact k
+  | r a => exact .bind (.get (.pure (by rw [show (s.reg a.no).setWidth w = _ from of_num hw _ h]; exact k)))
+  | i n => obtain ⟨-, rfl⟩ := h; exact .pure (by rw [BitVec.setWidth_ofNat_of_le hw]; exact k)
+  | m a => exact .bind (.get (.load hW fun _ x hx => by rw [hx v (by rw [ad_eq]; exact h)]; exact k))
+  | sl d => exact .bind (.get (.load hW fun _ x hx => by rw [hx v (by rw [sl_eq]; exact h)]; exact k))
 
-theorem wp_op {w : Width} (hw : Fit w) {o : Opd} {v : Nat} {ret : w.type → MachineData → Effects} (hf : Q .fault)
-    (h : o.val w s v) (k : wp e g Q (ret (.ofNat w.bits v) s)) :
-    wp e g Q (@Operand.interp w _ ⟨.W64⟩ (o.op w) s p ret) := by
-  cases o with
-  | i n =>
-    obtain ⟨h1, rfl⟩ := h
-    have : (Int64.ofNat n).toBitVec.truncate w.bits = BitVec.ofNat w.bits n := by
-      apply BitVec.eq_of_toNat_eq
-      rcases hw with rfl | rfl | rfl <;> simp [Width.bits] <;> omega
-    show wp e g Q (ret ((Int64.ofNat n).toBitVec.truncate _) s)
-    rw [this]; exact k
-  | r => exact wp_rm (p := p) (lb := lb) hw hf h nofun k
-  | m => exact wp_rm (p := p) (lb := lb) hw hf h nofun k
-  | sl => exact wp_rm (p := p) (lb := lb) hw hf h nofun k
+theorem Yields.loc (hw : w ≤ 64) (hi : ∀ n, o ≠ .i n) (h : o.val w s v) (k : Q (.ofNat w v) s) : Yields (o.loc.read w) W s Q := by
+  have := Yields.src hW hw h k
+  cases o <;> first | exact this | exact absurd rfl (hi _)
 end
 
 end Soulgem.C

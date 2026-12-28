@@ -6,8 +6,8 @@ namespace Soulgem.C.Gen
 
 open R (Exp Cnd Stmt Fn Col)
 
-deriving instance Repr for Reg64, Width, Col, Exp, Fn, Cnd, Stmt, Ad, Opd, Bin, CC, I, Pl, Val, Fact, St
-deriving instance Inhabited for Reg64, I, St
+deriving instance Repr for Gpr, Col, Exp, Fn, Cnd, Stmt, Ad, Opd, Bin, CC, I, Pl, Val, Fact, St
+deriving instance Inhabited for Gpr, I, St
 
 def rng (n : Nat) : List Nat := List.range n
 def bits (m : Nat) : List Nat := if m = 0 then [] else (rng (m.log2 + 1)).filter m.testBit
@@ -176,23 +176,23 @@ def calls : T → Bool
   | _ => false
 
 inductive Home
-  | r (a : Reg64)
+  | r (a : Gpr)
   | s (k : Nat)
 deriving Repr, Inhabited, DecidableEq
 
-def argRegs : List Reg64 := [.rdi, .rsi, .rdx, .rcx, .r8, .r9, .r10, .r11]
-def saved : List Reg64 := [.rbx, .rbp, .r12, .r13, .r14, .r15]
-def volatile : List Reg64 := [.rcx, .rdx, .rsi, .rdi, .r8, .r9]
-def forLocals : Nat → List Reg64
+def argRegs : List Gpr := [.rdi, .rsi, .rdx, .rcx, .r8, .r9, .r10, .r11]
+def saved : List Gpr := [.rbx, .rbp, .r12, .r13, .r14, .r15]
+def volatile : List Gpr := [.rcx, .rdx, .rsi, .rdi, .r8, .r9]
+def forLocals : Nat → List Gpr
   | 0 => volatile ++ [.r11]
   | n + 1 => volatile.drop n
-def scratch : List Reg64 := [.rax, .r10, .r11]
+def scratch : List Gpr := [.rax, .r10, .r11]
 
 structure Use where
   clash : Array Nat
   cross : Nat := 0
   weight : Array Nat
-  aff : List (Nat × Reg64 × Nat) := []
+  aff : List (Nat × Gpr × Nat) := []
   pair : List (Nat × Nat × Nat) := []
 
 abbrev U := StateM Use
@@ -245,12 +245,12 @@ partial def scan (w : Nat) : T → Nat → U Unit
 def once : Nat := 64
 
 /-- Homes, registers to save, number of slots. `wrap`: registers are saved around calls. -/
-def alloc (few : Nat) (wrap : Bool) (n total : Nat) (s : T) (out : Nat) : Array Home × List Reg64 × Nat := Id.run do
+def alloc (few : Nat) (wrap : Bool) (n total : Nat) (s : T) (out : Nat) : Array Home × List Gpr × Nat := Id.run do
   let i0 := lv s out
   let u := ((do defn i0 i0 0; scan once s out) : U Unit).run
     { clash := Array.replicate total 0, weight := Array.replicate total 0 } |>.2
   let mut home : Array (Option Home) := Array.replicate total none
-  let mut sv : List Reg64 := []
+  let mut sv : List Gpr := []
   let mut slots := 0
   let xs := (bits (allVars s ||| i0)).mergeSort fun a b => u.weight[a]! ≥ u.weight[b]!
   for x in xs do
@@ -258,7 +258,7 @@ def alloc (few : Nat) (wrap : Bool) (n total : Nat) (s : T) (out : Nat) : Array 
     let aff := (u.aff.filter (·.1 = x)).map (·.2) ++ (if x < n then [(argRegs[x]!, once)] else []) ++
       u.pair.filterMap fun (a, b, w) => if a = x then match home[b]! with | some (.r r) => some (r, w) | _ => none else none
     let par := (rng n).filter fun y => y ≠ x && u.clash[x]!.testBit y && home[y]!.isNone
-    let sum (r : Reg64) : Nat := aff.foldl (fun a p => if p.1 = r then a + p.2 else a) (if par.any (argRegs[·]! = r) then 0 else once)
+    let sum (r : Gpr) : Nat := aff.foldl (fun a p => if p.1 = r then a + p.2 else a) (if par.any (argRegs[·]! = r) then 0 else once)
     let own := ((aff.map (·.1)).eraseDups.filter fun r => !scratch.contains r && sum r ≥ once).mergeSort fun a b => sum a ≥ sum b
     let volatile := (forLocals few).mergeSort fun a b => sum a ≥ once || sum b < once
     let old := own.filter fun r => saved.contains r
@@ -300,8 +300,8 @@ structure S where
   cur : Nat := 0
   st : St
   pend : Array (List Val) := #[]
-  lock : List Reg64 := []
-  pins : List Reg64 := []
+  lock : List Gpr := []
+  pins : List Gpr := []
   live : Nat := 0
   k : Nat := 0
   mps : List Mp
@@ -310,7 +310,7 @@ structure S where
 structure Env where
   D : Prg
   home : Array Home
-  sv : List Reg64
+  sv : List Gpr
   few : Nat := 0
 
 abbrev M := ReaderT Env (StateT S (Except String))
@@ -351,31 +351,31 @@ def wrap (l : List (List Val)) (h : H) : H := l.foldr .i h
 def wrapC (l : List (List Val)) (h : HC) : HC := l.foldr .i h
 
 def facts : M Facts := return (← get).st.fs
-def lockR (a : Reg64) : M Unit := modify fun s => { s with lock := a :: s.lock }
+def lockR (a : Gpr) : M Unit := modify fun s => { s with lock := a :: s.lock }
 
-def inRegK (k : Nat) (fs : Facts) (e : Exp) : Option Reg64 :=
+def inRegK (k : Nat) (fs : Facts) (e : Exp) : Option Gpr :=
   fs.findSome? fun | .at (.r a) (.e v e') => if v = k && e' = e then some a else none | _ => none
 def inSlotK (k : Nat) (fs : Facts) (e : Exp) : Option Nat :=
   fs.findSome? fun | .at (.s j) (.e v e') => if v = k && e' = e then some j else none | _ => none
 
-def homesOf (m : Nat) : M (List Reg64) := do
+def homesOf (m : Nat) : M (List Gpr) := do
   let h := (← read).home
   return (bits m).filterMap fun x => match h[x]! with | .r a => some a | _ => none
 
-def busy : M (List Reg64) := do
+def busy : M (List Gpr) := do
   let s ← get
   return s.lock ++ s.pins ++ (← homesOf s.live)
 
 def full : String := "no register left"
-def tmp : M Reg64 := do
+def tmp : M Gpr := do
   let b ← busy
   let fs ← facts
-  let pool := (([.rax, .r10, .r11, .rcx, .rdx, .rsi, .rdi, .r8, .r9] : List Reg64) ++ (← read).sv).filter (!b.contains ·)
-  let cost (a : Reg64) : Nat :=
+  let pool := (([.rax, .r10, .r11, .rcx, .rdx, .rsi, .rdi, .r8, .r9] : List Gpr) ++ (← read).sv).filter (!b.contains ·)
+  let cost (a : Gpr) : Nat :=
     let on := fs.filter (Fact.on (.r a))
     let c := if on.isEmpty then 0 else if on.any fun | .at _ (.e _ (.lit n)) => n ≥ 2 ^ 31 | _ => false then 2 else 1
     c * 1000 - (fs.findIdx (Fact.on (.r a)))
-  let cost (a : Reg64) : Nat := cost a + (if (fs.any (Fact.on (.r a))) then 1000 else 0)
+  let cost (a : Gpr) : Nat := cost a + (if (fs.any (Fact.on (.r a))) then 1000 else 0)
   match pool with
   | [] => let s ← get; fail s!"{full}: locked {repr s.lock}, constants {repr s.pins}, locals {repr (← homesOf s.live)}, facts {say (← facts)}"
   | a :: as => return as.foldl (fun a b => if cost b < cost a then b else a) a
@@ -389,7 +389,7 @@ def simple (e : Exp) : M Bool := do
 
 def big (n : Nat) : Bool := n ≥ 2 ^ 31
 
-def base (n : Nat) : M (Reg64 × Nat) := do
+def base (n : Nat) : M (Gpr × Nat) := do
   let k := (← get).k
   let f := (← facts).findSome? fun
     | .at (.r a) (.e _ (.lit B)) => if B ≤ n && n - B < 2 ^ 31 && big B then some (a, n - B) else none
@@ -398,23 +398,23 @@ def base (n : Nat) : M (Reg64 × Nat) := do
   | some (a, d) => lockR a; return (a, d)
   | none => let a ← tmp; lockR a; emit (.big a n) [.e k (.lit n)]; return (a, 0)
 
-def before {α : Type} (d : Reg64) (x : M α) : M α := do
+def before {α : Type} (d : Gpr) (x : M α) : M α := do
   modify fun s => { s with lock := s.lock.filter (· ≠ d) }
   let a ← x
   lockR d; return a
 
 def half? (fs : Facts) (k : Nat) (e : Exp) : Option (Col × Exp) :=
   if (inRegK k fs e).isSome then none else match e with
-  | .low 32 (.load c i) | .shr 32 (.load c i) => if wd c = .W64 && (inRegK k fs (.load c i)).isNone then some (c, i) else none
+  | .low 32 (.load c i) | .shr 32 (.load c i) => if wd c = 64 && (inRegK k fs (.load c i)).isNone then some (c, i) else none
   | _ => none
 
-def mentions (d : Reg64) : Opd → Bool
+def mentions (d : Gpr) : Opd → Bool
   | .r a => a = d
   | .m a => a.b = d || (match a.x with | some (x, _) => x = d | none => false)
   | _ => false
 
 mutual
-partial def reg (e : Exp) : M Reg64 := do
+partial def reg (e : Exp) : M Gpr := do
   let k := (← get).k
   if let some a := inRegK k (← facts) e then lockR a; return a
   let l := (← get).lock
@@ -427,11 +427,11 @@ partial def opnd (e : Exp) : M Opd := do
   if let some a := inRegK k fs e then lockR a; return .r a
   if let some n := cst fs k e then if !big n then return .i n
   if let some k := inSlotK k fs e then return ← slotO k
-  if let .load c i := e then if wd c = .W64 then return .m (← addr c i)
+  if let .load c i := e then if wd c = 64 then return .m (← addr c i)
   if let .text 8 i := e then return .m (← addr .tx i)
   return .r (← reg e)
 
-partial def idx (i : Exp) : M Reg64 := do
+partial def idx (i : Exp) : M Gpr := do
   let k := (← get).k
   let fs ← facts
   if let some a := inRegK k fs (.low 32 i) then lockR a; return a
@@ -445,64 +445,68 @@ partial def addr (c : Col) (i : Exp) : M Ad := do
   let L := (← read).D.L
   if let .lit n := i then let (b, d) ← base (L.pl c n); return ⟨b, none, d⟩
   let s := L.step c
-  let (x, w) ← if s ≤ 8 then pure (← idx i, if s = 4 then .W32 else if s = 8 then .W64 else .W8) else pure (← twice i, .W64)
+  let (x, w) ← if s ≤ 8 then pure (← idx i, if s = 4 then 32 else if s = 8 then 64 else 8) else pure (← twice i, 64)
   let (b, d) ← base (L.base c)
   return ⟨b, some (x, w), d⟩
 
-partial def twice (i : Exp) : M Reg64 := do
+partial def twice (i : Exp) : M Gpr := do
   let k := (← get).k
   if let some a := (← facts).findSome? fun | .at (.r a) (.sc 1 v i') => if v = k && i' = i then some a else none | _ => none then
     lockR a; return a
   let l := (← get).lock
   let x ← idx i
   let d ← tmp
-  emit (.lea d ⟨x, some (x, .W8), 0⟩) [.sc 1 k i]
+  emit (.lea d ⟨x, some (x, 8), 0⟩) [.sc 1 k i]
   modify ({ · with lock := d :: l }); return d
 
 /-- `d := e`; `d` is written last, or first where nothing else needs it. -/
-partial def into (d : Reg64) (e : Exp) : M Unit := do
+partial def into (d : Gpr) (e : Exp) : M Unit := do
   let l := (← get).lock
   into1 d e
   modify ({ · with lock := l })
 
-partial def into1 (d : Reg64) (e : Exp) : M Unit := do
+partial def into1 (d : Gpr) (e : Exp) : M Unit := do
   let k := (← get).k
   let fs ← facts
   if has fs (.r d) (.e k e) then return
-  if let some a := inRegK k fs e then return ← emit (.mov .W64 d (.r a))
+  if let some a := inRegK k fs e then return ← emit (.mov 64 d (.r a))
   if let some n := cst fs k e then
     if big n then return ← emit (.big d n) [.e k (.lit n)]
-    if let .lit _ := e then return ← emit (.mov .W32 d (.i n)) [.e k e]
-    return ← emit (.mov .W64 d (.i n))
-  if let some k := inSlotK k fs e then return ← emit (.mov .W64 d (← slotO k))
+    if let .lit _ := e then return ← emit (.mov 32 d (.i n)) [.e k e]
+    return ← emit (.mov 64 d (.i n))
+  if let some k := inSlotK k fs e then return ← emit (.mov 64 d (← slotO k))
   let one := [Val.e k e]
   match e with
-  | .load c i => let a ← before d (addr c i); emit (if wd c = .W8 then .zx d a else .mov (wd c) d (.m a)) one
+  | .load c i => let a ← before d (addr c i); emit (if wd c = 8 then .zx d a else .mov (wd c) d (.m a)) one
   | .text k i =>
-    if k = 4 then emit (.mov .W32 d (.m (← before d (addr .tx i)))) one
-    else if k = 8 then emit (.mov .W64 d (.m (← before d (addr .tx i)))) one
+    if k = 4 then emit (.mov 32 d (.m (← before d (addr .tx i)))) one
+    else if k = 8 then emit (.mov 64 d (.m (← before d (addr .tx i)))) one
     else
       let m := .lit (2 ^ (8 * k) - 1)
       let o ← if k < 4 then pure (.i (2 ^ (8 * k) - 1)) else .r <$> reg m
       into d (.text 8 i); emit (.bin .and d o) one
-  | .shl 0 a => emit (.mov .W64 d (.r (← before d (reg a)))) one
+  | .shl 0 a => emit (.mov 64 d (.r (← before d (reg a)))) one
   | .shl k a => into d a; emit (.shi true d k) one
-  | .shr 0 a => emit (.mov .W64 d (.r (← before d (reg a)))) one
+  | .shr 0 a => emit (.mov 64 d (.r (← before d (reg a)))) one
   | .shr k a =>
     if let some (c, i) := half? fs (← get).k e then
-      let a ← before d (addr c i); return ← emit (.mov .W32 d (.m { a with d := a.d + 4 })) one
+      let a ← before d (addr c i); return ← emit (.mov 32 d (.m { a with d := a.d + 4 })) one
     into d a; emit (.shi false d k) one
   | .low k a =>
     if k = 32 then
-      if let some (c, i) := half? fs (← get).k e then return ← emit (.mov .W32 d (.m (← before d (addr c i)))) one
+      if let some (c, i) := half? fs (← get).k e then return ← emit (.mov 32 d (.m (← before d (addr c i)))) one
       if (inRegK (← get).k fs a).isNone then
         match a with
+        | .add (.add x y) (.lit n) =>
+          if !big n && (inRegK (← get).k fs (.add x y)).isNone then
+            let (x, y) ← before d (return (← reg x, ← reg y)); return ← emit (.lea4 d ⟨x, some (y, 8), n⟩) one
+          else if !big n then return ← emit (.lea4 d ⟨← before d (reg (.add x y)), none, n⟩) one
         | .add x (.lit n) => if !big n then return ← emit (.lea4 d ⟨← before d (reg x), none, n⟩) one
         | .sub x (.lit n) => if 0 < n && !big n then return ← emit (.lea4 d ⟨← before d (reg x), none, 2 ^ 64 - n⟩) one
-        | .add x y => let (x, y) ← before d (return (← reg x, ← reg y)); return ← emit (.lea4 d ⟨x, some (y, .W8), 0⟩) one
+        | .add x y => let (x, y) ← before d (return (← reg x, ← reg y)); return ← emit (.lea4 d ⟨x, some (y, 8), 0⟩) one
         | _ => pure ()
-      if (← simple a) || (match a with | .load .. => false | _ => true) then emit (.mov .W32 d (.r (← before d (reg a)))) one
-      else into d a; emit (.mov .W32 d (.r d)) one
+      if (← simple a) || (match a with | .load .. => false | _ => true) then emit (.mov 32 d (.r (← before d (reg a)))) one
+      else into d a; emit (.mov 32 d (.r d)) one
     else if k < 32 then into d a; emit (.bin .and d (.i (2 ^ k - 1))) one
     else let t ← reg (.lit (2 ^ k - 1)); into d a; emit (.bin .and d (.r t)) one
   | .add a b =>
@@ -511,7 +515,7 @@ partial def into1 (d : Reg64) (e : Exp) : M Unit := do
       match inRegK k fs a, b with
       | some r, .lit n => if r ≠ d && !big n then emit (.lea d ⟨r, none, n⟩) one; return true else return false
       | some r, b => match inRegK k fs b with
-        | some q => if r ≠ d && q ≠ d then emit (.lea d ⟨r, some (q, .W8), 0⟩) one; return true else return false
+        | some q => if r ≠ d && q ≠ d then emit (.lea d ⟨r, some (q, 8), 0⟩) one; return true else return false
         | none => return false
       | _, _ => return false
     if ← sum a b then return
@@ -535,14 +539,14 @@ partial def into1 (d : Reg64) (e : Exp) : M Unit := do
   | .shlv a b => let (x, y) ← before d (return (← reg a, ← reg b)); emit (.shx true d x y) one
   | _ => fail s!"no rule for {repr e}\n{say fs}"
 
-partial def bin2 (d : Reg64) (f : Bin) (comm : Bool) (a b : Exp) (hs : List Val) : M Unit := do
+partial def bin2 (d : Gpr) (f : Bin) (comm : Bool) (a b : Exp) (hs : List Val) : M Unit := do
   let k := (← get).k
   let fs ← facts
   let swap := comm && (inRegK k fs b = some d || ((← simple a) && !(← simple b) && inRegK k fs a ≠ some d))
   let (a, b) := if swap then (b, a) else (a, b)
   let o ← opnd b
   if mentions d o && !has fs (.r d) (.e k a) then
-    let t ← tmp; lockR t; into t a; emit (.bin f t o) hs; emit (.mov .W64 d (.r t))
+    let t ← tmp; lockR t; into t a; emit (.bin f t o) hs; emit (.mov 64 d (.r t))
   else into d a; emit (.bin f d o) hs
 end
 
@@ -558,9 +562,9 @@ partial def pmove (l : List (Home × Exp)) (fuel : Nat := 40) : M Unit := do
   modify fun s => { s with lock := (l.filterMap fun (_, e) => inRegK k fs e) ++ l.filterMap fun (h, _) => match h with | .r a => some a | _ => none }
   match ok with
   | some (.r a, e) => into a e
-  | some (.s k, e) => let r ← reg e; emit (.st .W64 (← slotO k) (.r r))
+  | some (.s k, e) => let r ← reg e; emit (.st 64 (← slotO k) (.r r))
   | none => match rest with
-    | (_, e) :: _ => let t ← tmp; emit (.mov .W64 t (← opnd e))
+    | (_, e) :: _ => let t ← tmp; emit (.mov 64 t (← opnd e))
     | [] => pure ()
   pmove l (fuel - 1)
 
@@ -580,7 +584,7 @@ def reset (live : Nat) : M Unit := modify fun s => { s with lock := [], live }
 def compare (eq : Bool) (a b : Exp) : M (I × Bool) := do
   let k := (← get).k
   let fs ← facts
-  let mem (e : Exp) : Bool := (match e with | .load c _ => wd c = .W32 | .text 4 _ => true | _ => (half? fs k e).isSome) && (inRegK k fs e).isNone && (cst fs k e).isNone
+  let mem (e : Exp) : Bool := (match e with | .load c _ => wd c = 32 | .text 4 _ => true | _ => (half? fs k e).isSome) && (inRegK k fs e).isNone && (cst fs k e).isNone
   let small (e : Exp) : Bool := bd fs k e 32 && (match cst fs k e with | some n => !big n | none => true)
   let slot (e : Exp) : Bool := (inRegK k fs e).isNone && (inSlotK k fs e).isSome
   if eq && b = .lit 0 && !mem a then
@@ -590,19 +594,19 @@ def compare (eq : Bool) (a b : Exp) : M (I × Bool) := do
   let half (a b : Exp) : M I := do
     let q ← if slot b then pure (.r (← reg b)) else if mem b then pure (.r (← reg b)) else opnd b
     match a with
-    | .load c i => return .cmp .W32 (.m (← addr c i)) q
-    | .text _ i => return .cmp .W32 (.m (← addr .tx i)) q
-    | .low _ (.load c i) => return .cmp .W32 (.m (← addr c i)) q
-    | .shr _ (.load c i) => let a ← addr c i; return .cmp .W32 (.m { a with d := a.d + 4 }) q
+    | .load c i => return .cmp 32 (.m (← addr c i)) q
+    | .text _ i => return .cmp 32 (.m (← addr .tx i)) q
+    | .low _ (.load c i) => return .cmp 32 (.m (← addr c i)) q
+    | .shr _ (.load c i) => let a ← addr c i; return .cmp 32 (.m { a with d := a.d + 4 }) q
     | _ => fail "half"
   if mem a && small b then return (← half a b, true)
   if mem b && small a then return (← half b a, false)
   let p ← opnd a
   let q ← opnd b
   let isM : Opd → Bool | .m _ | .sl _ => true | _ => false
-  if p.imm then return (.cmp .W64 q p, false)
-  if isM p && isM q then return (.cmp .W64 (.r (← reg a)) q, true)
-  return (.cmp .W64 p q, true)
+  if p.imm then return (.cmp 64 q p, false)
+  if isM p && isM q then return (.cmp 64 (.r (← reg a)) q, true)
+  return (.cmp 64 p q, true)
 
 partial def genC (live : Nat) (c : Cnd) (t f : Nat) : M (HC × List St × List St) := do
   let k := (← get).k
@@ -678,7 +682,7 @@ def homeOf (m : Mp) (x : Nat) : M (Option Home) := do
 def toHome (x : Nat) (e : Exp) : M Unit := do
   match ← homeOf (← level) x with
   | some (.r d) => lockR d; into d e
-  | some (.s k) => let r ← reg e; emit (.st .W64 (← slotO k) (.r r))
+  | some (.s k) => let r ← reg e; emit (.st 64 (← slotO k) (.r r))
   | none => pure ()
 
 partial def consts (L : Lay) : T → List Nat
@@ -755,7 +759,7 @@ def moves (l : List (Home × Exp)) : M Unit := do
     if let .s j := r then
       if free j (← facts) then
         let lock := (← get).lock
-        emit (.st .W64 (← slotO j) (.r (← reg e)))
+        emit (.st 64 (← slotO j) (.r (← reg e)))
         modify ({ · with lock })
         continue
     later := later.push (r, e)
@@ -787,7 +791,7 @@ partial def genS (t : T) (out : Nat) : M (H × Ex) := do
     let p ← flush; act (.set x e) none; return (wrap p .leaf, .here)
   | .store _ c i e =>
     let o ← match cst (← facts) (← get).k e with
-      | some n => if big n || n ≥ 2 ^ ((wd c).bits - 1) then .r <$> reg e else pure (.i n)
+      | some n => if big n || n ≥ 2 ^ ((wd c) - 1) then .r <$> reg e else pure (.i n)
       | none => .r <$> reg e
     let a ← addr c i
     let p ← flush; act (.store c i e) (some (.st (wd c) (.m a) o)); return (wrap p .leaf, .here)

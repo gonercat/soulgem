@@ -9,28 +9,26 @@ public import Soulgem.Theory.Blocks.RecUndo
 
 namespace Soulgem
 
-open Metalean
-
 section
 variable {ps : List Name} {us : List RawLevel} (hl : us.length = ps.length) (W : Whole ps us) {a c : RawLevel}
 include hl W
 
-theorem level_le (ha : a.levelsIn ps = true) (hc : c.levelsIn ps = true) :
-    a.eval (levelAt ps : Name → Level ps.length) ≤ c.eval (levelAt ps) ↔ LevelLe (a.subst ps us) (c.subst ps us) := by
+theorem level_le (ha : a.levelsIn ps = true) (hc : c.levelsIn ps = true) : LeIn ps a c ↔ LevelLe (a.subst ps us) (c.subst ps us) := by
   constructor
-  · intro h ℓ lv ν
-    rw [eval_levelAt hl rfl lv a ha, eval_levelAt hl rfl lv c hc, Level.eval_inst, Level.eval_inst]
-    exact h _
+  · intro h v
+    have h1 : ∀ p ∈ ps, ((RawLevel.param p).subst ps us).at v = ownValue ps (fun i => ((us.getD i .zero).at v)) p := fun p hp => by
+      have : ps.idxOf p < us.length := hl ▸ List.idxOf_lt_length_of_mem hp
+      simp [ownValue, hp, RawLevel.subst, this]
+    rw [RawLevel.at_whole h1 ha, RawLevel.at_whole h1 hc]; exact h _
   · intro h ν
-    obtain ⟨lv', h1⟩ := W (levelAt ps : Name → Level ps.length)
-    have := h lv' ν
-    rwa [RawLevel.eval_whole h1 ha, RawLevel.eval_whole h1 hc] at this
+    obtain ⟨v', h1⟩ := W (ownValue ps ν)
+    rw [← RawLevel.at_whole h1 ha, ← RawLevel.at_whole h1 hc]; exact h v'
 
-theorem level_zero (ha : a.levelsIn ps = true) : a.eval (levelAt ps : Name → Level ps.length) = .zero ↔ LevelEq (a.subst ps us) .zero := by
+theorem level_zero (ha : a.levelsIn ps = true) : ZeroIn ps a ↔ LevelEq (a.subst ps us) .zero := by
   have h := level_le hl W (c := .zero) ha rfl
-  refine ⟨fun h1 => R.Blk.LevelLe.zero (h.mp (le_of_eq h1)), fun h1 => le_antisymm (h.mpr (R.Blk.LevelEq.le_zero h1)) fun ν => Nat.zero_le _⟩
+  exact ⟨fun h1 => R.Blk.LevelLe.zero (h.mp fun ν => Nat.le_of_eq (h1 ν)), fun h1 ν => Nat.le_zero.mp (h.mpr (R.Blk.LevelEq.le_zero h1) ν)⟩
 
-theorem one_le (ha : a.levelsIn ps = true) (h : LevelLe (.succ .zero) (a.subst ps us)) : .one ≤ a.eval (levelAt ps : Name → Level ps.length) :=
+theorem one_le (ha : a.levelsIn ps = true) (h : LevelLe (.succ .zero) (a.subst ps us)) : LeIn ps (.succ .zero) a :=
   (level_le hl W (a := .succ .zero) rfl ha).mpr h
 
 end
@@ -42,7 +40,7 @@ theorem inVars_bvar {ps : List Name} {ls : List RawLevel} {r : Nat → Nat} {Γ 
 
 namespace R.Blk
 
-variable {Φ : Table} [Stat (theBlocks Φ)] [Need (theBlocks Φ)] [Tabs (theBlocks Φ)] {us : List RawLevel} {I q z p e : Nat} {m M : Mem} {G : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Stat B] [Need B] [Tabs B] {us : List RawLevel} {I q z p e : Nat} {m M : Mem} {G : Ghost}
   {T : Nat → Option Tree} {b : Nat → Nat} {r : RawBlock}
 
 def fieldLv (T : Nat → Option Tree) (b : Nat → Nat) (q s c j : Nat) : RawLevel := lvAt T (b (b (ownCtor b q s c + 1) + 2 * j + 1))
@@ -104,8 +102,12 @@ theorem open_eta {s : Nat} (hs : s < b (q + 3)) : ((skelAt T b q).open_ (b := r)
 theorem open_noInsts (h : b (q + 6) = 0) : ((skelAt T b q).open_ (b := r)).insts = [] := by simp [DSkel.open_, DSkel.skel, skelAt, h]
 
 section
-variable (S : BlockSays (theBlocks Φ) r.params us I T b q m G) (hO : Owed m G (theBlocks Φ)) (h0 : T noBound = none) (hl : us.length = r.params.length)
+variable (S : BlockSays B r.params us I T b q m G) (hO : Due B m G I) (h0 : T noBound = none) (hl : us.length = r.params.length)
   (W : Whole r.params us) (V : LevSays r.params us T b q z p)
+
+include V in
+theorem low (hz : z = 1) : p = 0 :=
+  Classical.byContradiction fun hp => Nat.not_succ_le_zero 0 ((V.one hp fun _ => 0).trans (LevelEq.le_zero (V.zero.mp hz) _))
 
 include S h0 in
 theorem block_level : b (q + 5) ≠ noBound ∧ (lvAt T (b (q + 5))).levelsIn r.params = true := by
@@ -113,10 +115,9 @@ theorem block_level : b (q + 5) ≠ noBound ∧ (lvAt T (b (q + 5))).levelsIn r.
   exact ⟨fun e => (by rw [e, h0] at h1; cases h1), by simpa [lvAt, h1] using h2⟩
 
 include S in
-theorem own_ctor {s c : Nat} (hs : s < b (q + 3)) (hc : c < b (ownType b q s + 3)) : ∃ place, CtorSays (theBlocks Φ) r.params us I T b q place (b (q + 3)) s
+theorem own_ctor {s c : Nat} (hs : s < b (q + 3)) (hc : c < b (ownType b q s + 3)) : ∃ place, CtorSays B r.params us I T b q place (b (q + 3)) s
     (b (ownType b q s + 1)) (b (q + 8)) (b (q + 5)) (ownCtor b q s c) (baseAt T b q) m G := by
-  obtain ⟨_ | depth, h1⟩ := S.own
-  · exact h1.elim
+  have h1 := S.own
   · exact ⟨_, h1 s hs c hc⟩
 
 include S hO h0
@@ -133,15 +134,15 @@ include V
 theorem fields_small {s c : Nat} (hs : s < b (q + 3)) (hc : c < b (ownType b q s + 3)) {j : Nat} (hj : j < b (ownCtor b q s c))
     (h : z = 1 → markAt b q s c = 0 ∨ b (markAt b q s c + j) = 0) : LevelLe ((fieldLv T b q s c j).subst r.params us) ((lvAt T (b (q + 5))).subst r.params us) := by
   by_cases hz : z = 1
-  · have h1 : IsZero r.params us T _ := (V.marks hz s hs c hc).proof j hj (h hz)
-    exact fun lv ν => le_of_eq_of_le (congrArg (Level.eval ν) (h1 lv)) (Nat.zero_le _)
+  · have h1 : IsZero r.params us T _ := (V.marks (low V hz) s hs c hc).proof j hj (h hz)
+    exact fun v => le_of_eq_of_le (h1 v) (Nat.zero_le _)
   · exact (field_level S hO h0 hs hc hj).2.resolve_left (mt V.zero.mpr hz)
 
 omit S hO h0 in
 theorem field_large {s c : Nat} (hs : s < b (q + 3)) (hc : c < b (ownType b q s + 3)) (hz : z = 1) (hw : markAt b q s c ≠ 0) :
     ∃ j < b (ownCtor b q s c), ¬ LevelLe ((fieldLv T b q s c j).subst r.params us) ((lvAt T (b (q + 5))).subst r.params us) := by
-  obtain ⟨h1, h2⟩ := (V.marks hz s hs c hc).data hw
-  exact ⟨_, h1, fun h => h2 (LevelLe.zero fun lv ν => (h lv ν).trans (LevelEq.le_zero (V.zero.mp hz) lv ν))⟩
+  obtain ⟨h1, h2⟩ := (V.marks (low V hz) s hs c hc).data hw
+  exact ⟨_, h1, fun h => h2 (LevelLe.zero fun v => (h v).trans (LevelEq.le_zero (V.zero.mp hz) v))⟩
 
 include hl W
 
@@ -151,7 +152,7 @@ theorem below_iff {s c j : Nat} (hs : s < b (q + 3)) (hc : c < b (ownType b q s 
   rw [← level_le hl W (field_level S hO h0 hs hc hj).1 (block_level S h0).2, Skel.Below, open_level]
   exact Iff.rfl
 
-theorem zero_iff : ((skelAt T b q).open_ (b := r)).level.eval (levelAt r.params : Name → Level r.params.length) = .zero ↔ z = 1 := by
+theorem zero_iff : ZeroIn r.params ((skelAt T b q).open_ (b := r)).level ↔ z = 1 := by
   rw [open_level, level_zero hl W (block_level S h0).2]; exact V.zero.symm
 
 theorem small_iff {s : Nat} (hs : s < b (q + 3)) : ((skelAt T b q).open_ (b := r)).Small s ↔
@@ -178,10 +179,18 @@ theorem small_iff {s : Nat} (hs : s < b (q + 3)) : ((skelAt T b q).open_ (b := r
     have hc : 0 < b (ownType b q s + 3) := by omega
     exact (below_iff S hO h0 hl W V hs hc hj' (a4.level j _ hj)).mpr (fields_small S hO h0 V hs hc hj' fun hz => .inl (h3 hz))
 
-theorem large (F : LargeFit T b q z p e) (he : e ≠ 0) : ((skelAt T b q).open_ (b := r)).Large := by
-  rcases F with h | h | ⟨⟨h1, h2, h3⟩, h4⟩
-  · exact absurd h he
-  · exact .inl (by rw [open_level]; exact one_le hl W (block_level S h0).2 (V.one h))
+omit hO hl W V h0 in
+theorem eta_small {s : Nat} (hs : s < b (q + 3)) (he : b (ownType b q s + 5) ≠ 0) : b (ownType b q s + 3) = 1 ∧ b (ownType b q s + 1) = 0 ∧
+    ∀ j < b (ownCtor b q s 0), LevelLe ((fieldLv T b q s 0 j).subst r.params us) ((lvAt T (b (q + 5))).subst r.params us) := by
+  obtain ⟨h1, h2, _, _, h3⟩ := S.eta s hs he
+  exact ⟨h1, h2, fun j hj => h3 _ (List.mem_of_getElem? (i := j) (by
+    show (levelsAt T b (ownCtor b q s 0))[j]? = _
+    rw [levelsAt, List.getElem?_map, teleAt_get hj]; rfl))⟩
+
+theorem large (F : LargeFit T b q p e) (he : e ≠ 0) : ((skelAt T b q).open_ (b := r)).Large := by
+  by_cases hp : p = 0
+  rotate_left; · exact .inl (by rw [open_level]; exact one_le hl W (block_level S h0).2 (V.one hp))
+  obtain ⟨⟨h1, h2, h3⟩, h4⟩ := (F.resolve_left he).resolve_left fun h => h hp
   refine .inr ⟨open_noInsts h1, open_types.trans h2, fun R hR => ?_⟩
   obtain ⟨s, hR⟩ := List.getElem?_of_mem hR
   obtain ⟨hs, -, a2, a3⟩ := open_at hR
@@ -194,22 +203,18 @@ theorem large (F : LargeFit T b q z p e) (he : e ≠ 0) : ((skelAt T b q).open_ 
   refine ⟨a4.nodup, fun y hy => ?_⟩
   obtain ⟨j, hj⟩ := List.getElem?_of_mem hy
   have hj' := a4.length ▸ (List.getElem?_eq_some_iff.mp hj).1
-  have key (h : z = 1 → markAt b q 0 0 = 0 ∨ b (markAt b q 0 0 + j) = 0) := (below_iff S hO h0 hl W V hs hc hj' (a4.level j _ hj)).mpr (fields_small S hO h0 V hs hc hj' h)
-  by_cases hw : z = 1 ∧ markAt b q 0 0 ≠ 0
-  · obtain ⟨x, args, h5, h6, h7⟩ := h4 (by omega) hw.1 hw.2
-    rcases h7 j hj' with h8 | ⟨i, h8⟩
-    · exact .inl (key fun _ => .inr h8)
-    · refine .inr (a4.target j y i hj ?_)
-      rw [h6, ← h5, argsOf_apps]; exact h8
-  · exact .inl (key fun hz => .inl (Classical.byContradiction fun h => hw ⟨hz, h⟩))
-
-omit hO hl W V h0 in
-theorem eta_small {s : Nat} (hs : s < b (q + 3)) (he : b (ownType b q s + 5) ≠ 0) : b (ownType b q s + 3) = 1 ∧ b (ownType b q s + 1) = 0 ∧
-    ∀ j < b (ownCtor b q s 0), LevelLe ((fieldLv T b q s 0 j).subst r.params us) ((lvAt T (b (q + 5))).subst r.params us) := by
-  obtain ⟨h1, h2, _, _, h3⟩ := S.eta s hs he
-  exact ⟨h1, h2, fun j hj => h3 _ (List.mem_of_getElem? (i := j) (by
-    show (levelsAt T b (ownCtor b q s 0))[j]? = _
-    rw [levelsAt, List.getElem?_map, teleAt_get hj]; rfl))⟩
+  have zero (h : markAt b q 0 0 = 0 ∨ b (markAt b q 0 0 + j) = 0) : ZeroIn r.params y.2 := by
+    rw [a4.level j y hj]
+    exact (level_zero hl W (field_level S hO h0 hs hc hj').1).mpr ((V.marks hp 0 hs 0 hc).proof j hj' h)
+  by_cases he : b (ownType b q 0 + 5) = 0
+  rotate_left; · exact .inr (.inr ⟨by rw [open_eta hs]; exact decide_eq_true he, (below_iff S hO h0 hl W V hs hc hj' (a4.level j _ hj)).mpr ((eta_small S hs he).2.2 j hj')⟩)
+  by_cases hw : markAt b q 0 0 = 0
+  · exact .inl (zero (.inl hw))
+  obtain ⟨x, args, h5, h6, h7⟩ := h4 (by omega) he hw
+  rcases h7 j hj' with h8 | ⟨i, h8⟩
+  · exact .inl (zero (.inr h8))
+  · refine .inr (.inl (a4.target j y i hj ?_))
+    rw [h6, ← h5, argsOf_apps]; exact h8
 
 theorem small_eta {s : Nat} (hs : s < b (q + 3)) (he : b (ownType b q s + 5) ≠ 0) : ((skelAt T b q).open_ (b := r)).Small s := by
   obtain ⟨h1, h2, h3⟩ := eta_small S hs he
@@ -237,7 +242,7 @@ theorem instPlain (hL : Linked Φ M T b q r) (h : ∀ g < b (q + 6), InstPlain M
 theorem flags (hL : Linked Φ M T b q r) (hH : HeadSays M b q) (hr : RecsAt b M r (b (q + 9)) (b (q + 10))) {a : Nat} (hN : NoMarks M b q a)
     (F : AllFit M b q z p a) {s : Nat} {t : IndType} {R : RType} (ht : r.types[s]? = some t)
     (hR : ((skelAt T b q).open_ (b := r)).types[s]? = some R) : FlagsSyn ((skelAt T b q).open_ (b := r)) Φ r s t
-      (((skelAt T b q).open_ (b := r)).level.eval (levelAt r.params : Name → Level r.params.length) = .zero ∧ ∃ C, R.ctors = [C] ∧ C.fields = []) := by
+      (ZeroIn r.params ((skelAt T b q).open_ (b := r)).level ∧ ∃ C, R.ctors = [C] ∧ C.fields = []) := by
   obtain ⟨hs, a1, a2, a3⟩ := open_at hR
   have rows := hL.record (Nat.zero_le _)
   have nt : r.types.length = b (q + 3) := rows.length
@@ -283,7 +288,7 @@ theorem flags (hL : Linked Φ M T b q r) (hH : HeadSays M b q) (hr : RecsAt b M 
         exact ⟨zero.mpr hz, trivial, trivial⟩
       · simp only [flag_false.mpr h6, Bool.false_eq_true, ite_false]
         by_cases hz : z = 1
-        swap; · exact ⟨fun h => absurd (zero.mp h) hz, fun h => absurd (zero.mp h) hz⟩
+        rotate_left; · exact ⟨fun h => absurd (zero.mp h) hz, fun h => absurd (zero.mp h) hz⟩
         have ha : a = 1 := h7.resolve_right fun h => h hz
         refine ⟨?_, fun _ => instPlain hL (hN ha).2⟩
         intro _ R' hR' C hC y hy
@@ -295,7 +300,7 @@ theorem flags (hL : Linked Φ M T b q r) (hH : HeadSays M b q) (hr : RecsAt b M 
         have hc' := b2 ▸ (List.getElem?_eq_some_iff.mp hc).1
         have hj' := b4.length ▸ (List.getElem?_eq_some_iff.mp hj).1
         rw [b4.level j y hj]
-        exact (level_zero hl W (field_level S hO h0 hs₁ hc' hj').1).mpr ((V.marks hz s' hs₁ c hc').proof j hj' (.inl ((hN ha).1 s' hs₁ c hc')))
+        exact (level_zero hl W (field_level S hO h0 hs₁ hc' hj').1).mpr ((V.marks (low V hz) s' hs₁ c hc').proof j hj' (.inl ((hN ha).1 s' hs₁ c hc')))
   · have h6 : ¬ flag M (typeRow b (b (q + 4)) s) 2 = true := by rw [flag_iff]; omega
     simp only [typeOf, h6, ite_false, Bool.false_eq_true]
     rcases h1 with ⟨h7, h8⟩ | ⟨h7, h8⟩
@@ -331,7 +336,7 @@ theorem kFits (hL : Linked Φ M T b q r) (hH : HeadSays M b q) (hr : RecsAt b M 
 
 end
 
-theorem isRec_iff (S : BlockSays (theBlocks Φ) r.params us I T b q m G) (hL : Linked Φ M T b q r) (R : RecurSays M T b q) {t : IndType} (ht : t ∈ r.types) :
+theorem isRec_iff (S : BlockSays B r.params us I T b q m G) (hL : Linked Φ M T b q r) (R : RecurSays M T b q) {t : IndType} (ht : t ∈ r.types) :
     t.isRec = true ↔ ∃ s < b (q + 3), ∃ c < b (ownType b q s + 3), ∃ j < b (ownCtor b q s c), ∃ o < b (q + 3),
       (tmAt T (b (b (ownCtor b q s c + 1) + 2 * j))).reads (j + o) := by
   have rows := hL.record (Nat.zero_le _)

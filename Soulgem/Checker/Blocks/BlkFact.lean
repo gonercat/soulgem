@@ -7,16 +7,14 @@ public import Soulgem.Checker.Infer.Forms
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} {m : Mem} {G : Ghost} {I : Nat} {ps : List Name} {us : List RawLevel}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] {m : Mem} {G : Ghost} {I : Nat} {ps : List Name} {us : List RawLevel}
 
 theorem atomAt_closed (σ : List (Nat × Tree)) (i : Nat) : (atomAt σ i).Closed := by
   unfold atomAt; split
   · exact closed_atom _ _
   · exact fun _ h => h
 
-inductive Pushed (B : Blocks Φ) (m : Mem) (G : Ghost) (I : Nat) : List Tree → (Nat → Nat) → (Nat → Nat) → Prop
+inductive Pushed (B : Judge Φ) (m : Mem) (G : Ghost) (I : Nat) : List Tree → (Nat → Nat) → (Nat → Nat) → Prop
   | nil {E τ} : Pushed B m G I ([]) E τ
   | push {A As E τ y D} : Pushed B m G I As E τ → A.atoms = ∅ → (∀ i, A.reads i → i < As.length) → VarV m y D As.length →
     Ok (B := B) m G (Cl m G A E I) D → Pushed B m G I (A :: As) (pushN y E) (pushN D τ)
@@ -57,9 +55,9 @@ theorem Pushed.entry {W : Named B} {As E τ} (h : Pushed B m G I As E τ) (hi : 
       have hA : W.Sat (A.within ps us (vars ps us As)) := ⟨fun c hc => hs.1 c hc, fun x hx => hs.2 x (.inr hx)⟩
       have he : EnvOk m G W As.length E τ A.reads (atomAt (vars ps us As)) :=
         ⟨atomAt_closed _, fun i hi => ih (hr i hi) (sat_atomAt hA hi)⟩
-      obtain ⟨u, h1, h2⟩ := he.eval hi hD (ht.good hA)
+      obtain ⟨u, h1, h2⟩ := he.eval hi hD (World.IsType.good (Judge.Lawful.regular ht) hA)
       have hb := he.below (ps := ps) (us := us) ha
-      refine ⟨?_, hs, ⟨_, ?_, .refl _⟩, u, h1, ht.red hA h2, h2.1.sat hA, (hb.supp h2.1).mono (Nat.le_succ _)⟩
+      refine ⟨?_, hs, ⟨_, ?_, .refl _⟩, u, h1, World.HasType.red ht hA h2, h2.1.sat hA, (hb.supp h2.1).mono (Nat.le_succ _)⟩
       · rintro j C (h | h)
         · cases h; exact Nat.lt_succ_self _
         · exact Nat.lt_succ_of_lt (hb j C h)
@@ -90,46 +88,49 @@ theorem vars_deep : ∀ As, Deep (vars ps us As)
     have := (vars_deep As).cons (A.within ps us (vars ps us As))
     rwa [vars_length] at this
 
-theorem Pushed.fact {As E τ tt} {P : Named B → Tree → Prop} (h : Pushed B m G I As E τ) (hi : G.inst I = some (ps, us))
-    (o : Owed m G B) (hj : Jd m G B As.length E τ I tt P) (hr : ∀ i, tt.reads i → i < As.length) (w : World B)
+theorem Pushed.fact {At : World B → Prop} {As E τ tt} {P : Named B → Tree → Prop} (h : Pushed B m G I As E τ) (hi : G.inst I = some (ps, us))
+    (o : Owed m G B) (hj : Jd m G B As.length E τ I tt P) (hr : ∀ i, tt.reads i → i < As.length)
+    (hf : ∀ w : World B, At w → w.Sat (tt.instL ps us) → w.Fits (tt.instL ps us)) (w : World B) (ha : At w)
     (hs : w.Sat (tt.within ps us (vars ps us As))) :
     P ⟨w, nameVar (vars ps us As)⟩ (tt.within ps us (vars ps us As)) :=
   hj o ps us hi ⟨w, nameVar (vars ps us As)⟩ _ ⟨atomAt_closed _, fun i hi' =>
-    h.entry hi (fun _ hx => nameVar_mem (vars_deep _) hx) (hr i hi') (sat_atomAt hs hi')⟩ hs
+    h.entry hi (fun _ hx => nameVar_mem (vars_deep _) hx) (hr i hi') (sat_atomAt hs hi')⟩
+    (hf w ha ⟨fun c hc => hs.1 c ((Tree.consts_close_iff _ 0 c).mpr (.inl hc)), fun x hx => hs.2 x ((Tree.atoms_close_iff _ 0 x).mpr (.inl hx))⟩) hs
 
-theorem Pushed.sort {Γ : List Tree} {E τ g r} {l l' : RawLevel} (h : Pushed B m G I Γ.reverse E τ) (hi : G.inst I = some (ps, us))
+theorem Pushed.sort {At : World B → Prop} {Γ : List Tree} {E τ g r} {l l' : RawLevel} (h : Pushed B m G I Γ.reverse E τ) (hi : G.inst I = some (ps, us))
     (o : Owed m G B) (hj : Jd m G B Γ.length E τ I g (HasSort m G r)) (hr : ∀ i, g.reads i → i < Γ.length)
-    (hl : SortV m G r l') (he : LevelEq l' (l.subst ps us)) : SortIn B ps us Γ g l := by
+    (hf : ∀ w : World B, At w → w.Sat (g.instL ps us) → w.Fits (g.instL ps us)) (lg : g.levelsIn ps = true) (ll : l.levelsIn ps = true) (hl : SortV m G r l') (he : LevelEq l' (l.subst ps us)) : SortIn ⟨B, At⟩ ps us Γ g l := by
   have hv := vars_reverse (ps := ps) (us := us) Γ ([])
   rw [List.append_nil] at hv
-  refine ⟨⟨fun _ h => h.elim, fun _ _ _ h => h.elim⟩, fun w hs => ?_⟩
+  refine ⟨⟨lg, ll⟩, fun w ha hs => ?_⟩
   change w.Sat (g.within ps us (binders ps us (vars ps us ([])) Γ)) at hs
   change w.HasType (g.within ps us (binders ps us (vars ps us ([])) Γ)) _
   rw [hv] at hs ⊢
-  obtain ⟨l₁, h1, h2⟩ := h.fact hi o (by rwa [List.length_reverse]) (by simpa using hr) w hs
+  obtain ⟨l₁, h1, h2⟩ := h.fact hi o (by rwa [List.length_reverse]) (by simpa using hr) hf w ha hs
   obtain rfl : l₁ = l' := by have := h1.2.symm.trans hl.2; simpa using this
   exact sort_conv h2 he
 
-theorem Pushed.typed {Γ : List Tree} {E τ g r} (h : Pushed B m G I Γ.reverse E τ) (hi : G.inst I = some (ps, us))
-    (o : Owed m G B) (hj : Jd m G B Γ.length E τ I g (HasTy m G Γ.length r)) (hr : ∀ i, g.reads i → i < Γ.length) : TypedIn B ps us Γ g := by
+theorem Pushed.typed {At : World B → Prop} {Γ : List Tree} {E τ g r} (h : Pushed B m G I Γ.reverse E τ) (hi : G.inst I = some (ps, us))
+    (o : Owed m G B) (hj : Jd m G B Γ.length E τ I g (HasTy m G Γ.length r)) (hr : ∀ i, g.reads i → i < Γ.length)
+    (hf : ∀ w : World B, At w → w.Sat (g.instL ps us) → w.Fits (g.instL ps us)) (lg : g.levelsIn ps = true) : TypedIn ⟨B, At⟩ ps us Γ g := by
   have hv := vars_reverse (ps := ps) (us := us) Γ ([])
   rw [List.append_nil] at hv
-  intro w hs
+  refine ⟨lg, fun w ha hs => ?_⟩
   change w.Sat (g.within ps us (binders ps us (vars ps us ([])) Γ)) at hs
   change w.IsTyped (g.within ps us (binders ps us (vars ps us ([])) Γ))
   rw [hv] at hs ⊢
-  exact HasTy.typed (h.fact (P := HasTy m G Γ.length r) hi o (by rwa [List.length_reverse]) (by simpa using hr) w hs)
+  exact .inl (HasTy.typed (h.fact (P := HasTy m G Γ.length r) hi o (by rwa [List.length_reverse]) (by simpa using hr) hf w ha hs))
 
-theorem Pushed.eq {Γ : List Tree} {E τ g h a b} {l l' : RawLevel} (H : Pushed B m G I Γ.reverse E τ) (hi : G.inst I = some (ps, us))
-    (hg : SortIn B ps us Γ g l) (hh : SortIn B ps us Γ h l') (ga : g.atoms = ∅) (gb : h.atoms = ∅)
+theorem Pushed.eq {At : World B → Prop} {Γ : List Tree} {E τ g h a b} {l l' : RawLevel} (H : Pushed B m G I Γ.reverse E τ) (hi : G.inst I = some (ps, us))
+    (hg : SortIn ⟨B, At⟩ ps us Γ g l) (hh : SortIn ⟨B, At⟩ ps us Γ h l') (ga : g.atoms = ∅) (gb : h.atoms = ∅)
     (rg : ∀ i, g.reads i → i < Γ.length) (rh : ∀ i, h.reads i → i < Γ.length)
     (va : Ok (B := B) m G (Cl m G g E I) a) (vb : Ok (B := B) m G (Cl m G h E I) b) (hp : PairOk m G B a b) :
-    EqIn B ps us Γ g h := by
+    EqIn ⟨B, At⟩ ps us Γ g h := by
   have hv := vars_reverse (ps := ps) (us := us) Γ ([])
   rw [List.append_nil] at hv
-  intro w sg sh a' b' T T' ea eb ta tb
-  have ty : ∀ {t : Tree} {l}, SortIn B ps us Γ t l → w.Sat (t.within ps us (binders ps us ([]) Γ)) →
-      w.HasType (t.within ps us (binders ps us ([]) Γ)) (.sort (l.subst ps us)) := fun h hs => h.2 w hs
+  rintro w ha ⟨sg, -⟩ ⟨sh, -⟩
+  have ty : ∀ {t : Tree} {l}, SortIn ⟨B, At⟩ ps us Γ t l → w.Sat (t.within ps us (binders ps us ([]) Γ)) →
+      w.HasType (t.within ps us (binders ps us ([]) Γ)) (.sort (l.subst ps us)) := fun h hs => h.2 w ha hs
   have t1 := ty hg sg
   have t2 := ty hh sh
   let W : Named B := ⟨w, nameVar (vars ps us Γ.reverse)⟩
@@ -143,18 +144,12 @@ theorem Pushed.eq {Γ : List Tree} {E τ g h a b} {l l' : RawLevel} (H : Pushed 
     rw [hv] at h1 h2 ⊢
     have he : EnvOk m G W Γ.reverse.length E τ t.reads (atomAt (vars ps us Γ.reverse)) := ⟨atomAt_closed _, fun i hi' =>
       H.entry hi (fun _ hx => nameVar_mem (vars_deep _) hx) (by simpa using h4 i hi') (sat_atomAt h2 hi')⟩
-    obtain ⟨A', S, e, -, h6⟩ := id h1
-    obtain ⟨u, h7, h8⟩ := he.eval hi h5 ⟨h2, A', S, e, h6⟩
+    obtain ⟨u, h7, h8⟩ := he.eval hi h5 ⟨h2, .inl ⟨_, h1⟩⟩
     exact ⟨u, h7, h8, List.length_reverse (as := Γ) ▸ he.below h3⟩
   obtain ⟨u, f1, r1, -⟩ := fill t1 sg ga rg va
   obtain ⟨v, f2, r2, b2⟩ := fill t2 sh gb rh vb
-  obtain ⟨a₁, S, e1, e2, h1⟩ := t1
-  cases ea.symm.trans e1; cases e2
-  obtain ⟨b₁, S', e3, e4, h2⟩ := t2
-  cases eb.symm.trans e3; cases e4
-  have q := (hp W Γ.length v f2 (r2.1.sat sh) (b2.supp r2.1) (IsType.red ⟨_, e3, _, h2⟩ sh r2)).1 u f1 (r1.1.sat sg)
-    ((fill ⟨_, _, e1, rfl, h1⟩ sg ga rg va).choose_spec.2.2.supp r1.1)
-  have h3 := TyEq.of_red sg sh r1 r2 q _ _ e1 e3 ⟨_, h1⟩ ⟨_, h2⟩
-  exact (Defeq.uniqTy w.builds.envWF w.ctxWF h1 ta).conv (TypeEq.sortEq w.builds.envWF w.ctxWF h3 h1)
+  have q := (hp W Γ.length v f2 (r2.1.sat sh) (b2.supp r2.1) (World.IsType.red (Judge.Lawful.ty_sort t2) sh r2)).1 u f1 (r1.1.sat sg)
+    ((fill t1 sg ga rg va).choose_spec.2.2.supp r1.1)
+  exact TyEq.of_red sg sh r1 r2 q (Judge.Lawful.ty_sort t1) (Judge.Lawful.ty_sort t2)
 
 end Soulgem.R.Blk

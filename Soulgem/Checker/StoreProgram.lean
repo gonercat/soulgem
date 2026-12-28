@@ -24,8 +24,4 @@ def cmpProg (X : Fn → Stmt) : Fn → Stmt
 
 def fullProg (X : Fn → Stmt) : Fn → Stmt := inferProg (recProg (redProg (numProg (levProg (eqProg (cmpProg X))))))
 
-def program : Fn → Stmt := fullProg fun _ => .refuse
-
-def missing (f : Fn) : Bool := match program f with | .refuse => true | _ => false
-
 end Soulgem.R

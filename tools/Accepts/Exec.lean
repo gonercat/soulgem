@@ -208,9 +208,9 @@ def fits : Instr → Bool
   | .popcnt w _ _ => size w
   | _ => true
 
-theorem exec_ok {i : Instr} (hf : Fine W s.M) (hW : W.flags = none4) (hi : fits i = true) (h : exec i s k = some r) : Owes i.run W s k r := by
+theorem exec_ok {i : Instr} (hf : Fine W s.M) (hW : W.flags = none4 ∧ W.word = 64) (hi : fits i = true) (h : exec i s k = some r) : Owes i.run W s k r := by
   refine .read .get (.read .read ?_)
-  rw [hW]
+  rw [hW.1]
   cases i with
   | mov w d x =>
     obtain ⟨v, h1, h2, h3⟩ := readSrc_ok hf hi h
@@ -263,7 +263,11 @@ theorem exec_ok {i : Instr} (hf : Fine W s.M) (hW : W.flags = none4) (hi : fits 
     refine .read h3 ?_
     dsimp only at h1 ⊢
     split at h1
-    · cases h1
+    · next h0 =>
+      rw [ite_eq_left h0]
+      refine .read (a := W) .read ?_
+      rw [hW.2]
+      exact .then (setReg_ok (w := 64) rfl (by decide) h1) fun _ _ h => .flags (c := pure) (.here h)
     next h0 =>
     rw [ite_eq_right h0]
     exact .then (setReg_val hi h1) fun _ _ h => .flags (c := pure) (.here h)

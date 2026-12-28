@@ -1,6 +1,7 @@
 module
 
 public import Soulgem.Checker.Blocks.FlatScan
+public import Soulgem.Checker.Blocks.TreeApart
 public import Soulgem.Checker.Blocks.BlkHere
 public import Soulgem.Checker.Blocks.BlkSplits
 public import Soulgem.Checker.Blocks.RecNum
@@ -11,8 +12,6 @@ public import Soulgem.Checker.Blocks.FlatLevP
 
 namespace Soulgem
 
-open Metalean
-
 theorem Passed.no_type {f : File} {Φ : Table} (hP : Passed f Φ) {c : Name} (h : ∀ t, .type t ∈ f.safe → t.name ≠ c) : Φ.typeRecord c = none := by
   unfold Table.typeRecord
   split
@@ -22,45 +21,9 @@ theorem Passed.no_type {f : File} {Φ : Table} (hP : Passed f Φ) {c : Name} (h 
     exact h t ((hP.block (hP.decl_iff.mp hd)).2.1 t ht) rfl
   · rfl
 
-def Tree.partAt : Tree → Nat → Option (Tree × Nat)
-  | .app f a, t => some (if t = 0 then f else a, 0)
-  | .lam A c, t | .pi A c, t => some (if t = 0 then (A, 0) else (c, 1))
-  | .letE A v c, t => some (if t = 0 then (A, 0) else if t = 1 then (v, 0) else (c, 1))
-  | .proj _ _ e, _ => some (e, 0)
-  | _, _ => none
-
-def Tree.walk : List Nat → Tree → Nat → Option (Tree × Nat)
-  | [], u, d => some (u, d)
-  | t :: ts, u, d => (u.partAt t).bind fun x => walk ts x.1 (d + x.2)
-
-theorem Tree.walk_snoc {t : Nat} : ∀ {ts : List Nat} {u : Tree} {d : Nat}, walk (ts ++ [t]) u d = (walk ts u d).bind fun x => (x.1.partAt t).map fun y => (y.1, x.2 + y.2)
-  | [], u, d => by simp only [List.nil_append, walk, Option.bind_some]; cases u.partAt t <;> rfl
-  | s :: ts, u, d => by
-    simp only [List.cons_append, walk]
-    cases u.partAt s with
-    | none => rfl
-    | some x => exact walk_snoc
-
-theorem Tree.partAt_reads {u p : Tree} {t d i : Nat} (h : u.partAt t = some (p, d)) (hr : p.reads (i + d)) : u.reads i := by
-  cases u <;> simp only [partAt, Option.some.injEq, reduceCtorEq] at h
-  case app => split at h <;> cases h; exacts [.inl hr, .inr hr]
-  case lam => split at h <;> cases h; exacts [.inl hr, .inr hr]
-  case pi => split at h <;> cases h; exacts [.inl hr, .inr hr]
-  case letE =>
-    split at h
-    · cases h; exact .inl hr
-    · split at h <;> cases h; exacts [.inr (.inl hr), .inr (.inr hr)]
-  case proj => cases h; exact hr
-
-theorem Tree.walk_reads : ∀ {ts : List Nat} {u p : Tree} {d d' i : Nat}, walk ts u d = some (p, d') → p.reads (i + d') → u.reads (i + d)
-  | [], _, _, _, _, _, h, hr => by cases h; exact hr
-  | _ :: _, _, _, d, _, i, h, hr => by
-    obtain ⟨x, h1, h2⟩ := Option.bind_eq_some_iff.mp h
-    exact partAt_reads h1 (by have := walk_reads h2 hr; rwa [← Nat.add_assoc] at this)
-
 namespace R.Blk
 
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {P : Fn → Stmt} {m M : Mem} {G : Ghost} {l l' : Loc} {x k : Nat} {b : Nat → Nat} {fl : File}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {P : Fn → Stmt} {m M : Mem} {G : Ghost} {l l' : Loc} {x k : Nat} {b : Nat → Nat} {fl : File}
 
 theorem row_name [H : FileHost B M fl] (hT : Tabs.holds B m G) {a j : Nat} {c : Name} (hj : j < constCount M) (ha : gcAt M j 0 = a) (hn : G.name a = some c) :
     c = nameOf M (gcAt M j 0) := by
@@ -235,79 +198,113 @@ theorem walkP_ok (N : Naming) [CmpHost N B] (hI : Inv m G B) (hb : ∀ i, rd m .
     rintro m' l' ⟨rfl, k1, k2⟩
     exact ⟨rfl, L1.trans k1, k2⟩
 
-def distC (q nq j j' v v' : Exp) : Cnd :=
+/-- The levels `v` and `v'` have entries `j` and `j'` in the list of levels, whose places are related by `D`. -/
+def distC (q nq j j' v v' : Exp) (D : Exp → Exp → Cnd) : Cnd :=
   let p := q ⊞ .shl 2 j; let p' := q ⊞ .shl 2 j'
-  j ≺ nq ⋏ j' ≺ nq ⋏ L .bs p ≐ v ⋏ L .bs p' ≐ v' ⋏ .not (at_ p 1 ≐ at_ p' 1)
+  j ≺ nq ⋏ j' ≺ nq ⋏ L .bs p ≐ v ⋏ L .bs p' ≐ v' ⋏ D (at_ p 1) (at_ p' 1)
 
-/-- Behind the steps are the places of two levels and that of the level in its list. -/
-def apartP (x : Nat) (eu ev a q nq : Exp) : Stmt :=
+def lessC (u v : Exp) : Cnd := .low 27 u ≺ .low 27 v ⋏
+  (#1 ≺ .low 27 v ⋏ .not (L .ld (idxE v ⊞ (.low 27 v ⊟ #1)) ≐ #0) ⋎ .low 27 v ≐ #1 ⋏ .not (idxE u ≐ L .ld (idxE v)))
+
+def numsC (u v k : Exp) : Cnd := .low 27 u ≐ #0 ⋏ .low 27 v ≐ #0 ⋏ .not (idxE u ≐ idxE v) ⋎
+  .low 27 u ≐ .low 27 v ⋏ k ≺ .low 27 u ⋏ .not (L .ld (idxE u ⊞ k) ≐ L .ld (idxE v ⊞ k)) ⋎ lessC u v ⋎ lessC v u
+
+def textsC (u v k : Exp) : Cnd := .not (.low 27 u ≐ .low 27 v) ⋎ k ≺ .low 27 u ⋏ .not (.low 8 (L .nb (idxE u ⊞ k)) ≐ .low 8 (L .nb (idxE v ⊞ k)))
+
+/-- Behind the steps are the places of two levels and the number of a level in its list, of a digit or of a byte. -/
+def apartP (x : Nat) (eu ev a q nq : Exp) (D K : Exp → Exp → Cnd) : Stmt :=
   let u := &(x + 2); let v := &(x + 3); let w := &(x + 4)
   let o : Exp := .low 27 u; let o' : Exp := .low 27 v
   x ≔ eu ;; need (usedC (&x)) ;; walkP x a ;; x + 1 ≔ ev ;; need (usedC (&(x + 1))) ;; walkP (x + 1) a ;; x + 2 ≔ L .nd (&x) ;; x + 3 ≔ L .nd (&(x + 1)) ;; x + 4 ≔ a ⊞ (#1 ⊞ L .bs a) ;;
     .ite (.shr 58 u ≐ #52 ⋏ .shr 58 v ≐ #52) (Blk.cellOf .jt .jw (&x) u 0 (x + 5) ;; Blk.cellOf .jt .jw (&x) u 1 (x + 6) ;; Blk.cellOf .jt .jw (&(x + 1)) v 0 (x + 7) ;;
       Blk.cellOf .jt .jw (&(x + 1)) v 1 (x + 8) ;; need (.not (&(x + 5) ≐ &(x + 7)) ⋎ .not (&(x + 6) ≐ &(x + 8))))
-    (need (.not (.shr 62 u ≐ .shr 62 v) ⋎ (#47 ≺ .shr 58 u ⋏ .not (.shr 58 u ≐ .shr 58 v)) ⋎
-      (.shr 58 u ≐ #50 ⋏ .shr 58 v ≐ #50 ⋏ (.not (idxE u ≐ idxE v) ⋎ (at_ w 2 ≺ L .dw o ⋏ distC q nq (L .bs w) (at_ w 1) (L .dw (o ⊞ (at_ w 2 ⊞ #1))) (L .dw (o' ⊞ (at_ w 2 ⊞ #1)))))) ⋎
-      (.shr 58 u ≐ #49 ⋏ .shr 58 v ≐ #49 ⋏ distC q nq (L .bs w) (at_ w 1) (idxE u) (idxE v)) ⋎
+    (need ((.not (.shr 62 u ≐ .shr 62 v) ⋎ (#47 ≺ .shr 58 u ⋏ .not (.shr 58 u ≐ .shr 58 v))) ⋏ K u v ⋎
+      (.shr 58 u ≐ #50 ⋏ .shr 58 v ≐ #50 ⋏ (.not (idxE u ≐ idxE v) ⋎ (at_ w 2 ≺ L .dw o ⋏ at_ w 2 ≺ L .dw o' ⋏
+        distC q nq (L .bs w) (at_ w 1) (L .dw (o ⊞ (at_ w 2 ⊞ #1))) (L .dw (o' ⊞ (at_ w 2 ⊞ #1))) D))) ⋎
+      (.shr 58 u ≐ #49 ⋏ .shr 58 v ≐ #49 ⋏ distC q nq (L .bs w) (at_ w 1) (idxE u) (idxE v) D) ⋎
       (.shr 58 u ≐ #48 ⋏ .shr 58 v ≐ #48 ⋏ .not (idxE u ≐ idxE v)) ⋎
-      (.shr 58 u ≐ #53 ⋏ .shr 58 v ≐ #53 ⋏ .low 27 u ≐ #0 ⋏ .low 27 v ≐ #0 ⋏ .not (idxE u ≐ idxE v))))
+      (.shr 58 u ≐ #53 ⋏ .shr 58 v ≐ #53 ⋏ numsC u v (at_ w 2)) ⋎ (.shr 58 u ≐ #54 ⋏ .shr 58 v ≐ #54 ⋏ textsC u v (at_ w 2))))
 
 def findsP (x : Nat) (a n : Exp) : Stmt :=
   walkP x a ;; x + 3 ≔ L .nd (&x) ;; need (.shr 58 (&(x + 3)) ≐ #48 ⋏ .not (idxE (&(x + 3)) ≺ &(x + 1)) ⋏ idxE (&(x + 3)) ≺ &(x + 1) ⊞ n)
 
-def kindOf : Tree → Nat
-  | .app .. => 0
-  | .lam .. => 1
-  | .pi .. => 2
-  | .bvar _ => 48
-  | .sort _ => 49
-  | .const .. => 50
-  | .letE .. => 51
-  | .proj .. => 52
-  | .lit (.nat _) => 53
-  | .lit (.str _) => 54
-  | .lit (.bytes _) => 55
-  | .atom .. => 99
-
-theorem node_kind {t : Nat} {u : Tree} (h : NodeOk m G t u) : kindOf u < 3 ∧ rd m .nd t / 2 ^ 62 = kindOf u ∨ 47 < kindOf u ∧ rd m .nd t / 2 ^ 58 = kindOf u := by
-  cases h <;> simp only [kindOf] <;> omega
-
-theorem kinds_same {t t' : Nat} {u : Tree} (n1 : NodeOk m G t u) (n2 : NodeOk m G t' u) :
-    rd m .nd t / 2 ^ 62 = rd m .nd t' / 2 ^ 62 ∧ (47 < rd m .nd t / 2 ^ 58 → rd m .nd t / 2 ^ 58 = rd m .nd t' / 2 ^ 58) := by
-  have h1 := node_kind n1; have h2 := node_kind n2
-  constructor <;> omega
+theorem node_kind {t : Nat} {u : Tree} (h : NodeOk m G t u) : Tree.kindOf u < 3 ∧ rd m .nd t / 2 ^ 62 = Tree.kindOf u ∨ 47 < Tree.kindOf u ∧ rd m .nd t / 2 ^ 58 = Tree.kindOf u := by
+  cases h <;> simp only [Tree.kindOf] <;> omega
 
 theorem bvar_of_node {t : Nat} {u : Tree} (h : NodeOk m G t u) (h1 : rd m .nd t / 2 ^ 58 = 48) : u = .bvar (idxOf (rd m .nd t)) := by
   cases h <;> first | rfl | omega
 
-theorem node_nat {t : Nat} {u : Tree} (h : NodeOk m G t u) (h1 : rd m .nd t / 2 ^ 58 = 53) (h2 : rd m .nd t % 2 ^ 27 = 0) : u = .lit (.nat (idxOf (rd m .nd t))) := by
-  cases h with
-  | nat _ => rw [ite_eq_left h2]
-  | _ => omega
-
 omit [Tabs B] in
-theorem distC_ok {nm : Nat → Name} {z n q nq i i' v v' : Nat} (hb : ∀ i, rd m .bs i = b i) (T : LevTab.Ok b z n) (hn : Function.Injective nm) (I : ∀ j < nq, IdOk nm m b z n q j)
+theorem distC_ok {nm : Nat → Name} {z n q nq i i' v v' : Nat} (hb : ∀ i, rd m .bs i = b i) (I : ∀ j < nq, IdOk nm m b z n q j)
     {eq en ei ei' ev ev' : Exp} (h1 : eq.eval m l = q) (h2 : en.eval m l = nq) (h3 : ei.eval m l = i) (h4 : ei'.eval m l = i') (h5 : ev.eval m l = v) (h6 : ev'.eval m l = v')
-    (q32 : q < 2 ^ 32) (n32 : nq < 2 ^ 32) (h : (distC eq en ei ei' ev ev').holds m l) : (Levels.flev m v).raw nm ≠ (Levels.flev m v').raw nm := by
+    {R : RawLevel → RawLevel → Prop} {D : Exp → Exp → Cnd} (hD : ∀ e e' p p', e.eval m l = p → e'.eval m l = p' → p < n → p' < n → (D e e').holds m l → R (LevTab.lev nm b z p) (LevTab.lev nm b z p'))
+    (q32 : q < 2 ^ 32) (n32 : nq < 2 ^ 32) (h : (distC eq en ei ei' ev ev' D).holds m l) : R ((Levels.flev m v).raw nm) ((Levels.flev m v').raw nm) := by
   obtain ⟨g1, g2, g3, g4, g5⟩ := h
   have g1 : _ < _ := g1
   have g2 : _ < _ := g2
   rw [h3, h2] at g1
   rw [h4, h2] at g2
-  simp only [Cnd.holds, Blk.at_, Exp.eval, h1, h3, h4, h5, h6, hb] at g3 g4 g5
+  simp only [Cnd.holds, Exp.eval, h1, h3, h4, h5, h6, hb] at g3 g4
   have a1 : (q + i * 2 ^ 2 % 2 ^ 64) % 2 ^ 64 = q + 4 * i := by omega
   have a2 : (q + i' * 2 ^ 2 % 2 ^ 64) % 2 ^ 64 = q + 4 * i' := by omega
-  rw [a1] at g3 g5
-  rw [a2] at g4 g5
-  rw [show (q + 4 * i + 1) % 2 ^ 64 = q + 4 * i + 1 by omega, show (q + 4 * i' + 1) % 2 ^ 64 = q + 4 * i' + 1 by omega] at g5
+  rw [a1] at g3
+  rw [a2] at g4
   have k1 := I i g1; have k2 := I i' g2
   rw [← g3, ← g4, k1.2, k2.2]
-  exact fun e => g5 (T.inj hn k1.1 k2.1 e)
+  refine hD _ _ _ _ ?_ ?_ k1.1 k2.1 g5
+  · simp only [Blk.at_, Exp.eval, h1, h3, hb]; exact congrArg b (by omega)
+  · simp only [Blk.at_, Exp.eval, h1, h4, hb]; exact congrArg b (by omega)
+
+omit [B.Lawful] [Tabs B] in
+theorem lessC_ok {u v : Exp} {w w' : Nat} (h1 : u.eval m l = w) (h2 : v.eval m l = w') (h : (lessC u v).holds m l) : numAt m w ≠ numAt m w' := by
+  have i1 : (idxE u).eval m l = idxOf w := by simp only [idxE, Exp.eval, h1]; rfl
+  have i2 : (idxE v).eval m l = idxOf w' := by simp only [idxE, Exp.eval, h2]; rfl
+  obtain ⟨g1, g⟩ := h
+  have g1 : u.eval m l % 2 ^ 27 < v.eval m l % 2 ^ 27 := g1
+  rw [h1, h2] at g1
+  refine num_less g1 (g.imp (fun ⟨a, c⟩ => ?_) fun ⟨a, c⟩ => ?_)
+  · have a : 1 < v.eval m l % 2 ^ 27 := a
+    rw [h2] at a
+    have e1 : (.low 27 v ⊟ #1 : Exp).eval m l = w' % 2 ^ 27 - 1 := by simp only [Exp.eval, h2]; omega
+    have c : ¬ rd m .ld (((idxE v).eval m l + (.low 27 v ⊟ #1 : Exp).eval m l) % 2 ^ 64) = 0 := c
+    rw [i2, e1, rd_mod] at c
+    exact ⟨a, c⟩
+  · have a : v.eval m l % 2 ^ 27 = 1 := a
+    have c : ¬ (idxE u).eval m l = rd m .ld ((idxE v).eval m l) := c
+    rw [h2] at a; rw [i1, i2] at c
+    exact ⟨a, c⟩
+
+omit [B.Lawful] [Tabs B] in
+theorem numsC_ok {u v k : Exp} {w w' : Nat} (h1 : u.eval m l = w) (h2 : v.eval m l = w') (h : (numsC u v k).holds m l) : numAt m w ≠ numAt m w' := by
+  have i1 : (idxE u).eval m l = idxOf w := by simp only [idxE, Exp.eval, h1]; rfl
+  have i2 : (idxE v).eval m l = idxOf w' := by simp only [idxE, Exp.eval, h2]; rfl
+  rcases h with ⟨g1, g2, g⟩ | ⟨g1, g2, g⟩ | g | g
+  · have g1 : u.eval m l % 2 ^ 27 = 0 := g1
+    have g2 : v.eval m l % 2 ^ 27 = 0 := g2
+    have g : ¬ (idxE u).eval m l = (idxE v).eval m l := g
+    rw [h1] at g1; rw [h2] at g2; rw [i1, i2] at g
+    rwa [numAt, ite_eq_left g1, numAt, ite_eq_left g2]
+  · have g1 : u.eval m l % 2 ^ 27 = v.eval m l % 2 ^ 27 := g1
+    have g2 : k.eval m l < u.eval m l % 2 ^ 27 := g2
+    have g : ¬ rd m .ld (((idxE u).eval m l + k.eval m l) % 2 ^ 64) = rd m .ld (((idxE v).eval m l + k.eval m l) % 2 ^ 64) := g
+    rw [h1, h2] at g1; rw [h1] at g2; rw [i1, i2, rd_mod, rd_mod] at g
+    rw [numAt, ite_eq_right (by omega), numAt, ite_eq_right (by omega), ← g1]
+    exact digits_ne (fun _ => rd_lt m .ld _) (fun _ => rd_lt m .ld _) g2 g
+  · exact lessC_ok h1 h2 g
+  · exact (lessC_ok h2 h1 g).symm
+
+theorem str_of_node {nm : Nat → Name} [LH : LevHost nm B] (hI : Inv m G B) {t : Nat} {u : Tree} (h : NodeOk m G t u) (h1 : rd m .nd t / 2 ^ 58 = 54) :
+    ∃ s, u = .lit (.str s) ∧ textTree m (idxOf (rd m .nd t)) (rd m .nd t % 2 ^ 27) = .lit (.str s) := by
+  cases h with
+  | str _ h2 => exact ⟨_, rfl, Option.some.inj ((LH.text hI.tabs).symm.trans h2)⟩
+  | _ => omega
 
 theorem apartP_ok (N : Naming) [CmpHost N B] {nm : Nat → Name} [LH : LevHost nm B] (hI : Inv m G B) (hb : ∀ i, rd m .bs i = b i) {z n q nq a t t' : Nat} {ea eu ev eq en : Exp}
-    (ha : Is m l x ea a) (hu : Is m l x eu t) (hv : Is m l x ev t') (hq : Is m l x eq q) (hn : Is m l x en nq) (a32 : a < 2 ^ 32) (q32 : q < 2 ^ 32) (n32 : nq < 2 ^ 32)
-    (T : LevTab.Ok b z n) (I : ∀ j < nq, IdOk nm m b z n q j) :
-    Shows P m x (apartP x eu ev ea eq en) l (∃ u v, G.term t = some u ∧ G.term t' = some v ∧ u ≠ v) := by
+    (ha : Is m l x ea a) (hu : Is m l x eu t) (hv : Is m l x ev t') (hq : Is m l x eq q) (hn : Is m l x en nq) (a32 : a < 2 ^ 41) (q32 : q < 2 ^ 32) (n32 : nq < 2 ^ 32)
+    (I : ∀ j < nq, IdOk nm m b z n q j) {R : RawLevel → RawLevel → Prop} {S : Tree → Tree → Prop} {D K : Exp → Exp → Cnd}
+    (hD : ∀ l', Below x l l' → ∀ e e' p p', e.eval m l' = p → e'.eval m l' = p' → p < n → p' < n → (D e e').holds m l' → R (LevTab.lev nm b z p) (LevTab.lev nm b z p'))
+    (hK : ∀ l' p p' u v, G.term p = some u → G.term p' = some v → l' (x + 2) = rd m .nd p → l' (x + 3) = rd m .nd p' → (K (&(x + 2)) (&(x + 3))).holds m l' → S u v) :
+    Shows P m x (apartP x eu ev ea eq en D K) l (∃ u v, G.term t = some u ∧ G.term t' = some v ∧ u.Apart R S v) := by
   have b32 : ∀ i, b i < 2 ^ 32 := fun i => hb i ▸ rd_lt m .bs i
   have up : ∀ {l' : Loc} {y : Nat} {e v}, Is m l x e v → Below x l l' → x ≤ y → Is m l' y e v := fun h L hy => ⟨fun l'' L' => h.get l'' (L.trans (L'.mono hy))⟩
   refine .set' (Nat.le_refl _) fun l1 L1 e1 => .need' fun g1 => ?_
@@ -338,8 +335,7 @@ theorem apartP_ok (N : Naming) [CmpHost N B] {nm : Nat → Name} [LH : LevHost n
     rw [e7]; show (ea.eval m l6 + (1 + rd m .bs (ea.eval m l6)) % 2 ^ 64) % 2 ^ 64 = _
     rw [ha.get l6 (L4'.trans (L6'.mono (by omega))), hb]; omega
   have n1 := (hI.terms _ _ k1).node; have n2 := (hI.terms _ _ k3).node
-  have fin : u' ≠ v' → ∃ u v, G.term t = some u ∧ G.term t' = some v ∧ u ≠ v := fun h => ⟨u, v, hu, hv, fun e => h (by
-    subst e; exact congrArg Prod.fst (Option.some.inj (k2.symm.trans k4)))⟩
+  have fin : u'.Apart R S v' → ∃ u v, G.term t = some u ∧ G.term t' = some v ∧ u.Apart R S v := fun h => ⟨u, v, hu, hv, h.walk k2 k4⟩
   have hx : (&x : Exp).eval m l7 = l2 x := h0
   have hx' : (&(x + 1) : Exp).eval m l7 = l4 (x + 1) := h1
   generalize l2 x = p at *
@@ -351,8 +347,7 @@ theorem apartP_ok (N : Naming) [CmpHost N B] {nm : Nat → Name} [LH : LevHost n
     have T2 := S1.trans (S2.mono (by omega))
     refine .cellOf (Nat.le_refl _) (by decide) ((T2 _ (by omega)).trans hx') ((T2 _ (by omega)).trans h3) fun s3 S3 f3 => ?_
     have T3 := T2.trans (S3.mono (by omega))
-    refine .cellOf (Nat.le_refl _) (by decide) ((T3 _ (by omega)).trans hx') ((T3 _ (by omega)).trans h3) fun s4 S4 f4 => .need fun g => fin fun e => ?_
-    subst e
+    refine .cellOf (Nat.le_refl _) (by decide) ((T3 _ (by omega)).trans hx') ((T3 _ (by omega)).trans h3) fun s4 S4 f4 => .need fun g => fin ?_
     have a1 : s4 (x + 5) = pcell m p 0 := (S4 _ (by omega)).trans ((S3 _ (by omega)).trans ((S2 _ (by omega)).trans f1))
     have a2 : s4 (x + 6) = pcell m p 1 := (S4 _ (by omega)).trans ((S3 _ (by omega)).trans f2)
     have a3 : s4 (x + 7) = pcell m p' 0 := (S4 _ (by omega)).trans f3
@@ -360,13 +355,10 @@ theorem apartP_ok (N : Naming) [CmpHost N B] {nm : Nat → Name} [LH : LevHost n
     simp only [Cnd.holds, Exp.eval, a1, a2, a3, a4] at g
     cases n1 with
     | proj _ hS hi _ => cases n2 with
-      | proj _ hS' hi' _ => exact g.elim (fun g => g (LH.inj ((LH.name hI.tabs hS).symm.trans (LH.name hI.tabs hS')))) fun g => g (hi.trans hi'.symm)
+      | proj _ hS' hi' _ => exact .proj (g.imp (fun g e => g (LH.inj ((LH.name hI.tabs hS).symm.trans (e.trans (LH.name hI.tabs hS'))))) fun g e => g (hi.trans (e.trans hi'.symm)))
       | _ => omega
     | _ => omega
-  · intro e
-    subst e
-    have k := kinds_same n1 n2
-    have wt : ∀ i, (at_ (&(x + 4)) i).eval m l7 = b (a + (1 + b a) + i) := fun i => by ev [Blk.at_, h4]; rw [hb]
+  · have wt : ∀ i, (at_ (&(x + 4)) i).eval m l7 = b (a + (1 + b a) + i) := fun i => by ev [Blk.at_, h4]; rw [hb]
     have wt0 : (L .bs (&(x + 4))).eval m l7 = b (a + (1 + b a)) := by show rd m .bs (l7 (x + 4)) = _; rw [h4, hb]
     have L7'' := L4'.trans (L7'.mono (by omega))
     have u2 : (&(x + 2) : Exp).eval m l7 = rd m .nd p := h2
@@ -374,45 +366,52 @@ theorem apartP_ok (N : Naming) [CmpHost N B] {nm : Nat → Name} [LH : LevHost n
     have i2 : (idxE (&(x + 2))).eval m l7 = idxOf (rd m .nd p) := by simp only [idxE, Exp.eval, h2]; rfl
     have i3 : (idxE (&(x + 3))).eval m l7 = idxOf (rd m .nd p') := by simp only [idxE, Exp.eval, h3]; rfl
     have sh : ∀ {e : Exp} {v i j : Nat}, e.eval m l7 = v → (Cnd.eq (.shr i e) #j).holds m l7 → v / 2 ^ i = j := fun h h' => h ▸ h'
-    rcases g with g | ⟨g1, g2⟩ | ⟨g1, g2, g⟩ | ⟨g1, g2, g⟩ | ⟨g1, g2, g3⟩ | ⟨g1, g2, g3, g4, g5⟩
-    · exact g (by show (&(x + 2) : Exp).eval m l7 / 2 ^ 62 = (&(x + 3) : Exp).eval m l7 / 2 ^ 62; rw [u2, u3]; exact k.1)
-    · exact g2 (by show (&(x + 2) : Exp).eval m l7 / 2 ^ 58 = (&(x + 3) : Exp).eval m l7 / 2 ^ 58; rw [u2, u3]; exact k.2 (u2 ▸ g1))
+    have hd := hD l7 L7''
+    rcases g with ⟨g, gK⟩ | ⟨g1, g2, g⟩ | ⟨g1, g2, g⟩ | ⟨g1, g2, g⟩ | ⟨g1, g2, g⟩ | ⟨g1, g2, g⟩
+    · refine .kind (fun e => ?_) (hK l7 p p' u' v' k1 k3 h2 h3 gK)
+      have m1 := node_kind n1; have m2 := node_kind n2
+      rcases g with g | ⟨g1, g2⟩
+      · have g : ¬ (&(x + 2) : Exp).eval m l7 / 2 ^ 62 = (&(x + 3) : Exp).eval m l7 / 2 ^ 62 := g
+        rw [u2, u3] at g; omega
+      · have g1 : 47 < (&(x + 2) : Exp).eval m l7 / 2 ^ 58 := g1
+        have g2 : ¬ (&(x + 2) : Exp).eval m l7 / 2 ^ 58 = (&(x + 3) : Exp).eval m l7 / 2 ^ 58 := g2
+        rw [u2] at g1 g2; rw [u3] at g2; omega
     · have g1 := sh u2 g1; have g2 := sh u3 g2
       cases n1 with
       | const _ a1 c1 => cases n2 with
         | const _ a2 c2 =>
-          rcases g with g | ⟨g, g'⟩
-          · exact g (i2.trans ((LH.inj ((LH.name hI.tabs a1).symm.trans (LH.name hI.tabs a2))).trans i3.symm))
+          rcases g with g | ⟨g, g0, g'⟩
+          · exact .const fun e => g (i2.trans ((LH.inj ((LH.name hI.tabs a1).symm.trans (e.trans (LH.name hI.tabs a2)))).trans i3.symm))
           · have g : (at_ (&(x + 4)) 2).eval m l7 < rd m .dw (l7 (x + 2) % 2 ^ 27) := g
-            rw [wt, h2] at g
-            have o1 := rd_lt m .dw (rd m .nd p % 2 ^ 27)
+            have g0 : (at_ (&(x + 4)) 2).eval m l7 < rd m .dw (l7 (x + 3) % 2 ^ 27) := g0
+            rw [wt, h2] at g; rw [wt, h3] at g0
             have e1 := LH.list hI.tabs c1; have e2 := LH.list hI.tabs c2
-            have len := congrArg List.length (e1.symm.trans e2)
-            simp only [List.length_map, List.length_range] at len
             have dw : ∀ {y : Nat} {v : Nat}, l7 y = v → (L .dw (.low 27 (&y) ⊞ (at_ (&(x + 4)) 2 ⊞ #1))).eval m l7 = rd m .dw (v % 2 ^ 27 + (b (a + (1 + b a) + 2) + 1)) := fun {y v} h => by
               show rd m .dw ((l7 y % 2 ^ 27 + ((at_ (&(x + 4)) 2).eval m l7 + 1) % 2 ^ 64) % 2 ^ 64) = _
               rw [wt, h, Nat.add_mod_mod, rd_mod]
-            refine distC_ok hb T LH.inj I (hq.get _ L7'') (hn.get _ L7'') wt0 (wt 1) (dw h2) (dw h3) q32 n32 g' ?_
-            have := congrArg (fun us => us[b (a + (1 + b a) + 2)]?) (e1.symm.trans e2)
-            simpa [List.getElem?_range g, List.getElem?_range (len ▸ g)] using this
+            refine .level (k := b (a + (1 + b a) + 2)) ?_ ?_ (distC_ok hb I (hq.get _ L7'') (hn.get _ L7'') wt0 (wt 1) (dw h2) (dw h3) hd q32 n32 g')
+            · rw [e1]; simp [List.getElem?_range g]
+            · rw [e2]; simp [List.getElem?_range g0]
         | _ => omega
       | _ => omega
     · have g1 := sh u2 g1; have g2 := sh u3 g2
-      refine distC_ok hb T LH.inj I (hq.get _ L7'') (hn.get _ L7'') wt0 (wt 1) i2 i3 q32 n32 g ?_
-      have := (LH.sort hI.tabs k1 g1).symm.trans (LH.sort hI.tabs k3 g2)
-      injection this
+      rw [LH.sort hI.tabs k1 g1, LH.sort hI.tabs k3 g2]
+      exact .sort (distC_ok hb I (hq.get _ L7'') (hn.get _ L7'') wt0 (wt 1) i2 i3 hd q32 n32 g)
     · have g1 := sh u2 g1; have g2 := sh u3 g2
-      have := (bvar_of_node n1 g1).symm.trans (bvar_of_node n2 g2)
-      injection this with this
-      exact g3 (i2.trans (this.trans i3.symm))
+      rw [bvar_of_node n1 g1, bvar_of_node n2 g2]
+      exact .bvar fun e => g (i2.trans (e.trans i3.symm))
     · have g1 := sh u2 g1; have g2 := sh u3 g2
-      have g3 : (&(x + 2) : Exp).eval m l7 % 2 ^ 27 = 0 := g3
-      have g4 : (&(x + 3) : Exp).eval m l7 % 2 ^ 27 = 0 := g4
-      rw [u2] at g3; rw [u3] at g4
-      have := (node_nat n1 g1 g3).symm.trans (node_nat n2 g2 g4)
-      injection this with this
-      injection this with this
-      exact g5 (i2.trans (this.trans i3.symm))
+      rw [node_num (B := B) n1 g1, node_num (B := B) n2 g2]
+      exact .nat (numsC_ok u2 u3 g)
+    · have g1 := sh u2 g1; have g2 := sh u3 g2
+      obtain ⟨s, rfl, q1⟩ := str_of_node (nm := nm) hI n1 g1; obtain ⟨s', rfl, q2⟩ := str_of_node (nm := nm) hI n2 g2
+      refine .str (blob_ne (k := b (a + (1 + b a) + 2)) q1 q2 (g.imp (fun g e => g ?_) fun ⟨g, g'⟩ => ?_))
+      · show (&(x + 2) : Exp).eval m l7 % 2 ^ 27 = (&(x + 3) : Exp).eval m l7 % 2 ^ 27
+        rw [u2, u3]; exact e
+      · have g : (at_ (&(x + 4)) 2).eval m l7 < (&(x + 2) : Exp).eval m l7 % 2 ^ 27 := g
+        have g' : ¬ rd m .nb (((idxE (&(x + 2))).eval m l7 + (at_ (&(x + 4)) 2).eval m l7) % 2 ^ 64) % 2 ^ 8 = rd m .nb (((idxE (&(x + 3))).eval m l7 + (at_ (&(x + 4)) 2).eval m l7) % 2 ^ 64) % 2 ^ 8 := g'
+        rw [wt, u2] at g; rw [wt, i2, i3, rd_mod, rd_mod] at g'
+        exact ⟨g, g'⟩
 
 theorem findsP_ok (N : Naming) [CmpHost N B] (hI : Inv m G B) (hb : ∀ i, rd m .bs i = b i) {e en : Exp} {a n : Nat} (he : Is m l x e a) (hn : Is m l x en n) (n32 : n < 2 ^ 32)
     {u : Tree} (hu : G.term (l x) = some u) : Shows P m x (findsP x e en) l (∃ i < n, u.reads i) := by

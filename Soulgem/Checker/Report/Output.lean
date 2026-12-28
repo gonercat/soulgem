@@ -2,7 +2,7 @@ module
 
 public import Soulgem.Theory.Truth.Line
 public import Soulgem.Statement.Claim
-public import Soulgem.Statement.DenotesIff
+public import Soulgem.Statement.Unique
 
 @[expose] public section
 
@@ -243,6 +243,21 @@ theorem File.Sound.words {f : File} (h : f.Sound) {d : Decl} (hd : d ∈ f.decls
     (hp : d.Proves t φ.tree) (hu : ∀ c ∈ φ.tree.uses, f.Usual c) (hn : ¬ f.Unproved t) : φ.Holds :=
   φ.expand_holds ▸ h d hd t φ.expand hp hu hn
 
+/-- The two files have the same header and the same declarations, in any order. -/
+def File.Same (g f : File) : Prop := g.header = f.header ∧ g.decls.Perm f.decls
+
+theorem File.Same.unproved {f g : File} (h : g.Same f) : g.Unproved = f.Unproved := by
+  have m : ∀ d, d ∈ g.decls ↔ d ∈ f.decls := fun d => h.2.mem_iff
+  have needs : ∀ a b, g.Needs a b ↔ f.Needs a b := fun a b => by
+    constructor <;> intro n <;> induction n with
+    | self => exact .self
+    | step _ h1 h2 h3 ih => first | exact ih.step ((m _).mp h1) h2 h3 | exact ih.step ((m _).mpr h1) h2 h3
+  funext a
+  simp only [File.Unproved, File.IsAxiom, File.Standard, File.Usual, m, needs]
+
+theorem File.Same.sound {f g : File} (h : g.Same f) (s : f.Sound) : g.Sound := fun d hd t φ hp hu hn =>
+  s d (h.2.mem_iff.mp hd) t φ hp (fun c hc d hd => hu c hc d (h.2.mem_iff.mpr hd)) (h.unproved ▸ hn)
+
 inductive Output
   | accept (n : Nat) (ls : List Line)
   | other (code : Nat) (notes : List Bytes)
@@ -266,7 +281,7 @@ def Fits (f : File) : Line → Prop
   | .accept .. => False
 
 def Holds (Typed : File → Prop) (input : Option Bytes) : Output → Prop
-  | accept n ls => ∃ b f, input = some b ∧ b.length = n ∧ Denotes b f ∧ Typed f ∧
+  | accept n ls => ∃ b f, input = some b ∧ b.length = n ∧ (∃ g, Short.Denotes b g ∧ g.Same f) ∧ Typed f ∧
       (∀ l ∈ ls, Fits f l) ∧ ∀ a, f.Unproved a → .unproved a ∈ ls
   | other c ts => c ≠ 0 ∧ ∀ t ∈ ts, printable t
 
@@ -289,12 +304,7 @@ theorem Holds.ends (h : r.Holds Typed input) : ∀ l ∈ r.lines, lineEnd ∉ l.
     simp only [lines, List.mem_map, Line.note.injEq, exists_eq_right] at hl
     exact h.2 t hl
 
-theorem Holds.whole (h : r.Holds Typed input) : completeLines r.text = r.lines.map Line.text := by
-  have := completeLines_printLines (r.lines.map Line.text)
-    (by simp only [List.mem_map]; rintro _ ⟨l, hl, rfl⟩; exact h.ends l hl) .nil (by simp)
-  rwa [List.append_nil] at this
-
-theorem claim {R : Run → Prop} {T : File → Prop} (hs : ∀ f, Typed f → T f ∧ f.Sound) (h : Runs Typed R) :
+theorem claim {R : Run → Prop} {T : File → Prop} (hs : ∀ f, Typed f → f.Sound ∧ ∀ g, g.Same f → T g) (h : Runs Typed R) :
     Claim R T := by
   intro x hx
   obtain ⟨r, hr, hp, hc⟩ := h x hx
@@ -306,19 +316,19 @@ theorem claim {R : Run → Prop} {T : File → Prop} (hs : ∀ f, Typed f → T 
       obtain ⟨t, ht, rfl⟩ := List.mem_map.mp hl
       exact hr.2 t ht
     | accept n ls =>
-      obtain ⟨b, f, h1, h2, h3, h4, h5, h6⟩ := hr
+      obtain ⟨b, f, h1, h2, ⟨g, h3, same⟩, h4, h5, h6⟩ := hr
       rcases List.eq_nil_or_concat after with rfl | ⟨after, m, rfl⟩
       · have e : ls ++ [.accept n ls.length] = before ++ [l] := e
         have ⟨e1, e2⟩ := List.append_inj' e rfl
         subst e1
         obtain rfl := (List.cons.inj e2).1
-        exact ⟨rfl, rfl, b, f, h2, h1, (Short.denotes_iff b f).mpr h3, (hs f h4).1, (hs f h4).2, fun a => ⟨h6 a, h5 (.unproved a)⟩⟩
+        exact ⟨rfl, rfl, b, g, h2, h1, h3, (hs f h4).2 g same, same.sound (hs f h4).1, fun a => same.unproved ▸ ⟨h6 a, h5 (.unproved a)⟩⟩
       · have e : ls ++ [.accept n ls.length] = (before ++ l :: after) ++ [m] := by simpa [lines] using e
         have h7 := h5 l ((List.append_inj' e rfl).1 ▸ List.mem_append_right _ (.head _))
         cases l with
         | «true» φ =>
           obtain ⟨d, hd, t, h8, h9, h10⟩ := h7
-          exact (hs f h4).2.words hd φ h8 h9 h10
+          exact (hs f h4).1.words hd φ h8 h9 h10
         | note => exact h7
         | unproved => trivial
         | accept => exact h7.elim
@@ -326,73 +336,6 @@ theorem claim {R : Run → Prop} {T : File → Prop} (hs : ∀ f, Typed f → T 
     | accept n ls => exact ⟨n, ls.length, by simp [lines]⟩
     | other c ts => exact absurd (hc h0).1 hr.1
 
-theorem text_inj {s : Output} {input' : Option Bytes} (hr : r.Holds Typed input) (hs : s.Holds Typed input')
-    (h : r.text = s.text) : r.lines = s.lines :=
-  (List.map_inj_right fun _ _ => Line.text_inj).mp (hr.whole.symm.trans (h ▸ hs.whole))
-
 end Output
-
-theorem prefix_of_ends {p q r : Bytes} (hp : lineEnd ∉ p) (h : p <+: q ++ lineEnd :: r) : p <+: q := by
-  rcases List.prefix_or_prefix_of_prefix h (List.prefix_append q _) with h1 | ⟨t, rfl⟩
-  · exact h1
-  · obtain ⟨u, h⟩ := h
-    rw [List.append_assoc, List.append_cancel_left_eq] at h
-    cases t with
-    | nil => simp
-    | cons c t => exact absurd (by simp [(List.cons.inj h).1]) hp
-
-theorem split_printed {l : Line} (hn : ∀ t, l ≠ .note t) {z : Bytes} :
-    ∀ {ls : List Line} {y : Bytes}, (∀ m ∈ ls, lineEnd ∉ m.text) → (y = [] ∨ ∃ w, y = w ++ [lineEnd]) →
-      y ++ l.text ++ z <+: printLines (ls.map Line.text) →
-      ∃ before after, ls = before ++ l :: after ∧ y = printLines (before.map Line.text)
-  | [], y, _, _, h => by
-    have h1 : l.text = [] := by
-      have := List.prefix_nil.mp h
-      simp only [List.append_eq_nil_iff] at this
-      exact this.1.2
-    exact absurd (Line.cut (m := .note []) (h1 ▸ List.nil_prefix) hn) (hn _)
-  | m :: ls, y, he, hy, h => by
-    have hl : lineEnd ∉ l.text := (l.ascii fun t e => absurd e (hn t)).ends
-    have e : printLines ((m :: ls).map Line.text) = m.text ++ lineEnd :: printLines (ls.map Line.text) := by
-      simp [printLines]
-    rw [e] at h
-    rcases hy with rfl | ⟨w, rfl⟩
-    · have h1 := prefix_of_ends hl ((List.prefix_append _ _).trans h)
-      cases Line.cut h1 hn
-      exact ⟨[], ls, rfl, rfl⟩
-    · have h1 : w ++ [lineEnd] <+: m.text ++ lineEnd :: printLines (ls.map Line.text) := by
-        rw [List.append_assoc] at h; exact (List.prefix_append _ _).trans h
-      have h2 : m.text ++ [lineEnd] <+: w ++ [lineEnd] := by
-        rcases List.prefix_or_prefix_of_prefix (l₂ := m.text ++ [lineEnd]) h1 ⟨_, List.append_assoc ..⟩ with h3 | h3
-        · rcases List.prefix_concat_iff.mp h3 with h3 | h3
-          · exact h3 ▸ List.prefix_refl _
-          · exact absurd (h3.subset (by simp)) (he m (.head _))
-        · exact h3
-      obtain ⟨y, h2⟩ := h2
-      rw [← h2] at h ⊢
-      have h3 : y ++ l.text ++ z <+: printLines (ls.map Line.text) := by
-        have : m.text ++ [lineEnd] ++ (y ++ l.text ++ z) <+: m.text ++ [lineEnd] ++ printLines (ls.map Line.text) := by
-          simpa [List.append_assoc] using h
-        exact (List.prefix_append_right_inj _).mp this
-      have hy : y = [] ∨ ∃ w, y = w ++ [lineEnd] := by
-        rcases List.eq_nil_or_concat y with rfl | ⟨u, c, rfl⟩
-        · exact .inl rfl
-        · rw [List.concat_eq_append, ← List.append_assoc] at h2
-          obtain rfl := List.cons.inj (List.append_inj' h2 rfl).2 |>.1
-          exact .inr ⟨u, by simp⟩
-      obtain ⟨before, after, rfl, rfl⟩ := split_printed hn (fun m h => he m (.tail _ h)) hy h3
-      exact ⟨m :: before, after, rfl, by simp [printLines]⟩
-
-theorem Claim.said {R : Run → Prop} {T : File → Prop} (h : Claim R T) {x : Run} (hx : R x) {l : Line}
-    (hn : ∀ t, l ≠ .note t) {y z : Bytes} (hy : y = [] ∨ ∃ w, y = w ++ [lineEnd])
-    (e : x.reported = y ++ l.text ++ z) :
-    ∃ before after, l.Says T x.input before after ∧ y = printed before := by
-  obtain ⟨ls, h1, h2, -⟩ := h x hx
-  rw [e, printed_eq] at h1
-  obtain ⟨before, after, rfl, h3⟩ := split_printed hn (fun m hm => by
-    obtain ⟨p, q, e⟩ := List.append_of_mem hm
-    have := h2 p m q e
-    exact (m.ascii fun t e => by subst e; exact this).ends) hy h1
-  exact ⟨before, after, h2 _ _ _ rfl, by rw [printed_eq, h3]⟩
 
 end Soulgem

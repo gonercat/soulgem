@@ -9,9 +9,9 @@ public import Soulgem.Theory.Native.NatOps
 
 namespace Soulgem
 
-open Metalean Tree
+open Tree
 
-variable {Φ : Table} {B : Blocks Φ} {S : Set Name}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] {S : Set Name}
 
 abbrev RowEqs := List (Tree × Tree)
 
@@ -96,35 +96,35 @@ def Cmp.out (e : Cmp) : Tree :=
 
 namespace NRow
 
-variable (G : Fn → Tree) (r : NRow)
+variable (L : Tree) (G : Fn → Tree) (r : NRow)
 
 def types : List Tree :=
   [nat, nat, nat] ++ r.hs.map fun h =>
-    lt (h.1.tree G fun _ => .sort .zero) (h.2.tree G fun _ => .sort .zero)
+    app₂ L (h.1.tree G fun _ => .sort .zero) (h.2.tree G fun _ => .sort .zero)
 
-def tree (t : RT) : Tree := t.tree G fun i => (r.types G).getD i (.sort .zero)
+def tree (t : RT) : Tree := t.tree G fun i => (r.types L G).getD i (.sort .zero)
 
 def equs : RowEqs := r.eqs.map fun e =>
-  (op₂ e.op.name (r.tree G e.a) (r.tree G e.b), e.out)
+  (op₂ e.op.name (r.tree L G e.a) (r.tree L G e.b), e.out)
 
 end NRow
 
 section
-variable (B S) (G : Fn → Tree)
+variable (B S) (L : Tree) (G : Fn → Tree)
 
 def Good (j : Fn) (a b c : Nat) : Prop :=
-  ∀ p q, (if 1 ≤ j.hyps then NTy B S [] p (lt (num a) (num c)) else p = .sort .zero) →
-    (if 2 ≤ j.hyps then NTy B S [] q (lt (num 0) (num (b + 1))) else q = .sort .zero) →
+  ∀ p q, (if 1 ≤ j.hyps then NTy B S [] p (app₂ L (num a) (num c)) else p = .sort .zero) →
+    (if 2 ≤ j.hyps then NTy B S [] q (app₂ L (num 0) (num (b + 1))) else q = .sort .zero) →
     Cv B S [] ((G j).sub (at_ [num a, num b, num c, p, q])) (num (j.val a b c))
 
 end
 
-variable {G : Fn → Tree} {ρ : Nat → Nat} {hs : List (RT × RT)} {f : Nat → Tree}
+variable {L : Tree} {G : Fn → Tree} {ρ : Nat → Nat} {hs : List (RT × RT)} {f : Nat → Tree}
 
 def terms (ρ : Nat → Nat) (n : Nat) (f : Nat → Tree) : List Tree :=
   [num (ρ 0), num (ρ 1), num (ρ 2)] ++ (List.range n).map f
 
-def At (B : Blocks Φ) (S : Set Name) (Ts : List Tree) (es : RowEqs) (a b : Tree) : Prop :=
+def At (B : Judge Φ) (S : Set Name) (Ts : List Tree) (es : RowEqs) (a b : Tree) : Prop :=
   ∀ (ρ : Nat → Nat) (f : Nat → Tree), let s := at_ (terms ρ (Ts.length - 3) f)
     List.Forall₂ (fun t T => NTy B S [] t (T.sub s)) (terms ρ (Ts.length - 3) f) Ts →
     (∀ e ∈ es, Cv B ((e.1.sub s).consts Φ) [] (e.1.sub s) e.2) → Cv B S [] (a.sub s) (b.sub s)
@@ -139,8 +139,8 @@ theorem terms_past {n i : Nat} (h : 3 + n ≤ i) (A : Tree) :
   rfl
 
 theorem lt_rw {a a' b b' : Tree} (h1 : Cv B S [] a a') (h2 : Cv B S [] b b') :
-    Rw B S [] (lt a b) (lt a' b') :=
-  .app (.app (.refl _) (.app (.refl _) (.of h1))) (.of h2)
+    Rw B S [] (app₂ L a b) (app₂ L a' b') :=
+  .app (.app (.refl _) (.of h1)) (.of h2)
 
 theorem call_rw {j : Fn} (hF : (G j).flat = true) {a a' b b' c c' : Tree} (p q : Tree)
     (h1 : Cv B S [] a a') (h2 : Cv B S [] b b') (h3 : Cv B S [] c c') :
@@ -155,10 +155,10 @@ theorem call_rw {j : Fn} (hF : (G j).flat = true) {a a' b b' c c' : Tree} (p q :
     | n + 5 => exact .refl _) hF
 
 theorem inst_value (hc : Nums B S)
-    (hp : ∀ i h, hs[i]? = some h → NTy B S [] (f i) (lt (num (h.1.eval ρ)) (num (h.2.eval ρ))))
+    (hp : ∀ i h, hs[i]? = some h → NTy B S [] (f i) (app₂ L (num (h.1.eval ρ)) (num (h.2.eval ρ))))
     (hh : ∀ h ∈ hs, h.1.eval ρ < h.2.eval ρ) :
     ∀ {t : RT}, t.wf hs = true → (∀ x ∈ t.fns, (G x).flat = true) →
-      (∀ x ∈ t.calls ρ, (1 ≤ x.fn.hyps → x.a < x.c) → Good B S G x.fn x.a x.b x.c) →
+      (∀ x ∈ t.calls ρ, (1 ≤ x.fn.hyps → x.a < x.c) → Good B S L G x.fn x.a x.b x.c) →
       Cv B S [] (t.inst G (terms ρ hs.length f)) (num (t.eval ρ))
   | .var i, h, _, _ => by
     simp only [RT.wf, decide_eq_true_eq] at h
@@ -181,7 +181,7 @@ theorem inst_value (hc : Nums B S)
     have ec := inst_value hc hp hh hc' (fun x hx => hF x (.inr (.inr hx)))
       fun x hx => hg x (.inr (.inr hx))
     have proof {k : Nat} {u v : RT} (h3 : 3 ≤ k) (h4 : hs[k - 3]? = some (u, v)) :
-        NTy B S [] (at_ (terms ρ hs.length f) (k, nat)) (lt (num (u.eval ρ)) (num (v.eval ρ))) := by
+        NTy B S [] (at_ (terms ρ hs.length f) (k, nat)) (app₂ L (num (u.eval ρ)) (num (v.eval ρ))) := by
       obtain ⟨i, rfl⟩ := Nat.exists_eq_add_of_le h3
       rw [Nat.add_sub_cancel_left] at h4
       rw [terms_proof (List.getElem?_eq_some_iff.mp h4).1]
@@ -190,20 +190,20 @@ theorem inst_value (hc : Nums B S)
       simp only [h3, ite_true, Bool.and_eq_true, decide_eq_true_eq] at h1
       exact hh (a, c) (List.mem_of_getElem? h1.2)
     have hp1 : if 1 ≤ j.hyps then NTy B S [] (at_ (terms ρ hs.length f) (p, nat))
-        (lt (num (a.eval ρ)) (num (c.eval ρ))) else at_ (terms ρ hs.length f) (p, nat) = .sort .zero := by
+        (app₂ L (num (a.eval ρ)) (num (c.eval ρ))) else at_ (terms ρ hs.length f) (p, nat) = .sort .zero := by
       by_cases h3 : 1 ≤ j.hyps
       · simp only [h3, ite_true, Bool.and_eq_true, decide_eq_true_eq] at h1 ⊢
         exact proof h1.1 h1.2
       · simp only [h3, ite_false, decide_eq_true_eq] at h1 ⊢
         exact terms_past h1 _
     have hq1 : if 2 ≤ j.hyps then NTy B S [] (at_ (terms ρ hs.length f) (q, nat))
-        (lt (num 0) (num (b.eval ρ + 1))) else at_ (terms ρ hs.length f) (q, nat) = .sort .zero := by
+        (app₂ L (num 0) (num (b.eval ρ + 1))) else at_ (terms ρ hs.length f) (q, nat) = .sort .zero := by
       by_cases h3 : 2 ≤ j.hyps
       · simp only [h3, ite_true, Bool.and_eq_true, decide_eq_true_eq] at h2 ⊢
         exact proof (u := .zero) (v := .succ b) h2.1 h2.2
       · simp only [h3, ite_false, decide_eq_true_eq] at h2 ⊢
         exact terms_past h2 _
-    have hgood : Good B S G j (a.eval ρ) (b.eval ρ) (c.eval ρ) :=
+    have hgood : Good B S L G j (a.eval ρ) (b.eval ρ) (c.eval ρ) :=
       hg ⟨j, a.eval ρ, b.eval ρ, c.eval ρ, p, q⟩ (.inl rfl) hlt
     have hgood := hgood _ _ hp1 hq1
     exact (hgood.symm.rw (call_rw (hF j (.inl rfl)) _ _ ea.symm eb.symm ec.symm)).symm
@@ -233,10 +233,10 @@ theorem RT.plain_inst : ∀ {t : RT}, t.plain = true → t.wf hs = true →
 theorem RT.plain_value (hc : Nums B S) {t : RT} (h : t.plain = true) (hw : t.wf hs = true) :
     Cv B S [] (t.inst G (terms ρ hs.length f)) (Tree.num (t.eval ρ)) := by
   rw [plain_inst h hw]
-  exact inst_value (hs := []) (f := f) hc (fun _ _ h => by simp at h) (fun _ h => by simp at h)
+  exact inst_value (L := .bvar 0) (hs := []) (f := f) hc (fun _ _ h => by simp at h) (fun _ h => by simp at h)
     (plain_wf h hw) (by simp [plain_fns h]) (by simp [plain_calls h])
 
-structure CondIn (B : Blocks Φ) (G : Fn → Tree) (J : Set Name → Fn → Prop) (S : Set Name) (o : Test) :
+structure CondIn (B : Judge Φ) (G : Fn → Tree) (J : Set Name → Fn → Prop) (S : Set Name) (o : Test) :
     Prop where
   nums : Nums B S
   ble : o = .ble → Bool₂ B S (.const `Nat.ble []) Nat.ble
@@ -263,40 +263,42 @@ theorem CondIn.value {J : Set Name → Fn → Prop} {e : Cmp} (h : CondIn B G J 
     simpa [Test.name, Cmp.out, Test.val, toNat_beq] using this
   | mod => exact fin (hm rfl)
 
-structure Rows (B : Blocks Φ) (G : Fn → Tree) (J : Set Name → Fn → Prop) : Prop where
+structure Rows (B : Judge Φ) (L P Q : Tree) (G : Fn → Tree) (J : Set Name → Fn → Prop) : Prop where
   nums : ∀ {S j}, J S j → Nums B S
   flat : ∀ {S j}, J S j → (G j).flat = true
   rows : ∀ {S j}, J S j → ∀ r ∈ j.rows,
-    At B S (r.types G) (r.equs G) (r.tree G r.lhs) (r.tree G r.rhs)
+    At B S (r.types L G) (r.equs L G) (r.tree L G r.lhs) (r.tree L G r.rhs)
   fns : ∀ {S j}, J S j → ∀ r ∈ j.rows, ∀ t ∈ r.terms, ∀ x ∈ t.fns, J S x
-  order : ∀ {S j}, J S j → ∀ r ∈ j.rows, r.hs ≠ [] → LeCert B S
+  order : ∀ {S j}, J S j → ∀ r ∈ j.rows, r.hs ≠ [] → LtCert B S L P Q
   conds : ∀ {S j}, J S j → ∀ r ∈ j.rows, ∀ e ∈ r.eqs, ∀ a b : Tree,
     let S' := (op₂ e.op.name a b).consts Φ
     (∃ w : World B, w.Declares S') → CondIn B G J S' e.op
+  lt : L.atoms = ∅
   modT : G .mod = op₂ `Nat.mod x y
 
-theorem Rows.good {J : Set Name → Fn → Prop} (H : Rows B G J) (S : Set Name) (j : Fn) (a b c : Nat)
+theorem Rows.good {P Q : Tree} {J : Set Name → Fn → Prop} (H : Rows B L P Q G J) (S : Set Name) (j : Fn) (a b c : Nat)
     (hj : J S j)
-    (hac : 1 ≤ j.hyps → a < c) : Good B S G j a b c := by
+    (hac : 1 ≤ j.hyps → a < c) : Good B S L G j a b c := by
   classical
   intro p q hp hq
   obtain ⟨r, hr, ρ, fit⟩ := j.covered a b c hac
   obtain ⟨hrj, hwf⟩ := j.rows_wf r hr
   have IH : ∀ S', ∀ t ∈ r.terms, ∀ x ∈ t.calls ρ, J S' x.fn → (1 ≤ x.fn.hyps → x.a < x.c) →
-      Good B S' G x.fn x.a x.b x.c := fun S' t ht x hx hJ hxc =>
+      Good B S' L G x.fn x.a x.b x.c := fun S' t ht x hx hJ hxc =>
     have hlt : x.fn.rank < j.rank ∨ x.fn = j ∧ x.fn.size x.b x.c < j.size b c :=
       hrj ▸ fit.calls t ht x hx
     H.good S' x.fn x.a x.b x.c hJ hxc
-  have MD : ∀ S' a b, J S' .mod → Fn.mod.rank < j.rank → Good B S' G .mod a b 0 :=
+  have MD : ∀ S' a b, J S' .mod → Fn.mod.rank < j.rank → Good B S' L G .mod a b 0 :=
     fun S' a b hJ hlt => H.good S' .mod a b 0 hJ (by simp [Fn.hyps])
   subst hrj
   obtain ⟨rfl, rfl, rfl⟩ := fit.args
   simp only [NRow.wf, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at hwf
   obtain ⟨⟨hlen, hl⟩, hwf⟩ := hwf
   have hc := H.nums hj
+  have hL := H.lt
   simp only [NRow.lhs, RT.wf, Bool.and_eq_true] at hl
   obtain ⟨⟨⟨⟨hra, hrb⟩, hrc⟩, h1⟩, h2⟩ := hl
-  have ex : ∀ i, ∃ t, (∀ h, r.hs[i]? = some h → NTy B S [] t (lt (num (h.1.eval ρ)) (num (h.2.eval ρ)))) ∧
+  have ex : ∀ i, ∃ t, (∀ h, r.hs[i]? = some h → NTy B S [] t (app₂ L (num (h.1.eval ρ)) (num (h.2.eval ρ)))) ∧
       (i = 0 → 1 ≤ r.fn.hyps → t = p) ∧ (i = 1 → 2 ≤ r.fn.hyps → t = q) := by
     intro i
     by_cases h3 : i = 0 ∧ 1 ≤ r.fn.hyps
@@ -317,10 +319,10 @@ theorem Rows.good {J : Set Name → Fn → Prop} (H : Rows B G J) (S : Set Name)
     | none => exact ⟨.sort .zero, nofun, fun a b => absurd ⟨a, b⟩ h3, fun a b => absurd ⟨a, b⟩ h4⟩
     | some h =>
       have hm := List.mem_of_getElem? e
-      obtain ⟨t, ht⟩ := hc.le_proof (H.order hj r hr (List.ne_nil_of_mem hm)) (fit.hs h hm)
+      obtain ⟨t, ht⟩ := hc.lt_proof (H.order hj r hr (List.ne_nil_of_mem hm)) (fit.hs h hm)
       refine ⟨t, fun h' e' => ?_, fun a b => absurd ⟨a, b⟩ h3, fun a b => absurd ⟨a, b⟩ h4⟩
       cases e'
-      exact ht.rw (.app (.app (.refl _) (.of (hc.succ_num _).symm)) (.refl _))
+      exact ht
   choose f hf hf0 hf1 using ex
   have val {t : RT} (ht : t ∈ r.terms) :
       Cv B S [] (t.inst G (terms ρ r.hs.length f)) (num (t.eval ρ)) :=
@@ -351,7 +353,7 @@ theorem Rows.good {J : Set Name → Fn → Prop} (H : Rows B G J) (S : Set Name)
     exact call_rw (H.flat hj) p q (val ma) (val mb) (val mc)
   have step : Cv B S [] (r.lhs.inst G (terms ρ r.hs.length f)) (r.rhs.inst G (terms ρ r.hs.length f)) := by
     have hty : List.Forall₂ (fun t T => NTy B S [] t (T.sub (at_ (terms ρ r.hs.length f))))
-        (terms ρ r.hs.length f) (r.types G) := by
+        (terms ρ r.hs.length f) (r.types L G) := by
       refine List.Forall₂.append ?_ ?_
       · simpa [Tree.sub] using ⟨hc.num _, hc.num _, hc.num _⟩
       · rw [List.forall₂_iff_get]
@@ -365,8 +367,8 @@ theorem Rows.good {J : Set Name → Fn → Prop} (H : Rows B G J) (S : Set Name)
           simp only [NRow.terms, List.mem_append, List.mem_flatMap]
           exact .inl (.inr ⟨_, hm, by simp⟩)
         have := (hf i _ (List.getElem?_eq_getElem h5)).rw (lt_rw (val m1).symm (val m2).symm)
-        simpa [Tree.sub, RT.tree_sub] using this
-    have hl3 : (r.types G).length - 3 = r.hs.length := by simp [NRow.types]
+        simpa [Tree.sub, RT.tree_sub, sub_closed hL] using this
+    have hl3 : (r.types L G).length - 3 = r.hs.length := by simp [NRow.types]
     have := H.rows hj r hr ρ f
     simp only [hl3, NRow.tree, RT.tree_sub] at this
     refine this hty fun e he => ?_

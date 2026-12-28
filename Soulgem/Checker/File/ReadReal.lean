@@ -7,7 +7,7 @@ namespace Soulgem.C
 open R Reader
 open GateR (ownRecord rowOf outAt constName)
 
-variable {P : R.Fn → Stmt} {ops lops : List R.Fn} {es : List Col} {M T m m' m₁ m₂ m₃ : Mem} {Φ : Table} {C : Fixed Φ} {f : File} {w : Nat → Tree}
+variable {P : R.Fn → Stmt} {ops : List R.Fn} {es : List Col} {M T m m' m₁ m₂ m₃ : Mem} {Φ : Table} {C : Fixed Φ} {f : File} {w : Nat → Tree}
   {τ : State} {s : Nat → Bytes} {nm pn : Nat → Name} {k n : Nat} {b : Bytes} {r l : Loc} {ks : List Nat} {c : List Char}
 
 theorem header_split : ∀ {h h' c c' : List Char}, '\n' ∉ h → '\n' ∉ h' → h ++ '\n' :: c = h' ++ '\n' :: c' → h = h' ∧ c = c'
@@ -46,9 +46,9 @@ structure Reading (P : R.Fn → Stmt) : Prop where
   quiet : ∃ S, Spares P S (.cons .cp (.cons .ci (.cons .pr .nil))) .nil ∧ ∀ g ∈ readRun.calls, g ∈ S
 
 def RunIs (M : Mem) (k : Nat) (b : Bytes) (τ : State) (c : List Char) : Prop := ∃ t σ υ, b = enc (t ++ c) ∧ Front M k t ∧
-  Agree M (pointAt M k) σ ∧ (lines c).foldlM State.lineText σ = some υ ∧ υ.Le τ
+  Agree M (pointAt M k) σ ∧ Short.Reads σ (lines c) υ ∧ υ.Le τ
 
-theorem fed_half (hP : Reading P) (hS : SharedBut M m) (h : Fed P k m b m') (hk : k < 2 ^ 32) (hr : rd M .cu 0 ≤ 512) (h0 : rd M .gl 157 = levelCount M) :
+theorem fed_half (hP : Reading P) (hS : SharedBut M m) (h : Fed P k m b m') (hk : k < 2 ^ 32) (hr : rd M .cu 0 ≤ 16382) (h0 : rd M .gl 157 = levelCount M) :
     ∃ t, Front M k t ∧ ∀ σ, Agree M (pointAt M k) σ → ∃ c υ, b = enc (t ++ c) ∧ Midway M m k 0 c σ υ m' := by
   let _ := hP.procs
   obtain ⟨S, q1, q2⟩ := hP.quiet
@@ -72,7 +72,7 @@ theorem fed_half (hP : Reading P) (hS : SharedBut M m) (h : Fed P k m b m') (hk 
     exact ⟨c ++ c', υ', by rw [text_enc hT hl h1 ((Nat.zero_add _).symm.trans h2)]; simp [enc], H'⟩
 
 theorem read_step (hP : Reading P) (hS : SharedBut M m) (he : Took P k m b m') (hk : k < 2 ^ 32)
-    (hr : rd M .cu 0 ≤ 512) (h0 : rd M .gl 157 = levelCount M) : ∃ t, Front M k t ∧ ∀ σ, Agree M (pointAt M k) σ → ∃ c υ, b = enc (t ++ c) ∧
+    (hr : rd M .cu 0 ≤ 16382) (h0 : rd M .gl 157 = levelCount M) : ∃ t, Front M k t ∧ ∀ σ, Agree M (pointAt M k) σ → ∃ c υ, b = enc (t ++ c) ∧
       RunRead M (pointAt M k) (pointAt M (k + 1)) c σ υ m' ∧ RunLeft M m k m' υ := by
   obtain ⟨m₁, m₂, r, h1, h2, h3⟩ := he
   let _ := hP.procs
@@ -82,13 +82,13 @@ theorem read_step (hP : Reading P) (hS : SharedBut M m) (he : Took P k m b m') (
   rw [hP.fin] at h3
   exact ⟨c, υ, e, Glue.of_wp (fun n => finP_ok H A (fun c hc i => by simp only [rd, h2 c hc]) (hS.col .pt (by decide)) (hS.col .ck (by decide)) rfl hk) h3⟩
 
-theorem run_again (hP : Reading P) (I : RunIs M k b τ c) (hS : SharedBut M m) (he : Took P k m b m') (hk : k < 2 ^ 32) (hr : rd M .cu 0 ≤ 512) (h0 : rd M .gl 157 = levelCount M) :
+theorem run_again (hP : Reading P) (I : RunIs M k b τ c) (hS : SharedBut M m) (he : Took P k m b m') (hk : k < 2 ^ 32) (hr : rd M .cu 0 ≤ 16382) (h0 : rd M .gl 157 = levelCount M) :
     ∃ σ υ, RunRead M (pointAt M k) (pointAt M (k + 1)) c σ υ m' ∧ RunLeft M m k m' υ ∧ υ.Le τ := by
   obtain ⟨t, σ, υ, rfl, F, A, e, le⟩ := I
   obtain ⟨t', F', h⟩ := read_step hP hS he hk hr h0
   obtain ⟨c', υ', e', R, X⟩ := h σ A
   obtain ⟨rfl, rfl⟩ := front_split F F' (enc_inj e')
-  cases R.read.symm.trans e
+  cases R.read.one e
   exact ⟨σ, _, R, X, le⟩
 
 theorem took_sure {S : List R.Fn} (hS : AllSure P S givers) (h : ∀ f ∈ ofRun, f ∈ S) (s : Sure m) (ht : Took P k m b m') : Sure m' := by
@@ -108,17 +108,19 @@ structure Known (C : Fixed Φ) (M T : Mem) (f : File) (w : Nat → Tree) (τ : S
   says : Says C M f
   values : ∀ i < declCount M, ∀ v, Cites M i v → τ.terms[v]? = some (w v)
   old : ∀ e < rd M .gl 36, ∃ t, Reader.Held M e t
+  deep : R.Deep M
   names : Numbered M nm
   zero : ZeroSucc M nm
   list : rd M .dw 0 = 0
   first : AtRest C M T
   supply : ∀ m', SharedBut M m' → SameValues M m' False → FileNames M nm (startGhost nm pn m') → GateR.Points M (rd m' .ci) →
     GateR.Brought M w (rd m' .ci) (startGhost nm pn m') →
-    ((∀ v, 1 < v → R.Is m' v → FormOk m' (startGhost nm pn m') C.B v) → RedRows m' (startGhost nm pn m') C.B) ∧ TypeTab Φ m' (startGhost nm pn m')
+    ((∀ v, 1 < v → R.Is m' v → FormOk C.B m' (startGhost nm pn m') v) → RedRows m' (startGhost nm pn m') C.B) ∧ TypeTab Φ m' (startGhost nm pn m')
   runs : ∀ k < n, ∃ c, RunIs M k (s k) τ c
-  count : rd M .cu 0 ≤ 512
+  count : rd M .cu 0 ≤ 16382
   levels : rd M .gl 157 = levelCount M
-  most : n ≤ 512
+  most : n ≤ 16382
+  few : ∀ k < n, (pointAt M (k + 1)).decl ≤ declCount M
 
 structure Fits (P : R.Fn → Stmt) (ops : List R.Fn) (pn : Nat → Name) : Prop where
   own : prog P = P
@@ -137,10 +139,10 @@ theorem inv_out {G : Ghost} (h : @R.Inv Φ m G C.B (allTabs (allTables pn) C)) :
   ⟨i, @R.Inv.mk Φ m G C.B (full i pn) (@R.Inv.toCore Φ m G C.B (allTabs (allTables pn) C) h)
     ⟨(@R.Inv.tabs Φ m G C.B (allTabs (allTables pn) C) h).1, h'⟩⟩
 
-theorem run_shared (hs : Stays P ops lops es Shared) (h : Shared T m) {a : Nat} (h1 : Took P a m b m₂) {m₄ : Mem} {l' : Loc}
+theorem run_shared (hs : Stays P ops es Shared) (h : Shared T m) {a : Nat} (h1 : Took P a m b m₂) {m₄ : Mem} {l' : Loc}
     (h2 : Soulgem.C.Reach P ops m₂ m₃) (h3 : Ev P (P .owed) m₃ (args [k]) (.go m₄ l')) : Shared T m₂ ∧ Shared T m₃ ∧ Shared T m₄ :=
   have a := h1.stays hs h
-  have b := h2.stays hs (fun _ => .inl) a
+  have b := h2.stays hs (fun _ h => h) a
   ⟨a, b, hs.step (.inl (by decide)) b h3⟩
 
 section
@@ -169,7 +171,7 @@ theorem first_run (hk : k < n) (A : AtRest C M m) (he : Took P k m (s k) m') :
   obtain ⟨c, I⟩ := K.runs k hk
   have most := K.most
   obtain ⟨σ, υ, R, X, le⟩ := run_again H.read I A.shared he (by omega) K.count K.levels
-  have I := run_in K.gated A K.levels K.old R X le K.values
+  have I := run_in K.gated K.deep A K.levels K.old R X le K.values (K.few k hk)
   have rest : Rest C m' := A.rest.read (fun c h1 h2 => X.cols c (fun h => h1 ((by decide : ∀ c ∈ .tx :: .wm :: Reader.written, c ∈ runCols) c h)) h2) X.gl fun x => by
     obtain ⟨_, -, V⟩ := X.proofs
     rcases V.names x with e | ⟨j, -, -, -, -, e, e'⟩
@@ -180,7 +182,7 @@ theorem first_run (hk : k < n) (A : AtRest C M m) (he : Took P k m (s k) m') :
   obtain ⟨S, hS, hr⟩ := H.sure
   exact ⟨I, h1, h2, ⟨_, inv_in h3⟩, took_sure hS hr A.sure he, cells_back K I⟩
 
-theorem chain_rest (hs : Stays P ops lops es Shared) (h : Chain P ops n s T ks m) : Shared T m ∧ AtRest C M m := by
+theorem chain_rest (hs : Stays P ops es Shared) (h : Chain P ops n s T ks m) : Shared T m ∧ AtRest C M m := by
   induction h with
   | nil => exact ⟨.refl _, K.first⟩
   | @run ks m a m₂ m₃ m₄ l' _ ha hr hc ho ih =>
@@ -201,7 +203,7 @@ theorem chain_rest (hs : Stays P ops lops es Shared) (h : Chain P ops n s T ks m
     have small := K.gated.stores.small.2.1
     have most := K.most
     obtain ⟨m₅, m₆, ⟨D, Q₅⟩, Q, q⟩ := Glue.of_wp (fun j => owed_ok (R := fun m₁ => (∃ G', Drop m₃ G₃ m₁ G' ∧ @R.Inv Φ m₁ G' C.B (full o pn)) ∧ Sure m₁)
-      (A := fun m m' => SameFile m m' ∧ (Sure m → Sure m' ∧ (OfFile m → (∀ r c, C.record r = some c → rd m .cm r ≠ 0 → Mark C.B C.rank C.out c (C.pf c)) → Rest C m' ∧ One m')))
+      (A := fun m m' => SameFile m m' ∧ (Sure m → Sure m' ∧ (OfFile m → (∀ r c, C.record r = some c → rd m .cm r ≠ 0 → Mark Φ C.Ok C.rank C.out c (C.pf c)) → Rest C m' ∧ One m')))
       (k := a) (by omega)
       (fun i _ => by
         let _ := full o pn
@@ -231,7 +233,7 @@ theorem chain_rest (hs : Stays P ops lops es Shared) (h : Chain P ops n s T ks m
           obtain ⟨h1, h2, h3⟩ := (by decide : ∀ i ∈ sharedGl, 5 ≤ i ∧ i < 2 ^ 32 ∧ i ≠ 8) i hi
           exact (Q.other _ i (by decide) (by decide) (by decide)).trans (D.gl i h1 h2 h3),
         fun c hc i _ => o c (by rcases hc with rfl | rfl <;> decide) i,
-        fun i _ => o .rl (by decide) i⟩
+        fun c hc i _ => o c (by rcases hc with rfl | rfl <;> decide) i⟩
     have S₆ : SharedBut M m₆ := S₃.trans T₆.but
     have A₆ : AtRest C M m₆ := owed_rest K.gated (R₂.grown g) S₃ (fun r r0 r1 h h' => (cp r).trans (V₂ r r0 r1 h h')) S₆ ((T₃.trans T₆).claims K.first.claims) I₃ D Q
       (fun r r0 r1 h h' => W₂ r r0 r1 h (by rwa [cp r] at h')) Q₆
@@ -258,7 +260,7 @@ theorem chain_rest (hs : Stays P ops lops es Shared) (h : Chain P ops n s T ks m
 
 end
 
-theorem Stays.shared {S : List R.Fn} (h : Shares P S) (hf : ∀ f, f ∈ ofRun ∨ f = .again ∨ f ∈ ops ∨ f ∈ lops → f ∈ S) : Stays P ops lops es Shared where
+theorem Stays.shared {S : List R.Fn} (h : Shares P S) (hf : ∀ f, f ∈ ofRun ∨ f = .again ∨ f ∈ ops → f ∈ S) : Stays P ops es Shared where
   start _ := .refl _
   step hx hk he := by
     obtain ⟨-, n, he⟩ := he
@@ -268,13 +270,6 @@ theorem Stays.shared {S : List R.Fn} (h : Shares P S) (hf : ∀ f, f ∈ ofRun �
     exact hk.trans (shared_fn h (hf _ (.inr (.inr hx))) _ (by rw [he]; rfl))
   other h hk := hk.other (fun d hd i => by simp only [rd, h d (by rintro rfl; exact hd (by decide))])
     fun d hd i _ => by simp only [rd, h d (by rcases hd with rfl | rfl <;> decide)]
-
-theorem find_run {F : Nat → Nat} (h0 : F 0 = 0) {r : Nat} (r0 : 0 < r) : ∀ n, r ≤ F n → ∃ k < n, F k < r ∧ r ≤ F (k + 1)
-  | 0, h => by omega
-  | n + 1, h => by
-    by_cases q : r ≤ F n
-    · obtain ⟨k, h1, h2⟩ := find_run h0 r0 n q; exact ⟨k, by omega, h2⟩
-    · exact ⟨n, by omega, by omega, h⟩
 
 theorem wp_any {s : Stmt} {m : Mem} {l : Loc} : wp P (fun _ => True) n s (fun _ _ => True) m l := by unfold wp; split <;> trivial
 
@@ -292,9 +287,16 @@ theorem says_same {m m' : Mem} (h : SharedBut m m') : ownRecord m' = ownRecord m
   have r : rowOf m' = rowOf m := funext fun a => by simp only [rowOf, c, n]
   exact ⟨funext fun j => by simp only [ownRecord, c, n, h.col .ck (by decide)], r, funext fun a => by simp only [outAt, r, h.col .co (by decide)]⟩
 
-theorem about_of {Φ : Table} {f : File} {ts : Tables} {F : Frozen (rStore P ops ts)} {hB pr} (h : SharedBut M F.mem) :
-    About (Φ := Φ) (P := P) (ops := ops) ⟨theBlocks Φ, hB, pr, ownRecord M, rowOf M, outAt M, f.proof⟩ F :=
-  ⟨(says_same h).1.symm, (says_same h).2.1.symm, (says_same h).2.2.symm⟩
+/-- For each gated file there is a kernel of the kind `Kern` that speaks of its tables. -/
+def Offers (Kern : ∀ {Φ : Table}, Fixed Φ → Prop) : Prop := ∀ {M : Mem} {f : File} {w Φ}, Gated M f w Φ → Φ.Proper → ∃ C : Fixed Φ, Says C M f ∧ Kern C
+
+/-- What the marks of the real program show of a file in a theory of the kind `Kern`. -/
+def Shows (Kern : ∀ {Φ : Table}, Fixed Φ → Prop) (Adm : File → Prop) : Prop := ∀ (f : File) (Φ : Table) (C : Fixed Φ), Passed f Φ → Kern C → C.pf = f.proof →
+  (∀ c ∈ Φ.safe, Mark Φ C.Ok C.rank C.out c (C.pf c)) → Adm f
+
+theorem about_of {Φ : Table} {C : Fixed Φ} {f : File} {ts : Tables} {F : Frozen (rStore P ops ts)} (S : Says C M f) (h : SharedBut M F.mem) :
+    About (P := P) (ops := ops) C F :=
+  ⟨S.record.trans (says_same h).1.symm, S.rank.trans (says_same h).2.1.symm, S.out.trans (says_same h).2.2.symm⟩
 
 theorem topped_rest {N S R : List R.Fn} (hA : AllFns P S R) (X : TopFns P N) (inj : Function.Injective pn) {o : Origin C} (hM : Ready o pn M) {m₁ : Mem} (h : Topped P M m₁) :
     (Rest C m₁ ∧ Claims C m₁ ∧ One m₁) ∧ Sure m₁ ∧ ∀ i, (rd m₁ .cp i = rd M .cp i ∧ rd m₁ .ci i = rd M .ci i) := by
@@ -319,16 +321,16 @@ theorem first_rest {N S R : List R.Fn} (hA : AllFns P S R) (X : TopFns P N) (inj
     claims := c₁.move (fun c hc => same c (by rintro rfl; revert hc; decide)) fun i _ => same .gl (by decide) i
     one := o₁.move (fun c hc => same c (by rintro rfl; revert hc; decide)) fun i _ => same .gl (by decide) i }
 
-theorem file_read {N S R : List R.Fn} (H : Fits P ops pn) (hg : P .gate = gateP) (hq : P .recrows = recrowsP) (hA : AllFns P S R) (X : TopFns P N)
-    (hs : Stays P ops lops es Shared) (inj : Function.Injective pn) (hE : ∀ c, isEmpty c = true ∨ c = .rr ∨ c = .ru → c ∈ es) :
-    (program P ops (allTables pn) es Shared (Tied es) About).ReadOk := by
+theorem file_read {Kern : ∀ {Φ : Table}, Fixed Φ → Prop} (hK : Offers Kern) {N S R : List R.Fn} (H : Fits P ops pn) (hg : P .gate = gateP) (hq : P .recrows = recrowsP) (hA : AllFns P S R) (X : TopFns P N)
+    (hs : Stays P ops es Shared) (inj : Function.Injective pn) (hE : ∀ c, isEmpty c = true ∨ c = .rr ∨ c = .ru → c ∈ es) :
+    (program P ops (allTables pn) es Shared (Tied es) (AboutOf Kern)).ReadOk := by
   intro F s m hpos hG hr
   obtain ⟨hB, hruns, hcut⟩ := id hG
   obtain ⟨-, hR, hstart⟩ := hB.runs
   rw [← hruns] at hR
   obtain ⟨M₀, st⟩ := gate_start hg hq X.top X.shares X.spares X.has hB
   have hr0 : F.runs = rd M₀ .cu 0 := hruns.trans (st.but.runs 0 (by decide))
-  have hR' : rd M₀ .cu 0 ≤ 512 := hr0 ▸ hR
+  have hR' : rd M₀ .cu 0 ≤ 16382 := hr0 ▸ hR
   have lv := st.fresh.levels
   have shared : ∀ {ks m}, Chain P ops F.runs s F.mem ks m → Shared F.mem m := fun h => by
     induction h with
@@ -357,11 +359,12 @@ theorem file_read {N S R : List R.Fn} (H : Fits P ops pn) (hg : P .gate = gateP)
   obtain ⟨⟨p0, pn'⟩, T, h, J, ht, hh⟩ := (each 0 hpos).1.first rfl
   rw [← hr0] at pn'
   obtain ⟨f, w, τ, FR⟩ := file_ok (X := fun k υ => RunLeft M₀ (m₂ k) k (m k) υ) (s := sc) (m := m) hh T p0
-    (fun k hk σ A => (texts k hk σ A).2) pn'
+    (fun k hk σ A => (texts k hk σ A).2) pn' fun _ _ _ X => X.placed
   have is : ∀ k < F.runs, RunIs M₀ k (s k) τ (sc k) := fun k hk => by
     obtain ⟨σ, υ, A, R, -, le⟩ := FR.own k hk
     exact ⟨t k, σ, υ, (texts k hk σ A).1, (each k hk).1, A, R.read, le⟩
-  have den : Denotes (F.text s) f := by
+  obtain ⟨g, read, same⟩ := FR.read
+  have den : Short.Denotes (F.text s) g := by
     have e : F.text s = enc (h ++ '\n' :: (List.range F.runs).flatMap sc) := by
       obtain ⟨j, e⟩ : ∃ j, F.runs = j + 1 := ⟨F.runs - 1, by omega⟩
       have := texts_enc (s := s) (sc := sc) (t := t 0) (n := F.runs) (by obtain ⟨_, _, _, _, _, A, _⟩ := is 0 hpos; exact (texts 0 hpos _ A).1)
@@ -370,31 +373,18 @@ theorem file_read {N S R : List R.Fn} (H : Fits P ops pn) (hg : P .gate = gateP)
           have := (texts k hk σ A).1
           rwa [(each k hk).1.later h0] at this) j (by omega)
       rw [Frozen.text, e, this, ht]; simp
-    rw [e]; exact denotes_of FR.read
+    rw [e]; exact read
   obtain ⟨v, v1, v2⟩ := FR.version
   obtain ⟨Φ, g1, g2, g3, rw₀⟩ := gate_table st FR.rows v2 (v1.trans (by cases v <;> rfl))
   have fr := st.fresh
-  have K₀ : Gated M₀ f w Φ := ⟨FR.rows, g1, g2, g3⟩
-  have ck0 : rd M₀ .ck 0 = 0 := by
-    have := GateR.col (M := M₀) (a := 120) (c := .ck) rfl rfl 0
-    rw [g3.row0] at this; exact this.symm
-  refine ⟨f, den, ⟨hruns, ?_, M₀, st, ⟨w, FR.rows⟩, ⟨v, v2, v1.trans (by cases v <;> rfl)⟩, fun r hr hk hl => ?_⟩, fun Φ' hP => ?_⟩
+  have K₀ : Gated M₀ f w Φ := ⟨FR.rows, g1, g2, g3, st.room⟩
+  refine ⟨f, ⟨g, den, same⟩, ⟨hruns, ?_, M₀, st, ⟨w, FR.rows⟩, ⟨v, v2, v1.trans (by cases v <;> rfl)⟩, fun r hr hk hl => ?_⟩, fun Φ' hP => ?_⟩
   · have : (F.text s).length = F.cut F.runs := flat_length (by rw [hcut 0 (by omega)]; exact hstart) _ fun k hk => (hr k hk).1
     rw [this, hcut _ (Nat.le_refl _)]
-  · obtain ⟨j, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (n := r) (by rintro rfl; omega)
-    have hk : rd M₀ .ck (j + 1) = 1 := hk
-    have small := FR.rows.small.2.1
-    have low : gcAt M₀ j 6 < 2 ^ 31 := by
-      have e : (j + 1 + 2 ^ 64 - 1) % 2 ^ 64 = j := by omega
-      have hl : Layout.view M₀ 87 ((j + 1 + 2 ^ 64 - 1) % 2 ^ 64) < 2 ^ 31 := hl
-      rw [e] at hl
-      have hl : rd M₀ .gc ((j * 2 ^ 4 % 2 ^ 64 + 6) % 2 ^ 64) < 2 ^ 31 := hl
-      rwa [show (j * 2 ^ 4 % 2 ^ 64 + 6) % 2 ^ 64 = 16 * j + 6 by omega] at hl
-    exact GateR.type_shared FR.rows rfl g1 g2 g3 hr (by omega) (by omega) low
+  · exact GateR.type_shared FR.rows rfl g1 g2 g3 hr (by omega) (by omega) hl
   cases hP.unique_table g1.toIsTable
-  have pr : Φ.Proper := den.proper hP.toIsTable
-  let C : Fixed Φ := ⟨theBlocks Φ, rfl, pr, ownRecord M₀, rowOf M₀, outAt M₀, f.proof⟩
-  have S : Says C M₀ f := ⟨rfl, rfl, rfl, rfl⟩
+  have pr : Φ.Proper := File.proper (fun d hd => den.noAtoms d (same.2.mem_iff.mpr hd)) hP.toIsTable
+  obtain ⟨C, S, kern⟩ := hK K₀ pr
   obtain ⟨nm, N⟩ := numbered (m := M₀) fun i hi j hj e => by
     have small := FR.rows.small.1
     have z : (GateR.V M₀ 119 0).toNat = lastName M₀ := (GateR.sizes FR.rows).1
@@ -415,18 +405,18 @@ theorem file_read {N S R : List R.Fn} (H : Fits P ops pn) (hg : P .gate = gateP)
   have zs : ZeroSucc M₀ nm := ⟨own 6 1 _ (by decide) (by decide) fr.zero, own 7 2 _ (by decide) (by decide) fr.succ⟩
   have L : Loaded C M₀ f w nm := ⟨K₀, S, N, fr, R₀, em, zs, FR.old, pn'.2.2.2 ▸ FR.agree.few.2, ⟨by rw [fr.unread.1]; exact Nat.zero_le _, fr.unread.2⟩⟩
   have K : Known C M₀ F.mem f w τ s F.runs nm pn := {
-    gated := K₀, says := S, values := FR.proof, old := FR.old, names := N, zero := zs, list := fr.counters.list
+    gated := K₀, says := S, values := FR.proof, old := FR.old, deep := FR.deep, names := N, zero := zs, list := fr.counters.list
     first := first_rest hA X inj L st
-    supply := fun m' h v N' Pt Br => rows_supply K₀ S rfl pr fr R₀ h v N' Pt Br
+    supply := fun m' h v N' Pt Br => rows_supply K₀ S pr fr R₀ h v N' Pt Br
     runs := fun k hk => ⟨_, is k hk⟩
-    count := hR', levels := lv, most := hR }
-  refine ⟨C, ⟨rfl, rfl, about_of st.but, fun c hc => ?_⟩, fun k hk => ?_⟩
+    count := hR', levels := lv, most := hR, few := fun k hk => FR.few (k + 1) hk }
+  refine ⟨C, ⟨S.pf, ⟨about_of S st.but, kern⟩, fun c hc => ?_⟩, fun k hk => ?_⟩
   · obtain ⟨r, r1, r2⟩ := GateR.covered FR.rows rfl g1 g2 g3 hc
     obtain ⟨q1, q2, q3, q4, -⟩ := ownRecord_some r2
     obtain ⟨k, hk, hin⟩ := find_run (F := firstConst M₀) (r := r) (by
       show gdAt M₀ (pointAt M₀ 0).decl 1 = 0; rw [p0]; exact T.first) q1 F.runs (by
       show r ≤ gdAt M₀ (pointAt M₀ F.runs).decl 1; rw [pn'.2.2.1, T.last]; exact q2)
-    refine ⟨k, hk, r, fun m m' l hS he => ?_, r2⟩
+    refine ⟨k, hk, r, fun m m' l hS he => ?_, (congrFun S.record r).trans r2⟩
     have hS := st.but.trans hS.but
     rw [H.owed] at he
     obtain ⟨_, _, -, Q, -⟩ := Glue.of_wp (fun j => owed_ok (R := fun _ => True) (A := fun _ _ => True) (k := k) (by omega) (fun _ _ => wp_any) fun _ _ _ => wp_any) he

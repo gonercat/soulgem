@@ -282,14 +282,14 @@ theorem down_wp (S : Same M m) {t k : Nat} (tk : t ≠ k) (hk : l k < 2 ^ 64)
 /-! ### Levels that are not zero everywhere -/
 
 theorem pos_left {a : RawLevel} (b : RawLevel) : ¬ LevelEq a .zero → ¬ LevelEq (.max a b) .zero :=
-  level_pos fun ℓ lv ν z => by simp only [RawLevel.eval, Metalean.Level.eval_max, Nat.max_def] at z; split at z <;> omega
+  level_pos fun v z => by simp only [RawLevel.at, Nat.max_def] at z; split at z <;> omega
 
 theorem pos_right (a : RawLevel) {b : RawLevel} : ¬ LevelEq b .zero → ¬ LevelEq (.max a b) .zero :=
-  level_pos fun ℓ lv ν z => by simp only [RawLevel.eval, Metalean.Level.eval_max, Nat.max_def] at z; split at z <;> omega
+  level_pos fun v z => by simp only [RawLevel.at, Nat.max_def] at z; split at z <;> omega
 
 theorem pos_imax (a : RawLevel) {b : RawLevel} : ¬ LevelEq b .zero → ¬ LevelEq (.imax a b) .zero :=
-  level_pos fun ℓ lv ν z => by
-    simp only [RawLevel.eval, Metalean.Level.eval_imax, Nat.imax, Nat.max_def] at z
+  level_pos fun v z => by
+    simp only [RawLevel.at, Nat.max_def] at z
     split at z
     · assumption
     · split at z <;> omega
@@ -340,10 +340,10 @@ theorem pos_wp (S : Same M m) (h : ∀ l', (∀ y, y ≠ 15 → y ≠ 16 → l' 
     simp only [Cnd.holds, Exp.eval, S.rl] at hc
     rw [levelOf, ite_eq_right h0]
     split
-    · exact not_zero (by simp [RawLevel.eval])
+    · exact not_zero (by simp [RawLevel.at])
     · next c =>
       rw [ite_eq_left (by omega)]
-      exact not_zero (by simp [RawLevel.eval])
+      exact not_zero (by simp [RawLevel.at])
 
 /-! ### Types and constructors -/
 
@@ -899,7 +899,7 @@ theorem rec_wp {i j x : Nat} (N : Now M m l i j x) (hk : gcAt M j 1 = 4) :
   have xn : x + gcAt M j 7 < 2 ^ 28 := by omega
   refine wp_seq (down_wp S (by decide) ?_ fun l₂ q d => wp_when (fun h2 => ?_) fun _ => N.skip fun y hy => ?_)
   · ev S; rw [N.const, e6, e7]; omega
-  swap
+  rotate_left
   · rw [q y (by omega) (by omega)]
     past
   ev S at h2 d

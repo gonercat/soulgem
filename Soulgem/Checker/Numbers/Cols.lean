@@ -8,9 +8,7 @@ public import Soulgem.Checker.Numbers.MacOk
 
 namespace Soulgem.R
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {X : Fn → Stmt} {n : Nat} {m m' : Mem}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {X : Fn → Stmt} {n : Nat} {m m' : Mem}
 
 /-- 3 5 cells of the numbers, 4 6 the lengths, 9 10 of the result; 11 column, 12 13 its digits, 14 carry, 15 sum, 17 the
 smaller length, 18 the operation. A difference below 0 is 0. -/
@@ -89,7 +87,7 @@ theorem Cols.next {op i x y z c d e t c' : Nat} (h : Cols op i x y z c) (hx : x 
   · obtain ⟨-, h⟩ := h.resolve_right (by omega)
     refine ⟨by omega, .inl ⟨rfl, ?_⟩⟩
     have := split_pow β t i
-    have e1 : t * β ^ i = d * β ^ i + e * β ^ i + c * β ^ i := by rw [hs]; ring
+    have e1 : t * β ^ i = d * β ^ i + e * β ^ i + c * β ^ i := by rw [hs]; grind
     omega
   · obtain ⟨-, h⟩ := (h.resolve_left (by omega)).resolve_right (by omega)
     refine ⟨hc, .inr (.inl ⟨rfl, ?_⟩)⟩

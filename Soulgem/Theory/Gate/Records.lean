@@ -57,8 +57,6 @@ def infos : List (Bool × Info) := f.decls.flatMap Decl.infos
 
 def safe : List Info := f.infos.filterMap fun x => if x.1 then some x.2 else none
 
-def unchecked : List Name := f.infos.filterMap fun x => if x.1 then none else some x.2.name
-
 def quots : List (Const × QuotKind) := f.safe.filterMap Info.quot?
 
 def index : Std.HashMap Name Info := .ofList (f.safe.map fun i => (i.name, i))

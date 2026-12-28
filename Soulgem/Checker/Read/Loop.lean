@@ -17,7 +17,7 @@ structure Upto (M m0 : Mem) (p0 F n0 : Nat) (σ : State) (cs : List Char) (τ : 
   text : Has m0 p0 cs
   pos : l 40 = p0 + (bytes cs).length
   cut : ∀ t, lines (cs ++ t) = lines cs ++ lines t
-  read : (lines cs).foldlM State.lineText σ = some τ
+  read : Short.Reads σ (lines cs) τ
   good : Good M m0 F n0 τ m l
 
 /-- Locals 20 to 22 are guesses, 25 to 33 count. -/
@@ -35,7 +35,7 @@ theorem Good.scratch (G : Good M m0 F n0 τ m l) (hm : ∀ c i, c ≠ .dg → rd
   { G.locals h with nodes := G.nodes.frame hm ⟨h _ (by decide), h _ (by decide), h _ (by decide)⟩ }
 
 def Long (M : Mem) (t : Tm) (s : Stmt) : Prop := ∀ {Pr k m0 F n0 τ m l ws j}, Enc (rd m .tx) t ws j → At (rd m .dg) 0 ws →
-  ws.length < 2 ^ 32 → Good M m0 F n0 τ m l → Like M m → Ends Pr k s (fun m' l' => ∃ τ', τ.line j = some τ' ∧
+  ws.length < 2 ^ 32 → Good M m0 F n0 τ m l → Like M m → Ends Pr k s (fun m' l' => ∃ τ', Short.readLine τ j = some τ' ∧
     Good M m0 F n0 τ' m' l' ∧ ∀ y, y < 20 ∨ y = 23 ∨ y = 24 ∨ 26 < y ∧ y < 30 ∨ y = 34 ∨ y = 35 ∨ y = 40 → l' y = l y) m l
 
 theorem Long.with {g : Stmt} [Chosen q] (hg : ∀ {Pr} [Procs Pr], Skips Pr g) (hb : Long M t s) (hok : t.ok) (hs : t.size + 1 < high) : Line M m0 (lineWith g q t s) := by
@@ -66,14 +66,12 @@ theorem Long.with {g : Stmt} [Chosen q] (hg : ∀ {Pr} [Procs Pr], Skips Pr g) (
   have hl : ∀ t, lines ((cs ++ (cs1 ++ ['\n'])) ++ t) = lines cs ++ cs1 :: lines t := fun t => by
     rw [show (cs ++ (cs1 ++ ['\n'])) ++ t = cs ++ (cs1 ++ '\n' :: t) by simp, U.cut, lines_line nl]
   have hl0' : lines (cs ++ (cs1 ++ ['\n'])) = lines cs ++ [cs1] := by simpa [lines] using hl []
-  have hr : τ.lineText cs1 = some τ' := by
-    rw [State.lineText, (parse_iff cs1 j).mpr ⟨w1, cs2, w2, by simp [hc1], g1.1, T, g2.1⟩, Option.bind_some, hj]
   refine ⟨⟨cs ++ (cs1 ++ ['\n']), τ', has_append.mpr ⟨U.text, ?_⟩, ?_, fun t => by rw [hl t, hl0']; simp, ?_, G'⟩,
     fun y hy => ?_⟩
   · have := S2.text
     rwa [l40, U.pos, Has, tx0] at this
   · rw [o 40 (by omega), S2.pos, l40, U.pos, bytes_append cs, List.length_append]; omega
-  · rw [hl0', List.foldlM_append, U.read]; simp [hr]
+  · rw [hl0']; exact .append (show Short.Reads τ [cs1] τ' from ⟨j, τ', hc1 ▸ .pad g1.1 T g2.1, hj, rfl⟩) U.read
   · rw [o y (by omega), S2.loc y (.inl (by omega)), lne y (by omega)]
 
 theorem Long.line [Chosen q] (hb : Long M t s) (hok : t.ok) (hs : t.size + 1 < high) : Line M m0 (lineOf q t s) :=

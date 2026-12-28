@@ -6,8 +6,6 @@ public import Soulgem.Checker.Blocks.BlkSpine
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
 theorem argR_apps_snoc (x f a : Tree) (as : List Tree) (h : x = f.apps (as ++ [a])) : x = .app (f.apps as) a := by
   subst h; simp [Tree.apps]
 
@@ -51,7 +49,7 @@ theorem putAt_of {ps qs : List Name} {us ls vs : List RawLevel} {R A : Tree} {W 
     (hv : List.Forall₂ LevelEq (ls.map (·.subst ps us)) vs) (hW : ∀ i, R.reads i → W' i = (W i).instL ps us)
     (h : Spelt ((R.instL qs vs).put W' 0) (A.instL ps us)) : PutAt ps us qs ls R W A := by
   refine ((Tree.instL_spelt hv R).put _ 0).trans ?_
-  rwa [Tree.put_congr (W := fun i => (W i).instL ps us) (W' := W') fun i hi => (hW i (Tree.reads_instL'.mp hi)).symm]
+  rwa [Tree.put_congr (W := fun i => (W i).instL ps us) (W' := W') fun i hi => (hW i ((Tree.reads_instL ..).mp hi)).symm]
 
 theorem at_params {f : Frm} {g : Tree} {as : List Tree} {ps : List Name} {us : List RawLevel} (hw : f.w = g.apps as) (hk : f.k = as.length) (hs : f.sh = 0)
     (hm : f.mv = 0) (h1 : f.ps₀ = ps) (h2 : f.us₀ = us) {i : Nat} (hi : i < as.length) : f.at_ i = (argsAt as i).instL ps us := by

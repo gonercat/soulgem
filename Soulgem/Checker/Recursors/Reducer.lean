@@ -126,6 +126,11 @@ def nearP : Stmt :=
         ifArg &6 &9 &5 7 ;; ifArg &6 &10 &5 8 ;; .call 4 .near [&7, &8, &2 ⊟ #1, &3] ;; 5 ≔ &5 ⊞ #1))) ;;
   0 ≔ &4
 
+/-- The place of a pair in `.st`: its two values and the epoch in which the search refused it for good. Such a pair is not noted
+again, but put into the two cells after. -/
+def finalE (a b : Exp) : Exp := #(gap + 2 ^ 17) ⊞ .shl 2 (.low 8 (.mul a #31 ⊞ b))
+def final (a b : Exp) : Cnd := L .st (finalE a b) ≐ a ⋏ L .st (finalE a b ⊞ #1) ≐ b ⋏ L .st (finalE a b ⊞ #2) ≐ C 4
+
 def kruleP : Stmt :=
   .ite (L .ru (.shl 2 &5) ≐ &0 ⋏ &0 ≺ #(2 ^ 31)) (
   .call 7 .conty [&0, &1] ;; .call 8 .plug [&4, &7, &2, &3 ⊟ #1, &6] ;; .call 8 .whnf [&8, &6] ;;
@@ -134,7 +139,8 @@ def kruleP : Stmt :=
     (13 ≔ C 3 ;; need (&13 ⊞ &11 ≺ #(2 ^ 31) ⋏ &10 ≺ #(2 ^ 31)) ;; .store .gl #3 (&13 ⊞ &11) ;; 12 ≔ L .vc &8 ;;
       fill &13 11 16 15 (ifArg &17 &12 &16 15) ;;
       .call 7 .conty [&10, L .vb &8] ;; .call 14 .plug [L .ru (.shl 2 &5 ⊞ #5), &7, &13, &11, &6] ;; .store .gl #3 &13 ;;
-      .call 0 .near [&8, &14, #nearDepth, &6] ;; when (&0 ≐ #0) (.store .st #gap &8 ;; .store .st #(gap + 1) &14))
+      .call 0 .near [&8, &14, #nearDepth, &6] ;; when (&0 ≐ #0) (
+          .ite (final &8 &14) (.store .st #(gap + 2) &8 ;; .store .st #(gap + 3) &14) (.store .st #gap &8 ;; .store .st #(gap + 1) &14)))
     (0 ≔ #0)) (0 ≔ #0)
 
 def noted : Nat := gap + 2 ^ 13
@@ -167,8 +173,13 @@ def structofP : Stmt :=
   1 ≔ rowE (L .va &0) ;; 2 ≔ L .rr (&1 ⊞ #3) ;;
   .ite (rkindE &0 ≐ #8 ⋏ L .rr &1 ≐ #0 ⋏ .not (L .rr (&1 ⊞ #1) ≐ #0)) (0 ≔ .shr 1 &2) (0 ≔ #0)
 
+/-- With 16 added to the way, the pair noted last is final. -/
+def settle : Stmt := when (.not (&1 ≺ #16)) (1 ≔ &1 ⊟ #16 ;; 3 ≔ finalE (L .st #gap) (L .st #(gap + 1)) ;;
+  .store .st &3 (L .st #gap) ;; .store .st (&3 ⊞ #1) (L .st #(gap + 1)) ;; .store .st (&3 ⊞ #2) (C 4)) ;;
+  .store .st #(gap + 2) #0
+
 def reductP : Stmt :=
-  need (#0 ≺ &0 ⋏ &0 ≺ C 0) ;; undo 2 3 ;; noPair ;; 2 ≔ #border ;; main ;; undo 2 3
+  need (#0 ≺ &0 ⋏ &0 ≺ C 0) ;; settle ;; undo 2 3 ;; noPair ;; 2 ≔ #border ;; main ;; undo 2 3
 where
   main : Stmt :=
   .ite (&1 ≐ #2) (.call 0 .whnf [&0, &2]) (

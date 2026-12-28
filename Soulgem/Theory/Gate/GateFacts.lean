@@ -48,7 +48,6 @@ structure Passed (f : File) (Φ : Table) : Prop extends f.IsTable Φ where
   eq : f.quots ≠ [] → Φ.decl `Eq = Φ.fixed `Eq
   whole : ∀ d ∈ f.decls, d.whole ∧ d.pure
   quotOnly : f.quots ≠ [] → ∀ x ∈ f.infos, x.2.name ∈ quotNames → x.2.quot?.isSome
-  usualAxiom : ∀ d ∈ f.decls, f.usualAxiom d
   filled : ∀ q b, (q, .block b) ∈ Φ.lines → b.filled = b
 
 variable {f : File} {Φ : Table}

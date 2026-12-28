@@ -1,26 +1,37 @@
 module
 
 public import Soulgem.Theory.Gate.Fixed
-public import Metalean.Typing.Env.Defs
 
 @[expose] public section
 
 namespace Soulgem
 
-open Metalean
+/-- The value of a level. -/
+def RawLevel.at (v : Name → Nat) : RawLevel → Nat
+  | zero => 0
+  | succ a => a.at v + 1
+  | max a b => Nat.max (a.at v) (b.at v)
+  | imax a b => if b.at v = 0 then 0 else Nat.max (a.at v) (b.at v)
+  | param u => v u
 
-def RawLevel.eval {ℓ : Nat} (lv : Name → Level ℓ) : RawLevel → Level ℓ
-  | zero => .zero
-  | succ a => .succ (a.eval lv)
-  | max a b => .max (a.eval lv) (b.eval lv)
-  | imax a b => .imax (a.eval lv) (b.eval lv)
-  | param u => lv u
+/-- Equal at all values of the level parameters. -/
+def LevelEq (l₁ l₂ : RawLevel) : Prop := ∀ v, l₁.at v = l₂.at v
+
+def LevelLe (l₁ l₂ : RawLevel) : Prop := ∀ v, l₁.at v ≤ l₂.at v
 
 def RawLevel.levelsIn (ps : List Name) : RawLevel → Bool
   | zero => true
   | succ a => a.levelsIn ps
   | max a b | imax a b => a.levelsIn ps && b.levelsIn ps
   | param u => decide (u ∈ ps)
+
+/-- The value `ν i` for the `i`-th of the names `ps`. -/
+def ownValue (ps : List Name) (ν : Nat → Nat) (u : Name) : Nat := if u ∈ ps then ν (ps.idxOf u) else 0
+
+/-- `a` is zero at all values of the names `ps`. -/
+def ZeroIn (ps : List Name) (a : RawLevel) : Prop := ∀ ν, a.at (ownValue ps ν) = 0
+
+def LeIn (ps : List Name) (a b : RawLevel) : Prop := ∀ ν, a.at (ownValue ps ν) ≤ b.at (ownValue ps ν)
 
 namespace Table
 
@@ -43,14 +54,22 @@ def natTree : Nat → Tree
 namespace Tree
 
 abbrev u8 : Tree := .const `UInt8 []
+
 abbrev listOf (A : Tree) : Tree := .app (.const `List [.zero]) A
+
 abbrev nil (A : Tree) : Tree := .app (.const `List.nil [.zero]) A
+
 abbrev cons (A a l : Tree) : Tree := .app (.app (.app (.const `List.cons [.zero]) A) a) l
+
 abbrev bytes : Tree := .const `ByteArray []
+
 abbrev mkBytes (l : Tree) : Tree :=
   .app (.const `ByteArray.mk []) (.app (.app (.const `Array.mk [.zero]) u8) l)
+
 abbrev char : Tree := .const `Char []
+
 abbrev byte (b : UInt8) : Tree := .app (.const `UInt8.ofNat []) (natTree b.toNat)
+
 abbrev charTree (c : Char) : Tree := .app (.const `Char.ofNat []) (natTree c.toNat)
 
 def list (A : Tree) : List Tree → Tree
@@ -61,11 +80,7 @@ def bytesTree (bs : List UInt8) : Tree := mkBytes (list u8 (bs.map byte))
 
 abbrev utf8Of (cs : List Char) : List UInt8 := cs.flatMap String.utf8EncodeChar
 
-def strTree (cs : List Char) : Tree :=
-  let b := bytesTree (utf8Of cs)
-  .app (.app (.const `String.ofByteArray []) b)
-    (.app (.app (.app (.const `ByteArray.IsValidUTF8.intro []) b) (list char (cs.map charTree)))
-      (.app (.app (.const `Eq.refl [.succ .zero]) bytes) b))
+def strTree (cs : List Char) : Tree := .app (.const `String.ofList []) (list char (cs.map charTree))
 
 end Tree
 
@@ -135,31 +150,6 @@ def instAt (a : Tree) : Nat → Tree → Tree
 
 def inst (B a : Tree) : Tree := instAt a 0 B
 
-theorem consts_instAt (Φ : Table) (a B : Tree) (k : Nat) :
-    (instAt a k B).consts Φ ⊆ B.consts Φ ∪ a.consts Φ := by
-  induction B generalizing k with
-  | bvar i => simp only [instAt]; split <;> (try split) <;> simp [consts]
-  | atom | sort | const | lit => exact Set.subset_union_left
-  | app f x hf hx => intro c hc; have := @hf k c; have := @hx k c; simp_all [instAt, consts]; tauto
-  | lam A b hf hx | pi A b hf hx =>
-    intro c hc; have := @hf k c; have := @hx (k + 1) c; simp_all [instAt, consts]; tauto
-  | letE A v b hA hv hb =>
-    intro c hc; have := @hA k c; have := @hv k c; have := @hb (k + 1) c
-    simp_all [instAt, consts]; tauto
-  | proj S i e he => intro c hc; have := @he k c; simp_all [instAt, consts]; tauto
-
-theorem atoms_instAt (a B : Tree) (k : Nat) : (instAt a k B).atoms ⊆ B.atoms ∪ a.atoms := by
-  induction B generalizing k with
-  | bvar i => simp only [instAt]; split <;> (try split) <;> simp [atoms]
-  | atom | sort | const | lit => exact Set.subset_union_left
-  | app f x hf hx => intro c hc; have := @hf k c; have := @hx k c; simp_all [instAt, atoms]; tauto
-  | lam A b hf hx | pi A b hf hx =>
-    intro c hc; have := @hf k c; have := @hx (k + 1) c; simp_all [instAt, atoms]; tauto
-  | letE A v b hA hv hb =>
-    intro c hc; have := @hA k c; have := @hv k c; have := @hb (k + 1) c
-    simp_all [instAt, atoms]; tauto
-  | proj S i e he => intro c hc; have := @he k c; simp_all [instAt, atoms]
-
 def instL (ps : List Name) (ls : List RawLevel) : Tree → Tree
   | atom k A => atom k A
   | bvar i => bvar i
@@ -188,5 +178,34 @@ def consts (Φ : Table) : RawDecl → Set Name
   | .quot => {Φ.home `Eq}
 
 end RawDecl
+
+theorem RawLevel.subst_nil (l : RawLevel) : l.subst [] [] = l := by
+  induction l <;> simp_all [RawLevel.subst]
+
+theorem Tree.instL_nil (t : Tree) : t.instL [] [] = t := by
+  induction t <;> simp_all [Tree.instL, RawLevel.subst_nil]
+
+def RawDecl.trees : RawDecl → List Tree
+  | .axiom _ A | .opaque _ A | .thm _ A => [A]
+  | .def _ A v => [A, v]
+  | .block b => b.trees
+  | .quot => []
+
+structure Table.Proper (Φ : Table) : Prop where
+  own : ∀ x ∈ Φ.lines, x.1 ∈ x.2.declares x.1
+  atoms : ∀ x ∈ Φ.lines, ∀ t ∈ x.2.trees, t.atoms = ∅
+
+theorem Table.Proper.home_plain {Φ : Table} (h : Φ.Proper) {c : Name} {d : RawDecl} {x} (hd : Φ.decl (Φ.home c) = some d) (hs : d.statement = some x) :
+    Φ.home c = c := by
+  have h1 := Φ.mem_of_decl hd
+  unfold Table.home at h1 ⊢
+  cases h2 : Φ.lines.find? fun x => decide (c ∈ x.2.declares x.1) with
+  | none => rfl
+  | some y =>
+    simp only [h2, Option.map_some, Option.getD_some] at h1 ⊢
+    have h3 := List.mem_of_find?_eq_some h2
+    have h4 : c ∈ y.2.declares y.1 := by simpa using List.find?_some h2
+    rw [← Table.eq_of_shared Φ.nodup h1 h3 (RawDecl.own_of_statement hs _) (h.own y h3)] at h4
+    cases d <;> simp_all [RawDecl.statement, RawDecl.declares]
 
 end Soulgem

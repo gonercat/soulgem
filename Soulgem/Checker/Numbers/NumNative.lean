@@ -9,9 +9,7 @@ use it: an operation on two numbers, and a number as a constructor. -/
 
 namespace Soulgem.R
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} {X : Fn → Stmt} {n : Nat} {m m' m₁ : Mem} {G G' G₁ : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] {X : Fn → Stmt} {n : Nat} {m m' m₁ : Mem} {G G' G₁ : Ghost}
 
 /-- Operations 0 to 11 as in `natfn`, 12 equality, from 13 on the order. -/
 def natres (o x y : Nat) : Tree :=
@@ -19,7 +17,7 @@ def natres (o x y : Nat) : Tree :=
   else .const (if x = y ∨ o ≠ 12 ∧ x < y then `Bool.true else `Bool.false) []
 
 /-- Constant `c` computes operation `o`. -/
-def Computes (B : Blocks Φ) (c : Name) (o : Nat) : Prop := ∀ (w : World B) x y,
+def Computes (B : Judge Φ) (c : Name) (o : Nat) : Prop := ∀ (w : World B) x y,
   w.Red (.app (.app (.const c []) (.lit (.nat x))) (.lit (.nat y))) (natres o x y)
 
 /-- The constants whose name ids are in counters 60 to 63. -/
@@ -27,13 +25,13 @@ def fixedNames : List Name := [`Nat.zero, `Nat.succ, `Bool.false, `Bool.true]
 
 /-- Column `na` has the operation of a name plus one; the loader fills it once the definition has been found
 to compute it; 15 and 16 are the operations of `litcall`. A counter or a cell that is 0 claims nothing. -/
-structure Native (B : Blocks Φ) (m : Mem) (G : Ghost) : Prop where
+structure Native (B : Judge Φ) (m : Mem) (G : Ghost) : Prop where
   op : ∀ a c o, G.name a = some c → rd m .na a = o + 1 → o < 14 → Computes B c o
   names : ∀ i (h : i < 4), rd m .gl (60 + i) ≠ 0 →
     rd m .gl (60 + i) < 2 ^ 32 ∧ G.con (rd m .gl (60 + i)) 0 = some (fixedNames[i], [])
 
 /-- One owner's table. -/
-@[reducible] def natives (B : Blocks Φ) : Tabs B where
+@[reducible] def natives (B : Judge Φ) : Tabs B where
   holds m G := Native B m G
   keep _ _ _ _ s q _ h := by
     refine ⟨fun a c o hc ha hl => h.op a c o (s.1 ▸ hc) (by rwa [q.1 .na (by decide)] at ha) hl, fun i hi hn => ?_⟩
@@ -137,27 +135,17 @@ theorem natcall_ok (h : NatFns X) (hX : X .natcall = natcallP) (hi : ∀ j < n, 
       exact ⟨u, h7, red.trans h8⟩
 
 omit [Tabs B] in
-theorem red_lit_zero (hB : B.Lawful) : Red B (.lit (.nat 0)) (.const `Nat.zero []) :=
-  ⟨⟨by simp [Tree.atoms], fun w h => by rw [nat_consts] at h; exact h⟩,
-    fun w _ a' _ ha hty => ⟨a', (tr_nat hB w 0).symm.trans ha, hty⟩⟩
+theorem red_lit_zero (hB : LitExpand B) : Red B (.lit (.nat 0)) (.const `Nat.zero []) :=
+  ⟨⟨by simp [Tree.atoms], fun w h => by rw [nat_consts] at h; exact h⟩, fun w _ h => hB w (.nat 0) (.inl h)⟩
 
 omit [Tabs B] in
-theorem tr_succ (hB : B.Lawful) (w : World B) (k : Nat) :
-    w.tr (.lit (.nat (k + 1))) = w.tr (.app (.const `Nat.succ []) (.lit (.nat k))) := by
-  have e1 := tr_nat hB w (k + 1)
-  have e2 := tr_nat hB w k
-  simp only [World.tr, natTree] at e1 e2 ⊢
-  simp only [go] at e1 e2 ⊢
-  rw [e1, e2]
-
-omit [Tabs B] in
-theorem red_lit_succ (hB : B.Lawful) (k : Nat) :
+theorem red_lit_succ (hB : LitExpand B) (k : Nat) :
     Red B (.lit (.nat (k + 1))) (.app (.const `Nat.succ []) (.lit (.nat k))) := by
-  have e : (Tree.app (.const `Nat.succ []) (.lit (.nat k))).consts Φ = (natTree (k + 1)).consts Φ := by
-    show _ ∪ (Tree.lit (.nat k)).consts Φ = _
-    rw [nat_consts]; rfl
-  exact ⟨⟨by simp [Tree.atoms], fun w h => by rw [nat_consts, ← e] at h; exact h⟩,
-    fun w _ a' _ ha hty => ⟨a', (tr_succ hB w k).symm.trans ha, hty⟩⟩
+  refine ⟨⟨by simp [Tree.atoms], fun w h => by rw [succ_consts]; exact h⟩, fun w _ h => ?_⟩
+  have h1 := hB w (.nat (k + 1)) (.inl h)
+  have ⟨h2, h3⟩ := Judge.Lawful.app_parts (World.right h1)
+  have h4 := Judge.Lawful.app_eq (World.right h1) (Judge.Lawful.refl (.inl h2)) (Judge.Lawful.symm (hB w (.nat k) (.inr (.inl h3))))
+  exact Judge.Lawful.trans h1 h4
 
 theorem num_st_step (hI : Inv m G B) (v : Nat) : ∀ F, Step m G B (wr m .st (vsp m) v) G F := by
   have e : ∀ c, c ≠ .st → ∀ i, rd (wr m .st (vsp m) v) c i = rd m c i := fun c h i => rd_wr_col h _ _ _ _
@@ -166,7 +154,7 @@ theorem num_st_step (hI : Inv m G B) (v : Nat) : ∀ F, Step m G B (wr m .st (vs
   refine fun F => ⟨h1, h2, fun i _ => e _ (by decide) i, fun i hi => rd_wr_ne _ _ _ ?_, e _ (by decide) 3, e _ (by decide) 4⟩
   have := hI.vsp; omega
 
-theorem natcon_ok (hB : B.Lawful) (h : NatFns X) (hX : X .natcon = natconP) (hi : ∀ j < n, InternSpec B (prog X) j)
+theorem natcon_ok (hB : LitExpand B) (h : NatFns X) (hX : X .natcon = natconP) (hi : ∀ j < n, InternSpec B (prog X) j)
     (hk : ∀ j < n, MarksSpec B (prog X) j) (hT : ∀ {m G}, Inv m G B → Native B m G) {v : Nat} (hI : Inv m G B) :
     Runs (prog X) n .natcon [v] m fun m' r => ∃ G', (∀ F, Step m G B m' G' F) ∧
       (r = 0 ∨ r ≠ 0 ∧ Ok (B := B) m' G' (fun w t => Fill m' G' w v t) r) := by

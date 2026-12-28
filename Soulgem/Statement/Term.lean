@@ -1,8 +1,3 @@
-/-
-Parts of this file are adapted from the files below and changed by the soulgem authors, 2026.
-* metalean, Metalean/Checker/Frontend/Intrinsic/Translate.lean
-  Copyright (c) 2026 Jeremy Chen. Authors: Jeremy Chen. Apache 2.0.
--/
 module
 
 @[expose] public section
@@ -14,6 +9,7 @@ abbrev Bytes := List UInt8
 /-- A name is a list of components: `«a.b»` and `a.b` differ. -/
 abbrev Name := Lean.Name
 
+/-- The literals of the export format, under the keys `natVal`, `strVal` and `byteArrayVal`. -/
 inductive Literal
   | nat (n : Nat)
   | str (s : String)

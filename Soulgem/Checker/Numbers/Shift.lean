@@ -8,7 +8,7 @@ public import Soulgem.Checker.Numbers.Cols
 
 namespace Soulgem.R
 
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {X : Fn → Stmt} {n : Nat} {m : Mem} {q : Lay} {x y w : Nat}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {X : Fn → Stmt} {n : Nat} {m : Mem} {q : Lay} {x y w : Nat}
   {Q : Mem → Loc → Prop} {l : Loc}
 
 /-- 3 cells of the number, 4 its length, 5 the cell of the shift, 9 10 cells and length of the result; 11 digit, 12 digits
@@ -37,7 +37,7 @@ theorem digit_of {f : Nat → Nat} (h : ∀ i, f i < β) {i n : Nat} (hi : i < n
       rw [Nat.add_mul_div_right _ _ hp, Nat.div_eq_of_lt (digits_lt h i), Nat.zero_add, Nat.mod_eq_of_lt (h i)]
     · obtain ⟨d, rfl⟩ : ∃ d, n = i + 1 + d := ⟨n - (i + 1), by omega⟩
       have : f (i + 1 + d) * β ^ (i + 1 + d) = β ^ i * (β * (β ^ d * f (i + 1 + d))) := by
-        rw [Nat.pow_add, Nat.pow_succ]; ring
+        rw [Nat.pow_add, Nat.pow_succ]; grind
       rw [this, Nat.add_mul_div_left _ _ hp, Nat.add_mul_mod_self_left]
       exact ih (by omega)
 

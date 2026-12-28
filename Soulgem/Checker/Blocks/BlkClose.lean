@@ -1,15 +1,24 @@
 module
 
-public import Soulgem.Checker.Blocks.BlkLike
+public import Soulgem.Checker.Blocks.BlkGroup
 
 @[expose] public section
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {P : Fn → Stmt} {n : Nat} {m : Mem} {G : Ghost} {l : Loc} {I : Nat}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {P : Fn → Stmt} {n : Nat} {m : Mem} {G : Ghost} {l : Loc} {I : Nat}
   {ps : List Name} {us : List RawLevel} {b : Nat → Nat}
+
+theorem formAt_const {T : Nat → Option Tree} {r f : Nat} (h : b (f + 4) = 0) : formAt T b r f = (List.range (b f)).foldr (fun j φ => .pi (piDom (piAt T b f j)) φ) .const := by
+  unfold formAt; simp only [h]
+
+theorem pi_node (N : Naming) [CmpHost N B] (hI : Inv m G B) {t : Nat} {x : Tree} (hx : G.term t = some x) (h : rd m .nd t / 2 ^ 62 = 2) :
+    ∃ A c, x = .pi A c ∧ G.term (rd m .nd t / 2 ^ 31 % 2 ^ 31) = some A ∧ G.term (rd m .nd t % 2 ^ 31) = some c := by
+  obtain ⟨A, c, rfl⟩ : ∃ f a, x = .pi f a := by
+    cases (hI.terms _ _ hx).node <;> first | exact ⟨_, _, rfl⟩ | omega
+  have h1 : G.term (fnOf (rd m .nd t)) = some A := CmpHost.dom N hI.tabs (.inr hx)
+  have h2 : G.term (argOf (rd m .nd t)) = some c := by cases (hI.terms _ _ hx).node; assumption
+  exact ⟨A, c, rfl, h1, h2⟩
 
 theorem closerAt_low {T : Nat → Option Tree} {q r k i : Nat} (h : b (r + (k - 1 - i)) < 2 ^ 17) :
     closerAt T b q r k i = .bvar (i + (b (q + 1) + b (q + 3)) - k) := by

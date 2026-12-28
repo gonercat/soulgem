@@ -1,4 +1,5 @@
 // Not proved: the proof only confines this code (where it writes and jumps), and the theorems hold whatever values it writes. See tools/rebuild.py.
+// Not proved: the proof only confines this code (where it writes and jumps), and the theorems hold whatever values it writes. See tools/rebuild.py.
 // Asked again after a refusal: copies of the values, made anew by `make`; equal ones are one.
 enum { COPIES = 1 << 16, FIRSTS = 64, C_INST = 4, C_LIST = 5, MAXVARS = 4095, HOLD = 1 << 18 };
 typedef struct { u32 head, a, b, n, at; } Copy;
@@ -170,7 +171,7 @@ static int stuck(u32 a) {
   remake();
   u32 found = 0;
   for (u32 i = 0; i < n; i++) {
-    const u32 v = remade[first[i][0]], k = (u32)W_eqpush(v, BLANK), x = k ? (u32)W_eqgo(k, 0, GO_WHNF) : 0, p = (u32)st[GAP], q = (u32)st[GAP + 1];
+    const u32 v = remade[first[i][0]], k = (u32)W_eqpush(v, BLANK), x = k ? (u32)W_eqgo(k, 0, GO_WHNF) : 0, at = st[GAP] ? GAP : GAP + 2, p = (u32)st[at], q = (u32)st[at + 1];
     if (!k) return 0;
     W_eqclose(k);
     if (!p && x && !(KIND(x) == V_CAPP && VA(x) == a)) continue;

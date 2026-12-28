@@ -10,8 +10,6 @@ public import Soulgem.Checker.Blocks.RecPos
 
 namespace Soulgem
 
-open Metalean
-
 variable {Φ : Table}
 
 namespace Tree
@@ -157,48 +155,32 @@ theorem Cxt.types_role {g : Nat} {own : List Tree} : ∀ x ∈ Cxt.types g own, 
   obtain ⟨y, -, rfl⟩ := List.mem_map.mp hx
   exact ⟨_, rfl⟩
 
-structure DSkel.Facts (S : DSkel) (Φ : Table) (D : Set Name) (c : Name) (b : RawBlock) : Prop where
-  groups : S.Groups Φ D b.params (selfLevels b.params)
-  typing : S.Typing Φ D b.params (selfLevels b.params)
-  record : S.Record Φ c b.params (selfLevels b.params) b
+/-- What the counts and names of the block `b` say of its skeleton, with no judgement. -/
+structure DSkel.Counted (S : DSkel) (Φ : Table) (b : RawBlock) : Prop where
   names : b.params.Nodup
-  recs : RecordsOK S Φ b → FormsOK S Φ b → RecsOK S Φ b (Annot Φ) ∧ b.LevelsOK
-  forms : ∀ φs ∈ S.forms :: S.insts.map (·.forms), ∀ Φs ∈ φs, ∀ φ ∈ Φs, ∀ ψ ∈ φ, (ψ = .const ∨ ψ.Rec) ∧ ψ.LevelsIn b.params
   nindices : ∀ (s : Nat) t ix, b.types[s]? = some t → S.indices[s]? = some ix → t.nindices = ix.length
   nfields : ∀ (s : Nat) t (i : Nat) k C, b.types[s]? = some t → (b.ctorsOf t.name)[i]? = some k → DGroup.ctor ⟨S.own, S.ctors⟩ s i = some C →
     k.nfields = C.fields.length
   nested : b.types.length + b.nnested = (S.classes Φ b).length
   flags : ∀ (s : Nat) t T, b.types[s]? = some t → (S.open_ (b := b)).types[s]? = some T → FlagsSyn (S.open_ (b := b)) Φ b s t
-    ((S.open_ (b := b)).level.eval (levelAt b.params : Name → Level b.params.length) = .zero ∧ ∃ C, T.ctors = [C] ∧ C.fields = [])
+    (ZeroIn b.params (S.open_ (b := b)).level ∧ ∃ C, T.ctors = [C] ∧ C.fields = [])
   isRec : ∀ t ∈ b.types, (t.isRec = true ↔ b.recursive)
-  ownLevels : ∀ A ∈ S.own, A.levelsIn b.params
   instLevels : ∀ J ∈ S.insts, (∀ t ∈ J.params, t.levelsIn b.params) ∧ ∀ l ∈ J.levels, l.levelsIn b.params
   closed : ∀ m ∈ b.members, m.type.atoms = ∅
-  eqName : Φ.home `Eq = c → c = `Eq ∨ b.types.length ≠ 1
 
-theorem Skel.rights_good {S : Skel} {D : Set Name} {b : RawBlock} (hG : S.Good Φ D) {ζ : Sigs} {E : Env ζ} {pl : Place}
-    (hE : Builds (theBlocks Φ) E pl) (hD : ∀ c ∈ D, (pl c).isSome) : ∃ x, S.Reads Φ E pl x ∧ InductiveWF E x.2 ∧ x.1.RightsOK b := by
-  let proj (s : Fin S.types.length) : Bool := match (b.types[s.val]?.map fun t => t.flags : Option Flags) with
-    | some (.v320 _ _ p _ _) => p
-    | _ => decide (S.types[s].ctors.length = 1 ∧ S.types[s].indices.length = 0)
-  obtain ⟨κ, I, h1, h2⟩ := hG.good proj (b.isLarge.getD true) hE hD
-  refine ⟨⟨_, I⟩, h1, h2, rfl, fun s t ht => ?_⟩
-  have h4 : (S.sig proj (b.isLarge.getD true) κ).proj s = match some t.flags with
-    | some (.v320 _ _ p _ _) => p
-    | _ => decide (S.types[s].ctors.length = 1 ∧ S.types[s].indices.length = 0) := by
-    show proj s = _
-    simp only [proj, ht, Option.map_some]
-  split
-  · next e => rw [e] at h4; rw [h4]; exact decide_eq_true_iff
-  · next e => rw [e] at h4; exact h4
+structure DSkel.Facts (S : DSkel) (Y : Judgements Φ) (D : Set Name) (c : Name) (b : RawBlock) : Prop extends S.Counted Φ b where
+  groups : S.Groups Y D b.params (selfLevels b.params)
+  typing : S.Typing Y D b.params (selfLevels b.params)
+  record : S.Record Y D c b.params (selfLevels b.params) b
+  recs : RecordsOK S Φ b → FormsOK S Φ b → RecsOK S Φ b (Annot Φ) ∧ b.LevelsOK
+  forms : ∀ φs ∈ S.forms :: S.insts.map (·.forms), ∀ Φs ∈ φs, ∀ φ ∈ Φs, ∀ ψ ∈ φ, (ψ = .const ∨ ψ.Rec) ∧ ψ.LevelsIn b.params
+  eqName : Φ.home `Eq = c → c = `Eq ∨ b.types.length ≠ 1
 
 namespace DSkel.Facts
 
-variable {S : DSkel} {D : Set Name} {c : Name} {b : RawBlock} (F : S.Facts Φ D c b)
-include F
+variable {Y : Judgements Φ} {S : DSkel} {D : Set Name} {c : Name} {b : RawBlock} (F : S.Facts Y D c b)
 
-theorem matches_ (hL : b.LevelsOK) : (S.open_ (b := b)).Matches Φ c b :=
-  F.record.matches F.groups F.typing rfl F.names rfl hL F.closed F.eqName fun g hg φs hs φ hφ => (F.forms _ (.head _) g hg φs hs φ hφ).1
+include F
 
 theorem np_eq : b.nparams = S.np := F.record.nparams
 
@@ -238,42 +220,6 @@ theorem mem_classes {k : Nat × Nat} {n : Nat} (h : S.arity Φ k = some n) : k �
     obtain ⟨t, h5, -⟩ := Option.map_eq_some_iff.mp h2
     exact DSkel.mem_classes.mpr ⟨(List.getElem?_eq_some_iff.mp h1).1, by rw [h4]; exact (List.getElem?_eq_some_iff.mp h5).1⟩
 
-theorem head (hL : b.LevelsOK) : HeadOK S Φ b where
-  names := F.names
-  params := by
-    obtain ⟨t, R, h, -, h1⟩ := F.record.first
-    have hc := Tree.foldr_cut (S.params.map Prod.fst) R
-    rw [← h1, List.length_map] at hc
-    refine ⟨t, _, h, hc, fun i hi => ?_⟩
-    rw [h1] at hi
-    rcases Tree.reads_foldr hi with ⟨k, A, h2, h3⟩ | h2
-    · have := (F.groups.params k A h2).reads _ h3
-      simp only [List.length_take] at this; omega
-    · have h3 := (F.type_low h).2
-      rw [RawBlock.rest, F.np_eq, hc] at h3
-      have := h3 _ h2
-      simp only [List.length_map, DSkel.np] at this; omega
-  blocks J hJ := by
-    obtain ⟨g, hg, rfl⟩ := List.getElem_of_mem hJ
-    obtain ⟨b', h, -⟩ := F.inst (List.getElem?_eq_getElem hg)
-    exact ⟨b', h⟩
-  instLevels := F.instLevels
-  ownLevels := F.ownLevels
-  levels := hL
-  closed := F.closed
-  nested := F.nested
-  isRec := F.isRec
-  indices s t ht := by
-    have h := List.getElem?_eq_getElem (F.lengths ht).2.1
-    exact ⟨_, h, F.nindices s t _ ht h⟩
-  ctors := by
-    refine ⟨F.typing.lengths.1.symm.trans F.record.ntypes.symm, fun s t Cs ht hC => ?_⟩
-    obtain ⟨Cs', h1, h2⟩ := F.record.nctors s t ht
-    cases hC.symm.trans h1
-    exact h2
-  induct := F.record.owner
-  flags := F.flags
-
 theorem own_record : RecordOK b := by
   refine ⟨fun t ht => ?_, fun t ht q hq => ?_⟩
   · obtain ⟨s, hs, rfl⟩ := List.getElem_of_mem ht
@@ -289,7 +235,7 @@ theorem own_record : RecordOK b := by
   have hix := List.getElem?_eq_getElem (F.lengths ht').2.1
   have hnt := F.record.ntypes
   have hG := Tree.put_of_own (Ss := b.types.map (·.name)) (d := 0) G0 h1 (by rw [Nat.add_zero, h2, List.length_map]; rfl)
-  obtain ⟨depth, H⟩ := F.groups.own
+  have H := F.groups.own
   obtain ⟨φ, -, hφ, -, hg, htar⟩ := (H.fine F.groups.pars F.groups.types).ctor s i C hC
   have hL : (S.paramCxt ++ Cxt.types 0 S.own ++ Cxt.fields C φ C.fields.length).length = S.np + b.types.length + C.fields.length := by
     simp [DSkel.paramCxt, Cxt.types, DCtor.fields_length hφ, hnt, DSkel.np, Nat.add_assoc]
@@ -309,7 +255,7 @@ theorem own_record : RecordOK b := by
         rw [hL] at this; omega
   refine ⟨h1, fun j hj => ?_, congrArg List.length hp, hp ▸ F.names, ?_⟩
   · rw [hG] at hj
-    rcases Tree.put_reads hj with ⟨h3, -⟩ | ⟨-, j', h3, h4⟩
+    rcases Tree.put_reads.mp hj with ⟨h3, -⟩ | ⟨-, j', h3, h4⟩
     · omega
     · have h5 := low h3
       unfold ownPut at h4
@@ -340,8 +286,10 @@ theorem own_record : RecordOK b := by
       simp [Tree.apps]
 
 section
-variable {ζ : Sigs} {E : Env ζ} {pl : Place} (hE : Builds (theBlocks Φ) E pl) (hp : ∀ J ∈ S.insts, (pl J.head).isSome)
-include hE hp
+
+variable (hO : ∀ J ∈ S.insts, ∀ b, Φ.decl J.head = some (.block b) → RecordOK b)
+
+include hO
 
 theorem records : RecordsOK S Φ b where
   own := F.record.ntypes.symm
@@ -358,7 +306,7 @@ theorem records : RecordsOK S Φ b where
       | some J =>
         obtain ⟨b', h1, -, h2, -⟩ := F.inst h
         rw [h2]
-        exact hE.recordOK h1 (hp J (List.mem_of_getElem? h))
+        exact hO J (List.mem_of_getElem? h) b' h1
   nparams := F.np_eq
   ownReads A hA := F.own_low hA
   indices k hk t ht := by
@@ -412,13 +360,12 @@ theorem forms_end {Ts : Cxt} {g gg T : Nat} {o : DGroup} {φs : List (List (List
   · exact Cxt.types_role x hx
 
 section
-variable {ζ : Sigs} {E : Env ζ} {pl : Place} (hE : Builds (theBlocks Φ) E pl) (hp : ∀ J ∈ S.insts, (pl J.head).isSome)
-include hE hp
+
+variable (hO : ∀ J ∈ S.insts, ∀ b, Φ.decl J.head = some (.block b) → RecordOK b)
+
+include hO
 
 theorem formsOK : FormsOK S Φ b where
-  own g J h := by
-    obtain ⟨b', -, h2, -, -, h3⟩ := F.inst h
-    rw [h2, h3]
   ctor k hk c q hq := by
     obtain ⟨g, s⟩ := k
     obtain ⟨h1, h2⟩ := DSkel.mem_classes.mp hk
@@ -429,7 +376,7 @@ theorem formsOK : FormsOK S Φ b where
       have hq : (b.ctorsOf b.types[s].name)[c]? = some q := by
         simpa [DSkel.ctorsAt, DSkel.typeAt, DSkel.record, ht] using hq
       obtain ⟨-, -, C, hC, -⟩ := F.record.ctor s _ c q ht hq
-      obtain ⟨depth, H⟩ := F.groups.own
+      have H := F.groups.own
       have := F.forms_end (g := 0) (Ts := ([])) (T := b.types.length) (φs := S.forms) (.head _)
         (by rw [List.append_nil]; exact H.fine F.groups.pars F.groups.types) (by simp) (by simp [F.record.ntypes]) (by simp [DSkel.ntypes, DSkel.record]) hC rfl
       have hn := F.nfields s _ c q C ht hq hC
@@ -437,7 +384,7 @@ theorem formsOK : FormsOK S Φ b where
     | succ g =>
       have hg := List.getElem?_eq_getElem h1
       obtain ⟨b', h3, h3', h4, h4', h4''⟩ := F.inst hg
-      obtain ⟨hJD, P, ⟨depth, H⟩, -⟩ := F.groups.insts g _ hg
+      obtain ⟨hJD, P, H, -⟩ := F.groups.insts g _ hg
       obtain ⟨b'', h5, -, -, -, -, h6⟩ := P.block
       cases h3.symm.trans h5
       rw [h4] at h2
@@ -448,7 +395,7 @@ theorem formsOK : FormsOK S Φ b where
       have this := F.forms_end (g := g + 1) (Ts := Cxt.types 0 S.own) (T := S.own.length + (S.insts[g]).group.own.length) (φs := (S.insts[g]).forms)
         (.tail _ (List.mem_map_of_mem (List.getElem_mem h1))) (H.fine (F.groups.pars.types F.groups.types) fun A hA => (P.fixed A hA).1) Cxt.types_role
         (by simp [Cxt.types]) (by simp [DSkel.ntypes, h4, h4'', F.record.ntypes]; omega) hC (by simp [DSkel.formsAt, _root_.Soulgem.formsAt, hg])
-      have R := (hE.recordOK h3 (hp _ (List.getElem_mem h1))).ctor _ (List.getElem_mem h2) q (List.mem_of_getElem? hq)
+      have R := (hO _ (List.getElem_mem h1) b' h3).ctor _ (List.getElem_mem h2) q (List.mem_of_getElem? hq)
       obtain ⟨-, -, -, -, f, as, -, h9⟩ := R
       have hn : C.fields.length = q.nfields := by
         have e : (Tree.const b'.types[s].name (q.params.map .param)).apps (varsAt (b'.nparams + q.nfields) 0 b'.nparams ++ as) =
@@ -472,21 +419,6 @@ theorem formsOK : FormsOK S Φ b where
       exact ⟨C, by simp only [DSkel.ctorIn, hg, Option.bind_some]; exact hC, hn, hn ▸ this.1, this.2⟩
 
 end
-
-theorem checked (hd : Φ.decl c = some (.block b)) (hD : ∀ a ∈ D, ∀ {ζ : Sigs} (E : Env ζ) (pl : Place), Builds (theBlocks Φ) E pl → (∀ x ∈ ext Φ c none, (pl x).isSome) → (pl a).isSome)
-    (unnested : ∀ {ζ : Sigs} (E : Env ζ) (pl : Place) (x : Σ ι, Inductive ζ ι), Builds (theBlocks Φ) E pl → pl c = none →
-      (∀ a ∈ ext Φ c none, (pl a).isSome) → (S.open_ (b := b)).Reads Φ E pl x → InductiveWF E x.2 → Exact Φ E pl b x.2 →
-      Unnested (Metalean.typing E) E (readAt Φ E pl b.params noVal) b (Φ.recordAt pl) x.2) : Checked (theBlocks Φ) c none :=
-  fun {_} E pl hE hc hp => by
-    have hi : ∀ J ∈ S.insts, (pl J.head).isSome := fun J hJ => by
-      obtain ⟨g, hg⟩ := List.mem_iff_getElem?.mp hJ
-      exact hD _ (F.groups.insts g J hg).1 E pl hE hp
-    have hr := F.records hE hi
-    have hf := F.formsOK hE hi
-    obtain ⟨hR, hL⟩ := F.recs hr hf
-    exact (F.matches_ hL).checked hd (fun _ _ hE hp => Skel.rights_good (DSkel.good F.groups F.typing) hE fun a ha => hD a ha _ _ hE hp)
-      (fun E pl _ hE hc hp ⟨_, _, h⟩ hI hr' hx hPt hPk => (S.atSyn (S.sizes h hE (F.head hL) hr hf) (F.head hL) hr hf hR).readsAt hd hE hc h hI hr' hx hPt hPk
-        fun lv => Annot.annots hE hc hd lv) unnested E pl hE hc hp
 
 end DSkel.Facts
 

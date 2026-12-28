@@ -8,8 +8,6 @@ public import Soulgem.Theory.Gate.Own
 
 namespace Soulgem
 
-open Metalean
-
 variable {Φ : Table}
 
 theorem flatMap_get {α β : Type} (f : α → List β) : ∀ {l : List α} {g s : Nat} {a : α}, l[g]? = some a → s < (f a).length →
@@ -35,38 +33,42 @@ def Table.typeRecord (Φ : Table) (a : Name) : Option RawBlock :=
 
 namespace RawLevel
 
-variable {ℓ : Nat} (lv : Name → Level ℓ) (ν : Param ℓ → Nat)
+variable (v : Name → Nat)
 
-def num (l : RawLevel) : Nat := (l.eval lv).eval ν
+/-- The value of `imax`. -/
+def natIMax (a b : Nat) : Nat := if b = 0 then 0 else Max.max a b
 
-@[simp] theorem num_zero : num lv ν zero = 0 := rfl
-@[simp] theorem num_succ (a) : num lv ν (succ a) = num lv ν a + 1 := by simp [num, eval]
-@[simp] theorem num_max (a b) : num lv ν (max a b) = Max.max (num lv ν a) (num lv ν b) := by simp [num, eval]; try rfl
-@[simp] theorem num_imax (a b) : num lv ν (imax a b) = Nat.imax (num lv ν a) (num lv ν b) := by simp [num, eval]
+@[local simp] theorem at_succ (a : RawLevel) : (succ a).at v = a.at v + 1 := rfl
 
-theorem num_base (l : RawLevel) : num lv ν l = num lv ν l.base.1 + l.base.2 := by
+@[local simp] theorem at_max (a b : RawLevel) : (max a b).at v = Max.max (a.at v) (b.at v) := rfl
+
+@[local simp] theorem at_imax (a b : RawLevel) : (imax a b).at v = natIMax (a.at v) (b.at v) := rfl
+
+theorem at_base (l : RawLevel) : l.at v = l.base.1.at v + l.base.2 := by
   induction l with
-  | succ a ih => simp only [num_succ, base, ih]; omega
+  | succ a ih => simp only [RawLevel.at, base, ih]; omega
   | _ => rfl
 
-theorem num_positive {l : RawLevel} (h : l.positive) : num lv ν l ≠ 0 := by
+theorem at_positive {l : RawLevel} (h : l.positive) : l.at v ≠ 0 := by
   induction l with
   | succ => simp
   | max a b ha hb =>
-    simp only [num_max]
+    rw [at_max]
     rcases Bool.or_eq_true_iff.mp h with h | h
     · have := ha h; omega
     · have := hb h; omega
-  | imax a b _ hb => simpa using hb h
+  | imax a b _ hb => rw [at_imax, natIMax, ite_eq_right (hb h)]; exact fun h' => hb h (Nat.le_zero.mp (h' ▸ Nat.le_max_right _ _))
   | _ => cases h
 
-theorem num_hasPart {a b : RawLevel} (h : a.hasPart b) : num lv ν b ≤ num lv ν a := by
+theorem at_hasPart {a b : RawLevel} (h : a.hasPart b) : b.at v ≤ a.at v := by
   cases a <;> simp_all [hasPart]
-  rcases h with rfl | rfl <;> omega
+  rcases h with rfl | rfl
+  · exact Nat.le_max_left _ _
+  · exact Nat.le_max_right _ _
 
-theorem num_mkMax (a b : RawLevel) : num lv ν (a.mkMax b) = Max.max (num lv ν a) (num lv ν b) := by
-  have ha := num_base lv ν a
-  have hb := num_base lv ν b
+theorem at_mkMax (a b : RawLevel) : (a.mkMax b).at v = Max.max (a.at v) (b.at v) := by
+  have ha := at_base v a
+  have hb := at_base v b
   unfold mkMax
   split
   · next h => subst h; exact (Nat.max_zero _).symm
@@ -74,9 +76,9 @@ theorem num_mkMax (a b : RawLevel) : num lv ν (a.mkMax b) = Max.max (num lv ν 
   · next h =>
     rcases h with rfl | h
     · exact (Nat.zero_max _).symm
-    · exact (Nat.max_eq_right (num_hasPart lv ν h)).symm
+    · exact (Nat.max_eq_right (at_hasPart v h)).symm
   split
-  · next h => exact (Nat.max_eq_left (num_hasPart lv ν h)).symm
+  · next h => exact (Nat.max_eq_left (at_hasPart v h)).symm
   split
   · next h =>
     rw [h] at ha
@@ -85,19 +87,19 @@ theorem num_mkMax (a b : RawLevel) : num lv ν (a.mkMax b) = Max.max (num lv ν 
     · exact (Nat.max_eq_right (by omega)).symm
   · simp
 
-theorem num_mkIMax (a b : RawLevel) : num lv ν (a.mkIMax b) = Nat.imax (num lv ν a) (num lv ν b) := by
-  have key (x : Nat) (h : x ≤ 1) (y : Nat) : y = Nat.imax x y := by
-    unfold Nat.imax; split <;> [assumption; exact (Nat.max_eq_right (by omega)).symm]
+theorem at_mkIMax (a b : RawLevel) : (a.mkIMax b).at v = natIMax (a.at v) (b.at v) := by
+  have key (x : Nat) (h : x ≤ 1) (y : Nat) : y = natIMax x y := by
+    unfold natIMax; split <;> [assumption; exact (Nat.max_eq_right (by omega)).symm]
   unfold mkIMax
   split
-  · next h => rw [num_mkMax, Nat.imax, ite_eq_right (num_positive lv ν h)]; try rfl
+  · next h => rw [at_mkMax, natIMax, ite_eq_right (at_positive v h)]; try rfl
   split
   · next h =>
     rcases h with rfl | rfl | rfl | rfl
     · rfl
     · exact key _ (Nat.zero_le _) _
     · exact key _ (Nat.le_refl _) _
-    · unfold Nat.imax; split <;> [assumption; exact (Nat.max_self _).symm]
+    · unfold natIMax; split <;> [assumption; exact (Nat.max_self _).symm]
   · simp
 
 theorem stay {ps : List Name} {ls : List RawLevel} {l : RawLevel} (h : ¬ (l.hasParam ∧ ls ≠ [])) : l.subst ps ls = l := by
@@ -108,9 +110,7 @@ theorem stay {ps : List Name} {ls : List RawLevel} {l : RawLevel} (h : ¬ (l.has
     rw [subst, ha fun h' => h ⟨Bool.or_eq_true_iff.mpr (.inl h'.1), h'.2⟩, hb fun h' => h ⟨Bool.or_eq_true_iff.mpr (.inr h'.1), h'.2⟩]
   | param u => rw [subst, Classical.not_not.mp fun h' => h ⟨rfl, h'⟩]; rfl
 
-theorem eval_put (ps : List Name) (ls : List RawLevel) (l : RawLevel) : (l.put ps ls).eval lv = (l.subst ps ls).eval lv := by
-  refine Level.ext fun ν => ?_
-  show num lv ν _ = num lv ν _
+theorem at_put (ps : List Name) (ls : List RawLevel) (l : RawLevel) : (l.put ps ls).at v = (l.subst ps ls).at v := by
   induction l with
   | zero => rfl
   | succ a ih =>
@@ -121,12 +121,12 @@ theorem eval_put (ps : List Name) (ls : List RawLevel) (l : RawLevel) : (l.put p
   | max a b ha hb =>
     unfold put
     split
-    · rw [num_mkMax, ha, hb, subst, num_max]
+    · rw [at_mkMax, ha, hb, subst, at_max]
     · next h => rw [stay h]
   | imax a b ha hb =>
     unfold put
     split
-    · rw [num_mkIMax, ha, hb, subst, num_imax]
+    · rw [at_mkIMax, ha, hb, subst, at_imax]
     · next h => rw [stay h]
   | param u =>
     unfold put
@@ -193,70 +193,14 @@ theorem Tree.putL_levels {ps qs : List Name} {ls : List RawLevel} (hs : ∀ l : 
 
 theorem Tree.putL_spelt (ps : List Name) (ls : List RawLevel) (t : Tree) : Spelt (t.putL ps ls) (t.instL ps ls) := by
   induction t with
-  | sort l => exact .sort fun lv => l.eval_put lv ps ls
-  | const c us => exact .const fun lv => by simp [RawLevel.eval_put]
+  | sort l => exact .sort fun lv => l.at_put lv ps ls
+  | const c us => exact .const fun lv => by simp [RawLevel.at_put]
   | app _ _ h1 h2 => exact .app h1 h2
   | lam _ _ h1 h2 => exact .lam h1 h2
   | pi _ _ h1 h2 => exact .pi h1 h2
   | letE _ _ _ h1 h2 h3 => exact .letE h1 h2 h3
   | proj _ _ _ h => exact .proj h
   | _ => exact .refl _
-
-theorem Tree.lift_low_up (s d : Nat) (t : Tree) : ∀ c, t.lift (d + s) c = (t.lift d c).lift s (c + d) := by
-  induction t with
-  | bvar i =>
-    intro c
-    by_cases h : i < c
-    · simp [lift, h, show i < c + d by omega]
-    · simp only [lift, h, ite_false, show ¬ i + d < c + d by omega, Nat.add_assoc]
-  | lam _ _ h1 h2 | pi _ _ h1 h2 =>
-      intro c
-      have := h2 (c + 1)
-      rw [Nat.add_right_comm] at this
-      simp only [lift, h1, this]
-  | letE _ _ _ h1 h2 h3 =>
-      intro c
-      have := h3 (c + 1)
-      rw [Nat.add_right_comm] at this
-      simp only [lift, h1, h2, this]
-  | _ => simp_all only [lift, implies_true]
-
-theorem Tree.put_lift_under (Z : Nat → Tree) (s : Nat) (t : Tree) : ∀ c, (t.lift s c).put Z (c + s) = (t.put Z c).lift s c := by
-  induction t with
-  | atom | sort | const | lit => exact fun _ => rfl
-  | bvar i =>
-    intro c
-    by_cases h : i < c
-    · simp [Tree.lift, Tree.put, h, show i < c + s by omega]
-    · simp only [Tree.lift, Tree.put, h, ite_false, show ¬ i + s < c + s by omega]
-      rw [show i + s - (c + s) = i - c by omega, Tree.lift_low_up, Nat.zero_add]
-  | app _ _ h1 h2 => exact fun c => by simp only [Tree.lift, Tree.put, h1, h2]
-  | lam _ _ h1 h2 | pi _ _ h1 h2 =>
-      intro c
-      have := h2 (c + 1)
-      rw [Nat.add_right_comm] at this
-      simp only [Tree.lift, Tree.put, h1, this]
-  | letE _ _ _ h1 h2 h3 =>
-      intro c
-      have := h3 (c + 1)
-      rw [Nat.add_right_comm] at this
-      simp only [Tree.lift, Tree.put, h1, h2, this]
-  | proj _ _ _ h => exact fun c => by simp only [Tree.lift, Tree.put, h]
-
-theorem Tree.put_put (X Z : Nat → Tree) (t : Tree) : ∀ d, (t.put X d).put Z d = t.put (fun i => (X i).put Z 0) d := by
-  induction t with
-  | atom | sort | const | lit => exact fun _ => rfl
-  | bvar i =>
-    intro d
-    by_cases h : i < d
-    · simp [Tree.put, h]
-    · simp only [Tree.put, h, ite_false]
-      have := Tree.put_lift_under Z d (X (i - d)) 0
-      rwa [Nat.zero_add] at this
-  | app _ _ h1 h2 => exact fun c => by simp only [Tree.put, h1, h2]
-  | lam _ _ h1 h2 | pi _ _ h1 h2 => exact fun c => by simp only [Tree.put, h1, h2]
-  | letE _ _ _ h1 h2 h3 => exact fun c => by simp only [Tree.put, h1, h2, h3]
-  | proj _ _ _ h => exact fun c => by simp only [Tree.put, h]
 
 namespace DSkel
 
@@ -286,7 +230,6 @@ structure Flat (Gs : Nat → List Tree) : Prop where
   params : F.params = S.params
   level : F.level = S.level
   insts : F.insts = []
-  eta : ∀ s, F.eta.getD s false = false
   count : F.own.length = (S.classes Φ b).length
   own : ∀ s < b.types.length, F.own[s]? = S.own[s]?
   indices : ∀ (p : Nat) k, (S.classes Φ b)[p]? = some k → ∃ ix, F.indices[p]? = some ix ∧ ix.length = (S.typeAt Φ b k).nindices
@@ -358,7 +301,7 @@ theorem flatCtors_get {Gs : Nat → List Tree} {p g s : Nat} (h : (S.classes Φ 
   simp [h2]
 
 theorem first_last : S.first Φ b (S.insts.length + 1) = (S.classes Φ b).length := by
-  rw [first_eq _ le_rfl, List.take_of_length_le (by simp), classes, List.length_flatMap]
+  rw [first_eq _ (Nat.le_refl _), List.take_of_length_le (by simp), classes, List.length_flatMap]
 
 theorem unnested_length : (b.unnestedTypes (S.nests Φ b)).length = (S.classes Φ b).length := by
   rw [← first_last, first, List.take_of_length_le (by simp [groups, nests]), RawBlock.unnestedTypes, List.length_mapIdx, List.length_flatMap]
@@ -440,8 +383,6 @@ theorem homes_recordAt (pl : Place) : RawBlock.Homes (Φ.recordAt pl) := fun {a 
 theorem typeNames_nodup {c : Name} {b : RawBlock} (hd : Φ.decl c = some (.block b)) : b.typeNames.Nodup :=
   (List.nodup_append.mp (List.nodup_append.mp (Φ.names_nodup hd)).1).1
 
-def Table.In (Φ : Table) (c n : Name) : Prop := Φ.home n = c
-
 theorem Tree.putL_nil (ps : List Name) (t : Tree) : t.putL ps ([]) = t := by
   have h (l : RawLevel) : l.put ps ([]) = l := by unfold RawLevel.put; rw [ite_eq_right fun h => h.2 rfl]
   induction t with
@@ -459,42 +400,5 @@ theorem self_rest {b : RawBlock} {ps : List Name} {t : Tree} (h : ∀ i, (b.rest
   rw [List.getElem?_map, List.getElem?_reverse (by simp; omega), List.length_range, List.getElem?_range (by omega)]
   simp only [Option.map_some, Option.getD_some]
   congr 1; omega
-
-section
-variable {ζ : Sigs} {E : Env ζ} {pl : Place}
-
-theorem Builds.texts (hE : Builds (theBlocks Φ) E pl) {a : Name} {b : RawBlock} (hd : Φ.decl a = some (.block b)) (ha : (pl a).isSome) {m : Const}
-    (hm : m ∈ b.members) : m.type.levelsIn m.params ∧ ∀ x ∈ m.type.consts Φ, (pl x).isSome := by
-  obtain ⟨i, hi⟩ := Option.isSome_iff_exists.mp ha
-  obtain ⟨κ, η, -, h, -⟩ := hE.reads hi hd
-  obtain ⟨_, _, -, h1, -⟩ := h.typed m hm
-  refine ⟨?_, trClosed_declared h1⟩
-  unfold trClosed at h1
-  split at h1
-  · next h => exact h.1
-  · cases h1
-
-theorem Builds.params_length (hE : Builds (theBlocks Φ) E pl) {a : Name} {b : RawBlock} (hd : Φ.decl a = some (.block b)) (ha : (pl a).isSome)
-    {t : IndType} (ht : t ∈ b.types) : t.params.length = b.params.length ∧ ∀ q ∈ b.ctorsOf t.name, q.params.length = b.params.length := by
-  have hr := (hE.recordOK hd ha).ctor t ht
-  refine ⟨?_, fun q hq => (hr q hq).2.2.1⟩
-  obtain ⟨i, hi⟩ := Option.isSome_iff_exists.mp ha
-  obtain ⟨ζ₀, E₀, pl₀, pre, κ, I, η, h1, -, h3, -⟩ := hE.exact hd hi
-  obtain ⟨κ', η', h5, h6, -⟩ := hE.reads hi hd
-  cases h5.symm.trans h1
-  have key : ∀ (s : Nat) t, b.types[s]? = some t → t.params.length = κ.nlevels := fun s t hs => by
-    have := h6.shape.types
-    have hs' := (List.getElem?_eq_some_iff.mp hs).1
-    obtain ⟨_, _, _, -, h7, -⟩ := h3.types ⟨s, by omega⟩ t hs
-    unfold readAt at h7
-    split at h7
-    · next h => exact h.2.2
-    · cases h7
-  obtain ⟨s, hs⟩ := List.getElem?_of_mem ht
-  obtain ⟨t0, h0⟩ : ∃ t0, b.types[0]? = some t0 := ⟨_, List.getElem?_eq_getElem (Nat.lt_of_le_of_lt (Nat.zero_le _) (List.getElem?_eq_some_iff.mp hs).1)⟩
-  rw [key s t hs, RawBlock.params, List.head?_eq_getElem?, h0]
-  exact (key 0 t0 h0).symm
-
-end
 
 end Soulgem

@@ -14,7 +14,7 @@ public import Soulgem.Checker.File.Grown
 
 namespace Soulgem.R
 
-open Metalean Reader
+open Reader
 open GateR (ownRecord rowOf outAt constName V)
 
 variable {Φ : Table} {C : Fixed Φ} {M m m' m₁ m₂ : Mem} {nm pn : Nat → Name} {f : File} {w : Nat → Tree} {τ υ σ : State} {a : Nat} {s : List Char}
@@ -24,15 +24,7 @@ structure Gated (M : Mem) (f : File) (w : Nat → Tree) (Φ : Table) : Prop wher
   passed : Passed f Φ
   found : GateW.Found (V M) (V M 119 0) (V M 119 1) (V M 119 2) (nameOf M)
   marked : GateW.Marked (V M) (V M 119 0) (V M 119 1) (nameOf M) f
-
-structure Says (C : Fixed Φ) (M : Mem) (f : File) : Prop where
-  record : C.record = ownRecord M
-  rank : C.rank = rowOf M
-  out : C.out = outAt M
-  pf : C.pf = f.proof
-
-def origin (K : Gated M f w Φ) (S : Says C M f) (N : Numbered M nm) : Origin C :=
-  ⟨nm, M, w, f, N.inj, N.name, K.stores, K.passed, K.found, K.marked, S.record, S.rank, S.pf⟩
+  room : sumX M (lastName M) ≤ ROOM
 
 def OfProof (M : Mem) (r : Nat) : Prop := rd M .ck r = 1 ∨ rd M .ck r = 5
 
@@ -52,7 +44,7 @@ theorem SharedBut.col (h : SharedBut M m) (c : Col) (hc : c ∈ sharedCols ∧ c
 theorem SharedBut.count (h : SharedBut M m) (i : Nat) (hi : i ∈ sharedGl ∧ i ∉ claimGls) : rd m .gl i = rd M .gl i := h.gl i hi.1 hi.2
 
 theorem SharedBut.like (h : SharedBut M m) (h0 : rd M .gl 157 = levelCount M) (h1 : levelCount m = rd m .gl 157) : Like M m :=
-  ⟨fun c hc => h.cols c (List.mem_append_left _ hc) (by rintro rfl; revert hc; decide) (by rintro rfl; revert hc; decide), h0 ▸ h.levels, fun i hi => by
+  ⟨fun c hc => h.cols c (List.mem_append_left _ hc) (by rintro rfl; revert hc; decide) (by rintro rfl; revert hc; decide), h0 ▸ h.levels .rl (.inl rfl), h0 ▸ h.levels .dp (.inr rfl), fun i hi => by
     by_cases e : i = 35
     · subst e; exact h1.trans ((h.count 157 (by decide)).trans h0)
     · exact h.count i ((by decide : ∀ i ∈ fileCounters, i ≠ 35 → i ∈ sharedGl ∧ i ∉ claimGls) i hi e), fun i hi => ⟨h.low _ (.inl rfl) i hi, h.low _ (.inr rfl) i hi⟩⟩
@@ -63,20 +55,11 @@ theorem Anew.single (h : Anew m) : One m := fun _ _ _ _ => ⟨h.one.1, h.one.2.1
 
 theorem Shared.other (h : Shared M m) (o : ∀ c, c ∉ runCols → ∀ i, rd m' c i = rd m c i) (low : ∀ c, c = .nd ∨ c = .mk → ∀ i < 2 ^ 30, rd m' c i = rd m c i) :
     Shared M m' :=
-  h.trans ⟨fun c hc i => o c (by revert c; decide) i, fun i _ => o .gl (by decide) i, low, fun i _ => o .rl (by decide) i⟩
+  h.trans ⟨fun c hc i => o c (by revert c; decide) i, fun i _ => o .gl (by decide) i, low, fun c hc i _ => o c (by rcases hc with rfl | rfl <;> decide) i⟩
 
 theorem SharedBut.other (h : SharedBut M m) (o : ∀ c, c ∉ runCols → ∀ i, rd m' c i = rd m c i) (low : ∀ c, c = .nd ∨ c = .mk → ∀ i < 2 ^ 30, rd m' c i = rd m c i) :
     SharedBut M m' :=
-  h.trans ⟨fun c hc _ _ i => o c (by revert c; decide) i, fun i _ => o .cu (by decide) i, fun i _ _ => o .gl (by decide) i, low, fun i _ => o .rl (by decide) i⟩
-
-theorem AtRest.text (h : AtRest C M m) (o : ∀ c, c ≠ .tx → ∀ i, rd m' c i = rd m c i) : AtRest C M m' := by
-  have q : ∀ c, c ∉ runCols → ∀ i, rd m' c i = rd m c i := fun c hc => o c (by rintro rfl; exact hc (by decide))
-  exact ⟨h.shared.other q fun c hc i _ => o c (by rcases hc with rfl | rfl <;> decide) i,
-    h.rest.read (fun c h1 _ => q c h1) (fun i _ _ => q .gl (by decide) i) fun a => .inl (by rw [o .pr (by decide), o .ci (by decide)]),
-    fun r h1 h2 h3 h4 => (o .cp (by decide) r).trans (h.values r h1 h2 h3 h4),
-    fun a ha => (o .ci (by decide) a).trans (h.names a ha),
-    h.sure.congr fun c hc => o c (by revert hc; cases c <;> decide),
-    h.claims.move (fun c hc => q c (by revert c; decide)) fun i _ => q .gl (by decide) i, h.one.move (fun c hc => q c (by revert c; decide)) fun i _ => q .gl (by decide) i⟩
+  h.trans ⟨fun c hc _ _ i => o c (by revert c; decide) i, fun i _ => o .cu (by decide) i, fun i _ _ => o .gl (by decide) i, low, fun c hc i _ => o c (by rcases hc with rfl | rfl <;> decide) i⟩
 
 def FileNames (M : Mem) (nm : Nat → Name) (G : Ghost) : Prop := GateR.Reads M nm G ∧ ∀ a ≤ lastName M, G.con a 0 = some (nameOf M a, ([]))
 
@@ -120,9 +103,8 @@ theorem cellOf_eq {i : Nat} (h : gdAt M i 1 < constCount M) (hc : constCount M <
 theorem inRun_eq (h : SharedBut M m) {r : Nat} : InRun m a r ↔ InRun M a r := by
   simp only [InRun, firstConst, h.col .gd (by decide), h.col .pt (by decide)]
 
-theorem proof_row (K : Gated M f w Φ) {q j : Nat} (D : ∀ i < q, DeclWf M i) (hj : j < q) (P : IsProof M j) (hr : cellOf M j ≤ constCount M) (h0 : 0 < cellOf M j) :
-    j < declCount M ∧ gdAt M j 1 < constCount M ∧ cellOf M j = gdAt M j 1 + 1 := by
-  have s := K.stores.small.2.1
+theorem proof_row {j : Nat} (hr : cellOf M j ≤ constCount M) (h0 : 0 < cellOf M j) :
+    gdAt M j 1 < constCount M ∧ cellOf M j = gdAt M j 1 + 1 := by
   have l : gdAt M j 1 < 2 ^ 32 := Nat.mod_lt _ (by decide)
   have e : cellOf M j = gdAt M j 1 + 1 := by
     unfold cellOf at *
@@ -130,27 +112,20 @@ theorem proof_row (K : Gated M f w Φ) {q j : Nat} (D : ∀ i < q, DeclWf M i) (
     · exact Nat.mod_eq_of_lt h
     · rw [show gdAt M j 1 + 1 = 2 ^ 32 by omega] at h0; exact absurd h0 (by decide)
   have h1 : gdAt M j 1 < constCount M := by omega
-  refine ⟨Nat.lt_of_not_le fun h => ?_, h1, e⟩
-  have := first_mono D h (Nat.le_of_lt hj)
-  rw [K.stores.last] at this; omega
-
-theorem decl_lt (K : Gated M f w Φ) {q j : Nat} (D : ∀ i < q, DeclWf M i) (hj : j < q) (h : gdAt M j 1 < constCount M) : j < declCount M :=
-  Nat.lt_of_not_le fun h' => by
-    have := first_mono D h' (Nat.le_of_lt hj)
-    rw [K.stores.last] at this; omega
+  exact ⟨h1, e⟩
 
 theorem one_const {i j : Nat} {q : Nat} (D : ∀ i < q, DeclWf M i) (hi : i < q) (hj : j < q) (g : gdAt M i 0 ≠ 2) (g' : gdAt M j 0 ≠ 2)
     (e : gdAt M i 1 = gdAt M j 1) : i = j := by
-  have a := fun h : i < j => first_mono D (i := i + 1) h (Nat.le_of_lt hj)
-  have b := fun h : j < i => first_mono D (i := j + 1) h (Nat.le_of_lt hi)
+  have a := fun h : i < j => first_mono (p := 0) (fun i _ => D i) (i := i + 1) (Nat.zero_le _) h (Nat.le_of_lt hj)
+  have b := fun h : j < i => first_mono (p := 0) (fun i _ => D i) (i := j + 1) (Nat.zero_le _) h (Nat.le_of_lt hi)
   rw [(D i hi).next, size, ite_eq_right g] at a
   rw [(D j hj).next, size, ite_eq_right g'] at b
   omega
 
 theorem in_run {j : Nat} (D : ∀ i < (pointAt M (a + 1)).decl, DeclWf M i) (h1 : (pointAt M a).decl ≤ j) (h2 : j < (pointAt M (a + 1)).decl)
     (g : gdAt M j 0 ≠ 2) (c : cellOf M j = gdAt M j 1 + 1) : InRun M a (cellOf M j) := by
-  have k1 := first_mono D h1 (Nat.le_of_lt h2)
-  have k2 := first_mono D (i := j + 1) h2 (Nat.le_refl _)
+  have k1 := first_mono (p := 0) (fun i _ => D i) (Nat.zero_le _) h1 (Nat.le_of_lt h2)
+  have k2 := first_mono (p := 0) (fun i _ => D i) (i := j + 1) (Nat.zero_le _) h2 (Nat.le_refl _)
   rw [(D j h2).next, size, ite_eq_right g] at k2
   show gdAt M (pointAt M a).decl 1 < _ ∧ _ ≤ gdAt M (pointAt M (a + 1)).decl 1
   omega
@@ -194,7 +169,7 @@ theorem not_led {j : Nat} (hj : j < constCount M) (high : 2 ^ 31 ≤ gcAt M j 6)
 
 theorem no_brought {G : Ghost} : GateR.Brought M w (rd M .ci) G := by
   refine ⟨fun j hj high e => absurd e (not_led K hj high), fun i hi g high e => ?_⟩
-  have := first_mono K.stores.wf (i := i + 1) hi (Nat.le_refl _)
+  have := first_mono (p := 0) (fun i _ => K.stores.wf i) (i := i + 1) (Nat.zero_le _) hi (Nat.le_refl _)
   rw [(K.stores.wf i hi).next, size, ite_eq_right (by omega), K.stores.last] at this
   exact absurd e (not_led K (by omega) high)
 
@@ -206,7 +181,7 @@ structure RunIn (C : Fixed Φ) (M : Mem) (a : Nat) (w : Nat → Tree) (m : Mem) 
   frozen : rd M .gl 157 = levelCount M
   count : levelCount M ≤ levelCount m
   fine : Fine m
-  decls : ∀ i < (pointAt M (a + 1)).decl, DeclWf M i
+  few : (pointAt M (a + 1)).decl ≤ declCount M
   owns : ∀ j, (pointAt M a).decl ≤ j → j < (pointAt M (a + 1)).decl → IsOwn M j → OwnOk M M w m j
   names : ∀ x ≤ lastName M, rd m .ci x = rd M .ci x ∨ ∃ j, (pointAt M a).decl ≤ j ∧ j < (pointAt M (a + 1)).decl ∧ IsOwn M j ∧
     x = gcAt M (gdAt M j 1) 0 ∧ rd m .ci x = cellOf M j
@@ -215,10 +190,59 @@ structure RunIn (C : Fixed Φ) (M : Mem) (a : Nat) (w : Nat → Tree) (m : Mem) 
   others : ∀ r, 0 < r → r ≤ constCount M → rd M .ck r ≠ 0 →
     (∀ j, (pointAt M a).decl ≤ j → j < (pointAt M (a + 1)).decl → IsProof M j → r ≠ cellOf M j) → rd m .cp r = rd M .cp r
 
+/-- The memory of the first process, before a run. -/
+structure Aside (M m : Mem) : Prop where
+  col : ∀ c, c ≠ .st → c ≠ .na → c ≠ .gl → ∀ i, rd m c i = rd M c i
+  gl : ∀ i < 2 ^ 32, i ∉ earlyGls → rd m .gl i = rd M .gl i
+
+structure Says (C : Fixed Φ) (M : Mem) (f : File) : Prop where
+  record : C.record = ownRecord M
+  rank : C.rank = rowOf M
+  out : C.out = outAt M
+  pf : C.pf = f.proof
+  /-- The kernel has room for the levels that column `xb` and `SORT` allow. -/
+  use : ∀ x ≤ lastName M, ∀ ls, (∀ l ∈ ls, l.depth ≤ rd M .xb x + 1) → C.use (nameOf M x) ls
+  sort : ∀ l, l.depth ≤ SORT → C.sort l
+  proper : Φ.Proper
+  blocks : C.toKernel.Blocks
+
+/-- Every row of the term table of a process keeps to the levels that the budget is made for. -/
+theorem Says.uses (S : Says C M f) (T : Fixes M m) {t : Nat} (h : Wf m t) : (treeOf m t).Uses C.use C.sort := by
+  induction h with
+  | @pair t _ h1 h2 h3 _ _ i1 i2 =>
+    rw [treeOf]; dsimp only
+    rw [ite_eq_left h2, ite_eq_left h3]
+    split
+    · exact ⟨i1, i2⟩
+    split
+    · exact ⟨i1, i2⟩
+    rw [ite_eq_left (by omega)]; exact ⟨i1, i2⟩
+  | letE _ h1 h2 _ i1 => rw [tree_let h1 (h2 0 (by decide)) (h2 1 (by decide)) (h2 2 (by decide))]; exact ⟨i1 0 (by decide), i1 1 (by decide), i1 2 (by decide)⟩
+  | proj _ h1 _ h3 _ i1 => rw [tree_proj h1 h3]; exact i1
+  | @leaf t _ h1 h2 h3 h4 =>
+    rw [tree_leaf h1 h2 h3, leafOf]
+    split
+    · trivial
+    split
+    · exact S.sort _ (h4.2.1 ‹_›).2
+    split
+    · obtain ⟨q1, q2⟩ := h4.2.2.1 ‹_›
+      rw [T.name]
+      refine S.use _ (by rw [← show lastName m = lastName M from T.last]; exact q1) _ fun l hl => ?_
+      obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hl
+      rw [← T.col .xb (by decide)]; exact (q2 i hi).2
+    split
+    · trivial
+    split <;> trivial
+
+def origin (K : Gated M f w Φ) (S : Says C M f) (N : Numbered M nm) : Origin C :=
+  ⟨nm, M, w, f, N.inj, N.name, K.stores, K.passed, K.found, K.marked, S.record, S.rank, S.pf, S.proper, S.blocks⟩
+
 theorem SharedBut.fixes (h : SharedBut M m) (h0 : rd M .gl 157 = levelCount M) (h1 : levelCount M ≤ levelCount m) : Fixes M m where
   col c hc := h.col c ((by decide : ∀ c ∈ meaningCols, c ∈ sharedCols ∧ c ≠ .na ∧ c ≠ .cu) c hc)
   last := h.count 144 (by decide)
-  rl := h0 ▸ h.levels
+  rl := h0 ▸ h.levels .rl (.inl rfl)
+  dp := h0 ▸ h.levels .dp (.inr rfl)
   more := h1
 
 theorem SharedBut.file_term (h : SharedBut M m) (K : Fixes M m) {t : Nat} (ht : t < 2 ^ 30) (hw : Wf M t) : Wf m t ∧ treeOf m t = treeOf M t :=
@@ -229,14 +253,14 @@ theorem SharedBut.grown (h : SharedBut M m) (h0 : rd M .gl 157 ≤ levelCount m)
   h.trans ⟨fun c hc _ _ => g.cols c ((by decide : ∀ c ∈ sharedCols, c ∈ fileCols) c hc) ((by decide : ∀ c ∈ sharedCols, c ∉ newCols) c hc),
     fun i _ => g.cols .cu (by decide) (by decide) i,
     fun i hi _ => g.gl i ((by decide +kernel : ∀ i ∈ sharedGl, i ∈ fileGls) i hi) ((by decide : ∀ i ∈ sharedGl, i ∉ [35, 37]) i hi),
-    g.low, fun i hi => g.levels i (by rw [h.count 157 (by decide)] at hi; omega)⟩
+    g.low, fun c hc i hi => g.levels c hc i (by rw [h.count 157 (by decide)] at hi; omega)⟩
 
 theorem RunIn.grown (h : RunIn C M a w m) (g : Grown m m') : RunIn C M a w m' := by
   obtain ⟨f, t⟩ := g.fine h.fine
   have c := g.cols .cp (by decide) (by decide)
   refine ⟨h.shared.grown (h.frozen ▸ h.count) g,
     h.claims.move (fun c hc => g.cols c (by revert c; decide) (by revert c; decide)) (fun i hi => g.gl i ((by decide +kernel : ∀ i ∈ 144 :: claimGls, i ∈ fileGls) i hi)
-      ((by decide : ∀ i ∈ 144 :: claimGls, i ∉ [35, 37]) i hi)), h.frozen, Nat.le_trans h.count g.more.1, f, h.decls, fun j h1 h2 h3 => ?_, fun x hx => ?_, fun j h1 h2 h3 h4 => ?_, fun r h1 h2 h3 h4 => (c r).trans (h.others r h1 h2 h3 h4)⟩
+      ((by decide : ∀ i ∈ 144 :: claimGls, i ∉ [35, 37]) i hi)), h.frozen, Nat.le_trans h.count g.more.1, f, h.few, fun j h1 h2 h3 => ?_, fun x hx => ?_, fun j h1 h2 h3 h4 => ?_, fun r h1 h2 h3 h4 => (c r).trans (h.others r h1 h2 h3 h4)⟩
   · obtain ⟨o1, o2, o3⟩ := h.owns j h1 h2 h3
     exact ⟨o1, ⟨Nat.lt_of_lt_of_le o2.1 g.more.2, t _ _ o2.1 o2.2⟩, fun k => let ⟨a, e, b1, b2, b3, b4⟩ := o3 k
       ⟨a, e, b1, Nat.lt_of_lt_of_le b2 g.more.2, t e _ b2 b3, b4⟩⟩
@@ -248,41 +272,40 @@ theorem file_levels (K : Gated M f w Φ) (T : Fixes M m) (e : levelCount m = lev
   rw [e] at hi
   simpa only [LevelWf, show lastName m = lastName M from T.last, T.rl i hi] using K.stores.levels i i0 hi
 
-theorem run_in (K : Gated M f w Φ) (A : AtRest C M m) (h0 : rd M .gl 157 = levelCount M) (old : ∀ e < rd M .gl 36, ∃ t, Held M e t)
+theorem run_in (K : Gated M f w Φ) (dM : Deep M) (A : AtRest C M m) (h0 : rd M .gl 157 = levelCount M) (old : ∀ e < rd M .gl 36, ∃ t, Held M e t)
     (R : RunRead M (pointAt M a) (pointAt M (a + 1)) s σ υ m') (X : RunLeft M m a m' υ) (le : υ.Le τ)
-    (hw : ∀ i < declCount M, ∀ v, Cites M i v → τ.terms[v]? = some (w v)) : RunIn C M a w m' := by
-  obtain ⟨_, -, D, -⟩ := R.agree.decls
+    (hw : ∀ i < declCount M, ∀ v, Cites M i v → τ.terms[v]? = some (w v)) (few : (pointAt M (a + 1)).decl ≤ declCount M) : RunIn C M a w m' := by
   obtain ⟨v, vt, V⟩ := X.proofs
-  have vw : ∀ i < (pointAt M (a + 1)).decl, i < declCount M → ∀ c, Cites M i c → w c = v c := fun i h1 h2 c hc =>
-    Option.some.inj ((hw i h2 c hc).symm.trans (le _ _ (vt i h1 c hc)))
+  have vw : ∀ i, (pointAt M a).decl ≤ i → i < (pointAt M (a + 1)).decl → ∀ c, Cites M i c → w c = v c := fun i h1 h2 c hc =>
+    have ⟨b1, b2⟩ := X.placed.back i h1 h2
+    Option.some.inj ((hw i (Nat.lt_of_lt_of_le h2 few) c hc).symm.trans (le _ _ (vt _ b1 c (b2.symm ▸ hc))))
   have Sh : SharedBut M m' := ⟨fun c hc hn hu i => (X.cols c (by revert c; decide) (by rintro rfl; revert hc; decide) i).trans (A.shared.cols c hc hn hu i),
       fun i hi => (X.cols .cu (by decide) (by decide) i).trans (A.shared.runs i hi),
       fun i hi hn => (X.gl i ((by decide : ∀ i ∈ sharedGl, i < 2 ^ 32) i hi) ((by decide : ∀ i ∈ sharedGl, i ∉ Reader.runGls) i hi)).trans (A.shared.gl i hi hn),
       fun c hc i hi => by rcases hc with rfl | rfl <;> [exact (R.like.low i hi).1; exact (R.like.low i hi).2],
-      fun i hi => (X.cols .rl (by decide) (by decide) i).trans (A.shared.levels i hi)⟩
+      fun c hc i hi => (X.cols c (by rcases hc with rfl | rfl <;> decide) (by rcases hc with rfl | rfl <;> decide) i).trans (A.shared.levels c hc i hi)⟩
   have e35 : levelCount m' = levelCount M := R.like.gl 35 (by decide)
   have T := Sh.fixes h0 (Nat.le_of_eq e35.symm)
   refine ⟨Sh, A.claims.move (fun c hc => X.cols c (by revert c; decide) (by rintro rfl; revert hc; decide)) fun i hi => X.gl i ((by decide : ∀ i ∈ 144 :: claimGls, i < 2 ^ 32) i hi)
-      ((by decide : ∀ i ∈ 144 :: claimGls, i ∉ Reader.runGls) i hi), h0, Nat.le_of_eq e35.symm, ⟨⟨fun t _ h1 h2 h3 => ?_, R.rows⟩, file_levels K T e35⟩, D, fun j h1 h2 h3 => ?_, fun x hx => ?_, fun j h1 h2 h3 h4 => ?_, fun r r0 r1 h h' => ?_⟩
+      ((by decide : ∀ i ∈ 144 :: claimGls, i ∉ Reader.runGls) i hi), h0, Nat.le_of_eq e35.symm, ⟨⟨fun t _ h1 h2 h3 => ?_, R.rows⟩, file_levels K T e35, T.deep e35 dM⟩, few, fun j h1 h2 h3 => ?_, fun x hx => ?_, fun j h1 h2 h3 h4 => ?_, fun r r0 r1 h h' => ?_⟩
   · by_cases h : t < 2 ^ 30
     · obtain ⟨_, q⟩ := old t (by rw [← Sh.count 36 (by decide)]; exact h1 h)
       exact (Sh.file_term T h q.reps.wf).1
     · obtain ⟨_, q⟩ := R.rest t (h2 (by omega)) (by omega) h3
       exact q.reps.wf
   · have O := V.own j h1 h2 h3
-    have lt := decl_lt K D h2 O.const
     have c := cellOf_eq O.const K.stores.small.2.1
     obtain ⟨g1, g2, -⟩ := id h3
     refine ⟨O.const, ?_, fun g => ?_⟩
-    · rw [vw j h2 lt _ (.inr (.inl ⟨g1, by omega⟩)), ← A.shared.col .ct (by decide)]; exact O.type
-    · rw [vw j h2 lt _ (.inr (.inr ⟨g, by have := (O.value g).1; omega⟩))]
+    · rw [vw j h1 h2 _ (.inr (.inl ⟨g1, by omega⟩)), ← A.shared.col .ct (by decide)]; exact O.type
+    · rw [vw j h1 h2 _ (.inr (.inr ⟨g, by have := (O.value g).1; omega⟩))]
       obtain ⟨v1, e, v2, v3, v4, v5⟩ := O.value g
       refine ⟨v1, e, ?_, v3, v4, v5⟩
       rw [← A.values _ (by omega) (by have := O.const; omega) h3.2.2 (.inl trivial)]; exact v2
   · refine (V.names x).imp (fun e => e.trans (A.names x hx)) fun ⟨j, h1, h2, h3, h4, h5, _⟩ => ⟨j, h1, h2, h3, ?_, h5⟩
     have := K.stores.small.1
     rwa [Nat.mod_eq_of_lt (by omega)] at h4
-  · rw [vw j h2 h4 _ (.inl ⟨h3.1, rfl⟩)]; exact V.put j h1 h2 h3
+  · rw [vw j h1 h2 _ (.inl ⟨h3.1, rfl⟩)]; exact V.put j h1 h2 h3
   · have s := K.stores.small.2.1
     exact (V.rest r (by omega) h').trans (A.values r r0 r1 h (.inl trivial))
 
@@ -319,11 +342,11 @@ theorem RunIn.brought {G : Ghost} (H : RunIn C M a w m) (K : Gated M f w Φ) (hG
     rw [← cellOf_eq O.const s]; exact hG O.type.2
   · have k := K.stores.wf i hi
     have hj : gdAt M i 1 < constCount M := by
-      have := first_mono K.stores.wf (i := i + 1) hi (Nat.le_refl _)
+      have := first_mono (p := 0) (fun i _ => K.stores.wf i) (i := i + 1) (Nat.zero_le _) hi (Nat.le_refl _)
       rw [k.next, size, ite_eq_right (by omega), K.stores.last] at this; omega
     obtain ⟨i', h1, h2, o, q⟩ := H.source K hj high e
     have O := H.owns i' h1 h2 o
-    obtain rfl := one_const K.stores.wf (decl_lt K H.decls h2 O.const) hi (by have := o.1; omega) (by omega) q
+    obtain rfl := one_const K.stores.wf (Nat.lt_of_lt_of_le h2 H.few) hi (by have := o.1; omega) (by omega) q
     obtain ⟨v1, n, v2, -, v3, v4⟩ := O.value g
     rw [← cellOf_eq O.const s, v2, Nat.add_sub_cancel]
     exact ⟨v1, hG v3, v4⟩
@@ -332,7 +355,7 @@ theorem run_inv (K : Gated M f w Φ) (S : Says C M f) (H : RunIn C M a w m') (on
     (hn : Numbered M nm) (hz : ZeroSucc M nm)
     (sup : SharedBut M m' → SameValues M m' False → FileNames M nm (startGhost nm pn m') → GateR.Points M (rd m' .ci) →
       GateR.Brought M w (rd m' .ci) (startGhost nm pn m') →
-      ((∀ v, 1 < v → Is m' v → FormOk m' (startGhost nm pn m') C.B v) → RedRows m' (startGhost nm pn m') C.B) ∧ TypeTab Φ m' (startGhost nm pn m')) :
+      ((∀ v, 1 < v → Is m' v → FormOk C.B m' (startGhost nm pn m') v) → RedRows m' (startGhost nm pn m') C.B) ∧ TypeTab Φ m' (startGhost nm pn m')) :
     SameValues M m' False ∧ (∀ r, 0 < r → r ≤ constCount M → OfProof M r → rd m' .cp r ≠ rd M .cp r → InRun M a r) ∧ @Inv Φ m' (startGhost nm pn m') C.B (full (origin K S hn) pn) := by
   have Sh := H.shared
   have T := Sh.fixes H.frozen H.count
@@ -353,11 +376,12 @@ theorem run_inv (K : Gated M f w Φ) (S : Says C M f) (H : RunIn C M a w m') (on
       · rfl
     · obtain ⟨h1, h2⟩ := low ht h
       exact term_some.mpr ⟨by omega, h1, h2⟩
-  have D := H.decls
+  have D : ∀ i < (pointAt M (a + 1)).decl, DeclWf M i := fun i h => K.stores.wf i (Nat.lt_of_lt_of_le h H.few)
   have own : ∀ j, (pointAt M a).decl ≤ j → j < (pointAt M (a + 1)).decl → IsProof M j → ∀ r, r = cellOf M j → 0 < r → r ≤ constCount M →
       ∃ p, C.pf (constName M (r - 1)) = some p ∧ (startGhost nm pn m').term (rd m' .cp r - 1) = some p := fun j h1 h2 h3 r e r0 r1 => by
     subst e
-    obtain ⟨g1, g2, g3⟩ := proof_row K D h2 h3 r1 r0
+    have g1 := Nat.lt_of_lt_of_le h2 H.few
+    obtain ⟨g2, g3⟩ := proof_row r1 r0
     obtain ⟨n, q1, -, q2⟩ := H.proofs j h1 h2 h3 g1
     refine ⟨w (gdAt M j 5), ?_, ?_⟩
     · rw [S.pf, g3, Nat.add_sub_cancel]
@@ -381,7 +405,7 @@ theorem run_inv (K : Gated M f w Φ) (S : Says C M f) (H : RunIn C M a w m') (on
   · have s := K.stores.small.2.1
     by_cases g : ∃ j, (pointAt M a).decl ≤ j ∧ j < (pointAt M (a + 1)).decl ∧ IsProof M j ∧ r = cellOf M j
     · obtain ⟨j, h1, h2, h3, rfl⟩ := g
-      obtain ⟨-, -, g3⟩ := proof_row K D h2 h3 r1 r0
+      obtain ⟨-, g3⟩ := proof_row r1 r0
       exact in_run D h1 h2 (by rcases h3.1 with e | e <;> omega) g3
     · exact absurd (H.others r r0 r1 (by rcases h with h | h <;> omega) fun j h1 h2 h3 h4 => g ⟨j, h1, h2, h3, h4⟩) h'
   refine start_inv (o := origin K S hn) rest hn' hl hz' hu back {
@@ -399,7 +423,8 @@ theorem run_inv (K : Gated M f w Φ) (S : Says C M f) (H : RunIn C M a w m') (on
       obtain ⟨p1, p2, p3, -, rfl⟩ := ownRecord_some h
       exact ⟨q1, q2, by rw [Sh.col .co (by decide)]; exact q3,
         fun e => (q4 (by rw [rowName_eq p1 (by have := K.stores.small.2.1; omega), gcAt, Sh.col .gc (by decide)] at e; exact e)).move (fun c hc => Sh.col c (by revert c; decide)) (val r p1 p2 p3)⟩
-    quot := fun q hq => by rw [C.blocks]; exact K.passed.quot_checked hq
+    uses := fun t tt h => by obtain ⟨h1, h2, rfl⟩ := term_some.mp h; exact S.uses T h2
+    quot := fun q hq => C.okQuot hq (K.passed.eq_line hq)
     lits := H.claims.lits, litTyped := H.claims.litTyped, native := H.claims.native rest hn' small, litNames := H.claims.litNames rest hn' small one
     reds := sup.1, types := sup.2 } {
     cells := fun c hc => Sh.col c (by revert c; decide)
@@ -448,7 +473,7 @@ theorem owed_rest (K : Gated M f w Φ) {G : Ghost} (H : RunIn C M a w m) (hs : S
         have c := cellOf_eq O s
         have nm : ownName m₁ (cellOf M j) = x := by
           rw [ownName, gc, c, Nat.add_sub_cancel, q1]; rfl
-        have g := P.gone (cellOf M j) ((inRun_eq hs).mpr (in_run H.decls h1 h2 (by have := o.1; omega) c))
+        have g := P.gone (cellOf M j) ((inRun_eq hs).mpr (in_run (fun i h => K.stores.wf i (Nat.lt_of_lt_of_le h H.few)) h1 h2 (by have := o.1; omega) c))
           ⟨by rw [c1]; exact o.2.2, by rw [gc, c, Nat.add_sub_cancel]; exact o.2.1⟩ (by rw [nm, ci]; exact q2)
         rw [nm] at g
         rw [g, own j h1 h2 o q1]

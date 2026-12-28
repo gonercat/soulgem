@@ -7,9 +7,7 @@ public import Soulgem.Checker.Blocks.CellTerm
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Stat B] [Need B] [Tabs B] {P : Fn → Stmt} {n : Nat} {m : Mem} {G : Ghost} {l : Loc} {I : Nat}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Stat B] [Need B] [Tabs B] {P : Fn → Stmt} {n : Nat} {m : Mem} {G : Ghost} {l : Loc} {I : Nat}
   {ps : List Name} {us : List RawLevel} {b : Nat → Nat} {S : List Fn}
 
 theorem teleAt_length (T : Nat → Option Tree) (q k : Nat) : (teleAt T b q k).length = k := by simp [teleAt]
@@ -30,9 +28,9 @@ theorem under_succ {T : Nat → Option Tree} {Γ : List Tree} {q j : Nat} :
     under T b Γ q (j + 1) = tmAt T (b (q + 2 * j)) :: under T b Γ q j := by
   simp [under, teleAt, List.range_succ]
 
-def SortedAt (B : Blocks Φ) [Stat B] [Need B] [Tabs B] (ps : List Name) (us : List RawLevel) (I : Nat) (Γ : List Tree) (A : Tree) (v : RawLevel)
+def SortedAt (B : Judge Φ) [Stat B] [Need B] [Tabs B] (ps : List Name) (us : List RawLevel) (I : Nat) (Γ : List Tree) (A : Tree) (v : RawLevel)
     (m : Mem) (G : Ghost) : Prop :=
-  Lies A Γ.length ∧ (Owed m G B → v.levelsIn ps = true ∧ SortIn B ps us Γ A v) ∧ Sees B m G I A
+  Lies A Γ.length ∧ (Due B m G I → v.levelsIn ps = true ∧ SortIn (Need.worlds B) ps us Γ A v) ∧ Sees B m G I A
 
 theorem SortedAt.stays (Γ : List Tree) (A : Tree) (v : RawLevel) : Stays B (SortedAt B ps us I Γ A v) :=
   Stays.and (Stays.pure _) (Stays.and (Stays.owed _) (Stays.sees _ _))
@@ -40,9 +38,9 @@ theorem SortedAt.stays (Γ : List Tree) (A : Tree) (v : RawLevel) : Stays B (Sor
 def BoundBy (ps : List Name) (us : List RawLevel) (T : Nat → Option Tree) (u : Nat) (v : RawLevel) : Prop :=
   u ≠ noBound → LevelEq ((lvAt T u).subst ps us) .zero ∨ LevelLe (v.subst ps us) ((lvAt T u).subst ps us)
 
-def TeleOk (B : Blocks Φ) [Stat B] [Need B] [Tabs B] (ps : List Name) (us : List RawLevel) (I : Nat) (T : Nat → Option Tree) (Γ : List Tree)
+def TeleOk (B : Judge Φ) [Stat B] [Need B] [Tabs B] (ps : List Name) (us : List RawLevel) (I : Nat) (T : Nat → Option Tree) (Γ : List Tree)
     (u : Nat) (xs : List (Tree × RawLevel)) (m : Mem) (G : Ghost) : Prop :=
-  ∀ (j : Nat) x, xs[j]? = some x → SortedAt B ps us I (Γ ++ (xs.take j).map Prod.fst) x.1 x.2 m G ∧ (Owed m G B → BoundBy ps us T u x.2)
+  ∀ (j : Nat) x, xs[j]? = some x → SortedAt B ps us I (Γ ++ (xs.take j).map Prod.fst) x.1 x.2 m G ∧ (Due B m G I → BoundBy ps us T u x.2)
 
 theorem TeleOk.stays (T : Nat → Option Tree) (Γ : List Tree) (u : Nat) (xs) : Stays B (TeleOk B ps us I T Γ u xs) :=
   fun hI S h j x hx => ⟨SortedAt.stays _ _ _ hI S (h j x hx).1, Stays.owed _ hI S (h j x hx).2⟩
@@ -62,7 +60,7 @@ theorem wp_tele (T : Terms B) (C : ∀ k < n, StepCalls B P k) (hO : Spares P ou
   let V : Nat → Loc → Prop := fun j l' => ∃ a', l' = set (set (set l i j) x a') d (Γ.length + j)
   refine wp_seq (wp_set (wp_rounds (i := i) (N := k) (As := fun j => under G.term b Γ q j) (V := fun l' => V (l' i) l')
     (C := fun j m' G' => SortedAt B ps us I (Γ ++ (teleAt G.term b q j).map Prod.fst) (tmAt G.term (b (q + 2 * j))) (lvAt G.term (b (q + 2 * j + 1))) m' G' ∧
-      (Owed m' G' B → BoundBy ps us G.term u (lvAt G.term (b (q + 2 * j + 1)))))
+      (Due B m' G' I → BoundBy ps us G.term u (lvAt G.term (b (q + 2 * j + 1)))))
     (fun j => Stays.and (SortedAt.stays _ _ _) (Stays.owed _)) (by simpa [under, teleAt] using h) (by simp [set, Exp.eval]) ?_ ?_ ?_ ?_))
   · refine ⟨l x, funext fun y => ?_⟩
     simp only [set, Exp.eval, ite_true]
@@ -92,7 +90,7 @@ theorem wp_tele (T : Terms B) (C : ∀ k < n, StepCalls B P k) (hO : Spares P ou
         Lies A (under G.term b Γ q j).length → fs = .sort (under G.term b Γ q j) A v :: gs → (u ≠ noBound → ∃ w, G.term u = some (.sort w) ∧ .le v w ∈ gs) →
         wp P (fun _ => True) k' (i ≔ &i ⊞ #1) (fun m' l' => Ends B ps us I b m₁ G₁ (under G.term b Γ q (j + 1)) (fun m' G' =>
           SortedAt B ps us I (Γ ++ (teleAt G.term b q j).map Prod.fst) (tmAt G.term (b (q + 2 * j))) (lvAt G.term (b (q + 2 * j + 1))) m' G' ∧
-          (Owed m' G' B → BoundBy ps us G.term u (lvAt G.term (b (q + 2 * j + 1))))) m' ∧ V (l' i) l' ∧ l' i = j + 1) m₂
+          (Due B m' G' I → BoundBy ps us G.term u (lvAt G.term (b (q + 2 * j + 1))))) m' ∧ V (l' i) l' ∧ l' i = j + 1) m₂
           (set (set (set (set l i j) x (q + 2 * j)) d (Γ.length + j)) d As'.length) := by
       rintro A v gs rfl t1 t2 t3 rfl t4
       have a1 : tmAt G.term (b (q + 2 * j)) = A := by simp [tmAt, t1]

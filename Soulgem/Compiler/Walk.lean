@@ -5,12 +5,12 @@ namespace Soulgem.C
 open X86 X86.Ops
 open R (Exp Cnd Stmt Fn Col Mem Loc rd wr)
 
-variable {G : Glob} {A : Act} {m m' : Mem} {ls ls' : Nat → Loc} {s : MachineData} {D : Prg} {N : Nat} {st st' : St} {fs : Facts}
+variable {G : Glob} {A : Act} {m m' : Mem} {ls ls' : Nat → Loc} {s : Cpu.State} {D : Prg} {N : Nat} {st st' : St} {fs : Facts}
 
 theorem Owe.mono {M : Nat} (h : Owe G N st s) (hm : M ≤ N) : Owe G M st s := Ctx.Sf.mono h (by split <;> omega)
 
-theorem valH_ok {o : Opd} {v : Nat} {e : Exp} {w : Width} (h : valH fs w o v e = true) (H : ∀ f ∈ fs, f.Ok A m ls s) :
-    o.val w s (e.eval m (ls v) % 2 ^ w.bits) := by
+theorem valH_ok {o : Opd} {v : Nat} {e : Exp} {w : Nat} (h : valH fs w o v e = true) (H : ∀ f ∈ fs, f.Ok A m ls s) :
+    o.val w s (e.eval m (ls v) % 2 ^ w) := by
   unfold valH at h
   split at h
   · have h : V s _ = _ := has_ok h H
@@ -64,7 +64,7 @@ theorem mapO_ok {α β : Type} {f : α → Option β} : ∀ {l : List α} {r : L
 variable (hG : G.Ok) (hD : D.Ok G) (hA : A.Ok G)
 include hG hD hA
 
-theorem chk_ok : ∀ {n N k : Nat} {t : Stmt} {h : H} {st : St} {r : List St} {m : Mem} {ls : Nat → Loc} {s : MachineData},
+theorem chk_ok : ∀ {n N k : Nat} {t : Stmt} {h : H} {st : St} {r : List St} {m : Mem} {ls : Nat → Loc} {s : Cpu.State},
     (∀ N' < N, ∀ f F, D.fn f = some F → Contract G D N' f F) → chk D n k t h st = some r → Rel G A st.dep st.fs m ls s →
     (∀ m' ls', Ev D.P t m (ls k) (.go m' (ls' k)) → (∀ j < k, ls' j = ls j) → Go G A N r m' ls') →
     (∀ m' s', Ev D.P t m (ls k) (.stop m') → End G A m' s' → G.X.Sf N D.stop s') → Owe G N st s := by
@@ -125,12 +125,10 @@ theorem chk_ok : ∀ {n N k : Nat} {t : Stmt} {h : H} {st : St} {r : List St} {m
             obtain rfl := of_decide_eq_true hw
             rw [hD.L] at h1
             have ha := cellH_ok h1 hr.fs
-            refine .of (s_st (fit_wd c) (hD.code _ _ hc) (congrArg some ha) (valH_ok h2 hr.fs) (fun h => absurd ?_ h) ?_)
-            · have := hr.mem c (i.eval m (ls k) % 2 ^ 32) (Nat.lt_of_lt_of_le (Nat.mod_lt _ (by decide)) (cells_ge c).1)
-              unfold Has at this; rw [this]; rfl
-            · refine (Go.land hG hD (l := [_]) (K _ ls .store (fun _ _ => rfl)) _ (.head _) _ ?_).sf rfl
-              rw [← (size_wd c).1]
-              exact hr.cell hG hA (storeF_ok hr.fs)
+            refine .of (s_st (fit_wd c) (hD.code _ _ hc) (congrArg some ha) (valH_ok h2 hr.fs) fun _ => ?_)
+            refine (Go.land hG hD (l := [_]) (K _ ls .store (fun _ _ => rfl)) _ (.head _) _ ?_).sf rfl
+            rw [Nat.mod_mod, ← (size_wd c).1]
+            exact hr.cell hG hA (storeF_ok hr.fs)
           · cases e
         · cases e
       | _ => simp [chk] at e

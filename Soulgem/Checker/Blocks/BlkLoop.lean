@@ -6,16 +6,14 @@ public import Soulgem.Checker.Blocks.BlkOk
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Stat B] [Need B] [Tabs B] {P : Fn → Stmt} {n : Nat} {m m' : Mem} {G G' : Ghost} {l : Loc} {I : Nat}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Stat B] [Need B] [Tabs B] {P : Fn → Stmt} {n : Nat} {m m' : Mem} {G G' : Ghost} {l : Loc} {I : Nat}
   {ps : List Name} {us : List RawLevel} {b : Nat → Nat}
 
-def Stays (B : Blocks Φ) [Stat B] [Tabs B] (C : Mem → Ghost → Prop) : Prop :=
+def Stays (B : Judge Φ) [Stat B] [Tabs B] (C : Mem → Ghost → Prop) : Prop :=
   ∀ {m G m' G' F sp}, Inv m G B → SI m G B m' G' F sp → C m G → C m' G'
 
-theorem Stays.owed (p : Prop) : Stays B fun m G => Owed m G B → p :=
-  fun hI S h o => h (o.back S.step.grow hI.vals S.pairs)
+theorem Stays.owed {I : Nat} (p : Prop) : Stays B fun m G => Due B m G I → p :=
+  fun hI S h o => h (o.back S hI.vals)
 
 theorem Stays.sees (I : Nat) (t : Tree) : Stays B fun m G => Sees B m G I t := fun _ S h => ⟨S.seen _ _ h.1, h.2⟩
 
@@ -24,7 +22,7 @@ theorem Stays.pure (p : Prop) : Stays B fun _ _ => p := fun _ _ h => h
 theorem Stays.and {C D : Mem → Ghost → Prop} (h : Stays B C) (h' : Stays B D) : Stays B fun m G => C m G ∧ D m G :=
   fun hI S x => ⟨h hI S x.1, h' hI S x.2⟩
 
-structure In (B : Blocks Φ) [Stat B] [Need B] [Tabs B] (ps : List Name) (us : List RawLevel) (I : Nat) (b : Nat → Nat) (As : List Tree) (m : Mem) (G : Ghost) :
+structure In (B : Judge Φ) [Stat B] [Need B] [Tabs B] (ps : List Name) (us : List RawLevel) (I : Nat) (b : Nat → Nat) (As : List Tree) (m : Mem) (G : Ghost) :
     Prop where
   inv : Inv m G B
   ctx : At B m G I As
@@ -41,7 +39,7 @@ theorem In.keep {As As' : List Tree} (h : In B ps us I b As m G) {F : Nat} (S : 
 theorem In.listed {As : List Tree} (h : In B ps us I b As m G) : Listed B m G := fun p hp u hu => by
   simp only [h.bs] at hp hu; exact h.list p hp u hu
 
-def Ends (B : Blocks Φ) [Stat B] [Need B] [Tabs B] (ps : List Name) (us : List RawLevel) (I : Nat) (b : Nat → Nat) (m : Mem) (G : Ghost) (As : List Tree)
+def Ends (B : Judge Φ) [Stat B] [Need B] [Tabs B] (ps : List Name) (us : List RawLevel) (I : Nat) (b : Nat → Nat) (m : Mem) (G : Ghost) (As : List Tree)
     (C : Mem → Ghost → Prop) (m' : Mem) : Prop :=
   ∃ G', SI m G B m' G' 1 border ∧ In B ps us I b As m' G' ∧ C m' G'
 
@@ -74,8 +72,8 @@ theorem wp_rounds {c : Cnd} {s : Stmt} {i N : Nat} {As : Nat → List Tree} {V :
       omega
     exact hQ _ _ ⟨G₁, S₁, h1, h2⟩ h3 h4
 
-def Finds (B : Blocks Φ) [Stat B] [Need B] [Tabs B] (ps : List Name) (us : List RawLevel) (I : Nat) (fs : List Found1) (m : Mem) (G : Ghost) : Prop :=
-  ∀ f ∈ fs, (Owed m G B → f.Holds B ps us) ∧ ∀ A ∈ f.terms, Sees B m G I A
+def Finds (B : Judge Φ) [Stat B] [Need B] [Tabs B] (ps : List Name) (us : List RawLevel) (I : Nat) (fs : List Found1) (m : Mem) (G : Ghost) : Prop :=
+  ∀ f ∈ fs, (Due B m G I → f.Holds B ps us) ∧ ∀ A ∈ f.terms, Sees B m G I A
 
 variable {S : List Fn}
 

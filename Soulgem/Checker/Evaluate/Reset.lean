@@ -6,9 +6,11 @@ public import Soulgem.Checker.Evaluate.Spec
 
 @[expose] public section
 
+set_option linter.unusedSectionVars false
+
 namespace Soulgem.R
 
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {X : Fn → Stmt} {n : Nat} {m m' : Mem} {G G' : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {X : Fn → Stmt} {n : Nat} {m m' : Mem} {G G' : Ghost}
 
 theorem Drop.core (hI : Core m G B) (D : Drop m G m' G') (hs : ser m' < 2 ^ 32) (hn : nav m' ≤ TOP) :
     Core m' G' B := by
@@ -99,13 +101,23 @@ theorem Drop.core (hI : Core m G B) (D : Drop m G m' G') (hs : ser m' < 2 ^ 32) 
     nv := by have := hI.nv; have := hI.blank.1; rw [d3, g5]; omega
     vsp := by omega }
 
+def Stmt.onlyCol (c : Col) : Stmt → Bool := all fun
+  | .store c' _ _ => decide (c' = c)
+  | .call .. => false
+  | _ => true
+
+theorem wp_only {P : Fn → Stmt} {n : Nat} {c : Col} {s : Stmt} (h : s.onlyCol c) {m : Mem} {l : Loc} {Q : Mem → Loc → Prop}
+    (hQ : ∀ m' l', (∀ c', c' ≠ c → ∀ i, rd m' c' i = rd m c' i) → Q m' l') :
+    wp P (fun _ => True) n s Q m l :=
+  wp_mono (wp_all (J := fun m' _ => ∀ c', c' ≠ c → ∀ i, rd m' c' i = rd m c' i) (fun _ j => j)
+    (fun h j c' hc i => (rd_wr_col (by cases of_decide_eq_true h; exact hc) ..).trans (j c' hc i))
+    (fun _ _ _ _ _ _ _ _ h _ => (Bool.false_ne_true h).elim) (fun _ _ => trivial) h
+    fun _ _ _ => rfl) hQ
+
 theorem reset_drop {P : Fn → Stmt} {l : Loc} (G : Ghost) (hs : ser m < 2 ^ 32) :
     wp P (fun _ => True) n resetP (fun m' _ => Drop m G m' (G.fresh (ser m')) ∧ ser m' < 2 ^ 32 ∧ nav m' ≤ TOP) m l := by
-  refine wp_seq (wp_set (wp_seq (wp_loop (fun m' _ => ∀ c, c ≠ .sl → ∀ i, rd m' c i = rd m c i) (fun _ _ _ => rfl) ?_ ?_)))
-  · intro k _ m' l h _
-    exact wp_seq (wp_store (wp_set fun c hc i => (rd_wr_col hc _ _ _ _).trans (h c hc i)))
-  · intro m₁ l h _
-    refine wp_seq (wp_set (wp_seq (wp_need fun h1 => ?_)))
+  refine wp_seq (wp_only (c := .sl) (s := resetP.clear) (by decide) fun m₁ l h => ?_)
+  · refine wp_seq (wp_set (wp_seq (wp_need fun h1 => ?_)))
     evloc [h .gl (by decide) 2] at h1
     repeat step
     locals

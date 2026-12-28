@@ -7,9 +7,7 @@ public import Soulgem.Checker.Blocks.RecClass
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Stat B] [Need B] [Tabs B] {m M : Mem} {G : Ghost} {b : Nat → Nat} {q I : Nat} {us : List RawLevel} {ps : List Name}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Stat B] [Need B] [Tabs B] {m M : Mem} {G : Ghost} {b : Nat → Nat} {q I : Nat} {us : List RawLevel} {ps : List Name}
   {T : Nat → Option Tree} {r : RawBlock} {fl : File} {k : Nat × Nat}
 
 variable (hI : Inv m G B) [H : FileHost B M fl] (L : Linked Φ M G.term b q r) (N : ∀ g ≤ b (q + 6), NumsOk b M (groupCell b q g))

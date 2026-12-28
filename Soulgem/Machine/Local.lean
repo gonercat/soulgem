@@ -1,6 +1,4 @@
-import Soulgem.Machine.Decode
-
-set_option autoImplicit true
+import Soulgem.Machine.CpuLocal
 
 namespace Soulgem.X86
 
@@ -18,6 +16,8 @@ def bytesOf : Nat → Nat → List UInt8
 
 theorem length_bytesOf (N n : Nat) : (bytesOf N n).length = n := by
   induction n generalizing N <;> simp [bytesOf, *]
+
+set_option autoImplicit true
 
 theorem bytesOf_add (N k j : Nat) : bytesOf N (k + j) = bytesOf N k ++ bytesOf (N >>> (8 * k)) j := by
   induction k generalizing N with

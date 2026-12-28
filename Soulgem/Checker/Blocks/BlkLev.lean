@@ -7,9 +7,9 @@ public import Soulgem.Checker.Records.Lev
 
 namespace Soulgem.R.Blk
 
-open Metalean Levels
+open Levels
 
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {nm pn : Nat → Name} {P : Fn → Stmt} {n : Nat}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {nm pn : Nat → Name} {P : Fn → Stmt} {n : Nat}
 
 theorem leqv_step (hP : ∀ f ∈ ops, P f = Levels.prog f) (hT : Fits nm pn B) (inj : Function.Injective pn) : LeqvSpec B P n := by
   intro m G a b x y h ha hb

@@ -10,8 +10,6 @@ the field of a string is a byte array literal, that of a byte array is an array 
 
 namespace Soulgem.R
 
-open Metalean
-
 variable {Φ : Table}
 
 /-- `n` cells of the names' bytes from `a` on. -/
@@ -30,7 +28,7 @@ def listTree : List UInt8 → Tree
   | b :: bs => .app (.app (.app (.const `List.cons [.zero]) u8) (byteTree b)) (listTree bs)
 
 /-- What the file's definitions make of literals. -/
-structure LitLaw (B : Blocks Φ) : Prop where
+structure LitLaw (B : Judge Φ) : Prop where
   str : ∀ s : String, Red B (.proj `String 0 (.lit (.str s))) (.lit (.bytes s.toUTF8.data.toList))
   data : ∀ bs, Red B (.proj `ByteArray 0 (.lit (.bytes bs))) (.app (.app (.const `Array.mk [.zero]) u8) (listTree bs))
   size : ∀ bs, Red B (.app (.const `ByteArray.size []) (.lit (.bytes bs))) (.lit (.nat bs.length))
@@ -47,7 +45,7 @@ def litLevel (i : Nat) : Bool := (litNames.getD i (.anonymous, false)).2
 
 /-- Texts are read off the cells, and a counter that is not 0 has its name, once the file has been found to
 define literals as the kernel does. -/
-structure LitTab (B : Blocks Φ) (m : Mem) (G : Ghost) : Prop where
+structure LitTab (B : Judge Φ) (m : Mem) (G : Ghost) : Prop where
   str : ∀ a n, G.leaf 3 a n = some (textTree m a n)
   bytes : ∀ a n, G.leaf 4 a n = some (.lit (.bytes (blob m a n)))
   names : ∀ i < 9, rd m .gl (70 + i) ≠ 0 → LitLaw B ∧ rd m .gl (70 + i) < 2 ^ 32 ∧ rd m .gl 79 < 2 ^ 32 ∧
@@ -57,7 +55,7 @@ theorem blob_congr {m m' : Mem} (h : ∀ i, rd m' .nb i = rd m .nb i) (a n : Nat
   simp only [blob, h]
 
 /-- One owner's table. -/
-@[reducible] def litTab (B : Blocks Φ) : Tabs B where
+@[reducible] def litTab (B : Judge Φ) : Tabs B where
   holds m G := LitTab B m G
   keep _ _ g _ s q _ h := by
     have e := blob_congr (q.1 .nb (by decide))
@@ -110,12 +108,12 @@ def litcallP : Stmt :=
         (0 ≔ #0)))
     (0 ≔ #0)
 
-variable {B : Blocks Φ} [Tabs B] {X : Fn → Stmt} {n : Nat} {m m' m₁ : Mem} {G G' G₁ : Ghost}
+variable {B : Judge Φ} [B.Lawful] [Tabs B] {X : Fn → Stmt} {n : Nat} {m m' m₁ : Mem} {G G' G₁ : Ghost}
 
 /-! ### Values of one tree -/
 
 /-- `v` is a value of `t`. -/
-def Stands (m : Mem) (G : Ghost) (B : Blocks Φ) (v : Nat) (t : Tree) : Prop := Ok (B := B) m G (fun _ s => s = t) v
+def Stands (m : Mem) (G : Ghost) (B : Judge Φ) (v : Nat) (t : Tree) : Prop := Ok (B := B) m G (fun _ s => s = t) v
 
 omit [Tabs B] in
 theorem Stands.fwd (K : Grow m G m' G') (W : Vals m G) {v t} (h : Stands m G B v t) : Stands m' G' B v t :=

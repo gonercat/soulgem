@@ -5,17 +5,19 @@ public import Soulgem.Checker.Equality.Grow
 
 @[expose] public section
 
+set_option linter.unusedSectionVars false
+
 namespace Soulgem.R
 
-open Metalean
+open Judge.Lawful
 
-variable {Φ : Table} {B : Blocks Φ} [Stat B] [Tabs B] {X : Fn → Stmt} {k sp : Nat} {m m' m₀ : Mem} {G G' G₀ : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Stat B] [Tabs B] {X : Fn → Stmt} {k sp : Nat} {m m' m₀ : Mem} {G G' G₀ : Ghost}
   {v r x y z D C a b n : Nat} {Q : Mem → Loc → Prop} {l : Loc} {W : Named B}
 
 theorem SI.toStep (S : SI m G B m' G' border sp) (h : sp ≤ 2 ^ 31) : Step m G B m' G' sp :=
   { S.step with cx := fun i hi => if h' : i < border then S.step.cx i h' else S.kept i (Nat.le_of_not_lt h') hi (by omega) }
 
-def SortTy (m : Mem) (G : Ghost) (B : Blocks Φ) (v r : Nat) : Prop := ∀ (W : Named B) n u, Fill m G W v u → W.Good u →
+def SortTy (m : Mem) (G : Ghost) (B : Judge Φ) (v r : Nat) : Prop := ∀ (W : Named B) n u, Fill m G W v u → W.GoodE u →
   u.Below n → HasSort m G r W u
 
 section
@@ -31,9 +33,9 @@ theorem ty_var (hk : kind m v = 5) : TypeOfOk m G B v (rd m .va v) := by
   intro W n u f g b
   cases f with
   | @var _ A u h1 h2 h3 h4 =>
-    have s := (atom_typed (B := B) (rd m .vb v) A).1
+    have s : Supp B (.atom (rd m .vb v) A) A := .of_sub (fun _ h => h) Set.subset_union_right
     have hT : W.HasType (.atom (rd m .vb v) A) A := g.1.2 (rd m .vb v, A) (.inl rfl)
-    exact .inl ⟨u, h4, h3.1.sat (s.sat g.1), b.supp (s.trans h3.1), hT.red (s.sat g.1) h3⟩
+    exact .inl ⟨u, h4, h3.1.sat (s.sat g.1), b.supp (s.trans h3.1), World.HasType.red hT (s.sat g.1) h3⟩
   | _ => omega
 
 theorem ty_lam (hk : kind m r = 11) (hv : rd m .va r = v) : TypeOfOk m G B v r :=
@@ -44,8 +46,16 @@ theorem ty_only {t T : Tree} (h : TyOnly B t T) (f : ∀ (W : Named B) u, Fill m
   intro W n u f' g b
   obtain rfl := f W u f'
   have hT := h.2 W.toWorld g.1 g.2
-  obtain ⟨x, h1, h2⟩ := hr.2 W T rfl (hT.good (h.1.sat g.1))
-  exact .inl ⟨x, h1, h2.1.sat (h.1.sat g.1), b.supp (h.1.trans h2.1), hT.red (h.1.sat g.1) h2⟩
+  obtain ⟨x, h1, h2⟩ := hr.2 W T rfl (World.IsType.good (regular hT) (h.1.sat g.1))
+  exact .inl ⟨x, h1, h2.1.sat (h.1.sat g.1), b.supp (h.1.trans h2.1), World.HasType.red hT (h.1.sat g.1) h2⟩
+
+theorem SortTy.up (h : SortTy m G B D x) {A u : Tree} (tA : W.IsType A) (sA : W.Sat A) (f : Fill m G W D u) (r : W.Red A u) :
+    ∃ l, SortV m G x l ∧ W.up.HasType A (.sort l) := by
+  have g := World.Good.up (r.good (tA.good sA))
+  obtain ⟨N, hN⟩ := u.atoms_bound
+  obtain ⟨l, s, t⟩ := h W.up N u f.up g hN
+  have r' : W.up.Red A u := r.above (.up .refl)
+  exact ⟨l, s, term (symm (r'.eq (World.Good.up (tA.good sA)).good)) t⟩
 
 theorem ty_pi (V : Vals m G) (iv : Is m v) (iD : Is m D) (hB : BindV m G B 2 v) (hD : DomV m G B v D) (hy : IsVar m y D k)
     (bv : bnd m v ≤ k) (bD : bnd m D ≤ k) (hC : BodV m G B v y C) (hx : SortTy m G B D x) (hz : SortTy m G B C z)
@@ -53,40 +63,34 @@ theorem ty_pi (V : Vals m G) (iv : Is m v) (iD : Is m D) (hB : BindV m G B 2 v) 
   intro W n t f g _
   obtain ⟨A, b, rfl⟩ := hB W t f
   change Fill m G W v (.pi A b) at f
-  change W.Good (.pi A b) at g
+  change W.GoodE (.pi A b) at g
   show HasTy m G n r W (.pi A b)
-  have ⟨sA, _⟩ := sat_parts (A := A) (b := b) rfl rfl g.1
-  obtain ⟨T', S, e2, hT⟩ := id g.2
-  obtain ⟨A₁, C₁, e3, rfl, -⟩ := World.tr_pi e2
-  obtain ⟨_, _, hA, -, -⟩ := hT.forallE_ty_inv
-  have gA : W.Good A := ⟨sA, _, _, e3, hA⟩
-  have cA : A.Closed := fun j h => f.closed j (.inl h)
-  obtain ⟨uD, fD, rD⟩ := hD W 2 A b f gA
-  obtain ⟨N, hN⟩ := exists_below uD
-  obtain ⟨l₁, s1, t1⟩ := hx W N uD fD (rD.good gA) hN
-  have tA := t1.unred gA rD
-  obtain ⟨P, P', hP, e, sP, te, nm, fy, old⟩ := open_var V hy iD bD sA ⟨_, e3, _, hA⟩ cA rD fD [.pi A b]
+  have gt := g.good.2
+  have ⟨sA, sb⟩ := sat_parts (A := A) (b := b) rfl rfl g.1
+  have tA := pi_dom gt
+  obtain ⟨uD, fD, rD⟩ := hD W 2 A b f (tA.good sA)
+  obtain ⟨l₁, s1, t1⟩ := hx.up tA sA fD rD
+  obtain ⟨P, hP, sP, e, nm, fy, old⟩ := open_var V hy iD bD sA tA (fun j h => f.closed j (.inl h)) rD fD [.pi A b]
   have nb : (k, P) ∉ b.atoms := fun h => nm _ (.head _) (.inr h)
-  obtain ⟨g2, -⟩ := World.arrow_pi (w := W.toWorld) hP e sP g e2 te nb
-  obtain ⟨uC, fC, rC⟩ := hC (W.push k P hP) 2 A b _ (old v _ (.head _) iv bv f) fy g2
-  obtain ⟨N', hN'⟩ := exists_below uC
-  obtain ⟨l₂, s2, t2⟩ := hz _ N' uC fC (rC.good g2) hN'
+  have tb := pi_body hP gt e nb
+  have sb' := World.push_sat hP sP sb nb
+  obtain ⟨uC, fC, rC⟩ := hC (W.push k P hP) 2 A b _ (old v _ (.head _) iv bv f) fy (tb.good sb')
+  obtain ⟨l₂, s2, t2⟩ := hz.up (W := W.push k P hP) tb sb' fC rC
   obtain ⟨l, s3, q⟩ := hr _ _ s1 s2
-  exact s3.ty (sort_conv (pi_sort g.2 tA hP e te nb (t2.unred g2 rC)) q)
+  have uP := World.up_isType hP
+  have t2 : (W.up.push k P uP).HasType (b.inst (.atom k P)) (.sort l₂) :=
+    World.HasType.up_push (w := W.toWorld) hP uP t2
+  have t := pi_sort t1 uP (fun _ _ => World.up_defEq e) nb t2
+  exact s3.ty (sort_conv (World.HasType.down (w := W.toWorld) t (pi_type gt) g.2) q)
 
-theorem _root_.Soulgem.World.Good.projArg {w : World B} {S : Name} {i : Nat} {e : Tree} (h : w.Good (.proj S i e)) : w.Good e := by
-  obtain ⟨s, t', T, e1, hT⟩ := h
-  have s' : Supp B (.proj S i e) e := .of_sub Set.subset_union_right subset_rfl
-  simp only [World.tr, go, Option.ite_none_right_eq_some, Option.map_eq_some_iff] at e1
-  obtain ⟨-, a', e2, rfl⟩ := e1
-  obtain ⟨A, ha⟩ := proj_major w.builds.envWF hT
-  exact ⟨s'.sat s, a', A, e2, ha⟩
+theorem _root_.Soulgem.World.Good.projArg {w : World B} {S : Name} {i : Nat} {e : Tree} (h : w.Good (.proj S i e)) : w.GoodE e :=
+  ⟨(Supp.of_sub (B := B) (t := .proj S i e) Set.subset_union_right subset_rfl).sat h.1, proj_major h.2⟩
 
-def TyFin (B : Blocks Φ) [Tabs B] (m : Mem) (G : Ghost) (v sp : Nat) (m' : Mem) (l : Loc) : Prop :=
-  ∃ G', Step m G B m' G' sp ∧ (l 0 ≠ 0 → Is m' (l 0) ∧ TypeOfOk m' G' B v (l 0))
+def TyFin (B : Judge Φ) [Tabs B] (m : Mem) (G : Ghost) (v sp : Nat) (m' : Mem) (l : Loc) : Prop :=
+  ∃ G', Step m G B m' G' sp ∧ (l 0 ≠ 0 → Is m' (l 0) ∧ TypeOfOk m' G' B v (l 0) ∧ kind m v ≠ 14)
 
-theorem TyFin.put (S : Step m G B m' G' sp) (i : Is m' r) (h : TypeOfOk m' G' B v r) : TyFin B m G v sp m' (set l 0 r) :=
-  ⟨G', S, fun _ => by simp only [set, ite_true]; exact ⟨i, h⟩⟩
+theorem TyFin.put (S : Step m G B m' G' sp) (i : Is m' r) (h : TypeOfOk m' G' B v r) (hk : kind m v ≠ 14 := by omega) : TyFin B m G v sp m' (set l 0 r) :=
+  ⟨G', S, fun _ => by simp only [set, ite_true]; exact ⟨i, h, hk⟩⟩
 
 variable (O : Outs0 B X)
 include O
@@ -125,7 +129,7 @@ theorem imax_ok : ImaxSpec B (IP X) k := by
     have h2 := h'.2
     rw [K.va iv, K.vb iv, K.ghost.leaf h] at h2
     simpa using h2.symm
-  rw [e ia hu h1, e ib hu' h2]; exact fun {_} lv => hl lv
+  rw [e ia hu h1, e ib hu' h2]; exact fun lv => hl lv
 
 theorem sortOf_wp {e : Exp} {t : Nat} (ht : ∀ j < k, TypeofSpec B (IP X) j) (hI : Inv m G B) (he : e.eval m l = v) (iv : Is m v)
     (et : l t = sp) (d : t ≠ x) (hs : border ≤ sp) (hsp : sp ≤ 2 ^ 31)
@@ -180,19 +184,19 @@ theorem fresh_wp (hI : Inv m G B) (iD : Is m D) (l3 : l 3 = D)
   exact hQ m₂ G₂ y b (fun F sp => .all S₂ a₂) i₂ ⟨y1, y3, y4⟩ b1 b2 _ (by simp only [set, ite_true])
 
 def AppY (m : Mem) (G : Ghost) (v : Nat) (H : Named B → Tree → Prop) (N : Nat) (W : Named B) (h : Tree) (as : List Tree) : Prop :=
-  H W h ∧ as.length = cnt m v ∧ (∀ j (hj : j < as.length), Fill m G W (arg m v j) as[j]) ∧ W.Good (h.apps as) ∧ (h.apps as).Below N
+  H W h ∧ as.length = cnt m v ∧ (∀ j (hj : j < as.length), Fill m G W (arg m v j) as[j]) ∧ W.GoodE (h.apps as) ∧ (h.apps as).Below N
 
 theorem past_end {H : Named B → Tree → Prop} {s g J q : Nat} {E₂ : Nat → Nat} {ss : Tree}
     (ht : ∀ j < k, TypeofSpec B (IP X) j) (hI : Inv m₀ G₀ B) (S : SI m₀ G₀ B m G border sp) (iv : Is m₀ v)
     (hs : border ≤ sp) (hsp : sp ≤ 2 ^ 31) (l0 : l 0 = v) (A : Here (AppY m₀ G₀ v H) 0 sp m G l s g J q E₂ ss)
-    (hF : ∀ (W : Named B) u, Fill m₀ G₀ W v u → ∃ h as, u = h.apps as ∧ H W h ∧ as.length = cnt m₀ v ∧
+    (k14 : kind m₀ v ≠ 14) (hF : ∀ (W : Named B) u, Fill m₀ G₀ W v u → ∃ h as, u = h.apps as ∧ H W h ∧ as.length = cnt m₀ v ∧
       ∀ j (hj : j < as.length), Fill m₀ G₀ W (arg m₀ v j) as[j]) :
     wp (IP X) (fun _ => True) k (pastArgs 0 ;; typeAt 12 7 8 9 10 ;; 0 ≔ &12) (TyFin B m₀ G₀ v sp) m l := by
   have K := S.step.grow
   have c := K.cnt iv
   refine wp_seq (pastArgs_wp O ht S.step.inv hs (.inl rfl) l0 (K.is iv) A ?_ ?_)
   · rintro N W h as ⟨-, h1, h2, h3, h4⟩
-    refine ⟨h1.trans c.symm, fun j hj => ?_, h3, h4⟩
+    refine ⟨h1.trans c.symm, fun j hj => ?_, World.GoodE.good h3, h4⟩
     have hj' := h1 ▸ hj
     rw [K.argOf iv (hI.vals v iv) hj']
     exact (h2 j hj).fwd K hI.vals ((hI.vals v iv).args j hj').1
@@ -230,8 +234,8 @@ theorem typeofNew_wp (ht : ∀ j < k, TypeofSpec B (IP X) j) (hp : ∀ j < k, Pr
       (fun m' G' l' K e => ?_) (by evloc) (fun m' l' e => ?_) ?_ fun m₁ G₁ s g J q E₂ ss l₁ S₁ A₁ e₁ => ?_))
     · evloc [e 0 (by decide) (by decide) (by decide) (by decide) (by decide)]; exact K.va iv
     · evloc [e 1 (by decide) (by decide) (by decide) (by decide) (by decide)]
-    · rintro N W h as ⟨rfl, -, -, g, -⟩; exact ⟨rfl, g.head.1⟩
-    · refine past_end O ht hI S₁ iv hs hsp (by rw [e₁ 0 rfl]; evloc) A₁ fun W u f => ?_
+    · rintro N W h as ⟨rfl, -, -, g, -⟩; exact ⟨rfl, World.GoodE.head g⟩
+    · refine past_end O ht hI S₁ iv hs hsp (by rw [e₁ 0 rfl]; evloc) A₁ (by omega) fun W u f => ?_
       cases f with
       | capp as _ h2 h3 h4 =>
         rw [hcon] at h2; cases h2
@@ -251,11 +255,11 @@ theorem typeofNew_wp (ht : ∀ j < k, TypeofSpec B (IP X) j) (hp : ∀ j < k, Pr
     refine wp_seq (wp_set (wp_seq (openFn_wp O le (past_lasts (Y := AppY m G v fun W h => Fill m G W (rd m .va v) h) (i := 0))
       S₁.step.inv (by evloc) (by evloc) i₁ (by decide) (by decide) hs hsp ?_ ?_)))
     · rintro N W h as ⟨f, -, -, g, b⟩
-      exact h₁ W N h (f.fwd S₁.step.grow V ih) g.head (below_apps b).1
+      exact h₁ W N h (f.fwd S₁.step.grow V ih) (World.GoodE.head g) (below_apps b).1
     intro m₂ G₂ s g J q E₂ A b l₂ S₂ lt U a7 a8 a9 a10 e₂
     refine past_end O ht hI (S₁.trans S₂ le rs) iv hs hsp
       (by rw [e₂ 0 (by decide) (by decide) (by decide) (by decide) (by decide)]; evloc)
-      ⟨a7, a8, a9, a10, U.mode, Nat.le_of_lt lt, U.term, U.frame, U.got⟩ fun W u f => ?_
+      ⟨a7, a8, a9, a10, U.mode, Nat.le_of_lt lt, U.term, U.frame, U.got⟩ (by omega) fun W u f => ?_
     cases f with
     | happ as _ h2 h3 h4 => exact ⟨_, as, rfl, h2, h3, h4⟩
     | _ => omega
@@ -352,7 +356,7 @@ theorem typeofNew_wp (ht : ∀ j < k, TypeofSpec B (IP X) j) (hp : ∀ j < k, Pr
       have f₁ := h'.fwd K₁ V ic
       have b' : Tree.Below n _ := fun k C hk => b k C hk
       exact h₂ W n _ ⟨_, f₁.fwd S₂.grow S₁.step.inv.vals (K₁.is ic), .refl _⟩
-        ((h₁ W n _ f₁ g.projArg b').fwd S₂.grow S₁.step.inv.vals i₁) g.projArg.1 b'
+        ((h₁ W n _ f₁ g.good.projArg b').fwd S₂.grow S₁.step.inv.vals i₁) g.good.projArg.1 b'
     | _ => omega
   · -- a sort
     have hk : kind m v = 1 := hk
@@ -368,7 +372,7 @@ theorem typeofNew_wp (ht : ∀ j < k, TypeofSpec B (IP X) j) (hp : ∀ j < k, Pr
     cases f.back T.step.grow V iv with
     | leaf _ _ h _ =>
       rw [hk, hu] at h; cases h
-      exact s₂.ty (sort_conv ((sort_typed u).2 W.toWorld g.1) hl)
+      exact s₂.ty (sort_conv (sort (sort_room g.2)) hl)
     | _ => omega
   · -- a literal
     have hk : kind m v = 2 ∨ kind m v = 3 ∨ kind m v = 4 := by
@@ -400,13 +404,13 @@ theorem typeof_ok (ht : ∀ j < k, TypeofSpec B (IP X) j) (hp : ∀ j < k, Projt
     (typeofNew_wp O ht hp hI iv hs hsp) ?_))))))
   · evloc at h
     evloc
-    exact ⟨G, .refl hI sp, fun _ => (O.hosts.get hI.tabs).types v iv h⟩
+    exact ⟨G, .refl hI sp, fun _ => ⟨((O.hosts.get hI.tabs).types v iv h).1, ((O.hosts.get hI.tabs).types v iv h).2.1⟩⟩
   rintro m' l' ⟨G', S, h⟩ e
   have e : l' 16 = v := e 16 rfl
-  refine wp_when (fun h1 => wp_store ?_) fun _ => ⟨G', S, h⟩
+  refine wp_when (fun h1 => wp_store ?_) fun _ => ⟨G', S, fun h0 => ⟨(h h0).1, (h h0).2.1⟩⟩
   evloc [e] at h1 ⊢
-  obtain ⟨i, t⟩ := h h1.2
-  have S' := m4_step (F := sp) O.hosts S.inv (S.grow.is iv) (by omega) i t
+  obtain ⟨i, t, k14⟩ := h h1.2
+  have S' := m4_step (F := sp) O.hosts S.inv (S.grow.is iv) (by omega) i ⟨t, fun h => absurd ((S.grow.kind iv).symm.trans h) k14⟩
   exact ⟨G', S.trans S' (Nat.le_refl _), fun _ => ⟨S'.grow.is i, t.fwd S'.grow S.inv.vals (S.grow.is iv) i⟩⟩
 
 end Soulgem.R

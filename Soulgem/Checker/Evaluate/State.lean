@@ -8,11 +8,11 @@ frame. -/
 
 @[expose] public section
 
+set_option linter.unusedSectionVars false
+
 namespace Soulgem.R
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful]
 
 def idxOf (w : Nat) : Nat := w / 2 ^ 27 % 2 ^ 31
 def fnOf (w : Nat) : Nat := w / 2 ^ 31 % 2 ^ 31
@@ -21,10 +21,6 @@ def argOf (w : Nat) : Nat := w % 2 ^ 31
 def pushN (v : Nat) (E : Nat → Nat) : Nat → Nat
   | 0 => v
   | j + 1 => E j
-
-def digits (f : Nat → Nat) : Nat → Nat
-  | 0 => 0
-  | n + 1 => digits f n + f n * (2 ^ 32) ^ n
 
 def opv (op x y : Nat) : Nat :=
   if op = 0 then x + y else if op = 1 then x - y else if op = 2 then x &&& y else if op = 3 then x ||| y else x ^^^ y
@@ -75,10 +71,10 @@ structure TermOk (t : Nat) (tt : Tree) : Prop where
   node : NodeOk m G t tt
   mask : (rd m .mk t).testBit 30 = false → ∀ i, tt.reads i ↔ i < 30 ∧ (rd m .mk t).testBit i
   /-- a wide mask only bounds the variables from above -/
-  wide : (rd m .mk t).testBit 30 = true → ∀ i, tt.reads i → i < rng m t ∧ (i < 16 → (rd m .mk t).testBit i)
+  wide : (rd m .mk t).testBit 30 = true → ∀ i, tt.reads i → i < rng m t ∧ (i < 14 → (rd m .mk t).testBit i)
   plain : rd m .mk t < 2 ^ 31 → ∀ ps us, tt.instL ps us = tt
 
-def MemoOk (B : Blocks Φ) (t : Nat) (tt : Tree) (E : Nat → Nat) (I v : Nat) : Prop :=
+def MemoOk (B : Judge Φ) (t : Nat) (tt : Tree) (E : Nat → Nat) (I v : Nat) : Prop :=
   (∀ i, tt.reads i → Is m (E (i - lowest tt))) ∧
     Ok (B := B) m G (Cl m G tt (fun i => E (i - lowest tt)) I) v
 
@@ -101,7 +97,7 @@ def CoreOk (v : Nat) : Prop := kind m v = 6 ∨ kind m v = 7 → epoch m < rd m 
 def ScopeOk (i : Nat) : Prop := rd m .sp i ≤ ser m ∧ ∀ E I, G.hist (rd m .sp i) = some (E, I) →
   G.hist (rd m .ss i) = some (pushN (rd m .sv i) E, I)
 
-def KeptOk (B : Blocks Φ) (i : Nat) : Prop := ∀ tt E I, G.term (rd m .ft i) = some tt →
+def KeptOk (B : Judge Φ) (i : Nat) : Prop := ∀ tt E I, G.term (rd m .ft i) = some tt →
   G.hist (rd m .fk i) = some (E, I) → MemoOk m G B (rd m .ft i) tt E I (rd m .fv i)
 
 def num (a n : Nat) : Nat := if n = 0 then a else digits (fun i => rd m .av (a + i)) n
@@ -119,7 +115,7 @@ def DigsAt (v : Nat) : Prop := kind m v = 2 → ∀ n k, rd m .vb v = 2 ^ 31 + n
   ∃ s < 1024, rd m .vm v = placeOf s ∧ n ≤ 2 ^ 17 ∧
     (rd m .av (ownerOf s) = v → digits (fun i => rd m .av (rd m .vm v + i)) n = k)
 
-structure Core (B : Blocks Φ) : Prop where
+structure Core (B : Judge Φ) : Prop where
   lits : (∀ c, G.name (rd m .gl 6) = some c → c = `Nat.zero) ∧
     (∀ c, G.name (rd m .gl 7) = some c → c = `Nat.succ) ∧ ∀ a c us, G.con a 0 = some (c, us) → us = []
   nums : ∀ a n t, G.leaf 2 a n = some t → NumLeaf m G a n t
@@ -170,7 +166,7 @@ def Ghost.Same (G G' : Ghost) : Prop :=
 def Later (m : Mem) (G : Ghost) (m' : Mem) (G' : Ghost) : Prop :=
   R.ser m ≤ R.ser m' ∧ ∀ k x, G'.hist k = some x → G.hist k = some x ∨ R.ser m < k
 
-class Tabs (B : Blocks Φ) where
+class Tabs (B : Judge Φ) where
   holds : Mem → Ghost → Prop
   keep : ∀ {m m' G G'}, Core m G B → Core m' G' B → Grow m G m' G' → epoch m' = epoch m → G.Same G' →
     Quiet m m' → Later m G m' G' → holds m G → holds m' G'
@@ -178,7 +174,7 @@ class Tabs (B : Blocks Φ) where
 
 variable [Tabs B]
 
-structure Inv (B : Blocks Φ) [Tabs B] : Prop extends Core m G B where
+structure Inv (B : Judge Φ) [Tabs B] : Prop extends Core m G B where
   tabs : Tabs.holds B m G
 
 def Kept (m m' : Mem) (F sp : Nat) : Prop :=
@@ -186,7 +182,7 @@ def Kept (m m' : Mem) (F sp : Nat) : Prop :=
 
 def Tops (m m' : Mem) : Prop := ∀ i, TOP ≤ i → i < 2 ^ 32 → rd m' .av i = rd m .av i
 
-structure Step (B : Blocks Φ) [Tabs B] (m' : Mem) (G' : Ghost) (F : Nat) : Prop where
+structure Step (B : Judge Φ) [Tabs B] (m' : Mem) (G' : Ghost) (F : Nat) : Prop where
   inv : Inv m' G' B
   grow : Grow m G m' G'
   cx : ∀ i < F, rd m' .cx i = rd m .cx i
@@ -259,11 +255,6 @@ theorem TermOk.grow (K : Grow m G m' G') {t tt} (h : TermOk m G t tt) : TermOk m
       simpa only [e, K.fixed .ld (by simp)] using this
     | str h1 h2 => exact .str (e ▸ h1) (by rw [e]; exact K.ghost.leaf h2)
     | bytes h1 h2 => exact .bytes (e ▸ h1) (by rw [e]; exact K.ghost.leaf h2)
-
-theorem digits_congr {f g : Nat → Nat} {n : Nat} (h : ∀ i < n, f i = g i) : digits f n = digits g n := by
-  induction n with
-  | zero => rfl
-  | succ n ih => rw [digits, digits, ih fun i hi => h i (Nat.lt_succ_of_lt hi), h n (Nat.lt_succ_self n)]
 
 theorem num_congr {a n : Nat} (h : n ≠ 0 → ∀ i < n, rd m' .av (a + i) = rd m .av (a + i)) :
     num m' a n = num m a n := by

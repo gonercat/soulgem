@@ -8,21 +8,6 @@ public import Soulgem.Theory.Blocks.Unnest
 
 namespace Soulgem
 
-open Metalean
-
-abbrev Spelts := List.Forall₂ Spelt
-
-theorem Spelt.symm {t u : Tree} (h : Spelt t u) : Spelt u t := by
-  induction h with
-  | refl => exact .refl _
-  | app _ _ h1 h2 => exact .app h1 h2
-  | lam _ _ h1 h2 => exact .lam h1 h2
-  | pi _ _ h1 h2 => exact .pi h1 h2
-  | sort h => exact .sort fun lv => (h lv).symm
-  | const h => exact .const fun lv => (h lv).symm
-  | proj _ h => exact .proj h
-  | letE _ _ _ h1 h2 h3 => exact .letE h1 h2 h3
-
 theorem Spelt.trans {t u v : Tree} (h : Spelt t u) : Spelt u v → Spelt t v := by
   induction h generalizing v with
   | refl => exact id
@@ -37,13 +22,6 @@ theorem Spelt.trans {t u v : Tree} (h : Spelt t u) : Spelt u v → Spelt t v := 
     cases h with
     | refl => exact .letE (h1 (.refl _)) (h2 (.refl _)) (h3 (.refl _))
     | letE h4 h5 h6 => exact .letE (h1 h4) (h2 h5) (h3 h6)
-
-theorem Spelt.names {t u : Tree} (h : Spelt t u) : t.names = u.names := by
-  induction h with
-  | refl | sort | const => rfl
-  | proj _ ih => simp only [Tree.names, ih]
-  | app _ _ h1 h2 | lam _ _ h1 h2 | pi _ _ h1 h2 => simp only [Tree.names, h1, h2]
-  | letE _ _ _ h1 h2 h3 => simp only [Tree.names, h1, h2, h3]
 
 theorem Spelt.lift {s : Nat} {t u : Tree} (h : Spelt t u) : ∀ c, Spelt (t.lift s c) (u.lift s c) := by
   induction h with
@@ -81,51 +59,6 @@ theorem Spelt.puts {W W' : Nat → Tree} (hW : ∀ i, Spelt (W i) (W' i)) {t u :
   | const h => exact fun _ => .const h
   | proj _ h => exact fun d => .proj (h d)
   | letE _ _ _ h1 h2 h3 => exact fun d => .letE (h1 d) (h2 d) (h3 _)
-
-def SameLevels (us vs : List RawLevel) : Prop := ∀ {ℓ : Nat} (lv : Name → Metalean.Level ℓ), us.map (·.eval lv) = vs.map (·.eval lv)
-
-theorem subst_eval {ps : List Name} {us vs : List RawLevel} (h : SameLevels us vs) {ℓ : Nat} (lv : Name → Metalean.Level ℓ) (l : RawLevel) :
-    (l.subst ps us).eval lv = (l.subst ps vs).eval lv := by
-  induction l with
-  | zero => rfl
-  | succ a ih => simp only [RawLevel.subst, RawLevel.eval, ih]
-  | max a b h1 h2 | imax a b h1 h2 => simp only [RawLevel.subst, RawLevel.eval, h1, h2]
-  | param u =>
-    have h1 := congrArg (·[ps.idxOf u]?) (h lv)
-    simp only [List.getElem?_map] at h1
-    simp only [RawLevel.subst, List.getD_eq_getElem?_getD]
-    cases h2 : us[ps.idxOf u]? <;> cases h3 : vs[ps.idxOf u]? <;> simp only [h2, h3, Option.map_some, Option.map_none, reduceCtorEq, Option.some.injEq] at h1
-    · rfl
-    · exact h1
-
-theorem instL_spelt {ps : List Name} {us vs : List RawLevel} (h : SameLevels us vs) (t : Tree) : Spelt (t.instL ps us) (t.instL ps vs) := by
-  induction t with
-  | atom | bvar | lit => exact .refl _
-  | sort l => exact .sort fun lv => subst_eval h lv l
-  | const c ls =>
-    refine .const fun lv => ?_
-    simp only [List.map_map]
-    exact List.map_congr_left fun l _ => subst_eval h lv l
-  | app _ _ h1 h2 => exact .app h1 h2
-  | lam _ _ h1 h2 => exact .lam h1 h2
-  | pi _ _ h1 h2 => exact .pi h1 h2
-  | letE _ _ _ h1 h2 h3 => exact .letE h1 h2 h3
-  | proj _ _ _ h => exact .proj h
-
-theorem Spelt.spine {t u : Tree} (h : Spelt t u) : ∀ {as bs}, Spelts as bs →
-    Spelt (t.spine as).1 (u.spine bs).1 ∧ Spelts (t.spine as).2 (u.spine bs).2 := by
-  induction h with
-  | refl t =>
-    induction t with
-    | app f a ih => exact fun h => ih (.cons (.refl a) h)
-    | _ => exact fun h => ⟨.refl _, h⟩
-  | app _ h2 ih _ => exact fun h => ih (.cons h2 h)
-  | lam h1 h2 => exact fun h => ⟨.lam h1 h2, h⟩
-  | pi h1 h2 => exact fun h => ⟨.pi h1 h2, h⟩
-  | sort h1 => exact fun h => ⟨.sort h1, h⟩
-  | const h1 => exact fun h => ⟨.const h1, h⟩
-  | proj h1 => exact fun h => ⟨.proj h1, h⟩
-  | letE h1 h2 h3 => exact fun h => ⟨.letE h1 h2 h3, h⟩
 
 namespace Tree
 

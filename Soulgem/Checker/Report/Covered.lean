@@ -1,15 +1,13 @@
 module
 
 public import Soulgem.Theory.Gate.Link
-public import Soulgem.Theory.Gate.Single
+public import Soulgem.Theory.Gate.GateHome
 
 @[expose] public section
 
 namespace Soulgem
 
 open File (standardAxioms)
-open Metalean
-
 variable {Φ : Table} {f : File}
 
 theorem Tree.uses_consts {t : Tree} {n : Name} (h : n ∈ t.uses) : Φ.home n ∈ t.consts Φ := by
@@ -296,7 +294,7 @@ theorem home_decl {b : Name} (hb : Φ.home b ∈ Φ.safe) {d : Decl} (hd : d ∈
     cases hp _ h4
 
 section
-variable {B : Blocks Φ} {rank : Name → Nat} {out : Name → Bool} (hm : ∀ c ∈ Φ.safe, Mark B rank out c (f.proof c))
+variable {Ok : Name → Option Tree → Prop} {rank : Name → Nat} {out : Name → Bool} (hm : ∀ c ∈ Φ.safe, Mark Φ Ok rank out c (f.proof c))
 include hm
 
 theorem use {d : Decl} (hd : d ∈ f.decls) (hs : d.isSafe = true) {x : Const} (hx : x ∈ d.consts) :
@@ -307,7 +305,7 @@ theorem use {d : Decl} (hd : d ∈ f.decls) (hs : d.isSafe = true) {x : Const} (
   refine ⟨hq, fun n hn => ?_⟩
   rcases h3 n hn with h | h
   · rw [h]; exact ⟨hq, .refl⟩
-  · exact ⟨((hm q hq).down _ h).1, .single h⟩
+  · exact ⟨((hm q hq).down _ h).1, .head h .refl⟩
 
 theorem needs_reaches {d : Decl} (hd : d ∈ f.decls) (hs : d.isSafe = true) {x : Const} (hx : x ∈ d.consts)
     {a b : Name} (ha : a ∈ d.names) (h : f.Needs a b) :
@@ -325,9 +323,9 @@ theorem needs_reaches {d : Decl} (hd : d ∈ f.decls) (hs : d.isSafe = true) {x 
 
 omit hP in
 theorem out_up {c y : Name} (h : Reaches Φ f.proof c y) (hy : out y = true) : c ∈ Φ.safe → out c = true := by
-  induction h using ReflTransGen.head_induction_on with
+  induction h with
   | refl => exact fun _ => hy
-  | head h _ ih => exact fun hc => (hm _ hc).outside.mpr (.inr ⟨_, h, ih ((hm _ hc).down _ h).1⟩)
+  | head h _ ih => exact fun hc => (hm _ hc).outside.mpr (.inr ⟨_, h, ih hy ((hm _ hc).down _ h).1⟩)
 
 omit hP in
 theorem out_down : ∀ k c, rank c = k → c ∈ Φ.safe → out c = true → ∃ y, Reaches Φ f.proof c y ∧ ExtraAxiom Φ y := by
@@ -354,8 +352,6 @@ theorem swap {d : Decl} (hd : d ∈ f.decls) {a t y : Name} (ha : a ∈ d.names)
 
 theorem unproved_iff {d : Decl} (hd : d ∈ f.decls) (hs : d.isSafe = true) {x : Const} (hx : x ∈ d.consts)
     {a : Name} (ha : a ∈ d.names) : f.Unproved a ↔ out (Φ.home x.name) = true := by
-  have hD : Derivable B f.proof := (AllChecked.of_marks hm).derivable
-  have hstd := extraAxiom_iff (hP.standardCopies hD)
   have hq := (hP.use hm hd hs hx).1
   constructor
   · rintro (⟨d', hd', ha', hs'⟩ | ⟨y, hy, ⟨c, u, hc, rfl⟩, hst⟩)
@@ -372,13 +368,14 @@ theorem unproved_iff {d : Decl} (hd : d ∈ f.decls) (hs : d.isSafe = true) {x :
       subst hu
       have h3 := hP.statement (mem_infos hc (.head _))
       rw [Φ.home_eq h3.2.1 h3.2.2] at h1 h2
-      refine out_up hm h2 ((hm _ h1).outside.mpr (.inl ((hstd _).mpr ⟨⟨_, _, h3.2.1⟩, fun h => hst ?_⟩))) hq
-      exact hP.standard_file hc (by simpa [StandardAxioms, standardAxioms] using h)
+      refine out_up hm h2 ((hm _ h1).outside.mpr (.inl ⟨⟨_, _, h3.2.1⟩, fun h => hst ?_⟩)) hq
+      exact (hP.standard_file h ⟨_, _, h3.2.1⟩).1
   · intro ho
     obtain ⟨y, h1, h2⟩ := out_down hm _ _ rfl hq ho
-    obtain ⟨⟨ps, A, hy⟩, hn⟩ := (hstd y).mp h2
+    obtain ⟨⟨ps, A, hy⟩, hn⟩ := h2
     have hax := hP.of_axiom hy
-    refine .inr ⟨y, ?_, ⟨_, _, hax, rfl⟩, fun h => hn (by simpa [StandardAxioms, standardAxioms] using h.1)⟩
+    refine .inr ⟨y, ?_, ⟨_, _, hax, rfl⟩, fun h => hn (hP.standard h.1 (hP.needs_usual h hy) hy fun _ ha =>
+      hP.declared (fun c hc a ha => ((hm c hc).down a ha).1) hy (.inl (Tree.names_consts ha)))⟩
     obtain ⟨r, hr⟩ := Table.mem_safe.mp hq
     have hqq := Φ.home_of_mem hr (hP.own_name hr)
     have hqd : r ≠ .quot → Φ.home x.name ∈ d.names := fun hne => by
@@ -396,15 +393,15 @@ theorem unproved_iff {d : Decl} (hd : d ∈ f.decls) (hs : d.isSafe = true) {x :
     · subst hne
       have h3 := hP.decl_iff.mpr hr
       have he := hP.eq (hP.quot_line hr).2
-      have he' : Φ.decl `Eq = some (.block (eqRaw Φ.version)) := by rw [he]; simp [Table.fixed, fixedRecord]
-      rcases ReflTransGen.cases_head h1 with e | ⟨w, k1, k2⟩
-      · rw [e, hy] at h3; cases h3
+      have he' : Φ.decl `Eq = some (.block (eqRaw Φ.version (Φ.levelOf `Eq))) := by rw [he]; simp [Table.fixed, fixedRecord]
+      rcases h1 with _ | @⟨_, w, _, k1, k2⟩
+      · rw [hy] at h3; cases h3
       · have hw : w = `Eq := by
           have : w = Φ.home `Eq := by simpa [ext, h3, hP.quot_proof h3, RawDecl.consts] using k1
           exact this.trans (Φ.home_of_declares he' (by simp [RawDecl.declares, RawBlock.names, eqRaw]))
         subst hw
-        rcases ReflTransGen.cases_head k2 with e | ⟨w, k3, -⟩
-        · rw [← e, he'] at hy; cases hy
+        rcases k2 with _ | ⟨k3, -⟩
+        · rw [he'] at hy; cases hy
         · simp only [ext, he'] at k3
           exact absurd (eq_consts he' k3.1) k3.2
     · rcases hP.swap hd ha (hqd hne) hneed with h | rfl

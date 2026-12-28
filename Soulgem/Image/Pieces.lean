@@ -4,6 +4,8 @@ import Soulgem.Image.Code
 
 namespace Soulgem.X86
 
+open Cpu (Fetched Code)
+
 structure Piece where
   at' : Nat
   N : Nat
@@ -67,9 +69,9 @@ def Cells.get : Cells → Nat → Nat
   | .one a N, i => force i fun i => (N >>> (32 * (i - a))) % 2 ^ 32
   | .two m l r, i => force i fun i => bif Nat.blt i m then l.get i else r.get i
 
-def Fetched.len : Fetched → Nat
+def _root_.Soulgem.Cpu.Fetched.len : Fetched → Nat
   | .syscall => 2
-  | .op c => c.len
+  | .op _ len => len
 
 def dec : Nat → Nat → Nat → List Fetched
   | 0, _, _ => []
@@ -98,18 +100,16 @@ end Soulgem.X86
 
 namespace Soulgem.C
 open X86 X86.Ops
+open Cpu (Fetched Code)
 
 def expects (off : Nat → Nat) (j : Nat) (l : List Item) : List Fetched := each (expect off) j l
-
-theorem dec_len (c : I) (len : Nat) (rel : Int64) : (c.dec len rel).len = len := by
-  cases c <;> first | rfl | (unfold I.dec; split <;> rfl)
 
 theorem expect_len {off : Nat → Nat} {i : Nat} {it : Item} {len : Nat} (h : steps len off i it = true) : (expect off i it).len = off (i + 1) - off i ∧ off i < off (i + 1) := by
   simp only [steps, Bool.and_eq_true, decide_eq_true_eq] at h
   refine ⟨?_, h.1.1⟩
   cases it with
   | none => have := h.2; simp only [decide_eq_true_eq] at this; simp only [expect, Fetched.len]; omega
-  | some c => exact dec_len c _ _
+  | some c => rfl
 
 theorem dec_reads {c : Code} {off : Nat → Nat} {len : Nat} : ∀ {l : List Item} {M m j : Nat}, X86.Holds c (off j) M m → dec l.length M m = expects off j l →
     (each (steps len off) j l).all id = true → ∀ (k : Nat) (hk : k < l.length), readAt c (off (j + k)) = some (expect off (j + k) l[k])
@@ -157,7 +157,7 @@ theorem items_of {p : Piece} (hp : X86.Holds M.img p.at' p.N p.n) (hl : M.img.le
   | none =>
     simp only [decide_eq_true_eq] at h5
     refine ⟨hf, ?_⟩
-    show M.e.addr _ + .ofNat 2 = M.e.addr _
+    show M.e.addr _ + .ofNat 64 2 = M.e.addr _
     rw [addr_len, h5]
   | some c =>
     intro R gs rs out d
@@ -165,8 +165,8 @@ theorem items_of {p : Piece} (hp : X86.Holds M.img p.at' p.N p.n) (hl : M.img.le
     · show M.e.addr _ + _ = M.e.addr _
       rw [addr_len, show M.off (j + k) + (M.off (j + k + 1) - M.off (j + k)) = M.off (j + k + 1) by omega]
     · simp only [ht, decide_eq_true_eq] at h5 ⊢
-      have hz : (Int64.ofInt ((M.off t : Int) - M.off (j + k + 1))).toInt = (M.off t : Int) - M.off (j + k + 1) :=
-        Int64.toInt_ofInt_of_le (by omega) (by omega)
+      have hz : (BitVec.ofInt 64 ((M.off t : Int) - M.off (j + k + 1))).toInt = (M.off t : Int) - M.off (j + k + 1) :=
+        BitVec.toInt_ofInt_eq_self (by decide) (by omega) (by omega)
       show M.e.addr (M.off (j + k + 1)) + _ = M.e.addr (M.off t)
       rw [addr_add _ _ _ (by rw [hz]; omega), hz]
       congr 1; omega

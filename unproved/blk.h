@@ -1,8 +1,8 @@
 // Not proved: the proof only confines this code (where it writes and jumps), and the theorems hold whatever values it writes. See tools/rebuild.py.
 #pragma once
 #include "view.h"
-enum { BSCELLS = 1 << 24, TABBITS = 22, LISTMAX = 1 << 21, MAXTARGETS = 2048, MAXWAY = 4096, BLOCKAT = 16 };
-enum { MAXVISIT = 1 << 20, MAXROOT = 1 << 14, MAXMOTIVES = 2048, MAXHINT = 1 << 22, MAXNEW = 1 << 21, MAXROWS = 1 << 22, MAXFRAMES = 1 << 20, MAXCTX = 1 << 14, MAXSUB = 1 << 18, MAXENV = 1 << 22, MAXSTK = 1 << 18, WALKS = 1 << 20, MAXPLAN = 1 << 16, MAXHEADS = 1 << 16 };
+enum { BSCELLS = 1 << 25, TABBITS = 24, LISTMAX = 1 << 22, MAXTARGETS = 4096, MAXWAY = 8192, BLOCKAT = 16 };
+enum { MAXVISIT = 1 << 22, MAXROOT = 1 << 14, MAXMOTIVES = 4096, MAXHINT = 1 << 22, MAXNEW = 1 << 22, MAXROWS = 1 << 23, MAXFRAMES = 1 << 21, MAXCTX = 1 << 15, MAXSUB = 1 << 18, MAXENV = 1 << 22, MAXSTK = 1 << 18, WALKS = 1 << 20, MAXPLAN = 1 << 16, MAXHEADS = 1 << 16 };
 typedef struct { u64 a, b; u32 v, stamp; } Tab;
 typedef struct { u32 name, np, x, var; } Target;
 typedef struct { u32 n, out; } Seg;
@@ -22,7 +22,7 @@ typedef struct {
   const char *bfail;
   Xf xf[64];
   Target tg[MAXTARGETS], targets[8][MAXTARGETS];
-  u32 onWay[MAXWAY], raw[2 * MAXMOTIVES], metAt[MAXROOT], root[4 * MAXROOT], visit[3 * MAXVISIT], terms[LISTMAX], need[4 * LISTMAX], list[4 * LISTMAX], hint[MAXHINT], cell[2 * BSCELLS], mask[MAXNEW], three[MAXNEW][3], frame[MAXFRAMES][8], ctx[MAXCTX], lsub[MAXSUB][2], lval[MAXNEW], lv[MAXLV][8], lvid[MAXLV][4], lvat[MAXLV], lvof[MAXLV];
+  u32 onWay[MAXWAY], raw[2 * MAXMOTIVES], metAt[MAXROOT], root[4 * MAXROOT], visit[3 * MAXVISIT], terms[LISTMAX], need[4 * LISTMAX], list[4 * LISTMAX], hint[MAXHINT], cell[2 * BSCELLS], mask[MAXNEW], three[MAXNEW][3], frame[MAXFRAMES][8], ctx[MAXCTX], lsub[MAXSUB][2], lval[MAXNEW], lv[MAXLV][8], lvid[MAXLV][4], lvat[MAXLV], lvof[MAXLV], lvval[MAXLV];
   Env env[MAXENV];
   Clo stk[MAXSTK];
   Proj projs[MAXSUB];

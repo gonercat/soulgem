@@ -65,26 +65,6 @@ def bgroupP : Stmt :=
 
 def termP (t : Exp) : Stmt := need (t ≺ #(2 ^ 31) ⋏ keptE t ⋏ .not (L .nd t ≐ #0))
 
-def codeP (d f c : Nat) : Stmt :=
-  .ite (at' (&f) 4 ≐ #1) (d ≔ L .bs (at' (&c) 4 ⊞ at' (&f) 5))
-    (need (at' (&f) 6 ≺ #(2 ^ 16)) ;; d ≔ .shl 16 (at' (&f) 5 ⊞ #2) ⊞ at' (&f) 6)
-
-def likeP : Stmt :=
-  need (L .bs (&15) ≐ L .bs (&16)) ;;
-  upto 17 (L .bs (&15)) (18 ≔ L .bs (at' (&15) 1 ⊞ .shl 2 (&17)) ;; 19 ≔ L .bs (at' (&16) 1 ⊞ .shl 2 (&17)) ;;
-    termP (&18) ;; termP (&19) ;; 18 ≔ L .nd (&18) ;; 19 ≔ L .nd (&19) ;; need (.shr 62 (&18) ≐ #2 ⋏ .shr 62 (&19) ≐ #2) ;;
-    liftP (L .bs (at' (&15) 11 ⊞ &17)) (fnE (&19)) (fnE (&18)) (&14 ⊞ at' (&0) 3 ⊞ &17) (&7)) ;;
-  .ite (at' (&15) 4 ≐ #0) (need (at' (&16) 4 ≐ #0)) (
-    need (.not (at' (&16) 4 ≐ #0) ⋏ at' (&15) 7 ≐ at' (&16) 7) ;; codeP 18 15 12 ;; codeP 19 16 13 ;; need (&18 ≐ &19) ;;
-    18 ≔ at' (&15) 2 ;; 19 ≔ at' (&16) 2 ;; termP (&18) ;; termP (&19) ;;
-    upto 17 (at' (&15) 7) (20 ≔ L .nd (&18) ;; 21 ≔ L .nd (&19) ;; need (&20 ≺ #(2 ^ 62) ⋏ &21 ≺ #(2 ^ 62)) ;;
-      liftP (L .bs (at' (&15) 12 ⊞ &17)) (argE (&21)) (argE (&20)) (&14 ⊞ at' (&0) 3 ⊞ L .bs (&15)) (&7) ;; 18 ≔ fnE (&20) ;; 19 ≔ fnE (&21)))
-
-def alikeP : Stmt :=
-  when (.not (&0 ≐ &5 ⋏ &7 ≐ #0)) (upto 8 (at' (&0) 3) (9 ≔ nth (at' (&0) 4) (&8) ;; 10 ≔ nth (at' (&5) 4) (&8) ;; need (at' (&9) 3 ≐ at' (&10) 3) ;;
-    upto 11 (at' (&9) 3) (12 ≔ nth (at' (&9) 4) (&11) ;; 13 ≔ nth (at' (&10) 4) (&11) ;; need (L .bs (&12) ≐ L .bs (&13)) ;;
-      upto 14 (L .bs (&12)) (15 ≔ L .bs (at' (&12) 2 ⊞ &14) ;; 16 ≔ L .bs (at' (&13) 2 ⊞ &14) ;; likeP))))
-
 def closeP : Stmt :=
   upto 8 (&6) (need (L .bs (&3 ⊞ &8) ≺ #(2 ^ 17))) ;;
   9 ≔ at' (&0) 8 ;; 10 ≔ .shl 3 (&9) ;;
@@ -99,14 +79,19 @@ def typesP (n p r : Exp) : Stmt :=
   upto 8 n (9 ≔ nth p (&8) ;; .call 13 .bstep [#1, &13, at' (&9) 6, at' (&9) 8, #noBound] ;; liftP (at' (&9) 7) (at' (&9) 0) (at' (&9) 6) #0 (&8) ;;
     onlyP 10 (at' (&9) 0) (&2) (&2) r (at' (&9) 10) 2)
 
-def bplaceP (rec : Stmt) : Stmt :=
+/-- `&t` is applied to the first `k` terms of the table at `a`; `&t` becomes the head. `i` and `w` are clobbered. -/
+def unappP (t i w : Nat) (k a : Exp) : Stmt :=
+  upto i k (w ≔ L .nd (&t) ;; need (&w ≺ #(2 ^ 62) ⋏ argE (&w) ≐ L .bs (a ⊞ (k ⊟ #1 ⊟ &i))) ;; t ≔ fnE (&w))
+
+def headsP : Stmt :=
+  upto 10 (at' (&0) 3) (12 ≔ nth (at' (&5) 4) (&10) ;; 13 ≔ L .bs (at' (&0) 6 ⊞ &10) ;; termP (&13) ;;
+    unappP 13 14 15 (at' (&0) 1) (at' (&0) 2) ;; need (&13 ≐ at' (&12) 13))
+
+/-- Locals: 0 container applied to its arguments, 1 its index, 2 number of variables, 3 codes, 4 block. Returns local 2. -/
+def bplaceP : Stmt :=
   5 ≔ nth (at' (&4) 7) (&1) ;; 6 ≔ at' (&4) 1 ⊞ at' (&4) 3 ;;
   need (&1 ≺ at' (&4) 6 ⋏ L .bs (&0) ≐ L .bs (&5) ⋏ at' (&0) 1 ≐ at' (&5) 1 ⋏ at' (&0) 3 ≐ at' (&5) 3 ⋏ .not (at' (&0) 3 ≐ #0) ⋏
-    at' (&0) 3 ≺ #(2 ^ 16) ⋏ .not (&6 ≐ #0) ⋏ .not (&2 ≺ &6)) ;; 7 ≔ &2 ⊟ &6 ;;
-  closeP ;; alikeP ;; rec ;;
-  .call 13 .bstep [#3, &2, L .bs (at' (&0) 6), #0, #0] ;;
-  sameP 8 (&2) (at' (&0) 5) (&3) ;; upto 8 (at' (&0) 3) (need (L .bs (at' (&0) 5 ⊞ &2 ⊞ &8) ≐ .shl 16 (&1 ⊞ #2) ⊞ &8)) ;;
-  13 ≔ &2 ;; typesP (at' (&0) 3) (at' (&0) 4) (&3) ;;
-  .call 13 .bgroup [at' (&0) 3, at' (&0) 4, at' (&0) 5, #noBound, &13, &4] ;; .call 0 .bstep [#0, &13, &2, #0, #0]
+    .not (&6 ≐ #0) ⋏ .not (&2 ≺ &6)) ;; 7 ≔ &2 ⊟ &6 ;;
+  closeP ;; headsP ;; .call 0 .bstep [#3, &2, L .bs (at' (&0) 6), #0, #0]
 
 end Soulgem.R.Blk

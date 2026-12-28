@@ -7,16 +7,14 @@ public import Soulgem.Checker.Blocks.SelfNames
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
-class TermsHost (N : Naming) {Φ : Table} (B : Blocks Φ) [Tabs B] (M : outParam Mem) : Prop where
+class TermsHost (N : Naming) {Φ : Table} (B : Judge Φ) [Tabs B] (M : outParam Mem) : Prop where
   names : ∀ {m G o}, Tabs.holds B m G → NamesWf M o → N.at_ m o = namesOf M o
   own : ∀ {ps us}, N.own ps us → Params ps us
   zero : ∀ {m G t u}, Tabs.holds B m G → G.term t = some (.sort u) → idxOf (rd m .nd t) = 0 → u = .zero
   param : ∀ {m G t u}, Tabs.holds B m G → G.term t = some (.sort u) → idxOf (rd m .nd t) ≠ 0 → rd m .rl (idxOf (rd m .nd t)) / 2 ^ 62 = 1 →
     u = .param (nameOf M (fnOf (rd m .rl (idxOf (rd m .nd t)))))
 
-variable {Φ : Table} {B : Blocks Φ} [Stat B] [Need B] [Tabs B] {P : Fn → Stmt} {m M : Mem} {G : Ghost} {l : Loc} {b : Nat → Nat} {q : Nat} {r : RawBlock}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Stat B] [Need B] [Tabs B] {P : Fn → Stmt} {m M : Mem} {G : Ghost} {l : Loc} {b : Nat → Nat} {q : Nat} {r : RawBlock}
 
 theorem Val.recE (hb : ∀ i, rd m .bs i = b i) {x j : Nat} {e : Exp} (h : Val m x l (&0) q) (q32 : q < 2 ^ 32) (hj : Val m x l e j) (j32 : j < 2 ^ 32) :
     Val m x l (Blk.recE e) (recRow b (b (q + 10)) j) := by
@@ -145,7 +143,7 @@ theorem recStartP_ok (N : Naming) [CmpHost N B] [NameHost N B] [TH : TermsHost N
   have L13 : Below 18 l l3 := L1.trans (L2.trans L3)
   have on3 : ∀ {e : Exp} {v : Nat}, Val m 5 l e v → e.eval m l3 = v := fun h => h l3 (L13.mono (by decide))
   have hle := b32 (q + 14); have hl1 := b32 (q + 1)
-  obtain ⟨f, Fr⟩ := frame_of N hI (ev := e) (kv := 0) (sv := 0) (vv := 0) (cv := 0) (show (&18 : Exp).eval m l3 = e from r3)
+  obtain ⟨f, Fr⟩ := frame_of N hI (ev := e) (kv := 0) (sv := 0) (vv := 0) (cv := 2 ^ 31) (show (&18 : Exp).eval m l3 = e from r3)
     (on3 (((at0 14 (by decide)).add v1 (by omega)).cell hb)) rfl rfl rfl rfl (on3 v4) O.first g
   rw [nm] at Fr
   obtain ⟨n', hn'⟩ := (r.types.getD 0 default).type.reads_bdd

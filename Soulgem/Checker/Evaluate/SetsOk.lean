@@ -6,18 +6,18 @@ public import Soulgem.Checker.Evaluate.ScopeOk
 
 @[expose] public section
 
+set_option linter.unusedSectionVars false
+
 namespace Soulgem.R
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {X : Fn → Stmt} {n : Nat} {m m' m'' : Mem} {G G' : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {X : Fn → Stmt} {n : Nat} {m m' m'' : Mem} {G G' : Ghost}
 
 theorem wide_iff {t : Nat} : ¬ rd m .mk t / 2 ^ 30 % 2 ^ 1 = 0 ↔ (rd m .mk t).testBit 30 := by
   rw [Nat.testBit_eq_decide_div_mod_eq]; simp
 
-theorem rng_wide {t : Nat} (h : (rd m .mk t).testBit 30) : rng m t = rd m .mk t / 2 ^ 16 % 2 ^ 14 := ite_eq_left h
+theorem rng_wide {t : Nat} (h : (rd m .mk t).testBit 30) : rng m t = rd m .mk t / 2 ^ 14 % 2 ^ 16 := ite_eq_left h
 
-theorem setLen_le (t : Nat) : setLen m t ≤ 256 := by
+theorem setLen_le (t : Nat) : setLen m t ≤ 1024 := by
   unfold setLen rng; split <;> omega
 
 theorem lenE_eval {l : Loc} {e : Exp} {t : Nat} (he : e.eval m l = rd m .mk t) (hw : (rd m .mk t).testBit 30) :
@@ -63,7 +63,7 @@ structure SetsOnly (m m' : Mem) : Prop where
 def PartAt (m : Mem) (t : Nat) (tt : Tree) (a : Nat) : Prop :=
   (rd m .mk t).testBit 30 → SetAt m t tt a ∧ a + setLen m t ≤ setEnd m
 
-def WsetSpec (B : Blocks Φ) [Tabs B] (P : Fn → Stmt) (n : Nat) : Prop := ∀ m G t tt, Inv m G B → G.term t = some tt →
+def WsetSpec (B : Judge Φ) [Tabs B] (P : Fn → Stmt) (n : Nat) : Prop := ∀ m G t tt, Inv m G B → G.term t = some tt →
   Runs P n .wset [t] m fun m' r => Inv m' G B ∧ SetsOnly m m' ∧ PartAt m' t tt r
 
 theorem SetsOnly.refl (m : Mem) : SetsOnly m m := ⟨fun _ _ _ => rfl, Nat.le_refl _, fun _ _ => rfl⟩

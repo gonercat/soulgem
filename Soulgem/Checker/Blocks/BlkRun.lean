@@ -16,8 +16,6 @@ leads to a name outside the block. -/
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
 def staticP (std : Stmt) : Stmt :=
   linkP 3 (gcE (&2) 0) (at' (&0) 3) (at' (&0) 4) ;; recsP 3 (at' (&0) 3) (at' (&0) 4) (at' (&0) 9) (at' (&0) 10) ;; splitsP 3 (&0) ;; numsP 3 (&0) ;;
     forP 3 (at' (&0) 6) (4 ≔ nth (at' (&0) 7) (&3) ;; need (&4 ≺ #(2 ^ 32)) ;; numsP 5 (&4)) ;; needP 3 (&0) ;; notesP 3 (&0) (&1) ;; std
@@ -41,7 +39,7 @@ def blockP (std recs : Stmt) : Stmt :=
 section
 variable {Φ : Table}
 
-structure Passes (Φ : Table) (B : Blocks Φ) (M : Mem) (T : Nat → Option Tree) (b : Nat → Nat) (q h : Nat) (r : RawBlock) : Prop where
+structure Passes (Φ : Table) (B : Judge Φ) (M : Mem) (T : Nat → Option Tree) (b : Nat → Nat) (q h : Nat) (r : RawBlock) : Prop where
   decl : Φ.decl (nameOf M h) = some (.block r)
   link : LinkOk b Φ M h (b (q + 3)) (b (q + 4))
   recs : RecsAt b M r (b (q + 9)) (b (q + 10))
@@ -50,7 +48,7 @@ structure Passes (Φ : Table) (B : Blocks Φ) (M : Mem) (T : Nat → Option Tree
   owns : OwnTerms T b q r
   need : ∀ p < b 1, ∀ u, T (b (b 2 + 4 * p)) = some u → u.consts Φ ⊆ Needs B (nameOf M h)
 
-variable {B : Blocks Φ} [Tabs B] {P : Fn → Stmt} {n : Nat} {m M : Mem} {G : Ghost} {l : Loc} {I : Nat}
+variable {B : Judge Φ} [B.Lawful] [Tabs B] {P : Fn → Stmt} {n : Nat} {m M : Mem} {G : Ghost} {l : Loc} {I : Nat}
   {ps : List Name} {us : List RawLevel} {b : Nat → Nat} {S : List Fn} {fl : File} {q : Nat}
 
 section steps
@@ -61,10 +59,10 @@ theorem BlockSays.stays (T : Nat → Option Tree) : Stays B (BlockSays B ps us I
   exact { h with
     params := TeleOk.stays _ _ _ _ hI Y h.params
     types := fun s hs => have ⟨a, c, d, e⟩ := h.types s hs; ⟨TeleOk.stays _ _ _ _ hI Y a, c, d, SortedAt.stays _ _ _ hI Y e⟩
-    own := have ⟨d, a⟩ := h.own; ⟨d, GroupSays.stays _ _ _ _ _ _ hI Y a⟩
-    insts := fun g hg => have ⟨d, a⟩ := h.insts g hg; ⟨d, PlaceDeep.stays _ _ _ _ _ hI Y a⟩ }
+    own := GroupSays.stays _ _ _ _ _ hI Y h.own
+    insts := fun g hg => PlaceSays.stays _ _ _ _ hI Y (h.insts g hg) }
 
-def RestSpec (B : Blocks Φ) [Tabs B] [Stat B] [Need B] (P : Fn → Stmt) (n : Nat) (M : Mem) (recs : Stmt)
+def RestSpec (B : Judge Φ) [Tabs B] [Stat B] [Need B] (P : Fn → Stmt) (n : Nat) (M : Mem) (recs : Stmt)
     (D : List RawLevel → (Nat → Option Tree) → (Nat → Nat) → Nat → RawBlock → Nat → Mem → Ghost → Prop) : Prop :=
   ∀ {ps us I b m G l q h r}, (∀ {m G}, In B ps us I b ([]) m G → ∀ t, Sees B m G I t → t.levelsIn ps = true) → In B ps us I b ([]) m G → r.params = ps → Whole ps us → b 6 = q → Passes Φ B M G.term b q h r →
     (∀ g < b (q + 6), ∃ c ls r', ContOk Φ ps us G.term b (b (q + 7) + 16 * g) (lvAt G.term (b (q + 5))) c ls r') → Linked Φ M G.term b q r →
@@ -73,8 +71,8 @@ def RestSpec (B : Blocks Φ) [Tabs B] [Stat B] [Need B] (P : Fn → Stmt) (n : N
 
 variable (N : Naming) [CmpHost N B] [NameHost N B] [H : FileHost B M fl] [CH : ContHost B M] (T : Terms B) (C : ∀ k < n, StepCalls B P k)
   (hO : Spares P outer own (8 :: 9 :: Stat.gls B)) (hP : P .bstep = bstepP) (hF : P .bform = bformP) (hG : P .bgroup = bgroupP)
-  (hL : P .bplace = bplaceP recP) (hb : Spares P S ([.bs]) ([])) (hbS : Fn.bstep ∈ S) (hS : Fn.linst ∈ S)
-include N H CH T C hO hP hF hG hL hb hbS hS
+  (hL : P .bplace = bplaceP) (hK : P .bcont = bcontP) (hb : Spares P S ([.bs]) ([])) (hbS : Fn.bstep ∈ S) (hS : Fn.linst ∈ S)
+include N H CH T C hO hP hF hG hL hK hb hbS hS
 
 theorem wp_steps {recs : Stmt} {D : List RawLevel → (Nat → Option Tree) → (Nat → Nat) → Nat → RawBlock → Nat → Mem → Ghost → Prop} {r : RawBlock} {h : Nat}
     (hR : RestSpec B P n M recs D) (hV : ∀ {m G}, In B ps us I b ([]) m G → ∀ t, Sees B m G I t → t.levelsIn ps = true) (h0 : In B ps us I b ([]) m G) (hl : l 0 = q) (h6 : b 6 = q)
@@ -91,7 +89,7 @@ theorem wp_steps {recs : Stmt} {D : List RawLevel → (Nat → Option Tree) → 
         LinkOk b Φ M h (b (b (q + 7) + 16 * g + 3)) (b (b (q + 7) + 16 * g + 4))) ∧
       ∀ g < b (q + 6), ∃ c ls r', ContOk Φ ps us G.term b (b (q + 7) + 16 * g) (lvAt G.term (b (q + 5))) c ls r'
   refine wp_seq (wp_mono (wp_bblock (F := K) (W := fun m G' => K ∧ OwnOk B ps us I G.term b M q m G') N T C hO hP hb hbS
-    (Stays.and (Stays.pure _) (OwnOk.stays _)) hF hG hL hS h0 hq hl ?_ ?_) ?_)
+    (Stays.and (Stays.pure _) (OwnOk.stays _)) hF hG hL hK hS h0 hq hl ?_ ?_) ?_)
   · intro m' G' l' h1 h2 h3
     have := contsP_ok (P := P) (l := l') N h1.inv h1.bs h1.me h1.inst (q := q) (by omega) h3
     rw [h2] at this
@@ -117,7 +115,7 @@ end steps
 section whole
 variable {C : Fixed Φ} {nm : Nat → Name} [Tabs C.B] {r₀ h : Nat}
 
-theorem staticP_ok (N : Naming) [CmpHost N C.B] [H : FileHost C.B M fl] [CH : ContHost C.B M] (R : RecHost nm C) (hB : C.B.Lawful) (hI : Inv m G C.B)
+theorem staticP_ok (N : Naming) [CmpHost N C.B] [H : FileHost C.B M fl] [CH : ContHost C.B M] (R : RecHost nm C) (hI : Inv m G C.B)
     (hb : ∀ i, rd m .bs i = b i) (h0 : l 0 = q) (h1 : l 1 = r₀) (h2 : gcAt M (l 2) 0 = h) (hq : q < 2 ^ 32) {std : Stmt} {F : RawBlock → Prop}
     (hs : ∀ l' rb, Below 3 l l' → Φ.decl (nameOf M h) = some (.block rb) → LinkOk b Φ M h (b (q + 3)) (b (q + 4)) →
       RecsAt b M rb (b (q + 9)) (b (q + 10)) → Shows P m 3 std l' (F rb)) :
@@ -147,7 +145,7 @@ theorem staticP_ok (N : Naming) [CmpHost N C.B] [H : FileHost C.B M fl] [CH : Co
     have g6 : l6 4 < 2 ^ 32 := g6
     exact numsP_ok (M := M) (H.cells hT .gc (by decide)) hb (.loc e6 (by omega)) (e6 ▸ g6)
   have L5 := L4.trans L5
-  refine .seq (needP_ok N hB hI hb (v0.on L5 (Nat.le_refl _)) hq hL) fun l6 L6 hP => ?_
+  refine .seq (needP_ok N C.facts hI hb (v0.on L5 (Nat.le_refl _)) hq hL) fun l6 L6 hP => ?_
   have L6 := L5.trans L6
   refine .seq (notesP_ok N R hI hb (v0.on L6 (Nat.le_refl _)) (v1.on L6 (Nat.le_refl _)) (by decide) hq hd hW hR) fun l7 L7 hO => ?_
   have L7 := L6.trans L7
@@ -217,7 +215,7 @@ theorem sideP_ok [H : FileHost C.B M fl] (R : RecHost nm C) (hI : Inv m G C.B) (
     {rb : RawBlock} (hd : Φ.decl (nameOf M h) = some (.block rb))
     (hW : RowsOf M rb (b (q + 3)) (typeRow b (b (q + 4))) (ctorCount b (b (q + 4))) (ctorRow b (b (q + 4))))
     (hr : C.record r₀ = some (nameOf M h)) (hl : limit m = r₀) (hp : C.pf (nameOf M h) = none) (hk : rd m .ck r₀ = 2)
-    (hc : Owed m G C.B → Checked C.B (nameOf M h) none)
+    (hc : Owed m G C.B → C.Ok (nameOf M h) none)
     (hn : ∀ a ∈ ext Φ (nameOf M h) none, a ∈ Φ.safe ∧ C.rank a < r₀ ∧ (C.out a = true → rd m .co r₀ ≠ 0)) :
     wp P (fun _ => True) n sideP (RecFound C) m l := by
   have rk : C.rank (nameOf M h) = r₀ := ((R.get hI.tabs).row _ _ hr).2.1
@@ -239,7 +237,7 @@ theorem sideP_ok [H : FileHost C.B M fl] (R : RecHost nm C) (hI : Inv m G C.B) (
       refine ⟨G, nameOf M h, ⟨hI, e0 ▸ hr, e0 ▸ ex, e0 ▸ hl, by rw [hp]; exact hc, ?_⟩, .inr ⟨e0 ▸ c1, .inr ⟨a, by rw [hp]; exact ha, o⟩⟩⟩
       rw [hp]; exact fun a ha => ⟨(hn a ha).1, hl ▸ (hn a ha).2.1, fun _ => c2⟩
 
-structure Parts (B : Blocks Φ) [Tabs B] [Stat B] [Need B] (M : Mem) (b : Nat → Nat) (q h : Nat) (r : RawBlock) (us : List RawLevel) (I : Nat) (m : Mem)
+structure Parts (B : Judge Φ) [Tabs B] [Stat B] [Need B] (M : Mem) (b : Nat → Nat) (q h : Nat) (r : RawBlock) (us : List RawLevel) (I : Nat) (m : Mem)
     (G : Ghost) : Prop where
   passes : Passes Φ B M G.term b q h r
   link : Linked Φ M G.term b q r
@@ -248,20 +246,20 @@ structure Parts (B : Blocks Φ) [Tabs B] [Stat B] [Need B] (M : Mem) (b : Nat �
   says : BlockSays B r.params us I G.term b q m G
   whole : Params r.params us
   params : r.params = namesOf M (b q)
-  owed : Owed m G B
+  owed : Due B m G I
   zero : G.term noBound = none
   levels : ∀ t, Sees B m G I t → t.levelsIn r.params = true
   consts : ∀ t, Sees B m G I t → t.consts Φ ⊆ Needs B (nameOf M h) \ {nameOf M h}
 
-theorem Parts.checked {B : Blocks Φ} [Tabs B] [Stat B] [Need B] {h : Nat} {r : RawBlock} (hB : B = theBlocks Φ) (hp : Φ.Proper) (S : Parts B M b q h r us I m G)
-    (R : Rest Φ G.term b q r) (HH : HeadSays M b q) (N : NestShown Φ B M us I G.term b q r m G) (e : Φ.home `Eq = nameOf M h → nameOf M h = `Eq ∨ r.types.length ≠ 1) : Checked B (nameOf M h) none := by
-  subst hB
-  have D : Done Φ M G.term b q r (nameOf M h) us I m G := {
+theorem Parts.delivered {B : Judge Φ} [B.Lawful] [Tabs B] [Stat B] [Need B] [Relevels (Need.worlds B)] {h : Nat} {r : RawBlock} (hp : Φ.Proper) (hB : B.Facts) (he : B.Earlier)
+    (S : Parts B M b q h r us I m G) (R : Rest Φ G.term b q r) (HH : HeadSays M b q) (N : NestShown Φ B M us I G.term b q r m G)
+    (e : Φ.home `Eq = nameOf M h → nameOf M h = `Eq ∨ r.types.length ≠ 1) {w : World B} (hw : w.Declares (ext Φ (nameOf M h) none))
+    (hc : ¬ B.Declared w.at_ (nameOf M h)) : ∃ S F Ms Gs, Delivered (Need.worlds B).says (Needs B (nameOf M h) \ {nameOf M h}) (nameOf M h) r S F Ms Gs := by
+  have D : Done B M G.term b q r (nameOf M h) us I m G := {
     says := S.says, own := S.own, link := S.link, conts := S.conts, params := S.params
     nums := S.passes.nums, splits := S.passes.splits, name := congrArg (nameOf M) S.passes.link.1.symm, nodup := S.whole.nodup, toRest := R, eqName := e
     owns := S.passes.owns, head := HH, nest := N, recsAt := S.passes.recs }
-  intro ζ E pl h1 h2 h3
-  exact D.checked hp S.passes.decl S.owed S.zero S.whole.whole S.levels S.consts E pl h1 h2 h3
+  exact D.delivered hp hB he S.passes.decl S.owed S.zero S.whole S.levels S.consts hw hc
 
 structure BlkCalls (nm : Nat → Name) (C : Fixed Φ) [Tabs C.B] (P : Fn → Stmt) (S : List Fn) (std recs : Stmt) : Prop where
   self : ∀ k, SelfSpec nm C.B P k
@@ -271,7 +269,8 @@ structure BlkCalls (nm : Nat → Name) (C : Fixed Φ) [Tabs C.B] (P : Fn → Stm
   bstep : P .bstep = bstepP
   bform : P .bform = bformP
   bgroup : P .bgroup = bgroupP
-  bplace : P .bplace = bplaceP recP
+  bplace : P .bplace = bplaceP
+  bcont : P .bcont = bcontP
   bblock : P .bblock = blockP std recs
   cells : Spares P S ([.bs]) ([])
   has : Fn.bstep ∈ S ∧ Fn.linst ∈ S ∧ Fn.self ∈ S ∧ Fn.base ∈ S
@@ -287,11 +286,11 @@ def StdSpec (C : Fixed Φ) [Tabs C.B] (P : Fn → Stmt) (M : Mem) (std : Stmt) :
 
 theorem block_ok {S : List Fn} {std recs : Stmt} {D : Name → List RawLevel → (Nat → Option Tree) → (Nat → Nat) → Nat → RawBlock → Nat → Mem → Ghost → Prop}
     (N : Naming) [CmpHost N C.B] [NameHost N C.B] [H : FileHost C.B M fl] [CH : ContHost C.B M] (T : Terms C.B) (R : RecHost nm C) (RH : RowHost C M)
-    (hB : C.B = theBlocks Φ) (hp : Φ.Proper) (X : BlkCalls nm C P S std recs)
+    (hp : Φ.Proper) (hB : C.toKernel.Blocks) (X : BlkCalls nm C P S std recs)
     (hstd : StdSpec C P M std)
-    (hrecs : ∀ n c, @RestSpec Φ C.B _ (seenStat C) ⟨Needs C.B c⟩ P n M recs (D c))
-    (hrest : ∀ {b q h r us I m G}, @Parts Φ C.B _ (seenStat C) ⟨Needs C.B (nameOf M h)⟩ M b q h r us I m G → D (nameOf M h) us G.term b q r I m G → Rest Φ G.term b q r ∧ HeadSays M b q ∧
-      @NestShown Φ C.B (seenStat C) ⟨Needs C.B (nameOf M h)⟩ _ M us I G.term b q r m G) :
+    (hrecs : ∀ n c, @RestSpec Φ C.B _ (seenStat C) ⟨Needs C.B c, C.At c⟩ P n M recs (D c))
+    (hrest : ∀ {b q h r us I m G}, @Parts Φ C.B _ (seenStat C) ⟨Needs C.B (nameOf M h), C.At (nameOf M h)⟩ M b q h r us I m G → D (nameOf M h) us G.term b q r I m G → Rest Φ G.term b q r ∧ HeadSays M b q ∧
+      @NestShown Φ C.B (seenStat C) ⟨Needs C.B (nameOf M h), C.At (nameOf M h)⟩ _ M us I G.term b q r m G) :
     OpOk P C .bblock := by
   intro m₀ G as n hI₀
   unfold Runs; rw [X.bblock]
@@ -338,7 +337,7 @@ theorem block_ok {S : List Fn} {std recs : Stmt} {D : Name → List RawLevel →
   have c₂ : ∀ c, c ≠ .gl → ∀ i, rd m₂ c i = rd m c i := fun c hc i => (E₂.2 c hc i).trans (c₁ c hc i)
   have b₂ : ∀ i, rd m₂ .bs i = b i := fun i => (c₂ .bs (by decide) i).trans (hb i)
   have G0 := term_noBound hI
-  refine wp_mono (staticP_ok (P := P) N R (by rw [hB]; exact theBlocks_lawful) I₂ b₂ z0 z1 (z2 ▸ hh) hq
+  refine wp_mono (staticP_ok (P := P) N R I₂ b₂ z0 z1 (z2 ▸ hh) hq
     (F := fun rb => Φ.home `Eq = nameOf M h → nameOf M h = `Eq ∨ rb.types.length ≠ 1) (fun l' rb L h1 h2 h3 => hstd I₂ b₂ ((L 0 (by decide)).trans z0) hq h1 h2 h3) n) ?_
   rintro m' l₂ ⟨e, L₂, rb, Pa, eqn, notes⟩
   obtain rfl : m₂ = m' := e.symm
@@ -346,7 +345,7 @@ theorem block_ok {S : List Fn} {std recs : Stmt} {D : Name → List RawLevel →
     obtain ⟨-, r', h1, h2⟩ := Pa.link
     cases Pa.decl.symm.trans h1; exact h2
   have hpar : rb.params = namesOf M (b q) := by rw [← g4]; exact (rows_params hW).1
-  let _ : Need C.B := ⟨Needs C.B (nameOf M h)⟩
+  let _ : Need C.B := ⟨Needs C.B (nameOf M h), C.At (nameOf M h)⟩
   have z0 : l₂ 0 = q := (L₂ 0 (by decide)).trans z0
   have z1 : l₂ 1 = r := (L₂ 1 (by decide)).trans z1
   refine wp_seq (call_of (fun k _ => (X.self k m₂ G _ I₂ (rd_lt m₂ .cl _)).spares X.cells X.has.2.2.1) ?_)
@@ -367,7 +366,7 @@ theorem block_ok {S : List Fn} {std recs : Stmt} {D : Name → List RawLevel →
   have i₄ : In C.B rb.params us I b ([]) m₄ G₄ :=
     ⟨S₄.inv, ⟨E, τ, c₄, .nil⟩, me₄, S₄.grow.ghost.inst i₃, b₄, fun p hp u hu => Pa.need p hp u (t₄ ▸ hu)⟩
   rw [← t₄] at Pa
-  refine wp_seq (wp_steps N T (fun k _ => X.steps k) X.quiet X.bstep X.bform X.bgroup X.bplace X.cells X.has.1 X.has.2.1 (hrecs n _)
+  refine wp_seq (wp_steps N T (fun k _ => X.steps k) X.quiet X.bstep X.bform X.bgroup X.bplace X.bcont X.cells X.has.1 X.has.2.1 (hrecs n _)
     (fun i t ⟨⟨_, _, h1, h2, _⟩, _⟩ => by cases i.inst.symm.trans h1; exact h2) i₄
     (by simp [set, z0]) h6 rfl par.whole Pa ?_)
   rintro m₅ l₅ ⟨G₅, S₅, i₅, rest, link, conts, own, says⟩
@@ -390,16 +389,20 @@ theorem block_ok {S : List Fn} {std recs : Stmt} {D : Name → List RawLevel →
   refine wp_seq (wp_mono (sideP_ok (H := H) R i₅.inv i₅.bs y0 y1 hq Pa.decl hW hrc lim (RH.proof Pa.decl) k2 (fun o => ?_)
     fun a ha => ⟨(notes a ha).1, (notes a ha).2.1, fun h => row₅.2.2.1.mp (row₂.2.2.1.mpr ((notes a ha).2.2 h))⟩) fun _ _ h => wp_open R h)
   have K : Parts C.B M b q h rb us I m₅ G₅ := {
-    passes := Pa, link := link, conts := conts, own := own, says := says, whole := par, params := hpar, owed := o
+    passes := Pa, link := link, conts := conts, own := own, says := says, whole := par, params := hpar, owed := ⟨o, fun _ _ _ h1 h2 => by
+      cases i₅.inst.symm.trans h2
+      have ⟨_, _, h3, h4, _⟩ := h1
+      cases h2.symm.trans h3
+      exact ⟨h4, fun w hw => Seen.fits h1 (lim.trans row₅.2.1.symm) par h2 w hw⟩⟩
     zero := by rw [t₅, t₄]; exact G0
     levels := fun t ⟨⟨_, _, h1, h2, _⟩, _⟩ => by cases i₅.inst.symm.trans h1; exact h2
-    consts := fun t ⟨⟨_, _, _, _, _, h5⟩, hn⟩ a ha => ⟨hn ha, fun e => by
+    consts := fun t ⟨⟨_, _, _, _, _, _, h5⟩, hn⟩ a ha => ⟨hn ha, fun e => by
       have h6 := (h5 a ha).2.1
       rw [show a = nameOf M h from e, lim, row₅.2.1] at h6
       exact Nat.lt_irrefl _ h6⟩ }
-  intro ζ E pl h1 h2 h3
   obtain ⟨k1, k2, k3⟩ := hrest K rest
-  exact K.checked hB hp k1 k2 k3 eqn E pl h1 h2 h3
+  have : Relevels (Need.worlds C.B) := hB.relevels (nameOf M h)
+  exact hB.accept Pa.decl fun w h1 h2 => K.delivered hp C.facts hB.earlier k1 k2 k3 eqn h1 h2
 
 end whole
 

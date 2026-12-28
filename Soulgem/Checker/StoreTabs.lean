@@ -1,22 +1,22 @@
 module
 
 public import Soulgem.Checker.Records.Infer
+public import Soulgem.Checker.File.StartInv
 public import Soulgem.Checker.Recursors.RedTabs
 public import Soulgem.Checker.Equality.Ops
 public import Soulgem.Checker.Numbers.NumNative
 public import Soulgem.Checker.Numbers.StrLit
-public import Soulgem.Theory.Blocks.TypeRows
+public import Soulgem.Checker.Recursors.TypeRows
 public import Soulgem.Checker.Read.Meaning
 public import Soulgem.Checker.Blocks.CmpState
 public import Soulgem.Checker.Gate.Stated
+public import Soulgem.Checker.Blocks.BlockRule
 
 @[expose] public section
 
 namespace Soulgem.R
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful]
 
 macro "idx" : tactic => `(tactic| (simp only [List.mem_append, List.mem_cons, List.mem_range'_1, List.not_mem_nil, or_false, not_or, not_and] at *; omega))
 
@@ -43,19 +43,21 @@ theorem recs_reads : Reads (recs nm C) (.oa :: .ob :: recCols) ([2, 4, 8, 35, 36
     ⟨Nat.le_of_eq (b 8 (by simp)).symm, fun j _ => ⟨a .oa (by simp) j, a .ob (by simp) j⟩⟩ (fun c hc => a c (by simp [hc]))
     (fun i hi => b i (by idx)) fun i h1 h2 => b i (by idx)
 
-theorem rows_reads : Reads (@rows Φ C.B (seenStat C)) ([.nd, .lt, .wt, .jt, .jw, .gk, .gt, .gv, .oa, .ob, .m4])
+theorem rows_reads : Reads (@rows Φ C.B _ (seenStat C)) ([.nd, .lt, .wt, .jt, .jw, .gk, .gt, .gv, .oa, .ob, .m4])
     ([0, 2, 4, 8, 96, 97]) := by
   let _ := seenStat C
   intro m m' G c K a b (h : Rows m G C.B)
   have s : ser m' = ser m := b 2 (by simp)
+  have p : Pairs m m' := ⟨Nat.le_of_eq (b 8 (by simp)).symm, fun j _ => ⟨a .oa (by simp) j, a .ob (by simp) j⟩⟩
+  have hn : ∀ I t, Stat.seen C.B m G I t → Stat.seen C.B m' G I t := fun _ _ h =>
+    Stat.keep K (b 4 (by simp)) (fun i hi => b i (by have hi : i ∈ ([96, 97] : List Nat) := hi; idx)) h
   have old : ∀ {t k r}, RowOk m G C.B t k r → RowOk m' G C.B t k r := fun h =>
-    h.fwd K c.vals ⟨Nat.le_of_eq (b 8 (by simp)).symm, fun j _ => ⟨a .oa (by simp) j, a .ob (by simp) j⟩⟩
-      (fun _ _ h => Stat.keep K (b 4 (by simp)) (fun i hi => b i (by have hi : i ∈ ([96, 97] : List Nat) := hi; idx)) h)
+    h.fwd K c.vals p hn
       (fun _ hx => hx) fun x hx => (c.hist _ x hx).2.2
   exact {
     term := fun t tt ht => by
       obtain ⟨h1, h2⟩ := h.term t tt ht
-      exact ⟨h1, h2.same rfl fun c hc => a c (by simp at hc ⊢; tauto)⟩
+      exact ⟨h1, h2.same rfl fun c hc => a c (by simp at hc ⊢; grind)⟩
     sorts := h.sorts
     kept := fun i => by
       rw [a .gk (by simp), a .gt (by simp), a .gv (by simp), s]; exact ⟨(h.kept i).1, old (h.kept i).2⟩
@@ -64,9 +66,9 @@ theorem rows_reads : Reads (@rows Φ C.B (seenStat C)) ([.nd, .lt, .wt, .jt, .jw
       have iv' : Is m v := ⟨iv.1, by have := iv.2; rwa [R.nv, b 0 (by simp)] at this⟩
       rw [a .m4 (by simp)] at h0 ⊢
       obtain ⟨x, y⟩ := h.types v iv' h0
-      exact ⟨K.is x, y.fwd K c.vals iv' x⟩ }
+      exact ⟨K.is x, y.fwd K c.vals p hn iv' x⟩ }
 
-theorem levels_reads : Reads (Levels.tabs nm pn B) ([Col.li, .lx, .lk, .lr, .ln, .la, .lp, .lq, .lm, .lh, .lc, .lo, .ov, .ip, .il, .lj, .ik, .dw, .rl])
+theorem levels_reads : Reads (Levels.tabs nm pn B) ([Col.li, .lx, .lk, .lr, .ln, .la, .lp, .lq, .lm, .lh, .lc, .lo, .lz, .ov, .ip, .il, .lj, .ik, .dw, .rl])
     (4 :: List.range' 32 16) := fun {m m' G} _ _ a b (h : Levels.Holds nm pn m G) => by
   have ik := a .ik (by simp)
   refine h.of_eq (fun c i hc => a c (by revert hc; cases c <;> decide) i) (fun i h1 h2 => b i (by idx))
@@ -86,7 +88,7 @@ theorem reds_lasts {m m' : Mem} {G G' : Ghost} (c : Core m G B) (K : Grow m G m'
     (a : ∀ c ∈ ([.rr, .ru, .ci, .ck, .cp, .m2, .m3] : List Col), ∀ i, rd m' c i = rd m c i) (b : rd m' .gl 0 = rd m .gl 0)
     (h : RedRows m G B) : RedRows m' G' B := by
   refine SameRows.rows ⟨funext₂ fun x i => ?_, funext₂ fun x i => a .ru (by simp) _, hn, K.ghost.term⟩
-    (fun c hc => a c (by simp at hc ⊢; tauto)) h fun v h1 hv d hd h0 => ?_
+    (fun c hc => a c (by simp at hc ⊢; grind)) h fun v h1 hv d hd h0 => ?_
   · rw [rr, rr, a .rr (by simp), a .ci (by simp)]
   · have hv' : Is m v := ⟨hv.1, by have := hv.2; rwa [R.nv, b] at this⟩
     rw [a d (by rcases hd with rfl | rfl <;> simp)] at h0 ⊢
@@ -137,7 +139,7 @@ theorem type_lasts {m m' : Mem} {G G' : Ghost} (hc : ∀ {a r x}, G.con a r = so
   struct := by simp only [hn, a .rr (by simp), a .ci (by simp)]; exact h.struct
   defn := by simp only [hn, ht, a .ck (by simp), a .cp (by simp), a .ci (by simp)]; exact h.defn
 
-@[reducible] def types (B : Blocks Φ) : Tabs B where
+@[reducible] def types (B : Judge Φ) : Tabs B where
   holds m G := TypeTab Φ m G
   keep _ _ K _ s q _ := type_lasts K.ghost.con s.1 K.ghost.term (fun c hc => q.1 c (by revert hc; cases c <;> decide)) fun i hi => q.2.1 i (by idx) (by idx)
   drop _ _ D := type_lasts (by rw [D.ghost]; exact id) (by rw [D.ghost]; rfl) (by rw [D.ghost]; rfl)
@@ -146,16 +148,6 @@ theorem type_lasts {m m' : Mem} {G G' : Ghost} (hc : ∀ {a r x}, G.con a r = so
 theorem types_reads : Reads (types B) ([.rr, .ci, .ck, .cp]) (List.range' 16 3) := fun _ K a b => type_lasts K.ghost.con rfl rfl a b
 
 def NameTab (m : Mem) (G : Ghost) : Prop := ∀ a c, G.name a = some c ↔ a ≤ rd m .gl 144 ∧ c = nameOf m a
-
-theorem nameOf_congr {m m' : Mem} (h : ∀ i, rd m' .nm i = rd m .nm i) (h' : ∀ i, rd m' .nb i = rd m .nb i) (i : Nat) :
-    nameOf m' i = nameOf m i := by
-  have t : ∀ a n, textOf m' a n = textOf m a n := fun a n => by simp only [textOf, bytesOf, h']
-  induction i using Nat.strongRecOn with
-  | _ i ih =>
-    have e : ∀ j, (if j < i then nameOf m' j else Lean.Name.anonymous) = if j < i then nameOf m j else .anonymous :=
-      fun j => by split <;> [exact ih _ ‹_›; rfl]
-    rw [nameOf, nameOf]
-    simp only [h, t, e]
 
 structure Origin (C : Fixed Φ) where
   nm : Nat → Name
@@ -171,6 +163,8 @@ structure Origin (C : Fixed Φ) where
   record : C.record = GateR.ownRecord M
   rank : C.rank = GateR.rowOf M
   proof : C.pf = f.proof
+  proper : Φ.Proper
+  blocks : C.toKernel.Blocks
 
 def cellCols : List Col := [.gc, .gd, .gr, .nm, .nb, .dw]
 def cellGls : List Nat := [144, 145, 146]
@@ -205,7 +199,7 @@ theorem file_lasts {M m m' : Mem} {G G' : Ghost} (hn : G'.name = G.name) (ht : G
     exact h.list p us e i (by simpa only [items, a .dw (by decide)] using hi)
 
 theorem FileTab.names {M m : Mem} {G : Ghost} (h : FileTab M m G) : NameTab m G := fun a c => by
-  rw [h.name, h.counts 144 (by decide), nameOf_congr (h.cells .nm (by decide)) (h.cells .nb (by decide))]
+  rw [h.name, h.counts 144 (by decide), R.sameName (h.cells .nm (by decide)) (h.cells .nb (by decide))]
   change (if a ≤ rd M .gl 144 then _ else _) = _ ↔ _
   by_cases ha : a ≤ rd M .gl 144 <;> simp [ha, eq_comm (a := c)]
 
@@ -230,7 +224,7 @@ theorem cmp_lasts {N : Blk.Naming} {m m' : Mem} {G G' : Ghost} (K : Grow m G m' 
 
 theorem cmp_reads {N : Blk.Naming} : Reads (Blk.cmpTabs N B) cmpReads (List.range' 160 16) := fun _ K a b => cmp_lasts K a b
 
-@[reducible] def others (o : Origin C) : Tabs C.B :=
+@[reducible] noncomputable def others (o : Origin C) : Tabs C.B :=
   (eqTabs C.B).and ((reds C.B).and ((natives C.B).and ((litTab C.B).and ((types C.B).and ((fileTab o).and (Blk.cmpTabs (naming o.nm) C.B))))))
 
 def otherCols : List Col := eqCols ++ cmpReads ++ keptCols ++ [.rr, .ru, .ci, .ck, .cp, .m2, .m3, .na, .nb, .nm]
@@ -249,7 +243,7 @@ theorem others_endure (h : ∀ c ∈ otherCols, c ∉ W) (h' : ∀ i ∈ otherGl
   cmp_reads.endures (pick h (by decide)) (pickGl h' (by decide))
 
 theorem others_bears : Bears C (others o) := fun c h e =>
-  others_endure (W := [.cm]) (U := [8, 96, 97, 98, 99, 256]) (by decide) (by decide) c (@Edit.core _ _ _ _ _ (others o) e c).2
+  others_endure (W := [.cm]) (U := [8, 96, 97, 98, 99, 256]) (by decide) (by decide) c (@Edit.core _ _ _ _ _ _ (others o) e c).2
     (fun x hx h0 => e.col x h0 (by simpa using hx)) (fun i hi h0 => e.gl i hi (by idx) (by idx)) h
 
 theorem others_bearsInfer : BearsInfer C.B (others o) := fun c K _ h a b =>
@@ -270,10 +264,10 @@ theorem others_free : (others o).Free := fun {m m' G G'} c _ K M q h => by
     type_lasts K.ghost.con M.name K.ghost.term (col (by decide)) (gl (by decide)) h5,
     file_lasts M.name K.ghost.term M.list (col (by decide)) (gl (by decide)) h6, cmp_lasts K (col (by decide)) (gl (by decide)) h7⟩
 
-@[reducible] def full (o : Origin C) (pn : Nat → Name) : Tabs C.B := (marks C).and (allRecs C (others o) o.nm pn)
+@[reducible] noncomputable def full (o : Origin C) (pn : Nat → Name) : Tabs C.B := (marks C).and (allRecs C (others o) o.nm pn)
 
 def fixedCols : List Col := keptCols ++ .cm :: .oa :: .ob :: recCols ++ [.nd, .lt, .wt, .jt, .jw, .gk, .gt, .gv, .m4, .li, .lx, .lk, .lr, .ln, .la, .lp,
-  .lq, .lm, .lh, .lc, .lo, .ov, .ip, .il, .lj, .ik, .dw, .rl, .na, .nb, .nm, .rr, .ci, .ck, .cp]
+  .lq, .lm, .lh, .lc, .lo, .lz, .ov, .ip, .il, .lj, .ik, .dw, .rl, .na, .nb, .nm, .rr, .ci, .ck, .cp]
 def fixedGls : List Nat := keptGls ++ [0, 2, 4, 8, 35, 36, 37, 98, 99, 100, 101, 102, 145, 96, 97, 144] ++ List.range' 32 16 ++ List.range' 60 4 ++ List.range' 70 10 ++
   List.range' 16 3
 
@@ -300,8 +294,8 @@ theorem host_eq : @Host Φ C.B (full o pn) := by
     · exact this (.inl ht)
     · exact this (.inr ht)
 
-theorem forms_full : @Forms Φ C.B (full o pn) := by
-  refine @Forms.mk Φ C.B (full o pn) (fun h => h.2.2.2.2.2.1) fun {m G d v r} hd c o h => ?_
+theorem forms_full : @Forms Φ C.B _ (full o pn) := by
+  refine @Forms.mk Φ C.B _ (full o pn) (fun h => h.2.2.2.2.2.1) fun {m G d v r} hd c o h => ?_
   have q : ∀ c, c ≠ d → ∀ i, rd (wr m d v r) c i = rd m c i := fun c h i => rd_wr_col h ..
   have g : Col.gl ≠ d := by rcases hd with rfl | rfl <;> decide
   have K : Grow m G (wr m d v r) G := by

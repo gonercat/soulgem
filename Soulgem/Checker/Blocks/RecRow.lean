@@ -7,8 +7,6 @@ public import Soulgem.Checker.Blocks.BlkSpine
 
 namespace Soulgem
 
-open Metalean
-
 variable {A : Name → Nat → Prop} {ps qs : List Name}
 
 theorem RawLevel.subst_subst {us : List RawLevel} {vs : List RawLevel} (hl : us.length = ps.length) : ∀ {l : RawLevel}, l.levelsIn ps →
@@ -47,17 +45,6 @@ theorem levelsIn_instL {us : List RawLevel} (hu : ∀ u ∈ us, u.levelsIn qs) (
     rintro _ ⟨l, hm, rfl⟩
     exact RawLevel.levelsIn_subst hu hl (h l hm)
   | _ => simp_all [instL, levelsIn]
-
-theorem levelsIn_lift (s : Nat) {t : Tree} (h : t.levelsIn ps) (d : Nat) : (t.lift s d).levelsIn ps := by
-  induction t generalizing d with
-  | bvar => simp only [lift]; split <;> rfl
-  | _ => simp_all [lift, levelsIn]
-
-theorem levelsIn_put {W : Nat → Tree} (hW : ∀ i, (W i).levelsIn ps) {t : Tree} (h : t.levelsIn ps) (d : Nat) : (t.put W d).levelsIn ps := by
-  induction t generalizing d with
-  | bvar => simp only [put]; split; · rfl
-            exact levelsIn_lift _ (hW _) _
-  | _ => simp_all [put, levelsIn]
 
 theorem levelsIn_argR {t : Tree} (h : t.levelsIn ps) : ∀ i, (t.argR i).levelsIn ps := by
   induction t with
@@ -104,7 +91,7 @@ theorem levelsIn_raw (h : f.w.levelsIn ps) (i : Nat) : (f.raw i).levelsIn ps := 
   split
   · rfl
   split
-  · exact Tree.levelsIn_lift _ (Tree.levelsIn_argR h _) _
+  · exact (Tree.levelsIn_lift ..).trans (Tree.levelsIn_argR h _)
   · rfl
 
 theorem raw_instL (i : Nat) : (f.raw i).instL f.ps₀ f.us₀ = f.at_ i := by

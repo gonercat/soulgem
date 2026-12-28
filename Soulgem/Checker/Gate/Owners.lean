@@ -223,7 +223,7 @@ theorem declsOK : f.DeclsOK := by
     have h60 : z 60 (z 66 j) ≤ n ∧ N (z 60 (z 66 j)).toNat = t.name := by
       obtain ⟨p1, ⟨s', _, _, p4⟩ | ⟨_, p4⟩⟩ := hN.name _ a0 (back j hj).1 <;>
         rw [← n1, show Info.name (.recursor r) = _ from hs'] at p4
-      swap; · cases p4
+      rotate_left; · cases p4
       injection p4 with p4 p5
       exact ⟨by have := (back j hj).1; bv_omega, p4.symm⟩
     have e6 := inj _ _ h60.1 (back k hk).1 (h60.2.trans hn')

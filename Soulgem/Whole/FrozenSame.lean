@@ -6,12 +6,12 @@ public import Soulgem.Checker.Gate.Rows
 
 namespace Soulgem.R
 
-def fileCols : List Col := [.nd, .mk, .dw, .nb, .nm, .rl, .ld, .lt, .jt, .wt, .jw, .gl, .gc, .gd, .gr]
+def fileCols : List Col := [.nd, .mk, .dw, .nb, .nm, .rl, .xb, .dp, .ld, .lt, .jt, .wt, .jw, .gl, .gc, .gd, .gr]
 
 variable {m m' : Mem} {w : Nat → Tree} {ds : List Decl}
 
 theorem Stores.same (h : Stores m w ds) (r : ∀ c ∈ fileCols, rd m' c = rd m c) : Stores m' w ds := by
-  have F : Fixes m m' := .of (fun c hc i => congrFun (r c ((by decide : ∀ c ∈ Col.rl :: meaningCols, c ∈ fileCols) c hc)) i) fun _ _ => congrFun (r .gl (by decide)) _
+  have F : Fixes m m' := .of (fun c hc i => congrFun (r c ((by decide : ∀ c ∈ tableCols, c ∈ fileCols) c hc)) i) fun _ _ => congrFun (r .gl (by decide)) _
   have gc := r .gc (by decide)
   have gd := r .gd (by decide)
   have gr := r .gr (by decide)
@@ -26,7 +26,7 @@ theorem Stores.same (h : Stores m w ds) (r : ∀ c ∈ fileCols, rd m' c = rd m 
     · simp only [letCell, nd]; split <;> exact congrFun (r _ (by decide)) _
     · simp only [projCell, nd]; split <;> exact congrFun (r _ (by decide)) _
   have name : nameOf m' = nameOf m := funext F.name
-  have tree : treeOf m' = treeOf m := funext (tree_same fun c hc i => congrFun (r c ((by decide : ∀ c ∈ [Col.nd, .wt, .jw, .rl, .gl] ++ meaningCols, c ∈ fileCols) c hc)) i)
+  have tree : treeOf m' = treeOf m := funext (tree_same fun c hc i => congrFun (r c ((by decide : ∀ c ∈ [Col.nd, .wt, .jw, .gl] ++ tableCols, c ∈ fileCols) c hc)) i)
   have wf : ∀ {t}, SharedTerm m t → SharedTerm m' t := fun h => ⟨h.1, F.wf h.2 fun i _ => C i⟩
   have eg : gcAt m' = gcAt m := by funext j k; simp only [gcAt, gc]
   have ed : gdAt m' = gdAt m := by funext j k; simp only [gdAt, gd]

@@ -85,31 +85,31 @@ theorem probe_ok (hI : LInv m) (hc : count m < 2 ^ 15) {m₂ : Mem} {l : Loc} (h
     locals
     obtain ⟨-, rfl, h3, h9⟩ := hJ.resolve_right fun h => h.1 hc'
     refine wp_seq (wp_set (wp_ite (fun h0 => ?_) fun h0 => ?_))
-    · refine wp_seq (wp_stow (wp_seq (wp_store (wp_set ?_))))
+    · refine wp_seq (wp_stow fun z => (wp_seq (wp_store (wp_set ?_))))
       locals
       rw [h9]
       generalize hm : wr _ Col.gl 32 _ = m₃
-      have e1 : ∀ c i, c ≠ .gl → c ≠ .lo → rd m₃ c i = rd m' c i := by
-        subst hm; intro c i h1 h2; simp [rd_wr, h1, h2]
+      have e1 : ∀ c i, c ≠ .gl → c ≠ .lo → c ≠ .lz → rd m₃ c i = rd m' c i := by
+        subst hm; intro c i h1 h2 h3; simp [rd_wr, h1, h2, h3]
       have e2 : count m₃ = count m + 1 := by
         subst hm; simp only [count, rd_wr, Col.size] at *; simp; omega
-      have e3 : ∀ c ≤ count m, lev m₃ c = lev m' c := fun c _ => tr_congr fun i _ => e1 _ _ (by decide) (by decide)
+      have e3 : ∀ c ≤ count m, lev m₃ c = lev m' c := fun c _ => tr_congr fun i _ => e1 _ _ (by decide) (by decide) (by decide)
       refine .inr ⟨hk, ⟨⟨by omega, fun c h => ?_, fun i => ?_, fun i hi => ?_⟩, by omega, fun c h => ?_, fun c i h h' => ?_⟩,
         by omega, fun ν => by rw [e3 _ (Nat.le_refl _)]⟩
-      · exact (g₂ c (by omega)).of_eq (fun i _ => e1 _ _ (by decide) (by decide)) (e1 _ _ (by decide) (by decide))
-          (e1 _ _ (by decide) (by decide))
+      · exact (g₂ c (by omega)).of_eq (fun i _ => e1 _ _ (by decide) (by decide) (by decide)) (e1 _ _ (by decide) (by decide) (by decide))
+          (e1 _ _ (by decide) (by decide) (by decide))
       · have := hI.slot i
         have : rd m₃ .lo i = if i % 2 ^ 32 = l 10 % 2 ^ 32 then count m % 2 ^ 32 else rd m' .lo i := by
           subst hm; simp [rd_wr, Col.size]
         rw [this]; split
         · omega
         · rw [hlo]; omega
-      · rw [e1 _ _ (by decide) (by decide)] at hi ⊢; rw [e1 _ _ (by decide) (by decide)]
+      · rw [e1 _ _ (by decide) (by decide) (by decide)] at hi ⊢; rw [e1 _ _ (by decide) (by decide) (by decide)]
         exact (S₂.inv.memo i hi).of_step (by omega) fun c h => e3 c (by omega)
       · rw [e3 c (by omega)]; exact S₂.lev c h
       · by_cases hgl : c = .gl
-        · subst hgl; have := h' rfl; rw [← hcol _ _ h]; subst hm; exact (rd_wr_ne _ _ _ this).trans (rd_wr_col (by decide) _ _ _ _)
-        · rw [e1 c i hgl (by rintro rfl; cases h), hcol _ _ h]
+        · subst hgl; have := h' rfl; rw [← hcol _ _ h]; subst hm; exact (rd_wr_ne _ _ _ this).trans ((rd_wr_col (by decide) _ _ _ _).trans (rd_wr_col (by decide) _ _ _ _))
+        · rw [e1 c i hgl (by rintro rfl; cases h) (by rintro rfl; cases h), hcol _ _ h]
     · locals
       have hx : rd m' .lo (l 10) < count m := hlo (l 10) ▸ hI.slot _
       have gx := g₂ _ (Nat.lt_succ_of_lt hx)
@@ -324,30 +324,30 @@ theorem lnode_ok (hI : LInv m) {k a b : Nat} (hk : k ≤ 3) (h1 : k = 1 → a + 
       ∀ ν, (lev m' r).val ν = (mkNode k a (lev m a) (lev m b)).val ν)
       (fun j _ => lmake_ok (n := j) hI hk h1 ha hb hb') ?_)
     rintro m₁ r ⟨S, h2, h3⟩
-    refine wp_seq (wp_stow (wp_store ?_))
+    refine wp_seq (wp_stow fun z => wp_store ?_)
     simp only [wordE]
     locals
     rw [w1]
     generalize Nat.mod _ _ / 2 ^ 50 = i
     generalize hm : wr _ Col.ov i r = m₂
-    have e : ∀ c j, c ≠ .lm → c ≠ .ov → rd m₂ c j = rd m₁ c j := by
-      subst hm; intro c j h1 h2; simp [rd_wr, h1, h2]
+    have e : ∀ c j, c ≠ .lm → c ≠ .ov → c ≠ .lz → rd m₂ c j = rd m₁ c j := by
+      subst hm; intro c j h1 h2 h3; simp [rd_wr, h1, h2, h3]
     have e' : ∀ j, j % 2 ^ 32 ≠ i % 2 ^ 32 → rd m₂ .lm j = rd m₁ .lm j ∧ rd m₂ .ov j = rd m₁ .ov j := by
-      subst hm; intro j h; simp only [rd_wr, h, and_false, ite_false, and_self]
+      subst hm; intro j h; simp [rd_wr, h]
     have e₀ : ∀ j, j % 2 ^ 32 = i % 2 ^ 32 →
         rd m₂ .lm j = k * 2 ^ 62 + a * 2 ^ 31 + b ∧ rd m₂ .ov j = r := by
       have := S.inv.pos
       subst hm; intro j h
       simp only [rd_wr, h, and_true, reduceCtorEq, ite_true, ite_false, Col.size]; omega
-    have hc : count m₂ = count m₁ := e _ _ (by decide) (by decide)
-    have hl : ∀ c, lev m₂ c = lev m₁ c := fun c => tr_congr fun i _ => e _ _ (by decide) (by decide)
+    have hc : count m₂ = count m₁ := e _ _ (by decide) (by decide) (by decide)
+    have hl : ∀ c, lev m₂ c = lev m₁ c := fun c => tr_congr fun i _ => e _ _ (by decide) (by decide) (by decide)
     have hc₁ := S.count
     refine ⟨⟨⟨hc ▸ S.inv.pos, fun c h => ?_, fun j => ?_, fun j hj => ?_⟩, by omega, fun c h => (hl c).trans (S.lev c h),
-      fun c j h h' => (e c j (by rintro rfl; cases h) (by rintro rfl; cases h)).trans (S.other c j h h')⟩,
+      fun c j h h' => (e c j (by rintro rfl; cases h) (by rintro rfl; cases h) (by rintro rfl; cases h)).trans (S.other c j h h')⟩,
       by omega, fun ν => by rw [hl, h3]⟩
-    · exact (S.inv.good c (by omega)).of_eq (fun _ _ => e _ _ (by decide) (by decide)) (e _ _ (by decide) (by decide))
-        (e _ _ (by decide) (by decide))
-    · rw [e _ _ (by decide) (by decide), hc]; exact S.inv.slot j
+    · exact (S.inv.good c (by omega)).of_eq (fun _ _ => e _ _ (by decide) (by decide) (by decide)) (e _ _ (by decide) (by decide) (by decide))
+        (e _ _ (by decide) (by decide) (by decide))
+    · rw [e _ _ (by decide) (by decide) (by decide), hc]; exact S.inv.slot j
     · by_cases hj' : j % 2 ^ 32 = i % 2 ^ 32
       · obtain ⟨e1, e2⟩ := e₀ j hj'
         rw [e1, e2]

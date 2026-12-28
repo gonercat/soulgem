@@ -3,8 +3,8 @@ module
 public import Soulgem.Theory.Typing.Close
 public import Soulgem.Checker.Read.Template
 
-/-! With bit 30 clear, bits 0 to 29 of a mask are the loose variables. With bit 30 set, bits 16 to 29 bound them and
-bits 0 to 15 mark those of the first 16 that occur. Bit 31: there may be level parameters. -/
+/-! With bit 30 clear, bits 0 to 29 of a mask are the loose variables. With bit 30 set, bits 14 to 29 bound them and
+bits 0 to 13 mark those of the first 14 that occur. Bit 31: there may be level parameters. -/
 
 @[expose] public section
 
@@ -13,7 +13,7 @@ namespace Soulgem.R
 structure Vars (k : Nat) (P : Nat → Prop) (Q : Prop) : Prop where
   lt : k < 2 ^ 32
   mask : k.testBit 30 = false → ∀ i, P i ↔ i < 30 ∧ k.testBit i
-  wide : k.testBit 30 = true → ∀ i, P i → i < k / 2 ^ 16 % 2 ^ 14 ∧ (i < 16 → k.testBit i)
+  wide : k.testBit 30 = true → ∀ i, P i → i < k / 2 ^ 14 % 2 ^ 16 ∧ (i < 14 → k.testBit i)
   plain : k.testBit 31 = false → Q
 
 abbrev Noted (k : Nat) (t : Tree) : Prop := Vars k t.reads (∀ ps us, t.instL ps us = t)
@@ -23,29 +23,40 @@ variable {a b k r q : Nat} {P P' : Nat → Prop} {Q Q' : Prop}
 theorem Vars.imp (h : Vars k P Q) (hp : ∀ i, P' i ↔ P i) (hq : Q → Q') : Vars k P' Q' :=
   ⟨h.lt, fun e i => (hp i).trans (h.mask e i), fun e i hi => h.wide e i ((hp i).mp hi), fun e => hq (h.plain e)⟩
 
-def range (k : Nat) : Nat := if k.testBit 30 then k / 2 ^ 16 % 2 ^ 14 else (k % 2 ^ 30).size
+/-- The number of binary digits. -/
+def width (n : Nat) : Nat := if n = 0 then 0 else n.log2 + 1
+
+theorem width_le {n i : Nat} : width n ≤ i ↔ n < 2 ^ i := by
+  unfold width; split
+  · next h => exact ⟨fun _ => h ▸ Nat.two_pow_pos i, fun _ => Nat.zero_le _⟩
+  · next h => exact Nat.log2_lt h
+
+theorem lt_width {n i : Nat} : i < width n ↔ 2 ^ i ≤ n := by
+  rw [← Nat.not_le, width_le, Nat.not_lt]
+
+def range (k : Nat) : Nat := if k.testBit 30 then k / 2 ^ 14 % 2 ^ 16 else width (k % 2 ^ 30)
 
 theorem Vars.range {i : Nat} (h : Vars k P Q) (hi : P i) : i < range k := by
   cases e : k.testBit 30
   · obtain ⟨h1, h2⟩ := (h.mask e i).mp hi
-    rw [R.range, e, ite_eq_right (by decide), Nat.lt_size]
+    rw [R.range, e, ite_eq_right (by decide), lt_width]
     exact Nat.ge_two_pow_of_testBit (by rw [Nat.testBit_mod_two_pow, h2, decide_eq_true h1]; rfl)
   · rw [R.range, e, ite_eq_left rfl]; exact (h.wide e i hi).1
 
-theorem range_lt : range k < 2 ^ 14 := by
+theorem range_lt : range k < 2 ^ 16 := by
   unfold range; split
   · omega
-  · have : (k % 2 ^ 30).size ≤ 30 := Nat.size_le.mpr (by omega)
+  · have : width (k % 2 ^ 30) ≤ 30 := width_le.mpr (by omega)
     omega
 
-theorem Vars.low {i : Nat} (h : Vars k P Q) (hi : P i) (h16 : i < 16) : k.testBit i := by
+theorem Vars.low {i : Nat} (h : Vars k P Q) (hi : P i) (h16 : i < 14) : k.testBit i := by
   cases e : k.testBit 30
   · exact ((h.mask e i).mp hi).2
   · exact (h.wide e i hi).2 h16
 
-def wideMask (b r q : Nat) : Nat := b * 2 ^ 31 + (2 ^ 30 + (r * 2 ^ 16 + q))
+def wideMask (b r q : Nat) : Nat := b * 2 ^ 31 + (2 ^ 30 + (r * 2 ^ 14 + q))
 
-theorem Vars.wideMask (hb : b < 2) (hr : r < 2 ^ 14) (hq : q < 2 ^ 16) (h : ∀ i, P i → i < r ∧ (i < 16 → q.testBit i))
+theorem Vars.wideMask (hb : b < 2) (hr : r < 2 ^ 16) (hq : q < 2 ^ 14) (h : ∀ i, P i → i < r ∧ (i < 14 → q.testBit i))
     (hp : b = 0 → Q) : Vars (wideMask b r q) P Q := by
   unfold R.wideMask
   refine ⟨by omega, fun e => ?_, fun _ i hi => ?_, fun e => hp ?_⟩
@@ -53,7 +64,7 @@ theorem Vars.wideMask (hb : b < 2) (hr : r < 2 ^ 14) (hq : q < 2 ^ 16) (h : ∀ 
   · obtain ⟨h1, h2⟩ := h i hi
     refine ⟨by omega, fun h16 => ?_⟩
     have h2 := h2 h16
-    have e : (b * 2 ^ 31 + (2 ^ 30 + (r * 2 ^ 16 + q))) % 2 ^ 16 = q := by omega
+    have e : (b * 2 ^ 31 + (2 ^ 30 + (r * 2 ^ 14 + q))) % 2 ^ 14 = q := by omega
     rw [← e, Nat.testBit_mod_two_pow, Bool.and_eq_true] at h2; exact h2.2
   · rw [Nat.testBit_eq_decide_div_mod_eq, decide_eq_false_iff_not] at e; omega
 
@@ -69,8 +80,8 @@ theorem Vars.same (hx : Vars a P Q) (hy : Vars a P' Q') : Vars a (fun i => P i �
   ⟨hx.lt, fun e i => by rw [hx.mask e, hy.mask e, or_self], fun e i h => h.elim (hx.wide e i) (hy.wide e i),
     fun e => ⟨hx.plain e, hy.plain e⟩⟩
 
-theorem Vars.wideOr (hx : Vars a P Q) (hy : Vars b P' Q') (h1 : R.range a ≤ r) (h2 : R.range b ≤ r) (hr : r < 2 ^ 14) :
-    Vars (R.wideMask ((a ||| b) / 2 ^ 31) r ((a ||| b) % 2 ^ 16)) (fun i => P i ∨ P' i) (Q ∧ Q') := by
+theorem Vars.wideOr (hx : Vars a P Q) (hy : Vars b P' Q') (h1 : R.range a ≤ r) (h2 : R.range b ≤ r) (hr : r < 2 ^ 16) :
+    Vars (R.wideMask ((a ||| b) / 2 ^ 31) r ((a ||| b) % 2 ^ 14)) (fun i => P i ∨ P' i) (Q ∧ Q') := by
   have lt := Nat.or_lt_two_pow hx.lt hy.lt
   refine .wideMask (by omega) hr (by omega) (fun i h => ⟨?_, fun h16 => ?_⟩) fun e => ?_
   · rcases h with h | h
@@ -102,7 +113,7 @@ theorem Vars.down (h : Vars k P Q) (hk : k.testBit 30 = false) : Vars (R.down k)
   · rw [down_high (Nat.le_refl 30), hk] at e; cases e
   · rw [down_high (by decide)] at e; exact h.plain e
 
-theorem Vars.none (h : Vars k P Q) (hk : k.testBit 30) (hr : k / 2 ^ 16 % 2 ^ 14 < 2) :
+theorem Vars.none (h : Vars k P Q) (hk : k.testBit 30) (hr : k / 2 ^ 14 % 2 ^ 16 < 2) :
     Vars (k / 2 ^ 31 * 2 ^ 31) (fun i => P (i + 1)) Q := by
   have lt := h.lt
   have z : ∀ i < 31, (k / 2 ^ 31 * 2 ^ 31).testBit i = false := fun i hi => by
@@ -113,17 +124,17 @@ theorem Vars.none (h : Vars k P Q) (hk : k.testBit 30) (hr : k / 2 ^ 16 % 2 ^ 14
   · rw [z 30 (by decide)] at e; cases e
   · rw [Nat.testBit_eq_decide_div_mod_eq, decide_eq_false_iff_not] at e ⊢; omega
 
-theorem Vars.wideDown (h : Vars k P Q) (hk : k.testBit 30) (hr : k / 2 ^ 16 % 2 ^ 14 = r + 1) (hq : q < 2 ^ 16)
-    (hb : ∀ i < 16, i < r → (k % 2 ^ 16 / 2 ^ 1 ||| 2 ^ 15).testBit i → q.testBit i) :
+theorem Vars.wideDown (h : Vars k P Q) (hk : k.testBit 30) (hr : k / 2 ^ 14 % 2 ^ 16 = r + 1) (hq : q < 2 ^ 14)
+    (hb : ∀ i < 14, i < r → (k % 2 ^ 14 / 2 ^ 1 ||| 2 ^ 13).testBit i → q.testBit i) :
     Vars (R.wideMask (k / 2 ^ 31) r q) (fun i => P (i + 1)) Q := by
   have lt := h.lt
   refine .wideMask (by omega) (by omega) hq (fun i hi => ?_) fun e => h.plain ?_
   · obtain ⟨h1, h2⟩ := h.wide hk _ hi
     refine ⟨by omega, fun h16 => hb i h16 (by omega) ?_⟩
     rw [Nat.testBit_or, Nat.testBit_div_two_pow, Nat.testBit_mod_two_pow, Nat.testBit_two_pow]
-    by_cases e : i = 15
+    by_cases e : i = 13
     · simp [e]
-    · simp [h2 (by omega), show i + 1 < 16 by omega]
+    · simp [h2 (by omega), show i + 1 < 14 by omega]
   · rw [Nat.testBit_eq_decide_div_mod_eq, decide_eq_false_iff_not]; omega
 
 variable {c : Nat} {x y z : Tree}

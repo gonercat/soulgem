@@ -179,7 +179,7 @@ theorem recs_of_tests {w : Nat → Tree} (h : Stores M w f.decls) (hP : Passed f
     exact filterMap_all fun x hx => by rw [Function.comp_apply, look (List.mem_range.mp hx)]; rfl
   exact ⟨recs, by rw [hN, nn, h3.length], by rw [recs, List.map_map, rn]; rfl, fun x hx => ((info_is h (ht x hx).row.1).recr (ht x hx).row.2.1).2⟩
 
-theorem recsP_ok {B : Blocks Φ} [Tabs B] [H : FileHost B M f] {G : Ghost} (hT : Tabs.holds B m G) (hb : ∀ i, rd m .bs i = b i)
+theorem recsP_ok {B : Judge Φ} [B.Lawful] [Tabs B] [H : FileHost B M f] {G : Ghost} (hT : Tabs.holds B m G) (hb : ∀ i, rd m .bs i = b i)
     {x : Nat} {ne pe Ne ce : Exp} {h n p N c : Nat} (hx : k ≤ x) (hn : ∀ l', Below x l l' → ne.eval m l' = n) (hp : ∀ l', Below x l l' → pe.eval m l' = p)
     (hNe : ∀ l', Below x l l' → Ne.eval m l' = N) (hc : ∀ l', Below x l l' → ce.eval m l' = c) (hs : n < 2 ^ 32) (hs' : N < 2 ^ 32)
     (hL : LinkOk b Φ M h n p) :

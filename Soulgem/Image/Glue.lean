@@ -1,13 +1,13 @@
 import Soulgem.Compiler.Ev
 
-/-! Splits runs among workers. `cu`: run count, run starts, from 1024 each group's first run. -/
+/-! Splits runs among workers. `cu`: run count, run starts, from 16384 each group's first run. -/
 
 namespace Soulgem.Glue
 
 open R (Mem Loc Exp Cnd Stmt Fn Col rd wr wp set args)
 open R.Exp (lit var load)
 
-def ROW : Nat := 512
+def ROW : Nat := 16382
 /-- A group is named by one byte, its number. -/
 def GROUPS : Nat := 254
 def LONG : Nat := 2 ^ 27
@@ -29,18 +29,21 @@ def size : Stmt :=
 
 def last : Stmt := .ite (.eq (.add (var 0) (lit 1)) (cu (lit 0))) (.set 0 (lit 1)) (.set 0 (lit 0))
 
+/-- A group has at most one run more: 4 below 512 runs, and beyond so many that `GROUPS` suffices. -/
+def most : Exp := .add (lit 3) (.shl 2 (.shr 9 (var 2)))
+
 /-- The groups get smaller towards the end, so that the workers end at about the same time. -/
 def crew : Stmt :=
   need (.eq (cu (lit 1)) (lit 0)) ;; .set 2 (cu (lit 0)) ;; need (.lt (lit 0) (var 2)) ;; need (.lt (var 2) (lit (ROW + 1))) ;; .set 0 (lit 0) ;; .set 1 (lit 0) ;;
   .loop (.lt (var 1) (var 2)) (
-    .store .cu (.add (var 0) (lit 1024)) (var 1) ;; inc 0 ;;
+    .store .cu (.add (var 0) (lit 16384)) (var 1) ;; inc 0 ;;
     .set 3 (.shr 4 (.sub (var 2) (var 1))) ;;
-    .ite (.lt (lit 3) (var 3)) (.set 3 (lit 3)) .skip ;;
+    .ite (.lt most (var 3)) (.set 3 most) .skip ;;
     .set 1 (.add (var 1) (.add (var 3) (lit 1))) ;;
     .ite (.lt (var 2) (var 1)) (.set 1 (var 2)) .skip) ;;
-  .store .cu (.add (var 0) (lit 1024)) (var 1) ;; need (.not (.lt (lit GROUPS) (var 0)))
+  .store .cu (.add (var 0) (lit 16384)) (var 1) ;; need (.not (.lt (lit GROUPS) (var 0)))
 
-def runs : Stmt := .set 0 (cu (.add (var 0) (lit 1024)))
+def runs : Stmt := .set 0 (cu (.add (var 0) (lit 16384)))
 
 def seek (x : Exp) : Stmt := .set 3 (lit 0) ;; .loop (.and (.lt (var 3) (var 1)) (.not (.eq (.load .tx (var 3)) x))) (inc 3)
 
@@ -110,41 +113,41 @@ theorem last_ok {a : Nat} (he : C.Ev P last m (args [a]) (.go m' l')) : m' = m �
 structure Planned (m m' : Mem) (G : Nat) : Prop where
   start : rd m .cu 1 = 0
   cols : ∀ c, c ≠ .cu → m' c = m c
-  cu : ∀ i < 1024, m' .cu i = m .cu i
+  cu : ∀ i < 16384, m' .cu i = m .cu i
   pos : 0 < G
   few : G ≤ GROUPS
   row : rd m .cu 0 ≤ ROW
-  low : rd m' .cu 1024 = 0
-  up : ∀ j < G, rd m' .cu (1024 + j) < rd m' .cu (1024 + (j + 1))
-  high : rd m' .cu (1024 + G) = rd m .cu 0
+  low : rd m' .cu 16384 = 0
+  up : ∀ j < G, rd m' .cu (16384 + j) < rd m' .cu (16384 + (j + 1))
+  high : rd m' .cu (16384 + G) = rd m .cu 0
 
 theorem crew_ok (he : C.Ev P crew m (args []) (.go m' l')) : Planned m m' (l' 0) := by
   refine of_wp (Q := fun m' l' => Planned m m' (l' 0)) (fun n => R.wp_seq (wp_need trivial fun h0 => R.wp_seq (R.wp_set (R.wp_seq (wp_need trivial fun h1 =>
     R.wp_seq (wp_need trivial fun h2 => R.wp_seq (R.wp_set (R.wp_seq (R.wp_set (R.wp_seq ?_)))))))))) he
-  have e : ROW = 512 := rfl
+  have e : ROW = 16382 := rfl
   have eG : GROUPS = 254 := rfl
   have h1 : 0 < rd m .cu 0 := h1
-  have h2 : rd m .cu 0 < 513 := h2
-  have back : ∀ (m₁ : Mem) (g v : Nat) (i : Nat), g ≤ 512 → i ≤ g → rd (wr m₁ .cu ((g + 1024) % 2 ^ 64) v) .cu (1024 + i) = if i = g then v % 2 ^ 64 else rd m₁ .cu (1024 + i) := fun m₁ g v i hg hi => by
+  have h2 : rd m .cu 0 < 16383 := h2
+  have back : ∀ (m₁ : Mem) (g v : Nat) (i : Nat), g ≤ 16382 → i ≤ g → rd (wr m₁ .cu ((g + 16384) % 2 ^ 64) v) .cu (16384 + i) = if i = g then v % 2 ^ 64 else rd m₁ .cu (16384 + i) := fun m₁ g v i hg hi => by
     unfold rd wr
     by_cases h : i = g
     · subst h; rw [ite_eq_left ⟨rfl, by omega⟩, ite_eq_left rfl]; rfl
     · rw [ite_eq_right (by rintro ⟨-, h'⟩; omega), ite_eq_right h]
-  have far : ∀ (m₁ : Mem) (g v : Nat) (i : Nat), g ≤ 512 → i < 1024 → wr m₁ .cu ((g + 1024) % 2 ^ 64) v .cu i = m₁ .cu i := fun m₁ g v i hg hi => by
+  have far : ∀ (m₁ : Mem) (g v : Nat) (i : Nat), g ≤ 16382 → i < 16384 → wr m₁ .cu ((g + 16384) % 2 ^ 64) v .cu i = m₁ .cu i := fun m₁ g v i hg hi => by
     unfold wr; rw [ite_eq_right (by rintro ⟨-, h'⟩; omega)]
   have out : ∀ (m₁ : Mem) (g v : Nat) c, c ≠ .cu → wr m₁ .cu g v c = m₁ c := fun m₁ g v c hc => by
     funext j; unfold wr; rw [ite_eq_right (by rintro ⟨h', -⟩; exact hc h')]
-  refine R.wp_loop (fun m' l => l 2 = rd m .cu 0 ∧ l 0 ≤ l 1 ∧ l 1 ≤ l 2 ∧ (l 0 = 0 → l 1 = 0) ∧ (∀ c, c ≠ .cu → m' c = m c) ∧ (∀ i < 1024, m' .cu i = m .cu i) ∧
-      (0 < l 0 → rd m' .cu 1024 = 0) ∧ (∀ j < l 0, rd m' .cu (1024 + j) < l 1) ∧ ∀ j, j + 1 < l 0 → rd m' .cu (1024 + j) < rd m' .cu (1024 + (j + 1)))
+  refine R.wp_loop (fun m' l => l 2 = rd m .cu 0 ∧ l 0 ≤ l 1 ∧ l 1 ≤ l 2 ∧ (l 0 = 0 → l 1 = 0) ∧ (∀ c, c ≠ .cu → m' c = m c) ∧ (∀ i < 16384, m' .cu i = m .cu i) ∧
+      (0 < l 0 → rd m' .cu 16384 = 0) ∧ (∀ j < l 0, rd m' .cu (16384 + j) < l 1) ∧ ∀ j, j + 1 < l 0 → rd m' .cu (16384 + j) < rd m' .cu (16384 + (j + 1)))
     ⟨rfl, Nat.le_refl _, Nat.zero_le _, fun _ => rfl, fun _ _ => rfl, fun _ _ => rfl, nofun, nofun, nofun⟩ ?_ ?_
   · intro k _ m₁ l ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9⟩ hc
     have hc : l 1 < l 2 := hc
     have g1 : (l 0 + 1) % 2 ^ 64 = l 0 + 1 := by omega
     have key : ∀ x, l 1 < x → x ≤ l 2 → ∀ l' : Loc, l' 2 = l 2 → l' 0 = (l 0 + 1) % 2 ^ 64 → l' 1 = x →
-        l' 2 = rd m .cu 0 ∧ l' 0 ≤ l' 1 ∧ l' 1 ≤ l' 2 ∧ (l' 0 = 0 → l' 1 = 0) ∧ (∀ c, c ≠ .cu → wr m₁ .cu ((l 0 + 1024) % 2 ^ 64) (l 1) c = m c) ∧
-        (∀ i < 1024, wr m₁ .cu ((l 0 + 1024) % 2 ^ 64) (l 1) .cu i = m .cu i) ∧ (0 < l' 0 → rd (wr m₁ .cu ((l 0 + 1024) % 2 ^ 64) (l 1)) .cu 1024 = 0) ∧
-        (∀ j < l' 0, rd (wr m₁ .cu ((l 0 + 1024) % 2 ^ 64) (l 1)) .cu (1024 + j) < l' 1) ∧
-        ∀ j, j + 1 < l' 0 → rd (wr m₁ .cu ((l 0 + 1024) % 2 ^ 64) (l 1)) .cu (1024 + j) < rd (wr m₁ .cu ((l 0 + 1024) % 2 ^ 64) (l 1)) .cu (1024 + (j + 1)) := by
+        l' 2 = rd m .cu 0 ∧ l' 0 ≤ l' 1 ∧ l' 1 ≤ l' 2 ∧ (l' 0 = 0 → l' 1 = 0) ∧ (∀ c, c ≠ .cu → wr m₁ .cu ((l 0 + 16384) % 2 ^ 64) (l 1) c = m c) ∧
+        (∀ i < 16384, wr m₁ .cu ((l 0 + 16384) % 2 ^ 64) (l 1) .cu i = m .cu i) ∧ (0 < l' 0 → rd (wr m₁ .cu ((l 0 + 16384) % 2 ^ 64) (l 1)) .cu 16384 = 0) ∧
+        (∀ j < l' 0, rd (wr m₁ .cu ((l 0 + 16384) % 2 ^ 64) (l 1)) .cu (16384 + j) < l' 1) ∧
+        ∀ j, j + 1 < l' 0 → rd (wr m₁ .cu ((l 0 + 16384) % 2 ^ 64) (l 1)) .cu (16384 + j) < rd (wr m₁ .cu ((l 0 + 16384) % 2 ^ 64) (l 1)) .cu (16384 + (j + 1)) := by
       intro x x1 x2 l' b2 b0 b1
       rw [g1] at b0
       rw [b0, b1, b2]
@@ -164,9 +167,9 @@ theorem crew_ok (he : C.Ev P crew m (args []) (.go m' l')) : Planned m m' (l' 0)
         · have := a8 j (by omega); omega
         · exact a9 j (by omega)
     refine R.wp_seq (R.wp_store (R.wp_seq (R.wp_set (R.wp_seq (R.wp_set (R.wp_seq ?_))))))
-    have rest : ∀ (l₁ : Loc) (y : Nat), l₁ 0 = (l 0 + 1) % 2 ^ 64 → l₁ 1 = l 1 → l₁ 2 = l 2 → l₁ 3 = y → y ≤ 3 →
-        wp P (fun _ => True) k (.set 1 (.add (var 1) (.add (var 3) (lit 1))) ;; .ite (.lt (var 2) (var 1)) (.set 1 (var 2)) .skip) (fun m' l => l 2 = rd m .cu 0 ∧ l 0 ≤ l 1 ∧ l 1 ≤ l 2 ∧ (l 0 = 0 → l 1 = 0) ∧ (∀ c, c ≠ .cu → m' c = m c) ∧ (∀ i < 1024, m' .cu i = m .cu i) ∧
-          (0 < l 0 → rd m' .cu 1024 = 0) ∧ (∀ j < l 0, rd m' .cu (1024 + j) < l 1) ∧ ∀ j, j + 1 < l 0 → rd m' .cu (1024 + j) < rd m' .cu (1024 + (j + 1))) (wr m₁ .cu ((l 0 + 1024) % 2 ^ 64) (l 1)) l₁ := by
+    have rest : ∀ (l₁ : Loc) (y : Nat), l₁ 0 = (l 0 + 1) % 2 ^ 64 → l₁ 1 = l 1 → l₁ 2 = l 2 → l₁ 3 = y → y < 2 ^ 15 →
+        wp P (fun _ => True) k (.set 1 (.add (var 1) (.add (var 3) (lit 1))) ;; .ite (.lt (var 2) (var 1)) (.set 1 (var 2)) .skip) (fun m' l => l 2 = rd m .cu 0 ∧ l 0 ≤ l 1 ∧ l 1 ≤ l 2 ∧ (l 0 = 0 → l 1 = 0) ∧ (∀ c, c ≠ .cu → m' c = m c) ∧ (∀ i < 16384, m' .cu i = m .cu i) ∧
+          (0 < l 0 → rd m' .cu 16384 = 0) ∧ (∀ j < l 0, rd m' .cu (16384 + j) < l 1) ∧ ∀ j, j + 1 < l 0 → rd m' .cu (16384 + j) < rd m' .cu (16384 + (j + 1))) (wr m₁ .cu ((l 0 + 16384) % 2 ^ 64) (l 1)) l₁ := by
       intro l₁ y b0 b1 b2 b3 hy
       have hv : (l₁ 1 + (l₁ 3 + 1) % 2 ^ 64) % 2 ^ 64 = l 1 + (y + 1) := by rw [b1, b3]; omega
       refine R.wp_seq (R.wp_set (R.wp_ite (fun h => R.wp_set ?_) fun h => R.wp_skip ?_))
@@ -174,7 +177,9 @@ theorem crew_ok (he : C.Ev P crew m (args []) (.go m' l')) : Planned m m' (l' 0)
       · have h : ¬ l₁ 2 < (l₁ 1 + (l₁ 3 + 1) % 2 ^ 64) % 2 ^ 64 := h
         rw [hv, b2] at h
         exact key (l 1 + (y + 1)) (by omega) (by omega) _ b2 b0 hv
-    refine R.wp_ite (fun h => R.wp_set (rest _ 3 rfl rfl rfl rfl (Nat.le_refl _))) fun h => R.wp_skip (rest _ _ rfl rfl rfl rfl (Nat.not_lt.mp h))
+    have cap : ∀ m' l', l' 2 = l 2 → most.eval m' l' < 2 ^ 15 := fun m' l' h => by
+      show (3 + l' 2 / 2 ^ 9 * 2 ^ 2 % 2 ^ 64) % 2 ^ 64 < _; omega
+    exact R.wp_ite (fun h => R.wp_set (rest _ _ rfl rfl rfl rfl (cap _ _ rfl))) fun h => R.wp_skip (rest _ _ rfl rfl rfl rfl (Nat.lt_of_le_of_lt (Nat.not_lt.mp h) (cap _ _ rfl)))
   · intro m₁ l ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9⟩ hc
     have hc : ¬ l 1 < l 2 := hc
     refine R.wp_seq (R.wp_store (wp_need trivial fun h3 => ?_))
@@ -193,10 +198,10 @@ theorem crew_ok (he : C.Ev P crew m (args []) (.go m' l')) : Planned m m' (l' 0)
     · refine (back m₁ (l 0) (l 1) (l 0) (by omega) (Nat.le_refl _)).trans ?_
       rw [ite_eq_left rfl]; omega
 
-theorem runs_ok {g : Nat} (hg : g ≤ GROUPS) (he : C.Ev P runs m (args [g]) (.go m' l')) : m' = m ∧ l' 0 = rd m .cu (1024 + g) :=
-  of_wp (Q := fun m' l' => m' = m ∧ l' 0 = rd m .cu (1024 + g)) (fun _ => R.wp_set ⟨rfl, by
+theorem runs_ok {g : Nat} (hg : g ≤ GROUPS) (he : C.Ev P runs m (args [g]) (.go m' l')) : m' = m ∧ l' 0 = rd m .cu (16384 + g) :=
+  of_wp (Q := fun m' l' => m' = m ∧ l' 0 = rd m .cu (16384 + g)) (fun _ => R.wp_set ⟨rfl, by
     have : GROUPS = 254 := rfl
-    show rd m .cu ((g + 1024) % 2 ^ 64) = _; rw [Nat.mod_eq_of_lt (by omega), Nat.add_comm]⟩) he
+    show rd m .cu ((g + 16384) % 2 ^ 64) = _; rw [Nat.mod_eq_of_lt (by omega), Nat.add_comm]⟩) he
 
 theorem seek_ok {x : Exp} {v : Nat} (h1 : l 1 ≤ 256) (hx : ∀ m' l' : _, (∀ r, r ≠ 3 → l' r = l r) → m' = m → x.eval m' l' = v) :
     wp P (fun _ => True) n (seek x) (fun m' l' => m' = m ∧ (∀ r, r ≠ 3 → l' r = l r) ∧ (l' 3 < l 1 → rd m .tx (l' 3) = v)) m l := by

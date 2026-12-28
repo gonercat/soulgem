@@ -83,24 +83,19 @@ theorem Near.hints {es : List Ent} (H : HintsOk Φ V m σ es) : HintsOk Φ V m' 
 
 end
 
-def setEnts : List Nat := [73, 89, 535, 635, 699, 105, 143, 388, 122, 759, 777, 411, 499, 146, 835, 851, 14, 19, 240, 23, 891, 794, 801, 830, 798, 806, 816,
-  795, 892, 895, 954, 897, 993]
-
 set_option maxRecDepth 20000 in
 theorem setEnts_mean : setEnts.map (meanAt tabU.ents) = setNames.map .name := by rfl
 
 def natC : Cnd :=
   let row (j : Nat) : Exp := L .ci (savedE j)
-  .not (savedE 16 ≐ #0) ⋏ .not (savedE 17 ≐ #0) ⋏ hintE #18 ≺ #(2 ^ 31) ⋏ hintE #21 ≺ #(2 ^ 31) ⋏ .not (row 16 ≐ #0) ⋏ .not (row 17 ≐ #0) ⋏ L .ct (row 16) ≐ hintE #18 ⋏ L .dw (L .cl (row 16)) ≐ #0 ⋏ L .ct (row 17) ≐ hintE #21 ⋏ L .dw (L .cl (row 17)) ≐ #0
-
-def earlyGls : List Nat := [60, 61, 62, 63, 100]
+  .not (savedE 16 ≐ #0) ⋏ .not (savedE 17 ≐ #0) ⋏ hintE #natEnt ≺ #(2 ^ 31) ⋏ hintE #succEnt ≺ #(2 ^ 31) ⋏ .not (row 16 ≐ #0) ⋏ .not (row 17 ≐ #0) ⋏ L .ct (row 16) ≐ hintE #natEnt ⋏ L .dw (L .cl (row 16)) ≐ #0 ⋏ L .ct (row 17) ≐ hintE #succEnt ⋏ L .dw (L .cl (row 17)) ≐ #0
 
 /-- Local 20: the answer of the check. -/
 def topP : Stmt :=
   tabsP tabU tabA tabB ;; when (.not (&0 ≐ #0)) (
-    saveP 0 setEnts ;; litP 0 natPlaces natC ;; idsP ctorPlaces ;; .call 20 .native ([]) ;; .call 23 .again ([]) ;; when (.not (&20 ≐ #0)) setP)
+    saveP 0 setEnts ;; litP 0 natPlaces natC ;; idsP ctorPlaces ;; .call 20 .native ([]) ;; .call 23 .again ([]) ;; setP opRests textRests)
 
-theorem saveP_ok {Q : Mem → Loc → Prop} : ∀ (es : List Nat) (j : Nat) {m : Mem}, j + es.length ≤ 33 → (∀ e ∈ es, e < 2 ^ 14) →
+theorem saveP_ok {Q : Mem → Loc → Prop} : ∀ (es : List Nat) (j : Nat) {m : Mem}, j + es.length ≤ 31 → (∀ e ∈ es, e < 2 ^ 14) →
     (∀ m', (∀ c, c ≠ .na → ∀ i, rd m' c i = rd m c i) → (∀ i < 2 ^ 32, i < 2 ^ 31 + j ∨ 2 ^ 31 + j + es.length ≤ i → rd m' .na i = rd m .na i) →
       (∀ k (h : k < es.length), rd m' .na (2 ^ 31 + (j + k)) = if hintOf m es[k] ≤ lastName m then hintOf m es[k] else 0) → Q m' l) →
     wp P (fun _ => True) n (saveP j es) Q m l
@@ -153,28 +148,28 @@ theorem meanAt_append {xs ys : List Ent} {a : Nat} (h : a < xs.length) : meanAt 
   rw [meanAt_eq (by rw [List.length_append]; omega), meanAt_eq h, List.getElem_append_left h, List.take_append_of_le_length (Nat.le_of_lt h)]
 
 set_option maxRecDepth 20000 in
-theorem ents_length : tabU.ents.length = 1072 := by rfl
+theorem ents_length : tabU.ents.length = 1020 := by rfl
 
 set_option maxRecDepth 20000 in
-theorem mean_nat : meanAt tabU.ents 18 = .tree (.const `Nat ([])) := by rfl
+theorem mean_nat : meanAt tabU.ents natEnt = .tree (.const `Nat ([])) := by rfl
 set_option maxRecDepth 20000 in
-theorem mean_succ : meanAt tabU.ents 21 = .tree (.pi (.const `Nat ([])) (.const `Nat ([]))) := by rfl
+theorem mean_succ : meanAt tabU.ents succEnt = .tree (.pi (.const `Nat ([])) (.const `Nat ([]))) := by rfl
 
 set_option maxRecDepth 20000 in
-theorem setEnts_lt : ∀ e ∈ setEnts, e < 1072 := by decide
+theorem setEnts_lt : ∀ e ∈ setEnts, e < 1020 := by decide
 
 section
 variable {A : Tab} (H : HintsOk Φ V m σ (tabU.append A).ents)
 include H
 
 set_option maxRecDepth 20000 in
-theorem hint_id {a : Nat} (h : a < 1072) (hs : hintOf m a < 2 ^ 31) : IdOf m σ (hintOf m a) (meanAt tabU.ents a) := by
+theorem hint_id {a : Nat} (h : a < 1020) (hs : hintOf m a < 2 ^ 31) : IdOf m σ (hintOf m a) (meanAt tabU.ents a) := by
   have h' : a < tabU.ents.length := ents_length ▸ h
   have := (H.ids a (by show a < (tabU.ents ++ A.ents).length; rw [List.length_append]; omega)).id fun e => by rw [e] at hs; exact absurd hs (by decide)
   rwa [show (tabU.append A).ents = tabU.ents ++ A.ents from rfl, meanAt_append h'] at this
 
 set_option maxRecDepth 20000 in
-theorem set_name {j : Nat} (h : j < 33) (hs : hintOf m (setEnts[j]'h) < 2 ^ 31) : nameOf m (hintOf m (setEnts[j]'h)) = setName j := by
+theorem set_name {j : Nat} (h : j < 31) (hs : hintOf m (setEnts[j]'h) < 2 ^ 31) : nameOf m (hintOf m (setEnts[j]'h)) = setName j := by
   have a := hint_id H (a := setEnts[j]'h) (setEnts_lt _ (List.getElem_mem _)) hs
   have e : meanAt tabU.ents (setEnts[j]'h) = .name (setName j) := by
     have := congrArg (·[j]?) setEnts_mean
@@ -224,13 +219,13 @@ theorem natC_ok {A : Tab} {nm : Nat → Name} (K : Known C I m) (H : HintsOk Φ 
   have ev : ∀ j, (L .ci (savedE j)).eval m l = rd m .ci (rd m .na (2 ^ 31 + j)) := fun _ => rfl
   obtain ⟨x0, y0, x1, y1, a0, b0, a1, a2, b1, b2⟩ := h
   have hint : ∀ e, (hintE #e).eval m l = hintOf m e := fun e => by show rd m .st ((hintBase + e) % 2 ^ 64) = _; rw [rd_wrap]
-  have x1 : (hintE #18).eval m l < 2 ^ 31 := x1
-  have y1 : (hintE #21).eval m l < 2 ^ 31 := y1
+  have x1 : (hintE #natEnt).eval m l < 2 ^ 31 := x1
+  have y1 : (hintE #succEnt).eval m l < 2 ^ 31 := y1
   rw [hint] at x1 y1
   have a0 : ¬ rd m .ci (rd m .na (2 ^ 31 + 16)) = 0 := a0
   have b0 : ¬ rd m .ci (rd m .na (2 ^ 31 + 17)) = 0 := b0
-  have a1 : rd m .ct (rd m .ci (rd m .na (2 ^ 31 + 16))) = (hintE #18).eval m l := a1
-  have b1 : rd m .ct (rd m .ci (rd m .na (2 ^ 31 + 17))) = (hintE #21).eval m l := b1
+  have a1 : rd m .ct (rd m .ci (rd m .na (2 ^ 31 + 16))) = (hintE #natEnt).eval m l := a1
+  have b1 : rd m .ct (rd m .ci (rd m .na (2 ^ 31 + 17))) = (hintE #succEnt).eval m l := b1
   have a2 : rd m .dw (rd m .cl (rd m .ci (rd m .na (2 ^ 31 + 16)))) = 0 := a2
   have b2 : rd m .dw (rd m .cl (rd m .ci (rd m .na (2 ^ 31 + 17)))) = 0 := b2
   obtain ⟨s1, s2⟩ := K.saved 16 (by decide)
@@ -238,8 +233,8 @@ theorem natC_ok {A : Tab} {nm : Nat → Name} (K : Known C I m) (H : HintsOk Φ 
   obtain ⟨s2, s3⟩ := s2 (s1 ▸ x0)
   obtain ⟨u2, u3⟩ := u2 (u1 ▸ y0)
   rw [s1, hint] at a1; rw [s1] at a0 a2; rw [u1, hint] at b1; rw [u1] at b0 b2
-  have i1 := hint_id H (a := 18) (by decide) x1
-  have i2 := hint_id H (a := 21) (by decide) y1
+  have i1 := hint_id H (a := natEnt) (by decide) x1
+  have i2 := hint_id H (a := succEnt) (by decide) y1
   rw [mean_nat] at i1; rw [mean_succ] at i2
   have t1 := T _ s2 a0
   have t2 := T _ u2 b0
@@ -247,10 +242,10 @@ theorem natC_ok {A : Tab} {nm : Nat → Name} (K : Known C I m) (H : HintsOk Φ 
   have n1 : namesAt nm m (rd m .cl (rd m .ci (I 16))) = [] := names_nil a2
   have n2 : namesAt nm m (rd m .cl (rd m .ci (I 17))) = [] := names_nil b2
   rw [n1] at t1; rw [n2] at t2
-  have z := C.typed `Nat.zero ([]) _ ([]) t1 rfl
-  have s := C.typed `Nat.succ ([]) _ ([]) t2 rfl
+  have z := C.typed `Nat.zero ([]) _ ([]) t1 rfl (by simp)
+  have s := C.typed `Nat.succ ([]) _ ([]) t2 rfl (by simp)
   cases t with
-  | nat k => exact Typed.litTyped (nat_typed C.lawful z s k)
+  | nat k => exact Always.litTyped (nat_typed C.lit z s k)
   | str s => cases ht
   | bytes b => cases ht
 
@@ -278,7 +273,7 @@ theorem runs_sure {S : List Fn} {f : Fn} {as : List Nat} (hS : AllSure P S giver
   unfold Runs wp; split <;> rename_i e <;> rw [e] at this <;> first | exact this _ rfl | trivial
 
 theorem again_runs {as : List Nat} (G : Ghost) (hA : P .again = againP) (hP : P .reset = resetP) (S : Sure m) (F : OfFile m)
-    (marks : ∀ r c, C.record r = some c → rd m .cm r ≠ 0 → Mark C.B C.rank C.out c (C.pf c)) :
+    (marks : ∀ r c, C.record r = some c → rd m .cm r ≠ 0 → Mark Φ C.Ok C.rank C.out c (C.pf c)) :
     Runs P n .again as m fun m' _ => Rest C m' ∧ Anew m' := by
   unfold Runs; rw [hA]; exact again_rest G hP S F marks
 
@@ -297,9 +292,9 @@ theorem OfFile.apart (h : OfFile m) (a : Apart fileCols fileGls m m') : OfFile m
 
 theorem Sure.move (h : Sure m) (c : ∀ c, c ≠ .st → c ≠ .na → c ≠ .gl → ∀ i, rd m' c i = rd m c i) (g : ∀ i ∈ [2, 4, 5, 64, 99], rd m' .gl i = rd m .gl i) : Sure m' := by
   have s : ser m' = ser m := g 2 (by decide)
-  have n : ∀ c ∈ numCols ++ levTables.map (·.1), ∀ i, rd m' c i = rd m c i := fun d hd => c d (by revert d; decide) (by revert d; decide) (by revert d; decide)
+  have n : ∀ c ∈ numCols ++ markCols, ∀ i, rd m' c i = rd m c i := fun d hd => c d (by revert d; decide) (by revert d; decide) (by revert d; decide)
   exact h.of ⟨Nat.le_of_eq s.symm, s ▸ h.last⟩ (by rw [s, epoch, g 4 (by decide)]; exact h.first) (fun d hd i => .inl (n d (List.mem_append_left _ hd) i))
-    (fun i hi => .inl (by rcases hi with rfl | rfl <;> exact g _ (by decide))) (g 5 (by decide)) fun p hp i _ => n _ (List.mem_append_right _ (List.mem_map_of_mem hp)) i
+    (fun i hi => .inl (by rcases hi with rfl | rfl <;> exact g _ (by decide))) (g 5 (by decide)) (h.tables.congr fun c hc => n c (List.mem_append_right _ hc))
 
 theorem Known.still (K : Known C I M) (h : Cells C I M m) (S : Still m m') : Known C I m' := by
   have hl : lastName m' = lastName M := (S.gl 144 (by decide)).trans (h.gl 144 (by decide) (by decide))
@@ -334,50 +329,6 @@ theorem Ready.off {o : Origin C} (R : Ready o pn M) (h1 : ∀ c, c ≠ .st → c
   · exact absurd (z _ ((by decide : ∀ i < 4, 60 + i ∈ claimGls) i hi)) h
   · exact z _ ((by decide : ∀ k < 3, 100 + k ∈ claimGls) k hk)
 
-def Stmt.noEnd : Stmt → Bool
-  | refuse | call .. => false
-  | seq s t | ite _ s t => s.noEnd && t.noEnd
-  | loop _ s => s.noEnd
-  | _ => true
-
-theorem noEnd_exec (n : Nat) (s : Stmt) (h : s.noEnd = true) (m : Mem) (l : Loc) (m' : Mem) : s.exec P n m l ≠ .stop m' := by
-  induction n generalizing s m l with
-  | zero => simp [Stmt.exec]
-  | succ n ih =>
-    induction s generalizing m l with
-    | refuse | call => cases h
-    | skip | set | store => simp [Stmt.exec, Stmt.step]
-    | seq s t hs ht =>
-      simp only [Stmt.noEnd, Bool.and_eq_true] at h
-      have hs := hs h.1 m l
-      simp only [Stmt.exec, Stmt.step] at hs ⊢
-      cases e : s.step P (Stmt.exec P n) m l with
-      | go m₁ l₁ => exact ht h.2 m₁ l₁
-      | stop m₁ => intro e'; cases e'; exact hs e
-      | none => simp
-    | ite c s t hs ht =>
-      simp only [Stmt.noEnd, Bool.and_eq_true] at h
-      simp only [Stmt.exec, Stmt.step]
-      split
-      · exact hs h.1 m l
-      · exact ht h.2 m l
-    | loop c s hs =>
-      have hs := hs h m l
-      simp only [Stmt.exec, Stmt.step] at hs ⊢
-      split
-      · cases e : s.step P (Stmt.exec P n) m l with
-        | go m₁ l₁ => exact ih (.loop c s) h m₁ l₁
-        | stop m₁ => intro e'; cases e'; exact hs e
-        | none => simp
-      · simp
-
-theorem wp_noEnd {I : Mem → Prop} {Q : Mem → Loc → Prop} {s : Stmt} (hs : s.noEnd = true) (h : wp P (fun _ => True) n s Q m l) : wp P I n s Q m l := by
-  unfold wp at *
-  split <;> rename_i e <;> rw [e] at h
-  · exact h
-  · exact absurd e (noEnd_exec n s hs m l _)
-  · trivial
-
 theorem call_ends {I : Mem → Prop} {Q : Mem → Loc → Prop} {x : Nat} {f : Fn} {R : Mem → Nat → Prop} (h : ∀ k < n, Runs P k f ([]) m R)
     (hs : ∀ k l, ∀ m' ∈ ((P f).exec P k m l).mem, I m') (hQ : ∀ m' r, R m' r → Q m' (set l x r)) : wp P I n (.call x f ([])) Q m l := by
   refine wp_call fun k hk => ?_
@@ -399,7 +350,7 @@ theorem Early.still (h : Early C m) (S : Still m m') : Early C m' where
 structure Idle (C : Fixed Φ) (m : Mem) : Prop extends Early C m where
   sure : Sure m
   file : OfFile m
-  marks : ∀ r c, C.record r = some c → rd m .cm r ≠ 0 → Mark C.B C.rank C.out c (C.pf c)
+  marks : ∀ r c, C.record r = some c → rd m .cm r ≠ 0 → Mark Φ C.Ok C.rank C.out c (C.pf c)
 
 theorem Idle.same (h : Idle C m) (a : Apart fileCols fileGls m m') (b : Apart ([.cm]) ([]) m m') (c : Sure m') : Idle C m' :=
   have S := Still.of a
@@ -419,8 +370,12 @@ theorem Idle.again (h : Idle C m) (hA : P .again = againP) (hP : P .reset = rese
 set_option maxRecDepth 20000 in
 theorem tabs_noEnd : (tabsP tabU tabA tabB).noEnd = true := by decide +kernel
 
+theorem setP_noEnd : (setP opRests textRests).noEnd = true := by decide +kernel
+
+theorem opRests_lt : ∀ p ∈ opRests, p.1 < 16 := by decide +kernel
+
 set_option maxRecDepth 20000 in
-theorem topP_ends {Y : Fn → Stmt} {o : Origin C} (R : Ready o pn M) (hP : prog Y .native = nativeAll 16 (tabU.append tabA)) (hA : prog Y .again = againP)
+theorem topP_ends {Y : Fn → Stmt} {o : Origin C} (R : Ready o pn M) (hP : prog Y .native = nativeAll noLevels (tabU.append tabA) rowRests) (hA : prog Y .again = againP)
     (H : @RecHost Φ o.nm C (full o pn)) (hc : ∀ k < n, @NativeCalls Φ o.nm C (full o pn) (prog Y) k)
     {S : List Fn} (hq : Spares (prog Y) S fileCols fileGls) (ha : AllSure (prog Y) S givers) (hk : Spares (prog Y) S ([.cm]) ([])) (hm : .native ∈ S ∧ .again ∈ S) :
     wp (prog Y) (Idle C) n topP (fun m' _ => Rest C m' ∧ Claims C m' ∧ One m') M l := by
@@ -499,16 +454,17 @@ theorem topP_ends {Y : Fn → Stmt} {o : Origin C} (R : Ready o pn M) (hP : prog
   · refine funext fun k => ?_
     unfold holeAt
     rw [c₃ .st (by decide), a1 .st (by decide), N₃.tree, N₁.tree]
-  obtain ⟨G₄, I₄, W₄⟩ := a₄ (fun _ => 0) _ (I₃.withNums h13 _) (fun j hj => ite_eq_left ⟨rfl, rfl, hj⟩) tm₃
+  obtain ⟨G₄, I₄⟩ := a₄ (fun _ => 0) _ (I₃.withNums h13 _) (fun j hj => ite_eq_left ⟨rfl, rfl, hj⟩) tm₃
   have i₄ : Idle C m₄ := ⟨q₃.still (.of S₄), u₄, o₃.apart S₄, I₄.tabs.1⟩
   refine wp_seq (call_ends (fun k _ => runs_both (again_runs G₄ hA rfl u₄ (o₃.apart S₄) I₄.tabs.1) (runs_apart hq hm.2)) (i₄.stays hq hk ha hm.2) fun m₅ _ ⟨⟨rest₅, new₅⟩, S₅⟩ => ?_)
   have S₅ := Still.of (S₄.trans S₅)
   have C₅ := C₃.still S₅
-  refine wp_ite (fun q => ?_) fun _ => wp_skip ⟨rest₅, (q₃.still S₅).claims⟩
-  · refine wp_noEnd (by decide) <| wp_mono (setP_ok (K₂.still C₃ S₅) C.laws (y₄ q) C₅ ⟨new₅.one.1, new₅.one.2.1, by rw [new₅.one.2.2, Levels.lev, Levels.tr_zero]⟩)
+  have z₅ := fun i (hi : i < 9) => (q₃.still S₅).zero (70 + i) ((by decide : ∀ i < 9, 70 + i ∈ claimGls) i hi) (by omega) (by omega)
+  refine wp_noEnd setP_noEnd <| wp_mono (setP_ok (K₂.still C₃ S₅) C.facts y₄ C₅ ⟨new₅.one.1, new₅.one.2.1, by rw [new₅.one.2.2, Levels.lev, Levels.tr_zero]⟩ z₅
+    (fun p hp => ⟨opRests_lt p hp, op_rests hp⟩) texts_rest)
       fun m' _ ⟨s, c⟩ => ⟨rest₅.other (fun c _ a b _ => s.col c b a) (fun i h h' => s.gl i h fun q => h' (List.mem_append_right _ q)) fun a => .inl (by rw [s.col .pr (by decide) (by decide), s.col .ci (by decide) (by decide)]), c⟩
 
-theorem topped {Y : Fn → Stmt} {o : Origin C} (R : Ready o pn M) (hP : prog Y .native = nativeAll 16 (tabU.append tabA)) (hA : prog Y .again = againP)
+theorem topped {Y : Fn → Stmt} {o : Origin C} (R : Ready o pn M) (hP : prog Y .native = nativeAll noLevels (tabU.append tabA) rowRests) (hA : prog Y .again = againP)
     (H : @RecHost Φ o.nm C (full o pn)) (hc : ∀ k, @NativeCalls Φ o.nm C (full o pn) (prog Y) k)
     {S : List Fn} (hq : Spares (prog Y) S fileCols fileGls) (ha : AllSure (prog Y) S givers) (hk : Spares (prog Y) S ([.cm]) ([])) (hm : .native ∈ S ∧ .again ∈ S)
     (h : (∃ n l', topP.exec (prog Y) n M l = .go m' l') ∨

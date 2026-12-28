@@ -7,7 +7,7 @@ public import Soulgem.Checker.Blocks.BlkHere
 
 namespace Soulgem.R.Blk
 
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {P : Fn → Stmt} {m : Mem} {G : Ghost} {l : Loc} {k : Nat} {s : Stmt} {F : Prop}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {P : Fn → Stmt} {m : Mem} {G : Ghost} {l : Loc} {k : Nat} {s : Stmt} {F : Prop}
 
 def Rows2 (Φ : Table) (m : Mem) (G : Ghost) (e : Nat) (ds ds' : List Tree) : Prop :=
   ∀ (j : Nat) a a', ds[j]? = some a → ds'[j]? = some a' → ∃ f, FrmAt m G e f ∧ f.Row (Ann Φ) 0 0 j a a'

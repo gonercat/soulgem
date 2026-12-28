@@ -1,6 +1,6 @@
 module
 
-public import Soulgem.Checker.Blocks.FlatTabs
+public import Soulgem.Checker.Blocks.SelfArgs
 public import Soulgem.Checker.Blocks.RecFlags
 
 /-! The test that a block with containers is the ordinary mutual block at cell 0 of its link record (Soulgem/Checker/Blocks/FlatLink.lean). Further cells of that record:
@@ -12,9 +12,7 @@ from 10 on the tables of Soulgem/Checker/Blocks/FlatTabs.lean. -/
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {P : Fn → Stmt} {m M : Mem} {G : Ghost} {l l' : Loc} {k x y : Nat} {b : Nat → Nat} {fl : File} {T : Nat → Option Tree} {nm : Nat → Name}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {P : Fn → Stmt} {m M : Mem} {G : Ghost} {l l' : Loc} {k x y : Nat} {b : Nat → Nat} {fl : File} {T : Nat → Option Tree} {nm : Nat → Name}
 
 /-! Locals: `&0` block, `&1` link record, `&2` second block, `&3` what its types stand for, `&4` classes before each
 group. -/
@@ -36,7 +34,7 @@ def knownP : Stmt :=
     forP 6 (at' (&0) 6) (need (.not (L .bs (at' (&1) 7 ⊞ L .bs (at' (&0) 16 ⊞ L .bs (&4 ⊞ (&6 ⊞ #1)))) ≺ &6 ⊞ #1)))
 
 def apartsP : Stmt := forP 5 (at' (&0) 6) (forP 6 (at' (&0) 6) (when (&5 ≺ &6) (7 ≔ L .bs (&3 ⊞ L .bs (&4 ⊞ (&5 ⊞ #1))) ;;
-  8 ≔ L .bs (&3 ⊞ L .bs (&4 ⊞ (&6 ⊞ #1))) ;; 9 ≔ L .bs (L .bs (at' (&1) 8 ⊞ &5) ⊞ &6) ;; apartP 10 (&7) (&8) (&9) (at' (&1) 13) (at' (&1) 14))))
+  8 ≔ L .bs (&3 ⊞ L .bs (&4 ⊞ (&6 ⊞ #1))) ;; 9 ≔ L .bs (L .bs (at' (&1) 8 ⊞ &5) ⊞ &6) ;; apartP 10 (&7) (&8) (&9) (at' (&1) 13) (at' (&1) 14) (fun p q => .not (p ≐ q)) fun _ _ => #0 ≐ #0)))
 
 def namedP : Stmt := forP 5 (at' (&0) 6) (6 ≔ nth (at' (&0) 7) (&5) ;; 7 ≔ L .bs (at' (&1) 9 ⊞ &5) ;; need (L .bs (&7) ≺ at' (&6) 1) ;; 8 ≔ L .bs (at' (&6) 2 ⊞ L .bs (&7)) ;;
   need (usedC (&8)) ;; findsP 8 (at' (&7) 1) (at' (&0) 3))
@@ -48,7 +46,7 @@ def flatP : Stmt :=
   1 ≔ at' (&0) 20 ;; 2 ≔ L .bs (&1) ;; 3 ≔ at' (&1) 1 ;; 4 ≔ at' (&0) 17 ;;
   need (at' (&2) 1 ≐ at' (&0) 1 ⋏ at' (&2) 2 ≐ at' (&0) 2 ⋏ at' (&2) 5 ≐ at' (&0) 5 ⋏ at' (&2) 3 ≐ at' (&0) 9 ⋏ at' (&2) 6 ≐ #0 ⋏ at' (&0) 14 ⊞ at' (&0) 1 ≺ #(2 ^ 32) ⋏
     at' (&2) 1 ⊞ at' (&2) 3 ≺ #(2 ^ 32)) ;;
-  putsP 5 (at' (&1) 2) (at' (&0) 9) (&3) #0 ;; putsP 5 (at' (&0) 13) (at' (&0) 3) (at' (&0) 14) (at' (&0) 1) ;; when (.not (at' (&0) 6 ≐ #0)) (levelTabsP 5 (&1)) ;; unmarkP 5 (&0) (&1) ;; ownsLinkP ;; contsLinkP ;; apartsP ;; namedP ;;
+  putsP 5 (at' (&1) 2) (at' (&0) 9) (&3) #0 ;; putsP 5 (at' (&0) 13) (at' (&0) 3) (at' (&0) 14) (at' (&0) 1) ;; when (.not (at' (&0) 6 ≐ #0)) (levelTabsP 5 (&1)) ;; unmarkP 5 (&0) (&1) ;; ownsLinkP ;; contsLinkP ;; apartsP ;; selfP ;; namedP ;;
   scansP ;; rootsP ;; knownP
 
 structure Here (l : Loc) (b : Nat → Nat) (q X q' V O : Nat) : Prop where
@@ -194,8 +192,11 @@ theorem apartsP_ok [LH : LevHost nm B] (S : b (q + 6) ≠ 0 → LevelTabs nm m b
   have e4 := (L5 8 (by omega)).trans e4
   have S := S (by omega)
   refine ((apartP_ok (nm := nm) (x := 10) N hI hb (Val.loc e5 (by omega)).is (Val.loc e3 (by omega)).is (Val.loc e4 (by omega)).is ((E5.v1 (by omega)).at_ hb (by omega) 13).is
-    ((E5.v1 (by omega)).at_ hb (by omega) 14).is (b32 _) (b32 _) (b32 _) S.tab S.ids).weaken fun ⟨u, v, hu, hv, h⟩ => ?_)
-  rwa [tmAt, tmAt, hu, hv]
+    ((E5.v1 (by omega)).at_ hb (by omega) 14).is (Nat.lt_trans (b32 _) (by decide)) (b32 _) (b32 _) S.ids (R := (· ≠ ·)) (S := fun _ _ => True) (fun l' _ e e' p p' he he' hp hp' hd h => ?_)
+    fun _ _ _ _ _ _ _ _ _ _ => trivial).weaken fun ⟨u, v, hu, hv, h⟩ => ?_)
+  · have hd : ¬ e.eval m l' = e'.eval m l' := hd
+    exact hd (he.trans ((S.tab.inj LH.inj hp hp' h).trans he'.symm))
+  · rw [tmAt, tmAt, hu, hv]; exact h.ne fun _ _ h => h
 
 omit H q32' V32 R in
 theorem namedP_ok : Shows P m 5 namedP l (∀ g < b (q + 6), ∃ a ∈ paramsOf G.term b (b (q + 7) + 16 * g), ∃ i < b (q + 3), a.reads i) := by
@@ -320,13 +321,15 @@ structure FlatSays (Φ : Table) (T : Nat → Option Tree) (b : Nat → Nat) (M :
   conts : ∀ g < b (q + 6), ∀ c qs ls, LevNames M b T (b (q + 7) + 16 * g) c qs ls →
     ContsLink T b M r q X q' V g qs ls (typesPut T b V (b (q + 9))) (typesPut T b (b (q + 14) + b (q + 1)) (b (q + 3)))
   apart : ∀ g < b (q + 6), ∀ h < b (q + 6), g < h → tmAt T (b (V + offAt b q (g + 1))) ≠ tmAt T (b (V + offAt b q (h + 1)))
+  self : SelfSays T M b q X
   named : ∀ g < b (q + 6), ∃ a ∈ paramsOf T b (b (q + 7) + 16 * g), ∃ i < b (q + 3), a.reads i
   scan : EntBefore Φ.typeRecord κ T b (b (X + 4)) (b (X + 5))
   roots : RootsOk T b q X q'
   known : KnownOk b q X
 
 theorem flatP_ok (N : Naming) [CmpHost N B] [LH : LevHost nm B] [H : FileHost B M fl] [CH : ContHost B M] (hI : Inv m G B) (hb : ∀ i, rd m .bs i = b i) {q w : Nat}
-    {κ : Nat → Option (Nat × Nat)} (h0 : l 0 = q) (q32 : q < 2 ^ 32) (R : RowsWf b M q) (hn : gcAt m (b (b (q + 10) + 2)) 0 = w)
+    {κ : Nat → Option (Nat × Nat)} (h0 : l 0 = q) (q32 : q < 2 ^ 32) (R : RowsWf b M q)
+    (hw' : ∀ g < b (q + 6), ∀ s < b (b (q + 7) + 16 * g + 3), gcAt M (typeRow b (b (b (q + 7) + 16 * g + 4)) s) 0 ≤ lastName M) (hn : gcAt m (b (b (q + 10) + 2)) 0 = w)
     (C : ∀ g < b (q + 6), ∃ c qs ls, LevNames M b G.term (b (q + 7) + 16 * g) c qs ls)
     (codes : ∀ p < b (b (b (q + 20)) + 3), b (b (b (b (q + 20)) + 8) + (b (b (b (q + 20)) + 1) + p)) = 2 ^ 16 + p) (k1 : ∀ i, b (q + 9) ≤ i → κ i = none)
     (k2 : ∀ i < b (q + 9), ∀ g ≤ b (q + 6), offAt b q g ≤ b (q + 9) - 1 - i → b (q + 9) - 1 - i < offAt b q (g + 1) → ∃ s, κ i = some (g, s))
@@ -388,6 +391,8 @@ theorem flatP_ok (N : Naming) [CmpHost N B] [LH : LevHost nm B] [H : FileHost B 
   have L8 := L7.trans L8
   refine .seq (apartsP_ok (nm := nm) N hI hb (E.on L8) q32 X32 V32 S) fun l9 L9 h9 => ?_
   have L9 := L8.trans L9
+  refine .seq (selfP_ok (nm := nm) N hI hb (E.on L9).h0 (E.on L9).h1 q32 X32 S hw') fun t3 M3 hs => ?_
+  have L9 := L9.trans M3
   refine .seq (namedP_ok N hI hb (E.on L9) q32 X32) fun l10 L10 h10 => ?_
   have L10 := L9.trans L10
   have up : ∀ {l' : Loc} {x : Nat} {e v}, Val m 5 l4 e v → Below 5 l10 l' → 5 ≤ x → Val m x l' e v := fun h L hx => (h.on (L10.trans L) (Nat.le_refl _)).up hx
@@ -395,7 +400,7 @@ theorem flatP_ok (N : Naming) [CmpHost N B] [LH : LevHost nm B] [H : FileHost B 
   rotate_left
   · have E1 := E.on (L10.trans L11)
     refine Shows.weaken (F := RootsOk G.term b q X q' ∧ KnownOk b q X) (.both (.lower (rootsP_ok hb E1 q32 X32 q32') (by omega)) fun t2 U2 _ => .lower (knownP_ok hb (E1.on U2) q32 X32) (by omega))
-      fun h => ⟨⟨g1, g2, g3, g4, g5⟩, fun s hs => ⟨(h7 s hs).1, hw ▸ (h7 s hs).2⟩, ?_, h9, h10, h11, h.1, h.2⟩
+      fun h => ⟨⟨g1, g2, g3, g4, g5⟩, fun s hs => ⟨(h7 s hs).1, hw ▸ (h7 s hs).2⟩, ?_, h9, hs, h10, h11, h.1, h.2⟩
     rw [← hw, ← hz]
     exact h8
   refine .let_ (Nat.le_refl _) fun s1 S1 f1 => .let_ (Nat.le_refl _) fun s2 S2 f2 => .let_ (Nat.le_refl _) fun s3 S3 f3 => .let_ (Nat.le_refl _) fun s4 S4 f4 =>

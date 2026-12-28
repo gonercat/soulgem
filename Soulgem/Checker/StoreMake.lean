@@ -7,8 +7,6 @@ public import Soulgem.Checker.MakeProg
 
 namespace Soulgem.R
 
-open Metalean
-
 variable {Φ : Table} {C : Fixed Φ} {o : Origin C} {pn : Nat → Name} {P : Fn → Stmt} {S R : List Fn}
 
 theorem within_ok [Tabs C.B] {m : Mem} {G : Ghost} {l : Loc} {n : Nat} {Q : Mem → Loc → Prop} (hI : Inv m G C.B)

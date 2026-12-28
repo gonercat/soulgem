@@ -4,15 +4,17 @@ public import Soulgem.Checker.Evaluate.Spec
 
 @[expose] public section
 
+set_option linter.unusedSectionVars false
+
 namespace Soulgem.R
 
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {X : Fn → Stmt} {n : Nat}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {X : Fn → Stmt} {n : Nat}
 
 theorem scope_ok : ScopeSpec B (prog X) n := by
   intro m G k v E I hI hk hv
   refine wp_seq (wp_set (wp_ite (fun ⟨h1, h2⟩ => wp_set ?_) fun _ => ?_))
   · evloc at *
-    generalize Nat.mod _ _ / 2 ^ 47 = i at *
+    generalize Exp.eval _ _ (hashRow _) = i at *
     refine ⟨G, .refl hI, ?_⟩
     have := (hI.scopes i).2 E I (h1 ▸ hk)
     rwa [h2] at this
@@ -22,7 +24,7 @@ theorem scope_ok : ScopeSpec B (prog X) n := by
     have hs := hI.ser
     have e : (R.ser m + 1) % 2 ^ 64 = R.ser m + 1 := by omega
     rw [e] at *
-    generalize Nat.mod _ _ / 2 ^ 47 = i at *
+    generalize Exp.eval _ _ (hashRow _) = i at *
     obtain ⟨h0, h3, h4⟩ := hI.hist _ _ hk
     generalize hm : wr _ .ss i _ = m'
     have q : ∀ c, c ∉ [Col.gl, .sp, .sv, .ss] → ∀ i, rd m' c i = rd m c i := by

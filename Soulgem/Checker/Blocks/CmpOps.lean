@@ -9,9 +9,7 @@ public import Soulgem.Checker.Evaluate.ClosureOk
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
-variable {Φ : Table} {N : Naming} {B : Blocks Φ} {m m' : Mem} {G G' : Ghost} {P : Fn → Stmt} {n : Nat} {l l' : Loc}
+variable {Φ : Table} {N : Naming} {B : Judge Φ} [B.Lawful] {m m' : Mem} {G G' : Ghost} {P : Fn → Stmt} {n : Nat} {l l' : Loc}
   {Q : Mem → Loc → Prop} {g t e d s x : Nat} {gg tt : Tree} {f : Frm} [Tabs B] [CmpHost N B]
 
 theorem cmpNote_ok (hI : Inv m G B) (A : NodeAt N m G l g t e d s x gg tt f) (h9 : l 9 ≠ 0) :
@@ -304,13 +302,13 @@ theorem benv_ok (hP : Has P) (hV : ∀ k < n, Levs N B P k) (hI : Inv m G B) (as
   rintro m₁ I₀ ⟨G₁, us₀, S₁, i0, i1, own⟩
   refine wp_seq (wp_set ?_)
   let Src : Mem → Ghost → Nat → Prop := fun m' G' I => I < 2 ^ 32 ∧ ∃ ps us, G'.inst I = some (ps, us) ∧
-    (l 4 = 0 ∧ ps = N.at_ m (l 3) ∧ us = us₀ ∨ l 4 ≠ 0 ∧ rd m .ci (idxOf (rd m .nd (l 4))) ≠ 0 ∧ ∃ c ls,
+    (l 4 = 2 ^ 31 ∧ ps = N.at_ m (l 3) ∧ us = us₀ ∨ l 4 ≠ 2 ^ 31 ∧ rd m .ci (idxOf (rd m .nd (l 4))) ≠ 0 ∧ ∃ c ls,
       G.term (l 4) = some (.const c ls) ∧ ps = N.at_ m (rd m .cl (rd m .ci (idxOf (rd m .nd (l 4))))) ∧
       us.length = ps.length ∧ List.Forall₂ LevelEq (ls.map (·.subst (N.at_ m (l 3)) us₀)) us)
   refine wp_seq (wp_mono (Q' := fun m' l' => ∃ G', Went B m G m' G' ∧ G'.inst I₀ = some (N.at_ m (l 3), us₀) ∧
     Src m' G' (l' 6) ∧ l' 9 = l 9 ∧ ∀ i < 6, l' i = if i = 5 then I₀ else l i) ?_ ?_)
   · refine wp_when (fun k1 => wp_seq (wp_set (wp_seq (wp_need fun k2 => ?_)))) fun k1 => ?_
-    · have k1 : l 4 ≠ 0 := k1
+    · have k1 : l 4 ≠ 2 ^ 31 := k1
       simp only [Cnd.holds, Exp.eval, idxE, set, Nat.reduceEqDiff, ite_true, ite_false] at k2
       have nd : ∀ i, rd m₁ .nd i = rd m .nd i := S₁.same .nd (by decide)
       have ci : ∀ i, rd m₁ .ci i = rd m .ci i := S₁.same .ci (by decide)
@@ -318,6 +316,7 @@ theorem benv_ok (hP : Has P) (hV : ∀ k < n, Levs N B P k) (hI : Inv m G B) (as
       have dw : ∀ i, rd m₁ .dw i = rd m .dw i := S₁.cells.col .dw (by decide)
       rw [nd, ci] at k2
       obtain ⟨k2, k3⟩ := k2
+      have h5 : l 4 < 2 ^ 31 := by omega
       obtain ⟨_, k4⟩ := CmpHost.used N hI.tabs h5 (keptE_ok (k5.resolve_right k1)) (by omega)
       obtain ⟨c, ls, rfl, c1, c2⟩ := node_const hI k4 k2
       have K₁ := (S₁.step 0).grow
@@ -344,7 +343,7 @@ theorem benv_ok (hP : Has P) (hV : ∀ k < n, Levs N B P k) (hI : Inv m G B) (as
       rw [N.same _ dw] at a2 a3
       refine ⟨G₃, S.trans S₃, (S₂.trans S₃).step 0 |>.grow.ghost.inst i1, ⟨a1, _, _, a3, .inr ⟨k1, k3, c, ls, k4, rfl, a2, r2⟩⟩, rfl, fun i hi => ?_⟩
       simp only [set, show i ≠ 6 by omega, show i ≠ 7 by omega, ite_false]
-    · have k1 : l 4 = 0 := Classical.not_not.mp k1
+    · have k1 : l 4 = 2 ^ 31 := Classical.not_not.mp k1
       exact ⟨G₁, S₁, i1, ⟨i0, _, _, i1, .inl ⟨k1, rfl, rfl⟩⟩, rfl, fun i hi => by simp only [set, show i ≠ 6 by omega, ite_false]⟩
   rintro m₂ l₂ ⟨G₂, S, i2, ⟨b1, ps, us, b2, b3⟩, j9, j⟩
   have hI₂ := (S.step 0).inv

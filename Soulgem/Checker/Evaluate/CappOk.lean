@@ -4,11 +4,11 @@ public import Soulgem.Checker.Evaluate.InternOk
 
 @[expose] public section
 
+set_option linter.unusedSectionVars false
+
 namespace Soulgem.R
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {X : Fn → Stmt} {n : Nat} {m m' : Mem} {G G' : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {X : Fn → Stmt} {n : Nat} {m m' : Mem} {G G' : Ghost}
 
 theorem wp_proofs (ho : ∀ j < n, Outside B (prog X) j) (hI : Inv m G B) {r t : Nat} {e : Exp} {a : Nat}
     {l : Loc} (he : ∀ m' v w, e.eval m' (set (set l r v) t w) = a ∧ e.eval m' (set l r v) = a)

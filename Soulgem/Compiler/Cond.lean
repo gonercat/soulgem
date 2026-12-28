@@ -6,7 +6,7 @@ namespace Soulgem.C
 open X86 X86.Ops
 open R (Exp Cnd Stmt Fn Col Mem Loc rd wr)
 
-variable {G : Glob} {A : Act} {m : Mem} {ls : Nat → Loc} {s : MachineData} {D : Prg} {N : Nat} {st st' : St}
+variable {G : Glob} {A : Act} {m : Mem} {ls : Nat → Loc} {s : Cpu.State} {D : Prg} {N : Nat} {st st' : St}
 
 def Go (G : Glob) (A : Act) (N : Nat) (l : List St) (m : Mem) (ls : Nat → Loc) : Prop :=
   ∀ st ∈ l, ∀ s, Rel G A st.dep st.fs m ls s → Owe G N st s
@@ -27,10 +27,10 @@ theorem gain_ok {c : Cnd} {b : Bool} {v : Nat} (h : c.holds m (ls v) ↔ b = tru
     · exact Nat.le_of_lt Nat.lt_log2_self
   · cases hf
 
-theorem leaves_ok {c : Cnd} {d b : Bool} {cc : CC} {f : StatusFlags} {l : Loc} {x y : Nat} (h : leaves c d cc = some b)
+theorem leaves_ok {c : Cnd} {d b : Bool} {cc : CC} {f : Cpu.Flags} {l : Loc} {x y : Nat} (h : leaves c d cc = some b)
     (hz : f.zf = decide (x = y)) (hc : (∃ a b, c = .lt a b) → f.cf = decide (x < y))
     (hxy : ∀ a b, c = .eq a b ∨ c = .lt a b → if d then x = a.eval m l ∧ y = b.eval m l else x = b.eval m l ∧ y = a.eval m l) :
-    c.holds m l ↔ cc.code.interp f = b := by
+    c.holds m l ↔ Cpu.holds cc.code f = b := by
   unfold leaves at h
   split at h <;> split at h <;> try cases h
   all_goals try split at h
@@ -43,11 +43,11 @@ theorem leaves_ok {c : Cnd} {d b : Bool} {cc : CC} {f : StatusFlags} {l : Loc} {
     all_goals try contradiction
     all_goals
       obtain ⟨rfl, rfl⟩ := hxy
-      simp only [Cnd.holds, CC.code, CondCode.interp, hz, hc]
+      simp only [Cnd.holds, CC.code, Cpu.holds, hz, hc]
       simp <;> omega
 
 theorem go_ok (hD : D.Ok G) {c : Cnd} {cc : CC} {t v : Nat} {b : Bool} (hj : D.code (st.i + 1) = some (.jcc cc t))
-    (hl : c.holds m (ls v) ↔ cc.code.interp s.status = b) (hr : Rel G A st.dep st.fs m ls s)
+    (hl : c.holds m (ls v) ↔ Cpu.holds cc.code s.flags = b) (hr : Rel G A st.dep st.fs m ls s)
     (ky : c.holds m (ls v) → Go G A N (Two.of b ⟨t, true, st.dep, (gain v c b).appK st.fs⟩ ⟨st.i + 2, true, st.dep, (gain v c (!b)).appK st.fs⟩).1 m ls)
     (kn : ¬ c.holds m (ls v) → Go G A N (Two.of b ⟨t, true, st.dep, (gain v c b).appK st.fs⟩ ⟨st.i + 2, true, st.dep, (gain v c (!b)).appK st.fs⟩).2 m ls) :
     G.X.Sf (N + 1) (st.i + 1) s := by
@@ -80,7 +80,7 @@ theorem stp_ok (hD : D.Ok G) {hs : List Val} (h : stp D.L D.code hs st = some st
   obtain ⟨t, h1, rfl⟩ := Option.map_eq_some_iff.mp h
   exact step_ok hG hA hD h1 hr (Go.land hG hD (l := [t]) (fun st hst => by cases List.mem_singleton.mp hst; exact k) t (.head _))
 
-theorem stps_ok (hD : D.Ok G) {l : List (List Val)} {st : St} {s : MachineData} (h : stps D.L D.code l st = some st')
+theorem stps_ok (hD : D.Ok G) {l : List (List Val)} {st : St} {s : Cpu.State} (h : stps D.L D.code l st = some st')
     (hr : Rel G A st.dep st.fs m ls s) (k : ∀ s', Rel G A st'.dep st'.fs m ls s' → Owe G N st' s') : Owe G N st s := by
   induction l generalizing st s with
   | nil => cases h; exact k s hr
@@ -106,7 +106,7 @@ theorem branch_ok (hD : D.Ok G) {v : Nat} {c : Cnd} {r : Two} (h : branch D.L D.
         have hi : ∀ n, p ≠ .i n := fun n e => hi (by rw [e]; rfl)
         have hc' : ∀ a' b', c = .eq a' b' ∨ c = .lt a' b' → a' = a ∧ b' = b := by
           rintro a' b' (rfl | rfl) <;> cases hab <;> exact ⟨rfl, rfl⟩
-        have fin : ∀ {x y : Nat} {d : Bool}, p.val w s x ∧ x < 2 ^ w.bits → q.val w s y ∧ y < 2 ^ w.bits →
+        have fin : ∀ {x y : Nat} {d : Bool}, p.val w s x ∧ x < 2 ^ w → q.val w s y ∧ y < 2 ^ w →
             (if d then x = a.eval m (ls v) ∧ y = b.eval m (ls v) else x = b.eval m (ls v) ∧ y = a.eval m (ls v)) →
             ((leaves c d cc).map fun b => Two.of b ⟨t, true, st.dep, (gain v c b).appK st.fs⟩
               ⟨st.i + 2, true, st.dep, (gain v c (!b)).appK st.fs⟩) = some r → Owe G N st s := by
@@ -130,7 +130,7 @@ theorem branch_ok (hD : D.Ok G) {v : Nat} {c : Cnd} {r : Two} (h : branch D.L D.
         · next a' b' =>
           cases hab
           obtain ⟨b, hl, rfl⟩ := Option.map_eq_some_iff.mp h
-          have key : ∃ y, q.val .W64 s y ∧ (s.regs.get64 p &&& .ofNat 64 y = 0 ↔ a.eval m (ls v) = 0) := by
+          have key : ∃ y, q.val 64 s y ∧ (s.get p &&& .ofNat 64 y = 0 ↔ a.eval m (ls v) = 0) := by
             unfold testH at ho
             rw [Bool.or_eq_true] at ho
             rcases ho with ho | ho
@@ -227,7 +227,7 @@ theorem joinM_ok {α γ : Type} {f : α → St → Option (List γ)} : ∀ {l : 
 omit hG hA in
 theorem cover_ok {α : Type} {l : List (St × α)} {a : St} (h : cover l a = true) : ∃ b ∈ l, a.le b.1 = true := List.anyK_eq_true.mp h
 
-theorem chkC_ok (hD : D.Ok G) {v : Nat} : ∀ {n : Nat} {c : Cnd} {h : HC} {st : St} {r : Two} {s : MachineData},
+theorem chkC_ok (hD : D.Ok G) {v : Nat} : ∀ {n : Nat} {c : Cnd} {h : HC} {st : St} {r : Two} {s : Cpu.State},
     chkC D.L D.code v n c h st = some r → Rel G A st.dep st.fs m ls s → (c.holds m (ls v) → Go G A N r.1 m ls) →
     (¬ c.holds m (ls v) → Go G A N r.2 m ls) → Owe G N st s := by
   intro n

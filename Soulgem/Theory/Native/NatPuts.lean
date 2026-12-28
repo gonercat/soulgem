@@ -1,6 +1,7 @@
 module
 
 public import Soulgem.Theory.Native.NatSetup
+public import Soulgem.Checker.File.CellNode
 
 /-! Tables put into the store by the code, and what does not depend on the stack. -/
 
@@ -161,24 +162,7 @@ theorem OffStack.terms (h : OffStack m m') (w : TermsAt m) : TermsAt m' := fun c
 
 theorem OffStack.trans {m'' : Mem} (h : OffStack m m') (h' : OffStack m' m'') : OffStack m m'' := fun c hc i => (h' c hc i).trans (h c hc i)
 
-theorem treeOf_atoms (m : Mem) (t : Nat) : (treeOf m t).atoms = ∅ := by
-  induction t using Nat.strongRecOn with
-  | _ t ih =>
-    have s : ∀ i, (if i < t then treeOf m i else Tree.bvar 0).atoms = ∅ := fun i => by split <;> [exact ih i ‹_›; rfl]
-    rw [treeOf]; dsimp only
-    split; · simp only [atoms, s, Set.union_self]
-    split; · simp only [atoms, s, Set.union_self]
-    split; · simp only [atoms, s, Set.union_self]
-    split; · simp only [atoms, s, Set.union_self]
-    split; · simp only [atoms, s]
-    unfold leafOf
-    split; · rfl
-    split; · rfl
-    split; · rfl
-    split; · rfl
-    split <;> rfl
-
-theorem OffStack.inv {Φ : Table} {B : Blocks Φ} [Tabs B] (h : OffStack m m') (hI : Inv m G B) : Inv m' G B ∧ Grow m G m' G ∧ vsp m' = vsp m := by
+theorem OffStack.inv {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] (h : OffStack m m') (hI : Inv m G B) : Inv m' G B ∧ Grow m G m' G ∧ vsp m' = vsp m := by
   have v : vsp m' = vsp m := h .gl (by decide) 3
   have := hI.quiet (m' := m') (fun c _ h2 _ i => h c h2 i) (fun i _ _ => h .gl (by decide) i) (by rw [v]; exact hI.vsp)
   exact ⟨this.1, this.2, v⟩

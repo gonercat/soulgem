@@ -9,53 +9,46 @@ public import Soulgem.Theory.Native.NameCerts
 
 namespace Soulgem
 
-open Metalean Tree
+open Tree
 
 def Tree.headArgs : Tree → Tree × List Tree
   | app f a => (f.headArgs.1, f.headArgs.2 ++ [a])
   | t => (t, [])
 
-structure Holes where
-  gcd : Nat → Tree
-  dom : Tree
-  bit : Nat → Tree
-  fn : BitOp → Tree
+/-- Closed terms that the loader takes from the file: the order of numbers `L`, its two proofs `P` and `Q`, and the
+loops of division, remainder, greatest common divisor and the bit operations, as functions of numbers and proofs. -/
+abbrev Holes := Nat → Tree
 
-structure Holes.Ok (H : Holes) : Prop where
-  gcd : ∀ i < 4, (H.gcd i).atoms = ∅ ∧ (H.gcd i).Closed
-  dom : H.dom.atoms = ∅ ∧ H.dom.Closed
-  bit : ∀ i < 4, (H.bit i).atoms = ∅ ∧ ∀ j, (H.bit i).reads j → j = 0
-  fn : ∀ o, (H.fn o).atoms = ∅ ∧ (H.fn o).Closed
-
-def Holes.args (H : Holes) : Fn → List Tree
-  | .gcdGo => (List.range 4).map H.gcd
-  | .bitGo o => (List.range 4).map fun i => .app (.lam H.dom (H.bit i)) (H.fn o)
-  | _ => []
+def Holes.Ok (H : Holes) : Prop := ∀ i < 9, (H i).atoms = ∅ ∧ (H i).Closed
 
 def BitOp.name : BitOp → Name
   | land => `Nat.land
   | lor => `Nat.lor
   | xor => `Nat.xor
 
+def BitOp.hole : BitOp → Nat
+  | land => 6
+  | lor => 7
+  | xor => 8
+
+/-- The identity on numbers around a term whose head a file gives. -/
+def idN (t : Tree) : Tree := .app (.lam nat (.bvar 0)) t
+
 def term (H : Holes) (j : Fn) : Tree :=
-  let hy := Tree.atom 4 (lt zero (succ y))
-  let p := Tree.atom 3 (lt x z)
-  let loop (c : Name) : Tree := (Tree.const c []).apps [succ y, hy, z, x, p]
-  let fix (as : List Tree) : Tree :=
-    (Tree.const `WellFounded.Nat.fix.go [.succ .zero, .succ .zero]).apps (as ++
-      [z, (Tree.const `PSigma.mk [.succ .zero, .succ .zero]).apps [nat, .lam nat nat, x, y], p])
+  let p := Tree.atom 3 (app₂ (H 0) x z)
+  let q := Tree.atom 4 (app₂ (H 0) zero (succ y))
   match j with
-  | .pred => .app (.const `Nat.pred []) x
+  | .pred => op₂ `Nat.sub x (succ zero)
   | .add => op₂ `Nat.add x y
   | .sub => op₂ `Nat.sub x y
   | .mul => op₂ `Nat.mul x y
   | .pow => op₂ `Nat.pow x y
-  | .divGo => loop `Nat.div.go
+  | .divGo => idN ((H 3).apps [x, y, z, p, q])
   | .div => op₂ `Nat.div x y
-  | .modGo => loop `Nat.modCore.go
-  | .modCore => op₂ `Nat.modCore x y
+  | .modGo => idN ((H 4).apps [x, y, z, p, q])
   | .mod => op₂ `Nat.mod x y
-  | .gcdGo | .bitGo _ => fix (H.args j)
+  | .gcdGo => idN ((H 5).apps [x, y, z, p])
+  | .bitGo o => idN ((H o.hole).apps [x, y, z, p])
   | .gcd => op₂ `Nat.gcd x y
   | .bit o => op₂ o.name x y
   | .shl => op₂ `Nat.shiftLeft x y
@@ -71,8 +64,7 @@ abbrev charOf (t : Tree) : Tree := .app (.const `Char.ofNat []) t
 abbrev charBytes (c : Tree) : Tree := .app (.const `String.utf8EncodeChar []) c
 
 abbrev str : Tree := .const `String []
-abbrev valid (b : Tree) : Tree := .app (.const `ByteArray.IsValidUTF8 []) b
-abbrev eqBytes (a b : Tree) : Tree := app₃ (.const `Eq [.succ .zero]) bytes a b
+abbrev ofList (l : Tree) : Tree := .app (.const `String.ofList []) l
 abbrev utf8 (l : Tree) : Tree := .app (.const `List.utf8Encode []) l
 abbrev flat8 (l : Tree) : Tree :=
   app₂ (app₂ (.const `List.flatMap [.zero, .zero]) char u8) (.const `String.utf8EncodeChar []) l
@@ -125,7 +117,7 @@ structure Duty where
 
 def Table.homes (Φ : Table) (cs : List Name) : Set Name := {h | ∃ c ∈ cs, Φ.home c = h}
 
-def Duty.Holds {Φ : Table} (B : Blocks Φ) (d : Duty) : Prop :=
+def Duty.Holds {Φ : Table} (B : Judge Φ) (d : Duty) : Prop :=
   let S := Φ.homes d.of
   match d.claim with
   | .eq a b => Cv B S d.vars a b
@@ -134,37 +126,58 @@ def Duty.Holds {Φ : Table} (B : Blocks Φ) (d : Duty) : Prop :=
   | .uses cs => ∀ w : World B, w.Declares S → w.Declares (Φ.homes cs)
 
 def Fn.start : Fn → Name
-  | pred => `Nat.pred
+  | pred | sub => `Nat.sub
   | add => `Nat.add
-  | sub => `Nat.sub
   | mul => `Nat.mul
   | pow => `Nat.pow
-  | divGo => `Nat.div.go
-  | div => `Nat.div
-  | modGo => `Nat.modCore.go
-  | modCore => `Nat.modCore
-  | mod => `Nat.mod
-  | gcdGo => `Nat.gcd._unary
-  | gcd => `Nat.gcd
+  | divGo | div => `Nat.div
+  | modGo | mod => `Nat.mod
+  | gcdGo | gcd => `Nat.gcd
   | bitGo o | bit o => o.name
   | shl => `Nat.shiftLeft
   | shr => `Nat.shiftRight
 
 def fnList : List Fn :=
-  [.pred, .add, .sub, .mul, .pow, .divGo, .div, .modGo, .modCore, .mod, .gcdGo, .gcd,
+  [.pred, .add, .sub, .mul, .pow, .divGo, .div, .modGo, .mod, .gcdGo, .gcd,
    .bitGo .land, .bit .land, .bitGo .lor, .bit .lor, .bitGo .xor, .bit .xor, .shl, .shr]
 
 def NRow.needs (r : NRow) : List Name :=
-  r.terms.flatMap (fun t => t.fns.map Fn.start) ++ (if r.hs = [] then [] else [`Nat.le.refl]) ++
-    r.eqs.map fun e => e.op.name
+  r.terms.flatMap (fun t => t.fns.map Fn.start) ++ r.eqs.map fun e => e.op.name
 
-def Fn.needs (j : Fn) : List Name :=
-  [`Nat.zero, `Nat.succ] ++ j.rows.flatMap NRow.needs ++
-    match j with | bitGo _ => [`Nat.bitwise._unary] | _ => []
+def Fn.needs (j : Fn) : List Name := [`Nat.zero, `Nat.succ] ++ j.rows.flatMap NRow.needs
+
+def loopNames : List Name := [`Nat.div, `Nat.mod, `Nat.gcd, `Nat.land, `Nat.lor, `Nat.xor]
+
+def orderDuties (H : Holes) (c : Name) : List Duty :=
+  [⟨[c], [nat], .ty (.app (H 1) x) (app₂ (H 0) x (succ x))⟩,
+   ⟨[c], [nat, nat, app₂ (H 0) x y], .ty (app₃ (H 2) x y (.atom 2 (app₂ (H 0) x y))) (app₂ (H 0) x (succ y))⟩]
+
+def nameSet (cs : List Name) : List Name := cs.foldr (fun c r => if c ∈ r then r else c :: r) []
+
+theorem mem_nameSet {a : Name} {cs : List Name} : a ∈ nameSet cs ↔ a ∈ cs := by
+  induction cs with
+  | nil => rfl
+  | cons c cs ih =>
+    show a ∈ (if c ∈ nameSet cs then nameSet cs else c :: nameSet cs) ↔ _
+    split <;> rename_i h
+    · rw [List.mem_cons, ← ih]; exact ⟨.inr, fun h' => h'.elim (fun e => e ▸ h) id⟩
+    · simp [ih]
+
+/-- The names whose duties the values of `c` rest on. -/
+def usesOf (c : Name) : List Name :=
+  (fnList.filter fun j => j.start = c).flatMap Fn.needs ++
+    if c = `Nat.ble ∨ c = `Nat.beq then [`Nat.zero, `Nat.succ] else []
+
+def closure (c : Name) : List Name := go 8 [c]
+where
+  go : Nat → List Name → List Name
+  | 0, cs => cs
+  | n + 1, cs => go n (nameSet (cs ++ cs.flatMap usesOf))
 
 def rowDuties (H : Holes) (j : Fn) : List Duty :=
   ⟨[j.start], [], .uses j.needs⟩ :: j.rows.map fun r =>
-    ⟨[j.start], r.types (term H), .row (r.equs (term H)) (r.tree (term H) r.lhs) (r.tree (term H) r.rhs)⟩
+    ⟨[j.start], r.types (H 0) (term H),
+      .row (r.equs (H 0) (term H)) (r.tree (H 0) (term H) r.lhs) (r.tree (H 0) (term H) r.rhs)⟩
 
 def testDuties (le : Bool) : List Duty :=
   let c := if le then `Nat.ble else `Nat.beq;
@@ -176,11 +189,7 @@ def testDuties (le : Bool) : List Duty :=
 
 def baseDuties : List Duty :=
   [⟨[`Nat.zero], [], .uses ([`Nat])⟩, ⟨[`Nat.zero], [], .ty zero nat⟩,
-   ⟨[`Nat.succ], [], .uses ([`Nat])⟩, ⟨[`Nat.succ], [], .ty (.const `Nat.succ []) (.pi nat nat)⟩,
-   ⟨[`Bool.true], [], .ty (.const `Bool.true []) (.const `Bool [])⟩,
-   ⟨[`Nat.le.refl], [nat], .ty (.app (.const `Nat.le.refl []) x) (op₂ `Nat.le x x)⟩,
-   ⟨[`Nat.le.refl], [nat, nat, op₂ `Nat.le x y],
-     .ty (app₃ (.const `Nat.le.step []) x y (.atom 2 (op₂ `Nat.le x y))) (op₂ `Nat.le x (succ y))⟩]
+   ⟨[`Nat.succ], [], .uses ([`Nat])⟩, ⟨[`Nat.succ], [], .ty (.const `Nat.succ []) (.pi nat nat)⟩]
 
 def listDuties (S : List Name) (A : Tree) : List Duty :=
   [⟨S, [], .ty (nil A) (listOf A)⟩,
@@ -209,7 +218,7 @@ def getDuties : List Duty :=
    ⟨S', [u8, listOf u8, nat], .eq (get (consBytes (.atom 0 u8)) (succ z))
       (get (mkBytes (.atom 1 (listOf u8))) z)⟩]
 
-def strNames : List Name := [`String.ofByteArray, `ByteArray.IsValidUTF8.intro]
+def strNames : List Name := [`String.ofList]
 
 def arrayDuties (once : Bool) : List Duty :=
   let l := .atom 0 (listOf char)
@@ -228,7 +237,6 @@ def arrayDuties (once : Bool) : List Duty :=
 
 def strDuties : List Duty :=
   let l := .atom 1 (listOf u8)
-  let b := .atom 0 bytes
   let cs := .atom 1 (listOf char)
   listDuties strNames char ++
   [⟨strNames, [], .eq (flat8 (nil char)) (nil u8)⟩,
@@ -238,23 +246,29 @@ def strDuties : List Duty :=
    ⟨strNames, [u8, listOf u8, listOf u8],
       .eq (append8 (cons u8 (.atom 0 u8) l) (.atom 2 (listOf u8)))
         (cons u8 (.atom 0 u8) (append8 l (.atom 2 (listOf u8))))⟩,
-   ⟨strNames, [bytes], .ty (app₂ (.const `Eq.refl [.succ .zero]) bytes b) (eqBytes b b)⟩,
-   ⟨strNames, [bytes, listOf char, eqBytes b (utf8 cs)],
-      .ty (app₃ (.const `ByteArray.IsValidUTF8.intro []) b cs (.atom 2 (eqBytes b (utf8 cs)))) (valid b)⟩,
-   ⟨strNames, [bytes, valid b], .ty (op₂ `String.ofByteArray b (.atom 1 (valid b))) str⟩,
-   ⟨strNames, [bytes, valid b], .eq (.proj `String 0 (op₂ `String.ofByteArray b (.atom 1 (valid b)))) b⟩]
+   ⟨strNames, [listOf char], .ty (ofList (.atom 0 (listOf char))) str⟩,
+   ⟨strNames, [listOf char], .eq (.proj `String 0 (ofList (.atom 0 (listOf char)))) (utf8 (.atom 0 (listOf char)))⟩,
+   ⟨strNames, [], .uses ([`ByteArray.mk, `UInt8.ofNat])⟩]
 
 def charDuties (H : Holes) : List Duty :=
-  let S := [`Char.ofNat, `ByteArray.IsValidUTF8.intro];
+  let S := [`Char.ofNat, `String.ofList];
   [⟨S, [], .uses ([`Nat.zero, `Nat.succ, `Nat.add, `Nat.div, `Nat.mod, `Nat.ble])⟩,
    ⟨S, [nat], .ty (charOf x) char⟩] ++ charRows.map fun r =>
     ⟨S, [nat, nat, nat], .row (r.equs H) (charBytes (charOf x))
       (list u8 (r.bytes.map fun t => byteOf (numTree H t)))⟩
 
 def duties (H : Holes) (once : Bool) : List Duty :=
-  baseDuties ++ fnList.flatMap (rowDuties H) ++ testDuties true ++ testDuties false ++ byteDuties ++
+  baseDuties ++ fnList.flatMap (rowDuties H) ++ loopNames.flatMap (orderDuties H) ++ testDuties true ++ testDuties false ++ byteDuties ++
     sizeDuties ++ getDuties ++ arrayDuties once ++ strDuties ++ charDuties H
 
-def Certs {Φ : Table} (B : Blocks Φ) : Prop := ∃ H once, H.Ok ∧ ∀ d ∈ duties H once, d.Holds B
+/-- The names of the duties that numbers, bytes and strings in literals rest on. -/
+def textKeys : List (List Name) :=
+  (nameSet ([`Nat.add, `Nat.div, `Nat.mod, `Nat.pow].flatMap closure)).map (fun c => [c]) ++
+    [[`ByteArray.mk], [`UInt8.ofNat], [`ByteArray.size], [`ByteArray.getAsNat!], [`ByteArray.getAsNat!, `UInt8.ofNat],
+      strNames, [`Char.ofNat, `String.ofList]]
+
+/-- Every duty whose names `K` holds. -/
+def Certs {Φ : Table} (B : Judge Φ) (K : List Name → Prop) : Prop :=
+  ∃ (H : Holes) (once : Bool), H.Ok ∧ ∀ d ∈ duties H once, K d.of → d.Holds B
 
 end Soulgem

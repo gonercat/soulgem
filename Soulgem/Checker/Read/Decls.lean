@@ -54,10 +54,11 @@ def blockF (v : Bool) : Fds := .more "ctors" (.rows (.reg 52) (D 3) [isKind 54 3
   (.last "types" (.rows (.reg 51) (D 2) (isKind 54 2 :: if v then [below 54 8, ⟨G 54 10, 2, 1, 1⟩] else [below 54 4, ⟨G 54 10, 2, 1, 0⟩])
     (if v then type320 else type310))))
 
-/-- Local 50 is the declaration, 51 to 53 its first constant, constructor and recursor; `next` is the first constant of
+/-- Local 50 is the row of the declaration, 51 to 53 its first constant, constructor and recursor; `next` is the first constant of
 the next one. -/
 def declB (kind : Nat) (next : Exp) (ts : List Test) (ms : Fds) : Stmt :=
-  need (.lt (x 25) (c (2 ^ 29 - 2))) ;; .set 43 (c 0) ;; .set 50 (x 25) ;; .set 51 (D 1).exp ;; .set 52 (.add (x 51) (D 2).exp) ;;
+  need (.lt (x 25) (c (2 ^ 29 - 2))) ;; .set 43 (c 0) ;; .set 50 (.load .gd (.add (.shl 3 (x 25)) (c 6))) ;;
+  need (.lt (x 50) (c (2 ^ 29 - 2))) ;; .set 51 (D 1).exp ;; .set 52 (.add (x 51) (D 2).exp) ;;
   .set 53 (.add (x 52) (D 3).exp) ;; need (.eq (.load .gd (.add (.shl 3 (x 50)) (c 9))) next) ;;
   tests (⟨D 0, 0, 32, kind⟩ :: ts) ;; ms.chk 54 ;; .set 25 (.add (x 25) (c 1))
 
@@ -65,19 +66,18 @@ def one : Exp := .add (x 51) (c 1)
 def many : Exp := .add (x 53) (D 4).exp
 
 structure At50 (M : Mem) (i : Nat) (l : Loc) : Prop where
-  row : l 50 = i
   j : l 51 = gdAt M i 1
   c : l 52 = gdAt M i 1 + gdAt M i 2
   r : l 53 = gdAt M i 1 + gdAt M i 2 + gdAt M i 3
 
 def Spells (key : String) (M : Mem) (τ : State) (i : Nat) (kvs : List (String × Json)) : Prop :=
   DeclWf M i ∧ (∀ v, Cites M i v → (τ.terms[v]?).isSome) ∧
-    ∀ w : Nat → Tree, (∀ v, Cites M i v → τ.terms[v]? = some (w v)) → τ.readDecl key (.obj kvs) = some (declOf M w i)
+    ∀ w : Nat → Tree, (∀ v, Cites M i v → τ.terms[v]? = some (w v)) → Short.readDecl τ key (.obj kvs) = some (declOf M w i)
 
 theorem Good.decl (G : Good M m0 F n0 τ m l) {d : Decl} (h25 : l' 25 = l 25 + 1)
-    (ho : ∀ y, y < 36 → y ≠ 25 → l' y = l y) (wf : DeclWf M (l 25))
-    (hd : ∀ w : Nat → Tree, (∀ v, Cites M (l 25) v → τ.terms[v]? = some (w v)) → d = declOf M w (l 25))
-    (ht : ∀ v, Cites M (l 25) v → (τ.terms[v]?).isSome) :
+    (ho : ∀ y, y < 36 → y ≠ 25 → l' y = l y) (wf : DeclWf M (rowAt M (l 25)))
+    (hd : ∀ w : Nat → Tree, (∀ v, Cites M (rowAt M (l 25)) v → τ.terms[v]? = some (w v)) → d = declOf M w (rowAt M (l 25)))
+    (ht : ∀ v, Cites M (rowAt M (l 25)) v → (τ.terms[v]?).isSome) :
     Good M m0 F n0 { τ with decls := τ.decls.push d } m l' := by
   have N := G.nodes.frame (m' := m) (l' := l') (fun _ _ _ => rfl)
     ⟨ho _ (by decide) (by decide), ho _ (by decide) (by decide), ho _ (by decide) (by decide)⟩
@@ -112,28 +112,32 @@ theorem decl_line {key : String} {kind : Nat} {next : Exp} {ts : List Test} {ms 
   obtain ⟨_, rfl, h0⟩ := E.obj_iff
   obtain ⟨_, h1, rfl⟩ := h0.last_iff
   obtain ⟨kvs, rfl, E2⟩ := h1.obj_iff
-  refine wp_seq (wp_need fun g0 => wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_set (wp_seq ?_)))))))))))
+  refine wp_seq (wp_need fun g0 => wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_need fun q0 => wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_set (wp_seq ?_))))))))))))
   have g0 : l 25 < 2 ^ 29 - 2 := g0
   have gd : ∀ q k, q < 2 ^ 30 → k < 16 → rd m .gd ((q * 2 ^ 3 % 2 ^ 64 + k) % 2 ^ 64) = gdAt M q k := fun q k h1 h2 => by
     rw [Nat.mod_eq_of_lt (a := q * 2 ^ 3) (by omega), Nat.mod_eq_of_lt (by omega), L.kept .gd (by decide), gdAt]
     congr 1; omega
   have gb : ∀ q k, gdAt M q k < 2 ^ 32 := fun q k => rd_lt M .gd _
-  have b1 := gb (l 25) 1; have b2 := gb (l 25) 2; have b3 := gb (l 25) 3
+  have row : (Exp.load .gd (.add (.shl 3 (x 25)) (c 6))).eval m (R.set l 43 ((c 0).eval m l)) = rowAt M (l 25) := by
+    simp only [Exp.eval, x, c, R.set, Nat.reduceEqDiff, ite_false]; exact gd _ _ (by omega) (by decide)
+  rw [row] at q0 ⊢
+  replace q0 : rowAt M (l 25) < 2 ^ 29 - 2 := by simpa only [Cnd.holds, x, c, Exp.eval, R.set, ite_true] using q0
+  have b1 := gb (rowAt M (l 25)) 1; have b2 := gb (rowAt M (l 25)) 2; have b3 := gb (rowAt M (l 25)) 3
   generalize hl1 : R.set _ 53 _ = l1
   have v43 : l1 43 = 0 := by subst hl1; simp [R.set, c, Exp.eval]
-  have v50 : l1 50 = l 25 := by subst hl1; simp [R.set, x, Exp.eval]
-  have v51 : l1 51 = gdAt M (l 25) 1 := by
+  have v50 : l1 50 = rowAt M (l 25) := by subst hl1; simp [R.set]
+  have v51 : l1 51 = gdAt M (rowAt M (l 25)) 1 := by
     subst hl1; simp only [R.set, x, c, Exp.eval, D, Val.exp, Nat.reduceEqDiff, ite_true, ite_false]; exact gd _ _ (by omega) (by decide)
-  have v52 : l1 52 = gdAt M (l 25) 1 + gdAt M (l 25) 2 := by
+  have v52 : l1 52 = gdAt M (rowAt M (l 25)) 1 + gdAt M (rowAt M (l 25)) 2 := by
     subst hl1; simp only [R.set, x, c, Exp.eval, D, Val.exp, Nat.reduceEqDiff, ite_true, ite_false]
     rw [gd _ _ (by omega) (by decide), gd _ _ (by omega) (by decide)]; omega
-  have v53 : l1 53 = gdAt M (l 25) 1 + gdAt M (l 25) 2 + gdAt M (l 25) 3 := by
+  have v53 : l1 53 = gdAt M (rowAt M (l 25)) 1 + gdAt M (rowAt M (l 25)) 2 + gdAt M (rowAt M (l 25)) 3 := by
     subst hl1; simp only [R.set, x, c, Exp.eval, D, Val.exp, Nat.reduceEqDiff, ite_true, ite_false]
     rw [gd _ _ (by omega) (by decide), gd _ _ (by omega) (by decide), gd _ _ (by omega) (by decide)]; omega
   have o1 : ∀ y, y < 43 → l1 y = l y := fun y hy => by
     subst hl1; simp only [R.set]
     rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]
-  have A50 : At50 M (l1 50) l1 := by rw [v50]; exact ⟨v50, v51, v52, v53⟩
+  have A50 : At50 M (l1 50) l1 := by rw [v50]; exact ⟨v51, v52, v53⟩
   have sm : Small 54 [50, 51, 52, 53] l1 := ⟨by decide, by decide, fun r hr => by
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hr; rcases hr with rfl | rfl | rfl | rfl <;> omega⟩
   refine wp_need fun g1 => wp_seq (tests_ok (rs := [50, 51, 52, 53]) L sm (by simpa [Val.ok, D] using hts) fun T => ?_)
@@ -152,11 +156,11 @@ theorem decl_line {key : String} {kind : Nat} {next : Exp} {ts : List Test} {ms 
   have e25 : (Exp.add (x 25) (c 1)).eval m l2 = l 25 + 1 := by simp only [Exp.eval, x, c, o3 25 (by omega)]; omega
   refine wp_set ?_
   rw [e25]
-  have get : ∀ v, Cites M (l 25) v → τ.terms[v]? = some ((τ.terms[v]?).getD (Tree.bvar 0)) := fun v hv => by
+  have get : ∀ v, Cites M (rowAt M (l 25)) v → τ.terms[v]? = some ((τ.terms[v]?).getD (Tree.bvar 0)) := fun v hv => by
     obtain ⟨t, e⟩ := Option.isSome_iff_exists.mp (rd2 v hv); rw [e]; rfl
-  refine ⟨_, ?_, Gd.decl (d := declOf M (fun v => (τ.terms[v]?).getD (Tree.bvar 0)) (l 25)) set_same (fun y h1 h2 => (set_ne h2).trans (o3 y (.inl h1))) wf
+  refine ⟨_, ?_, Gd.decl (d := declOf M (fun v => (τ.terms[v]?).getD (Tree.bvar 0)) (rowAt M (l 25))) set_same (fun y h1 h2 => (set_ne h2).trans (o3 y (.inl h1))) wf
     (fun w hw => declOf_congr fun v hv => Option.some.inj ((get v hv).symm.trans (hw v hv))) rd2, fun y hy => (set_ne (by omega)).trans (o3 y (by omega))⟩
-  simp only [String.ofList_toList, State.line, rd1 _ get, Option.bind_eq_bind, Option.bind_some]
+  simp only [String.ofList_toList, Short.readLine, rd1 _ get, Option.bind_eq_bind, Option.bind_some]; rfl
 
 theorem get_G {r n : Nat} : (G r n).get M l = gcAt M (l r) n := rfl
 theorem get_D {n : Nat} : (D n).get M l = gdAt M (l 50) n := rfl
@@ -175,17 +179,20 @@ theorem below_iff {r s : Nat} : (below r s).holds M l ↔ gcAt M (l r) 10 < 2 ^ 
 theorem flag_iff' {j s b : Nat} : gcAt M j 10 / 2 ^ s % 2 ^ 1 = b → R.flag M j s = decide (b = 1) := by
   rintro rfl; rw [R.flag, Nat.testBit_eq_decide_div_mod_eq, Nat.pow_one]
 
+/-- `n`, `us` and `t` are read as the parts of `C`. -/
+def ConstIs (τ : State) (n us t : Json) (C : Const) : Prop := τ.name n = some C.name ∧ us.list? τ.name = some C.params ∧ τ.term t = some C.type
+
 theorem const_ok {r : Nat} {n us t : Json} (h1 : τ.name n = some (nameOf M (gcAt M r 0)) ∧ gcAt M r 0 ≤ lastName M)
     (h2 : us.list? τ.name = some (namesOf M (gcAt M r 5)) ∧ NamesWf M (gcAt M r 5))
     (h3 : τ.term t = some (treeOf M (gcAt M r 6)) ∧ SharedTerm M (gcAt M r 6)) (hk : gcAt M r 1 = k) :
-    τ.const n us t = some (constOf M r) ∧ ConstWf M r k :=
-  ⟨by simp [State.const, h1.1, h2.1, h3.1, constOf], ⟨h1.2, hk, h2.2⟩, h3.2⟩
+    ConstIs τ n us t (constOf M r) ∧ ConstWf M r k :=
+  ⟨⟨h1.1, h2.1, h3.1⟩, ⟨h1.2, hk, h2.2⟩, h3.2⟩
 
 theorem plain_ok {r : Nat} {n us t : Json} (h1 : τ.name n = some (nameOf M (gcAt M r 0)) ∧ gcAt M r 0 ≤ lastName M)
     (h2 : us.list? τ.name = some (namesOf M (gcAt M r 5)) ∧ NamesWf M (gcAt M r 5)) {T : Tree}
     (h3 : τ.term t = some T) (hT : T = termAt M w (gcAt M r 6)) (hk : gcAt M r 1 = k) :
-    τ.const n us t = some (plainOf M w r) ∧ HeadWf M r k :=
-  ⟨by simp [State.const, h1.1, h2.1, h3, hT, plainOf], h1.2, hk, h2.2⟩
+    ConstIs τ n us t (plainOf M w r) ∧ HeadWf M r k :=
+  ⟨⟨h1.1, h2.1, h3.trans (congrArg some hT)⟩, h1.2, hk, h2.2⟩
 
 theorem plain_term {t : Json} {c : Nat} (s : (c < 2 ^ 31 → τ.term t = some (treeOf M c) ∧ SharedTerm M c) ∧
     (2 ^ 31 ≤ c → ∃ T, τ.term t = some T ∧ τ.terms[c - 2 ^ 31]? = some T)) :
@@ -228,9 +235,7 @@ theorem axiom_line : Long M (.obj (.last "axiom".toList (.obj axiomF.tm))) (decl
   obtain ⟨c1, c2⟩ := const_ok s3 s2 s4 ck
   refine ⟨single (by omega) nx (by rw [ite_eq_right (by omega)]; exact c2.toHeadWf) (fun _ => c2.type) (by omega) (by omega) (by omega) (by omega) (by omega),
     by unfold Cites; omega, fun w _ => ?_⟩
-  have e : ∀ b, Json.fields ["name", "levelParams", "type", "isUnsafe"] (.obj [("isUnsafe", .bool b),
-    ("levelParams", us), ("name", n), ("type", t)]) = some [n, us, t, .bool b] := fun _ => rfl
-  simp [State.readDecl, e, c1, Json.bool?, declOf, hk, R.flag]
+  simp [Short.readDecl, List.lookup, Short.readConst, Short.names, c1.1, c1.2.1, c1.2.2, Json.bool?, declOf, hk, R.flag]
 
 theorem quot_line : Long M (.obj (.last "quot".toList (.obj quotF.tm))) (declB 1 one [isKind 51 5, ⟨G 51 10, 0, 1, 0⟩] quotF) := by
   refine decl_line (by decide) (by decide) (fun L A s h => one_eval L A s (by omega)) fun {τ l kvs} A hk nx T S => ?_
@@ -242,9 +247,7 @@ theorem quot_line : Long M (.obj (.last "quot".toList (.obj quotF.tm))) (declB 1
   obtain ⟨c1, c2⟩ := const_ok s3 s2 s4 ck
   refine ⟨single (by omega) nx (by rw [ite_eq_left hk]; exact c2.toHeadWf) (fun _ => c2.type) (by omega) (fun _ => s1.2) (fun _ => flag_iff' cb) (by omega) (by omega),
     by unfold Cites; omega, fun w _ => ?_⟩
-  have e : Json.fields ["name", "levelParams", "type", "kind"] (.obj [("kind", q), ("levelParams", us), ("name", n), ("type", t)]) =
-    some [n, us, t, q] := rfl
-  simp [State.readDecl, e, c1, s1.1, declOf, hk]
+  simp [Short.readDecl, List.lookup, Short.readConst, Short.names, c1.1, c1.2.1, c1.2.2, s1.1, declOf, hk]
 
 theorem thm_line : Long M (.obj (.last "thm".toList (.obj thmF.tm))) (declB 4 one [isKind 51 1, ⟨G 51 10, 0, 1, 0⟩] thmF) := by
   refine decl_line (by decide) (by decide) (fun L A s h => one_eval L A s (by omega)) fun {τ l kvs} A hk nx T S => ?_
@@ -259,9 +262,7 @@ theorem thm_line : Long M (.obj (.last "thm".toList (.obj thmF.tm))) (declB 4 on
   · rintro v (⟨-, rfl⟩ | ⟨-, h⟩ | ⟨h, -⟩) <;> [rw [s6]; exact t2 v h; omega]; rfl
   have c1 := (plain_ok s3 s2 (t3 w fun v h => hw v (.inr (.inl ⟨by omega, h⟩))) rfl ck).1
   have hw := Option.some.inj ((hw _ (.inl ⟨.inr hk, rfl⟩)).symm.trans s6)
-  have e : Json.fields ["name", "levelParams", "type", "value", "all"] (.obj [("all", a), ("levelParams", us), ("name", n), ("type", t),
-    ("value", v)]) = some [n, us, t, v, a] := rfl
-  simp [State.readDecl, e, c1, s1.1, s5, declOf, hk, hw]
+  simp [Short.readDecl, List.lookup, Short.readConst, Short.names, c1.1, c1.2.1, c1.2.2, s1.1, s5, declOf, hk, hw]
 
 theorem opaque_line : Long M (.obj (.last "opaque".toList (.obj opaqueF.tm))) (declB 3 one [isKind 51 1] opaqueF) := by
   refine decl_line (by decide) (by decide) (fun L A s h => one_eval L A s (by omega)) fun {τ l kvs} A hk nx T S => ?_
@@ -274,9 +275,7 @@ theorem opaque_line : Long M (.obj (.last "opaque".toList (.obj opaqueF.tm))) (d
   · rintro v (⟨-, rfl⟩ | ⟨-, h⟩ | ⟨h, -⟩) <;> [rw [s6]; exact t2 v h; omega]; rfl
   have c1 := (plain_ok s3 s2 (t3 w fun v h => hw v (.inr (.inl ⟨by omega, h⟩))) rfl ck).1
   have hw := Option.some.inj ((hw _ (.inl ⟨.inl hk, rfl⟩)).symm.trans s6)
-  have e : ∀ b, Json.fields ["name", "levelParams", "type", "value", "isUnsafe", "all"] (.obj [("all", a), ("isUnsafe", .bool b),
-    ("levelParams", us), ("name", n), ("type", t), ("value", v)]) = some [n, us, t, v, .bool b, a] := fun _ => rfl
-  simp [State.readDecl, e, c1, s1.1, s5, Json.bool?, declOf, hk, hw, R.flag]
+  simp [Short.readDecl, List.lookup, Short.readConst, Short.names, c1.1, c1.2.1, c1.2.2, s1.1, s5, Json.bool?, declOf, hk, hw, R.flag]
 
 theorem def_line : Long M (.obj (.last "def".toList (.obj defF.tm))) (declB 5 one [isKind 51 1] defF) := by
   refine decl_line (by decide) (by decide) (fun L A s h => one_eval L A s (by omega)) fun {τ l kvs} A hk nx T S => ?_
@@ -290,49 +289,40 @@ theorem def_line : Long M (.obj (.last "def".toList (.obj defF.tm))) (declB 5 on
   · rintro v (⟨h, -⟩ | ⟨-, h⟩ | ⟨-, h⟩) <;> [omega; exact t2 v h; exact v2 v h]
   have c1 := (plain_ok s3 s2 (t3 w fun v h => hw v (.inr (.inl ⟨by omega, h⟩))) rfl ck).1
   have s5 := v3 w fun v h => hw v (.inr (.inr ⟨by omega, h⟩))
-  have e : Json.fields ["name", "levelParams", "type", "value", "hints", "safety", "all"] (.obj [("all", a), ("hints", h),
-    ("levelParams", us), ("name", n), ("safety", s), ("type", t), ("value", v)]) = some [n, us, t, v, h, s, a] := rfl
-  simp [State.readDecl, e, c1, s1.1, s0, s7.1, s5, declOf, hk, safetyOf, safetyOfBits, R.flag]
+  simp [Short.readDecl, List.lookup, Short.readConst, Short.names, c1.1, c1.2.1, c1.2.2, s1.1, s0, s7.1, s5, declOf, hk, safetyOf, safetyOfBits, R.flag]
 
 theorem ctor_ok {r : Nat} {kvs : List (String × Json)} (hr : l 54 = r) (T : ∀ t ∈ [isKind 54 3, below 54 1], t.holds M l)
-    (S : ctorF.Says M τ 56 l kvs) : τ.readCtor (.obj kvs) = some (ctorOf M r) ∧ CtorWf M r := by
+    (S : ctorF.Says M τ 56 l kvs) : Short.readCtor τ (.obj kvs) = some (ctorOf M r) ∧ CtorWf M r := by
   subst hr
   simp only [ctorF, Fds.Says, Fd.Says, get_G] at S
   obtain ⟨_, _, rfl, rfl, ind, _, rfl, s2, _, _, rfl, rfl, us, _, rfl, s4, n, _, rfl, s5, _, _, rfl, rfl, _, _, rfl, rfl, t, rfl, s8⟩ := S
   obtain ⟨c1, c2⟩ := const_ok s5 s4 s8 (isKind_iff.mp (T (isKind 54 3) (by simp)))
   refine ⟨?_, c2, s2.2, below_iff.mp (T (below 54 1) (by simp))⟩
-  have e : ∀ a b c d, Json.fields ["name", "levelParams", "type", "induct", "cidx", "numParams", "numFields", "isUnsafe"]
-    (.obj [("cidx", a), ("induct", ind), ("isUnsafe", b), ("levelParams", us), ("name", n), ("numFields", c), ("numParams", d), ("type", t)]) =
-    some [n, us, t, ind, a, d, c, b] := fun _ _ _ _ => rfl
-  simp [State.readCtor, e, c1, s2.1, Json.bool?, Json.nat?, ctorOf, R.flag]
+  simp [Short.readCtor, List.lookup, Short.readConst, Short.names, c1.1, c1.2.1, c1.2.2, s2.1, Json.bool?, Json.nat?, ctorOf, R.flag]
 
 theorem rec_ok {r : Nat} {kvs : List (String × Json)} (hr : l 54 = r) (T : ∀ t ∈ [isKind 54 4, below 54 2], t.holds M l)
-    (S : recF.Says M τ 56 l kvs) : τ.readRecursor (.obj kvs) = some (recOf M r) ∧ RecWf M r := by
+    (S : recF.Says M τ 56 l kvs) : Short.readRecursor τ (.obj kvs) = some (recOf M r) ∧ RecWf M r := by
   subst hr
   simp only [recF, Fds.Says, Fd.Says, get_G] at S
   obtain ⟨a, _, rfl, s1, _, _, rfl, rfl, _, _, rfl, rfl, us, _, rfl, s4, n, _, rfl, s5, _, _, rfl, rfl, _, _, rfl, rfl, _, _, rfl, rfl,
     _, _, rfl, rfl, _, _, rfl, ⟨js, rfl, len, Q⟩, t, rfl, s8⟩ := S
   obtain ⟨c1, c2⟩ := const_ok s5 s4 s8 (isKind_iff.mp (T (isKind 54 4) (by simp)))
-  have R' : ∀ i (h : i < js.length), τ.readRule js[i] = some (ruleOf M (gcAt M (l 54) 4 + i)) ∧
+  have R' : ∀ i (h : i < js.length), Short.readRule τ js[i] = some (ruleOf M (gcAt M (l 54) 4 + i)) ∧
       grAt M (gcAt M (l 54) 4 + i) 0 ≤ lastName M ∧ SharedTerm M (grAt M (gcAt M (l 54) 4 + i) 2) := by
     intro i hi
     obtain ⟨-, kvs, h1, S⟩ := Q i hi
     simp only [ruleF, Fds.Says, Fd.Says, get_U, set_same] at S
     obtain ⟨c, _, rfl, s1, _, _, rfl, rfl, v, rfl, s3⟩ := S
     refine ⟨?_, s1.2, s3.2⟩
-    have e : ∀ a, Json.fields ["ctor", "nfields", "rhs"] (.obj [("ctor", c), ("nfields", a), ("rhs", v)]) = some [c, a, v] := fun _ => rfl
-    simp [h1, State.readRule, e, s1.1, s3.1, Json.nat?, ruleOf]
+    simp [h1, Short.readRule, List.lookup, s1.1, s3.1, Json.nat?, ruleOf]
   refine ⟨?_, c2, s1.2, fun i hi => (R' i (len ▸ hi)).2, below_iff.mp (T (below 54 2) (by simp))⟩
-  have e : ∀ b c d e f g h, Json.fields ["name", "levelParams", "type", "all", "numParams", "numIndices", "numMotives", "numMinors", "rules",
-    "k", "isUnsafe"] (.obj [("all", a), ("isUnsafe", b), ("k", c), ("levelParams", us), ("name", n), ("numIndices", d), ("numMinors", e),
-    ("numMotives", f), ("numParams", g), ("rules", h), ("type", t)]) = some [n, us, t, a, g, d, f, e, h, c, b] := fun _ _ _ _ _ _ _ => rfl
-  simp [State.readRecursor, e, c1, s1.1, Json.bool?, Json.nat?, recOf, R.flag, rows_list len fun i h => (R' i h).1]
+  simp [Short.readRecursor, List.lookup, Short.readConst, Short.names, c1.1, c1.2.1, c1.2.2, s1.1, Json.bool?, Json.nat?, recOf, R.flag, rows_list len fun i h => (R' i h).1]
 
 def typeTests (v : Bool) : List Test :=
   isKind 54 2 :: if v then [below 54 8, ⟨G 54 10, 2, 1, 1⟩] else [below 54 4, ⟨G 54 10, 2, 1, 0⟩]
 
 theorem type_ok {v : Bool} {r : Nat} {kvs : List (String × Json)} (hr : l 54 = r) (T : ∀ t ∈ typeTests v, t.holds M l)
-    (S : (if v then type320 else type310).Says M τ 56 l kvs) : τ.readIndType (.obj kvs) = some (typeOf M r) ∧ TypeWf M r := by
+    (S : (if v then type320 else type310).Says M τ 56 l kvs) : Short.readIndType τ (.obj kvs) = some (typeOf M r) ∧ TypeWf M r := by
   subst hr
   have ck := isKind_iff.mp (T _ (List.mem_cons_self ..))
   cases v
@@ -343,11 +333,7 @@ theorem type_ok {v : Bool} {r : Nat} {kvs : List (String × Json)} (hr : l 54 = 
       _, _, rfl, rfl, _, _, rfl, rfl, t, rfl, s8⟩ := S
     obtain ⟨c1, c2⟩ := const_ok s5 s4 s8 ck
     refine ⟨?_, c2, s1.2, s2.2, by omega, fun _ => b1⟩
-    have e : ∀ b c d e f g, Json.fields (State.indKeys ++ State.flags310) (.obj [("all", a), ("ctors", ct), ("isRec", b), ("isReflexive", c),
-      ("isUnsafe", d), ("levelParams", us), ("name", n), ("numIndices", e), ("numNested", f), ("numParams", g), ("type", t)]) =
-      some [n, us, t, g, e, a, ct, f, b, d, c] := fun _ _ _ _ _ _ => rfl
-    simp only [State.readIndType, e]
-    simp [c1, s1.1, s2.1, Json.bool?, Json.nat?, typeOf, State.readFlags, b2]
+    simp [Short.readIndType, List.lookup, Short.readConst, Short.names, c1.1, c1.2.1, c1.2.2, s1.1, s2.1, Json.bool?, Json.nat?, typeOf, Short.readFlags, b2]
     simp [R.flag]
   · have b1 := below_iff.mp (T (below 54 8) (by simp [typeTests]))
     have b2 := flag_iff' (M := M) (j := l 54) (T ⟨G 54 10, 2, 1, 1⟩ (by simp [typeTests]))
@@ -356,14 +342,7 @@ theorem type_ok {v : Bool} {r : Nat} {kvs : List (String × Json)} (hr : l 54 = 
       _, _, rfl, rfl, us, _, rfl, s4, n, _, rfl, s5, _, _, rfl, rfl, _, _, rfl, rfl, _, _, rfl, rfl, t, rfl, s8⟩ := S
     obtain ⟨c1, c2⟩ := const_ok s5 s4 s8 ck
     refine ⟨?_, c2, s1.2, s2.2, b1, fun h => by rw [b2] at h; cases h⟩
-    have e1 : ∀ b c d e f g h i j k, Json.fields (State.indKeys ++ State.flags310) (.obj [("all", a), ("ctors", ct), ("hasEta", b), ("hasLargeElim", c),
-      ("hasProjections", d), ("isImpredicative", e), ("isK", f), ("isRec", g), ("isUnsafe", h), ("levelParams", us), ("name", n), ("numIndices", i),
-      ("numNested", j), ("numParams", k), ("type", t)]) = none := fun _ _ _ _ _ _ _ _ _ _ => rfl
-    have e2 : ∀ b c d e f g h i j k, Json.fields (State.indKeys ++ State.flags320) (.obj [("all", a), ("ctors", ct), ("hasEta", b), ("hasLargeElim", c),
-      ("hasProjections", d), ("isImpredicative", e), ("isK", f), ("isRec", g), ("isUnsafe", h), ("levelParams", us), ("name", n), ("numIndices", i),
-      ("numNested", j), ("numParams", k), ("type", t)]) = some [n, us, t, k, i, a, ct, j, g, h, e, f, d, b, c] := fun _ _ _ _ _ _ _ _ _ _ => rfl
-    simp only [State.readIndType, e1, e2]
-    simp [c1, s1.1, s2.1, Json.bool?, Json.nat?, typeOf, State.readFlags, b2]
+    simp [Short.readIndType, List.lookup, Short.readConst, Short.names, c1.1, c1.2.1, c1.2.2, s1.1, s2.1, Json.bool?, Json.nat?, typeOf, Short.readFlags, b2]
     simp [R.flag]
 
 theorem block_line {v : Bool} : Long M (.obj (.last "inductive".toList (.obj (blockF v).tm))) (declB 2 many [] (blockF v)) := by
@@ -375,20 +354,18 @@ theorem block_line {v : Bool} : Long M (.obj (.last "inductive".toList (.obj (bl
     rw [Val.exp_eval (rs := [50, 51, 52, 53]) (by decide) L s, get_D]; omega
   · simp only [blockF, Fds.Says, Fd.Says, get_D, Val.get, A.j, A.c, A.r] at S
     obtain ⟨_, _, rfl, ⟨cs, rfl, cl, C⟩, _, _, rfl, ⟨rs, rfl, rl, Q⟩, _, rfl, ⟨ts, rfl, tl, T⟩⟩ := S
-    have C' : ∀ i (h : i < cs.length), τ.readCtor cs[i] = some (ctorOf M (gdAt M (l 50) 1 + gdAt M (l 50) 2 + i)) ∧ CtorWf M (gdAt M (l 50) 1 + gdAt M (l 50) 2 + i) := by
+    have C' : ∀ i (h : i < cs.length), Short.readCtor τ cs[i] = some (ctorOf M (gdAt M (l 50) 1 + gdAt M (l 50) 2 + i)) ∧ CtorWf M (gdAt M (l 50) 1 + gdAt M (l 50) 2 + i) := by
       intro i h
       obtain ⟨h1, kvs, h2, h3⟩ := C i h; have := ctor_ok set_same h1 h3; rwa [← h2] at this
-    have R' : ∀ i (h : i < rs.length), τ.readRecursor rs[i] = some (recOf M (gdAt M (l 50) 1 + gdAt M (l 50) 2 + gdAt M (l 50) 3 + i)) ∧ RecWf M (gdAt M (l 50) 1 + gdAt M (l 50) 2 + gdAt M (l 50) 3 + i) := by
+    have R' : ∀ i (h : i < rs.length), Short.readRecursor τ rs[i] = some (recOf M (gdAt M (l 50) 1 + gdAt M (l 50) 2 + gdAt M (l 50) 3 + i)) ∧ RecWf M (gdAt M (l 50) 1 + gdAt M (l 50) 2 + gdAt M (l 50) 3 + i) := by
       intro i h
       obtain ⟨h1, kvs, h2, h3⟩ := Q i h; have := rec_ok set_same h1 h3; rwa [← h2] at this
-    have T' : ∀ i (h : i < ts.length), τ.readIndType ts[i] = some (typeOf M (gdAt M (l 50) 1 + i)) ∧ TypeWf M (gdAt M (l 50) 1 + i) := by
+    have T' : ∀ i (h : i < ts.length), Short.readIndType τ ts[i] = some (typeOf M (gdAt M (l 50) 1 + i)) ∧ TypeWf M (gdAt M (l 50) 1 + i) := by
       intro i h
       obtain ⟨h1, kvs, h2, h3⟩ := T i h; have := type_ok (v := v) set_same h1 h3; rwa [← h2] at this
     refine ⟨⟨nx, fun h => absurd hk h, by omega, by omega, by omega, by omega, by omega, by omega, fun _ i h => (T' i (tl ▸ h)).2, fun _ i h => (C' i (cl ▸ h)).2,
       fun _ i h => (R' i (rl ▸ h)).2⟩, by unfold Cites; omega, fun w _ => ?_⟩
-    have e : ∀ a b c, Json.fields ["types", "ctors", "recs"] (.obj [("ctors", a), ("recs", b), ("types", c)]) = some [c, a, b] :=
-      fun _ _ _ => rfl
-    simp [State.readDecl, e, rows_list cl fun i h => (C' i h).1, rows_list rl fun i h => (R' i h).1, rows_list tl fun i h => (T' i h).1, declOf, hk]
+    simp [Short.readDecl, List.lookup, rows_list cl fun i h => (C' i h).1, rows_list rl fun i h => (R' i h).1, rows_list tl fun i h => (T' i h).1, declOf, hk]
     exact ⟨rfl, rfl, rfl⟩
 
 def declLine (key : String) (ms : Fds) (s : Stmt) : Stmt := lineOf Tm.fn? (.obj (.last key.toList (.obj ms.tm))) s

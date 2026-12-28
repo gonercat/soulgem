@@ -87,10 +87,10 @@ def cmpP : Stmt :=
 
 /-- Locals: 0 term with arguments, 1 count, 2 first variable, 3 level parameters, 4 level constant, 5 `Frm.mv`. -/
 def envP : Stmt :=
-  9 ≔ &5 ;; need (&0 ≺ #(2 ^ 31) ⋏ keptE &0 ⋏ .not (L .nd &0 ≐ #0) ⋏ &9 ≺ #(2 ^ 32) ⋏ &1 ≺ #(2 ^ 32) ⋏ &2 ≺ #(2 ^ 32) ⋏ &3 ≺ #(2 ^ 32) ⋏ &4 ≺ #(2 ^ 31) ⋏ (keptE &4 ⋎ &4 ≐ #0) ⋏
+  9 ≔ &5 ;; need (&0 ≺ #(2 ^ 31) ⋏ keptE &0 ⋏ .not (L .nd &0 ≐ #0) ⋏ &9 ≺ #(2 ^ 32) ⋏ &1 ≺ #(2 ^ 32) ⋏ &2 ≺ #(2 ^ 32) ⋏ &3 ≺ #(2 ^ 32) ⋏ &4 ≺ #(2 ^ 31 + 1) ⋏ (keptE &4 ⋎ &4 ≐ #(2 ^ 31)) ⋏
     C 161 ≺ #(2 ^ 28)) ;;
   .call 5 .self [&3] ;; 6 ≔ &5 ;;
-  when (.not (&4 ≐ #0)) (7 ≔ L .nd &4 ;; need (.shr 58 &7 ≐ #50 ⋏ .not (L .ci (idxE &7) ≐ #0)) ;;
+  when (.not (&4 ≐ #(2 ^ 31))) (7 ≔ L .nd &4 ;; need (.shr 58 &7 ≐ #50 ⋏ .not (L .ci (idxE &7) ≐ #0)) ;;
     .call 6 .levels [listE &7, &5] ;; .call 6 .inst [L .cl (L .ci (idxE &7)), &6]) ;;
   8 ≔ .shl 3 (C 161) ;; .store .we &8 &0 ;; .store .we (&8 ⊞ #1) &1 ;; .store .we (&8 ⊞ #2) &2 ;;
   .store .we (&8 ⊞ #3) &6 ;; .store .we (&8 ⊞ #4) &5 ;; .store .we (&8 ⊞ #5) &4 ;; .store .we (&8 ⊞ #6) &3 ;; .store .we (&8 ⊞ #7) &9 ;; 0 ≔ C 161 ;; .store .gl #161 (&0 ⊞ #1)

@@ -12,11 +12,6 @@ inductive RForm where
   | pi (x : Nat × Tree) (φ : RForm)
   | recur (k : Nat × Nat) (is : List Tree)
 
-def RForm.Rec : RForm → Prop
-  | .const => False
-  | .pi _ φ => φ.Rec
-  | .recur .. => True
-
 structure RCtor where
   fields : List ((Nat × Tree) × RawLevel)
   targets : List Tree

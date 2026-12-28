@@ -14,7 +14,7 @@ def Plain (t : Tree) : Prop := t.levelsIn [] ∧ t.lits = ∅ ∧ t.atoms = ∅
 
 theorem plain_app {f a : Tree} : Plain (.app f a) ↔ Plain f ∧ Plain a := by
   simp only [Plain, levelsIn, lits, atoms, Bool.and_eq_true, Set.union_empty_iff]
-  tauto
+  grind
 
 theorem plain_const {c : Name} {ls : List RawLevel} (h : ls.all (·.levelsIn [])) :
     Plain (.const c ls) := ⟨h, rfl, rfl⟩
@@ -44,11 +44,7 @@ theorem plain_chars (cs : List Char) : Plain (list char (cs.map charTree)) := by
   obtain ⟨c, _, rfl⟩ := List.mem_map.mp ht
   exact plain_app.mpr ⟨plain_const rfl, plain_nat c.toNat⟩
 
-theorem plain_str (cs : List Char) : Plain (strTree cs) := by
-  have hb := plain_bytes (utf8Of cs)
-  exact plain_app.mpr ⟨plain_app.mpr ⟨plain_const rfl, hb⟩, plain_app.mpr
-    ⟨plain_app.mpr ⟨plain_app.mpr ⟨plain_const rfl, hb⟩, plain_chars _⟩,
-      plain_app.mpr ⟨plain_app.mpr ⟨plain_const rfl, plain_const rfl⟩, hb⟩⟩⟩
+theorem plain_str (cs : List Char) : Plain (strTree cs) := plain_app.mpr ⟨plain_const rfl, plain_chars _⟩
 
 end Tree
 

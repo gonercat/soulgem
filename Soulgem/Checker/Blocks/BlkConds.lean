@@ -7,8 +7,6 @@ public import Soulgem.Checker.Blocks.BlkNums
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
 variable {Φ : Table} {M : Mem} {T : Nat → Option Tree} {b : Nat → Nat} {q : Nat} {r : RawBlock}
 
 def groupCell (b : Nat → Nat) (q : Nat) : Nat → Nat
@@ -18,7 +16,7 @@ def groupCell (b : Nat → Nat) (q : Nat) : Nat → Nat
 theorem inst_get {g : Nat} (hg : g < b (q + 6)) : (skelAt T b q).insts[g]? = some (instAt T b (b (q + 7) + 16 * g)) := by
   rw [skelAt, List.getElem?_map, List.getElem?_range hg]; rfl
 
-variable {B : Blocks Φ} [Stat B] [Need B] [Tabs B] {m : Mem} {G : Ghost} {I : Nat} {us : List RawLevel} {ps : List Name}
+variable {B : Judge Φ} [B.Lawful] [Stat B] [Need B] [Tabs B] {m : Mem} {G : Ghost} {I : Nat} {us : List RawLevel} {ps : List Name}
   (hL : ∀ t, Sees B m G I t → t.levelsIn ps = true)
 include hL
 
@@ -50,28 +48,23 @@ theorem form_ok {place : Nat → Nat → Prop} {w r' f : Nat} {Γ : List Tree} {
   rw [← formAt_eq] at hr
   exact ⟨el.1.imp_right hr.1, hr.2⟩
 
-theorem group_forms {d nt p r₀ u : Nat} {Γ : List Tree} (h : GroupSays B ps us I T b q d nt p r₀ u Γ m G)
+theorem group_forms {nt p r₀ u : Nat} {Γ : List Tree} (h : GroupSays B ps us I T b q nt p r₀ u Γ m G)
     (h0 : ∀ s < nt, ∀ c < b (p + 16 * s + 3), let y := b (p + 16 * s + 4) + 16 * c; ∀ i < b y, b (b (b (y + 2) + i) + 4) = 0 → b (b (b (y + 2) + i)) = 0) :
     ∀ Φs ∈ eachCtor b (fun _ => ctorForms T b) nt p, ∀ φ ∈ Φs, ∀ ψ ∈ φ, (ψ = .const ∨ ψ.Rec) ∧ ψ.LevelsIn ps := by
   intro Φs h1 φ h2 ψ h3
   obtain ⟨s, hs, rfl⟩ := List.mem_map.mp h1
   obtain ⟨c, hc, rfl⟩ := List.mem_map.mp h2
   obtain ⟨i, hi, rfl⟩ := List.mem_map.mp h3
-  cases d with
-  | zero => exact h.elim
-  | succ d =>
-    exact form_ok hL (h0 s (List.mem_range.mp hs) c (List.mem_range.mp hc) i (List.mem_range.mp hi))
+  exact form_ok hL (h0 s (List.mem_range.mp hs) c (List.mem_range.mp hc) i (List.mem_range.mp hi))
       ((h s (List.mem_range.mp hs) c (List.mem_range.mp hc)).forms i (List.mem_range.mp hi))
 
 theorem forms_ok (S : BlockSays B ps us I T b q m G) (N : ∀ g ≤ b (q + 6), NumsOk b M (groupCell b q g)) :
     ∀ φs ∈ (skelAt T b q).forms :: (skelAt T b q).insts.map (·.forms), ∀ Φs ∈ φs, ∀ φ ∈ Φs, ∀ ψ ∈ φ, (ψ = .const ∨ ψ.Rec) ∧ ψ.LevelsIn ps := by
   rintro φs (_ | ⟨_, h⟩)
-  · obtain ⟨d, hd⟩ := S.own
-    exact group_forms hL hd fun s hs c hc => ((N 0 (Nat.zero_le _) s hs).2 c hc).2
+  · exact group_forms hL S.own fun s hs c hc => ((N 0 (Nat.zero_le _) s hs).2 c hc).2
   · obtain ⟨J, hJ, rfl⟩ := List.mem_map.mp h
     obtain ⟨g, hg, rfl⟩ := List.mem_map.mp hJ
     have hg := List.mem_range.mp hg
-    obtain ⟨d, hd⟩ := S.insts g hg
-    exact group_forms hL hd.group fun s hs c hc => ((N (g + 1) hg s hs).2 c hc).2
+    exact group_forms hL (S.insts g hg).group fun s hs c hc => ((N (g + 1) hg s hs).2 c hc).2
 
 end Soulgem.R.Blk

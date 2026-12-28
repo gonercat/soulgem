@@ -9,9 +9,9 @@ public import Soulgem.Theory.Native.SideOk
 
 namespace Soulgem.R
 
-open Metalean Soulgem.Tree
+open Soulgem.Tree
 
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {n : Nat} {m m' m'' : Mem} {G G' G'' : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {n : Nat} {m m' m'' : Mem} {G G' G'' : Ghost}
   {l : Loc} {Q : Mem → Loc → Prop} {ρ : Nat → Nat} {q I : Nat}
 
 structure RCond where
@@ -22,7 +22,7 @@ structure RCond where
 
 abbrev fn3 (t : Tree) : Tree := lams 0 [nat, nat, nat] t
 
-structure RCond.Fine (B : Blocks Φ) (c : RCond) : Prop where
+structure RCond.Fine (B : Judge Φ) (c : RCond) : Prop where
   a : c.a.Closed ∧ c.a.Upto 3
   b : c.b.Closed ∧ c.b.Upto 3
   typed : ∃ C D T, (C.Closed ∧ C.atoms = ∅) ∧ (D.Closed ∧ D.atoms = ∅) ∧ Shut B {Φ.home c.op} (fn3 c.a) (pis 0 [nat, nat, nat] C) ∧
@@ -31,7 +31,7 @@ structure RCond.Fine (B : Blocks Φ) (c : RCond) : Prop where
   atoms : c.out.atoms = ∅
   closed : (fn3 c.a).Closed ∧ (fn3 c.b).Closed ∧ c.out.Closed
 
-def RCond.At (B : Blocks Φ) (ρ : Nat → Nat) (c : RCond) : Prop :=
+def RCond.At (B : Judge Φ) (ρ : Nat → Nat) (c : RCond) : Prop :=
   let s := at_ (nums [ρ 0, ρ 1, ρ 2])
   Cv B ((call₂ c.op (c.a.sub s) (c.b.sub s)).consts Φ) [] (call₂ c.op (c.a.sub s) (c.b.sub s)) c.out
 
@@ -41,13 +41,13 @@ structure CondAt (m : Mem) (G : Ghost) (p : Nat) (c : RCond) : Prop where
   b : G.term (rd m .st (p + 2)) = some (fn3 c.b)
   out : G.term (rd m .st (p + 3)) = some c.out
 
-theorem CondAt.rest {p d : Nat} {c : RCond} (h : CondAt m G p c) (R : StackRest B d m G m' G') (hd : p + 4 ≤ d) : CondAt m' G' p c := by
+theorem CondAt.rest {p d : Nat} {c : RCond} (h : CondAt m G p c) (R : Outlives B d m G m' G') (hd : p + 4 ≤ d) : CondAt m' G' p c := by
   obtain ⟨h1, h2, h3, h4⟩ := h
-  constructor <;> rw [R.st _ (by omega), R.grow.ghost.term] <;> assumption
+  constructor <;> rw [R.st _ (by omega), R.term] <;> assumption
 
 def CondMay (m : Mem) (G : Ghost) (p : Nat) (c : RCond) : Prop := (∀ j < 4, rd m .st (p + j) ≠ absent) → CondAt m G p c
 
-theorem CondMay.rest {p d : Nat} {c : RCond} (h : CondMay m G p c) (R : StackRest B d m G m' G') (hd : p + 4 ≤ d) : CondMay m' G' p c :=
+theorem CondMay.rest {p d : Nat} {c : RCond} (h : CondMay m G p c) (R : Outlives B d m G m' G') (hd : p + 4 ≤ d) : CondMay m' G' p c :=
   fun hn => (h fun j hj => by rw [← R.st _ (by omega)]; exact hn j hj).rest R hd
 
 theorem Conds.rest {X : Prop} {p c d : Nat} (h : Conds X m G B p c) (hI : Inv m G B) (K : StackRest B d m G m' G') (hd : p + 4 * c ≤ d) :
@@ -56,12 +56,12 @@ theorem Conds.rest {X : Prop} {p c d : Nat} (h : Conds X m G B p c) (hI : Inv m 
   rw [K.st _ (by omega), K.st _ (by omega), K.st _ (by omega), K.st _ (by omega)]
   exact ⟨(h.2 i hi).1.imp K.grow.is (.imp K.grow.is K.grow.is), fun x => ((h.2 i hi).2 x).fwd hI.vals K.grow⟩
 
-theorem wp_cond {P : Fn → Stmt} (he : ∀ k < n, EvalSpec B P k .eval) (ha : ∀ k < n, ApplySpec B P k) (hv : ∀ k < n, LevelsSpec B P k)
+theorem wp_cond {P : Fn → Stmt} (hB : B.Facts) (he : ∀ k < n, EvalSpec B P k .eval) (ha : ∀ k < n, ApplySpec B P k) (hv : ∀ k < n, LevelsSpec B P k)
     (h : Rig B q I m G) (f : ArgCells B ρ q m G) {X : Prop} {p cb i : Nat} {c : RCond} (l1 : l 1 = q) (l4 : l 4 = I) (l8 : l 8 = p) (l12 : l 12 = i)
     (hp : p + 5 ≤ q) (hcb : rd m .st (p + 4) = cb) (hc4 : cb + 4 * i + 4 ≤ q) (hc : CondMay m G (cb + 4 * i) c) (hf : c.Fine B)
     (hX : X → c.At B ρ) (hC : Conds X m G B (q + 8) i)
     (hQ : ∀ m' G' l', Rig B q I m' G' → ArgCells B ρ q m' G' → StackRest B q m G m' G' → Conds X m' G' B (q + 8) (i + 1) →
-      LocsEq [0, 1, 2, 3, 4, 5, 6, 8, 11, 12, 16] l l' → Q m' l') :
+      LocsEq [0, 1, 2, 3, 4, 5, 6, 8, 11, 12, 16, 18] l l' → Q m' l') :
     wp P (fun _ => True) n condP Q m l := by
   have hq := h.lt
   have hv31 := h.inv.vsp
@@ -69,14 +69,14 @@ theorem wp_cond {P : Fn → Stmt} (he : ∀ k < n, EvalSpec B P k .eval) (ha : �
     simp only [Exp.eval, l8, l12, Nat.mod_eq_of_lt (show p + 4 < 2 ^ 64 by omega), hcb]; omega
   refine wp_seq (wp_set ?_)
   rw [e13]
-  have K₁ : LocsEq [0, 1, 2, 3, 4, 5, 6, 8, 11, 12, 16] l (set l 13 (cb + 4 * i)) := (LocsEq.refl _ l).set (by decide)
+  have K₁ : LocsEq [0, 1, 2, 3, 4, 5, 6, 8, 11, 12, 16, 18] l (set l 13 (cb + 4 * i)) := (LocsEq.refl _ l).set (by decide)
   have e14 : Exp.eval m (set l 13 (cb + 4 * i)) (&1 ⊞ #8 ⊞ .shl 2 &12) = q + 8 + 4 * i := by
     simp only [Exp.eval, set, Nat.reduceEqDiff, ite_false, l1, l12]; omega
   refine wp_seq (wp_set ?_)
   rw [e14]
   obtain ⟨l₂, hl₂⟩ : ∃ x, x = set (set l 13 (cb + 4 * i)) 14 (q + 8 + 4 * i) := ⟨_, rfl⟩
   rw [← hl₂]
-  have K₂ : LocsEq [0, 1, 2, 3, 4, 5, 6, 8, 11, 12, 16] l l₂ := hl₂ ▸ K₁.set (by decide)
+  have K₂ : LocsEq [0, 1, 2, 3, 4, 5, 6, 8, 11, 12, 16, 18] l l₂ := hl₂ ▸ K₁.set (by decide)
   have a13 : l₂ 13 = cb + 4 * i := by rw [hl₂]; rfl
   have a14 : l₂ 14 = q + 8 + 4 * i := by rw [hl₂]; rfl
   refine wp_seq (wp_need fun h1 => ?_)
@@ -104,7 +104,7 @@ theorem wp_cond {P : Fn → Stmt} (he : ∀ k < n, EvalSpec B P k .eval) (ha : �
     | const _ a b => exact ⟨a, b⟩
   obtain ⟨l₃, hl₃⟩ : ∃ x, x = set l₂ 7 w := ⟨_, rfl⟩
   rw [← hl₃]
-  have K₃ : LocsEq [0, 1, 2, 3, 4, 5, 6, 8, 11, 12, 16] l l₃ := hl₃ ▸ K₂.set (by decide)
+  have K₃ : LocsEq [0, 1, 2, 3, 4, 5, 6, 8, 11, 12, 16, 18] l l₃ := hl₃ ▸ K₂.set (by decide)
   have b7 : l₃ 7 = w := by rw [hl₃]; rfl
   have b13 : l₃ 13 = cb + 4 * i := by rw [hl₃]; exact a13
   have b14 : l₃ 14 = q + 8 + 4 * i := by rw [hl₃]; exact a14
@@ -122,7 +122,7 @@ theorem wp_cond {P : Fn → Stmt} (he : ∀ k < n, EvalSpec B P k .eval) (ha : �
   have f₁ := f.rest h.inv R₁ (by omega)
   obtain ⟨l₄, hl₄⟩ : ∃ x, x = set l₃ 15 0 := ⟨_, rfl⟩
   rw [← hl₄]
-  have K₄ : LocsEq [0, 1, 2, 3, 4, 5, 6, 8, 11, 12, 16] l l₄ := hl₄ ▸ K₃.set (by decide)
+  have K₄ : LocsEq [0, 1, 2, 3, 4, 5, 6, 8, 11, 12, 16, 18] l l₄ := hl₄ ▸ K₃.set (by decide)
   have d7 : l₄ 7 = w := by rw [hl₄]; exact b7
   have d13 : l₄ 13 = cb + 4 * i := by rw [hl₄]; exact b13
   have d14 : l₄ 14 = q + 8 + 4 * i := by rw [hl₄]; exact b14
@@ -135,7 +135,7 @@ theorem wp_cond {P : Fn → Stmt} (he : ∀ k < n, EvalSpec B P k .eval) (ha : �
   have f₂ := f₁.rest g₁.inv R₂ (by omega)
   have R02 := (R₁.mono (d' := q + 8 + 4 * i) (by omega)).trans R₂ (Nat.le_refl _)
   generalize wr m₁ .st (q + 8 + 4 * i) (idxOf w) = m₂ at *
-  have k₂ := hc.rest R02 (by omega)
+  have k₂ := hc.rest R02.outlives (by omega)
   have ad : ∀ {m₀ : Mem} {l₀ : Loc}, l₀ 13 = cb + 4 * i → ∀ j < 4, Exp.eval m₀ l₀ (&13 ⊞ #j) = cb + 4 * i + j := fun h j hj => by
     simp only [Exp.eval, h]; omega
   have ad' : ∀ {m₀ : Mem} {l₀ : Loc}, l₀ 14 = q + 8 + 4 * i → ∀ j < 4, Exp.eval m₀ l₀ (&14 ⊞ #j) = q + 8 + 4 * i + j := fun h j hj => by
@@ -160,7 +160,7 @@ theorem wp_cond {P : Fn → Stmt} (he : ∀ k < n, EvalSpec B P k .eval) (ha : �
   have o₄ := o₃.rest f₃ g₃.inv R₄ (by omega) (by decide)
   have R24 := R₃.trans R₄ (Nat.le_refl _)
   generalize wr m₃ .st (q + 8 + 4 * i + 1) x = m₄ at *
-  have k₄ := k₂.rest R24 (by omega)
+  have k₄ := k₂.rest R24.outlives (by omega)
   refine wp_seq (wp_side he ha g₄ f₄ (c := 3) ((K₅ 1 (by decide)).trans l1) ((K₅ 4 (by decide)).trans l4) (by decide)
     (by rw [ad d13 2 (by decide)]; exact k₄.b) hf.closed.2.1 (by decide) (fun _ _ _ => rfl) ?_)
   intro m₅ G₅ y g₅ f₅ S₅ o₅
@@ -181,7 +181,7 @@ theorem wp_cond {P : Fn → Stmt} (he : ∀ k < n, EvalSpec B P k .eval) (ha : �
   have o₆ := o₅.rest f₅ g₅.inv R₆ (by omega) (by decide)
   have R46 := R₅.trans R₆ (Nat.le_refl _)
   generalize wr m₅ .st (q + 8 + 4 * i + 2) y = m₆ at *
-  have k₆ := k₄.rest R46 (by omega)
+  have k₆ := k₄.rest R46.outlives (by omega)
   refine wp_seq (wp_side he ha g₆ f₆ (c := 0) ((K₆ 1 (by decide)).trans l1) ((K₆ 4 (by decide)).trans l4) (by decide)
     (by rw [ad d13 3 (by decide)]; exact k₆.out) hf.closed.2.2 (by decide) (fun _ _ _ => rfl) ?_)
   intro m₇ G₇ z g₇ f₇ S₇ o₇
@@ -212,7 +212,7 @@ theorem wp_cond {P : Fn → Stmt} (he : ∀ k < n, EvalSpec B P k .eval) (ha : �
   rw [r₈, R68.st (q + 8 + 4 * j + 2) (by omega), r₆, R48.st (q + 8 + 4 * j + 1) (by omega), r₄, R28.st (q + 8 + 4 * j) (by omega), r₂]
   refine ⟨⟨oa.1, ob.1, o₈.1⟩, fun x => ?_⟩
   obtain ⟨C, D, T, hC1, hD1, t1, t2, t3⟩ := hf.typed
-  refine cond_of_row (ns := [ρ 0, ρ 1, ρ 2]) (vs := vec m₈ q 3) (R28.grow.ghost.con c1) hf.a hf.b hC1 hD1 t1 t2 t3 hf.nums oa ob ?_ hf.atoms
+  refine cond_of_row hB (ns := [ρ 0, ρ 1, ρ 2]) (vs := vec m₈ q 3) (R28.grow.ghost.con c1) hf.a hf.b hC1 hD1 t1 t2 t3 hf.nums oa ob ?_ hf.atoms
     (fun W => f₈.args g₈.inv (row_nums W ρ)) (hX x)
   exact o₈.mono fun w s hs => ⟨c.out, [], rfl, .nil, hs⟩
 
@@ -222,16 +222,16 @@ structure SRow where
   rhs : Tree
   argc : Nat
 
-structure SRow.Fine (B : Blocks Φ) (r : SRow) : Prop where
+structure SRow.Fine (B : Judge Φ) (r : SRow) : Prop where
   lhs : r.lhs.Closed
   rhs : r.rhs.Closed
   argc : r.argc ≤ 6
   conds : ∀ c ∈ r.conds, c.Fine B
 
-def SRow.At (B : Blocks Φ) (ρ : Nat → Nat) (r : SRow) : Prop := (∀ c ∈ r.conds, c.At B ρ) → ∀ (W : Named B) as, RowArgs W ρ r.argc as →
+def SRow.At (B : Judge Φ) (ρ : Nat → Nat) (r : SRow) : Prop := (∀ c ∈ r.conds, c.At B ρ) → ∀ (W : Named B) as, RowArgs W ρ r.argc as →
   W.Good (r.lhs.apps as) → W.Good (r.rhs.apps as) → W.Same (r.lhs.apps as) (r.rhs.apps as)
 
-structure SRowAt (B : Blocks Φ) (m : Mem) (G : Ghost) (q p : Nat) (r : SRow) : Prop where
+structure SRowAt (B : Judge Φ) (m : Mem) (G : Ghost) (q p : Nat) (r : SRow) : Prop where
   lt : p + 5 ≤ q
   lhs : rd m .st p ≠ absent → G.term (rd m .st p) = some r.lhs
   rhs : rd m .st (p + 1) ≠ absent → G.term (rd m .st (p + 1)) = some r.rhs
@@ -242,22 +242,22 @@ structure SRowAt (B : Blocks Φ) (m : Mem) (G : Ghost) (q p : Nat) (r : SRow) : 
   cells : rd m .st (p + 4) + 4 * r.conds.length ≤ q
   conds : ∀ i (h : i < r.conds.length), CondMay m G (rd m .st (p + 4) + 4 * i) r.conds[i]
 
-theorem SRowAt.rest {p : Nat} {r : SRow} (h : SRowAt B m G q p r) (K : StackRest B q m G m' G') : SRowAt B m' G' q p r := by
+theorem SRowAt.rest {p : Nat} {r : SRow} (h : SRowAt B m G q p r) (K : Outlives B q m G m' G') : SRowAt B m' G' q p r := by
   obtain ⟨h1, h2, h3, g1, g2, h4, h5, h6, h7⟩ := h
   have e : ∀ j < 5, rd m' .st (p + j) = rd m .st (p + j) := fun j hj => K.st _ (by omega)
-  refine ⟨h1, by rw [K.st _ (by omega), K.grow.ghost.term]; exact h2, by rw [e 1 (by decide), K.grow.ghost.term]; exact h3, by rw [K.st _ (by omega)]; exact g1, by rw [e 1 (by decide)]; exact g2,
+  refine ⟨h1, by rw [K.st _ (by omega), K.term]; exact h2, by rw [e 1 (by decide), K.term]; exact h3, by rw [K.st _ (by omega)]; exact g1, by rw [e 1 (by decide)]; exact g2,
     (e 2 (by decide)).trans h4, (e 3 (by decide)).trans h5, by rw [e 4 (by decide)]; exact h6, fun i hi => ?_⟩
   rw [e 4 (by decide)]; exact (h7 i hi).rest K (by omega)
 
 section
 variable {Y : Fn → Stmt}
 
-theorem wp_rowQ (he : ∀ k < n, EvalSpec B (prog Y) k .eval) (ha : ∀ k < n, ApplySpec B (prog Y) k) (hv : ∀ k < n, LevelsSpec B (prog Y) k)
+theorem wp_rowQ (hB : B.Facts) (he : ∀ k < n, EvalSpec B (prog Y) k .eval) (ha : ∀ k < n, ApplySpec B (prog Y) k) (hv : ∀ k < n, LevelsSpec B (prog Y) k)
     (hr : ∀ k < n, CredSpec B (prog Y) k) (hn : ∀ k < n, ConvSpec B (prog Y) k) (hs : ∀ k < n, RedSameSpec B (prog Y) k)
     (h : Rig B q I m G) (f : ArgCells B ρ q m G) {p : Nat} {r : SRow} (l1 : l 1 = q) (l4 : l 4 = I) (l8 : l 8 = p)
-    (hp : SRowAt B m G q p r) (nl : rd m .st p ≠ absent) (nr : rd m .st (p + 1) ≠ absent) (hf : r.Fine B)
+    (hp : SRowAt B m G q p r) {o : Nat} (l18 : l 18 = 2 ^ o) (nl : rd m .st p ≠ absent) (nr : rd m .st (p + 1) ≠ absent) (hf : r.Fine B)
     (hQ : ∀ m' G' l', Rig B q I m' G' → ArgCells B ρ q m' G' → StackRest B q m G m' G' → LocsEq [0, 1, 2, 3, 4, 5, 16] l l' →
-      (l' 6 ≠ 0 → l 6 ≠ 0 ∧ r.At B ρ) → Q m' l') :
+      BitsIn (l 6) (l' 6) → ((l' 6).testBit o = false → r.At B ρ) → Q m' l') :
     wp (prog Y) (fun _ => True) n rowQ Q m l := by
   have hq := h.lt
   have hp5 := hp.lt
@@ -266,18 +266,18 @@ theorem wp_rowQ (he : ∀ k < n, EvalSpec B (prog Y) k .eval) (ha : ∀ k < n, A
   rw [show Exp.eval m l (L .st (&8 ⊞ #3)) = r.conds.length by simp only [Exp.eval, l8, ad 3 (by decide), hp.len]]
   refine wp_seq (wp_set ?_)
   rw [show Exp.eval m (set l 11 r.conds.length) #0 = 0 from rfl]
-  let ks := [0, 1, 2, 3, 4, 5, 6, 8, 11, 16]
-  have K₁ : LocsEq [0, 1, 2, 3, 4, 5, 6, 8, 16] l (set (set l 11 r.conds.length) 12 0) := ((LocsEq.refl _ l).set (by decide)).set (by decide)
-  refine wp_seq (wp_loop (fun m' v => ∃ G', Rig B q I m' G' ∧ ArgCells B ρ q m' G' ∧ StackRest B q m G m' G' ∧ LocsEq [0, 1, 2, 3, 4, 5, 6, 8, 16] l v ∧
+  let ks := [0, 1, 2, 3, 4, 5, 6, 8, 11, 16, 18]
+  have K₁ : LocsEq [0, 1, 2, 3, 4, 5, 6, 8, 16, 18] l (set (set l 11 r.conds.length) 12 0) := ((LocsEq.refl _ l).set (by decide)).set (by decide)
+  refine wp_seq (wp_loop (fun m' v => ∃ G', Rig B q I m' G' ∧ ArgCells B ρ q m' G' ∧ StackRest B q m G m' G' ∧ LocsEq [0, 1, 2, 3, 4, 5, 6, 8, 16, 18] l v ∧
     v 11 = r.conds.length ∧ v 12 ≤ r.conds.length ∧ Conds (∀ c ∈ r.conds, c.At B ρ) m' G' B (q + 8) (v 12)) ?_ ?_ ?_)
   · exact ⟨G, h, f, .refl h.inv, K₁, rfl, Nat.zero_le _, by have := h.room; unfold nativeRoom at this; show q + 8 + 4 * 0 ≤ _; omega,
       fun i hi => absurd hi (Nat.not_lt_zero i)⟩
   · rintro k hk m' v ⟨G', h', f', R', K, v11, -, hC⟩ hlt
     have hlt : v 12 < v 11 := hlt
     have hi : v 12 < r.conds.length := by omega
-    have hp' := hp.rest R'
+    have hp' := hp.rest R'.outlives
     have hc4 := hp'.cells
-    refine wp_seq (wp_cond (fun j hj => he j (by omega)) (fun j hj => ha j (by omega)) (fun j hj => hv j (by omega)) h' f'
+    refine wp_seq (wp_cond hB (fun j hj => he j (by omega)) (fun j hj => ha j (by omega)) (fun j hj => hv j (by omega)) h' f'
       ((K 1 (by decide)).trans l1) ((K 4 (by decide)).trans l4) ((K 8 (by decide)).trans l8) rfl hp5 rfl (by omega) (hp'.conds _ hi)
       (hf.conds _ (List.getElem_mem hi)) (fun x => x _ (List.getElem_mem hi)) hC ?_)
     intro m'' G'' v' h'' f'' R'' hC' K'
@@ -290,7 +290,7 @@ theorem wp_rowQ (he : ∀ k < n, EvalSpec B (prog Y) k .eval) (ha : ∀ k < n, A
   obtain e12 : v 12 = r.conds.length := by omega
   rw [e12] at hC
   clear_value ks
-  have p₁ := hp.rest R₁
+  have p₁ := hp.rest R₁.outlives
   have rm := h₁.room
   unfold nativeRoom at rm
   have b1 := (K₂ 1 (by decide)).trans l1
@@ -317,7 +317,7 @@ theorem wp_rowQ (he : ∀ k < n, EvalSpec B (prog Y) k .eval) (ha : ∀ k < n, A
   have R₃ : StackRest B (q + 4096) m₂ G₂ m₃ G₃ := S₃.rest rm₂
   have f₃ := f₂.rest h₂.inv R₃ (by omega)
   have R13 := R₂.trans R₃ (Nat.le_refl _)
-  have p₃ := p₁.rest (R13.mono (by omega))
+  have p₃ := p₁.rest (R13.mono (by omega)).outlives
   have K₄ := K₃.set (x := 9) (v := z) (by decide)
   have c9 : set v₂ 9 z 9 = z := rfl
   generalize set v₂ 9 z = v₃ at *
@@ -344,11 +344,13 @@ theorem wp_rowQ (he : ∀ k < n, EvalSpec B (prog Y) k .eval) (ha : ∀ k < n, A
   have h₅ := h₄.step S₅
   have f₅ : ArgCells B ρ q m₅ G₅ := f₄.rest h₄.inv (S₅.rest (Nat.le_refl _)) (by have := h₄.room; unfold nativeRoom at this; omega)
   have R05 : StackRest B q m G m₅ G₅ := (R₁.trans ((R13.trans R₄ (Nat.le_refl _)).mono (by omega)) (Nat.le_refl _)).trans R₅ (Nat.le_refl _)
-  have K₆ : LocsEq [0, 1, 2, 3, 4, 5, 6, 8, 16] l v₅ := fun y hy => (e₅ y (by rintro rfl; revert hy; decide) (by rintro rfl; revert hy; decide)
+  have K₆ : LocsEq [0, 1, 2, 3, 4, 5, 6, 8, 16, 18] l v₅ := fun y hy => (e₅ y (by rintro rfl; revert hy; decide) (by rintro rfl; revert hy; decide)
     (by rintro rfl; revert hy; decide)).trans (K₅ y hy)
   refine wp_when (fun _ => wp_set ?_) fun h7 => ?_
-  · exact hQ m₅ G₅ _ h₅ f₅ R05 ((K₆.sub (by decide)).set (by decide)) fun h6 => absurd rfl h6
-  · refine hQ m₅ G₅ v₅ h₅ f₅ R05 (K₆.sub (by decide)) fun h6 => ⟨by rw [← K₆ 6 (by decide)]; exact h6, fun hc W as har g g' => ?_⟩
+  · have e : set v₅ 6 (Exp.eval m₅ v₅ (.or &6 &18)) 6 = l 6 ||| 2 ^ o := by
+      show v₅ 6 ||| v₅ 18 = _; rw [K₆ 6 (by decide), K₆ 18 (by decide), l18]
+    exact hQ m₅ G₅ _ h₅ f₅ R05 ((K₆.sub (by decide)).set (by decide)) (by rw [e]; exact BitsIn.or _ _) fun h => by rw [e, bit_or] at h; cases h
+  · refine hQ m₅ G₅ v₅ h₅ f₅ R05 (K₆.sub (by decide)) (by rw [K₆ 6 (by decide)]; exact .refl _) fun _ hc W as har g g' => ?_
     have h7 : y ≠ 0 := by rw [← e7]; exact h7
     obtain ⟨-, -, e⟩ := hy h7
     rw [show Exp.eval m₄ v₄ &9 = z from c9, show Exp.eval m₄ v₄ &10 = b from c10] at e
@@ -359,26 +361,58 @@ theorem consts_apps_left : ∀ (as : List Tree) {t : Tree} {h : Name}, h ∈ t.c
   | [], _, _, hh => hh
   | a :: as, t, _, hh => consts_apps_left as (t := .app t a) (.inl hh)
 
-theorem wp_srow (he : ∀ k < n, EvalSpec B (prog Y) k .eval) (ha : ∀ k < n, ApplySpec B (prog Y) k) (hv : ∀ k < n, LevelsSpec B (prog Y) k)
+/-- What `pickP` finds for row `k`. -/
+def pickAt : List (Nat × Nat × Nat) → Nat → Option (Nat × Nat)
+  | [], _ => none
+  | (e, rests, own) :: gs, k => if k < e then some (rests, own) else pickAt gs k
+
+omit [Tabs B] [B.Lawful] in
+theorem pick_ok {P : Fn → Stmt} {rests own : Nat} : ∀ {gs : List (Nat × Nat × Nat)}, pickAt gs (l 5) = some (rests, own) →
+    Q m (set (set l 17 rests) 18 (2 ^ own)) → wp P (fun _ => True) n (pickP gs) Q m l
+  | [], h, _ => by cases h
+  | (e, r, o) :: gs, h, hQ => by
+    unfold pickAt at h
+    refine wp_ite (fun g => ?_) fun g => ?_
+    · rw [ite_eq_left (show l 5 < e from g)] at h
+      cases h; exact wp_seq (wp_set (wp_set hQ))
+    · rw [ite_eq_right (show ¬ l 5 < e from g)] at h
+      exact pick_ok h hQ
+
+theorem wp_srow (hB : B.Facts) (he : ∀ k < n, EvalSpec B (prog Y) k .eval) (ha : ∀ k < n, ApplySpec B (prog Y) k) (hv : ∀ k < n, LevelsSpec B (prog Y) k)
     (hr : ∀ k < n, CredSpec B (prog Y) k) (hn : ∀ k < n, ConvSpec B (prog Y) k) (hs : ∀ k < n, RedSameSpec B (prog Y) k)
     (h : Rig B q I m G) (f : ArgCells B ρ q m G) {p : Nat} {r : SRow} (l1 : l 1 = q) (l4 : l 4 = I) (l8 : l 8 = p)
-    (hp : SRowAt B m G q p r) (hf : r.Fine B)
+    (hp : SRowAt B m G q p r) {gs : List (Nat × Nat × Nat)} {rests o : Nat} (hg : pickAt gs (l 5) = some (rests, o)) (hf : l 6 &&& rests = 0 → r.Fine B)
     (hQ : ∀ m' G' l', Rig B q I m' G' → ArgCells B ρ q m' G' → StackRest B q m G m' G' → LocsEq [0, 1, 2, 3, 4, 5, 16] l l' →
-      (l' 6 ≠ 0 → l 6 ≠ 0 ∧ r.At B ρ) → Q m' l') :
-    wp (prog Y) (fun _ => True) n rowP Q m l := by
+      BitsIn (l 6) (l' 6) → ((l' 6).testBit o = false → l 6 &&& rests = 0 ∧ r.At B ρ) → Q m' l') :
+    wp (prog Y) (fun _ => True) n (rowP gs) Q m l := by
   have hq := h.lt
   have hp5 := hp.lt
   have no : ∀ {t : Tree}, (∃ h ∈ t.consts Φ, Away B h) → ∀ (W : Named B) as, ¬ W.Good (t.apps as) := fun ⟨x, hx, hA⟩ W as g => by
     have := g.1.1 x (consts_apps_left as hx)
-    rw [hA] at this; cases this
-  have e : (L .st &8 ≐ #absent ⋎ L .st (&8 ⊞ #1) ≐ #absent).holds m l ↔ (rd m .st p = absent ∨ rd m .st (p + 1) = absent) := by
-    simp only [Cnd.holds, Exp.eval, l8, Nat.mod_eq_of_lt (show p + 1 < 2 ^ 64 by omega)]
-  refine wp_ite (fun g => wp_skip (hQ m G l h f (.refl h.inv) (.refl _ l) fun h6 => ⟨h6, fun _ W as _ g1 g2 => ?_⟩)) fun g => ?_
-  · rcases e.mp g with g | g
-    · exact absurd g1 (no (hp.goneL g) W as)
-    · exact absurd g2 (no (hp.goneR g) W as)
-  · have g := not_or.mp (mt e.mpr g)
-    exact wp_rowQ he ha hv hr hn hs h f l1 l4 l8 hp g.1 g.2 hf hQ
+    exact hA W.toWorld this
+  refine wp_seq (pick_ok hg ?_)
+  have K : LocsEq [0, 1, 2, 3, 4, 5, 16] l (set (set l 17 rests) 18 (2 ^ o)) := ((LocsEq.refl _ l).set (by decide)).set (by decide)
+  have b1 : set (set l 17 rests) 18 (2 ^ o) 1 = q := l1
+  have b4 : set (set l 17 rests) 18 (2 ^ o) 4 = I := l4
+  have b8 : set (set l 17 rests) 18 (2 ^ o) 8 = p := l8
+  have b6 : set (set l 17 rests) 18 (2 ^ o) 6 = l 6 := rfl
+  have b17 : set (set l 17 rests) 18 (2 ^ o) 17 = rests := rfl
+  have b18 : set (set l 17 rests) 18 (2 ^ o) 18 = 2 ^ o := rfl
+  generalize set (set l 17 rests) 18 (2 ^ o) = v at *
+  have e : (L .st &8 ≐ #absent ⋎ L .st (&8 ⊞ #1) ≐ #absent).holds m v ↔ (rd m .st p = absent ∨ rd m .st (p + 1) = absent) := by
+    simp only [Cnd.holds, Exp.eval, b8, Nat.mod_eq_of_lt (show p + 1 < 2 ^ 64 by omega)]
+  refine wp_ite (fun g0 => ?_) fun _ => ?_
+  · have g0 : l 6 &&& rests = 0 := by rw [← b6, ← b17]; exact g0
+    refine wp_ite (fun g => wp_skip (hQ m G v h f (.refl h.inv) K (b6 ▸ .refl _) fun _ => ⟨g0, fun _ W as _ g1 g2 => ?_⟩)) fun g => ?_
+    · rcases e.mp g with g | g
+      · exact absurd g1 (no (hp.goneL g) W as)
+      · exact absurd g2 (no (hp.goneR g) W as)
+    · have g := not_or.mp (mt e.mpr g)
+      exact wp_rowQ hB he ha hv hr hn hs h f b1 b4 b8 hp b18 g.1 g.2 (hf g0) fun m' G' l' x1 x2 x3 K' x4 x5 =>
+        hQ m' G' l' x1 x2 x3 (K.trans K' (by decide)) (b6 ▸ x4) fun h => ⟨g0, x5 h⟩
+  · have e : set v 6 (Exp.eval m v (.or &6 &18)) 6 = l 6 ||| 2 ^ o := by
+      show v 6 ||| v 18 = _; rw [b6, b18]
+    exact wp_set (hQ m G _ h f (.refl h.inv) (K.set (by decide)) (by rw [e]; exact BitsIn.or _ _) fun h => by rw [e, bit_or] at h; cases h)
 
 end
 

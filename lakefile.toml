@@ -1,6 +1,6 @@
 name = "soulgem"
-version = "0.2.4"
-defaultTargets = ["Soulgem"]
+version = "0.2.5"
+defaultTargets = ["Program"]
 
 [leanOptions]
 autoImplicit = false
@@ -11,10 +11,17 @@ weak.linter.all = false
 name = "Soulgem"
 globs = ["Soulgem.+"]
 
-[[lean_lib]]
-name = "Metalean"
-globs = ["Metalean.+"]
+[[input_file]]
+name = "image"
+path = "bin/soulgem"
 
+[[input_dir]]
+name = "tables"
+path = "Soulgem/Image/tables"
+text = true
+
+# `Loaded` reads the image and its tables. Lake takes a module from the last library that has it, so this one stays last.
 [[lean_lib]]
-name = "Kraken"
-globs = ["Kraken.+"]
+name = "Program"
+roots = ["Soulgem.Image.Loaded", "Soulgem.Main"]
+needs = ["image", "tables"]

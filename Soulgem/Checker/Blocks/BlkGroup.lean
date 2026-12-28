@@ -6,12 +6,10 @@ public import Soulgem.Checker.Blocks.BlkCtor
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Stat B] [Need B] [Tabs B] {P : Fn → Stmt} {n : Nat} {m : Mem} {G : Ghost} {l : Loc} {I : Nat}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Stat B] [Need B] [Tabs B] {P : Fn → Stmt} {n : Nat} {m : Mem} {G : Ghost} {l : Loc} {I : Nat}
   {ps : List Name} {us : List RawLevel} {b : Nat → Nat} {S : List Fn} {T : Nat → Option Tree} {q : Nat}
 
-def Leads (B : Blocks Φ) [Stat B] [Tabs B] (m : Mem) (G : Ghost) (m' : Mem) (G' : Ghost) : Prop :=
+def Leads (B : Judge Φ) [Stat B] [Tabs B] (m : Mem) (G : Ghost) (m' : Mem) (G' : Ghost) : Prop :=
   ∀ C : Mem → Ghost → Prop, Stays B C → C m G → C m' G'
 
 theorem Leads.step {F sp} (hI : Inv m G B) {m' G'} (X : SI m G B m' G' F sp) : Leads B m G m' G' := fun _ hC h => hC hI X h
@@ -35,55 +33,31 @@ theorem CtorSays.leads {m' G'} (L : Leads B m G m' G') {p p' : Nat → Nat → P
     | 1 => exact h1
     | x + 2 => exact ⟨h1.1, hp _ _ h1.2⟩
 
-theorem PlaceSays.leads {m' G'} (L : Leads B m G m' G') {R R' : (n p r u : Nat) → List Tree → Mem → Ghost → Prop}
-    (hR : ∀ n p r u Γ, R n p r u Γ m G → R' n p r u Γ m' G') {r : Nat} {Γ : List Tree} {K g : Nat}
-    (h : PlaceSays B ps us I T b q R r Γ m G K g) : PlaceSays B ps us I T b q R' r Γ m' G' K g where
-  inst := h.inst
-  record := h.record
-  heads := h.heads
-  typed := L (fun m G => _ ∧ _ ∧ (Owed m G B → _) ∧ Sees B m G I _)
-    (Stays.and (Stays.pure _) (Stays.and (Stays.pure _) (Stays.and (Stays.owed _) (Stays.sees _ _)))) h.typed
-  params := h.params
-  own s hs := ⟨(h.own s hs).1, (h.own s hs).2.1, L _ (SortedAt.stays _ _ _) (h.own s hs).2.2⟩
-  small := h.small
-  above := h.above
-  forms := h.forms
-  outer := h.outer
-  inner := h.inner
-  group := hR _ _ _ _ _ h.group
+theorem OccSays.stays (r : Nat) (Γ : List Tree) (K g : Nat) : Stays B fun m G => OccSays B ps us I T b q r Γ m G K g := fun hI X h =>
+  { h with typed := (Stays.and (Stays.pure _) (Stays.and (Stays.pure _) (Stays.and (Stays.owed _) (Stays.sees _ _)))) hI X h.typed }
 
-theorem GroupSays.leads {m' G'} (L : Leads B m G m' G') : ∀ (d d' : Nat), d ≤ d' → ∀ (nt p r u : Nat) (Γ : List Tree),
-    GroupSays B ps us I T b q d nt p r u Γ m G → GroupSays B ps us I T b q d' nt p r u Γ m' G'
-  | 0, _, _, _, _, _, _, _, h => h.elim
-  | _ + 1, 0, h, _, _, _, _, _, _ => absurd h (by omega)
-  | d + 1, d' + 1, hd, _, _, _, _, _, h => fun s hs c hc =>
-    (h s hs c hc).leads L fun _ _ => PlaceSays.leads L (GroupSays.leads L d d' (by omega))
+theorem GroupSays.stays (n p r u : Nat) (Γ : List Tree) : Stays B (GroupSays B ps us I T b q n p r u Γ) :=
+  fun hI X h s hs c hc => (h s hs c hc).leads (Leads.step hI X) fun _ _ => OccSays.stays _ _ _ _ hI X
 
-theorem GroupSays.stays (d nt p r u : Nat) (Γ : List Tree) : Stays B (GroupSays B ps us I T b q d nt p r u Γ) :=
-  fun hI X h => GroupSays.leads (Leads.step hI X) d d (Nat.le_refl _) _ _ _ _ _ h
-
-def PlaceDeep (B : Blocks Φ) [Stat B] [Need B] [Tabs B] (ps : List Name) (us : List RawLevel) (I : Nat) (T : Nat → Option Tree) (b : Nat → Nat) (q d : Nat)
-    (r : Nat) (Γ : List Tree) (K g : Nat) (m : Mem) (G : Ghost) : Prop := PlaceSays B ps us I T b q (GroupSays B ps us I T b q d) r Γ m G K g
-
-theorem PlaceDeep.stays (d r : Nat) (Γ : List Tree) (K g : Nat) : Stays B (PlaceDeep B ps us I T b q d r Γ K g) := fun hI X h =>
-  PlaceSays.leads (Leads.step hI X) (GroupSays.leads (Leads.step hI X) d d (Nat.le_refl _)) h
-
-theorem PlaceDeep.mono {d d' r : Nat} {Γ : List Tree} {K g : Nat} (hd : d ≤ d') (h : PlaceDeep B ps us I T b q d r Γ K g m G) :
-    PlaceDeep B ps us I T b q d' r Γ K g m G := PlaceSays.leads (fun _ _ h => h) (GroupSays.leads (fun _ _ h => h) d d' hd) h
+theorem PlaceSays.stays (r : Nat) (Γ : List Tree) (K g : Nat) : Stays B fun m G => PlaceSays B ps us I T b q r Γ m G K g := fun hI X h =>
+  { h with
+    toOccSays := OccSays.stays _ _ _ _ hI X h.toOccSays
+    own := fun s hs => ⟨(h.own s hs).1, (h.own s hs).2.1, SortedAt.stays _ _ _ hI X (h.own s hs).2.2⟩
+    group := GroupSays.stays _ _ _ _ _ hI X h.group }
 
 theorem wp_group (N : Naming) [CmpHost N B] (T : Terms B) (C : ∀ k < n, StepCalls B P k) (hO : Spares P outer own (8 :: 9 :: Stat.gls B))
-    (hP : P .bstep = bstepP) (hF : P .bform = bformP) (hb : Spares P S ([.bs]) ([])) (hbS : Fn.bstep ∈ S) {Γ : List Tree} {q nt p r u d : Nat}
-    (D : ∀ k < n, PlaceCalls B ps us I b q G.term (PlaceDeep B ps us I G.term b q d) P k)
+    (hP : P .bstep = bstepP) (hF : P .bform = bformP) (hb : Spares P S ([.bs]) ([])) (hbS : Fn.bstep ∈ S) {Γ : List Tree} {q nt p r u : Nat}
+    (D : ∀ k < n, PlaceCalls B ps us I b q G.term (fun r Γ K g m G' => OccSays B ps us I G.term b q r Γ m G' K g) P k)
     (h : In B ps us I b Γ.reverse m G) (h0 : l 0 = nt) (h1 : l 1 = p) (h2 : l 2 = r) (h3 : l 3 = u) (h4 : l 4 = Γ.length) (h5 : l 5 = q)
     (hnt : nt < 2 ^ 32) (hp : p < 2 ^ 32) (hq : q < 2 ^ 32) (hr : r < 2 ^ 32) :
     wp P (fun _ => True) n bgroupP (fun m' l' => l' 0 = Γ.length ∧ Ends B ps us I b m G Γ.reverse
-      (GroupSays B ps us I G.term b q (d + 1) nt p r u Γ) m') m l := by
+      (GroupSays B ps us I G.term b q nt p r u Γ) m') m l := by
   have b32 : ∀ i, b i < 2 ^ 32 := fun i => h.bs i ▸ rd_lt m .bs i
-  let X : Nat → Nat → Mem → Ghost → Prop := fun s c m' G' => CtorSays B ps us I G.term b q (fun K g => PlaceDeep B ps us I G.term b q d
-    (b (b (p + 16 * s + 4) + 16 * c + 4)) Γ K g m' G') nt s (b (p + 16 * s + 1)) r u (b (p + 16 * s + 4) + 16 * c) Γ m' G'
+  let X : Nat → Nat → Mem → Ghost → Prop := fun s c m' G' => CtorSays B ps us I G.term b q (OccSays B ps us I G.term b q
+    (b (b (p + 16 * s + 4) + 16 * c + 4)) Γ m' G') nt s (b (p + 16 * s + 1)) r u (b (p + 16 * s + 4) + 16 * c) Γ m' G'
   have hX : ∀ s c, Stays B (X s c) := fun s c => by
     intro _ _ _ _ _ _ hI Y h
-    exact CtorSays.leads (Leads.step hI Y) (fun K g => PlaceDeep.stays _ _ _ _ _ hI Y) h
+    exact CtorSays.leads (Leads.step hI Y) (fun _ _ => OccSays.stays _ _ _ _ hI Y) h
   refine wp_seq (wp_seq (wp_set (wp_rounds (b := b) (ps := ps) (us := us) (I := I) (G := G) (i := 6) (N := nt) (As := fun _ => Γ.reverse)
     (V := fun l' => ∀ y < 6, l' y = l y)
     (C := fun s m' G' => ∀ c < b (p + 16 * s + 3), X s c m' G') (fun s _ _ _ _ _ _ hI Y h c hc => hX s c hI Y (h c hc)) h
@@ -111,7 +85,7 @@ theorem wp_group (N : Naming) [CmpHost N B] (T : Terms B) (C : ∀ k < n, StepCa
         simp only [Exp.eval, a8, a7, i₂.bs]
         rw [show (p + 16 * s + 4) % 2 ^ 64 = p + 16 * s + 4 by omega]; omega
       rw [e9]
-      refine wp_ctor N T (fun i hi => C i (by omega)) hO hP hF hb hbS (pl := PlaceDeep B ps us I G.term b q d) (PlaceDeep.stays d) (Γ := Γ) (q := q)
+      refine wp_ctor N T (fun i hi => C i (by omega)) hO hP hF hb hbS (pl := fun r Γ K g m G' => OccSays B ps us I G.term b q r Γ m G' K g) OccSays.stays (Γ := Γ) (q := q)
         (c := b (p + 16 * s + 4) + 16 * c) (nt := nt) (s := s) (p := p + 16 * s) (r := r) (u := u) (fun i hi => ?_) i₂ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ hs hnt
         (by omega) (by omega) hq hr fun m₃ l₃ V₃ E₃ => ?_
       · rw [T₂, T₁]; exact D i (by omega)

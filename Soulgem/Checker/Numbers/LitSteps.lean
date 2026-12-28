@@ -3,13 +3,13 @@ module
 public import Soulgem.Checker.Numbers.StrLit
 public import Soulgem.Theory.Native.NameCerts
 
-/-! The native steps that a file's definitions justify give what the evaluator uses of literals. -/
+/-! What a file's definitions justify gives what the evaluator uses of literals. -/
 
 @[expose] public section
 
 namespace Soulgem.R
 
-variable {Φ : Table} {B : Blocks Φ}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful]
 
 theorem byteData_eq (bs : List UInt8) : byteData bs = .app (.app (.const `Array.mk [.zero]) u8) (listTree bs) := by
   have : ∀ bs : List UInt8, bs.foldr (init := Tree.app (.const `List.nil [.zero]) u8) (fun b r =>
@@ -23,10 +23,10 @@ theorem byteData_eq (bs : List UInt8) : byteData bs = .app (.app (.const `Array.
 theorem utf8_data (s : String) : s.toUTF8.toList = s.toUTF8.data.toList := by
   rw [ByteArray.toList, ByteArray.toList_loop]; simp
 
-theorem LitLaw.of_steps (h : ∀ a r, NativeStep a r → Red B a r) : LitLaw B where
-  str s := utf8_data s ▸ h _ _ (.strBytes s)
-  data bs := byteData_eq bs ▸ h _ _ (.bytesData bs)
-  size bs := h _ _ (.size bs)
-  get bs i := h _ _ (.get bs i)
+theorem LitLaw.of_certs (h : NameCerts B) (hB : B.Facts) : LitLaw B where
+  str s := utf8_data s ▸ h.str_red hB s
+  data bs := byteData_eq bs ▸ h.data_red hB bs
+  size := h.size_red hB
+  get := h.get_red hB
 
 end Soulgem.R

@@ -6,11 +6,11 @@ public import Soulgem.Checker.Evaluate.FrameOk
 
 @[expose] public section
 
+set_option linter.unusedSectionVars false
+
 namespace Soulgem.R
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] [Host B] {P : Fn → Stmt} {n : Nat} {m m' : Mem} {G G' : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] [Host B] {P : Fn → Stmt} {n : Nat} {m m' : Mem} {G G' : Ghost}
   {l : Loc} {v y sp : Nat} {Q : Mem → Loc → Prop}
 
 omit [Host B] in
@@ -143,7 +143,7 @@ theorem wp_newVar {y D k : Nat} (hk : k ≠ D) (hy : y ≠ k) (hB : Beyond B P) 
 
 theorem isproof_ok (hP : Mine P) (hB : Beyond B P) (n : Nat) : ∀ m G v, Inv m G B → Is m v → border ≤ sp → sp ≤ 2 ^ 31 →
     Runs P n .isproof [v, sp] m fun m' r => ∃ G', Step m G B m' G' sp ∧ (r ≠ 0 → kind m v ≠ 11 ∧ ProofV m G B v) := by
-  induction n using Nat.strong_induction_on with
+  induction n using Nat.strongRecOn with
   | _ n ih =>
   intro m G v hI iv hs hsp
   have no : ∀ {m'} {l : Loc} {G'}, Step m G B m' G' sp → wp P (fun _ => True) n (0 ≔ #0)

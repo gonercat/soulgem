@@ -97,9 +97,9 @@ def bytesB (C : Col) (iel : Nat) (a n : Exp) : Stmt :=
     .set 44 (.add (x 44) (c 1))) ;;
   .set 43 (c 0) ;; leaf (x 49)
 
-theorem bytes_ok {C : Col} {ea en : Exp} {iel i : Nat} {s : String} (a2 : rd m .dg iel = i) (hi : i < 10 ^ 9)
+theorem bytes_ok {C : Col} {ea en : Exp} {iel i : Nat} {s : String} (a2 : rd m .dg iel = i) (hi : i < 2 ^ 32)
     (T : TextAt C ea en m s) (G : Good M m0 F n0 τ m l) : Ends Pr k (bytesB C iel ea en) (fun m' l' =>
-      ∃ τ', (τ.line (.obj [("ie", .num i), ("byteArrayVal", .str s)]) = some τ' ∧ τ.line (.obj [("byteArrayVal", .str s), ("ie", .num i)]) = some τ') ∧
+      ∃ τ', (Short.readLine τ (.obj [("ie", .num i), ("byteArrayVal", .str s)]) = some τ' ∧ Short.readLine τ (.obj [("byteArrayVal", .str s), ("ie", .num i)]) = some τ') ∧
         Good M m0 F n0 τ' m' l' ∧ Same l l') m l := by
   obtain ⟨hC, a, n, he, b0, _, hs⟩ := T
   refine wp_seq (wp_need fun g => wp_seq (wp_set (wp_seq (wp_need fun g1 => wp_seq (wp_set (wp_seq (wp_set (wp_seq
@@ -173,7 +173,7 @@ theorem bytes_ok {C : Col} {ea en : Exp} {iel i : Nat} {s : String} (a2 : rd m .
       (G.locals fun y hy => o3 y (by omega)) (by rw [o3 31 (by decide)]; exact e.symm) (by decide) hi
       (fun l2 h => by show l2 49 = W; rw [h 49 (by decide) (by decide) (by decide), set_ne (by decide), h49])
       (by rw [set_same]; exact .closed (fun _ => id) (.inl ⟨rfl, fun _ _ => rfl⟩)) (by omega) (by omega)
-      ⟨by omega, by omega, by omega, by omega⟩ ?_ (by simp [State.readTerm, rh])) ?_
+      ⟨by omega, by omega, by omega, by omega⟩ ?_ (by simp [Short.readTerm, Json.str?, rh])) ?_
     · rw [leafOf, ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
         ite_eq_right (by omega)]
     · rintro m2 l2 ⟨τ', h, G', o'⟩
@@ -204,21 +204,12 @@ theorem bytes_body' : Body bytesT' (bytesB .dg 0 (c 2) (out 1)) := by
   simp only [String.ofList_toList]
   exact wp_mono (bytes_ok a0 hi (.dg (by decide) a1) G) fun _ _ ⟨τ', h, r⟩ => ⟨τ', h.1, r⟩
 
-def digs (f : Nat → Nat) : Nat → Nat
-  | 0 => 0
-  | n + 1 => digs f n + f n * (2 ^ 32) ^ n
-
-theorem digs_congr {n : Nat} (h : ∀ i < n, f i = g i) : digs f n = digs g n := by
+theorem digs_head (n : Nat) : R.digits f (n + 1) = f 0 + 2 ^ 32 * R.digits (fun i => f (i + 1)) n := by
   induction n with
-  | zero => rfl
-  | succ n ih => rw [digs, digs, ih fun i hi => h i (by omega), h n (by omega)]
+  | zero => simp [R.digits]
+  | succ n ih => rw [R.digits, ih, R.digits]; grind
 
-theorem digs_head (n : Nat) : digs f (n + 1) = f 0 + 2 ^ 32 * digs (fun i => f (i + 1)) n := by
-  induction n with
-  | zero => simp [digs]
-  | succ n ih => rw [digs, ih, digs]; ring
-
-theorem longOf_eq : ∀ (n a : Nat), longOf m a n = digs (fun i => rd m .ld (a + i)) n
+theorem longOf_eq : ∀ (n a : Nat), longOf m a n = R.digits (fun i => rd m .ld (a + i)) n
   | 0, _ => rfl
   | n + 1, a => by
     rw [longOf, digs_head, longOf_eq n (a + 1)]
@@ -228,15 +219,13 @@ def dec (f : Nat → Nat) : Nat → Nat
   | 0 => 0
   | n + 1 => 10 * dec f n + (f n - 48)
 
-theorem decimal_ok {ds : List Char} (hg : ∀ j (h : j < ds.length), ds[j].toNat = g j) : Json.decimal ds = dec g ds.length := by
-  have : ∀ n ≤ ds.length, Json.decimal (ds.take n) = dec g n := fun n => by
+theorem decimal_ok {ds : List Char} (hg : ∀ j (h : j < ds.length), ds[j].toNat = g j) : Nat.ofDigitChars 10 ds 0 = dec g ds.length := by
+  have : ∀ n ≤ ds.length, Nat.ofDigitChars 10 (ds.take n) 0 = dec g n := fun n => by
     induction n with
-    | zero => exact fun _ => rfl
+    | zero => exact fun _ => Nat.ofDigitChars_nil
     | succ n ih =>
       intro h
-      rw [← List.take_append_getElem (by omega), Json.decimal, List.foldl_append, ← Json.decimal, ih (by omega)]
-      show 10 * dec g n + (ds[n].toNat - 48) = _
-      rw [hg]; rfl
+      rw [← List.take_append_getElem (by omega), Nat.ofDigitChars_append, ih (by omega), Nat.ofDigitChars_cons, Nat.ofDigitChars_nil, hg]; rfl
   simpa using this _ (Nat.le_refl _)
 
 def stepB : Stmt :=
@@ -250,7 +239,7 @@ theorem split_word (t i : Nat) : t % 2 ^ 32 * (2 ^ 32) ^ i + t / 2 ^ 32 * (2 ^ 3
 
 theorem stepB_ok {d K : Nat} (hd : l 46 = d) (hd' : d < 10) (hK : l 47 = K) (hK' : K < 2 ^ 27)
     (h : ∀ m' l', (∀ c i, c ≠ .dg → rd m' c i = rd m c i) → (∀ y, y ∉ [46, 47, 48, 100] → l' y = l y) →
-      digs (rd m' .dg) (l' 47) = 10 * digs (rd m .dg) K + d → K ≤ l' 47 → l' 47 ≤ K + 1 → Q m' l') : Ends Pr k stepB Q m l := by
+      R.digits (rd m' .dg) (l' 47) = 10 * R.digits (rd m .dg) K + d → K ≤ l' 47 → l' 47 ≤ K + 1 → Q m' l') : Ends Pr k stepB Q m l := by
   have wr1 (m' : Mem) (i v : Nat) (hi : i < 2 ^ 32) : rd (wr m' .dg i v) .dg i = v % 2 ^ 32 ∧
       ∀ c j, (c = .dg → j % 2 ^ 32 ≠ i) → rd (wr m' .dg i v) c j = rd m' c j := by
     refine ⟨rd_wr_same _ _ _ _, fun c j h => ?_⟩
@@ -259,12 +248,12 @@ theorem stepB_ok {d K : Nat} (hd : l 46 = d) (hd' : d < 10) (hK : l 47 = K) (hK'
     · exact rd_wr_col hc _ _ _ _
   refine wp_seq (wp_set (wp_seq ?_))
   refine wp_loop (fun m' l' => (∀ y, y ∉ [46, 47, 48, 100] → l' y = l y) ∧ l' 47 = K ∧ l' 46 < 10 ∧ l' 48 ≤ K ∧
-    digs (rd m' .dg) (l' 48) + l' 46 * (2 ^ 32) ^ l' 48 = 10 * digs (rd m .dg) (l' 48) + d ∧
+    R.digits (rd m' .dg) (l' 48) + l' 46 * (2 ^ 32) ^ l' 48 = 10 * R.digits (rd m .dg) (l' 48) + d ∧
     (∀ c i, c ≠ .dg → rd m' c i = rd m c i) ∧ ∀ i, l' 48 ≤ i → i < 2 ^ 32 → rd m' .dg i = rd m .dg i) ?_ ?_ ?_
   · simp only [c, Exp.eval]
     refine ⟨fun y hy => set_ne (by rintro rfl; simp at hy), by rw [set_ne (by decide)]; exact hK, by rw [set_ne (by decide)]; omega,
       by rw [set_same]; omega, ?_, fun _ _ _ => trivial, fun _ _ _ => trivial⟩
-    rw [set_same, set_ne (by decide), hd]; simp [digs]
+    rw [set_same, set_ne (by decide), hd]; simp [R.digits]
   · rintro k - m' l' ⟨o, h47, h46, h48, inv, q, hi⟩ hc
     have hc : l' 48 < K := h47 ▸ hc
     generalize hj : l' 48 = j at *
@@ -285,9 +274,9 @@ theorem stepB_ok {d K : Nat} (hd : l 46 = d) (hd' : d < 10) (hK : l 47 = K) (hK'
       simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hy
       simp only [ite_eq_right hy.1, ite_eq_right hy.2.2.1, ite_eq_right hy.2.2.2]
       exact o y hy'
-    · have e1 : digs (rd (wr m' .dg j t) .dg) j = digs (rd m' .dg) j := digs_congr fun i hi => w2 _ i fun _ => by omega
-      rw [digs, e1, w1, digs, ← hi j (Nat.le_refl _) (by omega), Nat.add_assoc, split_word, ← ht, Nat.add_mul]
-      have : rd m' .dg j * 10 * (2 ^ 32) ^ j = 10 * (rd m' .dg j * (2 ^ 32) ^ j) := by ring
+    · have e1 : R.digits (rd (wr m' .dg j t) .dg) j = R.digits (rd m' .dg) j := R.digits_congr fun i hi => w2 _ i fun _ => by omega
+      rw [R.digits, e1, w1, R.digits, ← hi j (Nat.le_refl _) (by omega), Nat.add_assoc, split_word, ← ht, Nat.add_mul]
+      have : rd m' .dg j * 10 * (2 ^ 32) ^ j = 10 * (rd m' .dg j * (2 ^ 32) ^ j) := by grind
       omega
   · rintro m' l' ⟨o, h47, h46, h48, inv, q, hi⟩ hc
     have hc : ¬ l' 48 < l' 47 := hc
@@ -304,7 +293,7 @@ theorem stepB_ok {d K : Nat} (hd : l 46 = d) (hd' : d < 10) (hK : l 47 = K) (hK'
       simp only [x, Exp.eval, h47]
       refine h _ _ (fun c' i hc' => (w2 c' i fun h => absurd h hc').trans (q c' i hc'))
         (fun y hy => (set_ne (by rintro rfl; simp at hy)).trans (o y hy)) ?_ (by rw [set_same]; omega) (by rw [set_same])
-      rw [set_same, digs, w1, digs_congr fun i hi => w2 _ i fun _ => by omega, Nat.mod_eq_of_lt (by omega)]
+      rw [set_same, R.digits, w1, R.digits_congr fun i hi => w2 _ i fun _ => by omega, Nat.mod_eq_of_lt (by omega)]
       exact inv
 
 def natT : Tm := .obj (.more "ie".toList .num (.last "natVal".toList .str))
@@ -341,14 +330,14 @@ theorem nat_body : Body natT natB := by
   refine wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_store (wp_seq ?_))))))))
   let g : Nat → Nat := fun j => rd m .tx (a + j)
   refine wp_loop (fun m' l' => (∀ c i, c ≠ .dg → rd m' c i = rd m c i) ∧ (∀ y, y < 43 → l' y = l y) ∧ l' 49 = W ∧ l' 45 = a + n ∧
-    1 ≤ l' 47 ∧ ∃ q ≤ n, l' 44 = a + q ∧ (∀ j < q, 48 ≤ g j ∧ g j < 58) ∧ digs (rd m' .dg) (l' 47) = dec g q) ?_ ?_ ?_
+    1 ≤ l' 47 ∧ ∃ q ≤ n, l' 44 = a + q ∧ (∀ j < q, 48 ≤ g j ∧ g j < 58) ∧ R.digits (rd m' .dg) (l' 47) = dec g q) ?_ ?_ ?_
   · refine ⟨fun c i h => rd_wr_col h _ _ _ _, fun y hy => ?_, ?_, ?_, ?_, 0, Nat.zero_le _, ?_, by simp, ?_⟩
     · rw [set_ne (by omega), set_ne (by omega), set_ne (by omega), set_ne (by omega)]
     · simp [R.set]
     · simp only [R.set, out, c, Exp.eval, a1, a2, Nat.reduceEqDiff, ite_true, ite_false]; omega
     · simp [R.set, c, Exp.eval]
     · simp [R.set, out, c, Exp.eval, a1]
-    · simp only [R.set, c, Exp.eval, ite_true, digs, dec]
+    · simp only [R.set, c, Exp.eval, ite_true, R.digits, dec]
       rw [rd_wr_same]; simp
   · rintro k - m' l' ⟨q, o, h49, h45, h47, v, hv, h44, hd, inv⟩ hc
     have hc : l' 44 < l' 45 := hc
@@ -378,14 +367,14 @@ theorem nat_body : Body natT natB := by
     have hc : ¬ l' 44 < l' 45 := hc
     obtain rfl : v = n := by omega
     obtain ⟨ds, rfl, len, hds⟩ := plain_text hs fun j hj => by have : 48 ≤ g j ∧ g j < 58 := hd j hj; simp only [g] at this; omega
-    have dval : Json.decimal ds = digs (rd m' .dg) (l' 47) := by rw [inv, decimal_ok (g := g) hds, len]
+    have dval : Nat.ofDigitChars 10 ds 0 = R.digits (rd m' .dg) (l' 47) := by rw [inv, decimal_ok (g := g) hds, len]
     have G' : Good M m0 F n0 τ m' l' := ⟨G.nodes.frame q ⟨o _ (by decide), o _ (by decide), o _ (by decide)⟩,
       by rw [o 33 (by decide)]; exact G.names, by rw [o 26 (by decide)]; exact G.levels,
       by rw [o 26 (by decide)]; exact G.bounds,
       by rw [o 26 (by decide)]; exact G.levelsOk,
       by rw [o 25 (by decide)]; exact G.decls, G.like⟩
-    have fin : ∀ l2, (∀ y, y ≠ 48 → l2 y = l' y) → (if W % 2 ^ 27 = 0 then row W else longOf m' (row W) (W % 2 ^ 27)) = Json.decimal ds →
-        Ends Pr k (.set 43 (c 0) ;; leaf (x 49)) (fun m' l' => ∃ τ', τ.line (.obj [(.ofList "ie".toList, .num i),
+    have fin : ∀ l2, (∀ y, y ≠ 48 → l2 y = l' y) → (if W % 2 ^ 27 = 0 then row W else longOf m' (row W) (W % 2 ^ 27)) = Nat.ofDigitChars 10 ds 0 →
+        Ends Pr k (.set 43 (c 0) ;; leaf (x 49)) (fun m' l' => ∃ τ', Short.readLine τ (.obj [(.ofList "ie".toList, .num i),
           (.ofList "natVal".toList, .str (.ofList ds))]) = some τ' ∧ Good M m0 F n0 τ' m' l' ∧
           ∀ y, y < 26 ∨ 26 < y ∧ y < 30 ∨ y = 34 ∨ y = 35 ∨ y = 40 → l' y = l y) m' l2 := fun l2 o2 hv => by
       refine wp_seq (wp_set ?_)
@@ -398,11 +387,11 @@ theorem nat_body : Body natT natB := by
         simp only [Char.isDigit, Bool.and_eq_true, decide_eq_true_eq, ge_iff_le, UInt32.le_iff_toNat_le]
         show 48 ≤ ds[j].toNat ∧ ds[j].toNat ≤ 57
         omega
-      refine wp_mono (leaf_ok (key := "natVal") (v := .str (.ofList ds)) (T := .lit (.nat (Json.decimal ds))) (W := W)
+      refine wp_mono (leaf_ok (key := "natVal") (v := .str (.ofList ds)) (T := .lit (.nat (Nat.ofDigitChars 10 ds 0))) (W := W)
         (G'.locals fun y hy => o3 y (by omega)) (by rw [o3 31 (by decide), o 31 (by decide)]; exact e.symm) (by decide) hi
         (fun l3 h => by show l3 49 = W; rw [h 49 (by decide) (by decide) (by decide), set_ne (by decide), o2 49 (by decide), h49])
         (by rw [set_same]; exact .closed (fun _ => id) (.inl ⟨rfl, fun _ _ => rfl⟩)) (by omega) (by omega)
-        ⟨by omega, by omega, by omega, by omega⟩ ?_ (by simp [State.readTerm, ne, all])) ?_
+        ⟨by omega, by omega, by omega, by omega⟩ ?_ (by simp [Short.readTerm, Json.str?, guard, ne, eq_true (List.all_eq_true.mp all)])) ?_
       · rw [leafOf, ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left w1, hv]
       · rintro m2 l2 ⟨τ', h, G', o'⟩
         simp only [String.ofList_toList]
@@ -413,7 +402,7 @@ theorem nat_body : Body natT natB := by
       have h2 : rd m' .dg 0 = l' 49 / 2 ^ 27 % 2 ^ 31 := h2
       rw [h49] at h0 h2
       refine fin l' (fun _ _ => rfl) ?_
-      rw [ite_eq_left h0, dval, h1]; simp [digs, h2, row]
+      rw [ite_eq_left h0, dval, h1]; simp [R.digits, h2, row]
     · have z : ¬ l' 49 % 2 ^ 27 = 0 := h0
       have k1 : l' 47 = l' 49 % 2 ^ 27 := h1
       rw [h49] at z k1
@@ -436,6 +425,6 @@ theorem nat_body : Body natT natB := by
         rw [o2 47 (by decide)] at hc
         refine fin l2 o2 ?_
         rw [ite_eq_right z, dval, longOf_eq, ← k1]
-        exact digs_congr fun j hj => same j (by omega)
+        exact R.digits_congr fun j hj => same j (by omega)
 
 end Soulgem.Reader

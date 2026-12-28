@@ -6,21 +6,7 @@ public import Soulgem.Checker.Blocks.RecTerms
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Stat B] [Need B] [Tabs B] {P : Fn → Stmt} {m M : Mem} {G : Ghost} {l : Loc} {b : Nat → Nat} {q : Nat} {r : RawBlock}
-
-theorem wp_unseq {I : Mem → Prop} {n : Nat} {s t : Stmt} {Q : Mem → Loc → Prop} (h : wp P I n (s ;; t) Q m l) : wp P I n s (wp P I n t Q) m l := by
-  cases n with
-  | zero => simp [wp, Stmt.exec]
-  | succ n => simp only [wp, Stmt.exec, Stmt.step] at *; split <;> simp_all
-
-theorem Shows.assoc {k : Nat} {s t u : Stmt} {F : Prop} (h : Shows P m k (s ;; (t ;; u)) l F) : Shows P m k ((s ;; t) ;; u) l F :=
-  fun n => wp_seq (wp_seq (wp_mono (wp_unseq (h n)) fun _ _ h => wp_unseq h))
-
-theorem Shows.ite_seq {k : Nat} {c : Cnd} {s t u : Stmt} {F : Prop} (h : c.holds m l → Shows P m k (s ;; u) l F) (h' : ¬ c.holds m l → Shows P m k (t ;; u) l F) :
-    Shows P m k (.ite c s t ;; u) l F :=
-  fun n => wp_seq (wp_ite (fun hc => wp_unseq (h hc n)) fun hc => wp_unseq (h' hc n))
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Stat B] [Need B] [Tabs B] {P : Fn → Stmt} {m M : Mem} {G : Ghost} {l : Loc} {b : Nat → Nat} {q : Nat} {r : RawBlock}
 
 theorem Val.far {x v : Nat} {e : Exp} (h : Val m x l e v) (hb : ∀ i, rd m .bs i = b i) (hv : v < 2 ^ 41) (i : Nat) (hi : i < 64) : Val m x l (at' e i) (b (v + i)) :=
   (h.add .lit (by omega)).cell hb
@@ -57,7 +43,7 @@ theorem Shows.classes (N : Naming) [CmpHost N B] [NameHost N B] {fl : File} [H :
   unfold classesP
   refine (Shows.all (C := fun g => ∀ s < groupCount b q g, F (g, s)) (N := b (q + 6) + 1) (Nat.le_refl 5) (fun l' L => (v0.at_ hb (by omega) 6).add .lit (by omega) l' L)
     (by omega) fun g hg l1 L1 e1 => ?_).weaken fun h kk hk => ?_
-  swap
+  rotate_left
   · obtain ⟨a1, a2⟩ := hL.mem_classes hk
     exact h kk.1 (by omega) kk.2 a2
   have v0₁ : Val m 6 l1 (&0) q := (v0.on L1 (Nat.le_refl _)).up (by decide)

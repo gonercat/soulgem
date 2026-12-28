@@ -29,18 +29,19 @@ static P quoted(P p) {
   while (*p != '"') {
     u32 c = *p++;
     NEED(c >= ' ');
-    if (LIKELY(c != '\\')) { out(c); continue; }
+    if (LIKELY(c != '\\')) {
+      if (UNLIKELY(c >= 0x80)) { const P q = utf8(p - 1); if (!q) marred = 1; else while (p < q) { out(c); c = *p++; } }
+      out(c);
+      continue;
+    }
     c = *p++;
     if (c == 'u') {
       c = code(p);
       p += 4;
-      if (c >> 10 == 0xd800 >> 10) {
-        SOUND(p[0] == '\\' && p[1] == 'u');
-        const u32 d = code(p + 2);
-        SOUND(d >> 10 == 0xdc00 >> 10);
-        c = 0x10000 + ((c & 1023) << 10 | (d & 1023));
-        p += 6;
-      } else SOUND(c >> 10 != 0xdc00 >> 10);
+      if (c >> 11 == 0xd800 >> 11) {
+        const u32 d = c >> 10 == 0xd800 >> 10 && p[0] == '\\' && p[1] == 'u' ? code(p + 2) : 0;
+        if (d >> 10 == 0xdc00 >> 10) { c = 0x10000 + ((c & 1023) << 10 | (d & 1023)); p += 6; } else fault();
+      }
     } else c = c == 'n' ? '\n' : c == 't' ? '\t' : c == 'r' ? '\r' : c == 'b' ? '\b' : c == 'f' ? '\f' : c;
     character(c);
   }
@@ -103,7 +104,7 @@ static P value(P p, u32 depth) {
 static P asis(P p, u32 depth) {
   if (*p == '"') {
     for (p++; *p != '"'; p++) {
-      if (UNLIKELY(*p < ' ')) return 0;
+      if (UNLIKELY((int8_t)*p < ' ')) { if (*p < ' ') return 0; const P q = utf8(p); if (q) p = q - 1; else marred = 1; continue; }
       if (UNLIKELY(*p == '\\') && *++p != '"' && *p != '\\' && *p != 'n' && *p != 'r') return 0;
     }
     return p + 1;
@@ -139,11 +140,46 @@ static P asis(P p, u32 depth) {
   while (digit(*p) || (*p >= 'a' && *p <= 'z')) p++;
   return p > q ? p : 0;
 }
-NI int formed(P p, P e) {
-  const P from = p;
+AI P little(P p, u32 *n) { u32 x = 0, k = 0; for (; digit(*p); p++, k++) x = 10 * x + (*p - '0'); *n = x; return k && k < 10 ? p : 0; }
+AI P appline(P p, u32 *a, u32 *f, u32 *i) {
+  if (!IS(p, "{\"app\":{\"arg\":") || !(p = little(p + LEN("{\"app\":{\"arg\":"), a))) return 0;
+  if (!IS(p, ",\"fn\":") || !(p = little(p + LEN(",\"fn\":"), f))) return 0;
+  if (!IS(p, "},\"ie\":") || !(p = little(p + LEN("},\"ie\":"), i))) return 0;
+  return IS(p, "}\n") ? p + 2 : 0;
+}
+// Looks at the digits of a byte literal, if the line at p has one.
+AI void digits(P p) {
+  if (!IS(p, "{\"byteArrayVal\":\"")) return;
+  for (p += LEN("{\"byteArrayVal\":\""); *p != '"'; p += 2) if (!xdigit(p[0]) || !xdigit(p[1])) { marred = 1; return; }
+}
+// The first line from p on that is not in the printer's form, or e.
+static P printed(P p, P e) {
+  u32 a, f, i;
+  for (P q; p < e; p = q) if (!(q = appline(p, &a, &f, &i))) {
+    q = asis(p, DEPTH);
+    if (!q || *q++ != '\n') return p;
+    digits(p);
+  }
+  return p;
+}
+// Whether the text is in the printer's form; `clean` gets it in that form. The lines before `at` are known to be so.
+NI int formed(P p, P at, P e) {
+  int same = 1;
   form = 0;
-  while (p < e) { p = blanks(value(blanks(p), DEPTH)); NEED(*p == '\n'); out('\n'); p++; }
-  if (form != (u64)(e - from)) return 0;
-  for (u32 i = 0; i < form; i++) if (clean[i] != from[i]) return 0;
-  return 1;
+  for (;;) {
+    const u64 n = (u64)(at - p);
+    NEED(form + n + 8 <= CLEAN);
+    for (u64 i = 0; i < n; i += 8) __builtin_memcpy(clean + form + i, p + i, 8);
+    form += (u32)n;
+    if (at >= e) return same;
+    const u32 from = form;
+    p = blanks(value(blanks(at), DEPTH));
+    NEED(*p == '\n');
+    out('\n');
+    p++;
+    same &= form - from == (u64)(p - at);
+    for (u32 i = from; same && i < form; i++) same = clean[i] == at[i - from];
+    digits(clean + from);
+    at = printed(p, e);
+  }
 }

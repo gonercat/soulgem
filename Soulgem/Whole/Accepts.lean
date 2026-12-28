@@ -13,8 +13,8 @@ namespace Soulgem
 
 structure Store where
   Mem : Type
-  Ctx : Table → Type
-  B : {Φ : Table} → Ctx Φ → Blocks Φ
+  Ctx : Table → Type 1
+  Good : {Φ : Table} → Ctx Φ → Name → Option Tree → Prop
   pf : {Φ : Table} → Ctx Φ → Name → Option Tree
   rank : {Φ : Table} → Ctx Φ → Name → Nat
   out : {Φ : Table} → Ctx Φ → Name → Bool
@@ -45,33 +45,36 @@ def Program.Done (F : Frozen S) (s : Nat → Bytes) (k : Nat) (m : S.Mem) : Prop
 def Frozen.text (F : Frozen S) (s : Nat → Bytes) : Bytes := (List.range F.runs).flatMap s
 
 structure Program.For {Φ : Table} (C : S.Ctx Φ) (F : Frozen S) (f : File) : Prop where
-  blocks : S.B C = theBlocks Φ
   proofs : S.pf C = f.proof
   about : P.About C F
   records : ∀ c ∈ Φ.safe, ∃ k < F.runs, ∃ r, P.owed F k r ∧ S.record C r = some c
 
 def Program.ReadOk : Prop := ∀ (F : Frozen S) (s : Nat → Bytes) (m : Nat → S.Mem),
   0 < F.runs → P.gate F → (∀ k < F.runs, P.read F s k (m k)) →
-  ∃ f, Denotes (F.text s) f ∧ P.Tied F (F.text s) f ∧
+  ∃ f, (∃ g, Short.Denotes (F.text s) g ∧ g.Same f) ∧ P.Tied F (F.text s) f ∧
     ∀ Φ, Passed f Φ → ∃ C : S.Ctx Φ, P.For C F f ∧ ∀ k < F.runs, S.Inv C (m k)
 
 /-- The operations keep the invariant, and it makes each mark true. -/
 structure Store.Ok (S : Store) : Prop where
   keeps : ∀ {Φ : Table} (C : S.Ctx Φ) {m m' : S.Mem}, S.Inv C m → S.Reach m m' → S.Inv C m'
   mark : ∀ {Φ : Table} (C : S.Ctx Φ) {m : S.Mem} {r : Nat} {c : Name}, S.Inv C m → S.record C r = some c →
-    S.Marked m r → Mark (S.B C) (S.rank C) (S.out C) c (S.pf C c)
+    S.Marked m r → Mark Φ (S.Good C) (S.rank C) (S.out C) c (S.pf C c)
 
 def Program.GateOk : Prop := ∀ F b f, P.Tied F b f → P.gate F → ∃ Φ, Passed f Φ
 
 def Program.ReportOk : Prop := ∀ (F : Frozen S) (b : Bytes) (f : File) (Φ : Table) (C : S.Ctx Φ),
   P.Tied F b f → Passed f Φ → P.For C F f →
-  (∀ c ∈ Φ.safe, Mark (S.B C) (S.rank C) (S.out C) c (S.pf C c)) → ∀ t, P.report F t →
+  (∀ c ∈ Φ.safe, Mark Φ (S.Good C) (S.rank C) (S.out C) c (S.pf C c)) → ∀ t, P.report F t →
   ∃ ls, t = (Output.accept b.length ls).text ∧
   (∀ a, f.Unproved a ↔ .unproved a ∈ ls) ∧ ∀ l ∈ ls, match l with
     | .unproved _ => True
     | .true φ => ∃ d ∈ f.decls, ∃ t, d.Proves t φ.tree ∧ (∀ c ∈ φ.tree.uses, f.Usual c) ∧ ¬ f.Unproved t
     | .note t => printable t
     | .accept .. => False
+
+/-- What the marks of a run show of its file, by the theory behind the store. -/
+def Program.Shows (Adm : File → Prop) : Prop := ∀ (F : Frozen S) (f : File) (Φ : Table) (C : S.Ctx Φ),
+  Passed f Φ → P.For C F f → (∀ c ∈ Φ.safe, Mark Φ (S.Good C) (S.rank C) (S.out C) c (S.pf C c)) → Adm f
 
 structure Frozen.Got (F : Frozen S) (k : Nat) (s : Bytes) (rs : List ReadEv) : Prop where
   next : F.cut (k + 1) = F.cut k + s.length
@@ -200,23 +203,20 @@ theorem Program.Ready.input {F : Frozen S} {rs : List ReadEv} (h : P.Ready F rs)
   · obtain ⟨r, hr, he⟩ := (hd (F.runs - 1) (by omega)).1.seen (by omega)
     exact ⟨r, back _ (by omega) r hr, he⟩
 
-theorem Program.Ready.holds {F : Frozen S} {rs : List ReadEv}
+theorem Program.Ready.holds {Adm : File → Prop} (hA : P.Shows Adm) {F : Frozen S} {rs : List ReadEv}
     (h : P.Ready F rs) (hR : P.ReadOk) (hS : S.Ok) (hG : P.GateOk) (hP : P.ReportOk) {t : Bytes}
     (hl : P.report F t) : ∃ ls, t = (Output.accept (F.cut F.runs) ls).text ∧
-      (Output.accept (F.cut F.runs) ls).Holds Admissible (inputOf rs) := by
+      (Output.accept (F.cut F.runs) ls).Holds Adm (inputOf rs) := by
   obtain ⟨s, m, h1, h2, h3⟩ := h.input
   obtain ⟨f, h4, h5, h6⟩ := hR F s m h.some_run h.gate fun k hk => (h3 k hk).1
   obtain ⟨Φ, h7⟩ := hG F _ f h5 h.gate
   obtain ⟨C, hC, hI⟩ := h6 Φ h7
-  have hm : ∀ c ∈ Φ.safe, Mark (S.B C) (S.rank C) (S.out C) c (S.pf C c) := fun c hc => by
+  have hm : ∀ c ∈ Φ.safe, Mark Φ (S.Good C) (S.rank C) (S.out C) c (S.pf C c) := fun c hc => by
     obtain ⟨k, hk, r, hr, hn⟩ := hC.records c hc
     obtain ⟨-, m', h8, h9⟩ := h3 k hk
     exact hS.mark C (hS.keeps C (hI k hk) h8) hn (h9 r hr)
-  have hA : Admissible f := ⟨Φ, h7, by
-    have := AllChecked.of_marks hm
-    rwa [hC.blocks, hC.proofs] at this⟩
   obtain ⟨ls, h8, h9, h10⟩ := hP F _ f Φ C h5 h7 hC hm t hl
-  refine ⟨ls, h2 ▸ h8, _, f, h1, h2, h4, hA, fun l hl => ?_, fun a => (h9 a).mp⟩
+  refine ⟨ls, h2 ▸ h8, _, f, h1, h2, h4, hA F f Φ C h7 hC hm, fun l hl => ?_, fun a => (h9 a).mp⟩
   have := h10 l hl
   cases l with
   | unproved a => exact (h9 a).mpr hl
@@ -226,16 +226,16 @@ theorem Program.Ready.holds {F : Frozen S} {rs : List ReadEv}
   | note t => exact this
   | accept => exact this
 
-theorem Program.runs {Runs : Run → Prop} (hM : P.MachineOk Runs) (hR : P.ReadOk) (hS : S.Ok) (hG : P.GateOk)
-    (hP : P.ReportOk) : Output.Runs Admissible Runs := fun x hx => by
+theorem Program.runs {Adm : File → Prop} (hA : P.Shows Adm) {Runs : Run → Prop} (hM : P.MachineOk Runs) (hR : P.ReadOk) (hS : S.Ok) (hG : P.GateOk)
+    (hP : P.ReportOk) : Output.Runs Adm Runs := fun x hx => by
   rcases hM x hx with ⟨ts, h1, h2, h3⟩ | ⟨F, t, h1, h2, h3, h4⟩
   · exact ⟨.other 2 ts, ⟨by decide, h1⟩, h2, fun h => absurd h h3⟩
-  · obtain ⟨ls, rfl, h5⟩ := h1.holds hR hS hG hP h2
+  · obtain ⟨ls, rfl, h5⟩ := h1.holds hA hR hS hG hP h2
     exact ⟨_, h5, h3, fun h => ⟨rfl, h4 h⟩⟩
 
 /-- A run that ends with 0 read an admissible file. -/
-theorem Output.Runs.accepts {R : Run → Prop} (h : Output.Runs Admissible R) {x : Run} (hx : R x)
-    (h0 : x.exit = .code 0) : ∃ b f, x.input = some b ∧ Denotes b f ∧ Admissible f := by
+theorem Output.Runs.accepts {Adm : File → Prop} {R : Run → Prop} (h : Output.Runs Adm R) {x : Run} (hx : R x)
+    (h0 : x.exit = .code 0) : ∃ b f, x.input = some b ∧ (∃ g, Short.Denotes b g ∧ g.Same f) ∧ Adm f := by
   obtain ⟨r, h1, -, h2⟩ := h x hx
   cases r with
   | accept n ls => obtain ⟨b, f, h3, -, h4, h5, -⟩ := h1; exact ⟨b, f, h3, h4, h5⟩

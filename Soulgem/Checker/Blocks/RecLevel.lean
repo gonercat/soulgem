@@ -11,12 +11,10 @@ number for each field (0 if a proof), followed by the place of a field that is n
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
 variable {Φ : Table}
 
 section contracts
-variable (B : Blocks Φ) [Tabs B] (P : Fn → Stmt) (n : Nat)
+variable (B : Judge Φ) [Tabs B] (P : Fn → Stmt) (n : Nat)
 
 def ZeroSpec : Prop := ∀ m G a x u, Inv m G B → G.leaf 1 a x = some (.sort u) →
   Runs P n .lle ([a, 0]) m fun m' r => m' = m ∧ (r = 1 ↔ LevelEq u .zero)
@@ -26,9 +24,9 @@ def OneSpec : Prop := ∀ m G a x u, Inv m G B → G.leaf 1 a x = some (.sort u)
 end contracts
 
 theorem LevelEq.zero_congr {a c : RawLevel} (h : LevelEq a c) : LevelEq c .zero ↔ LevelEq a .zero :=
-  ⟨fun e {_} lv => (h lv).trans (e lv), fun e {_} lv => (h lv).symm.trans (e lv)⟩
+  ⟨fun e v => (h v).trans (e v), fun e v => (h v).symm.trans (e v)⟩
 
-theorem LevelEq.le_zero {l : RawLevel} (h : LevelEq l .zero) : LevelLe l .zero := fun lv ν => by rw [h lv]
+theorem LevelEq.le_zero {l : RawLevel} (h : LevelEq l .zero) : LevelLe l .zero := fun v => Nat.le_of_eq (h v)
 
 section
 open Levels
@@ -47,13 +45,13 @@ theorem zero_spec (H : RecHost nm C) (hP : ∀ f ∈ ops, P f = Levels.prog f) (
   rw [h4] at h6
   exact h6.trans ⟨LevelLe.zero, LevelEq.le_zero⟩
 
-theorem one_spec {B : Blocks Φ} [Tabs B] (hT : Levels.Fits nm pn B) : OneSpec B := by
-  intro m G a x u h ha h0 ℓ lv ν
+theorem one_spec {B : Judge Φ} [B.Lawful] [Tabs B] (hT : Levels.Fits nm pn B) : OneSpec B := by
+  intro m G a x u h ha h0 lv
   obtain ⟨h1, h2⟩ := sort_some (hT.has h.tabs) ha
   cases h2
   rw [((hT.has h.tabs).lists.lev.good a h1).floor] at h0
-  rw [Lv.eval_raw]
-  have := Lv.val_mono (ν := fun _ => 0) (μ := fun i => (lv (pn i)).eval ν) (fun _ => Nat.zero_le _) (lev m a)
+  rw [Lv.at_raw]
+  have := Lv.val_mono (ν := fun _ => 0) (μ := fun i => lv (pn i)) (fun _ => Nat.zero_le _) (lev m a)
   show Nat.succ 0 ≤ _
   omega
 
@@ -61,7 +59,7 @@ end
 
 def zeroP (x : Nat) (t : Exp) : Stmt := sortP t ;; .call x .linst ([idxE (L .nd t), me]) ;; .call (x + 1) .lle ([&x, #0])
 
-variable {B : Blocks Φ} [Stat B] [Need B] [Tabs B] {P : Fn → Stmt} {n : Nat} {m : Mem} {G : Ghost} {l : Loc} {I : Nat}
+variable {B : Judge Φ} [B.Lawful] [Stat B] [Need B] [Tabs B] {P : Fn → Stmt} {n : Nat} {m : Mem} {G : Ghost} {l : Loc} {I : Nat}
   {ps : List Name} {us : List RawLevel} {b : Nat → Nat} {S : List Fn}
 
 def IsZero (ps : List Name) (us : List RawLevel) (T : Nat → Option Tree) (t : Nat) : Prop := LevelEq ((lvAt T t).subst ps us) .zero
@@ -165,11 +163,11 @@ def markAt (b : Nat → Nat) (q s c : Nat) : Nat := b (b (q + 18) + moAt b q s +
 structure LevSays (ps : List Name) (us : List RawLevel) (T : Nat → Option Tree) (b : Nat → Nat) (q z p : Nat) : Prop where
   zero : z = 1 ↔ IsZero ps us T (b (q + 5))
   one : p ≠ 0 → LevelLe (.succ .zero) ((lvAt T (b (q + 5))).subst ps us)
-  marks : z = 1 → ∀ s < b (q + 3), ∀ c < b (b (q + 4) + 16 * s + 3), Marks ps us T b (markAt b q s c) (b (b (q + 4) + 16 * s + 4) + 16 * c)
+  marks : p = 0 → ∀ s < b (q + 3), ∀ c < b (b (q + 4) + 16 * s + 3), Marks ps us T b (markAt b q s c) (b (b (q + 4) + 16 * s + 4) + 16 * c)
 
 /-- Locals: 0 block. Leaves 2 as `z` and 1 as `p` of `LevSays`. -/
 def levP : Stmt :=
-  zeroP 1 (at_ (&0) 5) ;; 1 ≔ L .lh (&1) ;; when (&2 ≐ #1) (upto 3 (at_ (&0) 3) (4 ≔ at_ (&0) 4 ⊞ .shl 4 (&3) ;;
+  zeroP 1 (at_ (&0) 5) ;; 1 ≔ L .lh (&1) ;; when (&1 ≐ #0) (upto 3 (at_ (&0) 3) (4 ≔ at_ (&0) 4 ⊞ .shl 4 (&3) ;;
     upto 5 (at_ (&4) 3) (6 ≔ at_ (&4) 4 ⊞ .shl 4 (&5) ;; 7 ≔ L .bs (at_ (&0) 18 ⊞ L .bs (at_ (&0) 16 ⊞ &3) ⊞ &5) ;; marksP)))
 
 section

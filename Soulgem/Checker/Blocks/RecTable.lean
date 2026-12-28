@@ -7,8 +7,6 @@ public import Soulgem.Checker.Blocks.RecLoop
 
 namespace Soulgem
 
-open Metalean
-
 theorem DSkel.group_count {S : DSkel} {Φ : Table} {b : RawBlock} (h : RecordsOK S Φ b) (ls : List RawLevel) (D : Nat) {g : Nat} (hg : g ≤ S.insts.length) :
     (S.groupAt Φ b ls D g).params.length = (S.record Φ b g).nparams := by
   cases g with
@@ -20,7 +18,7 @@ theorem DSkel.group_count {S : DSkel} {Φ : Table} {b : RawBlock} (h : RecordsOK
 
 namespace R.Blk
 
-variable {Φ : Table} {B : Blocks Φ} [Stat B] [Need B] [Tabs B] {P : Fn → Stmt} {m M : Mem} {G : Ghost} {l : Loc} {b : Nat → Nat} {q : Nat} {r : RawBlock}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Stat B] [Need B] [Tabs B] {P : Fn → Stmt} {m M : Mem} {G : Ghost} {l : Loc} {b : Nat → Nat} {q : Nat} {r : RawBlock}
 
 structure ClassFacts (Φ : Table) (m : Mem) (G : Ghost) (b : Nat → Nat) (q : Nat) (r : RawBlock) (kk : Nat × Nat) : Prop where
   type : ∃ Tg, TypeKnown Φ m G (skelAt G.term b q) r b kk (groupTypes b q kk.1 + 16 * kk.2) Tg

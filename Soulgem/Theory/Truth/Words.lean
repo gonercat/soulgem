@@ -84,12 +84,6 @@ def Tm.expand {Γ : List Ty} {a : Ty} : Tm Op Γ a → Core Γ a
 
 def Sentence.tree (φ : Sentence) : Tree := Plain.tree φ.expand
 
-def Sentence.absurd : Sentence := .all .prop (.var .here)
-
-theorem Sentence.not_absurd : ¬ absurd.Holds := fun h => h False
-
-theorem Sentence.absurd_tree : absurd.tree = .pi (.sort .zero) (.bvar 0) := rfl
-
 theorem Op.core_enc {Γ : List Ty} {a : Ty} (o : Op a) (σ : Nat → Nat) :
     (o.core (Γ := Γ)).enc σ = (o.core (Γ := [])).enc id := by
   cases o <;> simp [core, Core.add, Core.pred, Core.sub, Core.mul, Core.pow, Core.le, Core.lt, Core.dvd,

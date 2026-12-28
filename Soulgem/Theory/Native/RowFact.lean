@@ -3,15 +3,12 @@ module
 public import Soulgem.Theory.Native.Duty
 public import Soulgem.Checker.Evaluate.Spine
 public import Soulgem.Checker.Equality.World1
-public import Soulgem.Theory.Blocks.TrClosed
 
 /-! A row as two closed functions; their equation at closed arguments gives the row. -/
 
 @[expose] public section
 
 namespace Soulgem
-
-open Metalean
 
 namespace Tree
 
@@ -48,44 +45,23 @@ theorem argEnv_closed {as : List Tree} (h : ∀ a ∈ as, a.Closed) (j : Nat) : 
 
 def Upto (n : Nat) (t : Tree) : Prop := ∀ x ∈ t.atoms, x.1 < n
 
-theorem abs_close {as : List Tree} (t : Tree) (d : Nat) (h : t.Upto as.length)
-    (hc : ∀ j, t.reads j → j < d) : (abs as.length d t).close (argEnv as) d = t.sub (at_ as) := by
-  induction t generalizing d with
-  | atom k A =>
-    have hk : k < as.length := h (k, A) (.inl rfl)
-    simp only [abs, close, sub, show ¬ d + (as.length - 1 - k) < d by omega, ite_false, Nat.add_sub_cancel_left,
-      argEnv, at_, List.getD_eq_getElem?_getD]
-    rw [List.getElem?_reverse (by omega)]
-    congr 2; omega
-  | bvar i => simp [abs, close, sub, hc i rfl]
-  | sort | const | lit => rfl
-  | app f a hf ha =>
-    simp only [abs, close, sub, hf d (fun x hx => h x (.inl hx)) fun j h' => hc j (.inl h'),
-      ha d (fun x hx => h x (.inr hx)) fun j h' => hc j (.inr h')]
-  | lam A b hA hb | pi A b hA hb =>
-    simp only [abs, close, sub, hA d (fun x hx => h x (.inl hx)) fun j h' => hc j (.inl h'),
-      hb (d + 1) (fun x hx => h x (.inr hx)) (under hc fun j => .inr)]
-  | letE A v b hA hv hb =>
-    simp only [abs, close, sub, hA d (fun x hx => h x (.inl (.inl hx))) fun j h' => hc j (.inl h'),
-      hv d (fun x hx => h x (.inl (.inr hx))) fun j h' => hc j (.inr (.inl h')),
-      hb (d + 1) (fun x hx => h x (.inr hx)) (under hc fun j h' => .inr (.inr h'))]
-  | proj S i e he => simp only [abs, close, sub, he d h hc]
-
-theorem sub_congr {s s' : Nat × Tree → Tree} (t : Tree) (h : ∀ x ∈ t.atoms, s x = s' x) : t.sub s = t.sub s' := by
-  induction t with
-  | atom k A => exact h _ (.inl rfl)
-  | bvar | sort | const | lit => rfl
-  | app f a hf ha => simp only [sub, hf fun x hx => h x (.inl hx), ha fun x hx => h x (.inr hx)]
-  | lam f a hf ha | pi f a hf ha => simp only [sub, hf fun x hx => h x (.inl hx), ha fun x hx => h x (.inr hx)]
-  | letE A v b hA hv hb =>
-    simp only [sub, hA fun x hx => h x (.inl (.inl hx)), hv fun x hx => h x (.inl (.inr hx)), hb fun x hx => h x (.inr hx)]
-  | proj S i e he => simp only [sub, he h]
+theorem abs_close {as : List Tree} (t : Tree) (d : Nat) (h : t.Upto as.length) (hc : ∀ j, t.reads j → j < d) :
+    (abs as.length d t).close (argEnv as) d = t.sub (at_ as) :=
+  hom_eq (Φ := fun k t => (abs as.length (d + k) t).close (argEnv as) (d + k)) (Ψ := fun _ => sub (at_ as)) t
+    (fun k i hi => by
+      have : k ≤ i → i - k < d := fun h' => hc _ (hi h')
+      simp only [abs, close, sub, ite_eq_left (show i < d + k by omega)])
+    fun k x hx => by
+      have hk := h x hx
+      simp only [abs, close, sub, show ¬ d + k + (as.length - 1 - x.1) < d + k by omega, ite_false, Nat.add_sub_cancel_left, argEnv, at_, List.getD_eq_getElem?_getD]
+      rw [List.getElem?_reverse (by omega)]
+      congr 2; omega
 
 end Tree
 
 open Tree
 
-variable {Φ : Table} {B : Blocks Φ} {w : World B}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] {w : World B}
 
 structure Args (w : World B) (Ts as : List Tree) : Prop where
   length : as.length = Ts.length
@@ -149,28 +125,24 @@ theorem row_at {Ts as : List Tree} {a b C : Tree} (hT : Tele Ts) (hC : C.Closed 
     (h1 : w.HasType (lams 0 Ts a) (pis 0 Ts C)) (h2 : w.HasType (lams 0 Ts b) (pis 0 Ts C))
     (s1 : w.Sat ((lams 0 Ts a).apps as)) (s2 : w.Sat ((lams 0 Ts b).apps as))
     (hs : w.Same ((lams 0 Ts a).apps as) ((lams 0 Ts b).apps as)) :
-    ∃ (A : Expr w.ζ w.ℓ w.n) (a' b' : Expr w.ζ w.ℓ w.n), w.tr (a.sub (at_ as)) = some a' ∧
-      w.tr (b.sub (at_ as)) = some b' ∧ w.tr (C.sub (at_ as)) = some A ∧ w.env[w.Γ] ⊢ a' ≡ b' : A := by
+    w.DefEq (a.sub (at_ as)) (b.sub (at_ as)) ∧ w.HasType (a.sub (at_ as)) (C.sub (at_ as)) := by
   have n0 : ∀ x ∈ ([] : List Tree), x.Closed := by simp
   have shut {t : Tree} (ht : t.Closed ∧ t.Upto Ts.length) :
       (abs as.length 0 t).close (argEnv as) 0 = t.sub (at_ as) :=
     abs_close t 0 (h.length ▸ ht.2) fun j hj => absurd hj (ht.1 j)
   have shut0 {t : Tree} (ht : t.Closed) (ρ) : t.close ρ 0 = t := close_closed ρ t 0 fun j hj => absurd hj (ht j)
   have side {t : Tree} (ht : t.Closed ∧ t.Upto Ts.length) (h1 : w.HasType (lams 0 Ts t) (pis 0 Ts C))
-      (s1 : w.Sat ((lams 0 Ts t).apps as)) : ∃ x y A, w.tr ((lams 0 Ts t).apps as) = some x ∧
-        w.tr (t.sub (at_ as)) = some y ∧ w.tr (C.sub (at_ as)) = some A ∧ w.env[w.Γ] ⊢ x ≡ y : A := by
-    obtain ⟨f', T', e1, e2, h3⟩ := h1
+      (s1 : w.Sat ((lams 0 Ts t).apps as)) : w.HasType ((lams 0 Ts t).apps as) (C.sub (at_ as)) ∧
+        w.DefEq ((lams 0 Ts t).apps as) (t.sub (at_ as)) := by
+    have c1 : (lams 0 Ts t).Closed := Judge.Lawful.closed (.inl ⟨_, h1⟩)
+    have c2 : (pis 0 Ts C).Closed := Judge.Lawful.closed (.inr (Judge.Lawful.regular h1))
     have r := lams_red (w := w) Ts t [] h.length n0 h.closed
     have ty := lams_type (w := w) (C := C) Ts [] h.length n0 h.closed (by simpa [Tele] using hT)
-      (by simpa using h.typed)
-      (f := lams 0 Ts t) ⟨f', T', e1, by rw [List.length_nil, shut0 (w.closed_of_tr e2)]; exact e2, h3⟩
-    simp only [List.nil_append, List.length_nil, shut0 (w.closed_of_tr e1), shut ht, shut hC] at r ty
-    obtain ⟨x, A, e3, e4, h4⟩ := ty
-    obtain ⟨y, e5, h5⟩ := r.here s1 x A e3 h4
-    exact ⟨x, y, A, e3, e5, e4, h5⟩
-  obtain ⟨x, a', A, e1, e2, e3, r1⟩ := side ha h1 s1
-  obtain ⟨y, b', A', e4, e5, e6, r2⟩ := side hb h2 s2
-  rw [e3] at e6; cases e6
-  exact ⟨A, a', b', e2, e5, e3, r1.symm.trans ((hs.at e1 e4 r1.left r2.left).trans r2)⟩
+      (by simpa using h.typed) (f := lams 0 Ts t) (by rw [List.length_nil, shut0 c2]; exact h1)
+    simp only [List.nil_append, List.length_nil, shut0 c1, shut ht, shut hC] at r ty
+    exact ⟨ty, r.here s1 (.inl ⟨_, ty⟩)⟩
+  obtain ⟨t1, r1⟩ := side ha h1 s1
+  obtain ⟨t2, r2⟩ := side hb h2 s2
+  exact ⟨Judge.Lawful.trans (Judge.Lawful.symm r1) (Judge.Lawful.trans (hs.at t1 t2) r2), Judge.Lawful.term r1 t1⟩
 
 end Soulgem

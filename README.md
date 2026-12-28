@@ -9,14 +9,12 @@ soulgem's checker checks exports in format 3.1.0 or 3.2.0. No theorem of an acce
 `∀ p : Prop, p`, unless an `UNPROVED` line names it. The trusted base is detailed under [Trusted base](#trusted-base).
 Refusing everything that the kernel refuses is currently best effort.
 
-This project builds on metalean.
-
-soulgem v0.2.4 is based on Lean v4.38.0-rc2.
+soulgem v0.2.5 is based on Lean v4.38.0-rc2.
 
 ## Main theorems
 
 ```lean
-theorem Soulgem.C.Fin.image_claim (universes : ∀ n, Upto n) : Claim (Cpu.Performs image) Short.Typed
+theorem Soulgem.C.Fin.image_claim : Claim (Cpu.Performs image) Own.Typed
 ```
 
 Checker: `image` is the file `bin/soulgem`. `Cpu.Performs image` are its runs on an x86-64 processor under
@@ -34,7 +32,7 @@ In `UNPROVED` lines each part of a name follows a `.`, or a `#` if it is a numbe
 of visible ASCII are written as `%` and two hex digits: `Foo.α` is `.Foo.%CE%B1`. `Soulgem/Main.lean`
 
 ```lean
-theorem Soulgem.C.Fin.image_sound (universes : ∀ n, Upto n) : Claim (Cpu.Performs image) fun _ => True
+theorem Soulgem.C.Fin.image_sound : Claim (Cpu.Performs image) fun _ => True
 ```
 
 Soundness: the same without the type theory. A theorem of an accepted file is true if no `UNPROVED` line names it and its
@@ -42,16 +40,15 @@ type is literally one of the sentences that `STATEMENT.lean` calls `Plain`. Thes
 `∀`, `fun` and Lean's own `Nat`, `Nat.zero`, `Nat.succ`, `Nat.rec`, `Eq` and `False`. `Soulgem/Main.lean`
 
 ```lean
-theorem Soulgem.Upto.of_chain {n : Nat} (h : UniverseChain.{u} n) : Upto n
+theorem OwnTheory.true_1000000 : TrueUpTo 1000000
 ```
 
-Universes: `Upto n` says that a sentence is true if its proof needs at most `n` universes of sets (`n` also bounds how
-deep definitions use each other). Lean proves it from a chain of `n + 1` Grothendieck universes, and it proves that such a
-chain exists for each single numeral `n`. For all `n` together, `Upto n` is assumed.
-`Soulgem/Theory/Truth/Main.lean`
+Universes: `TrueUpTo B` says that a sentence is true if its proof stays within a budget of `B` universes. Lean proves this
+for 1,000,000, with a model that uses about as many of Lean's own universes. The checker declines a file that may need more.
+`Soulgem/Rules/Truth/Bounded.lean`
 
-Π-injectivity and unique typing: `Metalean.TypeEq.forallE_inj` and `Metalean.Defeq.uniqTy` prove both for every well-formed
-environment of the type theory. `Metalean/Injectivity/Inversion.lean`
+Π-injectivity and unique typing: `Main.defEq_pi` and `Main.type_unique` prove both for every well-formed
+environment of the type theory. `Soulgem/Rules/TMain.lean`
 
 ## Init and Mathlib
 
@@ -85,7 +82,7 @@ The theorems are checked by the kernel of Lean v4.38.0-rc2, with the axioms `pro
 
 An accept also relies on:
 
-- set theory: the assumption `∀ n, Upto n`
+- set theory: Lean's own logic, of which the proof uses about 1,000,000 universes
 - the processor and Linux: that they do what soulgem's description of them says, in `STATEMENT.lean`
 - the file: that the `bin/soulgem` you run is the `image` of the theorem, which `check.py` compares
 - the run: no debugger, emulator or system call filter that answers in Linux's place, and that there are no changes to the program, its
@@ -100,11 +97,11 @@ and printed output. The compiler, the assembler, the linker and Lean's runtime a
 
 ## Type theory
 
-- Rules: a modified copy of metalean's. They largely follow Lean v4.38.0-rc2 and are a little wider. For example, they
+- Rules: soulgem's own. They largely follow Lean v4.38.0-rc2 and are a little wider. For example, they
   allow some nested propositions that Lean v4.38.0-rc2 refuses, and files in format 3.1.0 get the rules of the older versions
   that write them.
 - Axioms: any. `propext`, `Classical.choice` and `Quot.sound` count as standard.
-- Terms: metalean's `Expr`.
+- Terms: `LeanRules.Term`.
 - Declarations: `axiom`, `def`, `theorem`, `opaque`, mutual inductive blocks with recursors, ι rules and structure η, nested
   inductives, and quotients.
 
@@ -129,17 +126,18 @@ The build has no external Lake dependencies.
 
 ```
 bin/soulgem         the checker
+bin/soulgem-file    script that runs it on a file given by name
 STATEMENT.lean      the theorems and every definition behind them, except the bytes of `image`
 Soulgem/Main.lean   the theorems with their proofs
-Soulgem/Statement/  export format, claim, short form of the typing rules
-Soulgem/Theory/     from export files to the type theory
+Soulgem/Statement/  export format and claim
+Soulgem/Rules/      typing rules, set model, injectivity, connection to export files
+Soulgem/Judge/      what the checker's proof needs from the type theory
+Soulgem/Theory/     facts about files, inductive blocks and numbers for the checker's proof
 Soulgem/Machine/    x86-64 processor and Linux
 Soulgem/Checker/    the checker's program and its proof
 Soulgem/Compiler/   compiler from this program to x86-64
 Soulgem/Image/      bytes of the executable
 Soulgem/Whole/      parts of the proof put together
-Metalean/           modified copy of metalean: type theory, set model, injectivity
-Kraken/             x86-64 semantics
 unproved/           C sources of the unproved parts of the program
 cases/              small export files with expected results
 check.py            checks the repository
@@ -152,13 +150,4 @@ Close gaps between the type theory and the kernel, improve checker optimization,
 
 ## Contributions
 
-soulgem is implemented by Claude. Thanks to metalean, lean4lean, and con-leche for the groundwork that soulgem builds on.
-
-| Path | Upstream | Commit |
-|---|---|---|
-| Metalean/, parts of Soulgem/ | [intgrah/metalean](https://github.com/intgrah/metalean) | a235a1c, modified |
-| Kraken/, parts of Soulgem/ | [AeneasVerif/kraken](https://github.com/AeneasVerif/kraken) | ba12834, modified |
-| parts of Metalean/ and Soulgem/ | [leanprover-community/mathlib4](https://github.com/leanprover-community/mathlib4) | 3b556f8, modified |
-| parts of Metalean/ and Soulgem/ | [leanprover-community/batteries](https://github.com/leanprover-community/batteries) | 208461c, modified |
-
-`THIRD-PARTY` lists each file with sources from these projects.
+soulgem is implemented by Claude. Thanks to metalean, lean4lean, and con-leche.

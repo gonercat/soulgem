@@ -61,13 +61,18 @@ def recordP : Stmt :=
   need (L .ci (L .gc (.shl 4 &0 ⊟ #16)) ≐ &0) ;; .store .gl #96 (epochRowE &0) ;;
   .ite (&1 ≐ #6) quotP constP ;; .store .gl #98 &0 ;; .store .gl #99 (C 4)
 
+/-- The value of the type of row `&0`, once it is seen to be a type; no row is marked for it. -/
+def typingP : Stmt :=
+  noPair ;; 2 ≔ L .ct &0 ;; need (&0 ≺ #(2 ^ 32) ⋏ .not (epochRowE &0 ≺ C 96) ⋏ &2 ≺ #(2 ^ 30) ⋏ &2 ≺ C 36 ⋏ .not (L .nd &2 ≐ #0) ⋏ .low 31 (L .mk &2) ≐ #0) ;;
+  .store .gl #96 (epochRowE &0) ;; .call 3 .self [L .cl &0] ;; .call 4 .base [&3] ;; .call 4 .sort [&2, #1, #border] ;; .call 0 .eval [&2, #1, me, #border]
+
 def markP : Stmt :=
   need (C 98 ≐ &0 ⋏ C 99 ≐ C 4 ⋏ &0 ≺ #(2 ^ 32)) ;; 1 ≔ #0 ;;
   .loop (&1 ≺ C 8) (.call 2 .eqsame [L .oa &1, L .ob &1] ;; need (.not (&2 ≐ #0)) ;; 1 ≔ &1 ⊞ #1) ;;
   .store .gl #8 #0 ;; .store .cm &0 #1
 
 def recProg (X : Fn → Stmt) : Fn → Stmt
-  | .see => seeP | .conty => contyP | .record => recordP | .mark => markP
+  | .see => seeP | .conty => contyP | .record => recordP | .mark => markP | .typing => typingP
   | f => X f
 
 end Soulgem.R

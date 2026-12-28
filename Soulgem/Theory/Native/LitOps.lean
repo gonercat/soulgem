@@ -9,24 +9,19 @@ public import Soulgem.Theory.Typing.Literals
 
 namespace Soulgem
 
-open Metalean Tree
+open Tree
 
-variable {Φ : Table} {B : Blocks Φ} {S : Set Name}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] {S : Set Name}
 
-theorem lit_value (hB : B.Lawful) {l : Literal} {A : Tree}
+theorem lit_value (hL : LitExpand B) {l : Literal} {A : Tree}
     (h : NTy B S [] (Φ.expand l) A) : NTy B S [] (.lit l) A ∧ Cv B S [] (.lit l) (Φ.expand l) := by
-  obtain ⟨h1, h2, h3⟩ := Φ.plain_expand l
-  constructor <;> intro w hw <;> obtain ⟨a', A', e1, e2, e3⟩ := h w hw <;>
-    have e := (w.tr_lit hB l h1 h2 h3).trans e1
-  · exact ⟨a', A', e, e2, e3⟩
-  · exact ⟨A', a', a', e, e1, e3⟩
+  have e : Cv B S [] (.lit l) (Φ.expand l) := fun w hw => hL w l (.inr (.inl ⟨_, h w hw⟩))
+  exact ⟨e.ty h, e⟩
 
-theorem Nums.nat_tree (h : Nums B S) (k : Nat) : Cv B S [] (natTree k) (Tree.num k) :=
-    fun w hw => by
-  obtain ⟨a', A', h1, _, h2⟩ := h.num k w hw
-  exact ⟨A', a', a', (h.tr_num w k).symm.trans h1, h1, h2⟩
+theorem Nums.nat_tree (h : Nums B S) (k : Nat) : Cv B S [] (natTree k) (Tree.num k) := fun w hw =>
+  Judge.Lawful.symm (h.facts.lit w (.nat k) (.inl (.inl ⟨_, h.num k w hw⟩)))
 
-structure ListTy (B : Blocks Φ) (S : Set Name) (A : Tree) : Prop where
+structure ListTy (B : Judge Φ) (S : Set Name) (A : Tree) : Prop where
   closed : A.atoms = ∅
   nil : NTy B S [] (Tree.nil A) (listOf A)
   cons : NTy B S [A, listOf A] (Tree.cons A (.atom 0 A) (.atom 1 (listOf A))) (listOf A)

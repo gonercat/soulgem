@@ -45,10 +45,12 @@ inductive Col
   | rp | rs | ou                     -- nodes of the text, 16 cells each; stack; bytes of the output
   | gc | gd | gr | n1 | n2 | n3      -- gate: cells of constants, declarations, rules; order of names
   | wm | cu | pt                     -- loader: marks of a worker, first bytes of the runs, their first numbers, five each
+  | xb | dp                          -- of a name, the greatest depth less one of a level argument; of a level, its depth
+  | lz                               -- 128 places of the tables of levels: one of them was written
   deriving DecidableEq
 
 def Col.size : Col → Nat
-  | tx | nb | ou => 2 ^ 8
+  | tx | nb | ou | xb | dp | lz => 2 ^ 8
   | xw | nd | pr | cx | gl | tc | eq | gp | rp | ln | la | lp | lq | rl | lm | lk | xg | xe | cu => 2 ^ 64
   | _ => 2 ^ 32
 
@@ -108,8 +110,9 @@ inductive Fn
   | lval | lbelow | lunless | leqv | lle | lmake | lnode | linst | levmiss | self | inst | lrow | make
   | mac | recipe | dig | place | ncmp | natop | dgnum | litnum | qsearch | fewer | natcall | natcon | litfield | litcall | plug | numof | near
   | native | nshut | nall | cred
-  | nodes | more | morelev | note | bcmp | benv | bclear | bstep | bform | bgroup | bplace | bblock
+  | nodes | more | morelev | note | bcmp | benv | bclear | bstep | bform | bgroup | bplace | bcont | bblock
   | crew | runs | cut | size | last | owed | fin | cover | put | again | recrows | top | nconv
+  | say | digit | spell | typ | fits | same | isword | tell | can | typing
   deriving DecidableEq
 
 inductive Stmt
@@ -316,43 +319,60 @@ theorem wp_top {s : Stmt} : wp P (fun _ => True) n s (fun _ _ => True) m l := by
 theorem wp_and {I' : Mem → Prop} {s : Stmt} {Q' : Mem → Loc → Prop} (h : wp P I n s Q m l) (h' : wp P I' n s Q' m l) :
     wp P I n s (fun m l => Q m l ∧ Q' m l) m l := by unfold wp at *; split at h <;> simp_all
 
-def Stmt.all (ok : Stmt → Bool) : Stmt → Bool
-  | seq s t | ite _ s t => s.all ok && t.all ok
-  | loop _ s => s.all ok
-  | s => ok s
+/-- Every leaf of the statement passes `ok`, but for the parts that pass `F`. -/
+def Stmt.all (ok : Stmt → Bool) (F : Stmt → Bool := fun _ => false) (s : Stmt) : Bool := (match s with
+  | seq s t | ite _ s t => s.all ok F && t.all ok F
+  | loop _ s => s.all ok F
+  | s => ok s) || F s
 
-theorem wp_all {J : Mem → Loc → Prop} {ok : Stmt → Bool} {s : Stmt}
+theorem wp_all {J : Mem → Loc → Prop} {ok : Stmt → Bool} {F : Stmt → Bool} {s : Stmt}
     (hset : ∀ {x e m l}, ok (.set x e) → J m l → J m (R.set l x (e.eval m l)))
     (hstore : ∀ {c i e m l}, ok (.store c i e) → J m l → J (wr m c (i.eval m l) (e.eval m l)) l)
-    (hcall : ∀ k ≤ n, ∀ {x f as m l}, ok (.call x f as) → J m l → wp P I k (.call x f as) J m l)
-    (hI : ∀ {m l}, J m l → I m) (h : s.all ok) (hJ : J m l) : wp P I n s J m l := by
+    (hcall : ∀ k ≤ n, ∀ {x f as m l}, f ∈ s.calls → ok (.call x f as) → J m l → wp P I k (.call x f as) J m l)
+    (hI : ∀ {m l}, ok .refuse → J m l → I m) (h : s.all ok F) (hJ : J m l)
+    (hF : ∀ t, F t = true → ∀ k ≤ n, ∀ {m l}, J m l → wp P I k t J m l := by exact fun _ h => (Bool.false_ne_true h).elim) : wp P I n s J m l := by
   suffices ∀ k ≤ n, ∀ m l, J m l → wp P I k s J m l from this n (Nat.le_refl n) m l hJ
   clear hJ
-  induction s with
-  | skip => exact fun _ _ _ _ => wp_skip
-  | refuse => exact fun _ _ _ _ j => wp_refuse (hI j)
-  | set => exact fun _ _ _ _ j => wp_set (hset h j)
-  | store => exact fun _ _ _ _ j => wp_store (hstore h j)
-  | call => exact fun k hk _ _ j => hcall k hk h j
-  | seq s t a b =>
+  induction s <;> (simp only [Stmt.all, Bool.or_eq_true] at h; rcases h with h | h) <;> try exact fun k hk _ _ => hF _ h k hk
+  case skip => exact fun _ _ _ _ => wp_skip
+  case refuse => exact fun _ _ _ _ j => wp_refuse (hI h j)
+  case set => exact fun _ _ _ _ j => wp_set (hset h j)
+  case store => exact fun _ _ _ _ j => wp_store (hstore h j)
+  case call => exact fun k hk _ _ j => hcall k hk (.head _) h j
+  case loop a => exact fun k hk m l j => wp_loop J j (fun i hi m l j _ => a hcall h i (Nat.le_trans hi hk) m l j) fun _ _ j _ => j
+  all_goals
+    rename_i a b
     obtain ⟨h1, h2⟩ := Bool.and_eq_true_iff.mp h
-    exact fun k hk m l j => wp_seq (wp_mono (a h1 k hk m l j) (b h2 k hk))
-  | ite _ s t a b =>
-    obtain ⟨h1, h2⟩ := Bool.and_eq_true_iff.mp h
-    exact fun k hk m l j => wp_ite (fun _ => a h1 k hk m l j) fun _ => b h2 k hk m l j
-  | loop _ s a =>
-    exact fun k hk m l j => wp_loop J j (fun i hi m l j _ => a h i (Nat.le_trans hi hk) m l j) fun _ _ j _ => j
+    have a := a (fun k hk _ _ _ _ _ hf => hcall k hk (List.mem_append_left _ hf)) h1
+    have b := b (fun k hk _ _ _ _ _ hf => hcall k hk (List.mem_append_right _ hf)) h2
+  · exact fun k hk m l j => wp_seq (wp_mono (a k hk m l j) (b k hk))
+  · exact fun k hk m l j => wp_ite (fun _ => a k hk m l j) fun _ => b k hk m l j
 
-theorem wp_calls {J : Mem → Prop} {ok : Stmt → Bool} {S : List Fn} {s : Stmt}
-    (hS : ∀ f ∈ S, (P f).all ok = true ∧ ∀ g ∈ (P f).calls, g ∈ S)
+theorem wp_calls {J : Mem → Prop} {ok : Stmt → Bool} {F : Stmt → Bool} {S : List Fn} {s : Stmt}
+    (hS : ∀ f ∈ S, (P f).all ok F = true ∧ ∀ g ∈ (P f).calls, g ∈ S)
     (hstore : ∀ {c i e m} {l : Loc}, ok (.store c i e) → J m → J (wr m c (i.eval m l) (e.eval m l)))
-    (hI : ∀ {m}, J m → I m) (h : s.all ok) (h' : ∀ g ∈ s.calls, g ∈ S) (hJ : J m) : wp P I n s (fun m _ => J m) m l := by
-  have key : ∀ {s : Stmt}, s.all ok → (∀ g ∈ s.calls, g ∈ S) → s.all fun | .call _ f _ => S.contains f | t => ok t := by
-    intro s; induction s <;> simp_all [Stmt.all, Stmt.calls]
+    (hI : ∀ {m}, J m → I m) (h : s.all ok F) (h' : ∀ g ∈ s.calls, g ∈ S) (hJ : J m)
+    (hF : ∀ t, F t = true → ∀ k {m l}, J m → wp P I k t (fun m _ => J m) m l := by exact fun _ h => (Bool.false_ne_true h).elim) : wp P I n s (fun m _ => J m) m l := by
   induction n using Nat.strongRecOn generalizing s m l with
   | _ n ih =>
-    exact wp_all (J := fun m _ => J m) (ok := fun | .call _ f _ => S.contains f | t => ok t) (fun _ j => j) hstore
-      (fun k hk _ f _ _ _ o j => wp_call fun i hi =>
-        have hf := hS f (List.contains_iff_mem.mp o); ih i (Nat.lt_of_lt_of_le hi hk) hf.1 hf.2 j) hI (key h h') hJ
+    exact wp_all (J := fun m _ => J m) (fun _ j => j) hstore
+      (fun k hk _ f _ _ _ o _ j => wp_call fun i hi => ih i (Nat.lt_of_lt_of_le hi hk) (hS f (h' f o)).1 (hS f (h' f o)).2 j)
+      (fun _ => hI) h hJ fun t ht k _ _ _ => hF t ht k
+
+def Out.mem : Out → Option Mem
+  | .go m _ | .stop m => some m
+  | .none => .none
+
+theorem wp_mem {J : Mem → Prop} {s : Stmt} : wp P J n s (fun m _ => J m) m l ↔ ∀ m' ∈ (s.exec P n m l).mem, J m' := by
+  unfold wp; cases s.exec P n m l <;> simp [Out.mem]
+
+def digits (f : Nat → Nat) : Nat → Nat
+  | 0 => 0
+  | n + 1 => digits f n + f n * (2 ^ 32) ^ n
+
+theorem digits_congr {f g : Nat → Nat} {n : Nat} (h : ∀ i < n, f i = g i) : digits f n = digits g n := by
+  induction n with
+  | zero => rfl
+  | succ n ih => rw [digits, digits, ih fun i hi => h i (Nat.lt_succ_of_lt hi), h n (Nat.lt_succ_self n)]
 
 end Soulgem.R

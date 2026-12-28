@@ -10,9 +10,7 @@ is no proof but argument `i` of the result is `i + 1`. -/
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {P : Fn → Stmt} {M m : Mem} {G : Ghost} {l l' : Loc} {k x y q : Nat} {b : Nat → Nat} {qe : Exp} {F : Prop}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {P : Fn → Stmt} {M m : Mem} {G : Ghost} {l l' : Loc} {k x y q : Nat} {b : Nat → Nat} {qe : Exp} {F : Prop}
 
 theorem Shows.when {c : Cnd} {s : Stmt} (h : c.holds m l → Shows P m k s l F) : Shows P m k (when c s) l (c.holds m l → F) :=
   .ite (fun hc => (h hc).weaken fun h _ => h) fun hc => .skip fun h => absurd h hc
@@ -273,16 +271,16 @@ def AllFit (M : Mem) (b : Nat → Nat) (q z p a : Nat) : Prop := ∀ s < b (q + 
   FlagsFit (flagAt M (typeRow b (b (q + 4)) s)) (b (q + 3)) (b (q + 6)) (b (ownType b q s + 3)) (b (ownType b q s + 1)) (b (ownCtor b q s 0))
     (b (ownType b q s + 5)) (markAt b q s 0) z p a
 
-def LargeFit (T : Nat → Option Tree) (b : Nat → Nat) (q z p e : Nat) : Prop :=
+def LargeFit (T : Nat → Option Tree) (b : Nat → Nat) (q p e : Nat) : Prop :=
   e = 0 ∨ ¬ p = 0 ∨ (b (q + 6) = 0 ∧ b (q + 3) = 1 ∧ b (ownType b q 0 + 3) < 2) ∧
-    (b (ownType b q 0 + 3) = 1 → z = 1 → ¬ markAt b q 0 0 = 0 → TargetsFit T b (ownCtor b q 0 0) (markAt b q 0 0) (b (ownType b q 0 + 1)))
+    (b (ownType b q 0 + 3) = 1 → b (ownType b q 0 + 5) = 0 → ¬ markAt b q 0 0 = 0 → TargetsFit T b (ownCtor b q 0 0) (markAt b q 0 0) (b (ownType b q 0 + 1)))
 
 def KFit (M : Mem) (b : Nat → Nat) (q z : Nat) : Prop := ∀ i < b (q + 9), flagAt M (recRow b (b (q + 10)) i) 1 = 0 ∨
   z = 1 ∧ b (q + 9) = 1 ∧ b (ownType b q 0 + 3) = 1 ∧ gcAt M (ctorRow b (b (q + 4)) 0 0) 12 = 0
 
 structure FlagsSay (M : Mem) (T : Nat → Option Tree) (b : Nat → Nat) (q z p e : Nat) : Prop where
   types : ∃ a, NoMarks M b q a ∧ AllFit M b q z p a
-  large : LargeFit T b q z p e
+  large : LargeFit T b q p e
   k : KFit M b q z
 
 def markE (q s c : Exp) : Exp := L .bs (at_ q 18 ⊞ L .bs (at_ q 16 ⊞ s) ⊞ c)
@@ -300,7 +298,7 @@ def flagsP (x : Nat) (q z p e : Exp) : Stmt :=
       (markE q (&(x + 1)) #0) z p (&x))) ;;
   x + 1 ≔ at_ q 4 ;; x + 2 ≔ at_ (&(x + 1)) 4 ;;
   when (.not (e ≐ #0) ⋏ p ≐ #0) (need (at_ q 6 ≐ #0 ⋏ at_ q 3 ≐ #1 ⋏ at_ (&(x + 1)) 3 ≺ #2) ;; x + 3 ≔ markE q #0 #0 ;;
-    when (at_ (&(x + 1)) 3 ≐ #1 ⋏ z ≐ #1 ⋏ .not (&(x + 3) ≐ #0)) (targetsP (x + 4) (&(x + 2)) (&(x + 3)) (at_ (&(x + 1)) 1))) ;;
+    when (at_ (&(x + 1)) 3 ≐ #1 ⋏ at_ (&(x + 1)) 5 ≐ #0 ⋏ .not (&(x + 3) ≐ #0)) (targetsP (x + 4) (&(x + 2)) (&(x + 3)) (at_ (&(x + 1)) 1))) ;;
   forP (x + 3) (at_ q 9) (x + 4 ≔ L .bs (at_ q 10 ⊞ .shl 4 (&(x + 3)) ⊞ #2) ;;
     need (flagE (&(x + 4)) 1 ≐ #0 ⋎ z ≐ #1 ⋏ at_ q 9 ≐ #1 ⋏ at_ (&(x + 1)) 3 ≐ #1 ⋏ gcE (at_ (&(x + 2)) 12) 12 ≐ #0))
 
@@ -371,7 +369,7 @@ theorem flagsP_ok (N : Naming) [CmpHost N B] (hI : Inv m G B) (hM : ∀ c ∈ fi
   have V : ∀ {l' y}, Below (x + 1) l₁ l' → x + 1 ≤ y → Is m l' y qe q ∧ Is m l' y ze z ∧ Is m l' y pe p ∧ Is m l' y ee e ∧ Is m l' y (&x) a :=
     fun L hy => have L' := L₁.trans (L.mono (Nat.le_succ _)); have hy : x ≤ _ := by omega
       ⟨hq.mono L' hy, hz.mono L' hy, hp.mono L' hy, he.mono L' hy, .var (by omega) ((L _ (by omega)).trans e₁)⟩
-  refine .weaken (F := NoMarks M b q a ∧ AllFit M b q z p a ∧ LargeFit G.term b q z p e ∧ KFit M b q z) (.both
+  refine .weaken (F := NoMarks M b q a ∧ AllFit M b q z p a ∧ LargeFit G.term b q p e ∧ KFit M b q z) (.both
     ((Shows.when (F := (∀ s < b (q + 3), ∀ c < b (ownType b q s + 3), markAt b q s c = 0) ∧ ∀ g < b (q + 6), InstPlain M b q g) fun _ => .both
       (.all (Nat.le_refl _) (at_is hb (V (.refl _ _) (Nat.le_refl _)).1 3).get (by have := b32 (q + 3); omega) fun s hs l₂ L₂ e₂ => ?_) fun l₂ L₂ _ =>
         .all (Nat.le_refl _) (at_is hb (V L₂ (Nat.le_refl _)).1 6).get (by have := b32 (q + 6); omega) fun g hg l₃ L₃ e₃ => ?_).weaken
@@ -414,7 +412,7 @@ theorem flagsP_ok (N : Naming) [CmpHost N B] (hI : Inv m G B) (hM : ∀ c ∈ fi
     have p₅ := p₃.mono L₄₅ (y := x + 3) (by omega)
     have e₅ := e₃.mono L₄₅ (y := x + 3) (by omega)
     have x₁ := x₁.mono L₅ (Nat.le_succ _)
-    refine .both ((Shows.when (F := (b (q + 6) = 0 ∧ b (q + 3) = 1 ∧ b (ownType b q 0 + 3) < 2) ∧ (b (ownType b q 0 + 3) = 1 → z = 1 →
+    refine .both ((Shows.when (F := (b (q + 6) = 0 ∧ b (q + 3) = 1 ∧ b (ownType b q 0 + 3) < 2) ∧ (b (ownType b q 0 + 3) = 1 → b (ownType b q 0 + 5) = 0 →
         ¬ markAt b q 0 0 = 0 → TargetsFit G.term b (ownCtor b q 0 0) (markAt b q 0 0) (b (ownType b q 0 + 1)))) fun _ => ?_).weaken fun h => ?_)
       fun l₆ L₆ _ => .all (Nat.le_refl _) (at_is hb (q₅.mono L₆ (Nat.le_refl _)) 9).get (by have := b32 (q + 9); omega) fun i hi l₇ L₇ e₇ => ?_
     · refine .both (.need fun h => ?_) fun l₆ L₆ _ => .def_ (mark_is hb (q₅.mono L₆ (Nat.le_refl _)) (lit_is 0) (lit_is 0)) fun l₇ L₇ x₃ => ?_
@@ -423,7 +421,7 @@ theorem flagsP_ok (N : Naming) [CmpHost N B] (hI : Inv m G B) (hM : ∀ c ∈ fi
       · have x₁ := (x₁.mono L₆ (Nat.le_refl _)).mono L₇ (Nat.le_succ _)
         refine (Shows.when fun _ => targetsP_ok N hI hb ((x₂.mono L₆ (Nat.le_refl _)).mono L₇ (Nat.le_succ _)) x₃ (at_is hb x₁ 1) (b32 _) (b32 _)).weaken
           fun h h1 h2 h3 => h ?_
-        simp only [Cnd.holds, (at_is hb x₁ 3).self, ((z₅.mono L₆ (Nat.le_refl _)).mono L₇ (Nat.le_succ _)).self, x₃.self]
+        simp only [Cnd.holds, (at_is hb x₁ 3).self, (at_is hb x₁ 5).self, x₃.self]
         exact ⟨h1, h2, h3⟩
     · by_cases h1 : e = 0
       · exact .inl h1

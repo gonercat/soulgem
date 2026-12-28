@@ -4,14 +4,14 @@ public import Soulgem.Checker.Evaluate.SetsOk
 
 @[expose] public section
 
+set_option linter.unusedSectionVars false
+
 namespace Soulgem.R
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {X : Fn → Stmt} {n : Nat} {m m' m'' : Mem} {G G' : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {X : Fn → Stmt} {n : Nat} {m m' m'' : Mem} {G G' : Ghost}
 
 theorem wset_ok : WsetSpec B (prog X) n := by
-  induction n using Nat.strong_induction_on with
+  induction n using Nat.strongRecOn with
   | _ n ih =>
   intro m G t tt hI ht
   have T := hI.terms t tt ht
@@ -126,7 +126,7 @@ theorem wlow_ok {t : Nat} {tt : Tree} (hI : Inv m G B) (ht : G.term t = some tt)
   obtain ⟨hs, hf⟩ := hp hw
   have T := I₁.terms t tt ht
   have ff := setEnd_lt m₁
-  have l0 : setLen m₁ t ≤ 256 := setLen_le t
+  have l0 : setLen m₁ t ≤ 1024 := setLen_le t
   have lp : 0 < setLen m₁ t := Nat.succ_pos _
   refine wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_loop (fun m' l => m' = m₁ ∧ l 1 = a ∧ l 2 = setLen m₁ t ∧
     l 3 < setLen m₁ t ∧ l 4 = rd m₁ .xw (a + l 3) ∧ ∀ i < 64 * l 3, ¬ tt.reads i) ?_ ?_ ?_)))))))

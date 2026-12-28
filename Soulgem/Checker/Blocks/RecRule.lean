@@ -7,9 +7,7 @@ public import Soulgem.Checker.Blocks.RecNum
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Stat B] [Need B] [Tabs B] {P : Fn → Stmt} {m : Mem} {G : Ghost} {l : Loc} {k : Nat} {s : Stmt} {F : Prop} {b : Nat → Nat}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Stat B] [Need B] [Tabs B] {P : Fn → Stmt} {m : Mem} {G : Ghost} {l : Loc} {k : Nat} {s : Stmt} {F : Prop} {b : Nat → Nat}
 
 def ruleHeadP (R lr : Exp) : Stmt :=
   formClassP 41 (&19) (&32) ;; varArgsP 42 (&39) (L .bs (&19) ⊞ L .bs (&32)) (&3) ;; need (lr ≺ #(2 ^ 27)) ;;
@@ -64,7 +62,7 @@ theorem ruleP_ok (N : Naming) [CmpHost N B] [NameHost N B] (hI : Inv m G B) (hb 
     (H := fun D' k is x => .app ((Tree.const (S.recNameAt Φ rb k) (ps.map .param)).apps (varsAt D' 0 D ++ is)) x)
     (Hd := fun D' k => (Tree.const (S.recNameAt Φ rb k) (ps.map .param)).apps (varsAt D' 0 D)) N hI hb (by decide) (et := &27) (T := tR) h4 K.fields
     (up4 v19) c32 (up4 vnf) (by omega) (fun l' L => ?_) (by omega) hnp (up4 (v 12 (by decide))) tW (C.levels_at a₀) (up4 (v 4 (by decide))) E.names E.own E.sub
-    (fun _ _ _ _ => by rw [Tree.apps_concat]) (Nat.le_refl _) (fun i hi l' hd Lh e32 h4' h39 => ?_) fun l6 e hs' L6 h6 eT Hy => ?_
+    (fun _ _ _ _ => by rw [Tree.apps_append]) (Nat.le_refl _) (fun i hi l' hd Lh e32 h4' h39 => ?_) fun l6 e hs' L6 h6 eT Hy => ?_
   · have e0 := up4 vnf l' L
     have q : ∀ y < 22, l' y = l y := fun y hy => (L y (by omega)).trans (L04 y (by omega))
     simp only [Exp.eval] at e0 ⊢
@@ -123,7 +121,7 @@ theorem ruleP_ok (N : Naming) [CmpHost N B] [NameHost N B] (hI : Inv m G B) (hb 
   rw [← d1] at Hy g4 e7
   subst hD
   have := rule_meets (ls := selfLevels rb.params) (u := u) (k := kk) (ci := ci) K.get g₁ fit hX R1 (d1.trans d2.symm) (d1.trans K.nf.symm) Hy hB
-  rw [e1, show T1 = _ from e3, eT, e7, ← Tree.apps_concat]
+  rw [e1, show T1 = _ from e3, eT, e7, ← Tree.apps_append]
   rwa [show S.minorVar Φ rb (S.nbefore Φ rb + ds.length) (kk, ci) = .bvar (idxOf (rd m .nd (l7 33))) by rw [DSkel.minorVar]; congr 1; omega] at this
 
 def rulesP (V C Mo Z R lr : Exp) : Stmt :=

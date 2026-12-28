@@ -10,7 +10,7 @@ text: they write nothing but `dg`. -/
 
 namespace Soulgem.R
 
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {X : Fn → Stmt} {n : Nat} {m m' m₁ : Mem} {G G₁ : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {X : Fn → Stmt} {n : Nat} {m m' m₁ : Mem} {G G₁ : Ghost}
 
 def Off (c : Col) (m m' : Mem) : Prop := ∀ c', c' ≠ c → ∀ i, rd m' c' i = rd m c' i
 

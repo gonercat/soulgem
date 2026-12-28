@@ -4,11 +4,13 @@ public import Soulgem.Checker.Infer.TypeofOk
 
 @[expose] public section
 
+set_option linter.unusedSectionVars false
+
 namespace Soulgem.R
 
-open Metalean
+open Judge.Lawful
 
-variable {Φ : Table} {B : Blocks Φ} [Stat B] [Tabs B] {X : Fn → Stmt} {k sp i j a r v np : Nat} {m m' m₀ : Mem} {G G' G₀ : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Stat B] [Tabs B] {X : Fn → Stmt} {k sp i j a r v np : Nat} {m m' m₀ : Mem} {G G' G₀ : Ghost}
   {Q : Mem → Loc → Prop} {l : Loc} {W : Named B} {S c : Name} {us : List RawLevel} {ps as : List Tree} {e t D C : Tree}
 
 section
@@ -32,28 +34,17 @@ theorem sat_apps {w : World B} : w.Sat (t.apps as) ↔ w.Sat t ∧ ∀ x ∈ as,
   ⟨sat_parts (A := f) (b := a) rfl rfl, fun ⟨h, h'⟩ => ⟨fun c hc => hc.elim (h.1 c) (h'.1 c), fun y hy => hy.elim (h.2 y) (h'.2 y)⟩⟩
 
 theorem _root_.Soulgem.World.HasType.proj_unred {w : World B} {s u : Tree} (h : w.HasType (.proj S i u) D) (g : w.Good s)
-    (hr : w.Red s u) : w.HasType (.proj S i s) D := by
-  obtain ⟨x, D', e1, e2, h1⟩ := h
-  simp only [World.tr, go, Option.ite_none_right_eq_some, Option.map_eq_some_iff] at e1
-  obtain ⟨e3, u', e4, rfl⟩ := e1
-  obtain ⟨s1, s', A, e5, h2⟩ := g
-  obtain ⟨u₁, e6, h3⟩ := hr.here s1 s' A e5 h2
-  cases (show _ = _ from e4.symm.trans e6)
-  simp only [World.tr] at e5
-  exact ⟨_, D', by simp only [World.tr, go, e3, e5]; rfl, e2,
-    (Defeq.proj_congr_defeq w.builds.envWF h1 fun h => h3.symm.retype w.builds.envWF w.ctxWF h).right⟩
+    (hr : w.Red s u) : w.HasType (.proj S i s) D :=
+  term (proj_eq (.inl ⟨_, h⟩) (symm (hr.here g.1 g.2))) h
 
 theorem _root_.Soulgem.World.HasType.subj {w : World B} {s u T : Tree} (h : w.HasType s T) (g : w.Sat s) (hr : w.Red s u) :
-    w.HasType u T := by
-  obtain ⟨s', T', e1, e2, h1⟩ := h
-  obtain ⟨u', e3, h2⟩ := hr.here g s' T' e1 h1
-  exact ⟨u', T', e3, e2, h2.right⟩
+    w.HasType u T := term (hr.here g (.inl ⟨_, h⟩)) h
 
 structure Strct (m : Mem) (G : Ghost) (S : Name) (us : List RawLevel) (r v N : Nat) (W : Named B) (ps : List Tree) (e : Tree) : Prop where
   len : ps.length = cnt m r
   args : ∀ j (hj : j < ps.length), Fill m G W (arg m r j) ps[j]
   fill : Fill m G W v e
-  good : W.Good e
+  good : W.GoodE e
   below : e.Below N
   ty : W.HasType e ((Tree.const S us).apps ps)
   sat : W.Sat ((Tree.const S us).apps ps)
@@ -68,7 +59,7 @@ def FldY (m : Mem) (G : Ghost) (S c : Name) (us : List RawLevel) (r v i : Nat) (
 variable {N : Nat} {big : Prop}
 
 theorem Strct.ctor (L : ProjLaw B S c np big) (h : Strct m G S us r v N W ps e) (hn : cnt m r = np) :
-    W.Good ((Tree.const c us).apps ps) ∧ ((Tree.const c us).apps ps).Below N :=
+    W.GoodE ((Tree.const c us).apps ps) ∧ ((Tree.const c us).apps ps).Below N :=
   ⟨⟨sat_apps.mpr ((sat_apps.mp h.sat).imp (L.supp us).sat id), L.ctor W.toWorld us ps e (h.len.trans hn) h.good.1 h.ty⟩,
     (apps_iff fun _ _ => ⟨below_parts rfl, fun ⟨h, h'⟩ k A hk => hk.elim (h k A) (h' k A)⟩).mpr ⟨fun _ _ h => h.elim, (below_apps h.bel).2⟩⟩
 
@@ -78,7 +69,7 @@ theorem Strct.sat_proj (h : Strct m G S us r v N W ps e) (j : Nat) : W.Sat (.pro
 end
 
 def FieldIn (m₀ : Mem) (G₀ : Ghost) (S c : Name) (us : List RawLevel) (r v j : Nat) (m : Mem) (G : Ghost) (D : Tree) (E₂ : Nat → Nat) (J : Nat)
-    (B : Blocks Φ) : Prop :=
+    (B : Judge Φ) : Prop :=
   ∀ N (W : Named B) ps e, Strct m₀ G₀ S us r v N W ps e → ∀ D' C', Cl m G D E₂ J W D' →
     Std N 2 W ((Tree.const c us).apps (ps ++ projs S e j)) (.pi D' C') → W.HasType (.proj S j e) D'
 
@@ -141,17 +132,13 @@ theorem field_wp {s g J q row : Nat} {E₂ : Nat → Nat} {ss : Tree} {big : Pro
       refine law N W ps e st D' C' h (.inr ?_) hD'
       obtain ⟨sP, -, h5⟩ := id h
       simp only [ite_true] at h5
-      obtain ⟨_, P, -, e2, h6⟩ := h5
-      obtain ⟨D₂, C₂, e4, rfl, -⟩ := World.tr_pi e2
-      obtain ⟨_, h7⟩ := h6.regular
-      obtain ⟨_, _, h8, -, -⟩ := h7.forallE_ty_inv
-      have gD : W.Good D' := ⟨(sat_parts (A := D') (b := C') rfl rfl sP).1, _, _, e4, h8⟩
+      have tD : W.IsType D' := pi_dom (ty_typed (regular h5))
+      have gD := World.IsType.good tD (sat_parts (A := D') (b := C') rfl rfl sP).1
       obtain ⟨u, f5, r5⟩ := h₄.2 W D' hD' gD
-      obtain ⟨M, hM⟩ := exists_below u
-      obtain ⟨lv, h9, h10⟩ := h₃ W M u f5 (r5.good gD) hM
+      obtain ⟨lv, h9, h10⟩ := h₃.up tD gD.1 f5 r5
       have := O.zero S₃.step.inv (h0 ▸ h9.2)
       cases this
-      exact h10.unred gD r5
+      exact World.HasType.prop_down (w := W.toWorld) h10 tD
   · evloc [l13', e3, Decidable.not_not] at h
     exact fun e₂ => hQ m₁ G₁ s₁ g₁ J₁ E₁ D C l₁ S₁ A₁ n₁ (fun N W ps e st D' C' hD' h' => law N W ps e st D' C' h' (.inl (hbig m₁ G₁ S₁.step.grow h)) hD')
       (both e₂)
@@ -200,13 +187,13 @@ theorem projty_ok (ht : ∀ j < k, TypeofSpec B (IP X) j) : ProjtySpec B (IP X) 
     have : rd m₁ .rr (row + 1) < 2 ^ 32 := this
     omega
   · evloc [e 4 (by decide) (by decide) (by decide) (by decide) (by decide)]
-  · rintro N W h as ⟨rfl, e, st⟩; exact ⟨rfl, (st.ctor L hn).1.head.1⟩
+  · rintro N W h as ⟨rfl, e, st⟩; exact ⟨rfl, World.GoodE.head (st.ctor L hn).1⟩
   have K₂ := S₂.step.grow
   refine wp_seq (wp_frame (pastArgs_wp O ht S₂.step.inv hs (.inr rfl) (w := r)
     (by rw [e₂ 11 rfl]; evloc) (K₂.is ir) A₂ ?_ ?_))
   · rintro N W h as ⟨rfl, e, st⟩
     obtain ⟨g1, b1⟩ := st.ctor L hn
-    refine ⟨st.len.trans (K₂.cnt ir).symm, fun j hj => ?_, g1, b1⟩
+    refine ⟨st.len.trans (K₂.cnt ir).symm, fun j hj => ?_, g1.good, b1⟩
     have hj' := st.len ▸ hj
     rw [K₂.argOf ir (I₁.vals r ir) hj']
     exact (st.args j hj).fwd K₂ I₁.vals ((I₁.vals r ir).args j hj').1
@@ -322,23 +309,23 @@ theorem projty_ok (ht : ∀ j < k, TypeofSpec B (IP X) j) : ProjtySpec B (IP X) 
     cases f.back K₁₆ I₁.vals ir with
     | capp as _ hc' hl ha =>
       rw [hcon] at hc'; cases hc'
-      have gs : W.Good s' := ⟨hs', by obtain ⟨x, y, h1, -, h2⟩ := tT; exact ⟨x, y, h1, h2⟩⟩
+      have gs : W.GoodE s' := ⟨hs', _, tT⟩
       have st : Strct m₁ G₁ S us r v n W as u :=
-        ⟨hl, ha, fu.back K₁₆ I₁.vals iv₁, ru.good gs, hb.supp ru.1, tT.subj hs' ru, sT, bT⟩
+        ⟨hl, ha, fu.back K₁₆ I₁.vals iv₁, ru.goodE gs, hb.supp ru.1, World.HasType.subj tT hs' ru, sT, bT⟩
       obtain ⟨_, ⟨ps', us', σ, hJ, hσ, hfl, rfl⟩, std⟩ := A₅.got n W _ _ ⟨rfl, as, u, rfl, st⟩
       rw [← hl.trans hn, projs_take hj] at std
       have p := hf n W as u st ((D.instL ps' us').close σ 0) ((C.instL ps' us').close σ 1)
         ⟨ps', us', σ, hJ, hσ, fun i hi => hfl i (.inl hi), rfl⟩ std
-      have p := p.proj_unred gs ru
+      have p := World.HasType.proj_unred p gs.good ru
       have sD := (sat_parts (A := (D.instL ps' us').close σ 0) (b := (C.instL ps' us').close σ 1) rfl rfl std.1).1
       have bD := (below_parts (A := (D.instL ps' us').close σ 0) (b := (C.instL ps' us').close σ 1) rfl std.2.1).1
       obtain ⟨x, f6, r6⟩ := h₆.2 W _ ⟨ps', us', σ, S₆.step.grow.ghost.inst hJ, hσ,
-        fun i hi => (hfl i (.inl hi)).fwd S₆.step.grow I₅.vals (fD.frame.is i hi), rfl⟩ (p.good sD)
-      exact .inl ⟨x, f6, r6.1.sat sD, bD.supp r6.1, p.red sD r6⟩
+        fun i hi => (hfl i (.inl hi)).fwd S₆.step.grow I₅.vals (fD.frame.is i hi), rfl⟩ (World.IsType.good (regular p) sD)
+      exact .inl ⟨x, f6, r6.1.sat sD, bD.supp r6.1, World.HasType.red p sD r6⟩
     | _ => omega
 
 theorem types_ok (k : Nat) : TypeofSpec B (IP X) k ∧ ProjtySpec B (IP X) k := by
-  induction k using Nat.strong_induction_on with
+  induction k using Nat.strongRecOn with
   | _ k ih => exact ⟨typeof_ok O (fun j h => (ih j h).1) fun j h => (ih j h).2, projty_ok O fun j h => (ih j h).1⟩
 
 theorem Outs0.outs : Outs B X :=

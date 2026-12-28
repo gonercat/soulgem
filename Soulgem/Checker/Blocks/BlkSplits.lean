@@ -11,9 +11,7 @@ types, 14 the parameters as variables and then the types at the parameters, 15 t
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {P : Fn → Stmt} {m : Mem} {G : Ghost} {l l' : Loc} {k x y : Nat} {b : Nat → Nat} {e e' : Exp}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {P : Fn → Stmt} {m : Mem} {G : Ghost} {l l' : Loc} {k x y : Nat} {b : Nat → Nat} {e e' : Exp}
   {v v' : Nat} {F : Prop} {s : Stmt}
 
 def olderC (j a : Exp) : Cnd := .not (L .ci a ≐ #0) ⋏ .not (j ≺ L .ci a)

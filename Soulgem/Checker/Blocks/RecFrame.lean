@@ -7,11 +7,9 @@ public import Soulgem.Checker.Blocks.RecArgs
 
 namespace Soulgem.R.Blk
 
-open Metalean
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {P : Fn → Stmt} {m : Mem} {G : Ghost} {l : Loc} {k : Nat} {F : Prop}
 
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {P : Fn → Stmt} {m : Mem} {G : Ghost} {l : Loc} {k : Nat} {F : Prop}
-
-/-- The levels of the generated terms are those of the constant `c`, or the record's own if `c` is 0. -/
+/-- The levels of the generated terms are those of the constant `c`, or the record's own if `c` is 2 ^ 31. -/
 def frameIs (e w k sh mv c o : Exp) : Cnd :=
   e ≺ C 161 ⋏ L .we (.shl 3 e) ≐ w ⋏ L .we (.shl 3 e ⊞ #1) ≐ k ⋏ L .we (.shl 3 e ⊞ #2) ≐ sh ⋏ L .we (.shl 3 e ⊞ #5) ≐ c ⋏
     L .we (.shl 3 e ⊞ #6) ≐ o ⋏ L .we (.shl 3 e ⊞ #7) ≐ mv
@@ -24,8 +22,8 @@ structure FrameIs (N : Naming) (Φ : Table) (m : Mem) (G : Ghost) (e : Nat) (w :
   mv : f.mv = mv
   names : f.ps₀ = ps
   own : N.own ps f.us₀
-  same : c = 0 → f.ps = ps ∧ f.us = f.us₀
-  const : ∀ a ls qs A, c ≠ 0 → G.term c = some (.const a ls) → Φ.typeOf a = some (qs, A) →
+  same : c = 2 ^ 31 → f.ps = ps ∧ f.us = f.us₀
+  const : ∀ a ls qs A, c ≠ 2 ^ 31 → G.term c = some (.const a ls) → Φ.typeOf a = some (qs, A) →
     f.ps = qs ∧ ls.length = f.us.length ∧ f.us.length = qs.length ∧ List.Forall₂ LevelEq (ls.map (·.subst ps f.us₀)) f.us
 
 theorem frame_of (N : Naming) [CmpHost N B] [NameHost N B] (hI : Inv m G B) {e w kk sh mv c o : Exp} {ev wv kv sv vv cv ov : Nat} {tw : Tree}
@@ -59,13 +57,13 @@ namespace FrameIs
 
 variable {N : Naming} {e kv sv vv cv n : Nat} {w : Tree} {ps qs : List Name} {f : Frm} {W : Nat → Tree}
 
-theorem turns_own (h : FrameIs N Φ m G e w kv sv vv 0 ps f) (hN : ∀ {us}, N.own ps us → Whole ps us) (hs : qs ⊆ ps) (hw : w.levelsIn ps)
+theorem turns_own (h : FrameIs N Φ m G e w kv sv vv (2 ^ 31) ps f) (hN : ∀ {us}, N.own ps us → Whole ps us) (hs : qs ⊆ ps) (hw : w.levelsIn ps)
     (hr : ∀ f : Frm, f.w = w → f.k = kv → f.sh = sv → f.mv = vv → ∀ i < n, f.raw i = W i) : f.Turns (Ann Φ) ps qs (selfLevels qs) n W := by
   obtain ⟨h1, h2⟩ := h.same rfl
   obtain rfl := h.names
   exact Frm.turns_own (hN h.own) h1 h2 hs (h.w ▸ hw) (hr f h.w h.k h.sh h.mv)
 
-theorem turns_const (h : FrameIs N Φ m G e w kv sv vv cv ps f) (hN : ∀ {us}, N.own ps us → Whole ps us) {a : Name} {ls : List RawLevel} {T : Tree} (hc : cv ≠ 0)
+theorem turns_const (h : FrameIs N Φ m G e w kv sv vv cv ps f) (hN : ∀ {us}, N.own ps us → Whole ps us) {a : Name} {ls : List RawLevel} {T : Tree} (hc : cv ≠ 2 ^ 31)
     (h1 : G.term cv = some (.const a ls)) (h2 : Φ.typeOf a = some (qs, T)) (hl : ∀ u ∈ ls, u.levelsIn ps) (hw : w.levelsIn ps)
     (hr : ∀ f : Frm, f.w = w → f.k = kv → f.sh = sv → f.mv = vv → ∀ i < n, f.raw i = W i) : f.Turns (Ann Φ) ps qs ls n W := by
   obtain ⟨h3, h4, h5, h6⟩ := h.const a ls qs T hc h1 h2

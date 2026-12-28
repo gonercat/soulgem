@@ -1,6 +1,7 @@
 module
 
-public import Soulgem.Whole.Whole
+public import Soulgem.Whole.Accepts
+public import Soulgem.Theory.Gate.Derived
 public import Soulgem.Checker.Evaluate.Mods
 public import Soulgem.Checker.Evaluate.Again
 public import Soulgem.Checker.File.Grown
@@ -11,13 +12,16 @@ namespace Soulgem
 
 open R
 
+/-- Scratch cells of the first process. -/
+def R.earlyGls : List Nat := [60, 61, 62, 63, 100]
+
 /-- The meaning of the tables beside values and marks, and what the cells of the file and of the run say. The latter
 holds at a refusal too. -/
 structure Tables where
   tabs : ∀ {Φ : Table} (C : R.Fixed Φ), R.Tabs C.B
   file : ∀ {Φ : Table}, R.Fixed Φ → R.Mem → Prop
 
-@[reducible] def allTabs (ts : Tables) {Φ : Table} (C : R.Fixed Φ) : R.Tabs C.B := (marks C).and (ts.tabs C)
+@[reducible] noncomputable def allTabs (ts : Tables) {Φ : Table} (C : R.Fixed Φ) : R.Tabs C.B := (marks C).and (ts.tabs C)
 
 def Owes (P : Fn → R.Stmt) (ts : Tables) {Φ : Table} (C : R.Fixed Φ) (f : Fn) : Prop :=
   @OpOk Φ P C (allTabs ts C) f
@@ -33,10 +37,10 @@ structure Stands (ts : Tables) {Φ : Table} (C : R.Fixed Φ) (m : R.Mem) : Prop 
   sure : Sure m
   file : ts.file C m
 
-def rStore (P : Fn → R.Stmt) (ops : List Fn) (ts : Tables) : Store where
+noncomputable def rStore (P : Fn → R.Stmt) (ops : List Fn) (ts : Tables) : Store where
   Mem := R.Mem
   Ctx := R.Fixed
-  B C := C.B
+  Good C := C.Ok
   pf C := C.pf
   rank C := C.rank
   out C := C.out
@@ -54,7 +58,7 @@ structure Restarts (P : Fn → R.Stmt) (ops S T N : List Fn) : Prop where
   rest : .again ∈ T ∧ ∀ f ∈ ops, f ∈ T ∨ f = .nodes
   nodes : P .nodes = nodesP ∧ P .more = Reader.moreP ∧ P .morelev = Reader.moreLevP
   marks : Spares P N ([.cm]) ([])
-  late : ∀ f ∈ ops, (P f).late ([.cm]) ([]) = true ∧ ∀ g ∈ (P f).calls, g ∈ N
+  late : ∀ f ∈ ops, (P f).ends (·.spares ([.cm]) ([])) = true ∧ ∀ g ∈ (P f).calls, g ∈ N
 
 variable {ts : Tables} {Φ : Table} {C : R.Fixed Φ} {m m' : R.Mem}
 
@@ -82,7 +86,7 @@ theorem calls_stand (hT : ts.Back) (h : ∀ {Φ : Table} (C : R.Fixed Φ), ∀ f
     have c := hP.grown hf (hT.fine h3) m₁ (by rw [e]; rfl)
     have b' := sure .again hP.mem.1 (m' := m') (by rw [e']; rfl) b
     have c' : Grown m₁ m' := SameFile.grown (spares_fn hP.file hP.rest.1 m' (by rw [e']; rfl))
-    have hm := late_stop hP.marks (hP.late f hf).1 (hP.late f hf).2 e
+    have hm := ends_stop .trans (spares_exec hP.marks) (hP.late f hf).1 (hP.late f hf).2 e
     have mk := (@Inv.tabs Φ m G C.B (allTabs ts C) h1).1
     have f₁ := hT.grown h3 c
     have a := again_rest G (C := C) (P := P) (n := k) (l := args []) hP.reset b (hT.cells f₁)

@@ -8,8 +8,6 @@ public import Soulgem.Checker.Blocks.SelfNames
 
 namespace Soulgem
 
-open Metalean
-
 theorem Sim.mono {A A' : Name → Nat → Prop} (h : ∀ c k, A c k → A' c k) {t u : Tree} (s : Sim A t u) : Sim A' t u := by
   induction s with
   | refl t => exact .refl t
@@ -25,61 +23,18 @@ theorem Sim.mono {A A' : Name → Nat → Prop} (h : ∀ c k, A c k → A' c k) 
 
 namespace R
 
-def Stmt.quiet (k : Nat) : Stmt → Bool
+def Stmt.quiet (k : Nat) : Stmt → Bool := all fun
   | .set x _ => k ≤ x
   | .store .. | .call .. => false
-  | .seq s t | .ite _ s t => s.quiet k && t.quiet k
-  | .loop _ s => s.quiet k
   | _ => true
 
 namespace Blk
 
-theorem Shows.quiet {P : Fn → Stmt} {m : Mem} {k : Nat} {s : Stmt} {l : Loc} (h : s.quiet k = true) : Shows P m k s l True := by
-  intro n
-  induction n generalizing s l with
-  | zero => simp [wp, Stmt.exec]
-  | succ n ih =>
-    simp only [wp, Stmt.exec]
-    induction s generalizing l with
-    | skip | refuse => simp [Stmt.step, Below.refl]
-    | set x e => exact ⟨rfl, .set (by simpa [Stmt.quiet] using h), trivial⟩
-    | store | call => simp [Stmt.quiet] at h
-    | seq s t hs ht =>
-      simp only [Stmt.quiet, Bool.and_eq_true] at h
-      have hs := hs h.1 (l := l)
-      simp only [Stmt.step]
-      cases e : s.step P (Stmt.exec P n) m l with
-      | go m₁ l₁ =>
-        rw [e] at hs
-        obtain ⟨rfl, L, -⟩ := hs
-        have ht := ht h.2 (l := l₁)
-        dsimp only
-        cases e' : t.step P (Stmt.exec P n) m₁ l₁ with
-        | go m₂ l₂ => rw [e'] at ht; exact ⟨ht.1, L.trans ht.2.1, trivial⟩
-        | stop | none => trivial
-      | stop | none => trivial
-    | ite c s t hs ht =>
-      simp only [Stmt.quiet, Bool.and_eq_true] at h
-      by_cases hc : c.holds m l
-      · simp only [Stmt.step, hc, if_true]; exact hs h.1
-      · simp only [Stmt.step, hc, if_false]; exact ht h.2
-    | loop c s hs =>
-      have hs := hs h (l := l)
-      by_cases hc : c.holds m l
-      · simp only [Stmt.step, hc, if_true]
-        cases e : s.step P (Stmt.exec P n) m l with
-        | go m₁ l₁ =>
-          rw [e] at hs
-          obtain ⟨rfl, L, -⟩ := hs
-          have ht := ih (s := .loop c s) h (l := l₁)
-          simp only [wp] at ht ⊢
-          cases e' : (Stmt.loop c s).exec P n m₁ l₁ with
-          | go m₂ l₂ => rw [e'] at ht; exact ⟨ht.1, L.trans ht.2.1, trivial⟩
-          | stop | none => trivial
-        | stop | none => trivial
-      · simp [Stmt.step, hc, Below.refl]
+theorem Shows.quiet {P : Fn → Stmt} {m : Mem} {k : Nat} {s : Stmt} {l : Loc} (h : s.quiet k = true) : Shows P m k s l True := fun _ =>
+  wp_mono (wp_all (J := fun m' l' => m' = m ∧ Below k l l') (fun h j => ⟨j.1, j.2.trans (.set (of_decide_eq_true h))⟩) (fun h _ => (Bool.false_ne_true h).elim)
+    (fun _ _ _ _ _ _ _ _ h _ => (Bool.false_ne_true h).elim) (fun _ _ => trivial) h ⟨rfl, .refl _ _⟩) fun _ _ h => ⟨h.1, h.2, trivial⟩
 
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] [Stat B] [Need B] {P : Fn → Stmt} {m M : Mem} {G : Ghost} {l : Loc} {b : Nat → Nat} {q : Nat} {r : RawBlock}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] [Stat B] [Need B] {P : Fn → Stmt} {m M : Mem} {G : Ghost} {l : Loc} {b : Nat → Nat} {q : Nat} {r : RawBlock}
 
 theorem annot_of {c : Name} {k : Nat} (h : Ann Φ c k) : Annot Φ c k := by
   obtain ⟨ps, T, A, D, ⟨rfl, h⟩ | ⟨rfl, h⟩⟩ := h
@@ -128,7 +83,7 @@ theorem nodupP_ok (N : Naming) [CmpHost N B] [NameHost N B] [TH : TermsHost N B 
     .seq (Shows.quiet rfl) fun l2 L2 _ => .hint (Nat.le_refl _) (by decide) fun e e32 l3 L3 r3 => .need' fun g => ?_) (by decide)
   have L13 := L1.trans (L2.trans L3)
   have := b32 (q + 14); have := b32 (q + 1)
-  obtain ⟨f, Fr⟩ := frame_of N hI (ev := e) (kv := 0) (sv := 0) (vv := 0) (cv := 0) (show (&18 : Exp).eval m l3 = e from r3)
+  obtain ⟨f, Fr⟩ := frame_of N hI (ev := e) (kv := 0) (sv := 0) (vv := 0) (cv := 2 ^ 31) (show (&18 : Exp).eval m l3 = e from r3)
     ((((v0.at_ hb (by omega) 14).add v1 (by omega)).cell hb) l3 L13) rfl rfl rfl rfl (show (&4 : Exp).eval m l3 = l 4 from L13 4 (by decide)) O.first g
   rw [h4] at Fr
   exact (Shows.quiet rfl).weaken fun _ => (TH.own Fr.own).nodup
@@ -194,8 +149,8 @@ theorem terms_spec (N : Naming) [CmpHost N B] [NameHost N B] [TermsHost N B M] {
   intro us I b m G l q h r hV i _ h6 h0 Pa hC hL _ hB hD
   refine wp_mono (termsP_ok (CH := CH) N i.inv i.bs hL hD.head Pa.recs (by rw [← h6, ← i.bs]; exact rd_lt m .bs _) h0 hC (fun g hg => ?_) (fun p1 p2 p3 => ?_) n)
     fun m' l' ⟨e, _, R⟩ => ?_
-  · obtain ⟨_, hP⟩ := hB.insts g hg
-    obtain ⟨h1, h2⟩ := PlaceSays.fine (hV i) hP
+  · have hP := hB.insts g hg
+    obtain ⟨h1, h2⟩ := OccSays.fine (hV i) hP.toOccSays
     exact Tree.levelsIn_apps (by simpa [Tree.levelsIn] using h1) h2
   · exact fun kk hk => ⟨typeKnown i.inv hL p1 p3 hk hB (hV i) hC, fun ci k h => ctorKnown i.inv hL Pa.nums p1 p2 p3 hk h⟩
   · subst e; exact ⟨G, SI.refl i.inv _ _, i, R⟩

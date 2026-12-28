@@ -6,8 +6,6 @@ public import Soulgem.Checker.Records.Tabs
 
 namespace Soulgem.R
 
-open Metalean
-
 variable {Φ : Table} {nm pn : Nat → Name} {C : Fixed Φ} {P : Fn → Stmt} {n : Nat}
 
 section
@@ -40,7 +38,7 @@ theorem selfSpec (inj : Function.Injective nm) (inj' : Function.Injective pn) : 
       refine ⟨by simp [Levels.names, e], h1, pn, inj', fun j hj => ?_⟩
       have h4 : LevelEq _ _ := (List.forall₂_iff_get.mp h3).2 j (by simpa [e] using hj) hj
       simp only [List.get_eq_getElem, List.getElem_map, List.getElem_range] at h4
-      intro ℓ lv; exact (h4 lv).symm⟩
+      exact fun lv => (h4 lv).symm⟩
 
 end
 
@@ -56,14 +54,14 @@ theorem levels_bears : Bears C (Levels.tabs nm pn C.B) := fun {m G m'} _ (h : Le
   rw [e.col .ik (by decide) (by decide), show epoch m' = epoch m from e.gl 4 (by decide) (by decide) (by decide)] at hk
   rw [e.col .ik (by decide) (by decide)]; exact h.key I hI hk
 
-theorem levels_bearsInfer {B : Blocks Φ} : BearsInfer B (Levels.tabs nm pn B) :=
+theorem levels_bearsInfer {B : Judge Φ} [B.Lawful] : BearsInfer B (Levels.tabs nm pn B) :=
   fun {m G m'} _ _ _ (h : Levels.Holds nm pn m G) a b => by
     refine h.of_eq (fun c i hc => a c (by revert hc; cases c <;> decide) (by rintro rfl; revert hc; decide) i)
       (fun i h1 h2 => b i (by omega) (by omega) (by omega)) ⟨rfl, rfl, rfl, rfl, rfl⟩ fun I hI hk => ?_
     rw [a .ik (by decide) (by decide), show epoch m' = epoch m from b 4 (by decide) (by decide) (by decide)] at hk
     rw [a .ik (by decide) (by decide)]; exact h.key I hI hk
 
-variable {ι : Type} {B : Blocks Φ}
+variable {ι : Type} {B : Judge Φ} [B.Lawful]
 
 @[reducible] def Tabs.ex (T : ι → Tabs B) : Tabs B where
   holds m G := ∃ i, (T i).holds m G

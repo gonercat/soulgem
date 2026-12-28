@@ -2,7 +2,7 @@ module
 
 public import Soulgem.Checker.Gate.Stated
 public import Soulgem.Checker.Recursors.RowLaws
-public import Soulgem.Theory.Blocks.TypeRows
+public import Soulgem.Checker.Recursors.TypeRows
 
 @[expose] public section
 

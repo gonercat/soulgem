@@ -172,7 +172,7 @@ theorem block_of_rows (h : Stores M w f.decls) (hP : f.IsTable Φ) (N : Listed M
     simp only [Prod.mk.injEq, Info.type.injEq] at this
     exact this.2
   split at h2
-  swap
+  rotate_left
   · cases h2
   next hg =>
   have names : (((List.range n).map fun s => typeOf M (R s)).map (·.name)).Nodup := by

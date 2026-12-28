@@ -6,250 +6,214 @@ namespace Soulgem.C
 
 open X86 X86.Ops
 
-variable {X : Ctx} {n i : Nat} {s : MachineData}
+variable {X : Ctx} {n i : Nat} {s : Cpu.State}
 
-def Bin.f (f : Bin) (a b : BitVec 64) : BitVec 64 :=
+theorem low_signed {w v : Nat} (h : w ≤ v) (x : BitVec w) : (x.signExtend v).setWidth w = x := by
+  apply BitVec.eq_of_getLsbD_eq; intro i hi
+  simp only [BitVec.getLsbD_setWidth, BitVec.getLsbD_signExtend, hi, show i < v by omega, decide_true, Bool.true_and, if_true]
+
+def Bin.f (f : Bin) (a b : Cpu.Word) : Cpu.Word :=
   match f with
   | .add => a + b | .sub => a - b | .and => a &&& b | .xor => a ^^^ b | .or => a ||| b | .mul => a * b
 
 set_option hygiene false in
-macro "mi" h:ident : tactic => `(tactic| (
-  refine go $h fun len rel hh => ?_
-  simp only [I.dec, ins, Dec.run, Op.interp, Instr.interp, wp, r64]
-  try unfold Operation.interp
-  try dsimp only))
+macro "mi" h:ident : tactic => `(tactic| refine go $h fun rel hr W hW => .bind (.get (.bind (.read ?_))))
+
+theorem Yields.reg {W : Cpu.World} {a : Gpr} {Q : Cpu.Word → Cpu.State → Prop} (h : Q (s.get a) s) : Yields (Cpu.getReg 64 a.no) W s Q :=
+  .bind (.get (.pure (by rw [BitVec.setWidth_eq]; exact h)))
 
 theorem s_mov {w d o v} (hw : Big w) (h : At X i (.mov w d o)) (hv : o.val w s v)
-    (k : ∀ st, X.Sf n (i + 1) (put s d (.ofNat 64 v) st)) (hb : v < 2 ^ w.bits) : X.Sf (n + 1) i s := by
+    (k : ∀ st, X.Sf n (i + 1) (put s d (.ofNat 64 v) st)) (hb : v < 2 ^ w) : X.Sf (n + 1) i s := by
   mi h
-  refine wp_op (.inr hw) X.dead hv ?_
-  rw [hh.next]
-  have : (s.regs.set (.low d w) (BitVec.ofNat w.bits v)) = s.regs.set64 d (.ofNat 64 v) := by
-    rcases hw with rfl | rfl
-    · show s.regs.set64 d ((BitVec.ofNat 32 v).setWidth 64) = _
-      congr 1; apply BitVec.eq_of_toNat_eq; simp [Width.bits] at hb ⊢; omega
-    · rfl
-  simp only [MachineData.set, MachineData.setReg, this]
-  exact k _
+  refine .bind (Yields.src hW (by rcases hw with rfl | rfl <;> decide) hv (.setReg (by rcases hw with rfl | rfl <;> decide) ?_))
+  rw [BitVec.setWidth_ofNat_of_le_of_lt (by rcases hw with rfl | rfl <;> decide) hb]; exact k s.flags
+
+/-- What stands at `rsp` may be unknown. -/
+theorem s_peek {d} (h : At X i (.mov 64 d (.sl 0))) (k : ∀ v st, X.Sf n (i + 1) (put s d v st)) : X.Sf (n + 1) i s := by
+  mi h
+  exact .bind (Yields.any_src fun v => .setReg (by decide) (k _ s.flags))
 
 theorem s_big {d v} (h : At X i (.big d v)) (k : ∀ st, X.Sf n (i + 1) (put s d (.ofNat 64 v) st)) : X.Sf (n + 1) i s := by
   mi h
-  rw [hh.next]
-  have : (Int64.ofNat v).toBitVec.truncate 64 = BitVec.ofNat 64 v := by
-    apply BitVec.eq_of_toNat_eq; simp
-  simp only [Operand.interp, ConstExpr.interp, MachineData.set, MachineData.setReg]
-  show X.Sf n (i + 1) (put s d ((Int64.ofNat v).toBitVec.truncate 64) s.status)
-  rw [this]; exact k _
+  refine .bind (.pure (.setReg (by decide) ?_))
+  rw [BitVec.setWidth_eq, BitVec.setWidth_eq]; exact k s.flags
 
-theorem s_bin {f d o v} (h : At X i (.bin f d o)) (hv : o.val .W64 s v)
-    (k : ∀ st, X.Sf n (i + 1) (put s d (f.f (s.regs.get64 d) (.ofNat 64 v)) st)) : X.Sf (n + 1) i s := by
-  have rg : ∀ (e : Reg64), s.regs.get (.low e .W64) = s.regs.get64 e := fun e => Reg64s.get_low_W64 ..
-  cases f <;> mi h <;> simp only [Bin.op]
+theorem s_bin {f d o v} (h : At X i (.bin f d o)) (hv : o.val 64 s v)
+    (k : ∀ st, X.Sf n (i + 1) (put s d (f.f (s.get d) (.ofNat 64 v)) st)) : X.Sf (n + 1) i s := by
+  cases f <;> mi h
   case mul =>
-    cases o with | i a | r a | m a | sl a =>
-      simp only [Opd.op, RegOrMem.interp]
-      first
-      | refine wp_op (o := .i a) (.inr (.inr rfl)) X.dead hv ?_
-      | refine wp_op (o := .r a) (.inr (.inr rfl)) X.dead hv ?_
-      | refine wp_op (o := .m a) (.inr (.inr rfl)) X.dead hv ?_
-      | refine wp_op (o := .sl a) (.inr (.inr rfl)) X.dead hv ?_
-      simp only [RegOrMem.interp, MachineData.set, MachineData.setReg, wp, hh.next, rg]
-      exact fun _ _ _ _ => k _
-  all_goals first
-    | refine wp_op (.inr (.inr rfl)) X.dead hv ?_
-    | (simp only [RegOrMem.interp]; refine wp_op (.inr (.inr rfl)) X.dead hv ?_)
-  all_goals simp only [RegOrMem.interp, MachineData.set, MachineData.setReg, wp, hh.next, rg]
-  · rw [BitVec.add_comm]; exact k _
-  · exact k _
-  · exact fun _ => k _
-  · exact fun _ => k _
-  · exact fun _ => k _
+    refine .bind (Yields.reg (.bind (Yields.src hW (by decide) hv (.bind (.setReg (by decide) (.modify ?_))))))
+    simp only [Cpu.multiply, if_pos, BitVec.setWidth_mul _ _ (show 64 ≤ 2 * 64 by decide), low_signed (show 64 ≤ 2 * 64 by decide)]
+    exact k _
+  all_goals
+    refine .bind (Yields.src hW (by decide) hv (.bind (Yields.reg (.bind (.modify (.setReg (by decide) ?_))))))
+    simp only [Cpu.Alu.run, Cpu.add, Cpu.sub, BitVec.setWidth_eq, show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero, BitVec.sub_zero]
+    exact k _
+
+theorem s_sub {d a} (h : At X i (.bin .sub d (.r a)))
+    (k : ∀ st : Cpu.Flags, st.zf = decide (s.get d = s.get a) → X.Sf n (i + 1) (put s d (s.get d - s.get a) st)) : X.Sf (n + 1) i s := by
+  mi h
+  refine .bind (Yields.reg (.bind (Yields.reg (.bind (.modify (.setReg (by decide) ?_))))))
+  simp only [Cpu.Alu.run, Cpu.sub, BitVec.setWidth_eq, show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.sub_zero]
+  exact k _ (Bool.eq_iff_iff.mpr (by simp [Cpu.flagsOf, BitVec.sub_eq_iff_eq_add]; rfl))
+
+theorem many_shl {w : Nat} : ∀ (n : Nat) (a : BitVec w) (c : Bool), (Cpu.Shift.shl.many n (a, c)).1 = a <<< n
+  | 0, _, _ => (BitVec.shiftLeft_zero ..).symm
+  | n + 1, a, c => by rw [BitVec.shiftLeft_add, ← many_shl n a c]; rfl
+
+theorem many_shr {w : Nat} : ∀ (n : Nat) (a : BitVec w) (c : Bool), (Cpu.Shift.shr.many n (a, c)).1 = a >>> n
+  | 0, _, _ => (BitVec.ushiftRight_zero ..).symm
+  | n + 1, a, c => by rw [BitVec.shiftRight_add, ← many_shr n a c]; rfl
 
 theorem s_shi {l d t} (h : At X i (.shi l d t)) (ht : 0 < t ∧ t < 64)
-    (k : ∀ st, X.Sf n (i + 1) (put s d (if l then s.regs.get64 d <<< t else s.regs.get64 d >>> t) st)) : X.Sf (n + 1) i s := by
-  have rg : ∀ (e : Reg64), s.regs.get (.low e .W64) = s.regs.get64 e := fun e => Reg64s.get_low_W64 ..
-  have hc : ((Int64.ofNat t).toBitVec.take 8).toNat &&& 63 = t := by
-    have : ∀ t < 64, ((Int64.ofNat t).toBitVec.take 8).toNat &&& 63 = t := by decide
-    exact this t ht.2
-  cases l <;> mi h <;>
-  simp only [RegOrMem.interp, ShiftCountExpr.interpMasked, ShiftCountExpr.interp, ConstExpr.interp, hc] <;>
-  rw [ite_eq_right (by simp; omega)] <;> simp only [hh.next, rg, MachineData.set, MachineData.setReg, wp] <;>
-  intro _ <;> split <;> split <;> first | exact k _ | exact fun _ => k _ | exact fun _ _ => k _
+    (k : ∀ st, X.Sf n (i + 1) (put s d (if l then s.get d <<< t else s.get d >>> t) st)) : X.Sf (n + 1) i s := by
+  mi h
+  refine .bind (Yields.reg (.bind (.pure (.bind (.modify (.setReg (by decide) ?_))))))
+  have ht' : Cpu.maskCount 64 (((BitVec.ofNat 64 t).setWidth 8).toNat) = t := by simp [Cpu.maskCount]; omega
+  have e (f) : (Cpu.Shift.run (if l then .shl else .shr) (s.get d) t s.flags f).1 = if l then s.get d <<< t else s.get d >>> t := by
+    unfold Cpu.Shift.run; rw [if_neg (by omega)]; cases l; exact many_shr ..; exact many_shl ..
+  rw [ht', BitVec.setWidth_eq]
+  have := k (Cpu.Shift.run (if l then .shl else .shr) (s.get d) t s.flags W.flags).2
+  rw [← e W.flags] at this; exact this
 
 theorem s_shx {l d a t} (h : At X i (.shx l d a t))
-    (k : ∀ st, X.Sf n (i + 1) (put s d (if l then s.regs.get64 a <<< (V s t % 64) else s.regs.get64 a >>> (V s t % 64)) st)) :
-    X.Sf (n + 1) i s := by
-  have rg : ∀ (e : Reg64), s.regs.get (.low e .W64) = s.regs.get64 e := fun e => Reg64s.get_low_W64 ..
-  cases l <;> mi h <;> simp only [Extra.interp, RegOrMem.interp, rg, hh.next, MachineData.setReg] <;> exact k s.status
+    (k : ∀ st, X.Sf n (i + 1) (put s d (if l then s.get a <<< (V s t % 64) else s.get a >>> (V s t % 64)) st)) : X.Sf (n + 1) i s := by
+  mi h
+  refine .bind (Yields.reg (.bind (Yields.reg (.setReg (by decide) ?_))))
+  have := k s.flags
+  rw [BitVec.setWidth_eq]
+  cases l <;> simp only [if_true, if_false, Bool.false_eq_true, many_shl, many_shr] at this ⊢ <;> exact this
 
 theorem s_lea {d a} (h : At X i (.lea d a)) (k : ∀ st, X.Sf n (i + 1) (put s d (a.at s) st)) : X.Sf (n + 1) i s := by
   mi h
-  rw [hh.next, ad_eq]; exact k s.status
+  refine .bind (.get (.setReg (by decide) ?_))
+  rw [BitVec.setWidth_eq, BitVec.setWidth_eq, ad_eq]; exact k s.flags
 
 theorem s_lea4 {d a} (h : At X i (.lea4 d a)) (k : ∀ st, X.Sf n (i + 1) (put s d (.ofNat 64 ((a.at s).toNat % 2 ^ 32)) st)) :
     X.Sf (n + 1) i s := by
   mi h
-  rw [hh.next]
-  have e {l : Labels} : AddrExpr.interp (address_size := .mk .W64) ⟨some (.reg a.b), a.x.map fun p => ⟨p.1, p.2⟩, .int64 (.ofNat a.d)⟩ s.regs
-      (X.pc i...X.pc (i + 1)) = a.at s := by rw [← ad_eq]; exact (BitVec.setWidth_eq _).symm
-  have : s.setReg (.low d .W32) ((a.at s).zeroExtend 32) = { s with regs := s.regs.set64 d (.ofNat 64 ((a.at s).toNat % 2 ^ 32)) } := by
-    show { s with regs := s.regs.set64 d (((a.at s).setWidth 32).setWidth 64) } = _
-    congr 2; apply BitVec.eq_of_toNat_eq; simp
-  show wp _ _ _ (Effects.done { data := s.setReg (.low d .W32) (BitVec.zeroExtend 32 _), pc := _ })
-  rw [e, this]; exact k s.status
+  refine .bind (.get (.setReg (by decide) ?_))
+  rw [ad_eq, show ((a.at _).setWidth 32).setWidth 64 = BitVec.ofNat 64 ((a.at s).toNat % 2 ^ 32) by apply BitVec.eq_of_toNat_eq; simp; rfl]; exact k s.flags
 
-theorem s_tz {d a} (h : At X i (.tz d a)) (h0 : s.regs.get64 a ≠ 0)
-    (k : ∀ st, X.Sf n (i + 1) (put s d (.ofNat 64 (lowZeros (s.regs.get64 a))) st)) : X.Sf (n + 1) i s := by
-  have rg : ∀ (e : Reg64), s.regs.get (.low e .W64) = s.regs.get64 e := fun e => Reg64s.get_low_W64 ..
+/-- The zeros below the lowest one, as the processor counts them. -/
+def zeros (v : Cpu.Word) : Nat := Cpu.count (fun i => v &&& .ofNat 64 (2 ^ (i + 1) - 1) == 0) 64
+
+theorem s_tz {d a} (h : At X i (.tz d a)) (h0 : s.get a ≠ 0)
+    (k : ∀ st, X.Sf n (i + 1) (put s d (.ofNat 64 (zeros (s.get a))) st)) : X.Sf (n + 1) i s := by
   mi h
-  simp only [Extra.interp, RegOrMem.interp, rg, undefinedFlags]
-  intro f
-  dsimp only
-  rw [ite_eq_right h0, hh.next]; exact k f
+  refine .bind (Yields.reg ?_)
+  split
+  · next e => exact absurd e h0
+  · exact .bind (.setReg (by decide) (.modify (by rw [BitVec.setWidth_eq]; exact k _)))
 
-theorem s_cnt {d a} (h : At X i (.cnt d a))
-    (k : ∀ st, X.Sf n (i + 1) (put s d (.ofNat 64 (ones (s.regs.get64 a))) st)) : X.Sf (n + 1) i s := by
-  have rg : ∀ (e : Reg64), s.regs.get (.low e .W64) = s.regs.get64 e := fun e => Reg64s.get_low_W64 ..
+theorem s_tz_zero {d a} (h : At X i (.tz d a)) (h0 : s.get a = 0) (k : ∀ v st, X.Sf n (i + 1) (put s d v st)) : X.Sf (n + 1) i s := by
   mi h
-  simp only [Extra.interp, RegOrMem.interp, rg, undefinedFlags]
-  intro f
-  rw [hh.next]; exact k f
+  refine .bind (Yields.reg ?_)
+  split
+  · exact .bind (.read (.bind (.setReg (by decide) (.modify (k _ _)))))
+  · next e => exact absurd h0 e
 
-theorem s_zx {d a v} (h : At X i (.zx d a)) (hv : Has s.dmem (a.at s) 1 v) (hb : v < 256)
+theorem s_cnt {d a} (h : At X i (.cnt d a)) (k : ∀ st, X.Sf n (i + 1) (put s d (.ofNat 64 (Cpu.count (s.get a).getLsbD 64)) st)) : X.Sf (n + 1) i s := by
+  mi h
+  exact .bind (Yields.reg (.bind (.setReg (by decide) (.modify (by rw [BitVec.setWidth_eq]; exact k _)))))
+
+theorem s_zx {d a v} (h : At X i (.zx d a)) (hv : Has s.mem (a.at s) 1 v) (hb : v < 256)
     (k : ∀ st, X.Sf n (i + 1) (put s d (.ofNat 64 v) st)) : X.Sf (n + 1) i s := by
   mi h
-  refine wp_rm (w := .W8) (o := .m a) (.inl rfl) X.dead hv nofun ?_
-  rw [hh.next]
-  have : s.regs.set (.low d .W32) ((BitVec.ofNat 8 v).zeroExtend 32) = s.regs.set64 d (.ofNat 64 v) := by
-    show s.regs.set64 d (((BitVec.ofNat 8 v).zeroExtend 32).setWidth 64) = _
-    congr 1; apply BitVec.eq_of_toNat_eq; simp; omega
-  simp only [r64, MachineData.set, MachineData.setReg]
-  erw [this]
-  exact k _
+  refine .bind (Yields.src (o := .m a) hW (by decide) hv (.setReg (by decide) ?_))
+  rw [if_neg Bool.false_ne_true, show ((BitVec.ofNat 8 v).setWidth 32).setWidth 64 = BitVec.ofNat 64 v by apply BitVec.eq_of_toNat_eq; simp; omega]; exact k s.flags
 
-def Opd.adr (s : MachineData) : Opd → Option Addr
+def Opd.adr (s : Cpu.State) : Opd → Option Cpu.Word
   | .m a => some (a.at s)
-  | .sl d => some (s.regs.get64 .rsp + .ofNat 64 d)
+  | .sl d => some (s.get .rsp + .ofNat 64 d)
   | _ => none
 
-theorem wp_put {e : Elf} {g : List Range} {Q : Outcome → Prop} {s : MachineData} {a : Addr} {w : Width} {v : w.type}
-    {ret : MachineData → Effects} (hf : Q .fault) (hk : ¬ (Mem.loadInt s.dmem a w.bytes).isSome → Faults e g true a w.bytes)
-    (k : ¬ Faults e g true a w.bytes → wp e g Q (ret { s with dmem := s.dmem.storeInt a w.bytes v.toInt })) :
-    wp e g Q (s.store a v ret) := by
-  by_cases h : (Mem.loadInt s.dmem a w.bytes).isSome
-  · by_cases hn : Faults e g true a w.bytes
-    · unfold MachineData.store
-      exact ⟨fun _ => hf, fun h => absurd hn h⟩
-    · exact wp_store h (fun _ => hf) (k hn)
-  · unfold MachineData.store
-    exact ⟨fun _ => hf, fun hn => absurd (hk h) hn⟩
-
 theorem s_st {w m o v a} (hw : Fit w) (h : At X i (.st w m o)) (hm : m.adr s = some a) (hv : o.val w s v)
-    (hk : ¬ (Mem.loadInt s.dmem a w.bytes).isSome → Faults X.e X.gs true a w.bytes)
-    (k : X.Sf n (i + 1) { s with dmem := s.dmem.storeInt a w.bytes (BitVec.ofNat w.bits v).toInt }) : X.Sf (n + 1) i s := by
+    (k : ¬ Faults X.e X.gs true a (w / 8) → X.Sf n (i + 1) { s with mem := poke s.mem a (w / 8) (v % 2 ^ w) }) : X.Sf (n + 1) i s := by
   mi h
-  refine wp_op hw X.dead hv ?_
-  rw [hh.next]
+  refine .bind (Yields.src hW (by rcases hw with rfl | rfl | rfl <;> decide) hv ?_)
+  rw [← BitVec.toNat_ofNat] at k
   cases m with
-  | m m =>
-    cases hm
-    simp only [MachineData.set, Opd.rm, Ad.m]
-    refine wp_put (Q := X.Fin n) X.dead ?_ fun _ => ?_ <;> rw [ad_eq] <;> assumption
-  | sl d =>
-    cases hm
-    simp only [MachineData.set, Opd.rm]
-    refine wp_put (Q := X.Fin n) X.dead ?_ fun _ => ?_ <;> rw [sl_eq] <;> assumption
+  | m m => cases hm; exact .bind (.get (.store hW (by rw [ad_eq]; exact k)))
+  | sl d => cases hm; exact .bind (.get (.store hW (by rw [sl_eq]; exact k)))
   | _ => cases hm
 
-theorem s_push {a} (h : At X i (.push a))
-    (hk : ¬ (Mem.loadInt s.dmem (s.regs.get64 .rsp - 8) 8).isSome → Faults X.e X.gs true (s.regs.get64 .rsp - 8) 8)
-    (k : ∀ st, X.Sf n (i + 1) (put { s with dmem := s.dmem.storeInt (s.regs.get64 .rsp - 8) 8 (s.regs.get64 a).toInt } .rsp
-      (s.regs.get64 .rsp - 8) st)) : X.Sf (n + 1) i s := by
+theorem s_push {a} (h : At X i (.push a)) (k : ¬ Faults X.e X.gs true (s.get .rsp - 8) 8 →
+    ∀ st, X.Sf n (i + 1) (put { s with mem := poke s.mem (s.get .rsp - 8) 8 (V s a) } .rsp (s.get .rsp - 8) st)) : X.Sf (n + 1) i s := by
   mi h
-  refine wp_op (w := .W64) (o := .r a) (v := V s a) (.inr (.inr rfl)) X.dead (Nat.mod_eq_of_lt (s.regs.get64 a).isLt) ?_
-  rw [hh.next, show BitVec.ofNat Width.W64.bits (V s a) = s.regs.get64 a from BitVec.ofNat_toNat ..]
-  exact wp_put (w := .W64) X.dead hk fun _ => k s.status
+  exact .bind (Yields.reg (Yields.push hW fun hf => k hf s.flags))
 
-theorem s_pop {a v} (h : At X i (.pop a)) (hv : Has s.dmem (s.regs.get64 .rsp) 8 v)
-    (k : ∀ st, X.Sf n (i + 1) (put (put s .rsp (s.regs.get64 .rsp + 8) st) a (.ofNat 64 v) st)) : X.Sf (n + 1) i s := by
+theorem s_pop {a v} (h : At X i (.pop a)) (hv : Has s.mem (s.get .rsp) 8 v)
+    (k : ∀ st, X.Sf n (i + 1) (put (put s .rsp (s.get .rsp + 8) st) a (.ofNat 64 v) st)) : X.Sf (n + 1) i s := by
   mi h
-  refine wp_load (w := .W64) hv (fun _ => X.dead) ?_
-  rw [hh.next, BitVec.ofInt_natCast]; exact k s.status
+  exact .bind (Yields.pop hW fun _ x hx => .setReg (by decide) (by rw [BitVec.setWidth_eq, hx v hv]; exact k s.flags))
 
 theorem s_cmp {w a b u v} (hw : Big w) (h : At X i (.cmp w a b)) (ha : a.val w s u) (hi : ∀ n, a ≠ .i n) (hb : b.val w s v)
-    (hu : u < 2 ^ w.bits) (hv : v < 2 ^ w.bits)
-    (k : ∀ st : StatusFlags, st.zf = decide (u = v) → st.cf = decide (u < v) → X.Sf n (i + 1) { s with status := st }) :
-    X.Sf (n + 1) i s := by
+    (hu : u < 2 ^ w) (hv : v < 2 ^ w)
+    (k : ∀ st : Cpu.Flags, st.zf = decide (u = v) → st.cf = decide (u < v) → X.Sf n (i + 1) { s with flags := st }) : X.Sf (n + 1) i s := by
+  have hw : w ≤ 64 := by rcases hw with rfl | rfl <;> decide
   mi h
-  refine wp_rm (.inr hw) X.dead ha hi (wp_op (.inr hw) X.dead hb ?_)
-  rw [hh.next]
-  have e1 : (BitVec.ofNat w.bits u).toNat = u := by rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hu]
-  have e2 : (BitVec.ofNat w.bits v).toNat = v := by rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hv]
-  refine k _ ((cmp_flags _ _).z.trans (decide_eq_decide.mpr ?_)) ((cmp_flags _ _).c.trans (decide_eq_decide.mpr ?_))
-  · rw [← BitVec.toNat_inj, e1, e2]
-  · rw [BitVec.lt_def, e1, e2]
+  refine .bind (Yields.src hW hw hb (.bind (Yields.loc hW hw hi ha (.bind (.modify (.pure (k _ ?_ ?_)))))))
+  · refine Bool.eq_iff_iff.mpr (beq_iff_eq.trans (Iff.trans ⟨fun e => ?_, fun e => ?_⟩ decide_eq_true_iff.symm))
+    · have := congrArg (BitVec.toNat <| · + BitVec.ofNat w v) ((BitVec.sub_zero _).symm.trans e)
+      simpa [BitVec.sub_add_cancel, Nat.mod_eq_of_lt hu, Nat.mod_eq_of_lt hv] using this
+    · subst e; exact (BitVec.sub_zero _).trans (BitVec.sub_self _)
+  · simp only [Cpu.Alu.run, Cpu.sub, Cpu.flagsOf, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hu, Nat.mod_eq_of_lt hv]; rfl
 
-theorem s_test {a b v} (h : At X i (.test a b)) (hb : b.val .W64 s v)
-    (k : ∀ st : StatusFlags, st.zf = decide (s.regs.get64 a &&& .ofNat 64 v = 0) → X.Sf n (i + 1) { s with status := st }) :
-    X.Sf (n + 1) i s := by
+theorem s_test {a b v} (h : At X i (.test a b)) (hb : b.val 64 s v)
+    (k : ∀ st : Cpu.Flags, st.zf = decide (s.get a &&& .ofNat 64 v = 0) → X.Sf n (i + 1) { s with flags := st }) : X.Sf (n + 1) i s := by
   mi h
-  refine wp_rm (o := .r a) (v := V s a) (.inr (.inr rfl)) X.dead (Nat.mod_eq_of_lt (s.regs.get64 a).isLt) nofun (wp_op (.inr (.inr rfl)) X.dead hb ?_)
-  rw [hh.next, show BitVec.ofNat Width.W64.bits (V s a) = s.regs.get64 a from BitVec.ofNat_toNat ..]
-  exact fun _ => k _ rfl
+  exact .bind (Yields.src hW (by decide) hb (.bind (Yields.reg (.bind (.modify (.pure (k _ rfl)))))))
 
-theorem s_jcc {c t} (h : At X i (.jcc c t)) (hy : c.code.interp s.status = true → X.Sf n t s)
-    (hn : c.code.interp s.status = false → X.Sf n (i + 1) s) : X.Sf (n + 1) i s := by
-  refine go h fun len rel hh => ?_
-  simp only [I.dec, ins, Dec.run, Op.interp, Instr.interp, wp]
-  simp only [↓wp_jcc, wp]
-  rw [show ((I.jcc c t).dec len rel).len = len from rfl, show ((I.jcc c t).dec len rel).rel = rel from rfl, hh.next,
-    hh.jump _ rfl]
-  exact ⟨hy, hn⟩
+theorem s_jcc {c t} (h : At X i (.jcc c t)) (hy : Cpu.holds c.code s.flags = true → X.Sf n t s)
+    (hn : Cpu.holds c.code s.flags = false → X.Sf n (i + 1) s) : X.Sf (n + 1) i s := by
+  mi h
+  show Yields (if Cpu.holds c.code s.flags = true then _ else _) W _ _
+  split
+  · next e => exact .bind (.get (.modify (by rw [hr _ rfl]; exact hy e)))
+  · next e => exact .pure (hn (Bool.eq_false_iff.mpr e))
 
 theorem s_jmp {t} (h : At X i (.jmp t)) (k : X.Sf n t s) : X.Sf (n + 1) i s := by
   mi h
-  simp only [RelRegOrMem.interp, ConstExpr.interp, wp]
-  rw [hh.next, hh.jump _ rfl]; exact k
+  exact .bind (.bind (.get (.pure (.modify (by rw [hr _ rfl]; exact k)))))
 
-theorem s_call {t} (h : At X i (.call t))
-    (hk : ¬ (Mem.loadInt s.dmem (s.regs.get64 .rsp - 8) 8).isSome → Faults X.e X.gs true (s.regs.get64 .rsp - 8) 8)
-    (k : ¬ Faults X.e X.gs true (s.regs.get64 .rsp - 8) 8 → ∀ st,
-      X.Sf n t (put { s with dmem := s.dmem.storeInt (s.regs.get64 .rsp - 8) 8 (X.pc (i + 1)).toBitVec.toInt } .rsp
-      (s.regs.get64 .rsp - 8) st)) : X.Sf (n + 1) i s := by
+theorem s_call {t} (h : At X i (.call t)) (k : ¬ Faults X.e X.gs true (s.get .rsp - 8) 8 →
+    ∀ st, X.Sf n t (put { s with mem := poke s.mem (s.get .rsp - 8) 8 (X.pc (i + 1)).toNat } .rsp (s.get .rsp - 8) st)) : X.Sf (n + 1) i s := by
   mi h
-  simp only [RelRegOrMem.interp, ConstExpr.interp]
-  refine wp_put (w := .W64) X.dead hk fun hn => ?_
-  rw [hh.next, hh.jump _ rfl]; exact k hn s.status
+  exact .bind (.bind (.get (.pure (.bind (.get (.bind (Yields.push hW fun hf => .modify (by rw [hr _ rfl]; exact k hf s.flags))))))))
 
-theorem s_ret {a : Int64} (h : At X i .ret) (hw : Has s.dmem (s.regs.get64 .rsp) 8 a.toBitVec.toNat)
-    (k : ¬ Faults X.e X.gs false (s.regs.get64 .rsp) 8 → X.Fin n (.next ⟨put s .rsp (s.regs.get64 .rsp + 8) s.status, a⟩)) :
-    X.Sf (n + 1) i s := by
-  mi h
-  unfold MachineData.load
-  refine ⟨fun _ => X.dead, fun hn => ?_⟩
-  have hw : Mem.loadInt s.dmem (s.regs.get64 .rsp) Width.W64.bytes = _ := hw
-  simp only [hw]
-  rw [BitVec.ofInt_natCast, show BitVec.ofNat Width.W64.bits a.toBitVec.toNat = a.toBitVec from BitVec.ofNat_toNat ..]
-  exact k hn
+theorem ret_yields {W : Cpu.World} (hW : Fits X.e X.gs W) {a : Cpu.Word} (hw : Has s.mem (s.get .rsp) 8 a.toNat) {Q : Unit → Cpu.State → Prop}
+    (h : ¬ Faults X.e X.gs false (s.get .rsp) 8 → Q () { put s .rsp (s.get .rsp + 8) s.flags with pc := a }) : Yields Cpu.Instr.ret.run W s Q := by
+  refine .bind (.get (.bind (.read (.bind (Yields.pop hW fun hn x hx => .modify ?_)))))
+  rw [hx _ hw, BitVec.ofNat_toNat, BitVec.setWidth_eq]; exact h hn
 
-theorem ret_inv {a : Int64} (h : At X i .ret) (hs : ¬ X.R.hand ⟨s, X.pc i, X.gs, X.rs, X.out⟩) (hw : Has s.dmem (s.regs.get64 .rsp) 8 a.toBitVec.toNat)
-    (hn : ¬ Faults X.e X.gs false (s.regs.get64 .rsp) 8) (k : X.Sf (n + 1) i s) :
-    X.Fin n (.next ⟨put s .rsp (s.regs.get64 .rsp + 8) s.status, a⟩) := by
+theorem s_ret {a : Cpu.Word} (h : At X i .ret) (hw : Has s.mem (s.get .rsp) 8 a.toNat)
+    (k : ¬ Faults X.e X.gs false (s.get .rsp) 8 → X.From n a (put s .rsp (s.get .rsp + 8) s.flags)) : X.Sf (n + 1) i s :=
+  go h fun _ _ _ hW => ret_yields (s := { s with pc := X.pc (i + 1) }) hW hw (Q := fun _ t => X.From n t.pc t) k
+
+theorem run_bind {α β : Type} {x : Cpu.M α} {f : α → Cpu.M β} {W : Cpu.World} {s t : Cpu.State} {a : α} (h : x W s = some (a, t)) : (x >>= f) W s = f a W t := by
+  show (x W s).bind _ = _; rw [h]; rfl
+
+open scoped Classical in
+theorem ret_inv {a : Cpu.Word} (h : At X i .ret) (hs : ¬ X.R.hand ⟨{ s with pc := X.pc i }, X.gs, X.rs, X.out⟩) (hw : Has s.mem (s.get .rsp) 8 a.toNat)
+    (hn : ¬ Faults X.e X.gs false (s.get .rsp) 8) (k : X.Sf (n + 1) i s) : X.From n a (put s .rsp (s.get .rsp + 8) s.flags) := by
   obtain ⟨len, rel, hh⟩ := h
-  have k := k.resolve_left hs
-  have k : wp X.e X.gs (X.Fin n) ((I.ret.dec len rel).run s (X.pc i)) := wp_iff.mpr fun o ho => by
-    cases o with
-    | next t => exact k.2.2 _ (.next hh.code ho)
-    | fault => exact X.dead
-    | wild => exact k.2.2 _ (.wild hh.code ho)
-  simp only [I.dec, ins, Dec.run, Op.interp, Instr.interp, wp] at k
-  unfold Operation.interp at k
-  dsimp only at k
-  unfold MachineData.load at k
-  have k := k.2 hn
-  have hw : Mem.loadInt s.dmem (s.regs.get64 .rsp) Width.W64.bytes = _ := hw
-  simp only [hw] at k
-  rw [BitVec.ofInt_natCast, show BitVec.ofNat Width.W64.bits a.toBitVec.toNat = a.toBitVec from BitVec.ofNat_toNat ..] at k
-  exact k
+  let W : Cpu.World := ⟨fun w b => decide ((∃ g ∈ X.gs, g.Has b) ∨ w = true ∧ X.e.text.Has b), s.flags, 0, false, fun _ => 0⟩
+  have hW : Fits X.e X.gs W := fun _ _ => decide_eq_true_iff
+  let s' : Cpu.State := { s with pc := X.pc i + .ofNat 64 len }
+  have open_ : Cpu.access false (s.get .rsp) (64 / 8) W s' = some ((), s') := by
+    show (if _ then failure else pure () : Cpu.M Unit) W s' = _
+    rw [if_neg]
+    · rfl
+    · intro h
+      obtain ⟨i, hi, h⟩ := List.any_eq_true.mp h
+      exact hn ⟨i, List.mem_range.mp hi, of_decide_eq_true ((Bool.or_false _).symm.trans ((congrArg _ (Bool.and_false _)).symm.trans h))⟩
+  obtain ⟨t, ht⟩ : ∃ t, Cpu.Instr.ret.run W s' = some ((), t) := by
+    have h1 : Cpu.load 64 (s'.reg 4) W s' = some (_, s') := (run_bind open_).trans rfl
+    have h2 : Cpu.popWord W s' = some (_, _) := (run_bind rfl).trans ((run_bind h1).trans ((run_bind rfl).trans rfl))
+    exact ⟨_, (run_bind rfl).trans ((run_bind rfl).trans ((run_bind h2).trans rfl))⟩
+  obtain rfl := ret_yields (s := s') hW hw (Q := fun _ t => t = _) (fun _ => rfl) () t ht
+  refine Then.back (((k.2.resolve_left hs) { procs := [] } 0 ⟨_, bare X.gs, none⟩ ⟨⟨rfl, rfl⟩, fun h => absurd rfl h, .inr ⟨rfl, rfl⟩, nofun⟩).2 _
+    (.next hh.code (fun w x => (hW w x).trans (or_congr_left bare_has.symm)) ht)) rfl rfl
 
 end Soulgem.C

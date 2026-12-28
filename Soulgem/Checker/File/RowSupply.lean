@@ -32,10 +32,10 @@ theorem filled_names (h : GateR.Red.Filled M m) : GateR.Red.Filled M (withNames 
   have u : GateR.Red.cellU (withNames m m') = GateR.Red.cellU m := rfl
   exact ⟨fun c h1 h2 h3 i => (withNames_ne h3 i).trans (h.same c h1 h2 h3 i), h.first, fun j hj => ⟨(h.rows j hj).type, fun h' => ((h.rows j hj).rule h').imp id fun ⟨a, b, q⟩ => ⟨a, b, q.row, q.tag, q.rule, q.fields, q.side⟩⟩, h.owned, h.values⟩
 
-theorem rows_supply {G : Ghost} (K : Gated M f w Φ) (S : Says C M f) (hB : C.B = theBlocks Φ) (pr : Φ.Proper) (fr : Fresh M) (Rw : Rowed M)
+theorem rows_supply {G : Ghost} (K : Gated M f w Φ) (S : Says C M f) (pr : Φ.Proper) (fr : Fresh M) (Rw : Rowed M)
     (h : SharedBut M m) (v : SameValues M m False) (N : FileNames M nm G)
     (Pt : GateR.Points M (rd m .ci)) (Br : GateR.Brought M w (rd m .ci) G) :
-    ((∀ v, 1 < v → R.Is m v → FormOk m G C.B v) → RedRows m G C.B) ∧ TypeTab Φ m G := by
+    ((∀ v, 1 < v → R.Is m v → FormOk C.B m G v) → RedRows m G C.B) ∧ TypeTab Φ m G := by
   obtain ⟨M₀, e0, Fl, L⟩ := Rw
   have S₀ : Stores M₀ w f.decls := K.stores.same fun c hc => funext (e0 c (by revert c; decide))
   have K₀ : Fixes M M₀ := .of (fun c hc i => e0 c (by revert c; decide) i) fun i _ => e0 .gl (by decide) i
@@ -79,8 +79,8 @@ theorem rows_supply {G : Ghost} (K : Gated M f w Φ) (S : Says C M f) (hB : C.B 
     rw [e] at h4 ⊢
     exact (v (j + 1) (by omega) (by omega) (by omega) (.inr fun o => by unfold OfProof at o; omega)).trans (e1 .cp (by decide) _).symm
   constructor
-  · rw [hB]; intro hf
-    have R₁ := GateR.Red.red_rows (C := C) S₀ rfl K.passed F₀ T₀ Rd Fl Pt pr Rd Br S.pf fun v h1 hv => by
+  · intro hf
+    have R₁ := GateR.Red.red_rows (C := C) S₀ rfl K.passed F₀ T₀ Rd Fl Pt C.facts Rd Br S.pf fun v h1 hv => by
       have := hv.2; rw [R.nv, gl, fr.counters.eval.1] at this; omega
     refine SameRows.defs (m := m₁) (G := G) ⟨funext₂ fun a i => ?_, funext₂ fun a i => cells .ru (by decide) _, rfl, rfl⟩
       (fun c hc => cells c (by revert c; decide)) cp R₁ hf

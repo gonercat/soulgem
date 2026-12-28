@@ -13,7 +13,7 @@ def has (fs : Facts) (p : Pl) (x : Val) : Bool :=
 
 def bd (fs : Facts) (v : Nat) : Exp → Nat → Bool
   | .lit n, k => n < 2 ^ k
-  | .load c _, k => (wd c).bits ≤ k
+  | .load c _, k => wd c ≤ k
   | .low j a, k => j ≤ k || bd fs v a k
   | .shr j a, k => bd fs v a (k + j)
   | .and a b, k => bd fs v a k || bd fs v b k
@@ -27,46 +27,49 @@ def Opd.pl (dep : Nat) : Opd → Option Pl
   | .sl d => if d < dep ∧ (dep - d) % 8 = 0 then some (.s ((dep - d) / 8)) else none
   | .m _ => none
 
-def baseH (fs : Facts) (b : Reg64) (n : Nat) (d : Nat) : Bool :=
+def baseH (fs : Facts) (b : Gpr) (n : Nat) (d : Nat) : Bool :=
   fs.anyK fun | .at p (.e _ (.lit B)) => p = .r b && B + d = n | _ => false
 
 def cellH (L : Lay) (fs : Facts) (a : Ad) (c : Col) (v : Nat) (i : Exp) : Bool :=
   match a.x with
   | some (x, w) => baseH fs a.b (L.base c) a.d &&
-    ((w.bytes = L.step c && ((has fs (.r x) (.e v i) && bd fs v i 32) || has fs (.r x) (.e v (.low 32 i)))) ||
-      fs.anyK fun | .at p (.sc j v' i') => p = .r x && v' = v && i' = i && 2 ^ j * w.bytes = L.step c | _ => false)
+    ((w / 8 = L.step c && ((has fs (.r x) (.e v i) && bd fs v i 32) || has fs (.r x) (.e v (.low 32 i)))) ||
+      fs.anyK fun | .at p (.sc j v' i') => p = .r x && v' = v && i' = i && 2 ^ j * (w / 8) = L.step c | _ => false)
   | none => match i with
     | .lit n => n < 2 ^ 32 && baseH fs a.b (L.pl c n) a.d
     | _ => false
 
-def opH (L : Lay) (dep : Nat) (fs : Facts) (w : Width) (o : Opd) (v : Nat) (e : Exp) : Bool :=
+def opH (L : Lay) (dep : Nat) (fs : Facts) (w : Nat) (o : Opd) (v : Nat) (e : Exp) : Bool :=
   match o with
   | .m a => match e with
     | .load c i => wd c = w && cellH L fs a c v i
-    | .low 32 (.load c i) => w = .W32 && wd c = .W64 && cellH L fs a c v i
-    | .shr 32 (.load c i) => w = .W32 && wd c = .W64 && 4 ≤ a.d && cellH L fs { a with d := a.d - 4 } c v i
-    | .text k i => 8 * k = w.bits && L.step .tx = 1 && cellH L fs a .tx v i
+    | .low 32 (.load c i) => w = 32 && wd c = 64 && cellH L fs a c v i
+    | .shr 32 (.load c i) => w = 32 && wd c = 64 && 4 ≤ a.d && cellH L fs { a with d := a.d - 4 } c v i
+    | .text k i => 8 * k = w && L.step .tx = 1 && cellH L fs a .tx v i
     | _ => false
-  | .sl d => w = .W64 && match Opd.pl dep (.sl d) with | some p => has fs p (.e v e) | none => false
+  | .sl d => w = 64 && match Opd.pl dep (.sl d) with | some p => has fs p (.e v e) | none => false
   | o => match o.pl dep with
-    | some p => has fs p (.e v e) && (w = .W64 || bd fs v e 32)
+    | some p => has fs p (.e v e) && (w = 64 || bd fs v e 32)
     | none => false
 
 def sumH (fs : Facts) (v : Nat) (a : Ad) (e : Exp) : Bool :=
-  let h (r : Reg64) (x : Exp) := has fs (.r r) (.e v x)
+  let h (r : Gpr) (x : Exp) := has fs (.r r) (.e v x)
   match a, e with
   | ⟨b, none, n⟩, .add x (.lit k) => n = k && h b x
   | ⟨b, none, n⟩, .sub x (.lit k) => k ≤ 2 ^ 64 && n = 2 ^ 64 - k && h b x
-  | ⟨b, some (i, .W8), 0⟩, .add x y => (h b x && h i y) || (h b y && h i x)
+  | ⟨b, some (i, 8), n⟩, .add x y => (n = 0 && ((h b x && h i y) || (h b y && h i x))) ||
+    match x, y with
+    | .add x y, .lit k => n = k && ((h b x && h i y) || (h b y && h i x))
+    | _, _ => false
   | _, _ => false
 
 def just (L : Lay) (dep : Nat) (fs : Facts) (c : I) : Val → Bool
   | .e v e =>
-    let h (r : Reg64) (x : Exp) := has fs (.r r) (.e v x)
-    let o (q : Opd) (x : Exp) := opH L dep fs .W64 q v x
+    let h (r : Gpr) (x : Exp) := has fs (.r r) (.e v x)
+    let o (q : Opd) (x : Exp) := opH L dep fs 64 q v x
     match c with
-    | .mov w _ q => (w = .W32 || w = .W64) && (opH L dep fs w q v e || (w = .W32 && match e, q with | .low 32 x, .r a => h a x | _, _ => false) ||
-        (w = .W64 && match e, q with | .shl 0 x, .r a | .shr 0 x, .r a => h a x | _, _ => false))
+    | .mov w _ q => (w = 32 || w = 64) && (opH L dep fs w q v e || (w = 32 && match e, q with | .low 32 x, .r a => h a x | _, _ => false) ||
+        (w = 64 && match e, q with | .shl 0 x, .r a | .shr 0 x, .r a => h a x | _, _ => false))
     | .big _ n => match e with | .lit k => n = k && n < 2 ^ 64 | _ => false
     | .bin f d q => match f, e with
       | .add, .add x y => (h d x && o q y) || (h d y && o q x)
@@ -87,18 +90,18 @@ def just (L : Lay) (dep : Nat) (fs : Facts) (c : I) : Val → Bool
     | .lea4 _ a => match e with | .low 32 e => sumH fs v a e | _ => false
     | .tz _ a => match e with | .ctz x => h a x && fs.anyK (eqF (.nz v x)) | _ => false
     | .cnt _ a => match e with | .pop x => h a x | _ => false
-    | .zx _ a => match e with | .load c i => wd c = .W8 && cellH L fs a c v i | _ => false
+    | .zx _ a => match e with | .load c i => wd c = 8 && cellH L fs a c v i | _ => false
     | _ => false
   | .sc j v e =>
-    let h (r : Reg64) := (has fs (.r r) (.e v e) && bd fs v e 32) || has fs (.r r) (.e v (.low 32 e))
+    let h (r : Gpr) := (has fs (.r r) (.e v e) && bd fs v e 32) || has fs (.r r) (.e v (.low 32 e))
     match c with
     | .shi true d k => j = k && 0 < k && k < 32 && h d
-    | .lea _ ⟨b, some (i, .W8), 0⟩ => j = 1 && b = i && h b
+    | .lea _ ⟨b, some (i, 8), 0⟩ => j = 1 && b = i && h b
     | _ => false
   | .old _ => false
 
-def I.dst (dep : Nat) : I → Option (Reg64 × Option Pl)
-  | .mov w d o => some (d, if w = .W64 then o.pl dep else none)
+def I.dst (dep : Nat) : I → Option (Gpr × Option Pl)
+  | .mov w d o => some (d, if w = 64 then o.pl dep else none)
   | .big d n => some (d, if n < 2 ^ 64 then some (.n n) else none)
   | .bin _ d _ | .shi _ d _ | .shx _ d _ _ | .lea d _ | .lea4 d _ | .tz d _ | .cnt d _ | .zx d _ => some (d, none)
   | _ => none
@@ -122,7 +125,7 @@ def step (L : Lay) (code : Nat → Option I) (hs : List Val) (st : St) : Option 
     if a ≠ .rsp ∧ st.dep % 8 = 0 ∧ new ≠ [] then
       some ⟨st.i + 1, true, st.dep - 8, new.appK (kill (.r a) (kill (.r .rsp) st.fs))⟩
     else none
-  | some (.st .W64 (.sl d) (.r a)) =>
+  | some (.st 64 (.sl d) (.r a)) =>
     if d < st.dep ∧ (st.dep - d) % 8 = 0 ∧ st.dep ≤ maxDep then
       let k := (st.dep - d) / 8
       some ⟨st.i + 1, true, st.dep, (copy (.r a) (.s k) st.fs).appK (kill (.s k) st.fs)⟩
@@ -170,7 +173,7 @@ def setF (k x v : Nat) (e : Exp) (fs : Facts) : Facts :=
   (fs.filterMapK (Fact.sub v e k x)).appK <| fs.filterK (Fact.test fun v e => !Nat.beq v k || e.noVar x)
 
 def storeF (c : Col) (v : Nat) (i e : Exp) (fs : Facts) : Facts :=
-  (if i.noCol c && bd fs v e (wd c).bits then
+  (if i.noCol c && bd fs v e (wd c) then
     fs.filterMapK fun f => Fact.casesOn (motive := fun _ => Option Fact) f
       (fun p y => Val.casesOn (motive := fun _ => Option Fact) y (fun v' e' => onlyIf (same v' v e' e) (.at p (.e v (.load c i)))) (fun _ _ _ => none) (fun _ => none))
       (fun _ _ _ => none) (fun _ _ => none)
@@ -243,10 +246,10 @@ def Opd.imm : Opd → Bool
   | .i _ => true
   | _ => false
 
-def testH (L : Lay) (dep : Nat) (fs : Facts) (v : Nat) (p : Reg64) (q : Opd) (a : Exp) : Bool :=
+def testH (L : Lay) (dep : Nat) (fs : Facts) (v : Nat) (p : Gpr) (q : Opd) (a : Exp) : Bool :=
   (q = .r p && has fs (.r p) (.e v a)) ||
     match a with
-    | .low k x => k ≤ 64 && has fs (.r p) (.e v x) && opH L dep fs .W64 q v (.lit (2 ^ k - 1))
+    | .low k x => k ≤ 64 && has fs (.r p) (.e v x) && opH L dep fs 64 q v (.lit (2 ^ k - 1))
     | _ => false
 
 def branch (L : Lay) (code : Nat → Option I) (v : Nat) (c : Cnd) (st : St) : Option Two :=
@@ -257,7 +260,7 @@ def branch (L : Lay) (code : Nat → Option I) (v : Nat) (c : Cnd) (st : St) : O
     let ab : Option (Exp × Exp) := match c with | .eq a b | .lt a b => some (a, b) | _ => none
     match code st.i, ab with
     | some (.cmp w p q), some (a, b) =>
-      if p.imm = true ∨ ¬ (w = .W32 ∨ w = .W64) then none
+      if p.imm = true ∨ ¬ (w = 32 ∨ w = 64) then none
       else if opH L st.dep st.fs w p v a && opH L st.dep st.fs w q v b then go true
       else if opH L st.dep st.fs w p v b && opH L st.dep st.fs w q v a then go false
       else none
@@ -288,19 +291,19 @@ def chkC (L : Lay) (code : Nat → Option I) (v : Nat) : Nat → Cnd → HC → 
     | _, _ => none
   | _, _, _, _ => none
 
-def valH (fs : Facts) (w : Width) (o : Opd) (v : Nat) (e : Exp) : Bool :=
+def valH (fs : Facts) (w : Nat) (o : Opd) (v : Nat) (e : Exp) : Bool :=
   match o with
   | .r a => has fs (.r a) (.e v e)
-  | .i n => n < 2 ^ 31 && n < 2 ^ (w.bits - 1) && has fs (.n n) (.e v e)
+  | .i n => n < 2 ^ 31 && n < 2 ^ (w - 1) && has fs (.n n) (.e v e)
   | _ => false
 
 /-- A compiled function: entry, arity, saved registers, result, locals, stack check. -/
 structure FnI where
   entry : Nat
   n : Nat
-  par : List (Reg64 × Nat)
-  keep : List Reg64
-  res : Reg64
+  par : List (Gpr × Nat)
+  keep : List Gpr
+  res : Gpr
   zero : List Nat
   deep : Bool
 
@@ -313,7 +316,7 @@ structure Prg where
   quit : Nat
   P : Fn → Stmt
 
-def keepF (keep : List Reg64) (dep : Nat) (fs : Facts) : Facts :=
+def keepF (keep : List Gpr) (dep : Nat) (fs : Facts) : Facts :=
   fs.filterK fun f => f.test (fun _ e => e.noLoad) && match f with
     | .at (.r a) _ => keep.anyK (· = a)
     | .at (.s k) _ => 8 * k ≤ dep
@@ -381,10 +384,10 @@ def fin (D : Prg) (F : FnI) (st : St) : Bool :=
 
 /-- Bytes left when a function gives up at entry. The stack starts at a multiple of 2^32. -/
 def SPARE : Nat := 2 ^ 20
-def lookAt (quit : Nat) : List I := [.cmp .W32 (.r .rsp) (.i SPARE), .jcc .b quit]
+def lookAt (quit : Nat) : List I := [.cmp 32 (.r .rsp) (.i SPARE), .jcc .b quit]
 def FnI.body (F : FnI) : Nat := bif F.deep then F.entry + 2 else F.entry
 def looks (D : Prg) (F : FnI) : Bool :=
-  !F.deep || D.code F.entry = some (.cmp .W32 (.r .rsp) (.i SPARE)) && D.code (F.entry + 1) = some (.jcc .b D.quit)
+  !F.deep || D.code F.entry = some (.cmp 32 (.r .rsp) (.i SPARE)) && D.code (F.entry + 1) = some (.jcc .b D.quit)
 
 def start (F : FnI) : St :=
   ⟨F.body, false, 0, F.par.mapK (fun p => .at (.r p.1) (.e 0 (.var p.2))) ++ F.keep.mapK (fun a => .at (.r a) (.old a)) ++

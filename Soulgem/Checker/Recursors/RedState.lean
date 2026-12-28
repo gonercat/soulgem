@@ -12,12 +12,10 @@ set_option autoImplicit true
 
 namespace Soulgem.R
 
-open Metalean
-
 variable {Φ : Table}
 
 /-- Every typed `s` equals `r`, and stays so in larger worlds. -/
-def Steps (B : Blocks Φ) (s r : Tree) : Prop := ∀ w : World B, w.Good s → w.Red s r
+def Steps (B : Judge Φ) (s r : Tree) : Prop := ∀ w : World B, w.Good s → w.Red s r
 
 section
 variable (m : Mem) (G : Ghost)
@@ -38,14 +36,14 @@ inductive Right (Φ : Table) (c : Name) (x : Nat) (us : List RawLevel) (before f
 def Places (a : Nat) (before mid : List Tree) : Prop :=
   before.length = rr m a 1 ∧ (before ++ mid).length + 1 = rr m a 0 ∧ ∀ t ∈ before ++ mid, t.Closed
 
-structure RuleOk (B : Blocks Φ) (x : Nat) (c : Name) : Prop where
+structure RuleOk (B : Judge Φ) (x : Nat) (c : Name) : Prop where
   low : rr m (ru m x 0) 1 < rr m (ru m x 0) 0
   side : if ru m x 3 = 0 then 3 < rr m (ru m x 0) 1 else Closes G Φ c (ru m x 3 - 1)
   rule : ∀ k, G.name (ru m x 1) = some k → ∀ ls lk before mid pf fs r, Places m (ru m x 0) before mid →
     (∀ t ∈ pf ++ fs, t.Closed) → fs.length = ru m x 2 → (pf ++ fs).length = rr m (ru m x 1) 3 / 2 → Right m G Φ c x ls before fs r →
     Steps B ((Tree.const c ls).apps (before ++ mid ++ [(Tree.const k lk).apps (pf ++ fs)])) r
 
-def EtaOk (B : Blocks Φ) (a x : Nat) (c : Name) : Prop :=
+def EtaOk (B : Judge Φ) (a x : Nat) (c : Name) : Prop :=
   ∃ S, G.name (rr m a 3 / 4) = some S ∧ ∀ ls before mid e r, Places m a before mid → e.Closed →
     Right m G Φ c x ls before ((List.range (ru m x 2)).map fun i => .proj S i e) r →
     Steps B ((Tree.const c ls).apps (before ++ mid ++ [e])) r
@@ -53,11 +51,11 @@ def EtaOk (B : Blocks Φ) (a x : Nat) (c : Name) : Prop :=
 def under (D : Tree) (ps : List Name) (us : List RawLevel) (ts : List Tree) : Tree :=
   (D.instL ps us).close (pushT ts fun _ => .sort .zero) 0
 
-def KEv {B : Blocks Φ} (D U : Tree) (ps kps : List Name) (S : Name) (np : Nat) (ls : List RawLevel) (ts : List Tree) (w : World B) : Prop :=
+def KEv {B : Judge Φ} [B.Lawful] (D U : Tree) (ps kps : List Name) (S : Name) (np : Nat) (ls : List RawLevel) (ts : List Tree) (w : World B) : Prop :=
   ∃ ls' as M, w.Red (under D ps ls ts) ((Tree.const S ls').apps as) ∧ (∀ a ∈ as, a.Closed) ∧ np ≤ as.length ∧
     w.Red (under U kps ls' (as.take np)) M ∧ w.Same ((Tree.const S ls').apps as) M
 
-def KOk (B : Blocks Φ) (a x : Nat) (c : Name) : Prop :=
+def KOk (B : Judge Φ) [B.Lawful] (a x : Nat) (c : Name) : Prop :=
   ∃ ps A D k kps kA S U, Φ.typeOf c = some (ps, A) ∧ G.term (rr m a 3 / 4) = some D ∧ (∀ i, D.reads i → i < rr m a 0 - 1) ∧
     G.name (ru m x 1) = some k ∧ Φ.typeOf k = some (kps, kA) ∧ G.name (ru m x 6) = some S ∧ G.term (ru m x 5) = some U ∧
     (∀ i, U.reads i → i < ru m x 7) ∧ ∀ (w : World B) ls before mid e f, Places m a before mid → e.Closed → w.Good ((Tree.const c ls).apps (before ++ mid ++ [e])) →
@@ -69,35 +67,35 @@ def KOk (B : Blocks Φ) (a x : Nat) (c : Name) : Prop :=
         w.Red ((Tree.const c ls).apps (before ++ mid ++ [e])) f)
 
 /-- `a` is a type with one constructor. -/
-def StructOk (B : Blocks Φ) (a : Nat) (S : Name) : Prop := ∀ k, G.name (rr m a 1 - 1) = some k → ∀ ls as i,
+def StructOk (B : Judge Φ) (a : Nat) (S : Name) : Prop := ∀ k, G.name (rr m a 1 - 1) = some k → ∀ ls as i,
   (∀ t ∈ as, t.Closed) → ∀ h : rr m a 2 + i < as.length, Steps B (.proj S i ((Tree.const k ls).apps as)) as[rr m a 2 + i]
 
-def DefOk (B : Blocks Φ) (a : Nat) (c : Name) : Prop :=
+def DefOk (B : Judge Φ) (a : Nat) (c : Name) : Prop :=
   Closes G Φ c (rd m .cp (rd m .ci a) - 1) ∧
     ∀ us r, Inst G Φ c (rd m .cp (rd m .ci a) - 1) us r → Steps B (.const c us) r
 
-def FormOk (B : Blocks Φ) (v : Nat) : Prop := ∀ c, c = .m2 ∨ c = .m3 → rd m c v ≠ 0 → Ok (B := B) m G (Of m G v) (rd m c v)
-
-structure RedRows (B : Blocks Φ) : Prop where
+structure RedRows (B : Judge Φ) [B.Lawful] : Prop where
   rules : ∀ x c, G.name (ru m x 0) = some c → rr m (ru m x 0) 0 ≠ 0 → RuleOk m G B x c
   etas : ∀ a c, G.name a = some c → rr m a 0 ≠ 0 → rr m a 3 % 4 = 1 → ru m (rr m a 2) 0 = a → EtaOk m G B a (rr m a 2) c
   ks : ∀ a c, G.name a = some c → rr m a 0 ≠ 0 → rr m a 3 % 4 = 2 → ru m (rr m a 2) 0 = a → KOk m G B a (rr m a 2) c
   sizes : ∀ a S, G.name a = some S → rr m a 0 = 0 → rr m a 1 ≠ 0 → rr m a 3 / 2 ≠ 0 → ∀ (w : World B) ls as,
-    w.Good ((Tree.const S ls).apps as) → w.StructAt S (rr m a 3 / 2 - 1) ((Tree.const S ls).apps as)
+    w.Good ((Tree.const S ls).apps as) → w.Struct S (rr m a 3 / 2 - 1) (w.tm ((Tree.const S ls).apps as))
   structs : ∀ a S, G.name a = some S → rr m a 0 = 0 → rr m a 1 ≠ 0 → StructOk m G B a S
   defs : ∀ a c, G.name a = some c → rd m .ck (rd m .ci a) = 4 → rd m .cp (rd m .ci a) ≠ 0 → DefOk m G B a c
-  forms : ∀ v, 1 < v → Is m v → FormOk m G B v
+  forms : ∀ v, 1 < v → Is m v → FormOk B m G v
 
 end
 
 /-- The tables hold the rows of reduction; no other table speaks of the forms. -/
-class Forms (B : Blocks Φ) [Tabs B] : Prop where
+class Forms (B : Judge Φ) [B.Lawful] [Tabs B] : Prop where
   get : ∀ {m G}, Tabs.holds B m G → RedRows m G B
   put : ∀ {m G c v r}, c = .m2 ∨ c = .m3 → Core m G B → (r ≠ 0 → 1 < v ∧ Is m v ∧ Ok (B := B) m G (Of m G v) r) →
     Tabs.holds B m G → Tabs.holds B (wr m c v r) G
 
+instance {B : Judge Φ} [B.Lawful] [Tabs B] [Forms B] : Memos B := ⟨fun h => (Forms.get h).forms, Forms.put⟩
+
 section
-variable (B : Blocks Φ) [Tabs B] (P : Fn → Stmt) (n : Nat)
+variable (B : Judge Φ) [Tabs B] (P : Fn → Stmt) (n : Nat)
 
 def StVals (m : Mem) (p c : Nat) : Prop := ∀ j < c, Is m (rd m .st (p + j))
 
@@ -171,7 +169,6 @@ def FieldSpec : Prop := ∀ how m G a i v sp S, Inv m G B → G.name a = some S 
 /-- What reduction asks of the procedures outside it. -/
 structure RedBeside : Prop where
   conty : RedContySpec B P n
-  instkey : InstSpec B P n
   eqsame : RedSameSpec B P n
   natcall : NatcallSpec B P n
   natcon : NatconSpec B P n

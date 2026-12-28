@@ -86,7 +86,7 @@ def arrays : Nat → Exp
   | 125 => .load .ci i
   | 127 => .load .gl (.add i (n 128))
   | 128 => .load .gl (.add i (n 200))
-  | 129 => cell .gd 3 7
+  | 129 => .low 1 (cell .gd 3 7)
   | _ => n 0
 
 def program : Stmt := RO.Stmt.tr cols arrays 0 GateW.table

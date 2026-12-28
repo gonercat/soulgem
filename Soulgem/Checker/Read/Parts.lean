@@ -16,19 +16,21 @@ def NameOk (m : Mem) (i : Nat) : Prop := (rd m .nm (4 * i) = 1 ∧
   rd m .nm (4 * i + 1) < i
 
 def LevelOk (m : Mem) (i : Nat) : Prop := (rd m .rl i / 2 ^ 62 = 1 → left (rd m .rl i) ≤ lastName m) ∧
-  (rd m .rl i / 2 ^ 62 ≠ 1 → left (rd m .rl i) < i) ∧ (2 ≤ rd m .rl i / 2 ^ 62 → right (rd m .rl i) < i)
+  (rd m .rl i / 2 ^ 62 ≠ 1 → left (rd m .rl i) < i) ∧ (2 ≤ rd m .rl i / 2 ^ 62 → right (rd m .rl i) < i) ∧
+  (levelOf m i).depth ≤ rd m .dp i
 
 structure Like (M m : Mem) : Prop where
   kept : ∀ c ∈ frozenCols, ∀ i, rd m c i = rd M c i
   rl : ∀ i < levelCount M, rd m .rl i = rd M .rl i
+  dp : ∀ i < levelCount M, rd m .dp i = rd M .dp i
   gl : ∀ i ∈ fileCounters, rd m .gl i = rd M .gl i
   low : ∀ i < 2 ^ 30, rd m .nd i = rd M .nd i ∧ rd m .mk i = rd M .mk i
 
 theorem Like.symm {M m : Mem} (h : Like M m) : Like m M :=
-  ⟨fun c hc i => (h.kept c hc i).symm, fun i hi => (h.rl i (by rw [levelCount, h.gl 35 (by decide)] at hi; exact hi)).symm, fun i hi => (h.gl i hi).symm, fun i hi => ⟨(h.low i hi).1.symm, (h.low i hi).2.symm⟩⟩
+  ⟨fun c hc i => (h.kept c hc i).symm, fun i hi => (h.rl i (by rw [levelCount, h.gl 35 (by decide)] at hi; exact hi)).symm, fun i hi => (h.dp i (by rw [levelCount, h.gl 35 (by decide)] at hi; exact hi)).symm, fun i hi => (h.gl i hi).symm, fun i hi => ⟨(h.low i hi).1.symm, (h.low i hi).2.symm⟩⟩
 
 theorem Like.toKept {M m : Mem} (h : Like M m) : Fixes M m :=
-  ⟨fun c hc => h.kept c (List.mem_append_left _ hc), h.gl 144 (by decide), h.rl, Nat.le_of_eq (h.gl 35 (by decide)).symm⟩
+  ⟨fun c hc => h.kept c (List.mem_append_left _ hc), h.gl 144 (by decide), h.rl, h.dp, Nat.le_of_eq (h.gl 35 (by decide)).symm⟩
 
 theorem Like.held {M m : Mem} (h : Like M m) {e : Nat} {t : Tree} (he : e < 2 ^ 30) (ht : Held M e t) : Held m e t :=
   ht.move h.toKept fun i hi => h.toKept.cells_low (by omega) (h.low i (by omega))
@@ -38,42 +40,59 @@ theorem Like.frozen {M m : Mem} (h : Like M m) (v : Nat) : (Frozen m v ↔ Froze
     h.kept .rc (by decide), and_self]
 
 theorem Like.trans {M m m' : Mem} (h' : Like m m') (h : Like M m) : Like M m' :=
-  ⟨fun c hc i => (h'.kept c hc i).trans (h.kept c hc i), fun i hi => (h'.rl i (by rw [levelCount, h.gl 35 (by decide)]; exact hi)).trans (h.rl i hi), fun i hi => (h'.gl i hi).trans (h.gl i hi),
+  ⟨fun c hc i => (h'.kept c hc i).trans (h.kept c hc i), fun i hi => (h'.rl i (by rw [levelCount, h.gl 35 (by decide)]; exact hi)).trans (h.rl i hi), fun i hi => (h'.dp i (by rw [levelCount, h.gl 35 (by decide)]; exact hi)).trans (h.dp i hi), fun i hi => (h'.gl i hi).trans (h.gl i hi),
     fun i hi => ⟨(h'.low i hi).1.trans (h.low i hi).1, (h'.low i hi).2.trans (h.low i hi).2⟩⟩
 
-theorem Like.trans' {M m m' : Mem} (h : Like M m) (h1 : ∀ c ∈ .rl :: frozenCols, ∀ i, rd m' c i = rd m c i)
+theorem Like.trans' {M m m' : Mem} (h : Like M m) (h1 : ∀ c ∈ .dp :: .rl :: frozenCols, ∀ i, rd m' c i = rd m c i)
     (h2 : ∀ i ∈ fileCounters, rd m' .gl i = rd m .gl i) (h3 : ∀ i < 2 ^ 30, rd m' .nd i = rd m .nd i ∧ rd m' .mk i = rd m .mk i) :
-    Like M m' := Like.trans ⟨fun c hc => h1 c (.tail _ hc), fun i _ => h1 .rl (.head _) i, h2, h3⟩ h
+    Like M m' := Like.trans ⟨fun c hc => h1 c (.tail _ (.tail _ hc)), fun i _ => h1 .rl (by decide) i, fun i _ => h1 .dp (by decide) i, h2, h3⟩ h
 
 theorem Nodes.like {m0 m : Mem} {l : Loc} {F n0 : Nat} {τ : State} (N : Nodes m0 m l F n0 τ) : Like m0 m :=
-  ⟨fun c hc => N.kept c ((by decide : ∀ c ∈ frozenCols, c ∉ written) c hc), fun i _ => N.kept .rl (by decide) i,
+  ⟨fun c hc => N.kept c ((by decide : ∀ c ∈ frozenCols, c ∉ written) c hc), fun i _ => N.kept .rl (by decide) i, fun i _ => N.kept .dp (by decide) i,
     fun i _ => N.kept .gl (by decide) i, N.low⟩
 
-/-! Name `v` of the file has a row if bit `2 ^ 30 + v` of `rb` is set, and the place of that bit is the row number. -/
+/-! Bit `NAME + v` of `rb` is set if name `v` of the file has a row of its own, and the place of that bit is the row number. If an
+earlier line has the same name, name `v` shares the row of that one: cell `2 ^ 31 + v` of `nm` has the distance between the two. -/
 
-def nameNo (v : Exp) : Exp := .add (c (2 ^ 30)) v
+/-- The numbers of nodes are below it. -/
+def NAME : Nat := 2 ^ 33
+
+def nameTo (v : Exp) : Exp := place (.add (c NAME) v)
+def nameNo (v : Exp) : Exp := .sub (.add (c NAME) v) (.load .nm (.add (c (2 ^ 31)) v))
 def nameRow (v : Exp) : Exp := place (nameNo v)
-def HasRow (m : Mem) (v : Nat) : Prop := Frozen m (2 ^ 30 + v)
-def nameAt (m : Mem) (v : Nat) : Nat := placeOf m (2 ^ 30 + v)
+/-- How many rows the names before `v` have. -/
+def namesTo (m : Mem) (v : Nat) : Nat := placeOf m (NAME + v)
+def firstOf (m : Mem) (v : Nat) : Nat := (nameNo (.lit v)).eval m fun _ => 0
+def HasRow (m : Mem) (v : Nat) : Prop := Frozen m (firstOf m v)
+def nameAt (m : Mem) (v : Nat) : Nat := placeOf m (firstOf m v)
 
-theorem nameNo_eval {m : Mem} {l : Loc} {e : Exp} {v : Nat} (h : e.eval m l = v) (hv : v < 2 ^ 32) :
+theorem nameTo_eval {m : Mem} {l : Loc} {e : Exp} {v : Nat} (h : e.eval m l = v) (hv : v < 2 ^ 32) : (nameTo e).eval m l = namesTo m v := by
+  have q : (Exp.add (c NAME) e).eval m l = NAME + v := by simp only [c, Exp.eval, h, NAME]; omega
+  rw [nameTo, place_eval, q]; rfl
+
+theorem nameNo_eval {m : Mem} {l : Loc} {e : Exp} {v : Nat} (h : e.eval m l = v) :
     ((frozen (nameNo e)).holds m l ↔ HasRow m v) ∧ (nameRow e).eval m l = nameAt m v := by
-  have q : (nameNo e).eval m l = 2 ^ 30 + v := by simp only [nameNo, c, Exp.eval, h]; omega
-  exact ⟨frozen_holds.trans (by rw [q]; rfl), by rw [← h] at hv ⊢; show placeOf m ((nameNo e).eval m l) = _; rw [q, h]; rfl⟩
+  have q : (nameNo e).eval m l = firstOf m v := by simp only [firstOf, nameNo, c, Exp.eval, h]
+  exact ⟨frozen_holds.trans (by rw [q]; rfl), by rw [nameRow, place_eval, q]; rfl⟩
 
-theorem Like.nameAt {M m : Mem} (h : Like M m) (v : Nat) : (HasRow m v ↔ HasRow M v) ∧ nameAt m v = nameAt M v := h.frozen _
+theorem Like.nameAt {M m : Mem} (h : Like M m) (v : Nat) : (HasRow m v ↔ HasRow M v) ∧ nameAt m v = nameAt M v := by
+  have e : firstOf m v = firstOf M v := by simp only [firstOf, nameNo, c, Exp.eval, h.kept .nm (by decide)]
+  rw [HasRow, HasRow, Reader.nameAt, Reader.nameAt, e]; exact h.frozen _
+
+theorem Like.namesTo {M m : Mem} (h : Like M m) (v : Nat) : namesTo m v = namesTo M v := (h.frozen _).2
 
 structure Names (M : Mem) (N : Std.HashMap Nat Name) (n : Nat) : Prop where
   some_ : ∀ v, N[v]?.isSome ↔ v < n
-  row : ∀ v < n, HasRow M v → nameAt M v < nameAt M n ∧ N[v]? = some (nameOf M (nameAt M v))
-  valid : ∀ i < nameAt M n, i ≠ 0 → NameOk M i
-  few : (0 < n ∧ n ≤ 10 ^ 9) ∧ nameAt M n ≤ n ∧ nameAt M n ≤ lastName M + 1
+  row : ∀ v < n, HasRow M v → nameAt M v < namesTo M n ∧ N[v]? = some (nameOf M (nameAt M v))
+  valid : ∀ i < namesTo M n, i ≠ 0 → NameOk M i
+  few : (0 < n ∧ n ≤ 2 ^ 31) ∧ namesTo M n ≤ n ∧ namesTo M n ≤ lastName M + 1
 
-theorem Names.next {M : Mem} {N : Std.HashMap Nat Name} {n : Nat} {T : Name} (H : Names M N n) (hn : n < 10 ^ 9)
-    (h : HasRow M n ∧ nameAt M (n + 1) = nameAt M n + 1 ∧ nameAt M n ≤ lastName M ∧ nameOf M (nameAt M n) = T ∧ NameOk M (nameAt M n) ∨
-      ¬ HasRow M n ∧ nameAt M (n + 1) = nameAt M n) : Names M (N.insert n T) (n + 1) := by
+theorem Names.next {M : Mem} {N : Std.HashMap Nat Name} {n : Nat} {T : Name} (H : Names M N n) (hn : n < 2 ^ 31)
+    (h1 : HasRow M n → nameAt M n < namesTo M (n + 1) ∧ nameOf M (nameAt M n) = T)
+    (h2 : namesTo M (n + 1) = namesTo M n ∨ namesTo M (n + 1) = namesTo M n + 1 ∧ namesTo M n ≤ lastName M ∧ NameOk M (namesTo M n)) :
+    Names M (N.insert n T) (n + 1) := by
   have few := H.few
-  have le : nameAt M n ≤ nameAt M (n + 1) := by omega
+  have le : namesTo M n ≤ namesTo M (n + 1) := by omega
   refine ⟨fun v => ?_, fun v hv hr => ?_, fun i hi h0 => ?_, by omega⟩
   · rw [Std.HashMap.getElem?_insert]; simp only [beq_iff_eq]
     split
@@ -82,43 +101,47 @@ theorem Names.next {M : Mem} {N : Std.HashMap Nat Name} {n : Nat} {T : Name} (H 
   · rw [Std.HashMap.getElem?_insert]; simp only [beq_iff_eq]
     by_cases e : n = v
     · subst e
-      rcases h with ⟨_, h1, _, h2, _⟩ | ⟨h1, _⟩
-      · simp [h2]; omega
-      · exact absurd hr h1
+      obtain ⟨h3, h4⟩ := h1 hr
+      simp [h3, h4]
     · have := H.row v (by omega) hr
       simp only [e, ite_false]; exact ⟨by omega, this.2⟩
-  · by_cases e : i < nameAt M n
+  · by_cases e : i < namesTo M n
     · exact H.valid i e h0
-    · rcases h with ⟨_, h1, _, _, h2⟩ | ⟨_, h1⟩
-      · rw [show i = nameAt M n by omega]; exact h2
+    · rcases h2 with h1 | ⟨h1, _, h2⟩
       · omega
+      · rw [show i = namesTo M n by omega]; exact h2
 
 theorem Names.like {M m : Mem} {N : Std.HashMap Nat Name} {n : Nat} (L : Like M m) (H : Names M N n) : Names m N n := by
-  have e : ∀ v, nameAt m v = nameAt M v := fun v => (L.nameAt v).2
   refine ⟨H.some_, fun v hv hr => ?_, fun i hi h0 => ?_, ?_⟩
-  · rw [e, e, L.toKept.name]; exact H.row v hv ((L.nameAt v).1.mp hr)
-  · simpa only [NameOk, bytesOf, L.kept .nm (by decide), L.kept .nb (by decide)] using H.valid i (e n ▸ hi) h0
-  · rw [e, show lastName m = lastName M from L.gl 144 (by decide)]; exact H.few
+  · rw [(L.nameAt v).2, L.namesTo, L.toKept.name]; exact H.row v hv ((L.nameAt v).1.mp hr)
+  · simpa only [NameOk, bytesOf, L.kept .nm (by decide), L.kept .nb (by decide)] using H.valid i (L.namesTo n ▸ hi) h0
+  · rw [L.namesTo, show lastName m = lastName M from L.gl 144 (by decide)]; exact H.few
 
-def Declared (M : Mem) (τ : State) (n : Nat) : Prop := ∃ w, τ.decls.toList = (List.range n).map (declOf M w) ∧
-  (∀ i < n, DeclWf M i) ∧ ∀ i < n, ∀ v, Cites M i v → τ.terms[v]? = some (w v)
+/-! The records stand in an order in which each uses only earlier ones. Cell 6 of place `k` has the row of declaration `k` of the file; cell 7 of
+row `i` has twice the number of its declaration, plus a mark for the gate. -/
+
+def rowAt (M : Mem) (k : Nat) : Nat := gdAt M k 6
+def lineAt (M : Mem) (i : Nat) : Nat := gdAt M i 7 / 2
+
+def Declared (M : Mem) (τ : State) (n : Nat) : Prop := ∃ w, τ.decls.toList = (List.range n).map (fun k => declOf M w (rowAt M k)) ∧
+  (∀ k < n, DeclWf M (rowAt M k)) ∧ ∀ k < n, ∀ v, Cites M (rowAt M k) v → τ.terms[v]? = some (w v)
 
 structure Good (M m0 : Mem) (F n0 : Nat) (τ : State) (m : Mem) (l : Loc) : Prop where
   nodes : Nodes m0 m l F n0 τ
   names : Names m0 τ.names (l 33)
   levels : ∀ v, τ.levels[v]? = if v < l 26 then some (levelOf m0 v) else none
-  bounds : 0 < l 26 ∧ l 26 ≤ levelCount m0
+  bounds : 0 < l 26 ∧ l 26 ≤ levelCount m0 ∧ l 26 ≤ 2 ^ 31
   levelsOk : ∀ i < l 26, i ≠ 0 → LevelOk m0 i
   decls : Declared M τ (l 25)
   like : Like M m0
 
 def Body (t : Tm) (s : Stmt) : Prop := ∀ {Pr k M m0 F n0 τ m l ws j}, Enc (rd m .tx) t ws j → At (rd m .dg) 0 ws →
-  Good M m0 F n0 τ m l → Ends Pr k s (fun m' l' => ∃ τ', τ.line j = some τ' ∧ Good M m0 F n0 τ' m' l' ∧
+  Good M m0 F n0 τ m l → Ends Pr k s (fun m' l' => ∃ τ', Short.readLine τ j = some τ' ∧ Good M m0 F n0 τ' m' l' ∧
     ∀ y, y < 26 ∨ 26 < y ∧ y < 30 ∨ y = 34 ∨ y = 35 ∨ y = 40 → l' y = l y) m l
 
 variable {Pr : Fn → Stmt} {k : Nat} {m m0 m' : Mem} {l l' : Loc} {F n0 : Nat} {τ : State} {f : Nat → Nat} {ws : List Nat} {M : Mem}
 
-theorem Enc.num_iff {j} (h : Enc f .num ws j) : ∃ w : Nat, ws = [w] ∧ j = .num w ∧ w < 10 ^ 9 := by
+theorem Enc.num_iff {j} (h : Enc f .num ws j) : ∃ w : Nat, ws = [w] ∧ j = .num w ∧ w < 2 ^ 32 := by
   cases h with | num h => exact ⟨_, rfl, rfl, h⟩
 
 theorem EncM.last_iff {k t kvs} (h : EncM f (.last k t) ws kvs) : ∃ j, Enc f t ws j ∧ kvs = [(.ofList k, j)] := by
@@ -227,11 +250,11 @@ theorem Good.name_some (G : Good M m0 F n0 τ m l) {v : Nat} (h : v < l 33) : �
   Option.isSome_iff_exists.mp ((G.names.some_ v).mpr h)
 
 theorem line_put {i : Nat} {T : Tree} {key : String} {v : Json} (hk : key ∉ ["in", "il", "ie"])
-    (hT : τ.readTerm key v = some T) (hi : τ.terms[i]? = none) :
-    τ.line (.obj [("ie", .num i), (key, v)]) = some (State.put τ i T) ∧
-    τ.line (.obj [(key, v), ("ie", .num i)]) = some (State.put τ i T) := by
+    (hT : Short.readTerm τ key v = some T) (hi : τ.terms[i]? = none) :
+    Short.readLine τ (.obj [("ie", .num i), (key, v)]) = some (State.put τ i T) ∧
+    Short.readLine τ (.obj [(key, v), ("ie", .num i)]) = some (State.put τ i T) := by
   have hi : i ∉ τ.terms := fun h => by have := Std.HashMap.isSome_getElem?_iff_mem.mpr h; rw [hi] at this; cases this
-  constructor <;> simp [State.line, State.entry, hk, hT, Json.nat?, hi, State.put]
+  constructor <;> simp [Short.readLine, Short.define, hk, hT, Json.nat?, hi, State.put]
 
 theorem Nodes.free (N : Nodes m0 m l F n0 τ) : τ.terms[F + l 31]? = none := by
   have := N.dense (F + l 31)
@@ -259,10 +282,10 @@ theorem pair_reps {t kind a b : Nat} {X Y : Tree} (note : Noted (rd m .mk t) (pa
   | 2, _ => exact tree_pi hw h1 h2
 
 theorem pair_ok {kind id a b : Nat} {names : Cnd} {j : Json} {i u v : Nat} (hk : kind < 3) (G : Good M m0 F n0 τ m l)
-    (hid : rd m .dg id = i) (ha : rd m .dg a = u) (hb : rd m .dg b = v) (hi : i < 10 ^ 9) (hu : u < 10 ^ 9) (hv : v < 10 ^ 9)
+    (hid : rd m .dg id = i) (ha : rd m .dg a = u) (hb : rd m .dg b = v) (hi : i < 2 ^ 32) (hu : u < 2 ^ 32) (hv : v < 2 ^ 32)
     (hj : names.holds m l → τ.terms[i]? = none → ∀ X Y, τ.terms[u]? = some X → τ.terms[v]? = some Y →
-      τ.line j = some (State.put τ i (pairTree kind X Y))) :
-    Ends Pr k (pair kind id a b names) (fun m' l' => ∃ τ', τ.line j = some τ' ∧ Good M m0 F n0 τ' m' l' ∧
+      Short.readLine τ j = some (State.put τ i (pairTree kind X Y))) :
+    Ends Pr k (pair kind id a b names) (fun m' l' => ∃ τ', Short.readLine τ j = some τ' ∧ Good M m0 F n0 τ' m' l' ∧
       ∀ y, y < 26 ∨ 26 < y ∧ y < 30 ∨ y = 34 ∨ y = 35 ∨ y = 40 → l' y = l y) m l := by
   refine wp_seq (wp_need fun ⟨h1, h2⟩ => ?_)
   have N := G.nodes
@@ -325,11 +348,10 @@ theorem app_body : Body appT (pair 0 2 1 0 (.eq P P)) := by
   refine pair_ok (by decide) G A.2.2.1 A.2.1 A.1 hi hg ha fun _ hn X Y hX hY => ?_
   simp only [String.ofList_toList]
   refine (line_put (by decide) ?_ hn).2
-  have e : Json.fields ["fn", "arg"] (.obj [("arg", .num a), ("fn", .num g)]) = some [.num g, .num a] := rfl
-  simp [State.readTerm, e, State.term, Json.nat?, hX, hY, pairTree]
+  simp [Short.readTerm, List.lookup, State.term, Json.nat?, hX, hY, pairTree]
 
 theorem binder_enc {j} (h : Enc f binderT ws j) : ∃ (w b n t : Nat) (s : String), ws = [w, b, n, t] ∧ s ∈ infoNames ∧
-    b < 10 ^ 9 ∧ t < 10 ^ 9 ∧
+    b < 2 ^ 32 ∧ t < 2 ^ 32 ∧
     j = .obj [("binderInfo", .str s), ("body", .num b), ("name", .num n), ("type", .num t)] := by
   obtain ⟨_, rfl, g0⟩ := h.obj_iff
   obtain ⟨_, _, _, _, rfl, h1, g1, rfl⟩ := g0.more_iff
@@ -345,13 +367,14 @@ theorem binder_enc {j} (h : Enc f binderT ws j) : ∃ (w b n t : Nat) (s : Strin
 theorem binder_line {b n t : Nat} {s : String} {X Y : Tree} (hs : s ∈ infoNames) (hn : τ.names[n]?.isSome)
     (hx : τ.terms[t]? = some X) (hy : τ.terms[b]? = some Y) :
     let v : Json := .obj [("binderInfo", .str s), ("body", .num b), ("name", .num n), ("type", .num t)]
-    τ.readTerm "lam" v = some (.lam X Y) ∧ τ.readTerm "forallE" v = some (.pi X Y) := by
+    Short.readTerm τ "lam" v = some (.lam X Y) ∧ Short.readTerm τ "forallE" v = some (.pi X Y) := by
   intro v
-  have e : Json.fields ["name", "type", "body", "binderInfo"] v = some [.num n, .num t, .num b, .str s] := rfl
   have hs : s ∈ ["default", "implicit", "strictImplicit", "instImplicit"] := hs
-  have o : τ.binderOK (.num n) (.str s) = true := by
-    simp only [State.binderOK, State.name, Json.nat?, Option.bind_some, hn, hs, and_self, decide_true]
-  simp [State.readTerm, e, o, State.term, Json.nat?, hx, hy]
+  obtain ⟨N, hn⟩ := Option.isSome_iff_exists.mp hn
+  have b : Short.readBinder τ v = some (X, Y) := by
+    have g : (guard (s ∈ ["default", "implicit", "strictImplicit", "instImplicit"]) : Option Unit) = some () := by simp only [guard, hs, ite_true]; rfl
+    simp [v, Short.readBinder, List.lookup, State.name, State.term, Json.nat?, Json.str?, hn, hx, hy, -List.mem_cons, g]
+  simp [Short.readTerm, b]
 
 theorem pi_body : Body piT (pair 2 4 3 1 (known 2)) := by
   intro Pr k M m0 F n0 τ m l ws j E A G
@@ -503,10 +526,8 @@ theorem let_body : Body letT letB := by
     refine ⟨_, ?_, G.put N' N.free ⟨o _ (by decide), o _ (by decide), o _ (by decide)⟩, fun y hy => o y (by simp; omega)⟩
     simp only [String.ofList_toList]
     refine (line_put (by decide) ?_ N.free).1
-    have e : Json.fields ["name", "type", "value", "body", "nondep"] (.obj [("body", .num b), ("name", .num n),
-      ("nondep", .bool d), ("type", .num t), ("value", .num v)]) = some [.num n, .num t, .num v, .num b, .bool d] := rfl
     obtain ⟨_, hN⟩ := G.name_some g2
-    simp [State.readTerm, e, State.term, State.name, Json.nat?, Json.bool?, hX, hY, hZ, hN]
+    simp [Short.readTerm, List.lookup, State.term, State.name, Json.nat?, Json.bool?, hX, hY, hZ, hN]
 
 theorem Good.locals (G : Good M m0 F n0 τ m l) (h : ∀ y, y < 36 → l' y = l y) : Good M m0 F n0 τ m l' :=
   ⟨G.nodes.frame (fun _ _ _ => rfl) ⟨h _ (by decide), h _ (by decide), h _ (by decide)⟩,
@@ -536,7 +557,7 @@ theorem proj_body : Body projT projB := by
   rw [a0] at e; subst e
   obtain ⟨g2, gr⟩ := g2
   have g2 : rd m .dg 3 < l 33 := g2
-  have ev := nameNo_eval (m := m) (l := l) (e := out 3) a3 (by omega)
+  have ev := nameNo_eval (m := m) (l := l) (e := out 3) a3
   have gr := ev.1.mp gr
   rw [a3] at g2
   have hN := G.name g2 gr
@@ -549,7 +570,7 @@ theorem proj_body : Body projT projB := by
   have o0 : ∀ y, y ≠ 36 → set l 36 r y = l y := fun y hy => set_ne hy
   have h36 : set l 36 r 36 = r := set_same
   rw [← o0 31 (by decide)] at hi ⊢
-  refine wp_mono (Q' := fun m' l' => ∃ τ', τ.line _ = some τ' ∧ Good M m0 F n0 τ' m' l' ∧
+  refine wp_mono (Q' := fun m' l' => ∃ τ', Short.readLine τ _ = some τ' ∧ Good M m0 F n0 τ' m' l' ∧
       ∀ y, y < 26 ∨ 26 < y ∧ y < 30 ∨ y = 34 ∨ y = 35 ∨ y = 40 → l' y = set l 36 r y) ?_
     fun m' l' ⟨τ', h, G', o'⟩ => ⟨τ', h, G', fun y hy => (o' y hy).trans (o0 y (by omega))⟩
   generalize set l 36 r = l at G N o0 h36 hi ⊢
@@ -587,7 +608,7 @@ theorem proj_body : Body projT projB := by
     generalize hw : (52 * 2 ^ 58 + l1 31 * 2 ^ 27 % 2 ^ 64) % 2 ^ 64 = w at W ⊢
     have F1 : Fresh m1 _ (l1 31) := Fresh.row (w := w) (a := r) (b := p) (d := l1 37) (.inr rfl) J
     have C := cells_written (m := wr m1 .nd (2 ^ 30 + l1 31) w) (col := .jw) rfl J (Nat.lt_trans lt (by decide))
-      (Nat.lt_trans hp (by decide)) (Nat.lt_trans HX.lt (by decide))
+      hp (Nat.lt_trans HX.lt (by decide))
     generalize hm : wr (wr (wr (wr m1 .nd (2 ^ 30 + l1 31) w) .jw (l1 31 * 3) r) .jw (l1 31 * 3 + 1) p) .jw
       (l1 31 * 3 + 2) (l1 37) = m2 at F1 C ⊢
     have ew : rd m2 .nd (2 ^ 30 + l1 31) = w := by
@@ -611,8 +632,6 @@ theorem proj_body : Body projT projB := by
     refine ⟨_, ?_, G.put N' N.free ⟨o _ (by decide), o _ (by decide), o _ (by decide)⟩, fun y hy => o y (by simp; omega)⟩
     simp only [String.ofList_toList]
     refine (line_put (by decide) ?_ N.free).1
-    have e : Json.fields ["typeName", "idx", "struct"] (.obj [("idx", .num p), ("struct", .num s), ("typeName", .num n)]) =
-      some [.num n, .num p, .num s] := rfl
-    simp [State.readTerm, e, State.term, State.name, Json.nat?, hX, hN]
+    simp [Short.readTerm, List.lookup, State.term, State.name, Json.nat?, hX, hN]
 
 end Soulgem.Reader

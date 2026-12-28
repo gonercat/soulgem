@@ -7,9 +7,7 @@ public import Soulgem.Checker.Evaluate.AllOk
 
 namespace Soulgem.R
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {Y : Fn → Stmt} {n : Nat}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {Y : Fn → Stmt} {n : Nat}
 
 omit [Tabs B] in
 theorem cl_closed {m : Mem} {G : Ghost} {w : Named B} {ps us} {tt : Tree} {E I} (hi : G.inst I = some (ps, us))
@@ -174,7 +172,7 @@ theorem Ap.direct {m : Mem} {G : Ghost} {w : Named B} {nm us} {as bs : List Nat}
     · rw [List.mem_singleton.mp hz]; exact h7.1
   have r := g3 w.toWorld ps us (fun _ => .sort .zero) (xs ++ [u]) rest (fun _ _ h => h) cl (by rw [← hk, List.length_append, List.length_append, h6.length_eq]; rfl)
   rw [Tree.close_closed _ _ 0 fun j hj => absurd ((Tree.reads_instL _ _ _ _).mp hj) (hr j)] at r
-  simp only [apps_append] at r
+  simp only [Tree.apps_append] at r
   have e : ((Tree.proj S i (.bvar 0)).instL ps us).close (pushT (xs ++ [u]) fun _ => .sort .zero) 0 = .proj S i u := by
     simp [Tree.instL, Tree.close, pushT, List.foldl_append, Tree.push]
   rw [e] at r
@@ -185,7 +183,7 @@ theorem unfold_ok [Forms B] (hf : ∀ j < n, FireSpec B (prog Y) j) (hd : ∀ j 
   intro m G a l p c sp nm us hI hcon hl hp hcells hsp
   unfold Runs; rw [hY]
   refine wp_seq (wp_set (wp_seq (wp_set (wp_ite (fun ⟨h1, h2⟩ => ?_) fun _ => wp_set ?_))))
-  swap
+  rotate_left
   · exact ⟨G, .refl hI _, fun h => absurd rfl h⟩
   refine wp_seq (wp_set (wp_seq (wp_set ?_)))
   locals

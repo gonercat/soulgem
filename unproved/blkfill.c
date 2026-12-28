@@ -11,6 +11,8 @@ AI u64 RL(u32 l) { return l >= Z.lbase ? Z.level[l - Z.lbase] : rl[l]; }
 #define GC(r, k) ((u32)gc[(u32)(16 * (r) + (k))])
 // A count of the file that no list of the text backs: at most so many, so that 16 cells for each always fit behind a refusal of `room`.
 enum { MAXCOUNT = 1 << 16 };
+// The stored recursor is not the one of the block; the check goes as far as its recursors and refuses there.
+static const char Differs[] = "recursor";
 static u32 counted(u32 n) { if (n <= MAXCOUNT) return n; BFAIL("count", n); return 0; }
 #define COUNT(r, k) counted(GC(r, k))
 #undef TYPEOF
@@ -28,22 +30,22 @@ static u32 newterm(u64 word, u32 m) {
   Z.word[Z.nnew] = word; Z.mask[Z.nnew] = m;
   return Z.base + Z.nnew++;
 }
-AI u32 width(u32 m) { if (m & WIDEBIT) return m >> 16 & 0x3fff; m &= WIDEBIT - 1; return m ? 32 - (u32)__builtin_clz(m) : 0; }
+AI u32 width(u32 m) { if (m & WIDEBIT) return m >> 14 & 0xffff; m &= WIDEBIT - 1; return m ? 32 - (u32)__builtin_clz(m) : 0; }
 static u32 both(u32 a, u32 b) {
   if (!((a | b) & WIDEBIT) || a == b) return a | b;
   const u32 x = width(a), y = width(b);
-  return ((a | b) & (PARAMBIT | 0xffff)) | WIDEBIT | (x > y ? x : y) << 16;
+  return ((a | b) & (PARAMBIT | 0x3fff)) | WIDEBIT | (x > y ? x : y) << 14;
 }
 static u32 under(u32 a) {
   if (!(a & WIDEBIT)) return (a & PARAMBIT) | (a & (WIDEBIT - 1)) >> 1;
   const u32 r = width(a);
   if (r < 2) return a & PARAMBIT;
-  return (a & PARAMBIT) | (((a & 0xffff) >> 1 | 1 << 15) & (r < 17 ? (1u << (r - 1)) - 1 : 0xffff)) | WIDEBIT | (r - 1) << 16;
+  return (a & PARAMBIT) | (((a & 0x3fff) >> 1 | 1 << 13) & (r < 15 ? (1u << (r - 1)) - 1 : 0x3fff)) | WIDEBIT | (r - 1) << 14;
 }
 static u32 newpair(u32 kind, u32 a, u32 b) { staged(kind, a, b, 0); return newterm((u64)kind << 62 | (u64)a << 31 | b, both(MK(a), kind == K_APP ? MK(b) : under(MK(b)))); }
 static u32 newleaf(u32 kind, u32 a, u32 b) {
   u32 m = 0;
-  if (kind == K_BVAR) m = a < 30 ? 1u << a : WIDEBIT | (a + 1) << 16;
+  if (kind == K_BVAR) m = a < 30 ? 1u << a : WIDEBIT | (a + 1) << 14;
   else m = PARAMBIT;
   staged(kind == K_BVAR ? E_BVAR : kind == K_SORT ? E_SORT : E_CONST, a, kind == K_CONST ? b : 0, 0);
   return newterm(3ull << 62 | (u64)(kind - 3) << 58 | (u64)a << 27 | b, m);
@@ -87,7 +89,7 @@ static void tabput(u64 a, u64 b, u32 v) {
   if (Z.tab[Z.tabHalf][s].stamp != Z.tabStamp) Z.tabUsed++;
   Z.tab[Z.tabHalf][s] = (Tab){a, b, v, Z.tabStamp};
 }
-enum { M_NODE = 1, M_XF, M_ROW, M_LIST, M_LEVEL, M_LEV1, M_TRIPLE, M_FOUND, M_VISIT, M_NOTE, M_MEMBER, M_NEED, M_OCCURS, M_FRAME, M_PLEV, M_SCAN };
+enum { M_NODE = 1, M_XF, M_ROW, M_LIST, M_LEVEL, M_TRIPLE, M_FOUND, M_VISIT, M_NOTE, M_MEMBER, M_NEED, M_OCCURS, M_FRAME, M_PLEV, M_SCAN };
 #define KEY(kind, x) ((u64)(kind) << 60 | (x))
 
 static u32 pairnode(u32 k, u32 a, u32 b) {
@@ -111,10 +113,14 @@ AI u32 lb_(u64 n) { return (u32)n & 0x7ffffff; }
 AI Triple staged3(u32 t) { const u32 *p = Z.three[t - Z.base]; return (Triple){p[0], p[1], p[2]}; }
 AI Triple letof(u32 t) { if (t >= Z.base) return staged3(t); const cell32 *p = (t & WINTAG ? wt : lt) + 3ull * la_(ND(t)); return (Triple){p[0], p[1], p[2]}; }
 AI Triple projof(u32 t) { if (t >= Z.base) return staged3(t); const cell32 *p = (t & WINTAG ? jw : jt) + 3ull * la_(ND(t)); return (Triple){p[0], p[1], p[2]}; }
-static u32 range(u32 t) { const u32 m = MK(t), v = m & (WIDE - 1); return m & WIDE ? v >> 16 : v ? 32 - (u32)__builtin_clz(v) : 0; }
+static u32 range(u32 t) { const u32 m = MK(t), v = m & (WIDE - 1); return m & WIDE ? v >> 14 : v ? 32 - (u32)__builtin_clz(v) : 0; }
 static u32 headof(u32 t) { u32 c = 0; while (kindof(ND(t)) == K_APP) { t = na_(ND(t)); c++; } Z.argc = c; return t; }
 static u32 strip(u32 t, u32 n) { while (n-- && kindof(ND(t)) == K_APP) t = na_(ND(t)); return t; }
 // Walks that take a shared term as a tree, and reductions, have one budget for each block.
+// Asked after a refusal: whether the stored recursor differs from Lean's in a way that no equality of the rules can mend.
+static int seeking, clashing, blur;
+enum { ASKED = WALKS >> 1 };  // steps for a comparison, about 4 us each; less than twice as many for all of a process
+static void charge(u32 n) { Z.walk -= n < Z.walk ? n : Z.walk; }
 static int spent(u32 t) { if (!Z.walk) BFAIL("steps of a walk", t); else Z.walk--; return Z.bfail != 0; }
 static int lifted(u32 x, u32 t, u32 d, u32 s) {
   if (spent(t)) return 0;
@@ -150,7 +156,7 @@ static u32 xfvar(const Xf *X, u32 i, u32 d) {
 static u32 xf(const Xf *X, u32 t, u32 d) {
   const u64 n = ND(t);
   const u32 k = kindof(n);
-  if (Z.bfail) return t;
+  if (Z.bfail || (seeking && spent(t))) return t;
   if (k == K_BVAR) { if (la_(n) < d) return t; const u32 j = xfvar(X, la_(n), d); return j == la_(n) ? t : bvar(j); }
   if (k == K_SORT || k > K_PROJ) return t;
   const u64 ka = (u64)t << 32 | d, kb = KEY(M_XF, X->tag);
@@ -196,11 +202,15 @@ static u32 lifts(u32 t, u32 s) {
   return v;
 }
 
+// The levels in the body of a definition unfolded for `seeking`: not worked out, and never a difference.
+enum { SOMELEVEL = 0x7fffffff, SOMELEVELS = 0x7ffffff };
 // t with the n terms at P, the outermost first, for the variables from d on; the variables above move down.
 static u32 put(u32 tag, u32 t, u32 d, const u32 *P, u32 np) {
   const u64 n = ND(t);
   const u32 k = kindof(n);
-  if (Z.bfail || range(t) <= d) return t;
+  if (Z.bfail || (range(t) <= d && !(blur && MK(t) >> 31)) || (seeking && spent(t))) return t;
+  if (k == K_SORT) return leafnode(K_SORT, SOMELEVEL, 0);
+  if (k == K_CONST) return leafnode(K_CONST, la_(n), SOMELEVELS);
   if (k == K_BVAR) return la_(n) < d + np ? lifts(P[np - 1 - (la_(n) - d)], d) : bvar(la_(n) - np);
   const u64 ka = (u64)t << 32 | d, kb = KEY(M_XF, tag);
   u32 r = tabget(ka, kb);
@@ -211,6 +221,7 @@ static u32 put(u32 tag, u32 t, u32 d, const u32 *P, u32 np) {
   tabput(ka, kb, r);
   return r;
 }
+static u32 blurred(u32 t, const u32 *P, u32 np) { blur = seeking; t = put(++Z.xftag, t, 0, P, np); blur = 0; return t; }
 static u32 annotation(u32 g, u32 t) {
   const u32 h = headof(g), n = Z.argc;
   if (kindof(ND(h)) != K_CONST || !n || n > 2) return 0;
@@ -223,48 +234,46 @@ static u32 annotation(u32 g, u32 t) {
 }
 static u32 Names, Levels;
 static void levelsfrom(u32 J) { Names = GC(B[B[J + 4] + 11], 5); Levels = lb_(ND(B[J])); }
-static int levelput(u32 m, u32 l) {
-  if (!m) return !l;
-  const u64 n = RL(m);
-  if (n >> 62 == 0) return l && l < Z.lbase && RL(l) >> 62 == 0 && levelput(na_(n), na_(RL(l)));
-  if (n >> 62 == 1) for (u32 i = 1; i <= dw[Names]; i++) if (dw[Names + i] == na_(n)) return dw[Levels + i] == l;
-  return 0;
-}
-static u32 constantput(u32 c) {
+enum { NOTERM = 1u << 31 };  // no term; 0 is the first one of the file
+// The constant or sort c at the levels put for the names of the container.
+static u32 levelsput(u32 c) {
+  const u64 n = ND(c), o = kindof(n) == K_SORT ? OFSORT | la_(n) : lb_(n);
   if (!(MK(c) >> 31)) return c;
-  const u32 o = lb_(ND(c)), n = (u32)dw[o];
-  for (u32 p = 1; dw[p]; p += (u32)dw[p] + 1) {
-    u32 i = 1;
-    if (dw[p] != n) continue;
-    while (i <= n && levelput((u32)dw[o + i], (u32)dw[p + i])) i++;
-    if (i > n) return leafnode(K_CONST, la_(ND(c)), p);
+  for (u32 p = PUTS; p < PUTS + 4 * GL(NPUTS); p += 4) if (st[p] == o && st[p + 1] == Names && st[p + 2] == Levels) {
+    const u32 to = (u32)st[p + 3];
+    return kindof(n) == K_SORT ? leafnode(K_SORT, to, 0) : leafnode(K_CONST, la_(n), to);
   }
-  BFAIL("levels that no constant of the file has", c);
+  BFAIL("levels that the loader did not foresee", c);
   return c;
 }
-// g at the parameters P and the levels of t; an annotation that t lacks is that of g.
+// g at the parameters P and the levels of t; what t lacks, an annotation or a default value (then t is NOTERM), is that of g.
 static u32 reput(u32 tag, u32 g, u32 t, u32 d, u32 keep, const u32 *P, u32 np) {
-  const u64 n = ND(g), m = ND(t);
-  const u32 k = kindof(n);
-  if (Z.bfail) return t;
+  const int lacks = t == NOTERM;
+  const u64 n = ND(g), m = lacks ? n : ND(t);
+  const u32 k = kindof(n), was = lacks ? g : t;
+  if (Z.bfail) return was;
   if (k == K_BVAR) return la_(n) < d + keep ? g : lifts(P[np - 1 - (la_(n) - d - keep)], d + keep);
-  const u32 note = k == K_APP ? annotation(g, t) : 0;
+  const u32 note = k == K_APP && !lacks ? annotation(g, t) : 0;
   if (note) {
-    const u32 h = pairnode(K_APP, constantput(strip(g, note)), reput(tag, nb_(ND(strip(g, note - 1))), t, d, keep, P, np));
-    if (note == 2 && MK(nb_(n)) >> 31) { BFAIL("a default value with levels in a container", t); return t; }
-    return note == 1 ? h : pairnode(K_APP, h, reput(tag, nb_(n), nb_(n), d, keep, P, np));
+    const u32 h = pairnode(K_APP, levelsput(strip(g, note)), reput(tag, nb_(ND(strip(g, note - 1))), t, d, keep, P, np));
+    return note == 1 ? h : pairnode(K_APP, h, reput(tag, nb_(n), NOTERM, d, keep, P, np));
   }
   if (k != kindof(m)) { BFAIL("a container at its parameters", t); return t; }
-  if (k == K_SORT || k == K_CONST || k > K_PROJ) return t;
-  const u64 ka = (u64)g << 32 | d, kb = KEY(M_XF, tag);
+  if (k == K_SORT || k == K_CONST) return lacks ? levelsput(g) : t;
+  if (k > K_PROJ) return was;
+  const u64 ka = (u64)g << 32 | (u32)lacks << 31 | d, kb = KEY(M_XF, tag);
   u32 r = tabget(ka, kb);
   if (r != NONE) return r;
-  if (k <= K_PI) { const u32 a = reput(tag, na_(n), na_(m), d, keep, P, np), b = reput(tag, nb_(n), nb_(m), d + (k != K_APP), keep, P, np); r = a == na_(m) && b == nb_(m) ? t : pairnode(k, a, b); }
-  else if (k == K_LET) {
-    const Triple l = letof(g), q = letof(t);
-    const u32 a = reput(tag, l.a, q.a, d, keep, P, np), b = reput(tag, l.b, q.b, d, keep, P, np);
-    r = newtriple(K_LET, a, b, reput(tag, l.c, q.c, d + 1, keep, P, np));
-  } else { const Triple l = projof(g); r = newtriple(K_PROJ, l.a, l.b, reput(tag, l.c, projof(t).c, d, keep, P, np)); }
+#define PART(x) (lacks ? NOTERM : (x))
+  if (k <= K_PI) {
+    const u32 a = reput(tag, na_(n), PART(na_(m)), d, keep, P, np), b = reput(tag, nb_(n), PART(nb_(m)), d + (k != K_APP), keep, P, np);
+    r = a == na_(m) && b == nb_(m) ? was : pairnode(k, a, b);
+  } else if (k == K_LET) {
+    const Triple l = letof(g), q = letof(was);
+    const u32 a = reput(tag, l.a, PART(q.a), d, keep, P, np), b = reput(tag, l.b, PART(q.b), d, keep, P, np);
+    r = newtriple(K_LET, a, b, reput(tag, l.c, PART(q.c), d + 1, keep, P, np));
+  } else { const Triple l = projof(g); r = newtriple(K_PROJ, l.a, l.b, reput(tag, l.c, PART(projof(was).c), d, keep, P, np)); }
+#undef PART
   tabput(ka, kb, r);
   return r;
 }
@@ -286,7 +295,7 @@ static u32 row(u32 g, u32 t, u32 e, u32 d, u32 s, u32 x) {
   const u32 k = kindof(a);
   if (k == K_APP && !x && (note = annotation(g, t))) p = row(nb_(ND(strip(g, note - 1))), t, e, d, s, x);
   else if (!(g == t && range(g) <= d && (!(MK(g) >> 31) || s || frw(e, 6)))) {
-    if (k != kindof(b) && k != K_BVAR) { BFAIL("two terms differ", t); return 0; }
+    if (k != kindof(b) && k != K_BVAR) { BFAIL(Differs, t); return 0; }
     switch (k) {
       case K_APP: p = row(na_(a), na_(b), e, d, s, x); q = row(nb_(a), nb_(b), e, d, s, x); break;
       case K_LAM: case K_PI: p = row(na_(a), na_(b), e, d, s, x); q = row(nb_(a), nb_(b), e, d + 1, s, x); break;
@@ -312,7 +321,7 @@ static u32 row(u32 g, u32 t, u32 e, u32 d, u32 s, u32 x) {
 }
 static u32 frame(u32 w, u32 k, u32 sh, u32 names, u32 c, u32 mv) {
   if (Z.frameAt + Z.nframe == MAXFRAMES) { BFAIL("frames", w); return 0; }
-  const u32 f[8] = {w, k, sh, names, c, mv, !c || ownlevels(c, names), mv};
+  const u32 f[8] = {w, k, sh, names, c, mv, c == NOTERM || ownlevels(c, names), mv};
   for (u32 i = 0; i < 8; i++) Z.frame[Z.frameAt + Z.nframe][i] = f[i];
   return Z.nframe++;
 }
@@ -326,7 +335,7 @@ static u32 head(u32 kind, u32 t, u32 u, u32 a, u32 b, u32 k) {
 static u32 stepped(u32 kind, u32 t, u32 left, u32 redex, u32 x, u32 r, u32 w, u32 k) {
   u32 e = 0, f = redex, g = r;
   if (Z.way != UNKEPT) {
-    const u32 F = k ? frame(w, k, 0, Z.plist, 0, 0) : 0;
+    const u32 F = k ? frame(w, k, 0, Z.plist, NOTERM, 0) : 0;
     e = head(kind, redex, r, k ? row(x, r, F, 0, 0, 3) : 0, F, k);
   }
   for (u32 i = left; i--;) {
@@ -337,11 +346,12 @@ static u32 stepped(u32 kind, u32 t, u32 left, u32 redex, u32 x, u32 r, u32 w, u3
   if (Z.way != UNKEPT) Z.way = Z.way == NOWAY ? e : head(H_ROW, Z.heads[Z.way][1], g, Z.way, e, 0);
   return g;
 }
-// Reduces the head of t. Levels are not instantiated: unfolded bodies may use none.
+// Reduces the head of t, for d > 0 until it is plain. Levels are not instantiated: unfolded bodies may use none.
 static u32 openhead(u32 t, u32 D, u32 d, u32 r) {
   static u32 P[MAXPUT];
   while (!spent(t)) {
     const u32 h = headof(t), n = Z.argc, k = kindof(ND(h));
+    if (seeking) charge(n);
     if (Z.bfail) break;
     if (k == K_LAM && n) {
       const u32 redex = strip(t, n - 1);
@@ -355,21 +365,21 @@ static u32 openhead(u32 t, u32 D, u32 d, u32 r) {
       t = stepped(H_LET, t, n, h, l.c, put(++Z.xftag, l.c, 0, P, 1), Z.way == UNKEPT ? 0 : pairnode(K_APP, l.b, l.b), 1);
       continue;
     }
-    if (k != K_CONST || plain(t, D, d, r)) break;
+    if (k != K_CONST || (d && plain(t, D, d, r))) break;
     const u32 c = (u32)ci[la_(ND(h))];
     if (ck[c] != D_DEF || !cp[c]) break;
     u32 x = (u32)cp[c] - 1, m = 0;
     for (; m < n && m < MAXPUT && kindof(ND(x)) == K_LAM; m++) x = nb_(ND(x));
-    if (MK(x) >> 31) { BFAIL("a definition with levels hides a type", t); break; }
+    if (MK(x) >> 31 && !seeking) { BFAIL("a definition with levels hides a type", t); break; }
     const u32 redex = strip(t, n - m);
     for (u32 i = 0; i < m; i++) P[i] = nb_(ND(strip(redex, m - 1 - i)));
-    t = stepped(H_DEF, t, n - m, redex, x, m ? put(++Z.xftag, x, 0, P, m) : x, redex, m);
+    t = stepped(H_DEF, t, n - m, redex, x, blurred(x, P, m), redex, m);
   }
   return t;
 }
 static int occurs(u32 t, u32 i) {
   const u32 m = MK(t), k = kindof(ND(t));
-  if (i >= range(t) || (m & WIDE && i < 16 && !(m >> i & 1))) return 0;
+  if (i >= range(t) || (m & WIDE && i < 14 && !(m >> i & 1))) return 0;
   if (!(m & WIDE)) return m >> i & 1;
   if (k == K_BVAR) return la_(ND(t)) == i;
   const u64 a = (u64)t << 32 | i, b = KEY(M_OCCURS, 0);
@@ -381,7 +391,7 @@ static int occurs(u32 t, u32 i) {
   tabput(a, b, r);
   return (int)r;
 }
-AI int clearly(u32 t, u32 i) { const u32 m = MK(t); return m & WIDE ? i >= range(t) || (i < 16 && !(m >> i & 1)) : i >= 30 || !(m >> i & 1); }
+AI int clearly(u32 t, u32 i) { const u32 m = MK(t); return m & WIDE ? i >= range(t) || (i < 14 && !(m >> i & 1)) : i >= 30 || !(m >> i & 1); }
 static int unread(u32 t, u32 i) {
   Z.miss = 0;
   if (clearly(t, i)) return 1;
@@ -640,7 +650,7 @@ static void splits(u32 e, u32 own) {
   }
   Xf *X = newxf(1, own_, nt, 0);
   segment(X, 0, np, nt);
-  const u32 E = B[e + 13] = frame(w, nt, 0, Z.plist, 0, 0);
+  const u32 E = B[e + 13] = frame(w, nt, 0, Z.plist, NOTERM, 0);
   Z.nlist = 0;
   for (u32 s = 0; s < nt; s++) for (u32 i = 0; i < B[p + 16 * s + 3]; i++) {
     const u32 k = B[p + 16 * s + 4] + 16 * i, rest = below(GC(B[k + 12], 6), np), d = xf(X, rest, 0);
@@ -826,7 +836,6 @@ static void ctorfrom(u32 k, u32 m, u32 nf, u32 nidx, u32 outer, u32 var, Target 
   for (u32 i = nf; i--;) r = pairnode(K_PI, B[a + 2 * i], r);
   B[k + 6] = r;
 }
-static u32 place(u32 g, u32 v, u32 nway, u32 codes, u32 d);
 static u32 instcell(u32 g) { return B[Z.q0 + 7] + 16 * g; }
 static int plain(u32 t, u32 D, u32 d, u32 r) { for (u32 i = 0; i < d; i++) if (B[r + i] >= 1 && !unread(t, D - 1 - i)) return 0; return 1; }
 // Instances can be one type (Z.twins); the motive number in the minor premise tells which.
@@ -903,15 +912,6 @@ static u32 form(u32 t, u32 sort, u32 d, u32 r, u32 d0) {
   for (u32 j = 0; j < nidx; j++) { B[T + j] = misses(nb_(ND(x)), D, d, r, 2); x = na_(ND(x)); }
   return f;
 }
-static void alike(u32 f, u32 g, u32 field, u32 up) {
-  const u32 n = B[f], a = B[f + 11] = room(n), k = B[f + 7];
-  if (B[g] != n || !B[f + 4] != !B[g + 4] || B[g + 7] != k) { BFAIL("a place has another form than its instance", B[f + 2]); return; }
-  for (u32 j = 0; j < n; j++) B[a + j] = row(na_(ND(B[B[g + 1] + 4 * j])), na_(ND(B[B[f + 1] + 4 * j])), Z.anyFrame, field + j, up + 1, 3);
-  if (!B[f + 4]) return;
-  const u32 b = B[f + 12] = room(k);
-  u32 x = B[g + 2], y = B[f + 2];
-  for (u32 j = 0; j < k; j++) { B[b + j] = row(nb_(ND(x)), nb_(ND(y)), Z.anyFrame, field + n, up + 1, 3); x = na_(ND(x)); y = na_(ND(y)); }
-}
 static void forms(u32 p, u32 nt, u32 r, u32 d) {
   u32 minor = Z.minor;
   for (u32 s = 0; s < nt && !Z.bfail; s++) for (u32 i = 0; i < B[p + 16 * s + 3] && !Z.bfail; i++) {
@@ -935,21 +935,7 @@ static void forms(u32 p, u32 nt, u32 r, u32 d) {
     const u32 T = B[k + 11] = room(nidx);
     for (u32 j = 0; j < nidx && !Z.bfail; j++) { B[T + j] = misses(nb_(ND(x)), d + nf, d + nf, c, 2); x = na_(ND(x)); }
   }
-}
-static void places(u32 p, u32 nt, u32 d, u32 nway) {
-  for (u32 s = 0; s < nt && !Z.bfail; s++) for (u32 i = 0; i < B[p + 16 * s + 3] && !Z.bfail; i++) {
-    const u32 k = B[p + 16 * s + 4] + 16 * i;
-    for (u32 j = 0; j < B[k] && !Z.bfail; j++) {
-      const u32 f = B[B[k + 2] + j];
-      if (B[f + 4] != 2) continue;
-      const u32 v = strip(B[f + 2], B[f + 7]);
-      Xf *X = newxf(2, 0, 0, 0);
-      segment(X, 0, j + B[f], NONE); segment(X, 1, d, 0);
-      const u32 K = B[f + 8] = place(B[f + 5], xf(X, v, 0), nway, B[k + 4], d);
-      if (Z.bfail) return;
-      B[f + 9] = row(B[B[K + 6] + B[f + 6]], v, Z.anyFrame, 0, j + B[f] + 1, 3);
-    }
-  }
+  Z.minor = minor;
 }
 static void bindtypes(u32 p, u32 nt, u32 r, u32 d, u32 k) {
   for (u32 s = 0; s < nt && !Z.bfail; s++) {
@@ -960,68 +946,53 @@ static void bindtypes(u32 p, u32 nt, u32 r, u32 d, u32 k) {
     B[t + 10] = misses(B[t], k, k, r, 2);
   }
 }
-static void onway(u32 g, u32 d) { const u32 J = instcell(g), at = d - Z.np0 - Z.nt0; for (u32 s = 0; s < B[J + 3]; s++) if (at + s < MAXWAY) Z.onWay[at + s] = B[B[J + 6] + s]; }
-// Instance g, here the term v, at the end of a way: below d binders with the codes at r. A listed instance is its own place at base; its places come later.
-static u32 minorsbefore(u32 g) {
-  u32 n = 0;
-  for (u32 h = 0; h <= g; h++) { const u32 G = h ? instcell(h - 1) : Z.q0; for (u32 s = 0; s < B[G + 3]; s++) n += B[B[G + 4] + 16 * s + 3]; }
-  return n;
+// The rows that show the arguments of K, `up` types of a container below the base, to be those of the listed container J.
+static void arguments(u32 K, u32 J, u32 r, u32 up) {
+  u32 w = Z.sort0;
+  for (u32 i = 0; i < up; i++) { const u32 c = B[r + Z.np0 + Z.nt0 + i]; w = pairnode(K_APP, w, B[B[instcell((c >> 16) - 2) + 6] + (c & 0xffff)]); }
+  const u32 np = B[J + 1], e = B[K + 8] = frame(w, up, 0, Z.plist, NOTERM, 0), R = B[K + 7] = room(np);
+  for (u32 i = 0; i < np; i++) B[R + i] = row(B[B[K + 2] + i], B[B[J + 2] + i], e, 0, 0, 1);
+  typedterm(B[B[K + 6]]);
 }
-static u32 place(u32 g, u32 v, u32 nway, u32 r, u32 d) {
-  const u32 J = instcell(g);
-  if (!nway && B[J + 5]) return J;
-  if (d - Z.np0 - Z.nt0 + B[J + 3] > MAXWAY) { BFAIL("depth of places", nway); return J; }
-  u32 K = J;
-  const u32 np = B[J + 1], nt = B[J + 3], up = d - Z.np0 - Z.nt0;
-  if (nway) {
-    K = room(16);
-    for (u32 i = 0; i < 16; i++) B[K + i] = B[J + i];
-    const u32 a = B[K + 2] = room(np), x = B[K + 6] = room(nt), p = B[K + 4] = room(16 * nt);
-    for (u32 i = np, y = v; i--; y = na_(ND(y))) B[a + i] = nb_(ND(y));
-    for (u32 s = 0; s < nt && !Z.bfail; s++) {
-      const u32 b = B[J + 4] + 16 * s, c = p + 16 * s, n = B[c + 3] = B[b + 3], q = B[b + 4], l = B[c + 4] = room(16 * n);
-      B[x + s] = B[b + 13];
-      for (u32 i = 0; i < np; i++) B[x + s] = pairnode(K_APP, B[x + s], B[a + i]);
-      B[c + 1] = B[b + 1];
-      levelsfrom(J);
-      B[c] = reput(++Z.xftag, B[b + 12], B[b], 0, 0, &B[a], np);
-      const u32 tag = ++Z.xftag;
-      for (u32 i = 0; i < n && !Z.bfail; i++) {
-        const u32 k = l + 16 * i, o = q + 16 * i;
-        B[k] = B[o];
-        B[k + 6] = reput(tag, B[o + 7], B[o + 6], 0, nt, &B[a], np);
-        B[k + 1] = tele(B[k + 6], B[k]);
-        B[k + 3] = Z.rest;
-      }
+static u32 placed(u32 J, u32 v, u32 r, u32 up) {
+  const u32 np = B[J + 1], nt = B[J + 3], K = room(16), a = B[K + 2] = room(np), x = B[K + 6] = room(nt);
+  B[K] = B[J]; B[K + 1] = np; B[K + 3] = nt;
+  for (u32 i = np; i--; v = na_(ND(v))) B[a + i] = nb_(ND(v));
+  for (u32 s = 0; s < nt; s++) { B[x + s] = B[B[J + 4] + 16 * s + 13]; for (u32 i = 0; i < np; i++) B[x + s] = pairnode(K_APP, B[x + s], B[a + i]); }
+  arguments(K, J, r, up);
+  return K;
+}
+static void places(u32 p, u32 nt, u32 d) {
+  const u32 up = d - Z.np0 - Z.nt0;
+  for (u32 s = 0; s < nt && !Z.bfail; s++) for (u32 i = 0; i < B[p + 16 * s + 3] && !Z.bfail; i++) {
+    const u32 k = B[p + 16 * s + 4] + 16 * i;
+    for (u32 j = 0; j < B[k] && !Z.bfail; j++) {
+      const u32 f = B[B[k + 2] + j];
+      if (B[f + 4] != 2) continue;
+      const u32 J = instcell(B[f + 5]), v = strip(B[f + 2], B[f + 7]);
+      Xf *X = newxf(2, 0, 0, 0);
+      segment(X, 0, j + B[f], NONE); segment(X, 1, d, 0);
+      const u32 K = B[f + 8] = up ? placed(J, xf(X, v, 0), B[k + 4], up) : J;
+      B[f + 9] = row(B[B[K + 6] + B[f + 6]], v, Z.anyFrame, 0, j + B[f] + 1, 3);
     }
   }
-  if (Z.bfail) return K;
-  const u32 codes = B[K + 5] = room(d + nt), p = B[K + 4], names = Z.plist;
+}
+static void container(u32 g, u32 r, u32 d) {
+  const u32 J = instcell(g), np = B[J + 1], nt = B[J + 3], p = B[J + 4], codes = B[J + 5] = room(d + nt), head = B[B[J + 6]];
+  if (nt > MAXWAY) { BFAIL("types of a container", nt); return; }
   for (u32 i = 0; i < d; i++) B[codes + i] = B[r + i];
-  for (u32 s = 0; s < nt; s++) B[codes + d + s] = (g + 2) << 16 | s;
-  u32 w = Z.sort0;
-  for (u32 i = 0; i < up; i++) { const u32 c = B[codes + Z.np0 + Z.nt0 + i]; w = pairnode(K_APP, w, B[B[instcell((c >> 16) - 2) + 6] + (c & 0xffff)]); }
-  const u32 e8 = B[K + 8] = frame(w, up, 0, names, 0, 0), e9 = B[K + 9] = frame(B[B[K + 6]], np, 0, names, B[J], 0), e10 = B[K + 10] = frame(B[B[K + 6]], np, nt, names, B[J], nt << 16);
-  const u32 R = B[K + 7] = room(np);
-  for (u32 i = 0; i < np; i++) B[R + i] = row(B[B[K + 2] + i], B[B[J + 2] + i], e8, 0, 0, 1);
+  for (u32 s = 0; s < nt; s++) { B[codes + d + s] = (g + 2) << 16 | s; Z.onWay[s] = B[B[J + 6] + s]; }
+  const u32 e = B[J + 9] = frame(head, np, 0, Z.plist, B[J], 0), e1 = B[J + 10] = frame(head, np, nt, Z.plist, B[J], nt << 16);
+  arguments(J, J, r, 0);
   for (u32 s = 0; s < nt && !Z.bfail; s++) {
-    const u32 a = B[J + 4] + 16 * s, b = p + 16 * s;
-    B[b + 9] = row(B[a + 12], B[b], e9, 0, 0, 1);
-    for (u32 i = 0; i < B[b + 3] && !Z.bfail; i++) B[B[b + 4] + 16 * i + 10] = row(B[B[a + 4] + 16 * i + 7], B[B[b + 4] + 16 * i + 6], e10, 0, 0, 1);
+    const u32 b = p + 16 * s;
+    B[b + 9] = row(B[b + 12], B[b], e, 0, 0, 1);
+    for (u32 i = 0; i < B[b + 3] && !Z.bfail; i++) { const u32 k = B[b + 4] + 16 * i; B[k + 10] = row(B[k + 7], B[k + 6], e1, 0, 0, 1); }
   }
-  if (K == J) { u32 y = below(B[B[J + 4] + 12], B[B[J + 4] + 1]); B[B[J + 4] + 14] = row(y, Z.sort0, e9, 0, 0, 1); }
-  if (Z.bfail) return K;
-  typedterm(B[B[K + 6]]);
+  B[p + 14] = row(below(B[p + 12], B[p + 1]), Z.sort0, e, 0, 0, 1);
+  if (Z.bfail) return;
   bindtypes(p, nt, r, d, d);
-  onway(g, d);
-  Z.minor = minorsbefore(g);
   forms(p, nt, codes, d + nt);
-  if (nway) places(p, nt, d + nt, nway + 1);
-  if (K != J) for (u32 s = 0; s < nt && !Z.bfail; s++) for (u32 i = 0; i < B[p + 16 * s + 3] && !Z.bfail; i++) {
-    const u32 k = B[p + 16 * s + 4] + 16 * i, l = B[B[J + 4] + 16 * s + 4] + 16 * i;
-    for (u32 j = 0; j < B[k] && !Z.bfail; j++) alike(B[B[k + 2] + j], B[B[l + 2] + j], nt + j, up);
-  }
-  return K;
 }
 static void instances(void) {
   u32 t = below(Z.theRec, Z.np0), n = 0;
@@ -1081,8 +1052,9 @@ static void instances(void) {
       before++;
     }
     splits(J, 0);
-    const u32 tag = ++Z.xftag;
+    const u32 tag = ++Z.xftag, own = ++Z.xftag;
     levelsfrom(J);
+    for (u32 s = 0; s < nt && !Z.bfail; s++) B[p + 16 * s] = reput(own, B[p + 16 * s + 12], B[p + 16 * s], 0, 0, &B[B[J + 2]], B[J + 1]);
     for (u32 s = 0; s < nt && !Z.bfail; s++) for (u32 i = 0; i < B[p + 16 * s + 3] && !Z.bfail; i++) {
       const u32 k = B[p + 16 * s + 4] + 16 * i, t = reput(tag, B[k + 7], B[k + 6], 0, nt, &B[B[J + 2]], B[J + 1]);
       if (t != B[k + 6]) { B[k + 6] = t; B[k + 1] = tele(t, B[k]); B[k + 3] = Z.rest; }
@@ -1090,6 +1062,8 @@ static void instances(void) {
   }
 }
 static int iszero(u32 l) { const u64 n = l ? RL(l) : 0; const u32 k = (u32)(n >> 62); return !l || (k == 2 && iszero(na_(n)) && iszero(nb_(n))) || (k == 3 && iszero(nb_(n))); }
+// Whether the level can be 0.
+static int canbezero(u32 l) { const u64 n = l ? RL(l) : 0; const u32 k = (u32)(n >> 62); return !l || k == 1 || (k == 2 && canbezero(na_(n)) && canbezero(nb_(n))) || (k == 3 && canbezero(nb_(n))); }
 AI int isproof(u32 sort) { return iszero(la_(ND(sort))); }
 static u32 marks(u32 k, u32 nidx) {
   const u32 nf = B[k];
@@ -1137,7 +1111,7 @@ static void recursors(void) {
   }
   const u32 W = B[Z.q0 + 18] = room(own), prop = isproof(Z.sort0);
   u32 none = prop, c = 0;
-  if (prop) for (u32 s = 0; s < Z.nt0; s++) for (u32 i = 0; i < B[p + 16 * s + 3]; i++) { const u32 w = marks(B[p + 16 * s + 4] + 16 * i, B[p + 16 * s + 1]); B[W + c++] = w; if (w) none = 0; }
+  if (canbezero(la_(ND(Z.sort0)))) for (u32 s = 0; s < Z.nt0; s++) for (u32 i = 0; i < B[p + 16 * s + 3]; i++) { const u32 w = marks(B[p + 16 * s + 4] + 16 * i, B[p + 16 * s + 1]); B[W + c++] = w; if (w) none = 0; }
   for (u32 g = 0; g < Z.ninst; g++) if ((GC(B[B[instcell(g) + 4] + 11], 10) & 12) != 4) none = 0;
   u32 n = NONE, h = 0;
   if (GC(B[p + 11], 10) & 2) {
@@ -1162,73 +1136,297 @@ static u32 classof(u32 a, u32 p, u32 T0) {
   return c[1] == T0 && n ? Z.nt0 + n - 1 : NONE;
 }
 // The recursors' types and rules: cell 19 of the block, hints in the order of Soulgem/Checker/Records/All.lean.
-typedef struct { u32 g, y, W, CV, n, nty, nidx; } Class;
+typedef struct { u32 g, y, W, CV, n, nty, nidx, k; } Class;
 static Class Cls;
 static struct { u32 names, np, nc, nb, T, X; } Rec;
 static u32 hinted(u32 v) { hintnum(v); return v; }
-static void rowhint(u32 g, u32 t, u32 e, u32 d) { hintnum(row(g, t, e, d, 0, 0)); }
+static u32 recrow(u32 k) { return B[B[Z.q0 + 10] + 16 * k + 2]; }
+// The types of the variables around the term compared, the outermost first.
+enum { MAXBOUND = 1 << 18, FAR = 65535 };  // the mask of a term holds its variables below FAR
+static u32 Bound[MAXBOUND], nbound;
+static void entered(u32 t) { if (nbound < MAXBOUND) Bound[nbound] = t; nbound++; }
+// Applies x to the arguments of t from number `from` to `to`.
+static u32 onto(u32 x, u32 t, u32 from, u32 to) {
+  headof(t);
+  for (const u32 n = Z.argc; from < to; from++) x = pairnode(K_APP, x, nb_(ND(strip(t, n - 1 - from))));
+  return x;
+}
+static int amongsorts(u32 h, u32 from, u32 to) { return kindof(ND(h)) == K_CONST && ci[la_(ND(h))] && cells(la_(ND(h)))[1] >= from && cells(la_(ND(h)))[1] <= to; }
+AI u32 majorat(const cell32 *c) { return (u32)(c[8] + c[11] + c[12] + c[9]); }
+// t with its head reduced as far as definitions, projections and recursions over constructors go.
+static u32 opened(u32 t) {
+  if (!seeking || Z.bfail || nbound >= FAR) return t;
+  headof(t);
+  charge(Z.argc);
+  const u32 way = Z.way;
+  Z.way = UNKEPT;
+  u32 to = t;
+  while (!spent(t)) {
+    to = openhead(to, NOTERM, 0, 0);
+    const u32 h = headof(to), n = Z.argc, rec = amongsorts(h, C_REC, C_REC);
+    const cell32 *const c = rec ? cells(la_(ND(h))) : 0;
+    if (Z.bfail || !(rec ? majorat(c) < n : kindof(ND(h)) == K_PROJ)) break;
+    const u32 x = opened(rec ? nb_(ND(strip(to, n - 1 - majorat(c)))) : projof(h).c), f = headof(x), m = Z.argc;
+    if (!amongsorts(f, C_CTOR, C_CTOR)) break;
+    const u32 params = (u32)cells(la_(ND(f)))[8];
+    if (rec) {
+      u32 i = 0;
+      while (i < c[7] && gr[4ull * (c[4] + i)] != la_(ND(f))) i++;
+      if (i == c[7]) break;
+      to = onto(onto(onto(blurred((u32)gr[4ull * (c[4] + i) + 2], 0, 0), to, 0, majorat(c) - (u32)c[9]), x, params, m), to, majorat(c) + 1, n);
+    } else {
+      if (params + projof(h).b >= m) break;
+      to = onto(nb_(ND(strip(x, m - 1 - params - projof(h).b))), to, 0, n);
+    }
+  }
+  Z.way = way;
+  if (!Z.bfail) return to;
+  Z.bfail = 0;
+  return t;
+}
+// The kind of t if its head stands: a sort, a function type, a function, a variable, a type of the file or a constructor; else 0.
+static u32 rigid(u32 t) {
+  const u32 k = kindof(ND(t));
+  if (k == K_SORT || k == K_PI || k == K_LAM) return k;
+  const u32 h = headof(t);
+  return kindof(ND(h)) == K_BVAR || amongsorts(h, C_TYPE, C_CTOR) ? kindof(ND(h)) : 0;
+}
+static u32 result(u32 t) { while (kindof(ND(t)) == K_PI) t = nb_(ND(t)); return t; }
+static int notprop(u32 l, u32 names, u32 levels) {
+  for (u32 v = 0; l < Z.lbase && v < ASSIGNMENTS; v++) if (valued(l, names, levels, v)) return 1;
+  return 0;
+}
+static int large(u32 t, u32 names, u32 levels) {
+  t = result(t);
+  return kindof(ND(t)) == K_SORT && levels != SOMELEVELS && notprop(la_(ND(t)), names, levels);
+}
+// Whether recursor i cannot compute on a variable: not by eta, nor by K or a proof put for another.
+static int waits(u32 i) {
+  const cell32 *const c = cells(i);
+  if (c[7] != 1) return 1;
+  const u32 I = la_(ND(headof(result(STATED((u32)gr[4ull * c[4]])))));
+  if (!ci[I] || cells(I)[1] != C_TYPE || !(cells(I)[10] & ISREC)) return 0;
+  const u32 t = result(STATED(I));
+  return kindof(ND(t)) == K_SORT && valued(la_(ND(t)), 0, 0, 0);
+}
+// Whether no rule reduces the head of the opened term t: a variable, a constant without equations, or a projection, recursion or lift of such a term.
+static int neutral(u32 t) {
+  const u32 h = headof(t), n = Z.argc, k = kindof(ND(h)), i = la_(ND(h));
+  if (k == K_PROJ) return neutral(opened(projof(h).c));
+  if (k != K_CONST || !ci[i]) return k == K_BVAR;
+  if (ck[ci[i]] == D_AXIOM || ck[ci[i]] == 5) return 1;
+  const u32 kind = cells(i)[1], at = kind == C_REC ? majorat(cells(i)) + 1 : kind == C_QUOT ? rank_(i, 0) : 0, o = lb_(ND(h));
+  if (kind == C_QUOT && !at) return kindof(ND(result(STATED(i)))) == K_SORT;
+  return at && at <= n && (kind == C_REC ? waits(i) : o != SOMELEVELS && notprop((u32)dw[o + 1], 0, 0)) && neutral(opened(nb_(ND(strip(t, n - at)))));
+}
+// For terms with standing heads and values in T, below c variables: 2 if two heads make them unequal; 1 if T may be a structure; 0 if proofs.
+static int telling(u32 T, u32 c, u32 levels) {
+  u32 n = 0;
+  for (; kindof(ND(T)) == K_PI; n++) T = nb_(ND(T));
+  charge(n);
+  if (kindof(ND(T)) == K_SORT) return 2;
+  const u64 h = ND(headof(T));
+  const u32 i = la_(h);
+  if (kindof(h) == K_BVAR) return i >= n && i - n < c && large(Bound[c - 1 - (i - n)], 0, 0) ? 2 : 0;
+  if (kindof(h) != K_CONST || !ci[i] || cells(i)[1] != C_TYPE || !large(STATED(i), GC(ci[i] - 1, 5), levels ? levels : lb_(h))) return 0;
+  return dw[cells(i)[4]] == 1 && !(cells(i)[10] & ISREC) ? 1 : 2;
+}
+static int told(u32 t) {
+  const u32 k = rigid(t);
+  const u64 h = ND(headof(t));
+  if (nbound > MAXBOUND || !k || k == K_LAM) return 0;
+  if (k == K_BVAR) return la_(h) < nbound ? telling(Bound[nbound - 1 - la_(h)], nbound - 1 - la_(h), 0) : 0;
+  return k == K_CONST && cells(la_(h))[1] == C_CTOR ? telling(STATED(la_(h)), 0, lb_(h)) : 2;
+}
+// Whether a term equal to the opened term t has the same head and equal arguments.
+static int stands(u32 t) { const int k = told(t); return k == 2 || (k && kindof(ND(headof(t))) == K_CONST); }
+static int othersorts(u32 a, u32 b, u32 c) {
+  const int own = c == NOTERM;
+  if (a >= Z.lbase || b >= Z.lbase || (!own && c >= Z.base)) return 0;
+  for (u32 v = 0; v < ASSIGNMENTS; v++) if (valued(a, own ? 0 : GC(ci[consts(c)] - 1, 5), own ? 0 : lb_(ND(c)), v) != valued(b, 0, 0, v)) return 1;
+  return 0;
+}
+// g at frame e, as in `row`, against t.
+static int clash(u32 g, u32 t, u32 e, u32 d, u32 s) {
+  if ((g == t && s == 1) || !Z.walk || !--Z.walk) return 0;
+  g = opened(g); t = opened(t);
+  const u32 h = headof(g), n = Z.argc;
+  u32 i = la_(ND(h));
+  if (kindof(ND(h)) == K_BVAR && i >= d) {
+    const u32 cut = frw(e, 7) >> 16;
+    if (s) i += s - 1;
+    else if (i - d < cut) i += frw(e, 7) & 0xffff;
+    else if (i - d - cut >= frw(e, 1)) i = i - cut - frw(e, 1) + frw(e, 2);
+    else {
+      u32 y = frw(e, 0);
+      for (u32 c = i - d - cut; c; c--) y = na_(ND(y));
+      return !n && clash(nb_(ND(y)), t, e, 0, d + frw(e, 2) + 1);
+    }
+  }
+  const u32 k = rigid(g), sure = told(t);
+  if (k == K_LAM && kindof(ND(t)) == K_LAM) ;
+  else if (k && k != K_BVAR && !rigid(t) && neutral(t)) return told(g) == 2;
+  else if (!k || k == K_LAM || !sure) return 0;
+  else if (k != rigid(t) || (k == K_BVAR && i != la_(ND(headof(t)))) || (k == K_CONST && consts(h) != consts(headof(t)))) return sure == 2;
+  else if (k == K_BVAR && sure == 1) return 0;
+  if (k == K_SORT) return othersorts(la_(ND(g)), la_(ND(t)), s ? NOTERM : frw(e, 4));
+  if (k == K_PI || k == K_LAM) {
+    if (clash(na_(ND(g)), na_(ND(t)), e, d, s)) return 1;
+    entered(na_(ND(t)));
+    const int r = clash(nb_(ND(g)), nb_(ND(t)), e, d + 1, s);
+    nbound--;
+    return r;
+  }
+  headof(t);
+  if (n == Z.argc) for (; kindof(ND(g)) == K_APP; g = na_(ND(g)), t = na_(ND(t))) if (clash(nb_(ND(g)), nb_(ND(t)), e, d, s)) return 1;
+  return 0;
+}
+// t must be a function type.
+static u32 function(u32 t) {
+  t = opened(t);
+  if (seeking && !Z.bfail) clashing |= told(t) == 2 && rigid(t) != K_PI;
+  return t;
+}
+// t must have variable i at its head.
+static u32 leads_with(u32 t, u32 i) {
+  t = opened(t);
+  if (!seeking || Z.bfail) return t;
+  if (kindof(ND(headof(t))) == K_BVAR) clashing |= told(t) == 2 && la_(ND(headof(t))) != i;
+  else clashing |= told(t) == 2 || (neutral(t) && i < nbound && nbound <= MAXBOUND && telling(Bound[nbound - 1 - i], nbound - 1 - i, 0) == 2);
+  return t;
+}
+// The last n arguments of t must be the variables from i on, the last one first.
+static void ends(u32 t, u32 n, u32 i) { for (u32 j = 0; !Z.bfail && j < n && kindof(ND(t)) == K_APP; j++, t = na_(ND(t))) leads_with(nb_(ND(t)), i + j); }
+static u32 variables(u32 t, u32 n, u32 i) {
+  t = opened(t);
+  if (seeking && stands(t)) ends(t, n, i);
+  return strip(t, n);
+}
+static void rowhint(u32 g, u32 t, u32 e, u32 d) {
+  if (!seeking) hintnum(row(g, t, e, d, 0, 0));
+  else if (!Z.bfail) clashing |= clash(g, t, e, d, 0);
+}
 static u32 recframe(u32 w, u32 k, u32 sh, u32 c, u32 mv) {
-  const u64 a = (u64)w << 32 | sh, b = KEY(M_FRAME, (u64)mv << 28 | c << 1 | (k != 0));
+  const u64 a = (u64)w << 32 | sh, b = KEY(M_FRAME, (u64)mv << 28 | (c == NOTERM ? 0 : c + 1) << 1 | (k != 0));
   u32 r = tabget(a, b);
   if (r != NONE) return r;
   r = frame(w, k, sh, Rec.names, c, mv);
   tabput(a, b, r);
   return r;
 }
-static Triple parts(u32 t, u32 k) { const u64 n = ND(t); if (kindof(n) != k) { BFAIL("part of a recursor", t); return (Triple){t, t, 0}; } return (Triple){na_(n), nb_(n), 0}; }
+static Triple parts(u32 t, u32 k) {
+  t = opened(t);
+  const u64 n = ND(t);
+  if (kindof(n) != k) {
+    if (seeking && !Z.bfail && k == K_APP) clashing |= told(t) == 2;
+    BFAIL(Differs, t);
+    return (Triple){t, t, 0};
+  }
+  return (Triple){na_(n), nb_(n), 0};
+}
 static u32 atgroup(u32 name, u32 W, u32 CV) {
   if (kindof(ND(W)) != K_APP) return leafnode(K_CONST, name, lb_(ND(CV)));
   const u64 n = ND(W);
   return pairnode(K_APP, atgroup(name, na_(n), CV), nb_(n));
 }
 static Triple side(u32 k, u32 g, u32 t, u32 e, u32 n) {
-  for (u32 i = 0; i < n && !Z.bfail; i++) { const Triple a = parts(g, K_PI), b = parts(t, k); rowhint(a.a, b.a, e, i); g = a.b; t = b.b; }
+  for (u32 i = 0; i < n && !Z.bfail; i++) { const Triple a = parts(g, K_PI); if (k == K_PI) t = function(t); const Triple b = parts(t, k); rowhint(a.a, b.a, e, i); entered(b.a); g = a.b; t = b.b; }
   return (Triple){g, t, 0};
 }
 static void sideargs(u32 g, u32 t, u32 e, u32 d, u32 n) {
   for (u32 i = 0; i < n && !Z.bfail; i++) { const Triple a = parts(g, K_APP), b = parts(t, K_APP); rowhint(a.b, b.b, e, d); g = a.a; t = b.a; }
 }
-static void major(const Class *C, u32 t, u32 d) {
+static u32 major(const Class *C, u32 t, u32 d) {
   const u32 g = B[C->y + (C->g ? 12 : 0)];
-  const u32 e = hinted(recframe(C->W, C->n, d, C->CV, 0)), T = hinted(atgroup(GC(B[C->y + 11], 0), C->W, C->CV)), e1 = hinted(recframe(C->W, 0, d + C->nidx, 0, 0));
+  const u32 e = hinted(recframe(C->W, C->n, d, C->CV, 0)), T = hinted(atgroup(GC(B[C->y + 11], 0), C->W, C->CV)), e1 = hinted(recframe(C->W, 0, d + C->nidx, NOTERM, 0));
   t = side(K_PI, g, t, e, C->nidx).b;
-  rowhint(T, strip(parts(t, K_PI).a, C->nidx), e1, 0);
+  t = function(t);
+  const Triple b = parts(t, K_PI);
+  rowhint(T, variables(b.a, C->nidx, 0), e1, 0);
+  entered(b.a);
+  return b.b;
 }
-static void hypothesis(u32 k, u32 f, u32 t, u32 e) {
+// The class of the recursive field f of constructor c.
+static u32 classat(u32 c, u32 f) {
+  const u32 v = B[f + 4] == 1 ? B[B[c + 4] + B[f + 5]] : B[f + 5] + 2 << 16 | B[f + 6];
+  return B[B[Z.q0 + 17] + (v >> 16) - 1] + (v & 0xffff);
+}
+// Whether the levels of the constant c are not the parameters of the recursor.
+static int otherparams(u32 c) {
+  const u32 o = lb_(ND(c)), n = o && o != SOMELEVELS ? dw[o] : 0;
+  if (o == SOMELEVELS) return 0;
+  if (n != (Rec.names ? dw[Rec.names] : 0)) return 1;
+  for (u32 i = 1; i <= n; i++) for (u32 v = 0; dw[o + i] < Z.lbase && v < ASSIGNMENTS; v++) if (valued(dw[o + i], 0, 0, v) != assigned(dw[Rec.names + i], v)) return 1;
+  return 0;
+}
+// The value t, which is data, must be recursor k on a variable; whether its head is that recursor and its arguments can be read.
+// If that recursion can compute, it gives its only minor premise.
+static int calls(u32 t, u32 k) {
+  const u32 r = GC(recrow(k), 0), f = headof(t), s = rigid(t), stays = (u32)waits(r);
+  if (Z.bfail || !(s ? s != K_LAM : neutral(t))) return 0;
+  if (stays ? kindof(ND(f)) == K_CONST && la_(ND(f)) == r && !otherparams(f) : s == K_BVAR && la_(ND(f)) == nbound - 1 - (Rec.np + Rec.nc + B[Rec.X + k])) return (int)stays;
+  clashing = 1;
+  return 0;
+}
+// Field x of a constructor, applied to its own arguments, is the last argument of t; in a type the motive of its class stands at the head.
+static void hypothesis(u32 k, u32 c, u32 f, u32 t, u32 e, u32 x) {
+  const u32 outer = nbound;
   hintnum(e);
-  for (u32 i = 0; i < B[f] && !Z.bfail; i++) { const Triple b = parts(t, k); rowhint(na_(ND(B[B[f + 1] + 4 * i])), b.a, e, i); t = b.b; }
-  sideargs(B[f + 2], parts(t, K_APP).a, e, B[f], B[f + 7]);
+  for (u32 i = 0; i < B[f] && !Z.bfail; i++) { if (k == K_PI) t = function(t); const Triple b = parts(t, k); rowhint(na_(ND(B[B[f + 1] + 4 * i])), b.a, e, i); entered(b.a); t = b.b; }
+  t = k == K_PI ? leads_with(t, nbound - Rec.np - 1 - classat(c, f)) : opened(t);
+  if (!seeking || (k == K_LAM ? calls(t, classat(c, f)) : stands(t))) {
+    const Triple b = parts(t, K_APP);
+    leads_with(variables(b.b, B[f], 0), x + B[f]);
+    sideargs(B[f + 2], b.a, e, B[f], B[f + 7]);
+    if (seeking && k == K_LAM) ends(strip(b.a, B[f + 7]), Rec.nb, nbound - Rec.nb);
+  }
+  nbound = outer;
 }
 static void minorpremise(const Class *C, u32 c, u32 mi) {
   u32 t = B[Rec.T + Rec.np + Rec.nc + mi], g = below(GC(B[c + 12], 6), C->n), h = 0;
   const u32 nf = B[c], up = Rec.nc + mi;
+  nbound = Rec.np + up;
   const Triple end = side(K_PI, g, t, hinted(recframe(C->W, C->n, up, C->CV, 0)), nf);
   g = end.a; t = end.b;
   for (u32 j = 0; j < nf && !Z.bfail; j++) {
     const u32 f = B[B[c + 2] + j];
     if (!B[f + 4]) continue;
+    t = function(t);
     const Triple b = parts(t, K_PI);
-    hypothesis(K_PI, f, b.a, recframe(C->W, 0, up + nf - C->nty + h, 0, j << 16 | (nf + h - j)));
+    hypothesis(K_PI, c, f, b.a, recframe(C->W, 0, up + nf - C->nty + h, NOTERM, j << 16 | (nf + h - j)), nf + h - j - 1);
+    entered(b.a);
     t = b.b; h++;
   }
   if (Z.bfail) return;
+  t = leads_with(t, up + nf + h - 1 - C->k);
+  if (seeking && !stands(t)) return;
   const Triple b = parts(t, K_APP);
   sideargs(g, b.a, hinted(recframe(C->W, C->n, up + nf + h, C->CV, nf << 16 | h)), 0, C->nidx);
-  const u32 K = hinted(atgroup(GC(B[c + 12], 0), C->W, C->CV)), e = hinted(recframe(C->W, 0, up + nf + h, 0, 0));
-  rowhint(K, strip(b.b, nf), e, 0);
+  const u32 K = hinted(atgroup(GC(B[c + 12], 0), C->W, C->CV)), e = hinted(recframe(C->W, 0, up + nf + h, NOTERM, 0));
+  rowhint(K, variables(b.b, nf, h), e, 0);
 }
-static void rule(const Class *C, u32 c, u32 t) {
+static void rule(const Class *C, u32 c, u32 mi, u32 t) {
   const u32 nf = B[c];
   const u32 g = below(GC(B[c + 12], 6), C->n);
-  for (u32 i = 0; i < Rec.nb && !Z.bfail; i++) t = parts(t, K_LAM).b;
+  nbound = 0;
+  for (u32 i = 0; i < Rec.nb && !Z.bfail; i++) {
+    const Triple b = parts(t, K_LAM);
+    if (seeking) clashing |= clash(B[Rec.T + i], b.a, 0, 0, 1);
+    entered(b.a);
+    t = b.b;
+  }
   t = side(K_LAM, g, t, hinted(recframe(C->W, C->n, Rec.nb - Rec.np, C->CV, 0)), nf).b;
+  if (seeking && !large(B[Rec.T + Rec.np], 0, 0)) return;
+  t = leads_with(t, nf + B[Rec.X + Rec.nc] - 1 - mi);
   for (u32 j = nf; j-- && !Z.bfail;) {
     const u32 f = B[B[c + 2] + j];
     if (!B[f + 4]) continue;
+    if (seeking && !stands(t)) return;
     const Triple b = parts(t, K_APP);
-    hypothesis(K_LAM, f, b.b, recframe(C->W, 0, Rec.nb + nf - Rec.np - C->nty, 0, j << 16 | (nf - j)));
+    hypothesis(K_LAM, c, f, b.b, recframe(C->W, 0, Rec.nb + nf - Rec.np - C->nty, NOTERM, j << 16 | (nf - j)), nf - j - 1);
     t = b.a;
   }
+  if (seeking) variables(t, nf, 0);
 }
 // The block with a type for each container (Soulgem/Checker/Blocks/FlatProg.lean): cell 20 of the block.
 enum { L_ZERO, L_PARAM, L_SUCC, L_MAX, L_IMAX };
@@ -1389,8 +1587,8 @@ static u32 fieldclass(u32 k, u32 j, u32 offs) {
   return B[offs + (c >> 16) - 1] + (c & 0xffff);
 }
 static u32 Last[3];
-static u32 waytable(u32 k) { const u32 a = room(k + 4); B[a] = k; for (u32 i = 0; i < k; i++) B[a + 1 + i] = Z.need[i]; for (u32 i = 0; i < 3; i++) B[a + 1 + k + i] = Last[i]; return a; }
-static u32 partsof(u32 t, u32 *part) {
+static u32 waytable(u32 k, u32 before) { const u32 a = room(before + k + 4) + before; B[a] = k; for (u32 i = 0; i < k; i++) B[a + 1 + i] = Z.need[i]; for (u32 i = 0; i < 3; i++) B[a + 1 + k + i] = Last[i]; return a; }
+AI u32 partsof(u32 t, u32 *part) {
   const u64 x = ND(t);
   const u32 k = kindof(x);
   if (k <= K_PI) { part[0] = na_(x); part[1] = nb_(x); return 2; }
@@ -1398,16 +1596,60 @@ static u32 partsof(u32 t, u32 *part) {
   if (k == K_PROJ) { part[0] = projof(t).c; return 1; }
   return 0;
 }
+// Values that tell the levels u and v apart. Of the parameters that decide whether an imax is 0 each is 0 or not; in each case both levels are a maximum of sums of a parameter and a number.
+static u32 lvparts(u32 e, u32 guard) {
+  u32 *m = &Z.lvval[e];
+  if (*m > guard) return 0;
+  *m = 1 + guard;
+  const u32 k = Z.lv[e][0], x = Z.lv[e][1], y = Z.lv[e][2];
+  if (k == L_SUCC) lvparts(x, guard);
+  if (k >= L_MAX) { lvparts(x, guard); lvparts(y, guard || (k == L_IMAX && !Z.lv[y][5])); }
+  return 0;
+}
+static void lvvalues(void) {
+  for (u32 e = 0; e < Z.nlv; e++) {
+    const u32 k = Z.lv[e][0], x = Z.lvval[Z.lv[e][1]], y = Z.lvval[Z.lv[e][2]];
+    if (k != L_PARAM) Z.lvval[e] = k == L_ZERO || (k == L_IMAX && !y) ? 0 : k == L_SUCC ? x + 1 : x < y ? y : x;
+  }
+}
+enum { GUARDS = 12, LARGE = 1 << 20 };
+static u32 Wapart, Wtag, Wvals;
+static int othervalue(u32 u, u32 v) {
+  u32 n = 0, g = 0, *par = Z.onWay;
+  for (u32 e = 0; e < Z.nlv; e++) Z.lvval[e] = 0;
+  lvparts(u, 0); lvparts(v, 0);
+  for (u32 pass = 2; pass; pass--) for (u32 e = 0; e < Z.nlv; e++) if (Z.lv[e][0] == L_PARAM && Z.lvval[e] == pass) { par[n++] = e; g += pass == 2; }
+  for (u32 e = 0; e < Z.nlv; e++) Z.lvval[e] = 0;
+  const u32 cases = 1u << (g < GUARDS ? g : GUARDS);
+  for (u32 c = 0; c < cases; c++) for (u32 large = 0; large <= n; large++) {
+    if (large < g && large < GUARDS && c >> large & 1) continue;
+    for (u32 i = 0; i < n; i++) Z.lvval[par[i]] = i < g ? !(i < GUARDS && c >> i & 1) : 0;
+    if (large < n) Z.lvval[par[large]] = LARGE;
+    lvvalues();
+    if (Z.lvval[u] == Z.lvval[v]) continue;
+    Wvals = room(1 + 2 * n);
+    B[Wvals] = n;
+    for (u32 i = 0; i < n; i++) { B[Wvals + 1 + 2 * i] = par[i]; B[Wvals + 2 + 2 * i] = Z.lvval[par[i]]; }
+    return 1;
+  }
+  return 0;
+}
 static int otherlevel(u32 v, u32 w, u32 at) {
   Last[0] = lvrow(v); Last[1] = lvrow(w); Last[2] = at;
-  return Z.lvid[Last[0]][1] != Z.lvid[Last[1]][1];
+  const u32 a = Z.lvid[Last[0]][1], b = Z.lvid[Last[1]][1];
+  return a != b && (!Wapart || othervalue(a, b));
+}
+static int textlike(u64 x) {
+  if (kindof(x) != K_APP || kindof(ND(na_(x))) != K_APP) return 0;
+  const u64 h = ND(na_(ND(na_(x))));
+  return kindof(h) == K_CONST && nm[4ull * la_(h)] == 1 && nm[4ull * la_(h) + 3] == 11;
 }
 static u32 wayapart(u32 a, u32 b, u32 k) {
   if (a == b || spent(a) || k >= MAXWAY) return NONE;
-  const u64 x = ND(a), y = ND(b);
+  const u64 x = ND(a), y = ND(b), pair = (u64)a << 32 | b;
   const u32 j = kindof(x);
   u32 p[3], q[3];
-  if (j != kindof(y)) return k;
+  if (j != kindof(y)) return Wapart && ((j == K_STR && textlike(y)) || (kindof(y) == K_STR && textlike(x))) ? NONE : k;
   if (j == K_BVAR) return la_(x) != la_(y) ? k : NONE;
   if (j == K_SORT) return otherlevel(la_(x), la_(y), 0) ? k : NONE;
   if (j == K_CONST) {
@@ -1415,12 +1657,50 @@ static u32 wayapart(u32 a, u32 b, u32 k) {
     for (u32 i = 0; i < dw[lb_(x)]; i++) if (otherlevel((u32)dw[lb_(x) + 1 + i], (u32)dw[lb_(y) + 1 + i], i)) return k;
     return NONE;
   }
-  if (j == K_NAT) return !lb_(x) && !lb_(y) && la_(x) != la_(y) ? k : NONE;
+  if (j == K_NAT || j == K_STR) {
+    if (lb_(x) != lb_(y) || !lb_(x)) return k;
+    for (u32 i = 0; i < lb_(x); i++) if (j == K_NAT ? ld[la_(x) + i] != ld[la_(y) + i] : nb[la_(x) + i] != nb[la_(y) + i]) { Last[2] = i; return k; }
+    return NONE;
+  }
   if (j == K_PROJ && (projof(a).a != projof(b).a || projof(a).b != projof(b).b)) return k;
+  if (tabget(pair, KEY(M_XF, Wtag)) != NONE) return NONE;
   const u32 n = partsof(a, p);
   partsof(b, q);
   for (u32 i = 0; i < n; i++) { Z.need[k] = i; const u32 r = wayapart(p[i], q[i], k + 1); if (r != NONE) return r; }
+  tabput(pair, KEY(M_XF, Wtag), 0);
   return NONE;
+}
+// Where the argument j of a container is a type of the container's block at arguments that stand before it: the way to a difference, with values of the levels.
+static void selfway(u32 g, u32 Y) {
+  const u32 J = instcell(g), N = B[J + 1];
+  B[Y + 11] = room(N);
+  for (u32 j = 0; j < N && !Z.bfail; j++) {
+    const u32 t = B[B[Y + 1] + j], h = headof(t), n = Z.argc;
+    if (kindof(ND(h)) != K_CONST || n > j) continue;
+    for (u32 s = 0; s < B[J + 3]; s++) {
+      const u32 row = B[J + 4] + 16 * s;
+      if (GC(B[row + 11], 0) != la_(ND(h))) continue;
+      Wvals = 0;
+      for (u32 i = 0; i < 3; i++) Last[i] = 0;
+      u32 at = n, k = wayapart(h, B[row + 13], 0);
+      while (k == NONE && at) { at--; k = wayapart(nb_(ND(strip(t, n - 1 - at))), B[B[Y + 1] + at], 0); }
+      if (k == NONE) { BFAIL("a container is an argument of itself", g); return; }
+      const u32 w = waytable(k, 2) - 2;
+      B[w] = at; B[w + 1] = Wvals;
+      B[B[Y + 11] + j] = w;
+    }
+  }
+}
+static void selfvalues(u32 g, u32 Y) {
+  for (u32 j = 0; j < B[instcell(g) + 1]; j++) {
+    const u32 w = B[B[Y + 11] + j];
+    if (!w) continue;
+    for (u32 e = 0; e < Z.nlv; e++) Z.lvval[e] = 0;
+    if (B[w + 1]) for (u32 i = 0; i < B[B[w + 1]]; i++) Z.lvval[B[B[w + 1] + 1 + 2 * i]] = B[B[w + 1] + 2 + 2 * i];
+    lvvalues();
+    const u32 W = B[w + 1] = room(Z.nlv);
+    for (u32 e = 0; e < Z.nlv; e++) B[W + Z.lvat[e]] = Z.lvval[e];
+  }
 }
 static u32 waytovar(u32 t, u32 d, u32 n, u32 k) {
   if (spent(t) || range(t) <= d || k >= MAXWAY) return NONE;
@@ -1533,7 +1813,7 @@ static void second(u32 mark) {
     if (Z.bfail) return;
     u32 w = Z.sort0;
     for (u32 p = 0; p < nc; p++) { B[V + p] = To[p]; M[p] = T[p]; M[p].x = To[p]; w = pairnode(K_APP, w, To[p]); }
-    const u32 F = B[X + 2] = frame(w, nc, 0, Z.plist, 0, 0), puts = ++Z.xftag, own = ++Z.xftag, bare = ++Z.xftag;
+    const u32 F = B[X + 2] = frame(w, nc, 0, Z.plist, NOTERM, 0), puts = ++Z.xftag, own = ++Z.xftag, bare = ++Z.xftag;
     B[f] = B[q]; B[f + 1] = np; B[f + 2] = B[q + 2]; B[f + 3] = nc; B[f + 5] = B[q + 5];
     for (u32 g = 0; g <= ng && !Z.bfail; g++) {
       const u32 G = g ? instcell(g - 1) : q, o = B[offs + g], n = B[G + 3], N = B[G + 1], Y = g ? L + 16 * (g - 1) : 0, stored = ++Z.xftag, at = ++Z.xftag;
@@ -1546,7 +1826,7 @@ static void second(u32 mark) {
         B[Y + 3] = room(N);
         u32 v = To[o], x = Z.raw[o];
         for (u32 i = N; i--; v = na_(ND(v)), x = na_(ND(x))) { A[i] = B[y0 + i] = nb_(ND(v)); B[y1 + i] = nb_(ND(x)); B[y2 + i] = row(B[B[G + 2] + i], B[y1 + i], B[q + 13], 0, 0, 3); }
-        B[Y + 4] = frame(To[o], N, 0, Z.plist, 0, 0);
+        B[Y + 4] = frame(To[o], N, 0, Z.plist, NOTERM, 0);
         for (u32 i = 0; i < N; i++) H[i] = bvar(N - 1 - i);
         for (u32 s = 0; s < n; s++) { u32 h = B[B[G + 4] + 16 * s + 13]; for (u32 i = 0; i < N; i++) h = pairnode(K_APP, h, H[i]); H[N + s] = h; }
       }
@@ -1600,19 +1880,23 @@ static void second(u32 mark) {
     if (Z.bfail) return;
     const u32 W = B[X + 8] = room(ng * (ng + 1)), N = B[X + 9] = room(3 * ng);
     for (u32 i = 0; i < 3; i++) Last[i] = 0;
+    Wapart = 0; Wtag = ++Z.xftag;
     for (u32 g = 0; g < ng; g++) { B[W + g] = W + ng * (g + 1); B[N + g] = N + ng + 2 * g; }
     for (u32 g = 0; g < ng; g++) for (u32 h = g + 1; h < ng; h++) {
       const u32 k = wayapart(B[V + B[offs + g + 1]], B[V + B[offs + h + 1]], 0);
       if (k == NONE) { BFAIL("two containers are one", h); return; }
-      B[B[W + g] + h] = waytable(k);
+      B[B[W + g] + h] = waytable(k, 0);
     }
     for (u32 g = 0; g < ng; g++) {
       const u32 J = instcell(g);
       u32 k = NONE, j = 0;
       for (; j < B[J + 1] && (k = waytovar(B[B[J + 2] + j], 0, nt, 0)) == NONE; j++) {}
       if (k == NONE) { BFAIL("a container without the block", g); return; }
-      B[B[N + g]] = j; B[B[N + g] + 1] = waytable(k);
+      B[B[N + g]] = j; B[B[N + g] + 1] = waytable(k, 0);
     }
+    Wapart = 1; Wtag = ++Z.xftag;
+    for (u32 g = 0; g < ng && !Z.bfail; g++) selfway(g, L + 16 * g);
+    if (Z.bfail) return;
     u32 *tags = Z.onWay;
     for (u32 g = 0; g < ng && !Z.bfail; g++) {
       const u32 J = instcell(g), Y = L + 16 * g, u = GC(B[B[J + 4] + 11], 5), l = lb_(ND(B[J])), n = (u32)dw[u], z = B[Y + 9];
@@ -1635,6 +1919,7 @@ static void second(u32 mark) {
       B[a] = k; B[a + 1] = k < L_SUCC ? e[1] : Z.lvat[e[1]]; B[a + 2] = k < L_MAX ? 0 : Z.lvat[e[2]]; B[a + 3] = e[7]; B[a + 4] = Z.lvat[e[3]]; B[a + 5] = e[4]; B[a + 6] = e[5]; B[a + 7] = e[6];
     }
     for (u32 i = 0; i < Z.nlvid; i++) { const u32 *e = Z.lvid[i], a = ids + 4 * i; B[a] = e[0]; B[a + 1] = Z.lvat[e[1]]; B[a + 2] = e[2]; B[a + 3] = e[3]; }
+    for (u32 g = 0; g < ng; g++) selfvalues(g, L + 16 * g);
     if (mk) { const u32 p = B[X + 17] = room(2 * Z.nlv); for (u32 i = 0; i < Z.nlv; i++) B[p + i] = i; }
     for (u32 g = 0; g < ng; g++) {
       const u32 Y = L + 16 * g, u = GC(B[B[instcell(g) + 4] + 11], 5), n = (u32)dw[u], p = B[Y + 6] = room(2 * Z.nlv);
@@ -1662,13 +1947,12 @@ static void second(u32 mark) {
   for (u32 j = 0; j < Sc.n && !Z.bfail; j++) {
     const u32 *e = Z.list + 8 * j, a = E + 16 * j;
     for (u32 i = 0; i < 7; i++) B[a + i] = e[i];
-    if (e[7] & 1 || (e[7] & 2 && kindof(ND(e[0])) == K_APP)) B[a + 7] = headof(e[0]);
+    B[a + 7] = e[7] & 1 || (e[7] & 2 && kindof(ND(e[0])) == K_APP) ? headof(e[0]) : NOTERM;
     B[a + 9] = e[7] >> 1 & 1; B[a + 10] = e[7] >> 2;
     if (!(e[7] & 2)) B[a + 8] = misses(e[0], Sc.k + e[1], Sc.k, Sc.codes, 1);
     else if (e[7] >> 2 && kindof(ND(e[0])) == K_APP) B[a + 8] = misses(nb_(ND(e[0])), Sc.k + e[1], Sc.k, Sc.codes, (1 << 16) + nt);
   }
 }
-static u32 recrow(u32 k) { return B[B[Z.q0 + 10] + 16 * k + 2]; }
 static u32 reclevels(u32 t, u32 tag) {
   const u64 n = ND(t);
   const u32 k = kindof(n);
@@ -1681,14 +1965,34 @@ static u32 reclevels(u32 t, u32 tag) {
   const u32 r = reclevels(na_(n), tag);
   return r == NONE ? reclevels(nb_(n), tag) : r;
 }
+// Whether a count or the name of a constructor in the record is not the one of the block.
+static int miscounted(void) {
+  const u32 q = Z.q0;
+  for (u32 g = 0, k = 0; g <= Z.ninst; g++) {
+    const u32 G = g ? instcell(g - 1) : q;
+    for (u32 s = 0; s < B[G + 3]; s++, k++) {
+      const u32 y = B[G + 4] + 16 * s, V = recrow(k), n = GC(V, 7);
+      if (GC(V, 8) != Rec.np || GC(V, 9) != B[y + 1] || GC(V, 11) != Rec.nc || GC(V, 12) != B[Rec.X + Rec.nc] || (n && n != B[y + 3])) return 1;
+      for (u32 i = 0; i < B[y + 3]; i++) {
+        const u32 c = B[y + 4] + 16 * i;
+        const cell32 *const r = gr + 4ull * (GC(V, 4) + i);
+        if (n && (r[0] != GC(B[c + 12], 0) || r[1] != B[c])) return 1;
+      }
+    }
+  }
+  for (u32 s = 0; s < Z.nt0; s++) if (GC(B[B[q + 4] + 16 * s + 11], 7) != Rec.nc - Z.nt0) return 1;
+  return 0;
+}
 static void recterms(void) {
   const u32 q = Z.q0, F = recrow(0), ng = Z.ninst + 1;
   Rec.names = GC(F, 5); Rec.np = Z.np0; Rec.nc = Z.nmot; Rec.X = B[q + 16];
   Rec.nb = Rec.np + Rec.nc + B[Rec.X + Rec.nc];
+  if (seeking) clashing |= miscounted();
   const u32 A = B[q + 19] = room(4), H = B[A + 1] = room(ng);
   Rec.T = B[A] = room(Rec.nb);
   u32 t = GC(F, 6);
-  for (u32 i = 0; i < Rec.nb && !Z.bfail; i++) { const Triple b = parts(t, K_PI); B[Rec.T + i] = b.a; t = b.b; }
+  nbound = 0;
+  for (u32 i = 0; i < Rec.nb && !Z.bfail; i++) { const Triple b = parts(t, K_PI); B[Rec.T + i] = b.a; entered(b.a); t = b.b; }
   if (Z.bfail) return;
   u32 lr = NONE;
   const u32 tag = ++Z.xftag;
@@ -1700,28 +2004,35 @@ static void recterms(void) {
   B[H] = leafnode(K_CONST, GC(B[B[q + 4] + 11], 0), B[q + 15]);
   for (u32 g = 1, first = Z.nt0; g < ng; first += B[instcell(g - 1) + 3], g++) B[H + g] = Z.raw[first];
   if (Z.bfail) return;
-  side(K_PI, GC(B[B[q + 4] + 11], 6), GC(F, 6), hinted(recframe(W0, 0, 0, 0, 0)), Rec.np);
+  nbound = 0;
+  side(K_PI, GC(B[B[q + 4] + 11], 6), GC(F, 6), hinted(recframe(W0, 0, 0, NOTERM, 0)), Rec.np);
   for (u32 pass = 0; pass < 2; pass++) for (u32 g = 0, k = 0; g < ng; g++) {
     const u32 G = g ? instcell(g - 1) : q;
     for (u32 s = 0; s < B[G + 3] && !Z.bfail; s++, k++) {
       const u32 y = B[G + 4] + 16 * s, V = recrow(k), m = B[y + 4];
-      Cls = (Class){g, y, g ? B[H + g] : W0, g ? B[G] : B[H], B[G + 1], Z.nt0 + (g ? B[G + 3] : 0), B[y + 1]};
+      Cls = (Class){g, y, g ? B[H + g] : W0, g ? B[G] : B[H], B[G + 1], Z.nt0 + (g ? B[G + 3] : 0), B[y + 1], k};
       if (g) for (u32 i = Cls.n, w = Cls.W; i--; w = na_(ND(w))) hintnum(row(B[B[G + 2] + i], nb_(ND(w)), B[q + 13], 0, 0, 3));
       if (!pass) {
+        nbound = Rec.np + k;
         major(&Cls, B[Rec.T + Rec.np + k], k);
         for (u32 i = 0; i < B[y + 3] && !Z.bfail; i++) minorpremise(&Cls, m + 16 * i, B[Rec.X + k] + i);
       } else {
-        major(&Cls, below(GC(V, 6), Rec.nb), Rec.nb - Rec.np);
-        for (u32 i = 0; i < GC(V, 7) && !Z.bfail; i++) rule(&Cls, m + 16 * i, (u32)gr[4ull * (GC(V, 4) + i) + 2]);
+        nbound = Rec.nb;
+        const u32 u = major(&Cls, below(GC(V, 6), Rec.nb), Rec.nb - Rec.np);
+        leads_with(variables(u, Cls.nidx + 1, 0), Cls.nidx + Rec.nb - Rec.np - k);
+        for (u32 i = 0; i < GC(V, 7) && !Z.bfail; i++) rule(&Cls, m + 16 * i, B[Rec.X + k] + i, (u32)gr[4ull * (GC(V, 4) + i) + 2]);
       }
     }
   }
 }
-static void fillblock(u32 at) {
-  const u32 r = at - 1, T0 = GC(r, 0);
-  Z.bfail = 0; Z.bsn = 2; Z.walk = WALKS;
+static void fresh(void) {
+  Z.bfail = 0; Z.bsn = 2; Z.walk = seeking ? ASKED : WALKS;
   Z.tabBits = 10; Z.tabUsed = 0; Z.tabHalf = 0;
   Z.tabStamp++;
+}
+static void fillblock(u32 at) {
+  const u32 r = at - 1, T0 = GC(r, 0);
+  fresh();
   Z.q0 = BLOCKAT;
   Z.bsn = 40;
   Z.nterms = Z.nhint = Z.nrow = Z.nframe = 0;
@@ -1765,7 +2076,7 @@ static void fillblock(u32 at) {
   }
   B[Z.q0 + 5] = Z.sort0;
   if (Z.bfail) return;
-  Z.anyFrame = frame(Z.sort0, 0, 0, Z.plist, 0, 0);
+  Z.anyFrame = frame(Z.sort0, 0, 0, Z.plist, NOTERM, 0);
   splits(Z.q0, 1);
   if (Z.bfail) return;
   for (u32 s = 0; s < Z.nt0; s++) target(&Z.tg[s], GC(B[p + 16 * s + 11], 0), Z.np0, B[B[Z.q0 + 14] + Z.np0 + s], Z.nt0 - 1 - s);
@@ -1786,16 +2097,11 @@ static void fillblock(u32 at) {
   for (u32 s = 0; s < Z.nt0; s++) B[codes + Z.np0 + s] = 1 << 16 | s;
   bindtypes(p, Z.nt0, codes, Z.np0, Z.np0);
   const u32 d = Z.np0 + Z.nt0;
-  for (u32 g = 0; g < Z.ninst && !Z.bfail; g++) place(g, 0, 0, codes, d);
-  for (u32 g = 0; g < Z.ninst && !Z.bfail; g++) {
-    const u32 J = instcell(g), n = B[J + 3], a = B[J + 4];
-    for (u32 s = 0; s < n && !Z.bfail; s++) sortof(B[a + 16 * s + 6], d + s, 1);
-    onway(g, d);
-    places(a, n, d + n, 1);
-  }
   Z.minor = 0;
   forms(p, Z.nt0, codes, d);
-  places(p, Z.nt0, d, 0);
+  for (u32 g = 0; g < Z.ninst && !Z.bfail; g++) container(g, codes, d);
+  places(p, Z.nt0, d);
+  for (u32 g = 0; g < Z.ninst && !Z.bfail; g++) places(B[instcell(g) + 4], B[instcell(g) + 3], d + B[instcell(g) + 3]);
   if (Z.bfail) return;
   // In the old format the eta flag is derived; a proposition has eta when its fields are proofs.
   if (!(flags & 4) && isproof(Z.sort0)) for (u32 s = 0; s < Z.nt0 && !Z.bfail; s++) if (B[p + 16 * s + 5]) {
@@ -1823,6 +2129,7 @@ static void fillblock(u32 at) {
   B[6] = Z.q0;
   if (!Z.bfail) recursors();
   if (!Z.bfail) recterms();
+  if (Z.bfail == Differs) Z.bfail = 0;
   B[5] = room(Z.nhint);
   for (u32 i = 0; i < Z.nhint; i++) B[B[5] + i] = Z.hint[i];
   B[7] = at;
@@ -1834,6 +2141,9 @@ static void unplan(u32 to) {
 // A block that fails alone has failed; behind another it may lack room and gets its own plan.
 void planrun(u32 from, u32 to) {
   unplan(to);
+  u32 b = from;
+  while (b < to && ck[b] != D_IND) b++;
+  if (b < to) for (u32 l = Z.lbase; l < GL(FURTHER); l++) { const u64 n = rl[l]; newlevel((u32)(n >> 62), na_(n), nb_(n)); }
   for (u32 r = from; r < to && Z.nplan < MAXPLAN; r++) if (ck[r] == D_IND) {
     const u32 stage = Z.nstage, new = Z.nnew, level = Z.nlevel;
     fillblock(r);
@@ -1851,12 +2161,106 @@ static void store(const Plan *p) {
   for (u32 i = 0; i < p->ncell; i++) W_note(1, i, B[i]);
   for (u32 i = 0; i < B[1]; i++) W_note(2, B[B[2] + 4 * i], i);
 }
+// Whether a part of t, which should have type T, has another type. The proved check has no room for a variable at FAR.
+static void misfits(u32 T, u32 t) {
+  const u32 outer = nbound;
+  if (spent(t)) return;
+  for (; T = opened(T), kindof(ND(t)) == K_LAM && kindof(ND(T)) == K_PI; t = nb_(ND(t)), T = nb_(ND(T))) {
+    clashing |= clash(na_(ND(T)), na_(ND(t)), 0, 0, 1);
+    entered(na_(ND(t)));
+  }
+  const u32 h = headof(t), i = la_(ND(h));
+  u32 F = kindof(ND(h)) == K_BVAR && i < nbound && nbound <= MAXBOUND ? lifts(Bound[nbound - 1 - i], i + 1) : kindof(ND(h)) == K_CONST && ci[i] ? blurred(STATED(i), 0, 0) : NONE;
+  for (u32 n = Z.argc; F != NONE && n-- && !Z.bfail && !clashing;) {
+    static u32 a;
+    F = opened(F);
+    if (kindof(ND(F)) != K_PI) F = NONE;
+    else { misfits(na_(ND(F)), nb_(ND(strip(t, n)))); a = nb_(ND(strip(t, n))); F = put(++Z.xftag, nb_(ND(F)), 0, &a, 1); }
+  }
+  if (F != NONE && !Z.bfail) clashing |= clash(F, T, 0, 0, 1);
+  nbound = outer;
+}
+int clashes(u32 r, u32 T, u32 t) {
+  static u32 used;  // steps of all comparisons of a process
+  const u32 end = Z.runEnd;
+  if (used >= ASKED) return 0;
+  unplan(end);
+  seeking = 1; clashing = 0;
+  if (ck[r] == D_IND) fillblock(r);
+  else if (t != NONE) { fresh(); nbound = 0; misfits(T, t); }
+  seeking = 0;
+  used += ASKED - Z.walk;
+  unplan(end);
+  return clashing;
+}
 static void outside(u32 at) {
   const u32 p = B[Z.q0 + 4], nt = B[Z.q0 + 3];
   for (u32 s = 0; s < nt; s++) for (u32 i = 0; i <= B[p + 16 * s + 3]; i++) {
     W_note(1, 8, s); W_note(1, 9, i);
     if (route(GC(B[i ? B[p + 16 * s + 4] + 16 * i - 4 : p + 16 * s + 11], 6), at)) return;
   }
+}
+// Whether a field surely lies in a universe above that of its type, which only `isImpredicative` allows.
+int outgrown(u32 r) {
+  u32 t = (u32)ct[r];
+  while (kindof(nd[t]) == K_PI) t = nb_(nd[t]);
+  if (Z.atPlan >= Z.nplan || Z.plan[Z.atPlan].row != r || kindof(nd[t]) != K_SORT || GC(r - 1, 10) & 1 << 3) return 0;
+  const u32 p = B[Z.q0 + 4];
+  for (u32 s = 0; s < B[Z.q0 + 3]; s++) for (u32 i = 0; i < B[p + 16 * s + 3]; i++) {
+    const u32 k = B[p + 16 * s + 4] + 16 * i;
+    for (u32 j = 0; j < B[k]; j++) for (u32 v = 0; v < ASSIGNMENTS; v++)
+      if (valued(la_(nd[B[B[k + 1] + 2 * j + 1]]), 0, 0, v) > valued(la_(nd[t]), 0, 0, v)) return 1;
+  }
+  return 0;
+}
+// Whether the text has a term or a level in two rows. The plan compares numbers and would take them for two things.
+enum { OFLEVEL = 1u << 31, TWINBITS = 23 };
+// Whether the word of a term says all about it; a number below 2^31 has no limbs.
+static int plainword(u64 n) { return kindof(n) < K_CONST || (kindof(n) == K_NAT && !lb_(n)); }
+static u64 stirred(u64 h, u64 x) { h = (h ^ x) * K1; return h ^ h >> 29; }
+static const cell32 *triple(u32 t, u32 k) { return (k == K_LET ? t & WINTAG ? wt : lt : t & WINTAG ? jw : jt) + 3ull * la_(nd[t]); }
+static u32 itemof(u32 k, u32 at, u32 i) { return k == K_CONST ? (u32)dw[at + 1 + i] : k == K_NAT ? (u32)ld[at + i] : (u32)nb[at + i]; }
+static u64 content(u32 t) {
+  if (t & OFLEVEL) return stirred(1, rl[t ^ OFLEVEL]);
+  const u64 n = nd[t];
+  const u32 k = kindof(n), at = k == K_CONST ? lb_(n) : la_(n), len = k == K_CONST ? (u32)dw[at] : k > K_PROJ ? lb_(n) : 0;
+  if (plainword(n)) return stirred(0, n);
+  u64 h = stirred(k, k == K_CONST ? la_(n) : len);
+  if (k == K_LET || k == K_PROJ) for (u32 i = 0; i < 3; i++) h = stirred(h, triple(t, k)[i]);
+  for (u32 i = 0; i < len; i++) h = stirred(h, itemof(k, at, i));
+  return h;
+}
+static int alikerows(u32 s, u32 t) {
+  if ((s ^ t) & OFLEVEL) return 0;
+  if (t & OFLEVEL) return rl[s ^ OFLEVEL] == rl[t ^ OFLEVEL];
+  const u64 m = nd[s], n = nd[t];
+  const u32 k = kindof(n);
+  if (k != kindof(m) || plainword(m) || plainword(n)) return m == n;
+  if (k == K_LET || k == K_PROJ) { const cell32 *p = triple(s, k), *q = triple(t, k); return p[0] == q[0] && p[1] == q[1] && p[2] == q[2]; }
+  const u32 a = k == K_CONST ? lb_(m) : la_(m), b = k == K_CONST ? lb_(n) : la_(n), len = k == K_CONST ? (u32)dw[b] : lb_(n);
+  if (k == K_CONST ? la_(m) != la_(n) || dw[a] != len : lb_(m) != len) return 0;
+  for (u32 i = 0; i < len; i++) if (itemof(k, a, i) != itemof(k, b, i)) return 0;
+  return 1;
+}
+int doubled(u32 run) {
+  const u32 from[3] = {0, WINTAG, OFLEVEL | 1}, to[3] = {(u32)(GL(36) - st[MADE]), WINTAG + (u32)(pt[5ull * run] - pt[5ull * run - 5]), OFLEVEL | (u32)GL(157)};
+  const u64 rows = (u64)to[0] + (to[1] - WINTAG) + (to[2] ^ OFLEVEL);
+  const u32 parts = (u32)(rows >> (TWINBITS - 1)) + 1;
+  u32 bits = 10;
+  while (bits < TWINBITS && rows >> (bits - 1)) bits++;
+  u32 *const slot = Z.visit;
+  for (u32 part = 0; part < parts; part++) {
+    for (u32 i = 0; i < 1u << bits; i++) slot[i] = NONE;
+    for (u32 z = 0; z < 3; z++) for (u32 t = from[z]; t < to[z]; t++) {
+      if (!(t & OFLEVEL) && !nd[t]) continue;
+      const u64 h = content(t);
+      if ((h >> 32) * parts >> 32 != part) continue;
+      u32 s = (u32)h & ((1u << bits) - 1);
+      for (; slot[s] != NONE; s = (s + 1) & ((1u << bits) - 1)) if (alikerows(slot[s], t)) return 1;
+      slot[s] = t;
+    }
+  }
+  return 0;
 }
 int block(u32 r) {
   nblocks++;

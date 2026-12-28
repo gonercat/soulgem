@@ -9,8 +9,6 @@ public import Soulgem.Checker.Levels.Bridge
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
 variable {Φ : Table}
 
 inductive Found1
@@ -19,10 +17,17 @@ inductive Found1
   | typed (As : List Tree) (A : Tree)
   | le (l u : RawLevel)
 
-def Found1.Holds (B : Blocks Φ) (ps : List Name) (us : List RawLevel) : Found1 → Prop
-  | sort As A l => l.levelsIn ps = true ∧ SortIn B ps us As.reverse A l
-  | eq As A A' => EqIn B ps us As.reverse A A'
-  | typed As A => TypedIn B ps us As.reverse A
+/-- What a declaration is checked against: the constants that it may name, and the worlds in which its facts hold. -/
+class Need (B : Judge Φ) where
+  names : Set Name
+  At : World B → Prop
+
+abbrev Need.worlds (B : Judge Φ) [Need B] : Worlds Φ := ⟨B, Need.At⟩
+
+def Found1.Holds (B : Judge Φ) [Need B] (ps : List Name) (us : List RawLevel) : Found1 → Prop
+  | sort As A l => l.levelsIn ps = true ∧ SortIn (Need.worlds B) ps us As.reverse A l
+  | eq As A A' => EqIn (Need.worlds B) ps us As.reverse A A'
+  | typed As A => TypedIn (Need.worlds B) ps us As.reverse A
   | le l u => LevelEq (u.subst ps us) .zero ∨ LevelLe (l.subst ps us) (u.subst ps us)
 
 def Found1.terms : Found1 → List Tree
@@ -43,38 +48,35 @@ inductive Did (T : Nat → Option Tree) : Nat → Nat → Nat → Nat → List T
       Did T k t l u As As [.sort As A v, .sort As A' v, .eq As A A']
 
 section
-variable {B : Blocks Φ} [Stat B] [Tabs B] {P : Fn → Stmt} {n : Nat} {m m' : Mem} {G G' : Ghost} {l : Loc} {I : Nat}
+variable {B : Judge Φ} [B.Lawful] [Stat B] [Tabs B] {P : Fn → Stmt} {n : Nat} {m m' : Mem} {G G' : Ghost} {l : Loc} {I : Nat}
   {ps : List Name} {us : List RawLevel} {S : List Fn}
 
-class Need (B : Blocks Φ) where
-  names : Set Name
-
-def Listed (B : Blocks Φ) [Need B] (m : Mem) (G : Ghost) : Prop :=
+def Listed (B : Judge Φ) [Need B] (m : Mem) (G : Ghost) : Prop :=
   ∀ p < rd m .bs 1, ∀ u, G.term (rd m .bs (rd m .bs 2 + 4 * p)) = some u → u.consts Φ ⊆ Need.names B
 
-def Sees (B : Blocks Φ) [Stat B] [Need B] (m : Mem) (G : Ghost) (I : Nat) (t : Tree) : Prop := Stat.seen B m G I t ∧ t.consts Φ ⊆ Need.names B
+def Sees (B : Judge Φ) [Stat B] [Need B] (m : Mem) (G : Ghost) (I : Nat) (t : Tree) : Prop := Stat.seen B m G I t ∧ t.consts Φ ⊆ Need.names B
 
 theorem Did.terms {T : Nat → Option Tree} {k t l u : Nat} {As As' : List Tree} {fs : List Found1} (h : Did T k t l u As As' fs) :
     ∀ f ∈ fs, ∀ A ∈ f.terms, (k ≠ 0 ∧ T t = some A) ∨ (¬ k < 4 ∧ T u = some A) := by
   cases h <;> simp_all [Found1.terms] <;> omega
 
-structure Terms (B : Blocks Φ) [Tabs B] : Prop where
+structure Terms (B : Judge Φ) [Tabs B] : Prop where
   used : ∀ {m G t}, Tabs.holds B m G → t < 2 ^ 31 → Kept m t → rd m .nd t ≠ 0 → (G.term t).isSome
   atoms : ∀ {m G t tt}, Tabs.holds B m G → G.term t = some tt → tt.atoms = ∅
 
-def LinstAt (B : Blocks Φ) [Tabs B] (P : Fn → Stmt) (n : Nat) : Prop := ∀ m G t l I ps ls, Inv m G B → G.term t = some (.sort l) →
+def LinstAt (B : Judge Φ) [Tabs B] (P : Fn → Stmt) (n : Nat) : Prop := ∀ m G t l I ps ls, Inv m G B → G.term t = some (.sort l) →
   rd m .nd t / 2 ^ 58 = 49 → G.inst I = some (ps, ls) → Runs P n .linst [idxOf (rd m .nd t), I] m fun m' r =>
     ∃ G', (∀ F, Step m G B m' G' F) ∧ l.levelsIn ps = true ∧ ∃ v, (∀ x, G'.leaf 1 r x = some (.sort v)) ∧ LevelEq (l.subst ps ls) v
 
-def LeqvSpec (B : Blocks Φ) [Tabs B] (P : Fn → Stmt) (n : Nat) : Prop := ∀ m G a b x y, Inv m G B → (G.leaf 1 a x).isSome →
+def LeqvSpec (B : Judge Φ) [Tabs B] (P : Fn → Stmt) (n : Nat) : Prop := ∀ m G a b x y, Inv m G B → (G.leaf 1 a x).isSome →
   (G.leaf 1 b y).isSome → Runs P n .leqv [a, b] m fun m' r => m' = m ∧
     (r = 1 → ∃ u v, G.leaf 1 a x = some (.sort u) ∧ G.leaf 1 b y = some (.sort v) ∧ LevelEq u v)
 
-def LleSpec (B : Blocks Φ) [Tabs B] (P : Fn → Stmt) (n : Nat) : Prop := ∀ m G a b x u, Inv m G B → G.leaf 1 a x = some (.sort u) →
+def LleSpec (B : Judge Φ) [Tabs B] (P : Fn → Stmt) (n : Nat) : Prop := ∀ m G a b x u, Inv m G B → G.leaf 1 a x = some (.sort u) →
   (∀ v y, G.leaf 1 b y = some (.sort v) → Runs P n .lle [a, b] m fun m' r => m' = m ∧ (r = 1 → LevelLe u v)) ∧
   Runs P n .lle [a, 0] m fun m' r => m' = m ∧ (r = 1 → LevelLe u .zero)
 
-structure StepCalls (B : Blocks Φ) [Stat B] [Tabs B] (P : Fn → Stmt) (n : Nat) : Prop where
+structure StepCalls (B : Judge Φ) [Stat B] [Tabs B] (P : Fn → Stmt) (n : Nat) : Prop where
   sort : SortSpec B P n
   infer : InferSpec B P n
   linst : LinstAt B P n
@@ -125,7 +127,7 @@ theorem Pushed.drop {As E τ} (h : Pushed B m G I As E τ) : ∀ k ≤ As.length
     | zero => exact .push h0 ha hr hy hD
     | succ k => exact ih k (Nat.le_of_succ_le_succ hk)
 
-def At (B : Blocks Φ) (m : Mem) (G : Ghost) (I : Nat) (As : List Tree) : Prop :=
+def At (B : Judge Φ) (m : Mem) (G : Ghost) (I : Nat) (As : List Tree) : Prop :=
   ∃ E τ, CtxOk m G As.length E τ I ∧ Pushed B m G I As E τ
 
 theorem At.step {As F sp} (h : At B m G I As) (hI : Inv m G B) (S : SI m G B m' G' F sp) (hF : As.length + 1 ≤ F) : At B m' G' I As := by
@@ -170,11 +172,17 @@ theorem wp_below (T : Terms B) (hI : Inv m G B) {t N : Exp} {Q : Mem → Loc →
         have := h3.resolve_left (Nat.ne_of_gt (Nat.two_pow_pos _))
         omega)
 
-theorem wp_sorted (T : Terms B) (C : ∀ k < n, StepCalls B P k) (hO : Spares P outer own (8 :: 9 :: Stat.gls B)) (hI : Inv m G B)
+def Due (B : Judge Φ) [Stat B] [Need B] (m : Mem) (G : Ghost) (I : Nat) : Prop :=
+  Owed m G B ∧ ∀ t ps us, Stat.seen B m G I t → G.inst I = some (ps, us) → t.levelsIn ps = true ∧ ∀ w : World B, Need.At w → w.Sat (t.instL ps us) → w.Fits (t.instL ps us)
+
+theorem Due.back [Need B] {F sp : Nat} (h : Due B m' G' I) (S : SI m G B m' G' F sp) (V : Vals m G) : Due B m G I :=
+  ⟨h.1.back S.step.grow V S.pairs, fun t _ _ h1 h2 => h.2 t _ _ (S.seen _ _ h1) (S.step.grow.ghost.inst h2)⟩
+
+theorem wp_sorted [Need B] (T : Terms B) (C : ∀ k < n, StepCalls B P k) (hO : Spares P outer own (8 :: 9 :: Stat.gls B)) (hI : Inv m G B)
     {As : List Tree} (hA : At B m G I As) (h9 : rd m .gl 9 = I) (hi : G.inst I = some (ps, us)) {t s : Nat} (h1 : l 1 = As.length)
     (ht : t < 5) (hs : s < 5) {Q : Mem → Loc → Prop}
     (hQ : ∀ m' G' l' tt v, SI m G B m' G' (As.length + 1) border → G.term (l t) = some tt → G.term (l s) = some (.sort v) →
-      tt.atoms = ∅ → (∀ i, tt.reads i → i < As.length) → (Owed m' G' B → v.levelsIn ps = true ∧ SortIn B ps us As.reverse tt v) →
+      tt.atoms = ∅ → (∀ i, tt.reads i → i < As.length) → (Due B m' G' I → v.levelsIn ps = true ∧ SortIn (Need.worlds B) ps us As.reverse tt v) →
       Stat.seen B m' G' I tt → rd m' .nd (l s) / 2 ^ 58 = 49 → (∀ i < 5, l' i = l i) → Q m' l') :
     wp P (fun _ => True) n (sorted (.var t) (.var s)) Q m l := by
   obtain ⟨E, τ, c, p⟩ := hA
@@ -227,16 +235,16 @@ theorem wp_sorted (T : Terms B) (C : ∀ k < n, StepCalls B P k) (hO : Spares P 
   refine hQ _ G₂ _ tt v (S₁.trans S₂ (Nat.le_refl _) (Nat.le_refl _)) h2 h7 h3 h4 (fun o => ?_) (S₂.seen _ _ g₁.1)
     (by rw [K₂.fixed .nd (by simp), n₁]; exact h6) fun i hi' => by
     simp [set, show i ≠ 7 by omega, show i ≠ 5 by omega, show i ≠ 6 by omega]
-  have o₁ := o.back K₂ S₁.step.inv.vals S₂.pairs
+  have o₁ := o.back S₂ S₁.step.inv.vals
   have p₁ := p.fwd S₁.step.grow hI c.inst c.is
   refine ⟨hlv, ?_⟩
-  refine Pushed.sort (Γ := As.reverse) (by rwa [List.reverse_reverse]) i₁ o₁ (by rw [List.length_reverse]; exact g₁.2 _ (Nat.le_refl _))
-    (by simpa using h4) ⟨hk, hx⟩ fun lv => (hab lv).trans (h9' lv).symm
+  refine Pushed.sort (Γ := As.reverse) (by rwa [List.reverse_reverse]) i₁ o₁.1 (by rw [List.length_reverse]; exact g₁.2 _ (Nat.le_refl _))
+    (by simpa using h4) (o₁.2 _ _ _ g₁.1 i₁).2 (o₁.2 _ _ _ g₁.1 i₁).1 hlv ⟨hk, hx⟩ fun lv => (hab lv).trans (h9' lv).symm
 
-theorem LevelLe.zero {l : RawLevel} (h : LevelLe l .zero) : LevelEq l .zero := fun lv => Level.ext fun ν => Nat.le_zero.mp (h lv ν)
+theorem LevelLe.zero {l : RawLevel} (h : LevelLe l .zero) : LevelEq l .zero := fun v => Nat.le_zero.mp (h v)
 
-theorem LevelLe.congr {a b c d : RawLevel} (h : LevelLe b d) (h1 : LevelEq a b) (h2 : LevelEq c d) : LevelLe a c := fun lv ν => by
-  rw [h1 lv, h2 lv]; exact h lv ν
+theorem LevelLe.congr {a b c d : RawLevel} (h : LevelLe b d) (h1 : LevelEq a b) (h2 : LevelEq c d) : LevelLe a c := fun v => by
+  rw [h1 v, h2 v]; exact h v
 
 theorem wp_bounded (T : Terms B) (C : ∀ k < n, StepCalls B P k) (hO : Spares P outer own (8 :: 9 :: Stat.gls B)) (hI : Inv m G B)
     (h9 : rd m .gl 9 = I) (hi : G.inst I = some (ps, us)) {v : RawLevel} (hv : G.term (l 3) = some (.sort v)) (h3 : rd m .nd (l 3) / 2 ^ 58 = 49)
@@ -282,12 +290,12 @@ theorem wp_bounded (T : Terms B) (C : ∀ k < n, StepCalls B P k) (hO : Spares P
   · refine hQ _ G₂ _ w S h7 (.inr (LevelLe.congr (hr (by simpa [Cnd.holds, Exp.eval, set] using h)) h10 h12)) fun i hi => by
       simp [set, show i ≠ 7 by omega, show i ≠ 5 by omega, show i ≠ 6 by omega]
 
-def StepLeaves (B : Blocks Φ) [Stat B] [Tabs B] (ps : List Name) (us : List RawLevel) (I : Nat) (m : Mem) (G : Ghost) (k t s u : Nat) (As : List Tree)
+def StepLeaves (B : Judge Φ) [Stat B] [Need B] [Tabs B] (ps : List Name) (us : List RawLevel) (I : Nat) (m : Mem) (G : Ghost) (k t s u : Nat) (As : List Tree)
     (m' : Mem) (r : Nat) : Prop :=
   ∃ G' As' fs, SI m G B m' G' 1 border ∧ r = As'.length ∧ At B m' G' I As' ∧ Did G.term k t s u As As' fs ∧
-    ∀ f ∈ fs, (Owed m' G' B → f.Holds B ps us) ∧ ∀ A ∈ f.terms, Stat.seen B m' G' I A
+    ∀ f ∈ fs, (Due B m' G' I → f.Holds B ps us) ∧ ∀ A ∈ f.terms, Stat.seen B m' G' I A
 
-theorem wp_step (T : Terms B) (C : ∀ k < n, StepCalls B P k) (hO : Spares P outer own (8 :: 9 :: Stat.gls B)) (hI : Inv m G B)
+theorem wp_step [Need B] (T : Terms B) (C : ∀ k < n, StepCalls B P k) (hO : Spares P outer own (8 :: 9 :: Stat.gls B)) (hI : Inv m G B)
     {As : List Tree} (hA : At B m G I As) (h9 : rd m .gl 9 = I) (hi : G.inst I = some (ps, us)) {k t s u : Nat} (k0 : k ≠ 0) :
     wp P (fun _ => True) n stepP (fun m' l' => StepLeaves B ps us I m G k t s u As m' (l' 0)) m (args [k, As.length, t, s, u]) := by
   have hlt : As.length + 1 < border := by obtain ⟨_, _, c, _⟩ := hA; exact c.lt
@@ -314,8 +322,8 @@ theorem wp_step (T : Terms B) (C : ∀ k < n, StepCalls B P k) (hO : Spares P ou
     refine wp_set ⟨G₁, As, _, S₁.mono (by omega), by simp [set, Exp.eval, a1], hA.step hI S₁ (Nat.le_refl _), .typed h2 ⟨h3, h4⟩, ?_⟩
     simp only [List.mem_singleton, forall_eq, Found1.terms]
     refine ⟨fun o => ?_, g₁.1⟩
-    exact Pushed.typed (Γ := As.reverse) (by rw [List.reverse_reverse]; exact p.fwd S₁.step.grow hI c.inst c.is) (S₁.step.grow.ghost.inst hi) o
-      (by rw [List.length_reverse]; exact g₁.2 _ (Nat.le_refl _)) (by simpa using h4)
+    exact Pushed.typed (Γ := As.reverse) (by rw [List.reverse_reverse]; exact p.fwd S₁.step.grow hI c.inst c.is) (S₁.step.grow.ghost.inst hi) o.1
+      (by rw [List.length_reverse]; exact g₁.2 _ (Nat.le_refl _)) (by simpa using h4) (o.2 _ _ _ g₁.1 (S₁.step.grow.ghost.inst hi)).2 (o.2 _ _ _ g₁.1 (S₁.step.grow.ghost.inst hi)).1
   simp only [Cnd.holds, Exp.eval, a0] at h3
   refine wp_seq (wp_sorted T C hO hI hA h9 hi a1 (by decide) (by decide) fun m₁ G₁ l₁ A v S₁ t1 t2 t3 t4 t5 t6 t7 hl => ?_)
   have b0 := (hl 0 (by decide)).trans a0
@@ -355,7 +363,7 @@ theorem wp_step (T : Terms B) (C : ∀ k < n, StepCalls B P k) (hO : Spares P ou
       · intro f hf'
         rcases List.mem_cons.mp hf' with rfl | hf'
         · simp only [List.mem_singleton, forall_eq, Found1.terms]
-          exact ⟨fun o => t5 (o.back S₁₃.step.grow I₁.vals S₁₃.pairs), S₁₃.seen _ _ t6⟩
+          exact ⟨fun o => t5 (o.back S₁₃ I₁.vals), S₁₃.seen _ _ t6⟩
         · exact ⟨fun _ => (hf f hf').1, by simp [(hf f hf').2]⟩
     refine wp_seq (wp_when (fun h2 => ?_) fun h2 => ?_)
     · refine wp_bounded T C hO I₁ m₁9 i₁ (by rw [b3, T₁]; exact t2) (by rw [b3]; rw [a3] at t7; exact t7) (As.length + 1)
@@ -400,15 +408,15 @@ theorem wp_step (T : Terms B) (C : ∀ k < n, StepCalls B P k) (hO : Spares P ou
     refine wp_set ⟨G₄, As, _, (S₁.trans S₁₅ (Nat.le_refl _) (Nat.le_refl _)).mono (by omega), ?_,
       A₁.step I₁ S₁₅ (Nat.le_refl _), .eq t1 ⟨t3, t4⟩ t2 u1 ⟨u3, u4⟩ (by omega), ?_⟩
     · simp [set, Exp.eval, d1]
-    have f1 := fun o : Owed m₅ G₄ B => t5 (o.back S₁₅.step.grow I₁.vals S₁₅.pairs)
-    have f2 := fun o : Owed m₅ G₄ B => u5 (o.back S₂₅.step.grow I₂.vals S₂₅.pairs)
+    have f1 := fun o : Due B m₅ G₄ I => t5 (o.back S₁₅ I₁.vals)
+    have f2 := fun o : Due B m₅ G₄ I => u5 (o.back S₂₅ I₂.vals)
     have c₄ := c₃.step S₄ (Nat.le_refl _)
     simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, Found1.terms]
     refine ⟨⟨f1, S₁₅.seen _ _ t6⟩, ⟨f2, S₂₅.seen _ _ u6⟩, fun o => ?_, S₁₅.seen _ _ t6, S₂₅.seen _ _ u6⟩
     have K₅ := S₅.step.grow
     exact Pushed.eq (Γ := As.reverse) (l := v) (l' := v) (by rw [List.reverse_reverse]; exact p₂.fwd S₂₅.step.grow I₂ c₂.inst c₂.is)
       (S₂₅.step.grow.ghost.inst (S₂.step.grow.ghost.inst i₁)) (f1 o).2 (f2 o).2 t3 u3 (by simpa using t4) (by simpa using u4)
-      (va₄.cl_fwd K₅ I₄ c₄.inst fun i h => (c₄.is i (t4 i h)).1) (vb.cl_fwd K₅ I₄ c₄.inst fun i h => (c₄.is i (u4 i h)).1) (hp o)
+      (va₄.cl_fwd K₅ I₄ c₄.inst fun i h => (c₄.is i (t4 i h)).1) (vb.cl_fwd K₅ I₄ c₄.inst fun i h => (c₄.is i (u4 i h)).1) (hp o.1)
   · simp only [Cnd.holds, Exp.eval, b0, Classical.not_not] at h2
     subst h2
     refine ⟨G₁, As, _, S₁.mono (by omega), by simp [set, Exp.eval, b1], A₁, .sort t1 ⟨t3, t4⟩ t2, ?_⟩
@@ -423,10 +431,10 @@ theorem wp_inList [Need B] (hN : Listed B m G) {t : Exp} {Q : Mem → Loc → Pr
   have b2 : rd m .bs 2 < 2 ^ 32 := rd_lt m .bs 2
   exact hN _ h1 u ((congrArg G.term ((congrArg (rd m .bs) (by omega)).trans h2)).trans hu)
 
-def Stepped (B : Blocks Φ) [Stat B] [Need B] [Tabs B] (ps : List Name) (us : List RawLevel) (I : Nat) (m : Mem) (G : Ghost) (k t s u : Nat)
+def Stepped (B : Judge Φ) [Stat B] [Need B] [Tabs B] (ps : List Name) (us : List RawLevel) (I : Nat) (m : Mem) (G : Ghost) (k t s u : Nat)
     (As : List Tree) (m' : Mem) (r : Nat) : Prop :=
   ∃ G' As' fs, SI m G B m' G' 1 border ∧ r = As'.length ∧ At B m' G' I As' ∧ Did G.term k t s u As As' fs ∧
-    ∀ f ∈ fs, (Owed m' G' B → f.Holds B ps us) ∧ ∀ A ∈ f.terms, Sees B m' G' I A
+    ∀ f ∈ fs, (Due B m' G' I → f.Holds B ps us) ∧ ∀ A ∈ f.terms, Sees B m' G' I A
 
 theorem bstep_ok [Need B] (T : Terms B) (C : ∀ k < n, StepCalls B P k) (hO : Spares P outer own (8 :: 9 :: Stat.gls B)) (hP : P .bstep = bstepP)
     (hI : Inv m G B) (hN : Listed B m G) {As : List Tree} (hA : At B m G I As) (h9 : rd m .gl 9 = I) (hi : G.inst I = some (ps, us)) (k t s u : Nat) :

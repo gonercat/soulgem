@@ -8,24 +8,8 @@ public import Soulgem.Checker.Blocks.BlkSelf
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
-variable {Φ : Table} [Stat (theBlocks Φ)] [Need (theBlocks Φ)] [Tabs (theBlocks Φ)] {ps : List Name} {us : List RawLevel} {I q : Nat} {m M : Mem} {G : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Stat B] [Need B] [Tabs B] {ps : List Name} {us : List RawLevel} {I q : Nat} {m M : Mem} {G : Ghost}
   {T : Nat → Option Tree} {b : Nat → Nat}
-
-theorem put_levels {W : Nat → Tree} (hW : ∀ i, (W i).levelsIn ps = true) : ∀ {t : Tree} {d : Nat}, t.levelsIn ps = true → (t.put W d).levelsIn ps = true := by
-  intro t
-  induction t with
-  | bvar i =>
-    intro d _
-    simp only [Tree.put]
-    split
-    · rfl
-    · rw [Tree.levelsIn_lift]; exact hW _
-  | sort | const | lit | atom => exact fun h => h
-  | app f a h1 h2 | lam f a h1 h2 | pi f a h1 h2 => intro d h; simp only [Tree.levelsIn, Tree.put, Bool.and_eq_true] at h ⊢; exact ⟨h1 h.1, h2 h.2⟩
-  | letE A v e h1 h2 h3 => intro d h; simp only [Tree.levelsIn, Tree.put, Bool.and_eq_true] at h ⊢; exact ⟨⟨h1 h.1.1, h2 h.1.2⟩, h3 h.2⟩
-  | proj S i e h1 => intro d h; simp only [Tree.levelsIn, Tree.put] at h ⊢; exact h1 h
 
 theorem levels_own {Ss : List Name} {np : Nat} : ∀ {t : Tree} {d : Nat}, (t.own Ss ps np d).levelsIn ps → t.levelsIn ps := by
   have hit {t : Tree} {d j : Nat} (h : (List.range Ss.length).find? (fun i => decide (t = Tree.ownApp (Ss.getD i .anonymous) ps np d)) = some j) :
@@ -60,10 +44,10 @@ theorem levels_own {Ss : List Name} {np : Nat} : ∀ {t : Tree} {d : Nat}, (t.ow
     · exact h
 
 section
-variable (S : BlockSays (theBlocks Φ) ps us I T b q m G) (hL : ∀ t, Sees (theBlocks Φ) m G I t → t.levelsIn ps = true)
+variable (S : BlockSays B ps us I T b q m G) (hL : ∀ t, Sees B m G I t → t.levelsIn ps = true)
 include S hL
 
-theorem ParsOk.levels {f : Nat} {t : Tree} (h : ParsOk (theBlocks Φ) ps us I T b q f t m G) (hr : (after t (b (q + 1))).levelsIn ps = true) :
+theorem ParsOk.levels {f : Nat} {t : Tree} (h : ParsOk B ps us I T b q f t m G) (hr : (after t (b (q + 1))).levelsIn ps = true) :
     t.levelsIn ps = true := by
   rw [after_doms fun j hj => (h.2 j hj).1]
   refine Tree.levelsIn_foldr (fun A hA => ?_) hr
@@ -73,7 +57,7 @@ theorem ParsOk.levels {f : Nat} {t : Tree} (h : ParsOk (theBlocks Φ) ps us I T 
   · rw [e]; exact (params_fine hL S _ (List.mem_of_getElem? (params_at hj))).2
   · exact (e.1.fine hL).2
 
-theorem own_levels {r : RawBlock} (O : OwnOk (theBlocks Φ) ps us I T b M q m G) (hps : ps = namesOf M (b q))
+theorem own_levels {r : RawBlock} (O : OwnOk B ps us I T b M q m G) (hps : ps = namesOf M (b q))
     (R : RowsOf M r (b (q + 3)) (typeRow b (b (q + 4))) (ctorCount b (b (q + 4))) (ctorRow b (b (q + 4))))
     (hG : ∀ s < b (q + 3), ∀ i < ctorCount b (b (q + 4)) s, SplitAt T b M q r s i) :
     ∀ x ∈ r.types.map (·.toConst) ++ r.ctors.map (·.toConst), x.params = ps ∧ x.type.levelsIn ps = true := by
@@ -101,7 +85,7 @@ theorem own_levels {r : RawBlock} (O : OwnOk (theBlocks Φ) ps us I T b M q m G)
     refine ⟨e, ParsOk.levels S hL h3 ?_⟩
     have np : r.nparams = b (q + 1) := (rows_params R).2.trans O.first.2
     have hr : r.rest (ctorOf M (ctorRow b (b (q + 4)) s i)).type = after (treeOf M (gcAt M (ctorRow b (b (q + 4)) s i) 6)) (b (q + 1)) := by
-      have hc := cut_pis ((List.range (b (q + 1))).map (domOf (treeOf M (gcAt M (ctorRow b (b (q + 4)) s i) 6)))) (after (treeOf M (gcAt M (ctorRow b (b (q + 4)) s i) 6)) (b (q + 1)))
+      have hc := Tree.foldr_cut ((List.range (b (q + 1))).map (domOf (treeOf M (gcAt M (ctorRow b (b (q + 4)) s i) 6)))) (after (treeOf M (gcAt M (ctorRow b (b (q + 4)) s i) 6)) (b (q + 1)))
       rw [← after_doms fun j hj => (h3.2 j hj).1, List.length_map, List.length_range] at hc
       show (((treeOf M _).cut r.nparams).map Prod.snd).getD _ = _
       rw [np, hc]; rfl
@@ -109,7 +93,7 @@ theorem own_levels {r : RawBlock} (O : OwnOk (theBlocks Φ) ps us I T b M q m G)
     rw [← hr]
     refine levels_own (Ss := r.types.map (·.name)) (np := r.nparams) (d := r.nparams) ?_
     rw [g2]
-    refine put_levels (fun i => by split <;> rfl) ?_
+    refine Tree.levelsIn_put_iff.mpr ⟨?_, fun i _ => by split <;> rfl⟩
     have eg : g = tmAt T (b (b (b (q + 4) + 16 * s + 4) + 16 * i + 7)) := by simp [tmAt, g1]
     obtain ⟨_, _, _, _, C⟩ := block_ctor S (eachCtor_at (ctorAt T b) hs hi)
     rw [eg, h2]

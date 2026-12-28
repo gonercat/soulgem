@@ -6,9 +6,9 @@ public import Soulgem.Checker.Evaluate.Spec
 
 @[expose] public section
 
-namespace Soulgem.R
+set_option linter.unusedSectionVars false
 
-open Metalean
+namespace Soulgem.R
 
 variable {Φ : Table}
 
@@ -17,49 +17,49 @@ def eqCols : List Col := [.eq, .gp, .ga]
 section
 variable (m : Mem) (G : Ghost)
 
-def Row (B : Blocks Φ) (a b : Nat) : Prop := Is m a ∧ Is m b ∧ EqV m G B a b
+def Row (B : Judge Φ) (a b : Nat) : Prop := Is m a ∧ Is m b ∧ EqV m G B a b
 
-def Cell (B : Blocks Φ) (w : Nat) : Prop := w = 0 ∨ Row m G B (w / 2 ^ 32) (w % 2 ^ 32)
+def Cell (B : Judge Φ) (w : Nat) : Prop := w = 0 ∨ Row m G B (w / 2 ^ 32) (w % 2 ^ 32)
 
 def Pair (w : Nat) : Prop := Is m (w / 2 ^ 32) ∧ Is m (w % 2 ^ 32)
 
 /-- Goal `k` starts at cell `ga k`: its two sides, then the pairs that make them equal. -/
-structure GoalOk (B : Blocks Φ) (k : Nat) : Prop where
+structure GoalOk (B : Judge Φ) (k : Nat) : Prop where
   lt : rd m .ga k < rd m .ga (k + 1)
   pairs : ∀ j, rd m .ga k ≤ j → j < rd m .ga (k + 1) → Pair m (rd m .gp j)
   row : (∀ j, rd m .ga k < j → j < rd m .ga (k + 1) → EqV m G B (rd m .gp j / 2 ^ 32) (rd m .gp j % 2 ^ 32)) →
     EqV m G B (rd m .gp (rd m .ga k) / 2 ^ 32) (rd m .gp (rd m .ga k) % 2 ^ 32)
 
-structure Live (B : Blocks Φ) : Prop where
+structure Live (B : Judge Φ) : Prop where
   size : 0 < rd m .gl 65 ∧ rd m .gl 65 ≤ 2 ^ 30
   rows : ∀ i < rd m .gl 65, Cell m G B (rd m .eq (rd m .gl 65 + i))
   goals : rd m .gl 67 ≤ 2 ^ 30 ∧ ∀ k < rd m .gl 67, GoalOk m G B k
 
 /-- The tables are valid only in the epoch in which they were begun. -/
-structure EqOk (B : Blocks Φ) : Prop where
+structure EqOk (B : Judge Φ) : Prop where
   old : rd m .gl 64 ≤ ser m
   live : rd m .gl 64 = epoch m → Live m G B
 
 end
 
-variable {B : Blocks Φ} {m m' m'' : Mem} {G G' : Ghost} {W : Named B} {a b v : Nat} {t : Tree}
+variable {B : Judge Φ} [B.Lawful] {m m' m'' : Mem} {G G' : Ghost} {W : Named B} {a b v : Nat} {t : Tree}
 
 theorem Is.inner (V : Vals m G) (h : Is m v) (k : kind m v = 11) : Is m (rd m .va v) := by
   cases (V v h).shape <;> first | assumption | omega
 
-theorem Den.fwd {x : Expr W.ζ W.ℓ W.n} (K : Grow m G m' G') (V : Vals m G) (iv : Is m v) (h : Den m G W v x) :
-    Den m' G' W v x := h.imp (fun ⟨t, f, h⟩ => ⟨t, f.fwd K V iv, h⟩) fun ⟨k, s, s', h1, h2⟩ =>
-  ⟨(K.kind iv).trans k, s, s', by rw [K.va iv]; exact h1.fwd K V (iv.inner V k), h2⟩
+theorem Den.fwd {x : W.Tm} (K : Grow m G m' G') (V : Vals m G) (iv : Is m v) (h : Den m G W v x) :
+    Den m' G' W v x := h.imp (fun ⟨t, f, h⟩ => ⟨t, f.fwd K V iv, h⟩) fun ⟨k, s, h1, h2⟩ =>
+  ⟨(K.kind iv).trans k, s, by rw [K.va iv]; exact h1.fwd K V (iv.inner V k), h2⟩
 
-theorem Den.back {x : Expr W.ζ W.ℓ W.n} (K : Grow m G m' G') (V : Vals m G) (iv : Is m v) (h : Den m' G' W v x) :
-    Den m G W v x := h.imp (fun ⟨t, f, h⟩ => ⟨t, f.back K V iv, h⟩) fun ⟨k, s, s', h1, h2⟩ => by
-  rw [K.kind iv] at k; rw [K.va iv] at h1; exact ⟨k, s, s', h1.back K V (iv.inner V k), h2⟩
+theorem Den.back {x : W.Tm} (K : Grow m G m' G') (V : Vals m G) (iv : Is m v) (h : Den m' G' W v x) :
+    Den m G W v x := h.imp (fun ⟨t, f, h⟩ => ⟨t, f.back K V iv, h⟩) fun ⟨k, s, h1, h2⟩ => by
+  rw [K.kind iv] at k; rw [K.va iv] at h1; exact ⟨k, s, h1.back K V (iv.inner V k), h2⟩
 
 theorem EqV.fwd (K : Grow m G m' G') (V : Vals m G) (ia : Is m a) (ib : Is m b) (h : EqV m G B a b) :
-    EqV m' G' B a b := fun W x y A C h1 h2 => h W x y A C (h1.back K V ia) (h2.back K V ib)
+    EqV m' G' B a b := fun W x y h1 h2 => h W x y (h1.back K V ia) (h2.back K V ib)
 
 theorem EqV.back (K : Grow m G m' G') (V : Vals m G) (ia : Is m a) (ib : Is m b) (h : EqV m' G' B a b) :
-    EqV m G B a b := fun W x y A C h1 h2 => h W x y A C (h1.fwd K V ia) (h2.fwd K V ib)
+    EqV m G B a b := fun W x y h1 h2 => h W x y (h1.fwd K V ia) (h2.fwd K V ib)
 
 theorem Row.fwd (K : Grow m G m' G') (V : Vals m G) (h : Row m G B a b) : Row m' G' B a b :=
   ⟨K.is h.1, K.is h.2.1, h.2.2.fwd K V h.1 h.2.1⟩
@@ -90,7 +90,7 @@ theorem Live.fwd (K : Grow m G m' G') (V : Vals m G) (e : Tables m m') (h : Live
   · rw [g5] at hi ⊢; rw [e.1 .eq (by decide)]; exact (h.rows i hi).fwd K V
   · exact (h.goals.2 k (g7 ▸ hk)).fwd K V (fun _ _ _ => e.1 _ (by decide) _) fun _ _ _ => e.1 _ (by decide) _
 
-@[reducible] def eqTabs (B : Blocks Φ) : Tabs B where
+@[reducible] def eqTabs (B : Judge Φ) [B.Lawful] : Tabs B where
   holds m G := EqOk m G B
   keep h _ K e _ q l h' := by
     have t : Tables _ _ := ⟨fun c hc => q.1 c (by revert c; decide), fun i h1 h2 => q.2.1 i (by omega) (by omega)⟩
@@ -101,7 +101,7 @@ theorem Live.fwd (K : Grow m G m' G') (V : Vals m G) (e : Tables m m') (h : Live
     refine ⟨by rw [g]; exact Nat.le_trans h'.old (Nat.le_of_lt D.next), fun h1 => ?_⟩
     have := h'.old; have := D.next; have := D.start; omega
 
-class Host (B : Blocks Φ) [Tabs B] : Prop where
+class Host (B : Judge Φ) [Tabs B] : Prop where
   rows : ∀ {m G}, Tabs.holds B m G → EqOk m G B
   put : ∀ {m m' G}, Core m G B → Tabs.holds B m G → (∀ c, c ∉ .gl :: eqCols → ∀ i, rd m' c i = rd m c i) →
     (∀ i < 2 ^ 32, i < 64 ∨ 70 ≤ i → rd m' .gl i = rd m .gl i) → EqOk m' G B → Tabs.holds B m' G

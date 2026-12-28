@@ -31,9 +31,9 @@ theorem real_blk : ∃ L, BlkFns real L := by
   obtain ⟨L, h1, h2⟩ := closed (show walk real (·.spares (.dw :: Blk.cmpCols) (List.range' 160 16)) walks ([.linst, .levels, .self, .inst]) 0 = true by decide +kernel)
   exact ⟨L, ⟨rfl, rfl, rfl⟩, rfl, rfl, h2, h1⟩
 
-theorem real_check : ∃ K, BlkProg real K (Blk.recChkP ;; Blk.termsP ;; Blk.nestP) := by
+theorem real_check : ∃ K, BlkProg real K (Blk.restP Blk.termsP) := by
   obtain ⟨K, h1, h2⟩ := closed (show walk real (·.spares ([.bs]) ([])) walks ([.bstep, .linst, .self, .base]) 0 = true by decide +kernel)
-  exact ⟨K, rfl, rfl, rfl, rfl, rfl, h2, by simpa using h1⟩
+  exact ⟨K, rfl, rfl, rfl, rfl, rfl, rfl, h2, by simpa using h1⟩
 
 theorem real_ops {pn : Nat → Lean.Name} (inj : Function.Injective pn) {Φ : Table} (C : Fixed Φ) : ∀ f ∈ fileOps, Owes real (allTables pn) C f :=
   have ⟨_, _, h⟩ := real_all
@@ -42,8 +42,8 @@ theorem real_ops {pn : Nat → Lean.Name} (inj : Function.Injective pn) {Φ : Ta
   file_ops h hB rfl inj X C
 
 theorem work_calls : ∃ S, (∀ f ∈ .again :: (C.ofRun ++ fileOps), f ∈ S) ∧ AllSure real S givers ∧ Shares real S := by
-  obtain ⟨S, h1, h2⟩ := closed (show walk real (fun s => s.surely givers && (s.shares || decide (s = Reader.moreLevP))) walks (.again :: (C.ofRun ++ fileOps)) 0 = true by decide +kernel)
-  simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, Stmt.surely_eq] at h2
+  obtain ⟨S, h1, h2⟩ := closed (show walk real (fun s => s.sure givers && s.shares) walks (.again :: (C.ofRun ++ fileOps)) 0 = true by decide +kernel)
+  simp only [Bool.and_eq_true] at h2
   exact ⟨S, h1, fun f hf => ⟨(h2 f hf).1.1, (h2 f hf).2⟩, fun f hf => ⟨(h2 f hf).1.2, (h2 f hf).2⟩⟩
 
 theorem restarts_real : ∃ S T N, Restarts real fileOps S T N := by
@@ -59,7 +59,7 @@ theorem restarts_real : ∃ S T N, Restarts real fileOps S T N := by
     rest := ⟨t1 _ List.mem_cons_self, fun f hf => Classical.byCases .inr fun h => .inl (t1 f (List.mem_cons_of_mem _ (List.mem_filter.mpr ⟨hf, by simpa using h⟩)))⟩
     nodes := ⟨rfl, rfl, rfl⟩
     marks := n2
-    late := fun f hf => ⟨(by decide +kernel : ∀ f ∈ fileOps, (real f).late ([.cm]) ([]) = true) f hf, fun g hg => n1 g (List.mem_flatMap.mpr ⟨f, hf, hg⟩)⟩ }⟩
+    late := fun f hf => ⟨(by decide +kernel : ∀ f ∈ fileOps, (real f).ends (·.spares ([.cm]) ([])) = true) f hf, fun g hg => n1 g (List.mem_flatMap.mpr ⟨f, hf, hg⟩)⟩ }⟩
 
 /-- The columns that must be empty when the gate starts: the unproved code that loads the input cannot write to them. -/
 def notLoaded : List Col := ((List.range 200).map Col.ofNat).eraseDups.filter fun c => isEmpty c || c matches .rr | .ru
@@ -78,12 +78,12 @@ open R (Col real fileOps notLoaded allTables Shared)
 
 variable {pn : Nat → Lean.Name}
 
-abbrev checker (pn : Nat → Lean.Name) : Program (rStore real fileOps (allTables pn)) :=
-  program real fileOps (allTables pn) notLoaded Shared (Tied notLoaded) About
+noncomputable abbrev checker (Kern : ∀ {Φ : Table}, R.Fixed Φ → Prop) (pn : Nat → Lean.Name) : Program (rStore real fileOps (allTables pn)) :=
+  program real fileOps (allTables pn) notLoaded Shared (Tied notLoaded) (AboutOf Kern)
 
-theorem real_stays : Stays real fileOps fileOps notLoaded Shared :=
+theorem real_stays : Stays real fileOps notLoaded Shared :=
   have ⟨_, h1, _, h2⟩ := R.work_calls
-  Stays.shared h2 fun f hf => h1 f (by simp only [List.mem_cons, List.mem_append]; tauto)
+  Stays.shared h2 fun f hf => h1 f (by simp only [List.mem_cons, List.mem_append]; grind)
 
 theorem real_fits (inj : Function.Injective pn) : Fits real fileOps pn where
   own := by funext f; cases f <;> rfl
@@ -95,28 +95,24 @@ theorem real_fits (inj : Function.Injective pn) : Fits real fileOps pn where
     exact ⟨S, h2, fun f hf => h1 f (.tail _ (List.mem_append_left _ hf))⟩
   ops := R.real_ops inj
 
-theorem real_parts (inj : Function.Injective pn) :
-    (checker pn).ReadOk ∧ (rStore real fileOps (allTables pn)).Ok ∧ (checker pn).GateOk :=
+theorem real_parts {Kern : ∀ {Φ : Table}, R.Fixed Φ → Prop} (hK : Offers Kern) (inj : Function.Injective pn) :
+    (checker Kern pn).ReadOk ∧ (rStore real fileOps (allTables pn)).Ok ∧ (checker Kern pn).GateOk :=
   have ⟨_, _, _, again⟩ := R.restarts_real
   have ⟨_, _, all⟩ := R.real_all
   have ⟨_, top⟩ := R.real_top
-  ⟨file_read (real_fits inj) rfl rfl all top real_stays inj R.notLoaded_all, rStore_ok again (fileOf_back (R.tablesOf pn)) (R.real_ops inj), gate_ok fun _ _ _ h => h⟩
+  ⟨file_read hK (real_fits inj) rfl rfl all top real_stays inj R.notLoaded_all, rStore_ok again (fileOf_back (R.tablesOf pn)) (R.real_ops inj), gate_ok fun _ _ _ h => h⟩
 
-theorem real_runs {M : Im} {fs : List R.Fn} (hP : M.D.P = real) (hW : M.Whole fileOps fileOps fs notLoaded) :
-    Output.Runs Admissible (Cpu.Performs M.img) := by
+theorem real_runs {Kern : ∀ {Φ : Table}, R.Fixed Φ → Prop} {Adm : File → Prop} (hK : Offers Kern) (hA : Shows Kern Adm) {M : Im} {fs : List R.Fn} (hP : M.D.P = real) (hW : M.Whole fileOps fs notLoaded) :
+    Output.Runs Adm (Cpu.Performs M.img) := by
   let pn (i : Nat) : Lean.Name := .num .anonymous i
   have inj : Function.Injective pn := fun _ _ h => (Lean.Name.num.inj h).2
-  have hM : (checker pn).MachineOk (Cpu.Performs M.img) := by
-    have hs : Stays M.D.P fileOps fileOps notLoaded Shared := hP ▸ real_stays
+  have hM : (checker Kern pn).MachineOk (Cpu.Performs M.img) := by
+    have hs : Stays M.D.P fileOps notLoaded Shared := hP ▸ real_stays
     have := fun tied about => image_ok (ts := allTables pn) hW hs (tied := tied) (about := about)
     rw [hP] at this
     exact this _ _
-  have ⟨h1, h2, h3⟩ := real_parts inj
-  exact (checker pn).runs hM h1 h2 h3
-    (report_ok rfl (fun _ _ h => h.but.shown) fun _ _ _ h => h)
-
-theorem real_claim (hκ : EachChain) {M : Im} {fs : List R.Fn} (hP : M.D.P = real) (hW : M.Whole fileOps fileOps fs notLoaded) :
-    Claim (Cpu.Performs M.img) File.Derived :=
-  Output.claim (fun _ h => ⟨h.derived, h.sound hκ⟩) (real_runs hP hW)
+  have ⟨h1, h2, h3⟩ := real_parts hK inj
+  exact (checker Kern pn).runs (fun _ f Φ C h hF => hA f Φ C h hF.about.2 hF.proofs) hM h1 h2 h3
+    (report_ok rfl ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ (fun _ _ h => h.but.shown) (fun _ _ _ h => h) fun h => h.1)
 
 end Soulgem.C

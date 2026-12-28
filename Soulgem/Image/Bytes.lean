@@ -1,10 +1,7 @@
-import Soulgem.Image.Asm
+import Soulgem.Compiler.Isa
 import Soulgem.Image.Scan
 
 namespace Soulgem.X86.Ops
-
-def read (N len : Nat) (off : Nat → Nat) (i : Nat) : Option Fetched :=
-  force (off i) fun o => decodeK (N >>> (8 * o)) (len - o)
 
 def each {α β : Type} (f : Nat → α → β) : Nat → List α → List β
   | _, [] => []

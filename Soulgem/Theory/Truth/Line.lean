@@ -557,43 +557,4 @@ theorem completeLines_printLines (ls : List (List UInt8)) (h : ∀ l ∈ ls, lin
     rw [ih fun l hl => h l (.tail _ hl)] at h1
     simpa [completeLines, printLines] using h1
 
-theorem completeLines_mono : ∀ (a b acc : List UInt8), ∀ l ∈ completeLines.go acc a,
-    l ∈ completeLines.go acc (a ++ b)
-  | .nil, _, _, _, h => by cases h
-  | c :: a, b, acc, l, h => by
-    simp only [List.cons_append, completeLines.go] at h ⊢
-    split at h
-    · next hc =>
-      rw [ite_eq_left hc]
-      rcases List.mem_cons.mp h with rfl | h
-      · exact .head _
-      · exact .tail _ (completeLines_mono a b _ l h)
-    · next hc => rw [ite_eq_right hc]; exact completeLines_mono a b _ l h
-
-theorem completeLines_prefix {ls : List (List UInt8)} (h : ∀ l ∈ ls, lineEnd ∉ l)
-    {out : List UInt8} (hp : out <+: printLines ls) : ∀ l ∈ completeLines out, l ∈ ls := by
-  obtain ⟨b, hb⟩ := hp
-  intro l hl
-  have h1 := completeLines_mono out b .nil l hl
-  have h2 := completeLines_printLines ls h .nil (by simp)
-  rw [List.append_nil] at h2
-  rw [hb] at h1
-  exact h2 ▸ h1
-
-theorem trueLine_ends (φ : Sentence) : lineEnd ∉ trueLine φ := by
-  intro h
-  obtain ⟨c, hc, h⟩ := List.mem_map.mp h
-  have h1 := trueText_ascii φ c hc
-  have h2 := congrArg UInt8.toNat h
-  simp only [byte, UInt8.toNat_ofNat'] at h2
-  rw [Nat.mod_eq_of_lt (by omega)] at h2
-  have h3 : lineEnd.toNat = 10 := rfl
-  omega
-
-theorem other_line {b : UInt8} {l : List UInt8} (h : b ≠ byte 'T') (φ : Sentence) :
-    b :: l ≠ trueLine φ := by
-  intro e
-  simp only [trueLine, trueText, spaced, word, List.flatMap_cons] at e
-  exact h (List.cons.inj e).1
-
 end Soulgem

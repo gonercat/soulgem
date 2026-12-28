@@ -7,8 +7,6 @@ public import Soulgem.Checker.Records.Prog
 
 namespace Soulgem.R
 
-open Metalean
-
 variable {Φ : Table}
 
 theorem gl_wr (m : Mem) (i v j : Nat) (hv : v < 2 ^ 64) (hi : i < 2 ^ 32) (hj : j < 2 ^ 32) :
@@ -59,7 +57,7 @@ theorem soil_ok [Tabs C.B] (H : RecHost nm C) (h : Inv m G C.B) : (∀ F, Step m
 end
 
 section
-variable (nm : Nat → Name) (B : Blocks Φ) [Tabs B] (P : Fn → Stmt) (n : Nat)
+variable (nm : Nat → Name) (B : Judge Φ) [Tabs B] (P : Fn → Stmt) (n : Nat)
 
 def LevelsSeen : Prop := ∀ m G l I us ps ls, Inv m G B → G.list l = some us → G.inst I = some (ps, ls) →
   Runs P n .levels [l, I] m fun m' _ => (∃ G', ∀ F, Step m G B m' G' F) ∧ us.all (·.levelsIn ps) = true
@@ -122,7 +120,7 @@ theorem wp_noteLit (H : RecHost nm C) (h : Inv m G C.B) {k : Exp} {r : Nat} {x :
   exact ⟨a1, e.1 ▸ Nat.lt_of_lt_of_le a2 (by have := mt (lt_row (epoch_lt h) (by omega)).mpr h2; simp only [litRow]; omega), fun o => j (by have := a3 o; simp only [litRow] at this; omega)⟩
 
 theorem Seen.of {I ps us} {t : Tree} (hi : G.inst I = some (ps, us)) (hl : t.levelsIn ps = true)
-    (hn : ∀ l ∈ t.lits, LitTyped C.B l) (h : ∀ a ∈ t.consts Φ, RecNoted C m a) : Seen C m G I t := ⟨ps, us, hi, hl, hn, h⟩
+    (hu : t.Uses C.use C.sort) (hn : ∀ l ∈ t.lits, LitTyped C.B l) (h : ∀ a ∈ t.consts Φ, RecNoted C m a) : Seen C m G I t := ⟨ps, us, hi, hl, hu, hn, h⟩
 
 theorem part_index {w i : Nat} (hi : i < 3) : (idxOf w * 3 % 2 ^ 64 + i) % 2 ^ 64 = idxOf w * 3 + i := by
   have : idxOf w < 2 ^ 31 := Nat.mod_lt _ (by decide)
@@ -151,19 +149,19 @@ theorem see_ok (H : RecHost nm C) (hP : P .see = seeP) (h1 : ∀ k < n, LevelsSe
     have K := (S₁ 0).grow.ghost
     refine wp_note (c := c) H (S₁ 0).inv (by change G₁.name (idxOf (rd m .nd t)) = _; exact K.name hc) fun m₂ v S₂ _ hN => ⟨G₁, fun F sp =>
       (S₁' F sp).trans (S₂ F sp) (Nat.le_refl _) (Nat.le_refl _), fun _ => ?_⟩
-    exact Seen.of (K.inst hme) hl (fun l h => by simp [Tree.lits] at h) fun a ha => by cases ha; exact hN
+    exact Seen.of (K.inst hme) hl (R.uses _ _ ht) (fun l h => by simp [Tree.lits] at h) fun a ha => by cases ha; exact hN
   · obtain ⟨-, rfl⟩ := R.sort t tt ht h49
     refine call_of (fun k hk => (h2 k hk m G t _ _ ps us hI ht h49 hme).apart hS) ?_
     rintro m₁ r₁ ⟨⟨⟨G₁, S₁⟩, hl⟩, a₁⟩
-    exact ⟨G₁, fun F sp => .all S₁ a₁, fun _ => .of ((S₁ 0).grow.ghost.inst hme) hl (fun l h => by simp [Tree.lits] at h) fun a ha => by simp [Tree.consts] at ha⟩
+    exact ⟨G₁, fun F sp => .all S₁ a₁, fun _ => .of ((S₁ 0).grow.ghost.inst hme) hl (R.uses _ _ ht) (fun l h => by simp [Tree.lits] at h) fun a ha => by simp [Tree.consts] at ha⟩
   · obtain ⟨S, i, e, rfl, hs, -⟩ := (hI.terms t tt ht).node.proj_of h52
     have fin : ∀ v, G.name v = some S → wp P (fun _ => True) n (note &3 4) (fun m' _ => ∃ G', (∀ F sp, SI m G C.B m' G' F sp) ∧
         ((∀ S' i' e', Tree.proj S i e = .proj S' i' e' → Stat.seen C.B m' G' (rd m .gl 9) e') →
           Stat.seen C.B m' G' (rd m .gl 9) (.proj S i e))) m (set (set (set (args [t]) 1 (rd m .nd t)) 2 (rd m .nd t / 2 ^ 58)) 3 v) := by
       intro v hv
       refine wp_note (c := S) H hI (by evloc at *; exact hv) fun m₂ v S₂ _ hN => ⟨G, S₂, fun he => ?_⟩
-      obtain ⟨ps', us', h3, h4, n1, h5⟩ := he _ _ _ rfl
-      exact ⟨ps', us', h3, h4, n1, fun a ha => ha.elim (fun e => by cases e; exact hN) (h5 a)⟩
+      obtain ⟨ps', us', h3, h4, u1, n1, h5⟩ := he _ _ _ rfl
+      exact ⟨ps', us', h3, h4, u1, n1, fun a ha => ha.elim (fun e => by cases e; exact hN) (h5 a)⟩
     refine wp_seq (wp_ite (fun hs' => wp_set (fin _ ?_)) fun hs' => wp_set (fin _ ?_))
     · show G.name (rd m .jt ((idxOf (rd m .nd t) * 3 % 2 ^ 64 + 0) % 2 ^ 64)) = _
       rw [part_index (by decide)]
@@ -174,7 +172,7 @@ theorem see_ok (H : RecHost nm C) (hP : P .see = seeP) (h1 : ∀ k < n, LevelsSe
   · obtain ⟨k, hk3, e⟩ : ∃ k < 3, rd m .nd t / 2 ^ 58 = 53 + k := ⟨rd m .nd t / 2 ^ 58 - 53, by omega, by omega⟩
     obtain ⟨x, rfl, hx⟩ := (hI.terms t tt ht).node.lit_of e hk3
     refine wp_noteLit (x := x) H hI (by evloc at *; rw [e, hx]; omega) fun m₂ v S₂ hN hy => ⟨G, S₂, fun _ => ?_⟩
-    refine .of hme rfl (fun l h => by simp only [Tree.lits, Set.mem_singleton_iff] at h; exact h ▸ hy) ?_
+    refine .of hme rfl trivial (fun l h => by simp only [Tree.lits, Set.mem] at h; exact h ▸ hy) ?_
     rintro a ⟨b, hb, rfl⟩; exact hN b hb
 
 theorem conty_ok (H : RecHost nm C) (hP : P .conty = contyP) (h1 : ∀ k < n, InstOf nm C.B P k) : ContySpec C.B P n := by

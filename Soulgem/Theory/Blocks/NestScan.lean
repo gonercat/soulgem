@@ -9,59 +9,11 @@ public import Soulgem.Theory.Blocks.Nests
 
 namespace Soulgem
 
-open Metalean
-
 namespace Tree
-
-theorem lift_put_self (d : Nat) (t : Tree) : ∀ e, (t.lift d e).put (fun i => .bvar (i - d)) e = t := by
-  induction t with
-  | atom | sort | const | lit => exact fun _ => rfl
-  | bvar i =>
-    intro e
-    simp only [lift]
-    split
-    · next h => simp only [put, ite_eq_left h]
-    · next h => simp only [put, ite_eq_right (show ¬ i + d < e by omega), lift, Nat.not_lt_zero, ite_false]; congr 1; omega
-  | app _ _ h1 h2 => exact fun e => by simp only [lift, put, h1, h2]
-  | lam _ _ h1 h2 => exact fun e => by simp only [lift, put, h1, h2]
-  | pi _ _ h1 h2 => exact fun e => by simp only [lift, put, h1, h2]
-  | letE _ _ _ h1 h2 h3 => exact fun e => by simp only [lift, put, h1, h2, h3]
-  | proj _ _ _ h => exact fun e => by simp only [lift, put, h]
-
-theorem names_lift (d : Nat) (t : Tree) : ∀ e, (t.lift d e).names = t.names := by
-  induction t <;> intro e <;> simp_all only [lift, names]
-
-theorem names_put {W : Nat → Tree} {n : Name} {t : Tree} : ∀ {d}, n ∈ (t.put W d).names → n ∈ t.names ∨ ∃ i, t.reads (d + i) ∧ n ∈ (W i).names := by
-  induction t with
-  | atom | sort | const | lit => exact fun h => .inl h
-  | bvar i =>
-    intro d h
-    simp only [put] at h
-    split at h
-    · exact .inl h
-    · rw [names_lift] at h
-      exact .inr ⟨i - d, by simp only [reads]; omega, h⟩
-  | app _ _ h1 h2 =>
-    rintro d (h | h)
-    · exact (h1 h).imp .inl fun ⟨i, h, h'⟩ => ⟨i, .inl h, h'⟩
-    · exact (h2 h).imp .inr fun ⟨i, h, h'⟩ => ⟨i, .inr h, h'⟩
-  | lam _ _ h1 h2 | pi _ _ h1 h2 =>
-    rintro d (h | h)
-    · exact (h1 h).imp .inl fun ⟨i, h, h'⟩ => ⟨i, .inl h, h'⟩
-    · exact (h2 h).imp .inr fun ⟨i, h, h'⟩ => ⟨i, .inr (by rwa [Nat.add_right_comm] at h), h'⟩
-  | letE _ _ _ h1 h2 h3 =>
-    rintro d ((h | h) | h)
-    · exact (h1 h).imp (.inl ∘ .inl) fun ⟨i, h, h'⟩ => ⟨i, .inl h, h'⟩
-    · exact (h2 h).imp (.inl ∘ .inr) fun ⟨i, h, h'⟩ => ⟨i, .inr (.inl h), h'⟩
-    · exact (h3 h).imp .inr fun ⟨i, h, h'⟩ => ⟨i, .inr (.inr (by rwa [Nat.add_right_comm] at h)), h'⟩
-  | proj _ _ _ h1 =>
-    rintro d (h | h)
-    · exact .inl (.inl h)
-    · exact (h1 h).imp .inr id
 
 theorem mem_names_apps {n : Name} : ∀ {as : List Tree} {f : Tree}, n ∈ (f.apps as).names ↔ n ∈ f.names ∨ ∃ a ∈ as, n ∈ a.names
   | [], f => by simp [apps]
-  | a :: as, f => (mem_names_apps (as := as) (f := .app f a)).trans (by simp only [names, Set.mem_union, List.mem_cons, exists_eq_or_imp, or_assoc])
+  | a :: as, f => (mem_names_apps (as := as) (f := .app f a)).trans (by simp only [names, Set.mem, List.mem_cons, exists_eq_or_imp, or_assoc])
 
 theorem spine_put (W : Nat → Tree) (d : Nat) (t : Tree) : ∀ as, (t.put W d).spine (as.map (·.put W d)) =
     ((t.spine as).1.put W d).spine ((t.spine as).2.map (·.put W d)) := by
@@ -73,10 +25,6 @@ theorem spine_head (t : Tree) : ∀ as f a, (t.spine as).1 ≠ .app f a := by
   induction t with
   | app f a h _ => exact fun as => h (a :: as)
   | _ => exact fun _ _ _ => nofun
-
-theorem lift_apps_map (s d : Nat) : ∀ (as : List Tree) (f : Tree), (f.apps as).lift s d = (f.lift s d).apps (as.map (·.lift s d))
-  | [], _ => rfl
-  | a :: as, f => lift_apps_map s d as (.app f a)
 
 theorem spine_reads (t : Tree) : ∀ {as a i}, a ∈ (t.spine as).2 → a.reads i → t.reads i ∨ ∃ a ∈ as, a.reads i := by
   induction t with
@@ -97,7 +45,7 @@ theorem unmark_reads {r : Name} {i : Nat} {t : Tree} : (t.unmark r).reads i ↔ 
   | _ => exact Iff.rfl
 
 theorem lift_ownApp (S : Name) (ps : List Name) (np d : Nat) : (ownApp S ps np np).lift d 0 = ownApp S ps np (np + d) := by
-  simp only [ownApp, lift_apps_map, List.map_map, lift]
+  simp only [ownApp, Tree.lift_apps, List.map_map, lift]
   congr 1
   refine List.map_congr_left fun i hi => ?_
   have := List.mem_range.mp hi
@@ -109,22 +57,6 @@ theorem names_ownApp {S n : Name} {ps : List Name} {np d : Nat} (h : n ∈ (ownA
   · exact h
   · obtain ⟨i, _, rfl⟩ := List.mem_map.mp h1
     exact h2.elim
-
-theorem put_same {W W' : Nat → Tree} {t : Tree} : ∀ {d}, (∀ i, t.reads (d + i) → W' i = W i) → t.put W d = t.put W' d := by
-  induction t with
-  | atom | sort | const | lit => exact fun _ => rfl
-  | bvar i =>
-    intro d h
-    simp only [put]
-    split
-    · rfl
-    · rw [h (i - d) (by simp only [reads]; omega)]
-  | app _ _ h1 h2 => exact fun h => by simp only [put]; rw [h1 fun i hi => h i (.inl hi), h2 fun i hi => h i (.inr hi)]
-  | lam _ _ h1 h2 | pi _ _ h1 h2 =>
-    exact fun h => by simp only [put]; rw [h1 fun i hi => h i (.inl hi), h2 fun i hi => h i (.inr (by rwa [Nat.add_right_comm]))]
-  | letE _ _ _ h1 h2 h3 =>
-    exact fun h => by simp only [put]; rw [h1 fun i hi => h i (.inl hi), h2 fun i hi => h i (.inr (.inl hi)), h3 fun i hi => h i (.inr (.inr (by rwa [Nat.add_right_comm])))]
-  | proj _ _ _ h1 => exact fun h => by simp only [put]; rw [h1 h]
 
 end Tree
 
@@ -239,16 +171,16 @@ theorem nestAt_type (C : Closers find κ b Ks W V) {K : Nest} (hK : K ∈ Ks) {s
   have hs' : s < K.block.typeNames.length := by simpa [typeNames] using hs
   have h3 : find (K.block.typeNames[s]) = some K.block := (C.homes hc).2 _ (List.getElem_mem hs')
   have h4 : (((K.type s).lift d 0).apps is).spine [] = (.const K.block.typeNames[s] K.levels, K.args.map (·.lift d 0) ++ is) := by
-    rw [Tree.spine_eq, Nest.type, Tree.lift_apps_map, Tree.spine_eq, List.append_nil, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hs']
+    rw [Tree.spine_eq, Nest.type, Tree.lift_apps, Tree.spine_eq, List.append_nil, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hs']
     rfl
   have hl : (K.args.map (·.lift d 0)).length = K.block.nparams := by rw [List.length_map, h1]
   have h5 : (K.args.map (·.lift d 0)).map (·.put (fun i => .bvar (i - d)) 0) = K.args := by
     simp only [List.map_map]
-    exact (List.map_congr_left fun x _ => Tree.lift_put_self d x 0).trans (List.map_id _)
+    exact (List.map_congr_left fun x _ => Tree.put_lifted d x _ 0 fun i => by rw [Nat.add_sub_cancel]).trans (List.map_id _)
   have h6 : (K.args.map (·.lift d 0) ++ is).take K.block.nparams = K.args.map (·.lift d 0) := by rw [← hl, List.take_left]
   have h7 : (K.args.map (·.lift d 0) ++ is).drop K.block.nparams = is := by rw [← hl, List.drop_left]
   rw [nestAt_eq h4, h3, Option.bind_some, h6, h7, ite_eq_left ⟨by rw [List.length_append, hl]; exact Nat.le_add_right _ _, _, List.mem_map_of_mem ha, n, hn,
-    by rwa [Tree.names_lift]⟩, h5, (C.nodup hc).idxOf_getElem s hs']
+    by rwa [Tree.names_part.lift]⟩, h5, (C.nodup hc).idxOf_getElem s hs']
 
 theorem nestAt_free (C : Closers find κ b Ks W V) {d : Nat} {f a : Tree} (h : Free find κ d (.app f a))
     (hG : ∀ n ∈ b.typeNames, n ∉ (Tree.app f a).names) : b.nestAt find d ((Tree.app f a).put W d) = none := by
@@ -270,7 +202,7 @@ theorem nestAt_free (C : Closers find κ b Ks W V) {d : Nat} {f a : Tree} (h : F
       rintro ⟨h5, _, h6, n, h7, h8⟩
       rw [← List.map_take] at h6
       obtain ⟨x, h9, rfl⟩ := List.mem_map.mp h6
-      rcases Tree.names_put h8 with h8 | ⟨i, h8, h10⟩
+      rcases (Tree.names_part.put _ _).mp h8 with h8 | ⟨i, h8, h10⟩
       · refine hG n h7 ?_
         have h11 : n ∈ ((Tree.const c us).apps as).names := Tree.mem_names_apps.mpr (.inr ⟨x, List.mem_of_mem_take h9, h8⟩)
         rwa [show (Tree.const c us).apps as = .app f a from h4] at h11
@@ -349,13 +281,13 @@ theorem Heads.unnest (C : Closers find κ b Ks W V) {d n n' : Nat} {G : Tree} (h
     refine ih (a.put W d :: is) ht ?_ hn key
     rw [ht']
     refine congrArg (fun x => (Tree.app (f.put V d) x).apps is) ?_
-    refine Tree.put_same fun i hi => ?_
+    refine Tree.put_congr fun i hi => Eq.symm ?_
     cases hk : κ i with
     | none => exact (C.plain i hk).1.symm
     | some x =>
       obtain ⟨_ | g, s⟩ := x
       · obtain ⟨_, _, h, _⟩ := C.own i s hk; exact h.symm
-      · exact absurd hk (ha i g s hi)
+      · exact absurd hk (ha i g s (Nat.add_comm i d ▸ hi))
 
 def _root_.Soulgem.Tree.FreeFns (r : Name) : Tree → Prop
   | .app f a => f.isMark r = false ∧ f.FreeFns r ∧ a.FreeFns r

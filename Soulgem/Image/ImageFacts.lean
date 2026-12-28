@@ -9,7 +9,7 @@ open R (Fn)
 noncomputable def F (f : R.Fn) : FnI := (fn f).getD default
 
 def Conv? (f : R.Fn) (k : Nat) : Option FnI → Bool
-  | some G => decide (G.n = k) && decide (G.par = [(Reg64.rdi, 0), (.rsi, 1)].take k) && decide (G.res = .rax) && [Reg64.r12, .r13, .r14, .r15].all fun r => G.keep.any (· = r)
+  | some G => decide (G.n = k) && decide (G.par = [(Gpr.rdi, 0), (.rsi, 1)].take k) && decide (G.res = .rax) && [Gpr.r12, .r13, .r14, .r15].all fun r => G.keep.any (· = r)
   | none => false
 
 noncomputable def leaves (no : Nat) (ops : List R.Fn) (E : List Nat) : Bool := E.all fun o => Nat.beq (off no) o || Nat.beq (off QUIT) o || tbl.any fun x => Nat.beq (off x.2.entry) o && decide (x.1 ∈ ops)
@@ -29,18 +29,17 @@ by_kernel conv2 : [R.Fn.read, .put, .size, .cover].all (fun f => Conv? f 2 (fn f
 by_kernel ret_ok : code.get (BASE + 1) = some .ret
 by_kernel loader_leaves : loaderLeaves = true
 by_kernel search_leaves : leaves OVER ops searchE = true
-by_kernel layout_leaves : leaves NONE lops layoutE = true
 by_kernel loader_glued : loaderB = glued loaderC
 by_kernel search_glued : searchB = glued searchC
-by_kernel layout_glued : layoutB = glued layoutC
 by_kernel loader_at : loaderB.at (off 0) 0 = true
 by_kernel search_at : searchB.at (off 1) 0 = true
-by_kernel layout_at : layoutB.at (off 2) 0 = true
-by_kernel elf_ok : elfOf (bytesK head.N 120) len = some ⟨.ofNat 64 (0x400000 + off START), 0x400000, len⟩
-by_kernel print_bytes : bytesK printP.N Crew.printBytes.length = Crew.printBytes
+by_kernel elf_ok : elfOf (bytesK head.N 120) len = some ⟨.ofNat 64 (0x400000 + off ENTER), 0x400000, len⟩
+by_kernel print_bytes : dec printItems.length printP.N printP.n = expects (printOff (off PRINT)) 0 printItems
+by_kernel print_steps : (each (steps len (printOff (off PRINT))) 0 printItems).all id = true
+by_kernel print_trap : decodeK (printP.N >>> 352) (printP.n - 44) = some (.op .ud2 2)
 by_kernel places_ok : [head.at', printP.at', printP.at' + 46] = [0, off PRINT, off EXIT]
 by_kernel laid_all : laid len 0 pieces = true
 by_kernel image_ok : chain pieces = image
 by_kernel leaves_all : code.leaves = sheets.flatten.map (fun x => (x.a, x.l))
-by_kernel sizes : (Nat.ble len (2 ^ 32) && Nat.ble 120 head.n && Nat.ble Crew.printBytes.length printP.n) = true
+by_kernel sizes : (Nat.ble len (2 ^ 32) && Nat.ble 120 head.n && Nat.ble 46 printP.n) = true
 end Soulgem.C.Fin

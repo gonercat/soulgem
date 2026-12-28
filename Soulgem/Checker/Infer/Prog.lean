@@ -7,6 +7,8 @@ is a value or a term in a frame. -/
 
 @[expose] public section
 
+set_option linter.unusedSectionVars false
+
 namespace Soulgem.R
 
 def me : Exp := C 9
@@ -54,7 +56,7 @@ def typeAt (v s g j q : Nat) : Stmt :=
 
 def oweP : Stmt :=
   .ite (&0 ≐ &1) .skip (
-  3 ≔ .shr 48 (.mul (cell &0 &1) #k1) ;; 2 ≔ L .oh &3 ;;
+  3 ≔ hashRow (cell &0 &1) ;; 2 ≔ L .oh &3 ;;
   .ite (&2 ≺ C 8 ⋏ L .oa &2 ≐ &0 ⋏ L .ob &2 ≐ &1) .skip
     (2 ≔ C 8 ;; need (&2 ≺ #(2 ^ 31)) ;; .store .oa &2 &0 ;; .store .ob &2 &1 ;; .store .oh &3 &2 ;;
       .store .gl #8 (&2 ⊞ #1)))
@@ -75,58 +77,63 @@ def keyS : Stmt :=
   .ite (&4 ≐ #0) (.ite (L .mk &0 ≐ #0) (5 ≔ C 4) (.call 5 .instkey [me])) (.ite (wideE &4) (5 ≔ .shr 32 (L .tc (&1 ⊟ #1)))
     (5 ≔ .shr 32 (L .tc (&1 ⊟ #1 ⊟ .ctz &4))))
 
+/-- The node of term 0 at cell 1, checked against type 2 unless this is 0: the depth, the type, then type and value of
+each variable read. -/
 def exactP : Stmt :=
-  .call 3 .scope [.shr 32 (L .tc #0), &1] ;; 4 ≔ L .mk &0 ;;
+  4 ≔ L .mk &0 ;; 7 ≔ C 3 ;; .call 3 .intern [#(14 * 2 ^ 28), &1, #0, #0, #0] ;; .store .st &7 &3 ;; 6 ≔ #1 ;;
+  when (.not (&2 ≐ #0)) (.store .st (&7 ⊞ #1) &2 ;; 6 ≔ #2) ;;
   .ite (wideE &4) (.call 8 .wset [&0] ;; 9 ≔ lenE &4 ;; eachWord 8 9 10 11 5 (put (&11 ⊞ .ctz &5)))
-    (5 ≔ .low 30 &4 ;; eachBit 5 (put (.ctz &5))) ;; 0 ≔ &3
+    (5 ≔ .low 30 &4 ;; eachBit 5 (put (.ctz &5))) ;;
+  need (&6 ≺ #4096) ;; .call 0 .intern [#(14 * 2 ^ 28) ⊞ .shl 16 &6, &0, me, &7, &6]
 where
   put (i : Exp) : Stmt :=
-    12 ≔ &1 ⊟ #1 ⊟ i ;; .call 3 .scope [&3, .low 32 (L .tc &12)] ;; .call 3 .scope [&3, .low 32 (L .cx &12)]
+    12 ≔ &1 ⊟ #1 ⊟ i ;; .store .st (&7 ⊞ &6) (.low 32 (L .tc &12)) ;; .store .st (&7 ⊞ &6 ⊞ #1) (.low 32 (L .cx &12)) ;;
+    6 ≔ &6 ⊞ #2
 
 def closedE (t : Exp) : Cnd := .low 31 (L .mk t) ≐ #0
 
 def lamTy (x y : Nat) : Stmt :=
   .call y .lamok [&0, &1, &2] ;; .call y .eval [&0, &1, me, &2] ;; typeofS x (&y) (&2)
 
-/-- Locals: 0 term, 1 cell, 2 top; 3 node, 4 variables, 5 key, 6 row. Only closed lambdas have a row here. -/
+/-- Locals: 0 term, 1 cell, 2 top; 3 node, 4 variables, 5 key, 6 row. -/
 def inferP : Stmt :=
   3 ≔ L .nd &0 ;;
   .ite (isVar &3) (0 ≔ varTy &1 &3) (
-  .ite (.shr 62 &3 ≐ #1 ⋏ .not (closedE &0)) (lamTy 0 5) (
   keyS ;;
-  6 ≔ .shr 48 (.mul (cell &0 &5) #k1) ;;
-  .ite (L .gk &6 ≐ &0 ⋏ L .gt &6 ≐ &5) (0 ≔ L .gv &6) (.call 0 .typed [&0, &1, &2, &5, &6])))
+  6 ≔ hashRow (cell &0 &5) ;;
+  .ite (L .gk &6 ≐ &0 ⋏ L .gt &6 ≐ &5) (0 ≔ L .gv &6) (.call 0 .typed [&0, &1, &2, &5, &6]))
 
 def partE (c c' : Col) (x n i : Nat) : Stmt :=
   .ite (&0 ≺ #(2 ^ 30)) (x ≔ L c (.mul (idxE &n) #3 ⊞ #i)) (x ≔ L c' (.mul (idxE &n) #3 ⊞ #i))
 
 def keepRow (r t k v : Nat) : Stmt := given &k ;; .store .gk &r &t ;; .store .gt &r &k ;; .store .gv &r &v
 
-def oftenE (t : Exp) : Exp := #(gap + 2 ^ 16) ⊞ .low 12 t
+/-- For checks: `2 ^ 1` misses for a value. `2 ^ 2` cost `Init` 0.4% more instructions, `2 ^ 0` the same. -/
+def checkRatio : Nat := 1
+
+/-- When work repeats, `k` is the node of the open term 0 for the type `D`, and `r` what it keeps; else both are 0.
+`b` as in `busy`. -/
+def seekS (b : Nat) (D : Exp) (k r : Nat) : Stmt :=
+  k ≔ #0 ;; r ≔ #0 ;;
+  when (.not (closedE &0)) (countS ;; when (nodal b &0) (.call k .exact [&0, &1, D] ;; r ≔ L .m4 &k))
 
 def typedP : Stmt :=
-  5 ≔ L .nd &0 ;;
-  .ite (.shr 62 &5 ≐ #0 ⋎ .shr 58 &5 ≐ #50) (often ;; .ite (&6 ≐ #3) few (.call 9 .inferapp [&0, &1, &2])) (
-  .ite (.shr 62 &5 ≐ #1) (lamTy 9 6) (
-  .ite (isPi &5)
-    (.call 6 .sort [fnE &5, &1, &2] ;; .call 7 .pushvar [fnE &5, &1, &2] ;;
-      .call 8 .sort [argE &5, &1 ⊞ #1, &2] ;; .call 9 .imax [&6, &8]) (
-  .ite (.shr 58 &5 ≐ #51)
-    (partE .lt .wt 6 5 0 ;; partE .lt .wt 7 5 1 ;; partE .lt .wt 8 5 2 ;; .call 9 .letv [&6, &7, &1, &2] ;;
-      .call 9 .infer [&8, &1 ⊞ #1, &2]) (
-  .ite (.shr 58 &5 ≐ #52)
-    (partE .jt .jw 8 5 2 ;; .call 7 .infer [&8, &1, &2] ;; .call 6 .see [&0] ;; .call 6 .eval [&8, &1, me, &2] ;;
-      partE .jt .jw 10 5 0 ;; partE .jt .jw 11 5 1 ;; .call 9 .projty [&10, &11, &6, &7, &2])
-    (.call 6 .see [&0] ;; .call 6 .eval [&0, &1, me, &2] ;; typeofS 9 (&6) (&2)))))) ;;
-  keepRow 4 0 3 9 ;; 0 ≔ &9
+  seekS 2 #0 13 9 ;; when (&9 ≐ #0) (rule ;; when (.not (&13 ≐ #0)) (.store .m4 &13 &9)) ;; keepRow 4 0 3 9 ;; 0 ≔ &9
 where
-  often : Stmt := 6 ≔ .low 31 (L .mk &0) ;; 7 ≔ .and &6 (&6 ⊟ #1) ;;
-    .ite (.and &7 (&7 ⊟ #1) ≐ #0 ⋏ &6 ⊟ #1 ≺ #(2 ^ 30 - 1))
-      (7 ≔ L .st (oftenE &0) ;; .ite (.shr 3 &7 ≐ .shr 12 &0) (6 ≔ .low 3 &7) (6 ≔ #0) ;;
-        when (&6 ≺ #3) (.store .st (oftenE &0) (.shl 3 (.shr 12 &0) ⊞ (&6 ⊞ #1)))) (6 ≔ #0)
-  few : Stmt := .call 6 .exact [&0, &1] ;; 7 ≔ &0 ⊞ #(2 ^ 31) ;; 8 ≔ .shr 48 (.mul (cell &7 &6) #k1) ;;
-    .ite (L .gk &8 ≐ &7 ⋏ L .gt &8 ≐ &6) (9 ≔ L .gv &8)
-      (.call 9 .inferapp [&0, &1, &2] ;; keepRow 8 7 6 9)
+  rule : Stmt :=
+    5 ≔ L .nd &0 ;;
+    .ite (.shr 62 &5 ≐ #0 ⋎ .shr 58 &5 ≐ #50) (.call 9 .inferapp [&0, &1, &2]) (
+    .ite (.shr 62 &5 ≐ #1) (lamTy 9 6) (
+    .ite (isPi &5)
+      (.call 6 .sort [fnE &5, &1, &2] ;; .call 7 .pushvar [fnE &5, &1, &2] ;;
+        .call 8 .sort [argE &5, &1 ⊞ #1, &2] ;; .call 9 .imax [&6, &8]) (
+    .ite (.shr 58 &5 ≐ #51)
+      (partE .lt .wt 6 5 0 ;; partE .lt .wt 7 5 1 ;; partE .lt .wt 8 5 2 ;; .call 9 .letv [&6, &7, &1, &2] ;;
+        .call 9 .infer [&8, &1 ⊞ #1, &2]) (
+    .ite (.shr 58 &5 ≐ #52)
+      (partE .jt .jw 8 5 2 ;; .call 7 .infer [&8, &1, &2] ;; .call 6 .see [&0] ;; .call 6 .eval [&8, &1, me, &2] ;;
+        partE .jt .jw 10 5 0 ;; partE .jt .jw 11 5 1 ;; .call 9 .projty [&10, &11, &6, &7, &2])
+      (.call 6 .see [&0] ;; .call 6 .eval [&0, &1, me, &2] ;; typeofS 9 (&6) (&2))))))
 
 def against (t w F s g J : Exp) (x y : Nat) : Stmt :=
   .call x .eval [s, g, J, g] ;; .ite (isVar w) (.call y .owe [varTy F w, &x]) (.call y .check [t, F, &x, g])
@@ -141,23 +148,21 @@ def checkinP : Stmt :=
       .call 7 .checkin [argE &5, &1 ⊞ #1, argE &6, &3 ⊞ #1, &4])
     (against &0 &5 &1 &2 &3 &4 8 7)
 
-/-- A lambda with variables leaves a row; met again in another context, a row under the exact key, marked by the 32nd
-bit of the term. Locals: 0 term, 1 cell, 2 type, 3 top. -/
+/-- An open lambda or `let` leaves a row, marked by the 32nd bit of the term: its type is not inferred. Locals: 0 term,
+1 cell, 2 type, 3 top. -/
 def checkP : Stmt :=
   4 ≔ L .nd &0 ;;
-  .ite (.shr 62 &4 ≐ #1 ⋏ (.not (closedE &0) ⋎ &1 ≺ #2)) (.ite (closedE &0) go (keyS ;; row)) (
-  .ite (.shr 58 &4 ≐ #51)
-    (partE .lt .wt 5 4 0 ;; partE .lt .wt 6 4 1 ;; partE .lt .wt 7 4 2 ;; .call 5 .letv [&5, &6, &1, &3] ;;
-      .call 5 .check [&7, &1 ⊞ #1, &2, &3])
+  .ite (closedE &0 ⋏ .shr 62 &4 ≐ #1 ⋏ &1 ≺ #2) go (
+  .ite (.not (closedE &0) ⋏ (.shr 62 &4 ≐ #1 ⋎ .shr 58 &4 ≐ #51)) (keyS ;; row)
     (.call 5 .infer [&0, &1, &3] ;; .call 5 .owe [&5, &2]))
 where
-  go : Stmt := 12 ≔ &2 ;; openPi 2 9 3 8 ;; .call 9 .checkin [&0, &1, &9, &3, &8]
-  row : Stmt := 13 ≔ &0 ;; 10 ≔ .shr 48 (.mul (cell &0 #0) #k1) ;; find ;;
-    when (&11 ≐ #0 ⋏ L .gk &10 ≐ &0 ⋏ (.not (wideE &4) ⋎ rangeE (L .mk &0) ≺ #128))
-      (.call 5 .exact [&0, &1] ;; 13 ≔ &0 ⊞ #(2 ^ 31) ;; 10 ≔ .shr 48 (.mul (cell &13 &5) #k1) ;; find) ;;
-    when (&11 ≐ #0) (go ;; keepRow 10 13 5 12)
-  find : Stmt := 11 ≔ #0 ;;
-    when (L .gk &10 ≐ &13 ⋏ L .gt &10 ≐ &5 ⋏ L .gv &10 ≐ &2) (11 ≔ #1)
+  go : Stmt := 4 ≔ L .nd &0 ;;
+    .ite (.shr 62 &4 ≐ #1) (openPi 2 9 3 8 ;; .call 9 .checkin [&0, &1, &9, &3, &8])
+      (partE .lt .wt 6 4 0 ;; partE .lt .wt 7 4 1 ;; partE .lt .wt 8 4 2 ;; .call 9 .letv [&6, &7, &1, &3] ;;
+        .call 9 .check [&8, &1 ⊞ #1, &2, &3])
+  row : Stmt := 13 ≔ &0 ⊞ #(2 ^ 31) ;; 10 ≔ hashRow (cell &13 #0) ;; 12 ≔ &2 ;;
+    when (.not (L .gk &10 ≐ &13 ⋏ L .gt &10 ≐ &5 ⋏ L .gv &10 ≐ &2)) (
+      seekS checkRatio &2 14 11 ;; when (&11 ≐ #0) (go ;; when (.not (&14 ≐ #0)) (.store .m4 &14 #1)) ;; keepRow 10 13 5 12)
 
 def cntE (v : Exp) : Exp := .low 12 (.shr 16 (L .vh v))
 

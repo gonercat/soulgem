@@ -88,7 +88,7 @@ theorem File.IsTable.filled {f : File} {Φ : Table} (hP : f.IsTable Φ)
   simp only [blockOf, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hb
   obtain ⟨types, h1, ctors, h2, rfl⟩ := hb
   split at h2
-  swap; · cases h2
+  rotate_left; · cases h2
   next hall =>
   obtain ⟨hnd, hall⟩ := hall
   have type {c : Name} {u : IndType} (h : (f.look c).bind Info.type? = some u) : .type u ∈ f.safe ∧ u.name = c := by

@@ -7,9 +7,7 @@ public import Soulgem.Checker.Equality.Grow
 
 namespace Soulgem.R
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {Y : Fn → Stmt} {n : Nat} {m m' : Mem} {G G' : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {Y : Fn → Stmt} {n : Nat} {m m' : Mem} {G G' : Ghost}
 
 theorem plug_ok (hi : ∀ j < n, InstSpec B (prog Y) j) (hs : ∀ j < n, ScopeSpec B (prog Y) j)
     (he : ∀ j < n, EvalSpec B (prog Y) j .eval) (hY : prog Y .plug = plugP) : PlugSpec B (prog Y) n := by
@@ -75,6 +73,7 @@ theorem Fill.above {W : Named B} {w' : World B} {v : Nat} {t : Tree} (V : Vals m
   induction l with
   | refl => exact h
   | push hA hk _ ih => exact Fill.lift (W := W.above _) V hA hk ih iv
+  | up _ ih => exact ih.up
 
 theorem cl_under {w : Named B} {D : Tree} {ps : List Name} {us : List RawLevel} {I : Nat} {vs : List Nat} {ts : List Tree}
     (hin : G.inst I = some (ps, us)) (h : List.Forall₂ (Fill m G w) vs ts) (hr : ∀ i, D.reads i → i < vs.length)
@@ -282,7 +281,11 @@ theorem krule_ok [Forms B] (hc : ∀ j < n, RedContySpec B (prog Y) j) (hp' : �
   refine wp_when (fun h => ?_) fun h => ⟨G₈, S, fun _ => ⟨h0, ?_⟩⟩
   · have h : r = 0 := h
     have hv₈ := S₇.inv.vsp
-    refine wp_seq (wp_store (wp_store ?_))
+    refine wp_ite (fun _ => wp_seq (wp_store (wp_store ?_))) fun _ => wp_seq (wp_store (wp_store ?_))
+    · have s1 := st_step (F := sp) (i := gap + 2) (v := (&8 : Exp).eval m₈ (set (set (set l₄ 7 I₂) 14 T') 0 r)) S₇.inv (Nat.le_add_right_of_le hv₈) (by decide)
+      have s2 := st_step (F := sp) (i := gap + 3) (v := (&14 : Exp).eval (wr m₈ .st (gap + 2) ((&8 : Exp).eval m₈ (set (set (set l₄ 7 I₂) 14 T') 0 r))) (set (set (set l₄ 7 I₂) 14 T') 0 r)) s1.inv
+        (by rw [s1.vsp]; exact Nat.le_add_right_of_le hv₈) (by decide)
+      exact ⟨G₈, (S.trans s1 (Nat.le_refl _)).trans s2 (Nat.le_refl _), fun h' => absurd h h'⟩
     have s1 := st_step (F := sp) (i := gap) (v := (&8 : Exp).eval m₈ (set (set (set l₄ 7 I₂) 14 T') 0 r)) S₇.inv hv₈ (by decide)
     have s2 := st_step (F := sp) (i := gap + 1) (v := (&14 : Exp).eval (wr m₈ .st gap ((&8 : Exp).eval m₈ (set (set (set l₄ 7 I₂) 14 T') 0 r)))
       (set (set (set l₄ 7 I₂) 14 T') 0 r)) s1.inv (by rw [s1.vsp]; exact Nat.le_succ_of_le hv₈) (by decide)
@@ -331,7 +334,7 @@ theorem krule_ok [Forms B] (hc : ∀ j < n, RedContySpec B (prog Y) j) (hp' : �
     obtain ⟨M, fM, rM⟩ := o₆.2 (w.above w') _ (cl_under (S₆.grow.ghost.inst hin₂) f5 (by rw [length_vec]; exact rU) fun v hv =>
       Nat.pos_iff_ne_zero.mp (vec_is is₅ v hv).1) gU
     exact ⟨us', as, M, rD, ca, by omega, rM, eqv.fill (ft'.fwd S₇.grow I₃.vals o₃.1)
-      (fM.fwd K₇ S₆.inv.vals o₆.1) (rD.good g1) (rM.good gU)⟩
+      (fM.fwd K₇ S₆.inv.vals o₆.1) (rD.good g1).1 (rM.good gU).1⟩
   | _ => omega
 
 theorem structof_ok [Forms B] (hY : prog Y .structof = structofP) : StructofSpec B (prog Y) n := by

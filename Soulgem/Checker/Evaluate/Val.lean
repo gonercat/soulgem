@@ -8,13 +8,13 @@ only grows while a store lives. -/
 
 @[expose] public section
 
+set_option linter.unusedSectionVars false
+
 namespace Soulgem.R
 
-open Metalean
+variable {Φ : Table} {B : Judge Φ} [B.Lawful]
 
-variable {Φ : Table} {B : Blocks Φ}
-
-structure Named (B : Blocks Φ) extends World B where
+structure Named (B : Judge Φ) extends World B where
   nm : Nat → Option Tree
 
 structure Ghost where
@@ -115,7 +115,7 @@ def bnd (v : Nat) : Nat := rd m .vh v % 2 ^ 16
 def arg (v j : Nat) : Nat := if cnt m v = 1 then rd m .vc v else rd m .av (rd m .vc v + j)
 
 /-- A mask with bit 30 set is wide: its bits 16 to 29 bound the variables. -/
-def rng (t : Nat) : Nat := if (rd m .mk t).testBit 30 then rd m .mk t / 2 ^ 16 % 2 ^ 14 else 30
+def rng (t : Nat) : Nat := if (rd m .mk t).testBit 30 then rd m .mk t / 2 ^ 14 % 2 ^ 16 else 30
 
 noncomputable def cap (t : Tree) (v i : Nat) : Nat := arg m v (varsBelow t i)
 
@@ -160,6 +160,7 @@ inductive Shape (v : Nat) : Prop
   | proj {S} : kind m v = 10 → G.name (rd m .va v) = some S → Is m (rd m .vc v) →
       bnd m (rd m .vc v) ≤ bnd m v → Shape v
   | lamTy : kind m v = 11 → Is m (rd m .va v) → bnd m (rd m .va v) ≤ bnd m v → Shape v
+  | key : kind m v = 14 → Shape v
 
 structure ValOk (v : Nat) : Prop where
   args : ∀ j < cnt m v, Is m (arg m v j) ∧ bnd m (arg m v j) ≤ bnd m v
@@ -242,6 +243,7 @@ theorem ValOk.grow (K : Grow m G m' G') {v : Nat} (hv : Is m v) (W : ValOk m G v
         rw [K.argOf hv W hj]; exact h4 j hj ((K.marked h3).mp (K.va hv ▸ hm))
     | happ h1 h2 h3 =>
       exact .happ (hr ▸ h1) (K.va hv ▸ K.is h2) (by rwa [K.va hv, K.bnd h2, K.bnd hv])
+    | key h1 => exact .key (hr ▸ h1)
     | lamTy h1 h2 h3 =>
       exact .lamTy (hr ▸ h1) (K.va hv ▸ K.is h2) (by rwa [K.va hv, K.bnd h2, K.bnd hv])
     | proj h1 h2 h3 h4 =>

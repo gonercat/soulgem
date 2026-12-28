@@ -10,8 +10,6 @@ public import Soulgem.Checker.Blocks.BlkConds
 
 namespace Soulgem
 
-open Metalean
-
 theorem Tree.ownApp_levels {ps : List Name} {np : Nat} (S : Name) (d : Nat) : (Tree.ownApp S ps np d).levelsIn ps := by
   refine Tree.levelsIn_apps ?_ fun a ha => ?_
   · simp only [Tree.levelsIn, List.all_map, List.all_eq_true]
@@ -48,7 +46,7 @@ end DSkel
 
 namespace R.Blk
 
-variable {Φ : Table} {B : Blocks Φ} [Stat B] [Need B] [Tabs B] {P : Fn → Stmt} {m M : Mem} {G : Ghost} {l : Loc} {k x : Nat} {s : Stmt} {F : Prop} {b : Nat → Nat}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Stat B] [Need B] [Tabs B] {P : Fn → Stmt} {m M : Mem} {G : Ghost} {l : Loc} {k x : Nat} {s : Stmt} {F : Prop} {b : Nat → Nat}
   {q : Nat} {r : RawBlock}
 
 def nextSame (g t e : Exp) : Stmt :=
@@ -111,7 +109,7 @@ theorem Shows.putArgs (N : Naming) [CmpHost N B] (hI : Inv m G B) (hb : ∀ i, r
 def rowE (q : Exp) : Exp := at' (at' q 4) 11
 
 def ownHeadP (x : Nat) (q cv : Exp) : Stmt :=
-  need (at' q 14 ⊞ at' q 1 ≺ #(2 ^ 32) ⋏ .not (cv ≐ #0)) ;; levelsP x (at' q 15) (gcE (rowE q) 5) ;; varsP x (at' q 14) (at' q 1) ;;
+  need (at' q 14 ⊞ at' q 1 ≺ #(2 ^ 32) ⋏ .not (cv ≐ #(2 ^ 31))) ;; levelsP x (at' q 15) (gcE (rowE q) 5) ;; varsP x (at' q 14) (at' q 1) ;;
     ownsP x (at' q 14) (at' q 1) (at' q 3) (at' q 4) (at' q 15) ;; putsP x (at' q 13) (at' q 3) (at' q 14) (at' q 1) ;;
     termP (L .bs (at' q 14 ⊞ at' q 1)) ;; constP cv (gcE (rowE q) 0) (at' q 15)
 
@@ -119,7 +117,7 @@ structure OwnHead (m : Mem) (G : Ghost) (b : Nat → Nat) (q : Nat) (r : RawBloc
   frm : ∃ f, FrmAt m G (b (q + 13)) f ∧ f.raw = ownPut (r.types.map (·.name)) r.params (b (q + 1))
   first : G.term (b (b (q + 14) + b (q + 1))) = some (Tree.ownApp (r.types.getD 0 default).name r.params (b (q + 1)) (b (q + 1)))
   const : G.term cv = some (.const (r.types.getD 0 default).name (selfLevels r.params))
-  ne : cv ≠ 0
+  ne : cv ≠ 2 ^ 31
 
 omit [Stat B] [Need B] in
 theorem ownHeadP_ok (N : Naming) [CmpHost N B] {fl : File} [H : FileHost B M fl] [CH : ContHost B M] (hI : Inv m G B) (hb : ∀ i, rd m .bs i = b i) {eq ec : Exp} {cv : Nat}
@@ -140,7 +138,7 @@ theorem ownHeadP_ok (N : Naming) [CmpHost N B] {fl : File} [H : FileHost B M fl]
   have z32 : b (q + 14) + b (q + 1) < 2 ^ 32 := by
     have g1 : (Blk.at' eq 14 ⊞ Blk.at' eq 1).eval m l < 2 ^ 32 := g1
     rwa [((at0 14 (by decide)).add (at0 1 (by decide)) (by have := b32 (q + 14); have := b32 (q + 1); omega)).now] at g1
-  have g2 : cv ≠ 0 := fun e => g2 (hc.now.trans e)
+  have g2 : cv ≠ 2 ^ 31 := fun e => g2 (hc.now.trans e)
   refine .seq (levelsP_ok (H := CH) hT dw (at0 15 (by decide)) (v0.gc 5) (b32 _) (rd_lt m .gc _)) fun l2 L2 h2 => ?_
   refine .seq (varsP_ok N hI hb ((at0 14 (by decide)).on L2 (Nat.le_refl _)) ((at0 1 (by decide)).on L2 (Nat.le_refl _)) (b32 _) (b32 _)) fun l3 L3 h3 => ?_
   have L3' := L2.trans L3
@@ -184,7 +182,7 @@ theorem OwnHead.group {S : DSkel} {cv : Nat} {A : Tree} {ps : List Name} (h : Ow
     · obtain ⟨i, -, rfl⟩ := List.mem_map.mp ha; rfl
 
 def instHeadP (x : Nat) (J w e : Exp) : Stmt :=
-  need (.not (L .bs J ≐ #0)) ;; termP w ;; putArgsP x w (at' J 2) (at' J 1) e ;; need (&x ≐ L .bs J)
+  need (.not (L .bs J ≐ #(2 ^ 31))) ;; termP w ;; putArgsP x w (at' J 2) (at' J 1) e ;; need (&x ≐ L .bs J)
 
 theorem instHeadP_ok (N : Naming) [CmpHost N B] (hI : Inv m G B) (hb : ∀ i, rd m .bs i = b i) {S : DSkel} {eJ ew ee : Exp} {J wv ev g : Nat} {f : Frm} {ps : List Name}
     {us : List RawLevel} {c : Name} {ls : List RawLevel} {v : RawLevel} {r' : RawBlock}
@@ -195,7 +193,7 @@ theorem instHeadP_ok (N : Naming) [CmpHost N B] (hI : Inv m G B) (hb : ∀ i, rd
     Shows P m x (instHeadP x eJ ew ee) l (GroupKnown Φ G S r ps (g + 1) wv (b J) (b (J + 1))) := by
   have b32 : ∀ i, b i < 2 ^ 32 := fun i => hb i ▸ rd_lt m .bs i
   refine .need' fun g1 => .term N hI fun W hW => ?_
-  have g1 : b J ≠ 0 := fun e => g1 ((hJ.cell hb).now.trans e)
+  have g1 : b J ≠ 2 ^ 31 := fun e => g1 ((hJ.cell hb).now.trans e)
   rw [hw.now] at hW
   refine .putArgs N hI hb hx hf (hw.now ▸ hW) (hJ.at_ hb (by omega) 2) (hJ.at_ hb (by omega) 1) he (b32 _) (b32 _) e32 fun l1 c' L1 h1 h2 => .need fun h3 => ?_
   have h3 : l1 x = b J := (show l1 x = (L .bs eJ).eval m l1 from h3).trans ((hJ.cell hb) l1 L1)
@@ -207,7 +205,7 @@ theorem instHeadP_ok (N : Naming) [CmpHost N B] (hI : Inv m G B) (hb : ∀ i, rd
   obtain ⟨A, hA⟩ := C.stated
   have ep := S.group_params hS hg
   have el := S.group_levels (Φ := Φ) (b := r) hg S.np
-  have l1 := Tree.levelsIn_of_apps lev
+  have l1 := Tree.levelsIn_args lev
   refine ⟨?_, ⟨c, ?_⟩, ⟨c, A, ?_, by rw [hrec]; exact hA⟩, g1, ?_⟩
   · rw [ep]; simp [instAt]
   · rw [hW, h2, ep, el, e2, raw]; rfl

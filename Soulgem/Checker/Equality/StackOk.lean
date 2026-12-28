@@ -4,11 +4,11 @@ public import Soulgem.Checker.Equality.Spec
 
 @[expose] public section
 
+set_option linter.unusedSectionVars false
+
 namespace Soulgem.R
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] [Host B] {P : Fn → Stmt} {n : Nat} {m m' : Mem} {G : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] [Host B] {P : Fn → Stmt} {n : Nat} {m m' : Mem} {G : Ghost}
   {l : Loc} {a b : Nat} {Q : Mem → Loc → Prop}
 
 theorem st_wr (h : Inv m G B) {i x F : Nat} (h1 : vsp m ≤ i) (h2 : i < 2 ^ 32) :

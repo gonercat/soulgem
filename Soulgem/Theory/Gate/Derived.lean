@@ -1,6 +1,7 @@
 module
 
-public import Soulgem.Theory.Gate.Sound
+public import Soulgem.Theory.Gate.Link
+public import Soulgem.Statement.Claim
 public import Soulgem.Checker.Report.Covered
 
 /-! What the claim means by a typed file: `File.Derived`. -/
@@ -8,8 +9,6 @@ public import Soulgem.Checker.Report.Covered
 @[expose] public section
 
 namespace Soulgem
-
-open Metalean
 
 /-- Flags `hasProjections`, `hasEta`, `isK`, `hasLargeElim` may be false where Lean allows true. -/
 inductive Decl.Line (v : Version) : Decl → Name → RawDecl → Prop
@@ -32,14 +31,12 @@ structure File.Holds (f : File) (Φ : Table) : Prop where
   all : ∀ d ∈ f.decls, d.isSafe → d.names ≠ [] → ∃ c r, d.Line Φ.version c r ∧ (c, r) ∈ Φ.lines
   only : ∀ c r, (c, r) ∈ Φ.lines → ∃ d ∈ f.decls, d.isSafe ∧ d.Line Φ.version c r
 
-def File.Derived (f : File) : Prop :=
-  ∃ Φ, f.Holds Φ ∧ Derivable (theBlocks Φ) fun c => f.decls.findSome? (Decl.proof c)
-
 variable {Φ : Table} {f : File}
 
 namespace Passed
 
 variable (hP : Passed f Φ)
+
 include hP
 
 theorem proofs : (fun c => f.decls.findSome? (Decl.proof c)) = f.proof := by
@@ -78,6 +75,11 @@ theorem proofs : (fun c => f.decls.findSome? (Decl.proof c)) = f.proof := by
 
 theorem version_eq {ts cs rs} (hd : .inductive ts cs rs ∈ f.decls) : ∀ t ∈ ts, t.flags.version = Φ.version := fun t ht =>
   hP.flags t (List.mem_filterMap.mpr ⟨(!t.isUnsafe, .type t), List.mem_flatMap.mpr ⟨_, hd, by simp [Decl.infos, ht]⟩, rfl⟩)
+
+theorem block_version {q : Name} {b : RawBlock} (h : (q, .block b) ∈ Φ.lines) : ∀ t ∈ b.types, t.flags.version = Φ.version := fun t ht => by
+  obtain ⟨_, -, -, -, h1⟩ := hP.block_line h
+  obtain ⟨_, -, h2⟩ := (blockOf_spec h1).1 t ht
+  exact hP.flags t (List.mem_filterMap.mpr ⟨_, File.mem_safe.mp (hP.of_look h2).1, rfl⟩)
 
 theorem agrees {ts cs rs b t} (hd : .inductive ts cs rs ∈ f.decls) (h1 : (t.name, .block b) ∈ Φ.lines)
     (h2 : b.types.Perm ts) (h4 : b.recs.Perm rs) (h5 : b.types.head? = some t) : b.Agrees := by
@@ -197,9 +199,5 @@ theorem holds : f.Holds Φ where
         exact same .thm (plain (.head _)) (by simp [RawDecl.declares])
 
 end Passed
-
-theorem Admissible.derived (h : Admissible f) : f.Derived :=
-  have ⟨Φ, hP, hD⟩ := h
-  ⟨Φ, hP.holds, hP.proofs ▸ hD.derivable⟩
 
 end Soulgem

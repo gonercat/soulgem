@@ -11,22 +11,19 @@ row), then the parts to visit, ended by 3. -/
 
 namespace Soulgem
 
-open Metalean
+variable {Φ : Table} {B : Judge Φ} {c : Name}
 
-variable {Φ : Table} {B : Blocks Φ} {c : Name}
+def Needs (B : Judge Φ) (c : Name) : Set Name := {a | a = c ∨ ∀ w : World B, w.Declares (ext Φ c none) → B.Declared w.at_ a}
 
-def Needs (B : Blocks Φ) (c : Name) : Set Name := {a | a = c ∨ ∀ {ζ : Sigs} (E : Env ζ) (pl : Place), Builds B E pl →
-  (∀ x ∈ ext Φ c none, (pl x).isSome) → (pl a).isSome}
-
-theorem Needs.of_decl (hB : B.Lawful) {r : RawBlock} (hc : Φ.decl c = some (.block r)) {x : Name} (hx : x ∈ Needs B c) {d : RawDecl}
+theorem Needs.of_decl (hB : B.Facts) {r : RawBlock} (hc : Φ.decl c = some (.block r)) {x : Name} (hx : x ∈ Needs B c) {d : RawDecl}
     (hd : Φ.decl x = some d) : d.consts Φ ⊆ Needs B c := by
   intro a ha
   rcases hx with rfl | hx
   · cases hc.symm.trans hd
     by_cases e : a = x
     · exact .inl e
-    · exact .inr fun E pl _ h => h a (by simp only [ext, hc]; exact ⟨ha, e⟩)
-  · exact .inr fun E pl hE h => hE.closed hB x d (hx E pl hE h) hd a ha
+    · exact .inr fun w h => h a (by simp only [ext, hc]; exact ⟨ha, e⟩)
+  · exact .inr fun w h => hB.uses w x d (hx w h) hd a ha
 
 theorem quotType_consts {q : Name} (hq : Φ.decl q = some .quot) {x : Name} {ps : List Name} {A : Tree} (h : quotType Φ.version x = some (ps, A)) :
     ∀ a ∈ A.consts Φ, a = q ∨ a ∈ RawDecl.quot.consts Φ := by
@@ -45,7 +42,7 @@ theorem quotType_consts {q : Name} (hq : Φ.decl q = some .quot) {x : Name} {ps 
   · cases h; intro a ha; simp [Tree.consts, h1, h2] at ha; exact .inl ha
   · cases h
 
-theorem Needs.type (hB : B.Lawful) {r : RawBlock} (hc : Φ.decl c = some (.block r)) {x : Name} (hx : Φ.home x ∈ Needs B c) {ps : List Name} {A : Tree}
+theorem Needs.type (hB : B.Facts) {r : RawBlock} (hc : Φ.decl c = some (.block r)) {x : Name} (hx : Φ.home x ∈ Needs B c) {ps : List Name} {A : Tree}
     (h : Φ.typeOf x = some (ps, A)) : A.consts Φ ⊆ Needs B c := by
   unfold Table.typeOf at h
   split at h
@@ -67,9 +64,7 @@ end Soulgem
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {P : Fn → Stmt} {m : Mem} {G : Ghost} {l l' : Loc} {k x y : Nat} {b : Nat → Nat} {e e' : Exp}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {P : Fn → Stmt} {m : Mem} {G : Ghost} {l l' : Loc} {k x y : Nat} {b : Nat → Nat} {e e' : Exp}
   {F : Prop} {s : Stmt}
 
 def goP (x : Nat) : Stmt :=
@@ -168,7 +163,7 @@ theorem same_lit {t t' : Nat} {u u' : Tree} (h : NodeOk m G t u) (h' : NodeOk m 
     u = u' := by
   cases h <;> cases h' <;> first | omega | (simp_all; done)
 
-theorem found_ok (N : Naming) [CmpHost N B] {M : Mem} {fl : File} [H : FileHost B M fl] [CH : ContHost B M] (hB : B.Lawful) (hI : Inv m G B)
+theorem found_ok (N : Naming) [CmpHost N B] {M : Mem} {fl : File} [H : FileHost B M fl] [CH : ContHost B M] (hB : B.Facts) (hI : Inv m G B)
     (hb : ∀ i, rd m .bs i = b i) {eo eq : Exp} {n o q i t h : Nat} (h2 : Val m x l eo o) (h3 : Val m x l eq q) (ho : o < 2 ^ 32) (hq : q < 2 ^ 32)
     (hL : LinkOk b Φ M h (b (q + 3)) (b (q + 4))) (hi : i < n) (hn : n < 2 ^ 32) (Z : Entry m b l x o i t l') {tt : Tree} (ht : G.term t = some tt)
     (hk : rd m .nd t / 2 ^ 58 = 50 ∨ 53 ≤ rd m .nd t / 2 ^ 58) :
@@ -192,7 +187,7 @@ theorem found_ok (N : Naming) [CmpHost N B] {M : Mem} {fl : File} [H : FileHost 
         rw [show (q + 4) % 2 ^ 64 = q + 4 by omega]; exact congrArg b (by omega)
       have g0 : gcAt m (typeRow b (b (q + 4)) 0) 0 = h := (H.cells hI.tabs .gc (by decide) _).trans hL.1
       refine ⟨rfl, L₁.trans (.set (by omega)), nameOf M h, ?_, fun _ => .inl (Φ.home_of_declares hd ?_)⟩
-      swap
+      rotate_left
       · refine List.mem_append_left _ (List.mem_append_left _ (List.mem_map.mpr ⟨_, List.mem_of_getElem? (hR.type_get hR.pos), ?_⟩))
         exact congrArg (nameOf M) hL.1
       simp only [set, ite_true, gcE_eval, e, g0]
@@ -298,7 +293,7 @@ theorem found_ok (N : Naming) [CmpHost N B] {M : Mem} {fl : File} [H : FileHost 
   · exact (Below.set (Nat.le_refl _)).trans (.set (by omega))
   · simp only [set, ite_true, Exp.eval, show x + 1 ≠ x + 4 by omega, ite_false, Z.at_, hb]; congr 1; omega
 
-theorem needP_ok (N : Naming) [CmpHost N B] {M : Mem} {fl : File} [H : FileHost B M fl] [CH : ContHost B M] (hB : B.Lawful) (hI : Inv m G B)
+theorem needP_ok (N : Naming) [CmpHost N B] {M : Mem} {fl : File} [H : FileHost B M fl] [CH : ContHost B M] (hB : B.Facts) (hI : Inv m G B)
     (hb : ∀ i, rd m .bs i = b i) {eq : Exp} {q h : Nat} (h3 : Val m x l eq q) (hq : q < 2 ^ 32) (hL : LinkOk b Φ M h (b (q + 3)) (b (q + 4))) :
     Shows P m x (needP x eq) l (Before (Tree.consts Φ) (· ∈ Needs B (nameOf M h)) G.term b (b 2) (b 1)) := by
   have b32 : ∀ i, b i < 2 ^ 32 := fun i => hb i ▸ rd_lt m .bs i

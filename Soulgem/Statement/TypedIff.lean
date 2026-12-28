@@ -1,13 +1,11 @@
-import Soulgem.Statement.TypedBlock
+import Soulgem.Statement.Units
 import Soulgem.Theory.Gate.Holds
 
-/-! `Short.Typed` and `File.Derived` say the same of every file. -/
+/-! The units of a file are the lines of its table. -/
 
 namespace Soulgem.Short
 
-open Metalean
-
-variable {ζ : Sigs} {Φ : Table} {E : Env ζ} {pl : Place} {C : Scope ζ} {f : File} {v : Version} {us : List Decl}
+variable {Φ : Table} {f : File} {v : Version} {us : List Decl}
 
 def line : Decl → Name × RawDecl
   | .axiom c _ => (c.name, .axiom c.params c.type)
@@ -188,12 +186,12 @@ theorem unit_ext {u : Decl} (hu : u ∈ us) (y : Name) : y ∈ ext Φ (line u).1
     simp
   | quot =>
     simp only [line, value, RawDecl.consts, Set.union_empty, Decl.uses, Decl.consts, quotUnit]
-    simp [Tree.uses, Set.mem_singleton_iff, eq_comm]
+    simp [Tree.uses, Set.mem, eq_comm]
   | «def» | «opaque» | thm =>
-    simp only [line, value, RawDecl.consts, Set.mem_union, tree, Decl.uses, Decl.consts]
+    simp only [line, value, RawDecl.consts, Set.mem, tree, Decl.uses, Decl.consts]
     simp [or_and_right, exists_or]
   | block =>
-    simp only [line, Set.mem_diff, RawDecl.consts, Set.mem_singleton_iff, RawDecl.block.injEq, exists_eq', true_implies]
+    simp only [line, Set.mem, RawDecl.consts, RawDecl.block.injEq, exists_eq', true_implies]
     refine and_congr_left fun _ => ?_
     change (∃ A ∈ RawBlock.trees _, y ∈ A.consts Φ) ↔ _
     simp only [tree, RawBlock.trees, RawBlock.members, Decl.uses, Decl.consts, List.mem_append,

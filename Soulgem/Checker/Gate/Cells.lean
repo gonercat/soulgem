@@ -400,7 +400,7 @@ theorem termAt {t : Nat} (w : Wf M t) : ∀ e : RO.Word, e.toNat = t →
     · rw [ite_eq_left k0, ← hr]; exact .bvar ht (word_eq (k := 48) (by decide) (hg.trans k0))
     rw [ite_eq_right k0]
     by_cases k1 : rd M .nd e.toNat / 2 ^ 58 = 49
-    · have := levelAt h _ (by rw [hr]; exact h4.2.1 k1)
+    · have := levelAt h _ (by rw [hr]; exact (h4.2.1 k1).1)
       rw [hr] at this
       rw [ite_eq_left k1]; exact .sort ht (word_eq (k := 49) (by decide) (hg.trans k1)) this
     rw [ite_eq_right k1]
@@ -411,7 +411,7 @@ theorem termAt {t : Nat} (w : Wf M t) : ∀ e : RO.Word, e.toNat = t →
       have e84 : (V M 84 (C M .list e)).toNat = rd M .dw (rd M .nd e.toNat % 2 ^ 27) := by rw [V84, hs]
       rw [e84, items, List.map_map]
       exact levelsAt h (s := rd M .nd e.toNat % 2 ^ 27 + 1) (by rw [V83, hs]) fun i hi =>
-        h6 _ (List.mem_map.mpr ⟨i, List.mem_range.mpr hi, rfl⟩)
+        (h6 _ (List.mem_map.mpr ⟨i, List.mem_range.mpr hi, rfl⟩)).1
     rw [ite_eq_right k2]
     have : 50 < C M .tag e := by rw [BitVec.lt_def, hg]; simp; omega
     split

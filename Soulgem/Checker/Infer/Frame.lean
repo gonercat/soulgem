@@ -4,7 +4,11 @@ public import Soulgem.Checker.Evaluate.R
 
 @[expose] public section
 
+set_option linter.unusedSectionVars false
+
 namespace Soulgem.R
+
+deriving instance DecidableEq for Exp, Cnd, Stmt
 
 def Stmt.spares (cs : List Col) (gs : List Nat) : Stmt → Bool := all fun
   | store .gl (.lit i) _ => i < 2 ^ 32 && !gs.contains i
@@ -48,26 +52,67 @@ theorem wp_spares {S : List Fn} (hS : Spares P S cs gs) {n : Nat} {s : Stmt} (h1
       rw [Exp.eval, Nat.mod_eq_of_lt h.1] at e; exact h.2 (e ▸ hk)
     | _ => simp only [List.isEmpty_iff] at h; subst h; cases hk
 
-def Out.mem : Out → Option Mem
-  | .go m _ | .stop m => some m
-  | .none => .none
-
 theorem spares_exec {S : List Fn} (hS : Spares P S cs gs) (n : Nat) (s : Stmt)
     (h1 : s.spares cs gs = true) (h2 : ∀ g ∈ s.calls, g ∈ S) (m : Mem) (l : Loc) :
-    ∀ m' ∈ (s.exec P n m l).mem, Apart cs gs m m' := by
-  have h := wp_spares hS h1 h2 (n := n) (m := m) (l := l)
-  unfold wp at h
-  split at h <;> next e => rw [e]; rintro _ ⟨⟩ <;> exact h
+    ∀ m' ∈ (s.exec P n m l).mem, Apart cs gs m m' := wp_mem.1 (wp_spares hS h1 h2)
 
 theorem spares_fn {S : List Fn} (hS : Spares P S cs gs) {f : Fn} (hf : f ∈ S) {n : Nat} {l : Loc} :
     ∀ m' ∈ ((P f).exec P n m l).mem, Apart cs gs m m' :=
   spares_exec hS n _ (hS f hf).1 (hS f hf).2 m l
 
-def reach (P : Fn → Stmt) (n : Nat) (S : List Fn) : List Fn := go n S S where
-  go : Nat → List Fn → List Fn → List Fn
-    | 0, S, _ => S
-    | n + 1, S, new =>
-      let next := (new.flatMap fun f => (P f).calls).eraseDups.filter (!S.contains ·)
-      go n (S ++ next) next
+def Stmt.plain : Stmt → Bool := all fun
+  | store .. | call .. => false
+  | _ => true
+
+theorem plain_exec (n : Nat) (s : Stmt) (h : s.plain = true) (m : Mem) (l : Loc) : ∀ m' ∈ (s.exec P n m l).mem, m' = m :=
+  wp_mem.1 (wp_all (J := fun m' _ => m' = m) (fun _ j => j) (fun h _ => (Bool.false_ne_true h).elim)
+    (fun _ _ _ _ _ _ _ _ h _ => (Bool.false_ne_true h).elim) (fun _ j => j) h rfl)
+
+def Stmt.noEnd : Stmt → Bool := all fun
+  | refuse | call .. => false
+  | _ => true
+
+theorem wp_noEnd {I : Mem → Prop} {Q : Mem → Loc → Prop} {n : Nat} {s : Stmt} {l : Loc} (hs : s.noEnd = true) (h : wp P (fun _ => True) n s Q m l) :
+    wp P I n s Q m l :=
+  wp_mono (wp_and (wp_all (J := fun _ _ => True) (fun _ j => j) (fun _ j => j) (fun _ _ _ _ _ _ _ _ h _ => (Bool.false_ne_true h).elim)
+    (fun h _ => (Bool.false_ne_true h).elim) hs trivial) h) fun _ _ q => q.2
+
+theorem noEnd_exec {n : Nat} {s : Stmt} {l : Loc} (h : s.noEnd = true) : s.exec P n m l ≠ .stop m' := fun e => by
+  have := wp_noEnd (P := P) (I := fun _ => False) (n := n) (m := m) (l := l) h wp_top
+  unfold wp at this; rwa [e] at this
+
+/-- When the statement refuses, only parts that pass `q` have run. -/
+def Stmt.ends (q : Stmt → Bool) (s : Stmt) : Bool := q s || s.noEnd || match s with
+  | seq s t => q s && t.ends q || s.ends q && t.noEnd
+  | ite _ s t => s.ends q && t.ends q
+  | _ => false
+
+theorem ends_stop {q : Stmt → Bool} {S : List Fn} {R : Mem → Mem → Prop} (ht : ∀ {m m' m''}, R m m' → R m' m'' → R m m'')
+    (hq : ∀ n s, q s = true → (∀ g ∈ s.calls, g ∈ S) → ∀ m l, ∀ m' ∈ (s.exec P n m l).mem, R m m') {n : Nat} {s : Stmt} {l : Loc}
+    (h : s.ends q = true) (hc : ∀ g ∈ s.calls, g ∈ S) (e : s.exec P n m l = .stop m') : R m m' := by
+  cases n with
+  | zero => cases e
+  | succ n =>
+    induction s generalizing m l <;> simp only [Stmt.ends, Bool.or_eq_true, Bool.and_eq_true] at h <;> rcases h with (h | h) | h <;>
+      first | exact hq _ _ h hc _ _ _ (by rw [e]; rfl) | exact absurd e (noEnd_exec h) | exact (Bool.false_ne_true h).elim | skip
+    case ite.inr hs ht' =>
+      simp only [Stmt.calls, List.mem_append] at hc
+      simp only [Stmt.exec, Stmt.step] at e hs ht'
+      split at e
+      · exact hs h.1 (fun g hg => hc g (.inl hg)) e
+      · exact ht' h.2 (fun g hg => hc g (.inr hg)) e
+    case seq.inr s t hs ht' =>
+      simp only [Stmt.calls, List.mem_append] at hc
+      have a := fun h => hq (n + 1) s h (fun g hg => hc g (.inl hg)) m l
+      have b := fun h m₁ l₁ => noEnd_exec (P := P) (n := n + 1) (m := m₁) (m' := m') (l := l₁) (s := t) h
+      simp only [Stmt.exec, Stmt.step] at e hs ht' a b
+      cases e' : s.step P (Stmt.exec P n) m l with
+      | go m₁ l₁ =>
+        rw [e'] at e a
+        exact h.elim (fun h => ht (a h.1 m₁ rfl) (ht' h.2 (fun g hg => hc g (.inr hg)) e)) fun h => absurd e (b h.2 _ _)
+      | stop m₁ =>
+        rw [e'] at e a; cases e
+        exact h.elim (fun h => a h.1 _ rfl) fun h => hs h.1 (fun g hg => hc g (.inl hg)) e'
+      | none => rw [e'] at e; cases e
 
 end Soulgem.R

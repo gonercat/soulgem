@@ -6,12 +6,10 @@ public import Soulgem.Checker.Blocks.RecHyp
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Stat B] [Need B] [Tabs B] {P : Fn → Stmt} {m : Mem} {G : Ghost} {l : Loc} {k : Nat} {s : Stmt} {F : Prop} {b : Nat → Nat}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Stat B] [Need B] [Tabs B] {P : Fn → Stmt} {m : Mem} {G : Ghost} {l : Loc} {k : Nat} {s : Stmt} {F : Prop} {b : Nat → Nat}
 
 def fieldP (x cd : Nat) (cf t f gap sh W O : Exp) (s : Stmt) : Stmt :=
-  need (gap ≺ #(2 ^ 16)) ;; hint x ;; need (frameIs (&x) W #0 sh (.shl 16 f ⊞ gap) #0 O) ;; hypP (x + 1) cd cf t (&x) (gap ⊟ #1) s
+  need (gap ≺ #(2 ^ 16)) ;; hint x ;; need (frameIs (&x) W #0 sh (.shl 16 f ⊞ gap) #(2 ^ 31) O) ;; hypP (x + 1) cd cf t (&x) (gap ⊟ #1) s
 
 structure FormKnown (S : DSkel) (Φ : Table) (rb : RawBlock) (gr i : Nat) (φ : DForm) : Prop where
   reads : φ.ReadsIn (FormReads S (S.ntypes Φ rb gr) i) 0
@@ -32,7 +30,7 @@ theorem Shows.field (N : Naming) [CmpHost N B] [NameHost N B] (hI : Inv m G B) (
   refine .need' fun g0 => .hint (Nat.le_refl _) (by omega) fun v v32 l1 L1 e1 => .need' fun g1 => ?_
   have g0 : D - (a + i) < 2 ^ 16 := hg.now ▸ g0
   have up : ∀ {e : Exp} {w : Nat}, Val m x l e w → Val m (x + 1) l1 e w := fun h => (h.on L1 (Nat.le_refl _)).up (Nat.le_succ _)
-  obtain ⟨f', Fr⟩ := frame_of N hI (ev := v) (vv := i * 2 ^ 16 + (D - (a + i))) (cv := 0) (kv := 0) (show (&x).eval m l1 = v from e1) (hW l1 L1) rfl (hs l1 L1)
+  obtain ⟨f', Fr⟩ := frame_of N hI (ev := v) (vv := i * 2 ^ 16 + (D - (a + i))) (cv := 2 ^ 31) (kv := 0) (show (&x).eval m l1 = v from e1) (hW l1 L1) rfl (hs l1 L1)
     (by simp only [Exp.eval, hi l1 L1, hg l1 L1]; omega) rfl (hO l1 L1) tW g1
   rw [hps] at Fr
   refine .hyp (S := S) (rb := rb) (ls := selfLevels rb.params) (ps := ps) (H := H) (Hd := Hd) (a := a) (i := i) (gr := gr) (D := D) (r := r) (v := D - (a + i) - 1)

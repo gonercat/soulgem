@@ -13,9 +13,7 @@ public import Soulgem.Checker.File.Keeps
 
 namespace Soulgem.R
 
-open Metalean
-
-variable {Φ : Table} {C : Fixed Φ} {B : Blocks Φ} {m : Mem} {nm pn : Nat → Name}
+variable {Φ : Table} {C : Fixed Φ} {B : Judge Φ} [B.Lawful] {m : Mem} {nm pn : Nat → Name}
 
 def isEmpty (c : Col) : Bool := c.isInst || c ∈ [Col.sp, .fk, .xk, .pr, .gt, .m4, .cm, .na]
 
@@ -53,7 +51,7 @@ theorem Counters.sure (K : Counters m) (E : ∀ c, isEmpty c → ∀ i, rd m c i
   have s : ser m = 1 := g2
   have e : epoch m = 1 := g4
   exact ⟨by rw [s]; decide, by rw [e, s], fun c hc i => by rw [E c ((by decide : ∀ c ∈ numCols, isEmpty c) c hc)]; exact Nat.zero_le _,
-    ⟨by rw [K.rows.1]; exact Nat.zero_le _, by rw [K.rows.2]; exact Nat.zero_le _⟩, K.slots, fun p hp i _ => E p.1 ((by decide : ∀ p ∈ levTables, isEmpty p.1) p hp) i⟩
+    ⟨by rw [K.rows.1]; exact Nat.zero_le _, by rw [K.rows.2]; exact Nat.zero_le _⟩, K.slots, fun p hp i h => absurd (E p.1 ((by decide : ∀ p ∈ levTables, isEmpty p.1) p hp) i) h⟩
 
 def runCols : List Col := [.nd, .mk, .wt, .jw, .rn, .dg, .tx, .cp, .ci, .pr, .wm]
 
@@ -234,7 +232,7 @@ theorem start_eq {G : Ghost} : EqOk m G B where
   live h := absurd h (Nat.ne_of_lt R.old.2.1)
 
 include R in
-theorem start_forms {G : Ghost} (v : Nat) (h1 : 1 < v) (hv : Is m v) : FormOk m G B v :=
+theorem start_forms {G : Ghost} (v : Nat) (h1 : 1 < v) (hv : Is m v) : FormOk B m G v :=
   absurd hv.2 (by have := R.two.1; omega)
 
 end

@@ -141,7 +141,7 @@ theorem Sys.Ok.put (h : S.Ok e) (hp : p.Ok e) : (S.put i p).Ok e := by
 
 open scoped Classical in
 noncomputable def world (e : Elf) (t : Cpu.Proc) : World :=
-  ⟨fun w a => decide ((∃ g ∈ t.guards, g.Has a) ∨ w = true ∧ e.text.Has a), none4, 0, false, fun _ => 0⟩
+  ⟨fun w a => decide ((∃ g ∈ t.guards, g.Has a) ∨ w = true ∧ e.text.Has a), none4, 64, false, fun _ => 0⟩
 theorem world_ok {t : Cpu.Proc} : Cpu.Allows e t (world e t) := fun _ _ => by simp [world]
 
 theorem Proc.Ok.guard {g : Range} {a : Word} (h : p.Ok e) (hg : g ∈ p.view.guards) (ha : g.Has a) : p.s.M.byte a.toNat = none := by
@@ -505,7 +505,7 @@ theorem step_ok {c : Code} {calls : List Nat} {x : Act} (he : X86.elf? img = som
         split at h
         · next s hr =>
           cases h
-          obtain ⟨h1, h2⟩ := run_ok hS hc rfl n p.s hp.fine hr h0
+          obtain ⟨h1, h2⟩ := run_ok hS hc ⟨rfl, rfl⟩ n p.s hp.fine hr h0
           exact ⟨hO.put (hp.like h1), kernel_put ▸ h2⟩
         · cases h
       · next f n k =>

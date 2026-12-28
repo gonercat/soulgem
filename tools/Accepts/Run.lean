@@ -51,7 +51,7 @@ def Steps (img : Bytes) (e : Elf) (W : World) (P : State → Prop) : Prop :=
 theorem Mem.head_eq {α : Type} {m : Mem} {k : Mem → α} : m.head k = k m := by cases m <;> rfl
 
 theorem block_ok {P : State → Prop} {W : World} {s' : St} {go : St → Option St} (hS : Steps img e W P)
-    (hF : W.flags = none4)
+    (hF : W.flags = none4 ∧ W.word = 64)
     (hg : ∀ s, Fine W s.M → go s = some s' → P (s.view) → s.M.Like s'.M ∧ P (s'.view)) :
     ∀ {b : Block} {s : St}, b.Good (Fact img e) s.pc → Fine W s.M → b.run go s = some s' → P (s.view) →
       s.M.Like s'.M ∧ P (s'.view)
@@ -74,7 +74,7 @@ theorem block_ok {P : State → Prop} {W : World} {s' : St} {go : St → Option 
       exact ⟨h5.trans b1, b2⟩
 
 theorem run_ok {c : Code} {P : State → Prop} {W : World} {s' : St} (hS : Steps img e W P) (hc : c.Good (Fact img e))
-    (hF : W.flags = none4) :
+    (hF : W.flags = none4 ∧ W.word = 64) :
     ∀ n s, Fine W s.M → run c n s = some s' → P (s.view) → s.M.Like s'.M ∧ P (s'.view)
   | 0, s, _, h, hl => by cases h; exact ⟨.refl _, hl⟩
   | n + 1, s, hf, h, hl => by

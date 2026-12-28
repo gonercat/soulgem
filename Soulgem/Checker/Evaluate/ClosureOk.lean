@@ -6,15 +6,15 @@ public import Soulgem.Checker.Evaluate.VarsOk
 
 @[expose] public section
 
+set_option linter.unusedSectionVars false
+
 namespace Soulgem.R
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {X : Fn → Stmt} {n : Nat} {m m' : Mem} {G G' : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {X : Fn → Stmt} {n : Nat} {m m' : Mem} {G G' : Ghost}
 
 theorem span_ge (t : Nat) : 32 ≤ span m t := by unfold span; split <;> omega
 
-theorem span_lt {t s : Nat} (h : span m t = s) : s < 2 ^ 15 := by
+theorem span_lt {t s : Nat} (h : span m t = s) : s < 2 ^ 17 := by
   rw [← h]; unfold span; split <;> [(rw [rng_wide ‹_›]; omega); omega]
 
 theorem closure_make (hi : InternSpec B (prog X) n) {k t c I I' : Nat} {tt : Tree} {E : Nat → Nat}
@@ -24,7 +24,8 @@ theorem closure_make (hi : InternSpec B (prog X) n) {k t c I I' : Nat} {tt : Tre
     (h32 : I' < 2 ^ 32) (lev : ∃ x x', G.inst I = some x ∧ G.inst I' = some x' ∧
       tt.instL x.1 x.2 = tt.instL x'.1 x'.2) :
     Runs (prog X) n .intern [k * 2 ^ 28 + c * 2 ^ 16, t, I', vsp m, c] m fun m' r => ∃ G',
-      (∀ F, Step m G B m' G' F) ∧ Ok (B := B) m' G' (Cl m' G' tt E I) r := by
+      (∀ F, Step m G B m' G' F) ∧ Ok (B := B) m' G' (Cl m' G' tt E I) r ∧ kind m' r = k ∧
+        ∀ (w : Named B) s, Fill m' G' w r s → Cl m' G' tt E I w s := by
   obtain ⟨x, x', h1, h2, h3⟩ := lev
   have hd : (k * 2 ^ 28 + c * 2 ^ 16) / 2 ^ 28 = k := by omega
   have T := (hI.terms t tt ht).id
@@ -34,7 +35,16 @@ theorem closure_make (hi : InternSpec B (prog X) n) {k t c I I' : Nat} {tt : Tre
     rw [a2]; exact (rb i h).1
   · rintro m' l' ⟨G', S, b1, b2, b3, b4, b5, b6, -⟩
     have K := (S 0).grow
-    refine ⟨G', S, b1, fun w s hs _ => ⟨s, ?_, .refl s⟩⟩
+    refine ⟨G', S, ⟨b1, fun w s hs _ => ⟨s, ?_, .refl s⟩⟩, b2.trans hd, fun w s hs => ?_⟩
+    rotate_left
+    · cases hs with
+      | clo ρ _ c1 c2 c3 c4 =>
+        rw [b4, K.ghost.term, ht] at c1; cases c1
+        rw [b5, K.ghost.inst h2] at c2; cases c2
+        refine ⟨x.1, x.2, ρ, K.ghost.inst h1, c3, fun i h => ?_, by rw [h3]⟩
+        have := c4 i h
+        rwa [cap, b6 _ (rb i h).1, (rb i h).2] at this
+      | _ => omega
     obtain ⟨ps, us, ρ, c1, c2, c3, rfl⟩ := hs
     cases (K.ghost.inst h1).symm.trans c1
     rw [h3]
@@ -42,7 +52,7 @@ theorem closure_make (hi : InternSpec B (prog X) n) {k t c I I' : Nat} {tt : Tre
       fun i h => ?_
     rw [cap, b6 _ (rb i h).1, (rb i h).2]; exact c3 i h
 
-def Collected (B : Blocks Φ) [Tabs B] (m : Mem) (G : Ghost) (tt : Tree) (E : Nat → Nat) (l₀ : Loc) (p : Nat) (m' : Mem) (l : Loc) :
+def Collected (B : Judge Φ) [Tabs B] (m : Mem) (G : Ghost) (tt : Tree) (E : Nat → Nat) (l₀ : Loc) (p : Nat) (m' : Mem) (l : Loc) :
     Prop :=
   (∀ F, Step m G B m' G F) ∧ (∀ c, c ≠ .st → ∀ i, rd m' c i = rd m c i) ∧
     (∀ y, y ≠ 5 → y ≠ 6 → y ≠ 10 → y ≠ 11 → l y = l₀ y) ∧ l 6 = varsBelow tt p ∧
@@ -155,10 +165,11 @@ theorem closure_ok (hi : ∀ j < n, InternSpec B (prog X) j) :
   have go : ∀ l'' I', l'' 0 = k → l'' 1 = t → l'' 3 = I' → l'' 6 = l' 6 → l'' 7 = vsp m → I' < 2 ^ 32 →
       (∃ x', G.inst I' = some x' ∧ tt.instL x.1 x.2 = tt.instL x'.1 x'.2) →
       wp (prog X) (fun _ => True) n (.call 0 .intern [.shl 28 &0 ⊞ .shl 16 &6, &1, &3, &7, &6])
-        (fun m₂ l => ∃ G', (∀ F, Step m G B m₂ G' F) ∧ Ok (B := B) m₂ G' (Cl m₂ G' tt E I) (l 0)) m' l'' := by
+        (fun m₂ l => ∃ G', (∀ F, Step m G B m₂ G' F) ∧ Ok (B := B) m₂ G' (Cl m₂ G' tt E I) (l 0) ∧
+          kind m₂ (l 0) = k ∧ ∀ (w : Named B) s, Fill m₂ G' w (l 0) s → Cl m₂ G' tt E I w s) m' l'' := by
     intro l'' I' g0 g1 g3 g6 g7 h32 ⟨x', hx', he⟩
     refine call_of (R := fun m₂ r => ∃ G', (∀ F, Step m' G B m₂ G' F) ∧
-      Ok (B := B) m₂ G' (Cl m₂ G' tt E I) r) (fun j hj => ?_) fun m₂ r ⟨G', S', h⟩ =>
+      Ok (B := B) m₂ G' (Cl m₂ G' tt E I) r ∧ kind m₂ r = k ∧ ∀ (w : Named B) s, Fill m₂ G' w r s → Cl m₂ G' tt E I w s) (fun j hj => ?_) fun m₂ r ⟨G', S', h⟩ =>
         ⟨G', fun F => (S F).trans (S' F) (Nat.le_refl _), by simpa only [set, ite_true] using h⟩
     have hd : (k * 2 ^ 28 % 2 ^ 64 + l' 6 * 2 ^ 16 % 2 ^ 64) % 2 ^ 64 = k * 2 ^ 28 + l' 6 * 2 ^ 16 := by
       omega
@@ -181,7 +192,6 @@ theorem arg_eval {l : Loc} {n c i x v : Nat} {Q : Mem → Loc → Prop} {k : Nat
     evloc [h1] at h
   · rw [arg, ite_eq_left h] at hQ; simpa only [Exp.eval, h2] using hQ
   · rw [arg, ite_eq_right h] at hQ; simpa only [Exp.eval, h2, Nat.mod_eq_of_lt hs] using hQ
-
 
 theorem arg_lt (v j : Nat) : arg m v j < 2 ^ 32 := by unfold arg; split <;> exact rd_lt m _ _
 
@@ -264,7 +274,7 @@ theorem wp_numbers (hI : Inv m G B) {v : Nat} (hv : Is m v) (hk : kind m v ≠ 2
       (∀ y < 4, l' y = l y) → Q m' l') : wp (prog X) (fun _ => True) n enterP.numbers Q m l := by
   generalize hsn : span m (rd m .va v) = sn
   have sn32 : 32 ≤ sn := hsn ▸ span_ge _
-  have sn15 : sn < 2 ^ 15 := span_lt hsn
+  have sn15 : sn < 2 ^ 17 := span_lt hsn
   refine wp_ite (fun hc => wp_skip ?_) fun hc => ?_
   · exact h m G _ l (fun F => .refl hI F) rfl (by simpa only [Cnd.holds, Exp.eval, h4] using hc) h4 fun _ _ => rfl
   have go : ∀ l₁ : Loc, l₁ 5 = sn → (∀ y < 4, l₁ y = l y) → wp (prog X) (fun _ => True) n (4 ≔ C 2 ⊞ #1 ;;
@@ -293,7 +303,7 @@ theorem wp_numbers (hI : Inv m G B) {v : Nat} (hv : Is m v) (hk : kind m v ≠ 2
   · evloc
     rw [← hsn, span, ite_eq_right (mt wide_iff.mpr hw)]
 
-structure Filled (B : Blocks Φ) [Tabs B] (m m₁ : Mem) (G₁ : Ghost) (tt : Tree) (v s sp f : Nat) (D : Nat → Prop)
+structure Filled (B : Judge Φ) [Tabs B] (m m₁ : Mem) (G₁ : Ghost) (tt : Tree) (v s sp f : Nat) (D : Nat → Prop)
     (m' : Mem) : Prop where
   step : Step m₁ G₁ B m' G₁ sp
   top : rd m' .cx (f - 1) / 2 ^ 32 = s
@@ -317,7 +327,7 @@ theorem Filled.put {m₁ : Mem} {G₁ : Ghost} {tt : Tree} {v s sp f c g : Nat} 
       have := hD i hi hd
       rw [rd_wr, ite_eq_right (by rintro ⟨-, h⟩; omega)]; exact b i hi hd
 
-def Entered (B : Blocks Φ) [Tabs B] (m m₁ : Mem) (G₁ : Ghost) (tt : Tree) (v s sp f : Nat) (l₀ : Loc) (p : Nat) (m' : Mem)
+def Entered (B : Judge Φ) [Tabs B] (m m₁ : Mem) (G₁ : Ghost) (tt : Tree) (v s sp f : Nat) (l₀ : Loc) (p : Nat) (m' : Mem)
     (l : Loc) : Prop :=
   Filled B m m₁ G₁ tt v s sp f (· < p) m' ∧ (∀ i, rd m' .xw i = rd m₁ .xw i) ∧
     (∀ y, y ≠ 5 → y ≠ 7 → y ≠ 10 → y ≠ 11 → y ≠ 14 → y ≠ 15 → l y = l₀ y) ∧ l 7 = varsBelow tt p
@@ -446,7 +456,7 @@ theorem enter_ok : EnterSpec B (prog X) n := by
   have emk : ∀ {i}, rd m₁ .mk i = rd m .mk i := K₁.fixed .mk (by simp) _
   refine wp_seq (wp_ite (fun hw => ?_) fun hw => ?_) <;> evloc [wideE, g3] at hw
   · have hw := wide_iff.mp hw
-    have r14 : rng m (rd m .va v) < 2 ^ 14 := by rw [rng_wide hw]; exact Nat.mod_lt _ (by decide)
+    have r14 : rng m (rd m .va v) < 2 ^ 16 := by rw [rng_wide hw]; exact Nat.mod_lt _ (by decide)
     refine wp_seq (call_eq (fun j _ => wset_ok m₁ G₁ (rd m .va v) tt (S₁ 0).inv (by rw [K₁.ghost.term]; exact ht))
       (by evloc [g2]) ?_)
     rintro m₂ a ⟨I₂, S₂, hp⟩

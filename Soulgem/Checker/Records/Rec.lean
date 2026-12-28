@@ -2,7 +2,6 @@ module
 
 public import Soulgem.Checker.Infer.Spec
 public import Soulgem.Checker.Evaluate.Mods
-public import Soulgem.Checker.Records.Law
 public import Soulgem.Checker.Levels.Tabs
 
 /-! A declaration has one row for each of its constants, in file order; the first one is its number and rank. -/
@@ -10,8 +9,6 @@ public import Soulgem.Checker.Levels.Tabs
 @[expose] public section
 
 namespace Soulgem
-
-open Metalean
 
 variable {Φ : Table}
 
@@ -83,8 +80,6 @@ def RowIs (r : Nat) (c : Name) : Prop := match Φ.decl c with
   | some .quot => rd m .ck r = 6 ∧ C.pf c = none ∧ G.name (rd m .cp r) = some `Eq
   | none => False
 
-def LitTyped (B : Blocks Φ) (l : Literal) : Prop := ∀ w : World B, w.Sat (.lit l) → w.IsTyped (.lit l)
-
 structure Stated : Prop where
   home : ∀ a c, G.name a = some c → rd m .ci a ≠ 0 → Φ.home c ∈ Φ.safe ∧ C.rank (Φ.home c) ≤ rd m .ci a ∧
     (C.out (Φ.home c) = true ↔ rd m .co (rd m .ci a) ≠ 0)
@@ -93,8 +88,9 @@ structure Stated : Prop where
   known : ∀ r ≤ rowsEnd m, rd m .ck r ≠ 0 → rd m .ck r ≠ 8 → (C.record (r % 2 ^ 32)).isSome
   row : ∀ r c, C.record r = some c → r < 2 ^ 32 ∧ C.rank c = r ∧ (C.out c = true ↔ rd m .co r ≠ 0) ∧
     (rd m .ci (rowName m r) = r → RowIs nm C m G r c)
-  quot : ∀ q, Φ.decl q = some .quot → Checked C.B q none
+  quot : ∀ q, Φ.decl q = some .quot → C.Ok q none
   atoms : ∀ t tt, G.term t = some tt → tt.atoms = ∅
+  uses : ∀ t tt, G.term t = some tt → tt.Uses C.use C.sort
   /-- Counter 36 ends the kept nodes and counter 37 those from `2 ^ 30` on; nothing is known beyond. -/
   used : ∀ t < 2 ^ 31, (t < 2 ^ 30 → t < rd m .gl 36) → (2 ^ 30 ≤ t → t < rd m .gl 37) →
     rd m .nd t ≠ 0 → (G.term t).isSome
@@ -109,9 +105,9 @@ structure Stated : Prop where
 structure Recs : Prop extends Stated nm C m G where
   stamp : openAt m ≤ ser m
   opened : ∀ c, C.record (openRow m) = some c → openAt m = epoch m → Owed m G C.B →
-    Mark C.B C.rank C.out c (C.pf c)
+    Mark Φ C.Ok C.rank C.out c (C.pf c)
 
-def Seen (I : Nat) (t : Tree) : Prop := ∃ ps us, G.inst I = some (ps, us) ∧ t.levelsIn ps = true ∧
+def Seen (I : Nat) (t : Tree) : Prop := ∃ ps us, G.inst I = some (ps, us) ∧ t.levelsIn ps = true ∧ t.Uses C.use C.sort ∧
   (∀ l ∈ t.lits, LitTyped C.B l) ∧ ∀ a ∈ t.consts Φ, a ∈ Φ.safe ∧ C.rank a < limit m ∧ (C.out a = true → soiled m = epoch m)
 
 end
@@ -153,16 +149,16 @@ variable {C : Fixed Φ} {m m' : Mem} {G G' : Ghost} {I : Nat}
 
 theorem Seen.parts {t : Tree} (a b : Tree) (h1 : Seen C m G I a) (h2 : Seen C m G I b)
     (hl : ∀ ps, t.levelsIn ps = (a.levelsIn ps && b.levelsIn ps)) (hc : t.consts Φ = a.consts Φ ∪ b.consts Φ)
-    (hn : t.lits = a.lits ∪ b.lits) : Seen C m G I t := by
-  obtain ⟨ps, us, h3, h4, n1, h5⟩ := h1
-  obtain ⟨_, _, h6, h7, n2, h8⟩ := h2
+    (hn : t.lits = a.lits ∪ b.lits) (hu : a.Uses C.use C.sort → b.Uses C.use C.sort → t.Uses C.use C.sort) : Seen C m G I t := by
+  obtain ⟨ps, us, h3, h4, u1, n1, h5⟩ := h1
+  obtain ⟨_, _, h6, h7, u2, n2, h8⟩ := h2
   cases h3.symm.trans h6
-  exact ⟨ps, us, h3, by rw [hl, h4, h7]; rfl, fun x hx => (hn ▸ hx).elim (n1 x) (n2 x), fun x hx => (hc ▸ hx).elim (h5 x) (h8 x)⟩
+  exact ⟨ps, us, h3, by rw [hl, h4, h7]; rfl, hu u1 u2, fun x hx => (hn ▸ hx).elim (n1 x) (n2 x), fun x hx => (hc ▸ hx).elim (h5 x) (h8 x)⟩
 
 theorem Seen.mono {t : Tree} (h : Seen C m G I t) (hi : ∀ {x}, G.inst I = some x → G'.inst I = some x)
     (h1 : limit m ≤ limit m') (h2 : soiled m = epoch m → soiled m' = epoch m') : Seen C m' G' I t := by
-  obtain ⟨ps, us, h3, h4, n1, h5⟩ := h
-  exact ⟨ps, us, hi h3, h4, n1, fun a ha => (h5 a ha).imp id fun ⟨h6, h7⟩ => ⟨Nat.lt_of_lt_of_le h6 h1, h2 ∘ h7⟩⟩
+  obtain ⟨ps, us, h3, h4, u1, n1, h5⟩ := h
+  exact ⟨ps, us, hi h3, h4, u1, n1, fun a ha => (h5 a ha).imp id fun ⟨h6, h7⟩ => ⟨Nat.lt_of_lt_of_le h6 h1, h2 ∘ h7⟩⟩
 
 @[instance_reducible] def seenStat (C : Fixed Φ) : Stat C.B where
   gls := [96, 97]
@@ -171,16 +167,23 @@ theorem Seen.mono {t : Tree} (h : Seen C m G I t) (hi : ∀ {x}, G.inst I = some
   keep K e q h := h.mono K.ghost.inst (Nat.le_of_eq (limit_eq (q 96 (by decide)) e).symm) fun h =>
     (q 97 (by decide)).trans (h.trans e.symm)
   plain hp h hi := by
-    obtain ⟨_, _, -, -, n1, h5⟩ := h
+    obtain ⟨_, _, -, -, u1, n1, h5⟩ := h
     obtain ⟨⟨ps, us⟩, hx⟩ := Option.isSome_iff_exists.mp hi
-    exact ⟨ps, us, hx, levelsIn_of_plain hp ps, n1, h5⟩
+    exact ⟨ps, us, hx, levelsIn_of_plain hp ps, u1, n1, h5⟩
   bvar i hi := by
     obtain ⟨⟨ps, us⟩, hx⟩ := Option.isSome_iff_exists.mp hi
-    exact ⟨ps, us, hx, rfl, fun l hl => by simp [Tree.lits] at hl, fun a ha => by simp [Tree.consts] at ha⟩
-  app h1 h2 := .parts _ _ h1 h2 (fun _ => rfl) rfl rfl
-  lam h1 h2 := .parts _ _ h1 h2 (fun _ => rfl) rfl rfl
-  pi h1 h2 := .parts _ _ h1 h2 (fun _ => rfl) rfl rfl
-  letE {_ _ _ A v b} h1 h2 h3 := .parts (.app A v) b (.parts _ _ h1 h2 (fun _ => rfl) rfl rfl) h3 (fun _ => rfl) rfl rfl
+    exact ⟨ps, us, hx, rfl, trivial, fun l hl => by simp [Tree.lits] at hl, fun a ha => by simp [Tree.consts] at ha⟩
+  app h1 h2 := .parts _ _ h1 h2 (fun _ => rfl) rfl rfl .intro
+  lam h1 h2 := .parts _ _ h1 h2 (fun _ => rfl) rfl rfl .intro
+  pi h1 h2 := .parts _ _ h1 h2 (fun _ => rfl) rfl rfl .intro
+  letE {_ _ _ A v b} h1 h2 h3 := .parts (.app A v) b (.parts _ _ h1 h2 (fun _ => rfl) rfl rfl .intro) h3 (fun _ => rfl) rfl rfl
+    fun h h' => ⟨h.1, h.2, h'⟩
+
+theorem Seen.fits {t : Tree} {ps us} {c : Name} (h : Seen C m G I t) (hc : limit m = C.rank c) (hp : Params ps us)
+    (hi : G.inst I = some (ps, us)) : FitsFact (C.At c) ps us t := by
+  obtain ⟨_, _, h2, -, u1, n1, h5⟩ := h
+  cases h2.symm.trans hi
+  exact C.fits c _ _ _ hp u1 n1 fun a ha => hc ▸ (h5 a ha).2.1
 
 end
 
@@ -212,6 +215,7 @@ theorem Stated.same (h : Stated nm C m G) (ht : G'.term = G.term) (hn : G'.name 
       simp only [ck, cl, ct, cp, nms, ht, hn]; exact h3
     quot := h.quot
     atoms := by rw [ht]; exact h.atoms
+    uses := by rw [ht]; exact h.uses
     used := by rw [ht, hf 36 (by decide), hf 37 (by decide)]; simp only [nd]; exact h.used
     sort := by
       rw [ht, Levels.nfile, hf 35 (by decide)]; simp only [nd, show ∀ i, Levels.flev m' i = Levels.flev m i from fun i =>
@@ -222,7 +226,7 @@ theorem Stated.same (h : Stated nm C m G) (ht : G'.term = G.term) (hn : G'.name 
     lits := fun l => by rw [hg _ (lk l)]; exact h.lits l
     litTyped := fun l => by rw [hg _ (lk l)]; exact h.litTyped l }
 
-theorem Core.epoch_le {B : Blocks Φ} (h : Core m G B) : 0 < R.epoch m ∧ R.epoch m ≤ R.ser m := by
+theorem Core.epoch_le {B : Judge Φ} (h : Core m G B) : 0 < R.epoch m ∧ R.epoch m ≤ R.ser m := by
   obtain ⟨E, h1⟩ := h.epoch
   exact (h.hist _ _ h1).imp id And.left
 
@@ -234,10 +238,7 @@ theorem Recs.fwd (h : Recs nm C m G) (c : Core m G C.B) (K : Grow m G m' G') (hn
   stamp := by rw [openAt, hg 99 (by decide) (by decide)]; exact Nat.le_trans h.stamp hs
   opened x := by
     rw [openRow, openAt, hg 98 (by decide) (by decide), hg 99 (by decide) (by decide), e]
-    exact fun h1 h2 o => h.opened x h1 h2 (@Owed.back _ _ (seenStat C) _ _ _ _ K c.vals p o)
-
-theorem Seen.lit {I : Nat} {l : Literal} (h : Seen C m G I (.lit l)) : LitTyped C.B l := by
-  obtain ⟨_, _, -, -, h, -⟩ := h; exact h l (by simp [Tree.lits])
+    exact fun h1 h2 o => h.opened x h1 h2 (@Owed.back _ _ _ (seenStat C) _ _ _ _ K c.vals p o)
 
 @[instance_reducible] def recs (nm : Nat → Name) (C : Fixed Φ) : Tabs C.B where
   holds := Recs nm C
@@ -262,14 +263,14 @@ theorem recs_put (h : Recs nm C m G) (c : Core m G C.B) (p : Pairs m m') (K : Gr
     (fun c hc => hq c (by revert hc; cases c <;> decide) (by rintro rfl; revert hc; decide))
     (fun i hi => hg i (by revert i; decide) (by revert i; decide) (by revert i; decide)) fun i h1 h2 => hg i (by omega) (by omega) (by omega)
 
-structure Edit (B : Blocks Φ) (m : Mem) (G : Ghost) (m' : Mem) : Prop where
+structure Edit (B : Judge Φ) (m : Mem) (G : Ghost) (m' : Mem) : Prop where
   col : ∀ c, c ≠ .gl → c ≠ .cm → ∀ i, rd m' c i = rd m c i
   gl : ∀ i < 2 ^ 32, i ≠ 8 → i < 96 ∨ 100 ≤ i → rd m' .gl i = rd m .gl i
   owed : rd m' .gl 8 = rd m .gl 8 ∨ rd m' .gl 8 = 0 ∧ Owed m G B
   limit : limit m ≤ limit m'
   soiled : soiled m = epoch m → soiled m' = epoch m'
 
-variable {B : Blocks Φ}
+variable {B : Judge Φ} [B.Lawful]
 
 theorem Edit.core [Tabs B] (e : Edit B m G m') (h : Core m G B) : Core m' G B ∧ Grow m G m' G :=
   h.still (fun c hc h1 => e.col c h1 (by rintro rfl; revert hc; decide)) fun i hi => e.gl i (by omega) (by omega) (by omega)
@@ -283,11 +284,11 @@ structure RecHost (nm : Nat → Name) (C : Fixed Φ) [Tabs C.B] : Prop where
   get : ∀ {m G}, Tabs.holds C.B m G → Recs nm C m G
   zero : ∀ {m G b t}, Tabs.holds C.B m G → G.leaf 1 0 b = some t → t = .sort .zero
   put : ∀ {m G m'}, Core m G C.B → Tabs.holds C.B m G → Edit C.B m G m' → Recs nm C m' G →
-    (∀ r c, C.record r = some c → rd m' .cm r ≠ 0 → rd m .cm r ≠ 0 ∨ Mark C.B C.rank C.out c (C.pf c)) →
+    (∀ r c, C.record r = some c → rd m' .cm r ≠ 0 → rd m .cm r ≠ 0 ∨ Mark Φ C.Ok C.rank C.out c (C.pf c)) →
     Tabs.holds C.B m' G
 
 theorem RecHost.step [Tabs C.B] (H : RecHost nm C) (h : Inv m G C.B) (e : Edit C.B m G m') (r : Recs nm C m' G)
-    (hm : ∀ r c, C.record r = some c → rd m' .cm r ≠ 0 → rd m .cm r ≠ 0 ∨ Mark C.B C.rank C.out c (C.pf c)) (F : Nat) :
+    (hm : ∀ r c, C.record r = some c → rd m' .cm r ≠ 0 → rd m .cm r ≠ 0 ∨ Mark Φ C.Ok C.rank C.out c (C.pf c)) (F : Nat) :
     Step m G C.B m' G F := by
   exact h.of_seen (fun c hc => e.col c (by revert c; decide) (by revert c; decide)) (fun i hi => e.gl i (by omega) (by omega) (by omega))
     (H.put h.toCore h.tabs e r hm) F

@@ -37,18 +37,19 @@ def moreProj : Stmt :=
     .store .jw (.add newRow (c 1)) (x 2) ;; .store .jw (.add newRow (c 2)) (x 37)
 
 def moreVar : Stmt :=
-  need (.lt (x 1) (c 16383)) ;;
+  need (.lt (x 1) (c 65535)) ;;
   .ite (.lt (x 1) (c 30)) (.set 43 (.shlv (c 1) (x 1))) (.set 43 (wordE (c 0) (.add (x 1) (c 1)) (c 0))) ;; putMask ;;
   .store .nd up (.add (c (48 * 2 ^ 58)) (.shl 27 (x 1)))
 
 def moreSort : Stmt :=
-  need (.and (.lt (x 1) (.load .gl (c 35))) (.lt (x 1) (c (2 ^ 31)))) ;; .set 43 (c (2 ^ 31)) ;; putMask ;;
+  need (.and (.and (.lt (x 1) (.load .gl (c 35))) (.lt (x 1) (c (2 ^ 31)))) (.not (.lt (c SORT) (.load .dp (x 1))))) ;; .set 43 (c (2 ^ 31)) ;; putMask ;;
   .store .nd up (.add (c (49 * 2 ^ 58)) (.shl 27 (x 1)))
 
 def moreConst : Stmt :=
   need (.and (nameThere 1) (.lt (x 2) (c (2 ^ 27)))) ;; .set 44 (c 0) ;;
   .loop (.lt (x 44) (.load .dw (x 2)))
-    (need (.lt (.load .dw (.add (.add (x 2) (c 1)) (x 44))) (.load .gl (c 35))) ;; .set 44 (.add (x 44) (c 1))) ;;
+    (need (.and (.lt (.load .dw (.add (.add (x 2) (c 1)) (x 44))) (.load .gl (c 35)))
+      (.not (.lt (.add (.load .xb (x 1)) (c 1)) (.load .dp (.load .dw (.add (.add (x 2) (c 1)) (x 44))))))) ;; .set 44 (.add (x 44) (c 1))) ;;
   .set 43 (c (2 ^ 31)) ;; putMask ;; .store .nd up (.add (c (50 * 2 ^ 58)) (.add (.shl 27 (x 1)) (x 2)))
 
 def moreP : Stmt :=
@@ -60,9 +61,11 @@ def moreP : Stmt :=
 
 def moreLevP : Stmt :=
   need (.not (.lt (.load .gl (c 35)) (.load .gl (c 157)))) ;; .set 31 (.load .gl (c 35)) ;; need (.lt (x 31) (c (2 ^ 31 - 1))) ;;
+  .ite (.eq (x 0) (c 1)) (.set 45 (c 1)) (.ite (.eq (x 0) (c 0)) (.set 45 (.add (.load .dp (x 1)) (c 1)))
+    (.ite (.lt (.load .dp (x 1)) (.load .dp (x 2))) (.set 45 (.load .dp (x 2))) (.set 45 (.load .dp (x 1))))) ;; need (.lt (x 45) (c 256)) ;;
   .ite (.eq (x 0) (c 1)) (need (nameThere 1) ;; .set 36 (.add (c (2 ^ 62)) (.shl 31 (x 1))))
     (need (.and (.lt (x 0) (c 4)) (.and (.lt (x 1) (x 31)) (.lt (x 2) (x 31)))) ;; .set 36 (.add (.shl 62 (x 0)) (.add (.shl 31 (x 1)) (x 2)))) ;;
-  .store .rl (x 31) (x 36) ;; .store .gl (c 35) (.add (x 31) (c 1)) ;; .set 0 (x 31)
+  .store .rl (x 31) (x 36) ;; .store .dp (x 31) (x 45) ;; .store .gl (c 35) (.add (x 31) (c 1)) ;; .set 0 (x 31)
 
 variable {Pr : Fn → Stmt} {k J : Nat} {m m' m0 : Mem} {l : Loc} {Q : Mem → Loc → Prop}
 
@@ -220,14 +223,14 @@ theorem leaf_put {w : Exp} {N K : Nat} (hJ : J < 2 ^ 30) (h31 : l 31 = J) (h43 :
     rw [tree_leaf (by rw [e1]; omega) (by rw [e1]; omega) (by rw [e1]; omega), e1, K'.leaf hL]
   refine ⟨h31, F, .leaf (by rw [T, e2]; exact note) (by rw [e1]; omega) (by rw [e1]; omega) (by rw [e1]; omega) ?_, fun h => by rw [e1] at h; omega⟩
   rw [e1]
-  simpa only [LeafOk, items, bytesOf, lastName, levelCount, F.rest .gl (by decide), F.rest .dw (by decide), F.rest .nb (by decide)] using hL
+  exact K'.leafOk hL
 
 theorem moreVar_ok (hJ : J < 2 ^ 30) (h31 : l 31 = J) : Ends Pr k moreVar (Put m J) m l := by
   refine wp_seq (wp_need fun g => wp_seq ?_)
-  have g : l 1 < 16383 := g
+  have g : l 1 < 65535 := g
   have W := row_word (k := 48) (J := l 1) (by decide) (by omega)
   dsimp only at W
-  have go : ∀ K, (l 1 < 30 ∧ K = 2 ^ l 1 ∨ (30 ≤ l 1 ∧ l 1 < 16383) ∧ K = wideMask 0 (l 1 + 1) 0) →
+  have go : ∀ K, (l 1 < 30 ∧ K = 2 ^ l 1 ∨ (30 ≤ l 1 ∧ l 1 < 65535) ∧ K = wideMask 0 (l 1 + 1) 0) →
       Ends Pr k (putMask ;; .store .nd up (.add (c (48 * 2 ^ 58)) (.shl 27 (x 1)))) (Put m J) m (R.set l 43 K) := fun K hK => by
     refine leaf_put hJ ((set_ne (by decide)).trans h31) set_same (by simp only [Exp.eval, x, c, set_ne (show 1 ≠ 43 by decide)]) (Nat.mod_lt _ (by decide)) (fun _ _ => rfl) (.inl W.1)
       ⟨by omega, by omega, by omega, by omega⟩ ?_
@@ -240,35 +243,38 @@ theorem moreVar_ok (hJ : J < 2 ^ 30) (h31 : l 31 = J) : Ends Pr k moreVar (Put m
   · have e : (Exp.add (x 1) (c 1)).eval m l = l 1 + 1 := by simp only [x, c, Exp.eval]; omega
     rw [wordE_eval (by simp only [c, Exp.eval]; decide) (by rw [e]; omega) (by simp only [c, Exp.eval]; decide), e]; rfl
 
-theorem moreSort_ok (hJ : J < 2 ^ 30) (h31 : l 31 = J) : Ends Pr k moreSort (Put m J) m l := by
-  refine wp_seq (wp_need fun ⟨g, g31⟩ => wp_seq (wp_set ?_))
+theorem moreSort_ok (D : Deep m) (hJ : J < 2 ^ 30) (h31 : l 31 = J) : Ends Pr k moreSort (Put m J) m l := by
+  refine wp_seq (wp_need fun ⟨⟨g, g31⟩, g0⟩ => wp_seq (wp_set ?_))
+  have g0 : ¬ SORT < rd m .dp (l 1) := g0
   have g : l 1 < levelCount m := g
   have g31 : l 1 < 2 ^ 31 := g31
   have P := row_word (k := 49) (J := l 1) (by decide) g31
   dsimp only at P
   refine leaf_put hJ ((set_ne (by decide)).trans h31) set_same (by simp only [Exp.eval, x, c, set_ne (show 1 ≠ 43 by decide)]) (Nat.mod_lt _ (by decide)) (fun _ _ => rfl) (.inr (.inl P.1))
-    ⟨by omega, fun _ => by rw [P.2]; exact g, by omega, by omega⟩ ?_
+    ⟨by omega, fun _ => by rw [P.2]; exact ⟨g, Nat.le_trans (D _ g) (Nat.le_of_not_lt g0)⟩, by omega, by omega⟩ ?_
   rw [leafOf, ite_eq_right (by omega), ite_eq_left P.1]; exact .closed (fun _ => id) (.inr rfl)
 
-theorem moreConst_ok (hJ : J < 2 ^ 30) (h31 : l 31 = J) : Ends Pr k moreConst (Put m J) m l := by
+theorem moreConst_ok (D : Deep m) (hJ : J < 2 ^ 30) (h31 : l 31 = J) : Ends Pr k moreConst (Put m J) m l := by
   refine wp_seq (wp_need fun ⟨⟨h1, n31⟩, h2⟩ => wp_seq (wp_set (wp_seq ?_)))
   have h1 : l 1 ≤ lastName m := Nat.le_of_not_lt h1
   have n31 : l 1 < 2 ^ 31 := n31
   have h2 : l 2 < 2 ^ 27 := h2
   have dl : rd m .dw (l 2) < 2 ^ 32 := rd_lt m .dw _
-  refine wp_loop (fun m' l' => m' = m ∧ (∀ y, y ≠ 44 → l' y = l y) ∧ l' 44 ≤ rd m .dw (l 2) ∧ ∀ q < l' 44, rd m .dw (l 2 + 1 + q) < levelCount m)
+  refine wp_loop (fun m' l' => m' = m ∧ (∀ y, y ≠ 44 → l' y = l y) ∧ l' 44 ≤ rd m .dw (l 2) ∧ ∀ q < l' 44, rd m .dw (l 2 + 1 + q) < levelCount m ∧ rd m .dp (rd m .dw (l 2 + 1 + q)) ≤ rd m .xb (l 1) + 1)
     ⟨rfl, fun y hy => set_ne hy, by rw [set_same]; exact Nat.zero_le _, fun q hq => by rw [set_same] at hq; exact absurd hq (Nat.not_lt_zero _)⟩ ?_ ?_
   · rintro k _ m' l' ⟨rfl, o, b1, b2⟩ hc
     have hc : l' 44 < rd m' .dw (l 2) := by rw [← o 2 (by decide)]; exact hc
     refine wp_seq (wp_need fun h => wp_set ?_)
-    simp only [Cnd.holds, x, c, Exp.eval, o 2 (by decide)] at h
-    rw [Nat.mod_eq_of_lt (a := l 2 + 1) (by omega), Nat.mod_eq_of_lt (a := l 2 + 1 + l' 44) (by omega)] at h
+    simp only [Cnd.holds, x, c, Exp.eval, o 2 (by decide), o 1 (by decide)] at h
+    have xs := rd_lt m' .xb (l 1)
+    simp only [Col.size] at xs
+    rw [Nat.mod_eq_of_lt (a := l 2 + 1) (by omega), Nat.mod_eq_of_lt (a := l 2 + 1 + l' 44) (by omega), Nat.mod_eq_of_lt (a := rd m' .xb (l 1) + 1) (by omega)] at h
     have ev : (Exp.add (x 44) (c 1)).eval m' l' = l' 44 + 1 := by simp only [Exp.eval, x, c]; omega
     rw [ev]
     refine ⟨rfl, fun y hy => (set_ne hy).trans (o y hy), by rw [set_same]; exact hc, fun q hq => ?_⟩
     rw [set_same] at hq
     by_cases e : q = l' 44
-    · subst e; exact h
+    · subst e; exact ⟨h.1, Nat.le_of_not_lt h.2⟩
     · exact b2 q (by omega)
   · rintro m' l' ⟨rfl, o, b1, b2⟩ hc
     have hc : l' 44 = rd m' .dw (l 2) := by
@@ -282,7 +288,8 @@ theorem moreConst_ok (hJ : J < 2 ^ 30) (h31 : l 31 = J) : Ends Pr k moreConst (P
       (Nat.mod_lt _ (by decide)) (fun _ _ => rfl) (.inr (.inr P.1)) ⟨by omega, by omega, fun _ => ⟨by rw [P.2.1]; exact h1, ?_⟩, by omega⟩ ?_
     · rw [P.2.2, items]; intro i hi
       obtain ⟨q, h3, rfl⟩ := List.mem_map.mp hi
-      exact b2 q (by have := List.mem_range.mp h3; omega)
+      have h5 := b2 q (by have := List.mem_range.mp h3; omega)
+      exact ⟨h5.1, by rw [P.2.1]; exact Nat.le_trans (D _ h5.1) h5.2⟩
     · rw [leafOf, ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left P.1]; exact .closed (fun _ => id) (.inr rfl)
 
 structure More (m m' : Mem) : Prop where
@@ -293,7 +300,7 @@ structure More (m m' : Mem) : Prop where
   old : ∀ e t, e < rd m .gl 37 → Held m e t → Held m' e t
   window : Window m'
 
-theorem more_ok (W : Window m) : Ends Pr k moreP (fun m' l' => More m m' ∧ l' 0 = rd m .gl 37) m l := by
+theorem more_ok (W : Window m) (D : Deep m) : Ends Pr k moreP (fun m' l' => More m m' ∧ l' 0 = rd m .gl 37) m l := by
   refine wp_seq (wp_need fun ⟨h1, h2⟩ => wp_seq (wp_set ?_))
   have h1 : 2 ^ 30 ≤ rd m .gl 37 := Nat.le_of_not_lt h1
   have h2 : rd m .gl 37 < 2 ^ 31 - 1 := h2
@@ -306,7 +313,7 @@ theorem more_ok (W : Window m) : Ends Pr k moreP (fun m' l' => More m m' ∧ l' 
   · refine wp_ite (fun _ => morePair_ok (by decide) W hJ j1 h31) fun _ => wp_ite (fun _ => morePair_ok (by decide) W hJ j1 h31) fun _ =>
       wp_ite (fun _ => morePair_ok (by decide) W hJ j1 h31) fun _ => wp_ite (fun _ => moreLet_ok W hJ j1 h31) fun _ =>
       wp_ite (fun _ => moreProj_ok W hJ j1 h31) fun _ => wp_ite (fun _ => moreVar_ok j2 h31) fun _ =>
-      wp_ite (fun _ => moreSort_ok j2 h31) fun _ => wp_ite (fun _ => moreConst_ok j2 h31) fun _ => wp_refuse trivial
+      wp_ite (fun _ => moreSort_ok D j2 h31) fun _ => wp_ite (fun _ => moreConst_ok D j2 h31) fun _ => wp_refuse trivial
   · rintro m1 l1 ⟨q, F, wf, own⟩
     refine wp_seq (wp_set (wp_store ?_))
     rw [up_eval q j2]
@@ -357,47 +364,106 @@ theorem Window.move (W : Window m) (K : Fixes m m') (h : ∀ c ∈ [Col.nd, .mk,
   · rw [g.2, h .nd (by decide)]; exact W.own j
 
 structure MoreLev (m m' : Mem) : Prop where
-  cols : ∀ c, c ≠ .rl → c ≠ .gl → ∀ i, rd m' c i = rd m c i
+  cols : ∀ c, c ≠ .rl → c ≠ .dp → c ≠ .gl → ∀ i, rd m' c i = rd m c i
   gl : ∀ i < 2 ^ 32, i ≠ 35 → rd m' .gl i = rd m .gl i
   low : ∀ i < levelCount m, rd m' .rl i = rd m .rl i
+  dp : ∀ i < levelCount m, rd m' .dp i = rd m .dp i
   next : levelCount m < 2 ^ 31 - 1 ∧ levelCount m' = levelCount m + 1
   new : LevelWf m' (levelCount m)
+  deep : Deep m'
   window : Window m'
   terms : ∀ t, Wf m t → Wf m' t ∧ treeOf m' t = treeOf m t
 
-theorem moreLev_ok (W : Window m) : Ends Pr k moreLevP (fun m' l' => MoreLev m m' ∧ l' 0 = levelCount m) m l := by
+theorem moreLev_ok (W : Window m) (D : Deep m) : Ends Pr k moreLevP (fun m' l' => MoreLev m m' ∧ l' 0 = levelCount m) m l := by
   refine wp_seq (wp_need fun _ => wp_seq (wp_set (wp_seq (wp_need fun h => ?_))))
   have h : levelCount m < 2 ^ 31 - 1 := h
-  have fin : ∀ l1 w, l1 31 = levelCount m → l1 36 = w → w < 2 ^ 64 →
+  have small : ∀ i, rd m .dp i < 2 ^ 8 := fun i => rd_lt m .dp i
+  suffices key : ∀ l2 d, l2 45 = d → d < 256 → (∀ y, y ≠ 45 → l2 y = R.set l 31 (levelCount m) y) → (l 0 = 1 → 1 ≤ d) → (l 0 = 0 → rd m .dp (l 1) < d) →
+      (l 0 ≠ 1 → l 0 ≠ 0 → rd m .dp (l 1) ≤ d ∧ rd m .dp (l 2) ≤ d) →
+      Ends Pr k (.ite (.eq (x 0) (c 1)) (need (nameThere 1) ;; .set 36 (.add (c (2 ^ 62)) (.shl 31 (x 1))))
+        (need (.and (.lt (x 0) (c 4)) (.and (.lt (x 1) (x 31)) (.lt (x 2) (x 31)))) ;; .set 36 (.add (.shl 62 (x 0)) (.add (.shl 31 (x 1)) (x 2)))) ;;
+        .store .rl (x 31) (x 36) ;; .store .dp (x 31) (x 45) ;; .store .gl (c 35) (.add (x 31) (c 1)) ;; .set 0 (x 31)) (fun m' l' => MoreLev m m' ∧ l' 0 = levelCount m) m l2 by
+    have ev : ∀ d, R.set (R.set l 31 (levelCount m)) 45 d 45 = d := fun _ => set_same
+    have sd : ∀ i, (rd m .dp i + 1) % 2 ^ 64 = rd m .dp i + 1 := fun i => Nat.mod_eq_of_lt (by have := small i; omega)
+    have go : ∀ d, (l 0 = 1 → 1 ≤ d) → (l 0 = 0 → rd m .dp (l 1) < d) → (l 0 ≠ 1 → l 0 ≠ 0 → rd m .dp (l 1) ≤ d ∧ rd m .dp (l 2) ≤ d) → d < 256 →
+        Ends Pr k _ _ m (R.set (R.set l 31 (levelCount m)) 45 d) := fun d a b e g => key _ d (ev d) g (fun y hy => set_ne hy) a b e
+    refine wp_seq (wp_mono (Q' := fun m' l' => m' = m ∧ ∃ d, l' = R.set (R.set l 31 (levelCount m)) 45 d ∧ (l 0 = 1 → 1 ≤ d) ∧ (l 0 = 0 → rd m .dp (l 1) < d) ∧
+      (l 0 ≠ 1 → l 0 ≠ 0 → rd m .dp (l 1) ≤ d ∧ rd m .dp (l 2) ≤ d)) ?_ ?_)
+    · refine wp_ite (fun q => wp_set ⟨rfl, _, rfl, fun _ => Nat.le_refl 1, fun e => ?_, fun e => absurd q e⟩) fun q =>
+        wp_ite (fun q' => wp_set ⟨rfl, _, rfl, fun e => absurd e q, fun _ => ?_, fun _ e => absurd q' e⟩) fun q' =>
+          wp_ite (fun t => wp_set ⟨rfl, _, rfl, fun e => absurd e q, fun e => absurd e q', fun _ _ => ⟨Nat.le_of_lt t, Nat.le_refl _⟩⟩)
+            fun t => wp_set ⟨rfl, _, rfl, fun e => absurd e q, fun e => absurd e q', fun _ _ => ⟨Nat.le_refl _, Nat.le_of_not_lt t⟩⟩
+      · have q : l 0 = 1 := q
+        omega
+      · show rd m .dp (l 1) < (rd m .dp (l 1) + 1) % 2 ^ 64
+        rw [sd]; exact Nat.lt_succ_self _
+    · rintro m' l' ⟨rfl, d, rfl, a, b, e⟩
+      exact wp_seq (wp_need fun g => go d a b e (by have : R.set (R.set l 31 (levelCount m')) 45 d 45 < 256 := g; rwa [ev] at this))
+  intro l2 d h45 hd o2 d1 d0 dm
+  have fin : ∀ l1 w, l1 31 = levelCount m → l1 36 = w → l1 45 = d → w < 2 ^ 64 →
+      (w / 2 ^ 62 = 1 → 1 ≤ d) → (w / 2 ^ 62 = 0 → rd m .dp (left w) < d) → (2 ≤ w / 2 ^ 62 → rd m .dp (left w) ≤ d ∧ rd m .dp (right w) ≤ d) →
       (if w / 2 ^ 62 = 1 then left w ≤ lastName m else left w < levelCount m ∧ (w / 2 ^ 62 ≠ 0 → right w < levelCount m)) →
-      Ends Pr k (.store .rl (x 31) (x 36) ;; .store .gl (c 35) (.add (x 31) (c 1)) ;; .set 0 (x 31)) (fun m' l' => MoreLev m m' ∧ l' 0 = levelCount m) m l1 := by
-    intro l1 w h1 h2 hw hL
-    refine wp_seq (wp_store (wp_seq (wp_store (wp_set ?_))))
-    simp only [Exp.eval, x, c, h1, h2, set_same]
+      Ends Pr k (.store .rl (x 31) (x 36) ;; .store .dp (x 31) (x 45) ;; .store .gl (c 35) (.add (x 31) (c 1)) ;; .set 0 (x 31)) (fun m' l' => MoreLev m m' ∧ l' 0 = levelCount m) m l1 := by
+    intro l1 w h1 h2 h3 hw k1 k0 k2 hL
+    refine wp_seq (wp_store (wp_seq (wp_store (wp_seq (wp_store (wp_set ?_))))))
+    simp only [Exp.eval, x, c, h1, h2, h3, set_same]
     rw [Nat.mod_eq_of_lt (a := levelCount m + 1) (by omega)]
-    generalize hm : wr (wr m .rl (levelCount m) w) .gl 35 (levelCount m + 1) = m'
-    have o : ∀ c, c ≠ .rl → c ≠ .gl → ∀ i, rd m' c i = rd m c i := fun c a b i => by rw [← hm, rd_wr_col b, rd_wr_col a]
+    generalize hm : wr (wr (wr m .rl (levelCount m) w) .dp (levelCount m) d) .gl 35 (levelCount m + 1) = m'
+    have o : ∀ c, c ≠ .rl → c ≠ .dp → c ≠ .gl → ∀ i, rd m' c i = rd m c i := fun c a e b i => by rw [← hm, rd_wr_col b, rd_wr_col e, rd_wr_col a]
     have g : ∀ i < 2 ^ 32, i ≠ 35 → rd m' .gl i = rd m .gl i := fun i hi h => by
-      rw [← hm, rd_wr, ite_eq_right, rd_wr_col (by decide)]; rintro ⟨_, e⟩; simp at e; omega
+      rw [← hm, rd_wr, ite_eq_right, rd_wr_col (by decide), rd_wr_col (by decide)]; rintro ⟨_, e⟩; simp at e; omega
     have g35 : levelCount m' = levelCount m + 1 := by
       rw [← hm, levelCount, rd_wr_same]; exact Nat.mod_eq_of_lt (by simp only [Col.size]; omega)
     have r : ∀ i < levelCount m, rd m' .rl i = rd m .rl i := fun i hi => by
-      rw [← hm, rd_wr_col (by decide), rd_wr, ite_eq_right]; rintro ⟨_, e⟩; omega
+      rw [← hm, rd_wr_col (by decide), rd_wr_col (by decide), rd_wr, ite_eq_right]; rintro ⟨_, e⟩; omega
+    have rd' : ∀ i < levelCount m, rd m' .dp i = rd m .dp i := fun i hi => by
+      rw [← hm, rd_wr_col (by decide), rd_wr, ite_eq_right, rd_wr_col (by decide)]; rintro ⟨_, e⟩; omega
+    have dn : rd m' .dp (levelCount m) = d := by
+      rw [← hm, rd_wr_col (by decide), rd_wr_same]; exact Nat.mod_eq_of_lt hd
     have rn : rd m' .rl (levelCount m) = w := by
-      rw [← hm, rd_wr_col (by decide), rd_wr_same]; exact Nat.mod_eq_of_lt hw
-    have K : Fixes m m' := ⟨fun c hc => o c (by rintro rfl; revert hc; decide) (by rintro rfl; revert hc; decide), g 144 (by decide) (by decide), r, by omega⟩
-    obtain ⟨q1, q2⟩ := W.move K (fun c hc => o c (by rintro rfl; revert hc; decide) (by rintro rfl; revert hc; decide)) ⟨g 36 (by decide) (by decide), g 37 (by decide) (by decide)⟩
-    refine ⟨⟨o, g, r, ⟨h, g35⟩, ?_, q1, q2⟩, trivial⟩
-    unfold LevelWf; dsimp only
-    rw [rn, show lastName m' = lastName m from K.last]; exact hL
-  refine wp_seq (wp_ite (fun _ => wp_seq (wp_need fun ⟨n1, n2⟩ => wp_set (fin _ _ (set_ne (by decide)) set_same (Nat.mod_lt _ (by decide)) ?_)))
-    fun hk => wp_seq (wp_need fun ⟨k4, a, b⟩ => wp_set (fin _ _ (set_ne (by decide)) set_same (Nat.mod_lt _ (by decide)) ?_)))
-  · simp only [Cnd.holds, Exp.eval, x, c, set_ne (show 1 ≠ 31 by decide)] at n1 n2 ⊢
-    have n1 : l 1 ≤ lastName m := Nat.le_of_not_lt n1
-    rw [ite_eq_left (by omega)]; simp only [left]; omega
-  · simp only [Cnd.holds, Exp.eval, x, c, set_same, set_ne (show 0 ≠ 31 by decide), set_ne (show 1 ≠ 31 by decide), set_ne (show 2 ≠ 31 by decide)] at hk k4 a b ⊢
-    have a : l 1 < levelCount m := a
-    have b : l 2 < levelCount m := b
-    rw [ite_eq_right (by omega)]; simp only [left, right]; omega
+      rw [← hm, rd_wr_col (by decide), rd_wr_col (by decide), rd_wr_same]; exact Nat.mod_eq_of_lt hw
+    have K : Fixes m m' := ⟨fun c hc => o c (by rintro rfl; revert hc; decide) (by rintro rfl; revert hc; decide) (by rintro rfl; revert hc; decide), g 144 (by decide) (by decide), r, rd', by omega⟩
+    obtain ⟨q1, q2⟩ := W.move K (fun c hc => o c (by rintro rfl; revert hc; decide) (by rintro rfl; revert hc; decide) (by rintro rfl; revert hc; decide)) ⟨g 36 (by decide) (by decide), g 37 (by decide) (by decide)⟩
+    refine ⟨⟨o, g, r, rd', ⟨h, g35⟩, ?_, fun i hi => ?_, q1, q2⟩, trivial⟩
+    · unfold LevelWf; dsimp only
+      rw [rn, show lastName m' = lastName m from K.last]; exact hL
+    · by_cases e : i < levelCount m
+      · rw [K.level e, rd' i e]; exact D i e
+      · obtain rfl : i = levelCount m := by omega
+        have lv : ∀ {j e}, j < levelCount m → rd m .dp j ≤ e → j < levelCount m ∧ (levelOf m' j).depth ≤ e := fun a b => ⟨a, by rw [K.level a]; exact Nat.le_trans (D _ a) b⟩
+        refine depth_le (fun q => ?_) (fun q => ?_) fun q => ?_ <;> rw [rn] at q <;> rw [dn]
+        · exact k1 q
+        · rw [ite_eq_right (by omega)] at hL
+          rw [rn]; exact ⟨hL.1, by rw [K.level hL.1]; exact Nat.lt_of_le_of_lt (D _ hL.1) (k0 q)⟩
+        · rw [ite_eq_right (by omega)] at hL
+          rw [rn]; exact ⟨lv hL.1 (k2 q).1, lv (hL.2 (by omega)) (k2 q).2⟩
+  have o0 : l2 0 = l 0 := (o2 0 (by decide)).trans (set_ne (by decide))
+  have o1 : l2 1 = l 1 := (o2 1 (by decide)).trans (set_ne (by decide))
+  have o3 : l2 2 = l 2 := (o2 2 (by decide)).trans (set_ne (by decide))
+  have o31 : l2 31 = levelCount m := (o2 31 (by decide)).trans set_same
+  refine wp_seq (wp_ite (fun hk => wp_seq (wp_need fun ⟨n1, n2⟩ => wp_set ?_)) fun hk => wp_seq (wp_need fun ⟨k4, a, b⟩ => wp_set ?_))
+  · have hk : l 0 = 1 := o0.symm.trans hk
+    have n1 : ¬ lastName m < l2 1 := n1
+    have n2 : l2 1 < 2 ^ 31 := n2
+    rw [o1] at n1 n2
+    have e : (Exp.add (c (2 ^ 62)) (.shl 31 (x 1))).eval m l2 = 2 ^ 62 + l 1 * 2 ^ 31 := by simp only [Exp.eval, x, c, o1]; omega
+    refine fin _ _ ((set_ne (by decide)).trans o31) set_same ((set_ne (by decide)).trans h45) (e ▸ by omega) ?_ ?_ ?_ ?_ <;> rw [e]
+    · exact fun _ => d1 hk
+    · omega
+    · omega
+    · rw [ite_eq_left (by omega)]; simp only [left]; omega
+  · have hk : l 0 ≠ 1 := fun e => hk (o0.trans e)
+    have k4 : l2 0 < 4 := k4
+    have a : l2 1 < l2 31 := a
+    have b : l2 2 < l2 31 := b
+    rw [o0] at k4; rw [o1, o31] at a; rw [o3, o31] at b
+    have e : (Exp.add (.shl 62 (x 0)) (.add (.shl 31 (x 1)) (x 2))).eval m l2 = l 0 * 2 ^ 62 + (l 1 * 2 ^ 31 + l 2) := by simp only [Exp.eval, x, c, o0, o1, o3]; omega
+    have wl : left (l 0 * 2 ^ 62 + (l 1 * 2 ^ 31 + l 2)) = l 1 := by simp only [left]; omega
+    have wr' : right (l 0 * 2 ^ 62 + (l 1 * 2 ^ 31 + l 2)) = l 2 := by simp only [right]; omega
+    refine fin _ _ ((set_ne (by decide)).trans o31) set_same ((set_ne (by decide)).trans h45) (e ▸ by omega) ?_ ?_ ?_ ?_ <;> rw [e]
+    · omega
+    · rw [wl]; exact fun _ => d0 (by omega)
+    · rw [wl, wr']; exact fun _ => dm hk (by omega)
+    · rw [ite_eq_right (by omega), wl, wr']; exact ⟨a, fun _ => b⟩
 
 end Soulgem.Reader

@@ -6,9 +6,7 @@ public import Soulgem.Checker.Blocks.BlkMeet
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Stat B] [Need B] [Tabs B] {P : Fn → Stmt} {n : Nat} {m : Mem} {G : Ghost} {l : Loc} {I : Nat}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Stat B] [Need B] [Tabs B] {P : Fn → Stmt} {n : Nat} {m : Mem} {G : Ghost} {l : Loc} {I : Nat}
   {ps : List Name} {us : List RawLevel} {b : Nat → Nat} {S : List Fn}
 
 def pisP : Stmt :=
@@ -35,7 +33,7 @@ theorem domsAt_length {T : Nat → Option Tree} {f j : Nat} : (domsAt T b f j).l
 theorem domsAt_succ {T : Nat → Option Tree} {f j : Nat} : domsAt T b f (j + 1) = domsAt T b f j ++ [piDom (piAt T b f j)] := by
   simp [domsAt, List.range_succ]
 
-def PiOk (B : Blocks Φ) [Stat B] [Need B] [Tabs B] (ps : List Name) (us : List RawLevel) (I : Nat) (T : Nat → Option Tree) (b : Nat → Nat)
+def PiOk (B : Judge Φ) [Stat B] [Need B] [Tabs B] (ps : List Name) (us : List RawLevel) (I : Nat) (T : Nat → Option Tree) (b : Nat → Nat)
     (Γ : List Tree) (k r f : Nat) (t : Tree) (j : Nat) (m : Mem) (G : Ghost) : Prop :=
   (piAt T b f j = .pi (piDom (piAt T b f j)) (piCod (piAt T b f j)) ∧ OnlyAt b k r 1 (Γ.length + j) (piDom (piAt T b f j))) ∧
   Meets B ps us I (Γ ++ domsAt T b f j) (restAt T b f t j) (piAt T b f j) (lvAt T (b (b (f + 1) + 4 * j + 1))) m G ∧

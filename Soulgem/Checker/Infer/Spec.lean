@@ -8,19 +8,21 @@ public import Soulgem.Checker.Infer.ValTy
 
 @[expose] public section
 
+set_option linter.unusedSectionVars false
+
 namespace Soulgem.R
 
-open Metalean
+open Judge.Lawful
 
 variable {Φ : Table}
 
 def inner : List Fn := [.infer, .typed, .inferapp, .check, .checkin, .lamok, .sort, .letv, .push, .pushvar, .owe,
   .base, .see]
 
-def drivers : List Fn := [.record, .mark, .reset, .again, .owed, .bstep, .bform, .bgroup, .bplace, .bblock,
+def drivers : List Fn := [.record, .mark, .typing, .reset, .again, .owed, .bstep, .bform, .bgroup, .bplace, .bcont, .bblock,
   .native, .nall, .nshut, .cred, .gate, .top]
 
-def allFn : List Fn := (List.range 140).map Fn.ofNat
+def allFn : List Fn := (List.range 160).map Fn.ofNat
 
 def outer : List Fn := allFn.filter fun f => !(inner ++ drivers).contains f
 
@@ -45,7 +47,7 @@ structure TyFrame (g : Nat) (M : Nat → Prop) (E : Nat → Nat) (J : Nat) : Pro
   lo : border < g
   hi : g ≤ 2 ^ 31
 
-structure SI (B : Blocks Φ) [Stat B] [Tabs B] (m' : Mem) (G' : Ghost) (F sp : Nat) : Prop where
+structure SI (B : Judge Φ) [Stat B] [Tabs B] (m' : Mem) (G' : Ghost) (F sp : Nat) : Prop where
   step : Step m G B m' G' F
   tc : ∀ i < F, rd m' .tc i = rd m .tc i
   kept : ∀ i, border ≤ i → i < sp → i < 2 ^ 32 → rd m' .cx i = rd m .cx i
@@ -56,7 +58,7 @@ structure SI (B : Blocks Φ) [Stat B] [Tabs B] (m' : Mem) (G' : Ghost) (F sp : N
 end
 
 section
-variable (B : Blocks Φ) [Stat B] [Tabs B] (P : Fn → Stmt) (k : Nat)
+variable (B : Judge Φ) [Stat B] [Tabs B] (P : Fn → Stmt) (k : Nat)
 
 def TermSpec (f : Fn) (pre : Mem → Nat → Prop) (args : Nat → Nat → Nat → List Nat)
     (Q : Mem → Ghost → Nat → Nat → Named B → Tree → Prop) : Prop :=
@@ -78,7 +80,7 @@ def TyKey (m : Mem) (G : Ghost) (t : Nat) (tt : Tree) (k n : Nat) (E τ : Nat �
       typesOf E' (from_ m t) i = τ i ∧ valsOf E' (from_ m t) i = E i
 
 def TypedSpec : Prop := ∀ m G t tt n E τ I sp key row, Inv m G B → G.term t = some tt →
-  rd m .nd t / 2 ^ 58 ≠ 48 → (rd m .nd t / 2 ^ 62 = 1 → rd m .mk t % 2 ^ 31 = 0) → (∀ i, tt.reads i → i < n) →
+  rd m .nd t / 2 ^ 58 ≠ 48 → (∀ i, tt.reads i → i < n) →
   rd m .gl 9 = I → CtxOk m G n E τ I → border ≤ sp → sp ≤ 2 ^ 31 → TyKey m G t tt key n E τ I →
   Runs P k .typed [t, n + 1, sp, key, row] m fun m' r => ∃ G', SI m G B m' G' (n + 1) sp ∧ Is m' r ∧
     Got m' G' B n E τ I tt fun N => HasTy m' G' N r
@@ -86,8 +88,8 @@ def TypedSpec : Prop := ∀ m G t tt n E τ I sp key row, Inv m G B → G.term t
 def LamokSpec : Prop := ∀ m G t tt n E τ I sp, Inv m G B → G.term t = some tt → (∀ i, tt.reads i → i < n) →
   rd m .gl 9 = I → CtxOk m G n E τ I → border ≤ sp → sp ≤ 2 ^ 31 →
   Runs P k .lamok [t, n + 1, sp] m fun m' r => ∃ G', SI m G B m' G' (n + 1) sp ∧
-    Got m' G' B n E τ I tt (fun _ W s => W.IsTyped s) ∧ Is m' r ∧
-      (Ground m' r → Got m' G' B n E τ I tt fun _ => ArrTy m' G' r (lamsOf tt))
+    Got m' G' B n E τ I tt (fun _ W s => W.IsElem s) ∧ Is m' r ∧
+      (Ground m' r → Got m' G' B n E τ I tt fun _ => LamTy m' G' r (lamsOf tt))
 
 def CheckSpec : Prop := ∀ m G t tt n E τ I D sp, Inv m G B → G.term t = some tt → (∀ i, tt.reads i → i < n) →
   rd m .gl 9 = I → CtxOk m G n E τ I → Is m D → border ≤ sp → sp ≤ 2 ^ 31 →
@@ -183,12 +185,9 @@ structure Infers : Prop where
   pushvar : PushvarSpec B P k
   owe : OweSpec B P k
 
-def ConstLaw : Prop := ∀ c ps A ls, Φ.typeOf c = some (ps, A) → ls.length = ps.length →
-  Typed B (.const c ls) (A.instL ps ls)
-
 end
 
-variable {B : Blocks Φ} [Stat B] [Tabs B] {P : Fn → Stmt} {m m' m'' : Mem} {G G' G'' : Ghost} {W : Named B}
+variable {B : Judge Φ} [B.Lawful] [Stat B] [Tabs B] {P : Fn → Stmt} {m m' m'' : Mem} {G G' G'' : Ghost} {W : Named B}
   {n I F F' sp sp' k : Nat} {E τ : Nat → Nat} {tt : Tree}
 
 macro "vals" l:(Lean.Parser.Tactic.location)? : tactic => `(tactic| evloc $[$l]?)

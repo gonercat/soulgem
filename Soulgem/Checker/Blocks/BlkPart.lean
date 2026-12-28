@@ -7,9 +7,7 @@ public import Soulgem.Checker.Blocks.BlkSays
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {P : Fn → Stmt} {n : Nat} {m : Mem} {G : Ghost} {l : Loc}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {P : Fn → Stmt} {n : Nat} {m : Mem} {G : Ghost} {l : Loc}
 
 def Off (m : Mem) (l : Loc) (ys : List Nat) (e : Exp) (v : Nat) : Prop := ∀ l' : Loc, (∀ y, y ∉ ys → l' y = l y) → e.eval m l' = v
 

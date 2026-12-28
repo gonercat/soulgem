@@ -11,11 +11,9 @@ public import Soulgem.Checker.Recursors.FormOk
 
 namespace Soulgem.R
 
-open Metalean
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {Y : Fn → Stmt} {n : Nat} {m m' m'' : Mem} {G G' : Ghost}
 
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {Y : Fn → Stmt} {n : Nat} {m m' m'' : Mem} {G G' : Ghost}
-
-def OkIf (X : Prop) (B : Blocks Φ) (m : Mem) (G : Ghost) (v r : Nat) : Prop := Is m r ∧ (X → Ok (B := B) m G (Of m G v) r)
+def OkIf (X : Prop) (B : Judge Φ) (m : Mem) (G : Ghost) (v r : Nat) : Prop := Is m r ∧ (X → Ok (B := B) m G (Of m G v) r)
 
 section
 omit [Tabs B]
@@ -33,7 +31,7 @@ end
 theorem OkIf.via {X : Prop} {v r z : Nat} (h : OkIf X B m G v r) (hI : Inv m G B) (hv : Is m v) (K : Grow m G m' G') (h' : OkIf X B m' G' r z) :
     OkIf X B m' G' v z := ⟨h'.1, fun x => (h.2 x).via hI hv K (h'.2 x)⟩
 
-def Conds (X : Prop) (m : Mem) (G : Ghost) (B : Blocks Φ) (q c : Nat) : Prop := q + 4 * c ≤ vsp m ∧ ∀ i < c,
+def Conds (X : Prop) (m : Mem) (G : Ghost) (B : Judge Φ) (q c : Nat) : Prop := q + 4 * c ≤ vsp m ∧ ∀ i < c,
   (Is m (rd m .st (q + 4 * i + 1)) ∧ Is m (rd m .st (q + 4 * i + 2)) ∧ Is m (rd m .st (q + 4 * i + 3))) ∧
   (X → Cond m G B (rd m .st (q + 4 * i)) (rd m .st (q + 4 * i + 1)) (rd m .st (q + 4 * i + 2)) (rd m .st (q + 4 * i + 3)))
 
@@ -43,7 +41,7 @@ theorem Conds.step {X : Prop} {q c F : Nat} (h : Conds X m G B q c) (hI : Inv m 
   rw [S.st _ (by omega), S.st _ (by omega), S.st _ (by omega), S.st _ (by omega)]
   exact ⟨(h.2 i hi).1.imp S.grow.is (.imp S.grow.is S.grow.is), fun x => ((h.2 i hi).2 x).fwd hI.vals S.grow⟩
 
-def CredSpec (B : Blocks Φ) [Tabs B] (P : Fn → Stmt) (n : Nat) : Prop := ∀ X m G v q c sp, Inv m G B → Is m v → Conds X m G B q c →
+def CredSpec (B : Judge Φ) [Tabs B] (P : Fn → Stmt) (n : Nat) : Prop := ∀ X m G v q c sp, Inv m G B → Is m v → Conds X m G B q c →
   sp ≤ border → Runs P n .cred [v, q, c, sp] m fun m' r => ∃ G', Step m G B m' G' sp ∧ OkIf X B m' G' v r
 
 omit [Tabs B] in
@@ -135,7 +133,7 @@ theorem wp_tests {X : Prop} (hn : ∀ j < n, ConvSpec B (prog Y) j) (he : ∀ j 
   · rintro m₁ l₁ ⟨G₁, S₁, g0, g1, g2, g3, -, -, g4⟩ _
     exact ⟨G₁, S₁, g0, g1, g2, g3, g4⟩
 
-def Ends (X : Prop) (B : Blocks Φ) [Tabs B] (m : Mem) (G : Ghost) (v sp : Nat) (m' : Mem) (l' : Loc) : Prop :=
+def Ends (X : Prop) (B : Judge Φ) [Tabs B] (m : Mem) (G : Ghost) (v sp : Nat) (m' : Mem) (l' : Loc) : Prop :=
   ∃ G', Step m G B m' G' sp ∧ OkIf X B m' G' v (l' 0)
 
 theorem wp_again {X : Prop} (hr : ∀ j < n, CredSpec B (prog Y) j) {v u q c sp x : Nat} {l : Loc} (hI : Inv m G B) (hv : Is m v)

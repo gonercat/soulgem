@@ -6,9 +6,7 @@ public import Soulgem.Checker.Blocks.BlkEnd
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Stat B] [Need B] [Tabs B] {P : Fn → Stmt} {n : Nat} {m : Mem} {G : Ghost} {l : Loc} {I : Nat}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Stat B] [Need B] [Tabs B] {P : Fn → Stmt} {n : Nat} {m : Mem} {G : Ghost} {l : Loc} {I : Nat}
   {ps : List Name} {us : List RawLevel} {b : Nat → Nat} {S : List Fn}
 
 omit [Stat B] [Need B] [Tabs B] in
@@ -29,7 +27,7 @@ theorem wp_same {i r r' k : Nat} {ek ea er : Exp} (hb : ∀ i, rd m .bs i = b i)
     · exact h4
   · rintro _ ⟨a, rfl, h⟩ _; exact hQ a h
 
-def PlaceCalls (B : Blocks Φ) [Stat B] [Need B] [Tabs B] (ps : List Name) (us : List RawLevel) (I : Nat) (b : Nat → Nat) (q : Nat) (T : Nat → Option Tree)
+def PlaceCalls (B : Judge Φ) [Stat B] [Need B] [Tabs B] (ps : List Name) (us : List RawLevel) (I : Nat) (b : Nat → Nat) (q : Nat) (T : Nat → Option Tree)
     (pl : Nat → List Tree → Nat → Nat → Mem → Ghost → Prop) (P : Fn → Stmt) (n : Nat) : Prop :=
   ∀ m G Γ K g r, In B ps us I b Γ.reverse m G → G.term = T → K < 2 ^ 32 → g < 2 ^ 32 → r < 2 ^ 32 →
     Runs P n .bplace ([K, g, Γ.length, r, q]) m fun m' x => x = Γ.length ∧ Ends B ps us I b m G Γ.reverse (pl r Γ K g) m'

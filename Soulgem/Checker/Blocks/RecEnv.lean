@@ -7,9 +7,7 @@ public import Soulgem.Theory.Blocks.Stored
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Stat B] [Need B] [Tabs B] {P : Fn → Stmt} {m : Mem} {G : Ghost} {l l' : Loc} {k : Nat} {s : Stmt} {F : Prop} {b : Nat → Nat}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Stat B] [Need B] [Tabs B] {P : Fn → Stmt} {m : Mem} {G : Ghost} {l l' : Loc} {k : Nat} {s : Stmt} {F : Prop} {b : Nat → Nat}
 
 /-- Locals 1 to 17 for one class: 1 parameters, 2 classes, 3 binders before the indices, 4 recursor level names, 8
 classes before each group, 12 13 constant of the group with and without its 14 parameters, 15 types before the fields,
@@ -87,11 +85,11 @@ theorem Env.target {nf h' : Nat} {em : Exp} (hD : S.np ≤ D) (hq : qs = (S.reco
 
 omit [Stat B] [Need B] in
 theorem Env.lifted {c : Name} {t : Tree} (D' : Nat) (hD : S.np ≤ D) (he : l' x = e) (hs : es.eval m l' = D - S.np)
-    (h : (frameIs (&x) (&12) #0 es #0 #0 (&4)).holds m l') (r : RowIs Φ m G e 0 (atGroup S Φ rb kk.1 c) t) : Written (Ann Φ) ps
+    (h : (frameIs (&x) (&12) #0 es #0 #(2 ^ 31) (&4)).holds m l') (r : RowIs Φ m G e 0 (atGroup S Φ rb kk.1 c) t) : Written (Ann Φ) ps
       ((Tree.const c (S.groupAt Φ rb (selfLevels rb.params) D' kk.1).levels).apps (S.groupAt Φ rb (selfLevels rb.params) D kk.1).params) t := by
   have C := E.group
   obtain ⟨a, ha⟩ := C.head
-  obtain ⟨f, F⟩ := frame_of N hI (e := &x) (w := &12) (kk := #0) (mv := #0) (c := #0) (o := &4) (kv := 0) (vv := 0) (cv := 0) he (L 12 (by decide)) rfl hs rfl rfl (L 4 (by decide)) ha h
+  obtain ⟨f, F⟩ := frame_of N hI (e := &x) (w := &12) (kk := #0) (mv := #0) (c := #(2 ^ 31)) (o := &4) (kv := 0) (vv := 0) (cv := 2 ^ 31) he (L 12 (by decide)) rfl hs rfl rfl (L 4 (by decide)) ha h
   rw [E.names] at F
   rw [(DSkel.groupAt_levels (S := S) (Φ := Φ) (b := rb) (ls := selfLevels rb.params) D' D kk.1).1]
   exact C.lifted F E.own (C.levels_at a) E.insts (by omega) r

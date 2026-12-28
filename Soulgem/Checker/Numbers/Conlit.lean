@@ -8,34 +8,31 @@ public import Soulgem.Checker.Numbers.NumOps
 
 namespace Soulgem.R
 
-open Metalean
+open Judge.Lawful
 
-variable {Φ : Table} {B : Blocks Φ} {X : Fn → Stmt} {n : Nat} {m : Mem} {G : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] {X : Fn → Stmt} {n : Nat} {m : Mem} {G : Ghost}
 
-theorem natTree_plain (k : Nat) : (natTree k).levelsIn [] ∧ (natTree k).lits = ∅ ∧ (natTree k).atoms = ∅ := by
-  induction k <;> simp_all [natTree, Tree.levelsIn, Tree.lits, Tree.atoms]
-
-theorem tr_nat (hB : B.Lawful) (w : World B) (k : Nat) : w.tr (.lit (.nat k)) = w.tr (natTree k) :=
-  w.tr_lit hB (.nat k) (natTree_plain k).1 (natTree_plain k).2.1 (natTree_plain k).2.2
+theorem natTree_plain (k : Nat) : (natTree k).lits = ∅ ∧ (natTree k).atoms = ∅ := by
+  induction k <;> simp_all [natTree, Tree.lits, Tree.atoms]
 
 theorem nat_consts (k : Nat) : (Tree.lit (.nat k)).consts Φ = (natTree k).consts Φ :=
-  lit_consts Φ (.nat k) (natTree_plain k).2.1
+  lit_consts Φ (.nat k) (natTree_plain k).1
 
-theorem red_zero (hB : B.Lawful) : Red B (.const `Nat.zero []) (.lit (.nat 0)) :=
-  ⟨⟨by simp [Tree.atoms], fun w h => by rw [nat_consts]; exact h⟩,
-    fun w _ a' _ ha hty => ⟨a', (tr_nat hB w 0).trans ha, hty⟩⟩
+theorem red_zero (hB : LitExpand B) : Red B (.const `Nat.zero []) (.lit (.nat 0)) :=
+  ⟨⟨by simp [Tree.atoms], fun w h => by rw [nat_consts]; exact h⟩, fun w _ h => symm (hB w (.nat 0) (.inr h))⟩
 
-theorem red_succ (hB : B.Lawful) (k : Nat) : Red B (.app (.const `Nat.succ []) (.lit (.nat k))) (.lit (.nat (k + 1))) := by
-  refine ⟨⟨by simp [Tree.atoms], fun w h => ?_⟩, fun w _ a' _ ha hty => ⟨a', Eq.trans ?_ ha, hty⟩⟩
-  · have e : (Tree.app (.const `Nat.succ []) (.lit (.nat k))).consts Φ = (natTree (k + 1)).consts Φ := by
-      show _ ∪ (Tree.lit (.nat k)).consts Φ = _
-      rw [nat_consts]; rfl
-    rwa [nat_consts, ← e]
-  · have e1 := tr_nat hB w (k + 1)
-    have e2 := tr_nat hB w k
-    simp only [World.tr, natTree] at e1 e2 ⊢
-    simp only [go] at e1 e2 ⊢
-    rw [e1, e2]
+theorem succ_consts (k : Nat) : (Tree.app (.const `Nat.succ []) (.lit (.nat k))).consts Φ = (Tree.lit (.nat (k + 1))).consts Φ := by
+  show _ ∪ (Tree.lit (.nat k)).consts Φ = _
+  rw [nat_consts, nat_consts]; rfl
+
+theorem nat_succ (hB : LitExpand B) {w : World B} {k : Nat} (h : w.IsTyped (.app (.const `Nat.succ []) (.lit (.nat k)))) :
+    w.DefEq (.app (.const `Nat.succ []) (.lit (.nat k))) (.lit (.nat (k + 1))) := by
+  have ⟨h1, h2⟩ := app_parts h
+  have h3 := app_eq h (refl (.inl h1)) (hB w (.nat k) (.inl (.inl h2)))
+  exact trans h3 (symm (hB w (.nat (k + 1)) (.inr (World.right h3))))
+
+theorem red_succ (hB : LitExpand B) (k : Nat) : Red B (.app (.const `Nat.succ []) (.lit (.nat k))) (.lit (.nat (k + 1))) :=
+  ⟨⟨by simp [Tree.atoms], fun w h => by rw [← succ_consts]; exact h⟩, fun _ _ => nat_succ hB⟩
 
 variable [Tabs B]
 
@@ -45,7 +42,7 @@ def conlitP : Stmt :=
   .ite (&1 ≐ #0 ⋏ &0 ≐ C 6 ⋏ &3 ≐ #0) (lit 0 0) (
   .ite (&1 ≐ #0 ⋏ &0 ≐ C 7 ⋏ &3 ≐ #1 ⋏ isNumC 4) (lit 5 1 ;; .call 0 .natop [&4, &5, #0]) (0 ≔ #0))
 
-theorem conlit_ok (hB : B.Lawful) (hX : X .conlit = conlitP) (hi : ∀ j < n, InternSpec B (prog X) j)
+theorem conlit_ok (hB : LitExpand B) (hX : X .conlit = conlitP) (hi : ∀ j < n, InternSpec B (prog X) j)
     (ho : ∀ j < n, NatSpec B (prog X) j) : ConSpec B (prog X) n .conlit True := by
   intro m G a l p c nm us hI hc _ _ _ _ _
   show wp (prog X) _ n (X .conlit) _ _ _

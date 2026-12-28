@@ -1,6 +1,7 @@
 module
 
 public import Soulgem.Checker.Blocks.RecFrame
+public import Soulgem.Checker.Blocks.BlkSelf
 public import Soulgem.Theory.Blocks.MinorOpen
 public import Soulgem.Theory.Blocks.Conds
 
@@ -8,16 +9,7 @@ public import Soulgem.Theory.Blocks.Conds
 
 namespace Soulgem
 
-open Metalean
-
 variable {A : Name → Nat → Prop} {ps : List Name}
-
-theorem Tree.levelsIn_of_apps : ∀ {as : List Tree} {g : Tree}, (g.apps as).levelsIn ps → g.levelsIn ps ∧ ∀ a ∈ as, a.levelsIn ps
-  | [], _, h => ⟨h, nofun⟩
-  | a :: as, g, h => by
-    obtain ⟨h1, h2⟩ := levelsIn_of_apps (g := .app g a) h
-    obtain ⟨h3, h4⟩ := Bool.and_eq_true_iff.mp h1
-    exact ⟨h3, List.forall_mem_cons.mpr ⟨h4, h2⟩⟩
 
 theorem Tree.put_up (s : Nat) (t : Tree) (d : Nat) : t.put (fun i => .bvar (i + s)) d = t.lift s d := by
   induction t generalizing d with
@@ -45,7 +37,7 @@ theorem classAt_lift (h : S.InstsOK Φ b) {D : Nat} (hD : S.np ≤ D) (k : Nat �
   rw [Nat.add_sub_cancel' hD] at e
   rw [classAt, classAt]
   dsimp only
-  rw [List.append_nil, Tree.lift_apps, ← e, Tree.apps_concat, (groupAt_levels (Φ := Φ) (b := b) (ls := ls) D S.np k.1).1]
+  rw [List.append_nil, Tree.lift_apps, ← e, Tree.apps_append, (groupAt_levels (Φ := Φ) (b := b) (ls := ls) D S.np k.1).1]
   rfl
 
 theorem before_meets {c : Tree → Tree → Tree} (hc : IsBinder c) {TB : List Tree} {g t : Tree}
@@ -91,8 +83,8 @@ def Gives (Φ : Table) (m : Mem) (G : Ghost) (ps : List Name) (e : Nat) (qs : Li
 def FitIn (qs : List Name) (n : Nat) (g : Tree) : Prop := g.levelsIn qs ∧ ∀ i, g.reads i → i < n
 
 theorem FitIn.apps {as : List Tree} (h : FitIn qs n (g.apps as)) : FitIn qs n g ∧ ∀ a ∈ as, FitIn qs n a :=
-  have ⟨h1, h2⟩ := Tree.levelsIn_of_apps h.1
-  ⟨⟨h1, fun i hi => h.2 i (Tree.mem_reads_apps as g (.inl hi))⟩, fun a ha => ⟨h2 a ha, fun i hi => h.2 i (Tree.mem_reads_apps as g (.inr ⟨a, ha, hi⟩))⟩⟩
+  have ⟨h1, h2⟩ := Tree.levelsIn_args h.1
+  ⟨⟨h1, fun i hi => h.2 i (R.reads_apps_of as g (.inl hi))⟩, fun a ha => ⟨h2 a ha, fun i hi => h.2 i (R.reads_apps_of as g (.inr ⟨a, ha, hi⟩))⟩⟩
 
 theorem FitIn.chain (h : FitIn qs n (chain .pi ds r)) : FitIn qs (n + ds.length) r := ⟨(Tree.levelsIn_chain (.inl rfl) h.1).2, (Tree.reads_chain (.inl rfl) h.2).2⟩
 
@@ -132,7 +124,7 @@ theorem _root_.Soulgem.Written.vars {g t : Tree} (h : Written (Ann Φ) ps g t) (
 
 variable {N : Naming} {S : DSkel} {b : RawBlock} {w : Tree} {D s cv : Nat} {f : Frm}
 
-theorem FrameIs.up (h : FrameIs N Φ m G e w 0 s 0 0 ps f) (hN : ∀ {us}, N.own ps us → Whole ps us) (hw : w.levelsIn ps) (hs : qs ⊆ ps) (n : Nat) :
+theorem FrameIs.up (h : FrameIs N Φ m G e w 0 s 0 (2 ^ 31) ps f) (hN : ∀ {us}, N.own ps us → Whole ps us) (hw : w.levelsIn ps) (hs : qs ⊆ ps) (n : Nat) :
     Gives Φ m G ps e qs (selfLevels qs) n fun i => .bvar (i + s) :=
   ⟨f, h.at_, h.turns_own hN hs hw fun f' _ hk h' hv i _ => (raw_up hk hv).trans (by rw [h'])⟩
 
@@ -146,7 +138,7 @@ variable {X₀ : Tree} {gr : Nat} {a : Name} {T : Tree}
 
 theorem FrameIs.rest (h : FrameIs N Φ m G e (X₀.apps (S.groupAt Φ b (selfLevels b.params) S.np gr).params)
       (S.groupAt Φ b (selfLevels b.params) S.np gr).params.length (D - S.np) 0 cv ps f)
-    (hN : ∀ {us}, N.own ps us → Whole ps us) (hS : S.InstsOK Φ b) (hD : S.np ≤ D) (hc : cv ≠ 0)
+    (hN : ∀ {us}, N.own ps us → Whole ps us) (hS : S.InstsOK Φ b) (hD : S.np ≤ D) (hc : cv ≠ 2 ^ 31)
     (h1 : G.term cv = some (.const a (S.groupAt Φ b (selfLevels b.params) D gr).levels)) (h2 : Φ.typeOf a = some (qs, T))
     (hl : ∀ u ∈ (S.groupAt Φ b (selfLevels b.params) D gr).levels, u.levelsIn ps)
     (hw : (X₀.apps (S.groupAt Φ b (selfLevels b.params) S.np gr).params).levelsIn ps) :
@@ -161,13 +153,13 @@ theorem FrameIs.rest (h : FrameIs N Φ m G e (X₀.apps (S.groupAt Φ b (selfLev
 theorem raw_apps_cut {f : Frm} {X : Tree} {P : List Tree} (hw : f.w = X.apps P) (hk : f.k = P.length) {i : Nat} (hi : i < P.length) :
     f.raw (f.cut + i) = argsAt (P.map (·.lift f.sh 0)) i := by
   have h1 : P.reverse[i]? = some (P.reverse[i]'(by simpa using hi)) := List.getElem?_eq_getElem _
-  rw [argsAt_lift _ hi]
+  rw [R.Blk.argsAt_map_lift _ _ hi]
   simp only [Frm.raw, Frm.place, show ¬ f.cut + i < f.cut by omega, ite_false, Nat.add_sub_cancel_left, hk, hw, ite_eq_left hi]
   rw [Tree.argR_apps _ _ h1, argsAt, h1]; rfl
 
 theorem FrameIs.target {nf h' : Nat} (h : FrameIs N Φ m G e (X₀.apps (S.groupAt Φ b (selfLevels b.params) S.np gr).params)
       (S.groupAt Φ b (selfLevels b.params) S.np gr).params.length (D - S.np + (nf + h')) (nf * 2 ^ 16 + h') cv ps f)
-    (hh : h' < 2 ^ 16) (hN : ∀ {us}, N.own ps us → Whole ps us) (hS : S.InstsOK Φ b) (hD : S.np ≤ D) (hc : cv ≠ 0)
+    (hh : h' < 2 ^ 16) (hN : ∀ {us}, N.own ps us → Whole ps us) (hS : S.InstsOK Φ b) (hD : S.np ≤ D) (hc : cv ≠ 2 ^ 31)
     (h1 : G.term cv = some (.const a (S.groupAt Φ b (selfLevels b.params) D gr).levels)) (h2 : Φ.typeOf a = some (qs, T))
     (hl : ∀ u ∈ (S.groupAt Φ b (selfLevels b.params) D gr).levels, u.levelsIn ps)
     (hw : (X₀.apps (S.groupAt Φ b (selfLevels b.params) S.np gr).params).levelsIn ps) :
@@ -185,18 +177,18 @@ theorem FrameIs.target {nf h' : Nat} (h : FrameIs N Φ m G e (X₀.apps (S.group
     have h4 : i - nf < (S.groupAt Φ b (selfLevels b.params) S.np gr).params.length := by omega
     have e2 := raw_apps_cut hw' hk h4
     rw [c1, show nf + (i - nf) = i by omega] at e2
-    rw [e2, e1, argsAt_lift _ h4, argsAt_lift _ h4, Tree.lift_lift, hs]
+    rw [e2, e1, R.Blk.argsAt_map_lift _ _ h4, R.Blk.argsAt_map_lift _ _ h4, Tree.lift_lift, hs]
 
 end
 
-theorem FrameIs.form {i a gr : Nat} (h : FrameIs N Φ m G e w 0 s (i * 2 ^ 16 + (D - (a + i))) 0 ps f)
+theorem FrameIs.form {i a gr : Nat} (h : FrameIs N Φ m G e w 0 s (i * 2 ^ 16 + (D - (a + i))) (2 ^ 31) ps f)
     (hN : ∀ {us}, N.own ps us → Whole ps us) (hw : w.levelsIn ps) (hp : b.params ⊆ ps) (hD : a + i ≤ D) (h16 : D - (a + i) < 2 ^ 16) (hn : S.np ≤ D)
     (hs : s + S.ntypes Φ b gr = D - S.np) (n : Nat) :
     ∃ W, Gives Φ m G ps e b.params (selfLevels b.params) n W ∧ ∀ {d : Nat} {t : Tree}, (∀ j, t.reads (d + j) → FormReads S (S.ntypes Φ b gr) i j) →
       (t.instL b.params (selfLevels b.params)).put (S.formVar Φ b D a gr i) d = (t.instL b.params (selfLevels b.params)).put W d := by
   refine ⟨f.raw, ⟨f, h.at_, h.turns_own hN hp hw fun f' h1 h2 h3 h4 j _ => ?_⟩, fun {d t} ht => Tree.put_congr fun j hj => ?_⟩
   · simp only [Frm.raw, Frm.place, Frm.cut, Frm.gap, h1, h2, h3, h4, h.w, h.k, h.sh, h.mv]
-  · have h5 := ht j (Nat.add_comm d j ▸ Tree.reads_instL'.mp hj)
+  · have h5 := ht j (Nat.add_comm d j ▸ (Tree.reads_instL ..).mp hj)
     refine DSkel.formVar_eq h.k ?_ ?_ hD ?_ hn ?_
     · rw [Frm.cut, h.mv]; omega
     · rw [Frm.gap, h.mv]; omega
@@ -300,7 +292,7 @@ theorem minor_meets {mi ci e₂ n₂ : Nat} {q : Ctor} (hq : (S.ctorsAt Φ b k).
     rw [List.nil_append, List.length_map] at e1
     rw [e1, List.map_map]
     refine (List.map_congr_left (g := fun a => (a.instL qs vs).put W₂ 0) fun a _ => hW a) ▸ F₂.rows (fun a ha' => hg.chain.apps.2 a ha') ra
-  · rw [Tree.apps_concat, ← downTo_varsAt (by omega),
+  · rw [Tree.apps_append, ← downTo_varsAt (by omega),
       show ∀ x y z : Nat, x + y + z - (x + y) = z from fun x y z => by omega]
     exact hh.vars ..
   · rw [List.getElem?_map, List.getElem?_zipIdx, Nat.zero_add] at h1
@@ -323,7 +315,7 @@ theorem rule_meets {ci : Nat} {q : Ctor} (hq : (S.ctorsAt Φ b k).getD ci defaul
   dsimp only
   rw [hX, ← hf]
   refine hB (F.tele hg hr hn (.inr rfl) ?_)
-  rw [Tree.apps_concat, Tree.apps_concat, ← downTo_varsAt (Nat.le_refl _), Nat.sub_self]
+  rw [Tree.apps_append, Tree.apps_append, ← downTo_varsAt (Nat.le_refl _), Nat.sub_self]
   refine Written.apps (.vars (.refl rfl) ..) (by simp [hy.1]) fun j x y h1 h2 => ?_
   obtain ⟨x, h3, rfl⟩ := Option.map_eq_some_iff.mp (List.getElem?_map .. ▸ h1)
   exact hy.2 j x y h3 h2

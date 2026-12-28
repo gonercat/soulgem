@@ -6,9 +6,7 @@ public import Soulgem.Checker.Recursors.FormOk
 
 namespace Soulgem.R
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} {m m' : Mem} {G G' : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] {m m' : Mem} {G G' : Ghost}
 
 structure SameRows (m : Mem) (G : Ghost) (m' : Mem) (G' : Ghost) : Prop where
   rr : rr m' = rr m
@@ -37,7 +35,7 @@ theorem SameRows.places {a before mid} : Places m' a before mid ↔ Places m a b
 
 theorem SameRows.defs (D : ∀ c ∈ [Col.ck, .ci], ∀ i, rd m' c i = rd m c i) (V : ∀ a c, G.name a = some c → rd m .ck (rd m .ci a) = 4 →
     rd m' .cp (rd m .ci a) = rd m .cp (rd m .ci a)) (R : RedRows m G B)
-    (hf : ∀ v, 1 < v → Is m' v → FormOk m' G' B v) : RedRows m' G' B where
+    (hf : ∀ v, 1 < v → Is m' v → FormOk B m' G' v) : RedRows m' G' B where
   rules x c hn h0 := by
     rw [h.name, h.ru] at hn; rw [h.rr, h.ru] at h0
     obtain ⟨a, b, r⟩ := R.rules x c hn h0
@@ -70,12 +68,12 @@ theorem SameRows.defs (D : ∀ c ∈ [Col.ck, .ci], ∀ i, rd m' c i = rd m c i)
   forms := hf
 
 theorem SameRows.rows (D : ∀ c ∈ [Col.ck, .cp, .ci], ∀ i, rd m' c i = rd m c i) (R : RedRows m G B)
-    (hf : ∀ v, 1 < v → Is m' v → FormOk m' G' B v) : RedRows m' G' B :=
-  h.defs (fun c hc => D c (by simp at hc ⊢; tauto)) (fun _ _ _ _ => D .cp (by simp) _) R hf
+    (hf : ∀ v, 1 < v → Is m' v → FormOk B m' G' v) : RedRows m' G' B :=
+  h.defs (fun c hc => D c (by simp at hc ⊢; grind)) (fun _ _ _ _ => D .cp (by simp) _) R hf
 
 omit h
 
-@[reducible] def reds (B : Blocks Φ) : Tabs B where
+@[reducible] def reds (B : Judge Φ) [B.Lawful] : Tabs B where
   holds m G := RedRows m G B
   keep C _ K _ s q _ R := by
     refine SameRows.rows ⟨funext₂ fun a i => rr_grow K a i, funext₂ fun a i => ru_grow K a i, s.1, K.ghost.term⟩
@@ -92,8 +90,8 @@ omit h
     · exact e .ru (by decide) (by decide) _
     · have := hv.2; rw [D.two] at this; omega
 
-theorem forms_reds : @Forms Φ B (reds B) :=
-  @Forms.mk Φ B (reds B) id fun {m G c v r} hc hI o (R : RedRows m G B) => by
+theorem forms_reds : @Forms Φ B _ (reds B) :=
+  @Forms.mk Φ B _ (reds B) id fun {m G c v r} hc hI o (R : RedRows m G B) => by
     have q : ∀ d, d ≠ c → ∀ i, rd (wr m c v r) d i = rd m d i := fun d h i => rd_wr_col h ..
     have ne : ∀ d, d ≠ .m2 → d ≠ .m3 → d ≠ c := fun d h h' e => hc.elim (fun x => h (e.trans x)) fun x => h' (e.trans x)
     have z : ∀ d, d ≠ .m2 → d ≠ .m3 → ∀ i, rd (wr m c v r) d i = rd m d i := fun d h h' => q d (ne d h h')

@@ -93,7 +93,7 @@ def stdP : Stmt :=
   forP 3 (at' (at' (&0) 4) 3) (4 ≔ gcE (at' (nth (at' (at' (&0) 4) 4) (&3)) 12) 0 ;; 5 ≔ nmE (&4) 2 ;;
     need (.not (nmE (&4) 1 ≐ #0 ⋏ nmE (&4) 3 ≐ #2 ⋏ L .nb (&5) ≐ #69 ⋏ L .nb (&5 ⊞ #1) ≐ #113)))
 
-theorem stdP_ok {B : Blocks Φ} [Tabs B] [H : FileHost B M f] {P : Fn → Stmt} {m : Mem} {G : Ghost} {l : Loc} {b : Nat → Nat} {q h : Nat} {r : RawBlock}
+theorem stdP_ok {B : Judge Φ} [B.Lawful] [Tabs B] [H : FileHost B M f] {P : Fn → Stmt} {m : Mem} {G : Ghost} {l : Loc} {b : Nat → Nat} {q h : Nat} {r : RawBlock}
     (hI : Inv m G B) (hb : ∀ i, rd m .bs i = b i) (h0 : l 0 = q) (hq : q < 2 ^ 32) (hd : Φ.decl (nameOf M h) = some (.block r))
     (hL : LinkOk b Φ M h (b (q + 3)) (b (q + 4))) :
     Shows P m 3 stdP l (Φ.home `Eq = nameOf M h → nameOf M h = `Eq ∨ r.types.length ≠ 1) := by

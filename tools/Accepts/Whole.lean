@@ -9,11 +9,14 @@ open Cpu
 open C.Fin (M len pieces)
 
 def text (t : Trie) (L : Nat) : Mem := .region false 0x400000 L t
-def first (t : Trie) (L entry F K : Nat) : Sys := { procs := [{ s := ⟨0, none4, entry, text t L⟩ }], file := F, size := K }
+/-- The registers at the start, which are open. `rsp`, register 4, is the address of 8 bytes 0 in the ELF header: the program reads there
+that it has no arguments. -/
+def regs : Nat := 0x400028 <<< (64 * 4)
+def first (t : Trie) (L entry F K : Nat) : Sys := { procs := [{ s := ⟨regs, none4, entry, text t L⟩ }], file := F, size := K }
 
 def equals (v w : Nat) : Option Unit := yes (Nat.beq v w) (some ()) none
 noncomputable def textOk (t : Trie) (L entry : Nat) : Bool :=
-  Nat.beq len L && Nat.beq (0x400000 + C.Fin.off C.Fin.START) entry && pieces.all fun p => (getNum (text t L) 16 p.n (0x400000 + p.at') (equals p.N)).isSome
+  Nat.beq len L && Nat.beq (0x400000 + C.Fin.off C.Fin.ENTER) entry && pieces.all fun p => (getNum (text t L) 16 p.n (0x400000 + p.at') (equals p.N)).isSome
 
 variable {t : Trie} {L entry : Nat}
 

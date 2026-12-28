@@ -21,79 +21,29 @@ def recordAt (Φ : Table) (M : Mem) (r : Nat) : Option Name :=
 
 def outAt (M : Mem) (c : Name) : Bool := rd M .co (rowOf M c) != 0
 
-def base (M : Mem) : Layout.Base where
-  name i := if i ≤ lastName M then some (nameOf M i) else none
-  level i := if i < levelCount M ∧ i < 2 ^ 31 then some (levelOf M i) else none
-  list o := if o < 2 ^ 27 ∧ ∀ i ∈ items M o, i < levelCount M then some ((items M o).map (levelOf M)) else none
-
-theorem tree_T {t : Nat} (h : Wf M t) : Layout.T (base M) M t (treeOf M t) := by
-  have big (t : Nat) := nd_lt (M := M) t
-  induction h with
-  | @pair t _ h1 h2 h3 _ _ ih1 ih2 =>
-    rw [treeOf]
-    simp only [h2, h3, ite_true]
-    have e : left (rd M .nd t) = rd M .nd t / 2 ^ 31 % 2 ^ 31 := rfl
-    rw [e] at ih1 ⊢
-    obtain h | h | h : rd M .nd t / 2 ^ 62 = 0 ∨ rd M .nd t / 2 ^ 62 = 1 ∨ rd M .nd t / 2 ^ 62 = 2 := by omega
-    · rw [if_pos h]; exact .app (by omega) ih1 ih2
-    · rw [if_neg (by omega), if_pos h]; exact .lam h ih1 ih2
-    · rw [if_neg (by omega), if_neg (by omega), if_pos h]; exact .pi h ih1 ih2
-  | @letE t _ h => exact .other (by omega)
-  | @proj t _ h => exact .other (by omega)
-  | @leaf t _ h h1 h2 hl =>
-    by_cases k : 51 ≤ rd M .nd t / 2 ^ 58
-    · exact .other k
-    rw [treeOf]
-    simp only [show ¬ rd M .nd t / 2 ^ 62 = 0 by omega, show ¬ rd M .nd t / 2 ^ 62 = 1 by omega,
-      show ¬ rd M .nd t / 2 ^ 62 = 2 by omega, h1, h2, ite_false]
-    have hr : row (rd M .nd t) < 2 ^ 31 := Nat.mod_lt _ (by decide)
-    have e : row (rd M .nd t) = rd M .nd t / 2 ^ 27 % 2 ^ 31 := rfl
-    obtain ⟨-, l1, l2, _⟩ := hl
-    unfold leafOf
-    obtain h | h | h : rd M .nd t / 2 ^ 58 = 48 ∨ rd M .nd t / 2 ^ 58 = 49 ∨ rd M .nd t / 2 ^ 58 = 50 := by omega
-    · rw [if_pos h]; exact .bvar h
-    · rw [if_neg (by omega), if_pos h]
-      exact .sort h (by rw [← e]; simp only [base]; rw [if_pos ⟨l1 h, hr⟩])
-    · rw [if_neg (by omega), if_neg (by omega), if_pos h]
-      obtain ⟨l2, l3⟩ := l2 h
-      refine .const h (by rw [← e]; simp only [base]; rw [if_pos l2]) ?_
-      simp only [base]
-      rw [if_pos ⟨Nat.mod_lt _ (by decide), l3⟩]
-
 section
 variable (h : Stores M w ds)
 include h
 
-theorem spelled (h0 : rd M .nm 0 = 0) : ∀ i ≤ lastName M, Layout.Spelled M i (nameOf M i) := by
+theorem spelled (h0 : rd M .nm 0 = 0) : ∀ i ≤ lastName M, Report.Spelled M i (nameOf M i) := by
   intro i
   have s := h.small.1
   induction i using Nat.strongRecOn with
   | _ i ih =>
     intro hi
-    have v (a k : Nat) (hp : Layout.place a = (.nm, 2, k)) (hk : k < 4) : Layout.view M a i = rd M .nm (4 * i + k) := by
-      simp only [Layout.view, hp]
-      congr 1
-      omega
-    have v0 := v 80 0 rfl (by decide)
-    have v1 := v 81 1 rfl (by decide)
-    have v2 := v 82 2 rfl (by decide)
-    have v3 := v 83 3 rfl (by decide)
     by_cases z : i = 0
     · subst z
       rw [h.anonymous]
-      exact .anonymous (v0.trans h0)
+      exact .anonymous h0
     obtain ⟨h1, h2⟩ := h.names i (by omega) hi
     have hp := ih _ h1 (by omega)
-    rw [← v1] at hp
     rw [nameOf]
     simp only [h1, ite_true]
-    rw [← v1]
     rcases h2 with h2 | ⟨h2, h3⟩
-    · rw [ite_eq_right (by omega), ite_eq_left h2, ← v2]
-      exact .num (v0.trans h2) hp
+    · rw [ite_eq_right (by omega), ite_eq_left h2]
+      exact .num h2 hp
     · rw [ite_eq_left h2]
-      refine .str (v0.trans h2) hp ?_
-      rw [v2, v3]
+      refine .str h2 hp ?_
       obtain ⟨t, ht⟩ := Option.isSome_iff_exists.mp h3
       have e : t.toByteArray = ⟨(bytesOf M (rd M .nm (4 * i + 2)) (rd M .nm (4 * i + 3))).toArray⟩ := by
         unfold String.fromUTF8? at ht
@@ -101,7 +51,7 @@ theorem spelled (h0 : rd M .nm 0 = 0) : ∀ i ≤ lastName M, Layout.Spelled M i
         · cases ht; rfl
         · cases ht
       rw [textOf, ht, Option.getD_some, e]
-      simp [bytesOf, Layout.bytesAt, Layout.view, Layout.place, rd]
+      simp [bytesOf, Report.bytesAt, rd]
 
 end
 
@@ -277,71 +227,48 @@ theorem gl127 {k : Nat} (hk : k < 2 ^ 31) : (V M 127 (.ofNat 32 k)).toNat = rd M
   rw [Nat.mod_eq_of_lt (a := k) (by omega), Nat.mod_eq_of_lt (a := k + 128) (by omega)]
 
 omit h in
-theorem view_own {k : Nat} (hk : k < 2 ^ 31) : Layout.view M 85 k = rd M .gl (k + 128) := by
-  simp only [Layout.view, Layout.place]
-  congr 1
-  omega
-
-omit h in
 theorem items_of {o k : Nat} (e : rd M .dw o = k) : items M o = (List.range k).map fun j => rd M .dw (o + 1 + j) := by
   rw [items, e]
 
 include K in
-theorem owns : Layout.Owns (base M) M f.Usual where
-  none := by
-    have e : rd M .dw 0 = 0 := by have := V84 (M := M) 0; rw [K.none] at this; exact this.symm
-    simp [base, items_of e]
-  one us hu := by
-    simp only [base, view_own (M := M) (k := 6) (by decide)] at hu
-    split at hu
-    · next hs =>
-      cases hu
-      have g := gl127 (M := M) (k := 6) (by decide)
-      rw [Nat.mod_eq_of_lt (by omega)] at g
-      obtain ⟨h1, h2⟩ := K.one (by rw [show (6 : RO.Word) = .ofNat 32 6 from rfl, g]; exact hs.1)
-      rw [show (6 : RO.Word) = .ofNat 32 6 from rfl] at h1 h2
-      have e : rd M .dw (rd M .gl (6 + 128)) = 1 := by
-        have := V84 (M := M) (V M 127 (.ofNat 32 6))
-        rw [h1, g] at this; exact this.symm
-      refine h2 _ ?_
-      rw [items_of e, List.map_map, (sizes h).1]
-      refine levelsAt h (s := rd M .gl (6 + 128) + 1) ?_ fun i hi => hs.2 _ ?_
-      · rw [BitVec.toNat_add, g]; rfl
-      · rw [items_of e]; exact List.mem_map_of_mem (List.mem_range.mpr hi)
-    · cases hu
-  zero l hl := by
-    simp only [base, view_own (M := M) (k := 7) (by decide)] at hl
-    split at hl
-    · next hs =>
-      cases hl
-      have g := gl127 (M := M) (k := 7) (by decide)
-      rw [Nat.mod_eq_of_lt (by omega)] at g
-      have z := K.zero
-      rw [show (7 : RO.Word) = .ofNat 32 7 from rfl] at z
-      have := V80 (M := M) (V M 127 (.ofNat 32 7))
-      rw [z, g] at this
-      split at this
-      · next e => rw [e, levelOf]; simp
-      · exact absurd this (by simp)
-    · cases hl
-  name k c hc c' hc' := by
+theorem owns : Report.Owns M f.Usual where
+  none := by have := V84 (M := M) 0; rw [K.none] at this; exact this.symm
+  one hr hi := by
+    have hr : rd M .gl (6 + 128) < 2 ^ 27 := hr
+    have g := gl127 (M := M) (k := 6) (by decide)
+    rw [Nat.mod_eq_of_lt (by omega)] at g
+    obtain ⟨h1, h2⟩ := K.one (by rw [show (6 : RO.Word) = .ofNat 32 6 from rfl, g]; exact hr)
+    rw [show (6 : RO.Word) = .ofNat 32 6 from rfl] at h1 h2
+    have e : rd M .dw (rd M .gl (6 + 128)) = 1 := by
+      have := V84 (M := M) (V M 127 (.ofNat 32 6))
+      rw [h1, g] at this; exact this.symm
+    refine h2 _ ?_
+    rw [items_of e, List.map_map, (sizes h).1]
+    refine levelsAt h (s := rd M .gl (6 + 128) + 1) ?_ fun i hi' => hi _ ?_
+    · rw [BitVec.toNat_add, g]; rfl
+    · rw [items_of e]; exact List.mem_map_of_mem (List.mem_range.mpr hi')
+  zero hr _ := by
+    have hr : rd M .gl (7 + 128) < 2 ^ 31 := hr
+    have g := gl127 (M := M) (k := 7) (by decide)
+    rw [Nat.mod_eq_of_lt (by omega)] at g
+    have z := K.zero
+    rw [show (7 : RO.Word) = .ofNat 32 7 from rfl] at z
+    have := V80 (M := M) (V M 127 (.ofNat 32 7))
+    rw [z, g] at this
+    split at this
+    · next e => rw [e, levelOf]; simp
+    · exact absurd this (by simp)
+  name k c hc hs := by
     have hk : k < 6 := (List.getElem?_eq_some_iff.mp hc).1
-    simp only [base, view_own (M := M) (k := k) (by omega)] at hc'
-    split at hc'
-    · next hs =>
-      cases hc'
-      have s := h.small.1
-      have g := gl127 (M := M) (k := k) (by omega)
-      rw [Nat.mod_eq_of_lt (by omega)] at g
-      have hx : (k, c) ∈ GateW.ownIds := by
-        have : ∀ k < 6, ∀ c, Layout.ownNames[k]? = some c → (k, c) ∈ GateW.ownIds := by
-          intro k hk c hc
-          have : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 := by omega
-          rcases this with rfl | rfl | rfl | rfl | rfl | rfl <;> cases hc <;> simp [GateW.ownIds]
-        exact this k hk c hc
-      have := K.own _ hx (by rw [g, (sizes h).1]; exact hs)
-      rwa [g] at this
-    · cases hc'
+    simp only [Nat.add_comm 128 k] at hs ⊢
+    have s := h.small.1
+    have g := gl127 (M := M) (k := k) (by omega)
+    rw [Nat.mod_eq_of_lt (by omega)] at g
+    have hx : (k, c) ∈ GateW.ownIds := by
+      have : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 := by omega
+      rcases this with rfl | rfl | rfl | rfl | rfl | rfl <;> cases hc <;> simp [GateW.ownIds]
+    have := K.own _ hx (by rw [g, (sizes h).1]; exact hs)
+    rwa [g] at this
 
 include hf F in
 theorem decl_at {j : Nat} (hj : j < constCount M) : ∃ i < declCount M, (V M 98 (.ofNat 32 j)).toNat = i ∧
@@ -361,19 +288,15 @@ theorem type_held {j i r : RO.Word} {n nc : RO.Word} {N : Nat → Name} (R : Gat
 theorem info_flag {j : Nat} (hj : j < constCount M) : (infoAt M w j).1 = !flag M j 0 := (entry_at h hj).mark
 
 include hf hP F K in
-theorem tables {b : Bytes} (hb : rd M .gl 137 = b.length) :
-    Arrays (Φ := Φ) (recordAt Φ M) (outAt M) M f b (base M) (fun i => constName M i) (fun r => treeOf M (gcAt M (r - 1) 6)) := by
+theorem tables {b : Bytes} (hb : rd M .gl 137 = b.length)
+    (sh : ∀ j < constCount M, rd M .ck (j + 1) = 1 → Low M j → SharedTerm M (rd M .ct (j + 1))) :
+    Arrays (Φ := Φ) (recordAt Φ M) (outAt M) M f b (fun i => constName M i) (fun i => treeOf M (gcAt M i 6)) := by
   have s := h.small.2.1
   have v (j : Nat) (hj : j < constCount M) : (BitVec.ofNat 32 j).toNat = j := Nat.mod_eq_of_lt (by omega)
   have v1 (j : Nat) (hj : j < constCount M) : (BitVec.ofNat 32 (j + 1)).toNat = j + 1 := Nat.mod_eq_of_lt (by omega)
   have vs (j : Nat) : BitVec.ofNat 32 j + 1 = BitVec.ofNat 32 (j + 1) := BitVec.eq_of_toNat_eq (by simp)
   have co (j : Nat) (hj : j < constCount M) : (V M 124 (.ofNat 32 (j + 1))).toNat = rd M .co (j + 1) := by
     rw [col (c := .co) rfl rfl, v1 j hj]
-  have count : Layout.view M 88 8 = constCount M := rfl
-  have ent (i : Nat) (hi : i < constCount M) : Layout.view M 86 i = gcAt M i 0 := by
-    simp only [Layout.view, Layout.place, gcAt]
-    congr 1
-    omega
   have rec_ (j : Nat) (hj : j < constCount M) (hc : flag M j 0 = false) :
       recordAt Φ M (j + 1) = some (Φ.home (constName M j)) := by
     simp only [recordAt, Nat.add_sub_cancel]
@@ -393,15 +316,8 @@ theorem tables {b : Bytes} (hb : rd M .gl 137 = b.length) :
       rw [e1, outAt, rowOf_const h F hk, ← co k hk, ← co j (by omega), e2]
       simp
     · cases hr
-  · intro r hr hk ht
-    rw [count] at hr
-    have r0 : r ≠ 0 := by
-      rintro rfl
-      have := col (M := M) (a := 120) (c := .ck) rfl rfl 0
-      rw [K.row0] at this
-      exact absurd (this.trans hk) (by decide)
-    obtain ⟨j, rfl⟩ : ∃ j, r = j + 1 := ⟨r - 1, by omega⟩
-    have hj : j < constCount M := by omega
+  · intro j hj hk low
+    have hj : j < constCount M := hj
     have hk' : V M 120 (.ofNat 32 (j + 1)) = 1 :=
       word_eq (k := 1) (by decide) (by rw [col (c := .ck) rfl rfl, v1 j hj]; exact hk)
     have hc : flag M j 0 = false := by
@@ -429,14 +345,8 @@ theorem tables {b : Bytes} (hb : rd M .gl 137 = b.length) :
     have q0 : j = gdAt M i 1 := by have : size M i = 1 := by simp [size, g]
                                    omega
     have ed : declOf M w i = .thm (plainOf M w j) (w (gdAt M i 5)) (namesOf M (gcAt M j 3)) := by simp [declOf, g, ← q0]
-    have low : gcAt M j 6 < 2 ^ 31 := by
-      rw [Layout.Kept, show (j + 1 + 2 ^ 64 - 1) % 2 ^ 64 = j by omega] at ht
-      have : Layout.view M 87 j = gcAt M j 6 := by simp only [Layout.view, Layout.place, gcAt]; congr 1; omega
-      omega
+    have low : gcAt M j 6 < 2 ^ 31 := low
     rw [plainOf_low low] at ed
-    have wf := (h.wf i hi).type (by omega)
-    rw [← q0] at wf
-    have wf := (wf low).2
     obtain ⟨k, hk1, e1, -, -, e3, -⟩ := home_row h hf hP F K hj hc
     rw [ei] at e3
     have ek : k = j := (e3 (by omega)).trans q0.symm
@@ -444,12 +354,9 @@ theorem tables {b : Bytes} (hb : rd M .gl 137 = b.length) :
     · rw [rec_ j hj hc, e1, ek]; rfl
     · have ty := congrArg BitVec.toNat (type_held R (by rwa [v j hj]))
       rw [vs, col (c := .ct) rfl rfl, v1 j hj, V_gc _ rfl (by decide), v j hj] at ty
-      rw [ty]
-      exact tree_T wf
+      exact ⟨(sh j hj hk low).1, (sh j hj hk low).2, congrArg _ ty⟩
   · intro i hi
-    intros
-    rw [count] at hi
-    rw [ent i hi]
+    have hi : i < constCount M := hi
     have n0 : rd M .nm 0 = 0 := by
       have e := congrArg BitVec.toNat K.name0
       have l := nm_lt (M := M) 0
@@ -469,9 +376,9 @@ theorem tables {b : Bytes} (hb : rd M .gl 137 = b.length) :
     rw [infos_length] at hr
     have l := first_le h (i := i + 1) hi
     rw [(h.wf i hi).next] at l
-    exact ⟨gdAt M i 1 + r, by rw [count]; omega, by rw [← e]; exact (info_name h (by omega)).1.symm⟩
+    exact ⟨gdAt M i 1 + r, by show _ < constCount M; omega, by rw [← e]; exact (info_name h (by omega)).1.symm⟩
   · intro j hj
-    rw [count] at hj
+    have hj : j < constCount M := hj
     obtain ⟨i, hi, ei, hd, -, hm⟩ := decl_at h hf F hj
     have hx : (infoAt M w j).2.const ∈ (declOf M w i).consts := by
       rw [Decl.infos_const]; exact List.mem_map_of_mem hm

@@ -4,14 +4,11 @@ public import Soulgem.Checker.Evaluate.CappOk
 
 @[expose] public section
 
+set_option linter.unusedSectionVars false
+
 namespace Soulgem.R
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {X : Fn → Stmt} {n : Nat} {m m' : Mem} {G G' : Ghost}
-
-theorem apps_append (f : Tree) (as bs : List Tree) : f.apps (as ++ bs) = (f.apps as).apps bs :=
-  List.foldl_append
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {X : Fn → Stmt} {n : Nat} {m m' : Mem} {G G' : Ghost}
 
 theorem forall₂_append {α β : Type} {R : α → β → Prop} {as : List α} {us : List β} {bs vs}
     (h : List.Forall₂ R as us) (h' : List.Forall₂ R bs vs) : List.Forall₂ R (as ++ bs) (us ++ vs) := by
@@ -33,9 +30,9 @@ theorem Ap.split {S : Named B → Tree → Prop} {as bs : List Nat} {w : Named B
       | cons a as ih =>
         cases h2 with
         | cons h h' => obtain ⟨u₁, u₂, h3, h4, rfl⟩ := ih _ h'; exact ⟨_ :: u₁, u₂, .cons h h3, h4, rfl⟩
-    exact ⟨_, us₂, ⟨f, us₁, h1, h3, rfl⟩, h4, apps_append _ _ _⟩
+    exact ⟨_, us₂, ⟨f, us₁, h1, h3, rfl⟩, h4, Tree.apps_append _ _ _⟩
   · rintro ⟨_, us₂, ⟨f, us₁, h1, h3, rfl⟩, h4, rfl⟩
-    exact ⟨f, _, h1, forall₂_append h3 h4, (apps_append _ _ _).symm⟩
+    exact ⟨f, _, h1, forall₂_append h3 h4, (Tree.apps_append _ _ _).symm⟩
 
 theorem Ap.nil {S : Named B → Tree → Prop} {w : Named B} {s : Tree} (h : Ap m G S [] w s) : S w s := by
   obtain ⟨f, us, h1, h2, rfl⟩ := h; cases h2; exact h1
@@ -160,7 +157,7 @@ theorem Lams.beta (hI : Inv m G B) {t k y : Nat} {tt yy : Tree} (h : Lams m t k 
   refine ⟨_, ⟨_, vs, ⟨ps, ls, pushT us ρ, a1, closed_pushT cl a2, ?_, rfl⟩, h5, rfl⟩, ?_⟩
   · subst hk
     exact fill_pushes h4 (M := yy.reads) (fun i hi => a3 i (h2 i hi)) h0
-  · rw [← apps_append]; exact h3 w.toWorld ps ls ρ us vs a2 cl len
+  · rw [← Tree.apps_append]; exact h3 w.toWorld ps ls ρ us vs a2 cl len
 
 theorem Lams.grow (K : Grow m G m' G') {t k y : Nat} (h : Lams m t k y) : Lams m' t k y := by
   induction h with
@@ -240,7 +237,7 @@ theorem wp_copy {q o c i : Nat} (s : Stmt) {body : Stmt} (f : Nat → Nat) (T : 
     evloc [h2] at hc
     exact hQ m' l' h1 h2 h3 h4 fun j hj => h6 j (by omega)
 
-def Round (B : Blocks Φ) [Tabs B] (m : Mem) (G : Ghost) (f p c sp : Nat) (m' : Mem) (l' : Loc) : Prop :=
+def Round (B : Judge Φ) [Tabs B] (m : Mem) (G : Ghost) (f p c sp : Nat) (m' : Mem) (l' : Loc) : Prop :=
   ∃ G' j, j ≤ c ∧ Step m G B m' G' sp ∧ l' 1 = p + j ∧ l' 2 = c - j ∧ l' 3 = sp ∧
     Ok (B := B) m' G' (Ap m' G' (Of m' G' f) (vec m p j)) (l' 0)
 
@@ -409,7 +406,7 @@ theorem wp_more (hi : ∀ j < n, InternSpec B (prog X) j) (hc' : ∀ j < n, ConS
       obtain ⟨u, vs, b1, rfl, len, b2⟩ := hs.args
       obtain ⟨g, us, b3, rfl, len', b4⟩ := hu w u b1
       refine ⟨g, us ++ vs, b3, List.forall₂_iff_get.mpr ⟨by simp [length_vec, len, len'], fun j h1 h2 => ?_⟩,
-        (apps_append _ _ _).symm⟩
+        (Tree.apps_append _ _ _).symm⟩
       rw [length_vec] at h1
       simp only [List.get_eq_getElem, vec_get, cells j h1, List.getElem_append, len']
       split

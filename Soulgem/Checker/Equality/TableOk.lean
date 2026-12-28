@@ -4,11 +4,11 @@ public import Soulgem.Checker.Equality.State
 
 @[expose] public section
 
+set_option linter.unusedSectionVars false
+
 namespace Soulgem.R
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] [Host B] {P : Fn → Stmt} {n : Nat} {m m' : Mem} {G : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] [Host B] {P : Fn → Stmt} {n : Nat} {m m' : Mem} {G : Ghost}
   {l : Loc} {a b : Nat} {Q : Mem → Loc → Prop}
 
 def Mine (P : Fn → Stmt) : Prop := ∀ f ∈ [Fn.eqstart, .eqsame, .eqgrow, .eqrow, .eqgoal, .eqpush, .eqclose, .eqgo, .eqcong,
@@ -74,7 +74,7 @@ theorem wp_probe (h5 : l 5 < 2 ^ 30) (hQ : ∀ l', (∀ y, y ≠ 3 → y ≠ 4 �
   · rintro m₁ l₁ ⟨rfl, h1, h2, h3⟩ hc
     ev
     rw [h1 2 (by decide) (by decide)] at hc
-    exact hQ l₁ h1 h2 h3 (by tauto)
+    exact hQ l₁ h1 h2 h3 (by grind)
 
 def KeyOf (a b w : Nat) : Prop := w ≠ 0 ∧ w < 2 ^ 64 ∧ (w / 2 ^ 32 = a ∧ w % 2 ^ 32 = b ∨ w / 2 ^ 32 = b ∧ w % 2 ^ 32 = a)
 

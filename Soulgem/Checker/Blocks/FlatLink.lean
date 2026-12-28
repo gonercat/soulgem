@@ -16,9 +16,7 @@ if there are any, and in 15 the pair of this with the term in 6; a type has in 9
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {P : Fn → Stmt} {m M : Mem} {G : Ghost} {l l' : Loc} {k x y : Nat} {b : Nat → Nat} {fl : File} {T : Nat → Option Tree}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {P : Fn → Stmt} {m M : Mem} {G : Ghost} {l l' : Loc} {k x y : Nat} {b : Nat → Nat} {fl : File} {T : Nat → Option Tree}
 
 theorem cls_pis (A : Nat → Tree) (φ : DForm) : ∀ L : List Nat, (L.foldr (fun j φ => .pi (A j) φ) φ).cls = φ.cls
   | [] => rfl

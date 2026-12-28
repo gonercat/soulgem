@@ -8,9 +8,7 @@ public import Soulgem.Checker.Numbers.Num
 
 namespace Soulgem.R
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {X : Fn → Stmt} {n : Nat} {m m₀ m' m'' : Mem} {G : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {X : Fn → Stmt} {n : Nat} {m m₀ m' m'' : Mem} {G : Ghost}
 variable {Q : Mem → Loc → Prop} {l : Loc}
 
 macro "loc" : tactic => `(tactic| simp only [set, Nat.reduceEqDiff, ite_true, ite_false])
@@ -66,7 +64,7 @@ def product : Stmt := copy ;; .ite isSquare (half ;; twice) rows
 end macP
 
 section
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {X : Fn → Stmt} {n : Nat} {m : Mem} {Q : Mem → Loc → Prop} {l : Loc}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {X : Fn → Stmt} {n : Nat} {m : Mem} {Q : Mem → Loc → Prop} {l : Loc}
 
 theorem wp_eights {i j₀ M : Nat} {N : Exp} {f : Nat → Stmt} (K : Nat → Mem → Loc → Prop) (h1 : l i = j₀) (h0 : K j₀ m l)
     (hN : ∀ j m l, K j m l → l i = j → N.eval m l = M ∧ j < 2 ^ 63) (hv : ∀ j m l v, K j m l → K j m (set l i v))
@@ -147,7 +145,7 @@ theorem digits_col {f g : Nat → Nat} {k N p c : Nat} (hk : k < N) (h : ∀ i <
   have h1 := digits_put hk h
   have h2 : (p + f k + c) * β ^ k = (p + f k + c) / β * β ^ (k + 1) + g k * β ^ k := by
     rw [hg]; exact split_pow _ _ _
-  have h3 : (p + f k + c) * β ^ k = (p + c) * β ^ k + f k * β ^ k := by ring
+  have h3 : (p + f k + c) * β ^ k = (p + c) * β ^ k + f k * β ^ k := by grind
   omega
 
 def Upto (z N : Nat) (m m' : Mem) : Prop := ∀ c i, (c = .av → i % 2 ^ 32 < z ∨ z + N ≤ i % 2 ^ 32) → rd m' c i = rd m c i

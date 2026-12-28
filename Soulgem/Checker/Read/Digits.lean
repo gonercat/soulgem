@@ -22,12 +22,12 @@ theorem lanes_lt : ∀ {s : List Nat}, (∀ a ∈ s, a < 256) → lanes s < 256 
 theorem lanes_append (a b : List Nat) : lanes (a ++ b) = lanes a + 256 ^ a.length * lanes b := by
   induction a with
   | nil => simp [lanes]
-  | cons x a ih => simp only [List.cons_append, lanes, ih, List.length_cons, Nat.pow_succ]; ring
+  | cons x a ih => simp only [List.cons_append, lanes, ih, List.length_cons, Nat.pow_succ]; grind
 
 theorem lanes_zeros (n : Nat) (s : List Nat) : lanes (List.replicate n 0 ++ s) = 256 ^ n * lanes s := by
   induction n with
   | zero => simp
-  | succ n ih => rw [List.replicate_succ, List.cons_append, lanes, ih, Nat.pow_succ]; ring
+  | succ n ih => rw [List.replicate_succ, List.cons_append, lanes, ih, Nat.pow_succ]; grind
 
 theorem and_lane (k : Nat) {a b : Nat} (c d : Nat) (ha : a < 2 ^ k) (hb : b < 2 ^ k) :
     (a + 2 ^ k * c) &&& (b + 2 ^ k * d) = (a &&& b) + 2 ^ k * (c &&& d) := by
@@ -64,7 +64,7 @@ theorem lane_mod {a : Nat} (q p : Nat) (ha : a < 256) (hp : 0 < p) :
   have h2 := Nat.mod_lt q hp
   have e : a + 256 * q = (a + 256 * (q % p)) + (p * 256) * (q / p) := by
     calc a + 256 * q = a + 256 * (p * (q / p) + q % p) := by rw [h]
-      _ = _ := by ring
+      _ = _ := by grind
   rw [e, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (by omega)]
 
 theorem less_digit (k : Nat) {a : Nat} (y : Nat) (ha : 48 ≤ a) (ha' : a < 58) :
@@ -121,7 +121,7 @@ theorem scan_part {ds : List Nat} (hd : ∀ a ∈ ds, IsDigit a) {b : Nat} (hb :
     have : (256 : Nat) = 2 ^ j * (2 * 2 ^ (7 - j)) := by
       rw [← Nat.pow_succ', ← Nat.pow_add, show j + (7 - j).succ = 8 by omega]
     calc _ = 2 ^ j * (2 * u + 1) + 2 ^ j * (2 * 2 ^ (7 - j)) * f := by rw [← this]
-      _ = _ := by ring
+      _ = _ := by grind
   | cons a ds ih =>
     obtain ⟨⟨j, u, h1, h2, h3⟩, r, h4⟩ := ih fun a h => hd a (by simp [h])
     have ha := hd a (by simp); unfold IsDigit at ha
@@ -132,8 +132,8 @@ theorem scan_part {ds : List Nat} (hd : ∀ a ∈ ds, IsDigit a) {b : Nat} (hb :
     have low : ∀ x < 10, ((x + 6) % 256 ||| x) &&& 240 = 0 := by decide
     refine ⟨⟨j, u, h1, h2, ?_⟩, r, ?_⟩
     · rw [h5, low _ (by omega), h6 (by omega), h3]
-      rw [show 8 * (ds.length + 1) + j = 8 + (8 * ds.length + j) by omega, Nat.pow_add 2 8]; ring
-    · rw [h4, Nat.pow_succ]; ring
+      rw [show 8 * (ds.length + 1) + j = 8 + (8 * ds.length + j) by omega, Nat.pow_add 2 8]; grind
+    · rw [h4, Nat.pow_succ]; grind
 
 theorem scan_all {ds : List Nat} (hd : ∀ a ∈ ds, IsDigit a) :
     let d := less ds.length (lanes ds)
@@ -192,7 +192,7 @@ theorem eight_eq {a b c d e f g h : Nat} (h0 : a < 10) (h1 : b < 10) (h2 : c < 1
       ((x + 2 ^ 32 * y) * 10000 + (x + 2 ^ 32 * y) / 2 ^ 32) % 2 ^ 32 = 10000 * x + y := by
     intro x y hx hy
     rw [show (x + 2 ^ 32 * y) / 2 ^ 32 = y by omega,
-      show (x + 2 ^ 32 * y) * 10000 + y = (10000 * x + y) + 2 ^ 32 * (10000 * y) by ring]
+      show (x + 2 ^ 32 * y) * 10000 + y = (10000 * x + y) + 2 ^ 32 * (10000 * y) by grind]
     omega
   rw [last _ _ (by omega) (by omega)]; omega
 
@@ -224,7 +224,7 @@ theorem eight_part {ds : List Nat} (hd : ∀ a ∈ ds, a < 10) (hl : ds.length �
   have w := lanes_lt (s := List.replicate (8 - ds.length) 0 ++ ds) fun a h => Nat.lt_trans (z a h) (by decide)
   rw [l] at w
   rw [e, show (lanes ds + 256 ^ ds.length * r) * 256 ^ (8 - ds.length) =
-    256 ^ (8 - ds.length) * lanes ds + (256 ^ ds.length * 256 ^ (8 - ds.length)) * r by ring, p,
+    256 ^ (8 - ds.length) * lanes ds + (256 ^ ds.length * 256 ^ (8 - ds.length)) * r by grind, p,
     Nat.add_mul_mod_self_left, ← lanes_zeros, Nat.mod_eq_of_lt (Nat.lt_of_lt_of_eq w (by decide)), eight_deci z l, deci_zeros]
 
 end Soulgem.Reader

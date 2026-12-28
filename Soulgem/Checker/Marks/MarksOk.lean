@@ -9,8 +9,6 @@ public import Soulgem.Checker.Levels.Bridge
 
 namespace Soulgem
 
-open Metalean
-
 variable {Φ : Table}
 
 def Tree.tail : Nat → Tree → Option Tree
@@ -41,7 +39,7 @@ theorem tail_before {j k : Nat} (h : k < j) : ∀ {A t : Tree}, A.tail j = some 
 
 namespace R
 
-variable {nm : Nat → Name} {B : Blocks Φ} {P : Fn → Stmt} {n : Nat} {m : Mem} {G : Ghost} {l : Loc}
+variable {nm : Nat → Name} {B : Judge Φ} [B.Lawful] {P : Fn → Stmt} {n : Nat} {m : Mem} {G : Ghost} {l : Loc}
 
 def names (nm : Nat → Name) (m : Mem) (o : Nat) : List Name :=
   (List.range (rd m .dw o)).map fun j => nm (rd m .dw (o + (j + 1)))
@@ -286,7 +284,7 @@ theorem pr_step (hI : Inv m G B) {r v : Nat} (h0 : rd m .pr r = 0) (hv : v < 2 ^
     rw [this] at hj
     exact hI.proofs a c ha h j hj
 
-theorem marks_ok (law : ConstOnly B) (hT : ∀ m G, Inv m G B → Types Φ nm m G) (hP : P .marks = marksP) :
+theorem marks_ok (law : ConstLaw B) (hT : ∀ m G, Inv m G B → Types Φ nm m G) (hP : P .marks = marksP) :
     MarksSpec B P n := by
   intro m G a hI ha
   obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp ha

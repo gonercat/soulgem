@@ -14,8 +14,6 @@ constructor, 3 a recursor, numbered in cell 2. Cell 5 starts the places of the s
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
 variable {Φ : Table} {C : Fixed Φ} {nm : Nat → Name} [Tabs C.B] {P : Fn → Stmt} {m : Mem} {G : Ghost} {l l' : Loc} {k x y : Nat} {b : Nat → Nat} {e e' : Exp}
   {F : Prop} {s : Stmt}
 

@@ -33,6 +33,12 @@ def border : Nat := 2 ^ 24
 /-- Cells of `st` for a pair that must be equal first; the stack ends below. -/
 def gap : Nat := 2 ^ 31
 
+/-- Cell of `sl`, above every slot: evaluations and typings that were not looked up, since the last `reset`. -/
+def missed : Nat := 2 ^ 31
+
+/-- Cell of `sl`, above every slot: the last row of the hash tables. -/
+def lastRow : Nat := 2 ^ 31 + 1
+
 def noPair : Stmt := .store .st #gap #0
 
 def fnE (w : Exp) : Exp := .low 31 (.shr 31 w)
@@ -45,10 +51,26 @@ def scopeOf (F : Exp) : Exp := .shr 32 (L .cx (F ⊟ #1))
 def k1 : Nat := 0x9e3779b97f4a7c15
 def wideE (m : Exp) : Cnd := .not (.low 1 (.shr 30 m) ≐ #0)
 def reads0 (m : Exp) : Cnd := .not (.low 1 m ≐ #0)
-def rangeE (m : Exp) : Exp := .low 14 (.shr 16 m)
+def rangeE (m : Exp) : Exp := .low 16 (.shr 14 m)
 def lenE (m : Exp) : Exp := .shr 6 (rangeE m) ⊞ #1
 
-def makeP : Stmt := .ite (&4 ≺ #(2 ^ 62)) (.call 0 .evalapp [&0, &6, &1, &2, &3, &7])
+/-- Row of a hash table for the key `h`. -/
+def hashRow (h : Exp) : Exp := .and (.shr 47 (.mul h #k1)) (L .sl #lastRow)
+
+def countS : Stmt := .store .sl #missed (L .sl #missed ⊞ #1)
+
+/-- Work repeats: it is above `2 ^ r` times the number of values made. -/
+def busy (r : Nat) : Cnd := .shl r (C 0) ⊞ #(2 ^ 12) ≺ L .sl #missed
+
+/-- The hash tables start with `2 ^ 13` rows, which fit in the second cache, and grow with the table of values where work repeats. -/
+def growS : Stmt := when (busy 1) (.store .sl #lastRow (.or (.shr 4 (C 5)) #(2 ^ 13 - 1)))
+
+/-- The open term `t` gets a value of its own that keeps its result. A lookup reads up to its range of variables, so a wide
+term waits for `2 ^ 4` misses for each: no growing file loses, as at `2 ^ 0`; from `2 ^ 6` on one does. -/
+def nodal (r : Nat) (t : Exp) : Cnd := busy r ⋏ .not (.low 31 (L .mk t) ≐ #0) ⋏
+  (.not (wideE (L .mk t)) ⋎ rangeE (L .mk t) ≺ #2000 ⋏ .shl 4 (rangeE (L .mk t)) ≺ L .sl #missed)
+
+def makeP : Stmt := countS ;; .ite (&4 ≺ #(2 ^ 62) ⋏ .not (busy 2)) (.call 0 .evalapp [&0, &6, &1, &2, &3, &7])
   (.call 0 .miss [&0, &6, &1, &2, &3, &7])
 
 def fetch (x w : Nat) (a f i s : Exp) : Stmt :=
@@ -62,7 +84,7 @@ def evalP : Stmt :=
   .ite (wideE &5) (.call 6 .wlow [&0] ;; 6 ≔ .shr 32 (L .cx (&1 ⊟ #1 ⊟ &6))) (.ite (.low 30 &5 ≐ #0)
     (.ite (&5 ≺ #(2 ^ 31)) (6 ≔ C 4) (.call 6 .instkey [&2]))
     (6 ≔ .shr 32 (L .cx (&1 ⊟ #1 ⊟ .ctz (.low 30 &5))))) ;;
-  7 ≔ .shr 48 (.mul (cell &0 &6) #k1) ;;
+  7 ≔ hashRow (cell &0 &6) ;;
   .ite (L .ft &7 ≐ &0 ⋏ L .fk &7 ≐ &6) (0 ≔ L .fv &7) makeP)
 
 def given (e : Exp) : Stmt := need (.not (C 2 ≺ e))
@@ -71,24 +93,27 @@ def remember (r : Nat) : Stmt :=
   given &1 ;; .store .ft &5 &0 ;; .store .fk &5 &1 ;; .store .fv &5 &r ;; 0 ≔ &r
 
 /-- Locals: 0 term, 1 key, 2 frame, 3 levels, 4 top, 5 memo row; 6 node, 7 result, 8 value or levels, 9 part or scope,
-10 11 parts, 12 frame, 13 top. -/
+10 11 parts, 12 frame, 13 top, 14 closure of the term, whose `m2` keeps the result. -/
 def missP : Stmt :=
   6 ≔ L .nd &0 ;;
-  .ite (&6 ≺ #(3 * 2 ^ 62)) (.call 7 .closure [.shr 62 &6 ⊞ #5, &0, &2, &3]) (
+  .ite (.not (&6 ≺ #(2 ^ 62)) ⋏ &6 ≺ #(3 * 2 ^ 62)) (.call 7 .closure [.shr 62 &6 ⊞ #5, &0, &2, &3]) (
   .ite (.shr 58 &6 ≐ #50) (.call 8 .levels [listE &6, &3] ;; .call 7 .mkcapp [idxE &6, &8, C 3, #0]) (
-  .ite (.shr 58 &6 ≐ #51)
-    (9 ≔ .mul (idxE &6) #3 ;;
-      .ite (&0 ≺ #(2 ^ 30)) (10 ≔ L .lt (&9 ⊞ #1) ;; 11 ≔ L .lt (&9 ⊞ #2))
-        (10 ≔ L .wt (&9 ⊞ #1) ;; 11 ≔ L .wt (&9 ⊞ #2)) ;;
-      .ite (reads0 (L .mk &11)) (.call 8 .eval [&10, &2, &3, &4]) (8 ≔ #0) ;;
-      need (&2 ≺ #(2 ^ 30) ⋏ (&2 ⊞ #1 ≺ #border ⋎ .not (&2 ≺ #border))) ;; .call 9 .scope [scopeOf &2, &8] ;; .store .cx &2 (cell &9 &8) ;;
-      12 ≔ &2 ⊞ #1 ;; 13 ≔ &4 ;; when (&4 ≺ &12) (13 ≔ &12) ;;
-      .call 7 .eval [&11, &12, &3, &13])
-    (.call 7 .other [&0, &2, &3, &4]))) ;;
+    14 ≔ #0 ;; 7 ≔ #0 ;; when (nodal 2 &0) (.call 14 .closure [#6, &0, &2, &3] ;; 7 ≔ L .m2 &14) ;;
+    when (&7 ≐ #0) (value ;; when (.not (&14 ≐ #0)) (.store .m2 &14 &7)))) ;;
   remember 7
+where
+  value : Stmt := .ite (&6 ≺ #(2 ^ 62)) (.call 7 .evalapp [&0, &1, &2, &3, &4, &5]) (.ite (.shr 58 &6 ≐ #51) letE
+    (.call 7 .other [&0, &2, &3, &4]))
+  letE : Stmt := 9 ≔ .mul (idxE &6) #3 ;;
+    .ite (&0 ≺ #(2 ^ 30)) (10 ≔ L .lt (&9 ⊞ #1) ;; 11 ≔ L .lt (&9 ⊞ #2))
+      (10 ≔ L .wt (&9 ⊞ #1) ;; 11 ≔ L .wt (&9 ⊞ #2)) ;;
+    .ite (reads0 (L .mk &11)) (.call 8 .eval [&10, &2, &3, &4]) (8 ≔ #0) ;;
+    need (&2 ≺ #(2 ^ 30) ⋏ (&2 ⊞ #1 ≺ #border ⋎ .not (&2 ≺ #border))) ;; .call 9 .scope [scopeOf &2, &8] ;; .store .cx &2 (cell &9 &8) ;;
+    12 ≔ &2 ⊞ #1 ;; 13 ≔ &4 ;; when (&4 ≺ &12) (13 ≔ &12) ;;
+    .call 7 .eval [&11, &12, &3, &13]
 
 def scopeP : Stmt :=
-  2 ≔ .shr 47 (.mul (cell &0 &1) #k1) ;;
+  2 ≔ hashRow (cell &0 &1) ;;
   .ite (L .sp &2 ≐ &0 ⋏ L .sv &2 ≐ &1) (0 ≔ L .ss &2)
     add
 where
@@ -259,9 +284,15 @@ where
         when (&11 ≺ &7) (.call 15 .apply [&15, &6 ⊞ &11, &7 ⊟ &11, &4]))
       (.call 15 .apply [&15, &6, &7, &4]))
 
+/-- Empties the first `n` slots, `n` a multiple of 8. -/
+def wipe (x : Nat) (n : Exp) : Stmt :=
+  x ≔ #0 ;; .loop (&x ≺ n) (.store .sl &x #0 ;; .store .sl (&x ⊞ #1) #0 ;; .store .sl (&x ⊞ #2) #0 ;; .store .sl (&x ⊞ #3) #0 ;;
+    .store .sl (&x ⊞ #4) #0 ;; .store .sl (&x ⊞ #5) #0 ;; .store .sl (&x ⊞ #6) #0 ;; .store .sl (&x ⊞ #7) #0 ;; x ≔ &x ⊞ #8)
+
 def resetP : Stmt :=
-  0 ≔ #0 ;; .loop (&0 ≺ C 5 ⊞ #1) (.store .sl &0 #0 ;; 0 ≔ &0 ⊞ #1) ;; anew
+  clear ;; anew
 where
+  clear : Stmt := .store .sl #lastRow (.or (L .sl #lastRow) #(2 ^ 13 - 1)) ;; .store .sl #missed #0 ;; wipe 0 (C 5 ⊞ #1)
   anew : Stmt := 1 ≔ C 2 ⊞ #1 ;; need (&1 ≺ #(2 ^ 32)) ;; .store .gl #0 #2 ;; .store .gl #1 #0 ;; .store .gl #2 &1 ;;
     .store .gl #3 #0 ;; .store .gl #4 &1 ;; .store .gl #8 #0
 
@@ -269,7 +300,7 @@ def resizeP : Stmt :=
   0 ≔ C 5 ⊞ C 5 ⊞ #1 ;; need (&0 ≺ #(2 ^ 27) ⋏ .not (.shr 1 &0 ≺ C 0)) ;; .store .gl #5 &0 ;; fill
 where
   fill : Stmt :=
-    1 ≔ #0 ;; .loop (&1 ≺ &0 ⊞ #1) (.store .sl &1 #0 ;; 1 ≔ &1 ⊞ #1) ;; 1 ≔ #2 ;;
+    growS ;; wipe 1 (&0 ⊞ #1) ;; 1 ≔ #2 ;;
     .loop (&1 ≺ C 0) (2 ≔ L .vh &1 ;; 3 ≔ .low 12 (.shr 16 &2) ;; 7 ≔ L .vc &1 ;;
       4 ≔ mix (cell (L .va &1) (L .vb &1)) (.shr 16 &2) ;; fold 4 ;;
       .ite (&3 ≐ #1) (4 ≔ mix &4 &7 ;; fold 4) (5 ≔ &7 ;; 6 ≔ &7 ⊞ &3 ;;

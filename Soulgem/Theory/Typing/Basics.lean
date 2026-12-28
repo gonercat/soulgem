@@ -1,30 +1,6 @@
-/-
-Parts of this file are adapted from the files below and changed by the soulgem authors, 2026.
-* batteries, Batteries/Data/List/Basic.lean
-  Copyright (c) 2016 Microsoft Corporation. Authors: Leonardo de Moura. Apache 2.0.
-* mathlib, Mathlib/Basic/Logic/Basic.lean
-  Copyright (c) 2016 Jeremy Avigad. Authors: Jeremy Avigad, Leonardo de Moura. Apache 2.0.
-* mathlib, Mathlib/Data/Finset/Lattice/Basic.lean
-  Copyright (c) 2015 Microsoft Corporation. Authors: Leonardo de Moura, Jeremy Avigad, Minchao Wu, Mario Carneiro. Apache 2.0.
-* mathlib, Mathlib/Data/Multiset/Defs.lean
-  Copyright (c) 2015 Microsoft Corporation. Authors: Mario Carneiro. Apache 2.0.
-* mathlib, Mathlib/Data/Nat/Init.lean
-  Copyright (c) 2014 Floris van Doorn (c) 2016 Microsoft Corporation. Authors: Floris van Doorn, Leonardo de Moura, Jeremy Avigad, Mario Carneiro. Apache 2.0.
-* mathlib, Mathlib/Data/Nat/Size.lean
-  Copyright (c) 2014 Floris van Doorn (c) 2016 Microsoft Corporation. Authors: Floris van Doorn, Leonardo de Moura, Jeremy Avigad, Mario Carneiro. Apache 2.0.
-* mathlib, Mathlib/Data/Set/Basic.lean
-  Copyright (c) 2014 Jeremy Avigad. Authors: Jeremy Avigad, Leonardo de Moura. Apache 2.0.
-* mathlib, Mathlib/Data/Set/Insert.lean
-  Copyright (c) 2014 Jeremy Avigad. Authors: Jeremy Avigad, Leonardo de Moura. Apache 2.0.
-* mathlib, Mathlib/Data/Set/Semiring.lean
-  Copyright (c) 2020 Floris van Doorn. Authors: Floris van Doorn. Apache 2.0.
-* mathlib, Mathlib/Logic/Function/Basic.lean
-  Copyright (c) 2016 Johannes Hölzl. Authors: Johannes Hölzl, Mario Carneiro. Apache 2.0.
--/
 module
 
-public import Metalean.Data.Basic
-public import Metalean.Data.List
+public import Soulgem.Theory.Typing.Relations
 public meta import Lean.Elab.Tactic.ElabTerm
 public meta import Lean.Meta.Tactic.Clear
 
@@ -51,26 +27,29 @@ instance : Singleton α (Set α) := ⟨fun a b => b = a⟩
 instance : Union (Set α) := ⟨fun s t a => a ∈ s ∨ a ∈ t⟩
 instance : Insert α (Set α) := ⟨fun a s b => b = a ∨ b ∈ s⟩
 instance : HasSubset (Set α) := ⟨fun s t => ∀ ⦃a⦄, a ∈ s → a ∈ t⟩
-instance : LawfulSingleton α (Set α) := ⟨fun _ => funext fun _ => propext (or_iff_left id)⟩
-
-@[ext] theorem ext (h : ∀ a, a ∈ s ↔ a ∈ t) : s = t := funext fun a => propext (h a)
-
-@[simp] theorem mem_ofPred_eq : (a ∈ Set.ofPred p) = p a := rfl
-@[simp] theorem ofPred_false : ofPred (fun _ : α => False) = ∅ := rfl
-@[simp] theorem mem_empty_iff_false (a : α) : a ∈ (∅ : Set α) ↔ False := .rfl
-@[simp] theorem mem_singleton_iff : a ∈ ({b} : Set α) ↔ a = b := .rfl
-@[simp] theorem mem_union (a : α) (s t : Set α) : a ∈ s ∪ t ↔ a ∈ s ∨ a ∈ t := .rfl
-@[simp] theorem mem_insert_iff : a ∈ (insert b s : Set α) ↔ a = b ∨ a ∈ s := .rfl
 
 instance : SDiff (Set α) := ⟨fun s t a => a ∈ s ∧ a ∉ t⟩
 
-@[simp] theorem mem_diff (a : α) : a ∈ s \ t ↔ a ∈ s ∧ a ∉ t := .rfl
+/-- Membership, for each way to form a set. -/
+@[simp] theorem mem : (∀ {p : α → Prop} {a}, a ∈ ofPred p ↔ p a) ∧ (∀ a : α, a ∈ (∅ : Set α) ↔ False) ∧ (∀ {a b : α}, a ∈ ({b} : Set α) ↔ a = b) ∧
+    (∀ (a : α) (s t : Set α), a ∈ s ∪ t ↔ a ∈ s ∨ a ∈ t) ∧ (∀ {a b : α} {s : Set α}, a ∈ (insert b s : Set α) ↔ a = b ∨ a ∈ s) ∧
+    ∀ (a : α) (s t : Set α), a ∈ s \ t ↔ a ∈ s ∧ a ∉ t :=
+  ⟨.rfl, fun _ => .rfl, .rfl, fun _ _ _ => .rfl, .rfl, fun _ _ _ => .rfl⟩
 
-theorem mem_singleton (a : α) : a ∈ ({a} : Set α) := rfl
+theorem eq_of_mem (h : a ∈ ({b} : Set α)) : a = b := h
 
-@[refl, simp] theorem Subset.refl (s : Set α) : s ⊆ s := fun _ h => h
+@[ext] theorem ext (h : ∀ a, a ∈ s ↔ a ∈ t) : s = t := funext fun a => propext (h a)
+
+/-- Inclusion of a set that is put together. -/
+@[simp] theorem below : (∀ {a : α} {t : Set α}, ({a} : Set α) ⊆ t ↔ a ∈ t) ∧ (∀ {a : α} {s t : Set α}, (insert a s : Set α) ⊆ t ↔ a ∈ t ∧ s ⊆ t) ∧
+    ∀ {s t r : Set α}, s ∪ t ⊆ r ↔ s ⊆ r ∧ t ⊆ r :=
+  ⟨⟨fun h => h rfl, fun h _ e => e ▸ h⟩, ⟨fun h => ⟨h (.inl rfl), fun _ k => h (.inr k)⟩, fun h _ e => e.elim (fun e => e ▸ h.1) (h.2 ·)⟩,
+    ⟨fun h => ⟨fun _ k => h (.inl k), fun _ k => h (.inr k)⟩, fun h _ e => e.elim (h.1 ·) (h.2 ·)⟩⟩
+
+@[simp] theorem void : (ofPred fun _ : α => False) = ∅ ∧ ∀ a : α, ({a} : Set α) = ∅ ↔ False :=
+  ⟨rfl, fun a => iff_false_intro fun h => (h ▸ rfl : a ∈ (∅ : Set α))⟩
+
 theorem subset_of_eq (h : s = t) : s ⊆ t := fun _ k => h ▸ k
-theorem Subset.trans (h : s ⊆ t) (k : t ⊆ r) : s ⊆ r := fun _ e => k (h e)
 
 @[simp] theorem empty_subset (s : Set α) : ∅ ⊆ s := fun _ h => h.elim
 @[simp] theorem subset_union_left : s ⊆ s ∪ t := fun _ => .inl
@@ -78,21 +57,8 @@ theorem Subset.trans (h : s ⊆ t) (k : t ⊆ r) : s ⊆ r := fun _ e => k (h e)
 theorem union_subset (h : s ⊆ r) (k : t ⊆ r) : s ∪ t ⊆ r := fun _ e => e.elim (h ·) (k ·)
 theorem union_subset_union (h : s ⊆ s') (k : t ⊆ t') : s ∪ t ⊆ s' ∪ t' := fun _ => .imp (h ·) (k ·)
 
-@[simp] theorem union_subset_iff : s ∪ t ⊆ r ↔ s ⊆ r ∧ t ⊆ r :=
-  ⟨fun h => ⟨fun _ e => h (.inl e), fun _ e => h (.inr e)⟩, fun h => union_subset h.1 h.2⟩
-
-@[simp] theorem singleton_subset_iff : ({a} : Set α) ⊆ s ↔ a ∈ s := ⟨fun h => h rfl, fun h _ e => e ▸ h⟩
-
-theorem insert_subset_iff : insert a s ⊆ t ↔ a ∈ t ∧ s ⊆ t :=
-  ⟨fun h => ⟨h (.inl rfl), fun _ e => h (.inr e)⟩, fun h _ e => e.elim (· ▸ h.1) (h.2 ·)⟩
-
 @[simp] theorem union_self (s : Set α) : s ∪ s = s := ext fun _ => or_self_iff
-@[simp] theorem diff_self (s : Set α) : s \ s = ∅ := ext fun _ => ⟨fun h => h.2 h.1, False.elim⟩
-@[simp] theorem ofPred_eq_eq_singleton : ofPred (fun b => b = a) = {a} := rfl
 
-theorem mem_insert (a : α) (s : Set α) : a ∈ insert a s := .inl rfl
-theorem mem_union_right (s : Set α) (h : a ∈ t) : a ∈ s ∪ t := .inr h
-theorem union_subset_union_left (r : Set α) (h : s ⊆ t) : s ∪ r ⊆ t ∪ r := union_subset_union h fun _ e => e
 theorem union_subset_union_right (r : Set α) (h : s ⊆ t) : r ∪ s ⊆ r ∪ t := union_subset_union (fun _ e => e) h
 
 protected def Nonempty (s : Set α) : Prop := ∃ a, a ∈ s
@@ -107,38 +73,11 @@ theorem Nonempty.ne_empty (h : s.Nonempty) : s ≠ ∅ := fun e => by
 
 @[simp] theorem union_empty_iff : s ∪ t = ∅ ↔ s = ∅ ∧ t = ∅ := by
   have e (r : Set α) : r = ∅ ↔ ∀ a, a ∉ r := ⟨fun h _ k => by rw [h] at k; exact k, fun h => ext fun a => ⟨h a, False.elim⟩⟩
-  simp only [e, mem_union, not_or, forall_and]
+  simp only [e, mem, not_or, forall_and]
 
 theorem eq_empty_of_forall_notMem (h : ∀ a, a ∉ s) : s = ∅ := ext fun a => ⟨h a, False.elim⟩
 
-@[simp] theorem singleton_ne_empty (a : α) : ({a} : Set α) ≠ ∅ := fun h => by have := mem_singleton a; rw [h] at this; exact this
-
 end Set
-
-theorem List.induction_on_max {α : Type u} (rank : α → Nat) {P : List α → Prop} (nil : P [])
-    (insert : ∀ c S T, c ∉ S → (∀ a ∈ S, rank a ≤ rank c) → (∀ a, a ∈ T ↔ a = c ∨ a ∈ S) → P S → P T) (T : List α) :
-    P T := by
-  classical
-  generalize h : T.length = n
-  induction n using Nat.strongRecOn generalizing T with | _ n ih =>
-  cases T with
-  | nil => exact nil
-  | cons a T =>
-    have ⟨c, hc, hm⟩ : ∃ c ∈ a :: T, ∀ b ∈ a :: T, rank b ≤ rank c := by
-      clear h ih
-      induction T generalizing a with
-      | nil => exact ⟨a, by simp⟩
-      | cons b T ih =>
-        have ⟨c, hc, hm⟩ := ih b
-        rcases Nat.le_total (rank a) (rank c) with h | h
-        · exact ⟨c, .tail _ hc, fun d hd => (mem_cons.mp hd).elim (· ▸ h) (hm d)⟩
-        · exact ⟨a, .head _, fun d hd => (mem_cons.mp hd).elim (· ▸ Nat.le_refl _) fun k => Nat.le_trans (hm d k) h⟩
-    refine insert c ((a :: T).filter (· ≠ c)) _ (by simp) (fun b hb => hm b (mem_filter.mp hb).1) (fun b => ?_)
-      (ih _ ?_ _ rfl)
-    · by_cases h : b = c
-      · simpa [h] using hc
-      · simp [h]
-    · exact h ▸ length_filter_lt_length_iff_exists.mpr ⟨c, hc, by simp⟩
 
 namespace List
 
@@ -152,14 +91,6 @@ theorem reverseRecOn {P : List α → Prop} (l : List α) (nil : P [])
   | nil => exact nil
   | cons a l ih => exact reverse_cons ▸ append_singleton _ a ih
 
-protected def sigma {β : α → Type v} (l : List α) (f : ∀ a, List (β a)) : List ((a : α) × β a) :=
-  l.flatMap fun a => (f a).map (Sigma.mk a)
-
-@[simp] theorem mem_sigma {β : α → Type v} {l : List α} {f : ∀ a, List (β a)} {a : α} {b : β a} :
-    (⟨a, b⟩ : (a : α) × β a) ∈ l.sigma f ↔ a ∈ l ∧ b ∈ f a := by
-  simp only [List.sigma, mem_flatMap, mem_map]
-  exact ⟨fun ⟨_, h, _, k, e⟩ => by cases e; exact ⟨h, k⟩, fun h => ⟨a, h.1, b, h.2, rfl⟩⟩
-
 theorem inj_on_of_nodup_map {β : Type v} {f : α → β} {l : List α} (h : (l.map f).Nodup) {x y : α} (hx : x ∈ l)
     (hy : y ∈ l) (e : f x = f y) : x = y := by
   obtain ⟨i, hi, rfl⟩ := getElem_of_mem hx
@@ -167,10 +98,6 @@ theorem inj_on_of_nodup_map {β : Type v} {f : α → β} {l : List α} (h : (l.
   have := (h.getElem_inj (i := i) (j := j) (hi := by simpa using hi) (hj := by simpa using hj)).mp (by simpa using e)
   subst this
   rfl
-
-theorem Nodup.of_append_left {l k : List α} (h : (l ++ k).Nodup) : l.Nodup := (nodup_append.mp h).1
-
-theorem Nodup.of_append_right {l k : List α} (h : (l ++ k).Nodup) : k.Nodup := (nodup_append.mp h).2.1
 
 attribute [refl] prefix_refl
 
@@ -203,13 +130,6 @@ theorem Nodup.perm_iff {l k : List α} (h : l.Nodup) (h' : k.Nodup) : l.Perm k �
   rw [length_append] at this
   omega
 
-theorem Sublist.flatMap {β : Type v} {l k : List α} (h : l.Sublist k) (f : α → List β) :
-    (l.flatMap f).Sublist (k.flatMap f) := by
-  induction h with
-  | slnil => exact .refl _
-  | cons a _ ih => simpa using ih.trans (sublist_append_right (f a) _)
-  | cons_cons a _ ih => simpa using ih
-
 theorem Nodup.of_map {β : Type v} (f : α → β) {l : List α} (h : (l.map f).Nodup) : l.Nodup :=
   (pairwise_map.mp h).imp fun h e => h (congrArg f e)
 
@@ -222,28 +142,14 @@ theorem nodup_flatMap {β : Type v} {l : List α} {f : α → List β} :
 theorem nodup_reverse {l : List α} : l.reverse.Nodup ↔ l.Nodup :=
   pairwise_reverse.trans ⟨Pairwise.imp Ne.symm, Pairwise.imp Ne.symm⟩
 
-theorem mem_of_mem_filter {p : α → Bool} {a : α} {l : List α} (h : a ∈ l.filter p) : a ∈ l := (mem_filter.mp h).1
-
 theorem nodup_singleton (a : α) : [a].Nodup := pairwise_singleton _ a
-
-theorem length_eq_two {l : List α} : l.length = 2 ↔ ∃ a b, l = [a, b] := by
-  match l with
-  | [] | [_] | [_, _] | _ :: _ :: _ :: _ => simp
 
 theorem Nodup.map {β : Type v} {f : α → β} {l : List α} (hf : Function.Injective f) (h : l.Nodup) : (l.map f).Nodup :=
   pairwise_map.mpr (h.imp fun h e => h (hf e))
 
-theorem Nodup.sigma {β : α → Type v} {l : List α} {f : ∀ a, List (β a)} (h : l.Nodup) (k : ∀ a, (f a).Nodup) :
-    (l.sigma f).Nodup := by
-  refine pairwise_flatMap.mpr ⟨fun a _ => (k a).map fun _ _ e => by cases e; rfl, h.imp fun h => ?_⟩
-  simp only [mem_map]
-  rintro _ ⟨_, _, rfl⟩ _ ⟨_, _, rfl⟩ e
-  cases e
-  exact h rfl
-
 end List
 
-namespace Metalean.List.Forall₂
+namespace Soulgem.List.Forall₂
 
 variable {α β γ : Type u} {R : α → β → Prop} {as : List α} {bs : List β}
 
@@ -289,14 +195,6 @@ theorem forall₂_iff_get : Forall₂ R as bs ↔
 theorem Forall₂.get (h : Forall₂ R as bs) {i : Nat} (h₁ : i < as.length) (h₂ : i < bs.length) :
     R (as.get ⟨i, h₁⟩) (bs.get ⟨i, h₂⟩) := (forall₂_iff_get.mp h).2 i h₁ h₂
 
-theorem forall₂_map_right_iff {f : γ → β} {cs : List γ} :
-    Forall₂ R as (cs.map f) ↔ Forall₂ (fun a c => R a (f c)) as cs := by
-  simp [forall₂_iff_get]
-
-theorem forall₂_map_left_iff {f : γ → α} {cs : List γ} :
-    Forall₂ R (cs.map f) bs ↔ Forall₂ (fun c b => R (f c) b) cs bs := by
-  simp [forall₂_iff_get]
-
 theorem forall₂_take (n : Nat) (h : Forall₂ R as bs) : Forall₂ R (as.take n) (bs.take n) := by
   induction h generalizing n with
   | nil => simpa using .nil
@@ -316,55 +214,14 @@ theorem forall₂_same {R : α → α → Prop} : Forall₂ R as as ↔ ∀ a �
   obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem ha
   exact h.2 i hi hi
 
-end Metalean.List
-
-theorem Option.some_injective (α : Type u) : Function.Injective (some : α → Option α) := fun _ _ => Option.some.inj
-
-namespace Function
-
-variable {α : Type u} {β : α → Type v} [DecidableEq α]
-
-def update (f : ∀ a, β a) (a : α) (v : β a) (b : α) : β b := if h : b = a then h ▸ v else f b
-
-@[simp] theorem update_self (a : α) (v : β a) (f : ∀ a, β a) : update f a v a = v := by simp [update]
-
-@[simp] theorem update_of_ne {a b : α} (h : b ≠ a) (v : β a) (f : ∀ a, β a) : update f a v b = f b := dite_eq_right h
-
-@[simp] theorem update_of_eq {β : Type v} {a b : α} (h : b = a) (v : β) (f : α → β) : update f a v b = v := by
-  subst h
-  exact update_self (β := fun _ => β) b v f
-
-noncomputable def invFun {α : Sort u} {β : Sort v} [Nonempty α] (f : α → β) (y : β) : α :=
-  Classical.epsilon fun x => f x = y
-
-theorem invFun_eq {α : Sort u} {β : Sort v} [Nonempty α] {f : α → β} {y : β} (h : ∃ x, f x = y) :
-    f (invFun f y) = y := Classical.epsilon_spec h
-
-theorem leftInverse_invFun {α : Sort u} {β : Sort v} [Nonempty α] {f : α → β} (h : Injective f) :
-    LeftInverse (invFun f) f := fun x => h (invFun_eq ⟨x, rfl⟩)
-
-end Function
-
-@[simp] theorem exists_exists_and_eq_and {α : Sort u} {β : Sort v} {f : α → β} {p : α → Prop} {q : β → Prop} :
-    (∃ b, (∃ a, p a ∧ f a = b) ∧ q b) ↔ ∃ a, p a ∧ q (f a) :=
-  ⟨fun ⟨_, ⟨a, h, e⟩, k⟩ => ⟨a, h, e ▸ k⟩, fun ⟨a, h, k⟩ => ⟨_, ⟨a, h, rfl⟩, k⟩⟩
-
-@[simp] theorem exists_exists_eq_and {α : Sort u} {β : Sort v} {f : α → β} {q : β → Prop} :
-    (∃ b, (∃ a, f a = b) ∧ q b) ↔ ∃ a, q (f a) :=
-  ⟨fun ⟨_, ⟨a, e⟩, k⟩ => ⟨a, e ▸ k⟩, fun ⟨a, k⟩ => ⟨_, ⟨a, rfl⟩, k⟩⟩
+end Soulgem.List
 
 theorem funext₂ {α : Sort u} {β : Sort v} {γ : Sort w} {f g : α → β → γ} (h : ∀ a b, f a b = g a b) : f = g :=
   funext fun a => funext (h a)
 
-theorem Fin.eq_zero (i : Fin 1) : i = 0 := Fin.fin_one_eq_zero i
-
 theorem Eq.le {m n : Nat} (h : m = n) : m ≤ n := Nat.le_of_eq h
 
 theorem Eq.ge {m n : Nat} (h : m = n) : n ≤ m := Nat.le_of_eq h.symm
-
-theorem HasSubset.Subset.trans {α : Type u} {s t r : Set α} (h : s ⊆ t) (k : t ⊆ r) : s ⊆ r := Set.Subset.trans h k
-
-theorem subset_rfl {α : Type u} {s : Set α} : s ⊆ s := Set.Subset.refl s
 
 theorem by_contra {p : Prop} (h : ¬ ¬ p) : p := Classical.byContradiction h
 
@@ -374,19 +231,9 @@ macro_rules
   | `(tactic| by_contra $h:ident) =>
     `(tactic| first | (guard_target = ¬ _; intro $h:ident) | refine Classical.byContradiction fun $h => ?_)
 
-macro "tauto" : tactic => `(tactic| grind)
-
-macro "ring" : tactic => `(tactic| grind)
-
 macro "exacts " "[" es:term,* "]" : tactic => do
   let ts ← es.getElems.mapM fun e => `(tactic| · exact $e)
   `(tactic| ($[$ts];*))
-
-syntax (name := splitIfs) "split_ifs" (" at " ident)? : tactic
-
-macro_rules
-  | `(tactic| split_ifs) => `(tactic| repeat' split)
-  | `(tactic| split_ifs at $h:ident) => `(tactic| repeat' split at $h:ident)
 
 theorem Classical.exists_fun {α : Sort u} {β : Sort v} [Nonempty β] {p : α → Prop} {Q : α → β → Prop}
     (h : ∀ a, p a → ∃ b, Q a b) : ∃ f : α → β, ∀ a, p a → Q a (f a) :=
@@ -439,33 +286,16 @@ elab_rules : tactic
     let all := (← getLCtx).foldl (init := #[]) fun a d => if keep.contains d.fvarId then a else a.push d.fvarId
     replaceMainGoal [← (← getMainGoal).tryClearMany all]
 
-macro "swap" : tactic => `(tactic| rotate_left)
-
-macro "conv_lhs " "=> " s:Lean.Parser.Tactic.Conv.convSeq : tactic => `(tactic| conv => lhs; ($s))
-
 macro "convert " e:term " using " n:num : tactic => `(tactic| (refine Eq.mpr ?_ $e; congr $n))
 
 attribute [refl] Nat.le_refl
 
-namespace Nat
+@[refl, simp] theorem subset_rfl {α : Type u} {s : Set α} : s ⊆ s := fun _ h => h
 
-@[elab_as_elim]
-theorem strong_induction_on {P : Nat → Prop} (n : Nat) (ind : ∀ n, (∀ m, m < n → P m) → P n) : P n :=
-  Nat.strongRecOn n ind
+theorem HasSubset.Subset.trans {α : Type u} {s t r : Set α} (h : s ⊆ t) (k : t ⊆ r) : s ⊆ r := fun _ e => k (h e)
 
-def size (n : Nat) : Nat := if n = 0 then 0 else n.log2 + 1
+theorem List.some_map {α : Type u} {β : Type v} {f : α → β} {q : β → Prop} : ∀ {l : List α}, (∃ b ∈ l.map f, q b) ↔ ∃ a ∈ l, q (f a)
+  | [] => by simp
+  | a :: l => by simp only [List.map_cons, List.mem_cons, exists_eq_or_imp, List.some_map]
 
-@[simp] theorem two_mul_inj {a b : Nat} : 2 * a = 2 * b ↔ a = b := Nat.mul_left_cancel_iff Nat.two_pos
-
-theorem size_le {m n : Nat} : m.size ≤ n ↔ m < 2 ^ n := by
-  unfold size
-  split
-  · rename_i h
-    simp [h, Nat.two_pow_pos]
-  · rename_i h
-    exact Nat.log2_lt h
-
-theorem lt_size {m n : Nat} : m < n.size ↔ 2 ^ m ≤ n := by
-  rw [← Nat.not_le, size_le, Nat.not_lt]
-
-end Nat
+@[simp] theorem Nat.two_mul_inj {a b : Nat} : 2 * a = 2 * b ↔ a = b := by omega

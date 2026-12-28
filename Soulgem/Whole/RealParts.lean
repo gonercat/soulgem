@@ -8,11 +8,11 @@ import Soulgem.Whole.FrozenSame
 
 namespace Soulgem.C
 
-open R (Mem Loc Col Exp Cnd Stmt rd args lastName constCount gcAt Wf SharedTerm nameOf treeOf)
+open R (Mem Loc Col Exp Cnd Stmt rd rd_lt sumX ROOM args lastName constCount gcAt Wf SharedTerm nameOf treeOf)
 open GateR (ownRecord recordAt rowOf outAt constName)
 open GateR.Red (Filled Lits)
 
-variable {P : R.Fn → Stmt} {ops lops : List R.Fn} {ts : Tables} {es : List Col} {K : Mem → Mem → Prop} {f : File} {b : Bytes} {M m m' : Mem} {l l' : Loc}
+variable {P : R.Fn → Stmt} {ops : List R.Fn} {ts : Tables} {es : List Col} {K : Mem → Mem → Prop} {f : File} {b : Bytes} {M m m' : Mem} {l l' : Loc}
 
 /-- What the counters hold before the first run. -/
 def startCounts : List (Nat × Nat) := [(0, 2), (1, 0), (2, 1), (3, 0), (4, 1), (32, 1), (33, 1), (34, 2), (37, 0), (64, 0), (99, 0), (160, 0), (161, 0)]
@@ -55,124 +55,66 @@ theorem Fresh.other (h : Fresh m) (o : ∀ c, c = .gl ∨ c = .dw ∨ c = .vh �
   simp only [g, d, v] at h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11
   exact ⟨⟨h1, h2, h3, h4, h5⟩, h6, h7, h8, h9, h10, h11⟩
 
-def gateP : Stmt := .seq GateR.program
-  (.ite (.and (.eq (glE 137) (.load .cu (.add (.load .cu (.lit 0)) (.lit 1)))) freshE) (.call 0 .recrows .nil) .refuse)
+/-- Adds up column `xb` over the names and refuses above `ROOM`. -/
+def sumP : Stmt := .seq (.set 1 (.lit 0)) (.seq (.set 2 (.load .xb (.lit 0))) (.loop (.lt (.var 1) (glE 144))
+  (.seq (.set 1 (.add (.var 1) (.lit 1))) (.seq (.set 2 (.add (.var 2) (.load .xb (.var 1)))) (.ite (.lt (.lit ROOM) (.var 2)) .refuse .skip)))))
 
-def reportP : Stmt := .seq Layout.program (.set 0 (.var 2))
+theorem sum_ok {n : Nat} : R.wp P (fun _ => True) n sumP (fun m' _ => m' = m ∧ sumX m (lastName m) ≤ ROOM) m l := by
+  refine R.wp_seq (R.wp_set (R.wp_seq (R.wp_set (R.wp_loop (fun m' l' => m' = m ∧ l' 1 ≤ lastName m ∧ l' 2 = sumX m (l' 1) ∧ l' 2 ≤ ROOM)
+    ⟨rfl, Nat.zero_le _, rfl, Nat.le_trans (Nat.le_of_lt (rd_lt m .xb 0)) (by decide)⟩ ?_ ?_))))
+  · rintro k _ m' l' ⟨rfl, b1, b2, b3⟩ hc
+    have hc : l' 1 < lastName m' := hc
+    have hn : lastName m' < 2 ^ 64 := rd_lt m' .gl 144
+    have e1 : (l' 1 + 1) % 2 ^ 64 = l' 1 + 1 := Nat.mod_eq_of_lt (by omega)
+    have hx : rd m' .xb (l' 1 + 1) < 2 ^ 8 := rd_lt m' .xb _
+    have e2 : (l' 2 + rd m' .xb ((l' 1 + 1) % 2 ^ 64)) % 2 ^ 64 = sumX m' (l' 1 + 1) := by
+      rw [e1, sumX, b2]; have := b2 ▸ b3; exact Nat.mod_eq_of_lt (by simp only [ROOM] at this; omega)
+    refine R.wp_seq (R.wp_set (R.wp_seq (R.wp_set (R.wp_ite (fun _ => R.wp_refuse trivial) fun g => R.wp_skip ⟨rfl, ?_, ?_, Nat.le_of_not_lt g⟩))))
+    · show (l' 1 + 1) % 2 ^ 64 ≤ _; omega
+    · show (l' 2 + rd m' .xb ((l' 1 + 1) % 2 ^ 64)) % 2 ^ 64 = sumX m' ((l' 1 + 1) % 2 ^ 64)
+      rw [e2, e1]
+  · rintro m' l' ⟨rfl, b1, b2, b3⟩ hc
+    have hc : ¬ l' 1 < lastName m' := hc
+    obtain e : l' 1 = lastName m' := by omega
+    exact ⟨rfl, by rw [← e, ← b2]; exact b3⟩
+
+def gateP : Stmt := .seq GateR.program
+  (.ite (.and (.eq (glE 137) (.load .cu (.add (.load .cu (.lit 0)) (.lit 1)))) freshE) (.seq sumP (.call 0 .recrows .nil)) .refuse)
 
 structure Started (P : R.Fn → Stmt) (es : List Col) (M₀ M : Mem) : Prop where
   rows : ∃ m l l', Blank es m ∧ Ev P GateR.program m (R.args []) (.go m l) ∧ Ev P R.recrowsP m (R.args []) (.go M₀ l')
   top : ∃ m₁, Topped P M₀ m₁ ∧ ∀ c, c ≠ .cu → ∀ i, rd M c i = rd m₁ c i
   but : R.SharedBut M₀ M
-  count : rd M .gl 35 = rd M₀ .gl 35
   fresh : Fresh M₀
   empty : ∀ c ∈ es, c ≠ .rr → c ≠ .ru → ∀ i, rd M₀ c i = 0
   length : rd M₀ .gl 137 = rd M .cu (rd M .cu 0 + 1)
-  runs : 0 < rd M .cu 0 ∧ rd M .cu 0 ≤ Glue.ROW
+  room : sumX M₀ (lastName M₀) ≤ ROOM
 
 def Tied (es : List Col) (F : Frozen (rStore P ops ts)) (b : Bytes) (f : File) : Prop :=
   F.runs = rd F.mem .cu 0 ∧ b.length = rd F.mem .cu (F.runs + 1) ∧ ∃ M₀, Started P es M₀ F.mem ∧ (∃ w, R.Stores M₀ w f.decls) ∧
-    (∃ v, f.version = some v ∧ rd M₀ .gl 147 = GateW.code v) ∧ ∀ r ≤ constCount M₀, rd M₀ .ck r = 1 → Layout.Kept M₀ r → SharedTerm M₀ (rd M₀ .ct r)
+    (∃ v, f.version = some v ∧ rd M₀ .gl 147 = GateW.code v) ∧ ∀ i < constCount M₀, rd M₀ .ck (i + 1) = 1 → Low M₀ i → SharedTerm M₀ (rd M₀ .ct (i + 1))
 
 def About {Φ : Table} (C : R.Fixed Φ) (F : Frozen (rStore P ops ts)) : Prop :=
   C.record = ownRecord F.mem ∧ C.rank = rowOf F.mem ∧ C.out = outAt F.mem
 
-structure Shown (M m : Mem) : Prop where
-  cols : ∀ c ∈ [Col.nm, .nb, .gc, .ck, .co, .ct], ∀ i, rd m c i = rd M c i
-  gl : ∀ i, 128 ≤ i → i ≤ 145 → rd m .gl i = rd M .gl i
-  nd : ∀ i < 2 ^ 30, rd m .nd i = rd M .nd i
+/-- `About`, for a kernel of the kind `Kern`. -/
+def AboutOf (Kern : ∀ {Φ : Table}, R.Fixed Φ → Prop) {Φ : Table} (C : R.Fixed Φ) (F : Frozen (rStore P ops ts)) : Prop := About C F ∧ Kern C
 
-theorem _root_.Soulgem.R.SharedBut.shown (h : R.SharedBut M m) : Shown M m where
+theorem _root_.Soulgem.R.SharedBut.shown (h : R.SharedBut M m) : Report.Src M m where
   cols c hc := h.cols c ((by decide : ∀ c ∈ [Col.nm, .nb, .gc, .ck, .co, .ct], c ∈ R.sharedCols) c hc) (by rintro rfl; revert hc; decide) (by rintro rfl; revert hc; decide)
   gl i h1 h2 := by
     obtain ⟨a, b⟩ := (by decide : ∀ i ∈ List.range' 128 18, i ∈ R.sharedGl ∧ i ∉ R.claimGls) i (List.mem_range'.mpr ⟨i - 128, by omega, by omega⟩)
     exact h.gl i a b
   nd := h.low _ (.inl rfl)
 
-theorem Shown.trans {m' : Mem} (h : Shown M m) (h' : Shown m m') : Shown M m' :=
+theorem shown_trans {m' : Mem} (h : Report.Src M m) (h' : Report.Src m m') : Report.Src M m' :=
   ⟨fun c hc i => (h'.cols c hc i).trans (h.cols c hc i), fun i a b => (h'.gl i a b).trans (h.gl i a b), fun i hi => (h'.nd i hi).trans (h.nd i hi)⟩
 
-section
-variable (h : Shown M m)
-include h
-
-theorem Shown.out : outAt m = outAt M := by
+theorem shown_out (h : Report.Src M m) : outAt m = outAt M := by
   have n : constCount m = constCount M := h.gl 145 (by decide) (by decide)
   have c : ∀ j, constName m j = constName M j := fun j => by
     unfold constName gcAt; rw [h.cols .gc (by simp)]; exact R.sameName (h.cols .nm (by simp)) (h.cols .nb (by simp)) _
   funext c'; simp only [outAt, rowOf, n, c, h.cols .co (by simp)]
-
-theorem Shown.view {a : Nat} (ha : a ∈ [80, 81, 82, 83, 84, 86, 87]) (i : Nat) : Layout.view m a i = Layout.view M a i := by
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at ha
-  rcases ha with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> exact h.cols _ (by decide) _
-
-theorem Shown.count {i : Nat} (hi : i ≤ 8) : Layout.view m 88 i = Layout.view M 88 i :=
-  h.gl _ (by show 128 ≤ (i * 2 ^ 0 % 2 ^ 64 + 137) % 2 ^ 64; omega) (by show (i * 2 ^ 0 % 2 ^ 64 + 137) % 2 ^ 64 ≤ 145; omega)
-
-theorem Shown.owned {i : Nat} (hi : i < 8) : Layout.view m 85 i = Layout.view M 85 i :=
-  h.gl _ (by show 128 ≤ (i * 2 ^ 0 % 2 ^ 64 + 128) % 2 ^ 64; omega) (by show (i * 2 ^ 0 % 2 ^ 64 + 128) % 2 ^ 64 ≤ 145; omega)
-
-theorem Shown.spelled {i : Nat} {a : Name} (s : Layout.Spelled M i a) : Layout.Spelled m i a := by
-  have v := fun a ha i => (h.view (a := a) ha i).symm
-  induction s with
-  | anonymous h0 => rw [v 80 (by simp)] at h0; exact .anonymous h0
-  | str h0 _ h1 ih =>
-    rw [v 80 (by simp)] at h0
-    rw [v 81 (by simp)] at ih
-    refine .str h0 ih (h1.trans ?_)
-    simp only [Layout.bytesAt, v 82 (by simp), v 83 (by simp), v 84 (by simp)]
-  | num h0 _ ih =>
-    rw [v 80 (by simp)] at h0
-    rw [v 81 (by simp)] at ih
-    rw [v 82 (by simp)]; exact .num h0 ih
-
-theorem Shown.tree {bs : Layout.Base} {t : Nat} {x : Tree} (w : Wf M t) (ht : t < 2 ^ 30) (s : Layout.T bs M t x) : Layout.T bs m t x := by
-  induction w generalizing x with
-  | @pair t _ h1 h2 h3 _ _ i1 i2 =>
-    have e := (h.nd t ht).symm
-    have h2 : rd M .nd t / 2 ^ 31 % 2 ^ 31 < t := h2
-    have h3 : rd M .nd t % 2 ^ 31 < t := h3
-    cases s with
-    | app a b c => have b := i1 (by omega) b; have c := i2 (by omega) c; unfold R.left at b; unfold R.right at c; rw [e] at a b c; exact .app a b c
-    | lam a b c => have b := i1 (by omega) b; have c := i2 (by omega) c; unfold R.left at b; unfold R.right at c; rw [e] at a b c; exact .lam a b c
-    | pi a b c => have b := i1 (by omega) b; have c := i2 (by omega) c; unfold R.left at b; unfold R.right at c; rw [e] at a b c; exact .pi a b c
-    | bvar a | sort a | const a | other a => omega
-  | @letE t _ h1 | @proj t _ h1 | @leaf t _ h1 =>
-    have e := (h.nd t ht).symm
-    cases s with
-    | app a | lam a | pi a => omega
-    | bvar a => rw [e] at a ⊢; exact .bvar a
-    | sort a b => rw [e] at a b; exact .sort a b
-    | const a b c => rw [e] at a b c; exact .const a b c
-    | other a => rw [e] at a; exact .other a
-
-theorem Shown.arrays {Φ : Table} {record : Nat → Option Name} {out : Name → Bool} {bs : Layout.Base} {E : Nat → Name} {S : Nat → Tree}
-    (A : Arrays (Φ := Φ) record out M f b bs E S) (low : ∀ r ≤ constCount M, rd M .ck r = 1 → Layout.Kept M r → SharedTerm M (rd M .ct r)) :
-    Arrays (Φ := Φ) record out m f b bs E S := by
-  have ck := h.cols .ck (by simp)
-  have co := h.cols .co (by simp)
-  have ct := h.cols .ct (by simp)
-  have n8 := h.count (i := 8) (by decide)
-  have named : ∀ i, Layout.Named m i ↔ Layout.Named M i := fun i => by simp only [Layout.Named, co]
-  refine ⟨⟨A.own.none, ?_, ?_, fun i c hi => ?_⟩, fun r c hr => ?_, fun r hr hk hl => ?_, fun i hi hn => ?_, ?_, fun i hi => ?_, ?_⟩
-  · rw [h.owned (by decide)]; exact A.own.one
-  · rw [h.owned (by decide)]; exact A.own.zero
-  · rw [h.owned (Nat.lt_trans (List.getElem?_eq_some_iff.mp hi).1 (by decide))]; exact A.own.name i c hi
-  · rw [co]; exact A.outside r c hr
-  · rw [n8] at hr; rw [ck] at hk; rw [ct]
-    unfold Layout.Kept at hl; rw [h.view (by simp)] at hl
-    obtain ⟨c, v, l, h1, h2, h3, h4⟩ := A.stated r hr hk hl
-    obtain ⟨g1, g2⟩ := low r hr hk hl
-    exact ⟨c, v, l, h1, h2, h3, h.tree g2 g1 h4⟩
-  · rw [n8] at hi; rw [h.view (by simp)]
-    exact h.spelled (A.entry i hi ((named i).mp hn))
-  · rw [n8]; exact A.cover
-  · rw [n8] at hi
-    have := A.decl i hi
-    rwa [← co] at this
-  · rw [h.count (by decide)]; exact A.length
-
-end
 
 theorem wp_loose {I : Mem → Prop} {n : Nat} {s : Stmt} {Q : Mem → Loc → Prop} (h : R.wp P I n s Q m l) : R.wp P (fun _ => True) n s Q m l := by
   unfold R.wp at *; split at h <;> trivial
@@ -274,7 +216,10 @@ theorem gate_start {S : List R.Fn} (h : R.Shares P S) (h' : R.Spares P S Soulgem
     exact R.wp_mono this fun _ _ q => q.1
   obtain rfl : m₂ = m := Glue.of_wp (Q := fun m' _ => m' = m) (fun n => wp_loose (q n)) e₁
   obtain ⟨g, h₃⟩ := Ev.need_go h₂
-  obtain ⟨l₁, e₂⟩ := Ev.call_go h₃
+  obtain ⟨m₃, l₃, e₀, h₄⟩ := Ev.seq_go h₃
+  obtain ⟨h3, room⟩ := Glue.of_wp (Q := fun m' _ => m' = m₂ ∧ sumX m₂ (lastName m₂) ≤ ROOM) (fun n => sum_ok) e₀
+  subst m₃
+  obtain ⟨l₁, e₂⟩ := Ev.call_go h₄
   rw [hq] at e₂
   have kept : ∀ c, c ≠ .rr → c ≠ .ru → ∀ i, rd M₀ c i = rd m₂ c i := fun c a b i =>
     Glue.of_wp (Q := fun m' _ => rd m' c i = rd m₂ c i) (fun n => recrows_kept a b i) e₂
@@ -286,20 +231,25 @@ theorem gate_start {S : List R.Fn} (h : R.Shares P S) (h' : R.Spares P S Soulgem
       have b : m₁ ∈ ((P .again).exec P k m₂ (args [])).mem := by rw [e']; rfl
       exact ⟨a.1.trans (R.shared_fn h (hS _ (by decide)) m₁ b).but, ((R.spares_fn h' (hS _ (by decide)) m₁ b).2 35 (by decide) (by decide)).trans a.2⟩
   have rl : ∀ c, c ≠ .cu → ∀ i, rd M c i = rd m₁ c i := fun c a i => by simp only [rd, hc.cols c a]
-  have cu : ∀ i < 1024, rd M .cu i = rd m₁ .cu i := fun i hi => by
+  have cu : ∀ i < 16384, rd M .cu i = rd m₁ .cu i := fun i hi => by
     simp only [rd, Nat.mod_eq_of_lt (show i < 2 ^ 32 by omega), hc.cu i hi]
   have b : R.SharedBut M₀ M := by
-    refine late.1.trans ⟨fun c hc _ h => rl c h, cu, fun i _ _ => rl .gl (by decide) i, fun c hc => ?_, fun i _ => rl .rl (by decide) i⟩
+    refine late.1.trans ⟨fun c hc _ h => rl c h, cu, fun i _ _ => rl .gl (by decide) i, fun c hc => ?_, fun c hc i _ => rl c (by rcases hc with rfl | rfl <;> decide) i⟩
     rcases hc with rfl | rfl <;> exact fun i _ => rl _ (by decide) i
-  have e : Glue.ROW = 512 := rfl
-  refine ⟨M₀, ⟨_, _, _, hbl, e₁, e₂⟩, ⟨m₁, e₃, rl⟩, b, (rl .gl (by decide) _).trans late.2, (fresh_of g.2).other fun c hc i => (kept c ?_ ?_ i).symm,
-    fun c hc a b i => (kept c a b i).trans (hbl c hc i), ?_, h1, h2⟩
+  have e : Glue.ROW = 16382 := rfl
+  refine ⟨M₀, ⟨_, _, _, hbl, e₁, e₂⟩, ⟨m₁, e₃, rl⟩, b, (fresh_of g.2).other fun c hc i => (kept c ?_ ?_ i).symm,
+    fun c hc a b i => (kept c a b i).trans (hbl c hc i), ?_, ?_⟩
   · rintro rfl; revert hc; decide
   · rintro rfl; revert hc; decide
   · have g1 : rd m₂ .gl 137 = rd m₂ .cu ((rd m₂ .cu 0 + 1) % 2 ^ 64) := g.1
     rw [b.runs 0 (by decide)] at h2 ⊢
     rw [b.runs _ (by omega), kept .gl (by decide) (by decide), kept .cu (by decide) (by decide), kept .cu (by decide) (by decide), g1,
       Nat.mod_eq_of_lt (by have := kept .cu (by decide) (by decide) 0; omega)]
+  · have s : ∀ j, sumX M₀ j = sumX m₂ j := fun j => by
+      induction j with
+      | zero => exact kept .xb (by decide) (by decide) 0
+      | succ j ih => rw [sumX, sumX, ih, kept .xb (by decide) (by decide)]
+    rw [s, show lastName M₀ = lastName m₂ from kept .gl (by decide) (by decide) _]; exact room
 
 theorem gate_table {M₀ : Mem} (hs : Started P es M₀ M) {w : Nat → Tree} (S : R.Stores M₀ w f.decls) {v : Version} (hv : f.version = some v)
     (h147 : rd M₀ .gl 147 = GateW.code v) :
@@ -320,23 +270,18 @@ theorem gate_table {M₀ : Mem} (hs : Started P es M₀ M) {w : Nat → Tree} (S
 
 end
 
-theorem written_shown (m : Mem) (k : Nat) : Layout.written m k = shown m k := by
-  refine List.map_congr_left fun i _ => congrArg UInt8.ofNat ?_
-  show rd m .ou ((i * 2 ^ 0 % 2 ^ 64 + 0) % 2 ^ 64) = rd m .ou i
-  unfold rd; congr 2; omega
-
 section
-variable {tied : Frozen (rStore P ops ts) → Bytes → File → Prop}
+variable {tied : Frozen (rStore P ops ts) → Bytes → File → Prop} {about : ∀ {Φ : Table}, R.Fixed Φ → Frozen (rStore P ops ts) → Prop}
 
-theorem gate_ok (ht : ∀ F b f, tied F b f → Tied es F b f) : (program P ops ts es K tied About).GateOk := by
+theorem gate_ok (ht : ∀ F b f, tied F b f → Tied es F b f) : (program P ops ts es K tied about).GateOk := by
   rintro F b f T -
   obtain ⟨-, -, M₀, hs, ⟨w, S⟩, ⟨v, hv, h147⟩, -⟩ := ht F b f T
   obtain ⟨Φ, h, -⟩ := gate_table hs S hv h147
   exact ⟨Φ, h⟩
 
-theorem report_ok (hq : P .report = reportP) (hK : ∀ m₀ m, K m₀ m → Shown m₀ m) (ht : ∀ F b f, tied F b f → Tied es F b f) :
-    (program P ops ts es K tied About).ReportOk := by
-  refine reportOk (p := P) fun F b f Φ C t T hP hC hr => ?_
+theorem report_ok (hq : P .report = Report.reportP) (hp : Report.Procs P) (hK : ∀ m₀ m, K m₀ m → Report.Src m₀ m) (ht : ∀ F b f, tied F b f → Tied es F b f)
+    (ha : ∀ {Φ : Table} {C : R.Fixed Φ} {F}, about C F → About C F) : (program P ops ts es K tied about).ReportOk := by
+  refine reportOk (p := P) hp fun F b f Φ C t T hP hC hr => ?_
   obtain ⟨hr0, hl, M₀, hs, ⟨w, S⟩, ⟨v, hv, h147⟩, low⟩ := ht F b f T
   obtain ⟨Φ', h, h2, h3, -⟩ := gate_table hs S hv h147
   cases hP.unique_table h.toIsTable
@@ -344,17 +289,9 @@ theorem report_ok (hq : P .report = reportP) (hK : ∀ m₀ m, K m₀ m → Show
   rw [hq] at he
   obtain ⟨-, n, he⟩ := he
   have sh := hs.but.shown
-  have A := (sh.trans (hK _ _ hk)).arrays (GateR.tables S rfl h h2 h3 (b := b) (by rw [hs.length, hl, hr0])) low
-  rw [← sh.out, ← show (rStore P ops ts).out C = outAt F.mem from hC.about.2.2] at A
-  cases n with
-  | zero => cases he
-  | succ n =>
-    simp only [reportP, Stmt.exec, Stmt.step] at he
-    split at he
-    · next m₁ l₁ h1 =>
-      cases he
-      exact ⟨_, m, n + 1, args [], _, l₁, _, _, _, A, h1, written_shown _ _⟩
-    · next h1 => rw [he] at h1; exact absurd rfl (h1 _ _)
+  have A := GateR.tables S rfl h h2 h3 (b := b) (by rw [hs.length, hl, hr0]) low
+  rw [← shown_out sh, ← show (rStore P ops ts).out C = outAt F.mem from (ha hC.about).2.2] at A
+  exact ⟨_, _, m, n, args [], _, l, _, _, A, shown_trans sh (hK _ _ hk), he, rfl⟩
 
 end
 

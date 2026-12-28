@@ -6,12 +6,10 @@ public import Soulgem.Checker.Evaluate.WalkOk
 
 namespace Soulgem.R.Walk
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {Y : Fn → Stmt} {n : Nat} {m₀ m m' : Mem} {G₀ G G' : Ghost} {sp : Nat}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {Y : Fn → Stmt} {n : Nat} {m₀ m m' : Mem} {G₀ G G' : Ghost} {sp : Nat}
   {l₀ l l' : Loc} {S : Named B → Tree → Prop} {Q : Mem → Loc → Prop} {R q q' t e s : Nat}
 
-structure Went (m₀ : Mem) (G₀ : Ghost) (sp : Nat) (l₀ : Loc) (B : Blocks Φ) [Tabs B] (m : Mem) (G : Ghost) (l : Loc)
+structure Went (m₀ : Mem) (G₀ : Ghost) (sp : Nat) (l₀ : Loc) (B : Judge Φ) [Tabs B] (m : Mem) (G : Ghost) (l : Loc)
     (ys : List Nat) (m' : Mem) (l' : Loc) : Prop where
   base : Base m₀ G₀ sp l₀ B m' G l'
   more : More m G (l 6) m' G (l' 6)
@@ -59,7 +57,7 @@ theorem wp_params (V : Base m₀ G₀ sp l₀ B m G l) (H : Recs m G (vsp m₀) 
     obtain ⟨b1, b2, b3, b4, b5, b6, b7⟩ := h.resolve_left fun h => hc h.2.2
     refine wp_ite (fun ⟨c1, c2⟩ => ?_) fun _ => wp_seq (wp_set (wp_seq (wp_set (wp_set
       ⟨⟨((W.base.put (by decide)).put (by decide)).put (by decide), W.more, W.recs, fun y hy => ?_⟩, .inl ⟨rfl, rfl, rfl⟩⟩))))
-    swap
+    rotate_left
     · have hy' := hy
       simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hy
       simp only [set, hy, ite_false]; exact W.loc y hy'
@@ -132,7 +130,7 @@ theorem wp_fields {v nf : Nat} (V : Base m₀ G₀ sp l₀ B m G l) (H : Recs m 
     obtain ⟨b0, b1, b3, b4, b6, b7⟩ := h.resolve_left fun h => hc h.2
     refine wp_ite (fun c1 => ?_) fun _ => wp_seq (wp_set (wp_seq (wp_set (wp_set
       ⟨⟨((W.base.put (by decide)).put (by decide)).put (by decide), W.more, W.recs, fun y hy => ?_⟩, .inl ⟨rfl, rfl⟩⟩))))
-    swap
+    rotate_left
     · have hy' := hy
       simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hy
       simp only [set, hy, ite_false]; exact W.loc y hy'
@@ -190,7 +188,6 @@ structure Major (S : Named B → Tree → Prop) (m : Mem) (G : Ghost) (R q a v x
   kind : kind m v = 8
   name : G.name a = some c
   major : rr m a 0 ≠ 0
-  small : x < 2 ^ 34
   own : ru m x 0 = a
   con : ru m x 1 = rd m .va v
   fields : ru m x 2 ≤ cnt m v
@@ -287,10 +284,10 @@ theorem wp_rule [Forms B] {a v x : Nat} {c : Name} (V : Base m₀ G₀ sp l₀ B
     rw [List.take_append_drop] at r1
     have ea : (Tree.const c ls).apps (a₁ ++ mid ++ (Tree.const k' lk).apps as :: ys) =
         ((Tree.const c ls).apps (a₁ ++ mid ++ [(Tree.const k' lk).apps as])).apps ys := by
-      rw [← apps_append]; simp
+      rw [← Tree.apps_append]; simp
     rw [ea] at u5
     have r2 := u5.trans (red_head (r1 w.toWorld (u5.good hg).head) ys)
-    rw [← apps_append, List.append_assoc] at r2
+    rw [← Tree.apps_append, List.append_assoc] at r2
     exact ⟨u₂, ys, z7, (u3.more M₂ H hI.vals).more M₄ W₂.recs W₂.base.up.inv.vals, (r2.trans (z6 _)).trans (z8 _)⟩
   | blank h' | leaf _ h' | var h' | clo _ h' | happ _ h' | proj h' => have := h.kind; omega
 

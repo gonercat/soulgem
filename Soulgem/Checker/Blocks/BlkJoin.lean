@@ -8,53 +8,28 @@ public import Soulgem.Checker.Blocks.PutOwn
 
 namespace Soulgem
 
-open Metalean
-
 namespace Tree
-
-theorem reads_lift {s : Nat} {t : Tree} : ∀ {c i}, t.reads i → (t.lift s c).reads (if i < c then i else i + s) := by
-  have under {b : Tree} {c i} (h : (b.lift s (c + 1)).reads (if i + 1 < c + 1 then i + 1 else i + 1 + s)) :
-      (b.lift s (c + 1)).reads ((if i < c then i else i + s) + 1) := by
-    convert h using 1
-    split <;> split <;> omega
-  induction t with
-  | bvar j =>
-    intro c i h
-    cases (show j = i from h)
-    simp only [lift]; split <;> exact rfl
-  | atom | sort | const | lit => exact fun h => h
-  | app f a hf ha => exact fun h => h.imp hf ha
-  | lam A b hA hb | pi A b hA hb => exact fun h => h.imp hA fun h => under (hb h)
-  | letE A v b hA hv hb => exact fun h => h.imp hA (·.imp hv fun h => under (hb h))
-  | proj S i e he => exact fun h => he h
-
-theorem apps_append' (f : Tree) (as bs : List Tree) : f.apps (as ++ bs) = (f.apps as).apps bs := by
-  induction as generalizing f with
-  | nil => rfl
-  | cons a as ih => exact ih (.app f a)
 
 end Tree
 
 theorem Cxt.Has.unlift {Φ : Table} {D : Set Name} {Δ Δ' : Cxt} {t : Tree} {s : Nat} (h : Δ'.Has Φ D (t.lift s 0)) (hs : Δ'.length = Δ.length + s) :
     Δ.Has Φ D t :=
-  ⟨fun i hi => by have := h.reads _ (Tree.reads_lift (s := s) (c := 0) hi); simp at this; omega,
+  ⟨fun i hi => by have := h.reads (i + s) (Tree.lift_reads.mpr (.inr ⟨by omega, by rwa [Nat.add_sub_cancel]⟩)); omega,
     by rw [← Tree.lift_atoms s t 0]; exact h.atoms, by rw [← Tree.lift_consts (Φ := Φ) s t 0]; exact h.consts⟩
 
 namespace R.Blk
 
-open Metalean
-
-variable {Φ : Table} {D : Set Name} [Stat (theBlocks Φ)] [Need (theBlocks Φ)] [Tabs (theBlocks Φ)] {ps : List Name} {us : List RawLevel} {I : Nat}
+variable {Φ : Table} {D : Set Name} {B : Judge Φ} [B.Lawful] [Stat B] [Need B] [Tabs B] {ps : List Name} {us : List RawLevel} {I : Nat}
   {T : Nat → Option Tree} {b : Nat → Nat} {q : Nat} {m : Mem} {G : Ghost} {Γ : List Tree} {Δ : Cxt} {r : Nat}
 
-theorem has_of (hD : ∀ t, Sees (theBlocks Φ) m G I t → t.consts Φ ⊆ D) (hΔ : Δ.trees = Γ) {A v} (h : SortedAt (theBlocks Φ) ps us I Γ A v m G) :
+theorem has_of (hD : ∀ t, Sees B m G I t → t.consts Φ ⊆ D) (hΔ : Δ.trees = Γ) {A v} (h : SortedAt B ps us I Γ A v m G) :
     Δ.Has Φ D A := ⟨fun i hi => by have := h.1.2 i hi; rw [← hΔ] at this; simpa using this, h.1.1, hD _ h.2.2⟩
 
-theorem meets_of (hO : Owed m G (theBlocks Φ)) (hD : ∀ t, Sees (theBlocks Φ) m G I t → t.consts Φ ⊆ D) (hΔ : Δ.trees = Γ) {t u v}
-    (h : Meets (theBlocks Φ) ps us I Γ t u v m G) : MeetsIn Φ D (theBlocks Φ) ps us Δ t u := by
+theorem meets_of (hO : Due B m G I) (hD : ∀ t, Sees B m G I t → t.consts Φ ⊆ D) (hΔ : Δ.trees = Γ) {t u v}
+    (h : Meets B ps us I Γ t u v m G) : MeetsIn (Need.worlds B).says D ps us Δ t u := by
   refine ⟨?_, ⟨v, ?_⟩, has_of hD hΔ h.1⟩
-  · change EqIn _ _ _ Δ.trees _ _; rw [hΔ]; exact h.2 hO
-  · change SortIn _ _ _ Δ.trees _ _; rw [hΔ]; exact (h.1.2.1 hO).2
+  · change EqIn _ _ _ Δ.trees _ _; rw [hΔ]; exact h.2.1 hO
+  · change SortIn _ _ _ Δ.trees _ _ ∧ SortIn _ _ _ Δ.trees _ _; rw [hΔ]; exact ⟨(h.2.2.2.1 hO).2, (h.1.2.1 hO).2⟩
 
 def plains (E : List Tree) : Cxt := E.map (·, .plain)
 
@@ -131,7 +106,7 @@ section forms
 variable {F : Nat → Nat → Option Tree} {opens : Nat → List Tree → Prop} {place : Nat → Nat → Prop} {w f : Nat} {t : Tree}
 
 theorem form_arity {ar : Nat × Nat → Option Nat} (har : ∀ k, ClassOk b q k → ar k = some (b (typeCell b q k + 1)))
-    (h : FormSays (theBlocks Φ) ps us I T b q place w r f Γ t m G) : (formAt T b r f).Arity ar := by
+    (h : FormSays B ps us I T b q place w r f Γ t m G) : (formAt T b r f).Arity ar := by
   have h1 : (endAt T b r f).Arity ar := by
     have hk := h.kind
     unfold EndSays at hk
@@ -146,15 +121,15 @@ theorem form_arity {ar : Nat × Nat → Option Nat} (har : ∀ k, ClassOk b q k 
   | nil => exact h1
   | cons j js ih => exact ih
 
-theorem form_holds (hO : Owed m G (theBlocks Φ)) (hD : ∀ t, Sees (theBlocks Φ) m G I t → t.consts Φ ⊆ D) (hΔ : Fit b q Γ r Δ)
+theorem form_holds (hO : Due B m G I) (hD : ∀ t, Sees B m G I t → t.consts Φ ⊆ D) (hΔ : Fit b q Γ r Δ)
     (hp : ∀ K g s, place K g → ClassOk b q (g + 1, s) → ∃ C Ds, F g s = some C ∧ (∃ n ls, C = .const n ls) ∧ opens g Ds ∧
       tmAt T (b (b (K + 6) + s)) = C.apps Ds)
-    (h : FormSays (theBlocks Φ) ps us I T b q place w r f Γ t m G) :
-    (formAt T b r f).Holds Φ D (theBlocks Φ) ps us F opens (Γ.length - w) Δ t := by
+    (h : FormSays B ps us I T b q place w r f Γ t m G) :
+    (formAt T b r f).Holds (Need.worlds B).says D ps us F opens (Γ.length - w) Δ t := by
   have eL := h.kind
   have hT (j : Nat) : (Δ ++ plains (domsAt T b f j) : Cxt).trees = Γ ++ domsAt T b f j := by
     simp [Cxt.trees, plains, Function.comp_def, ← hΔ.trees]
-  suffices ∀ n j, j + n = b f → ((List.range' j n).foldr (fun j φ => .pi (piDom (piAt T b f j)) φ) (endAt T b r f)).Holds Φ D (theBlocks Φ) ps us F opens
+  suffices ∀ n j, j + n = b f → ((List.range' j n).foldr (fun j φ => .pi (piDom (piAt T b f j)) φ) (endAt T b r f)).Holds (Need.worlds B).says D ps us F opens
       (Γ.length - w + j) (Δ ++ plains (domsAt T b f j)) (restAt T b f t j) by
     have := this (b f) 0 (Nat.zero_add _)
     simpa [formAt_eq, List.range_eq_range', domsAt, plains, restAt] using this
@@ -200,8 +175,8 @@ theorem form_holds (hO : Owed m G (theBlocks Φ)) (hD : ∀ t, Sees (theBlocks �
     | _ + 2, ⟨⟨hu, _, ho, hc, _⟩, h1⟩ =>
       obtain ⟨C, Ds, h2, ⟨n, ls, rfl⟩, h3, h4⟩ := hp _ _ _ h1 hc
       refine ⟨hargs hu ho, .inr ⟨_, _, _, Ds, rfl, h2, h3, ?_⟩⟩
-      rw [h4, Tree.lift_apps'] at hu
-      rw [Tree.apps_append']
+      rw [h4, Tree.lift_apps] at hu
+      rw [Tree.apps_append]
       exact hu ▸ hm
 
 end forms
@@ -235,7 +210,7 @@ theorem ctorForms_get {c i : Nat} (h : i < b c) : (ctorForms T b c)[i]? = some (
 theorem ctor_field {i : Nat} (h : i < b c) : (ctorAt T b nx c).fields[i]? = some (tmAt T (b (b (c + 1) + 2 * i))) := by
   simp [ctorAt, teleAt_get h]
 
-theorem ctor_fit (hΔ : Fit b q Γ r Δ) (h : CtorSays (theBlocks Φ) ps us I T b q place n s nx r u c Γ m G) {i : Nat} (hi : i ≤ b c) :
+theorem ctor_fit (hΔ : Fit b q Γ r Δ) (h : CtorSays B ps us I T b q place n s nx r u c Γ m G) {i : Nat} (hi : i ≤ b c) :
     Fit b q (Γ ++ (ctorAt T b nx c).fields.take i) (b (c + 4)) (Δ ++ Cxt.fields (ctorAt T b nx c) (ctorForms T b c) i) := by
   have el : (ctorForms T b c).length = (ctorAt T b nx c).fields.length := by rw [ctorForms_length, ctorAt_length]
   have eL := hΔ.length
@@ -326,23 +301,20 @@ theorem types_fit (hΔ : Fit b q Γ r Δ) {g n p r' : Nat} (h : ∀ s < n, tmAt 
       have := hg g' rfl
       exact ⟨this.1, Nat.lt_of_lt_of_le (by omega) this.2⟩
 
-structure Insts (Φ : Table) (D : Set Name) (T : Nat → Option Tree) (b : Nat → Nat) (q : Nat) : Prop where
+structure Insts (Φ : Table) (T : Nat → Option Tree) (b : Nat → Nat) (q : Nat) : Prop where
   former : ∀ g < b (q + 6), ∀ s < b (listed b q g + 3), ∃ C, (skelAt T b q).former Φ g s = some C ∧
     tmAt T (b (b (listed b q g + 6) + s)) = C.apps (instAt T b (listed b q g)).params
-  has : ∀ g < b (q + 6), ∀ P ∈ (instAt T b (listed b q g)).params, (skelAt T b q).base.Has Φ D P
 
 section place
 
-variable {group : (n p r u : Nat) → List Tree → Mem → Ghost → Prop} {K g : Nat}
+variable {K g : Nat}
 
-theorem place_former (h : PlaceSays (theBlocks Φ) ps us I T b q group r Γ m G K g) {s : Nat} (hs : s < b (K + 3)) :
+theorem place_former (h : OccSays B ps us I T b q r Γ m G K g) {s : Nat} (hs : s < b (K + 3)) :
     ∃ B t, Φ.decl (instAt T b (listed b q g)).head = some (.block B) ∧ B.types[s]? = some t ∧
       (skelAt T b q).former Φ g s = some (.const t.name (instAt T b (listed b q g)).levels) ∧
       tmAt T (b (b (K + 6) + s)) = (Tree.const t.name (instAt T b (listed b q g)).levels).apps (instAt T b K).params ∧
-      b (b (K + 4) + 16 * s + 1) = t.nindices := by
-  obtain ⟨B, h1, _, h2, _⟩ := h.record
-  obtain ⟨B', h3, _, h4, _⟩ := h.heads
-  cases h1.symm.trans h3
+      b (b (listed b q g + 4) + 16 * s + 1) = t.nindices := by
+  obtain ⟨B, h1, _, h2, h4, _⟩ := h.heads
   have e1 : (instAt T b K).head = (instAt T b (listed b q g)).head := by simp only [instAt, h.inst.2.1]
   have e2 : (instAt T b K).levels = (instAt T b (listed b q g)).levels := by simp only [instAt, h.inst.2.1]
   have hs' : s < B.types.length := by rw [h2]; simpa [instAt, ownAt] using hs
@@ -352,16 +324,16 @@ theorem place_former (h : PlaceSays (theBlocks Φ) ps us I T b q group r Γ m G 
   refine ⟨B, _, h1, List.getElem?_eq_getElem hs', ?_, h5⟩
   simp [DSkel.former, insts_at h.inst.1, h1, List.getElem?_eq_getElem hs']
 
-theorem place_has (hD : ∀ t, Sees (theBlocks Φ) m G I t → t.consts Φ ⊆ D) (hΔ : Δ.trees = Γ)
-    (h : PlaceSays (theBlocks Φ) ps us I T b q group r Γ m G K g) : ∀ t ∈ (instAt T b K).params, Δ.Has Φ D t := by
+theorem place_has (hD : ∀ t, Sees B m G I t → t.consts Φ ⊆ D) (hΔ : Δ.trees = Γ)
+    (h : OccSays B ps us I T b q r Γ m G K g) : ∀ t ∈ (instAt T b K).params, Δ.Has Φ D t := by
   obtain ⟨_, t, _, _, _, h1, _⟩ := place_former h h.typed.1
   rw [Nat.add_zero] at h1
   refine Cxt.Has.args (f := .const t.name (instAt T b (listed b q g)).levels) ?_
   rw [← h1]
   exact ⟨fun i hi => by have := h.typed.2.1.2 i hi; rw [← hΔ] at this; simpa using this, h.typed.2.1.1, hD _ h.typed.2.2.2⟩
 
-omit [Stat (theBlocks Φ)] [Need (theBlocks Φ)] [Tabs (theBlocks Φ)] in
-theorem closer_eq (hL : Insts Φ D T b q) (hΔ : Fit b q Γ r Δ) {i : Nat} (hi : i < Δ.length) :
+omit [Stat B] [Need B] [Tabs B] in
+theorem closer_eq (hL : Insts Φ T b q) (hΔ : Fit b q Γ r Δ) {i : Nat} (hi : i < Δ.length) :
     (skelAt T b q).closer Φ Δ i = closerAt T b q r Γ.length i := by
   have h0 := hΔ.role_at hi
   have h1 := hΔ.cls (Δ.length - 1 - i) (by omega)
@@ -381,27 +353,32 @@ theorem closer_eq (hL : Insts Φ D T b q) (hΔ : Fit b q Γ r Δ) {i : Nat} (hi 
       simp only [h2, h5, insts_at h3]
       exact h6.symm
 
-theorem place_at (hO : Owed m G (theBlocks Φ)) (hD : ∀ t, Sees (theBlocks Φ) m G I t → t.consts Φ ⊆ D) (hL : Insts Φ D T b q)
-    (hΔ : Fit b q Γ r Δ) (h : PlaceSays (theBlocks Φ) ps us I T b q group r Γ m G K g) :
-    (skelAt T b q).PlaceAt Φ D ps us Δ g (instAt T b (listed b q g)) (instAt T b K).params (instAt T b K).group := by
-  have e1 : (instAt T b K).head = (instAt T b (listed b q g)).head := by simp only [instAt, h.inst.2.1]
-  have e2 : (instAt T b K).levels = (instAt T b (listed b q g)).levels := by simp only [instAt, h.inst.2.1]
+theorem occ_at (hO : Due B m G I) (hD : ∀ t, Sees B m G I t → t.consts Φ ⊆ D) (hL : Insts Φ T b q)
+    (hΔ : Fit b q Γ r Δ) (h : OccSays B ps us I T b q r Γ m G K g) :
+    (skelAt T b q).OccAt (Need.worlds B).says D ps us Δ g (instAt T b (listed b q g)) (instAt T b K).params := by
   have hh := place_has hD hΔ.trees h
   have eT : Δ.map Prod.fst = Γ := hΔ.trees
-  refine ⟨?_, ?_, hh, ?_, fun A hA => ?_⟩
-  · have := h.record
-    unfold RecordOk at this
-    rwa [e1, e2] at this
+  refine ⟨?_, hh, ?_⟩
   · obtain ⟨_, t, _, _, h1, h2, _⟩ := place_former h h.typed.1
     rw [Nat.add_zero] at h2
     exact ⟨0, _, h1, by rw [← h2, eT]; exact h.typed.2.2.1 hO⟩
   · refine List.forall₂_iff_get.mpr ⟨by simp [instAt, h.inst.2.2.1], fun i h1 h2 => ?_⟩
     have hi : i < b (K + 1) := by simpa [instAt] using h1
-    refine ⟨_, ?_, hL.has g h.inst.1 _ (List.get_mem _ _), .inl rfl⟩
     have h3 := h.params i hi
     have h4 := hh (tmAt T (b (b (K + 2) + i))) (List.mem_map.mpr ⟨i, List.mem_range.mpr hi, rfl⟩)
     rw [Tree.put_congr (W' := closerAt T b q r Γ.length) fun j hj => closer_eq hL hΔ (h4.reads j (by simpa [instAt] using hj))]
     simpa [instAt] using h3
+
+theorem place_at (hO : Due B m G I) (hD : ∀ t, Sees B m G I t → t.consts Φ ⊆ D) (hL : Insts Φ T b q)
+    (hΔ : Fit b q Γ r Δ) (h : PlaceSays B ps us I T b q r Γ m G K g) :
+    (skelAt T b q).PlaceAt (Need.worlds B).says D ps us Δ g (instAt T b (listed b q g)) (instAt T b K).params (instAt T b K).group := by
+  have e1 : (instAt T b K).head = (instAt T b (listed b q g)).head := by simp only [instAt, h.inst.2.1]
+  have e2 : (instAt T b K).levels = (instAt T b (listed b q g)).levels := by simp only [instAt, h.inst.2.1]
+  have eT : Δ.map Prod.fst = Γ := hΔ.trees
+  refine { occ_at hO hD hL hΔ h.toOccSays with block := ?_, fixed := fun A hA => ?_, sorts := fun s A hA => ?_ }
+  · have := h.record
+    unfold RecordOk at this
+    rwa [e1, e2] at this
   · obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hA
     have hs := List.mem_range.mp hs
     obtain ⟨h1, h2, h3⟩ := h.own s hs
@@ -412,77 +389,73 @@ theorem place_at (hO : Owed m G (theBlocks Φ)) (hD : ∀ t, Sees (theBlocks Φ)
     have := hΔ.only (P := RRole.Fixed) (E := []) trivial (role_fixed _) (t := tmAt T (b (b (K + 4) + 16 * s)))
       (fun i hi => by have := h5.reads i hi; rw [hΔ.length]; simpa using this) (by simpa using h2)
     simpa [plains] using this
+  · have hs : s < b (K + 3) := by simpa [instAt, ownAt] using (List.getElem?_eq_some_iff.mp hA).1
+    obtain ⟨h1, _, h3⟩ := h.own s hs
+    obtain rfl : A = tmAt T (b (b (K + 4) + 16 * s)) := Option.some.inj (hA.symm.trans (ownAt_get hs))
+    refine ⟨lvAt T (b (b (K + 4) + 16 * s + 8)), ?_⟩
+    have h4 : (Cxt.types (g + 1) (instAt T b K).group.own).trees = boundAt T b (b (K + 3)) (b (K + 4)) := types_trees fun s hs => (h.own s hs).1
+    rw [List.map_append, eT, List.map_take, show List.map Prod.fst _ = _ from h4, ← h1]
+    exact (h3.2.1 hO).2
 
-theorem place_fit (hΔ : Fit b q Γ r Δ) (h : PlaceSays (theBlocks Φ) ps us I T b q group r Γ m G K g) :
+theorem place_fit (hΔ : Fit b q Γ r Δ) (h : PlaceSays B ps us I T b q r Γ m G K g) :
     Fit b q (Γ ++ boundAt T b (b (K + 3)) (b (K + 4))) (b (K + 5)) (Δ ++ Cxt.types (g + 1) (instAt T b K).group.own) :=
   types_fit hΔ (fun s hs => (h.own s hs).1) h.outer h.inner h.small.le fun g' e => by cases e; exact ⟨h.inst.1, h.inst.2.2.2.le⟩
 
 end place
 
-theorem group_holds (hO : Owed m G (theBlocks Φ)) (hD : ∀ t, Sees (theBlocks Φ) m G I t → t.consts Φ ⊆ D) (hL : Insts Φ D T b q) :
-    ∀ depth {Δ : Cxt} {g n p r u : Nat} {Γ : List Tree} {o : List Tree}, Fit b q Γ r (Δ ++ Cxt.types g o) →
-      GroupSays (theBlocks Φ) ps us I T b q depth n p r u Γ m G →
-      (skelAt T b q).Holds Φ D ps us depth Δ g ⟨o, eachCtor b (ctorAt T b) n p⟩ (eachCtor b (fun _ => ctorForms T b) n p)
-  | 0, _, _, _, _, _, _, _, _, _, h => h
-  | depth + 1, Δ, g, n, p, r, u, Γ, o, hΔ, h => by
-    intro s c C hC
-    obtain ⟨hs, hc, rfl⟩ := eachCtor_get hC
-    have h1 := h s hs c hc
-    set c' := b (p + 16 * s + 4) + 16 * c with ec
-    set nx := b (p + 16 * s + 1) with en
-    have hr := hΔ.congr (r' := b (c' + 4)) h1.outer
-    have lF : (ctorAt T b nx c').fields.length = b c' := ctorAt_length ..
-    refine ⟨ctorForms T b c', eachCtor_at _ hs hc, by rw [ctorForms_length, lF], fun f t ψ ht hψ => ?_, fun t ht => ?_⟩
-    · have hf : f < b c' := lF ▸ (List.getElem?_eq_some_iff.mp ht).1
-      cases (ctor_field hf).symm.trans ht
-      cases (ctorForms_get hf).symm.trans hψ
-      have h2 := ctor_fit hΔ h1 hf.le
-      refine ⟨?_, ?_⟩
-      · have := (h1.tele f _ (teleAt_get hf)).1
-        rw [List.map_take] at this
-        exact has_of hD h2.trees this
-      · have h3 := h1.forms f hf
-        have h4 := form_holds (F := (skelAt T b q).former Φ) (opens := fun g' Ds => ∃ J o', (skelAt T b q).insts[g']? = some J ∧
-          (skelAt T b q).PlaceAt Φ D ps us (Δ ++ Cxt.types g o) g' J Ds o' ∧
-          (skelAt T b q).Holds Φ D ps us depth (Δ ++ Cxt.types g o) (g' + 1) o' (J.forms.map fun Φs => Φs.map fun φ =>
-            φ.zipIdx.map fun x => x.1.lift (Δ.length + o.length - (skelAt T b q).base.length) x.2)) hO hD h2 (fun K g' s' hK hs' => ?_) h3
-        · convert h4 using 1
-          rw [List.length_append, List.length_take, lF]; omega
-        · obtain ⟨_, t, _, _, h5, h6, _⟩ := place_former hK (hK.inst.2.2.2 ▸ hs'.2)
-          refine ⟨_, _, h5, ⟨_, _, rfl⟩, ⟨_, _, insts_at hK.inst.1, place_at hO hD hL hr hK, ?_⟩, h6⟩
-          have h7 := group_holds hO hD hL depth (place_fit hr hK) hK.group
-          have h8 := hK.forms
-          rw [hΔ.length, List.length_append, Cxt.types_length, ← base_length (T := T)] at h8
-          change DSkel.Holds _ _ _ _ _ _ _ _ _ (liftForms _ (instAt T b (b (q + 7) + 16 * g')).forms)
-          rw [← h8]
-          exact h7
-    · have h2 := ctor_fit hΔ h1 (Nat.le_refl _)
-      have e1 : (ctorAt T b nx c').fields.take (b c') = (teleAt T b (b (c' + 1)) (b c')).map Prod.fst := List.take_of_length_le lF.le
-      rw [lF]
-      have h3 : Cxt.Has Φ D (Δ ++ Cxt.types g o ++ Cxt.fields (ctorAt T b nx c') (ctorForms T b c') (b c')) (tmAt T (b (c' + 3))) :=
-        has_of hD (by rw [h2.trees, e1]) h1.result
-      obtain ⟨h4, _, h5⟩ := h1.target
-      have h6 := (h4 ▸ h3).args t ht
-      refine ⟨h6, ?_⟩
-      have l1 : (Γ ++ (ctorAt T b nx c').fields.take (b c')).length = Γ.length + b c' := by rw [List.length_append, List.length_take, lF, Nat.min_self]
-      have := h2.only (P := RRole.Fixed) (E := []) trivial (role_fixed _) (t := t)
-        (fun i hi => by have := h6.reads i hi; rw [h2.length]; simpa using this) (by rw [l1]; simpa using h5 t ht)
-      simpa [plains] using this
+theorem group_holds (hO : Due B m G I) (hD : ∀ t, Sees B m G I t → t.consts Φ ⊆ D) (hL : Insts Φ T b q) :
+    ∀ {Δ : Cxt} {g n p r u : Nat} {Γ : List Tree} {o : List Tree}, Fit b q Γ r (Δ ++ Cxt.types g o) →
+      GroupSays B ps us I T b q n p r u Γ m G →
+      (skelAt T b q).Holds (Need.worlds B).says D ps us Δ g ⟨o, eachCtor b (ctorAt T b) n p⟩ (eachCtor b (fun _ => ctorForms T b) n p) := by
+  intro Δ g n p r u Γ o hΔ h
+  intro s c C hC
+  obtain ⟨hs, hc, rfl⟩ := eachCtor_get hC
+  have h1 := h s hs c hc
+  set c' := b (p + 16 * s + 4) + 16 * c with ec
+  set nx := b (p + 16 * s + 1) with en
+  have hr := hΔ.congr (r' := b (c' + 4)) h1.outer
+  have lF : (ctorAt T b nx c').fields.length = b c' := ctorAt_length ..
+  refine ⟨ctorForms T b c', eachCtor_at _ hs hc, by rw [ctorForms_length, lF], fun f t ψ ht hψ => ?_, fun t ht => ?_⟩
+  · have hf : f < b c' := lF ▸ (List.getElem?_eq_some_iff.mp ht).1
+    cases (ctor_field hf).symm.trans ht
+    cases (ctorForms_get hf).symm.trans hψ
+    have h2 := ctor_fit hΔ h1 hf.le
+    refine ⟨?_, ?_⟩
+    · have := (h1.tele f _ (teleAt_get hf)).1
+      rw [List.map_take] at this
+      exact has_of hD h2.trees this
+    · have h3 := h1.forms f hf
+      have h4 := form_holds (F := (skelAt T b q).former Φ) (opens := fun g' Ds => ∃ J, (skelAt T b q).insts[g']? = some J ∧
+        (skelAt T b q).OccAt (Need.worlds B).says D ps us (Δ ++ Cxt.types g o) g' J Ds) hO hD h2 (fun K g' s' hK hs' => ?_) h3
+      · convert h4 using 1
+        rw [List.length_append, List.length_take, lF]; omega
+      · obtain ⟨_, t, _, _, h5, h6, _⟩ := place_former hK (hK.inst.2.2.2 ▸ hs'.2)
+        exact ⟨_, _, h5, ⟨_, _, rfl⟩, ⟨_, insts_at hK.inst.1, occ_at hO hD hL hr hK⟩, h6⟩
+  · have h2 := ctor_fit hΔ h1 (Nat.le_refl _)
+    have e1 : (ctorAt T b nx c').fields.take (b c') = (teleAt T b (b (c' + 1)) (b c')).map Prod.fst := List.take_of_length_le lF.le
+    rw [lF]
+    have h3 : Cxt.Has Φ D (Δ ++ Cxt.types g o ++ Cxt.fields (ctorAt T b nx c') (ctorForms T b c') (b c')) (tmAt T (b (c' + 3))) :=
+      has_of hD (by rw [h2.trees, e1]) h1.result
+    obtain ⟨h4, _, h5⟩ := h1.target
+    have h6 := (h4 ▸ h3).args t ht
+    refine ⟨h6, ?_⟩
+    have l1 : (Γ ++ (ctorAt T b nx c').fields.take (b c')).length = Γ.length + b c' := by rw [List.length_append, List.length_take, lF, Nat.min_self]
+    have := h2.only (P := RRole.Fixed) (E := []) trivial (role_fixed _) (t := t)
+      (fun i hi => by have := h6.reads i hi; rw [h2.length]; simpa using this) (by rw [l1]; simpa using h5 t ht)
+    simpa [plains] using this
 
-theorem group_arity {ar : Nat × Nat → Option Nat} (har : ∀ k, ClassOk b q k → ar k = some (b (typeCell b q k + 1))) {depth n p r u : Nat}
-    (h : GroupSays (theBlocks Φ) ps us I T b q depth n p r u Γ m G) :
+theorem group_arity {ar : Nat × Nat → Option Nat} (har : ∀ k, ClassOk b q k → ar k = some (b (typeCell b q k + 1))) {n p r u : Nat}
+    (h : GroupSays B ps us I T b q n p r u Γ m G) :
     ∀ Φs ∈ eachCtor b (fun _ => ctorForms T b) n p, ∀ φ ∈ Φs, ∀ ψ ∈ φ, ψ.Arity ar := by
   intro Φs h1 φ h2 ψ h3
   obtain ⟨s, hs, rfl⟩ := List.mem_map.mp h1
   obtain ⟨c, hc, rfl⟩ := List.mem_map.mp h2
   obtain ⟨i, hi, rfl⟩ := List.mem_map.mp h3
-  cases depth with
-  | zero => exact h.elim
-  | succ depth => exact form_arity har ((h s (List.mem_range.mp hs) c (List.mem_range.mp hc)).forms i (List.mem_range.mp hi))
+  exact form_arity har ((h s (List.mem_range.mp hs) c (List.mem_range.mp hc)).forms i (List.mem_range.mp hi))
 
 section block
 
-variable (h : BlockSays (theBlocks Φ) ps us I T b q m G)
+variable (h : BlockSays B ps us I T b q m G)
 
 theorem paramCxt_trees : (skelAt T b q).paramCxt.trees = paramsAt T b q := by simp [DSkel.paramCxt, skelAt, paramsAt, Cxt.trees, Function.comp_def]
 
@@ -501,29 +474,26 @@ theorem base_fit : Fit b q (baseAt T b q) (b (q + 8)) (skelAt T b q).base := by
   have l : (paramsAt T b q).length = b (q + 1) := by simp [paramsAt, tele_len]
   exact types_fit (param_fit h) (fun s hs => (h.types s hs).2.2.1) (fun _ _ => rfl) (by rw [l]; exact h.inner) h.small.le nofun
 
-theorem block_insts (hD : ∀ t, Sees (theBlocks Φ) m G I t → t.consts Φ ⊆ D) : Insts Φ D T b q where
+theorem block_insts : Insts Φ T b q where
   former g hg s hs := by
-    obtain ⟨_, h1⟩ := h.insts g hg
+    have h1 := (h.insts g hg).toOccSays
     obtain ⟨_, t, _, _, h2, h3, _⟩ := place_former h1 hs
     exact ⟨_, h2, h3⟩
-  has g hg := by
-    obtain ⟨_, h1⟩ := h.insts g hg
-    exact place_has hD (base_fit h).trees h1
 
 theorem block_arity (k : Nat × Nat) (hk : ClassOk b q k) : (skelAt T b q).arity Φ k = some (b (typeCell b q k + 1)) := by
   obtain ⟨_ | g, s⟩ := k
   · have hk : s < b (q + 3) := hk
     simp [DSkel.arity, skelAt, hk, tele_len, typeCell]
   · obtain ⟨hg, hs⟩ : g < b (q + 6) ∧ s < b (listed b q g + 3) := hk
-    obtain ⟨_, h1⟩ := h.insts g hg
+    have h1 := (h.insts g hg).toOccSays
     obtain ⟨B, t, h2, h3, _, _, h4⟩ := place_former h1 hs
     simp only [DSkel.arity, insts_at hg, Option.bind_some, h2, h3, Option.map_some, typeCell, h4]
 
-theorem BlockSays.groups (hO : Owed m G (theBlocks Φ)) (hD : ∀ t, Sees (theBlocks Φ) m G I t → t.consts Φ ⊆ D) :
-    (skelAt T b q).Groups Φ D ps us := by
-  have hL := block_insts h hD
+theorem BlockSays.groups (hO : Due B m G I) (hD : ∀ t, Sees B m G I t → t.consts Φ ⊆ D) :
+    (skelAt T b q).Groups (Need.worlds B).says D ps us := by
+  have hL := block_insts h
   have hB := base_fit h
-  refine ⟨fun p A hA => ?_, fun A hA => ?_, fun φs hφ => ?_, ?_, fun g J hJ => ?_⟩
+  refine ⟨fun p A hA => ?_, fun A hA => ?_, fun s A hA => ?_, fun φs hφ => ?_, ?_, fun g J hJ => ?_⟩
   · obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.mp ((List.getElem?_map ..).symm.trans hA)
     exact has_of hD (by simp [Cxt.trees, DSkel.paramCxt, skelAt, List.map_take, Function.comp_def]) (h.params p x hx).1
   · obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hA
@@ -532,20 +502,24 @@ theorem BlockSays.groups (hO : Owed m G (theBlocks Φ)) (hD : ∀ t, Sees (theBl
     have h4 : Cxt.Has Φ D ((skelAt T b q).paramCxt ++ plains ((boundAt T b (b (q + 3)) (b (q + 4))).take s)) (tmAt T (b (b (q + 4) + 16 * s + 6))) :=
       has_of hD (by rw [← paramCxt_trees]; simp [Cxt.trees, plains, Function.comp_def]) h2
     exact (h1 ▸ h4).unlift (by simp [plains, boundAt]; omega)
+  · have hs : s < b (q + 3) := by simpa [skelAt, ownAt] using (List.getElem?_eq_some_iff.mp hA).1
+    obtain rfl : A = tmAt T (b (b (q + 4) + 16 * s)) := Option.some.inj (hA.symm.trans (ownAt_get hs))
+    obtain ⟨_, _, h1, h2⟩ := h.types s hs
+    refine ⟨lvAt T (b (b (q + 4) + 16 * s + 8)), ?_⟩
+    have h4 : (Cxt.types 0 (skelAt T b q).own).trees = boundAt T b (b (q + 3)) (b (q + 4)) := types_trees fun s hs => (h.types s hs).2.2.1
+    rw [List.map_append, show List.map Prod.fst (skelAt T b q).paramCxt = _ from paramCxt_trees, List.map_take, show List.map Prod.fst _ = _ from h4, ← h1]
+    exact (h2.2.1 hO).2
   · rcases List.mem_cons.mp hφ with rfl | hφ
-    · obtain ⟨_, h1⟩ := h.own
-      exact group_arity (block_arity h) h1
+    · exact group_arity (block_arity h) h.own
     · obtain ⟨J, hJ, rfl⟩ := List.mem_map.mp hφ
       obtain ⟨g, hg⟩ := List.mem_iff_getElem?.mp hJ
       obtain ⟨hg', rfl⟩ := insts_get' hg
-      obtain ⟨_, h1⟩ := h.insts g hg'
-      exact group_arity (block_arity h) h1.group
-  · obtain ⟨depth, h1⟩ := h.own
-    exact ⟨depth, group_holds hO hD hL depth hB h1⟩
+      exact group_arity (block_arity h) (h.insts g hg').group
+  · exact group_holds hO hD hL hB h.own
   · obtain ⟨hg, rfl⟩ := insts_get' hJ
-    obtain ⟨depth, h1⟩ := h.insts g hg
-    obtain ⟨B, t, h2, h3, _, h4, _⟩ := place_former h1 h1.typed.1
-    refine ⟨?_, place_at hO hD hL hB h1, ⟨depth, group_holds hO hD hL depth (place_fit hB h1) h1.group⟩, fun B' hB' => ?_⟩
+    have h1 := h.insts g hg
+    obtain ⟨B, t, h2, h3, _, h4, _⟩ := place_former h1.toOccSays h1.typed.1
+    refine ⟨?_, place_at hO hD hL hB h1, group_holds hO hD hL (place_fit hB h1) h1.group, fun B' hB' => ?_⟩
     · have h5 : t.name ∈ (RawDecl.block B).declares (instAt T b (listed b q g)).head := by
         simp only [RawDecl.declares, RawBlock.names, List.mem_append, List.mem_map]
         exact .inl (.inl ⟨t, List.mem_of_getElem? h3, rfl⟩)
@@ -554,22 +528,21 @@ theorem BlockSays.groups (hO : Owed m G (theBlocks Φ)) (hD : ∀ t, Sees (theBl
       rw [Nat.add_zero] at h4
       rw [h4, Tree.consts_apps]
       exact .inl rfl
-    · obtain ⟨B₁, h6, h7, _, h8⟩ := h1.heads
+    · obtain ⟨B₁, h6, h7, _, _, h8⟩ := h1.heads
       cases h6.symm.trans hB'
       exact ⟨h7, h8⟩
 
 theorem block_ctor {s c : Nat} {C} (hC : DGroup.ctor ⟨(skelAt T b q).own, (skelAt T b q).ctors⟩ s c = some C) :
     s < b (q + 3) ∧ c < b (b (q + 4) + 16 * s + 3) ∧
       C = ctorAt T b (b (b (q + 4) + 16 * s + 1)) (b (b (q + 4) + 16 * s + 4) + 16 * c) ∧
-      ∃ place, CtorSays (theBlocks Φ) ps us I T b q place (b (q + 3)) s (b (b (q + 4) + 16 * s + 1)) (b (q + 8)) (b (q + 5))
+      ∃ place, CtorSays B ps us I T b q place (b (q + 3)) s (b (b (q + 4) + 16 * s + 1)) (b (q + 8)) (b (q + 5))
         (b (b (q + 4) + 16 * s + 4) + 16 * c) (baseAt T b q) m G := by
   obtain ⟨hs, hc, rfl⟩ := eachCtor_get hC
-  obtain ⟨_ | depth, h1⟩ := h.own
-  · exact h1.elim
+  have h1 := h.own
   · exact ⟨hs, hc, rfl, _, h1 s hs c hc⟩
 
-theorem BlockSays.typing (hO : Owed m G (theBlocks Φ)) (hD : ∀ t, Sees (theBlocks Φ) m G I t → t.consts Φ ⊆ D) (h0 : T noBound = none) :
-    (skelAt T b q).Typing Φ D ps us := by
+theorem BlockSays.typing (hO : Due B m G I) (hD : ∀ t, Sees B m G I t → t.consts Φ ⊆ D) (h0 : T noBound = none) :
+    (skelAt T b q).Typing (Need.worlds B).says D ps us := by
   have hu : b (q + 5) ≠ noBound := fun e => by
     obtain ⟨l, h1, _⟩ := h.level
     rw [e, h0] at h1
@@ -602,7 +575,7 @@ theorem BlockSays.typing (hO : Owed m G (theBlocks Φ)) (hD : ∀ t, Sees (theBl
         eachCtor_at (fun _ => levelsAt T b) hs hc
       rw [h7]
       simp [levelsAt, teleAt_get hf']
-    · exact (h2.2 hO hu).imp id fun h3 ℓ lv ν => h3 lv ν
+    · exact h2.2 hO hu
     · have := (h2.1.2.1 hO).2
       rw [List.map_take] at this
       rw [(base_fit h).trees]
@@ -632,11 +605,11 @@ theorem BlockSays.typing (hO : Owed m G (theBlocks Φ)) (hD : ∀ t, Sees (theBl
     · intro φ hφ ψ hψ
       obtain ⟨_, _, rfl⟩ := eachCtor_get (F := fun _ => ctorForms T b) hφ
       exact h4 ψ hψ
-    · intro l hl ℓ lv ν
+    · intro l hl
       have h7 : ((skelAt T b q).levels[s]?).bind (·[0]?) = some (levelsAt T b (b (b (q + 4) + 16 * s + 4) + 16 * 0)) :=
         eachCtor_at (fun _ => levelsAt T b) hs (by omega)
       rw [h7] at hl
-      exact h5 l hl lv ν
+      exact h5 l hl
 
 end block
 

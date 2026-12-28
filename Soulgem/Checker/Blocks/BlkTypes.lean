@@ -6,9 +6,7 @@ public import Soulgem.Checker.Blocks.BlkClose
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Stat B] [Need B] [Tabs B] {P : Fn → Stmt} {n : Nat} {m : Mem} {G : Ghost} {l : Loc} {I : Nat}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Stat B] [Need B] [Tabs B] {P : Fn → Stmt} {n : Nat} {m : Mem} {G : Ghost} {l : Loc} {I : Nat}
   {ps : List Name} {us : List RawLevel} {b : Nat → Nat} {S : List Fn}
 
 theorem boundAt_length {T : Nat → Option Tree} {n p : Nat} : (boundAt T b n p).length = n := by simp [boundAt]
@@ -22,7 +20,7 @@ theorem boundAt_succ {T : Nat → Option Tree} {p s : Nat} : boundAt T b (s + 1)
 def Holds3 (b : Nat → Nat) (l : Loc) (ys : List Nat) (e : Exp) (v : Nat) : Prop :=
   ∀ (m : Mem) (l' : Loc), (∀ i, rd m .bs i = b i) → (∀ y, y ∉ ys → l' y = l y) → e.eval m l' = v
 
-def TypeOk (B : Blocks Φ) [Stat B] [Need B] [Tabs B] (ps : List Name) (us : List RawLevel) (I : Nat) (T : Nat → Option Tree) (b : Nat → Nat) (Γ : List Tree)
+def TypeOk (B : Judge Φ) [Stat B] [Need B] [Tabs B] (ps : List Name) (us : List RawLevel) (I : Nat) (T : Nat → Option Tree) (b : Nat → Nat) (Γ : List Tree)
     (r p s : Nat) (m : Mem) (G : Ghost) : Prop :=
   tmAt T (b (p + 16 * s + 6)) = (tmAt T (b (p + 16 * s))).lift s 0 ∧ OnlyAt b Γ.length r 2 Γ.length (tmAt T (b (p + 16 * s))) ∧
     SortedAt B ps us I (Γ ++ boundAt T b s p) (tmAt T (b (p + 16 * s + 6))) (lvAt T (b (p + 16 * s + 8))) m G

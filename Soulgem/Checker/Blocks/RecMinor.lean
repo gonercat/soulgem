@@ -7,9 +7,7 @@ public import Soulgem.Theory.Blocks.Stored
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Stat B] [Need B] [Tabs B] {P : Fn → Stmt} {m : Mem} {G : Ghost} {l l' : Loc} {k : Nat} {s : Stmt} {F : Prop} {b : Nat → Nat}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Stat B] [Need B] [Tabs B] {P : Fn → Stmt} {m : Mem} {G : Ghost} {l l' : Loc} {k : Nat} {s : Stmt} {F : Prop} {b : Nat → Nat}
 
 def motiveHeadP : Stmt :=
   formClassP 39 (&19) (&30) ;; need (.shr 58 (L .nd (&37)) ≐ #48 ⋏ idxE (L .nd (&37)) ⊞ (&1 ⊞ &39 ⊞ #1) ≐ &1 ⊞ &2 ⊞ &20 ⊞ L .bs (&19) ⊞ &29 ⊞ L .bs (&30))
@@ -47,7 +45,7 @@ def minorEndP : Stmt :=
   args2P 31 (&26) (fnE (L .nd (&28))) (&30) #0 (&16) ;;
   need (.shr 58 (L .nd (&32)) ≐ #48 ⋏ idxE (L .nd (&32)) ⊞ (&1 ⊞ &17 ⊞ #1) ≐ &1 ⊞ &2 ⊞ &20 ⊞ L .bs (&19) ⊞ &29) ;;
   varArgsP 34 (argE (L .nd (&28))) (&29) (L .bs (&19)) ;; atGroupP 36 (gcE (at' (&19) 12) 0) (&12) (&13) (&14) (hint 40 ;;
-  need (frameIs (&40) (&12) #0 (&2 ⊞ &20 ⊞ (L .bs (&19) ⊞ &29)) #0 #0 (&4)) ;; nextRow (&36) (&35) (&40) #0)
+  need (frameIs (&40) (&12) #0 (&2 ⊞ &20 ⊞ (L .bs (&19) ⊞ &29)) #0 #(2 ^ 31) (&4)) ;; nextRow (&36) (&35) (&40) #0)
 
 omit [Stat B] [Need B] in
 theorem minorEndP_ok (N : Naming) [CmpHost N B] [NameHost N B] (hI : Inv m G B) (hb : ∀ i, rd m .bs i = b i) {S : DSkel} {rb : RawBlock} {ps : List Name} {kk : Nat × Nat}

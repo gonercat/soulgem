@@ -6,12 +6,10 @@ public import Soulgem.Checker.Records.See
 
 namespace Soulgem.R
 
-open Metalean
-
 variable {Φ : Table}
 
 section
-variable {B : Blocks Φ} {m : Mem} {G : Ghost} {E τ : Nat → Nat} {I x D : Nat} {A p : Tree} {ps us}
+variable {B : Judge Φ} [B.Lawful] {m : Mem} {G : Ghost} {E τ : Nat → Nat} {I x D : Nat} {A p : Tree} {ps us}
 
 theorem closed_use {t : Tree} (hr : ∀ i, ¬ t.reads i) (ps us) :
     (t.instL ps us).close (fun _ => .sort .zero) 0 = t.instL ps us :=
@@ -21,27 +19,26 @@ theorem env_none {W : Named B} {M : Nat → Prop} (h : ∀ i, ¬ M i) : EnvOk m 
   ⟨fun _ _ h => h, fun i hi => absurd hi (h i)⟩
 
 theorem type_fact {Z : RawLevel → Prop} (h : Jd m G B 0 E τ I A fun W s => ∃ l, Z l ∧ W.HasType s (.sort l)) (o : Owed m G B) (hi : G.inst I = some (ps, us))
-    (hr : ∀ i, ¬ A.reads i) : TypeFact B ps us Z A := fun w hs => by
-  have := h o ps us hi ⟨w, fun _ => none⟩ _ (env_none hr) (by rw [closed_use hr]; exact hs)
+    (hr : ∀ i, ¬ A.reads i) : TypeFact B ps us Z A := fun w ft hs => by
+  have := h o ps us hi ⟨w, fun _ => none⟩ _ (env_none hr) ft (by rw [closed_use hr]; exact hs)
   rw [closed_use hr] at this; exact this
 
 theorem value_fact (h : Jd m G B 0 E τ I p (HasAll 0 fun W T => Fill m G W D T)) (o : Owed m G B)
     (hD : Ok (B := B) m G (Cl m G A E I) D) (hi : G.inst I = some (ps, us)) (hr : ∀ i, ¬ A.reads i)
-    (hp : ∀ i, ¬ p.reads i) (ha : A.atoms = ∅) : ValueFact B ps us A p := fun w h1 h2 h3 => by
+    (hp : ∀ i, ¬ p.reads i) (ha : A.atoms = ∅) : ValueFact B ps us A p := fun w ft h1 h2 h3 => by
   let W : Named B := ⟨w, fun _ => none⟩
-  have h4 := h o ps us hi W _ (env_none hp) (by rw [closed_use hp]; exact h1)
+  have h4 := h o ps us hi W _ (env_none hp) ft (by rw [closed_use hp]; exact h1)
   rw [closed_use hp] at h4
-  obtain ⟨T, e, l, hT⟩ := id h3
-  have good : W.Good (A.instL ps us) := ⟨h2, T, _, e, hT⟩
+  have good : W.Good (A.instL ps us) := ⟨h2, .inr h3⟩
   obtain ⟨u, f, hu⟩ := (env_none (m := m) (G := G) (E := E) (τ := τ) (W := W) hr).eval hi hD (by rw [closed_use hr]; exact good)
   rw [closed_use hr] at hu
   have b : (A.instL ps us).Below 0 := below_of_atoms (Tree.atoms_instL _ _ _ ha)
-  exact HasType.expand (h4 u f (hu.1.sat h2) (b.supp hu.1) (IsType.red h3 h2 hu)) h2 h3 hu
+  exact HasType.expand (h4 u f (hu.1.sat h2) (b.supp hu.1) (h3.red h2 hu)) h2 h3 hu
 
 end
 
 section
-variable (nm : Nat → Name) (B : Blocks Φ) [Tabs B] (P : Fn → Stmt) (n : Nat)
+variable (nm : Nat → Name) (B : Judge Φ) [Tabs B] (P : Fn → Stmt) (n : Nat)
 
 def SelfSpec : Prop := ∀ m G o, Inv m G B → o < 2 ^ 32 → Runs P n .self [o] m fun m' I => ∃ G' us,
   (∀ F, Step m G B m' G' F) ∧ I < 2 ^ 32 ∧ G'.inst I = some (namesAt nm m o, us) ∧ Params (namesAt nm m o) us
@@ -84,13 +81,13 @@ structure Mid (C : Fixed Φ) [Tabs C.B] (m : Mem) (G : Ghost) (r : Nat) (c : Nam
   row : C.record r = some c
   extra : ExtraAxiom Φ c ↔ rd m .ck r = 7
   limit : limit m = r
-  checked : Owed m G C.B → Checked C.B c (C.pf c)
+  checked : Owed m G C.B → C.Ok c (C.pf c)
   noted : ∀ a ∈ ext Φ c (C.pf c), RecNoted C m a
 
 theorem Mid.mark {r : Nat} {c : Name} (h : Mid C m G r c) (H : RecHost nm C)
     (ho : rd m .co r = 0 ∧ rd m .ck r ≠ 7 ∧ soiled m ≠ epoch m ∨
       rd m .co r ≠ 0 ∧ (rd m .ck r = 7 ∨ ∃ a ∈ ext Φ c (C.pf c), C.out a = true)) (o : Owed m G C.B) :
-    Mark C.B C.rank C.out c (C.pf c) := by
+    Mark Φ C.Ok C.rank C.out c (C.pf c) := by
   obtain ⟨-, a1, a2, -⟩ := (H.get h.inv.tabs).row r c h.row
   refine ⟨h.checked o, fun a ha => ?_, ?_⟩
   · obtain ⟨b1, b2, -⟩ := h.noted a ha
@@ -191,40 +188,41 @@ theorem wp_path (H : RecHost nm C) (hI : Inv m G C.B) {X : Set Name} {tt : Tree}
 theorem RowIs.head {r : Nat} {c : Name} (h : RowIs nm C m G r c) (h2 : rd m .ck r ≠ 2) (h6 : rd m .ck r ≠ 6) :
     ∃ ps A, HeadIs nm m G r ps A ∧
       ((rd m .ck r = 3 ∨ rd m .ck r = 7) ∧ ext Φ c (C.pf c) = A.consts Φ ∧
-        (∀ us Z, Params ps us → RecPlain ps A → TypeFact C.B ps us Z A → Checked C.B c (C.pf c)) ∨
+        (∀ us Z, TypeShown (C.At c) ps us Z A → C.Ok c (C.pf c)) ∨
       (rd m .ck r ≠ 3 ∧ rd m .ck r ≠ 7) ∧ (rd m .cp r ≠ 0 → ∃ p, G.term (rd m .cp r - 1) = some p ∧
-        ext Φ c (C.pf c) = A.consts Φ ∪ p.consts Φ ∧ ∀ us (Z : RawLevel → Prop), Params ps us → RecPlain ps A → RecPlain ps p →
-          TypeFact C.B ps us Z A → ValueFact C.B ps us A p →
-          (rd m .ck r = 1 → ∀ l, Z l → ∀ {ℓ : Nat} (lv : Name → Level ℓ), l.eval lv = .zero) → Checked C.B c (C.pf c))) := by
+        ext Φ c (C.pf c) = A.consts Φ ∪ p.consts Φ ∧ ∀ us (Z : RawLevel → Prop), TypeShown (C.At c) ps us Z A → ValueShown (C.At c) ps us A p →
+          (rd m .ck r = 1 → ∀ l, Z l → LevelEq l .zero) → C.Ok c (C.pf c))) := by
   unfold RowIs at h
   split at h
   · next ps A hd =>
     obtain ⟨h1, h2, h3⟩ := h
     exact ⟨ps, A, h2, .inl ⟨h1.imp And.left And.left, by simp [ext, hd, h3, RawDecl.consts],
-      fun us Z a b d => h3 ▸ axiom_checked a b d hd⟩⟩
+      fun us Z a => h3 ▸ C.okAxiom hd a⟩⟩
   · next ps A v hd =>
     obtain ⟨h1, h2, h3, h4⟩ := h
     exact ⟨ps, A, h2, .inr ⟨by omega, fun h => ⟨v, h4 h, by simp [ext, hd, h3, RawDecl.consts],
-      fun us Z a b d e f _ => h3 ▸ def_checked a b e d f hd⟩⟩⟩
+      fun us Z a b _ => h3 ▸ C.okDef hd a b⟩⟩⟩
   · next ps A hd =>
     obtain ⟨h1, h2, h4⟩ := h
     refine ⟨ps, A, h2, .inr ⟨by omega, fun h => ?_⟩⟩
     obtain ⟨p, h3, h5⟩ := h4 h
-    exact ⟨p, h5, by simp [ext, hd, h3, RawDecl.consts], fun us Z a b d e f g => h3 ▸ thm_checked a b e d f hd (g h1)⟩
+    exact ⟨p, h5, by simp [ext, hd, h3, RawDecl.consts], fun us Z a b g => h3 ▸ C.okThm hd (g h1) a b⟩
   · next ps A hd =>
     obtain ⟨h1, h2, h4⟩ := h
     refine ⟨ps, A, h2, .inr ⟨by omega, fun h => ?_⟩⟩
     obtain ⟨p, h3, h5⟩ := h4 h
-    exact ⟨p, h5, by simp [ext, hd, h3, RawDecl.consts], fun us Z a b d e f _ => h3 ▸ opaque_checked a b e d f hd⟩
+    exact ⟨p, h5, by simp [ext, hd, h3, RawDecl.consts], fun us Z a b _ => h3 ▸ C.okOpaque hd a b⟩
   · exact absurd h h2
   · exact absurd h.1 h6
   · exact h.elim
 
-theorem Seen.plain {I : Nat} {t : Tree} {ps us} (h : Seen C m G I t) (hi : G.inst I = some (ps, us)) (ha : t.atoms = ∅) :
-    RecPlain ps t ∧ ∀ a ∈ t.consts Φ, RecNoted C m a := by
-  obtain ⟨_, _, h1, h2, -, h3⟩ := h
+theorem Seen.plain {I : Nat} {t : Tree} {ps us} {c : Name} (h : Seen C m G I t) (hi : G.inst I = some (ps, us)) (ha : t.atoms = ∅)
+    (hc : limit m = C.rank c) (hp : Params ps us) :
+    RecPlain ps t ∧ FitsFact (C.At c) ps us t ∧ ∀ a ∈ t.consts Φ, RecNoted C m a := by
+  have hf := h.fits hc hp hi
+  obtain ⟨_, _, h1, h2, -, -, h3⟩ := h
   cases h1.symm.trans hi
-  exact ⟨⟨ha, h2⟩, h3⟩
+  exact ⟨⟨ha, h2⟩, hf, h3⟩
 
 theorem limit_new {r : Nat} (hr : r < 2 ^ 32) (he : epoch m < 2 ^ 32) : limit (wr m .gl 96 (epoch m * 2 ^ 32 + r)) = r := by
   have h1 := gl_wr m 96 (epoch m * 2 ^ 32 + r) 96 (by omega) (by decide) (by decide)
@@ -329,6 +327,7 @@ theorem const_ok {S : List Fn} (H : RecHost nm C) (hc : ∀ k < n, Callees nm C 
   have R := H.get hI.tabs
   obtain ⟨ps, A, ⟨hps, hA⟩, hrow⟩ := ((R.row r c hrc).2.2.2 kn).head k2 k6
   have ex := ((R.row r c hrc).2.2.2 kn).extra
+  have rk := (R.row r c hrc).2.1
   have rA := closed_of_mask (hI.terms _ _ hA) h3
   have aA := R.atoms _ _ hA
   refine wp_seq (call_of (fun k hk' => ((hc k hk').self m G (rd m .cl r) hI (rd_lt m .cl _)).spares hL.1
@@ -350,10 +349,10 @@ theorem const_ok {S : List Fn} (H : RecHost nm C) (hc : ∀ k < n, Callees nm C 
     a14.still hc i
   have L₄ : limit m₄ = r := (limit_eq (a14.2 96 (by simp) (by decide)) (a14.2 4 (by simp) (by decide))).trans hl
   have g₄' : Got m₄ G₄ C.B 0 E τ (rd m₃ .gl 9) A fun _ W s => ∃ l, SortV m₄ G₄ x l ∧ W.HasType s (.sort l) := g₄
-  obtain ⟨p₄, n₄⟩ := Seen.plain g₄.1 i₄ aA
+  obtain ⟨p₄, f₄, n₄⟩ := Seen.plain g₄.1 i₄ aA (L₄.trans rk.symm) hpar
   refine wp_seq (wp_ite (fun hk => wp_set (wp_outside (G := G₄) H (r := r) (c := c) ?_ ?_ ?_ ?_)) fun hk => ?_)
   · rcases hrow with ⟨-, h5, h6⟩ | ⟨h5, -⟩
-    · exact ⟨S₄.step.inv, hrc, by rw [s₄ .ck (by decide)]; exact ex, L₄, fun o => h6 us _ hpar p₄ (type_fact (g₄'.2 0 (Nat.le_refl _)) o i₄ rA), by rw [h5]; exact n₄⟩
+    · exact ⟨S₄.step.inv, hrc, by rw [s₄ .ck (by decide)]; exact ex, L₄, fun o => h6 us _ ⟨hpar, p₄, type_fact (g₄'.2 0 (Nat.le_refl _)) o i₄ rA, f₄⟩, by rw [h5]; exact n₄⟩
     · exact absurd hk (not_or.mpr h5)
   · rcases hrow with ⟨-, h5, -⟩ | ⟨h5, -⟩
     · exact fun t h => by rcases h with rfl | rfl <;> exact ⟨A, by rw [t₄]; exact hA, by rw [h5]⟩
@@ -362,7 +361,7 @@ theorem const_ok {S : List Fn} (H : RecHost nm C) (hc : ∀ k < n, Callees nm C 
   · exact (s₄ .ck (by decide) r).symm
   · obtain ⟨-, hrow⟩ := hrow.resolve_left fun h => hk h.1
     have cont : ∀ v : Loc, v 0 = r → v 1 = rd m .ck r → v 2 = rd m .ct r → v 6 = rd m .cp r →
-        (rd m .ck r = 1 → ∀ l, SortV m₄ G₄ x l → ∀ {ℓ : Nat} (lv : Name → Level ℓ), l.eval lv = .zero) →
+        (rd m .ck r = 1 → ∀ l, SortV m₄ G₄ x l → LevelEq l .zero) →
         ∀ Q, (∀ m' G' v, Mid C m' G' r c →
           (∀ t, t = v 2 ∨ t = v 6 → ∃ tt, G'.term t = some tt ∧ tt.consts Φ ⊆ ext Φ c (C.pf c)) → v 0 = r → v 1 = rd m' .ck r → Q m' v) →
         wp P (fun _ => True) n (need (.not (&6 ≐ #0)) ;; 6 ≔ &6 ⊟ #1 ;; need (closedE &6) ;;
@@ -395,10 +394,11 @@ theorem const_ok {S : List Fn} (H : RecHost nm C) (hc : ∀ k < n, Callees nm C 
       rw [me₄] at o₅
       have o₆ : Ok (B := C.B) m₆ G₆ (Cl m₆ G₆ A E (rd m₃ .gl 9)) D := o₅.fwd S₆.step.grow S₅.step.inv.vals fun W s hs =>
         hs.back S₆.step.grow S₅.step.inv.vals (by rw [S₅.step.grow.ghost.inst i₄]; rfl) fun i hi => absurd hi (rA i)
-      obtain ⟨pA, nA⟩ := Seen.plain gA.1 i₆ aA
-      obtain ⟨pp, np⟩ := Seen.plain g₆.1 i₆ ap
-      refine hQ m₆ G₆ _ ⟨S₆.step.inv, hrc, by rw [a46.still (by decide), s₄ .ck (by decide)]; exact ex, (limit_eq (a46.2 96 (by simp) (by decide)) (a46.2 4 (by simp) (by decide))).trans L₄, fun o => ?_, ?_⟩ ?_ ?_ ?_
-      · exact hlaw us _ hpar pA pp (type_fact (gA.2 0 (Nat.le_refl _)) o i₆ rA) (value_fact (g₆.2 0 (Nat.le_refl _)) o o₆ i₆ rA rp aA) hz
+      have L₆ : limit m₆ = r := (limit_eq (a46.2 96 (by simp) (by decide)) (a46.2 4 (by simp) (by decide))).trans L₄
+      obtain ⟨pA, fA, nA⟩ := Seen.plain gA.1 i₆ aA (L₆.trans rk.symm) hpar
+      obtain ⟨pp, fp, np⟩ := Seen.plain g₆.1 i₆ ap (L₆.trans rk.symm) hpar
+      refine hQ m₆ G₆ _ ⟨S₆.step.inv, hrc, by rw [a46.still (by decide), s₄ .ck (by decide)]; exact ex, L₆, fun o => ?_, ?_⟩ ?_ ?_ ?_
+      · exact hlaw us _ ⟨hpar, pA, type_fact (gA.2 0 (Nat.le_refl _)) o i₆ rA, fA⟩ ⟨pp, value_fact (g₆.2 0 (Nat.le_refl _)) o o₆ i₆ rA rp aA, fp⟩ hz
       · rw [hext]; exact fun a ha => ha.elim (nA a) (np a)
       · intro t h
         simp only [set, Nat.reduceEqDiff, ite_true, ite_false] at h
@@ -409,10 +409,10 @@ theorem const_ok {S : List Fn} (H : RecHost nm C) (hc : ∀ k < n, Callees nm C 
       · simp only [set, Nat.reduceEqDiff, ite_false]
         rw [v1, a46.still (by decide), s₄ .ck (by decide)]
     refine wp_seq (wp_when (fun h1 => wp_must fun hz => ?_) fun h1 => ?_)
-    · refine cont _ rfl rfl rfl rfl (fun _ l hl ℓ lv => ?_) _ fun m' G' v a t b d => wp_outside H a t b d
+    · refine cont _ rfl rfl rfl rfl (fun _ l hl => ?_) _ fun m' G' v a t b d => wp_outside H a t b d
       have := hl.2
       rw [show rd m₄ .va x = 0 from hz] at this
-      cases H.zero S₄.step.inv.tabs this; rfl
+      cases H.zero S₄.step.inv.tabs this; exact fun _ => rfl
     · exact cont _ rfl rfl rfl rfl (fun h => absurd h h1) _ fun m' G' v a t b d => wp_outside H a t b d
 
 theorem quot_ok (H : RecHost nm C) {r : Nat} {c : Name} (hI : Inv m G C.B) (h0 : l 0 = r) (hl : limit m = r)
@@ -469,6 +469,37 @@ theorem record_ok {S : List Fn} (H : RecHost nm C) (hP : P .record = recordP) (h
   · exact wp_mono (quot_ok H S₁ rfl l₁ hrc (ck.trans h6) kn) fun _ _ h => wp_open H h
   · exact wp_mono (const_ok H (fun k _ => hc k) hO hL S₁ rfl ck.symm l₁ hrc (ck ▸ k2) (ck ▸ h6) kn)
       fun _ _ h => wp_open H h
+
+theorem typing_ok {S : List Fn} (H : RecHost nm C) (hP : P .typing = typingP) (hc : ∀ k, Callees nm C P k)
+    (hO : Spares P outer own [8, 9, 96, 97]) (hL : Leaves P S) : OpOk P C .typing := by
+  intro m₀ G as n hI₀
+  let _ := seenStat C
+  have hO : Spares P outer own (8 :: 9 :: @Stat.gls Φ C.B (seenStat C)) := hO
+  unfold Runs; rw [hP]
+  refine wp_seq (wp_noPair hI₀ fun m hI => ?_)
+  generalize hr : args as 0 = r
+  refine wp_seq (wp_set (wp_seq (wp_need fun ⟨h1, h2, h3, h4, h5, h6⟩ => wp_seq (wp_store ?_))))
+  evloc [epochRowE, hr] at h1 h2 h3 h4 h5 h6 ⊢
+  have he := epoch_lt hI
+  rw [row_lt he h1] at h2
+  rw [epochRow_eval he h1]
+  obtain ⟨A, hA⟩ := Option.isSome_iff_exists.mp ((H.get hI.tabs).used _ (Nat.lt_trans h3 (by decide)) (fun _ => h4) (fun h => absurd h3 (Nat.not_lt.mpr h)) h5)
+  have S₁ := limit_step H hI h1 (Nat.not_lt.mp h2) 0
+  have rA := closed_of_mask (hI.terms _ _ hA) h6
+  have none : ∀ i, A.reads i → i < 0 := fun i hi => absurd hi (rA i)
+  refine wp_seq (call_of (fun k _ => (hc k).self _ G _ S₁.inv (rd_lt _ .cl _)) ?_)
+  rintro m₂ I ⟨G₂, us, S₂, hI32, i₂, -⟩
+  refine wp_seq (call_of (fun k _ => (hc k).base m₂ G₂ I (S₂ 0).inv (by rw [i₂]; rfl) hI32) ?_)
+  rintro m₃ _ ⟨G₃, E, τ, S₃, rfl, c₃⟩
+  have t₃ : G₃.term (rd m .ct (as.getD 0 0)) = some A := by
+    rw [S₃.grow.ghost.term, (S₂ 0).grow.ghost.term]; exact hA
+  refine wp_seq (call_of (fun k _ => (hc k).sort m₃ G₃ _ A 0 E τ _ border S₃.inv t₃ trivial none rfl c₃ (Nat.le_refl _) (by decide)) ?_)
+  rintro m₄ x ⟨G₄, S₄, -, -⟩
+  have me₄ : rd m₄ .gl 9 = rd m₃ .gl 9 := S₄.me
+  have c₄ : CtxOk m₄ G₄ 0 E τ (rd m₄ .gl 9) := by rw [me₄]; exact c₃.step S₄ (by decide)
+  refine call_of (fun k _ => EvalSpec.to (hc k).eval hO S₄.step.inv (by rw [S₄.step.grow.ghost.term]; exact t₃) none
+    c₄ (Nat.le_refl _) (show border ≤ 2 ^ 31 by decide) (by show rd m₄ .gl 9 < _; rw [me₄]; exact hI32)) ?_
+  exact fun m₅ D ⟨G₅, S₅, _⟩ => ⟨G₅, S₅.step.inv⟩
 
 theorem mark_ok (H : RecHost nm C) (hP : P .mark = markP) (hc : ∀ k, RecSameSpec C.B P k) : OpOk P C .mark := by
   intro m G as n hI

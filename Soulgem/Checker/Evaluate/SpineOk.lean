@@ -4,11 +4,11 @@ public import Soulgem.Checker.Evaluate.EvalOk
 
 @[expose] public section
 
+set_option linter.unusedSectionVars false
+
 namespace Soulgem.R
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {X : Fn → Stmt} {n : Nat} {m m' m'' : Mem} {G G' G'' : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {X : Fn → Stmt} {n : Nat} {m m' m'' : Mem} {G G' G'' : Ghost}
   {t F I sp c x : Nat} {tt : Tree} {E : Nat → Nat}
 
 theorem reads_apps_of {j : Nat} (as : List Tree) : ∀ h : Tree, h.reads j ∨ (∃ a ∈ as, a.reads j) →
@@ -85,7 +85,7 @@ theorem Ok.spine {S : Named B → Tree → Prop} {hh : Tree} {as : List Tree} {m
     · simp only [List.get_eq_getElem, List.getElem_map, List.getElem_ofFn]
       exact (hu ⟨j, by simpa using h6⟩).2
 
-structure Up (m : Mem) (G : Ghost) (B : Blocks Φ) [Tabs B] (m' : Mem) (G' : Ghost) (F c : Nat) : Prop where
+structure Up (m : Mem) (G : Ghost) (B : Judge Φ) [Tabs B] (m' : Mem) (G' : Ghost) (F c : Nat) : Prop where
   inv : Inv m' G' B
   grow : Grow m G m' G'
   cx : ∀ i < F, rd m' .cx i = rd m .cx i
@@ -155,7 +155,7 @@ theorem Up.store (U : Up m G B m' G' F c) {j v : Nat} (h32 : R.vsp m + j < 2 ^ 3
     fun i hi => by rw [rd_wr, ite_eq_right (by rintro ⟨-, h⟩; omega)]; exact U.st i hi,
     (e _ (by decide) 3).trans U.vsp, (e _ (by decide) 4).trans U.epoch⟩, q.2⟩
 
-def ArgAt (B : Blocks Φ) [Tabs B] (m : Mem) (G : Ghost) (E : Nat → Nat) (I x p j : Nat) (a : Tree) : Prop :=
+def ArgAt (B : Judge Φ) [Tabs B] (m : Mem) (G : Ghost) (E : Nat → Nat) (I x p j : Nat) (a : Tree) : Prop :=
   rd m .st (p + j) = 0 ∧ x.testBit j ∨ Ok (B := B) m G (Cl m G a E I) (rd m .st (p + j))
 
 theorem Ok.cl_fwd {a : Tree} {r : Nat} (h : Ok (B := B) m G (Cl m G a E I) r) (K : Grow m G m' G') (hI : Inv m G B)

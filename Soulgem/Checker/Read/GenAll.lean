@@ -20,12 +20,12 @@ theorem Reads.part {d' n' : Nat} {s : Stmt} {X} (h : Reads Pr d' n' s X) (S : St
       (∀ y, 50 ≤ y ∧ y < d' → l'' y = l' y) → Q m'' l'') : Ends Pr k s Q m' l' :=
   wp_part (X := X (rd m .tx)) S hd (S.text_eq ▸ h k m' l' (S.room hr)) hQ
 
-def Flat (cs : List Char) (j : Json) : Prop := Text cs j ∧ '\n' ∉ cs
+def Flat (cs : List Char) (j : Json) : Prop := Short.Spells j cs ∧ '\n' ∉ cs
 
 def Value (t : Tm) (f : Nat → Nat) (cs : List Char) (ws : List Nat) : Prop :=
   ∃ j, Flat cs j ∧ Enc f t ws j
 
-theorem chars_flat {s ds : List Char} (h : Chars s ds) : '\n' ∉ s := by
+theorem chars_flat {s ds : List Char} (h : Short.Chars s ds) : '\n' ∉ s := by
   have hex : ∀ {a b c d n}, hex4 a b c d = some n → '\n' ∉ [a, b, c, d] := by
     intro a b c d n h hm
     have e : hexDigit '\n' = none := by decide
@@ -33,22 +33,22 @@ theorem chars_flat {s ds : List Char} (h : Chars s ds) : '\n' ∉ s := by
     rcases hm with rfl | rfl | rfl | rfl <;> simp [hex4, List.foldlM, e, Option.bind_eq_some_iff] at h
   induction h with
   | nil => simp
-  | plain h1 _ _ _ ih =>
+  | plain h1 _ _ ih =>
     simp only [List.mem_cons, not_or]; exact ⟨by rintro rfl; revert h1; decide, ih⟩
   | @short e _ _ _ h1 _ ih =>
     simp only [List.mem_cons, not_or]
     exact ⟨by decide, by rintro rfl; revert h1; simp [escape], ih⟩
   | hex h1 _ _ ih => have := hex h1; simp at this ⊢; simp [this, ih]
-  | pair h1 h2 _ _ _ _ _ ih =>
+  | pair h1 _ h2 _ _ ih =>
     have := hex h1; have h' := hex h2; simp at this h' ⊢; simp [this, h', ih]
 
-theorem spell_chars (ds : List Char) : Chars (spell ds) ds := by
+theorem spell_chars (ds : List Char) : Short.Chars (spell ds) ds := by
   induction ds with
   | nil => exact .nil
   | cons c ds ih =>
-    show Chars (spellChar c ++ spell ds) _
+    show Short.Chars (spellChar c ++ spell ds) _
     by_cases h : 0x20 ≤ c.toNat ∧ c ≠ '"' ∧ c ≠ '\\'
-    · rw [spell_plain h.1 h.2.1 h.2.2]; exact .plain h.1 h.2.1 h.2.2 ih
+    · rw [spell_plain h.1 h.2.1 h.2.2]; exact .plain h.1 (by simp [h.2]) ih
     · by_cases h1 : c = '"'
       · subst h1; exact .short (by decide) ih
       by_cases h2 : c = '\\'
@@ -61,18 +61,14 @@ theorem spell_chars (ds : List Char) : Chars (spell ds) ds := by
         apply Nat.lt_of_not_le; intro h'; exact h ⟨h', h1, h2⟩
       have key : ∀ k < 32, hex4 '0' '0' (hexChar (k / 16)) (hexChar (k % 16)) = some k := by
         decide +kernel
-      have := Chars.hex (key _ hc) (.inl (by omega)) ih
+      have := Short.Chars.hex (key _ hc) (.inl (by omega)) ih
       rw [show Char.ofNat c.toNat = c from Char.ofNat_toNat c] at this
       simpa only [spellChar, h1, h2, h3, h4, hc, ite_false, ite_true, List.cons_append, List.nil_append]
         using this
 
-theorem natural_flat {s : List Char} {n : Nat} (h : natural s = some (n, [])) : '\n' ∉ s := by
-  rcases (natural_iff _ _ _).mp h with ⟨t, rfl, _, rfl⟩ | ⟨_, _, _, h2⟩
-  · decide
-  · have e := List.takeWhile_append_dropWhile (p := Char.isDigit) (l := s)
-    rw [← h2, List.append_nil] at e
-    intro hm; rw [← e] at hm
-    exact absurd (digits_takeWhile s _ hm) (by decide)
+theorem num_flat {v : Nat} : Flat v.repr.toList (.num v) := ⟨by
+  simpa only [Int.repr_eq_ite, ite_eq_left (Int.natCast_nonneg v), Int.toNat_natCast] using Short.Spells.num (v : Int), by
+  rw [Nat.toList_repr]; exact fun h => absurd (Nat.isDigit_of_mem_toDigits (by decide) (by decide) h) (by decide)⟩
 
 theorem bytes_one {c : Char} (h : c.toNat < 128) : (bytes [c]).length = 1 := by rw [bytes_ascii h]; rfl
 
@@ -129,17 +125,17 @@ theorem string_ok : Reads Pr d Tm.str.size string (Value .str) := by
     · show At _ (l2 43) _; rw [e5]; exact t
     · show l3 42 = _; rw [e3 42 (by decide), e4]
 
-def Blank (w : List Char) : Prop := Ws w ∧ '\n' ∉ w
+def Blank (w : List Char) : Prop := Short.Blank w ∧ '\n' ∉ w
 
 def Skips (Pr : Fn → Stmt) (g : Stmt) : Prop := ∀ {k d n m l m' l' cs ws Q}, Step d n m l m' l' cs ws →
   (∀ l'' w, Blank w → (∀ y, y ≠ 40 → l'' y = l' y) → Step d n m l m' l'' (cs ++ w) ws → Q m' l'') → Ends Pr k g Q m' l'
 
-theorem skips_skip : Skips Pr .skip := fun S h => wp_skip (h _ [] ⟨by simp [Ws], by simp⟩ (fun _ _ => rfl) (by simpa using S))
+theorem skips_skip : Skips Pr .skip := fun S h => wp_skip (h _ [] ⟨by simp [Short.Blank], by simp⟩ (fun _ _ => rfl) (by simpa using S))
 
 theorem skips_loop : Skips Pr gapLoop := by
   intro k d n m l m' l' cs ws Q S h
   refine wp_loop (fun m'' l'' => m'' = m' ∧ ∃ w, Blank w ∧ (∀ y, y ≠ 40 → l'' y = l' y) ∧ Step d n m l m' l'' (cs ++ w) ws)
-    ⟨rfl, [], ⟨by simp [Ws], by simp⟩, fun _ _ => rfl, by simpa using S⟩ ?_ ?_
+    ⟨rfl, [], ⟨by simp [Short.Blank], by simp⟩, fun _ _ => rfl, by simpa using S⟩ ?_ ?_
   · rintro k' - m'' l1 ⟨rfl, w, b, o, S⟩ ⟨h1, h2⟩
     have h1 : rd m'' .tx (l1 40) ∈ [32, 9, 13] := oneOf_holds.mp h1
     have h2 : l1 40 < high := h2
@@ -148,9 +144,9 @@ theorem skips_loop : Skips Pr gapLoop := by
     obtain ⟨c, c1, c2⟩ : ∃ c : Char, bytes [c] = [rd m'' .tx (l1 40)] ∧ Blank [c] := by
       simp only [List.mem_cons, List.not_mem_nil, or_false] at h1
       rcases h1 with h | h | h <;> rw [h]
-      · exact ⟨' ', by decide, by simp [Ws], by decide⟩
-      · exact ⟨'\t', by decide, by simp [Ws], by decide⟩
-      · exact ⟨'\r', by decide, by simp [Ws], by decide⟩
+      · exact ⟨' ', by decide, by simp [Short.Blank], by decide⟩
+      · exact ⟨'\t', by decide, by simp [Short.Blank], by decide⟩
+      · exact ⟨'\r', by decide, by simp [Short.Blank], by decide⟩
     refine ⟨rfl, w ++ [c], ⟨fun x hx => (List.mem_append.mp hx).elim (b.1 x) (c2.1 x), fun hx =>
       (List.mem_append.mp hx).elim b.2 c2.2⟩, fun y hy => (set_ne hy).trans (o y hy), ?_⟩
     have z := S.size
@@ -188,17 +184,17 @@ inductive Parts : List Char → List Json → Prop
   | one {s x w} : Flat s x → Blank w → Parts (s ++ w) [x]
   | snoc {s xs w t x w'} : Parts s xs → Blank w → Flat t x → Blank w' → Parts (s ++ [','] ++ w ++ t ++ w') (xs ++ [x])
 
-theorem Parts.elements {s xs} (h : Parts s xs) : Elements (s ++ [']']) xs := by
-  have key : ∀ {s xs}, Parts s xs → ∀ {w t ys}, Blank w → Elements t ys → Elements (s ++ ',' :: w ++ t) (xs ++ ys) := by
+theorem Parts.elements {s xs} (h : Parts s xs) : Short.Elements (s ++ [']']) xs := by
+  have key : ∀ {s xs}, Parts s xs → ∀ {w t ys}, Blank w → Short.Elements t ys → Short.Elements (s ++ ',' :: w ++ t) (xs ++ ys) := by
     intro s xs h
     induction h with
-    | one h b => intro w t ys b' h'; simpa using Elements.more h.1 b.1 b'.1 h'
+    | one h b => intro w t ys b' h'; simpa using Short.Elements.more h.1 b.1 b'.1 h'
     | snoc _ b h b' ih =>
       intro w t ys b2 h'
-      simpa using ih b (Elements.more h.1 b'.1 b2.1 h')
+      simpa using ih b (Short.Elements.more h.1 b'.1 b2.1 h')
   cases h with
-  | one h b => simpa using Elements.last h.1 b.1
-  | snoc h b h' b' => simpa using key h b (Elements.last h'.1 b'.1)
+  | one h b => simpa using Short.Elements.last h.1 b.1
+  | snoc h b h' b' => simpa using key h b (Short.Elements.last h'.1 b'.1)
 
 theorem Parts.flat {s xs} (h : Parts s xs) : '\n' ∉ s := by
   induction h with
@@ -280,7 +276,7 @@ theorem list_ok {t : Tm} {g st : Stmt} {N : Nat} (hg : Skips Pr g) (hd : 50 ≤ 
     exact ⟨_, _, ⟨_, _, T, rfl, E⟩, (S4.patch (by omega) (by omega)).mono (by omega)⟩
   refine wp_seq (wp_ite (fun _ => wp_skip ?_) fun _ => ?_)
   · exact fin (cs' := w0) (js := []) (by simp) f3.1 f3.2 (by simpa using S2.mono (n' := N + 2) (by omega)) .nil
-      ⟨by simpa using Text.arr₀ b0.1, by simp [b0.2]⟩
+      ⟨by simpa using Short.Spells.arr (xs := []) nofun b0.1, by simp [b0.2]⟩
   · refine wp_seq (Reads.part h S2 (by omega) (hr.mono (by omega)) fun m3 l4 cs3 ws3 V S3 g3 => wp_seq ?_)
     obtain ⟨j, T3, E3⟩ := V
     refine hg S3 fun l5 w3 b3 g4 S3 => ?_
@@ -320,15 +316,15 @@ theorem list_ok {t : Tm} {g st : Stmt} {N : Nat} (hg : Skips Pr g) (hd : 50 ≤ 
         rw [set_ne (by omega), set_ne (by omega)]; omega
     · rintro m' l' ⟨cs', ws', js, i1, i2, i4, i5, S⟩ -
       exact fin (by have := i1.length; rw [bytes_append, List.length_append]; omega) i4 i5 S i2
-        ⟨by simpa using Text.arr b0.1 i1.elements, by simp [i1.flat, b0.2]⟩
+        ⟨by simpa using i1.elements.arr b0.1, by simp [i1.flat, b0.2]⟩
 
-theorem _root_.Soulgem.Json.Chars.append {s ds t es : List Char} (h : Chars s ds) (h' : Chars t es) : Chars (s ++ t) (ds ++ es) := by
+theorem _root_.Soulgem.Short.Chars.append {s ds t es : List Char} (h : Short.Chars s ds) (h' : Short.Chars t es) : Short.Chars (s ++ t) (ds ++ es) := by
   induction h with
   | nil => exact h'
-  | plain a b c _ ih => exact .plain a b c ih
+  | plain a b _ ih => exact .plain a b ih
   | short a _ ih => exact .short a ih
   | hex a b _ ih => exact .hex a b ih
-  | pair a b c d e f _ ih => exact .pair a b c d e f ih
+  | pair a b c d _ ih => exact .pair a b c d ih
 
 theorem Step.read {s : List Char} {n : Nat} (h : Has m (l 40) s) (e : l' 40 = l 40 + (bytes s).length) (hn : (bytes s).length ≤ n)
     (o : l' 41 = l 41) (f : ∀ y, y < 40 ∨ 50 ≤ y → l' y = l y) : Step d n m l m l' s [] :=
@@ -450,7 +446,7 @@ theorem codeUnit_ok {r : Nat} (hr : 42 ≤ r ∧ r < 50) (hp : l 40 + 6 < 2 ^ 32
   · rw [Has, e]; exact ⟨h0, h1, a2.symm, a3.symm, a4.symm, a5.symm, trivial⟩
 
 def Item (d : Nat) (m : Mem) (l : Loc) (m' : Mem) (l' : Loc) : Prop :=
-  ∃ s c, Chars s [c] ∧ Step d 18 m l m' l' s (bytes (spellChar c))
+  ∃ s c, Short.Chars s [c] ∧ Step d 18 m l m' l' s (bytes (spellChar c))
 
 theorem shortEscape_ok (hr : Room 18 l) (h92 : rd m .tx (l 40) = 92) : ∀ {t}, (∀ x ∈ t, x.1 < 128 ∧ x.2 < 128 ∧ escape (.ofNat x.1) = some (.ofNat x.2)) →
     Ends Pr k (shortEscape t) (Item d m l) m l := by
@@ -505,8 +501,10 @@ theorem item_ok (hr : Room 18 l) (hq : rd m .tx (l 40) ≠ 34) : Ends Pr k item 
       have V : (Exp.add (.lit 0x10000) (.add (.shl 10 (.sub (.var 45) (.lit 0xD800))) (.sub (.var 46) (.lit 0xDC00)))).eval m l2 = u := by
         simp only [Exp.eval, g46, gr 45 (by decide) (by decide), f45]; omega
       rw [V]
-      have P : Chars (['\\', 'u', a, b, c, d'] ++ ['\\', 'u', a', b', c', e']) [.ofNat u] := by
-        rw [hu]; exact .pair hv hw (by omega) g3 (by omega) (by omega) .nil
+      have P : Short.Chars (['\\', 'u', a, b, c, d'] ++ ['\\', 'u', a', b', c', e']) [.ofNat u] := by
+        have := Short.Chars.pair (h := v - 0xD800) (l := w - 0xDC00) (hv.trans (congrArg some (by omega))) (by omega)
+          (hw.trans (congrArg some (by omega))) (by omega) .nil
+        rwa [← hu] at this
       exact spellOut_ok (n := 12) ((S1.trans S2 (Nat.le_refl d)).setL (x := 45) (v := u) (by omega)) (hr.mono (by omega)) set_same
         (.inr ⟨by omega, by omega⟩) fun m' l' S => ⟨_, _, P, by simpa using S⟩
     · have h2 : ¬(v + 2 ^ 64 - 0xD800) % 2 ^ 64 < 0x800 := by simpa only [among, Cnd.holds, Exp.eval, f45] using h2
@@ -570,7 +568,7 @@ theorem text_ok (hd : 50 ≤ d) : Reads Pr d Tm.text.size (text d) (Value .text)
     · intro y hy; subst e2
       rw [set_ne (by omega), set_ne (by omega)]; exact S1.loc y hy
   clear e2
-  refine wp_loop (fun m' l' => ∃ s ds, Chars s ds ∧ l' d = l 41 ∧
+  refine wp_loop (fun m' l' => ∃ s ds, Short.Chars s ds ∧ l' d = l 41 ∧
     Step d 18 m l m' l' (['"'] ++ s) (rd m .dg (l 41) :: bytes (spell ds))) ⟨[], [], .nil, f3, S2.mono (by omega)⟩ ?_ ?_
   · rintro k' - m' l' ⟨s, ds, i1, i2, S⟩ ⟨h1, h2, h3⟩
     have h1 : rd m' .tx (l' 40) ≠ 34 := h1
@@ -595,89 +593,62 @@ theorem text_ok (hd : 50 ≤ d) : Reads Pr d Tm.text.size (text d) (Value .text)
     rw [v, show (Exp.var d).eval m' l3 = l 41 from g]
     exact ⟨_, _, ⟨_, ⟨.str i1, by simp [chars_flat i1]⟩, .text⟩, (S3.patch (by omega) (by omega)).mono (by omega)⟩
 
-def _root_.Soulgem.R.Stmt.sets (a b : Nat) : Stmt → Bool
-  | .skip | .refuse => true
+def _root_.Soulgem.R.Stmt.sets (a b : Nat) : Stmt → Bool := R.Stmt.all fun
   | .set x _ => a ≤ x && x < b
-  | .seq s t | .ite _ s t => s.sets a b && t.sets a b
-  | .loop _ s => s.sets a b
   | .call x f _ => a ≤ x && x < b && (f = .readgap || f = .readpass)
   | .store .. => false
+  | _ => true
 
 theorem sets_ok [Procs Pr] {a b : Nat} {s : Stmt} {k m l} (h : s.sets a b) :
     Ends Pr k s (fun m' l' => m' = m ∧ ∀ y, y < a ∨ b ≤ y → l' y = l y) m l := by
   induction k using Nat.strongRecOn generalizing a b s m l with | _ n IH =>
-  suffices H : ∀ {s : Stmt} {k m l}, k ≤ n → s.sets a b → Ends Pr k s (fun m' l' => m' = m ∧ ∀ y, y < a ∨ b ≤ y → l' y = l y) m l from
-    H (Nat.le_refl n) h
-  clear h
-  intro s
-  induction s with
-  | skip => exact fun _ _ => wp_skip ⟨rfl, fun _ _ => rfl⟩
-  | refuse => exact fun _ _ => wp_refuse trivial
-  | set x e =>
-    intro k m l _ h
-    simp only [Stmt.sets, Bool.and_eq_true, decide_eq_true_eq] at h
-    exact wp_set ⟨rfl, fun y hy => set_ne (by omega)⟩
-  | store => intro k m l _ h; simp [Stmt.sets] at h
-  | call x f as =>
-    intro k m l hk h
-    simp only [Stmt.sets, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at h
-    refine wp_call fun k' hk' => ?_
-    have body : (Pr f).sets 0 100 := by
-      rcases h.2 with rfl | rfl
-      · rw [Procs.gap (Pr := Pr)]; decide
-      · rw [Procs.pass (Pr := Pr)]; decide
-    exact wp_mono (IH k' (by omega) body) fun _ _ ⟨h1, _⟩ => ⟨h1, fun y hy => set_ne (by omega)⟩
-  | seq s t hs ht =>
-    intro k m l hk h
-    simp only [Stmt.sets, Bool.and_eq_true] at h
-    refine wp_seq (wp_mono (hs hk h.1) ?_)
-    rintro _ l1 ⟨rfl, h1⟩
-    exact wp_mono (ht hk h.2) fun _ l2 ⟨h2, h3⟩ => ⟨h2, fun y hy => (h3 y hy).trans (h1 y hy)⟩
-  | ite c s t hs ht =>
-    intro k m l hk h
-    simp only [Stmt.sets, Bool.and_eq_true] at h
-    exact wp_ite (fun _ => hs hk h.1) fun _ => ht hk h.2
-  | loop c s hs =>
-    intro k m l hk h
-    refine wp_loop (fun m' l' => m' = m ∧ ∀ y, y < a ∨ b ≤ y → l' y = l y) ⟨rfl, fun _ _ => rfl⟩ ?_ fun _ _ h _ => h
-    rintro k' hk' _ l1 ⟨rfl, h1⟩ -
-    exact wp_mono (hs (by omega) h) fun _ l2 ⟨h2, h3⟩ => ⟨h2, fun y hy => (h3 y hy).trans (h1 y hy)⟩
+  refine wp_all (J := fun m' l' => m' = m ∧ ∀ y, y < a ∨ b ≤ y → l' y = l y) (fun h j => ?_) (fun h _ => (Bool.false_ne_true h).elim)
+    (fun k hk x f as m l _ h j => wp_call fun k' hk' => ?_) (fun _ _ => trivial) h ⟨rfl, fun _ _ => rfl⟩
+  · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+    exact ⟨j.1, fun y hy => (set_ne (by omega)).trans (j.2 y hy)⟩
+  simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at h
+  have body : (Pr f).sets 0 100 := by
+    rcases h.2 with rfl | rfl
+    · rw [Procs.gap (Pr := Pr)]; decide
+    · rw [Procs.pass (Pr := Pr)]; decide
+  exact wp_mono (IH k' (by omega) body) fun _ _ ⟨h1, _⟩ => ⟨h1.trans j.1, fun y hy => (set_ne (by omega)).trans (j.2 y hy)⟩
 
 theorem mark_only (d n : Nat) : ∀ i ks, i + ks.length ≤ n → (mark d i ks).sets (d + 1) (at1 d n)
   | _, [], _ => rfl
   | i, k :: ks, h => by
     simp only [List.length_cons] at h
-    simp only [mark, Stmt.sets, Bool.and_eq_true, decide_eq_true_eq]
+    simp only [mark, Stmt.sets, R.Stmt.all, Bool.or_false, Bool.and_eq_true, decide_eq_true_eq]
     exact ⟨by simp only [at1]; omega, mark_only d n (i + 1) ks (by omega)⟩
 
 theorem clear_only {d n : Nat} : ∀ {is : List Nat}, (∀ i ∈ is, i < n) → (clear d is).sets (d + 1) (at1 d n)
   | [], _ => rfl
   | i :: is, h => by
     have := h i (by simp)
-    simp only [clear, Stmt.sets, Bool.and_eq_true, decide_eq_true_eq]
+    simp only [clear, Stmt.sets, R.Stmt.all, Bool.or_false, Bool.and_eq_true, decide_eq_true_eq]
     exact ⟨by simp only [at1]; omega, clear_only fun i hi => h i (by simp [hi])⟩
 
 theorem scan_only (d : Nat) (ks : List (List Char)) : (scan d ks).sets (d + 1) (at1 d ks.length) := by
   have h := clear_only (d := d) (n := ks.length) (is := List.range ks.length) (by simp)
   have g := mark_only d ks.length 0 ks (by omega)
-  simp only [scan, blanks, Stmt.sets, h, g, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, true_and, and_true, true_or, or_true]
+  unfold Stmt.sets at h g
+  simp only [scan, blanks, Stmt.sets, R.Stmt.all, Bool.or_false, h, g, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, true_and, and_true, true_or, or_true]
   simp only [at1]; omega
 
 def MemText (cs : List Char) (kv : String × Json) : Prop :=
-  ∃ k w w' v w'', cs = quoted k ++ w ++ [':'] ++ w' ++ v ++ w'' ∧ Chars k k ∧ kv.1 = .ofList k ∧ Flat v kv.2 ∧
+  ∃ k w w' v w'', cs = quoted k ++ w ++ [':'] ++ w' ++ v ++ w'' ∧ Short.Chars k k ∧ kv.1 = .ofList k ∧ Flat v kv.2 ∧
     Blank w ∧ Blank w' ∧ Blank w''
 
 theorem quoted_length (k : List Char) : (bytes (quoted k)).length = (bytes k).length + 2 := by
   rw [show quoted k = ['"'] ++ (k ++ ['"']) by simp [quoted]]
   simp only [bytes_append, List.length_append, bytes_one (show '"'.toNat < 128 by decide)]; omega
 
-theorem quoted_flat {k : List Char} (h : Chars k k) : '\n' ∉ quoted k := by simp [quoted, chars_flat h]
+theorem quoted_flat {k : List Char} (h : Short.Chars k k) : '\n' ∉ quoted k := by simp [quoted, chars_flat h]
 
 def Got (d : Nat) (f : Nat → Nat) (N : Nat) (l : Loc) (i : Nat) (kvs : List (String × Json)) : Prop :=
   ∀ q (h : q < kvs.length), ∃ cs, MemText cs kvs[q] ∧ At f (l (at1 d (i + q))) (bytes cs) ∧
     l (at2 d (i + q)) = l (at1 d (i + q)) + (bytes cs).length ∧ l (at2 d (i + q)) ≤ high + N
 
-theorem memb_ok [Procs Pr] {d d' i : Nat} {k : List Char} {t : Tm} {st : Stmt} (hd : 50 ≤ d) (hi : at2 d i < d') (hk : Chars k k)
+theorem memb_ok [Procs Pr] {d d' i : Nat} {k : List Char} {t : Tm} {st : Stmt} (hd : 50 ≤ d) (hi : at2 d i < d') (hk : Short.Chars k k)
     (h : Reads Pr d' t.size st (Value t)) {kk m l} (hB : l d = l 40) (hr : Room ((bytes k).length + 3 + t.size) l) :
     Ends Pr kk (memb d i k st) (fun m' l' => ∃ ws j cs, Enc (rd m .tx) t ws j ∧ MemText cs (.ofList k, j) ∧
       At (rd m .tx) (l (at1 d i)) (bytes cs) ∧ l' (at2 d i) = l (at1 d i) + (bytes cs).length ∧
@@ -730,18 +701,18 @@ theorem pick_ok {d : Nat} {is : List Nat} (h : ∀ i ∈ is, l 40 = l (at1 d i) 
   | cons i is ih =>
     exact wp_ite (fun g => wp_set (h i (by simp) g)) fun _ => ih fun i hi => h i (by simp [hi])
 
-theorem MemText.last {cs kv} (h : MemText cs kv) : Members (cs ++ ['}']) [kv] ∧ '\n' ∉ cs ++ ['}'] := by
+theorem MemText.last {cs kv} (h : MemText cs kv) : Short.Members (cs ++ ['}']) [kv] ∧ '\n' ∉ cs ++ ['}'] := by
   obtain ⟨k, v⟩ := kv
   obtain ⟨k, w, w', s, w'', rfl, hk, rfl, T, b1, b2, b3⟩ := h
   refine ⟨?_, by simp [quoted_flat hk, T.2, b1.2, b2.2, b3.2]⟩
-  simpa [quoted] using Members.last hk b1.1 b2.1 T.1 b3.1
+  simpa [quoted] using Short.Members.last hk b1.1 b2.1 T.1 b3.1
 
-theorem MemText.more {cs w4 kv t kvs} (h : MemText cs kv) (b4 : Blank w4) (M : Members t kvs ∧ '\n' ∉ t) :
-    Members (cs ++ [','] ++ w4 ++ t) (kv :: kvs) ∧ '\n' ∉ cs ++ [','] ++ w4 ++ t := by
+theorem MemText.more {cs w4 kv t kvs} (h : MemText cs kv) (b4 : Blank w4) (M : Short.Members t kvs ∧ '\n' ∉ t) :
+    Short.Members (cs ++ [','] ++ w4 ++ t) (kv :: kvs) ∧ '\n' ∉ cs ++ [','] ++ w4 ++ t := by
   obtain ⟨k, v⟩ := kv
   obtain ⟨k, w, w', s, w'', rfl, hk, rfl, T, b1, b2, b3⟩ := h
   refine ⟨?_, by simp [quoted_flat hk, T.2, M.2, b1.2, b2.2, b3.2, b4.2]⟩
-  simpa [quoted] using Members.more hk b1.1 b2.1 T.1 b3.1 b4.1 M.1
+  simpa [quoted] using Short.Members.more hk b1.1 b2.1 T.1 b3.1 b4.1 M.1
 
 def nth (kvs : List (String × Json)) (i : Nat) : String × Json := kvs.getD i ("", .null)
 
@@ -749,7 +720,7 @@ theorem tile_ok [Procs Pr] {d n N B : Nat} {kvs : List (String × Json)} (hd : 5
     (hN : high + N + 1 ≤ B) (hB : B < 2 ^ 32)
     (G : Got d (rd m .tx) N l 0 kvs) (hp : l 40 ≤ B) : Ends Pr k (tile d n) (fun m' l' => m' = m ∧
       (∀ y, y ≠ 40 → y ≠ d + 2 → l' y = l y) ∧ l' 40 ≤ B ∧ ∃ (s : List Char) (is : List Nat),
-        (Members s (is.map (nth kvs)) ∧ '\n' ∉ s) ∧ Has m (l 40) s ∧ l' 40 = l 40 + (bytes s).length ∧ is.length = n ∧
+        (Short.Members s (is.map (nth kvs)) ∧ '\n' ∉ s) ∧ Has m (l 40) s ∧ l' 40 = l 40 + (bytes s).length ∧ is.length = n ∧
         (∀ i ∈ is, i < n) ∧ is.Nodup) m l := by
   have hh : high = 2 ^ 31 := rfl
   have one : ∀ c : Char, c.toNat < 128 → (bytes [c]).length = 1 := fun c => bytes_one
@@ -777,7 +748,7 @@ theorem tile_ok [Procs Pr] {d n N B : Nat} {kvs : List (String × Json)} (hd : 5
       (has_append.mpr ⟨e ▸ a, ht⟩) (by omega)
   refine wp_seq (wp_set (wp_seq ?_))
   refine wp_loop (fun m' l' => m' = m ∧ (∀ y, y ≠ 40 → y ≠ d + 2 → l' y = l y) ∧ l' 40 ≤ B ∧ ∃ (s : List Char) (is : List Nat),
-    (∀ t vs, Members t vs ∧ '\n' ∉ t → Members (s ++ t) (is.map (nth kvs) ++ vs) ∧ '\n' ∉ s ++ t) ∧ Has m (l 40) s ∧
+    (∀ t vs, Short.Members t vs ∧ '\n' ∉ t → Short.Members (s ++ t) (is.map (nth kvs) ++ vs) ∧ '\n' ∉ s ++ t) ∧ Has m (l 40) s ∧
     l' 40 = l 40 + (bytes s).length ∧ is.length + l' (d + 2) = n ∧ 1 ≤ l' (d + 2) ∧ (∀ i ∈ is, i < n ∧ l (at1 d i) < l' 40) ∧ is.Nodup) ?_ ?_ ?_
   · refine ⟨rfl, fun y a b => set_ne b, by rw [set_ne (by omega)]; exact hp, [], [], fun _ _ h => h, trivial, ?_, ?_, ?_, by simp, by simp⟩
     · rw [set_ne (by omega)]; rfl
@@ -899,7 +870,7 @@ theorem any_ok [Procs Pr] {q : Tm → Option Fn} {ms : Ms} (hd : 50 ≤ d) (h : 
     have := (perm_range nd inc ln).map (nth kvs)
     rwa [← len, nth_range] at this
   have t1 : Has m (l 40) (['{'] ++ w ++ s) := has_append.mpr ⟨e40 ▸ S4.text, by rwa [Has, S.text_eq] at H⟩
-  refine ⟨['{'] ++ w ++ s, ws, ⟨_, ⟨by simpa using Text.obj b0.1 M.1, by simp [M.2, b0.2]⟩, .any E pm⟩, t1, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨['{'] ++ w ++ s, ws, ⟨_, ⟨by simpa using M.1.obj b0.1, by simp [M.2, b0.2]⟩, .any E pm⟩, t1, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [p, bytes_append (['{'] ++ w), List.length_append, Nat.add_assoc]
   · have := S4.out; rw [e41] at this; simpa using this
   · rw [o5 41 (by decide) (by omega), S4.top, e41]
@@ -908,12 +879,12 @@ theorem any_ok [Procs Pr] {q : Tm → Option Fn} {ms : Ms} (hd : 50 ≤ d) (h : 
   · intro y hy
     rw [o5 y (by omega) (by omega), S4.loc y hy, o y (by omega)]
 
-theorem plain_chars {s : List Char} (h : plain s) : Chars s s := by
+theorem plain_chars {s : List Char} (h : plain s) : Short.Chars s s := by
   induction s with
   | nil => exact .nil
   | cons c s ih =>
     simp only [plain, List.all_cons, Bool.and_eq_true, decide_eq_true_eq] at h
-    exact .plain h.1.1 h.1.2.1 h.1.2.2 (ih h.2)
+    exact .plain h.1.1 (by simp [h.1.2]) (ih h.2)
 
 theorem Fixed.text_json {c : Fixed} (h : c.ok) : Flat c.text c.json := by
   simp only [Fixed.ok, Bool.and_eq_true] at h
@@ -922,26 +893,14 @@ theorem Fixed.text_json {c : Fixed} (h : c.ok) : Flat c.text c.json := by
   | .bool true => exact ⟨.true, by decide⟩
   | .bool false => exact ⟨.false, by decide⟩
 
-theorem number_natural {s : List Char} {n : Nat} (h : natural s = some (n, [])) :
-    Json.number s = some ((n : Int), []) := by
-  unfold Json.number
-  split
-  · simp [natural] at h
-  · simp [h]
-
 def MsText (ms : Ms) (o : List Char) (f : Nat → Nat) (cs : List Char) (ws : List Nat) : Prop :=
-  ∃ s kvs, cs = o ++ s ∧ (Members s kvs ∧ '\n' ∉ s) ∧ EncM f ms ws kvs
+  ∃ s kvs, cs = o ++ s ∧ (Short.Members s kvs ∧ '\n' ∉ s) ∧ EncM f ms ws kvs
 
-theorem number_reads {n : Nat} {last : Stmt} {t : Tm} {X : Nat → Prop} (hn : t.size = n + 1) (h9 : 9 ≤ n)
-    (hX : ∀ v < 10 ^ 9, X v) (hX' : ∀ v, X v → v < 2 ^ 32) (ht : ∀ {f v}, X v → Enc f t [v] (.num (v : Int)))
-    (hlast : ∀ {k m l l' ds}, Room (n + 1) l → Reading m l 9 l' ds → ds.head? ≠ some 48 →
-      Ends Pr k last (fun m' l'' => m' = m ∧ ∃ ds', Reading m l n l'' ds' ∧ ds'.head? ≠ some 48 ∧ X (l'' 42)) m l') :
-    Reads Pr d t.size (number last) (Value t) := by
+theorem number_reads : Reads Pr d 11 number (Value .num) := by
   intro k m l hr
-  rw [hn] at hr ⊢
-  refine wp_mono (number_ok (d := d) h9 hr hX hX' (hlast hr)) ?_
-  rintro m' l' ⟨cs, _, ⟨v, rfl, h, hx⟩, S⟩
-  exact ⟨cs, [v], ⟨_, ⟨.num (number_natural h), natural_flat h⟩, ht hx⟩, S⟩
+  refine wp_mono (number_ok (d := d) hr) ?_
+  rintro m' l' ⟨_, _, ⟨v, rfl, rfl, hx⟩, S⟩
+  exact ⟨_, [v], ⟨_, num_flat, .num hx⟩, S⟩
 
 def Calls (Pr : Fn → Stmt) (q : Tm → Option Fn) : Prop :=
   ∀ {t : Tm} {f : Fn}, q t = some f → ∀ {d}, 50 ≤ d → Reads Pr d t.size (via f) (Value t)
@@ -956,12 +915,7 @@ mutual
 
 theorem Tm.reads [Procs Pr] {q : Tm → Option Fn} (hq : Calls Pr q) (t : Tm) (d : Nat) (hd : 50 ≤ d) (hok : t.ok) : Reads Pr d t.size (t.gen q d) (Value t) := by
   match t with
-  | .num =>
-    exact number_reads (X := (· < 10 ^ 9)) rfl (Nat.le_refl 9) (fun _ h => h) (fun _ h => by omega) .num
-      fun _ R h => wp_skip ⟨rfl, _, R, h, R.lt⟩
-  | .wide =>
-    exact number_reads (X := (· < 2 ^ 32)) rfl (by decide) (fun _ h => by omega) (fun _ h => h) .wide
-      fun hr R h => digit10_ok R (hr.mono (by decide : 10 ≤ 10 + 1)).pos h
+  | .num => exact number_reads
   | .one cs =>
     intro k m l hr
     simp only [Tm.ok, Bool.and_eq_true, decide_eq_true_eq] at hok
@@ -980,7 +934,7 @@ theorem Tm.reads [Procs Pr] {q : Tm → Option Fn} (hq : Calls Pr q) (t : Tm) (d
     intro k m l hr
     refine wp_mono (Ms.reads hq ms d hd ['{'] (bytes_one (by decide)) hok _ m l hr) ?_
     rintro m' l' ⟨cs, ws, ⟨s, kvs, rfl, h, h'⟩, S⟩
-    exact ⟨_, _, ⟨_, ⟨by simpa using Text.obj (w := []) (by simp [Ws]) h.1, by simp [h.2]⟩, .obj h'⟩, S⟩
+    exact ⟨_, _, ⟨_, ⟨by simpa using h.1.obj Short.blank_nil, by simp [h.2]⟩, .obj h'⟩, S⟩
   | .any ms => exact any_ok hd fun h1 h2 => Ms.readsAny hq ms hok h1 h2
   | .either c a b =>
     intro k m l hr
@@ -1019,7 +973,7 @@ theorem Ms.reads [Procs Pr] {q : Tm → Option Fn} (hq : Calls Pr q) (ms : Ms) (
     refine wp_lit S2 (hr.mono (by rw [h3]; omega)) fun l3 _ S3 => ?_
     rw [h3] at S3
     refine ⟨_, _, ⟨_, _, ?_, ⟨.last (w := []) (w' := []) (w'' := []) (plain_chars hok.1)
-      (by simp [Ws]) (by simp [Ws]) T.1 (by simp [Ws]), by simp [chars_flat (plain_chars hok.1), T.2]⟩,
+      (by simp [Short.Blank]) (by simp [Short.Blank]) T.1 (by simp [Short.Blank]), by simp [chars_flat (plain_chars hok.1), T.2]⟩,
       .last E⟩, S3.mono (by omega)⟩
     simp [key]
   | .more k t ms =>
@@ -1035,7 +989,7 @@ theorem Ms.reads [Procs Pr] {q : Tm → Option Fn} (hq : Calls Pr q) (ms : Ms) (
       fun m3 l3 cs3 ws3 V S3 _ => ?_
     obtain ⟨s, kvs, rfl, M, E'⟩ := V
     refine ⟨_, _, ⟨_, _, ?_, ⟨.more (w := []) (w' := []) (w'' := []) (w₃ := [])
-      (plain_chars hok.1.1) (by simp [Ws]) (by simp [Ws]) T.1 (by simp [Ws]) (by simp [Ws]) M.1,
+      (plain_chars hok.1.1) (by simp [Short.Blank]) (by simp [Short.Blank]) T.1 (by simp [Short.Blank]) (by simp [Short.Blank]) M.1,
       by simp [chars_flat (plain_chars hok.1.1), T.2, M.2]⟩, .more E E'⟩, S3.mono (by omega)⟩
     simp [key]
 

@@ -8,7 +8,7 @@ namespace Soulgem.R.Blk
 
 open LevTab (lev Node Attr MaxIs IMaxIs PartOf PutStep key)
 
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {P : Fn → Stmt} {m : Mem} {G : Ghost} {l l' : Loc} {x : Nat} {b : Nat → Nat} {z n q nq i : Nat} {nm : Nat → Name}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {P : Fn → Stmt} {m : Mem} {G : Ghost} {l l' : Loc} {x : Nat} {b : Nat → Nat} {z n q nq i : Nat} {nm : Nat → Name}
 
 def iffC (c d : Cnd) : Cnd := (c ⋏ d) ⋎ (.not c ⋏ .not d)
 

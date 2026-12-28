@@ -151,7 +151,7 @@ def execC (i : Instr) : St → (St → Option β) → Option β :=
   | .cmov c w d x => fun s k => force ((s.view.reg (if Cpu.holds c s.F then x else d)).setWidth w).toNat fun v => setReg w s d v k
   | .set c d => fun s k => force (BitVec.ofNat 8 (Cpu.holds c s.F).toNat).toNat fun v => writeLoc 8 s d v k
   | .bt w a n => fun s k => readSrc w s n fun n => k (s.flags { none4 with cf := ((s.view.reg a).setWidth w).getLsbD (n % w) })
-  | .tzcnt w d x => fun s k => readLoc w s x fun v => if BitVec.ofNat w v = 0 then none else
+  | .tzcnt w d x => fun s k => readLoc w s x fun v => if BitVec.ofNat w v = 0 then setReg 64 s d 64 fun s => k (s.flags none4) else
     force (BitVec.ofNat w (Cpu.count (fun i => BitVec.ofNat w v &&& .ofNat w (2 ^ (i + 1) - 1) == 0) w)).toNat fun v => setReg w s d v fun s => k (s.flags none4)
   | .popcnt w d x => fun s k => readLoc w s x fun v => force (BitVec.ofNat w (Cpu.count (BitVec.ofNat w v).getLsbD w)).toNat fun n =>
     setReg w s d n fun s => k (s.flags { cf := false, zf := BitVec.ofNat w v == 0, sf := false, of := false })

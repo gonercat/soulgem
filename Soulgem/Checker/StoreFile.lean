@@ -25,8 +25,6 @@ theorem Passed.block_proof {f : File} {Φ : Table} (hP : Passed f Φ) {q : Name}
 
 namespace R
 
-open Metalean
-
 variable {Φ : Table} {C : Fixed Φ} {o : Origin C} {pn : Nat → Name} {m : Mem} {G : Ghost}
 
 theorem file_of (h : (full o pn).holds m G) : FileTab o.M m G := h.2.2.2.2.2.2.2.2.2.1
@@ -43,7 +41,7 @@ theorem lev_full : @Blk.LevHost Φ o.nm C.B (full o pn) :=
       split at e
       · next ha => cases e; exact (o.list _ ha).symm
       · cases e)
-    (fun h e k => ((stated_of h).sort _ _ e k).2) fun h e => ((h.2.2.2.1 : Levels.Holds o.nm pn _ _).list _ _ e).2
+    (fun h e k => ((stated_of h).sort _ _ e k).2) (fun h => (h.2.2.2.2.2.2.2.1 : LitTab C.B _ _).str _ _) fun h e => ((h.2.2.2.1 : Levels.Holds o.nm pn _ _).list _ _ e).2
 
 theorem Origin.row (o : Origin C) (h : FileTab o.M m G) {a : Nat} {c : Name} (hn : G.name a = some c) (h0 : rd m .ci a ≠ 0) :
     ∃ j < constCount o.M, rd m .ci a = j + 1 ∧ flag o.M j 0 = false ∧ a = gcAt o.M j 0 ∧ c = GateR.constName o.M j := by

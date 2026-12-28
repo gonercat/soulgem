@@ -10,20 +10,9 @@ public import Soulgem.Checker.Evaluate.Mods
 
 namespace Soulgem.R
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {Y : Fn → Stmt} {n : Nat} {m m' m'' : Mem} {G G' : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {Y : Fn → Stmt} {n : Nat} {m m' m'' : Mem} {G G' : Ghost}
 
 /-! ### Projections -/
-
-omit [Tabs B] in
-theorem World.Good.proj {w : World B} {S : Name} {i : Nat} {e : Tree} (h : w.Good (.proj S i e)) : w.Good e := by
-  have s : Supp B (.proj S i e) e := .of_sub Set.subset_union_right subset_rfl
-  obtain ⟨t, T, he, hT⟩ := h.2
-  simp only [World.tr, go, Option.ite_none_right_eq_some, Option.map_eq_some_iff] at he
-  obtain ⟨-, a', e2, rfl⟩ := he
-  obtain ⟨A, ha⟩ := proj_major w.builds.envWF hT
-  exact ⟨s.sat h.1, _, _, e2, ha⟩
 
 omit [Tabs B] in
 theorem proj_name (V : Vals m G) {v : Nat} (hv : Is m v) (hk : kind m v = 10) :
@@ -103,30 +92,6 @@ theorem field_ok [Forms B] (hw : ∀ j < n, FormSpec B (prog Y) j .whnf (fun v s
 
 /-! ### The kept form -/
 
-theorem memo_step [Forms B] {d : Col} (hd : d = .m2 ∨ d = .m3) (hI : Inv m G B) {v r F : Nat} (o : r ≠ 0 → 1 < v ∧ Is m v ∧ Ok (B := B) m G (Of m G v) r) :
-    Step m G B (wr m d v r) G F := by
-  have q : ∀ c, c ≠ .m2 ∧ c ≠ .m3 → ∀ i, rd (wr m d v r) c i = rd m c i := fun c h i =>
-    rd_wr_col (fun e => hd.elim (fun x => h.1 (e.trans x)) fun x => h.2 (e.trans x)) ..
-  have K : Grow m G (wr m d v r) G := ⟨.refl G, Nat.le_of_eq (q _ (by decide) 0).symm, Nat.le_of_eq (q _ (by decide) 1).symm,
-    fun _ c hc => q c ⟨by rintro rfl; simp at hc, by rintro rfl; simp at hc⟩ _, fun _ => q _ (by decide) _, fun c hc => q c ⟨by rintro rfl; simp at hc, by rintro rfl; simp at hc⟩,
-    fun _ => q _ (by decide) _⟩
-  have t := Forms.put hd hI.toCore o hI.tabs
-  generalize wr m d v r = m₁ at *
-  refine ⟨⟨hI.step K ⟨rfl, rfl, rfl, rfl, rfl⟩ (fun _ _ _ => .inl)
-    (fun v hv => (hI.digs v ⟨hv.1, by have := hv.2; rwa [R.nv, q _ (by decide)] at this⟩).keep
-      ⟨hv.1, by have := hv.2; rwa [R.nv, q _ (by decide)] at this⟩ K (fun _ => id) (q _ (by decide) v) fun i _ _ => q _ (by decide) i)
-    (q _ (by decide)) (q _ (by decide) 0) (fun v hv => .inl ?_)
-    (fun k x hx => .inl hx) ⟨Nat.le_of_eq (q _ (by decide) 2).symm, ?_⟩ (q _ (by decide) 4) (fun i _ _ => q _ (by decide) i)
-    (fun i => .inl fun c hc => q c ⟨by rintro rfl; simp at hc, by rintro rfl; simp at hc⟩ i) (fun v hv => .inl ⟨?_, q _ (by decide) v⟩)
-    (fun i => .inl fun c hc => q c ⟨by rintro rfl; simp at hc, by rintro rfl; simp at hc⟩ i)
-    (.inl fun c hc => q c ⟨by rintro rfl; simp at hc, by rintro rfl; simp at hc⟩) ?_ ?_ ?_, t⟩, K, fun i _ => q _ (by decide) i, fun i _ => q _ (by decide) i, q _ (by decide) 3, q _ (by decide) 4⟩
-  · exact ⟨hv.1, by have := hv.2; rwa [R.nv, q _ (by decide)] at this⟩
-  · rw [R.ser, q _ (by decide)]; exact hI.ser
-  · exact ⟨hv.1, by have := hv.2; rwa [R.nv, q _ (by decide)] at this⟩
-  · rw [R.nav, q _ (by decide)]; exact hI.nav
-  · rw [R.nv, q _ (by decide), q _ (by decide)]; exact hI.nv
-  · rw [R.vsp, q _ (by decide)]; exact hI.vsp
-
 theorem wp_keep [Forms B] {d : Col} (hd : d = .m2 ∨ d = .m3) {v r F : Nat} {l : Loc} {Q : Mem → Loc → Prop} (hI : Inv m G B)
     (o : l r ≠ 0 → 1 < l v ∧ Is m (l v) ∧ Ok (B := B) m G (Of m G (l v)) (l r)) (hQ : ∀ m', Step m G B m' G F → Q m' l) :
     wp (prog Y) (fun _ => True) n (keepAt d v r) Q m l := by
@@ -145,6 +110,30 @@ theorem wp_keep [Forms B] {d : Col} (hd : d = .m2 ∨ d = .m3) {v r F : Nat} {l 
   have s := s1.trans s2 (Nat.le_refl _)
   exact hQ _ (s.trans (memo_step hd s.inv fun h => ⟨(o h).1, s.grow.is (o h).2.1,
     (o h).2.2.fwd s.grow hI.vals fun _ _ h' => h'.back s.grow hI.vals (o h).2.1⟩) (Nat.le_refl _))
+
+theorem wp_settle {F : Nat} {l : Loc} {Q : Mem → Loc → Prop} (hI : Inv m G B) (hQ : ∀ m' l', Step m G B m' G F → l' 0 = l 0 → Q m' l') :
+    wp (prog Y) (fun _ => True) n settle Q m l := by
+  refine wp_seq (wp_mono (Q' := fun m' l' => Step m G B m' G F ∧ l' 0 = l 0) (wp_when (fun _ => ?_) fun _ => ⟨.refl hI _, rfl⟩)
+    fun m' l' ⟨S, e⟩ => wp_store (hQ _ _ (S.trans (st_step S.inv (Nat.le_add_right_of_le S.inv.vsp) (show gap + 2 < 2 ^ 32 by decide)) (Nat.le_refl _)) e))
+  refine wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_store (wp_seq (wp_store (wp_store ?_))))))))
+  generalize hl : set _ 3 _ = l'
+  have h3 : ∃ x < 256, l' 3 = gap + 2 ^ 17 + 4 * x := by
+    have h : ∀ y, ∃ x < 256, (gap + 2 ^ 17 + y % 2 ^ 8 * 2 ^ 2 % 2 ^ 64) % 2 ^ 64 = gap + 2 ^ 17 + 4 * x := fun y =>
+      ⟨y % 256, Nat.mod_lt _ (by decide), by simp only [gap]; omega⟩
+    subst hl
+    exact h _
+  have h0 : l' 0 = l 0 := by subst hl; rfl
+  obtain ⟨x, hx, h3⟩ := h3
+  have hv := hI.vsp
+  have g : gap = 2 ^ 31 := rfl
+  have s1 := st_step (F := F) (i := l' 3) (v := (L .st #gap).eval m l') hI (by omega) (by omega)
+  have s2 := st_step (F := F) (i := (l' 3 + 1) % 2 ^ 64) (v := (L .st #(gap + 1)).eval (wr m .st (l' 3) ((L .st #gap).eval m l')) l') s1.inv
+    (by rw [s1.vsp]; omega) (by omega)
+  refine ⟨(s1.trans s2 (Nat.le_refl _)).trans (st_step s2.inv ?_ ?_) (Nat.le_refl _), h0⟩
+  · show _ ≤ (l' 3 + 2) % 2 ^ 64
+    rw [s2.vsp, s1.vsp]; omega
+  · show (l' 3 + 2) % 2 ^ 64 < 2 ^ 32
+    omega
 
 theorem wp_undo [Forms B] {i v F : Nat} {l : Loc} {Q : Mem → Loc → Prop} (hI : Inv m G B)
     (hQ : ∀ m' l', Step m G B m' G F → (∀ y, y ≠ i → y ≠ v → l' y = l y) → Q m' l') :
@@ -299,7 +288,7 @@ theorem Spread.happ {v p : Nat} {m₁ : Mem} (hI : Inv m G B) (hv : Is m v) (h :
   | blank h | leaf _ h | var h | clo _ h | capp _ h | proj h => omega
 
 /-- What the parts of one step keep: the locals `ys`, and a form of `v` in local 6. -/
-def Tried (B : Blocks Φ) [Tabs B] (m : Mem) (G : Ghost) (v sp : Nat) (l : Loc) (m' : Mem) (l' : Loc) : Prop :=
+def Tried (B : Judge Φ) [Tabs B] (m : Mem) (G : Ghost) (v sp : Nat) (l : Loc) (m' : Mem) (l' : Loc) : Prop :=
   ∃ G', Step m G B m' G' sp ∧ (∀ y ∈ [0, 1, 2, 4, 5, 9, 10], l' y = l y) ∧ (l' 6 ≠ 0 → Ok (B := B) m' G' (Of m' G' v) (l' 6))
 
 theorem wp_try {f : Fn} (hf : ∀ j < n, StepSpec B (prog Y) j f) {v sp p c : Nat} {l l' : Loc} {nm : Name} {us : List RawLevel}
@@ -523,7 +512,7 @@ structure Placed (Y : Fn → Stmt) : Prop where
 
 theorem reduces [Forms B] (hY : Placed Y) (ho : ∀ n, Outside B (prog Y) n) (hb : ∀ n, (∀ j < n, Reduces B (prog Y) j) → RedBeside B (prog Y) n) (n : Nat) :
     Reduces B (prog Y) n := by
-  induction n using Nat.strong_induction_on with
+  induction n using Nat.strongRecOn with
   | _ n ih =>
     have ev := fun j (_ : j < n) => inside ho j
     have b := fun j (h : j < n) => hb j fun k hk => ih k (Nat.lt_trans hk h)
@@ -554,10 +543,13 @@ theorem reduct_form [Forms B] (hY : Placed Y) (ho : ∀ n, Outside B (prog Y) n)
   have R := reduces hY ho hb
   have b : border ≤ 2 ^ 31 := by decide
   unfold Runs; rw [hY.reduct]
-  refine wp_seq (wp_need fun _ => wp_seq (wp_undo (F := border) hI fun m₁ l₁ U u => wp_seq (wp_store (wp_seq (wp_set (wp_seq (wp_mono
+  refine wp_seq (wp_need fun _ => wp_seq (wp_settle (F := border) hI fun m₀ l₀ T t => wp_seq (wp_undo (F := border) T.inv fun m₁ l₁ U' u' =>
+    have U := T.trans U' (Nat.le_refl _)
+    have u := (u' 0 (by decide) (by decide)).trans t
+    wp_seq (wp_store (wp_seq (wp_set (wp_seq (wp_mono
     (Q' := fun m' l => ∃ G', Step m G B m' G' border ∧ (l 0 ≠ 0 → Ok (B := B) m' G' (Of m' G' v) (l 0) ∧ (kind m v = 11 → l 0 = v))) ?_
-    fun m₁ l₁ ⟨G₁, S, o⟩ => wp_undo (F := border) S.inv fun m₂ l₂ U u => ?_)))))))
-  swap
+    fun m₁ l₁ ⟨G₁, S, o⟩ => wp_undo (F := border) S.inv fun m₂ l₂ U u => ?_))))))))
+  rotate_left
   · refine ⟨G₁, S.trans U (Nat.le_refl _), ?_⟩
     rw [u 0 (by decide) (by decide)]
     exact fun h => ⟨(o h).1.fwd U.grow S.inv.vals fun _ _ h => h.back U.grow S.inv.vals (S.grow.is hv), (o h).2⟩
@@ -565,7 +557,7 @@ theorem reduct_form [Forms B] (hY : Placed Y) (ho : ∀ n, Outside B (prog Y) n)
   have hv₀ := S₀.grow.is hv
   show wp _ _ _ _ _ (wr m₁ .st gap 0) (set l₁ 2 border)
   have ek : kind (wr m₁ .st gap 0) v = kind m v := S₀.grow.kind hv
-  have g : set l₁ 2 border 0 = v ∧ set l₁ 2 border 2 = border := ⟨(u 0 (by decide) (by decide)).trans h0, rfl⟩
+  have g : set l₁ 2 border 0 = v ∧ set l₁ 2 border 2 = border := ⟨u.trans h0, rfl⟩
   clear U u
   generalize wr m₁ .st gap 0 = m₀ at *
   generalize set l₁ 2 border = l at *
@@ -619,14 +611,5 @@ theorem reduct_form [Forms B] (hY : Placed Y) (ho : ∀ n, Outside B (prog Y) n)
     exact wp_form (fun j _ => (R j).cheap x) S₁.inv o₁.1 b (by simp only [List.map_cons, List.map_nil, Exp.eval, set, Nat.reduceEqDiff, ite_true, ite_false, g2])
       fun _ _ u S o => fin (S₁.trans S (Nat.le_refl _)) fun _ => ⟨o₁.via S₁.inv (S₁.grow.is hv₀) S.grow o, n11⟩
   exact wp_seq (wp_ite (fun _ => wp_set last) fun _ => wp_set last)
-
-/-- The entry of the search: any arguments. -/
-theorem reduct_op {C : Fixed Φ} [Tabs C.B] [Forms C.B] (hY : Placed Y) (ho : ∀ n, Outside C.B (prog Y) n) (hb : ∀ n, (∀ j < n, Reduces C.B (prog Y) j) → RedBeside C.B (prog Y) n) :
-    OpOk (prog Y) C .reduct := by
-  intro m G as n hI
-  by_cases hv : Is m (args as 0)
-  · exact wp_mono (reduct_form hY ho hb hI hv rfl) fun _ _ ⟨G', S, _⟩ => ⟨G', S.inv⟩
-  · unfold Runs; rw [hY.reduct]
-    exact wp_seq (wp_need fun h => absurd h hv)
 
 end Soulgem.R

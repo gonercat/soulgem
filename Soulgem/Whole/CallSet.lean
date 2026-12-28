@@ -55,16 +55,4 @@ theorem closed {P : Fn → Stmt} {q : Stmt → Bool} {n : Nat} {start : List Fn}
   have out {g : Fn} : g ∈ S ∨ (0).testBit g.ctorIdx = true → g ∈ S := by simp
   exact ⟨S, fun f hf => out (h1 f hf), fun f hf => ⟨(h2 f hf).1, fun g hg => out ((h2 f hf).2 g hg)⟩⟩
 
-def Stmt.surely (F : List Stmt) (s : Stmt) : Bool := (match s with
-  | store c i e => sureStore c i e
-  | seq s t | ite _ s t => s.surely F && t.surely F
-  | loop _ s => s.surely F
-  | _ => true) || F.contains s
-
-theorem Stmt.surely_eq (F : List Stmt) (s : Stmt) : s.surely F = s.sure F := by
-  induction s with
-  | seq _ _ h1 h2 | ite _ _ _ h1 h2 => rw [Stmt.surely, Stmt.sure, h1, h2, Bool.or_comm]
-  | loop _ _ h => rw [Stmt.surely, Stmt.sure, h, Bool.or_comm]
-  | _ => rw [Stmt.surely, Stmt.sure, Bool.or_comm] <;> nofun
-
 end Soulgem.R

@@ -9,7 +9,6 @@ namespace Soulgem.C
 
 open R
 open Lean (Name)
-open Metalean
 open GateR (index info_name ownRecord rowOf outAt constName)
 
 variable {Φ : Table} {C : Fixed Φ} {M m : Mem} {f : File} {w : Nat → Tree} {nm pn : Nat → Name}
@@ -52,8 +51,8 @@ theorem declared (hP : Passed f Φ) {q x : Name} {d : RawDecl} (hd : (q, d) ∈ 
       | _ => cases h1; cases h2
     · cases h2
 
-theorem no_place (K : Gated M f w Φ) {x : Name} (hq : x ∉ quotNames) (h0 : ∀ a ≤ lastName M, nameOf M a = x → ∀ j < constCount M, rd M .gc (16 * j) ≠ a) {B : Blocks Φ} (W : World B) :
-    W.place (Φ.home x) = none := by
+theorem no_place (K : Gated M f w Φ) {x : Name} (hq : x ∉ quotNames) (h0 : ∀ a ≤ lastName M, nameOf M a = x → ∀ j < constCount M, rd M .gc (16 * j) ≠ a) {B : Judge Φ} (hB : B.Facts) (W : World B) :
+    ¬ B.Declared W.at_ (Φ.home x) := by
   have away : ∀ y ∈ Φ.lines, x ∉ y.2.declares y.1 := fun y hy hx => by
     obtain ⟨i, hi, e⟩ := declared K.passed hy hx hq
     obtain ⟨j, hj, -, e1, -⟩ := index K.stores rfl hi
@@ -64,12 +63,10 @@ theorem no_place (K : Gated M f w Φ) {x : Name} (hq : x ∉ quotNames) (h0 : �
     | none => rfl
     | some y => exact absurd (by simpa using List.find?_some h2) (away y (List.mem_of_find?_eq_some h2))
   rw [hh]
-  cases hj : W.place x with
-  | none => rfl
-  | some j =>
-    obtain ⟨_, _, _, _, d, _, _, _, h1, -⟩ := W.builds.get hj
-    have h1 := Φ.mem_of_decl h1
-    exact absurd (K.passed.own_name h1) (away _ h1)
+  intro hj
+  obtain ⟨d, h1⟩ := Option.isSome_iff_exists.mp (hB.decl W x hj)
+  have h1 := Φ.mem_of_decl h1
+  exact absurd (K.passed.own_name h1) (away _ h1)
 
 structure Unread (M : Mem) : Prop where
   nodes : rd M .gl 37 ≤ 2 ^ 30
@@ -87,39 +84,35 @@ structure Loaded (C : Fixed Φ) (M : Mem) (f : File) (w : Nat → Tree) (nm : Na
   kept : rd M .gl 36 ≤ 2 ^ 30
   unread : Unread M
 
-structure Aside (M m : Mem) : Prop where
-  col : ∀ c, c ≠ .st → c ≠ .na → c ≠ .gl → ∀ i, rd m c i = rd M c i
-  gl : ∀ i < 2 ^ 32, i ∉ earlyGls → rd m .gl i = rd M .gl i
-
 section
 variable (A : Aside M m)
 include A
 
-theorem Aside.cols {cs : List Col} (h : .st ∉ cs ∧ .na ∉ cs ∧ .gl ∉ cs) : ∀ c ∈ cs, ∀ i, rd m c i = rd M c i := fun c hc =>
+theorem _root_.Soulgem.R.Aside.cols {cs : List Col} (h : .st ∉ cs ∧ .na ∉ cs ∧ .gl ∉ cs) : ∀ c ∈ cs, ∀ i, rd m c i = rd M c i := fun c hc =>
   A.col c (by rintro rfl; exact h.1 hc) (by rintro rfl; exact h.2.1 hc) (by rintro rfl; exact h.2.2 hc)
 
-theorem Aside.gls {is : List Nat} (h : ∀ i ∈ is, i < 2 ^ 32 ∧ i ∉ earlyGls) : ∀ i ∈ is, rd m .gl i = rd M .gl i := fun i hi =>
+theorem _root_.Soulgem.R.Aside.gls {is : List Nat} (h : ∀ i ∈ is, i < 2 ^ 32 ∧ i ∉ earlyGls) : ∀ i ∈ is, rd m .gl i = rd M .gl i := fun i hi =>
   A.gl i (h i hi).1 (h i hi).2
 
-theorem Aside.fixes : Fixes M m := .of (A.cols (by decide)) (A.gls (by decide))
+theorem _root_.Soulgem.R.Aside.fixes : Fixes M m := .of (A.cols (by decide)) (A.gls (by decide))
 
-theorem Aside.cells (i : Nat) : SameCells M m i := by
+theorem _root_.Soulgem.R.Aside.cells (i : Nat) : SameCells M m i := by
   have c := A.cols (cs := [.nd, .mk, .lt, .wt, .jt, .jw]) (by decide)
   refine ⟨⟨c _ (by decide) i, c _ (by decide) i⟩, fun _ j _ => ?_, fun _ j _ => ?_⟩
   · simp only [letCell, c .nd (by decide)]; split <;> exact c _ (by decide) _
   · simp only [projCell, c .nd (by decide)]; split <;> exact c _ (by decide) _
 
-theorem Aside.wf {t : Nat} (h : Wf M t) : Wf m t := A.fixes.wf h fun i _ => A.cells i
+theorem _root_.Soulgem.R.Aside.wf {t : Nat} (h : Wf M t) : Wf m t := A.fixes.wf h fun i _ => A.cells i
 
-theorem Aside.tree {t : Nat} (h : Wf M t) : treeOf m t = treeOf M t := A.fixes.tree h fun i _ => A.cells i
+theorem _root_.Soulgem.R.Aside.tree {t : Nat} (h : Wf M t) : treeOf m t = treeOf M t := A.fixes.tree h fun i _ => A.cells i
 
-theorem Aside.rest (R : Rest C M) : Rest C m :=
+theorem _root_.Soulgem.R.Aside.rest (R : Rest C M) : Rest C m :=
   R.other (fun c _ a b d => A.col c d b a) (fun i hi h => A.gl i hi fun e => h ((by decide : ∀ i ∈ earlyGls, i ∈ _) i e))
     fun a => .inl (by rw [A.col .pr (by decide) (by decide) (by decide), A.col .ci (by decide) (by decide) (by decide)])
 
 end
 
-theorem Aside.refl : Aside M M := ⟨fun _ _ _ _ _ => rfl, fun _ _ _ => rfl⟩
+theorem _root_.Soulgem.R.Aside.refl : Aside M M := ⟨fun _ _ _ _ _ => rfl, fun _ _ _ => rfl⟩
 
 namespace Loaded
 variable (L : Loaded C M f w nm)
@@ -168,7 +161,7 @@ theorem inv (h : Early C m) : @Inv Φ m (startGhost nm pn m) C.B (full (origin L
   have e := A.cols (cs := [.ci, .ck, .cl, .ct, .co, .cp, .dw, .rr, .ru]) (by decide)
   have g : ∀ i ∈ [16, 17, 18, 144, 145], rd m .gl i = rd M .gl i := A.gls (by decide)
   have small : lastName m < 2 ^ 32 := by have h := L.last; rw [lastName, g 144 (by decide)]; exact Nat.lt_trans h (by decide)
-  obtain ⟨rr, tt⟩ := rows_supply K S C.blocks C.proper L.fresh L.rowed (.refl M) (fun _ _ _ _ _ => rfl) (L.fileNames (pn := pn) A)
+  obtain ⟨rr, tt⟩ := rows_supply K S S.proper L.fresh L.rowed (.refl M) (fun _ _ _ _ _ => rfl) (L.fileNames (pn := pn) A)
     (GateR.Red.points K.stores K.found K.marked) (no_brought K)
   have Pt := GateR.Red.points K.stores K.found K.marked
   obtain ⟨s1, s2, s3, s4⟩ := GateR.stated K.stores rfl K.passed K.found K.marked Rd Pt (no_brought K) S.record S.rank S.out S.pf
@@ -191,7 +184,8 @@ theorem inv (h : Early C m) : @Inv Φ m (startGhost nm pn m) C.B (full (origin L
         obtain ⟨p1, p2, -⟩ := ownRecord_some h
         rw [rowName_eq p1 (by have := K.stores.small.2.1; omega), gcAt, A.col .gc (by decide) (by decide) (by decide), ci] at e'
         exact (q4 e').move (fun c hc => e c (by revert c; decide)) (.inl (e .cp (by decide) r))⟩
-    quot := fun q hq => by rw [C.blocks]; exact K.passed.quot_checked hq
+    uses := fun t tt h => by obtain ⟨h1, h2, rfl⟩ := term_some.mp h; exact S.uses A.fixes h2
+    quot := fun q hq => C.okQuot hq (K.passed.eq_line hq)
     lits := Cl.lits
     litTyped := Cl.litTyped
     reds := SameRows.rows ⟨funext₂ fun a i => ?_, funext₂ fun a i => e .ru (by decide) _, rfl, rfl⟩
@@ -242,7 +236,7 @@ theorem ready : Ready (origin L.gated L.says L.names) pn M := by
       count := K.stores.small.2.1
       inj := fun a ha b hb e => GateR.Red.id_inj K.stores K.found ha hb e
       up := fun a ha h => (K.stores.names a (Nat.pos_of_ne_zero fun e => h (e ▸ K.stores.anonymous)) ha).1
-      free := fun _ hq h0 => no_place K hq h0 }
+      free := fun _ hq h0 => no_place K hq h0 C.facts }
     ops := fun a _ => L.empty .na (by decide) a
     claims := fun i hi => L.fresh.claims i hi
     start := fun m h1 h2 h => L.inv ⟨h1, h2⟩ h }

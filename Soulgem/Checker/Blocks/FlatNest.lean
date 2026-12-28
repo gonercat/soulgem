@@ -1,5 +1,6 @@
 module
 
+public import Soulgem.Checker.Blocks.SelfArgs
 public import Soulgem.Checker.Blocks.FlatCells
 public import Soulgem.Checker.Blocks.FlatPos
 public import Soulgem.Checker.Blocks.RecFlags
@@ -11,34 +12,31 @@ containers. -/
 
 namespace Soulgem
 
-open Metalean
-
 namespace DSkel
 
-variable (S : DSkel) (e : List Bool) (Φ : Table) (D : Set Name) (ps : List Name) (ls : List RawLevel)
+variable (S : DSkel) (e : List Bool) {Φ : Table} (Y : Judgements Φ) (D : Set Name) (ps : List Name) (ls : List RawLevel)
 
-theorem place_eta : ({ S with eta := e } : DSkel).PlaceAt Φ D ps ls = S.PlaceAt Φ D ps ls := by
-  funext Δ g J Ds o
-  exact propext ⟨fun ⟨a, b, c, d, f⟩ => ⟨a, b, c, d, f⟩, fun ⟨a, b, c, d, f⟩ => ⟨a, b, c, d, f⟩⟩
+theorem occ_eta : ({ S with eta := e } : DSkel).OccAt Y D ps ls = S.OccAt Y D ps ls := by
+  funext Δ g J Ds
+  exact propext ⟨fun ⟨a, b, c⟩ => ⟨a, b, c⟩, fun ⟨a, b, c⟩ => ⟨a, b, c⟩⟩
 
-theorem holds_eta : ∀ n, ({ S with eta := e } : DSkel).Holds Φ D ps ls n = S.Holds Φ D ps ls n
-  | 0 => rfl
-  | n + 1 => by
-    funext Δ g o φs
-    unfold Holds
-    rw [place_eta, holds_eta n]
-    rfl
+theorem holds_eta : ({ S with eta := e } : DSkel).Holds Y D ps ls = S.Holds Y D ps ls := by
+  funext Δ g o φs
+  unfold Holds
+  rw [occ_eta]
+  rfl
 
-variable {S Φ D ps ls}
+variable {S Y D ps ls}
 
-theorem Groups.eta (G : S.Groups Φ D ps ls) : ({ S with eta := e } : DSkel).Groups Φ D ps ls where
+theorem Groups.eta (G : S.Groups Y D ps ls) : ({ S with eta := e } : DSkel).Groups Y D ps ls where
   params := G.params
   types := G.types
+  sorts := G.sorts
   arity := G.arity
-  own := have ⟨n, h⟩ := G.own; ⟨n, by rw [holds_eta]; exact h⟩
+  own := by rw [holds_eta]; exact G.own
   insts g J hJ := by
-    obtain ⟨h1, h2, ⟨n, h3⟩, h4⟩ := G.insts g J hJ
-    exact ⟨h1, by rw [place_eta]; exact h2, ⟨n, by rw [holds_eta]; exact h3⟩, h4⟩
+    obtain ⟨h1, h2, h3, h4⟩ := G.insts g J hJ
+    exact ⟨h1, { h2 with toOccAt := by rw [occ_eta]; exact h2.toOccAt }, by rw [holds_eta]; exact h3, h4⟩
 
 end DSkel
 
@@ -46,15 +44,13 @@ end Soulgem
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
 def posP : Stmt :=
   1 ≔ at' (&0) 20 ;; 2 ≔ L .bs (&1) ;; 3 ≔ at' (&1) 18 ;; 4 ≔ at' (&1) 19 ;; stepsP 5 (&3) (&4) ;; shownP 5 (&2) (&3) (&4) ;;
   forP 5 (at' (&0) 6) (6 ≔ at' (at' (nth (at' (&0) 7) (&5)) 4) 11 ;; need (flagE (&6) 4 ≐ #0))
 
 def NoK (M : Mem) (b : Nat → Nat) (q : Nat) : Prop := ∀ g < b (q + 6), flagAt M (typeRow b (b (b (q + 7) + 16 * g + 4)) 0) 4 = 0
 
-theorem posP_ok {Φ : Table} {B : Blocks Φ} [Stat B] [Need B] [Tabs B] {P : Fn → Stmt} {m M : Mem} {G : Ghost} {l : Loc} {us : List RawLevel} {ps : List Name} {I : Nat}
+theorem posP_ok {Φ : Table} {B : Judge Φ} [B.Lawful] [Stat B] [Need B] [Tabs B] {P : Fn → Stmt} {m M : Mem} {G : Ghost} {l : Loc} {us : List RawLevel} {ps : List Name} {I : Nat}
     {b : Nat → Nat} {q : Nat} {fl : File} (N : Naming) [CmpHost N B] [FileHost B M fl] (hI : Inv m G B) (hb : ∀ i, rd m .bs i = b i)
     (h0 : l 0 = q) (q32 : q < 2 ^ 32) (H : BlockSays B ps us I G.term b (b (b (q + 20))) m G) :
     Shows P m 1 posP l (ShownSays Φ G.term b (b (b (q + 20))) ∧ NoK M b q) := by
@@ -106,7 +102,7 @@ variable {Φ : Table}
 def classVar (T : Nat → Option Tree) (Φ : Table) (b : Nat → Nat) (q : Nat) (r : RawBlock) (i : Nat) : Option (Nat × Nat) :=
   if i < b (q + 9) then ((skelAt T b q).classes Φ r)[b (q + 9) - 1 - i]? else none
 
-structure NestShown (Φ : Table) (B : Blocks Φ) [Stat B] [Need B] [Tabs B] (M : Mem) (us : List RawLevel) (I : Nat) (T : Nat → Option Tree) (b : Nat → Nat) (q : Nat)
+structure NestShown (Φ : Table) (B : Judge Φ) [Stat B] [Need B] [Tabs B] (M : Mem) (us : List RawLevel) (I : Nat) (T : Nat → Option Tree) (b : Nat → Nat) (q : Nat)
     (r : RawBlock) (m : Mem) (G : Ghost) : Prop where
   says : BlockSays B r.params us I T b (b (b (q + 20))) m G
   flat : FlatSays Φ T b M (nameOf M (gcAt M (recRow b (b (q + 10)) 0) 0)) q (b (q + 20)) (b (b (q + 20))) (b (b (q + 20) + 1)) (classVar T Φ b q r)
@@ -114,11 +110,11 @@ structure NestShown (Φ : Table) (B : Blocks Φ) [Stat B] [Need B] [Tabs B] (M :
   noK : NoK M b q
 
 section
-variable {B : Blocks Φ} [Stat B] [Need B] [Tabs B] {P : Fn → Stmt} {n : Nat} {m M : Mem} {G : Ghost} {l : Loc} {I : Nat}
+variable {B : Judge Φ} [B.Lawful] [Stat B] [Need B] [Tabs B] {P : Fn → Stmt} {n : Nat} {m M : Mem} {G : Ghost} {l : Loc} {I : Nat}
   {us : List RawLevel} {b : Nat → Nat} {S : List Fn} {q : Nat} {r : RawBlock} {fl : File}
 
 theorem nest_ok (N : Naming) [CmpHost N B] [NameHost N B] {nm : Nat → Name} [LH : LevHost nm B] [FileHost B M fl] [ContHost B M] (T : Terms B) (C : ∀ k < n, StepCalls B P k)
-    (hO : Spares P outer own (8 :: 9 :: Stat.gls B)) (hP : P .bstep = bstepP) (hF : P .bform = bformP) (hG : P .bgroup = bgroupP) (hB : P .bplace = bplaceP recP)
+    (hO : Spares P outer own (8 :: 9 :: Stat.gls B)) (hP : P .bstep = bstepP) (hF : P .bform = bformP) (hG : P .bgroup = bgroupP) (hB : P .bplace = bplaceP) (hK : P .bcont = bcontP)
     (hb : Spares P S ([.bs]) ([])) (hbS : Fn.bstep ∈ S) (hS : Fn.linst ∈ S) (h0 : In B r.params us I b ([]) m G) (h6 : b 6 = q)
     (h : BlockSays B r.params us I G.term b q m G) (Y : Linked Φ M G.term b q r) (HH : HeadSays M b q)
     (K : ∀ g < b (q + 6), ∃ c ls r', ContOk Φ r.params us G.term b (b (q + 7) + 16 * g) (lvAt G.term (b (q + 5))) c ls r')
@@ -144,7 +140,8 @@ theorem nest_ok (N : Naming) [CmpHost N B] [NameHost N B] {nm : Nat → Name} [L
     rintro _ l₃ ⟨rfl, L₃, pos⟩
     rw [T₁] at pos
     refine wp_mono (flatP_ok (nm := nm) (H := ‹FileHost B M fl›) N i₁.inv i₁.bs (q := q) (κ := classVar G.term Φ b q r)
-      ((L₃ 0 (by omega)).trans (by simp [set, Exp.eval, i₁.bs, h6])) hq (fun g hg s hs i hi => (Y.record hg).ctorWf s hs i hi) rfl (by rw [T₁]; exact fun g hg => have ⟨_, _, _, h⟩ := K g hg; ⟨_, _, _, lev_names Y hg h⟩)
+      ((L₃ 0 (by omega)).trans (by simp [set, Exp.eval, i₁.bs, h6])) hq (fun g hg s hs i hi => (Y.record hg).ctorWf s hs i hi)
+      (fun g hg s hs => ((Y.record (g := g + 1) hg).typeWf s hs).name) rfl (by rw [T₁]; exact fun g hg => have ⟨_, _, _, h⟩ := K g hg; ⟨_, _, _, lev_names Y hg h⟩)
       (fun p hp => ?_) (fun i hi => ite_eq_right (by omega)) (fun i hi g hg h1 h2 => ⟨b (q + 9) - 1 - i - offAt b q g, ?_⟩) (fun i g s h => ?_) n) ?_
     · rw [← Nat.add_assoc, s.inner p hp]; unfold codeOf; omega
     · have := HH.sums.offs g hg
@@ -159,11 +156,11 @@ theorem nest_ok (N : Naming) [CmpHost N B] [NameHost N B] {nm : Nat → Name} [L
         rw [HH.sums.zero.1, Nat.zero_add, show groupCount b q 0 = b (q + 3) from rfl] at h4
         exact ⟨hi, by rw [e, h4]; omega⟩
       · cases h
-    · rintro m₂ l₄ ⟨rfl, -, f⟩
+    · rintro m₂ l₄ ⟨rfl, L₄, f⟩
       rw [T₁, em] at f
       exact ⟨G₁, S₁, i₁, s, f, pos.1, pos.2⟩
   refine wp_when (fun _ => ?_) fun e => ?_
-  · refine wp_mono (wp_bblock (F := b (b (b (q + 20)) + 6) = 0) (W := fun _ _ => True) N T C hO hP hb hbS (fun _ _ _ => trivial) hF hG hB hS h0 hq' z1 ?_ ?_) ?_
+  · refine wp_mono (wp_bblock (F := b (b (b (q + 20)) + 6) = 0) (W := fun _ _ => True) N T C hO hP hb hbS (fun _ _ _ => trivial) hF hG hB hK hS h0 hq' z1 ?_ ?_) ?_
     · intro m' G' l' h1 h2 h3
       refine .need fun g => ?_
       have g : b (b (b (q + 20)) + 6) = 0 := by
@@ -180,103 +177,6 @@ theorem nest_ok (N : Naming) [CmpHost N B] [NameHost N B] {nm : Nat → Name} [L
       have e : (&0).eval m l₁ = (L .bs #6).eval m l₁ := e
       simpa only [Exp.eval, z1, h0.bs, h6] using e
     rwa [e]
-
-end
-
-section
-variable [Stat (theBlocks Φ)] [Need (theBlocks Φ)] [Tabs (theBlocks Φ)] {I q : Nat} {m M : Mem} {G : Ghost} {b : Nat → Nat} {r : RawBlock} {c : Name}
-  {us : List RawLevel} {D : Set Name}
-
-theorem NestShown.unnested (H : NestShown Φ (theBlocks Φ) M us I G.term b q r m G) (hf : (skelAt G.term b q).Facts Φ D c r) (hd : Φ.decl c = some (.block r)) (hcD : c ∉ D)
-    (hO : Owed m G (theBlocks Φ)) (h0 : G.term noBound = none) (W : Whole r.params us) (hL : ∀ t, Sees (theBlocks Φ) m G I t → t.levelsIn r.params = true)
-    (hN : ∀ t, Sees (theBlocks Φ) m G I t → t.consts Φ ⊆ D) (L : Linked Φ M G.term b q r) (HH : HeadSays M b q) (nums : ∀ g ≤ b (q + 6), NumsOk b M (groupCell b q g))
-    (O : OwnTerms G.term b q r) (hr : RecsAt b M r (b (q + 9)) (b (q + 10)))
-    (C : ∀ g < b (q + 6), ∃ c ls r', ContOk Φ r.params us G.term b (b (q + 7) + 16 * g) (lvAt G.term (b (q + 5))) c ls r' ∧ r'.LevelsOK)
-    {ζ : Sigs} {E : Env ζ} {pl : Place} {x : Σ ι, Inductive ζ ι} (hE : Builds (theBlocks Φ) E pl) (hc : pl c = none) (hD : ∀ a ∈ D, (pl a).isSome)
-    (hx' : ((skelAt G.term b q).open_ (b := r)).Reads Φ E pl x) (hx : Exact Φ E pl r x.2) :
-    Unnested (typing E) E (readAt Φ E pl r.params noVal) r (Φ.recordAt pl) x.2 := by
-  obtain ⟨says, flat, pos, noK⟩ := H
-  set q' := b (b (q + 20)) with eq'
-  have hi : ∀ J ∈ (skelAt G.term b q).insts, (pl J.head).isSome := fun J hJ => by
-    obtain ⟨g, hg⟩ := List.mem_iff_getElem?.mp hJ
-    exact hD _ (hf.groups.insts g J hg).1
-  have ho := hf.records hE hi
-  have hk := hf.formsOK hE hi
-  have lv := (hf.recs ho hk).2
-  have n0 : b (q' + 6) = 0 := flat.nums.2.2.2.2
-  have p0 : 0 < b (q' + 3) := by
-    have := class_lt L HH flat (Nat.zero_le _) (L.record (g := 0) (Nat.zero_le _)).pos
-    omega
-  have S := says.self W hL hO p0 fun g hg => absurd hg (by omega)
-  have Go := S.groups hO hN
-  have Ty := S.typing hO hN h0
-  have G' : (flatSkel G.term b q').Groups Φ D r.params (selfLevels r.params) := Go.eta _
-  have T' : (flatSkel G.term b q').Typing Φ D r.params (selfLevels r.params) :=
-    ⟨Ty.params, Ty.lengths, Ty.own, Ty.indices, Ty.fields, Ty.targets, fun s Cs ix he => absurd he (by simp [flatSkel])⟩
-  have l1 : ∀ p < b (q' + 3), (tmAt G.term (b (ownCell b q' p))).levelsIn r.params := fun p hp => (own_fine hL S hp).2
-  have l2 : ∀ (s i : Nat) C, DGroup.ctor ⟨(flatSkel G.term b q').own, (flatSkel G.term b q').ctors⟩ s i = some C →
-      ((flatSkel G.term b q').ctorTree s C).levelsIn r.params ∧ s < b (q' + 3) := fun s i C hC => by
-    obtain ⟨hs, hi, rfl, _, h1⟩ := block_ctor S hC
-    have h2 := h1.levels hL
-    rw [DSkel.ctorTree, show (flatSkel G.term b q').own.length = b (q' + 3) by simp [flatSkel, skelAt, ownAt]]
-    exact ⟨h2, hs⟩
-  have C1 : ∀ g < b (q + 6), ∃ c ls r', ContOk Φ r.params us G.term b (b (q + 7) + 16 * g) (lvAt G.term (b (q + 5))) c ls r' ∧ r'.params.Nodup := fun g hg => by
-    obtain ⟨c, ls, r', h, lv⟩ := C g hg
-    refine ⟨c, ls, r', h, ?_⟩
-    obtain ⟨_, t, _, _, ht, -⟩ := h.sort
-    have := (lv t.toConst (List.mem_append_left _ (List.mem_append_left _ (List.mem_map_of_mem (List.mem_of_getElem? ht))))).1
-    rwa [show t.toConst.params = r'.params from (h.type _ t ht).1] at this
-  have C2 : ∀ g < b (q + 6), ∃ c qs ls, LevNames M b G.term (b (q + 7) + 16 * g) c qs ls ∧ qs.Nodup := fun g hg =>
-    have ⟨_, _, _, h, nd⟩ := C1 g hg; ⟨_, _, _, lev_names L hg h, nd⟩
-  have en : nameOf M (gcAt M (recRow b (b (q + 10)) 0) 0) = r.mark := by
-    have p9 : 0 < b (q + 9) := flat.nums.2.2.2.1 ▸ p0
-    have h1 := congrArg (·[0]?) hr.names
-    simp only [hr.recs, List.map_map, List.getElem?_map, List.getElem?_range p9, Option.map_some] at h1
-    have h2 : 0 < r.types.length := (L.record (g := 0) (Nat.zero_le _)).length ▸ (L.record (g := 0) (Nat.zero_le _)).pos
-    cases e : r.types with
-    | nil => rw [e] at h2; cases h2
-    | cons t ts =>
-      rw [e] at h1
-      simp only [recNames, List.map_cons, List.cons_append, List.getElem?_cons_zero, Option.some.injEq] at h1
-      rw [RawBlock.mark, RawBlock.typeNames, e]
-      exact h1
-  have eκ : classVar G.term Φ b q r = (skelAt G.term b q).flatClass (flatSkel G.term b q') Φ r := by
-    funext i
-    rw [classVar, DSkel.flatClass, flat_len flat]
-  have cells : ∀ p < b (q' + 3), ∀ i < b (ownCell b q' p + 3), let e := ctorCell b (ownCell b q' p) i
-      tmAt G.term (b (e + 3)) = (Tree.bvar (b e + (b (q' + 3) - 1 - p))).apps (argsOf (b (ownCell b q' p + 1)) (tmAt G.term (b (e + 3)))) ∧
-        (tmAt G.term (b (e + 6))).levelsIn r.params := fun p hp i hi => by
-    obtain ⟨-, -, -, _, h1⟩ := block_ctor (s := p) (c := i) S (eachCtor_at (ctorAt G.term b) hp hi)
-    refine ⟨h1.target.1, ?_⟩
-    obtain ⟨⟨g, s⟩, h⟩ : ∃ k, ((skelAt G.term b q).classes Φ r)[p]? = some k :=
-      ⟨_, List.getElem?_eq_getElem (by rw [classes_length L HH, ← flat.nums.2.2.2.1]; exact hp)⟩
-    obtain ⟨hg, hs, rfl, -⟩ := class_cell L HH h
-    obtain ⟨n1, n2⟩ := links HH flat C2 hg hs
-    rw [(n2 i (n1.2 ▸ hi)).whole, h1.target.1]
-    have := h1.levels hL
-    rw [ctorAt_length] at this
-    exact this
-  have X : (skelAt G.term b q).Flat (flatSkel G.term b q') Φ r (markedNests Φ G.term b q (b (q + 20)) r) (rootTrees G.term b (b (b (q + 20) + 16)) (b (b (q + 20)))) := FlatHyp.flat {
-    link := L, head := HH, says := eκ ▸ en ▸ flat, conts := C1, facts := hf, records := ho, owns := O, nums := nums, decl := hd, fresh := hcD
-    terms := ⟨l1, fun p hp i hi => ⟨(cells p hp i hi).2, (cells p hp i hi).1⟩⟩ }
-  obtain ⟨_, _, hr⟩ := hx'
-  exact X.unnested hf hd hE hc hD hr ((skelAt G.term b q).sizes hr hE (hf.head lv) ho hk) G' T' (fun A hA => by
-    obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hA
-    exact l1 s (List.mem_range.mp hs)) (fun s i C hC => (l2 s i C hC).1) (fun s i C hC => by
-      obtain ⟨hs, hi, rfl, -⟩ := block_ctor S hC
-      have h2 := S.shown n0 pos hs hi
-      dsimp only at h2
-      rwa [DSkel.ctorTree, show (flatSkel G.term b q').own.length = b (q' + 3) by simp [flatSkel, skelAt, ownAt]]) (fun K hK => by
-    obtain ⟨J, hJ, rfl⟩ := List.mem_map.mp hK
-    obtain ⟨g, hg, rfl⟩ := List.mem_map.mp hJ
-    have hg := List.mem_range.mp hg
-    obtain ⟨n, ls, h1, h2, r', h3, rows⟩ := L.inst g hg
-    have e : recordOf Φ r (instAt G.term b (b (q + 7) + 16 * g)).head = r' := by rw [show (instAt G.term b (b (q + 7) + 16 * g)).head = nameOf M n by rw [instAt, h1], recordOf, h3]
-    show (recordOf Φ r (instAt G.term b (b (q + 7) + 16 * g)).head).isK ≠ some true
-    rw [e, RawBlock.isK, RawBlock.flags, List.head?_eq_getElem?, rows.type_get rows.pos]
-    have h4 := flag_false.mpr (noK g hg)
-    simp only [Option.map_some, typeOf]
-    split <;> simp [h4]) hx
 
 end
 

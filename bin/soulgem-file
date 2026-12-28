@@ -1,0 +1,4 @@
+#!/bin/sh
+# soulgem-file FILE: checks the export FILE. Exits as soulgem does, and with 2 if FILE cannot be read.
+[ $# = 1 ] && [ -f "$1" ] && [ -r "$1" ] || exit 2
+exec "$(dirname -- "$(readlink -f -- "$0")")/soulgem" < "$1"

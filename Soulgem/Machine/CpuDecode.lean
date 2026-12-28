@@ -59,7 +59,7 @@ def Prefix.operand (p : Prefix) (w : Nat) (m : ModRM) : Loc :=
 
 def Prefix.size (p : Prefix) : Nat := if p.w then 64 else if p.kind = .p66 then 16 else 32
 
-/-- The stack and branch instructions are read without prefixes 66 and 67: Intel and AMD differ on 66 there. -/
+/-- The stack and branch instructions are read without prefixes 66 and 67. -/
 def Prefix.bare (p : Prefix) : Bool := p.kind = .none && !p.short
 
 def aluOf (n : Nat) : Alu :=
@@ -85,7 +85,7 @@ def plain (b : Bool) (o : Nat) : Read Instr := do
   | 0xEB => return .jmp (.imm (← imm 1))
   | _ => failure
 
-/-- One-byte opcodes for which a prefix 66 or 67 would have no meaning. Such use is reserved (2.1.1). -/
+/-- One-byte opcodes that are refused with a prefix 66 (`byte`) or 67 (`alone`). -/
 def Prefix.reserved (p : Prefix) (o : Nat) : Bool :=
   let byte := if 0xB0 ≤ o ∧ o < 0xC0 then o < 0xB8 else o % 2 = 0 ∧ o ≠ 0x90
   let alone := o < 0x40 ∧ 4 ≤ o % 8 ∨ o = 0x90 ∨ 0xA8 ≤ o ∧ o < 0xC0

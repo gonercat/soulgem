@@ -50,13 +50,14 @@ def Tree.move (r : Option Name) (ps : List Name) (ls : List RawLevel) (t : Tree)
 
 namespace R.Blk
 
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {P : Fn → Stmt} {m : Mem} {G : Ghost} {l l' : Loc} {x : Nat} {b : Nat → Nat} {z j : Nat}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {P : Fn → Stmt} {m : Mem} {G : Ghost} {l l' : Loc} {x : Nat} {b : Nat → Nat} {z j : Nat}
   {r : Option Name} {ps : List Name} {ls : List RawLevel} {nm : Nat → Name}
 
-class LevHost (nm : Nat → Name) (B : Blocks Φ) [Tabs B] : Prop where
+class LevHost (nm : Nat → Name) (B : Judge Φ) [Tabs B] : Prop where
   inj : Function.Injective nm
   name : ∀ {m G a c}, Tabs.holds B m G → G.name a = some c → c = nm a
   sort : ∀ {m G t u}, Tabs.holds B m G → G.term t = some u → rd m .nd t / 2 ^ 58 = 49 → u = .sort ((Levels.flev m (idxOf (rd m .nd t))).raw nm)
+  text : ∀ {m G a n}, Tabs.holds B m G → G.leaf 3 a n = some (textTree m a n)
   list : ∀ {m G p us}, Tabs.holds B m G → G.list p = some us → us = (List.range (rd m .dw p)).map fun j => (Levels.flev m (rd m .dw (p + (j + 1)))).raw nm
 
 abbrev rowAt (z j : Nat) : Nat := z + 8 * j

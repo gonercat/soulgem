@@ -1,160 +1,112 @@
 module
 
 public import Soulgem.Checker.Equality.Mean
-public import Soulgem.Theory.Typing.Rules
 
 @[expose] public section
 
+set_option linter.unusedSectionVars false
+
 namespace Soulgem
 
-open Metalean
+open Judge.Lawful
 
-variable {Φ : Table} {B : Blocks Φ}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful]
 
 namespace World
 
-variable {w : World B} {k : Nat} {P t s : Tree} {P' : Expr w.ζ w.ℓ w.n} (hP : w.env[w.Γ] ⊢ P' typ)
+variable {w : World B} {k : Nat} {P X t s : Tree}
 
-theorem same_ext (e : w.tr P = some P') (sP : w.Sat P) (ct : t.Closed) (cs : s.Closed) (st : w.Sat t) (ss : w.Sat s)
-    {t' s' A₁ A₂ : Expr w.ζ w.ℓ w.n} {C₁ C₂} (e1 : w.tr t = some t') (h1 : w.env[w.Γ] ⊢ t' : .forallE A₁ C₁)
-    (e2 : w.tr s = some s') (h2 : w.env[w.Γ] ⊢ s' : .forallE A₂ C₂) (q1 : w.env[w.Γ] ⊢ P' ≡ A₁ typ)
-    (q2 : w.env[w.Γ] ⊢ P' ≡ A₂ typ) (f1 : (k, P) ∉ t.atoms) (f2 : (k, P) ∉ s.atoms)
-    (hb : (w.push k P hP).Good (.app t (.atom k P)) → (w.push k P hP).Good (.app s (.atom k P)) →
-      (w.push k P hP).Same (.app t (.atom k P)) (.app s (.atom k P))) : w.Same t s := by
-  have hE := w.builds.envWF
-  have hΓ := w.ctxWF
-  have at_ : ∀ {t : Tree} {t' A : Expr w.ζ w.ℓ w.n} {C}, t.Closed → w.Sat t → w.tr t = some t' →
-      w.env[w.Γ] ⊢ t' : .forallE A C → w.env[w.Γ] ⊢ P' ≡ A typ → (k, P) ∉ t.atoms →
-      w.env[w.Γ.snoc A] ⊢ t'.wk : .forallE A.wk (C.wkFrom w.n) ∧
-      w.env[w.Γ.snoc A] ⊢ .app t'.wk (.var (Fin.last w.n)) : C ∧ (w.push k P hP).Good (.app t (.atom k P)) ∧
-        (w.push k P hP).tr (.app t (.atom k P)) = some (.app t'.wk (.var (Fin.last w.n))) := by
-    intro t t' A C ct st e1 h1 q f
-    obtain ⟨_, hF⟩ := h1.regular
-    obtain ⟨⟨_, hA⟩, _⟩ := hF.forallE_inv
-    have hv : w.env[w.Γ.snoc A] ⊢ .var (Fin.last w.n) : A.wk := CtxWF.varLast (hΓ.snoc ⟨_, hA⟩)
-    have hw : w.env[w.Γ.snoc A] ⊢ t'.wk : .forallE A.wk (C.wkFrom w.n) := by
-      simpa [Expr.wk, Expr.wkFrom] using h1.wk A
-    have ha := Defeq.app hw hv
-    rw [Expr.inst_wkFrom_last] at ha
-    have tr1 : (w.push k P hP).tr (.app t (.atom k P)) = some (.app t'.wk (.var (Fin.last w.n))) := by
-      have h5 : (w.push k P hP).tr t = some t'.wk := by rw [w.push_tr hP f, e1]; rfl
-      have h6 : (w.push k P hP).tr (.atom k P) = some (.var (Fin.last w.n)) := by
-        simp [World.tr, go, World.push, pushVal]
-      simp only [World.tr] at h5 h6
-      simp only [World.tr, go, h5] at h6 ⊢
-      simp only [h6]; rfl
-    refine ⟨hw, ha, ⟨?_, _, _, tr1, Defeq.snocConvTy q.symm ha⟩, tr1⟩
-    have := w.push_sat (k := k) (b := .app t (.bvar 0)) hP e sP
-      ⟨fun c hc => hc.elim (st.1 c) nofun, fun x hx => hx.elim (st.2 x) nofun⟩ (by simpa [Tree.atoms] using f)
-    have h7 : (Tree.app t (.bvar 0)).inst (.atom k P) = .app t (.atom k P) := by
-      show Tree.app (t.inst _) _ = _
-      rw [Tree.inst_of_closed ct]; rfl
-    rwa [h7] at this
-  obtain ⟨w1, a1, g1, r1⟩ := at_ ct st e1 h1 q1 f1
-  obtain ⟨w2, a2, g2, r2⟩ := at_ cs ss e2 h2 q2 f2
-  have prf : ∀ {t : Tree} {t' A : Expr w.ζ w.ℓ w.n} {C} {x}, w.tr t = some t' → w.env[w.Γ] ⊢ t' : .forallE A C →
-      w.env[w.Γ] ⊢ P' ≡ A typ → w.env[w.Γ.snoc A] ⊢ x : C → (w.push k P hP).tr (.app t (.atom k P)) = some x →
-      (w.push k P hP).IsProof (.app t (.atom k P)) → w.IsProof t := by
-    rintro t t' A C x e1 h1 q hx hx' ⟨x', Q, e3, hQ, hq⟩
-    rw [hx'] at e3; cases e3
-    obtain ⟨_, hF⟩ := h1.regular
-    obtain ⟨⟨l, hA⟩, _⟩ := hF.forallE_inv
-    have hQ : w.env[w.Γ.snoc A] ⊢ Q : .sort .zero := Defeq.snocConvTy q hQ
-    have hq : w.env[w.Γ.snoc A] ⊢ x : Q := Defeq.snocConvTy q hq
-    have hC := (typeEq_at hE (hΓ.snoc ⟨_, hA⟩) (Defeq.uniqTy hE (hΓ.snoc ⟨_, hA⟩) hq hx) hQ).right
-    have h4 := Defeq.forallEDF hA hC hC
-    rw [Level.imax_zero] at h4
-    exact ⟨t', _, e1, h4, h1⟩
-  rcases hb g1 g2 with ⟨p1, p2⟩ | h
-  · exact .inl ⟨prf e1 h1 q1 a1 r1 p1, prf e2 h2 q2 a2 r2 p2⟩
-  · have h3 : w.env[w.Γ.snoc A₁] ⊢ _ ≡ _ : C₁ :=
-      Defeq.snocConvTy q1 (h _ _ _ _ r1 r2 (Defeq.snocConvTy q1.symm a1) (Defeq.snocConvTy q2.symm a2))
-    obtain ⟨_, hF⟩ := h1.regular
-    obtain ⟨⟨l, hA⟩, ⟨_, hC⟩⟩ := hF.forallE_inv
-    have q := q1.symm.trans q2
-    have a2 := Defeq.snocConvTy q.symm a2
-    have h5 := Defeq.uniqTy hE (hΓ.snoc ⟨_, hA⟩) h3.right a2
-    have h6 : w.env[w.Γ] ⊢ s' : .forallE A₁ C₁ :=
-      .defeqDF (Defeq.symm (.forallEDF (typeEq_at hE hΓ q hA) (typeEq_at hE (hΓ.snoc ⟨_, hA⟩) h5 hC)
-        (Defeq.snocConvTy q (typeEq_at hE (hΓ.snoc ⟨_, hA⟩) h5 hC)))) h2
-    have wA := by simpa [Expr.wk, Expr.wkFrom] using hA.wk A₁
-    have w3 : w.env[w.Γ.snoc A₁] ⊢ s'.wk : .forallE A₁.wk (C₁.wkFrom w.n) := by
-      simpa [Expr.wk, Expr.wkFrom] using h6.wk A₁
-    have h7 := Defeq.eta hA hC wA w1 h1
-    have h8 := Defeq.eta hA hC wA w3 h6
-    refine .inr fun x y U V k1 k2 z1 _ => ?_
-    rw [e1] at k1; cases k1
-    rw [e2] at k2; cases k2
-    exact ((h7.symm.trans (.lamDF hA hC hC h3 h3)).trans h8).retype hE hΓ z1
+theorem same_ext (hP : w.IsType P) {C D : (w.push k P hP).Tm} (h1 : w.Has (w.tm t) (fn C)) (h2 : w.Has (w.tm s) (fn D))
+    (f1 : (k, P) ∉ t.atoms) (f2 : (k, P) ∉ s.atoms)
+    (h : (w.push k P hP).Same (.app t (.atom k P)) (.app s (.atom k P))) : w.Same t s := by
+  have a1 := fn_app h1 f1
+  have a2 := fn_app h2 f2
+  have prf {t : Tree} {C : (w.push k P hP).Tm} (h : w.Has (w.tm t) (fn C)) (a : (w.push k P hP).Has _ C)
+      (p : (w.push k P hP).IsProof (.app t (.atom k P))) : w.IsProof t :=
+    have ⟨_, hQ, hq⟩ := p
+    ⟨_, fn_prop (term (uniq hq a) hQ), h⟩
+  rcases h with ⟨p1, p2⟩ | h
+  · exact .inl ⟨prf h1 a1 p1, prf h2 a2 p2⟩
+  · have e := h (.inl ⟨_, a1⟩) (.inl ⟨_, a2⟩)
+    exact .of_eq (ext h1 (conv h2 (fn_eq (regular a2) (uniq a2 (term e a1)))) f1 f2 e)
 
-theorem same_one {l : Nat} {Q A : Tree} (hP : w.env[w.Γ] ⊢ P' typ) {Q' : Expr w.ζ w.ℓ (w.n + 1)} (hQ : w.env[w.Γ.snoc P'] ⊢ Q' typ)
-    {A' : Expr w.ζ w.ℓ w.n} (e : w.tr A = some A') (q1 : w.env[w.Γ] ⊢ P' ≡ A' typ)
-    (q2 : w.env[w.Γ.snoc P'] ⊢ Q' ≡ A'.wk typ) (ht : w.HasType t A) (hs : w.HasType s A)
-    (h : ((w.push k P hP).push l Q hQ).SameE (.wk (.var (Fin.last w.n))) (.var (Fin.last (w.n + 1)))) : w.Same t s := by
-  have hE := w.builds.envWF
-  have hΓ := w.ctxWF
-  obtain ⟨t', T, e1, e2, ht⟩ := ht
-  rw [e] at e2; cases e2
-  obtain ⟨s', T, e3, e4, hs⟩ := hs
-  rw [e] at e4; cases e4
-  have h1 : w.env[w.Γ] ⊢ t' : P' := q1.symm.conv ht
-  have h2 : w.env[w.Γ] ⊢ s' : P' := q1.symm.conv hs
-  have h3 : w.env[w.Γ.snoc P'] ⊢ s'.wk : Q' := q2.symm.conv (hs.wk P')
-  have hΔ : CtxWF w.env (w.Γ.snoc P') := hΓ.snoc hP
-  have vx : w.env[(w.Γ.snoc P').snoc Q'] ⊢ (Expr.var (Fin.last w.n)).wk : P'.wk.wk := (CtxWF.varLast hΔ).wk Q'
-  have vy : w.env[(w.Γ.snoc P').snoc Q'] ⊢ .var (Fin.last (w.n + 1)) : Q'.wk := CtxWF.varLast (hΔ.snoc hQ)
-  rcases h with ⟨⟨p, hp, hx⟩, -⟩ | h
-  · have h4 := typeEq_at hE (hΔ.snoc hQ) (Defeq.uniqTy hE (hΔ.snoc hQ) hx vx) hp
-    have h6 := Defeq.inst_congr (Defeq.inst_congr h4.right h3) h1
-    simp only [Expr.inst_wk] at h6
-    exact .inl ⟨⟨t', P', e1, h6, h1⟩, s', P', e3, h6, h2⟩
-  · have h4 : w.env[(w.Γ.snoc P').snoc Q'] ⊢ (Expr.var (Fin.last w.n)).wk ≡ .var (Fin.last (w.n + 1)) : P'.wk.wk := h _ _ vx vy
-    have last : ∀ {n} (z : Expr w.ζ w.ℓ n), (Expr.var (Fin.last n)).inst z = z := fun z => by
-      simp [Expr.inst, Expr.subst]
-    have h5 := Defeq.inst_congr (Defeq.inst_congr h4 h3) h1
-    simp only [Expr.inst_wk, last] at h5
-    refine .inr fun x y U V k1 k2 z1 _ => ?_
-    rw [e1] at k1; cases k1
-    rw [e3] at k2; cases k2
-    exact h5.retype hE hΓ z1
+theorem same_struct {S : Name} {nf : Nat} {A : Tree} (st : w.Sat t) (ss : w.Sat s) (h1 : w.HasType t A) (h2 : w.HasType s A)
+    (hS : w.Struct S nf (w.tm A)) (h : ∀ i < nf, w.Good (.proj S i t) → w.Good (.proj S i s) → w.Same (.proj S i t) (.proj S i s)) :
+    w.Same t s :=
+  have sat {x : Tree} {i} (hx : w.Sat x) : w.Sat (.proj S i x) := ⟨fun c hc => hc.elim (fun h => h ▸ hS.1) (hx.1 c), hx.2⟩
+  .of_eq (hS.2.2 t s h1 h2 fun i hi t1 t2 => h i hi ⟨sat st, t1⟩ ⟨sat ss, t2⟩)
 
-def StructAt (w : World B) (S : Name) (nf : Nat) (A : Tree) : Prop :=
-  ∀ A', w.tr A = some A' → w.env[w.Γ] ⊢ A' typ →
-    ∃ (ι : IndSig) (a : IndArgs w.ζ w.ℓ w.n ι) (s : Fin ι.nsorts) (c : Fin (ι.nctors s))
-      (h : IsStructure ι s c), w.env[w.Γ] ⊢ A' ≡ a.ind s h.indices typ ∧ ι.nfields s c ≤ nf ∧ canProj Φ w.place S
+theorem push_isType (h : w.IsType P) (f : (k, P) ∉ t.atoms) (ht : w.IsType t) : (w.push k P h).IsType t :=
+  lam_dom (push_elem (t := .lam t (.bvar 0)) h (fun h => h.elim f id)
+    ⟨_, Judge.Lawful.lam (k := 0) ht ht.refl (fun h => h) (atom ht)⟩).typed
 
-theorem same_struct {S : Name} {nf : Nat} {A : Tree} (st : w.Sat t) (ss : w.Sat s) (h1 : w.HasType t A)
-    (h2 : w.HasType s A) (hS : w.StructAt S nf A)
-    (h : ∀ i < nf, w.Good (.proj S i t) → w.Good (.proj S i s) → w.Same (.proj S i t) (.proj S i s)) : w.Same t s := by
-  have hE := w.builds.envWF
-  have hΓ := w.ctxWF
-  obtain ⟨t', A', ht, hA, e1⟩ := h1
-  obtain ⟨u', A₂, hu, hA₂, e2⟩ := h2
-  rw [hA] at hA₂; cases hA₂
-  obtain ⟨ι, a, s, c, h', hAa, hn, hS⟩ := hS A' hA e1.regular
-  obtain ⟨_, ha⟩ := hAa.right
-  obtain ⟨hp, -⟩ := ha.ind_typed hE
-  have sat : ∀ {x i}, w.Sat x → w.Sat (.proj S i x) := fun hx =>
-    ⟨fun c hc => hc.elim (fun h => h ▸ canProj_declared hS) (hx.1 c), hx.2⟩
-  have hargs : IndArgsEq w.env w.Γ a a := ⟨rfl, rfl, hp⟩
-  have hw := fun f => InductiveWF.projAllowed (ls := a.levels) (hE.entryWF a.head).block h' f
-  have ht' := hAa.conv e1
-  have hu' := hAa.conv e2
-  have hr := hargs.ctor hE (s := s) (c := c) (fs₁ := fun f => .proj f.val t') (fs₂ := fun f => .proj f.val u')
-    fun f => by
-      induction f using Fin.strong_induction_on with
-      | ind f ih =>
-        have x := hargs.proj hE h'.toProjectible f (hw f) ht'
-        have y := hargs.proj hE h'.toProjectible f (hw f) hu'
-        have e3 : ∀ {t t'}, w.tr t = some t' → w.tr (.proj S f.val t) = some (.proj f.val t') := by
-          intro t t' h; simp_all [World.tr, go, interp]
-        exact (h f.val (f.isLt.trans_le hn) ⟨sat st, _, _, e3 ht, x⟩ ⟨sat ss, _, _, e3 hu, y⟩).at (e3 ht) (e3 hu) x
-          (.defeqDF (hargs.fieldType hE f ih).symm y)
-  refine .inr fun x y U V k1 k2 z1 _ => ?_
-  rw [ht] at k1; cases k1
-  rw [hu] at k2; cases k2
-  exact (((h'.rebuild_eta hE hp ht').symm.trans (hr.retype hE hΓ (h'.rebuild_hasType hE hp ht'))).trans
-    (h'.rebuild_eta hE hp hu')).retype hE hΓ z1
+theorem same_one {l : Nat} {Q : Tree} (hP : w.IsType P) (hQ : (w.push k P hP).IsType Q) (q1 : w.DefEq P X) (q2 : (w.push k P hP).DefEq Q X)
+    (cX : X.Closed) (f1 : (k, P) ∉ X.atoms) (f2 : (l, Q) ∉ X.atoms) (f3 : (l, Q) ∉ (Tree.atom k P).atoms)
+    (h : ((w.push k P hP).push l Q hQ).Same (.atom k P) (.atom l Q)) (ct : t.Closed) (ht : w.HasType t X) (hs : w.HasType s X) : w.DefEq t s := by
+  have cl (a : Tree) (d : Nat) : Tree.instAt a d X = X := Tree.instAt_of_reads a X d fun j hj => absurd hj (cX j)
+  have x1 : (w.push k P hP).HasType (.atom k P) X := conv (atom hP) (push_eq hP (Tree.not_mem_own k P) f1 q1)
+  have hx := push_has hQ f3 f2 x1
+  have hy : ((w.push k P hP).push l Q hQ).HasType (.atom l Q) X := conv (atom hQ) (push_eq hQ (Tree.not_mem_own l Q) f2 q2)
+  have e1 : (w.push k P hP).DefEq (.lam X (.atom k P)) (.lam X (.bvar 0)) :=
+    xi (b := .atom k P) (b' := .bvar 0) hQ q2 q2 f3 (fun h => h) ⟨_, hx⟩ (h.at hx hy)
+  have t1 : (w.push k P hP).HasType (.lam X (.atom k P)) (.pi X X) :=
+    conv (Judge.Lawful.lam (b := .atom k P) hQ q2 f3 hx) (symm (by
+      have := Judge.Lawful.pi (b := X) hQ q2 f2 (by rw [Tree.inst, cl]; exact regular hx)
+      rwa [Tree.inst, cl] at this))
+  have f4 (i : Nat) : (k, P) ∉ (Tree.lam X (.bvar i)).atoms := fun h => h.elim f1 id
+  have f5 : (k, P) ∉ (Tree.pi X X).atoms := fun h => h.elim f1 f1
+  have i1 : (Tree.lam X (.bvar 1)).inst (.atom k P) = .lam X (.atom k P) := congrArg (Tree.lam · _) (cl _ 0)
+  have i2 : (Tree.lam X (.bvar 0)).inst (.atom k P) = .lam X (.bvar 0) := congrArg (Tree.lam · _) (cl _ 0)
+  have i3 (a : Tree) : (Tree.pi X X).inst a = .pi X X := congrArg₂ Tree.pi (cl a 0) (cl a 1)
+  have e2 : w.DefEq (.lam X (.lam X (.bvar 1))) (.lam X (.lam X (.bvar 0))) :=
+    xi hP q1 q1 (f4 1) (f4 0) (i1 ▸ ⟨_, t1⟩) (by rw [i1, i2]; exact e1)
+  have t2 : w.HasType (.lam X (.lam X (.bvar 1))) (.pi X (.pi X X)) :=
+    conv (Judge.Lawful.lam hP q1 (f4 1) (by rw [i1]; exact t1)) (symm (by
+      have := Judge.Lawful.pi (b := .pi X X) hP q1 f5 (by rw [i3]; exact regular t1)
+      rwa [i3] at this))
+  have t3 := t2.app ht
+  rw [i3] at t3
+  have t4 := t3.app hs
+  have e3 := app_eq t4.typed (app_eq t3.typed e2 (Judge.Lawful.refl ht.typed)) (Judge.Lawful.refl hs.typed)
+  have run {i : Nat} {r : Tree} (hr : (Tree.lam X (.bvar i)).inst t = .lam X r) (h : w.IsTyped (.app (.app (.lam X (.lam X (.bvar i))) t) s)) :
+      w.DefEq (.app (.app (.lam X (.lam X (.bvar i))) t) s) (r.inst s) := by
+    have e := app_eq h (beta (app_parts h).1.typed) (Judge.Lawful.refl (app_parts h).2.typed)
+    rw [hr] at e
+    exact trans e (beta (right e))
+  have r1 := run (i := 1) (r := t) (congrArg (Tree.lam · _) (cl _ 0)) t4.typed
+  have r0 := run (i := 0) (r := .bvar 0) (congrArg (Tree.lam · _) (cl _ 0)) (right e3)
+  rw [show t.inst s = t from Tree.inst_of_closed ct s] at r1
+  exact trans (symm r1) (trans e3 r0)
+
+theorem ty_not_one (hT : w.IsType t) (ht : w.HasType t X) (ct : t.Closed)
+    (h : ∀ t s : Tree, t.Closed → w.HasType t X → w.HasType s X → w.DefEq t s) : False := by
+  have zero {v : World B} : v.HasType (.sort .zero) (.sort (.succ .zero)) := sort room_zero
+  have ty {v : World B} : v.IsType (.sort .zero) := ty_sort zero
+  -- `F` is the proposition `∀ p : Prop, p`.
+  have pF {v : World B} : v.HasType (.pi (.sort .zero) (.bvar 0)) (.sort .zero) :=
+    term (symm (Judge.Lawful.pi (k := 0) (b := .bvar 0) ty ty.refl (fun h => h) (ty_sort (atom ty)))) (fn_prop (atom ty))
+  have cF : (Tree.pi (.sort .zero) (.bvar 0)).Closed := fun j hj => hj.elim id nofun
+  have ct' (a : Tree) (d : Nat) : Tree.instAt a d t = t := Tree.instAt_of_reads a t d fun j hj => absurd hj (ct j)
+  have into {P : Tree} {l} (cP : P.Closed) (hl : LevelEq (.imax l (.succ .zero)) (.succ .zero)) (hP : w.HasType P (.sort l)) :
+      w.HasType (.pi P t) X ∧ (Tree.pi P t).Closed := by
+    obtain ⟨k, -, f⟩ := Tree.exists_fresh P P t
+    have hP' := ty_sort hP
+    have e : t.inst (.atom k P) = t := ct' _ 0
+    have p := Judge.Lawful.pi (b := t) hP' (Judge.Lawful.refl (ty_typed hP')) f (by rw [e]; exact push_isType hP' f hT)
+    rw [e, tm_push hP' f] at p
+    exact ⟨term (symm p) (fn_small hl hP hT ht), fun j hj => hj.elim (cP j) (ct (j + 1))⟩
+  have ⟨a1, c1⟩ := into (P := .sort .zero) (fun _ h => h) (fun _ => rfl) zero
+  have a2 := (into cF (fun _ => rfl) pF).1
+  have e := h _ _ c1 a1 a2
+  have h1 := pi_type a1.typed
+  obtain ⟨k, f1, f2⟩ := Tree.exists_fresh (.pi (.sort .zero) t) (.pi (.sort .zero) t) (.pi (.pi (.sort .zero) (.bvar 0)) t)
+  have f := conv (atom h1) (push_eq h1 f1 f2 e)
+  have g := atom (k := k) h1
+  obtain ⟨l, f3, f4⟩ := Tree.exists_fresh (.sort .zero) (.atom k (.pi (.sort .zero) t)) (.pi (.pi (.sort .zero) t) (.pi (.pi (.sort .zero) (.bvar 0)) t))
+  have g := push_has (k := l) ty f3 (fun h => f4 (.inl h)) g
+  have f := push_has (k := l) ty f3 (fun h => f4 (.inr h)) f
+  have p := atom (w := w.push k _ h1) (k := l) ty
+  exact ty_not_proof (ty_sort p) ⟨_, pF, f.arg (g.app p).typed⟩
 
 end World
 
@@ -165,8 +117,8 @@ variable {m : Mem} {G : Ghost} {W : Named B} {a b r v y D E C C' k : Nat}
 section
 variable (m : Mem) (G : Ghost)
 
-def StructV (B : Blocks Φ) (T : Nat) (S : Name) (n : Nat) : Prop := ∀ (W : Named B) A, Fill m G W T A → W.Good A →
-  W.StructAt S n A
+def StructV (B : Judge Φ) (T : Nat) (S : Name) (n : Nat) : Prop := ∀ (W : Named B) A, Fill m G W T A → W.Good A →
+  W.Struct S n (W.tm A)
 
 def IsProj (p z i v : Nat) : Prop := kind m p = 10 ∧ rd m .va p = z ∧ rd m .vb p = i ∧ rd m .vc p = v
 
@@ -177,113 +129,89 @@ theorem EqV.ext (V : Vals m G) (ia : Is m a) (ba : bnd m a ≤ k) (ib : Is m b) 
     (bD : bnd m D ≤ k) (hy : IsVar m y D k) (hC : AppV m G B a y C) (hC' : AppV m G B b y C') (h1 : EqV m G B D E)
     (h2 : EqV m G B C C') : EqV m G B a b := by
   refine .of_fill ka kb fun W t s f1 f2 g1 g2 => ?_
-  obtain ⟨A₁, u₁, t', a₁, C₁, s1, c1, r1, d1, e1, e2, t1⟩ := hD W t f1 g1
-  obtain ⟨A₂, u₂, s', a₂, C₂, s2, c2, r2, d2, e3, e4, t2⟩ := hE W s f2 g2
-  have h3 : W.IsType A₁ := by obtain ⟨_, h⟩ := t1.regular; exact ⟨a₁, e2, h.forallE_inv.1⟩
-  have h4 : W.IsType A₂ := by obtain ⟨_, h⟩ := t2.regular; exact ⟨a₂, e4, h.forallE_inv.1⟩
-  obtain ⟨P, P', hP, e, sP, h5, h6, h7, h8⟩ := open_var V hy iD bD s1 h3 c1 r1 d1 [t, s]
-  have hA := tyEq_of (h3.good s1) (h4.good s2) r1 r2
-    (h1.fill d1 d2 (r1.good (h3.good s1)) (r2.good (h4.good s2)))
-  have T₁ := h3
-  have T₂ := h4
-  obtain ⟨x, e5, h3⟩ := h3
-  obtain ⟨z, e6, h4⟩ := h4
-  rw [e2] at e5; cases e5
-  rw [e4] at e6; cases e6
-  refine World.same_ext hP e sP f1.closed f2.closed g1.1 g2.1 e1 t1 e3 t2 (h5 _ _ e e2 hP h3)
-    (TyEq.trans' h5 hA T₁ _ _ e e4 hP h4) (h6 t (by simp)) (h6 s (by simp)) fun k1 k2 => ?_
+  obtain ⟨A₁, u₁, s1, T₁, c1, r1, d1, x₁, t1⟩ := hD W t f1 g1
+  obtain ⟨A₂, u₂, s2, T₂, c2, r2, d2, x₂, t2⟩ := hE W s f2 g2
+  obtain ⟨P, hP, sP, h5, h6, h7, h8⟩ := open_var V hy iD bD s1 T₁ c1 r1 d1 [t, s, x₁, x₂]
+  have hA := World.tyEq_of (T₁.good s1) (T₂.good s2) r1 r2 (h1.fill d1 d2 (r1.1.sat s1) (r2.1.sat s2)) T₁ T₂
+  obtain ⟨C₁, t1⟩ := t1 k P hP h5 (h6 _ (by simp))
+  obtain ⟨C₂, t2⟩ := t2 k P hP (trans h5 hA) (h6 _ (by simp))
+  have good {t : Tree} {C : (W.push k P hP).Tm} (g : W.Good t) (f : (k, P) ∉ t.atoms) (h : W.Has (W.tm t) (World.fn C)) :
+      (W.push k P hP).Good (.app t (.atom k P)) :=
+    have h1 := World.push_sat_old hP f g.1
+    have h2 := World.push_atom_sat (k := k) hP sP
+    ⟨⟨fun c hc => hc.elim (h1.1 c) (h2.1 c), fun x hx => hx.elim (h1.2 x) (h2.2 x)⟩, .inl ⟨_, fn_app h f⟩⟩
+  have k1 := good g1 (h6 t (by simp)) t1
+  have k2 := good g2 (h6 s (by simp)) t2
   obtain ⟨x₁, d3, r3⟩ := hC (W.push k P hP) t _ (h8 a t (by simp) ia ba f1) h7 k1
   obtain ⟨x₂, d4, r4⟩ := hC' (W.push k P hP) s _ (h8 b s (by simp) ib bb f2) h7 k2
-  exact (h2.fill (W := W.push k P hP) d3 d4 (r3.good k1) (r4.good k2)).unred₂ r3 r4 k1 k2
+  exact World.same_ext hP t1 t2 (h6 t (by simp)) (h6 s (by simp)) ((h2.fill d3 d4 (r3.1.sat k1.1) (r4.1.sat k2.1)).unred₂ r3 r4 k1 k2)
 
 theorem EqV.one {x l : Nat} (V : Vals m G) (ka : kind m a ≠ 11) (kb : kind m b ≠ 11) (kD : kind m D ≠ 11) (hD : TyV m G B a D)
     (hE : TyV m G B b E) (iD : Is m D) (bD : bnd m D ≤ k) (hx : IsVar m x D k) (ix : Is m x) (bx : bnd m x ≤ l)
     (bD' : bnd m D ≤ l) (hy : IsVar m y D l) (h1 : EqV m G B D E) (h2 : EqV m G B x y) : EqV m G B a b := by
   refine .of_fill ka kb fun W t s f1 f2 g1 g2 => ?_
-  obtain ⟨X, d1, s1, t1⟩ := hD.fill kD f1 g1
-  obtain ⟨Y, d2, s', e2, t2⟩ := hE W s f2 g2
-  obtain ⟨_, X', _, eX, tX⟩ := id t1
-  have hX := tX.regular
-  have hY := t2.regular
-  have hXY := (h1 W X' Y _ _ (.inl ⟨X, d1, s1, eX⟩) d2 hX.choose_spec hY.choose_spec).types hX hY
-  have t3 : W.HasType s X := ⟨s', X', e2, eX, hXY.symm.conv t2⟩
-  have cX := d1.closed
-  obtain ⟨P, P', hP, e, sP, h3, h4, h5, h6⟩ := open_var V hx iD bD s1 ⟨X', eX, hX⟩ cX (.refl X) d1 [X]
-  have d3 := h6 D X (.head _) iD bD d1
-  have fX := h4 X (.head _)
-  have eX₁ : (W.push k P hP).tr X = some X'.wk := (World.push_tr _ hP fX).trans (by rw [eX]; rfl)
-  have sX₁ : (W.push k P hP).Sat X := by
-    have := W.push_sat (k := k) (b := X) hP e sP s1 fX
-    rwa [Tree.inst_of_closed cX] at this
-  obtain ⟨u, hu⟩ := hX
-  have hX₁ : (W.push k P hP).env[(W.push k P hP).Γ] ⊢ X'.wk typ := ⟨u, hu.wk P'⟩
-  obtain ⟨Q, Q', hQ, e', sQ, h7, h8, h9, h10⟩ :=
-    open_var (W := W.push k P hP) V hy iD bD' sX₁ ⟨X'.wk, eX₁, hX₁⟩ cX (.refl X) d3 [.atom k P]
-  have h11 := h10 x _ (.head _) ix bx h5
-  have ex : ((W.push k P hP).push l Q hQ).tr (.atom k P) = some (.wk (.var (Fin.last W.n))) := by
-    refine (World.push_tr _ hQ (h8 _ (.head _))).trans ?_
-    simp [World.tr, go, Named.push, World.push, pushVal]
-  have ey : ((W.push k P hP).push l Q hQ).tr (.atom l Q) = some (.var (Fin.last (W.n + 1))) := by
-    simp [World.tr, go, Named.push, World.push, pushVal]
-  have q1 := h3 P' X' e eX hP ⟨u, hu⟩
-  have q2 := h7 Q' _ e' eX₁ hQ hX₁
-  have at1 : (W.push k P hP).Sat (.atom k P) := by
-    have := W.push_sat (k := k) (b := .bvar 0) hP e sP ⟨nofun, nofun⟩ nofun
-    exact this
-  have at2 : ((W.push k P hP).push l Q hQ).Sat (.atom l Q) := by
-    have := (W.push k P hP).push_sat (k := l) (b := .bvar 0) hQ e' sQ ⟨nofun, nofun⟩ nofun
-    exact this
-  have at3 : ((W.push k P hP).push l Q hQ).Sat (.atom k P) := by
-    have := (W.push k P hP).push_sat (k := l) (b := .atom k P) hQ e' sQ at1 (h8 _ (.head _))
-    exact this
-  have hΔ := W.ctxWF.snoc hP
-  exact World.same_one hP hQ eX q1 q2 t1 t3 (h2 ((W.push k P hP).push l Q hQ) _ _ _ _ (.inl ⟨_, h11, at3, ex⟩)
-    (.inl ⟨_, h9, at2, ey⟩) ((CtxWF.varLast hΔ).wk Q') (CtxWF.varLast (hΔ.snoc hQ)))
+  have key (W : Named B) (f1 : Fill m G W a t) (f2 : Fill m G W b s) (g1 : W.GoodE t) (g2 : W.GoodE s) :
+      ∃ X, W.HasType t X ∧ W.HasType s X ∧ ∀ t s : Tree, t.Closed → W.HasType t X → W.HasType s X → W.DefEq t s := by
+    obtain ⟨X, d1, s1, t1⟩ := hD.fill kD f1 g1
+    obtain ⟨Y, d2, t2⟩ := hE W s f2 g2
+    have tX := regular t1
+    refine ⟨X, t1, conv t2 (Judge.Lawful.symm ((h1 W _ Y (.inl ⟨X, d1, s1, rfl⟩) d2).types tX (regular t2))), fun t s ct ht hs => ?_⟩
+    obtain ⟨P, hP, sP, h3, h4, h5, h6⟩ := open_var V hx iD bD s1 tX d1.closed (.refl X) d1 [X]
+    have fX := h4 X (.head _)
+    obtain ⟨Q, hQ, sQ, h7, h8, h9, h10⟩ := open_var (W := W.push k P hP) V hy iD bD' (World.push_sat_old hP fX s1) (World.push_isType hP fX tX)
+      d1.closed (.refl X) (h6 D X (.head _) iD bD d1) [X, .atom k P]
+    have f3 := h8 (.atom k P) (by simp)
+    exact World.same_one hP hQ h3 h7 d1.closed fX (h8 X (by simp)) f3
+      (h2.fill (h10 x _ (by simp) ix bx h5) h9 (World.push_sat_old hQ f3 (World.push_atom_sat hP sP)) (World.push_atom_sat hQ sQ)) ct ht hs
+  have ⟨X, x1, x2, x3⟩ := key W.up f1.up f2.up (World.Good.up g1) (World.Good.up g2)
+  have ⟨_, t1, t2, h⟩ := key W f1 f2 ⟨g1.1, g1.2.resolve_right fun h => World.ty_not_one (World.up_isType h) x1 f1.closed x3⟩
+    ⟨g2.1, g2.2.resolve_right fun h => World.ty_not_one (World.up_isType h) x2 f2.closed x3⟩
+  exact .of_eq (h t s f1.closed t1 t2)
 
 theorem FunV.lam (hv : BindV m G B 1 v) (hD : DomV m G B v D) : FunV m G B v D := by
   intro W t f g
   obtain ⟨A, b, rfl⟩ := hv W t f
-  obtain ⟨s1, t1⟩ := binder_parts g
+  obtain ⟨s1, -, t1⟩ := binder_parts g
   obtain ⟨u, d1, r1⟩ := hD W 1 A b f (t1.good s1)
-  obtain ⟨s2, e₁, T₁, he₁, x⟩ := g
-  have he₁' := he₁
-  simp only [binder, ite_true, World.tr, go, Option.bind_eq_some_iff, Option.map_eq_some_iff] at he₁
-  obtain ⟨a₁, e1, c₁, e2, rfl⟩ := he₁
-  obtain ⟨S, ⟨l₁, ha₁⟩, hc₁, _⟩ := x.lam_inv
-  obtain ⟨_, hS⟩ := hc₁.regular
-  exact ⟨A, u, _, a₁, S, s1, closed_parts f.closed, r1, d1, he₁', e1, .lamDF ha₁ hS hS hc₁ hc₁⟩
+  refine ⟨A, u, s1, t1, closed_parts f.closed, r1, d1, b, fun k P h q fr => ?_⟩
+  obtain ⟨C, hC⟩ := lam_body h g.2 q fr
+  exact ⟨C, Judge.Lawful.lam h q fr hC⟩
 
 theorem FunV.of_type {T T' : Nat} (h1 : TyV m G B v T) (h2 : RedV m G B T T') (kT : kind m T' ≠ 11)
     (hv : BindV m G B 2 T') (hD : DomV m G B T' D) : FunV m G B v D := by
+  have key (W : Named B) (t : Tree) (f : Fill m G W v t) (g : W.GoodE t) : ∃ A b, Fill m G W T' (.pi A b) ∧ W.Sat (.pi A b) ∧ W.HasType t (.pi A b) := by
+    obtain ⟨X, d1, s1, t1⟩ := h1.fill (fun h => kT (h2.1 h ▸ h)) f g
+    obtain ⟨u, d2, r1⟩ := h2.2 W X d1 (World.IsType.good (regular t1) s1)
+    obtain ⟨A, b, rfl⟩ := hv W u d2
+    exact ⟨A, b, d2, r1.1.sat s1, World.HasType.red t1 s1 r1⟩
   intro W t f g
-  obtain ⟨X, d1, s1, t1⟩ := h1.fill (fun h => kT (h2.1 h ▸ h)) f g
-  obtain ⟨u, d2, r1⟩ := h2.2 W X d1 (t1.good s1)
-  have t2 := t1.red s1 r1
-  have s2 := r1.1.sat s1
-  obtain ⟨A, b, rfl⟩ := hv W u d2
-  obtain ⟨s3, t3⟩ := binder_parts (t2.good s2)
+  have ⟨A, b, d2, s2, t2⟩ := key W t f ⟨g.1, g.2.resolve_right fun h =>
+    have ⟨_, _, _, _, h'⟩ := key W.up t f.up (World.Good.up g); World.ty_not_pi (World.up_isType h) h'⟩
+  have g : W.Good (binder 2 A b) := World.IsType.good (regular t2) s2
+  obtain ⟨s3, -, t3⟩ := binder_parts g
   obtain ⟨u, d3, r3⟩ := hD W 2 A b d2 (t3.good s3)
-  obtain ⟨t', p, e1, e2, x⟩ := t2
-  obtain ⟨A₁, C', e5, rfl, _⟩ := World.tr_pi e2
-  exact ⟨A, u, t', A₁, C', s3, closed_parts d2.closed, r3, d3, e1, e5, x⟩
+  exact ⟨A, u, s3, t3, closed_parts (q := 2) d2.closed, r3, d3, b, fun k P h q fr =>
+    ⟨_, conv t2 (Judge.Lawful.pi h q fr (pi_body h g.2 q fr))⟩⟩
 
 theorem EqV.struct {A A' T z n : Nat} {S : Name} (ka : kind m a ≠ 11) (kb : kind m b ≠ 11) (hA : TyV m G B a A)
     (hA' : TyV m G B b A') (hT : RedV m G B A T) (kT : kind m T ≠ 11) (hS : StructV m G B T S n)
     (hz : G.name z = some S) (h1 : EqV m G B A A')
     (h : ∀ i < n, ∃ p q, IsProj m p z i a ∧ IsProj m q z i b ∧ EqV m G B p q) : EqV m G B a b := by
   refine .of_fill ka kb fun W t s f1 f2 g1 g2 => ?_
-  obtain ⟨X, d1, s1, t1⟩ := hA.fill (fun h => kT (hT.1 h ▸ h)) f1 g1
-  obtain ⟨Y, d2, s', e2, t2⟩ := hA' W s f2 g2
-  obtain ⟨u, d3, r1⟩ := hT.2 W X d1 (t1.good s1)
-  obtain ⟨_, X', _, eX, tX⟩ := id t1
-  obtain ⟨_, hX⟩ := tX.regular
-  obtain ⟨_, hY⟩ := t2.regular
-  have hXY := (h1 W X' Y _ _ (.inl ⟨X, d1, s1, eX⟩) d2 hX hY).types ⟨_, hX⟩ ⟨_, hY⟩
-  have t3 : W.HasType s u := World.HasType.red ⟨s', X', e2, eX, hXY.symm.conv t2⟩ s1 r1
-  have t1 := t1.red s1 r1
-  refine World.same_struct g1.1 g2.1 t1 t3 (hS W u d3 (t1.good (r1.1.sat s1))) fun i hi k1 k2 => ?_
+  have key (W : Named B) (f1 : Fill m G W a t) (f2 : Fill m G W b s) (g1 : W.GoodE t) (g2 : W.GoodE s) :
+      ∃ u, W.Struct S n (W.tm u) ∧ W.HasType t u ∧ W.HasType s u := by
+    obtain ⟨X, d1, s1, t1⟩ := hA.fill (fun h => kT (hT.1 h ▸ h)) f1 g1
+    obtain ⟨Y, d2, t2⟩ := hA' W s f2 g2
+    obtain ⟨u, d3, r1⟩ := hT.2 W X d1 (World.IsType.good (regular t1) s1)
+    have t3 : W.HasType s X := conv t2 (Judge.Lawful.symm ((h1 W _ Y (.inl ⟨X, d1, s1, rfl⟩) d2).types (regular t1) (regular t2)))
+    have t1 := World.HasType.red t1 s1 r1
+    exact ⟨u, hS W u d3 (World.IsType.good (regular t1) (r1.1.sat s1)), t1, World.HasType.red t3 s1 r1⟩
+  have ⟨_, hS', x1, x2⟩ := key W.up f1.up f2.up (World.Good.up g1) (World.Good.up g2)
+  have ⟨u, hS, t1, t2⟩ := key W f1 f2 ⟨g1.1, g1.2.resolve_right fun h => hS'.2.1 _ x1 (World.up_isType h)⟩
+    ⟨g2.1, g2.2.resolve_right fun h => hS'.2.1 _ x2 (World.up_isType h)⟩
+  refine World.same_struct g1.1 g2.1 t1 t2 hS fun i hi k1 k2 => ?_
   obtain ⟨p, q, ⟨p1, p2, rfl, p4⟩, ⟨q1, q2, q3, q4⟩, hpq⟩ := h i hi
-  refine hpq.fill (.proj p1 (p2 ▸ hz) (p4 ▸ f1)) ?_ k1 k2
+  refine hpq.fill (.proj p1 (p2 ▸ hz) (p4 ▸ f1)) ?_ k1.1 k2.1
   exact q3 ▸ .proj q1 (q2 ▸ hz) (q4 ▸ f2)
 
 end R

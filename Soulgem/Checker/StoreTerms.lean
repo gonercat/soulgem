@@ -8,8 +8,6 @@ public import Soulgem.Checker.StoreFile
 
 namespace Soulgem.R
 
-open Metalean
-
 variable {Φ : Table} {C : Fixed Φ} {o : Origin C} {pn : Nat → Name}
 
 theorem fileTab_full {m : Mem} {G : Ghost} (h : (full o pn).holds m G) : FileTab o.M m G := h.2.2.2.2.2.2.2.2.2.1
@@ -38,7 +36,7 @@ theorem terms_host : @Blk.TermsHost (naming o.nm) Φ C.B (full o pn) o.M := by
     rw [h3, Levels.flev, Levels.tr_eq _ h0, Levels.kd, h1]
     exact congrArg RawLevel.param (o.list _ h4)
 
-theorem terms_ok {P : Fn → Stmt} {n : Nat} {c : Name} : @Blk.TermsSpec Φ C.B (full o pn) (seenStat C) ⟨Soulgem.Needs C.B c⟩ P n o.M Blk.termsP := by
+theorem terms_ok {P : Fn → Stmt} {n : Nat} {c : Name} : @Blk.TermsSpec Φ C.B (full o pn) (seenStat C) ⟨Soulgem.Needs C.B c, C.At c⟩ P n o.M Blk.termsP := by
   let _ := full o pn
   let _ : Blk.CmpHost (naming o.nm) C.B := cmp_full
   let _ : Blk.NameHost (naming o.nm) C.B := names_full
@@ -46,7 +44,7 @@ theorem terms_ok {P : Fn → Stmt} {n : Nat} {c : Name} : @Blk.TermsSpec Φ C.B 
   let _ := cont_full (o := o) (pn := pn)
   let _ := terms_host (o := o) (pn := pn)
   let _ : Stat C.B := seenStat C
-  let _ : Blk.Need C.B := ⟨Soulgem.Needs C.B c⟩
+  let _ : Blk.Need C.B := ⟨Soulgem.Needs C.B c, C.At c⟩
   exact fun {_ _ _ _ _ _ _ _ _} => Blk.terms_spec (B := C.B) (M := o.M) (naming o.nm)
 
 end Soulgem.R

@@ -9,8 +9,6 @@ public import Soulgem.Checker.Blocks.RecGroup
 
 namespace Soulgem
 
-open Metalean
-
 variable {Φ : Table}
 
 inductive Tree.Heads (Φ : Table) : Tree → Tree → Prop
@@ -62,20 +60,6 @@ theorem Tree.Heads.apps {f g : Tree} (as : List Tree) (h : Tree.Heads Φ f g) : 
   induction as generalizing f g with
   | nil => exact h
   | cons a as ih => exact ih h.app
-
-theorem Tree.put_lifted (n : Nat) (a : Tree) (W : Nat → Tree) (c : Nat) (h : ∀ i, W (i + n) = .bvar i) : (a.lift n c).put W c = a := by
-  induction a generalizing c with
-  | atom | sort | const | lit => rfl
-  | bvar i =>
-    simp only [lift]
-    split
-    · next hi => simp only [put, ite_eq_left hi]
-    · next hi =>
-      simp only [put, ite_eq_right (show ¬ i + n < c by omega), show i + n - c = i - c + n by omega, h, lift, Nat.not_lt_zero, ite_false]
-      congr 1; omega
-  | app _ _ h1 h2 | lam _ _ h1 h2 | pi _ _ h1 h2 => simp only [lift, put, h1, h2]
-  | letE _ _ _ h1 h2 h3 => simp only [lift, put, h1, h2, h3]
-  | proj _ _ _ h1 => simp only [lift, put, h1]
 
 theorem argsAt_high {as : List Tree} (i : Nat) : argsAt as (i + as.length) = .bvar i := by
   simp [argsAt]
@@ -130,7 +114,7 @@ theorem Tree.Heads.unfold {c : Name} {us : List RawLevel} {ps T} {x : Tree} {as 
 
 namespace R.Blk
 
-variable {B : Blocks Φ} [Tabs B] {P : Fn → Stmt} {m M : Mem} {G : Ghost} {l l' : Loc} {x : Nat} {b : Nat → Nat} {T : Nat → Option Tree} {nm : Nat → Name}
+variable {B : Judge Φ} [B.Lawful] [Tabs B] {P : Fn → Stmt} {m M : Mem} {G : Ghost} {l l' : Loc} {x : Nat} {b : Nat → Nat} {T : Nat → Option Tree} {nm : Nat → Name}
 
 /-! A step has 16 cells: 0 kind, 1 term, 2 result, 3 4 parts, 5 number. Kinds: 0 head of an application by step 3; 1
 steps 3 and 4; 2 function and 3 `let`, by row 3 in frame 4 (puts the last argument); 4 unfold a definition at 5

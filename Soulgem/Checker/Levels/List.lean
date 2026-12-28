@@ -184,6 +184,16 @@ theorem LInv.of_eq (h : LInv m) (hc : ∀ c i, c.isLev = true → rd m' c i = rd
   · rw [hc .lm _ rfl] at hi ⊢; rw [hc .ov _ rfl]
     exact (h.memo i hi).of_step (Nat.le_of_eq g.symm) fun i _ => l i
 
+theorem Lists.marked (h : Lists m) (i v : Nat) : Ext m (wr m .lz i v) ∧ Lists (wr m .lz i v) := by
+  have q : ∀ c j, c ≠ .lz → rd (wr m .lz i v) c j = rd m c j := fun c j hc => rd_wr_col hc _ _ _ _
+  have l : ∀ c, Levels.lev (wr m .lz i v) c = Levels.lev m c := fun c => tr_congr fun j _ => q .ln j (by decide)
+  have g : Levels.count (wr m .lz i v) = Levels.count m := q _ _ (by decide)
+  have S : LStep m (wr m .lz i v) := ⟨⟨g ▸ h.lev.pos, fun c hc => (h.lev.good c (g ▸ hc)).of_eq (fun _ _ => q _ _ (by decide)) (q _ _ (by decide)) (q _ _ (by decide)),
+    fun j => by rw [q _ _ (by decide), g]; exact h.lev.slot j, fun j hj => by
+      rw [q _ _ (by decide)] at hj ⊢; rw [q _ _ (by decide)]
+      exact (h.lev.memo j hj).of_step (Nat.le_of_eq g.symm) fun c _ => l c⟩, Nat.le_of_eq g.symm, fun c _ => l c, fun c j hc _ => q c j (by rintro rfl; cases hc)⟩
+  exact ⟨S.ext, S.lists h⟩
+
 theorem Lists.write (h : Lists m) {i v : Nat} (h1 : next m ≤ i) (h2 : i < 2 ^ 32) :
     Ext m (wr m .li i v) ∧ Lists (wr m .li i v) := by
   have q : ∀ c j, c ≠ .li → rd (wr m .li i v) c j = rd m c j := fun c j hc => rd_wr_col hc _ _ _ _
@@ -365,16 +375,23 @@ theorem seek_ok (h : Lists m) {Q : Nat → Lv → Prop} {d : Nat} (hr : next m +
     obtain ⟨-, rfl⟩ := h10.resolve_right fun h => h.1 hc
     have w4 := (k5 4 (by decide)).trans v4
     have w5 := (k5 5 (by decide)).trans v5
-    refine wp_seq (wp_set (wp_ite (fun h1 => wp_seq (wp_stow (wp_seq (wp_store (wp_set ?_)))))
+    refine wp_seq (wp_set (wp_ite (fun h1 => wp_seq (wp_stow fun z => wp_seq (wp_store (wp_set ?_))))
       fun h1 => wp_seq (wp_set (wp_seq ?_))))
     · locals
       rw [w4, w5, show ((next m₁ + d) % 2 ^ 64 + 1) % 2 ^ 64 = next m₁ + d + 1 by omega]
-      obtain ⟨a1, a2, a3⟩ := h.insert (k := next m₁ + d + 1) h1 ⟨by omega, by simp only [maxRoom]; omega⟩
-        ⟨by rw [hn.count]; omega, fun j hj => (hn.lev j (hn.count ▸ hj)).1⟩
-      refine ⟨fun i hi => ?_, .inr ⟨by omega, a1, a2, a3, ?_⟩⟩
+      obtain ⟨e₀, h₀⟩ := h.marked z 1
+      have p : ∀ c i, c ≠ .lz → rd (wr m₁ .lz z 1) c i = rd m₁ c i := fun c i hc => rd_wr_col hc _ _ _ _
+      have pn : next (wr m₁ .lz z 1) = next m₁ := p _ _ (by decide)
+      have hn : Given (wr m₁ .lz z 1) d Q (next m₁) := ⟨(p _ _ (by decide)).trans hn.count, fun j hj => by
+        obtain ⟨b1, b2⟩ := hn.lev j hj
+        rw [p _ _ (by decide), e₀.lev _ b1]; exact ⟨Nat.lt_of_lt_of_le b1 e₀.count, b2⟩⟩
+      obtain ⟨a1, a2, a3⟩ := h₀.insert (k := next m₁ + d + 1) ((p _ _ (by decide)).trans h1) ⟨by omega, by simp only [maxRoom]; omega⟩
+        (pn.symm ▸ ⟨by rw [hn.count]; omega, fun j hj => (hn.lev j (hn.count ▸ hj)).1⟩)
+      rw [pn] at a1 a2 a3
+      refine ⟨fun i hi => ?_, .inr ⟨by omega, e₀.trans a1, a2, a3, ?_⟩⟩
       · simp only [show i ≠ 10 by omega, show i ≠ 11 by omega, ite_false]; exact k5 i hi
-      · generalize hm : wr (wr m₁ .lx _ _) .gl 33 _ = m' at a1 a2 a3 ⊢
-        have q : ∀ i, rd m' .li i = rd m₁ .li i := fun i => by subst hm; simp [rd_wr]
+      · generalize hm : wr (wr (wr m₁ .lz z 1) .lx _ _) .gl 33 _ = m' at a1 a2 a3 ⊢
+        have q : ∀ i, rd m' .li i = rd (wr m₁ .lz z 1) .li i := fun i => by subst hm; simp [rd_wr]
         refine ⟨(q _).trans hn.count, fun j hj => ?_⟩
         obtain ⟨b1, b2⟩ := hn.lev j hj
         rw [q, a1.lev _ b1]; exact ⟨Nat.lt_of_lt_of_le b1 a1.count, b2⟩

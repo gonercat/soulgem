@@ -5,19 +5,23 @@ public import Soulgem.Checker.Evaluate.Evaluator
 
 @[expose] public section
 
-namespace Soulgem.R
+set_option linter.unusedSectionVars false
 
-open Metalean
+namespace Soulgem.R
 
 variable {Φ : Table}
 
 section
-variable (B : Blocks Φ) [Tabs B] (P : Fn → Stmt) (n : Nat)
+variable (B : Judge Φ) [Tabs B] (P : Fn → Stmt) (n : Nat)
 
 def Runs (f : Fn) (as : List Nat) (m : Mem) (Q : Mem → Nat → Prop) : Prop :=
   wp P (fun _ => True) n (P f) (fun m l => Q m (l 0)) m (args as)
 
 def vec (m : Mem) (p n : Nat) : List Nat := (List.range n).map fun j => rd m .st (p + j)
+
+/-- The values that `v` keeps in `m2` and `m3` are equal to it. -/
+def FormOk (B : Judge Φ) (m : Mem) (G : Ghost) (v : Nat) : Prop :=
+  ∀ c, c = .m2 ∨ c = .m3 → rd m c v ≠ 0 → Ok (B := B) m G (fun w s => Fill m G w v s) (rd m c v)
 
 def EvalSpec (f : Fn) : Prop := ∀ m G t tt F I sp E, Inv m G B → G.term t = some tt →
   Frame m G F tt.reads E I → F ≤ sp → sp ≤ 2 ^ 31 → I < 2 ^ 32 →
@@ -29,7 +33,7 @@ def KeyOk (G : Ghost) (tt : Tree) (k : Nat) (E : Nat → Nat) (I : Nat) : Prop :
     (I' = I ∨ ∀ ps us, tt.instL ps us = tt)
 
 def MissSpec (f : Fn) (app : Prop) : Prop := ∀ m G t tt k F I sp i E, Inv m G B → G.term t = some tt →
-  (rd m .nd t < 2 ^ 62 ↔ app) → rd m .nd t / 2 ^ 58 ≠ 48 → KeyOk G tt k E I →
+  (app → rd m .nd t < 2 ^ 62) → rd m .nd t / 2 ^ 58 ≠ 48 → KeyOk G tt k E I →
   Frame m G F tt.reads E I → F ≤ sp → sp ≤ 2 ^ 31 → I < 2 ^ 32 → k < 2 ^ 32 →
   Runs P n f [t, k, F, I, sp, i] m fun m' r => ∃ G', Step m G B m' G' F ∧
     Kept m m' F sp ∧ Ok (B := B) m' G' (Cl m' G' tt E I) r
@@ -37,7 +41,7 @@ def MissSpec (f : Fn) (app : Prop) : Prop := ∀ m G t tt k F I sp i E, Inv m G 
 def ClosureSpec : Prop := ∀ m G k t tt F I E, Inv m G B → G.term t = some tt →
   (k = 6 ∨ k = 7) → Frame m G F tt.reads E I → F ≤ 2 ^ 31 → I < 2 ^ 32 →
   Runs P n .closure [k, t, F, I] m fun m' r => ∃ G', (∀ F, Step m G B m' G' F) ∧
-    Ok (B := B) m' G' (Cl m' G' tt E I) r
+    Ok (B := B) m' G' (Cl m' G' tt E I) r ∧ kind m' r = k ∧ ∀ (w : Named B) s, Fill m' G' w r s → Cl m' G' tt E I w s
 
 def EnterSpec : Prop := ∀ m G v tt sp, Inv m G B → Is m v → (kind m v = 6 ∨ kind m v = 7) →
   G.term (rd m .va v) = some tt → sp ≤ 2 ^ 31 →
@@ -58,7 +62,7 @@ def InternSpec : Prop := ∀ m G h a b p c, Inv m G B → 0 < h / 2 ^ 28 → h <
     kind m' r = h / 2 ^ 28 ∧ cnt m' r = c ∧ rd m' .va r = a ∧ rd m' .vb r = b ∧
     (∀ j < c, arg m' r j = rd m .st (p + j)) ∧ Tops m m'
 
-structure StepBut (B : Blocks Φ) [Tabs B] (m : Mem) (G : Ghost) (p c : Nat) (m' : Mem) (G' : Ghost) (F : Nat) : Prop where
+structure StepBut (B : Judge Φ) [Tabs B] (m : Mem) (G : Ghost) (p c : Nat) (m' : Mem) (G' : Ghost) (F : Nat) : Prop where
   inv : Inv m' G' B
   grow : Grow m G m' G'
   cx : ∀ i < F, rd m' .cx i = rd m .cx i
@@ -116,7 +120,7 @@ structure Inside : Prop where
 end
 
 section
-variable {B : Blocks Φ} [Tabs B] {m m' m'' : Mem} {G G' G'' : Ghost} {p c F : Nat}
+variable {B : Judge Φ} [Tabs B] {m m' m'' : Mem} {G G' G'' : Ghost} {p c F : Nat}
 
 theorem StepBut.step (S : StepBut B m G p c m' G' F) (h : c = 0 ∨ R.vsp m ≤ p) : Step m G B m' G' F :=
   ⟨S.inv, S.grow, S.cx, fun i hi => S.st i hi (by omega), S.vsp, S.epoch⟩
@@ -141,6 +145,11 @@ theorem call_eq {x : Nat} {f : Fn} {as : List Exp} {vals : List Nat} {R : Mem �
     (h : ∀ j < n, Runs P j f vals m R) (e : as.map (·.eval m l) = vals) (hQ : ∀ m' r, R m' r → Q m' (set l x r)) :
     wp P (fun _ => True) n (.call x f as) Q m l := call_of (e ▸ h) hQ
 
+class Memos (B : Judge Φ) [Tabs B] : Prop where
+  form : ∀ {m G}, Tabs.holds B m G → ∀ v, 1 < v → Is m v → FormOk B m G v
+  put : ∀ {m G c v r}, c = .m2 ∨ c = .m3 → Core m G B → (r ≠ 0 → 1 < v ∧ Is m v ∧ Ok (B := B) m G (fun w s => Fill m G w v s) r) →
+    Tabs.holds B m G → Tabs.holds B (wr m c v r) G
+
 macro "step" : tactic => `(tactic| first | refine wp_seq ?_ | refine wp_set ?_ | refine wp_store ?_ |
   refine wp_skip ?_)
 
@@ -161,7 +170,7 @@ theorem not_mem_mem {L K : List Col} {c : Col} (h : c ∈ K) (s : ∀ c ∈ K, c
 
 macro "cols" : tactic => `(tactic| first | exact not_mem_of ‹_› | exact not_mem_mem ‹_›)
 
-theorem table_step {m' : Mem} {G : Ghost} {B : Blocks Φ} [Tabs B] {H : Nat → Option ((Nat → Nat) × Nat)}
+theorem table_step {m' : Mem} {G : Ghost} {B : Judge Φ} [B.Lawful] [Tabs B] {H : Nat → Option ((Nat → Nat) × Nat)}
     (h : Inv m G B) (hH : ∀ {k x}, G.hist k = some x → H k = some x)
     (hq : ∀ c, c ∉ [Col.sl, .gl, .cx, .st, .sp, .sv, .ss, .vm, .ft, .fk, .fv] →
       ∀ i, rd m' c i = rd m c i)

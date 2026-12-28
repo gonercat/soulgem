@@ -65,8 +65,25 @@ termination_by t
 abbrev lastName (m : Mem) : Nat := rd m .gl 144
 abbrev levelCount (m : Mem) : Nat := rd m .gl 35
 
-def LeafOk (m : Mem) (w : Nat) : Prop := w / 2 ^ 58 < 56 ∧ (w / 2 ^ 58 = 49 → row w < levelCount m) ∧
-  (w / 2 ^ 58 = 50 → row w ≤ lastName m ∧ ∀ i ∈ items m (w % 2 ^ 27), i < levelCount m) ∧
+def _root_.Soulgem.RawLevel.depth : RawLevel → Nat
+  | .zero => 0
+  | .param _ => 1
+  | .succ l => l.depth + 1
+  | .max a b | .imax a b => Nat.max a.depth b.depth
+
+/-- The greatest depth of the level of a sort. -/
+def SORT : Nat := 254
+
+/-- The sum of column `xb` up to the name `n`. -/
+def sumX (m : Mem) : Nat → Nat
+  | 0 => rd m .xb 0
+  | j + 1 => sumX m j + rd m .xb (j + 1)
+
+/-- What the bounds of the names may add up to: with `SORT` and 5 for the end this is 1,000,000. -/
+def ROOM : Nat := 999741
+
+def LeafOk (m : Mem) (w : Nat) : Prop := w / 2 ^ 58 < 56 ∧ (w / 2 ^ 58 = 49 → row w < levelCount m ∧ (levelOf m (row w)).depth ≤ SORT) ∧
+  (w / 2 ^ 58 = 50 → row w ≤ lastName m ∧ ∀ i ∈ items m (w % 2 ^ 27), i < levelCount m ∧ (levelOf m i).depth ≤ rd m .xb (row w) + 1) ∧
   (w / 2 ^ 58 = 54 → (String.fromUTF8? ⟨(bytesOf m (row w) (w % 2 ^ 27)).toArray⟩).isSome)
 
 inductive Wf (m : Mem) : Nat → Prop
@@ -121,17 +138,19 @@ theorem tree_leaf {t : Nat} (h : rd m .nd t / 2 ^ 62 = 3) (h1 : rd m .nd t / 2 ^
   rw [treeOf]; dsimp only
   rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right h1, ite_eq_right h2]
 
-def meaningCols : List Col := [.dw, .nb, .nm, .ld, .lt, .jt]
+def meaningCols : List Col := [.dw, .nb, .nm, .ld, .lt, .jt, .xb]
+def tableCols : List Col := .dp :: .rl :: meaningCols
 def fileCounters : List Nat := [35, 36, 144, 145, 146, 147, 148, 149]
 
 structure Fixes (m m' : Mem) : Prop where
   col : ∀ c ∈ meaningCols, ∀ i, rd m' c i = rd m c i
   last : lastName m' = lastName m
   rl : ∀ i < levelCount m, rd m' .rl i = rd m .rl i
+  dp : ∀ i < levelCount m, rd m' .dp i = rd m .dp i
   more : levelCount m ≤ levelCount m'
 
-theorem Fixes.of (h : ∀ c ∈ .rl :: meaningCols, ∀ i, rd m' c i = rd m c i) (g : ∀ i ∈ fileCounters, rd m' .gl i = rd m .gl i) : Fixes m m' :=
-  ⟨fun c hc => h c (.tail _ hc), g 144 (by decide), fun i _ => h .rl (.head _) i, Nat.le_of_eq (g 35 (by decide)).symm⟩
+theorem Fixes.of (h : ∀ c ∈ tableCols, ∀ i, rd m' c i = rd m c i) (g : ∀ i ∈ fileCounters, rd m' .gl i = rd m .gl i) : Fixes m m' :=
+  ⟨fun c hc => h c (.tail _ (.tail _ hc)), g 144 (by decide), fun i _ => h .rl (by decide) i, fun i _ => h .dp (by decide) i, Nat.le_of_eq (g 35 (by decide)).symm⟩
 
 theorem Fixes.name (h : Fixes m m') (i : Nat) : nameOf m' i = nameOf m i := by
   have t : ∀ a n, textOf m' a n = textOf m a n := fun a n => by
@@ -158,11 +177,11 @@ theorem Fixes.leaf (h : Fixes m m') {w : Nat} (hw : LeafOk m w) : leafOf m' w = 
     | succ n ih => intro a; simp only [longOf, h.col .ld (by decide), ih]
   simp only [leafOf, items, textOf, bytesOf, h.col .dw (by decide), h.col .nb (by decide), h.name, l]
   by_cases k1 : w / 2 ^ 58 = 49
-  · rw [h.level (hw.2.1 k1)]; simp only [k1, Nat.reduceEqDiff, ite_true, ite_false]
+  · rw [h.level (hw.2.1 k1).1]; simp only [k1, Nat.reduceEqDiff, ite_true, ite_false]
   by_cases k2 : w / 2 ^ 58 = 50
   · have := (hw.2.2.1 k2).2
     simp only [k2, Nat.reduceEqDiff, ite_true, ite_false]
-    exact congrArg _ (List.map_congr_left fun i hi => h.level (this i hi))
+    exact congrArg _ (List.map_congr_left fun i hi => h.level (this i hi).1)
   · simp only [k1, k2, ite_false]
 
 def SameCells (m m' : Mem) (i : Nat) : Prop :=
@@ -195,8 +214,8 @@ theorem Fixes.tree (h : Fixes m m') {t : Nat} (w : Wf m t) (ht : ∀ i ≤ t, Sa
     have e := (ht t (Nat.le_refl _)).1.1
     rw [tree_leaf h1 h2 h3, tree_leaf (by rw [e]; exact h1) (by rw [e]; exact h2) (by rw [e]; exact h3), e, h.leaf hw]
 
-theorem tree_same (h : ∀ c ∈ [Col.nd, .wt, .jw, .rl, .gl] ++ meaningCols, ∀ i, rd m' c i = rd m c i) (t : Nat) : treeOf m' t = treeOf m t := by
-  have F : Fixes m m' := .of (fun c hc => h c ((by decide : ∀ c ∈ Col.rl :: meaningCols, c ∈ [Col.nd, .wt, .jw, .rl, .gl] ++ meaningCols) c hc)) fun i _ => h .gl (by decide) i
+theorem tree_same (h : ∀ c ∈ [Col.nd, .wt, .jw, .gl] ++ tableCols, ∀ i, rd m' c i = rd m c i) (t : Nat) : treeOf m' t = treeOf m t := by
+  have F : Fixes m m' := .of (fun c hc => h c ((by decide : ∀ c ∈ tableCols, c ∈ [Col.nd, .wt, .jw, .gl] ++ tableCols) c hc)) fun i _ => h .gl (by decide) i
   have lv : levelOf m' = levelOf m := funext fun i => by
     induction i using Nat.strongRecOn with
     | _ i ih =>
@@ -218,6 +237,14 @@ theorem tree_same (h : ∀ c ∈ [Col.nd, .wt, .jw, .rl, .gl] ++ meaningCols, �
       fun j => by split <;> [exact ih _ ‹_›; rfl]
     rw [treeOf, treeOf]
     simp only [h .nd (by decide), F.name, lf, e, l, p]
+
+theorem Fixes.leafOk (h : Fixes m m') {w : Nat} (h4 : LeafOk m w) : LeafOk m' w := by
+  have g1 : rd m' .gl 144 = rd m .gl 144 := h.last
+  have g2 := h.more
+  simp only [LeafOk, items, bytesOf, lastName, g1, h.col .dw (by decide), h.col .nb (by decide), h.col .xb (by decide)] at h4 ⊢
+  have lv {i d : Nat} (q : i < levelCount m ∧ (levelOf m i).depth ≤ d) : i < levelCount m' ∧ (levelOf m' i).depth ≤ d :=
+    ⟨Nat.lt_of_lt_of_le q.1 g2, by rw [h.level q.1]; exact q.2⟩
+  exact ⟨h4.1, fun k => lv (h4.2.1 k), fun k => ⟨(h4.2.2.1 k).1, fun i hi => lv ((h4.2.2.1 k).2 i hi)⟩, h4.2.2.2⟩
 
 theorem Fixes.wf (h : Fixes m m') {t : Nat} (w : Wf m t) (ht : ∀ i ≤ t, SameCells m m' i) : Wf m' t := by
   have g1 : rd m' .gl 144 = rd m .gl 144 := h.last
@@ -243,9 +270,27 @@ theorem Fixes.wf (h : Fixes m m') {t : Nat} (w : Wf m t) (ht : ∀ i ≤ t, Same
   | @leaf t hn h1 h2 h3 h4 =>
     have hn := n (.leaf hn h1 h2 h3 h4) ht
     have e := (ht t (Nat.le_refl _)).1.1
-    refine .leaf hn (e ▸ h1) (e ▸ h2) (e ▸ h3) ?_
-    simp only [LeafOk, items, bytesOf, lastName, e, g1, h.col .dw (by decide), h.col .nb (by decide)] at h4 ⊢
-    exact ⟨h4.1, fun k => Nat.lt_of_lt_of_le (h4.2.1 k) g2, fun k => ⟨(h4.2.2.1 k).1, fun i hi => Nat.lt_of_lt_of_le ((h4.2.2.1 k).2 i hi) g2⟩, h4.2.2.2⟩
+    exact .leaf hn (e ▸ h1) (e ▸ h2) (e ▸ h3) (e ▸ h.leafOk h4)
+
+theorem depth_le {i d : Nat} (h1 : rd m .rl i / 2 ^ 62 = 1 → 1 ≤ d) (h0 : rd m .rl i / 2 ^ 62 = 0 → left (rd m .rl i) < i ∧ (levelOf m (left (rd m .rl i))).depth < d)
+    (h2 : 2 ≤ rd m .rl i / 2 ^ 62 → (left (rd m .rl i) < i ∧ (levelOf m (left (rd m .rl i))).depth ≤ d) ∧ right (rd m .rl i) < i ∧ (levelOf m (right (rd m .rl i))).depth ≤ d) :
+    (levelOf m i).depth ≤ d := by
+  rw [levelOf]; dsimp only
+  split
+  · exact Nat.zero_le _
+  split
+  · rw [ite_eq_left (h0 ‹_›).1]; exact (h0 ‹_›).2
+  split
+  · exact h1 ‹_›
+  have h := h2 (by omega)
+  rw [ite_eq_left h.1.1, ite_eq_left h.2.1]
+  split <;> exact Nat.max_le.mpr ⟨h.1.2, h.2.2⟩
+
+/-- The table of depths bounds the depth of each level. -/
+def Deep (m : Mem) : Prop := ∀ i < levelCount m, (levelOf m i).depth ≤ rd m .dp i
+
+theorem Fixes.deep (h : Fixes m m') (e : levelCount m' = levelCount m) (D : Deep m) : Deep m' := fun i hi => by
+  rw [e] at hi; rw [h.level hi, h.dp i hi]; exact D i hi
 
 structure Reps (m : Mem) (t : Nat) (T : Tree) : Prop where
   tree : treeOf m t = T

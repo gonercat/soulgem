@@ -6,11 +6,11 @@ public import Soulgem.Checker.Evaluate.ClosureOk
 
 @[expose] public section
 
+set_option linter.unusedSectionVars false
+
 namespace Soulgem.R
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {X : Fn → Stmt} {n : Nat} {m m' : Mem} {G G' : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {X : Fn → Stmt} {n : Nat} {m m' : Mem} {G G' : Ghost}
 
 structure Want where
   h : Nat
@@ -22,7 +22,6 @@ structure Want where
 def Want.y (q : Want) (m : Mem) (j : Nat) : Nat := rd m .st (q.p + j)
 
 structure Want.Pre (q : Want) (m : Mem) (G : Ghost) : Prop where
-  kind : 0 < q.h / 2 ^ 28
   h : q.h < 2 ^ 32
   cnt : q.h / 2 ^ 16 % 4096 = q.c
   a : q.a < 2 ^ 32
@@ -36,7 +35,7 @@ def Want.Is (q : Want) (m m' : Mem) (r : Nat) : Prop := R.Is m' r ∧ kind m' r 
   cnt m' r = q.c ∧ rd m' .va r = q.a ∧ rd m' .vb r = q.b ∧
   ∀ j < q.c, arg m' r j = q.y m j
 
-def Want.Post (q : Want) (B : Blocks Φ) [Tabs B] (m : Mem) (G : Ghost) (m' : Mem) (r : Nat) : Prop :=
+def Want.Post (q : Want) (B : Judge Φ) [Tabs B] (m : Mem) (G : Ghost) (m' : Mem) (r : Nat) : Prop :=
   ∃ G', (∀ F, Step m G B m' G' F) ∧ q.Is m m' r ∧ Tops m m'
 
 structure Added (q : Want) (m m' : Mem) : Prop where
@@ -364,7 +363,7 @@ theorem wp_add {q : Want} (h : q.Pre m G) (hI : Inv m G B) (hr : ∀ j < n, Resi
 theorem intern_ok (hr : ∀ j < n, ResizeSpec B (prog X) j) : InternSpec B (prog X) n := by
   intro m G h a b p c hI h1 h2 h3 h4 h5 h6 h7 h8
   let q : Want := ⟨h, a, b, p, c⟩
-  have pre : q.Pre m G := ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩
+  have pre : q.Pre m G := ⟨h2, h3, h4, h5, h6, h7, h8⟩
   have goal : ∀ {m' r}, q.Post B m G m' r → ∃ G', (∀ F, Step m G B m' G' F) ∧ R.Is m' r ∧
       kind m' r = h / 2 ^ 28 ∧ cnt m' r = c ∧ rd m' .va r = a ∧ rd m' .vb r = b ∧
       (∀ j < c, arg m' r j = rd m .st (p + j)) ∧ Tops m m' := fun ⟨G', S, ⟨h1, h2, h3, h4, h5, h6⟩, T⟩ => ⟨G', S, h1, h2, h3, h4, h5, h6, T⟩

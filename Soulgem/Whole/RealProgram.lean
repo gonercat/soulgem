@@ -14,11 +14,12 @@ def driver : Fn → Stmt
   | .cover => Glue.cover
   | .gate => C.gateP
   | .top => topP
-  | .report => C.reportP
+  | .report => Report.reportP | .say => Report.sayP | .digit => Report.digitP | .spell => Report.spellP | .typ => Report.typP
+  | .fits => Report.fitsP | .same => Report.sameP | .isword => Report.iswordP | .tell => Report.tellP | .can => Report.canP
   | .recrows => recrowsP
-  | .bstep => Blk.bstepP | .bform => Blk.bformP | .bgroup => Blk.bgroupP | .bplace => Blk.bplaceP Blk.recP
-  | .bblock => Blk.blockP Blk.stdP (Blk.recChkP ;; Blk.termsP ;; Blk.nestP)
-  | .native => nativeAll 16 (tabU.append tabA) | .nall => nallP | .nshut => nshutP | .cred => credP | .nconv => nconvP
+  | .bstep => Blk.bstepP | .bform => Blk.bformP | .bgroup => Blk.bgroupP | .bplace => Blk.bplaceP | .bcont => Blk.bcontP
+  | .bblock => Blk.blockP Blk.stdP (Blk.restP Blk.termsP)
+  | .native => nativeAll noLevels (tabU.append tabA) rowRests | .nall => nallP | .nshut => nshutP | .cred => credP | .nconv => nconvP
   | _ => .refuse
 
 def real : Fn → Stmt := fullProg driver

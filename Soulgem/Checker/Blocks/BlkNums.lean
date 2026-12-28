@@ -7,9 +7,7 @@ public import Soulgem.Checker.Blocks.BlkBlock
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {P : Fn → Stmt} {m M : Mem} {G : Ghost} {l : Loc} {k x : Nat} {b : Nat → Nat} {e e' : Exp} {F : Prop} {s : Stmt}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {P : Fn → Stmt} {m M : Mem} {G : Ghost} {l : Loc} {k x : Nat} {b : Nat → Nat} {e e' : Exp} {F : Prop} {s : Stmt}
 
 def NumsOk (b : Nat → Nat) (M : Mem) (e : Nat) : Prop := ∀ s < b (e + 3),
   gcAt M (typeRow b (b (e + 4)) s) 9 = b (b (e + 4) + 16 * s + 1) ∧ ∀ c < ctorCount b (b (e + 4)) s, let y := b (b (e + 4) + 16 * s + 4) + 16 * c

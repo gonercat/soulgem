@@ -1,108 +1,23 @@
 /-
-Parts of this file are adapted from the files below and changed by the soulgem authors, 2026.
-* batteries, Batteries/Data/List/Basic.lean
-  Copyright (c) 2016 Microsoft Corporation. Authors: Leonardo de Moura. Apache 2.0.
-* mathlib, Mathlib/Data/Fin/Tuple/Basic.lean
-  Copyright (c) 2019 Floris van Doorn. Authors: Floris van Doorn, Yury Kudryashov, Sébastien Gouëzel, Chris Hughes, Antoine Chambert-Loir. Apache 2.0.
-* mathlib, Mathlib/Order/Hom/Basic.lean
-  Copyright (c) 2020 Johan Commelin. Authors: Johan Commelin. Apache 2.0.
-* mathlib, Mathlib/SetTheory/ZFC/PSet.lean
-  Copyright (c) 2018 Mario Carneiro. Authors: Mario Carneiro. Apache 2.0.
-* metalean, Metalean/Builtin/Env.lean
-  Copyright (c) 2026 Jeremy Chen. Authors: Jeremy Chen. Apache 2.0.
-* metalean, Metalean/Checker/Frontend/Intrinsic/Translate.lean
-  Copyright (c) 2026 Jeremy Chen. Authors: Jeremy Chen. Apache 2.0.
-* metalean, Metalean/Data/Tele.lean
-  Copyright (c) 2026 Jeremy Chen. Authors: Jeremy Chen. Apache 2.0.
-* metalean, Metalean/Injectivity/Erased.lean
-  Copyright (c) 2026 Jeremy Chen. Authors: Jeremy Chen. Apache 2.0.
-* metalean, Metalean/Injectivity/Structure.lean
-  Copyright (c) 2026 Jeremy Chen. Authors: Jeremy Chen. Apache 2.0.
-* metalean, Metalean/Level/Inst.lean
-  Copyright (c) 2026 Jeremy Chen. Authors: Jeremy Chen. Apache 2.0.
-* metalean, Metalean/Level/Quot/Basic.lean
-  Copyright (c) 2026 Jeremy Chen. Authors: Jeremy Chen. Apache 2.0.
-* metalean, Metalean/Level/Quot/Nat.lean
-  Copyright (c) 2026 Jeremy Chen. Authors: Jeremy Chen. Apache 2.0.
-* metalean, Metalean/Level/Quot/Order.lean
-  Copyright (c) 2026 Jeremy Chen. Authors: Jeremy Chen. Apache 2.0.
-* metalean, Metalean/Level/Raw/Basic.lean
-  Copyright (c) 2026 Jeremy Chen. Authors: Jeremy Chen. Apache 2.0.
-* metalean, Metalean/Level/Raw/Equiv.lean
-  Copyright (c) 2026 Jeremy Chen. Authors: Jeremy Chen. Apache 2.0.
-* metalean, Metalean/Level/Raw/Order.lean
-  Copyright (c) 2026 Jeremy Chen. Authors: Jeremy Chen. Apache 2.0.
-* metalean, Metalean/Meta/Judgement.lean
-  Copyright (c) 2026 Jeremy Chen. Authors: Jeremy Chen. Apache 2.0.
-* metalean, Metalean/NormalForm/Evaluation.lean
-  Copyright (c) 2026 Jeremy Chen. Authors: Jeremy Chen. Apache 2.0.
-* metalean, Metalean/NormalForm/Normal.lean
-  Copyright (c) 2026 Jeremy Chen. Authors: Jeremy Chen. Apache 2.0.
-* metalean, Metalean/NormalForm/Syntax.lean
-  Copyright (c) 2026 Jeremy Chen. Authors: Jeremy Chen. Apache 2.0.
-* metalean, Metalean/SetSemantics/Denotation.lean
-  Copyright (c) 2026 Jeremy Chen. Authors: Jeremy Chen. Apache 2.0.
-* metalean, Metalean/SetTheory/ZFC/Coding.lean
-  Copyright (c) 2026 Jeremy Chen. Authors: Jeremy Chen. Apache 2.0.
-* metalean, Metalean/Syntax/Ctx.lean
-  Copyright (c) 2026 Jeremy Chen. Authors: Jeremy Chen. Apache 2.0.
-* metalean, Metalean/Syntax/Env.lean
-  Copyright (c) 2026 Jeremy Chen. Authors: Jeremy Chen. Apache 2.0.
-* metalean, Metalean/Syntax/Eq.lean
-  Copyright (c) 2026 Jeremy Chen. Authors: Jeremy Chen. Apache 2.0.
-* metalean, Metalean/Syntax/Expr.lean
-  Copyright (c) 2026 Jeremy Chen. Authors: Jeremy Chen. Apache 2.0.
-* metalean, Metalean/Syntax/Expr/Application.lean
-  Copyright (c) 2026 Jeremy Chen. Authors: Jeremy Chen. Apache 2.0.
-* metalean, Metalean/Syntax/Inductive/Basic.lean
-  Copyright (c) 2026 Jeremy Chen. Authors: Jeremy Chen. Apache 2.0.
-* metalean, Metalean/Syntax/Inductive/Iota.lean
-  Copyright (c) 2026 Jeremy Chen. Authors: Jeremy Chen. Apache 2.0.
-* metalean, Metalean/Syntax/Inductive/RecField.lean
-  Copyright (c) 2026 Jeremy Chen. Authors: Jeremy Chen. Apache 2.0.
-* metalean, Metalean/Syntax/Inductive/Recursor.lean
-  Copyright (c) 2026 Jeremy Chen. Authors: Jeremy Chen. Apache 2.0.
-* metalean, Metalean/Syntax/Lookup.lean
-  Copyright (c) 2026 Jeremy Chen. Authors: Jeremy Chen. Apache 2.0.
-* metalean, Metalean/Syntax/Quot.lean
-  Copyright (c) 2026 Jeremy Chen. Authors: Jeremy Chen. Apache 2.0.
-* metalean, Metalean/Syntax/Reduction.lean
-  Copyright (c) 2026 Jeremy Chen. Authors: Jeremy Chen. Apache 2.0.
-* metalean, Metalean/Syntax/Ren.lean
-  Copyright (c) 2026 Jeremy Chen. Authors: Jeremy Chen. Apache 2.0.
-* metalean, Metalean/Syntax/Sig.lean
-  Copyright (c) 2026 Jeremy Chen. Authors: Jeremy Chen. Apache 2.0.
-* metalean, Metalean/Syntax/Structure.lean
-  Copyright (c) 2026 Jeremy Chen. Authors: Jeremy Chen. Apache 2.0.
-* metalean, Metalean/Typing/Defs.lean
-  Copyright (c) 2026 Jeremy Chen. Authors: Jeremy Chen. Apache 2.0.
-* metalean, Metalean/Typing/Env/Defs.lean
-  Copyright (c) 2026 Jeremy Chen. Authors: Jeremy Chen. Apache 2.0.
-* metalean, Metalean/Typing/Inversion.lean
-  Copyright (c) 2026 Jeremy Chen. Authors: Jeremy Chen. Apache 2.0.
--/
-/-
 The theorems about the program `bin/soulgem`, without proofs, and every definition that their meaning depends on.
 
 The names in a theorem of a file mean what the file declares. Of a run that does not end with 0, only the complete lines `TRUE` and
 `ACCEPT` are known to hold. It is not stated that a run ends or that a correct file is accepted. `Performs` describes the processor
 and Linux, and no theorem compares it with a machine.
 
-`Upto n` is assumed for every `n`. It says that a sentence is true if its proof needs at most `n` universes of sets; `n` also bounds how
-deep definitions use each other. Lean proves it for each `n` from a chain of `n + 1` universes (`Upto.of_chain`).
+Unsafe and partial declarations are not checked; what they declare counts as `Unproved`. A file may have axioms of its own and be accepted;
+what needs them counts as `Unproved` too. The program ends with 2 if a file may need more than about 1,000,000 universes; the proof uses
+about that many of Lean's. `Own.Typed` is about the typing rules in this
+file (`LeanRules`). They allow a little more than Lean 4.38, for example `D : Prop | mk : True ∧ D → Nat → D`, and no theorem compares them
+with what a version of Lean accepts. A file of the format 3.1.0 is read by the rules of Lean 4.26 to 4.37, also if an older version wrote it.
 
-The type theory is a little wider than Lean 4.38. For example, it has `D : Prop | mk : True ∧ D → Nat → D`, and it reads format 3.1.0 by
-the rules of the versions that write it, up to 4.37.
-
-theorem image_sound (universes : ∀ n, Upto n) : Claim (Cpu.Performs image) fun _ => True := proof_omitted
-theorem image_claim (universes : ∀ n, Upto n) : Claim (Cpu.Performs image) Short.Typed := proof_omitted
-theorem Upto.of_chain {n : Nat} (h : UniverseChain.{u} n) : Upto n := proof_omitted
+theorem image_sound : Claim (Cpu.Performs image) fun _ => True := proof_omitted
+theorem image_claim : Claim (Cpu.Performs image) Own.Typed := proof_omitted
 theorem File.Sound.no_false (h : f.Sound) {d : Decl} (hd : d ∈ f.decls) {t : Name}
     (hp : d.Proves t absurdTree) : f.Unproved t := proof_omitted
 
-notations that the text defines: [Metalean.InstLevel.«term__{_}», Metalean.Meta.boundedCopy, Metalean.Meta.copyPremises, Metalean.Meta.judgement, Metalean.Meta.judgementBar, Metalean.Meta.judgementRule, Metalean.ZFSet.«term⋃₀_», Metalean.vecNotation, Metalean.«term_[_]⊢_:_», Metalean.«term_[_]⊢_Typ», Metalean.«term_[_]⊢_≡_:_», Metalean.«term_→o_», Metalean.«term_⊢_⤳_», «term#t[_]»]
-notations of Lean itself to which the text gives another meaning: []
-characters beyond ASCII: « (ab) » (bb) × (d7) · (b7) → (2192) α (3b1) σ (3c3) ← (2190) ∀ (2200) ∈ (2208) ≤ (2264) ∉ (2209) ≠ (2260) ∧ (2227) ⟨ (27e8) ⟩ (27e9) ∃ (2203) ∨ (2228) Γ (393) ρ (3c1) ¬ (ac) ∣ (2223) φ (3c6) ↔ (2194) ⊕ (2295) ⊆ (2286) ─ (2500) ₁ (2081) ℓ (2113) β (3b2) ₂ (2082) ν (3bd) ₃ (2083) ₄ (2084) ≈ (2248) ⦃ (2983) ⦄ (2984) ι (3b9) ζ (3b6) η (3b7) Δ (394) ▸ (25b8) … (2026) Σ (3a3) ₀ (2080) ⊢ (22a2) ≡ (2261) Φ (3a6) ∅ (2205) ∪ (222a) ⤳ (2933) κ (3ba) Θ (398) ⋃ (22c3)
+The text defines no notation but `proof_omitted` and gives none of Lean's another meaning.
+characters beyond ASCII: « (ab) » (bb) × (d7) · (b7) → (2192) α (3b1) σ (3c3) ← (2190) ≠ (2260) ∧ (2227) ∈ (2208) ∃ (2203) ⟨ (27e8) ⟩ (27e9) ∀ (2200) ∨ (2228) Γ (393) ρ (3c1) ¬ (ac) ≤ (2264) ∣ (2223) φ (3c6) ∉ (2209) ↔ (2194) ⊕ (2295) ⊆ (2286) ∅ (2205) ∪ (222a) β (3b2) Δ (394) γ (3b3) ⱼ (2c7c) ≡ (2261) Θ (398) ₀ (2080)
 
 This file compiles with nothing but Lean's own library: `lean STATEMENT.lean`. `show.py` compares it with the proof, definition by
 definition. `proof_omitted` stands for a proof; no meaning depends on one.
@@ -120,18 +35,12 @@ macro "proof_omitted" : term => `(sorry)
 
 /-! Namespaces that are opened below before their first definition -/
 
-namespace Lean.Elab.Tactic.Typing.Parser end Lean.Elab.Tactic.Typing.Parser
-namespace Parser end Parser
-namespace Metalean.Meta end Metalean.Meta
-namespace Metalean.Fin end Metalean.Fin
-namespace Soulgem.C.Fin end Soulgem.C.Fin
-namespace Metalean.Relation end Metalean.Relation
-namespace Metalean end Metalean
-namespace Metalean.ZFSet end Metalean.ZFSet
-namespace Metalean.Filter end Metalean.Filter
+namespace LeanRules.Term end LeanRules.Term
+namespace LeanRules end LeanRules
+namespace Laws end Laws
 namespace Soulgem.File end Soulgem.File
 
-/-! ## Soulgem.C.Fin.image_sound: the conclusion, 1326 lines -/
+/-! ## Soulgem.C.Fin.image_sound: the conclusion, 1322 lines -/
 
 namespace Soulgem
 
@@ -140,6 +49,7 @@ abbrev Bytes := List UInt8
 /-- A name is a list of components: `«a.b»` and `a.b` differ. -/
 abbrev Name := Lean.Name
 
+/-- The literals of the export format, under the keys `natVal`, `strVal` and `byteArrayVal`. -/
 inductive Literal
   | nat (n : Nat)
   | str (s : String)
@@ -167,7 +77,7 @@ inductive Tree
 
 end Soulgem
 
-/-! JSON (RFC 8259) without fractions and exponents, which the export format does not use. -/
+/-! JSON (RFC 8259) without fractions and exponents. -/
 
 namespace Soulgem
 
@@ -347,176 +257,14 @@ def lines : List Char → List (List Char)
 
 end Soulgem
 
-namespace Soulgem.Short
-
-def Blank (w : List Char) : Prop := ∀ c ∈ w, c ∈ [' ', '\t', '\n', '\r']
-
-/-- The text between the quotes, and its characters. One above U+FFFF may be escaped as a surrogate pair. -/
-inductive Chars : List Char → List Char → Prop
-  | nil : Chars [] []
-  | plain {c s cs} : 0x20 ≤ c.toNat → c ∉ ['"', '\\'] → Chars s cs → Chars (c :: s) (c :: cs)
-  | short {e c s cs} : Json.escape e = some c → Chars s cs → Chars ('\\' :: e :: s) (c :: cs)
-  | hex {a b c d n s cs} : Json.hex4 a b c d = some n → n.IsValidChar → Chars s cs →
-      Chars ('\\' :: 'u' :: a :: b :: c :: d :: s) (Char.ofNat n :: cs)
-  | pair {a b c d a' b' c' d' h l s cs} : Json.hex4 a b c d = some (0xD800 + h) → h < 0x400 →
-      Json.hex4 a' b' c' d' = some (0xDC00 + l) → l < 0x400 → Chars s cs →
-      Chars ('\\' :: 'u' :: a :: b :: c :: d :: '\\' :: 'u' :: a' :: b' :: c' :: d' :: s)
-        (Char.ofNat (0x10000 + h * 0x400 + l) :: cs)
-
-/-- `s` is a text of `j`: RFC 8259, integers only, with white space around any value or key. -/
-inductive Spells : Json → List Char → Prop
-  | null : Spells .null "null".toList
-  | true : Spells (.bool true) "true".toList
-  | false : Spells (.bool false) "false".toList
-  | num (n : Int) : Spells (.num n) n.repr.toList
-  | negZero : Spells (.num 0) "-0".toList
-  | str {cs s} : Chars s cs → Spells (.str (.ofList cs)) ('"' :: s ++ ['"'])
-  | arr {xs : List (Json × List Char)} {w} : (∀ x ∈ xs, Spells x.1 x.2) → Blank w →
-      Spells (.arr (xs.map (·.1))) ('[' :: w ++ [','].intercalate (xs.map (·.2)) ++ [']'])
-  | obj {xs : List ((String × List Char) × (Json × List Char))} {w} :
-      (∀ x ∈ xs, Spells (.str x.1.1) x.1.2) → (∀ x ∈ xs, Spells x.2.1 x.2.2) → Blank w →
-      Spells (.obj (xs.map fun x => (x.1.1, x.2.1)))
-        ('{' :: w ++ [','].intercalate (xs.map fun x => x.1.2 ++ ':' :: x.2.2) ++ ['}'])
-  | pad {j s w w'} : Blank w → Spells j s → Blank w' → Spells j (w ++ s ++ w')
-
-/-- `read`, if the object has `n` members. A reader that finds `n` different keys has read them all. -/
-def record {α : Type} (n : Nat) (read : Option α) : Json → Option α
-  | .obj kvs => if kvs.length = n then read else none
-  | _ => none
-
-def get {α : Type} (v : Json) (key : String) (item : Json → Option α) : Option α :=
-  match v with
-  | .obj kvs => (kvs.lookup key).bind item
-  | _ => none
-
-variable (σ : State)
-
-def names (j : Json) : Option (List Name) := j.list? σ.name
-
-def readName (kind : String) (v : Json) : Option Name :=
-  match kind with
-  | "str" => record 2 (do return .str (← get v "pre" σ.name) (← get v "str" Json.str?)) v
-  | "num" => record 2 (do return .num (← get v "pre" σ.name) (← get v "i" Json.nat?)) v
-  | _ => none
-
-def readBinder (v : Json) : Option (Tree × Tree) := record 4 (do
-    let _ ← get v "name" σ.name
-    let info ← get v "binderInfo" Json.str?
-    guard (info ∈ ["default", "implicit", "strictImplicit", "instImplicit"])
-    return (← get v "type" σ.term, ← get v "body" σ.term)) v
-
-def readTerm (kind : String) (v : Json) : Option Tree :=
-  match kind with
-  | "bvar" => return .bvar (← v.nat?)
-  | "sort" => return .sort (← σ.level v)
-  | "const" => record 2 (do
-      return .const (← get v "name" σ.name) (← get v "us" (·.list? σ.level))) v
-  | "app" => record 2 (do return .app (← get v "fn" σ.term) (← get v "arg" σ.term)) v
-  | "lam" => (readBinder σ v).map fun (type, body) => .lam type body
-  | "forallE" => (readBinder σ v).map fun (type, body) => .pi type body
-  | "letE" => record 5 (do
-      let _ ← get v "name" σ.name
-      let _ ← get v "nondep" Json.bool?
-      return .letE (← get v "type" σ.term) (← get v "value" σ.term) (← get v "body" σ.term)) v
-  | "proj" => record 3 (do
-      return .proj (← get v "typeName" σ.name) (← get v "idx" Json.nat?) (← get v "struct" σ.term)) v
-  | "natVal" => do
-      let s := (← v.str?).toList
-      guard (s ≠ [] ∧ s.all Char.isDigit)
-      return .lit (.nat (Nat.ofDigitChars 10 s 0))
-  | "strVal" => return .lit (.str (← v.str?))
-  | "byteArrayVal" => return .lit (.bytes (← State.readHex (← v.str?).toList))
-  | "mdata" => record 2 (do
-      let .obj _ ← get v "data" some | none
-      get v "expr" σ.term) v
-  | _ => none
-
-def readConst (v : Json) : Option Const :=
-  return ⟨← get v "name" σ.name, ← get v "levelParams" (names σ), ← get v "type" σ.term⟩
-
-def readFlags (v : Json) : Option Flags :=
-  let flag key := get v key Json.bool?
-  record 11 (do return .v310 (← flag "isReflexive")) v <|>
-  record 15 (do
-    return .v320 (← flag "isImpredicative") (← flag "isK") (← flag "hasProjections")
-      (← flag "hasEta") (← flag "hasLargeElim")) v
-
-def readIndType (v : Json) : Option IndType :=
-  return { toConst := ← readConst σ v, nparams := ← get v "numParams" Json.nat?,
-           nindices := ← get v "numIndices" Json.nat?, all := ← get v "all" (names σ),
-           ctors := ← get v "ctors" (names σ), nnested := ← get v "numNested" Json.nat?,
-           isRec := ← get v "isRec" Json.bool?, isUnsafe := ← get v "isUnsafe" Json.bool?,
-           flags := ← readFlags v }
-
-def readCtor (v : Json) : Option Ctor := record 8 (do
-  return { toConst := ← readConst σ v, induct := ← get v "induct" σ.name, cidx := ← get v "cidx" Json.nat?,
-           nparams := ← get v "numParams" Json.nat?, nfields := ← get v "numFields" Json.nat?,
-           isUnsafe := ← get v "isUnsafe" Json.bool? }) v
-
-def readRule (v : Json) : Option Rule := record 3 (do
-  return ⟨← get v "ctor" σ.name, ← get v "nfields" Json.nat?, ← get v "rhs" σ.term⟩) v
-
-def readRecursor (v : Json) : Option Recursor := record 11 (do
-  return { toConst := ← readConst σ v, all := ← get v "all" (names σ),
-           nparams := ← get v "numParams" Json.nat?, nindices := ← get v "numIndices" Json.nat?,
-           nmotives := ← get v "numMotives" Json.nat?, nminors := ← get v "numMinors" Json.nat?,
-           rules := ← get v "rules" (·.list? (readRule σ)), k := ← get v "k" Json.bool?,
-           isUnsafe := ← get v "isUnsafe" Json.bool? }) v
-
-def readDecl (kind : String) (v : Json) : Option Decl :=
-  let const := readConst σ v
-  let value := get v "value" σ.term
-  let isUnsafe := get v "isUnsafe" Json.bool?
-  let all := get v "all" (names σ)
-  match kind with
-  | "axiom" => record 4 (do return .axiom (← const) (← isUnsafe)) v
-  | "def" => record 7 (do
-      return .def (← const) (← value) (← get v "hints" State.readHints)
-        (← get v "safety" State.readSafety) (← all)) v
-  | "opaque" => record 6 (do return .opaque (← const) (← value) (← isUnsafe) (← all)) v
-  | "thm" => record 5 (do return .thm (← const) (← value) (← all)) v
-  | "quot" => record 4 (do return .quot (← const) (← get v "kind" State.readKind)) v
-  | "inductive" => record 3 (do
-      return .inductive (← get v "types" (·.list? (readIndType σ)))
-        (← get v "ctors" (·.list? (readCtor σ))) (← get v "recs" (·.list? (readRecursor σ)))) v
-  | _ => none
-
-def define {α : Type} (table : Std.HashMap Nat α) (i : Nat) (v : Option α) : Option (Std.HashMap Nat α) :=
-  if i ∈ table then none else v.map (table.insert i)
-
-def readLine : Json → Option State
-  | .obj [(kind, v)] => return { σ with decls := σ.decls.push (← readDecl σ kind v) }
-  | .obj [a, b] => do
-    let ((table, i), (kind, v)) := if a.1 ∈ ["in", "il", "ie"] then (a, b) else (b, a)
-    match table with
-    | "in" => return { σ with names := ← define σ.names (← i.nat?) (readName σ kind v) }
-    | "il" => return { σ with levels := ← define σ.levels (← i.nat?) (σ.readLevel kind v) }
-    | "ie" => return { σ with terms := ← define σ.terms (← i.nat?) (readTerm σ kind v) }
-    | _ => none
-  | _ => none
-
-def readFile : List Json → Option File
-  | .obj [("meta", .obj header)] :: ls => return ⟨header, (← ls.foldlM readLine {}).decls.toList⟩
-  | _ => none
-
-/-- The bytes are UTF-8, and each line of them is a text of the JSON value from which `f` is read. -/
-def Denotes (b : Bytes) (f : File) : Prop :=
-  ∃ (s : String) (ls : List (Json × List Char)), s.toByteArray.data.toList = b ∧
-    lines s.toList = ls.map (·.2) ∧ (∀ l ∈ ls, Spells l.1 l.2) ∧ readFile (ls.map (·.1)) = some f
-
-end Soulgem.Short
-
 namespace Soulgem
 
 def Literal.names : Literal → List Name
   | .nat k => number (k ≠ 0)
-  | .bytes b => array ++ if b = [] then [] else item (b.any (· ≠ 0))
-  | .str s => [`String.ofByteArray, `ByteArray.IsValidUTF8.intro, `Eq.refl, `ByteArray, `Char] ++ array ++
-      if s = "" then [] else `Char.ofNat :: item (s.toList.any (·.toNat ≠ 0))
+  | .bytes b => [`ByteArray.mk, `Array.mk, `UInt8, `List.nil] ++ if b = [] then [] else [`List.cons, `UInt8.ofNat] ++ number (b.any (· ≠ 0))
+  | .str s => [`String.ofList, `List.nil, `Char] ++ if s = "" then [] else [`List.cons, `Char.ofNat] ++ number (s.toList.any (·.toNat ≠ 0))
 where
   number (positive : Bool) := if positive then [`Nat.zero, `Nat.succ] else [`Nat.zero]
-  array := [`ByteArray.mk, `Array.mk, `UInt8, `List.nil]
-  item (positive : Bool) := [`List.cons, `UInt8.ofNat] ++ number positive
 
 def Tree.uses : Tree → List Name
   | .atom _ A => A.uses
@@ -573,7 +321,7 @@ def stated : Decl → Option Stated
   | .quot c _ => some (.quot c)
   | _ => none
 
-/-- Declarations of Lean. `v`: the level parameter. `q`: the sort of a quotient, `Sort u` before Lean 4.38. -/
+/-- `False`, `Nat`, `Eq`, `Iff`, `Nonempty`, `Quot`, `Quot.mk` and the three axioms. `v`: the level parameter, `q`: the sort of `Quot`. -/
 def usual (v : Name) (q : RawLevel) : List Stated :=
   let u : RawLevel := .param v
   let b := Tree.bvar
@@ -602,12 +350,12 @@ def usual (v : Name) (q : RawLevel) : List Stated :=
       (.pi (.app (.app (b 2) (b 1)) (b 0))
         (eq q (quot (b 4) (b 3)) (mk (b 4) (b 3) (b 2)) (mk (b 4) (b 3) (b 1)))))))⟩]
 
-/-- The file declares `c` as Lean does. -/
+/-- If the file declares `c`, then as `usual` does, for one of two sorts `q`. -/
 def Usual (c : Name) : Prop :=
   ∀ d ∈ f.decls, c ∈ d.names → ∃ s v q, (q = .param v ∨ q = .max (.succ .zero) (.param v)) ∧
     stated d = some s ∧ s ∈ usual v q
 
-/-- `a` is one of the three axioms; it and what its type names are declared as Lean does. -/
+/-- `a` is one of the three axioms; it and what its type names are declared as in `usual`. -/
 def Standard (a : Name) : Prop :=
   a ∈ standardAxioms ∧ f.Usual a ∧
     ∀ c u, .axiom c u ∈ f.decls → c.name = a → ∀ n ∈ c.type.uses, f.Usual n
@@ -856,9 +604,168 @@ def Run.input (x : Run) : Option Bytes := inputOf x.reads
 
 end Soulgem
 
+namespace Soulgem.Short
+
+def Blank (w : List Char) : Prop := ∀ c ∈ w, c ∈ [' ', '\t', '\n', '\r']
+
+/-- The text between the quotes, and its characters. One above U+FFFF may be escaped as a surrogate pair. -/
+inductive Chars : List Char → List Char → Prop
+  | nil : Chars [] []
+  | plain {c s cs} : 0x20 ≤ c.toNat → c ∉ ['"', '\\'] → Chars s cs → Chars (c :: s) (c :: cs)
+  | short {e c s cs} : Json.escape e = some c → Chars s cs → Chars ('\\' :: e :: s) (c :: cs)
+  | hex {a b c d n s cs} : Json.hex4 a b c d = some n → n.IsValidChar → Chars s cs →
+      Chars ('\\' :: 'u' :: a :: b :: c :: d :: s) (Char.ofNat n :: cs)
+  | pair {a b c d a' b' c' d' h l s cs} : Json.hex4 a b c d = some (0xD800 + h) → h < 0x400 →
+      Json.hex4 a' b' c' d' = some (0xDC00 + l) → l < 0x400 → Chars s cs →
+      Chars ('\\' :: 'u' :: a :: b :: c :: d :: '\\' :: 'u' :: a' :: b' :: c' :: d' :: s)
+        (Char.ofNat (0x10000 + h * 0x400 + l) :: cs)
+
+/-- `s` is a text of `j`: RFC 8259, integers only, with white space around any value or key. -/
+inductive Spells : Json → List Char → Prop
+  | null : Spells .null "null".toList
+  | true : Spells (.bool true) "true".toList
+  | false : Spells (.bool false) "false".toList
+  | num (n : Int) : Spells (.num n) n.repr.toList
+  | negZero : Spells (.num 0) "-0".toList
+  | str {cs s} : Chars s cs → Spells (.str (.ofList cs)) ('"' :: s ++ ['"'])
+  | arr {xs : List (Json × List Char)} {w} : (∀ x ∈ xs, Spells x.1 x.2) → Blank w →
+      Spells (.arr (xs.map (·.1))) ('[' :: w ++ [','].intercalate (xs.map (·.2)) ++ [']'])
+  | obj {xs : List ((String × List Char) × (Json × List Char))} {w} :
+      (∀ x ∈ xs, Spells (.str x.1.1) x.1.2) → (∀ x ∈ xs, Spells x.2.1 x.2.2) → Blank w →
+      Spells (.obj (xs.map fun x => (x.1.1, x.2.1)))
+        ('{' :: w ++ [','].intercalate (xs.map fun x => x.1.2 ++ ':' :: x.2.2) ++ ['}'])
+  | pad {j s w w'} : Blank w → Spells j s → Blank w' → Spells j (w ++ s ++ w')
+
+/-- `read`, if the object has `n` members. A reader that finds `n` different keys has read them all. -/
+def record {α : Type} (n : Nat) (read : Option α) : Json → Option α
+  | .obj kvs => if kvs.length = n then read else none
+  | _ => none
+
+def get {α : Type} (v : Json) (key : String) (item : Json → Option α) : Option α :=
+  match v with
+  | .obj kvs => (kvs.lookup key).bind item
+  | _ => none
+
+variable (σ : State)
+
+def names (j : Json) : Option (List Name) := j.list? σ.name
+
+def readName (kind : String) (v : Json) : Option Name :=
+  match kind with
+  | "str" => record 2 (do return .str (← get v "pre" σ.name) (← get v "str" Json.str?)) v
+  | "num" => record 2 (do return .num (← get v "pre" σ.name) (← get v "i" Json.nat?)) v
+  | _ => none
+
+def readBinder (v : Json) : Option (Tree × Tree) := record 4 (do
+    let _ ← get v "name" σ.name
+    let info ← get v "binderInfo" Json.str?
+    guard (info ∈ ["default", "implicit", "strictImplicit", "instImplicit"])
+    return (← get v "type" σ.term, ← get v "body" σ.term)) v
+
+def readTerm (kind : String) (v : Json) : Option Tree :=
+  match kind with
+  | "bvar" => return .bvar (← v.nat?)
+  | "sort" => return .sort (← σ.level v)
+  | "const" => record 2 (do
+      return .const (← get v "name" σ.name) (← get v "us" (·.list? σ.level))) v
+  | "app" => record 2 (do return .app (← get v "fn" σ.term) (← get v "arg" σ.term)) v
+  | "lam" => (readBinder σ v).map fun (type, body) => .lam type body
+  | "forallE" => (readBinder σ v).map fun (type, body) => .pi type body
+  | "letE" => record 5 (do
+      let _ ← get v "name" σ.name
+      let _ ← get v "nondep" Json.bool?
+      return .letE (← get v "type" σ.term) (← get v "value" σ.term) (← get v "body" σ.term)) v
+  | "proj" => record 3 (do
+      return .proj (← get v "typeName" σ.name) (← get v "idx" Json.nat?) (← get v "struct" σ.term)) v
+  | "natVal" => do
+      let s := (← v.str?).toList
+      guard (s ≠ [] ∧ s.all Char.isDigit)
+      return .lit (.nat (Nat.ofDigitChars 10 s 0))
+  | "strVal" => return .lit (.str (← v.str?))
+  | "byteArrayVal" => return .lit (.bytes (← State.readHex (← v.str?).toList))
+  | "mdata" => record 2 (do
+      let .obj _ ← get v "data" some | none
+      get v "expr" σ.term) v
+  | _ => none
+
+def readConst (v : Json) : Option Const :=
+  return ⟨← get v "name" σ.name, ← get v "levelParams" (names σ), ← get v "type" σ.term⟩
+
+def readFlags (v : Json) : Option Flags :=
+  let flag key := get v key Json.bool?
+  record 11 (do return .v310 (← flag "isReflexive")) v <|>
+  record 15 (do
+    return .v320 (← flag "isImpredicative") (← flag "isK") (← flag "hasProjections")
+      (← flag "hasEta") (← flag "hasLargeElim")) v
+
+def readIndType (v : Json) : Option IndType :=
+  return { toConst := ← readConst σ v, nparams := ← get v "numParams" Json.nat?,
+           nindices := ← get v "numIndices" Json.nat?, all := ← get v "all" (names σ),
+           ctors := ← get v "ctors" (names σ), nnested := ← get v "numNested" Json.nat?,
+           isRec := ← get v "isRec" Json.bool?, isUnsafe := ← get v "isUnsafe" Json.bool?,
+           flags := ← readFlags v }
+
+def readCtor (v : Json) : Option Ctor := record 8 (do
+  return { toConst := ← readConst σ v, induct := ← get v "induct" σ.name, cidx := ← get v "cidx" Json.nat?,
+           nparams := ← get v "numParams" Json.nat?, nfields := ← get v "numFields" Json.nat?,
+           isUnsafe := ← get v "isUnsafe" Json.bool? }) v
+
+def readRule (v : Json) : Option Rule := record 3 (do
+  return ⟨← get v "ctor" σ.name, ← get v "nfields" Json.nat?, ← get v "rhs" σ.term⟩) v
+
+def readRecursor (v : Json) : Option Recursor := record 11 (do
+  return { toConst := ← readConst σ v, all := ← get v "all" (names σ),
+           nparams := ← get v "numParams" Json.nat?, nindices := ← get v "numIndices" Json.nat?,
+           nmotives := ← get v "numMotives" Json.nat?, nminors := ← get v "numMinors" Json.nat?,
+           rules := ← get v "rules" (·.list? (readRule σ)), k := ← get v "k" Json.bool?,
+           isUnsafe := ← get v "isUnsafe" Json.bool? }) v
+
+def readDecl (kind : String) (v : Json) : Option Decl :=
+  let const := readConst σ v
+  let value := get v "value" σ.term
+  let isUnsafe := get v "isUnsafe" Json.bool?
+  let all := get v "all" (names σ)
+  match kind with
+  | "axiom" => record 4 (do return .axiom (← const) (← isUnsafe)) v
+  | "def" => record 7 (do
+      return .def (← const) (← value) (← get v "hints" State.readHints)
+        (← get v "safety" State.readSafety) (← all)) v
+  | "opaque" => record 6 (do return .opaque (← const) (← value) (← isUnsafe) (← all)) v
+  | "thm" => record 5 (do return .thm (← const) (← value) (← all)) v
+  | "quot" => record 4 (do return .quot (← const) (← get v "kind" State.readKind)) v
+  | "inductive" => record 3 (do
+      return .inductive (← get v "types" (·.list? (readIndType σ)))
+        (← get v "ctors" (·.list? (readCtor σ))) (← get v "recs" (·.list? (readRecursor σ)))) v
+  | _ => none
+
+def define {α : Type} (table : Std.HashMap Nat α) (i : Nat) (v : Option α) : Option (Std.HashMap Nat α) :=
+  if i ∈ table then none else v.map (table.insert i)
+
+def readLine : Json → Option State
+  | .obj [(kind, v)] => return { σ with decls := σ.decls.push (← readDecl σ kind v) }
+  | .obj [a, b] => do
+    let ((table, i), (kind, v)) := if a.1 ∈ ["in", "il", "ie"] then (a, b) else (b, a)
+    match table with
+    | "in" => return { σ with names := ← define σ.names (← i.nat?) (readName σ kind v) }
+    | "il" => return { σ with levels := ← define σ.levels (← i.nat?) (σ.readLevel kind v) }
+    | "ie" => return { σ with terms := ← define σ.terms (← i.nat?) (readTerm σ kind v) }
+    | _ => none
+  | _ => none
+
+def readFile : List Json → Option File
+  | .obj [("meta", .obj header)] :: ls => return ⟨header, (← ls.foldlM readLine {}).decls.toList⟩
+  | _ => none
+
+/-- The bytes are UTF-8, and each line of them is a text of the JSON value from which `f` is read. -/
+def Denotes (b : Bytes) (f : File) : Prop :=
+  ∃ (s : String) (ls : List (Json × List Char)), s.toByteArray.data.toList = b ∧
+    lines s.toList = ls.map (·.2) ∧ (∀ l ∈ ls, Spells l.1 l.2) ∧ readFile (ls.map (·.1)) = some f
+
+end Soulgem.Short
+
 namespace Soulgem
 
-/-- No constant of `d` is unsafe or partial. soulgem does not check the others. -/
+/-- No constant of `d` is unsafe or partial. -/
 def Decl.isSafe : Decl → Bool
   | .axiom _ u | .opaque _ _ u _ => !u
   | .def _ _ _ s _ => (s matches .safe)
@@ -869,12 +776,12 @@ namespace File
 
 variable (f : File)
 
-/-- `a` is declared in a declaration that is not checked, or it needs an axiom that is not one of Lean's three as Lean declares it. -/
+/-- `a` is declared in a declaration that is not safe, or it needs an axiom that is not `Standard`. -/
 def Unproved (a : Name) : Prop :=
   (∃ d ∈ f.decls, a ∈ d.names ∧ d.isSafe = false) ∨ ∃ x, f.Needs a x ∧ f.IsAxiom x ∧ ¬ f.Standard x
 
-/-- What the file proves is true, unless it is `Unproved`, if its type is literally the raw term of a `Plain` sentence and the constants
-in it are declared as in Lean. Such a term has no constant but `Nat`, `Nat.zero`, `Nat.succ`, `Nat.rec`, `Eq` and `False`. -/
+/-- What the file proves is true, unless it is `Unproved`, if its type is literally the raw term of a `Plain` sentence and the constants in
+it are declared as in `usual`. -/
 def Sound : Prop :=
   ∀ d ∈ f.decls, ∀ t φ, d.Proves t (Plain.tree φ) → (∀ c ∈ φ.tree.uses, f.Usual c) →
     ¬ f.Unproved t → φ.Holds
@@ -952,7 +859,7 @@ abbrev Word := BitVec 64
 
 abbrev Reg := Fin 16
 
-/-- The parity and the adjust flag are left out: `CpuDecode.lean` refuses what reads them. -/
+/-- The parity and the adjust flag are left out; no instruction here reads them. -/
 structure Flags where
   (cf zf sf of : Bool)
 deriving DecidableEq
@@ -964,7 +871,7 @@ structure State where
   mem : Word → Option UInt8
   pc : Word
 
-/-- `deny`: where no read (`false`) or no write (`true`) succeeds. The others are results that a manual leaves undefined (`flags`, `word`)
+/-- `deny`: where no read (`false`) or no write (`true`) succeeds. The others are results that are left open here (`flags`, `word`)
 and the effect of an access to unknown memory (`fault`, `byte`). A program has to be right for all their values. -/
 structure World where
   deny : Bool → Word → Bool
@@ -1122,7 +1029,7 @@ def multiply (signed : Bool) (a b : BitVec w) : BitVec (2 * w) × Bool :=
 
 def count (p : Nat → Bool) (n : Nat) : Nat := ((List.range n).filter p).length
 
-/-- `w`: operand size. The first operand is the destination. In `jmp` and `call` an immediate is a distance. -/
+/-- `w`: operand size. A destination `d` stands before the sources. In `jmp` and `call` an immediate is a distance. -/
 inductive Instr
   | mov (w : Nat) (d : Loc) (s : Src)
   | extend (signed : Bool) (w «from» : Nat) (d : Reg) (s : Loc)
@@ -1200,7 +1107,7 @@ def Instr.run (i : Instr) : M Unit := do
   | .cmov code w d s => setReg d (← getReg w (if holds code old then s else d))
   | .set code d => d.write (BitVec.ofNat 8 (holds code old).toNat)
   | .bt w a n => setFlags { undef with cf := (← getReg w a).getLsbD ((← n.read w).toNat % w) }
-  | .tzcnt w d s => -- processors without BMI1 run `bsf`, which sets other flags and for 0 leaves `d` undefined
+  | .tzcnt w d s => -- the flags are left open, and for 0 also `d`
     let v ← s.read w
     if v = 0 then setReg d (← read).word else setReg d (BitVec.ofNat w (count (fun i => v &&& .ofNat w (2 ^ (i + 1) - 1) == 0) w))
     setFlags undef
@@ -1285,7 +1192,7 @@ def Prefix.operand (p : Prefix) (w : Nat) (m : ModRM) : Loc :=
 
 def Prefix.size (p : Prefix) : Nat := if p.w then 64 else if p.kind = .p66 then 16 else 32
 
-/-- The stack and branch instructions are read without prefixes 66 and 67: Intel and AMD differ on 66 there. -/
+/-- The stack and branch instructions are read without prefixes 66 and 67. -/
 def Prefix.bare (p : Prefix) : Bool := p.kind = .none && !p.short
 
 def aluOf (n : Nat) : Alu :=
@@ -1311,7 +1218,7 @@ def plain (b : Bool) (o : Nat) : Read Instr := do
   | 0xEB => return .jmp (.imm (← imm 1))
   | _ => failure
 
-/-- One-byte opcodes for which a prefix 66 or 67 would have no meaning. Such use is reserved (2.1.1). -/
+/-- One-byte opcodes that are refused with a prefix 66 (`byte`) or 67 (`alone`). -/
 def Prefix.reserved (p : Prefix) (o : Nat) : Bool :=
   let byte := if 0xB0 ≤ o ∧ o < 0xC0 then o < 0xB8 else o % 2 = 0 ∧ o ≠ 0x90
   let alone := o < 0x40 ∧ 4 ≤ o % 8 ∨ o = 0x90 ∨ 0xA8 ≤ o ∧ o < 0xC0
@@ -1660,7 +1567,7 @@ def ReadInput : Prop :=
         ∨ (isError a ∧ c = .on { p with cpu := s' } k))
   else c = .wild
 
-/-- Fresh memory, or with no access rights a guard; the flags are PRIVATE, ANONYMOUS, NORESERVE and FIXED_NOREPLACE. -/
+/-- Fresh memory, or with no access rights a guard; the flags are PRIVATE, ANONYMOUS, NORESERVE, STACK and FIXED_NOREPLACE. -/
 def Mmap : Prop :=
   let s := p.cpu
   let n := s.rsi.toNat
@@ -1693,7 +1600,7 @@ def Wait : Prop :=
   if i = 0 ∧ s.rdi = 0xffffffffffffffff ∧ s.rsi = 0 ∧ s.rdx = 0 ∧ s.r10 = 0 then ∃ a s', Returns s s' a s.mem ∧ c = .on { p with cpu := s' } k
   else c = .wild
 
-/-- `exit_group`. After a failed `write`, a first process that ends with 0 may leave any output. An error may be the answer of a filter. -/
+/-- `exit_group`. After a failed `write`, a first process that ends with 0 may leave any output. The answer may be an error. -/
 def Leave : Prop :=
   let s := p.cpu
   let x := Exit.code (s.rdi.toNat % 256)
@@ -1759,10 +1666,6 @@ end Soulgem.Cpu
 
 end
 
-section
-
-set_option autoImplicit false
-
 namespace Soulgem.X86
 
 def bytesOf : Nat → Nat → List UInt8
@@ -1771,1723 +1674,25 @@ def bytesOf : Nat → Nat → List UInt8
 
 end Soulgem.X86
 
-end
-
 namespace Soulgem.C.Fin
 
-/-- The program, without its bytes; `show.py` prints the length and the hash of those in the proof. -/
+/-- The program. Its bytes are left out here, and of these empty ones the two theorems about it are false. In the proof they are those of the
+file `bin/soulgem`: `show.py` prints their length and hash, and `check.py` compares the hash with the file. -/
 def image : Bytes := List.append (X86.bytesOf (nat_lit 0) (nat_lit 0)) (X86.bytesOf (nat_lit 0) (nat_lit 0))
 
 end Soulgem.C.Fin
 
-/-! ## Soulgem.C.Fin.image_sound: the assumptions and the statement, 1887 lines more -/
+/-! ## Soulgem.C.Fin.image_sound: the assumptions and the statement, 5 lines more -/
 
-section
+namespace Soulgem.C.Fin
 
-universe u v w
+/-- An accepted input is a file; its theorems without an `UNPROVED` line are true if they are `Plain` sentences and the
+constants in them are declared as in `usual` (`File.Sound`). Of other theorems this does not say that they are proved. -/
+theorem image_sound : Claim (Cpu.Performs image) fun _ => True := proof_omitted
 
-theorem Nat.le.le {a b : Nat} (h : Nat.le (a + 1) b) : a ≤ b := proof_omitted
+end Soulgem.C.Fin
 
-end
-
-namespace Metalean.Meta
-
-open Lean Parser Elab Command
-
-syntax judgementBar := "─" (noWs "─")*
-
-syntax judgementRule :=
-  ppLine ppLine (docComment)?
-  withPosition(manyIndent(withPosition(term))
-    judgementBar ppSpace ident (ppSpace colGt bracketedBinder)*
-    ppLine withPosition(term))
-
-syntax (name := judgement)
-  declModifiers "judgement " declId (ppSpace bracketedBinder)*
-  (" : " term)? (" where")?
-  manyIndent(judgementRule) : command
-
-@[macro «judgement»]
-meta def expandJudgement : Macro
-  | .node _ _ #[mods, _, id, binders, sig, _, rules] => do
-    let ctors ← rules.getArgs.mapM fun rule => do
-      let premises : Array Term := rule[1].getArgs.map (⟨·⟩)
-      let name : Ident := ⟨rule[3]⟩
-      let bs : Array (TSyntax ``Term.bracketedBinder) := rule[4].getArgs.map (⟨·⟩)
-      let ctorType ← premises.foldrM (fun p acc => `($p → $acc)) (⟨rule[5]⟩ : Term)
-      match rule[0].getOptional? with
-      | some d =>
-        let doc : TSyntax ``docComment := ⟨d⟩
-        `(Command.ctor| $doc:docComment | $name:ident $bs* : $ctorType)
-      | none => `(Command.ctor| | $name:ident $bs* : $ctorType)
-    let mods : TSyntax ``declModifiers := ⟨mods⟩
-    let id : TSyntax ``declId := ⟨id⟩
-    let bs : Array (TSyntax ``Term.bracketedBinder) := binders.getArgs.map (⟨·⟩)
-    if sig.getNumArgs == 0 then
-      `(command| $mods:declModifiers inductive $id:declId $bs* where $ctors*)
-    else
-      let ty : Term := ⟨sig[1]⟩
-      `(command| $mods:declModifiers inductive $id:declId $bs* : $ty where $ctors*)
-  | _ => Macro.throwUnsupported
-
-end Metalean.Meta
-
-namespace Metalean.Meta
-
-open Lean Meta Elab Command Term
-
-syntax copyPremises := "| " ident,+ " => " term
-
-/-- `bounded_copy N₁, ... of J₁, ... (p : P)* where | rule => premise ...` copies the mutual inductive propositions `J₁`, ... at `ℓ = 0`, with
-the further parameters `(p : P)*` and one more last premise for each rule that is listed. -/
-syntax (name := boundedCopy)
-  "bounded_copy " ident,+ " of " ident,+ (ppSpace bracketedBinder)* " where"
-  (ppLine copyPremises)* : command
-
-private meta partial def rename (map : NameMap Name) (params : Array Expr) (e : Expr) : MetaM Expr :=
-  Core.transform e (pre := fun e => do
-    let .const n us := e.getAppFn | return .continue
-    let some n' := map.find? n | return .continue
-    return .visit (mkAppN (.const n' us) (params ++ e.getAppArgs.extract 3)))
-
-@[command_elab boundedCopy]
-meta def elabBoundedCopy : CommandElab
-  | `(command| bounded_copy $new,* of $old,* $bs* where $[$rules]*) => liftTermElabM do
-    let olds ← old.getElems.mapM fun i => realizeGlobalConstNoOverload i
-    let ns ← getCurrNamespace
-    let news := new.getElems.map (ns ++ ·.getId)
-    unless olds.size = news.size do throwError "{olds.size} judgements, {news.size} names"
-    let map := (olds.zip news).foldl (fun m (o, n) => m.insert o n) ({} : NameMap Name)
-    let mut extra : NameMap (Syntax × Term) := {}
-    for r in rules do
-      let `(copyPremises| | $names,* => $t) := r | throwUnsupportedSyntax
-      for n in names.getElems do
-        extra := extra.insert n.getId (n, t)
-    let build (type : Expr) (k : Expr → TermElabM Expr) : TermElabM (Expr × Nat) :=
-      forallBoundedTelescope type (some 3) fun ps body => do
-        let body := body.replaceFVar ps[2]! (mkNatLit 0)
-        Term.elabBinders bs fun qs => do
-          let params := #[ps[0]!, ps[1]!] ++ qs
-          return (← mkForallFVars params (← rename map params (← k body)), params.size)
-    let mut used : NameSet := {}
-    let mut types : List InductiveType := []
-    let mut nparams := 0
-    for (o, n) in olds.zip news do
-      let info ← getConstInfoInduct o
-      let (type, np) ← build info.type pure
-      nparams := np
-      let mut ctors : List Constructor := []
-      for c in info.ctors do
-        let short := c.replacePrefix o .anonymous
-        if extra.contains short then used := used.insert short
-        let (ctype, _) ← build (← getConstInfoCtor c).type fun body =>
-          forallTelescope body fun xs concl => do
-            let some (_, t) := extra.find? short | mkForallFVars xs concl
-            let p ← elabTermEnsuringType t (mkSort .zero)
-            synthesizeSyntheticMVarsNoPostponing
-            mkForallFVars xs (← mkArrow (← instantiateMVars p) concl)
-        ctors := ctors ++ [⟨n ++ short, ctype.inferImplicit nparams true⟩]
-      types := types ++ [{ info with name := n, type, ctors }]
-    for (n, stx, _) in extra do
-      unless used.contains n do throwErrorAt stx "no rule {n}"
-    addDecl (.inductDecl [] nparams types false)
-    for n in news do mkCasesOn n
-  | _ => throwUnsupportedSyntax
-
-end Metalean.Meta
-
-section
-
-universe u v
-
-namespace Metalean.Fin
-
-open _root_.Fin
-
-section
-
-variable {α : Sort u} {n m : Nat}
-
-def snoc (p : Fin n → α) (x : α) (i : Fin (n + 1)) : α := if h : i.val < n then p ⟨i.val, h⟩ else x
-
-def append (a : Fin m → α) (b : Fin n → α) : Fin (m + n) → α := addCases a b
-
-def vecEmpty : Fin 0 → α := elim0
-
-def vecCons (x : α) (p : Fin n → α) (i : Fin (n + 1)) : α := cases x p i
-
-end
-
-end Fin
-
-syntax (name := vecNotation) "![" term,* "]" : term
-
-macro_rules
-  | `(![$x:term, $xs:term,*]) => `(Fin.vecCons $x ![$xs,*])
-  | `(![$x:term]) => `(Fin.vecCons $x ![])
-  | `(![]) => `(Fin.vecEmpty)
-
-end Metalean
-
-end
-
-namespace Metalean
-
-universe u v w
-
-class InstLevel (σ : Type u) (α : Type v) (β : outParam (Type w)) where
-  inst : σ → α → β
-
-namespace InstLevel
-
-macro:max a:term noWs "{" ls:term "}" : term => `(inst $ls $a)
-
-variable {σ : Type u} {α : Type v} {β : Type w}
-
-instance {n : Nat} [InstLevel σ α β] :
-    InstLevel σ (Fin n → α) (Fin n → β) where
-  inst ls a i := inst ls (a i)
-
-end Metalean.InstLevel
-
-namespace Nat
-
-variable {n m : Nat}
-
-@[expose] def imax (n m : Nat) : Nat :=
-  if m = 0 then 0 else Nat.max n m
-
-end Nat
-
-namespace Metalean
-
-abbrev Param ℓ := Fin ℓ
-
-inductive RawLevel (ℓ : Nat) where
-  | zero
-  | succ (l : RawLevel ℓ)
-  | max (l₁ l₂ : RawLevel ℓ)
-  | imax (l₁ l₂ : RawLevel ℓ)
-  | param (p : Param ℓ)
-deriving DecidableEq, Hashable
-
-namespace RawLevel
-
-variable {ℓ : Nat}
-
-variable (ν : Param ℓ → Nat) in
-def eval : RawLevel ℓ → Nat
-  | zero => 0
-  | succ u => u.eval + 1
-  | max u₁ u₂ => Nat.max u₁.eval u₂.eval
-  | imax u₁ u₂ => Nat.imax u₁.eval u₂.eval
-  | param p => ν p
-
-end Metalean.RawLevel
-
-namespace Metalean.RawLevel
-
-variable {ℓ : Nat} {l l₁ l₂ l₃ l₄ : RawLevel ℓ}
-
-@[expose] protected def Equiv (l₁ l₂ : RawLevel ℓ) : Prop := l₁.eval = l₂.eval
-
-instance : HasEquiv (RawLevel ℓ) := ⟨RawLevel.Equiv⟩
-
-theorem Equiv.eval (h : l₁ ≈ l₂) (ν : Param ℓ → Nat) : l₁.eval ν = l₂.eval ν := proof_omitted
-
-@[refl] theorem Equiv.refl (l : RawLevel ℓ) : l ≈ l := proof_omitted
-
-theorem Equiv.symm (h : l₁ ≈ l₂) : l₂ ≈ l₁ := proof_omitted
-
-theorem Equiv.trans {l₃ : RawLevel ℓ} (h : l₁ ≈ l₂) (h' : l₂ ≈ l₃) : l₁ ≈ l₃ := proof_omitted
-
-theorem Equiv.succ (h : l₁ ≈ l₂) : l₁.succ ≈ l₂.succ := proof_omitted
-
-theorem Equiv.max (h₁ : l₁ ≈ l₂) (h₂ : l₃ ≈ l₄) : l₁.max l₃ ≈ l₂.max l₄ := proof_omitted
-
-theorem Equiv.imax (h₁ : l₁ ≈ l₂) (h₂ : l₃ ≈ l₄) : l₁.imax l₃ ≈ l₂.imax l₄ := proof_omitted
-
-instance setoid (ℓ : Nat) : Setoid (RawLevel ℓ) where
-  r := (· ≈ ·)
-  iseqv := ⟨Equiv.refl, Equiv.symm, Equiv.trans⟩
-
-end Metalean.RawLevel
-
-namespace Metalean
-
-abbrev Level (ℓ : Nat) := Quotient (RawLevel.setoid ℓ)
-
-namespace Level
-
-variable {ℓ ℓ₁ : Nat}
-
-def zero : Level ℓ := .mk _ .zero
-
-def param (p : Param ℓ) : Level ℓ := .mk _ (.param p)
-
-def succ (u : Level ℓ) : Level ℓ :=
-  Quotient.liftOn u (fun u => .mk _ (.succ u))
-    fun _ _ h => Quotient.sound h.succ
-
-def max (u v : Level ℓ) : Level ℓ :=
-  Quotient.liftOn₂ u v (fun u v => .mk _ (.max u v))
-    fun _ _ _ _ ha hb => Quotient.sound (ha.max hb)
-
-def imax (u v : Level ℓ) : Level ℓ :=
-  Quotient.liftOn₂ u v (fun u v => .mk _ (.imax u v))
-    fun _ _ _ _ ha hb => Quotient.sound (ha.imax hb)
-
-def one : Level ℓ := succ zero
-
-def eval (ν : Param ℓ → Nat) (u : Level ℓ) : Nat :=
-  Quotient.liftOn u (·.eval ν) fun _ _ h => h.eval ν
-
-@[ext] theorem ext {u v : Level ℓ} (h : ∀ ν, eval ν u = eval ν v) : u = v := proof_omitted
-
-def instRaw (σ : Param ℓ → Level ℓ₁) : RawLevel ℓ → Level ℓ₁
-  | .zero => zero
-  | .param p => σ p
-  | .succ u => (instRaw σ u).succ
-  | .max u v => (instRaw σ u).max (instRaw σ v)
-  | .imax u v => (instRaw σ u).imax (instRaw σ v)
-
-def inst (σ : Param ℓ → Level ℓ₁) (u : Level ℓ) : Level ℓ₁ :=
-  u.liftOn (instRaw σ) fun a b h => ext fun ν => proof_omitted
-
-instance : InstLevel (Param ℓ → Level ℓ₁) (Level ℓ) (Level ℓ₁) := ⟨inst⟩
-
-end Metalean.Level
-
-section
-
-universe u v w
-
-namespace Metalean
-
-class PartialOrder (α : Type u) extends LE α where
-  le_refl : ∀ a : α, a ≤ a
-  le_trans : ∀ a b c : α, a ≤ b → b ≤ c → a ≤ c
-  le_antisymm : ∀ a b : α, a ≤ b → b ≤ a → a = b
-
-section
-
-variable {α : Type u} [PartialOrder α] {a b : α}
-
-@[refl, simp] theorem le_rfl : a ≤ a := proof_omitted
-
-end
-
-instance : PartialOrder Nat := ⟨Nat.le_refl, fun _ _ _ => Nat.le_trans, fun _ _ => Nat.le_antisymm⟩
-
-def Monotone {α : Type u} {β : Type v} [LE α] [LE β] (f : α → β) : Prop := ∀ ⦃a b⦄, a ≤ b → f a ≤ f b
-
-structure OrderHom (α : Type u) (β : Type v) [LE α] [LE β] where
-  toFun : α → β
-  monotone' : Monotone toFun
-
-infixr:25 " →o " => OrderHom
-
-instance {α : Type u} {β : Type v} [LE α] [LE β] : CoeFun (α →o β) fun _ => α → β := ⟨OrderHom.toFun⟩
-
-end Metalean
-
-end
-
-namespace Metalean.Level
-
-variable {ℓ : Nat}
-
-instance : PartialOrder (Level ℓ) where
-  le l₁ l₂ := ∀ ν, l₁.eval ν ≤ l₂.eval ν
-  le_refl _ _ := Nat.le_refl _
-  le_trans _ _ _ h h' ν := Nat.le_trans (h ν) (h' ν)
-  le_antisymm _ _ h h' := Level.ext fun ν => Nat.le_antisymm (h ν) (h' ν)
-
-end Metalean.Level
-
-namespace Metalean
-
-abbrev Var := Fin
-
-end Metalean
-
-namespace Metalean
-
-variable {m n : Nat}
-
-@[reducible] def Ren (m n : Nat) : Type := Var m → Var n
-
-namespace Ren
-
-def lift (ρ : Ren m n) : Ren (m + 1) (n + 1) := fun v =>
-  if h : v.val < m then (ρ ⟨v.val, h⟩).castSucc else Fin.last n
-
-def wkFrom (cut : Nat) : Ren n (n + 1) := fun v =>
-  if _ : v.val < cut then v.castSucc else v.succ
-
-end Metalean.Ren
-
-namespace Metalean
-
-inductive ConstKind where
-  | «axiom»
-  | «opaque»
-  | «def»
-
-structure GSig where
-  nsorts : Nat
-  nindices : Fin nsorts → Nat
-  nctors : Fin nsorts → Nat
-  nfields (s : Fin nsorts) : Fin (nctors s) → Nat
-
-/-- Shape of a block: its own types, which of them may have eta and projections, whether the recursors may go into every sort, and its
-container instances. The rules ask for these rights beside their own conditions. -/
-inductive IndSig where
-  | mk (nlevels nparams : Nat) (types : GSig) (eta proj : Fin types.nsorts → Bool) (elim : Bool) {ninsts : Nat}
-    (insts : Fin ninsts → IndSig)
-
-namespace IndSig
-
-@[reducible] def nlevels : IndSig → Nat
-  | mk n .. => n
-
-@[reducible] def nparams : IndSig → Nat
-  | mk _ n .. => n
-
-@[reducible] def types : IndSig → GSig
-  | mk _ _ G .. => G
-
-@[reducible] def eta : (ι : IndSig) → Fin ι.types.nsorts → Bool
-  | mk _ _ _ e _ _ _ => e
-
-@[reducible] def proj : (ι : IndSig) → Fin ι.types.nsorts → Bool
-  | mk _ _ _ _ p _ _ => p
-
-@[reducible] def elim : IndSig → Bool
-  | mk _ _ _ _ _ l _ => l
-
-@[reducible] def ninsts : IndSig → Nat
-  | mk (ninsts := n) .. => n
-
-@[reducible] def insts : (ι : IndSig) → Fin ι.ninsts → IndSig
-  | mk _ _ _ _ _ _ f => f
-
-abbrev nsorts (ι : IndSig) : Nat := ι.types.nsorts
-
-abbrev nindices (ι : IndSig) : Fin ι.nsorts → Nat := ι.types.nindices
-
-abbrev nctors (ι : IndSig) : Fin ι.nsorts → Nat := ι.types.nctors
-
-abbrev nfields (ι : IndSig) (s : Fin ι.nsorts) : Fin (ι.nctors s) → Nat := ι.types.nfields s
-
-abbrev Grp (ι : IndSig) := Option (Fin ι.ninsts)
-
-@[reducible] def sigOf (ι : IndSig) : ι.Grp → IndSig
-  | none => ι
-  | some g => ι.insts g
-
-/-- A class: a group and one of its types. The recursor has one motive for each class. -/
-abbrev Cls (ι : IndSig) := (g : ι.Grp) × Fin (ι.sigOf g).nsorts
-
-abbrev ar (ι : IndSig) (k : ι.Cls) : Nat := (ι.sigOf k.1).nindices k.2
-
-end IndSig
-
-namespace Eq
-
-@[reducible] def sig : IndSig :=
-  .mk 1 2 ⟨1, fun _ => 1, fun _ => 1, fun _ _ => 0⟩ (fun _ => false) (fun _ => false) true (ninsts := 0) nofun
-
-end Eq
-
-inductive Sig where
-  | const (kind : ConstKind) (nlevels : Nat)
-  | inductive (ι : IndSig)
-  | init_quot
-
-abbrev Sig.levels : Sig → Nat
-  | .const _ n => n
-  | .inductive ι => ι.nlevels
-  | .init_quot => 0
-
-inductive Sigs where
-  | nil
-  | snoc (ζ : Sigs) (sig : Sig)
-
-namespace Sigs
-
-def length : Sigs → Nat
-  | .nil => 0
-  | .snoc pre _ => pre.length + 1
-
-inductive IsPrefix (ζ : Sigs) : Sigs → Prop
-  | refl : IsPrefix ζ ζ
-  | step {ζ' : Sigs} {sig : Sig} :
-    IsPrefix ζ ζ' → IsPrefix ζ (.snoc ζ' sig)
-
-structure Prefix (ζ₁ ζ₂ : Sigs) : Type where
-  valid : IsPrefix ζ₁ ζ₂
-
-def Prefix.refl {ζ : Sigs} : Prefix ζ ζ := ⟨.refl⟩
-
-def Prefix.step {ζ₁ ζ₂ : Sigs} {sig : Sig} (pre : Prefix ζ₁ ζ₂) :
-    Prefix ζ₁ (.snoc ζ₂ sig) := ⟨.step pre.valid⟩
-
-inductive At (sig : Sig) : Sigs → Nat → Prop
-  | here {ζ : Sigs} : At sig (.snoc ζ sig) ζ.length
-  | there {ζ : Sigs} {sig₁ : Sig} {p : Nat} :
-    At sig ζ p → At sig (.snoc ζ sig₁) p
-
-theorem At.map {ζ₁ ζ₂ : Sigs} {sig : Sig} {p : Nat}
-    (pre : IsPrefix ζ₁ ζ₂) (h : At sig ζ₁ p) : At sig ζ₂ p := proof_omitted
-
-end Sigs
-
-structure Head (ζ : Sigs) (sig : Sig) where
-  position : Nat
-  valid : Sigs.At sig ζ position
-
-namespace Head
-
-def here {ζ : Sigs} {sig : Sig} : Head (.snoc ζ sig) sig :=
-  ⟨ζ.length, .here⟩
-
-def there {ζ : Sigs} {sig sig₁ : Sig} (η : Head ζ sig) : Head (.snoc ζ sig₁) sig :=
-  ⟨η.position, .there η.valid⟩
-
-def map {sig : Sig} {ζ₁ ζ₂ : Sigs} (pre : Sigs.Prefix ζ₁ ζ₂)
-    (η : Head ζ₁ sig) : Head ζ₂ sig :=
-  ⟨η.position, η.valid.map pre.valid⟩
-
-end Metalean.Head
-
-namespace Metalean
-
-variable {ζ ζ₁ ζ₂ : Sigs} {ℓ ℓ' n m p a k : Nat} {ι : IndSig}
-
-/-- Terms over declarations of the shapes `ζ`, with `ℓ` level parameters and `n` variables. Types, constructors and recursors of blocks and
-quotients carry all their arguments; one that is applied to fewer is read as a function. -/
-inductive Expr (ζ : Sigs) (ℓ : Nat) : (n : Nat) → Type
-  | var {n : Nat} (x : Var n) : Expr ζ ℓ n
-  | sort {n : Nat} (l : Level ℓ) : Expr ζ ℓ n
-  | const {n : Nat} {kind : ConstKind} {nlevels : Nat}
-      (η : Head ζ (.const kind nlevels))
-      (ls : Fin nlevels → Level ℓ) : Expr ζ ℓ n
-  | ind {n : Nat} {ι : IndSig}
-      (η : Head ζ (.inductive ι))
-      (s : Fin ι.nsorts)
-      (ls : Fin ι.nlevels → Level ℓ)
-      (ps : Fin ι.nparams → Expr ζ ℓ n)
-      (is : Fin (ι.nindices s) → Expr ζ ℓ n) : Expr ζ ℓ n
-  | ctor {n : Nat} {ι : IndSig}
-      (η : Head ζ (.inductive ι))
-      (s : Fin ι.nsorts)
-      (c : Fin (ι.nctors s))
-      (ls : Fin ι.nlevels → Level ℓ)
-      (ps : Fin ι.nparams → Expr ζ ℓ n)
-      (fds : Fin (ι.nfields s c) → Expr ζ ℓ n) : Expr ζ ℓ n
-  | proj {n : Nat} (idx : Nat) (maj : Expr ζ ℓ n) : Expr ζ ℓ n
-  | recr {n : Nat} {ι : IndSig}
-      (η : Head ζ (.inductive ι))
-      (k : ι.Cls)
-      (ls : Fin ι.nlevels → Level ℓ)
-      (ps : Fin ι.nparams → Expr ζ ℓ n)
-      (u : Level ℓ)
-      (ms : ι.Cls → Expr ζ ℓ n)
-      (mins : (g : ι.Grp) → (s : Fin (ι.sigOf g).nsorts) → Fin ((ι.sigOf g).nctors s) → Expr ζ ℓ n)
-      (is : Fin (ι.ar k) → Expr ζ ℓ n)
-      (maj : Expr ζ ℓ n) : Expr ζ ℓ n
-  | quot {n : Nat} (η : Head ζ .init_quot) (l : Level ℓ)
-      (α r : Expr ζ ℓ n) : Expr ζ ℓ n
-  | quotMk {n : Nat} (η : Head ζ .init_quot) (l : Level ℓ)
-      (α r a : Expr ζ ℓ n) : Expr ζ ℓ n
-  | quotLift {n : Nat} (η : Head ζ .init_quot) (l₁ l₂ : Level ℓ)
-      (α r β f h a : Expr ζ ℓ n) : Expr ζ ℓ n
-  | quotInd {n : Nat} (η : Head ζ .init_quot) (l : Level ℓ)
-      (α r β f a : Expr ζ ℓ n) : Expr ζ ℓ n
-  | app {n : Nat} (e₁ e₂ : Expr ζ ℓ n) : Expr ζ ℓ n
-  | lam {n : Nat} (e : Expr ζ ℓ n) (e' : Expr ζ ℓ (n + 1)) : Expr ζ ℓ n
-  | forallE {n : Nat} (e : Expr ζ ℓ n) (e' : Expr ζ ℓ (n + 1)) : Expr ζ ℓ n
-  | letE {n : Nat} (e₁ e₂ : Expr ζ ℓ n) (e' : Expr ζ ℓ (n + 1)) : Expr ζ ℓ n
-
-@[match_pattern] def Expr.appList (η : Expr ζ ℓ n) (args : List (Expr ζ ℓ n)) : Expr ζ ℓ n :=
-  args.foldl .app η
-
-abbrev Expr.prop : Expr ζ ℓ n := .sort .zero
-
-@[simp] def Expr.map (pre : Sigs.Prefix ζ₁ ζ₂) {n : Nat} : Expr ζ₁ ℓ n → Expr ζ₂ ℓ n
-  | .var v => .var v
-  | .sort u => .sort u
-  | .const η ls => .const (η.map pre) ls
-  | .ind η s us ps is =>
-    .ind (η.map pre) s us (fun i => (ps i).map pre) fun i => (is i).map pre
-  | .ctor η s c us ps fds =>
-    .ctor (η.map pre) s c us (fun i => (ps i).map pre) fun i => (fds i).map pre
-  | .proj idx maj => .proj idx (maj.map pre)
-  | .recr η k us ps u ms mins is maj =>
-    .recr (η.map pre) k us (fun i => (ps i).map pre) u (fun k => (ms k).map pre)
-      (fun g s c => (mins g s c).map pre) (fun i => (is i).map pre) (maj.map pre)
-  | .quot η l α r => .quot (η.map pre) l (α.map pre) (r.map pre)
-  | .quotMk η l α r a => .quotMk (η.map pre) l (α.map pre) (r.map pre) (a.map pre)
-  | .quotLift η l₁ l₂ α r β f h a =>
-    .quotLift (η.map pre) l₁ l₂ (α.map pre) (r.map pre) (β.map pre)
-      (f.map pre) (h.map pre) (a.map pre)
-  | .quotInd η l α r β f a =>
-    .quotInd (η.map pre) l (α.map pre) (r.map pre) (β.map pre) (f.map pre) (a.map pre)
-  | .app e₁ e₂ => .app (e₁.map pre) (e₂.map pre)
-  | .lam dom body => .lam (dom.map pre) (body.map pre)
-  | .forallE dom cod => .forallE (dom.map pre) (cod.map pre)
-  | .letE type value body => .letE (type.map pre) (value.map pre) (body.map pre)
-
-@[simp] def Expr.rename {m n : Nat} (ρ : Ren m n) : Expr ζ ℓ m → Expr ζ ℓ n
-  | .var v => .var (ρ v)
-  | .sort u => .sort u
-  | .const η ls => .const η ls
-  | .ind η s us ps is =>
-    .ind η s us (fun i => (ps i).rename ρ) fun i => (is i).rename ρ
-  | .ctor η s c us ps fds =>
-    .ctor η s c us (fun i => (ps i).rename ρ) fun i => (fds i).rename ρ
-  | .proj idx maj => .proj idx (maj.rename ρ)
-  | .recr η k us ps u ms mins is maj =>
-    .recr η k us (fun i => (ps i).rename ρ) u (fun k => (ms k).rename ρ)
-      (fun g s c => (mins g s c).rename ρ) (fun i => (is i).rename ρ) (maj.rename ρ)
-  | .quot η l α r => .quot η l (α.rename ρ) (r.rename ρ)
-  | .quotMk η l α r a => .quotMk η l (α.rename ρ) (r.rename ρ) (a.rename ρ)
-  | .quotLift η l₁ l₂ α r β f h a =>
-    .quotLift η l₁ l₂ (α.rename ρ) (r.rename ρ) (β.rename ρ)
-      (f.rename ρ) (h.rename ρ) (a.rename ρ)
-  | .quotInd η l α r β f a =>
-    .quotInd η l (α.rename ρ) (r.rename ρ) (β.rename ρ) (f.rename ρ) (a.rename ρ)
-  | .app e₁ e₂ => .app (e₁.rename ρ) (e₂.rename ρ)
-  | .lam dom body => .lam (dom.rename ρ) (body.rename ρ.lift)
-  | .forallE dom cod => .forallE (dom.rename ρ) (cod.rename ρ.lift)
-  | .letE type value body => .letE (type.rename ρ) (value.rename ρ) (body.rename ρ.lift)
-
-@[simp] def Expr.instL (ls : Param ℓ → Level ℓ') {n : Nat} : Expr ζ ℓ n → Expr ζ ℓ' n
-  | .var v => .var v
-  | .sort u => .sort u{ls}
-  | .const η us => .const η us{ls}
-  | .ind η s us ps is =>
-    .ind η s us{ls} (fun i => (ps i).instL ls) fun i => (is i).instL ls
-  | .ctor η s c us ps fds =>
-    .ctor η s c us{ls} (fun i => (ps i).instL ls) fun i => (fds i).instL ls
-  | .proj idx maj => .proj idx (maj.instL ls)
-  | .recr η k us ps u ms mins is maj =>
-    .recr η k us{ls} (fun i => (ps i).instL ls) u{ls} (fun k => (ms k).instL ls)
-      (fun g s c => (mins g s c).instL ls) (fun i => (is i).instL ls) (maj.instL ls)
-  | .quot η l α r => .quot η l{ls} (α.instL ls) (r.instL ls)
-  | .quotMk η l α r a => .quotMk η l{ls} (α.instL ls) (r.instL ls) (a.instL ls)
-  | .quotLift η l₁ l₂ α r β f h a =>
-    .quotLift η l₁{ls} l₂{ls} (α.instL ls) (r.instL ls) (β.instL ls)
-      (f.instL ls) (h.instL ls) (a.instL ls)
-  | .quotInd η l α r β f a =>
-    .quotInd η l{ls} (α.instL ls) (r.instL ls) (β.instL ls) (f.instL ls) (a.instL ls)
-  | .app e₁ e₂ => .app (e₁.instL ls) (e₂.instL ls)
-  | .lam dom body => .lam (dom.instL ls) (body.instL ls)
-  | .forallE dom cod => .forallE (dom.instL ls) (cod.instL ls)
-  | .letE type value body => .letE (type.instL ls) (value.instL ls) (body.instL ls)
-
-namespace Expr
-
-def wkFrom (cut : Nat) (e : Expr ζ ℓ n) : Expr ζ ℓ (n + 1) :=
-  e.rename (Ren.wkFrom cut)
-
-def wk (e : Expr ζ ℓ n) : Expr ζ ℓ (n + 1) := e.wkFrom n
-
-def wkN (e : Expr ζ ℓ n) : (k : Nat) → Expr ζ ℓ (n + k)
-  | 0 => e
-  | k + 1 => (e.wkN k).wk
-
-def wkClosed (e : Expr ζ ℓ 0) : {n : Nat} → Expr ζ ℓ n
-  | 0 => e
-  | _ + 1 => e.wkClosed.wk
-
-instance : InstLevel (Param ℓ → Level ℓ') (Expr ζ ℓ n) (Expr ζ ℓ' n) where
-  inst ls e := e.instL ls
-
-def boundVars (ambient count suffix : Nat) :
-    Fin count → Expr ζ ℓ (ambient + count + suffix) :=
-  fun i => .var ((Fin.natAdd ambient i).castAdd suffix)
-
-end Expr
-
-abbrev Subst (ζ : Sigs) (ℓ m n : Nat) : Type := Var m → Expr ζ ℓ n
-
-namespace Subst
-
-def id : Subst ζ ℓ n n := .var
-
-def wk : Subst ζ ℓ n (n + 1) := fun v => .var v.castSucc
-
-def wkN (k : Nat) : Subst ζ ℓ n (n + k) := fun v => .var (v.castAdd k)
-
-def lift (σ : Subst ζ ℓ m n) : Subst ζ ℓ (m + 1) (n + 1) := fun v =>
-  if h : v.val < m then (σ ⟨v.val, h⟩).wk else .var (Fin.last n)
-
-def extend (σ : Subst ζ ℓ m n) (value : Expr ζ ℓ n) : Subst ζ ℓ (m + 1) n :=
-  Fin.snoc σ value
-
-def liftN (σ : Subst ζ ℓ m n) : (k : Nat) → Subst ζ ℓ (m + k) (n + k)
-  | 0 => σ
-  | k + 1 => (σ.liftN k).lift
-
-abbrev map (pre : Sigs.Prefix ζ₁ ζ₂) (σ : Subst ζ₁ ℓ m n) :
-    Subst ζ₂ ℓ m n := fun v => (σ v).map pre
-
-end Subst
-
-@[simp] def Expr.subst {n m : Nat} (σ : Subst ζ ℓ m n) : Expr ζ ℓ m → Expr ζ ℓ n
-  | .var v => σ v
-  | .sort u => .sort u
-  | .const η ls => .const η ls
-  | .ind η s us ps is =>
-    .ind η s us (fun i => (ps i).subst σ) fun i => (is i).subst σ
-  | .ctor η s c us ps fds =>
-    .ctor η s c us (fun i => (ps i).subst σ) fun i => (fds i).subst σ
-  | .proj idx maj => .proj idx (maj.subst σ)
-  | .recr η k us ps u ms mins is maj =>
-    .recr η k us (fun i => (ps i).subst σ) u (fun k => (ms k).subst σ)
-      (fun g s c => (mins g s c).subst σ) (fun i => (is i).subst σ) (maj.subst σ)
-  | .quot η l α r => .quot η l (α.subst σ) (r.subst σ)
-  | .quotMk η l α r a =>
-    .quotMk η l (α.subst σ) (r.subst σ) (a.subst σ)
-  | .quotLift η l₁ l₂ α r β f h a =>
-    .quotLift η l₁ l₂ (α.subst σ) (r.subst σ) (β.subst σ)
-      (f.subst σ) (h.subst σ) (a.subst σ)
-  | .quotInd η l α r β f a =>
-    .quotInd η l (α.subst σ) (r.subst σ) (β.subst σ)
-      (f.subst σ) (a.subst σ)
-  | .app e₁ e₂ => .app (e₁.subst σ) (e₂.subst σ)
-  | .lam dom body => .lam (dom.subst σ) (body.subst σ.lift)
-  | .forallE dom cod => .forallE (dom.subst σ) (cod.subst σ.lift)
-  | .letE type value body =>
-      .letE (type.subst σ) (value.subst σ) (body.subst σ.lift)
-
-def Expr.inst (e' : Expr ζ ℓ (n + 1)) (value : Expr ζ ℓ n) : Expr ζ ℓ n :=
-  e'.subst (Subst.id.extend value)
-
-@[simp, reducible] def Subst.comp (σ₁ : Subst ζ ℓ m n) (σ₂ : Subst ζ ℓ n p) : Subst ζ ℓ m p :=
-  fun v => (σ₁ v).subst σ₂
-
-end Metalean
-
-namespace Metalean.Quot
-
-open Relation
-
-variable {ζ : Sigs} {ℓ n : Nat}
-
-abbrev relType (α : Expr ζ ℓ n) : Expr ζ ℓ n :=
-  .forallE α (.forallE α.wk .prop)
-
-abbrev eqApp (ηeq : Head ζ (.inductive Eq.sig)) (l : Level ℓ)
-    (α e₁ e₂ : Expr ζ ℓ n) : Expr ζ ℓ n :=
-  .ind ηeq 0 ![l] ![α, e₁] ![e₂]
-
-abbrev compatType (ηeq : Head ζ (.inductive Eq.sig)) (l : Level ℓ)
-    (α r β f : Expr ζ ℓ n) : Expr ζ ℓ n :=
-  .forallE α
-    (.forallE α.wk
-      (.forallE
-        (.appList r.wk.wk [.var (Fin.last n).castSucc, .var (Fin.last (n + 1))])
-        (eqApp ηeq l β.wk.wk.wk
-          (.app f.wk.wk.wk (.var (Fin.last n).castSucc.castSucc))
-          (.app f.wk.wk.wk (.var (Fin.last (n + 1)).castSucc)))))
-
-abbrev motiveType (η : Head ζ .init_quot) (l : Level ℓ) (α r : Expr ζ ℓ n) : Expr ζ ℓ n :=
-  .forallE (.quot η l α r) .prop
-
-abbrev minorQuotMk (η : Head ζ .init_quot) (l : Level ℓ) (α r : Expr ζ ℓ n) : Expr ζ ℓ (n + 1) :=
-  .quotMk η l α.wk r.wk (.var (Fin.last n))
-
-abbrev minorType (η : Head ζ .init_quot) (l : Level ℓ)
-    (α r β : Expr ζ ℓ n) : Expr ζ ℓ n :=
-  .forallE α (.app β.wk (minorQuotMk η l α r))
-
-end Metalean.Quot
-
-section
-
-universe u v
-
-inductive Tele (T : Nat → Type u) : Nat → Nat → Type u
-  | nil {a} : Tele T a a
-  | snoc {a b} : Tele T a b → T b → Tele T a (b + 1)
-
-syntax "#t[" term,* "]" : term
-
-macro_rules
-  | `(#t[$elements,*]) => do
-    let mut result ← `(Tele.nil)
-    for element in elements.getElems do
-      result ← `(($result).snoc $element)
-    pure result
-
-namespace Tele
-
-variable {T : Nat → Type u} {S : Nat → Type v}
-
-def map {a b} (f : {d : Nat} → Tele T a d → T d → S d) : Tele T a b → Tele S a b
-  | nil => nil
-  | snoc Δ A => snoc (map f Δ) (f Δ A)
-
-def foldr {a b} (f : {d : Nat} → T d → S (d + 1) → S d) (s : S b) : Tele T a b → S a
-  | nil => s
-  | snoc Δ A => foldr f (f A s) Δ
-
-def append {a b c} (Γ : Tele T a b) : Tele T b c → Tele T a c
-  | nil => Γ
-  | snoc Δ A => snoc (append Γ Δ) A
-
-variable {a} (P : {b : Nat} → Tele T a b → T b → Prop) in
-inductive Forall : {b : Nat} → Tele T a b → Prop
-  | nil : Forall nil
-  | snoc {b} {Δ : Tele T a b} {A : T b} : Forall Δ → P Δ A → Forall (snoc Δ A)
-
-end Tele
-
-end
-
-namespace Metalean.Expr
-
-variable {ζ : Sigs} {ℓ n k : Nat}
-
-def apps {k} (η : Expr ζ ℓ n) (args : Fin k → Expr ζ ℓ n) : Expr ζ ℓ n :=
-  Fin.foldl k (fun η i => .app η (args i)) η
-
-end Metalean.Expr
-
-namespace Metalean
-
-variable {ζ ζ₁ ζ₂ : Sigs} {ℓ ℓ' n m p a b k : Nat}
-
-abbrev Ctx (ζ : Sigs) (ℓ : Nat) := Tele (Expr ζ ℓ)
-
-@[reducible] instance {a b c : Nat} :
-    HAppend (Ctx ζ ℓ a b) (Ctx ζ ℓ b c) (Ctx ζ ℓ a c) :=
-  ⟨Tele.append⟩
-
-namespace Ctx
-
-def get {n : Nat} (v : Var n) : Ctx ζ ℓ 0 n → Expr ζ ℓ n
-  | .nil => nomatch v
-  | .snoc (b := m) Γ t =>
-    if h : v.val = m then t.wk else (Ctx.get (v.castLT (by omega)) Γ).wk
-
-def substN (σ : Subst ζ ℓ m n) : (k : Nat) →
-    Ctx ζ ℓ m (m + k) → Ctx ζ ℓ n (n + k)
-  | 0, _ => .nil
-  | k + 1, .snoc Γ t => .snoc (Ctx.substN σ k Γ) (t.subst (σ.liftN k))
-
-abbrev nil : Ctx ζ ℓ a a := #t[]
-
-abbrev snoc : Ctx ζ ℓ a b → Expr ζ ℓ b → Ctx ζ ℓ a (b + 1) :=
-  Tele.snoc
-
-@[reducible] def map (pre : Sigs.Prefix ζ₁ ζ₂) (Γ : Ctx ζ₁ ℓ a b) : Ctx ζ₂ ℓ a b :=
-  Tele.map (fun _ e => e.map pre) Γ
-
-def instL (ls : Param ℓ → Level ℓ') : Ctx ζ ℓ a b → Ctx ζ ℓ' a b :=
-  Tele.map fun _ e => e{ls}
-
-instance : InstLevel (Param ℓ → Level ℓ') (Ctx ζ ℓ a b) (Ctx ζ ℓ' a b) := ⟨instL⟩
-
-def proj : {k : Nat} → (f : Fin k) → Ctx ζ ℓ a (a + k) → Expr ζ ℓ (a + f)
-  | 0, f, _ => nomatch f
-  | k + 1, f, .snoc Γ t =>
-      if h : f.val = k then cast (proof_omitted) t
-      else Γ.proj (f.castLT (by omega))
-
-abbrev pi : Expr ζ ℓ n → Ctx ζ ℓ a n → Expr ζ ℓ a := Tele.foldr Expr.forallE
-
-abbrev lam : Expr ζ ℓ n → Ctx ζ ℓ a n → Expr ζ ℓ a := Tele.foldr Expr.lam
-
-def entry {m : Nat} : Ctx ζ ℓ b m → b ≤ p → p < m → Expr ζ ℓ p
-  | .nil => by omega
-  | .snoc (b := c) Δ t => fun hb hp =>
-      if h : p = c then h.symm ▸ t else Δ.entry hb (by omega)
-
-@[simp] def ofEntries : {k : Nat} → ((i : Fin k) → Expr ζ ℓ (n + i.val)) → Ctx ζ ℓ n (n + k)
-  | 0 => fun _ => .nil
-  | k + 1 => fun ts =>
-    (ofEntries fun i => ts i.castSucc).snoc (ts (Fin.last k))
-
-abbrev ofTypes (types : Fin k → Expr ζ ℓ n) : Ctx ζ ℓ n (n + k) :=
-  ofEntries fun i => (types i).wkN i.val
-
-end Metalean.Ctx
-
-namespace Metalean
-
-variable {ζ ζ₁ ζ₂ : Sigs} {ℓ ℓ' n m k : Nat} {ι : IndSig}
-
-/-- How a field recurses: it is a function to a type of class `k` at indices `is`, or it is not recursive. -/
-inductive Form (ζ : Sigs) (ℓ : Nat) {K : Type} (α : K → Nat) : Nat → Type
-  | const {n : Nat} : Form ζ ℓ α n
-  | pi {n : Nat} (A : Expr ζ ℓ n) (φ : Form ζ ℓ α (n + 1)) : Form ζ ℓ α n
-  | recur {n : Nat} (k : K) (is : Subst ζ ℓ (α k) n) : Form ζ ℓ α n
-
-namespace Form
-
-variable {K : Type} {α : K → Nat}
-
-def map (pre : Sigs.Prefix ζ₁ ζ₂) {n : Nat} : Form ζ₁ ℓ α n → Form ζ₂ ℓ α n
-  | .const => .const
-  | .pi A φ => .pi (A.map pre) (φ.map pre)
-  | .recur k is => .recur k (is.map pre)
-
-def instL (ls : Param ℓ → Level ℓ') {n : Nat} : Form ζ ℓ α n → Form ζ ℓ' α n
-  | .const => .const
-  | .pi A φ => .pi A{ls} (φ.instL ls)
-  | .recur k is => .recur k is{ls}
-
-instance : InstLevel (Param ℓ → Level ℓ') (Form ζ ℓ α n) (Form ζ ℓ' α n) := ⟨fun ls φ => φ.instL ls⟩
-
-def subst {n m : Nat} (σ : Subst ζ ℓ n m) : Form ζ ℓ α n → Form ζ ℓ α m
-  | .const => .const
-  | .pi A φ => .pi (A.subst σ) (φ.subst σ.lift)
-  | .recur k is => .recur k (is.comp σ)
-
-end Form
-
-/-- Mutual types over a context. In their constructors the variables `n, …, n + nsorts - 1` are the types. -/
-structure Group (ζ : Sigs) (ℓ n : Nat) (G : GSig) where
-  indices (s : Fin G.nsorts) : Ctx ζ ℓ n (n + G.nindices s)
-  level : Level ℓ
-  fieldLevel (s : Fin G.nsorts) (c : Fin (G.nctors s)) : Fin (G.nfields s c) → Level ℓ
-  type (s : Fin G.nsorts) (c : Fin (G.nctors s)) (f : Fin (G.nfields s c)) :
-    Expr ζ ℓ (n + G.nsorts + f.val)
-  target (s : Fin G.nsorts) (c : Fin (G.nctors s)) : Subst ζ ℓ (G.nindices s) (n + G.nsorts + G.nfields s c)
-
-structure IndArgs (ζ : Sigs) (ℓ n : Nat) (ι : IndSig) where
-  head : Head ζ (.inductive ι)
-  levels : Fin ι.nlevels → Level ℓ
-  params : Subst ζ ℓ ι.nparams n
-
-/-- `inst`: the container instances through which the block is nested. `forms`: how the fields recurse, those of the instances included. -/
-structure Inductive (ζ : Sigs) (ι : IndSig) where
-  params : Ctx ζ ι.nlevels 0 ι.nparams
-  types : Group ζ ι.nlevels ι.nparams ι.types
-  inst (g : Fin ι.ninsts) : IndArgs ζ ι.nlevels (ι.nparams + ι.nsorts) (ι.insts g)
-  forms (g : ι.Grp) (s : Fin (ι.sigOf g).nsorts) (c : Fin ((ι.sigOf g).nctors s)) :
-    (f : Fin ((ι.sigOf g).nfields s c)) → Form ζ ι.nlevels ι.ar (ι.nparams + f.val)
-
-namespace Group
-
-variable {G : GSig}
-
-def map (pre : Sigs.Prefix ζ₁ ζ₂) (S : Group ζ₁ ℓ n G) : Group ζ₂ ℓ n G where
-  indices s := (S.indices s).map pre
-  level := S.level
-  fieldLevel := S.fieldLevel
-  type s c f := (S.type s c f).map pre
-  target s c := (S.target s c).map pre
-
-def fams (S : Group ζ ℓ n G) : Ctx ζ ℓ n (n + G.nsorts) :=
-  Ctx.ofTypes fun s => (S.indices s).pi (.sort S.level)
-
-def tele (S : Group ζ ℓ n G) (s : Fin G.nsorts) (c : Fin (G.nctors s)) (count : Nat)
-    (h : count ≤ G.nfields s c) : Ctx ζ ℓ (n + G.nsorts) (n + G.nsorts + count) :=
-  Ctx.ofEntries fun f : Fin count => S.type s c (f.castLE h)
-
-def inst (S : Group ζ ℓ m G) (ls : Param ℓ → Level ℓ') (σ : Subst ζ ℓ' m n) : Group ζ ℓ' n G where
-  indices s := (S.indices s){ls}.substN σ _
-  level := S.level{ls}
-  fieldLevel s c := (S.fieldLevel s c){ls}
-  type s c f := (S.type s c f){ls}.subst ((σ.liftN G.nsorts).liftN f.val)
-  target s c := Subst.comp (S.target s c){ls} ((σ.liftN G.nsorts).liftN _)
-
-end Group
-
-namespace IndArgs
-
-abbrev subst (σ : Subst ζ ℓ n m) (a : IndArgs ζ ℓ n ι) : IndArgs ζ ℓ m ι where
-  head := a.head
-  levels := a.levels
-  params := a.params.comp σ
-
-def map (pre : Sigs.Prefix ζ₁ ζ₂) (a : IndArgs ζ₁ ℓ n ι) : IndArgs ζ₂ ℓ n ι where
-  head := a.head.map pre
-  levels := a.levels
-  params := a.params.map pre
-
-def instL (ls : Param ℓ → Level ℓ') (a : IndArgs ζ ℓ n ι) : IndArgs ζ ℓ' n ι where
-  head := a.head
-  levels := a.levels{ls}
-  params := a.params{ls}
-
-instance : InstLevel (Param ℓ → Level ℓ') (IndArgs ζ ℓ n ι) (IndArgs ζ ℓ' n ι) := ⟨instL⟩
-
-def ind (a : IndArgs ζ ℓ n ι) (s : Fin ι.nsorts) (is : Subst ζ ℓ (ι.nindices s) n) : Expr ζ ℓ n :=
-  .ind a.head s a.levels a.params is
-
-def ctor (a : IndArgs ζ ℓ n ι) (s : Fin ι.nsorts) (c : Fin (ι.nctors s))
-    (fs : Subst ζ ℓ (ι.nfields s c) n) : Expr ζ ℓ n :=
-  .ctor a.head s c a.levels a.params fs
-
-end IndArgs
-
-namespace Inductive
-
-def map (pre : Sigs.Prefix ζ₁ ζ₂) (I : Inductive ζ₁ ι) : Inductive ζ₂ ι where
-  params := I.params.map pre
-  types := I.types.map pre
-  inst g := (I.inst g).map pre
-  forms g s c f := (I.forms g s c f).map pre
-
-abbrev level (I : Inductive ζ ι) : Level ι.nlevels := I.types.level
-
-abbrev indices (I : Inductive ζ ι) (s : Fin ι.nsorts) : Ctx ζ ι.nlevels ι.nparams (ι.nparams + ι.nindices s) :=
-  I.types.indices s
-
-variable (I : Inductive ζ ι) (ls : Fin ι.nlevels → Level ℓ) (s : Fin ι.nsorts) (ps : Subst ζ ℓ ι.nparams n) (is : Subst ζ ℓ (ι.nindices s) n)
-
-def paramType (f : Fin ι.nparams) : Expr ζ ℓ n :=
-  (I.params.entry (Nat.zero_le f.val) f.isLt){ls}.subst
-    fun previous : Fin f.val => ps (previous.castLE (by omega))
-
-def indexType (f : Fin (ι.nindices s)) : Expr ζ ℓ n :=
-  ((I.indices s).proj f){ls}.subst
-    (Fin.append ps fun previous => is (previous.castLE f.isLt.le))
-
-def indexTele : Ctx ζ ℓ n (n + ι.nindices s) :=
-  (I.indices s){ls}.substN ps (ι.nindices s)
-
-def LevelOK (l : Level ι.nlevels) : Prop := I.level = .zero ∨ l ≤ I.level
-
-end Metalean.Inductive
-
-namespace Metalean.Eq
-
-variable {ζ : Sigs}
-
-@[reducible] def block : Inductive ζ sig where
-  params := #t[.sort (.param ⟨0, by decide⟩), .var 0]
-  types := {
-    indices _ := #t[.var 0]
-    level := .zero
-    fieldLevel _ _ := nofun
-    type _ _ := nofun
-    target _ _ _ := .var 1 }
-  inst := nofun
-  forms
-    | none => fun _ _ => nofun
-    | some g => g.elim0
-
-end Metalean.Eq
-
-namespace Metalean
-
-variable {ζ : Sigs} {sig : Sig}
-
-theorem Sigs.At.last {sig₁ : Sig} {p : Nat} (h : At sig (ζ.snoc sig₁) p) (hp : p = ζ.length) : sig₁ = sig := proof_omitted
-
-theorem Sigs.At.init {sig₁ : Sig} {p : Nat} (h : At sig (ζ.snoc sig₁) p) (hp : p ≠ ζ.length) : At sig ζ p := proof_omitted
-
-namespace Sigs
-
-def lookup (p : Nat) : (ζ : Sigs) → Option (Σ sig : Sig, Head ζ sig)
-  | .nil => none
-  | .snoc ζ sig =>
-    if p = ζ.length then some ⟨sig, .here⟩
-    else (ζ.lookup p).map fun ⟨sig', η⟩ => ⟨sig', .there η⟩
-
-end Metalean.Sigs
-
-namespace Metalean
-
-inductive Entry (ζ : Sigs) : Sig → Type
-  | axiom {ℓ : Nat} (t : Expr ζ ℓ 0) : Entry ζ (.const .axiom ℓ)
-  | opaque {ℓ : Nat} (t : Expr ζ ℓ 0) : Entry ζ (.const .opaque ℓ)
-  | def {ℓ : Nat} (t e : Expr ζ ℓ 0) : Entry ζ (.const .def ℓ)
-  | inductive {ι : IndSig} (I : Inductive ζ ι) : Entry ζ (.inductive ι)
-  /-- `legacy`: `Quot.{u}` is in `Sort u`, as before Lean 4.38, and not in `Sort (max 1 u)`. -/
-  | quot (η : Head ζ (.inductive Eq.sig)) (legacy : Bool) : Entry ζ .init_quot
-
-variable {sig : Sig} {ζ ζ₁ ζ₂ : Sigs} {nlevels : Nat} {ι : IndSig} {kind : ConstKind}
-
-namespace Entry
-
-def map (pre : Sigs.Prefix ζ₁ ζ₂) : Entry ζ₁ sig → Entry ζ₂ sig
-  | .axiom t => .axiom (t.map pre)
-  | .opaque t => .opaque (t.map pre)
-  | .def t e => .def (t.map pre) (e.map pre)
-  | .inductive I => .inductive (I.map pre)
-  | .quot η legacy => .quot (η.map pre) legacy
-
-def constType : Entry ζ (.const kind nlevels) → Expr ζ nlevels 0
-  | .axiom t | .opaque t | .def t _ => t
-
-def defValue : Entry ζ (.const .def nlevels) → Expr ζ nlevels 0
-  | .def _ e => e
-
-def block : Entry ζ (.inductive ι) → Inductive ζ ι
-  | .inductive I => I
-
-def eqHead : Entry ζ .init_quot → Head ζ (.inductive Eq.sig)
-  | .quot η _ => η
-
-def quotLevel {ℓ : Nat} : Entry ζ .init_quot → Level ℓ → Level ℓ
-  | .quot _ legacy, l => if legacy then l else .max .one l
-
-end Entry
-
-inductive Env : Sigs → Type
-  | nil : Env .nil
-  | snoc {sig : Sig} {ζ : Sigs} (E : Env ζ) (entry : Entry ζ sig) : Env (ζ.snoc sig)
-
-namespace Env
-
-def size (_ : Env ζ) : Nat := ζ.length
-
-variable {E : Env ζ}
-
-def get {sig : Sig} : {ζ : Sigs} → Env ζ → Head ζ sig → Entry ζ sig
-  | _, .nil, η => nomatch η.valid
-  | .snoc ζ _, .snoc E entry, η =>
-    if h : η.position = ζ.length then (η.valid.last h ▸ entry).map (.step .refl)
-    else (E.get ⟨η.position, η.valid.init h⟩).map (.step .refl)
-
-end Metalean.Env
-
-namespace Metalean
-
-variable {ζ ζ₁ : Sigs} {ℓ n m k : Nat} {ι : IndSig}
-
-abbrev Recs (ζ : Sigs) (ℓ : Nat) {K : Type} (α : K → Nat) (n : Nat) :=
-  {m : Nat} → Subst ζ ℓ n m → (k : K) → Subst ζ ℓ (α k) m → Expr ζ ℓ m → Expr ζ ℓ m
-
-namespace Form
-
-variable {K : Type} {α : K → Nat}
-
-def ihType {n : Nat} (C : K → Expr ζ ℓ n) : Form ζ ℓ α n → Expr ζ ℓ n → Option (Expr ζ ℓ n)
-  | .const, _ => none
-  | .pi A φ, x => (φ.ihType (fun k => (C k).wk) (.app x.wk (.var (Fin.last _)))).map (.forallE A)
-  | .recur k is, x => some (.app ((C k).apps is) x)
-
-def ihTerm {n : Nat} (r : Recs ζ ℓ α n) : Form ζ ℓ α n → Expr ζ ℓ n → Option (Expr ζ ℓ n)
-  | .const, _ => none
-  | .pi A φ, x =>
-    (φ.ihTerm (fun σ => r (Subst.wk.comp σ)) (.app x.wk (.var (Fin.last _)))).map (.lam A)
-  | .recur k is, x => some (r Subst.id k is x)
-
-end Form
-
-def Expr.arrows (As : List (Expr ζ ℓ n)) (B : Expr ζ ℓ n) : Expr ζ ℓ n :=
-  As.foldr (fun A B => .forallE A B.wk) B
-
-namespace IndArgs
-
-variable (E : Env ζ) (a : IndArgs ζ ℓ n ι)
-
-abbrev block : Inductive ζ ι := (E.get a.head).block
-
-def former (s : Fin ι.nsorts) : Expr ζ ℓ n :=
-  ((a.block E).indexTele a.levels s a.params).lam
-    ((a.subst (Subst.wkN _)).ind s (Expr.boundVars n _ 0))
-
-def base : Subst ζ ℓ (ι.nparams + ι.nsorts) n := Fin.append a.params (a.former E)
-
-def grp : (g : ι.Grp) → IndArgs ζ ℓ n (ι.sigOf g)
-  | none => a
-  | some g => ((a.block E).inst g){a.levels}.subst (a.base E)
-
-variable (s : Fin ι.nsorts) (c : Fin (ι.nctors s))
-
-def fieldTele : Ctx ζ ℓ n (n + ι.nfields s c) :=
-  Ctx.ofEntries fun f => ((a.block E).types.type s c f){a.levels}.subst ((a.base E).liftN f.val)
-
-variable (fs : Subst ζ ℓ (ι.nfields s c) n)
-
-def fieldType (f : Fin (ι.nfields s c)) : Expr ζ ℓ n :=
-  ((a.block E).types.type s c f){a.levels}.subst
-    (Fin.append (a.base E) fun j => fs (j.castLE f.isLt.le))
-
-def target (i : Fin (ι.nindices s)) : Expr ζ ℓ n :=
-  ((a.block E).types.target s c i){a.levels}.subst (Fin.append (a.base E) fs)
-
-end IndArgs
-
-abbrev Inductive.motiveResult (motive : Expr ζ ℓ n) (is : Fin k → Expr ζ ℓ n) (maj : Expr ζ ℓ n) :
-    Expr ζ ℓ n :=
-  (motive.apps is).app maj
-
-structure Eliminator (ζ : Sigs) (ℓ n : Nat) (ι : IndSig) where
-  args : IndArgs ζ ℓ n ι
-  level : Level ℓ
-  motive : ι.Cls → Expr ζ ℓ n
-  minor (g : ι.Grp) (s : Fin (ι.sigOf g).nsorts) (c : Fin ((ι.sigOf g).nctors s)) : Expr ζ ℓ n
-
-namespace Eliminator
-
-abbrev subst (σ : Subst ζ ℓ n m) (F : Eliminator ζ ℓ n ι) : Eliminator ζ ℓ m ι where
-  args := F.args.subst σ
-  level := F.level
-  motive k := (F.motive k).subst σ
-  minor g s c := (F.minor g s c).subst σ
-
-def apply (F : Eliminator ζ ℓ n ι) (k : ι.Cls) (is : Subst ζ ℓ (ι.ar k) n) (x : Expr ζ ℓ n) :
-    Expr ζ ℓ n :=
-  .recr F.args.head k F.args.levels F.args.params F.level F.motive F.minor is x
-
-variable (E : Env ζ) (F : Eliminator ζ ℓ n ι)
-
-def motiveType (k : ι.Cls) : Expr ζ ℓ n :=
-  let a := F.args.grp E k.1
-  (((a.block E).indexTele a.levels k.2 a.params).snoc
-    ((a.subst (Subst.wkN _)).ind k.2 (Expr.boundVars n _ 0))).pi (.sort F.level)
-
-variable (g : ι.Grp) (s : Fin (ι.sigOf g).nsorts) (c : Fin ((ι.sigOf g).nctors s)) (fs : Subst ζ ℓ ((ι.sigOf g).nfields s c) n)
-
-def form (f : Fin ((ι.sigOf g).nfields s c)) : Form ζ ℓ ι.ar n :=
-  ((F.args.block E).forms g s c f){F.args.levels}.subst
-    (Fin.append F.args.params fun j => fs (j.castLE f.isLt.le))
-
-def ihTypes : List (Expr ζ ℓ n) :=
-  (List.finRange _).filterMap fun f => (F.form E g s c fs f).ihType F.motive (fs f)
-
-def ihTerms : List (Expr ζ ℓ n) :=
-  (List.finRange _).filterMap fun f =>
-    (F.form E g s c fs f).ihTerm (fun σ => (F.subst σ).apply) (fs f)
-
-def iotaType : Expr ζ ℓ n :=
-  Inductive.motiveResult (F.motive ⟨g, s⟩) ((F.args.grp E g).target E s c fs)
-    ((F.args.grp E g).ctor s c fs)
-
-def iotaLhs : Expr ζ ℓ n :=
-  F.apply ⟨g, s⟩ ((F.args.grp E g).target E s c fs) ((F.args.grp E g).ctor s c fs)
-
-def iotaRhs : Expr ζ ℓ n :=
-  ((F.minor g s c).apps fs).appList (F.ihTerms E g s c fs)
-
-def minorType : Expr ζ ℓ n :=
-  let G := F.subst (Subst.wkN ((ι.sigOf g).nfields s c))
-  let fs := Expr.boundVars n ((ι.sigOf g).nfields s c) 0
-  ((F.args.grp E g).fieldTele E s c).pi (.arrows (G.ihTypes E g s c fs) (G.iotaType E g s c fs))
-
-end Metalean.Eliminator
-
-namespace Metalean
-
-variable {ζ : Sigs} {ℓ n : Nat} {ι : IndSig}
-
-def Expr.Only (P : Var n → Prop) (e : Expr ζ ℓ n) : Prop :=
-  ∃ (m : Nat) (ρ : Ren m n) (e₀ : Expr ζ ℓ m), e = e₀.rename ρ ∧ ∀ v, P (ρ v)
-
-namespace Inductive
-
-variable (I : Inductive ζ ι)
-
-def LargeElim : Prop :=
-  ι.elim = true ∧ (.one ≤ I.level ∨ ι.ninsts = 0 ∧ ι.nsorts = 1 ∧ (∀ s, ∀ c₁ c₂ : Fin (ι.nctors s), c₁ = c₂) ∧
-    ∀ s c f, I.types.fieldLevel s c f ≤ I.level ∨
-      ∃ i, I.types.target s c i = .var (f.natAdd (ι.nparams + ι.nsorts)))
-
-def RecAllowed (l : Level ℓ) : Prop := I.LargeElim ∨ l = .zero
-
-/-- Field `f` can be projected at the levels `ls`: if the block is a proposition, then the fields up to `f` are proofs there. -/
-def ProjAllowed (s : Fin ι.nsorts) (c : Fin (ι.nctors s)) (f : Fin (ι.nfields s c))
-    (ls : Fin ι.nlevels → Level ℓ) : Prop :=
-  I.level = .zero → ∀ g ≤ f, (I.types.fieldLevel s c g){ls} = .zero
-
-end Metalean.Inductive
-
-namespace Metalean
-
-variable {ζ : Sigs} {ℓ n : Nat} {ι : IndSig} {s : Fin ι.nsorts} {c : Fin (ι.nctors s)}
-
-structure Projectible (ι : IndSig) (s : Fin ι.nsorts) (c : Fin (ι.nctors s)) : Prop where
-  ctor_unique : ∀ d, d = c
-  no_indices : Fin (ι.nindices s) → False
-  allowed : ι.proj s
-
-structure IsStructure (ι : IndSig) (s : Fin ι.nsorts) (c : Fin (ι.nctors s)) : Prop
-    extends Projectible ι s c where
-  eta : ι.eta s
-
-namespace Projectible
-
-variable (h : Projectible ι s c)
-
-def indices {α : Sort _} : Fin (ι.nindices s) → α :=
-  fun i => (h.no_indices i).elim
-
-end Projectible
-
-namespace IndArgs
-
-variable (a : IndArgs ζ ℓ n ι)
-
-def projType (E : Env ζ) (s : Fin ι.nsorts) (c : Fin (ι.nctors s)) (maj : Expr ζ ℓ n)
-    (f : Fin (ι.nfields s c)) : Expr ζ ℓ n :=
-  a.fieldType E s c (fun j => .proj j.val maj) f
-
-def rebuild (s : Fin ι.nsorts) (c : Fin (ι.nctors s)) (maj : Expr ζ ℓ n) : Expr ζ ℓ n :=
-  a.ctor s c fun f => .proj f.val maj
-
-end Metalean.IndArgs
-
-namespace Metalean
-
-variable {ζ : Sigs}
-
-set_option hygiene false in
-notation:65 E "[" Γ "]" " ⊢ " e₁:51 " ≡ " e₂:51 " : " t:lead => Defeq E Γ e₁ e₂ t
-
-set_option hygiene false in
-notation:65 E "[" Γ "]" " ⊢ " e:51 " : " t:lead => Defeq E Γ e e t
-
-judgement Defeq (E : Env ζ) {ℓ : Nat} :
-    {n : Nat} → Ctx ζ ℓ 0 n → Expr ζ ℓ n → Expr ζ ℓ n → Expr ζ ℓ n → Prop where
-
-  E[Γ] ⊢ Γ.get v : .sort l
-  ──────────────────── var {n} {Γ : Ctx ζ ℓ 0 n} {v : Var n} {l}
-  E[Γ] ⊢ .var v : Γ.get v
-
-  E[Γ] ⊢ e₁ ≡ e₂ : t
-  ──────────────────── symm {n} {Γ : Ctx ζ ℓ 0 n} {e₁ e₂ t}
-  E[Γ] ⊢ e₂ ≡ e₁ : t
-
-  E[Γ] ⊢ e₁ ≡ e₂ : t
-  E[Γ] ⊢ e₂ ≡ e₃ : t
-  ──────────────────── trans {n} {Γ : Ctx ζ ℓ 0 n} {e₁ e₂ e₃ t}
-  E[Γ] ⊢ e₁ ≡ e₃ : t
-
-  ──────────────────── sortDF {n} {Γ : Ctx ζ ℓ 0 n} {l}
-  E[Γ] ⊢ .sort l : .sort (.succ l)
-
-  E[Γ] ⊢ (E.get η).constType{ls}.wkClosed : .sort l
-  ──────────────────── constDF {n nlevels kind} {Γ : Ctx ζ ℓ 0 n}
-    {η : Head ζ (.const kind nlevels)} {ls l}
-  E[Γ] ⊢ .const η ls : (E.get η).constType{ls}.wkClosed
-
-  a₁.head = a₂.head
-  a₁.levels = a₂.levels
-  ∀ p, E[Γ] ⊢ a₁.params p ≡ a₂.params p : (a₁.block E).paramType a₁.levels a₁.params p
-  ∀ i, E[Γ] ⊢ is₁ i ≡ is₂ i : (a₁.block E).indexType a₁.levels s a₁.params is₁ i
-  ──────────────────── indDF {n} {Γ : Ctx ζ ℓ 0 n} {ι}
-    {a₁ a₂ : IndArgs ζ ℓ n ι} {s is₁ is₂}
-  E[Γ] ⊢ a₁.ind s is₁ ≡ a₂.ind s is₂ : .sort (a₁.block E).level{a₁.levels}
-
-  a₁.head = a₂.head
-  a₁.levels = a₂.levels
-  ∀ p, E[Γ] ⊢ a₁.params p ≡ a₂.params p : (a₁.block E).paramType a₁.levels a₁.params p
-  ∀ f, E[Γ] ⊢ fs₁ f ≡ fs₂ f : a₁.fieldType E s c fs₁ f
-  ∀ f, E[Γ] ⊢ a₁.fieldType E s c fs₁ f ≡ a₂.fieldType E s c fs₂ f :
-    .sort ((a₁.block E).types.fieldLevel s c f){a₁.levels}
-  E[Γ] ⊢ a₁.ind s (a₁.target E s c fs₁) ≡ a₂.ind s (a₂.target E s c fs₂) :
-    .sort (a₁.block E).level{a₁.levels}
-  ──────────────────── ctorDF {n} {Γ : Ctx ζ ℓ 0 n} {ι}
-    {a₁ a₂ : IndArgs ζ ℓ n ι} {s c fs₁ fs₂}
-  E[Γ] ⊢ a₁.ctor s c fs₁ ≡ a₂.ctor s c fs₂ : a₁.ind s (a₁.target E s c fs₁)
-
-  (a₁.block E).ProjAllowed s c f a₁.levels
-  a₁.head = a₂.head
-  a₁.levels = a₂.levels
-  ∀ p, E[Γ] ⊢ a₁.params p ≡ a₂.params p : (a₁.block E).paramType a₁.levels a₁.params p
-  E[Γ] ⊢ maj₁ ≡ maj₂ : a₁.ind s h.indices
-  E[Γ] ⊢ a₁.projType E s c maj₁ f ≡ a₂.projType E s c maj₂ f :
-    .sort ((a₁.block E).types.fieldLevel s c f){a₁.levels}
-  ──────────────────── projDF {n} {Γ : Ctx ζ ℓ 0 n} {ι}
-    {a₁ a₂ : IndArgs ζ ℓ n ι} {s c f maj₁ maj₂} (h : Projectible ι s c)
-  E[Γ] ⊢ .proj (Fin.val f) maj₁ ≡ .proj (Fin.val f) maj₂ : a₁.projType E s c maj₁ f
-
-  (a.block E).ProjAllowed s c f a.levels
-  ∀ p, E[Γ] ⊢ a.params p : (a.block E).paramType a.levels a.params p
-  ∀ j, E[Γ] ⊢ fs j : a.fieldType E s c fs j
-  E[Γ] ⊢ a.projType E s c (a.ctor s c fs) f : .sort ((a.block E).types.fieldLevel s c f){a.levels}
-  E[Γ] ⊢ .proj (Fin.val f) (a.ctor s c fs) : a.projType E s c (a.ctor s c fs) f
-  E[Γ] ⊢ fs f : a.projType E s c (a.ctor s c fs) f
-  ──────────────────── projCtor {n} {Γ : Ctx ζ ℓ 0 n} {ι}
-    {a : IndArgs ζ ℓ n ι} {s c f fs} (h : Projectible ι s c)
-  E[Γ] ⊢ .proj (Fin.val f) (a.ctor s c fs) ≡ fs f : a.projType E s c (a.ctor s c fs) f
-
-  F₁.args.head = F₂.args.head
-  F₁.args.levels = F₂.args.levels
-  ∀ p, E[Γ] ⊢ F₁.args.params p ≡ F₂.args.params p :
-    (F₁.args.block E).paramType F₁.args.levels F₁.args.params p
-  F₁.level = F₂.level
-  (F₁.args.block E).RecAllowed F₁.level
-  ∀ k, E[Γ] ⊢ F₁.motive k ≡ F₂.motive k : F₁.motiveType E k
-  ∀ g s c, E[Γ] ⊢ F₁.minor g s c ≡ F₂.minor g s c : F₁.minorType E g s c
-  ∀ i, E[Γ] ⊢ is₁ i ≡ is₂ i : ((F₁.args.grp E k.1).block E).indexType
-    (F₁.args.grp E k.1).levels k.2 (F₁.args.grp E k.1).params is₁ i
-  E[Γ] ⊢ maj₁ ≡ maj₂ : (F₁.args.grp E k.1).ind k.2 is₁
-  E[Γ] ⊢ Inductive.motiveResult (F₁.motive k) is₁ maj₁ ≡
-    Inductive.motiveResult (F₂.motive k) is₂ maj₂ : .sort F₁.level
-  ──────────────────── recrDF {n} {Γ : Ctx ζ ℓ 0 n} {ι}
-    {F₁ F₂ : Eliminator ζ ℓ n ι} {k is₁ is₂ maj₁ maj₂}
-  E[Γ] ⊢ F₁.apply k is₁ maj₁ ≡ F₂.apply k is₂ maj₂ :
-    Inductive.motiveResult (F₁.motive k) is₁ maj₁
-
-  E[Γ] ⊢ t : .sort l₁
-  E[Γ.snoc t] ⊢ t' : .sort l₂
-  E[Γ] ⊢ f₁ ≡ f₂ : .forallE t t'
-  E[Γ] ⊢ a₁ ≡ a₂ : t
-  E[Γ] ⊢ t'.inst a₁ ≡ t'.inst a₂ : .sort l₂
-  ──────────────────── appDF {n} {Γ : Ctx ζ ℓ 0 n} {l₁ l₂ f₁ f₂ a₁ a₂ t t'}
-  E[Γ] ⊢ .app f₁ a₁ ≡ .app f₂ a₂ : t'.inst a₁
-
-  E[Γ] ⊢ t₁ ≡ t₂ : .sort l₁
-  E[Γ.snoc t₁] ⊢ t' : .sort l₂
-  E[Γ.snoc t₂] ⊢ t' : .sort l₂
-  E[Γ.snoc t₁] ⊢ e₁' ≡ e₂' : t'
-  E[Γ.snoc t₂] ⊢ e₁' ≡ e₂' : t'
-  ──────────────────── lamDF {n} {Γ : Ctx ζ ℓ 0 n} {l₁ l₂ t₁ t₂ e₁' e₂' t'}
-  E[Γ] ⊢ .lam t₁ e₁' ≡ .lam t₂ e₂' : .forallE t₁ t'
-
-  E[Γ] ⊢ t₁ ≡ t₂ : .sort l₁
-  E[Γ.snoc t₁] ⊢ t₁' ≡ t₂' : .sort l₂
-  E[Γ.snoc t₂] ⊢ t₁' ≡ t₂' : .sort l₂
-  ──────────────────── forallEDF {n} {Γ : Ctx ζ ℓ 0 n} {l₁ l₂ t₁ t₂ t₁' t₂'}
-  E[Γ] ⊢ .forallE t₁ t₁' ≡ .forallE t₂ t₂' : .sort (.imax l₁ l₂)
-
-  E[Γ] ⊢ t₁ ≡ t₂ : .sort l
-  E[Γ] ⊢ e₁ ≡ e₂ : t₁
-  ──────────────────── defeqDF {n} {Γ : Ctx ζ ℓ 0 n} {l e₁ e₂ t₁ t₂}
-  E[Γ] ⊢ e₁ ≡ e₂ : t₂
-
-  E[Γ] ⊢ t : .sort l₁
-  E[Γ.snoc t] ⊢ t' : .sort l₂
-  E[Γ.snoc t] ⊢ e' : t'
-  E[Γ] ⊢ e : t
-  E[Γ] ⊢ t'.inst e : .sort l₂
-  E[Γ] ⊢ e'.inst e : t'.inst e
-  ──────────────────── beta {n} {Γ : Ctx ζ ℓ 0 n} {l₁ l₂ e t e' t'}
-  E[Γ] ⊢ .app (.lam t e') e ≡ e'.inst e : t'.inst e
-
-  E[Γ] ⊢ t : .sort l₁
-  E[Γ] ⊢ v : t
-  E[Γ] ⊢ r : .sort l₂
-  E[Γ] ⊢ e'.inst v : r
-  ──────────────────── zeta {n} {Γ : Ctx ζ ℓ 0 n} {l₁ l₂ t v r e'}
-  E[Γ] ⊢ .letE t v e' ≡ e'.inst v : r
-
-  E[Γ] ⊢ t : .sort l₁
-  E[Γ.snoc t] ⊢ t' : .sort l₂
-  E[Γ.snoc t] ⊢ t.wk : .sort l₁
-  E[Γ.snoc t] ⊢ e.wk : .forallE t.wk (t'.wkFrom n)
-  E[Γ] ⊢ e : .forallE t t'
-  ──────────────────── eta {n} {Γ : Ctx ζ ℓ 0 n} {l₁ l₂ e t t'}
-  E[Γ] ⊢ .lam t (.app e.wk (.var (Fin.last n))) ≡ e : .forallE t t'
-
-  ∀ p, E[Γ] ⊢ a.params p : (a.block E).paramType a.levels a.params p
-  E[Γ] ⊢ maj : a.ind s is
-  E[Γ] ⊢ a.rebuild s c maj : a.ind s is
-  ──────────────────── etaStruct {n} {Γ : Ctx ζ ℓ 0 n} {ι}
-    {a : IndArgs ζ ℓ n ι} {s c is maj} (h : IsStructure ι s c)
-  E[Γ] ⊢ a.rebuild s c maj ≡ maj : a.ind s is
-
-  E[Γ] ⊢ p : .prop
-  E[Γ] ⊢ h₁ : p
-  E[Γ] ⊢ h₂ : p
-  ──────────────────── proofIrrel {n} {Γ : Ctx ζ ℓ 0 n} {p h₁ h₂}
-  E[Γ] ⊢ h₁ ≡ h₂ : p
-
-  (F.args.block E).LargeElim
-  ∀ p, E[Γ] ⊢ F.args.params p : (F.args.block E).paramType F.args.levels F.args.params p
-  ∀ k, E[Γ] ⊢ F.motive k : F.motiveType E k
-  ∀ g s c, E[Γ] ⊢ F.minor g s c : F.minorType E g s c
-  ∀ f, E[Γ] ⊢ fs f : (F.args.grp E g).fieldType E s c fs f
-  E[Γ] ⊢ F.iotaType E g s c fs : .sort F.level
-  E[Γ] ⊢ F.iotaLhs E g s c fs : F.iotaType E g s c fs
-  E[Γ] ⊢ F.iotaRhs E g s c fs : F.iotaType E g s c fs
-  ──────────────────── iota {n} {Γ : Ctx ζ ℓ 0 n} {ι}
-    {F : Eliminator ζ ℓ n ι} {g s c fs}
-  E[Γ] ⊢ F.iotaLhs E g s c fs ≡ F.iotaRhs E g s c fs : F.iotaType E g s c fs
-
-  E[Γ] ⊢ α₁ ≡ α₂ : .sort l
-  E[Γ] ⊢ r₁ ≡ r₂ : Quot.relType α₁
-  ──────────────────── quotDF {n} {Γ : Ctx ζ ℓ 0 n} {η : Head ζ .init_quot} {l α₁ α₂ r₁ r₂}
-  E[Γ] ⊢ .quot η l α₁ r₁ ≡ .quot η l α₂ r₂ : .sort ((E.get η).quotLevel l)
-
-  E[Γ] ⊢ α₁ ≡ α₂ : .sort l
-  E[Γ] ⊢ r₁ ≡ r₂ : Quot.relType α₁
-  E[Γ] ⊢ a₁ ≡ a₂ : α₁
-  ──────────────────── quotMkDF {n} {Γ : Ctx ζ ℓ 0 n} {η : Head ζ .init_quot}
-    {l α₁ α₂ r₁ r₂ a₁ a₂}
-  E[Γ] ⊢ .quotMk η l α₁ r₁ a₁ ≡ .quotMk η l α₂ r₂ a₂ : .quot η l α₁ r₁
-
-  E[Γ] ⊢ α₁ ≡ α₂ : .sort l₁
-  E[Γ] ⊢ r₁ ≡ r₂ : Quot.relType α₁
-  E[Γ] ⊢ β₁ ≡ β₂ : .sort l₂
-  E[Γ] ⊢ f₁ ≡ f₂ : .forallE α₁ β₁.wk
-  E[Γ] ⊢ h₁ ≡ h₂ : Quot.compatType (E.get η).eqHead l₂ α₁ r₁ β₁ f₁
-  E[Γ] ⊢ a₁ ≡ a₂ : .quot η l₁ α₁ r₁
-  ──────────────────── quotLiftDF {n} {Γ : Ctx ζ ℓ 0 n} {η : Head ζ .init_quot}
-    {l₁ l₂ α₁ α₂ r₁ r₂ β₁ β₂ f₁ f₂ h₁ h₂ a₁ a₂}
-  E[Γ] ⊢ .quotLift η l₁ l₂ α₁ r₁ β₁ f₁ h₁ a₁ ≡
-    .quotLift η l₁ l₂ α₂ r₂ β₂ f₂ h₂ a₂ : β₁
-
-  E[Γ] ⊢ α₁ ≡ α₂ : .sort l
-  E[Γ] ⊢ r₁ ≡ r₂ : Quot.relType α₁
-  E[Γ] ⊢ β₁ ≡ β₂ : Quot.motiveType η l α₁ r₁
-  E[Γ] ⊢ f₁ ≡ f₂ : Quot.minorType η l α₁ r₁ β₁
-  E[Γ] ⊢ a₁ ≡ a₂ : .quot η l α₁ r₁
-  E[Γ] ⊢ .app β₁ a₁ ≡ .app β₂ a₂ : .prop
-  ──────────────────── quotIndDF {n} {Γ : Ctx ζ ℓ 0 n} {η : Head ζ .init_quot}
-    {l α₁ α₂ r₁ r₂ β₁ β₂ f₁ f₂ a₁ a₂}
-  E[Γ] ⊢ .quotInd η l α₁ r₁ β₁ f₁ a₁ ≡ .quotInd η l α₂ r₂ β₂ f₂ a₂ : .app β₁ a₁
-
-  E[Γ] ⊢ α : .sort l₁
-  E[Γ] ⊢ r : Quot.relType α
-  E[Γ] ⊢ β : .sort l₂
-  E[Γ] ⊢ f : .forallE α β.wk
-  E[Γ] ⊢ h : Quot.compatType (E.get η).eqHead l₂ α r β f
-  E[Γ] ⊢ a : α
-  E[Γ] ⊢ .quotLift η l₁ l₂ α r β f h (.quotMk η l₁ α r a) : β
-  E[Γ] ⊢ .app f a : β
-  ──────────────────── quotIota {n} {Γ : Ctx ζ ℓ 0 n} {η : Head ζ .init_quot}
-    {l₁ l₂ α r β f h a}
-  E[Γ] ⊢ .quotLift η l₁ l₂ α r β f h (.quotMk η l₁ α r a) ≡ .app f a : β
-
-  E[Γ] ⊢ (E.get η).constType{ls}.wkClosed : .sort u
-  E[Γ] ⊢ (E.get η).defValue{ls}.wkClosed :
-    (E.get η).constType{ls}.wkClosed
-  ──────────────────── delta {n nlevels : Nat} {Γ : Ctx ζ ℓ 0 n}
-    {η : Head ζ (.const .def nlevels)} {ls u}
-  E[Γ] ⊢ .const η ls ≡ (E.get η).defValue{ls}.wkClosed :
-    (E.get η).constType{ls}.wkClosed
-
-section
-
-variable {E : Env ζ} {ℓ n : Nat} {Γ : Ctx ζ ℓ 0 n}
-
-@[implicit_reducible] def IsType (E : Env ζ) {ℓ n : Nat}
-    (Γ : Ctx ζ ℓ 0 n) (t : Expr ζ ℓ n) : Prop :=
-  ∃ u, E[Γ] ⊢ t : .sort u
-
-notation:65 E "[" Γ "]" " ⊢ " t:51 " typ" => IsType E Γ t
-
-end
-
-end Metalean
-
-/-! The rule for blocks of mutual and nested types. An occurrence of a container at arguments that mention the types of the block is judged
-with these arguments put into the constructors of the container. -/
-
-namespace Metalean
-
-variable {ζ : Sigs} {ℓ n m : Nat}
-
-abbrev TypingRel (ζ : Sigs) (ℓ : Nat) :=
-  {n : Nat} → Ctx ζ ℓ 0 n → Expr ζ ℓ n → Expr ζ ℓ n → Expr ζ ℓ n → Prop
-
-abbrev typing (E : Env ζ) : TypingRel ζ ℓ := fun Γ a b t => E[Γ] ⊢ a ≡ b : t
-
-variable (J : TypingRel ζ ℓ)
-
-structure ArgsEq (E : Env ζ) (Γ : Ctx ζ ℓ 0 n) {ι : IndSig} (a a' : IndArgs ζ ℓ n ι) : Prop where
-  head : a.head = a'.head
-  levels : a.levels = a'.levels
-  params : ∀ p, J Γ (a.params p) (a'.params p) ((a.block E).paramType a.levels a.params p)
-
-variable {ι : IndSig}
-
-inductive Role (ζ : Sigs) (ι : IndSig) (n : Nat) where
-  | param (v : Var ι.nparams)
-  | type (k : ι.Cls)
-  | field (φ : Form ζ ι.nlevels ι.ar n)
-
-namespace Role
-
-def subst (σ : Subst ζ ι.nlevels n m) : Role ζ ι n → Role ζ ι m
-  | .param v => .param v
-  | .type k => .type k
-  | .field φ => .field (φ.subst σ)
-
-/-- Not a type of the block. Indices may mention recursive fields: their values stay when the types grow. -/
-def Fixed : Role ζ ι n → Prop
-  | .type _ => False
-  | _ => True
-
-/-- Not a type of the block and not a recursive field, whose type grows with the types of the block. -/
-def Plain : Role ζ ι n → Prop
-  | .param _ | .field .const => True
-  | _ => False
-
-end Role
-
-abbrev Roles (ζ : Sigs) (ι : IndSig) (n : Nat) := Var n → Role ζ ι n
-
-namespace Roles
-
-def bind (R : Roles ζ ι n) (g : ι.Grp) : Roles ζ ι (n + (ι.sigOf g).nsorts) :=
-  Fin.append (fun v => (R v).subst (Subst.wkN _)) fun s => .type ⟨g, s⟩
-
-def fields (R : Roles ζ ι n) (count : Nat) (φ : (f : Fin count) → Form ζ ι.nlevels ι.ar (n + f.val)) :
-    Roles ζ ι (n + count) :=
-  Fin.append (fun v => (R v).subst (Subst.wkN _)) fun f =>
-    .field ((φ f).subst fun v => .var (v.castLE (by omega)))
-
-def snoc (R : Roles ζ ι n) : Roles ζ ι (n + 1) :=
-  Fin.snoc (fun v => (R v).subst Subst.wk) (.field .const)
-
-end Roles
-
-namespace Inductive
-
-variable (E : Env ζ) (I : Inductive ζ ι)
-
-def ctx : Ctx ζ ι.nlevels 0 (ι.nparams + ι.nsorts) := I.params ++ I.types.fams
-
-@[reducible] def amb (ι : IndSig) : ι.Grp → Nat
-  | none => ι.nparams
-  | some _ => ι.nparams + ι.nsorts
-
-def ambCtx : (g : ι.Grp) → Ctx ζ ι.nlevels 0 (amb ι g)
-  | none => I.params
-  | some _ => I.ctx
-
-def ambRoles : (g : ι.Grp) → Roles ζ ι (amb ι g)
-  | none => .param
-  | some _ => Roles.bind .param none
-
-def group : (g : ι.Grp) → Group ζ ι.nlevels (amb ι g) (ι.sigOf g).types
-  | none => I.types
-  | some g => ((I.inst g).block E).types.inst (I.inst g).levels (I.inst g).params
-
-def groupForm (g : ι.Grp) (s : Fin (ι.sigOf g).nsorts) (c : Fin ((ι.sigOf g).nctors s))
-    (f : Fin ((ι.sigOf g).nfields s c)) :
-    Form ζ ι.nlevels ι.ar (amb ι g + (ι.sigOf g).nsorts + f.val) :=
-  (I.forms g s c f).subst (Fin.append
-    (fun v => .var (((v.castLE (proof_omitted)).castAdd _).castAdd _))
-    fun j => .var (j.natAdd _))
-
-def former : ι.Cls → Expr ζ ι.nlevels (ι.nparams + ι.nsorts)
-  | ⟨none, s⟩ => .var (s.natAdd _)
-  | ⟨some g, s⟩ => (I.inst g).former E s
-
-def close (R : Roles ζ ι n) : Subst ζ ι.nlevels n (ι.nparams + ι.nsorts) := fun v =>
-  match R v with
-  | .param v => .var (v.castAdd _)
-  | .type k => I.former E k
-  | .field _ => .prop
-
-def embed (ζ : Sigs) (ι : IndSig) (g : ι.Grp) (count : Nat) :
-    Subst ζ ι.nlevels (ι.nparams + ι.nsorts) (amb ι g + (ι.sigOf g).nsorts + count) := fun v =>
-  .var ((v.castLE (proof_omitted)).castAdd _)
-
-def classIndexType (σ : Subst ζ ι.nlevels (ι.nparams + ι.nsorts) n) (k : ι.Cls)
-    (is : Subst ζ ι.nlevels (ι.ar k) n) (i : Fin (ι.ar k)) : Expr ζ ι.nlevels n :=
-  (((I.group E k.1).indices k.2).proj i).subst (Fin.append
-    (fun v => σ (v.castLE (proof_omitted))) fun j => is (j.castLE i.isLt.le))
-
-inductive FormEq (J : TypingRel ζ ι.nlevels) : {n : Nat} → Ctx ζ ι.nlevels 0 n →
-    Subst ζ ι.nlevels (ι.nparams + ι.nsorts) n → Form ζ ι.nlevels ι.ar n → Form ζ ι.nlevels ι.ar n → Prop
-  | const {n : Nat} {Γ : Ctx ζ ι.nlevels 0 n} {σ} : FormEq J Γ σ .const .const
-  | pi {n : Nat} {Γ : Ctx ζ ι.nlevels 0 n} {σ A A' φ φ' u} :
-    J Γ A A' (.sort u) → FormEq J (Γ.snoc A) (σ.comp Subst.wk) φ φ' → FormEq J Γ σ (.pi A φ) (.pi A' φ')
-  | recur {n : Nat} {Γ : Ctx ζ ι.nlevels 0 n} {σ k is is'} :
-    (∀ i, J Γ (is i) (is' i) (I.classIndexType E σ k is i)) → FormEq J Γ σ (.recur k is) (.recur k is')
-
-structure Restrict (Γ : Ctx ζ ι.nlevels 0 n) (R : Roles ζ ι n) (Γ₀ : Ctx ζ ι.nlevels 0 m)
-    (R₀ : Roles ζ ι m) (ρ : Ren m n) : Prop where
-  types : ∀ v, Γ.get (ρ v) = (Γ₀.get v).rename ρ
-  roles : ∀ v, match R₀ v with
-    | .param w => R (ρ v) = .param w
-    | .type k => R (ρ v) = .type k
-    | .field _ => False
-
-variable (J : TypingRel ζ ι.nlevels)
-
-mutual
-
-/-- `t : Sort u` is positive in the types of the block and recurses as the form says. -/
-inductive Pos : {n : Nat} → Ctx ζ ι.nlevels 0 n → Roles ζ ι n → Expr ζ ι.nlevels n → Level ι.nlevels →
-    Form ζ ι.nlevels ι.ar n → Prop
-  | const {n : Nat} {Γ : Ctx ζ ι.nlevels 0 n} {R t u} (e : Expr ζ ι.nlevels n) :
-    J Γ t e (.sort u) → e.Only (fun v => (R v).Plain) → Pos Γ R t u .const
-  | pi {n : Nat} {Γ : Ctx ζ ι.nlevels 0 n} {R t φ} (A : Expr ζ ι.nlevels n)
-    (b : Expr ζ ι.nlevels (n + 1)) (v w) :
-    J Γ t (.forallE A b) (.sort (.imax v w)) → J Γ A A (.sort v) → A.Only (fun v => (R v).Plain) →
-    Pos (Γ.snoc A) R.snoc b w φ → Pos Γ R t (.imax v w) (.pi A φ)
-  | type {n : Nat} {Γ : Ctx ζ ι.nlevels 0 n} {R t u} (x : Var n) (k : ι.Cls) (is) :
-    J Γ t ((Expr.var x).apps is) (.sort u) → R x = .type k →
-    (∀ i, (is i).Only fun v => (R v).Fixed) → Pos Γ R t u (.recur k is)
-  | nest {n : Nat} {Γ : Ctx ζ ι.nlevels 0 n} {R t} {m : Nat} {Γ₀ : Ctx ζ ι.nlevels 0 m}
-    {R₀ : Roles ζ ι m} (ρ : Ren m n) (g : Fin ι.ninsts) (a : IndArgs ζ ι.nlevels m (ι.insts g)) (s) (is) :
-    J Γ t ((a.subst fun v => .var (ρ v)).ind s is) (.sort I.level) →
-    ArgsEq J E Γ (a.subst fun v => .var (ρ v)) (a.subst fun v => .var (ρ v)) →
-    (∀ i, (is i).Only fun v => (R v).Fixed) →
-    Restrict Γ R Γ₀ R₀ ρ →
-    (∀ v, J I.ctx (I.close E R₀ v) (I.close E R₀ v) ((Γ₀.get v).subst (I.close E R₀))) →
-    ArgsEq J E I.ctx (a.subst (I.close E R₀)) (I.inst g) →
-    GroupPos Γ₀ R₀ (some g) ((a.block E).types.inst a.levels a.params) (I.close E R₀) →
-    Pos Γ R t I.level (.recur ⟨some g, s⟩ is)
-
-/-- Every field of every constructor is positive and recurses as the block states, and the target indices do not mention the types. -/
-inductive GroupPos : {n : Nat} → Ctx ζ ι.nlevels 0 n → Roles ζ ι n → (g : ι.Grp) →
-    Group ζ ι.nlevels n (ι.sigOf g).types → Subst ζ ι.nlevels n (amb ι g) → Prop
-  | mk {n : Nat} {Γ : Ctx ζ ι.nlevels 0 n} {R} {g : ι.Grp} {S : Group ζ ι.nlevels n (ι.sigOf g).types} {σ}
-    (φ : ∀ s c (f : Fin ((ι.sigOf g).nfields s c)),
-      Form ζ ι.nlevels ι.ar (n + (ι.sigOf g).nsorts + f.val)) :
-    (∀ s c f, Pos (Γ ++ S.fams ++ S.tele s c f.val f.isLt.le)
-      ((R.bind g).fields f.val fun j => φ s c (j.castLE f.isLt.le)) (S.type s c f) (S.fieldLevel s c f)
-      (φ s c f)) →
-    (∀ s c i, ∃ e t, J (Γ ++ S.fams ++ S.tele s c _ le_rfl) (S.target s c i) e t ∧
-      e.Only fun v => ((R.bind g).fields _ (φ s c) v).Fixed) →
-    (∀ s c f, I.FormEq E J (I.ambCtx g ++ (I.group E g).fams ++ (I.group E g).tele s c f.val f.isLt.le)
-      (embed ζ ι g f.val)
-      ((φ s c f).subst ((σ.liftN _).liftN _)) (I.groupForm g s c f)) →
-    GroupPos Γ R g S σ
-
-end
-
-end Inductive
-
-def TypedTele (Γ : Ctx ζ ℓ 0 n) (Δ : Ctx ζ ℓ n m) : Prop :=
-  Δ.Forall fun Δ' t => ∃ u, J (Γ ++ Δ') t t (.sort u)
-
-structure BlockWF (J : TypingRel ζ ι.nlevels) (E : Env ζ) (I : Inductive ζ ι) : Prop where
-  params : TypedTele J .nil I.params
-  indices : ∀ s, TypedTele J I.params (I.indices s)
-  fields : ∀ s c f, J (I.ctx ++ I.types.tele s c f.val f.isLt.le) (I.types.type s c f) (I.types.type s c f)
-    (.sort (I.types.fieldLevel s c f))
-  levelOK : ∀ s c f, I.LevelOK (I.types.fieldLevel s c f)
-  targets : ∀ s c i, J (I.ctx ++ I.types.tele s c _ le_rfl) (I.types.target s c i) (I.types.target s c i)
-    (((I.indices s).proj i).subst (Fin.append
-      (fun v => .var ((v.castAdd _).castAdd _)) fun j => I.types.target s c (j.castLE i.isLt.le)))
-  insts : ∀ g, ArgsEq J E I.ctx (I.inst g) (I.inst g)
-  levels : ∀ g, ((I.inst g).block E).level{(I.inst g).levels} = I.level
-  positive : ∀ g, I.GroupPos E J (I.ambCtx g) (Inductive.ambRoles g) g (I.group E g) Subst.id
-  eta : ∀ s, ι.eta s → ι.nctors s = 1 ∧ ι.nindices s = 0 ∧
-    ∀ c f, I.forms none s c f = .const ∧ I.types.fieldLevel s c f ≤ I.level
-
-abbrev InductiveWF (E : Env ζ) (I : Inductive ζ ι) : Prop := BlockWF (typing E) E I
-
-end Metalean
-
-namespace Metalean
-
-variable {ζ : Sigs} {E : Env ζ} {ℓ : Nat}
-
-judgement EntryWF (E : Env ζ) : {sig : Sig} → Entry ζ sig → Prop where
-
-  E[.nil] ⊢ t typ
-  ──────────────────── «axiom» {ℓ : Nat} {t : Expr ζ ℓ 0}
-  EntryWF E (.axiom t)
-
-  E[.nil] ⊢ e : t
-  E[.nil] ⊢ t typ
-  ──────────────────── «opaque» {ℓ : Nat} {e t : Expr ζ ℓ 0}
-  EntryWF E (.opaque t)
-
-  E[.nil] ⊢ t typ
-  E[.nil] ⊢ e : t
-  ──────────────────── «def» {ℓ : Nat} {e t : Expr ζ ℓ 0}
-  EntryWF E (.def t e)
-
-  (E.get η).block = Eq.block
-  ──────────────────── quot {η : Head ζ (.inductive Eq.sig)} {legacy : Bool}
-  EntryWF E (.quot η legacy)
-
-  InductiveWF E I
-  ──────────────────── «inductive» {ι : IndSig} {I : Inductive ζ ι}
-  EntryWF E (.inductive I)
-
-end Metalean
+/-! ## Soulgem.C.Fin.image_claim: the conclusion, 1126 lines more -/
 
 section
 
@@ -3509,19 +1714,18 @@ instance : Union (Set α) := ⟨fun s t a => a ∈ s ∨ a ∈ t⟩
 
 end Set
 
-namespace Function
-
-variable {α : Type u} {β : α → Type v} [DecidableEq α]
-
-def update (f : ∀ a, β a) (a : α) (v : β a) (b : α) : β b := if h : b = a then h ▸ v else f b
-
-end Function
-
 end
 
 namespace Soulgem
 
 deriving instance DecidableEq for Literal, RawLevel, Tree, Const, Flags, IndType, Ctor, Rule, Recursor
+
+def RawLevel.subst (ps : List Name) (ls : List RawLevel) : RawLevel → RawLevel
+  | zero => zero
+  | succ a => succ (a.subst ps ls)
+  | max a b => max (a.subst ps ls) (b.subst ps ls)
+  | imax a b => imax (a.subst ps ls) (b.subst ps ls)
+  | param u => ls.getD (ps.idxOf u) (param u)
 
 inductive Version
   | v310
@@ -3533,21 +1737,12 @@ def Version.legacy (v : Version) : Bool := v == .v310
 def Version.quotSort (v : Version) (u : RawLevel) : RawLevel :=
   if v.legacy then u else .max (.succ .zero) u
 
-def Flags.projects : Flags → Bool | v310 _ => true | v320 _ _ p _ _ => p
+def Flags.version : Flags → Version | v310 _ => .v310 | v320 .. => .v320
 
 structure RawBlock where
   types : List IndType
   ctors : List Ctor
   recs : List Recursor
-deriving DecidableEq
-
-inductive RawDecl
-  | axiom (params : List Name) (type : Tree)
-  | def (params : List Name) (type value : Tree)
-  | opaque (params : List Name) (type : Tree)
-  | thm (params : List Name) (type : Tree)
-  | block (b : RawBlock)
-  | quot
 deriving DecidableEq
 
 def recNames (types : List Name) (nnested : Nat) : List Name :=
@@ -3556,6 +1751,10 @@ def recNames (types : List Name) (nnested : Nat) : List Name :=
 
 namespace RawBlock
 
+def params (b : RawBlock) : List Name := (b.types.head?.map (·.params)).getD []
+
+def nparams (b : RawBlock) : Nat := (b.types.head?.map (·.nparams)).getD 0
+
 def nnested (b : RawBlock) : Nat := (b.types.head?.map (·.nnested)).getD 0
 
 def members (b : RawBlock) : List Const :=
@@ -3563,1026 +1762,6 @@ def members (b : RawBlock) : List Const :=
 
 def names (b : RawBlock) : List Name :=
   b.types.map (·.name) ++ b.ctors.map (·.name) ++ recNames (b.types.map (·.name)) b.nnested
-
-end RawBlock
-
-def quotNames : List Name := [`Quot, `Quot.mk, `Quot.lift, `Quot.ind]
-
-def RawDecl.declares (c : Name) : RawDecl → List Name
-  | .block b => b.names
-  | .quot => quotNames
-  | _ => [c]
-
-structure Table where
-  version : Version
-  lines : List (Name × RawDecl)
-  nodup : (lines.flatMap fun x => x.2.declares x.1).Nodup
-
-namespace Table
-
-def decl (Φ : Table) (c : Name) : Option RawDecl :=
-  (Φ.lines.find? fun x => decide (x.1 = c)).map (·.2)
-
-def home (Φ : Table) (c : Name) : Name :=
-  ((Φ.lines.find? fun x => decide (c ∈ x.2.declares x.1)).map (·.1)).getD c
-
-def projects (Φ : Table) (S : Name) : Bool :=
-  match Φ.decl (Φ.home S) with
-  | some (.block b) => b.types.any fun t => t.name == S && t.flags.projects
-  | _ => false
-
-end Soulgem.Table
-
-/-! Lean's records behind the standard axioms, `Nat` and `False`, as version 4.38.0-rc2 has them; `tools/Fixed.lean` compares. -/
-
-namespace Soulgem
-
-def Version.flags : Version → Flags → Flags
-  | .v310, _ => .v310 false
-  | .v320, f => f
-
-def eqRaw (v : Version) : RawBlock :=
-  {
-    types := [{
-        name := `Eq, params := [`u_1],
-        type := (.pi (.sort (.param `u_1)) (.pi (.bvar 0) (.pi (.bvar 1) (.sort .zero)))),
-        nparams := 2, nindices := 1, all := [`Eq], ctors := [`Eq.refl], nnested := 0,
-        isRec := false, isUnsafe := false, flags := v.flags (.v320 false true false false true) }],
-    ctors := [{
-        name := `Eq.refl, params := [`u_1],
-        type := (.pi (.sort (.param `u_1)) (.pi (.bvar 0) (.app (.app (.app (.const `Eq [(.param
-            `u_1)]) (.bvar 1)) (.bvar 0)) (.bvar 0)))),
-        induct := `Eq, cidx := 0, nparams := 2, nfields := 0, isUnsafe := false }],
-    recs := [{
-        name := `Eq.rec, params := [`u, `u_1],
-        type := (.pi (.sort (.param `u_1)) (.pi (.bvar 0) (.pi (.pi (.bvar 1) (.pi (.app (.app
-            (.app (.const `Eq [(.param `u_1)]) (.bvar 2)) (.bvar 1)) (.bvar 0)) (.sort (.param
-            `u)))) (.pi (.app (.app (.bvar 0) (.bvar 1)) (.app (.app (.const `Eq.refl [(.param
-            `u_1)]) (.bvar 2)) (.bvar 1))) (.pi (.bvar 3) (.pi (.app (.app (.app (.const `Eq
-            [(.param `u_1)]) (.bvar 4)) (.bvar 3)) (.bvar 0)) (.app (.app (.bvar 3) (.bvar 1))
-            (.bvar 0)))))))),
-        all := [`Eq], nparams := 2, nindices := 1, nmotives := 1, nminors := 1,
-        rules := [⟨`Eq.refl, 0,
-          (.lam (.sort (.param `u_1)) (.lam (.bvar 0) (.lam (.pi (.bvar 1) (.pi (.app (.app (.app
-            (.const `Eq [(.param `u_1)]) (.bvar 2)) (.bvar 1)) (.bvar 0)) (.sort (.param `u))))
-            (.lam (.app (.app (.bvar 0) (.bvar 1)) (.app (.app (.const `Eq.refl [(.param `u_1)])
-            (.bvar 2)) (.bvar 1))) (.bvar 0)))))⟩], k := true, isUnsafe := false }] }
-
-def iffRaw (v : Version) : RawBlock :=
-  {
-    types := [{
-        name := `Iff, params := [],
-        type := (.pi (.sort .zero) (.pi (.sort .zero) (.sort .zero))),
-        nparams := 2, nindices := 0, all := [`Iff], ctors := [`Iff.intro], nnested := 0,
-        isRec := false, isUnsafe := false, flags := v.flags (.v320 false false true true true) }],
-    ctors := [{
-        name := `Iff.intro, params := [],
-        type := (.pi (.sort .zero) (.pi (.sort .zero) (.pi (.pi (.bvar 1) (.bvar 1)) (.pi (.pi
-            (.bvar 1) (.bvar 3)) (.app (.app (.const `Iff []) (.bvar 3)) (.bvar 2)))))),
-        induct := `Iff, cidx := 0, nparams := 2, nfields := 2, isUnsafe := false }],
-    recs := [{
-        name := `Iff.rec, params := [`u],
-        type := (.pi (.sort .zero) (.pi (.sort .zero) (.pi (.pi (.app (.app (.const `Iff [])
-            (.bvar 1)) (.bvar 0)) (.sort (.param `u))) (.pi (.pi (.pi (.bvar 2) (.bvar 2)) (.pi
-            (.pi (.bvar 2) (.bvar 4)) (.app (.bvar 2) (.app (.app (.app (.app (.const `Iff.intro
-            []) (.bvar 4)) (.bvar 3)) (.bvar 1)) (.bvar 0))))) (.pi (.app (.app (.const `Iff [])
-            (.bvar 3)) (.bvar 2)) (.app (.bvar 2) (.bvar 0))))))),
-        all := [`Iff], nparams := 2, nindices := 0, nmotives := 1, nminors := 1,
-        rules := [⟨`Iff.intro, 2,
-          (.lam (.sort .zero) (.lam (.sort .zero) (.lam (.pi (.app (.app (.const `Iff []) (.bvar
-            1)) (.bvar 0)) (.sort (.param `u))) (.lam (.pi (.pi (.bvar 2) (.bvar 2)) (.pi (.pi
-            (.bvar 2) (.bvar 4)) (.app (.bvar 2) (.app (.app (.app (.app (.const `Iff.intro [])
-            (.bvar 4)) (.bvar 3)) (.bvar 1)) (.bvar 0))))) (.lam (.pi (.bvar 3) (.bvar 3)) (.lam
-            (.pi (.bvar 3) (.bvar 5)) (.app (.app (.bvar 2) (.bvar 1)) (.bvar 0))))))))⟩], k :=
-            false, isUnsafe := false }] }
-
-def nonemptyRaw (v : Version) : RawBlock :=
-  {
-    types := [{
-        name := `Nonempty, params := [`u],
-        type := (.pi (.sort (.param `u)) (.sort .zero)),
-        nparams := 1, nindices := 0, all := [`Nonempty], ctors := [`Nonempty.intro], nnested := 0,
-        isRec := false, isUnsafe := false, flags := v.flags (.v320 true false false false false) }],
-    ctors := [{
-        name := `Nonempty.intro, params := [`u],
-        type := (.pi (.sort (.param `u)) (.pi (.bvar 0) (.app (.const `Nonempty [(.param `u)])
-            (.bvar 1)))),
-        induct := `Nonempty, cidx := 0, nparams := 1, nfields := 1, isUnsafe := false }],
-    recs := [{
-        name := `Nonempty.rec, params := [`u],
-        type := (.pi (.sort (.param `u)) (.pi (.pi (.app (.const `Nonempty [(.param `u)]) (.bvar
-            0)) (.sort .zero)) (.pi (.pi (.bvar 1) (.app (.bvar 1) (.app (.app (.const
-            `Nonempty.intro [(.param `u)]) (.bvar 2)) (.bvar 0)))) (.pi (.app (.const `Nonempty
-            [(.param `u)]) (.bvar 2)) (.app (.bvar 2) (.bvar 0)))))),
-        all := [`Nonempty], nparams := 1, nindices := 0, nmotives := 1, nminors := 1,
-        rules := match v with
-          | .v310 => [⟨`Nonempty.intro, 1,
-              (.lam (.sort (.param `u)) (.lam (.pi (.app (.const `Nonempty [(.param `u)]) (.bvar 0))
-                (.sort .zero)) (.lam (.pi (.bvar 1) (.app (.bvar 1) (.app (.app (.const
-                `Nonempty.intro [(.param `u)]) (.bvar 2)) (.bvar 0)))) (.lam (.bvar 2) (.app
-                (.bvar 1) (.bvar 0))))))⟩]
-          | .v320 => [], k := false, isUnsafe := false }] }
-
-def natRaw (v : Version) : RawBlock :=
-  {
-    types := [{
-        name := `Nat, params := [],
-        type := (.sort (.succ .zero)),
-        nparams := 0, nindices := 0, all := [`Nat], ctors := [`Nat.zero, `Nat.succ], nnested := 0,
-        isRec := true, isUnsafe := false, flags := v.flags (.v320 false false false false true) }],
-    ctors := [{
-        name := `Nat.zero, params := [],
-        type := (.const `Nat []),
-        induct := `Nat, cidx := 0, nparams := 0, nfields := 0, isUnsafe := false },
-      {
-        name := `Nat.succ, params := [],
-        type := (.pi (.const `Nat []) (.const `Nat [])),
-        induct := `Nat, cidx := 1, nparams := 0, nfields := 1, isUnsafe := false }],
-    recs := [{
-        name := `Nat.rec, params := [`u],
-        type := (.pi (.pi (.const `Nat []) (.sort (.param `u))) (.pi (.app (.bvar 0) (.const
-            `Nat.zero [])) (.pi (.pi (.const `Nat []) (.pi (.app (.bvar 2) (.bvar 0)) (.app
-            (.bvar 3) (.app (.const `Nat.succ []) (.bvar 1))))) (.pi (.const `Nat []) (.app
-            (.bvar 3) (.bvar 0)))))),
-        all := [`Nat], nparams := 0, nindices := 0, nmotives := 1, nminors := 2,
-        rules := [⟨`Nat.zero, 0,
-          (.lam (.pi (.const `Nat []) (.sort (.param `u))) (.lam (.app (.bvar 0) (.const
-            `Nat.zero [])) (.lam (.pi (.const `Nat []) (.pi (.app (.bvar 2) (.bvar 0)) (.app
-            (.bvar 3) (.app (.const `Nat.succ []) (.bvar 1))))) (.bvar 1))))⟩,
-      ⟨`Nat.succ, 1,
-          (.lam (.pi (.const `Nat []) (.sort (.param `u))) (.lam (.app (.bvar 0) (.const
-            `Nat.zero [])) (.lam (.pi (.const `Nat []) (.pi (.app (.bvar 2) (.bvar 0)) (.app
-            (.bvar 3) (.app (.const `Nat.succ []) (.bvar 1))))) (.lam (.const `Nat []) (.app
-            (.app (.bvar 1) (.bvar 0)) (.app (.app (.app (.app (.const `Nat.rec [(.param `u)])
-            (.bvar 3)) (.bvar 2)) (.bvar 1)) (.bvar 0)))))))⟩], k := false, isUnsafe := false }] }
-
-def falseRaw (v : Version) : RawBlock :=
-  {
-    types := [{
-        name := `False, params := [],
-        type := (.sort .zero),
-        nparams := 0, nindices := 0, all := [`False], ctors := [], nnested := 0,
-        isRec := false, isUnsafe := false, flags := v.flags (.v320 false false false false true) }],
-    ctors := [],
-    recs := [{
-        name := `False.rec, params := [`u],
-        type := (.pi (.pi (.const `False []) (.sort (.param `u))) (.pi (.const `False []) (.app
-            (.bvar 1) (.bvar 0)))),
-        all := [`False], nparams := 0, nindices := 0, nmotives := 1, nminors := 0,
-        rules := [], k := false, isUnsafe := false }] }
-
-def propextRaw : Tree :=
-  (.pi (.sort .zero) (.pi (.sort .zero) (.pi (.app (.app (.const `Iff []) (.bvar 1)) (.bvar 0))
-            (.app (.app (.app (.const `Eq [(.succ .zero)]) (.sort .zero)) (.bvar 2)) (.bvar 1)))))
-
-def choiceRaw : Tree :=
-  (.pi (.sort (.param `u)) (.pi (.app (.const `Nonempty [(.param `u)]) (.bvar 0)) (.bvar 1)))
-
-def quotSoundRaw (v : Version) : Tree :=
-  (.pi (.sort (.param `u)) (.pi (.pi (.bvar 0) (.pi (.bvar 1) (.sort .zero))) (.pi (.bvar 1) (.pi
-            (.bvar 2) (.pi (.app (.app (.bvar 2) (.bvar 1)) (.bvar 0)) (.app (.app (.app (.const
-            `Eq [v.quotSort (.param `u)]) (.app (.app (.const `Quot [(.param `u)])
-            (.bvar 4)) (.bvar 3))) (.app (.app (.app (.const `Quot.mk [(.param `u)]) (.bvar 4))
-            (.bvar 3)) (.bvar 2))) (.app (.app (.app (.const `Quot.mk [(.param `u)]) (.bvar 4))
-            (.bvar 3)) (.bvar 1))))))))
-
-def fixedRecord (v : Version) (c : Name) : Option RawDecl :=
-  if c = `Eq then some (.block (eqRaw v))
-  else if c = `Iff then some (.block (iffRaw v))
-  else if c = `Nonempty then some (.block (nonemptyRaw v))
-  else if c = `Nat then some (.block (natRaw v))
-  else if c = `False then some (.block (falseRaw v))
-  else if c = `Quot then some .quot
-  else if c = `propext then some (.axiom [] propextRaw)
-  else if c = `Classical.choice then some (.axiom [`u] choiceRaw)
-  else if c = `Quot.sound then some (.axiom [`u] (quotSoundRaw v))
-  else none
-
-def Table.fixed (Φ : Table) : Name → Option RawDecl := fixedRecord Φ.version
-
-end Soulgem
-
-namespace Soulgem
-
-open Metalean
-
-def RawLevel.eval {ℓ : Nat} (lv : Name → Level ℓ) : RawLevel → Level ℓ
-  | zero => .zero
-  | succ a => .succ (a.eval lv)
-  | max a b => .max (a.eval lv) (b.eval lv)
-  | imax a b => .imax (a.eval lv) (b.eval lv)
-  | param u => lv u
-
-def RawLevel.levelsIn (ps : List Name) : RawLevel → Bool
-  | zero => true
-  | succ a => a.levelsIn ps
-  | max a b | imax a b => a.levelsIn ps && b.levelsIn ps
-  | param u => decide (u ∈ ps)
-
-def natTree : Nat → Tree
-  | 0 => .const `Nat.zero []
-  | n + 1 => .app (.const `Nat.succ []) (natTree n)
-
-namespace Tree
-
-abbrev u8 : Tree := .const `UInt8 []
-
-abbrev nil (A : Tree) : Tree := .app (.const `List.nil [.zero]) A
-
-abbrev cons (A a l : Tree) : Tree := .app (.app (.app (.const `List.cons [.zero]) A) a) l
-
-abbrev bytes : Tree := .const `ByteArray []
-
-abbrev mkBytes (l : Tree) : Tree :=
-  .app (.const `ByteArray.mk []) (.app (.app (.const `Array.mk [.zero]) u8) l)
-
-abbrev char : Tree := .const `Char []
-
-abbrev byte (b : UInt8) : Tree := .app (.const `UInt8.ofNat []) (natTree b.toNat)
-
-abbrev charTree (c : Char) : Tree := .app (.const `Char.ofNat []) (natTree c.toNat)
-
-def list (A : Tree) : List Tree → Tree
-  | [] => nil A
-  | a :: l => cons A a (list A l)
-
-def bytesTree (bs : List UInt8) : Tree := mkBytes (list u8 (bs.map byte))
-
-abbrev utf8Of (cs : List Char) : List UInt8 := cs.flatMap String.utf8EncodeChar
-
-def strTree (cs : List Char) : Tree :=
-  let b := bytesTree (utf8Of cs)
-  .app (.app (.const `String.ofByteArray []) b)
-    (.app (.app (.app (.const `ByteArray.IsValidUTF8.intro []) b) (list char (cs.map charTree)))
-      (.app (.app (.const `Eq.refl [.succ .zero]) bytes) b))
-
-end Tree
-
-def Table.expand (_ : Table) : Literal → Tree
-  | .nat n => natTree n
-  | .bytes b => Tree.bytesTree b
-  | .str s => Tree.strTree s.toList
-
-namespace Tree
-
-def names : Tree → Set Name
-  | atom _ A => A.names
-  | bvar _ | sort _ | lit _ => ∅
-  | const c _ => {c}
-  | app f a => f.names ∪ a.names
-  | lam A b | pi A b => A.names ∪ b.names
-  | letE A v b => A.names ∪ v.names ∪ b.names
-  | proj S _ e => {S} ∪ e.names
-
-def levelsIn (ps : List Name) : Tree → Bool
-  | atom _ _ | bvar _ | lit _ => true
-  | sort l => l.levelsIn ps
-  | const _ ls => ls.all (·.levelsIn ps)
-  | app f a => f.levelsIn ps && a.levelsIn ps
-  | lam A b | pi A b => A.levelsIn ps && b.levelsIn ps
-  | letE A v b => A.levelsIn ps && v.levelsIn ps && b.levelsIn ps
-  | proj _ _ e => e.levelsIn ps
-
-end Tree
-
-def RawBlock.LevelsOK (b : RawBlock) : Prop :=
-  ∀ x ∈ b.members, x.params.Nodup ∧ x.type.levelsIn x.params
-
-end Soulgem
-
-/-! The translation of raw terms to the theory. A constant becomes a closed term. -/
-
-namespace Soulgem
-
-open Metalean
-
-variable {ζ : Sigs} {ℓ n : Nat}
-
-structure Interp (ζ : Sigs) (ℓ : Nat) where
-  lv : Name → Level ℓ
-  const : Name → List (Level ℓ) → Option (Expr ζ ℓ 0)
-  lit : Literal → Option (Expr ζ ℓ 0)
-  proj : Name → Bool
-
-abbrev Val (ζ : Sigs) (ℓ n : Nat) := Nat × Tree → Option (Expr ζ ℓ n)
-
-def Val.up (v : Val ζ ℓ n) : Val ζ ℓ (n + 1) := fun x => (v x).map Expr.wk
-
-def upBv (bv : List (Expr ζ ℓ n)) : List (Expr ζ ℓ (n + 1)) :=
-  .var (Fin.last n) :: bv.map Expr.wk
-
-/-- `val` reads open variables, `bv` bound ones. -/
-def go (I : Interp ζ ℓ) : {n : Nat} → Val ζ ℓ n → List (Expr ζ ℓ n) → Tree → Option (Expr ζ ℓ n)
-  | _, val, _, .atom k A => val (k, A)
-  | _, _, bv, .bvar i => bv[i]?
-  | _, _, _, .sort l => some (.sort (l.eval I.lv))
-  | _, _, _, .const c ls => (I.const c (ls.map (·.eval I.lv))).map (·.wkClosed)
-  | _, _, _, .lit l => (I.lit l).map (·.wkClosed)
-  | _, val, bv, .app f a => (go I val bv f).bind fun f' => (go I val bv a).map (.app f')
-  | _, val, bv, .lam A b =>
-    (go I val bv A).bind fun A' => (go I val.up (upBv bv) b).map (.lam A')
-  | _, val, bv, .pi A b =>
-    (go I val bv A).bind fun A' => (go I val.up (upBv bv) b).map (.forallE A')
-  | _, val, bv, .letE A v b =>
-    (go I val bv A).bind fun A' => (go I val bv v).bind fun v' =>
-      (go I val.up (upBv bv) b).map (.letE A' v')
-  | _, val, bv, .proj S i e => if I.proj S then (go I val bv e).map (.proj i) else none
-
-abbrev noVal : Val ζ ℓ n := fun _ => none
-
-abbrev Place := Name → Option Nat
-
-structure Blocks (Φ : Table) where
-  entry : {ζ : Sigs} → Env ζ → Place → Name → RawBlock → Option (Σ ι, Inductive ζ ι)
-  term : {ζ : Sigs} → Env ζ → {ι : IndSig} → Head ζ (.inductive ι) → RawBlock → Name →
-    Option (Σ nl, Expr ζ nl 0)
-
-def quotTerm (E : Env ζ) (η : Head ζ .init_quot) (c : Name) : Option (Σ nl, Expr ζ nl 0) :=
-  if c = `Quot then
-    some ⟨1, .lam (.sort (.param 0)) (.lam (Quot.relType (.var 0))
-      (.quot η (.param 0) (.var 0) (.var 1)))⟩
-  else if c = `Quot.mk then
-    some ⟨1, .lam (.sort (.param 0)) (.lam (Quot.relType (.var 0)) (.lam (.var 0)
-      (.quotMk η (.param 0) (.var 0) (.var 1) (.var 2))))⟩
-  else if c = `Quot.lift then
-    some ⟨2, .lam (.sort (.param 0)) (.lam (Quot.relType (.var 0)) (.lam (.sort (.param 1))
-      (.lam (.forallE (.var 0) (.var 2))
-        (.lam (Quot.compatType (E.get η).eqHead (.param 1) (.var 0) (.var 1) (.var 2) (.var 3))
-          (.lam (.quot η (.param 0) (.var 0) (.var 1))
-            (.quotLift η (.param 0) (.param 1) (.var 0) (.var 1) (.var 2) (.var 3) (.var 4)
-              (.var 5)))))))⟩
-  else if c = `Quot.ind then
-    some ⟨1, .lam (.sort (.param 0)) (.lam (Quot.relType (.var 0))
-      (.lam (Quot.motiveType η (.param 0) (.var 0) (.var 1))
-        (.lam (Quot.minorType η (.param 0) (.var 0) (.var 1) (.var 2))
-          (.lam (.quot η (.param 0) (.var 0) (.var 1))
-            (.quotInd η (.param 0) (.var 0) (.var 1) (.var 2) (.var 3) (.var 4))))))⟩
-  else none
-
-variable {Φ : Table} (B : Blocks Φ)
-
-def headTerm (E : Env ζ) (c : Name) : (x : Σ sig, Head ζ sig) → Option (Σ nl, Expr ζ nl 0)
-  | ⟨.const _ nl, η⟩ => if Φ.home c = c then some ⟨nl, .const η .param⟩ else none
-  | ⟨.inductive _, η⟩ =>
-    match Φ.decl (Φ.home c) with
-    | some (.block b) => B.term E η b c
-    | _ => none
-  | ⟨.init_quot, η⟩ => quotTerm E η c
-
-def argLevels {k : Nat} (ls : List (Level ℓ)) (h : ls.length = k) : Param k → Level ℓ :=
-  fun j => ls[j.val]'(proof_omitted)
-
-def atLevels (ls : List (Level ℓ)) (x : Σ nl, Expr ζ nl 0) : Option (Expr ζ ℓ 0) :=
-  if h : ls.length = x.1 then some x.2{argLevels ls h} else none
-
-def trConst (E : Env ζ) (pl : Place) (c : Name) (ls : List (Level ℓ)) : Option (Expr ζ ℓ 0) :=
-  (pl (Φ.home c)).bind fun i => (ζ.lookup i).bind fun x => (headTerm B E c x).bind (atLevels ls)
-
-def canProj (Φ : Table) (pl : Place) (S : Name) : Bool :=
-  (pl (Φ.home S)).isSome && Φ.projects S
-
-def bareInterp (E : Env ζ) (pl : Place) (lv : Name → Level ℓ) : Interp ζ ℓ where
-  lv := lv
-  const := trConst B E pl
-  lit := fun _ => none
-  proj := canProj Φ pl
-
-def trLit (E : Env ζ) (pl : Place) (l : Literal) : Option (Expr ζ 0 0) :=
-  if (Φ.expand l).levelsIn [] then
-    go (bareInterp B E pl fun _ => .zero) noVal [] (Φ.expand l)
-  else none
-
-def interp (E : Env ζ) (pl : Place) (lv : Name → Level ℓ) : Interp ζ ℓ where
-  lv := lv
-  const := trConst B E pl
-  lit := fun l => (trLit B E pl l).map fun e => e{(fun p => p.elim0 : Param 0 → Level ℓ)}
-  proj := canProj Φ pl
-
-def ownLevel (ps : List Name) (u : Name) : Level ps.length :=
-  if h : ps.idxOf u < ps.length then .param ⟨ps.idxOf u, h⟩ else .zero
-
-/-- A term of a record: no free variable, no loose index, no undeclared or repeated level parameter. -/
-def trClosed (E : Env ζ) (pl : Place) (ps : List Name) (t : Tree) : Option (Expr ζ ps.length 0) :=
-  if t.levelsIn ps ∧ ps.Nodup then go (interp B E pl (ownLevel ps)) noVal [] t else none
-
-open Classical in
-noncomputable def eqEntry (Φ : Table) (pl : Place) : Option (Head ζ (.inductive Eq.sig)) :=
-  (pl (Φ.home `Eq)).bind fun i => (ζ.lookup i).bind fun x =>
-    if h : x.1 = .inductive Eq.sig then some (h ▸ x.2) else none
-
-open Classical in
-noncomputable def trEntry (E : Env ζ) (pl : Place) (c : Name) : RawDecl → Option (Σ sig, Entry ζ sig)
-  | .axiom ps A => (trClosed B E pl ps A).map fun A' => ⟨_, .axiom A'⟩
-  | .opaque ps A | .thm ps A => (trClosed B E pl ps A).map fun A' => ⟨_, .opaque A'⟩
-  | .def ps A v => (trClosed B E pl ps A).bind fun A' =>
-      (trClosed B E pl ps v).map fun v' => ⟨_, .def A' v'⟩
-  | .block b => if b.LevelsOK then (B.entry E pl c b).map fun x => ⟨_, .inductive x.2⟩ else none
-  | .quot => (eqEntry Φ pl).map fun η => ⟨_, .quot η Φ.version.legacy⟩
-
-end Soulgem
-
-namespace Metalean
-
-universe u
-
-variable {ζ : Sigs}
-
-namespace Iff
-
-@[reducible] def sig : IndSig :=
-  .mk 0 2 ⟨1, fun _ => 0, fun _ => 1, fun _ _ => 2⟩ (fun _ => true) (fun _ => true) true (ninsts := 0) nofun
-
-@[reducible] def block : Inductive ζ sig where
-  params := #t[.prop, .prop]
-  types := {
-    indices _ := #t[]
-    level := .zero
-    fieldLevel _ _ _ := .zero
-    type _ _
-      | ⟨0, _⟩ => .forallE (.var ⟨0, proof_omitted⟩) (.var ⟨1, proof_omitted⟩)
-      | ⟨1, _⟩ => .forallE (.var ⟨1, proof_omitted⟩) (.var ⟨0, proof_omitted⟩)
-    target _ _ := nofun }
-  inst := nofun
-  forms
-    | none => fun _ _ _ => .const
-    | some g => g.elim0
-
-end Iff
-
-namespace Nonempty
-
-@[reducible] def sig (r : Bool) : IndSig :=
-  .mk 1 1 ⟨1, fun _ => 0, fun _ => 1, fun _ _ => 1⟩ (fun _ => false) (fun _ => r) r (ninsts := 0) nofun
-
-@[reducible] def block (r : Bool) : Inductive ζ (sig r) where
-  params := #t[.sort (.param 0)]
-  types := {
-    indices _ := #t[]
-    level := .zero
-    fieldLevel _ _ _ := .param 0
-    type _ _ _ := .var ⟨0, proof_omitted⟩
-    target _ _ := nofun }
-  inst := nofun
-  forms
-    | none => fun _ _ _ => .const
-    | some g => g.elim0
-
-end Nonempty
-
-namespace ClassicalEnv
-
-variable {r : Bool} {ηeq : Head ζ (.inductive Eq.sig)} {ηquot : Head ζ .init_quot} {ηiff : Head ζ (.inductive Iff.sig)} {η : Head ζ (.inductive (Nonempty.sig r))}
-
-variable (ηeq ηquot) in
-def quotSoundType (l : Level 1) : Expr ζ 1 0 :=
-  let r : Expr ζ 1 5 := .var 1
-  .forallE (.sort (.param ⟨0, by decide⟩)) <|
-    .forallE (.forallE (.var 0) (.forallE (.var 0) .prop)) <|
-      .forallE (.var 0) <|
-        .forallE (.var 0) <|
-          .forallE (.appList (.var 1) [.var 2, .var 3]) <|
-            Quot.eqApp ηeq l
-              (.quot ηquot (.param ⟨0, by decide⟩) (.var 0) r)
-              (.quotMk ηquot (.param ⟨0, by decide⟩) (.var 0) r (.var 2))
-              (.quotMk ηquot (.param ⟨0, by decide⟩) (.var 0) r (.var 3))
-
-variable (ηeq ηiff) in
-def propextType : Expr ζ 0 0 :=
-  .forallE .prop <| .forallE .prop <| .forallE
-      (.ind ηiff 0 nofun ![.var 0, .var 1] nofun) <|
-        Quot.eqApp ηeq .one .prop (.var 0) (.var 1)
-
-variable (η) in
-def classicalChoiceType : Expr ζ 1 0 :=
-  .forallE (.sort (.param 0)) <|
-    .forallE (.ind η 0 (fun _ => .param 0) (fun _ => .var 0) nofun) (.var 0)
-
-end Metalean.ClassicalEnv
-
-namespace Soulgem
-
-open Metalean
-
-@[reducible] def falseSig : IndSig :=
-  .mk 0 0 ⟨1, fun _ => 0, fun _ => 0, fun _ => nofun⟩ (fun _ => false) (fun _ => false) true (ninsts := 0) nofun
-
-@[reducible] def falseBlock {ζ : Sigs} : Inductive ζ falseSig where
-  params := .nil
-  types := {
-    indices _ := .nil
-    level := .zero
-    fieldLevel _ := nofun
-    type _ := nofun
-    target _ := nofun }
-  inst := nofun
-  forms
-    | none => fun _ => nofun
-    | some g => g.elim0
-
-@[reducible] def natSig : IndSig :=
-  .mk 0 0 ⟨1, fun _ => 0, fun _ => 2, fun _ => ![0, 1]⟩ (fun _ => false) (fun _ => false) true (ninsts := 0) nofun
-
-@[reducible] def natBlock {ζ : Sigs} : Inductive ζ natSig where
-  params := .nil
-  types := {
-    indices _ := .nil
-    level := .succ .zero
-    fieldLevel _ _ _ := .succ .zero
-    type _ _ _ := .var ⟨0, proof_omitted⟩
-    target _ _ := nofun }
-  inst := nofun
-  forms
-    | none => fun _ _ _ => .recur ⟨none, 0⟩ nofun
-    | some g => g.elim0
-
-variable {ζ : Sigs} {ℓ n : Nat}
-
-def eqTerm (η : Head ζ (.inductive Eq.sig)) : Expr ζ 1 0 :=
-  .lam (.sort (.param 0)) (.lam (.var 0) (.lam (.var 0)
-    (.ind η 0 (fun _ => .param 0) ![.var 0, .var 1] ![.var 2])))
-
-def iffTerm (η : Head ζ (.inductive Iff.sig)) : Expr ζ 0 0 :=
-  .lam .prop (.lam .prop (.ind η 0 nofun ![.var 0, .var 1] nofun))
-
-def nonemptyTerm {r : Bool} (η : Head ζ (.inductive (Nonempty.sig r))) : Expr ζ 1 0 :=
-  .lam (.sort (.param 0)) (.ind η 0 (fun _ => .param 0) (fun _ => .var 0) nofun)
-
-def falseTerm (η : Head ζ (.inductive falseSig)) : Expr ζ 0 0 :=
-  .ind η 0 nofun nofun nofun
-
-def natTerm (η : Head ζ (.inductive natSig)) : Expr ζ ℓ n :=
-  .ind η 0 nofun nofun nofun
-
-def zeroTerm (η : Head ζ (.inductive natSig)) : Expr ζ ℓ n :=
-  .ctor η 0 0 nofun nofun nofun
-
-def succOf (η : Head ζ (.inductive natSig)) (k : Expr ζ ℓ n) : Expr ζ ℓ n :=
-  .ctor η 0 1 nofun nofun fun _ => k
-
-def succTerm (η : Head ζ (.inductive natSig)) : Expr ζ 0 0 :=
-  .lam (natTerm η) (succOf η (.var 0))
-
-def natMinor (z s : Expr ζ ℓ n) :
-    (g : natSig.Grp) → (t : Fin (natSig.sigOf g).nsorts) → Fin ((natSig.sigOf g).nctors t) → Expr ζ ℓ n
-  | none => fun _ => ![z, s]
-  | some g => g.elim0
-
-def natRecTerm (η : Head ζ (.inductive natSig)) : Expr ζ 1 0 :=
-  .lam (.forallE (natTerm η) (.sort (.param 0)))
-    (.lam (.app (.var 0) (zeroTerm η))
-      (.lam (.forallE (natTerm η) (.forallE (.app (.var 0) (.var 2))
-          (.app (.var 0) (succOf η (.var 2)))))
-        (.lam (natTerm η)
-          (.recr η ⟨none, 0⟩ nofun nofun (.param 0) (fun _ => .var 0) (natMinor (.var 1) (.var 2)) nofun
-            (.var 3)))))
-
-structure Blocks.Std {Φ : Table} (B : Blocks Φ) : Prop where
-  own : ∀ {ζ : Sigs} (E : Env ζ) {ι : IndSig} (η : Head ζ (.inductive ι)) b c x,
-    B.term E η b c = some x → c ∈ b.names
-  eqBlock : ∀ {ζ : Sigs} (E : Env ζ) pl c r, B.entry E pl c (eqRaw Φ.version) = some r → r = ⟨_, Eq.block⟩
-  iffBlock : ∀ {ζ : Sigs} (E : Env ζ) pl c r, B.entry E pl c (iffRaw Φ.version) = some r → r = ⟨_, Iff.block⟩
-  nonemptyBlock : ∀ {ζ : Sigs} (E : Env ζ) pl c r,
-    B.entry E pl c (nonemptyRaw Φ.version) = some r → r = ⟨_, Nonempty.block Φ.version.legacy⟩
-  natBlock : ∀ {ζ : Sigs} (E : Env ζ) pl c r, B.entry E pl c (natRaw Φ.version) = some r → r = ⟨_, natBlock⟩
-  falseBlock : ∀ {ζ : Sigs} (E : Env ζ) pl c r,
-    B.entry E pl c (falseRaw Φ.version) = some r → r = ⟨_, falseBlock⟩
-  eq : ∀ {ζ : Sigs} (E : Env ζ) η x, (E.get η).block = Eq.block →
-    B.term E η (eqRaw Φ.version) `Eq = some x → x = ⟨1, eqTerm η⟩
-  iff : ∀ {ζ : Sigs} (E : Env ζ) η x, (E.get η).block = Iff.block →
-    B.term E η (iffRaw Φ.version) `Iff = some x → x = ⟨0, iffTerm η⟩
-  nonempty : ∀ {ζ : Sigs} (E : Env ζ) η x, (E.get η).block = Nonempty.block Φ.version.legacy →
-    B.term E η (nonemptyRaw Φ.version) `Nonempty = some x → x = ⟨1, nonemptyTerm η⟩
-  false : ∀ {ζ : Sigs} (E : Env ζ) η x, (E.get η).block = Soulgem.falseBlock →
-    B.term E η (falseRaw Φ.version) `False = some x → x = ⟨0, falseTerm η⟩
-  nat : ∀ {ζ : Sigs} (E : Env ζ) η x, (E.get η).block = Soulgem.natBlock →
-    B.term E η (natRaw Φ.version) `Nat = some x → x = ⟨0, natTerm η⟩
-  zero : ∀ {ζ : Sigs} (E : Env ζ) η x, (E.get η).block = Soulgem.natBlock →
-    B.term E η (natRaw Φ.version) `Nat.zero = some x → x = ⟨0, zeroTerm η⟩
-  succ : ∀ {ζ : Sigs} (E : Env ζ) η x, (E.get η).block = Soulgem.natBlock →
-    B.term E η (natRaw Φ.version) `Nat.succ = some x → x = ⟨0, succTerm η⟩
-  natRec : ∀ {ζ : Sigs} (E : Env ζ) η x, (E.get η).block = Soulgem.natBlock →
-    B.term E η (natRaw Φ.version) `Nat.rec = some x → x = ⟨1, natRecTerm η⟩
-
-end Soulgem
-
-namespace Soulgem
-
-open Metalean
-
-variable {Φ : Table} (B : Blocks Φ)
-
-/-- The environments of the file: each entry is the translation of one record, no record twice. -/
-inductive Builds : {ζ : Sigs} → Env ζ → Place → Prop
-  | nil : Builds .nil (fun _ => none)
-  | snoc {ζ : Sigs} {E : Env ζ} {pl : Place} {c : Name} {d : RawDecl} {sig : Sig}
-      {e : Entry ζ sig} :
-      Builds E pl → pl c = none → Φ.decl c = some d → trEntry B E pl c d = some ⟨sig, e⟩ →
-      EntryWF E e → Builds (E.snoc e) (Function.update pl c (some E.size))
-
-end Soulgem
-
-/-! Closed-level derivations of bounded size. `Within A E k` has the rules of `Defeq` at closed levels, sorts up to
-`k`, and only constants and blocks that are typed within `k - 1` at the levels where they are used. -/
-
-namespace Metalean
-
-variable {ζ : Sigs}
-
-abbrev Uses (ζ : Sigs) := ∀ {sig : Sig}, Head ζ sig → (Fin sig.levels → Level 0) → Prop
-
-bounded_copy DefeqIn of Defeq (N : Nat) (G : Uses ζ) where
-  | sortDF => l.eval ![] ≤ N
-  | constDF, delta => G η ls
-  | indDF, ctorDF, projDF => G a₁.head a₁.levels
-  | projCtor, etaStruct => G a.head a.levels
-  | recrDF => G F₁.args.head F₁.args.levels
-  | iota => G F.args.head F.args.levels
-  | quotLiftDF, quotIota => G (E.get η).eqHead fun _ => l₂
-
-variable (E : Env ζ) (N : Nat) (G : Uses ζ)
-
-structure BlockIn {ι : IndSig} (I : Inductive ζ ι) (ls : Fin ι.nlevels → Level 0) : Prop where
-  rule : BlockWF (fun Γ a b t => DefeqIn E N G Γ{ls} a{ls} b{ls} t{ls}) E I
-  insts : ∀ g, G (I.inst g).head (I.inst g).levels{ls}
-
-open ClassicalEnv in
-inductive StandardType : Expr ζ 0 0 → Prop
-  | quotSound {ηeq : Head ζ (.inductive Eq.sig)} {ηquot : Head ζ .init_quot} (us : Fin 1 → Level 0) :
-    (E.get ηeq).block = Eq.block → G ηeq (fun _ => (E.get ηquot).quotLevel (us 0)) →
-    StandardType (quotSoundType ηeq ηquot ((E.get ηquot).quotLevel (.param 0))){us}
-  | propext {ηeq : Head ζ (.inductive Eq.sig)} {ηiff : Head ζ (.inductive Iff.sig)} (us : Fin 0 → Level 0) :
-    (E.get ηeq).block = Eq.block → (E.get ηiff).block = Iff.block →
-    G ηeq (fun _ => .one) → G ηiff us → StandardType (propextType ηeq ηiff){us}
-  | choice {r : Bool} {η : Head ζ (.inductive (Nonempty.sig r))} (us : Fin 1 → Level 0) :
-    (E.get η).block = Nonempty.block r → G η us → StandardType (classicalChoiceType η){us}
-
-/-- The entry `entry` at position `p` is typed at the levels `ls`. The axioms at positions in `A` are assumed. -/
-inductive EntryIn (A : Nat → Prop) (p : Nat) :
-    {sig : Sig} → Entry ζ sig → (Fin sig.levels → Level 0) → Prop
-  | assumed {ℓ : Nat} {t : Expr ζ ℓ 0} {ls : Fin ℓ → Level 0} :
-    A p → EntryIn A p (.axiom t) ls
-  | standard {ℓ : Nat} {t : Expr ζ ℓ 0} {ls : Fin ℓ → Level 0} {T u} :
-    StandardType E G T → DefeqIn E N G .nil t{ls} T (.sort u) → EntryIn A p (.axiom t) ls
-  | opaque {ℓ : Nat} {t : Expr ζ ℓ 0} {ls : Fin ℓ → Level 0} (e : Expr ζ 0 0) :
-    DefeqIn E N G .nil e e t{ls} → EntryIn A p (.opaque t) ls
-  | def {ℓ : Nat} {t e : Expr ζ ℓ 0} {ls : Fin ℓ → Level 0} :
-    DefeqIn E N G .nil e{ls} e{ls} t{ls} → EntryIn A p (.def t e) ls
-  | inductive {ι : IndSig} {I : Inductive ζ ι} {ls : Fin ι.nlevels → Level 0} :
-    BlockIn E N G I ls → EntryIn A p (.inductive I) ls
-  | quot {η : Head ζ (.inductive Eq.sig)} {legacy ls} : EntryIn A p (.quot η legacy) ls
-
-variable (A : Nat → Prop)
-
-def Good : Nat → Uses ζ
-  | 0 => fun _ _ => False
-  | k + 1 => fun η ls => EntryIn E k (Good k) A η.position (E.get η) ls
-
-abbrev Within (k : Nat) {n : Nat} : Ctx ζ 0 0 n → Expr ζ 0 n → Expr ζ 0 n → Expr ζ 0 n → Prop :=
-  DefeqIn E k (Good E A k)
-
-end Metalean
-
-section
-
-universe u
-
-namespace Soulgem
-
-open Metalean ZFSet
-
-variable {Φ : Table}
-
-def Table.Own (Φ : Table) (c : Name) : Prop := Φ.decl (Φ.home c) = Φ.fixed (Φ.home c)
-
-end Soulgem
-
-end
-
-section
-
-universe u
-
-namespace Soulgem
-
-open Metalean ZFSet Filter
-
-variable {Φ : Table} {B : Blocks Φ} {ζ : Sigs} {E : Env ζ} {pl : Place}
-
-/-- What the proof of `φ` needs of `k` universes. No universe of Lean occurs in it. -/
-def Enough (φ : Plain) (k : Nat) : Prop :=
-  ∃ (Φ : Table) (B : Blocks Φ) (ζ : Sigs) (E : Env ζ) (pl : Place) (lv : Name → Level 0) (t A : Expr ζ 0 0),
-    B.Std ∧ Builds B E pl ∧ (∀ c ∈ φ.tree.names, Φ.Own c) ∧ go (interp B E pl lv) noVal ([]) φ.tree = some A ∧
-    Within E (fun _ => False) k .nil t t A ∧
-    (∀ η us, Good E (fun _ => False) k (sig := .inductive natSig) η us) ∧
-    (∀ η us, Good E (fun _ => False) k (sig := .inductive falseSig) η us) ∧
-    ∀ η, Good E (fun _ => False) k (sig := .inductive Eq.sig) η fun _ => .succ .zero
-
-/-- A sentence whose proof needs `n` universes of sets is true. No universe level of Lean occurs in this. -/
-def Upto (n : Nat) : Prop := ∀ φ, Enough φ n → φ.Holds
-
-end Soulgem
-
-end
-
-namespace Soulgem.C.Fin
-
-/-- An accepted input is a file; its theorems without an `UNPROVED` line are true if they are `Plain` sentences (`File.Sound`). Of other
-theorems this does not say that they are proved. -/
-theorem image_sound (universes : ∀ n, Upto n) : Claim (Cpu.Performs image) fun _ => True := proof_omitted
-
-end Soulgem.C.Fin
-
-/-! ## Soulgem.C.Fin.image_claim: the conclusion, 834 lines more -/
-
-namespace Metalean.Var
-
-variable {n : Nat}
-
-instance : DecidableEq (Var n) := inferInstanceAs (DecidableEq (Fin n))
-
-end Metalean.Var
-
-namespace Soulgem.Short
-
-open Metalean
-
-variable {ζ : Sigs}
-
-/-- `E[Γ] ⊢ e₁ ≡ e₂ : t`: `e₁` and `e₂` are equal terms of type `t`. `E[Γ] ⊢ e : t` is `E[Γ] ⊢ e ≡ e : t`. -/
-judgement Defeq (E : Env ζ) {ℓ : Nat} :
-    {n : Nat} → Ctx ζ ℓ 0 n → Expr ζ ℓ n → Expr ζ ℓ n → Expr ζ ℓ n → Prop where
-
-  E[Γ] ⊢ Γ.get v : .sort l
-  ──────────────────── var {n} {Γ : Ctx ζ ℓ 0 n} {v : Metalean.Var n} {l}
-  E[Γ] ⊢ .var v : Γ.get v
-
-  E[Γ] ⊢ e₁ ≡ e₂ : t
-  ──────────────────── symm {n} {Γ : Ctx ζ ℓ 0 n} {e₁ e₂ t}
-  E[Γ] ⊢ e₂ ≡ e₁ : t
-
-  E[Γ] ⊢ e₁ ≡ e₂ : t
-  E[Γ] ⊢ e₂ ≡ e₃ : t
-  ──────────────────── trans {n} {Γ : Ctx ζ ℓ 0 n} {e₁ e₂ e₃ t}
-  E[Γ] ⊢ e₁ ≡ e₃ : t
-
-  ──────────────────── sort {n} {Γ : Ctx ζ ℓ 0 n} {l}
-  E[Γ] ⊢ .sort l : .sort (.succ l)
-
-  ──────────────────── const {n nlevels kind} {Γ : Ctx ζ ℓ 0 n} {η : Head ζ (.const kind nlevels)} {ls}
-  E[Γ] ⊢ .const η ls : (E.get η).constType{ls}.wkClosed
-
-  a₁.head = a₂.head
-  a₁.levels = a₂.levels
-  ∀ p, E[Γ] ⊢ a₁.params p ≡ a₂.params p : (a₁.block E).paramType a₁.levels a₁.params p
-  ∀ i, E[Γ] ⊢ is₁ i ≡ is₂ i : (a₁.block E).indexType a₁.levels s a₁.params is₁ i
-  ──────────────────── ind {n} {Γ : Ctx ζ ℓ 0 n} {ι} {a₁ a₂ : IndArgs ζ ℓ n ι} {s is₁ is₂}
-  E[Γ] ⊢ a₁.ind s is₁ ≡ a₂.ind s is₂ : .sort (a₁.block E).level{a₁.levels}
-
-  a₁.head = a₂.head
-  a₁.levels = a₂.levels
-  ∀ p, E[Γ] ⊢ a₁.params p ≡ a₂.params p : (a₁.block E).paramType a₁.levels a₁.params p
-  ∀ f, E[Γ] ⊢ fs₁ f ≡ fs₂ f : a₁.fieldType E s c fs₁ f
-  ──────────────────── ctor {n} {Γ : Ctx ζ ℓ 0 n} {ι} {a₁ a₂ : IndArgs ζ ℓ n ι} {s c fs₁ fs₂}
-  E[Γ] ⊢ a₁.ctor s c fs₁ ≡ a₂.ctor s c fs₂ : a₁.ind s (a₁.target E s c fs₁)
-
-  (a₁.block E).ProjAllowed s c f a₁.levels
-  a₁.head = a₂.head
-  a₁.levels = a₂.levels
-  ∀ p, E[Γ] ⊢ a₁.params p ≡ a₂.params p : (a₁.block E).paramType a₁.levels a₁.params p
-  E[Γ] ⊢ maj₁ ≡ maj₂ : a₁.ind s h.indices
-  ──────────────────── proj {n} {Γ : Ctx ζ ℓ 0 n} {ι}
-    {a₁ a₂ : IndArgs ζ ℓ n ι} {s c f maj₁ maj₂} (h : Projectible ι s c)
-  E[Γ] ⊢ .proj (Fin.val f) maj₁ ≡ .proj (Fin.val f) maj₂ : a₁.projType E s c maj₁ f
-
-  (a.block E).ProjAllowed s c f a.levels
-  ∀ p, E[Γ] ⊢ a.params p : (a.block E).paramType a.levels a.params p
-  ∀ j, E[Γ] ⊢ fs j : a.fieldType E s c fs j
-  ──────────────────── projCtor {n} {Γ : Ctx ζ ℓ 0 n} {ι}
-    {a : IndArgs ζ ℓ n ι} {s c f fs} (h : Projectible ι s c)
-  E[Γ] ⊢ .proj (Fin.val f) (a.ctor s c fs) ≡ fs f : a.projType E s c (a.ctor s c fs) f
-
-  F₁.args.head = F₂.args.head
-  F₁.args.levels = F₂.args.levels
-  ∀ p, E[Γ] ⊢ F₁.args.params p ≡ F₂.args.params p :
-    (F₁.args.block E).paramType F₁.args.levels F₁.args.params p
-  F₁.level = F₂.level
-  (F₁.args.block E).RecAllowed F₁.level
-  ∀ k, E[Γ] ⊢ F₁.motive k ≡ F₂.motive k : F₁.motiveType E k
-  ∀ g s c, E[Γ] ⊢ F₁.minor g s c ≡ F₂.minor g s c : F₁.minorType E g s c
-  ∀ i, E[Γ] ⊢ is₁ i ≡ is₂ i : ((F₁.args.grp E k.1).block E).indexType
-    (F₁.args.grp E k.1).levels k.2 (F₁.args.grp E k.1).params is₁ i
-  E[Γ] ⊢ maj₁ ≡ maj₂ : (F₁.args.grp E k.1).ind k.2 is₁
-  ──────────────────── recr {n} {Γ : Ctx ζ ℓ 0 n} {ι} {F₁ F₂ : Eliminator ζ ℓ n ι} {k is₁ is₂ maj₁ maj₂}
-  E[Γ] ⊢ F₁.apply k is₁ maj₁ ≡ F₂.apply k is₂ maj₂ :
-    Inductive.motiveResult (F₁.motive k) is₁ maj₁
-
-  E[Γ] ⊢ f₁ ≡ f₂ : .forallE t t'
-  E[Γ] ⊢ a₁ ≡ a₂ : t
-  ──────────────────── app {n} {Γ : Ctx ζ ℓ 0 n} {f₁ f₂ a₁ a₂ t t'}
-  E[Γ] ⊢ .app f₁ a₁ ≡ .app f₂ a₂ : t'.inst a₁
-
-  E[Γ] ⊢ t₁ ≡ t₂ : .sort l
-  E[Γ.snoc t₁] ⊢ e₁' ≡ e₂' : t'
-  ──────────────────── lam {n} {Γ : Ctx ζ ℓ 0 n} {l t₁ t₂ e₁' e₂' t'}
-  E[Γ] ⊢ .lam t₁ e₁' ≡ .lam t₂ e₂' : .forallE t₁ t'
-
-  E[Γ] ⊢ t₁ ≡ t₂ : .sort l₁
-  E[Γ.snoc t₁] ⊢ t₁' ≡ t₂' : .sort l₂
-  ──────────────────── forallE {n} {Γ : Ctx ζ ℓ 0 n} {l₁ l₂ t₁ t₂ t₁' t₂'}
-  E[Γ] ⊢ .forallE t₁ t₁' ≡ .forallE t₂ t₂' : .sort (.imax l₁ l₂)
-
-  E[Γ] ⊢ t₁ ≡ t₂ : .sort l
-  E[Γ] ⊢ e₁ ≡ e₂ : t₁
-  ──────────────────── conv {n} {Γ : Ctx ζ ℓ 0 n} {l e₁ e₂ t₁ t₂}
-  E[Γ] ⊢ e₁ ≡ e₂ : t₂
-
-  E[Γ.snoc t] ⊢ e' : t'
-  E[Γ] ⊢ e : t
-  ──────────────────── beta {n} {Γ : Ctx ζ ℓ 0 n} {e t e' t'}
-  E[Γ] ⊢ .app (.lam t e') e ≡ e'.inst e : t'.inst e
-
-  E[Γ] ⊢ v : t
-  E[Γ] ⊢ e'.inst v : r
-  ──────────────────── zeta {n} {Γ : Ctx ζ ℓ 0 n} {t v r e'}
-  E[Γ] ⊢ .letE t v e' ≡ e'.inst v : r
-
-  E[Γ] ⊢ e : .forallE t t'
-  ──────────────────── eta {n} {Γ : Ctx ζ ℓ 0 n} {e t t'}
-  E[Γ] ⊢ .lam t (.app e.wk (.var (Fin.last n))) ≡ e : .forallE t t'
-
-  ∀ p, E[Γ] ⊢ a.params p : (a.block E).paramType a.levels a.params p
-  E[Γ] ⊢ maj : a.ind s is
-  ──────────────────── etaStruct {n} {Γ : Ctx ζ ℓ 0 n} {ι}
-    {a : IndArgs ζ ℓ n ι} {s c is maj} (h : IsStructure ι s c)
-  E[Γ] ⊢ a.rebuild s c maj ≡ maj : a.ind s is
-
-  E[Γ] ⊢ p : .prop
-  E[Γ] ⊢ h₁ : p
-  E[Γ] ⊢ h₂ : p
-  ──────────────────── proofIrrel {n} {Γ : Ctx ζ ℓ 0 n} {p h₁ h₂}
-  E[Γ] ⊢ h₁ ≡ h₂ : p
-
-  (F.args.block E).LargeElim
-  ∀ p, E[Γ] ⊢ F.args.params p : (F.args.block E).paramType F.args.levels F.args.params p
-  ∀ k, E[Γ] ⊢ F.motive k : F.motiveType E k
-  ∀ g s c, E[Γ] ⊢ F.minor g s c : F.minorType E g s c
-  ∀ f, E[Γ] ⊢ fs f : (F.args.grp E g).fieldType E s c fs f
-  E[Γ] ⊢ F.iotaRhs E g s c fs : F.iotaType E g s c fs
-  ──────────────────── iota {n} {Γ : Ctx ζ ℓ 0 n} {ι} {F : Eliminator ζ ℓ n ι} {g s c fs}
-  E[Γ] ⊢ F.iotaLhs E g s c fs ≡ F.iotaRhs E g s c fs : F.iotaType E g s c fs
-
-  E[Γ] ⊢ α₁ ≡ α₂ : .sort l
-  E[Γ] ⊢ r₁ ≡ r₂ : Quot.relType α₁
-  ──────────────────── quot {n} {Γ : Ctx ζ ℓ 0 n} {η : Head ζ .init_quot} {l α₁ α₂ r₁ r₂}
-  E[Γ] ⊢ .quot η l α₁ r₁ ≡ .quot η l α₂ r₂ : .sort ((E.get η).quotLevel l)
-
-  E[Γ] ⊢ α₁ ≡ α₂ : .sort l
-  E[Γ] ⊢ r₁ ≡ r₂ : Quot.relType α₁
-  E[Γ] ⊢ a₁ ≡ a₂ : α₁
-  ──────────────────── quotMk {n} {Γ : Ctx ζ ℓ 0 n} {η : Head ζ .init_quot} {l α₁ α₂ r₁ r₂ a₁ a₂}
-  E[Γ] ⊢ .quotMk η l α₁ r₁ a₁ ≡ .quotMk η l α₂ r₂ a₂ : .quot η l α₁ r₁
-
-  E[Γ] ⊢ α₁ ≡ α₂ : .sort l₁
-  E[Γ] ⊢ r₁ ≡ r₂ : Quot.relType α₁
-  E[Γ] ⊢ β₁ ≡ β₂ : .sort l₂
-  E[Γ] ⊢ f₁ ≡ f₂ : .forallE α₁ β₁.wk
-  E[Γ] ⊢ h₁ ≡ h₂ : Quot.compatType (E.get η).eqHead l₂ α₁ r₁ β₁ f₁
-  E[Γ] ⊢ a₁ ≡ a₂ : .quot η l₁ α₁ r₁
-  ──────────────────── quotLift {n} {Γ : Ctx ζ ℓ 0 n} {η : Head ζ .init_quot}
-    {l₁ l₂ α₁ α₂ r₁ r₂ β₁ β₂ f₁ f₂ h₁ h₂ a₁ a₂}
-  E[Γ] ⊢ .quotLift η l₁ l₂ α₁ r₁ β₁ f₁ h₁ a₁ ≡
-    .quotLift η l₁ l₂ α₂ r₂ β₂ f₂ h₂ a₂ : β₁
-
-  E[Γ] ⊢ α₁ ≡ α₂ : .sort l
-  E[Γ] ⊢ r₁ ≡ r₂ : Quot.relType α₁
-  E[Γ] ⊢ β₁ ≡ β₂ : Quot.motiveType η l α₁ r₁
-  E[Γ] ⊢ f₁ ≡ f₂ : Quot.minorType η l α₁ r₁ β₁
-  E[Γ] ⊢ a₁ ≡ a₂ : .quot η l α₁ r₁
-  ──────────────────── quotInd {n} {Γ : Ctx ζ ℓ 0 n} {η : Head ζ .init_quot}
-    {l α₁ α₂ r₁ r₂ β₁ β₂ f₁ f₂ a₁ a₂}
-  E[Γ] ⊢ .quotInd η l α₁ r₁ β₁ f₁ a₁ ≡ .quotInd η l α₂ r₂ β₂ f₂ a₂ : .app β₁ a₁
-
-  E[Γ] ⊢ α : .sort l₁
-  E[Γ] ⊢ r : Quot.relType α
-  E[Γ] ⊢ β : .sort l₂
-  E[Γ] ⊢ f : .forallE α β.wk
-  E[Γ] ⊢ h : Quot.compatType (E.get η).eqHead l₂ α r β f
-  E[Γ] ⊢ a : α
-  ──────────────────── quotIota {n} {Γ : Ctx ζ ℓ 0 n} {η : Head ζ .init_quot} {l₁ l₂ α r β f h a}
-  E[Γ] ⊢ .quotLift η l₁ l₂ α r β f h (.quotMk η l₁ α r a) ≡ .app f a : β
-
-  ──────────────────── delta {n nlevels : Nat} {Γ : Ctx ζ ℓ 0 n} {η : Head ζ (.const .def nlevels)} {ls}
-  E[Γ] ⊢ .const η ls ≡ (E.get η).defValue{ls}.wkClosed : (E.get η).constType{ls}.wkClosed
-
-end Soulgem.Short
-
-namespace Metalean
-
-open Relation
-
-variable {ζ : Sigs}
-
-inductive Frame (ζ : Sigs) (ℓ n : Nat) where
-  | app (a : Expr ζ ℓ n)
-  | proj (idx : Nat)
-  | recr {ι : IndSig} (F : Eliminator ζ ℓ n ι) (k : ι.Cls) (is : Subst ζ ℓ (ι.ar k) n)
-  | quotLift (η : Head ζ .init_quot) (l₁ l₂ : Level ℓ) (α r β f h : Expr ζ ℓ n)
-  | quotInd (η : Head ζ .init_quot) (l : Level ℓ) (α r β f : Expr ζ ℓ n)
-
-def Frame.plug {ℓ n : Nat} (e : Expr ζ ℓ n) : Frame ζ ℓ n → Expr ζ ℓ n
-  | .app a => .app e a
-  | .proj idx => .proj idx e
-  | .recr F k is => F.apply k is e
-  | .quotLift η l₁ l₂ α r β f h => .quotLift η l₁ l₂ α r β f h e
-  | .quotInd η l α r β f => .quotInd η l α r β f e
-
-set_option hygiene false in
-notation:65 E " ⊢ " e₁ " ⤳ " e₂:lead => WHRed E e₁ e₂
-
-judgement WHRed (E : Env ζ) {ℓ : Nat} :
-    {n : Nat} → Expr ζ ℓ n → Expr ζ ℓ n → Prop where
-
-  E ⊢ e₁ ⤳ e₂
-  ──────────────────── frame {n} {e₁ e₂ : Expr ζ ℓ n} (K : Frame ζ ℓ n)
-  E ⊢ K.plug e₁ ⤳ K.plug e₂
-
-  ──────────────────── beta {n} {t a : Expr ζ ℓ n} {e' : Expr ζ ℓ (n + 1)}
-  E ⊢ .app (.lam t e') a ⤳ e'.inst a
-
-  ──────────────────── zeta {n} {t v : Expr ζ ℓ n} {e' : Expr ζ ℓ (n + 1)}
-  E ⊢ .letE t v e' ⤳ e'.inst v
-
-  ──────────────────── delta {n nlevels : Nat} {η : Head ζ (.const .def nlevels)} {ls}
-  E ⊢ .const η (n := n) ls ⤳ (E.get η).defValue{ls}.wkClosed
-
-  ──────────────────── proj {n : Nat} {ι : IndSig} {η : Head ζ (.inductive ι)}
-    {s : Fin ι.nsorts} {c : Fin (ι.nctors s)} {f : Fin (ι.nfields s c)}
-    {ls : Fin ι.nlevels → Level ℓ} {ps : Subst ζ ℓ ι.nparams n} {fs}
-  E ⊢ .proj f.val (.ctor η s c ls ps fs) ⤳ fs f
-
-  ──────────────────── iota {n : Nat} {ι : IndSig} {F : Eliminator ζ ℓ n ι} {g : ι.Grp}
-    {s : Fin (ι.sigOf g).nsorts} {c : Fin ((ι.sigOf g).nctors s)}
-    {ls : Fin (ι.sigOf g).nlevels → Level ℓ} {ps : Subst ζ ℓ (ι.sigOf g).nparams n}
-    {is : Subst ζ ℓ ((ι.sigOf g).nindices s) n} {fs : Subst ζ ℓ ((ι.sigOf g).nfields s c) n}
-  E ⊢ F.apply ⟨g, s⟩ is (.ctor (F.args.grp E g).head s c ls ps fs) ⤳ F.iotaRhs E g s c fs
-
-  ──────────────────── quotIota {n : Nat} {η : Head ζ .init_quot}
-    {l₁ l₁' l₂ : Level ℓ} {α α' r r' β f h a : Expr ζ ℓ n}
-  E ⊢ .quotLift η l₁ l₂ α r β f h (.quotMk η l₁' α' r' a) ⤳ f.app a
-
-  ──────────────────── quotIndIota {n : Nat} {η : Head ζ .init_quot}
-    {l l' : Level ℓ} {α α' r r' β f a : Expr ζ ℓ n}
-  E ⊢ .quotInd η l α r β f (.quotMk η l' α' r' a) ⤳ f.app a
-
-end Metalean
-
-namespace Metalean
-
-variable {ζ : Sigs} {E : Env ζ} {ℓ n : Nat} {ι : IndSig}
-
-namespace IndArgs
-
-variable (a : IndArgs ζ ℓ n ι)
-
-variable (s : Fin ι.nsorts)
-
-abbrev majorPi (E : Env ζ) (a : IndArgs ζ ℓ n ι) (s : Fin ι.nsorts) (l : Level ℓ) : Expr ζ ℓ n :=
-  (((a.block E).indexTele a.levels s a.params).snoc
-    ((a.subst (Subst.wkN _)).ind s (Expr.boundVars n _ 0))).pi (.sort l)
-
-end Metalean.IndArgs
-
-section
-
-universe u v w
-
-namespace List
-
-variable {α : Type u}
-
-protected def sigma {β : α → Type v} (l : List α) (f : ∀ a, List (β a)) : List ((a : α) × β a) :=
-  l.flatMap fun a => (f a).map (Sigma.mk a)
-
-end List
-
-end
-
-namespace Soulgem
-
-def RawLevel.subst (ps : List Name) (ls : List RawLevel) : RawLevel → RawLevel
-  | zero => zero
-  | succ a => succ (a.subst ps ls)
-  | max a b => max (a.subst ps ls) (b.subst ps ls)
-  | imax a b => imax (a.subst ps ls) (b.subst ps ls)
-  | param u => ls.getD (ps.idxOf u) (param u)
-
-def Flags.version : Flags → Version | v310 _ => .v310 | v320 .. => .v320
-
-namespace RawBlock
-
-def params (b : RawBlock) : List Name := (b.types.head?.map (·.params)).getD []
-
-def nparams (b : RawBlock) : Nat := (b.types.head?.map (·.nparams)).getD 0
 
 def ctorsOf (b : RawBlock) (t : Name) : List Ctor := b.ctors.filter fun k => k.induct = t
 
@@ -4595,7 +1774,7 @@ def isK (b : RawBlock) : Option Bool :=
 /-- Whether its recursors go into every sort, in format 3.2.0 -/
 def isLarge (b : RawBlock) : Option Bool := b.flags.bind fun | .v320 _ _ _ _ l => some l | .v310 _ => none
 
-/-- The level parameters of its recursor `r`: one more than the block has, if it goes into every sort. -/
+/-- The level parameters of its recursor `r`. The flags of format 3.2.0 say how many; in format 3.1.0 they are as stated. -/
 def recParams (b : RawBlock) (r : Recursor) : List Name :=
   match b.isLarge with
   | some true => r.params.headD .anonymous :: b.params
@@ -4628,6 +1807,8 @@ structure Agrees (b : RawBlock) : Prop where
 
 end RawBlock
 
+def quotNames : List Name := [`Quot, `Quot.mk, `Quot.lift, `Quot.ind]
+
 def quotType (v : Version) (c : Name) : Option (List Name × Tree) :=
   let u : RawLevel := .param `u
   let v' : RawLevel := .param `v
@@ -4648,17 +1829,6 @@ def quotType (v : Version) (c : Name) : Option (List Name × Tree) :=
       (.pi (.pi (.bvar 2) (.app (.bvar 1) (.app (.app (.app (.const `Quot.mk [u]) (.bvar 3))
         (.bvar 2)) (.bvar 0)))) (.pi (quot 3 2) (.app (.bvar 2) (.bvar 0)))))))
   else none
-
-end Soulgem
-
-namespace Soulgem
-
-def distinct : List Lean.Name → Std.HashSet Lean.Name → Bool
-  | [], _ => true
-  | a :: l, s => !s.contains a && distinct l (s.insert a)
-
-instance (priority := high) (l : List Lean.Name) : Decidable l.Nodup :=
-  decidable_of_iff (distinct l ∅ = true) (proof_omitted)
 
 end Soulgem
 
@@ -4685,107 +1855,87 @@ def fixedQuot (v : Version) (q : Const × QuotKind) : Prop :=
 
 end Soulgem
 
-namespace Metalean
+/-! The safe declarations of a file as a theory is given them. -/
 
-variable {ζ : Sigs} {E : Env ζ} {ℓ k : Nat}
+namespace Soulgem.Short
 
-namespace IndSig
+def leanIff (v : Version) : RawBlock :=
+  let prop : Tree := .sort .zero
+  let b := Tree.bvar
+  let arrow (i j : Nat) : Tree := .pi (b i) (b j)
+  let iff (i j : Nat) : Tree := .app (.app (.const `Iff []) (b i)) (b j)
+  let motive : Tree := .pi (iff 1 0) (.sort (.param `u))
+  let minor : Tree := .pi (arrow 2 2) (.pi (arrow 2 4)
+    (.app (b 2) (.app (.app (.app (.app (.const `Iff.intro []) (b 4)) (b 3)) (b 1)) (b 0))))
+  ⟨[⟨⟨`Iff, [], .pi prop (.pi prop prop)⟩, 2, 0, [`Iff], [`Iff.intro], 0, false, false,
+      match v with | .v310 => .v310 false | .v320 => .v320 false false true true true⟩],
+   [⟨⟨`Iff.intro, [], .pi prop (.pi prop (.pi (arrow 1 1) (.pi (arrow 1 3) (iff 3 2))))⟩, `Iff, 0, 2, 2, false⟩],
+   [⟨⟨`Iff.rec, [`u], .pi prop (.pi prop (.pi motive (.pi minor (.pi (iff 3 2) (.app (b 2) (b 0))))))⟩, [`Iff],
+      2, 0, 1, 1, [⟨`Iff.intro, 2, .lam prop (.lam prop (.lam motive (.lam minor (.lam (arrow 3 3) (.lam (arrow 3 5)
+        (.app (.app (b 2) (b 1)) (b 0)))))))⟩], false, false⟩]⟩
 
-variable (ι : IndSig)
+def quotUnit : Decl := .quot ⟨`Quot, [], .const `Eq []⟩ .type
 
-def classes : List ι.Cls := (none :: (List.finRange ι.ninsts).map some).sigma fun _ => List.finRange _
+def declares : Decl → List Name
+  | .inductive ts cs rs => RawBlock.names ⟨ts, cs, rs⟩
+  | .quot .. => quotNames
+  | d => d.names
 
-abbrev Minor := (k : ι.Cls) × Fin ((ι.sigOf k.1).nctors k.2)
+/-- `u` is what the theory is given of the declaration `d`. `RawBlock.filled` and `ReadsBlock` bound the fields of a block and do not fix
+them all. Free are, for example, `isReflexive`, `isImpredicative` of a proposition whose fields are all proofs, rights that a record does
+not claim, how the recursors are spelled, and, since names of binders are dropped, whether a container that occurs twice counts once or
+twice in `numNested` and in the recursors. One of the four quotient records may stand for all. Of a plain constant, `all` and the hints are
+not read. -/
+inductive Given (v : Version) : Decl → Decl → Prop
+  | axiom {c u} : Given v (.axiom c u) (.axiom c u)
+  | def {c x h s l} : Given v (.def c x h s l) (.def c x h s l)
+  | opaque {c x u l} : Given v (.opaque c x u l) (.opaque c x u l)
+  | thm {c x l} : Given v (.thm c x l) (.thm c x l)
+  | quot {c k} : fixedQuot v (c, k) → Given v (.quot c k) quotUnit
+  | block {ts cs rs ts' cs' rs'} : ts' ≠ [] → (∀ t ∈ ts, t.flags.version = v) →
+      RawBlock.Agrees ⟨ts', cs', rs'⟩ → ts'.Perm ts → cs'.Perm cs → rs'.Perm rs →
+      Given v (.inductive ts cs rs) (.inductive ts' cs' rs')
 
-def minors : List ι.Minor := ι.classes.sigma fun _ => List.finRange _
+/-- `us` is what the theory is given of the safe declarations of the file. No name is declared twice. An inductive record that declares
+nothing is left out. -/
+structure Units (f : File) (v : Version) (us : List Decl) : Prop where
+  version : f.version = some v
+  once : (f.decls.flatMap Decl.names).Nodup ∧ (us.flatMap declares).Nodup
+  all : ∀ d ∈ f.decls, d.isSafe → d.names ≠ [] → ∃ u ∈ us, Given v d u
+  only : ∀ u ∈ us, ∃ d ∈ f.decls, d.isSafe ∧ Given v d u
 
-theorem mem_classes (k : ι.Cls) : k ∈ ι.classes := proof_omitted
+def Closed (S : List Decl) : Prop := ∀ u ∈ S, ∀ a ∈ u.uses, ∃ w ∈ S, a ∈ declares w
 
-theorem mem_minors (c : ι.Minor) : c ∈ ι.minors := proof_omitted
+end Soulgem.Short
 
-abbrev nmotives : Nat := ι.classes.length
+namespace Soulgem.Tree
 
-abbrev nminors : Nat := ι.minors.length
-
-def classPos (k : ι.Cls) : Fin ι.nmotives := ⟨ι.classes.idxOf k, List.idxOf_lt_length_of_mem (ι.mem_classes k)⟩
-
-def minorPos (c : ι.Minor) : Fin ι.nminors := ⟨ι.minors.idxOf c, List.idxOf_lt_length_of_mem (ι.mem_minors c)⟩
-
-abbrev nbefore : Nat := ι.nparams + ι.nmotives + ι.nminors
-
-end IndSig
-
-variable {ι : IndSig} (E) (η : Head ζ (.inductive ι))
-
-abbrev Head.own (ls : Fin ι.nlevels → Level ℓ) : IndArgs ζ ℓ ι.nparams ι := ⟨η, ls, Subst.id⟩
-
-def Head.formerCtx (s : Fin ι.nsorts) : Ctx ζ ι.nlevels 0 (ι.nparams + ι.nindices s) :=
-  (E.get η).block.params ++ (E.get η).block.indices s
-
-def Head.formerTerm (s : Fin ι.nsorts) : Expr ζ ι.nlevels 0 :=
-  (η.formerCtx E s).lam (((η.own .param).subst (Subst.wkN _)).ind s (Expr.boundVars _ _ 0))
-
-def Head.ctorCtx (s : Fin ι.nsorts) (c : Fin (ι.nctors s)) :
-    Ctx ζ ι.nlevels 0 (ι.nparams + ι.nfields s c) :=
-  (E.get η).block.params ++ (η.own .param).fieldTele E s c
-
-def Head.ctorTerm (s : Fin ι.nsorts) (c : Fin (ι.nctors s)) : Expr ζ ι.nlevels 0 :=
-  (η.ctorCtx E s c).lam (((η.own .param).subst (Subst.wkN _)).ctor s c (Expr.boundVars _ _ 0))
-
-section
-
-variable (ls : Fin ι.nlevels → Level ℓ) (u : Level ℓ)
-
-def Head.motiveCtx : Ctx ζ ℓ 0 (ι.nparams + ι.nmotives) :=
-  (E.get η).block.params{ls} ++ Ctx.ofTypes fun i : Fin ι.nmotives =>
-    ((η.own ls).grp E ι.classes[i.val].1).majorPi E ι.classes[i.val].2 u
-
-def Head.motives : Eliminator ζ ℓ (ι.nparams + ι.nmotives) ι where
-  args := (η.own ls).subst (Subst.wkN _)
-  level := u
-  motive k := .var ((ι.classPos k).natAdd _)
-  minor _ _ _ := .prop
-
-def Head.elimCtx : Ctx ζ ℓ 0 ι.nbefore :=
-  η.motiveCtx E ls u ++ Ctx.ofTypes fun i : Fin ι.nminors =>
-    (η.motives ls u).minorType E ι.minors[i.val].1.1 ι.minors[i.val].1.2 ι.minors[i.val].2
-
-def Head.elim : Eliminator ζ ℓ ι.nbefore ι where
-  args := ((η.own ls).subst (Subst.wkN _)).subst (Subst.wkN _)
-  level := u
-  motive k := .var (((ι.classPos k).natAdd _).castAdd _)
-  minor g s c := .var ((ι.minorPos ⟨⟨g, s⟩, c⟩).natAdd _)
-
-def Head.recCtx (k : ι.Cls) : Ctx ζ ℓ 0 (ι.nbefore + ι.ar k + 1) :=
-  let a := (η.elim ls u).args.grp E k.1
-  (η.elimCtx E ls u ++ (a.block E).indexTele a.levels k.2 a.params).snoc
-    ((a.subst (Subst.wkN _)).ind k.2 (Expr.boundVars _ _ 0))
-
-def Head.recTerm (k : ι.Cls) : Expr ζ ℓ 0 :=
-  (η.recCtx E ls u k).lam (((η.elim ls u).subst (Subst.wkN (ι.ar k + 1))).apply k
-    (fun i => .var ((i.natAdd _).castSucc)) (.var (Fin.last _)))
-
-def Head.ruleTerm (g : ι.Grp) (s : Fin (ι.sigOf g).nsorts) (c : Fin ((ι.sigOf g).nctors s)) : Expr ζ ℓ 0 :=
-  (η.elimCtx E ls u ++ ((η.elim ls u).args.grp E g).fieldTele E s c).lam
-    (((η.elim ls u).subst (Subst.wkN _)).iotaRhs E g s c (Expr.boundVars _ _ 0))
-
-end
-
-def Head.grp (E : Env ζ) (η : Head ζ (.inductive ι)) : (g : ι.Grp) → Head ζ (.inductive (ι.sigOf g))
-  | none => η
-  | some g => ((E.get η).block.inst g).head
-
-end Metalean
-
-namespace Soulgem
-
-open Metalean
-
-namespace Tree
+def names : Tree → Set Name
+  | atom _ A => A.names
+  | bvar _ | sort _ | lit _ => ∅
+  | const c _ => {c}
+  | app f a => f.names ∪ a.names
+  | lam A b | pi A b => A.names ∪ b.names
+  | letE A v b => A.names ∪ v.names ∪ b.names
+  | proj S _ e => {S} ∪ e.names
 
 def apps (f : Tree) (as : List Tree) : Tree := as.foldl app f
 
 end Soulgem.Tree
+
+/-! Terms without their first binders. -/
+
+namespace Soulgem
+
+def Tree.cut : Nat → Tree → Option (Tree × Tree)
+  | 0, t => some (.sort .zero, t)
+  | k + 1, .pi A b => (b.cut k).map fun x => (.pi A x.1, x.2)
+  | _ + 1, _ => none
+
+/-- `t` without the parameters of the block `b`. -/
+def RawBlock.rest (b : RawBlock) (t : Tree) : Tree := ((t.cut b.nparams).map Prod.snd).getD (.sort .zero)
+
+end Soulgem
 
 namespace Soulgem.Tree
 
@@ -4819,11 +1969,6 @@ def spine : Tree → List Tree → Tree × List Tree
 
 end Tree
 
-def Tree.cut : Nat → Tree → Option (Tree × Tree)
-  | 0, t => some (.sort .zero, t)
-  | k + 1, .pi A b => (b.cut k).map fun x => (.pi A x.1, x.2)
-  | _ + 1, _ => none
-
 instance Tree.decNames (n : Name) : ∀ t : Tree, Decidable (n ∈ t.names)
   | .atom _ A => decNames n A
   | .bvar _ | .sort _ | .lit _ => .isFalse id
@@ -4836,17 +1981,11 @@ instance Tree.decNames (n : Name) : ∀ t : Tree, Decidable (n ∈ t.names)
 def Tree.ownApp (S : Name) (ps : List Name) (np d : Nat) : Tree :=
   Tree.apps (.const S (ps.map .param)) ((List.range np).map fun i => .bvar (d - 1 - i))
 
-def RawBlock.rest (b : RawBlock) (t : Tree) : Tree := ((t.cut b.nparams).map Prod.snd).getD (.sort .zero)
-
 end Soulgem
 
 /-! A nested block as a mutual one: every container at parameters that name the block becomes a type of its own. -/
 
-namespace Soulgem
-
-open Metalean
-
-namespace RawLevel
+namespace Soulgem.RawLevel
 
 def base : RawLevel → RawLevel × Nat
   | succ a => (a.base.1, a.base.2 + 1)
@@ -4939,8 +2078,8 @@ variable (find : Name → Option RawBlock) (b : RawBlock)
 
 def auxName (p : Nat) : Name := (b.typeNames.headD .anonymous).str s!"rec_{p + 1}"
 
-/-- The name of the first recursor. Neither the constructors nor earlier declarations have it, so its projections can serve as marks: `.proj b.mark k t` stands
-for `t` with something that Lean compares and the records leave out, the name or kind of a binder, at its type, or an annotation. -/
+/-- The name of the first recursor. Neither the constructors nor earlier declarations have it, so its projections can serve as marks:
+`.proj b.mark k t` stands for `t` with something that the records leave out, the name or kind of a binder, at its type, or an annotation. -/
 def mark : Name := (b.typeNames.headD .anonymous).str "rec"
 
 def nestAt (d : Nat) (t : Tree) : Option (Nest × Nat × List Tree) :=
@@ -4991,541 +2130,1015 @@ def unnestedTypes (L : List Nest) : List (Name × Tree) :=
 
 end Soulgem.RawBlock
 
-namespace Metalean
-
-variable {ζ : Sigs} {ℓ : Nat}
-
-/-- A step at the head. The major premise of a recursor may be replaced by an equal term: by any if it reads no variable of `N`, and else by the
-constructor at its projections. -/
-inductive HeadStep (J : TypingRel ζ ℓ) (E : Env ζ) {n : Nat} (Γ : Ctx ζ ℓ 0 n) (N : Var n → Prop) : Expr ζ ℓ n → Expr ζ ℓ n → Prop
-  | red {t u} : WHRed E t u → HeadStep J E Γ N t u
-  | major {ι} {F : Eliminator ζ ℓ n ι} {k is x y A} : J Γ x y A → x.Only (¬ N ·) ∨ (∃ c, y = (F.args.grp E k.1).rebuild k.2 c x) →
-      HeadStep J E Γ N (F.apply k is x) (F.apply k is y)
-  | frame {t u} (K : Frame ζ ℓ n) : HeadStep J E Γ N t u → HeadStep J E Γ N (K.plug t) (K.plug u)
-
-/-- By steps at its head, `t` is binders whose domains read no variable of `N`, and then a variable of `N` at arguments that read none, or it reads none. -/
-inductive Shown (J : TypingRel ζ ℓ) (E : Env ζ) : {n : Nat} → Ctx ζ ℓ 0 n → (Var n → Prop) → Expr ζ ℓ n → Prop
-  | free {n : Nat} {Γ : Ctx ζ ℓ 0 n} {N : Var n → Prop} {t} : t.Only (¬ N ·) → Shown J E Γ N t
-  | pi {n : Nat} {Γ : Ctx ζ ℓ 0 n} {N : Var n → Prop} {A b} : A.Only (¬ N ·) → Shown J E (Γ.snoc A) (Fin.lastCases False N) b → Shown J E Γ N (.forallE A b)
-  | type {n k : Nat} {Γ : Ctx ζ ℓ 0 n} {N : Var n → Prop} {x} {is : Subst ζ ℓ k n} : N x → (∀ i, (is i).Only (¬ N ·)) → Shown J E Γ N ((Expr.var x).apps is)
-  | step {n : Nat} {Γ : Ctx ζ ℓ 0 n} {N : Var n → Prop} {t u} : HeadStep J E Γ N t u → Shown J E Γ N u → Shown J E Γ N t
-
-inductive ShownCtor (J : TypingRel ζ ℓ) (E : Env ζ) : {n : Nat} → Ctx ζ ℓ 0 n → (Var n → Prop) → Expr ζ ℓ n → Prop
-  | field {n : Nat} {Γ : Ctx ζ ℓ 0 n} {N : Var n → Prop} {A b} : Shown J E Γ N A → ShownCtor J E (Γ.snoc A) (Fin.lastCases False N) b → ShownCtor J E Γ N (.forallE A b)
-  | result {n k : Nat} {Γ : Ctx ζ ℓ 0 n} {N : Var n → Prop} {x} {is : Subst ζ ℓ k n} : N x → (∀ i, (is i).Only (¬ N ·)) → ShownCtor J E Γ N ((Expr.var x).apps is)
-
-end Metalean
-
-namespace Metalean
-
-variable {ζ : Sigs} {ℓ n : Nat}
-
-namespace IndSig
-
-variable (ι : IndSig)
-
-@[reducible] def flat : IndSig :=
-  .mk ι.nlevels ι.nparams ⟨ι.nmotives, fun j => ι.ar ι.classes[j], fun j => (ι.sigOf ι.classes[j].1).nctors ι.classes[j].2,
-    fun j => (ι.sigOf ι.classes[j].1).nfields ι.classes[j].2⟩ (fun _ => false) (fun _ => false) false (ninsts := 0) nofun
-
-end IndSig
-
-def Form.cls {K : Type} {α : K → Nat} : {n : Nat} → Form ζ ℓ α n → Option K
-  | _, .const => none
-  | _, .pi _ φ => φ.cls
-  | _, .recur k _ => some k
-
-def IndSig.unflat {ι : IndSig} : ι.flat.Cls → ι.Cls
-  | ⟨none, j⟩ => ι.classes[j]
-
-end Metalean
-
 namespace Soulgem
-
-open Metalean
-
-variable {ζ : Sigs} {ℓ n : Nat} {ι : IndSig}
-
-def paramVars (np ns : Nat) : List (Expr ζ ℓ (np + ns)) := List.ofFn fun i : Fin np => .var ⟨np - 1 - i.val, by omega⟩
-
-def ownVars (Ss ps : List Name) (np d : Nat) (t : Tree) : Tree :=
-  match (List.range Ss.length).find? fun i => decide (t = Tree.ownApp (Ss.getD i .anonymous) ps np d) with
-  | some i => .bvar (d + i)
-  | none => match t with
-    | .app f a => .app (ownVars Ss ps np d f) (ownVars Ss ps np d a)
-    | .lam A b => .lam (ownVars Ss ps np d A) (ownVars Ss ps np (d + 1) b)
-    | .pi A b => .pi (ownVars Ss ps np d A) (ownVars Ss ps np (d + 1) b)
-    | .letE A v b => .letE (ownVars Ss ps np d A) (ownVars Ss ps np d v) (ownVars Ss ps np (d + 1) b)
-    | .proj S i e => .proj S i (ownVars Ss ps np d e)
-    | t => t
-
-def SameType (J : TypingRel ζ ℓ) (Γ : Ctx ζ ℓ 0 n) : Expr ζ ℓ n → Expr ζ ℓ n → Prop :=
-  Relation.TransGen fun A B => ∃ u, J Γ A B (.sort u)
-
-section
-
-variable (J : TypingRel ζ ι.nlevels) (E : Env ζ) (rd : ∀ {n : Nat}, List (Expr ζ ι.nlevels n) → Tree → Option (Expr ζ ι.nlevels n)) (b : RawBlock)
-
-def ReadsNest (np ns : Nat) {κ : IndSig} (K : Nest) (a : IndArgs ζ ι.nlevels (np + ns) κ) : Prop :=
-  K.block.types.length = κ.nsorts ∧ ∀ s : Fin κ.nsorts,
-    rd (paramVars np ns ++ List.ofFn fun i : Fin ns => .var (i.natAdd np)) (ownVars b.typeNames b.params np np (K.type s)) =
-      some (((a.head.formerTerm E s){a.levels}.wkClosed).apps a.params)
-
-/-- `y` is the mutual block that `b` becomes when each container is replaced by a type of its own, and the block `I` recurses as `y` does. The fields
-of `y` are shown to be positive, and no container has a recursor that computes on every proof. -/
-structure ReadsMutual (I : Inductive ζ ι) (L : List Nest) (cs : List (List Tree)) (y : Inductive ζ ι.flat) : Prop where
-  insts : L.length = ι.ninsts ∧ ∀ (g : Fin ι.ninsts) K, L[g.val]? = some K → ReadsNest E rd b ι.nparams ι.nsorts K (I.inst g)
-  wf : BlockWF (ι := ι.flat) J E y
-  params : y.params = I.params
-  level : y.level = I.level
-  types : ∀ (j : Fin ι.nmotives) t, (b.unnestedTypes L)[j.val]? = some t →
-    ∃ A, rd (paramVars ι.nparams 0) t.2 = some A ∧ SameType J y.params A ((y.indices j).pi (.sort y.level))
-  ctors : ∀ (j : Fin ι.nmotives) (c : Fin (ι.flat.nctors j)), ∃ r, (cs[j.val]?).bind (·[c.val]?) = some r ∧
-    rd (paramVars ι.nparams ι.nmotives ++ List.ofFn fun i : Fin ι.nmotives => .var (i.natAdd ι.nparams))
-      (ownVars ((b.unnestedTypes L).map (·.1)) b.params ι.nparams ι.nparams r) =
-      some ((y.types.tele j c _ le_rfl).pi ((Expr.var ((j.natAdd ι.nparams).castAdd _)).apps (y.types.target j c)))
-  forms : ∀ (j : Fin ι.nmotives) c f, (I.forms ι.classes[j].1 ι.classes[j].2 c f).cls = (y.forms none j c f).cls.map IndSig.unflat
-  shown : ∀ (j : Fin ι.nmotives) (c : Fin (ι.flat.nctors j)), ShownCtor J E y.ctx (fun v => ι.nparams ≤ v.val)
-    ((y.types.tele j c _ le_rfl).pi ((Expr.var ((j.natAdd ι.nparams).castAdd _)).apps (y.types.target j c)))
-  noK : ∀ K ∈ L, K.block.isK ≠ some true
-
-/-- `find` gives the record of a type. Lean compares containers with names and kinds of binders and annotations, which the records leave
-out. So `b` and each record may have marks in their place (`b'`, `marked`); a record has the same ones through whichever type it is found. -/
-def Unnested (find : Name → Option RawBlock) (I : Inductive ζ ι) : Prop :=
-  ∃ (marked : RawBlock → RawBlock) (b' : RawBlock) (L : List Nest) (cs : List (List Tree)) (y : Inductive ζ ι.flat),
-    (∀ c, ((find c).map marked).map (·.unmark b.mark) = find c) ∧ b'.unmark b.mark = b ∧ b'.Unnests (fun c => (find c).map marked) L cs ∧
-      ReadsMutual J E rd b I (L.map (·.unmark b.mark)) (cs.map (·.map (·.unmark b.mark))) y
-
-end
-
-end Soulgem
-
-namespace Soulgem
-
-open Metalean
-
-variable {ζ : Sigs} {ι : IndSig}
-
-def recLevels (ι : IndSig) (nl : Nat) : Option ((Fin ι.nlevels → Level nl) × Level nl) :=
-  if h : nl = ι.nlevels + 1 then some (fun i => .param ⟨i.val + 1, by omega⟩, .param ⟨0, by omega⟩)
-  else if h : nl = ι.nlevels then some (fun i => .param (i.cast h.symm), .zero)
-  else none
 
 def RawBlock.recursive (b : RawBlock) : Prop :=
   ∃ k ∈ b.ctors, ∃ x, k.type.cut (b.nparams + k.nfields) = some x ∧ ∃ t ∈ b.types, t.name ∈ x.1.names
 
-def SmallFields {ι : IndSig} (I : Inductive ζ ι) (s : Fin ι.nsorts) : Prop :=
-  ι.nctors s = 1 ∧ ι.nindices s = 0 ∧ ∀ c f, I.types.fieldLevel s c f ≤ I.level
-
-/-- Lean 4.38 lets the recursors go into every sort: never a proposition, or the only type, without containers and with
-no constructor, or with one if a flag allows it (`e`). -/
-def DataElim {ι : IndSig} (I : Inductive ζ ι) (e : Bool) : Prop :=
-  .one ≤ I.level ∨ ι.nsorts = 1 ∧ ι.ninsts = 0 ∧ ∀ s, ι.nctors s = 0 ∨ ι.nctors s = 1 ∧ e = true
-
-def ProofFields {ι : IndSig} (E : Env ζ) (I : Inductive ζ ι) : Prop := ∀ g s c f, (I.group E g).fieldLevel s c f = .zero
-
-/-- The flags of type `s` of the record `b` are the rights of the block. A file of format 3.1.0 has no flags, and every block has all rights. -/
-def FlagsOK {ι : IndSig} (E : Env ζ) (I : Inductive ζ ι) (b : RawBlock) (t : IndType) (s : Fin ι.nsorts) : Prop :=
-  match t.flags with
-  | .v310 _ => (ι.eta s = true ↔ t.isRec = false ∧ SmallFields I s) ∧ (ι.proj s = true ↔ ι.nctors s = 1 ∧ ι.nindices s = 0) ∧ ι.elim = true
-  | .v320 i k p e l => ι.eta s = e ∧ ι.proj s = p ∧ ι.elim = l ∧ (e = true → p = true ∧ b.types.length = 1 ∧ t.isRec = false) ∧
-      (p = true → SmallFields I s) ∧
-      (k = true → I.level = .zero ∧ ι.nctors s = 1 ∧ ∀ c, ι.nfields s c = 0) ∧
-      (l = true → DataElim I (e || k)) ∧
-      (if i then I.level = .zero ∧ p = false ∧ l = false else I.level = .zero → ProofFields E I)
-
-def beforeVars {ℓ : Nat} (ι : IndSig) : List (Expr ζ ℓ ι.nbefore) :=
-  List.ofFn fun i : Fin ι.nbefore => .var ⟨ι.nbefore - 1 - i.val, by omega⟩
-
-def ContainersFixed (E : Env ζ) (I : Inductive ζ ι) : Prop :=
-  ∀ (g : Fin ι.ninsts) s i, (((I.group E (some g)).indices s).proj i).Only fun v => v.val < ι.nparams ∨ ι.nparams + ι.nsorts ≤ v.val
-
 end Soulgem
 
-namespace Soulgem.Short
-
-open Metalean
-
-variable {ζ : Sigs} {ℓ n : Nat} {ι : IndSig}
-
-/-- `term c`: the closed term of the constant `c`, and its number of level parameters. `projects c`: `c` is a type that allows projections. -/
-structure Scope (ζ : Sigs) where
-  term : Name → Option (Σ k, Expr ζ k 0)
-  projects : Name → Bool
-  block : Name → Option RawBlock
-
-def level (ps : List Name) : RawLevel → Option (Level ℓ)
-  | .zero => some .zero
-  | .succ a => (level ps a).map .succ
-  | .max a b => (level ps a).bind fun x => (level ps b).map (.max x)
-  | .imax a b => (level ps a).bind fun x => (level ps b).map (.imax x)
-  | .param u => if h : ps.idxOf u < ℓ then some (.param ⟨ps.idxOf u, h⟩) else none
-
-def readWith (C : Scope ζ) (ps : List Name) (lit : Literal → Option (Expr ζ ℓ 0)) :
-    {n : Nat} → List (Expr ζ ℓ n) → Tree → Option (Expr ζ ℓ n)
-  | _, _, .atom .. => none
-  | _, bv, .bvar i => bv[i]?
-  | _, _, .sort l => (level ps l).map .sort
-  | _, _, .const c ls => (C.term c).bind fun x => (ls.mapM (level ps)).bind fun us =>
-      (atLevels us x).map (·.wkClosed)
-  | _, _, .lit l => (lit l).map (·.wkClosed)
-  | _, bv, .app f a => (readWith C ps lit bv f).bind fun f' => (readWith C ps lit bv a).map (.app f')
-  | _, bv, .lam A b => (readWith C ps lit bv A).bind fun A' => (readWith C ps lit (upBv bv) b).map (.lam A')
-  | _, bv, .pi A b => (readWith C ps lit bv A).bind fun A' => (readWith C ps lit (upBv bv) b).map (.forallE A')
-  | _, bv, .letE A v b => (readWith C ps lit bv A).bind fun A' => (readWith C ps lit bv v).bind fun v' =>
-      (readWith C ps lit (upBv bv) b).map (.letE A' v')
-  | _, bv, .proj S i e => if C.projects S then (readWith C ps lit bv e).map (.proj i) else none
-
-def read (C : Scope ζ) (ps : List Name) (bv : List (Expr ζ ℓ n)) (t : Tree) : Option (Expr ζ ℓ n) :=
-  if ps.Nodup ∧ ps.length = ℓ then
-    readWith C ps (fun l => readWith C ps (fun _ => none) [] (expand l)) bv t
-  else none
-where
-  expand : Literal → Tree
-    | .nat n => natTree n
-    | .bytes b => Tree.bytesTree b
-    | .str s => Tree.strTree s.toList
-
-def recName (b : RawBlock) (k : ι.Cls) : Option Name :=
-  (recNames (b.types.map (·.name)) b.nnested)[(ι.classPos k).val]?
-
-inductive Stands (E : Env ζ) (η : Head ζ (.inductive ι)) (b : RawBlock) : Name → (Σ k, Expr ζ k 0) → Prop
-  | type {s : Fin ι.nsorts} {t} : b.types[s.val]? = some t → Stands E η b t.name ⟨_, η.formerTerm E s⟩
-  | ctor {s : Fin ι.nsorts} {c : Fin (ι.nctors s)} {t k} : b.types[s.val]? = some t →
-      (b.ctorsOf t.name)[c.val]? = some k → Stands E η b k.name ⟨_, η.ctorTerm E s c⟩
-  | recr {k : ι.Cls} {R x} : R ∈ b.recs → recName b k = some R.name → recLevels ι R.params.length = some x →
-      Stands E η b R.name ⟨_, η.recTerm E x.1 x.2 k⟩
-
-open Classical in
-noncomputable def blockScope (E : Env ζ) (η : Head ζ (.inductive ι)) (b : RawBlock) : Scope ζ where
-  term c := if h : ∃ x, Stands E η b c x then some (Classical.choose h) else none
-  projects S := b.types.any fun t => t.name == S && t.flags.projects
-  block S := if S ∈ b.typeNames then some b else none
-
-def Scope.snoc {sig : Sig} (C : Scope ζ) (D : Scope (ζ.snoc sig)) : Scope (ζ.snoc sig) where
-  term c := D.term c <|> (C.term c).map fun x => ⟨x.1, x.2.map (.step .refl)⟩
-  projects c := D.projects c || C.projects c
-  block c := D.block c <|> C.block c
+/-! Typing rules of Lean 4.38 and, with the switch `older`, of Lean 4.26 to 4.37, after the
+published documentation and, where that is silent, after tests with Lean or by our own choice. -/
 
 section
 
-variable (Defeq : ∀ {ζ : Sigs}, Env ζ → ∀ {ℓ : Nat}, TypingRel ζ ℓ)
+set_option autoImplicit false
 
-section
+namespace LeanRules
 
-variable (E : Env ζ) (C : Scope ζ) (b : RawBlock) (I : Inductive ζ ι)
+open Lean (Name)
 
-structure ReadsType (s : Fin ι.nsorts) (t : IndType) : Prop where
-  nindices : t.nindices = ι.nindices s
-  nctors : (b.ctorsOf t.name).length = ι.nctors s
-  flags : FlagsOK E I b t s
-  type : ∃ f r A, t.type.cut ι.nparams = some (f, r) ∧ read C t.params (paramVars ι.nparams 0) r = some A ∧
-    SameType (Defeq E) I.params A ((I.indices s).pi (.sort I.level))
-  spelled : ∀ g l, ((t.type.cut ι.nparams).bind fun x => x.2.cut (ι.nindices s)) = some (g, .sort l) →
-    read C t.params (paramVars ι.nparams 0) g = some ((I.indices s).pi .prop) ∧ level t.params l = some I.level
+inductive Level where
+  | zero
+  | succ (l : Level)
+  | max (a b : Level)
+  | imax (a b : Level)
+  | param (i : Nat)
+  deriving DecidableEq, Repr, Inhabited
 
-/-- Constructor `c` of type `s` is the constructor `k` of the type `t`: the same terms, own types as the variables of the block. -/
-structure ReadsCtor (s : Fin ι.nsorts) (c : Fin (ι.nctors s)) (t : IndType) (k : Ctor) : Prop where
-  nfields : k.nfields = ι.nfields s c
-  result : ∃ g as, k.type.cut (ι.nparams + ι.nfields s c) = some (g, Tree.apps (.const t.name (k.params.map .param)) as)
-  type : ∃ f r, ∃ Θ : Ctx ζ ι.nlevels 0 ι.nparams, k.type.cut ι.nparams = some (f, r) ∧
-    read C k.params [] f = some (Θ.pi .prop) ∧
-    read C k.params (paramVars ι.nparams ι.nsorts ++ List.ofFn fun i : Fin ι.nsorts => .var (i.natAdd ι.nparams))
-      (ownVars (b.types.map (·.name)) k.params ι.nparams ι.nparams r) =
-      some ((I.types.tele s c _ le_rfl).pi ((Expr.var ((s.natAdd ι.nparams).castAdd _)).apps (I.types.target s c)))
+namespace Level
+
+def eval (v : Nat → Nat) : Level → Nat
+  | zero => 0
+  | succ l => l.eval v + 1
+  | max a b => Nat.max (a.eval v) (b.eval v)
+  | imax a b => if b.eval v = 0 then 0 else Nat.max (a.eval v) (b.eval v)
+  | param i => v i
+
+def inst (ls : List Level) : Level → Level
+  | zero => zero
+  | succ l => succ (l.inst ls)
+  | max a b => max (a.inst ls) (b.inst ls)
+  | imax a b => imax (a.inst ls) (b.inst ls)
+  | param i => ls[i]?.getD (param i)
+
+def Scoped (univs : Nat) : Level → Prop
+  | zero => True
+  | succ l => l.Scoped univs
+  | max a b | imax a b => a.Scoped univs ∧ b.Scoped univs
+  | param i => i < univs
+
+def LE (a b : Level) : Prop := ∀ v, a.eval v ≤ b.eval v
+
+def AlwaysProp (l : Level) : Prop := ∀ v, l.eval v = 0
+
+def NeverProp (l : Level) : Prop := ∀ v, l.eval v ≠ 0
+
+def params (univs : Nat) : List Level := (List.range univs).map param
+
+end Level
+
+def LevelsEquiv (ls ls' : List Level) : Prop := ∀ v, ls.map (·.eval v) = ls'.map (·.eval v)
+
+inductive Literal where
+  | nat (n : Nat)
+  | str (s : String)
+  | bytes (bs : List UInt8)
+  deriving DecidableEq, Repr, Inhabited
+
+inductive Term where
+  | var (i : Nat)
+  | sort (l : Level)
+  | const (c : Name) (ls : List Level)
+  | app (f a : Term)
+  | lam (A b : Term)
+  | pi (A B : Term)
+  | letE (A e b : Term)
+  | proj (T : Name) (i : Nat) (s : Term)
+  | lit (l : Literal)
+  deriving DecidableEq, Repr, Inhabited
+
+/-- Entry 0 is the innermost variable; entry `i` lives in the context of the entries after it. -/
+abbrev Ctx := List Term
+
+/-- Entry 0 is the outermost binder; entry `i` lives in the context of the entries before it. -/
+abbrev Tele := List Term
+
+namespace Term
+
+/-- Inserts `m` variables below the `k` innermost ones. -/
+def shift (m : Nat) (k : Nat) : Term → Term
+  | var i => if i < k then var i else var (i + m)
+  | sort l => sort l
+  | const c ls => const c ls
+  | app f a => app (f.shift m k) (a.shift m k)
+  | lam A b => lam (A.shift m k) (b.shift m (k + 1))
+  | pi A B => pi (A.shift m k) (B.shift m (k + 1))
+  | letE A e b => letE (A.shift m k) (e.shift m k) (b.shift m (k + 1))
+  | proj T i s => proj T i (s.shift m k)
+  | lit l => lit l
+
+def up (σ : Nat → Term) : Nat → Term
+  | 0 => var 0
+  | i + 1 => (σ i).shift 1 0
+
+def subst (σ : Nat → Term) : Term → Term
+  | var i => σ i
+  | sort l => sort l
+  | const c ls => const c ls
+  | app f a => app (f.subst σ) (a.subst σ)
+  | lam A b => lam (A.subst σ) (b.subst (up σ))
+  | pi A B => pi (A.subst σ) (B.subst (up σ))
+  | letE A e b => letE (A.subst σ) (e.subst σ) (b.subst (up σ))
+  | proj T i s => proj T i (s.subst σ)
+  | lit l => lit l
+
+/-- `as` replaces the innermost `as.length` variables, its last element the innermost one. -/
+def instMany (b : Term) (as : List Term) : Term :=
+  b.subst fun i => as.reverse[i]?.getD (var (i - as.length))
+
+def inst (b a : Term) : Term := b.instMany [a]
+
+def instL (ls : List Level) : Term → Term
+  | var i => var i
+  | sort l => sort (l.inst ls)
+  | const c us => const c (us.map (·.inst ls))
+  | app f a => app (f.instL ls) (a.instL ls)
+  | lam A b => lam (A.instL ls) (b.instL ls)
+  | pi A B => pi (A.instL ls) (B.instL ls)
+  | letE A e b => letE (A.instL ls) (e.instL ls) (b.instL ls)
+  | proj T i s => proj T i (s.instL ls)
+  | lit l => lit l
+
+def Mentions (Ts : List Name) : Term → Prop
+  | var _ | sort _ | lit _ => False
+  | const c _ => c ∈ Ts
+  | app a b | lam a b | pi a b => a.Mentions Ts ∨ b.Mentions Ts
+  | letE A e b => A.Mentions Ts ∨ e.Mentions Ts ∨ b.Mentions Ts
+  | proj T _ s => T ∈ Ts ∨ s.Mentions Ts
+
+def hasVar (i : Nat) : Term → Bool
+  | var j => i == j
+  | sort _ | const .. | lit _ => false
+  | app a b => a.hasVar i || b.hasVar i
+  | lam a b | pi a b => a.hasVar i || b.hasVar (i + 1)
+  | letE a e b => a.hasVar i || e.hasVar i || b.hasVar (i + 1)
+  | proj _ _ s => s.hasVar i
+
+/-- `t`, whose context is parameters and then `p` further variables, at the levels `ls` and the parameters
+`Ds`. -/
+def instAt (ls : List Level) (Ds : List Term) (p : Nat) (t : Term) : Term :=
+  (t.instL ls).subst fun i => if i < p then var i else
+    (Ds.reverse[i - p]?.map (·.shift p 0)).getD (var (i - Ds.length))
+
+def spine : Term → Term × List Term
+  | app f a => (f.spine.1, f.spine.2 ++ [a])
+  | t => (t, [])
+
+/-- Whether one of the `n` variables from `p` on occurs in `t`. -/
+def hasVars (n p : Nat) (t : Term) : Bool := (List.range n).any fun i => t.hasVar (p + i)
+
+/-- Whether `t` leaves no nested occurrence unreplaced. The `n` families are the variables from `p`
+on, and the first `r` of these stand for nested occurrences. An occurrence applies a type in
+`containers`, listed with its number of parameters, to parameters of which one contains a family.
+The indices of an occurrence stay as written. -/
+def replaced (containers : List (Name × Nat)) (n r p : Nat) : Term → Bool
+  | var _ | sort _ | const .. | lit _ => true
+  | app f a =>
+    let (h, as) := (app f a).spine
+    let isNested := match h with
+      | const g _ => containers.contains (g, as.length) && as.any (·.hasVars n p)
+      | _ => false
+    let isIndex := match h with
+      | var i => decide (p ≤ i ∧ i < p + r)
+      | _ => false
+    !isNested && f.replaced containers n r p &&
+      bif isIndex then !a.hasVars r p else a.replaced containers n r p
+  | lam a b | pi a b => a.replaced containers n r p && b.replaced containers n r (p + 1)
+  | letE a e b => a.replaced containers n r p && e.replaced containers n r p &&
+      b.replaced containers n r (p + 1)
+  | proj _ _ s => s.replaced containers n r p
+
+/-- Equality of terms, the levels being compared by their values. -/
+def EqUpToLevels : Term → Term → Prop
+  | var i, var j => i = j
+  | sort l, sort l' => LevelsEquiv [l] [l']
+  | const c ls, const c' ls' => c = c' ∧ LevelsEquiv ls ls'
+  | app a b, app a' b' | lam a b, lam a' b' | pi a b, pi a' b' =>
+    a.EqUpToLevels a' ∧ b.EqUpToLevels b'
+  | letE a e b, letE a' e' b' => a.EqUpToLevels a' ∧ e.EqUpToLevels e' ∧ b.EqUpToLevels b'
+  | proj T i s, proj T' i' s' => T = T' ∧ i = i' ∧ s.EqUpToLevels s'
+  | lit l, lit l' => l = l'
+  | _, _ => False
+
+def apps (f : Term) (as : List Term) : Term := as.foldl app f
+
+def pis (Δ : Tele) (B : Term) : Term := Δ.foldr pi B
+
+def lams (Δ : Tele) (b : Term) : Term := Δ.foldr lam b
+
+end Term
+
+open Term
+
+def Tele.shift (Δ : Tele) (m k : Nat) : Tele := Δ.mapIdx fun i A => A.shift m (k + i)
+
+/-- The `n` variables that lie above the `m` innermost ones, outermost first. -/
+def vars (n m : Nat) : List Term := (List.range n).reverse.map fun i => var (i + m)
+
+namespace Literal
+
+def list (α : Term) (xs : List Term) : Term :=
+  xs.foldr (fun x t => apps (const `List.cons [.zero]) [α, x, t]) (app (const `List.nil [.zero]) α)
+
+def expand : Literal → Term
+  | nat 0 => const `Nat.zero []
+  | nat (n + 1) => app (const `Nat.succ []) (lit (nat n))
+  | str s => app (const `String.ofList []) <| list (const `Char []) <|
+      s.toList.map fun c => app (const `Char.ofNat []) (lit (nat c.toNat))
+  | bytes bs => app (const `ByteArray.mk []) <| apps (const `Array.mk [.zero])
+      [const `UInt8 [], list (const `UInt8 []) <|
+        bs.map fun b => app (const `UInt8.ofNat []) (lit (nat b.toNat))]
+
+end Literal
+
+def Literal.NatMentions (Ts : List Name) : Nat → Prop
+  | 0 => `Nat.zero ∈ Ts
+  | n + 1 => `Nat.succ ∈ Ts ∨ NatMentions Ts n
+
+/-- Whether a constant of the literal's constructor form is in `Ts`. -/
+def Literal.Mentions (Ts : List Name) : Literal → Prop
+  | nat n => NatMentions Ts n
+  | str s => (str s).expand.Mentions Ts ∨ ∃ c ∈ s.toList, NatMentions Ts c.toNat
+  | bytes bs => (bytes bs).expand.Mentions Ts ∨ ∃ b ∈ bs, NatMentions Ts b.toNat
+
+def Term.LitMentions (Ts : List Name) : Term → Prop
+  | var _ | sort _ | const .. => False
+  | app a b | lam a b | pi a b => a.LitMentions Ts ∨ b.LitMentions Ts
+  | letE A e b => A.LitMentions Ts ∨ e.LitMentions Ts ∨ b.LitMentions Ts
+  | proj _ _ s => s.LitMentions Ts
+  | lit l => l.Mentions Ts
+
+/-- `type` lives in the context of the parameters, one variable per family and the earlier fields.
+A recursive field has `recur = some (γ, j, is)`: its type is convertible to `∀ γ, Fⱼ is`, with `Fⱼ`
+the `j`-th family variable. The family variables are not in scope in `γ`, `is`, `Ctor.indices`. -/
+structure Field where
+  type : Term
+  level : Level
+  recur : Option (Tele × Nat × List Term) := none
+  deriving DecidableEq, Repr, Inhabited
+
+structure Ctor where
+  name : Name
+  fields : List Field
+  indices : List Term
+  deriving DecidableEq, Repr, Inhabited
+
+/-- `outer = none`: a type declared by the block. `outer = some (ls, Ds)`: the nested occurrence
+`name.{ls} Ds` of an earlier inductive type, with its constructors at these parameters. -/
+structure Family where
+  name : Name
+  indices : Tele
+  ctors : List Ctor
+  outer : Option (List Level × List Term) := none
+  hasProj : Bool := false
+  hasEta : Bool := false
+  deriving DecidableEq, Repr, Inhabited
+
+structure Block where
+  univs : Nat
+  params : Tele
+  level : Level
+  own : List Family
+  nested : List Family := []
+  largeElim : Bool
+  deriving DecidableEq, Repr, Inhabited
+
+structure Const where
+  name : Name
+  univs : Nat
+  type : Term
+  deriving DecidableEq, Repr
+
+/-- A pair of closed terms that the environment makes definitionally equal. -/
+structure Eqn where
+  univs : Nat
+  lhs : Term
+  rhs : Term
+  deriving DecidableEq, Repr
+
+/-- `type` is closed and takes the parameters and the projected value. -/
+structure Projection where
+  typeName : Name
+  index : Nat
+  univs : Nat
+  type : Term
+  deriving DecidableEq, Repr
+
+/-- A projection to a proof. `type` is as in `Projection`, and `family` is the type of `type`. The levels
+in `proofs` have to be 0 where the projection is used. -/
+structure ProofProjection where
+  typeName : Name
+  index : Nat
+  univs : Nat
+  type : Term
+  family : Term
+  proofs : List Level
+  deriving DecidableEq, Repr
+
+def Family.at (f : Family) (B : Block) (c : Name) : Term :=
+  match f.outer with
+  | none => apps (const c (Level.params B.univs)) (vars B.params.length 0)
+  | some (ls, Ds) => apps (const c ls) Ds
+
+def Ctor.recs (c : Ctor) : List (Nat × Tele × Nat × List Term) :=
+  c.fields.zipIdx.filterMap fun (a, p) => a.recur.map (p, ·)
+
+namespace Block
+
+variable (B : Block)
+
+def fams : List Family := B.own ++ B.nested
+
+def names : List Name := B.own.map (·.name)
+
+/-- The declared types at the block's own universe levels and parameters. -/
+def ownTypes : List Term := B.own.map fun f => f.at B f.name
+
+def famType (f : Family) : Term := pis f.indices (sort B.level)
+
+/-- Replaces the family variables, below `p` fields, by the families. -/
+def close (p : Nat) (A : Term) : Term :=
+  let n := B.fams.length
+  A.subst fun v => if v < p then var v else
+    match B.fams[n - 1 - (v - p)]? with
+    | some f => if v < p + n then (f.at B f.name).shift p 0 else var (v - n)
+    | none => var (v - n)
+
+def types (c : Ctor) : Tele := c.fields.mapIdx fun p a => B.close p a.type
+
+def ctorType (f : Family) (c : Ctor) : Term :=
+  pis (B.types c) (apps ((f.at B f.name).shift c.fields.length 0) c.indices)
+
+def typeConsts : List Const := B.own.map fun f => ⟨f.name, B.univs, pis B.params (B.famType f)⟩
+
+def ctorConsts : List Const :=
+  B.own.flatMap fun f => f.ctors.map fun c => ⟨c.name, B.univs, pis B.params (B.ctorType f c)⟩
+
+def allCtors : List (Nat × Family × Ctor) :=
+  B.fams.zipIdx.flatMap fun (f, j) => f.ctors.map fun c => (j, f, c)
+
+def recUnivs : Nat := if B.largeElim then B.univs + 1 else B.univs
+
+def motiveLevel : Level := if B.largeElim then .param B.univs else .zero
+
+def recLevels : List Level :=
+  if B.largeElim then .param B.univs :: Level.params B.univs else Level.params B.univs
+
+def motiveFirst (t : Term) : Term :=
+  if B.largeElim then t.instL ((List.range B.univs).map (.param <| · + 1) ++ [.param 0]) else t
+
+def recName (j : Nat) : Name :=
+  match B.own[j]? with
+  | some f => .str f.name "rec"
+  | none => .str (B.names.headD .anonymous) s!"rec_{j - B.own.length + 1}"
+
+def motives : Tele :=
+  B.fams.mapIdx fun j f =>
+    let ni := f.indices.length
+    let major := apps ((f.at B f.name).shift (j + ni) 0) (vars ni 0)
+    pis (Tele.shift f.indices j 0 ++ [major]) (sort B.motiveLevel)
+
+/-- Moves a term under `e` local binders after `p` of the `K` fields: `X` variables go below the
+fields, and `s` variables go above them. -/
+def move (X K p s e : Nat) (t : Term) : Term := (t.shift X (p + e)).shift (K - p + s) e
+
+/-- The minor premise of constructor `c` of family `j`, preceded by `q` other minor premises. -/
+def minor (q j : Nat) (f : Family) (c : Ctor) : Term :=
+  let n := B.fams.length
+  let K := c.fields.length
+  let R := c.recs.length
+  let X := n + q
+  let ihs := c.recs.mapIdx fun s (p, γ, j', is) =>
+    let g := γ.length
+    let mv (e : Nat) := move X K p s e
+    pis (γ.mapIdx mv) <| apps (var (g + s + K + q + (n - 1 - j')))
+      (is.map (mv g) ++ [apps (var (g + s + (K - 1 - p))) (vars g 0)])
+  pis (Tele.shift (B.types c) X 0 ++ ihs) <| apps (var (R + K + q + (n - 1 - j)))
+    (c.indices.map (move X K K R 0) ++ [apps ((f.at B c.name).shift (X + K + R) 0) (vars K R)])
+
+def minors : Tele := B.allCtors.mapIdx fun q (j, f, c) => B.minor q j f c
+
+def recPrefix : Tele := B.params ++ B.motives ++ B.minors
+
+def recConsts : List Const :=
+  let X := B.fams.length + B.minors.length
+  B.fams.mapIdx fun j f =>
+    let ni := f.indices.length
+    let major := apps ((f.at B f.name).shift (X + ni) 0) (vars ni 0)
+    ⟨B.recName j, B.recUnivs, B.motiveFirst <|
+      pis (B.recPrefix ++ Tele.shift f.indices X 0 ++ [major]) <|
+        apps (var (1 + ni + B.minors.length + (B.fams.length - 1 - j))) (vars (ni + 1) 0)⟩
+
+/-- `rec P C m is (c b) ≡ m_c b v`, with one `v` for each recursive field. -/
+def iotaEqns : List Eqn :=
+  let M := B.minors.length
+  let X := B.fams.length + M
+  let recApp (j e : Nat) (as : List Term) : Term :=
+    apps (const (B.recName j) B.recLevels) (vars (B.params.length + X) e ++ as)
+  B.allCtors.mapIdx fun q (j, f, c) =>
+    let K := c.fields.length
+    let Θ := B.recPrefix ++ Tele.shift (B.types c) X 0
+    let ihs := c.recs.map fun (p, γ, j', is) =>
+      let g := γ.length
+      let mv (e : Nat) := move X K p 0 e
+      lams (γ.mapIdx mv) <| recApp j' (g + K)
+        (is.map (mv g) ++ [apps (var (g + (K - 1 - p))) (vars g 0)])
+    { univs := B.recUnivs
+      lhs := B.motiveFirst <| lams Θ <| recApp j K <|
+        c.indices.map (·.shift X K) ++ [apps ((f.at B c.name).shift (X + K) 0) (vars K 0)]
+      rhs := B.motiveFirst <| lams Θ <| apps (var (K + (M - 1 - q))) (vars K 0 ++ ihs) }
+
+def projections : List Projection :=
+  B.own.flatMap fun f => if !f.hasProj then [] else
+    f.ctors.flatMap fun c => (B.types c).mapIdx fun i A =>
+      let σ v := if v < i then proj f.name (i - 1 - v) (var 0) else var (v - i + 1)
+      ⟨f.name, i, B.univs, lams (B.params ++ [f.at B f.name]) (A.subst σ)⟩
+
+/-- The levels of field `i` and of the fields before it that a later field mentions. -/
+def proofLevels (c : Ctor) (i : Nat) : List Level :=
+  c.fields.zipIdx.filterMap fun (a, p) =>
+    if p = i ∨ p < i ∧ (c.fields.zipIdx.any fun (b, q) => p < q && b.type.hasVar (q - 1 - p)) then
+      some a.level else none
+
+/-- For each type with one constructor and no indices that has no projections otherwise. -/
+def proofProjections : List ProofProjection :=
+  B.own.flatMap fun f => if f.hasProj || f.indices != [] || f.ctors.length != 1 then [] else
+    f.ctors.flatMap fun c => (B.types c).mapIdx fun i A =>
+      let Θ := B.params ++ [f.at B f.name]
+      let σ v := if v < i then proj f.name (i - 1 - v) (var 0) else var (v - i + 1)
+      ⟨f.name, i, B.univs, lams Θ (A.subst σ), pis Θ (sort .zero), proofLevels c i⟩
+
+def projEqns : List Eqn :=
+  B.own.flatMap fun f => if !f.hasProj then [] else
+    f.ctors.flatMap fun c =>
+      let K := c.fields.length
+      let mk := apps ((f.at B c.name).shift K 0) (vars K 0)
+      (List.range K).map fun i =>
+        ⟨B.univs, lams (B.params ++ B.types c) (proj f.name i mk),
+          lams (B.params ++ B.types c) (var (K - 1 - i))⟩
+
+def etaEqns : List Eqn :=
+  B.own.flatMap fun f => if !f.hasEta then [] else
+    f.ctors.map fun c =>
+      let Θ := B.params ++ [f.at B f.name]
+      let fs := (List.range c.fields.length).map fun i => proj f.name i (var 0)
+      ⟨B.univs, lams Θ (var 0), lams Θ (apps ((f.at B c.name).shift 1 0) fs)⟩
+
+def HasField (P : Field → Prop) : Prop :=
+  ∃ f ∈ B.fams, ∃ c ∈ f.ctors, ∃ a ∈ c.fields, P a
+
+def Impredicative : Prop := B.level.AlwaysProp ∧ B.HasField fun a => ¬ a.level.AlwaysProp
+
+def Recursive : Prop :=
+  ∃ f ∈ B.fams, ∃ c ∈ f.ctors, ∃ A ∈ B.types c, A.Mentions B.names
+
+def CanProj (f : Family) : Prop := f.ctors.length = 1 ∧ f.indices = [] ∧ ¬ B.Impredicative
+
+def CanEta (f : Family) : Prop := f.hasProj ∧ B.own.length = 1 ∧ ¬ B.Recursive
+
+def KLike (f : Family) : Prop := B.level.AlwaysProp ∧ ∃ c, f.ctors = [c] ∧ c.fields = []
+
+def CanLargeElim : Prop :=
+  B.level.NeverProp ∨ ∃ f, B.own = [f] ∧ (f.ctors = [] ∨ f.hasEta ∨ B.KLike f)
+
+/-- At most one constructor, and each field is a proof or stands as an index of the result. -/
+def DataInIndices (f : Family) : Prop :=
+  f.ctors.length ≤ 1 ∧ ∀ c ∈ f.ctors, ∀ p a, c.fields[p]? = some a →
+    a.level.AlwaysProp ∨ var (c.fields.length - 1 - p) ∈ c.indices
+
+/-- What Lean 4.26 to 4.37 allow besides `CanEta`: structures declared together. -/
+def OlderEta (f : Family) : Prop := f.hasProj ∧ ¬ B.Recursive
+
+/-- What Lean 4.26 to 4.37 allow besides `CanLargeElim`, for `Acc` for example. -/
+def OlderLargeElim : Prop := ∃ f, B.own = [f] ∧ B.nested = [] ∧ DataInIndices f
+
+end Block
+
+inductive Decl where
+  | axiom (name : Name) (univs : Nat) (type : Term)
+  | def (name : Name) (univs : Nat) (type value : Term)
+  | opaque (name : Name) (univs : Nat) (type value : Term)
+  | theorem (name : Name) (univs : Nat) (type value : Term)
+  | quot (older : Bool)
+  | induct (B : Block)
+  | proofProjs (B : Block)
+  deriving DecidableEq, Repr
+
+abbrev Env := List Decl
+
+/-- `inductive Eq {α : Sort u} (a : α) : α → Prop | refl : Eq a a` -/
+def eqBlock : Block where
+  univs := 1
+  params := [sort (.param 0), var 0]
+  level := .zero
+  own := [{ name := `Eq, indices := [var 1], ctors := [⟨`Eq.refl, [], [var 0]⟩] }]
+  largeElim := true
+
+namespace Quot
+
+def rel (α : Term) : Term := pi α (pi (α.shift 1 0) (sort .zero))
+
+def eq (l : Level) (α a b : Term) : Term := apps (const `Eq [l]) [α, a, b]
+
+/-- `∀ a b : α, r a b → f a = f b` in the context `α, r, β, f`. -/
+def respects : Term :=
+  pis [var 3, var 4, apps (var 4) [var 1, var 0]]
+    (eq (.param 1) (var 4) (app (var 3) (var 2)) (app (var 3) (var 1)))
+
+def liftArgs : Tele := [sort (.param 0), rel (var 0), sort (.param 1), pi (var 2) (var 1), respects]
+
+/-- With the older rules, `Quot` of a proposition is a proposition. -/
+def consts (older : Bool) : List Const :=
+  let u : Level := .param 0
+  let quot (r α : Term) : Term := apps (const `Quot [u]) [α, r]
+  let mk (α r a : Term) : Term := apps (const `Quot.mk [u]) [α, r, a]
+  [⟨`Quot, 1, pis [sort u, rel (var 0)]
+      (sort (if older then u else .max (.succ .zero) u))⟩,
+   ⟨`Quot.mk, 1, pis [sort u, rel (var 0), var 1] (quot (var 1) (var 2))⟩,
+   ⟨`Quot.lift, 2, pis (liftArgs ++ [quot (var 3) (var 4)]) (var 3)⟩,
+   ⟨`Quot.ind, 1, pis [sort u, rel (var 0), pi (quot (var 0) (var 1)) (sort .zero),
+      pi (var 2) (app (var 1) (mk (var 3) (var 2) (var 0))), quot (var 2) (var 3)]
+      (app (var 2) (var 0))⟩]
+
+def eqn : Eqn where
+  univs := 2
+  lhs := lams (liftArgs ++ [var 4]) <| apps (const `Quot.lift [.param 0, .param 1]) <|
+    vars 5 1 ++ [apps (const `Quot.mk [.param 0]) [var 5, var 4, var 0]]
+  rhs := lams (liftArgs ++ [var 4]) (app (var 2) (var 0))
+
+end Quot
+
+namespace Decl
+
+def consts : Decl → List Const
+  | .axiom c n A | .def c n A _ | .opaque c n A _ | .theorem c n A _ => [⟨c, n, A⟩]
+  | .quot older => Quot.consts older
+  | .induct B => B.typeConsts ++ B.ctorConsts ++ B.recConsts
+  | .proofProjs _ => []
+
+def eqns : Decl → List Eqn
+  | .axiom .. | .opaque .. | .theorem .. | .proofProjs _ => []
+  | .def c n _ e => [⟨n, const c (Level.params n), e⟩]
+  | .quot _ => [Quot.eqn]
+  | .induct B => B.iotaEqns ++ B.projEqns ++ B.etaEqns
+
+def projections : Decl → List Projection
+  | .induct B => B.projections
+  | _ => []
+
+def proofProjections : Decl → List ProofProjection
+  | .proofProjs B => B.proofProjections
+  | _ => []
+
+end Decl
+
+def Env.consts (E : Env) : List Const := E.flatMap Decl.consts
+
+def Env.eqns (E : Env) : List Eqn := E.flatMap Decl.eqns
+
+def Env.projections (E : Env) : List Projection := E.flatMap Decl.projections
+
+def Env.proofProjections (E : Env) : List ProofProjection := E.flatMap Decl.proofProjections
+
+mutual
+
+inductive HasType (E : Env) (n : Nat) : Ctx → Term → Term → Prop
+  | var {Γ i A} : Γ[i]? = some A → HasType E n Γ (.var i) (A.shift (i + 1) 0)
+  | sort {Γ l} : l.Scoped n → HasType E n Γ (.sort l) (.sort (.succ l))
+  | const {Γ c ls} : c ∈ E.consts → ls.length = c.univs → (∀ l ∈ ls, l.Scoped n) →
+      HasType E n Γ (.const c.name ls) (c.type.instL ls)
+  | app {Γ f a A B} : HasType E n Γ f (.pi A B) → HasType E n Γ a A →
+      HasType E n Γ (.app f a) (B.inst a)
+  | lam {Γ A b B l} : HasType E n Γ A (.sort l) → HasType E n (A :: Γ) b B →
+      HasType E n Γ (.lam A b) (.pi A B)
+  | pi {Γ A B l l'} : HasType E n Γ A (.sort l) → HasType E n (A :: Γ) B (.sort l') →
+      HasType E n Γ (.pi A B) (.sort (.imax l l'))
+  | letE {Γ A e b B l} : HasType E n Γ A (.sort l) → HasType E n Γ e A →
+      HasType E n Γ (b.inst e) B → HasType E n Γ (.letE A e b) B
+  | proj {Γ p s ls Ps} : p ∈ E.projections →
+      HasType E n Γ s (apps (.const p.typeName ls) Ps) →
+      HasType E n Γ (.proj p.typeName p.index s) (apps (p.type.instL ls) (Ps ++ [s]))
+  | proofProj {Γ p s ls Ps} : p ∈ E.proofProjections → (∀ l ∈ p.proofs, (l.inst ls).AlwaysProp) →
+      HasType E n [] (p.type.instL ls) (p.family.instL ls) →
+      HasType E n Γ s (apps (.const p.typeName ls) Ps) →
+      HasType E n Γ (.proj p.typeName p.index s) (apps (p.type.instL ls) (Ps ++ [s]))
+  | lit {Γ l A} : HasType E n Γ l.expand A → HasType E n Γ (.lit l) A
+  | conv {Γ e A B} : HasType E n Γ e A → DefEq E n Γ A B → HasType E n Γ e B
+
+inductive DefEq (E : Env) (n : Nat) : Ctx → Term → Term → Prop
+  | refl {Γ e A} : HasType E n Γ e A → DefEq E n Γ e e
+  | symm {Γ e e'} : DefEq E n Γ e e' → DefEq E n Γ e' e
+  | trans {Γ e e' e''} : DefEq E n Γ e e' → DefEq E n Γ e' e'' → DefEq E n Γ e e''
+  | sort {Γ l l'} : l.Scoped n → l'.Scoped n → LevelsEquiv [l] [l'] →
+      DefEq E n Γ (.sort l) (.sort l')
+  | const {Γ c ls ls' A A'} : HasType E n Γ (.const c ls) A → HasType E n Γ (.const c ls') A' →
+      LevelsEquiv ls ls' → DefEq E n Γ (.const c ls) (.const c ls')
+  | app {Γ f f' a a' A B} : HasType E n Γ f (.pi A B) → HasType E n Γ f' (.pi A B) →
+      DefEq E n Γ f f' → HasType E n Γ a A → HasType E n Γ a' A → DefEq E n Γ a a' →
+      DefEq E n Γ (.app f a) (.app f' a')
+  | lam {Γ A A' b b' l} : HasType E n Γ A (.sort l) → DefEq E n Γ A A' →
+      DefEq E n (A :: Γ) b b' → DefEq E n Γ (.lam A b) (.lam A' b')
+  | pi {Γ A A' B B' l l'} : HasType E n Γ A (.sort l) → DefEq E n Γ A A' →
+      HasType E n (A :: Γ) B (.sort l') → DefEq E n (A :: Γ) B B' →
+      DefEq E n Γ (.pi A B) (.pi A' B')
+  | proj {Γ T i s s' A A'} : HasType E n Γ (.proj T i s) A → HasType E n Γ (.proj T i s') A' →
+      DefEq E n Γ s s' → DefEq E n Γ (.proj T i s) (.proj T i s')
+  | beta {Γ A b B a} : HasType E n (A :: Γ) b B → HasType E n Γ a A →
+      DefEq E n Γ (.app (.lam A b) a) (b.inst a)
+  | eta {Γ e A B} : HasType E n Γ e (.pi A B) →
+      DefEq E n Γ (.lam A (.app (e.shift 1 0) (.var 0))) e
+  | proofIrrel {Γ p h h'} : HasType E n Γ p (.sort .zero) → HasType E n Γ h p →
+      HasType E n Γ h' p → DefEq E n Γ h h'
+  | zeta {Γ A e b B l} : HasType E n Γ A (.sort l) → HasType E n Γ e A →
+      HasType E n Γ (b.inst e) B → DefEq E n Γ (.letE A e b) (b.inst e)
+  | lit {Γ l A} : HasType E n Γ l.expand A → DefEq E n Γ (.lit l) l.expand
+  | eqn {Γ q ls} : q ∈ E.eqns → ls.length = q.univs → (∀ l ∈ ls, l.Scoped n) →
+      DefEq E n Γ (q.lhs.instL ls) (q.rhs.instL ls)
+
+end
+
+def IsType (E : Env) (n : Nat) (Γ : Ctx) (A : Term) : Prop := ∃ l, HasType E n Γ A (.sort l)
+
+def IsTele (E : Env) (n : Nat) : Ctx → Tele → Prop
+  | _, [] => True
+  | Γ, A :: Δ => IsType E n Γ A ∧ IsTele E n (A :: Γ) Δ
+
+namespace Block
+
+/-- Parameters, one variable per family, and the first `p` fields of `c`. -/
+def ctorCtx (B : Block) (c : Ctor) (p : Nat) : Ctx :=
+  (B.params ++ B.fams.mapIdx (fun j f => (B.famType f).shift j 0) ++
+    (c.fields.take p).map (·.type)).reverse
+
+/-- `∀ γ, Fⱼ is` below `p` fields. -/
+def occurrence (B : Block) (p : Nat) (γ : Tele) (j : Nat) (is : List Term) : Term :=
+  let n := B.fams.length
+  pis (Tele.shift γ n p) <|
+    apps (var (γ.length + p + (n - 1 - j))) (is.map (·.shift n (p + γ.length)))
+
+def containers (E : Env) : List (Name × Nat) := E.flatMap fun
+  | .induct B => B.own.map fun f => (f.name, B.params.length)
+  | _ => []
+
+def occursIn (B : Block) (j : Nat) (f : Family) : Bool :=
+  f.ctors.any fun c => c.fields.zipIdx.any fun (a, p) => a.type.hasVar (p + (B.fams.length - 1 - j))
+
+/-- Whether family `j` is, or is declared together with, one that occurs in a family before `j`. -/
+def reached (B B₀ : Block) (j : Nat) (f : Family) : Bool :=
+  B.fams.zipIdx.any fun (f', k) => f'.outer == f.outer && B₀.names.contains f'.name &&
+    (B.fams.take j).any (B.occursIn k)
+
+/-- Whether every type of the container's block comes with `f`, at the same arguments. -/
+def together (B B₀ : Block) (f : Family) : Bool :=
+  B₀.own.all fun g => B.nested.any fun f' => f'.name == g.name && f'.outer == f.outer
+
+structure FieldOK (E : Env) (B : Block) (Γ : Ctx) (p : Nat) (a : Field) : Prop where
+  typed : HasType E B.univs Γ a.type (.sort a.level)
+  replaced : a.type.replaced (containers E) B.fams.length B.nested.length p
+  univ : B.level.AlwaysProp ∨ a.level.LE B.level
+  positive : match a.recur with
+    | none => ∃ A : Term, DefEq E B.univs Γ a.type (A.shift B.fams.length p)
+    | some (γ, j, is) => j < B.fams.length ∧ DefEq E B.univs Γ a.type (B.occurrence p γ j is)
+
+structure CtorOK (E : Env) (B : Block) (j : Nat) (c : Ctor) : Prop where
+  fields : ∀ p a, c.fields[p]? = some a → FieldOK E B (B.ctorCtx c p) p a
+  target : HasType E B.univs (B.ctorCtx c c.fields.length)
+    (B.occurrence c.fields.length [] j c.indices) (.sort B.level)
+
+def typesEnv (E : Env) (B : Block) : Env :=
+  B.typeConsts.map (fun c => .axiom c.name c.univs c.type) ++ E
+
+/-- `f` is the family `g` of `B₀` at the levels `ls` and the parameters `Ds`. -/
+structure Instance (B B₀ : Block) (ls : List Level) (Ds : List Term) (f g : Family) : Prop where
+  type : (f.at B f.name).EqUpToLevels (((g.at B₀ g.name).instL ls).instMany Ds)
+  indices : (pis f.indices (.sort .zero)).EqUpToLevels
+    (((pis g.indices (.sort .zero)).instL ls).instMany Ds)
+  ctors : f.ctors.map (·.name) = g.ctors.map (·.name) ∧
+    ∀ (i : Nat) c c', f.ctors[i]? = some c → g.ctors[i]? = some c' →
+      (B.ctorType f c).EqUpToLevels (((B₀.ctorType g c').instL ls).instMany Ds)
+
+/-- Whether `t` contains a type of `B₀` at the levels `ls` and the parameters `Ds`. -/
+def HasOwn (B₀ : Block) (ls : List Level) (Ds : List Term) (t : Term) : Prop :=
+  ∃ g ∈ B₀.own, ∃ s : Term, s.hasVar 0 ∧ t.EqUpToLevels (s.inst (apps (const g.name ls) Ds))
+
+/-- Recursion inside a container is inherited from the container. If a field of `B₀` at `ls` and `Ds`
+leads to a nested family that contains a type of `B₀` at `ls` and `Ds`, then the field is recursive in
+`B₀`, leads to that family there, and has the form `∀ γ₀, F is₀` recorded there. -/
+def Follows (E : Env) (B B₀ : Block) (ls : List Level) (Ds : List Term) : Prop :=
+  ∀ f ∈ B.nested, ∀ g ∈ B₀.fams, B.Instance B₀ ls Ds f g →
+    ∀ (i : Nat) c c₀, f.ctors[i]? = some c → g.ctors[i]? = some c₀ →
+      ∀ (p : Nat) a a₀, c.fields[p]? = some a → c₀.fields[p]? = some a₀ →
+        ∀ γ j is h, a.recur = some (γ, j, is) → B.fams[j]? = some h →
+          HasOwn B₀ ls Ds (h.at B h.name) →
+          ∃ γ₀ j₀ is₀ h₀, a₀.recur = some (γ₀, j₀, is₀) ∧ B₀.fams[j₀]? = some h₀ ∧
+            B.Instance B₀ ls Ds h h₀ ∧
+            DefEq (typesEnv E B) B.univs (B.ctorCtx c p) a.type (B.occurrence p
+              (γ₀.mapIdx fun i => instAt ls Ds (p + i)) j (is₀.map (instAt ls Ds (p + γ₀.length))))
+
+/-- The `j`-th family `f` is the nested occurrence `g.{ls} Ds` of a type `g` declared in `B₀`. -/
+structure NestedOK (E : Env) (B : Block) (j : Nat) (f : Family) (ls : List Level) (Ds : List Term)
+    (B₀ : Block) (g : Family) : Prop where
+  outer : .induct B₀ ∈ E ∧ g ∈ B₀.own
+  inst : B.Instance B₀ ls Ds f g
+  mentions : ∃ D ∈ Ds, D.Mentions B.names
+  uniform : ∃ Ds' : List Term, (∀ D ∈ Ds', ¬ D.Mentions B.names ∧ ¬ D.LitMentions B.names) ∧
+    Ds = Ds'.map (·.instMany B.ownTypes)
+  reached : B.reached B₀ j f
+  together : B.together B₀ f
+  follows : B.Follows E B₀ ls Ds
+  typed : HasType (typesEnv E B) B.univs B.params.reverse (f.at B f.name) (B.famType f)
+
+structure OK (older : Bool) (E : Env) (B : Block) : Prop where
+  level : B.level.Scoped B.univs
+  params : IsTele E B.univs [] B.params
+  nonempty : B.own ≠ []
+  indices : ∀ f ∈ B.fams, IsTele E B.univs B.params.reverse f.indices
+  ctors : ∀ j f, B.fams[j]? = some f → ∀ c ∈ f.ctors, CtorOK E B j c
+  own : ∀ f ∈ B.own, f.outer = none
+  nested : ∀ i f, B.nested[i]? = some f → ∃ ls Ds B₀ g, f.outer = some (ls, Ds) ∧
+    NestedOK E B (B.own.length + i) f ls Ds B₀ g
+  proj : ∀ f ∈ B.own, f.hasProj → B.CanProj f
+  eta : ∀ f ∈ B.own, f.hasEta → B.CanEta f ∨ older ∧ B.OlderEta f
+  largeElim : B.largeElim → B.CanLargeElim ∨ older ∧ B.OlderLargeElim
+
+end Block
+
+/-- `older` selects the rules of Lean 4.26 to 4.37; one value holds for a whole environment. -/
+def Decl.OK (older : Bool) (E : Env) : Decl → Prop
+  | .axiom _ n A => IsType E n [] A
+  | .def _ n A e | .opaque _ n A e => IsType E n [] A ∧ HasType E n [] e A
+  | .theorem _ n A e => HasType E n [] A (.sort .zero) ∧ HasType E n [] e A
+  | .quot o => o = older ∧ .induct eqBlock ∈ E
+  | .induct B => Block.OK older E B
+  | .proofProjs B => older ∧ B.level.AlwaysProp ∧ .induct B ∈ E
+
+inductive Env.WF (older : Bool) : Env → Prop
+  | nil : Env.WF older []
+  | cons {E d} : Env.WF older E → d.OK older E → ((Env.consts (d :: E)).map (·.name)).Nodup →
+      Env.WF older (d :: E)
+
+end LeanRules
 
 end
 
 section
 
-variable (E : Env ζ) (C : Scope ζ) (η : Head ζ (.inductive ι)) (k : ι.Cls) (R : Recursor) (ls : Fin ι.nlevels → Level R.params.length) (u : Level R.params.length)
+set_option autoImplicit false
 
-def ReadsRule (c : Fin ((ι.sigOf k.1).nctors k.2)) (r : Rule) : Prop :=
-  ∃ rhs T : Expr ζ R.params.length 0,
-    r.nfields = (ι.sigOf k.1).nfields k.2 c ∧ C.term r.ctor = some ⟨_, (η.grp E k.1).ctorTerm E k.2 c⟩ ∧
-    read C R.params [] r.rhs = some rhs ∧ E[.nil] ⊢ rhs ≡ η.ruleTerm E ls u k.1 k.2 c : T
-
-/-- The type of the major premise is spelled as a constant at parameters and indices, and these parameters are those
-of class `k` before the indices are bound. An index variable in them counts as `False`. -/
-def ReadsMajor : Prop :=
-  ∃ f T us as js B, R.type.cut (ι.nbefore + ι.ar k) = some (f, .pi (Tree.apps (.const T us) (as ++ js)) B) ∧
-    js.length = ι.ar k ∧ ∃ a : IndArgs ζ R.params.length ι.nbefore (ι.sigOf k.1),
-      us.mapM (level R.params) = some (List.ofFn a.levels) ∧
-      as.mapM (read C R.params (List.replicate (ι.ar k) (.forallE .prop (.var (Fin.last _))) ++ beforeVars ι)) =
-        some (List.ofFn a.params) ∧
-      ArgsEq (Defeq E) E (η.elimCtx E ls u) a ((η.elim ls u).args.grp E k.1)
-
-structure ReadsRec : Prop where
-  nparams : R.nparams = ι.nparams
-  nmotives : R.nmotives = ι.nmotives
-  nminors : R.nminors = ι.nminors
-  nindices : R.nindices = ι.ar k
-  levels : recLevels ι R.params.length = some (ls, u)
-  major : ReadsMajor Defeq E C η k R ls u
-  isK : R.k = true → (E.get η).block.level = .zero ∧ ι.nmotives = 1 ∧ (ι.sigOf k.1).nctors k.2 = 1 ∧ ∀ c, (ι.sigOf k.1).nfields k.2 c = 0
-  count : R.rules.length = (ι.sigOf k.1).nctors k.2 ∨ R.rules = [] ∧ R.params.length = ι.nlevels
-  rules : ∀ (i : Nat) r, R.rules[i]? = some r → ∃ h, ReadsRule Defeq E C η k R ls u ⟨i, h⟩ r
+/-- The literal of the rules. -/
+def Soulgem.Literal.term : Literal → LeanRules.Literal
+  | .nat n => .nat n
+  | .str s => .str s
+  | .bytes b => .bytes b
 
 end
 
+/-! The terms of a file as terms of the rules. -/
+
+section
+
+set_option autoImplicit false
+
+namespace Port
+
+open Lean (Name)
+
+open LeanRules LeanRules.Term Laws
+
+open Soulgem (RawLevel Tree RawBlock)
+
+def lv (ps : List Name) : RawLevel → Level
+  | .zero => .zero
+  | .succ a => .succ (lv ps a)
+  | .max a b => .max (lv ps a) (lv ps b)
+  | .imax a b => .imax (lv ps a) (lv ps b)
+  | .param u => .param (ps.idxOf u)
+
+/-- The term of the rules that `t` stands for; `ps` are the level parameters in scope. -/
+def tm (ps : List Name) : Tree → Term
+  | .atom .. => .sort .zero
+  | .bvar i => .var i
+  | .sort l => .sort (lv ps l)
+  | .const c ls => .const c (ls.map (lv ps))
+  | .app f a => .app (tm ps f) (tm ps a)
+  | .lam A b => .lam (tm ps A) (tm ps b)
+  | .pi A b => .pi (tm ps A) (tm ps b)
+  | .letE A v b => .letE (tm ps A) (tm ps v) (tm ps b)
+  | .proj S i e => .proj S i (tm ps e)
+  | .lit l => .lit l.term
+
+/-- The lists have one length, and their entries are related place by place. -/
+def _root_.LeanRules.Each {α β : Type} (P : α → β → Prop) (as : List α) (bs : List β) : Prop :=
+  as.length = bs.length ∧ ∀ (i : Nat) a b, as[i]? = some a → bs[i]? = some b → P a b
+
+end Port
+
 end
 
-def leanIff (v : Version) : RawBlock :=
-  let prop : Tree := .sort .zero
-  let b := Tree.bvar
-  let arrow (i j : Nat) : Tree := .pi (b i) (b j)
-  let iff (i j : Nat) : Tree := .app (.app (.const `Iff []) (b i)) (b j)
-  let motive : Tree := .pi (iff 1 0) (.sort (.param `u))
-  let minor : Tree := .pi (arrow 2 2) (.pi (arrow 2 4)
-    (.app (b 2) (.app (.app (.app (.app (.const `Iff.intro []) (b 4)) (b 3)) (b 1)) (b 0))))
-  ⟨[⟨⟨`Iff, [], .pi prop (.pi prop prop)⟩, 2, 0, [`Iff], [`Iff.intro], 0, false, false,
-      match v with | .v310 => .v310 false | .v320 => .v320 false false true true true⟩],
-   [⟨⟨`Iff.intro, [], .pi prop (.pi prop (.pi (arrow 1 1) (.pi (arrow 1 3) (iff 3 2))))⟩, `Iff, 0, 2, 2, false⟩],
-   [⟨⟨`Iff.rec, [`u], .pi prop (.pi prop (.pi motive (.pi minor (.pi (iff 3 2) (.app (b 2) (b 0))))))⟩, [`Iff],
-      2, 0, 1, 1, [⟨`Iff.intro, 2, .lam prop (.lam prop (.lam motive (.lam minor (.lam (arrow 3 3) (.lam (arrow 3 5)
-        (.app (.app (b 2) (b 1)) (b 0)))))))⟩], false, false⟩]⟩
+/-! What it means that the declarations of a file are typed by the rules. `tm ps t` is the raw term `t` in the terms of the rules, its level
+names being those of `ps`. -/
 
-/-- The record `b` states the block `I` over `E`. `E'` and `C'` are the environment and the scope with the block. -/
-structure ReadsBlock (Defeq : ∀ {ζ : Sigs}, Env ζ → ∀ {ℓ : Nat}, TypingRel ζ ℓ) (v : Version) (E : Env ζ) (C : Scope ζ) (b : RawBlock) (x : Σ ι, Inductive ζ ι) : Prop where
-  wf : BlockWF (Defeq E) E x.2
-  levels : b.params.length = x.1.nlevels
-  nparams : b.nparams = x.1.nparams
-  ntypes : b.types.length = x.1.nsorts
-  nested : b.types.length + b.nnested = x.1.nmotives
+section
+
+set_option autoImplicit false
+
+namespace LeanRules
+
+open Term
+
+/-- The two are types, and equal. -/
+def SameType (E : Env) (n : Nat) (Γ : Ctx) (A B : Term) : Prop :=
+  ∃ l, HasType E n Γ A (.sort l) ∧ HasType E n Γ B (.sort l) ∧ DefEq E n Γ A B
+
+/-- The two have one type, and are equal. -/
+def SameTerm (E : Env) (n : Nat) (Γ : Ctx) (a b : Term) : Prop :=
+  ∃ A, HasType E n Γ a A ∧ HasType E n Γ b A ∧ DefEq E n Γ a b
+
+/-- A step at the head. -/
+inductive HeadStep (E : Env) : Term → Term → Prop
+  | app {f g a : Term} : HeadStep E f g → HeadStep E (.app f a) (.app g a)
+  | beta {A b a : Term} : HeadStep E (.app (.lam A b) a) (b.inst a)
+  | zeta {A e b : Term} : HeadStep E (.letE A e b) (b.inst e)
+  | delta {c : Lean.Name} {n : Nat} {T v u : Term} {us : List Level} : .def c n T v ∈ E → us.length = n → (v.instL us).EqUpToLevels u → HeadStep E (.const c us) u
+
+def underOne (N : Nat → Prop) : Nat → Prop
+  | 0 => False
+  | i + 1 => N i
+
+def Term.Free (N : Nat → Prop) (t : Term) : Prop := ∀ i, t.hasVar i → ¬ N i
+
+/-- By steps at its head, `t` is binders whose domains read no variable of `N`, and then a variable of `N` at arguments that read none, or it reads none. -/
+inductive Shown (E : Env) : (Nat → Prop) → Term → Prop
+  | free {N : Nat → Prop} {t : Term} : t.Free N → Shown E N t
+  | pi {N : Nat → Prop} {A b : Term} : A.Free N → Shown E (underOne N) b → Shown E N (.pi A b)
+  | type {N : Nat → Prop} {i : Nat} {as : List Term} : N i → (∀ a ∈ as, a.Free N) → Shown E N (apps (.var i) as)
+  | step {N : Nat → Prop} {t u : Term} : HeadStep E t u → Shown E N u → Shown E N t
+
+inductive ShownCtor (E : Env) : (Nat → Prop) → Term → Prop
+  | field {N : Nat → Prop} {A b : Term} : Shown E N A → ShownCtor E (underOne N) b → ShownCtor E N (.pi A b)
+  | result {N : Nat → Prop} {i : Nat} {as : List Term} : N i → (∀ a ∈ as, a.Free N) → ShownCtor E N (apps (.var i) as)
+
+namespace Block
+
+/-- The block with every nested family as a type of its own; `names` are the names of its types. -/
+def flat (B : Block) (names : List Lean.Name) : Block where
+  univs := B.univs
+  params := B.params
+  level := B.level
+  own := B.fams.mapIdx fun j f => { f with name := names.getD j .anonymous, outer := none }
+  largeElim := false
+
+def AllFields (B : Block) (P : Field → Prop) : Prop := ∀ f ∈ B.fams, ∀ c ∈ f.ctors, ∀ a ∈ c.fields, P a
+
+/-- The type of constructor `c` of family `j`, below the parameters and one variable for each family. -/
+def openCtor (B : Block) (j : Nat) (c : Ctor) : Term := pis (c.fields.map (·.type)) (B.occurrence c.fields.length ([]) j c.indices)
+
+/-- What stands before the indices in the type of a recursor. -/
+def recCtx (B : Block) : Ctx := (B.recPrefix.map B.motiveFirst).reverse
+
+end LeanRules.Block
+
+namespace Soulgem.Own
+
+open Lean (Name)
+
+open LeanRules hiding Ctor
+
+open LeanRules.Term
+
+open Port (tm lv)
+
+section
+
+variable (E : LeanRules.Env) (b : RawBlock) (B : Block)
+
+/-- What the family `f` may do: `i` impredicative, `k` recursors that compute on every proof, `p` projections, `e` eta, `l` recursors into
+every sort. The record of a type in format 3.1.0 has none of these. There `p` is what the rules allow, `e` is `p` of a type that is not
+recursive, and `l` holds if a recursor has one level parameter more than the types. -/
+def FlagsOK (t : IndType) (f : Family) : Prop :=
+  match t.flags with
+  | .v320 i k p e l => f.hasEta = e ∧ f.hasProj = p ∧ B.largeElim = l ∧
+    (e = true → p = true ∧ b.types.length = 1 ∧ t.isRec = false) ∧
+    (p = true → f.ctors.length = 1 ∧ f.indices = [] ∧ ∀ c ∈ f.ctors, ∀ a ∈ c.fields, a.level.LE B.level) ∧
+    (k = true → B.KLike f) ∧
+    (l = true → B.level.NeverProp ∨ B.own.length = 1 ∧ B.nested = [] ∧ (f.ctors = [] ∨ f.ctors.length = 1 ∧ (e || k) = true)) ∧
+    if i then B.level.AlwaysProp ∧ p = false ∧ l = false else B.level.AlwaysProp → B.AllFields (·.level.AlwaysProp)
+  | .v310 _ => (f.hasProj = true ↔ B.CanProj f) ∧ (f.hasEta = true ↔ f.hasProj = true ∧ t.isRec = false) ∧
+    (B.largeElim = true ↔ ∃ R ∈ b.recs, R.params.length = b.params.length + 1)
+
+/-- The type `t` of the record is the family `f`. -/
+structure ReadsType (t : IndType) (f : Family) : Prop where
+  nindices : t.nindices = f.indices.length
+  flags : FlagsOK b B t f
+  type : LeanRules.SameType E B.univs B.params.reverse (tm t.params (b.rest t.type)) (B.famType f)
+  spelled : ∀ g l, ((t.type.cut b.nparams).bind fun x => x.2.cut t.nindices) = some (g, .sort l) →
+    (B.famType f).EqUpToLevels (tm t.params (b.rest t.type))
+
+/-- The constructor `k` of the type `t` is `c`. -/
+structure ReadsCtor (t : IndType) (f : Family) (k : Soulgem.Ctor) (c : LeanRules.Ctor) : Prop where
+  nfields : k.nfields = c.fields.length
+  result : ∃ g as, k.type.cut (b.nparams + k.nfields) = some (g, Tree.apps (.const t.name (k.params.map .param)) as)
+  type : (B.ctorType f c).EqUpToLevels (tm k.params (b.rest k.type))
+
+/-- `cs` are the constructors of `b` after each container of `L` is replaced by a type of its own: those of `B`, of which no container has a
+recursor that computes on every proof. -/
+structure Splits (L : List Nest) (cs : List (List Tree)) : Prop where
+  nests : B.nested.map (fun f => f.at B f.name) = (L.flatMap fun K => (List.range K.block.types.length).map K.type).map (tm b.params)
+  types : ∀ (j : Nat) f, B.fams[j]? = some f → ∃ t, (b.unnestedTypes L)[j]? = some t ∧
+    LeanRules.SameType E B.univs B.params.reverse (tm b.params t.2) (B.famType f)
+  ctors : let B' := B.flat ((b.unnestedTypes L).map (·.1)); B'.own.map (fun f => f.ctors.map (B'.ctorType f)) = cs.map (·.map (tm b.params))
+  shown : ∀ (j : Nat) f, B.fams[j]? = some f → ∀ c ∈ f.ctors, ShownCtor E (· < B.fams.length) (B.openCtor j c)
+  noK : ∀ K ∈ L, K.block.isK ≠ some true
+
+/-- `find` gives the record of a type. Containers that differ in names or kinds of binders or in annotations may count as different. The
+records leave these out, so `b` may have marks in their place (`b'`). -/
+def Unnested (find : Name → Option RawBlock) : Prop :=
+  ∃ (b' : RawBlock) (L : List Nest) (cs : List (List Tree)), b'.unmark b.mark = b ∧ b'.Unnests find L cs ∧
+    Splits E b B (L.map (·.unmark b.mark)) (cs.map (·.map (·.unmark b.mark)))
+
+/-- The type of the major premise is spelled as a constant at parameters and indices. These parameters read no index, and they are those of the
+family `f`. -/
+def ReadsMajor (f : Family) (R : Recursor) : Prop :=
+  ∃ g us as js C ls ps, R.type.cut (R.nparams + R.nmotives + R.nminors + R.nindices) = some (g, .pi (Tree.apps (.const f.name us) (as ++ js)) C) ∧
+    js.length = R.nindices ∧ B.motiveFirst ((f.at B f.name).shift (B.fams.length + B.minors.length) 0) = apps (.const f.name ls) ps ∧
+    LevelsEquiv (us.map (lv R.params)) ls ∧
+    Each (fun a p => ∃ t, tm R.params a = t.shift R.nindices 0 ∧ SameTerm E B.recUnivs B.recCtx t p) as ps
+
+/-- `R` is the recursor of the family `f`, which has the place `j`. `E` has the block. -/
+structure ReadsRec (j : Nat) (f : Family) (R : Recursor) : Prop where
+  name : R.name = B.recName j
+  nparams : R.nparams = B.params.length
+  nmotives : R.nmotives = B.motives.length
+  nminors : R.nminors = B.minors.length
+  nindices : R.nindices = f.indices.length
+  levels : R.params.length = B.recUnivs
+  major : ReadsMajor E B f R
+  isK : R.k = true → B.fams.length = 1 ∧ B.KLike f
+  count : R.rules.length = f.ctors.length ∨ R.rules = ([]) ∧ R.params.length = B.univs
+  rules : ∀ (i : Nat) r, R.rules[i]? = some r → ∃ (q : Nat) (c : LeanRules.Ctor) (e : Eqn), f.ctors[i]? = some c ∧ B.allCtors[q]? = some (j, f, c) ∧ B.iotaEqns[q]? = some e ∧
+    r.ctor = c.name ∧ r.nfields = c.fields.length ∧ SameTerm E e.univs ([]) (tm R.params r.rhs) e.rhs
+
+end
+
+/-- The record `b` states the block `B` over `E`. -/
+structure ReadsBlock (find : Name → Option RawBlock) (E : LeanRules.Env) (b : RawBlock) (B : Block) : Prop where
+  names : (LeanRules.Decl.induct B).consts.map (·.name) = b.names
+  univs : b.params.length = B.univs
+  nparams : b.nparams = B.params.length
+  ntypes : b.types.length = B.own.length
+  nested : b.types.length + b.nnested = B.fams.length
   isRec : ∀ t ∈ b.types, (t.isRec = true ↔ b.recursive)
-  params : ∀ t, b.types[0]? = some t → ∃ f r, t.type.cut x.1.nparams = some (f, r) ∧
-    read C t.params [] f = some (x.2.params.pi .prop)
-  types : ∀ (s : Fin x.1.nsorts) t, b.types[s.val]? = some t → ReadsType Defeq E C b x.2 s t ∧
-    ∀ (c : Fin (x.1.nctors s)) k, (b.ctorsOf t.name)[c.val]? = some k → ReadsCtor C b x.2 s c t k
-  containers : ContainersFixed E x.2
-  unnested : Unnested (Defeq E) E (read C b.params) b C.block x.2
-  typed : let E' := E.snoc (.inductive x.2)
-    let C' := C.snoc (blockScope E' .here b)
-    (∀ m ∈ b.members, ∃ t A, C'.term m.name = some ⟨m.params.length, t⟩ ∧ read C' m.params [] m.type = some A ∧
-      E'[.nil] ⊢ t : A) ∧
-    ∀ R ∈ b.recs, ∃ k ls u, recName b k = some R.name ∧ ReadsRec Defeq E' C' .here k R ls u
-  eqName : x.1 = Eq.sig → `Eq ∈ b.names → b.types.head?.map (·.name) = some `Eq
-  /-- The fields of Lean's `Iff` are stated as not recursive. -/
-  iff : b = leanIff v → ∀ g s c f, x.2.forms g s c f = .const
+  params : ∀ t, b.types[0]? = some t → ∃ T, tm t.params t.type = pis B.params T
+  types : ∀ (s : Nat) t f, b.types[s]? = some t → B.own[s]? = some f → ReadsType E b B t f ∧ (b.ctorsOf t.name).length = f.ctors.length ∧
+    ∀ (i : Nat) k c, (b.ctorsOf t.name)[i]? = some k → f.ctors[i]? = some c → ReadsCtor b B t f k c
+  unnested : Unnested E b B find
+  typed : ∀ m ∈ b.members, ∃ k ∈ (LeanRules.Decl.induct B).consts, k.name = m.name ∧ k.univs = m.params.length ∧
+    LeanRules.SameType (.induct B :: E) k.univs ([]) (tm m.params m.type) k.type
+  recs : ∀ R ∈ b.recs, ∃ j f, B.fams[j]? = some f ∧ ReadsRec (.induct B :: E) B j f R
+  /-- In a block of one type the name `Eq` is that of the type. -/
+  eqName : `Eq ∈ b.names → b.types.length = 1 → b.types.head?.map (·.name) = some `Eq
+  /-- The fields of the block `leanIff` are stated as not recursive. -/
+  iff : (∃ v, b = Short.leanIff v) → ∀ f ∈ B.fams, ∀ c ∈ f.ctors, ∀ a ∈ c.fields, a.recur = none
 
-def quotUnit : Decl := .quot ⟨`Quot, [], .const `Eq []⟩ .type
+/-- The declaration of the file is `d`, the next one after `E`. -/
+inductive States (find : Name → Option RawBlock) (E : LeanRules.Env) : Decl → LeanRules.Decl → Prop
+  | axiom {c u} : c.params.Nodup → States find E (.axiom c u) (.axiom c.name c.params.length (tm c.params c.type))
+  | def {c x h s l} : c.params.Nodup → States find E (.def c x h s l) (.def c.name c.params.length (tm c.params c.type) (tm c.params x))
+  | opaque {c x u l} : c.params.Nodup → States find E (.opaque c x u l) (.opaque c.name c.params.length (tm c.params c.type) (tm c.params x))
+  | thm {c x l} : c.params.Nodup → States find E (.thm c x l) (.theorem c.name c.params.length (tm c.params c.type) (tm c.params x))
+  | quot {c k o} : States find E (.quot c k) (.quot o)
+  | block {ts cs rs B} : ReadsBlock find E ⟨ts, cs, rs⟩ B → States find E (.inductive ts cs rs) (.induct B)
 
-def declares : Decl → List Name
-  | .inductive ts cs rs => RawBlock.names ⟨ts, cs, rs⟩
-  | .quot .. => quotNames
-  | d => d.names
+/-- The record of the type `a`, if it is declared in `us`. -/
+def recordIn (us : List Decl) (a : Name) : Option RawBlock := us.findSome? fun
+  | .inductive ts cs rs => if a ∈ ts.map (·.name) then some ⟨ts, cs, rs⟩ else none
+  | _ => none
 
-/-- `u` is what the theory is given of the declaration `d`. `RawBlock.filled` and `ReadsBlock` fix the fields of a block, but for those that
-`ReadsBlock.determined` leaves out, such as `isReflexive`. The flags `hasProjections`, `hasEta`, `isK` and `hasLargeElim` are given: each may
-be false where Lean allows true. One of the four quotient records may stand for all. Of a plain constant, `all` and the hints are not read. -/
-inductive Given (v : Version) : Decl → Decl → Prop
-  | axiom {c u} : Given v (.axiom c u) (.axiom c u)
-  | def {c x h s l} : Given v (.def c x h s l) (.def c x h s l)
-  | opaque {c x u l} : Given v (.opaque c x u l) (.opaque c x u l)
-  | thm {c x l} : Given v (.thm c x l) (.thm c x l)
-  | quot {c k} : fixedQuot v (c, k) → Given v (.quot c k) quotUnit
-  | block {ts cs rs ts' cs' rs'} : ts' ≠ [] → (∀ t ∈ ts, t.flags.version = v) →
-      RawBlock.Agrees ⟨ts', cs', rs'⟩ → ts'.Perm ts → cs'.Perm cs → rs'.Perm rs →
-      Given v (.inductive ts cs rs) (.inductive ts' cs' rs')
+/-- `E` states the declarations `us`, each over those before it. The projections to proofs, which the rules of format 3.1.0 have, stand in no record. -/
+inductive Built : LeanRules.Env → List Decl → Prop
+  | nil : Built ([]) ([])
+  | cons {E us u d} : Built E us → u ∉ us → States (recordIn us) E u d → Built (d :: E) (u :: us)
+  | proofs {E us B} : Built E us → Built (.proofProjs B :: E) us
 
-/-- `us` is what the theory is given of the safe declarations of the file. No name is declared twice. -/
-structure Units (f : File) (v : Version) (us : List Decl) : Prop where
-  version : f.version = some v
-  once : (f.decls.flatMap Decl.names).Nodup ∧ (us.flatMap declares).Nodup
-  all : ∀ d ∈ f.decls, d.isSafe → d.names ≠ [] → ∃ u ∈ us, Given v d u
-  only : ∀ u ∈ us, ∃ d ∈ f.decls, d.isSafe ∧ Given v d u
+/-- The safe declarations use only safe declarations, and those of each closed set make up an environment that the rules of the format accept, in some
+order, each theorem and opaque constant with its proof. The order may differ from that of the file. -/
+def Typed (f : File) : Prop :=
+  ∃ v us, Short.Units f v us ∧ Short.Closed us ∧ ∀ S ⊆ us, Short.Closed S → ∃ (E : LeanRules.Env) (ds : List Decl), E.WF v.legacy ∧ Built E ds ∧ ∀ u, u ∈ ds ↔ u ∈ S
 
-section
-
-variable (Defeq : ∀ {ζ : Sigs}, Env ζ → ∀ {ℓ : Nat}, TypingRel ζ ℓ)
-
-inductive EntryOK (E : Env ζ) : {sig : Sig} → Entry ζ sig → Prop
-  | axiom {k u} {A : Expr ζ k 0} : E[.nil] ⊢ A : .sort u → EntryOK E (.axiom A)
-  | opaque {k X} {A : Expr ζ k 0} : E[.nil] ⊢ X : A → EntryOK E (.opaque A)
-  | def {k X} {A : Expr ζ k 0} : E[.nil] ⊢ X : A → EntryOK E (.def A X)
-  | quot {η : Head ζ (.inductive Eq.sig)} {old} : (E.get η).block = Eq.block → EntryOK E (.quot η old)
-  | inductive {κ : IndSig} {I : Inductive ζ κ} : BlockWF (Defeq E) E I → EntryOK E (.inductive I)
-
-def oneScope (c : Const) (kind : ConstKind) : Scope (ζ.snoc (.const kind c.params.length)) where
-  term a := if a = c.name then some ⟨_, .const .here .param⟩ else none
-  projects _ := false
-  block _ := none
-
-/-- If several blocks state one record, `Classical.choose` picks the same one each time. -/
-inductive Adds (v : Version) (E : Env ζ) (C : Scope ζ) : Decl → {sig : Sig} → Entry ζ sig → Scope (ζ.snoc sig) → Prop
-  | axiom {c u A} : read C c.params [] c.type = some A → Adds v E C (.axiom c u) (.axiom A) (oneScope c _)
-  | def {c x h s l A X} : read C c.params [] c.type = some A → read C c.params [] x = some X →
-      Adds v E C (.def c x h s l) (.def A X) (oneScope c _)
-  | opaque {c x u l A X} : read C c.params [] c.type = some A → read C c.params [] x = some X → E[.nil] ⊢ X : A →
-      Adds v E C (.opaque c x u l) (.opaque A) (oneScope c _)
-  | thm {c x l A X} : read C c.params [] c.type = some A → read C c.params [] x = some X → E[.nil] ⊢ X : A →
-      E[.nil] ⊢ A : .prop → Adds v E C (.thm c x l) (.opaque A) (oneScope c _)
-  | quot {c k} {η : Head ζ (.inductive Eq.sig)} : C.term `Eq = some ⟨_, η.formerTerm E 0⟩ →
-      Adds v E C (.quot c k) (.quot η v.legacy) ⟨quotTerm (E.snoc (.quot η v.legacy)) .here, fun _ => false, fun _ => none⟩
-  | block {ts cs rs} (h : ∃ x, ReadsBlock Defeq v E C ⟨ts, cs, rs⟩ x) :
-      Adds v E C (.inductive ts cs rs) (.inductive (Classical.choose h).2)
-        (blockScope (E.snoc (.inductive (Classical.choose h).2)) .here ⟨ts, cs, rs⟩)
-
-inductive Built (v : Version) : {ζ : Sigs} → Env ζ → Scope ζ → List Decl → Prop
-  | nil : Built v .nil ⟨fun _ => none, fun _ => false, fun _ => none⟩ []
-  | snoc {ζ : Sigs} {E : Env ζ} {C : Scope ζ} {us d sig} {e : Entry ζ sig} {D} :
-      Built v E C us → d ∉ us → Adds Defeq v E C d e D → EntryOK Defeq E e → Built v (E.snoc e) (C.snoc D) (d :: us)
+end Soulgem.Own
 
 end
-
-def Closed (S : List Decl) : Prop := ∀ u ∈ S, ∀ a ∈ u.uses, ∃ w ∈ S, a ∈ declares w
-
-/-- The safe declarations use only safe declarations, and those of each closed set make up an environment of the type
-theory in some order, each theorem and opaque constant with its proof. -/
-def TypedOver (Defeq : ∀ {ζ : Sigs}, Env ζ → ∀ {ℓ : Nat}, TypingRel ζ ℓ) (f : File) : Prop :=
-  ∃ v us, Units f v us ∧ Closed us ∧ ∀ S ⊆ us, Closed S →
-    ∃ (ζ : Sigs) (E : Env ζ) (C : Scope ζ) (ds : List Decl), Built Defeq v E C ds ∧ ∀ u, u ∈ ds ↔ u ∈ S
-
-end Soulgem.Short
-
-namespace Soulgem.Short
-
-open Metalean
-
-def Typed (f : File) : Prop := TypedOver @Defeq f
-
-end Soulgem.Short
 
 /-! ## Soulgem.C.Fin.image_claim: the assumptions and the statement, 5 lines more -/
 
 namespace Soulgem.C.Fin
 
-/-- The same, and each safe declaration of an accepted file has a derivation in the type theory. A theorem counts as proved only if no
+/-- The same, and the safe declarations of an accepted file are well formed by the rules. A theorem counts as proved only if no
 `UNPROVED` line names it. -/
-theorem image_claim (universes : ∀ n, Upto n) : Claim (Cpu.Performs image) Short.Typed := proof_omitted
+theorem image_claim : Claim (Cpu.Performs image) Own.Typed := proof_omitted
 
 end Soulgem.C.Fin
-
-/-! ## Soulgem.Upto.of_chain: the assumptions and the statement, 70 lines more -/
-
-@[expose] public noncomputable section
-
-universe u
-
-namespace Metalean
-
-inductive PSet : Type (u + 1)
-  | mk (α : Type u) (A : α → PSet)
-
-namespace PSet
-
-def Equiv : PSet.{u} → PSet.{u} → Prop
-  | mk _ A, mk _ B => (∀ a, ∃ b, Equiv (A a) (B b)) ∧ ∀ b, ∃ a, Equiv (A a) (B b)
-
-theorem Equiv.refl : ∀ x, Equiv x x
-  := proof_omitted
-
-theorem Equiv.symm : ∀ {x y}, Equiv x y → Equiv y x
-  := proof_omitted
-
-theorem Equiv.trans : ∀ {x y z}, Equiv x y → Equiv y z → Equiv x z
-  := proof_omitted
-
-instance setoid : Setoid PSet := ⟨Equiv, Equiv.refl, Equiv.symm, Equiv.trans⟩
-
-end PSet
-
-def ZFSet : Type (u + 1) := Quotient PSet.setoid.{u}
-
-namespace ZFSet
-
-def rep (x : ZFSet.{u}) : PSet.{u} := (Quotient.exists_rep x).choose
-
-def range {ι : Type u} (f : ι → ZFSet.{u}) : ZFSet.{u} := .mk _ (.mk ι fun i => (f i).rep)
-
-theorem exists_range (x : ZFSet.{u}) : ∃ (ι : Type u) (f : ι → ZFSet.{u}), range f = x := proof_omitted
-
-def Index (x : ZFSet.{u}) : Type u := (exists_range x).choose
-
-def elem (x : ZFSet.{u}) : x.Index → ZFSet.{u} := (exists_range x).choose_spec.choose
-
-instance : Membership ZFSet ZFSet := ⟨fun x y => ∃ i, x.elem i = y⟩
-
-variable {x y z : ZFSet.{u}}
-
-instance : CoeSort ZFSet.{u} (Type (u + 1)) := ⟨fun x => {y // y ∈ x}⟩
-
-instance : HasSubset ZFSet := ⟨fun x y => ∀ ⦃z⦄, z ∈ x → z ∈ y⟩
-
-def image (f : ZFSet.{u} → ZFSet.{u}) (x : ZFSet.{u}) : ZFSet.{u} := range fun i => f (x.elem i)
-
-def powerset (x : ZFSet.{u}) : ZFSet.{u} :=
-  range fun s : x.Index → Prop => range fun i : {i // s i} => x.elem i.val
-
-def sUnion (x : ZFSet.{u}) : ZFSet.{u} := range fun p : (i : x.Index) × (x.elem i).Index => (x.elem p.1).elem p.2
-
-@[inherit_doc] scoped prefix:110 "⋃₀ " => sUnion
-
-instance : EmptyCollection ZFSet := ⟨range (ι := PEmpty) nofun⟩
-
-instance : Singleton ZFSet ZFSet := ⟨fun x => range fun _ : PUnit => x⟩
-
-end Metalean.ZFSet
-
-end
-
-section
-
-universe u
-
-namespace Metalean.ZFSet
-
-variable {n : Nat}
-
-noncomputable def numeral : Nat → ZFSet
-  | 0 => ∅
-  | n + 1 => {numeral n}
-
-end Metalean.ZFSet
-
-end
-
-section
-
-universe u v
-
-namespace Metalean.ZFSet
-
-noncomputable def omega : ZFSet.{u} := range fun n : ULift.{u} Nat => numeral n.down
-
-structure IsUniverse (U : ZFSet.{u}) : Prop where
-  omega : omega ∈ U
-  trans : ∀ {x y}, x ∈ U → y ∈ x → y ∈ U
-  powerset : ∀ {x}, x ∈ U → powerset x ∈ U
-  sUnion : ∀ {x}, x ∈ U → ⋃₀ x ∈ U
-  image : ∀ {x} {f : ZFSet → ZFSet}, x ∈ U → (∀ y ∈ x, f y ∈ U) → image f x ∈ U
-
-end ZFSet
-
-open ZFSet
-
-/-- Universes `U 0 ⊆ U 1 ⊆ ...`, the first `n` of them each a member of the next. -/
-def UniverseChain (n : Nat) : Prop :=
-  ∃ U : Nat → ZFSet.{u}, (∀ i, IsUniverse (U i)) ∧ (∀ i, U i ⊆ U (i + 1)) ∧ ∀ i < n, U i ∈ U (i + 1)
-
-end Metalean
-
-end
-
-section
-
-universe u
-
-namespace Soulgem
-
-open Metalean ZFSet Filter
-
-/-- Lean proves `Upto n` from a chain of `n + 1` universes, at any level `u` that has one (`UniverseChain.zero`, `UniverseChain.succ`). -/
-theorem Upto.of_chain {n : Nat} (h : UniverseChain.{u} n) : Upto n := proof_omitted
-
-end Soulgem
-
-end
 
 /-! ## Soulgem.File.Sound.no_false: the assumptions and the statement, 8 lines more -/
 

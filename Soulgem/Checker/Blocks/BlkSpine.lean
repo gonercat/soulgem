@@ -8,8 +8,6 @@ public import Soulgem.Theory.Blocks.Nests
 
 namespace Soulgem
 
-open Metalean
-
 namespace Spelt
 
 theorem put {t u : Tree} (h : Spelt t u) (W : Nat → Tree) (d : Nat) : Spelt (t.put W d) (u.put W d) := by
@@ -30,15 +28,15 @@ theorem LevelEq.subst {ps : List Name} {us vs : List RawLevel} (h : List.Forall�
   have hl := h.length_eq
   induction l with
   | zero => exact fun _ => rfl
-  | succ l ih => intro _ lv; simp only [RawLevel.subst, RawLevel.eval, ih lv]
-  | max a b h1 h2 | imax a b h1 h2 => intro _ lv; simp only [RawLevel.subst, RawLevel.eval, h1 lv, h2 lv]
+  | succ l ih => intro v; simp only [RawLevel.subst, RawLevel.at, ih v]
+  | max a b h1 h2 | imax a b h1 h2 => intro v; simp only [RawLevel.subst, RawLevel.at, h1 v, h2 v]
   | param n =>
-    intro _ lv
+    intro v
     simp only [RawLevel.subst, List.getD_eq_getElem?_getD]
     generalize ps.idxOf n = i
     by_cases hi : i < us.length
     · rw [List.getElem?_eq_getElem hi, List.getElem?_eq_getElem (hl ▸ hi)]
-      exact (List.forall₂_iff_get.mp h).2 i hi (hl ▸ hi) lv
+      exact (List.forall₂_iff_get.mp h).2 i hi (hl ▸ hi) v
     · rw [List.getElem?_eq_none (by omega), List.getElem?_eq_none (by omega)]
 
 theorem Tree.instL_spelt {ps : List Name} {us vs : List RawLevel} (h : List.Forall₂ LevelEq us vs) : ∀ t : Tree, Spelt (t.instL ps us) (t.instL ps vs)
@@ -52,35 +50,17 @@ theorem Tree.instL_spelt {ps : List Name} {us vs : List RawLevel} (h : List.Fora
   | .letE a v b => .letE (instL_spelt h a) (instL_spelt h v) (instL_spelt h b)
   | .proj _ _ e => .proj (instL_spelt h e)
 
-theorem Tree.put_congr {W W' : Nat → Tree} : ∀ {t : Tree} {d : Nat}, (∀ i, t.reads (i + d) → W i = W' i) → t.put W d = t.put W' d
-  | .atom .., _, _ | .sort _, _, _ | .const .., _, _ | .lit _, _, _ => rfl
-  | .bvar i, d, h => by
-    simp only [put]; split
-    · rfl
-    · rw [h (i - d) (show i = i - d + d by omega)]
-  | .app f a, d, h => by simp only [put]; rw [put_congr fun i hi => h i (.inl hi), put_congr fun i hi => h i (.inr hi)]
-  | .lam a b, d, h | .pi a b, d, h => by simp only [put]; rw [put_congr fun i hi => h i (.inl hi), put_congr fun i hi => h i (.inr hi)]
-  | .letE a v b, d, h => by
-    simp only [put]; rw [put_congr fun i hi => h i (.inl hi), put_congr fun i hi => h i (.inr (.inl hi)), put_congr fun i hi => h i (.inr (.inr hi))]
-  | .proj _ _ e, d, h => by simp only [put]; rw [put_congr (t := e) h]
-
 end Soulgem
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
 def rowP (p g t e : Exp) : Stmt := need (p ≺ C 160 ⋏ L .xg p ≐ cell g t ⋏ L .xe p ≐ .shl 32 e ⊞ #1)
-
-/-- `&t` is applied to the first `k` terms of the table at `a`; `&t` becomes the head. `i` and `w` are clobbered. -/
-def unappP (t i w : Nat) (k a : Exp) : Stmt :=
-  upto i k (w ≔ L .nd (&t) ;; need (&w ≺ #(2 ^ 62) ⋏ argE (&w) ≐ L .bs (a ⊞ (k ⊟ #1 ⊟ &i))) ;; t ≔ fnE (&w))
 
 /-- `&t` is a chain of `k` function types with the domains of the telescope at `a`; `&t` becomes its end. -/
 def domsP (t i w : Nat) (k a : Exp) : Stmt :=
   upto i k (w ≔ L .nd (&t) ;; need (.shr 62 (&w) ≐ #2 ⋏ fnE (&w) ≐ L .bs (a ⊞ .shl 1 (&i))) ;; t ≔ argE (&w))
 
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {P : Fn → Stmt} {n : Nat} {m : Mem} {G : Ghost} {l : Loc} {b : Nat → Nat}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {P : Fn → Stmt} {n : Nat} {m : Mem} {G : Ghost} {l : Loc} {b : Nat → Nat}
 
 theorem set_off {l l' : Loc} {S : List Nat} (h : ∀ z, z ∉ S → l' z = l z) {y : Nat} (hy : y ∈ S) (v : Nat) : ∀ z, z ∉ S → set l' y v z = l z := by
   intro z hz

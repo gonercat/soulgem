@@ -7,9 +7,7 @@ public import Soulgem.Checker.Gate.Cells
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {P : Fn → Stmt} {m : Mem} {G : Ghost} {l : Loc} {k : Nat} {s : Stmt} {F : Prop}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {P : Fn → Stmt} {m : Mem} {G : Ghost} {l : Loc} {k : Nat} {s : Stmt} {F : Prop}
 
 def RowIs (Φ : Table) (m : Mem) (G : Ghost) (e d : Nat) (a a' : Tree) : Prop := ∃ f, FrmAt m G e f ∧ f.Row (Ann Φ) 0 0 d a a'
 

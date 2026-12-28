@@ -84,7 +84,7 @@ def ReadInput : Prop :=
         ∨ (isError a ∧ c = .on { p with cpu := s' } k))
   else c = .wild
 
-/-- Fresh memory, or with no access rights a guard; the flags are PRIVATE, ANONYMOUS, NORESERVE and FIXED_NOREPLACE. -/
+/-- Fresh memory, or with no access rights a guard; the flags are PRIVATE, ANONYMOUS, NORESERVE, STACK and FIXED_NOREPLACE. -/
 def Mmap : Prop :=
   let s := p.cpu
   let n := s.rsi.toNat
@@ -117,7 +117,7 @@ def Wait : Prop :=
   if i = 0 ∧ s.rdi = 0xffffffffffffffff ∧ s.rsi = 0 ∧ s.rdx = 0 ∧ s.r10 = 0 then ∃ a s', Returns s s' a s.mem ∧ c = .on { p with cpu := s' } k
   else c = .wild
 
-/-- `exit_group`. After a failed `write`, a first process that ends with 0 may leave any output. An error may be the answer of a filter. -/
+/-- `exit_group`. After a failed `write`, a first process that ends with 0 may leave any output. The answer may be an error. -/
 def Leave : Prop :=
   let s := p.cpu
   let x := Exit.code (s.rdi.toNat % 256)

@@ -8,9 +8,7 @@ public import Soulgem.Checker.Blocks.RecEnv
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Stat B] [Need B] [Tabs B] {P : Fn → Stmt} {m : Mem} {G : Ghost} {l : Loc} {k x : Nat} {s : Stmt} {F : Prop} {b : Nat → Nat}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Stat B] [Need B] [Tabs B] {P : Fn → Stmt} {m : Mem} {G : Ghost} {l : Loc} {k x : Nat} {s : Stmt} {F : Prop} {b : Nat → Nat}
 
 structure TypeKnown (Φ : Table) (m : Mem) (G : Ghost) (S : DSkel) (rb : RawBlock) (b : Nat → Nat) (kk : Nat × Nat) (y : Nat) (Tg : Tree) : Prop where
   term : G.term (if kk.1 = 0 then b y else b (y + 12)) = some Tg
@@ -34,7 +32,7 @@ theorem TypeKnown.typeIn {S : DSkel} {rb : RawBlock} {kk : Nat × Nat} {y D : Na
 below the indices in `x + 3`. The cells of the type are at `&9`; `&5` is the group. -/
 def classAtP (x : Nat) (d : Exp) (s : Stmt) : Stmt :=
   pickP x (&5 ≐ #0) (L .bs (&9)) (at' (&9) 12) ;; hint (x + 1) ;; need (frameIs (&(x + 1)) (&12) (&14) d #0 (&13) (&4)) ;;
-  atGroupP (x + 2) (gcE (at' (&9) 11) 0) (&12) (&13) (&14) (hint (x + 3) ;; need (frameIs (&(x + 3)) (&12) #0 (d ⊞ &16) #0 #0 (&4)) ;; s)
+  atGroupP (x + 2) (gcE (at' (&9) 11) 0) (&12) (&13) (&14) (hint (x + 3) ;; need (frameIs (&(x + 3)) (&12) #0 (d ⊞ &16) #0 #(2 ^ 31) (&4)) ;; s)
 
 omit [Stat B] [Need B] in
 theorem Shows.class_ (N : Naming) [CmpHost N B] [NameHost N B] (hI : Inv m G B) (hb : ∀ i, rd m .bs i = b i) {S : DSkel} {rb : RawBlock} {ps : List Name}
@@ -66,7 +64,7 @@ theorem Shows.class_ (N : Naming) [CmpHost N B] [NameHost N B] (hI : Inv m G B) 
   have L04 : Below x l l4 := L02.trans (L24.mono (by omega))
   have es : (ed ⊞ &16).eval m l4 = d + (S.typeAt Φ rb kk).nindices := by
     simp only [Exp.eval, hd l4 L04, L04 16 (by omega), E.nidx]; omega
-  obtain ⟨fr₂, Fr₂⟩ := frame_of N hI (ev := e₂) (kv := 0) (sv := d + (S.typeAt Φ rb kk).nindices) (vv := 0) (cv := 0) (show (&(x + 3)).eval m l4 = e₂ from r4)
+  obtain ⟨fr₂, Fr₂⟩ := frame_of N hI (ev := e₂) (kv := 0) (sv := d + (S.typeAt Φ rb kk).nindices) (vv := 0) (cv := 2 ^ 31) (show (&(x + 3)).eval m l4 = e₂ from r4)
     (v 12 (by decide) l4 L04) rfl es rfl rfl (v 4 (by decide) l4 L04) tW g4
   rw [E.names] at Fr₂
   have q1 : l4 (x + 1) = e₁ := (L24 _ (by omega)).trans r2

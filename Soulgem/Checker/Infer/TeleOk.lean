@@ -4,11 +4,13 @@ public import Soulgem.Checker.Infer.HeadOk
 
 @[expose] public section
 
+set_option linter.unusedSectionVars false
+
 namespace Soulgem.R
 
-open Metalean
+open Judge.Lawful
 
-variable {Φ : Table} {B : Blocks Φ} [Stat B] [Tabs B] {X : Fn → Stmt} {k sp : Nat} {m m₀ : Mem} {G G₀ : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Stat B] [Tabs B] {X : Fn → Stmt} {k sp : Nat} {m m₀ : Mem} {G G₀ : Ghost}
   {ss : Tree} {s g J q : Nat} {E₂ : Nat → Nat} {Q : Mem → Loc → Prop} {l : Loc}
 
 def Stmt.keeps (x : Nat) : Stmt → Bool := all fun
@@ -19,7 +21,7 @@ theorem keeps_exec {P : Fn → Stmt} {x : Nat} (n : Nat) (s : Stmt) (h : s.keeps
     ∀ m' l', s.exec P n m l = .go m' l' → l' x = l x := by
   have ne {y v} {l' : Loc} (h : (y != x) = true) (e : l' x = l x) : R.set l' y v x = l x := (ite_eq_right (Ne.symm (bne_iff_ne.mp h))).trans e
   have := wp_all (P := P) (I := fun _ => True) (n := n) (m := m) (J := fun _ l' => l' x = l x) ne (fun _ e => e)
-    (fun _ _ => fun h e => wp_call fun _ _ => wp_mono wp_top fun _ _ _ => ne h e) (fun _ => trivial) h rfl
+    (fun _ _ => fun _ h e => wp_call fun _ _ => wp_mono wp_top fun _ _ _ => ne h e) (fun _ _ => trivial) h rfl
   intro m' l' e
   unfold wp at this
   rwa [e] at this
@@ -90,7 +92,7 @@ theorem openHere_wp (ht : ∀ j < k, TypeofSpec B (IP X) j) (hI : Inv m G B) (hs
 omit O in
 theorem apps_take_succ {h : Tree} {as : List Tree} (hi : i < as.length) :
     h.apps (as.take (i + 1)) = .app (h.apps (as.take i)) as[i] := by
-  rw [List.take_succ_eq_append_getElem hi, apps_append]; rfl
+  rw [List.take_succ_eq_append_getElem hi, Tree.apps_append]; rfl
 
 theorem bindArg_wp {y : Nat} {D C : Tree} (hI : Inv m G B) (hs : border ≤ sp)
     (A : Here Y i sp m G l s g J q E₂ (if q = 2 then .pi D C else .lam D C)) (hn : rd m .nd s / 2 ^ 62 = q) (l14 : l 14 = y) (iy : Is m y)
@@ -158,7 +160,7 @@ theorem arg_std {N : Nat} {W : Named B} {h D C : Tree} {as : List Tree} (hi : i 
     (hq : q = 2 ∨ q = 1) (hs : Std N q W (h.apps (as.take i)) (if q = 2 then .pi D C else .lam D C)) : W.HasType as[i] D := by
   refine arg_typed hs hq ?_
   rw [← apps_take_succ hi]
-  rw [← List.take_append_drop (i + 1) as, apps_append] at g
+  rw [← List.take_append_drop (i + 1) as, Tree.apps_append] at g
   exact g.head.2
 
 theorem pastArgs_wp {w v : Nat} (ht : ∀ j < k, TypeofSpec B (IP X) j) (hI : Inv m G B) (hs : border ≤ sp)
@@ -212,7 +214,7 @@ theorem headConst_wp {a lx top : Exp} {av lv : Nat} {nm : Name} {us : List RawLe
     (ea : ∀ m' G' l', Grow m G m' G' → (∀ x, x ≠ 7 → x ≠ 8 → x ≠ 9 → x ≠ 10 → x ≠ 15 → l' x = l x) → a.eval m' l' = av)
     (el : lx.eval m l = lv)
     (et : ∀ m' l', (∀ x, x ≠ 7 → x ≠ 8 → x ≠ 9 → x ≠ 10 → x ≠ 15 → l' x = l x) → top.eval m' l' = sp)
-    (hY : ∀ N W h as, Y N W h as → h = .const nm us ∧ W.Sat h)
+    (hY : ∀ N W h as, Y N W h as → h = .const nm us ∧ W.GoodE h)
     (hQ : ∀ m' G' s g J q E₂ ss l', SI m G B m' G' border sp → Here Y 0 sp m' G' l' s g J q E₂ ss → Q m' l') :
     wp (IP X) (fun _ => True) k (headConst a lx top) Q m l := by
   have rf := Nat.le_refl sp
@@ -254,9 +256,9 @@ theorem headConst_wp {a lx top : Exp} {av lv : Nat} {nm : Name} {us : List RawLe
   · evloc
   · evloc
   · intro N W h as y
-    obtain ⟨rfl, sh⟩ := hY N W h as y
-    obtain ⟨h1, h2⟩ := O.const nm cps A us hty hl
-    exact FnAt.const h1 (h2 W.toWorld sh) hcl (K.ghost.inst hJ) sh
+    obtain ⟨rfl, sh, el⟩ := hY N W h as y
+    obtain ⟨h1, h2⟩ := O.const nm cps A us hty
+    exact FnAt.const h1 (h2 W.toWorld sh el) hcl (K.ghost.inst hJ) sh
 
 theorem typeHere_wp (ht : ∀ j < k, TypeofSpec B (IP X) j) (hI : Inv m G B) (A : Here Y i sp m G l s g J q E₂ ss)
     (hQ : ∀ m' G' r l', SI m G B m' G' border sp → Is m' r → (∀ N W h as, Y N W h as → HasTy m' G' N r W (h.apps (as.take i))) →

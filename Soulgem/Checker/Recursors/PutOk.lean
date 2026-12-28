@@ -6,9 +6,7 @@ public import Soulgem.Checker.Recursors.FireOk
 
 namespace Soulgem.R
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {Y : Fn → Stmt} {n : Nat} {m m' m'' : Mem} {G G' : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {Y : Fn → Stmt} {n : Nat} {m m' m'' : Mem} {G G' : Ghost}
 
 theorem Up.cells {F c : Nat} (U : Up m G B m' G' F c) (q : ∀ c, c ≠ .st → ∀ i, rd m'' c i = rd m' c i)
     (st : ∀ a < R.vsp m, rd m'' .st a = rd m' .st a) : Up m G B m'' G' F c ∧ Grow m' G' m'' G' := by
@@ -17,7 +15,7 @@ theorem Up.cells {F c : Nat} (U : Up m G B m' G' F c) (q : ∀ c, c ≠ .st → 
   exact ⟨⟨h.1, U.grow.trans h.2, fun i hi => (q _ (by decide) i).trans (U.cx i hi),
     fun i hi => (st i hi).trans (U.st i hi), (q _ (by decide) 3).trans U.vsp, (q _ (by decide) 4).trans U.epoch⟩, h.2⟩
 
-def Put (m₀ : Mem) (G₀ : Ghost) (Φ : Table) {B : Blocks Φ} (nm : Name) (x : Nat) (us : List RawLevel) (m : Mem) (G : Ghost)
+def Put (m₀ : Mem) (G₀ : Ghost) (Φ : Table) {B : Judge Φ} [B.Lawful] (nm : Name) (x : Nat) (us : List RawLevel) (m : Mem) (G : Ghost)
     (vs gs rs : List Nat) (w : Named B) (s : Tree) : Prop :=
   ∃ before fs rest f, List.Forall₂ (Arg m G w) vs before ∧ List.Forall₂ (Arg m G w) gs fs ∧
     List.Forall₂ (Arg m G w) rs rest ∧ Right m₀ G₀ Φ nm x us before fs f ∧ s = f.apps rest
@@ -27,7 +25,7 @@ def Keeps (l l' : Loc) : Prop := ∀ y, y ∉ [14, 15, 16, 19, 20, 21] → l' y 
 theorem Keeps.set {l l' : Loc} (h : Keeps l l') {x v : Nat} (hx : x ∈ [14, 15, 16, 19, 20, 21]) : Keeps l (set l' x v) :=
   fun y hy => by rw [R.set, ite_eq_right (by rintro rfl; exact hy hx)]; exact h y hy
 
-def Fields (B : Blocks Φ) [Tabs B] (P : Fn → Stmt) (n : Nat) (m : Mem) (G : Ghost) (l₀ : Loc) (F c o nf : Nat)
+def Fields (B : Judge Φ) [Tabs B] (P : Fn → Stmt) (n : Nat) (m : Mem) (G : Ghost) (l₀ : Loc) (F c o nf : Nat)
     (D : Mem → Ghost → List Nat → Prop) (s : Stmt) : Prop :=
   ∀ k ≤ n, ∀ m₂ G₂ l₂, Up m G B m₂ G₂ F c → Keeps l₀ l₂ → ∀ Q : Mem → Loc → Prop,
     (∀ m₃ G₃ l₃ gs, Up m G B m₃ G₃ F c → Keeps l₀ l₃ → (∀ a < o, rd m₃ .st a = rd m₂ .st a) → gs.length = nf →
@@ -159,7 +157,7 @@ theorem wp_right (hf : ∀ j < n, FireSpec B (prog Y) j) (ha : ∀ j < n, ApplyS
     cases h4 with
     | term h => exact absurd h0 h
     | arg h _ =>
-      refine ⟨before[3], fs ++ rest, ?_, forall₂_append h2 h3, (apps_append _ _ _).symm⟩
+      refine ⟨before[3], fs ++ rest, ?_, forall₂_append h2 h3, (Tree.apps_append _ _ _).symm⟩
       obtain ⟨len, h5⟩ := List.forall₂_iff_get.mp h1
       have := (h5 3 (by omega) h).2
       simp only [List.get_eq_getElem, vec_get] at this
@@ -186,7 +184,7 @@ theorem wp_right (hf : ∀ j < n, FireSpec B (prog Y) j) (ha : ∀ j < n, ApplyS
     | term _ i =>
       obtain ⟨i1, i2⟩ := i
       exact ⟨_, before ++ fs ++ rest, .intro i1 (by rw [U.grow.ghost.term]; exact i2),
-        forall₂_append (forall₂_append h1 h2) h3, (apps_append _ _ _).symm⟩
+        forall₂_append (forall₂_append h1 h2) h3, (Tree.apps_append _ _ _).symm⟩
 
 theorem red_put (hf : ∀ j < n, FireSpec B (prog Y) j) (ha : ∀ j < n, ApplySpec B (prog Y) j)
     {D : Mem → Ghost → List Nat → Prop} (hD : ∀ {m₁ G₁ m₂ G₂ gs}, Inv m₁ G₁ B → Grow m₁ G₁ m₂ G₂ → D m₁ G₁ gs → D m₂ G₂ gs)

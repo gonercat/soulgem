@@ -4,11 +4,13 @@ public import Soulgem.Checker.Infer.HeadOk
 
 @[expose] public section
 
+set_option linter.unusedSectionVars false
+
 namespace Soulgem.R
 
-open Metalean
+open Judge.Lawful
 
-variable {Φ : Table} {B : Blocks Φ} [Stat B] [Tabs B] {X : Fn → Stmt} {k n I J F sp g s q c d x b t : Nat} {m m₀ m' : Mem}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Stat B] [Tabs B] {X : Fn → Stmt} {k n I J F sp g s q c d x b t : Nat} {m m₀ m' : Mem}
   {G G' : Ghost} {E E₂ τ : Nat → Nat} {tt ss f a : Tree} {W : Named B} {Q : Mem → Loc → Prop} {l : Loc}
 
 theorem gl3_other {i : Nat} {c : Col} (h : c ≠ .gl ∨ i ≠ 3 ∧ i < 2 ^ 32) : rd (wr m .gl 3 x) c i = rd m c i := by
@@ -52,7 +54,7 @@ theorem spine_add (t e : Nat) : ∀ i, spine m (spine m t e) i = spine m t (e + 
   | 0 => rfl
   | i + 1 => by rw [spine, spine_add t e i]; rfl
 
-def Bits (B : Blocks Φ) (m : Mem) (G : Ghost) (t x d : Nat) : Prop :=
+def Bits (B : Judge Φ) (m : Mem) (G : Ghost) (t x d : Nat) : Prop :=
   ∀ j < d, x.testBit j → ∀ f a, G.term (spine m t (d - 1 - j)) = some (.app f a) → ArgProof B f a
 
 theorem Bits.next (h : Bits B m G t x (d + 1)) : Bits B m G t (x / 2 ^ 1) d := fun j hj hb f a ht =>
@@ -85,7 +87,7 @@ theorem bits_const {nm : Name} {us : List RawLevel} (hI : Inv m G B) (hI' : Inv 
 
 theorem ground_ok : ∀ k v d m, Runs (IP X) k .ground [v, d] m fun m' r => m' = m ∧ (r ≠ 0 → Ground m v) := by
   intro k
-  induction k using Nat.strong_induction_on with
+  induction k using Nat.strongRecOn with
   | _ k ih =>
     intro v d m
     refine wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_set (wp_ite (fun h => wp_set ?_) fun _ => ?_))))))))))
@@ -126,7 +128,7 @@ theorem ground_ok : ∀ k v d m, Runs (IP X) k .ground [v, d] m fun m' r => m' =
     refine wp_seq (wp_when (fun h => wp_set (start 1 _ ?_ ?_ ?_ ?_ fun _ => ?_)) fun _ => start 0 _ ?_ ?_ ?_ ?_ fun h => absurd rfl h)
     all_goals first | rfl | (evloc at h; exact h.1)
 
-structure At (m₀ : Mem) (G₀ : Ghost) (B : Blocks Φ) [Stat B] [Tabs B] (n : Nat) (E τ : Nat → Nat) (I sp V : Nat) (f : Tree) (m : Mem)
+structure At (m₀ : Mem) (G₀ : Ghost) (B : Judge Φ) [Stat B] [Tabs B] (n : Nat) (E τ : Nat → Nat) (I sp V : Nat) (f : Tree) (m : Mem)
     (G : Ghost) (t s g J q : Nat) (E₂ : Nat → Nat) (ss : Tree) (l : Loc) : Prop where
   si : SI m₀ G₀ B m G (n + 1) sp
   l0 : l 0 = t
@@ -408,7 +410,7 @@ theorem args_wp (ih : ∀ j < k, Infers B (IP X) j) {m₁ : Mem} {V : Nat} (hI :
     exact ⟨S, K.is i₂, gl3_seen S₂.step.inv hI.vsp g₂.1, fun N hN => (g₂.2 N hN).fwd K S₂.step.inv.vals gl3_pairs c₂.inst
       (fun i hi => c₂.is i (hr i hi)) fun _ _ h => h.fwd K S₂.step.inv.vals i₂⟩
 
-def HeadOk (m₀ m₁ : Mem) (G : Ghost) (B : Blocks Φ) [Stat B] [Tabs B] (n : Nat) (E τ : Nat → Nat) (I sp t c : Nat) (hh : Tree)
+def HeadOk (m₀ m₁ : Mem) (G : Ghost) (B : Judge Φ) [Stat B] [Tabs B] (n : Nat) (E τ : Nat → Nat) (I sp t c : Nat) (hh : Tree)
     (m : Mem) (l : Loc) : Prop :=
   ∃ G' s g J q E₂ ss, At m₁ G B n E τ I sp (vsp m₀) hh m G' t s g J q E₂ ss l ∧ l 4 = c ∧ Bits B m₀ G t (l 11) c
 
@@ -545,7 +547,8 @@ theorem head_other (ih : ∀ j < k, Infers B (IP X) j) {m₁ : Mem} {h : Nat} {h
       rw [e1]
       have e3 := t₄.symm.trans (e2 ▸ S.step.grow.ghost.term ▸ ht)
       rw [Option.some.inj e3]
-      exact ⟨rfl, K.is iw, p, (pw (p.back K I₂.vals iw)).arr (S₃.trans S₄ le rf) I₂ c₂ hr iw⟩
+      exact ⟨rfl, K.is iw, p, have g := pw (p.back K I₂.vals iw)
+          Got.arr (S₃.trans S₄ le rf) I₂ c₂ hr iw ⟨g.1, fun N hN => (g.2 N hN).imp fun _ _ _ => LamTy.arr⟩⟩
     · rw [e' 4 (by decide) (by decide)]; evloc; exact l4
     · rw [e' 11 (by decide) (by decide)]; evloc; rw [l11]; exact .zero
   · refine wp_seq (call_eq (fun j hj => (ih j hj).infer m₁ G h hh n E τ I sp I₁ ht trivial hr hme c₁ hs hsp) (by evloc; rw [l5, l1, l2]) ?_)

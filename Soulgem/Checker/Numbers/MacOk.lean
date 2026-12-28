@@ -8,9 +8,7 @@ public import Soulgem.Checker.Numbers.Mac
 
 namespace Soulgem.R
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {X : Fn → Stmt} {n : Nat} {m m₀ m₁ m' m'' : Mem} {G G' : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {X : Fn → Stmt} {n : Nat} {m m₀ m₁ m' m'' : Mem} {G G' : Ghost}
 variable {Q : Mem → Loc → Prop} {l : Loc}
 
 /-- Places and lengths of the three numbers and of the result. -/
@@ -111,9 +109,9 @@ theorem RowUpTo.next {i d j₀ j t : Nat} {l₀ l' : Loc} (a : RowUpTo q m₁ m�
   have a8 := a.eq
   rw [h14, ← Nat.add_assoc, digits]
   have e1 : d * (digits (cells m₁ q.ay) j + cells m₁ q.ay j * (2 ^ 32) ^ j) * (2 ^ 32) ^ i =
-    d * digits (cells m₁ q.ay) j * (2 ^ 32) ^ i + d * cells m₁ q.ay j * (2 ^ 32) ^ (i + j) := by rw [Nat.pow_add]; ring
+    d * digits (cells m₁ q.ay) j * (2 ^ 32) ^ i + d * cells m₁ q.ay j * (2 ^ 32) ^ (i + j) := by rw [Nat.pow_add]; grind
   have e2 : t * (2 ^ 32) ^ (i + j) = d * cells m₁ q.ay j * (2 ^ 32) ^ (i + j) + cells m q.z (i + j) * (2 ^ 32) ^ (i + j) +
-    l 14 * (2 ^ 32) ^ (i + j) := by rw [ht]; ring
+    l 14 * (2 ^ 32) ^ (i + j) := by rw [ht]; grind
   omega
 
 theorem wp_run (h : q.Pre m₁ x y w) (hq : q.At l) (hm : Upto q.z q.N m₁ m) {i d j₀ : Nat} (hi : i + q.ky < q.N) (hd : d < 2 ^ 32)
@@ -236,7 +234,7 @@ theorem wp_rows (h : q.Pre m₁ x y w) (hxy : q.kx + q.ky < q.N) (hm : Upto q.z 
     · evloc
     · refine wp_set ⟨b1, b2.set (by unfold work; omega), i + 1, hc, ?_, ?_⟩
       · evloc at b3 ⊢; rw [b3, a3]; omega
-      · rw [b4, a4, digits]; ring
+      · rw [b4, a4, digits]; grind
   · rintro m' l' ⟨a1, a2, i, hi, a3, a4⟩ hc
     evloc [a2.kx, a3] at hc
     obtain rfl : i = q.kx := by omega
@@ -297,10 +295,10 @@ theorem wp_half (h : q.Pre m₁ x x 0) (e1 : q.ax = q.ay) (e2 : q.kx = q.ky) (hx
       rw [p]
       generalize (2 ^ 32) ^ i = b at *
       have f1 : D' + d * (X + d * b) * b = D + d * x * b := by omega
-      have g1 : d * (X + d * b) * b = X * (d * b) + d * b * (d * b) := by ring
-      have g2 : (X + d * b) * (X + d * b) = X * X + 2 * (X * (d * b)) + d * b * (d * b) := by ring
-      have g3 : (X + d * b) * x = X * x + d * x * b := by ring
-      have g4 : d * d * (b * b) = d * b * (d * b) := by ring
+      have g1 : d * (X + d * b) * b = X * (d * b) + d * b * (d * b) := by grind
+      have g2 : (X + d * b) * (X + d * b) = X * X + 2 * (X * (d * b)) + d * b * (d * b) := by grind
+      have g3 : (X + d * b) * x = X * x + d * x * b := by grind
+      have g4 : d * d * (b * b) = d * b * (d * b) := by grind
       rw [g2, g3, g4]
       omega
   · rintro m' l' ⟨a1, a2, i, hi, a3, a4, a5⟩ hc

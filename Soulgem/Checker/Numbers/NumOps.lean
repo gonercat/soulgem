@@ -12,9 +12,7 @@ checked. -/
 
 namespace Soulgem.R
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {X : Fn → Stmt} {n : Nat} {m m₁ m₂ : Mem} {G G₁ G₂ : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {X : Fn → Stmt} {n : Nat} {m m₁ m₂ : Mem} {G G₁ G₂ : Ghost}
 
 def lit (x n : Nat) : Stmt := .call x .intern [#litH, #n, #0, #0, #0]
 def mac (x p q r : Nat) : Stmt := .call x .mac [&p, &q, &r]
@@ -52,7 +50,7 @@ def natfn (op x y : Nat) : Nat :=
   else if op = 8 then x ^ y else if op = 9 then x <<< y else if op = 10 then x >>> y else Nat.gcd x y
 
 /-- Any arguments: if the run ends, the first two are numbers and the result is the operation's value. -/
-def NatSpec (B : Blocks Φ) [Tabs B] (P : Fn → Stmt) (n : Nat) : Prop := ∀ m G (as : List Nat), Inv m G B →
+def NatSpec (B : Judge Φ) [Tabs B] (P : Fn → Stmt) (n : Nat) : Prop := ∀ m G (as : List Nat), Inv m G B →
   Runs P n .natop as m fun m' r => ∃ x y, IsNum m G (args as 0) x ∧ IsNum m G (args as 1) y ∧
     NumPost B m G (natfn (args as 2) x y) m' r
 

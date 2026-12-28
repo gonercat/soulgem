@@ -6,7 +6,7 @@ public import Soulgem.Checker.Recursors.RuleKOk
 
 namespace Soulgem.R
 
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {Y : Fn → Stmt} {n : Nat} {m m' : Mem} {G G' : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {Y : Fn → Stmt} {n : Nat} {m m' : Mem} {G G' : Ghost}
 
 def succs : Nat → Tree → Tree
   | 0, t => t
@@ -24,7 +24,7 @@ theorem succs_good {w : World B} {a : Tree} (k : Nat) (h : w.Good (succs k a)) :
   | zero => exact h
   | succ k ih => exact (World.Good.app (ih h)).2
 
-def Peel (B : Blocks Φ) (m : Mem) (G : Ghost) (v u k : Nat) : Prop :=
+def Peel (B : Judge Φ) (m : Mem) (G : Ghost) (v u k : Nat) : Prop :=
   Is m u ∧ ∀ (w : Named B) s, Fill m G w v s → w.Good s → ∃ t, Fill m G w u t ∧ w.Red s (succs k t)
 
 omit [Tabs B] in

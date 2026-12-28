@@ -14,15 +14,47 @@ open Soulgem.Tree
 
 variable {Φ : Table} {n : Nat} {m m' : Mem} {G : Ghost} {l : Loc} {σ : Nat → Tree}
 
-def holeEnts : List Ent := [.hole 0, .hole 0, .hole 0, .hole 0, .hole 0, .hole 1, .hole 1, .hole 1, .hole 1, .hole 0, .hole 0, .hole 0]
+def holeEnts : List Ent := .replicate 9 (.hole 0)
 
-structure Tab.Tells (T : Tab) (once : Bool) (is : List Item) (rs : List SRow) : Prop where
+/-- The bit of a duty's names; every bit in use is below 64. -/
+def dutyBit (pl : List (List Name × Nat)) (cs : List Name) : Nat := (pl.lookup cs).getD 63
+
+/-- The place of the names of each item, given that of the item before. -/
+def Tab.places : Nat → List (Nat × Nat × Nat) → List Nat
+  | _, [] => []
+  | p, x :: xs => let q := if x.2.2 % 4 = 0 then p else x.2.2 / 4; q :: places q xs
+
+theorem Tab.places_spec : ∀ {xs : List (Nat × Nat × Nat)} {p : Nat}, (places p xs).length = xs.length ∧ ∀ k (h : k < xs.length) (h' : k < (places p xs).length),
+    (places p xs)[k] = if xs[k].2.2 % 4 = 0 then (if k = 0 then p else ((places p xs)[k - 1]?).getD 0) else xs[k].2.2 / 4
+  | [], _ => ⟨rfl, fun k h => absurd h (Nat.not_lt_zero k)⟩
+  | x :: xs, p => by
+    obtain ⟨h1, h2⟩ := places_spec (xs := xs) (p := if x.2.2 % 4 = 0 then p else x.2.2 / 4)
+    refine ⟨congrArg _ h1, fun k h h' => ?_⟩
+    match k with
+    | 0 => rfl
+    | 1 =>
+      have := h2 0 (Nat.lt_of_succ_lt_succ h) (Nat.lt_of_succ_lt_succ h')
+      rw [ite_eq_left rfl] at this
+      exact this
+    | k + 2 =>
+      have := h2 (k + 1) (Nat.lt_of_succ_lt_succ h) (Nat.lt_of_succ_lt_succ h')
+      rw [ite_eq_right (Nat.succ_ne_zero k)] at this
+      rw [ite_eq_right (Nat.succ_ne_zero (k + 1))]
+      exact this
+
+/-- `pl` has the places of names, `gs` the runs of rows. -/
+structure Tab.Tells (T : Tab) (pl : List (List Name × Nat)) (gs : List (Nat × Nat × Nat)) (once : Bool) (is : List Item) (own : List (Duty × SRow)) : Prop where
   fits : T.fits = true
   items : T.itemsFrom none T.items = some is
-  rows : T.rowsFrom T.rows = some (rs.map rawRow)
+  rows : T.rowsFrom T.rows = some ((own.map (·.2)).map rawRow)
   allItems : ∀ i ∈ allItems markers once, i ∈ is
-  allRows : ∀ r, r ∈ allRows markers once ↔ r ∈ rs
-  holes : (T.ents.drop 1).take 12 = holeEnts
+  places : places 0 T.items = is.map fun i => dutyBit pl i.names
+  small : (∀ i ∈ is, dutyBit pl i.names < 64) ∧ ∀ d ∈ duties markers once, dutyBit pl d.of < 64
+  mem : ∀ x ∈ own, x.1 ∈ duties markers once ∧ x.2 ∈ x.1.rows
+  allRows : ∀ d ∈ duties markers once, ∀ r ∈ d.rows, (d, r) ∈ own
+  runs : ∀ k (h : k < own.length), ∃ rests, pickAt gs k = some (rests, dutyBit pl own[k].1.of) ∧
+    ∀ ns ∈ [`Nat.zero] :: [`Nat.succ] :: own[k].1.items.map Item.names, rests.testBit (dutyBit pl ns) = true
+  holes : (T.ents.drop 1).take 9 = holeEnts
 
 namespace Tab
 variable {T : Tab}
@@ -125,9 +157,9 @@ theorem cellAt_lt (h : T.Small) {j : Nat} (hj : j < 2 * T.pairs.length) : T.cell
 end Tab
 
 section
-variable {T : Tab} {h : Nat → Nat} {s : Nat} {B : Blocks Φ}
+variable {T : Tab} {h : Nat → Nat} {s : Nat} {B : Judge Φ} [B.Lawful]
 
-def TermsOf (B : Blocks Φ) (T : Tab) (h : Nat → Nat) (σ : Nat → Tree) (G : Ghost) : Prop := ∀ a t, a < T.ents.length → T.term a = some t →
+def TermsOf (B : Judge Φ) (T : Tab) (h : Nat → Nat) (σ : Nat → Tree) (G : Ghost) : Prop := ∀ a t, a < T.ents.length → T.term a = some t →
   (h a ≠ absent → G.term (h a) = some (t.fillIn σ)) ∧ (h a = absent → ∃ x ∈ (t.fillIn σ).consts Φ, Away B x)
 
 theorem itemAt_of (hs : T.Small) (hL : Laid T h m s) (hG : TermsOf B T h σ G)
@@ -227,40 +259,50 @@ def flagCell : Nat := 2 ^ 31 + 2 ^ 17
 def tabsP (U A B : Tab) : Stmt :=
   puts (U.cells .empty) ;; .ite (L .st #flagCell ≐ #0) (puts (A.cells U)) (puts (B.cells U)) ;; 12 ≔ #(U.append A).ents.length ;; tableP
 
-def nativeAll (e : Nat) (T : Tab) : Stmt :=
-  17 ≔ C 3 ;; when (C 3 ≺ #(2 ^ 31 - 2 ^ 14) ⋏ L .st #hintBase ≐ #0) (
+/-- The duties that failed; all of them if the check does not run. -/
+def nativeAll (e : Nat) (T : Tab) (gs : List (Nat × Nat × Nat)) : Stmt :=
+  0 ≔ #(2 ^ 64 - 1) ;; 17 ≔ C 3 ;; when (C 3 ≺ #(2 ^ 31 - 2 ^ 14) ⋏ L .st #hintBase ≐ #0) (
     18 ≔ hintE #e ;; 12 ≔ &17 ;; layP T.items.length T.rows.length T.pairs.length ;; 0 ≔ &12 ;; 1 ≔ &15 ;; 2 ≔ &13 ;; 3 ≔ &18 ;;
-    nativeP T.items.length T.rows.length)
+    nativeP T.items.length T.rows.length gs)
 
 def Tab.Like (T U : Tab) : Prop := U.ents.length = T.ents.length ∧ U.items.length = T.items.length ∧ U.rows.length = T.rows.length ∧
   U.pairs.length = T.pairs.length
 
-theorem holes_ok {T : Tab} {once is rs} (hT : T.Tells once is rs) {W : Name → Prop} (h : HintsOk Φ W m σ T.ents) {i : Nat} (hi : i < 12) (hn : hintOf m (1 + i) ≠ absent) :
-    rd m .mk (hintOf m (1 + i)) % 2 ^ 31 ≤ if 5 ≤ i ∧ i < 9 then 1 else 0 := by
-  have e : T.ents[1 + i]? = holeEnts[i]? := by
-    rw [← hT.holes, List.getElem?_take_of_lt hi, List.getElem?_drop]
-  refine h.holes (1 + i) _ (e.trans ?_) hn
-  match i, hi with
-  | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ | 8, _ | 9, _ | 10, _ | 11, _ => rfl
+theorem holes_ok {T : Tab} {pl gs once is own} (hT : T.Tells pl gs once is own) {W : Name → Prop} (h : HintsOk Φ W m σ T.ents) {i : Nat} (hi : i < 9)
+    (hn : hintOf m (1 + i) ≠ absent) : 1 + i < T.ents.length ∧ T.ents[1 + i]? = some (.hole 0) ∧ rd m .mk (hintOf m (1 + i)) % 2 ^ 31 = 0 := by
+  have e : T.ents[1 + i]? = some (.hole 0) := by
+    have := congrArg (·[i]?) hT.holes
+    simpa only [List.getElem?_take_of_lt hi, List.getElem?_drop, holeEnts, List.getElem?_replicate, hi, ite_true] using this
+  exact ⟨(List.getElem?_eq_some_iff.mp e).1, e, Nat.le_zero.mp (h.holes (1 + i) _ e hn)⟩
 
 theorem native_run {Y : Fn → Stmt} {nm : Nat → Name} {C : Fixed Φ} (T : (Nat → Nat) → Tabs C.B)
-    (F : ∀ ρ, @Forms Φ C.B (T ρ)) (K : ∀ ρ, @KinHost Φ C.B (T ρ)) (H : ∀ ρ, @RecHost Φ nm C (T ρ)) {W V : Tab} {e : Nat} (hP : prog Y .native = nativeAll e W)
-    {once is rs} (hV : V.Tells once is rs) (hWV : W.Like V) (hL : V.Lies m) (hR : HintsOk Φ (Away C.B) m σ V.ents) {g : Name} (hσd : (fun k => holeAt g m k) = σ)
+    (F : ∀ ρ, @Forms Φ C.B _ (T ρ)) (K : ∀ ρ, @KinHost Φ C.B (T ρ)) (H : ∀ ρ, @RecHost Φ nm C (T ρ)) {W V : Tab} {e : Nat} {pl gs} (hP : prog Y .native = nativeAll e W gs)
+    {once is own} (hV : V.Tells pl gs once is own) (hWV : W.Like V) (hL : V.Lies m) (hR : HintsOk Φ (Away C.B) m σ V.ents) {g : Name} (hσd : (fun k => holeAt g m k) = σ)
     (hc : ∀ ρ, ∀ k < n, @NativeCalls Φ nm C (T ρ) (prog Y) k)
     (hI : ∀ ρ, ∃ G, @Inv Φ m G C.B (T ρ) ∧ (∀ j < 3, G.leaf 13 0 j = some (Tree.num (ρ j))) ∧ ∀ c, c < 2 ^ 30 → Wf m c → G.term c = some (treeOf m c)) :
     Runs (prog Y) n .native [] m fun m' x => (∀ ρ G, @Inv Φ m G C.B (T ρ) → (∀ j < 3, G.leaf 13 0 j = some (Tree.num (ρ j))) →
-        (∀ c, c < 2 ^ 30 → Wf m c → G.term c = some (treeOf m c)) → ∃ G', @Inv Φ m' G' C.B (T ρ) ∧ Grow m G m' G') ∧ vsp m' = vsp m ∧
-      (∀ i < vsp m, rd m' .st i = rd m .st i) ∧ (x ≠ 0 → Certs C.B) := by
+        (∀ c, c < 2 ^ 30 → Wf m c → G.term c = some (treeOf m c)) → ∃ G', @Inv Φ m' G' C.B (T ρ)) ∧ vsp m' = vsp m ∧
+      (∀ i < vsp m, rd m' .st i = rd m .st i) ∧ Certs C.B fun cs => x.testBit (dutyBit pl cs) = false := by
   obtain ⟨e1, e2, e3, e4⟩ := hWV
   unfold Runs
   rw [hP]
   unfold nativeAll
   rw [← e2, ← e3, ← e4]
-  refine wp_seq (wp_set (wp_ite (fun ⟨hv, h00⟩ => ?_) fun _ => wp_skip ⟨fun _ G hI _ _ => ⟨G, hI, .refl m G⟩, rfl, fun _ _ => rfl, fun h => absurd rfl h⟩))
+  have none : Certs C.B fun cs => (2 ^ 64 - 1).testBit (dutyBit pl cs) = false :=
+    ⟨fun _ => .sort .zero, once, fun _ _ => ⟨rfl, fun _ h => h⟩, fun d hd h => by
+      have hd : d.of ∈ (duties markers once).map Duty.of := by
+        have := List.mem_map_of_mem (f := Duty.of) hd
+        rw [← duties_fill (σ := fun _ => .sort .zero) (fun _ => rfl), List.map_map] at this
+        exact this
+      obtain ⟨d', hd', e⟩ := List.mem_map.mp hd
+      have := hV.small.2 d' hd'
+      have h : (2 ^ 64 - 1).testBit (dutyBit pl d.of) = false := h
+      rw [Nat.testBit_two_pow_sub_one, ← e, decide_eq_true this] at h; cases h⟩
+  refine wp_seq (wp_set (wp_seq (wp_set (wp_ite (fun ⟨hv, h00⟩ => ?_) fun _ => wp_skip ⟨fun _ G hI _ _ => ⟨G, hI⟩, rfl, fun _ _ => rfl, none⟩))))
   have hv : vsp m < 2 ^ 31 - 2 ^ 14 := hv
   have h00 : hintOf m 0 = 0 := h00
   have S := Tab.small hV.fits
-  have hσ : ∀ i, (σ i).atoms = ∅ := fun i => by subst hσd; dsimp only [holeAt]; split <;> [rfl; exact treeOf_atoms ..]
+  have hσ : ∀ i, (σ i).atoms = ∅ := fun i => by subst hσd; dsimp only [holeAt]; split <;> [rfl; exact R.tree_atoms ..]
   have ids : ∀ a t, V.term a = some t → meanAt V.ents a = .tree t := fun a t h => by
     unfold Tab.term at h; split at h
     · next e => rw [e]; exact congrArg _ (Option.some.inj h)
@@ -285,87 +327,125 @@ theorem native_run {Y : Fn → Stmt} {nm : Nat → Name} {C : Fixed Φ} (T : (Na
     have H := hR.ids a ha
     rw [ids a t ht] at H
     exact ⟨fun hn => by have := H.id hn; rw [h _ this.1 this.2.1, this.2.2], H.gone⟩
-  have reads : ∀ i < 12, ∀ j, (σ i).reads j → 5 ≤ i ∧ i < 9 ∧ j = 0 := fun i hi j hj => by
+  have hOk : Holes.Ok σ := fun i hi => ⟨hσ i, by
     by_cases ha : hintOf m (1 + i) = absent
-    · rw [← hσd, show (fun k => holeAt g m k) i = holeAt g m i from rfl, holeAt, ite_eq_left ha] at hj; exact hj.elim
-    have b := holes_ok hV hR hi ha
-    have hl : 1 + i < V.ents.length := by
-      have := congrArg List.length hV.holes
-      rw [List.length_take, List.length_drop, show holeEnts.length = 12 from rfl] at this; omega
-    have e : V.ents[1 + i]? = holeEnts[i]? := by rw [← hV.holes, List.getElem?_take_of_lt hi, List.getElem?_drop]
+    · rw [← hσd]; dsimp only [holeAt]; rw [ite_eq_left ha]; exact fun _ h => h
+    obtain ⟨hl, e, b⟩ := holes_ok hV hR hi ha
     have t : meanAt V.ents (1 + i) = .tree (marker i) := by
-      rw [meanAt_eq hl]
-      rw [List.getElem?_eq_getElem hl] at e
-      match i, hi with
-      | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ | 8, _ | 9, _ | 10, _ | 11, _ => rw [Option.some.inj e]; rfl
+      rw [meanAt_eq hl, (List.getElem?_eq_some_iff.mp e).2]
+      show Mean.tree (marker (1 + i - 1)) = _; rw [Nat.add_sub_cancel_left]
     have d := (hR.ids _ hl).id ha
     rw [t] at d
-    obtain ⟨G, hI, -, hT⟩ := hI fun _ => 0
-    let _ := T fun _ => 0
-    have w := d.2.1
-    have M := (hI.terms _ _ (hT _ d.1 w)).mask
-    have eσ : σ i = treeOf m (hintOf m (1 + i)) := by rw [← hσd, show (fun k => holeAt g m k) i = holeAt g m i from rfl, holeAt, ite_eq_right ha]
-    rw [eσ] at hj
-    generalize rd m .mk (hintOf m (1 + i)) = w at *
-    have small : w % 2 ^ 31 ≤ 1 := by split at b <;> omega
-    have bit : ∀ k < 31, w.testBit k = (w % 2 ^ 31).testBit k := fun k hk => by rw [Nat.testBit_mod_two_pow, decide_eq_true hk, Bool.true_and]
-    have high : ∀ k, 0 < k → k < 31 → w.testBit k = false := fun k h1 h2 => by
-      rw [bit k h2]; exact Nat.testBit_lt_two_pow (Nat.lt_of_le_of_lt small (Nat.one_lt_two_pow (by omega)))
-    obtain ⟨j1, j2⟩ := (M (high 30 (by decide) (by decide)) j).mp hj
-    have j0 : j = 0 := by
-      rcases Nat.eq_zero_or_pos j with h | h
-      · exact h
-      · rw [high j h (by omega)] at j2; cases j2
-    subst j0
-    by_cases h5 : 5 ≤ i ∧ i < 9
-    · exact ⟨h5.1, h5.2, rfl⟩
-    · rw [ite_eq_right h5] at b
-      rw [bit 0 (by decide), Nat.le_zero.mp b] at j2; simp at j2
-  have hOk : (holesOf σ).Ok := {
-    gcd := fun i hi => ⟨hσ _, fun j hj => by have := reads i (by omega) j hj; omega⟩
-    dom := ⟨hσ _, fun j hj => by have := reads 4 (by decide) j hj; omega⟩
-    bit := fun i hi => ⟨hσ _, fun j hj => (reads (5 + i) (by omega) j hj).2.2⟩
-    fn := fun o => by
-      cases o
-      · exact ⟨hσ _, fun j hj => by have := reads 9 (by decide) j hj; omega⟩
-      · exact ⟨hσ _, fun j hj => by have := reads 10 (by decide) j hj; omega⟩
-      · exact ⟨hσ _, fun j hj => by have := reads 11 (by decide) j hj; omega⟩ }
-  have li : V.items.length = (is.map (itemFill σ)).length := by rw [List.length_map]; exact spec.1.symm
-  have lr : V.rows.length = (rs.map (rowFill σ)).length := by
+    rw [← hσd]; dsimp only [holeAt]; rw [ite_eq_right ha]
+    exact d.2.1.closed b⟩
+  let is' := is.map (itemFill σ)
+  let rs' := (own.map (·.2)).map (rowFill σ)
+  let b := fun (k : Nat) => ((is'.map fun i => dutyBit pl i.names)[k]?).getD 0
+  let run := fun (k : Nat) => (pickAt gs k).getD (0, 0)
+  have eb : ∀ k (hk : k < is'.length), b k = dutyBit pl is'[k].names := fun k hk => by
+    show ((is'.map _)[k]?).getD 0 = _
+    rw [List.getElem?_map, List.getElem?_eq_getElem hk]; rfl
+  have li : V.items.length = is'.length := by rw [List.length_map]; exact spec.1.symm
+  have lr : V.rows.length = rs'.length := by
     have := (Tab.rowsFrom_spec hV.rows).1; rw [List.length_map] at this ⊢; exact this.symm
-  have allI : (∀ i ∈ is.map (itemFill σ), i.Passed C.B) → ∀ i ∈ allItems (holesOf σ) once, i.Holds C.B := fun h i hi => by
-    refine Item.Passed.holds ?_ (allItems_closed hOk i hi)
-    rw [allItems_fill hσ] at hi
-    obtain ⟨i', hi', rfl⟩ := List.mem_map.mp hi
-    exact h _ (List.mem_map_of_mem (hV.allItems i' hi'))
-  have allR : ∀ r, r ∈ allRows (holesOf σ) once ↔ r ∈ rs.map (rowFill σ) := fun r => by
-    rw [allRows_fill hσ, List.mem_map, List.mem_map]
-    exact exists_congr fun a => and_congr_left fun _ => hV.allRows a
+  have lo : rs'.length = own.length := by rw [List.length_map, List.length_map]
+  have ob : ∀ k (hk : k < own.length), pickAt gs k = some (run k) ∧ (run k).2 = dutyBit pl own[k].1.of ∧
+      ∀ ns ∈ [`Nat.zero] :: [`Nat.succ] :: own[k].1.items.map Item.names, (run k).1.testBit (dutyBit pl ns) = true := fun k hk => by
+    obtain ⟨rests, h1, h2⟩ := hV.runs k hk
+    have e : run k = (rests, dutyBit pl own[k].1.of) := by show (pickAt gs k).getD _ = _; rw [h1]; rfl
+    rw [e]; exact ⟨h1, rfl, h2⟩
+  have allI : ∀ M : Nat, (∀ k (hk : k < is'.length), M.testBit (b k) = false → is'[k].Passed C.B) → Items C.B σ once fun cs => M.testBit (dutyBit pl cs) = false :=
+    fun M h i hi hk => by
+      refine Item.Passed.holds ?_ (allItems_closed hOk i hi)
+      rw [allItems_fill hσ] at hi
+      obtain ⟨i', hi', rfl⟩ := List.mem_map.mp hi
+      obtain ⟨k, hk', e⟩ := List.getElem_of_mem (List.mem_map_of_mem (f := itemFill σ) (hV.allItems i' hi'))
+      rw [← e]; exact h k hk' (by rw [eb k hk', e]; exact hk)
+  have steady := List.all_eq_true.mp (duties_good once)
+  have dm : ∀ d ∈ duties markers once, d.fill σ ∈ duties σ once := fun d hd => by rw [← duties_fill hσ]; exact List.mem_map_of_mem hd
+  have fine : ∀ M : Nat, (∀ k (hk : k < is'.length), M.testBit (b k) = false → is'[k].Passed C.B) → ∀ k (hk : k < rs'.length), M &&& (run k).1 = 0 → rs'[k].Fine C.B := fun M h k hk h0 => by
+    have hk' : k < own.length := lo ▸ hk
+    obtain ⟨-, -, o3⟩ := ob k hk'
+    obtain ⟨m1, m2⟩ := hV.mem _ (List.getElem_mem hk')
+    refine rows_fine hOk C.facts (allI M h) (dm _ m1) (fun i hi => ?_) (and_off h0 (o3 _ (.head _))) (and_off h0 (o3 _ (.tail _ (.head _)))) _ ?_
+    · rw [items_fill hσ (steady _ m1)] at hi
+      obtain ⟨i', hi', rfl⟩ := List.mem_map.mp hi
+      show M.testBit (dutyBit pl i'.names) = false
+      exact and_off h0 (o3 _ (.tail _ (.tail _ (List.mem_map_of_mem (f := Item.names) hi'))))
+    · rw [rows_fill hσ (steady _ m1)]
+      simp only [rs', List.getElem_map]
+      exact List.mem_map_of_mem m2
   have one : ∀ ρ G, @Inv Φ m G C.B (T ρ) → (∀ j < 3, G.leaf 13 0 j = some (Tree.num (ρ j))) →
       (∀ c, c < 2 ^ 30 → Wf m c → G.term c = some (treeOf m c)) →
-      wp (prog Y) (fun _ => True) n (nativeP V.items.length V.rows.length) (fun m' l => ∃ G', @Inv Φ m' G' C.B (T ρ) ∧ Grow m G m' G' ∧ vsp m' = vsp m ∧
-        (∀ i < vsp m, rd m' .st i = rd m .st i) ∧ (l 0 ≠ 0 → (∀ i ∈ is.map (itemFill σ), i.Passed C.B) ∧ ∀ r ∈ rs.map (rowFill σ), r.At C.B ρ)) m₃
+      wp (prog Y) (fun _ => True) n (nativeP V.items.length V.rows.length gs) (fun m' l => ∃ G', @Inv Φ m' G' C.B (T ρ) ∧ vsp m' = vsp m ∧
+        (∀ i < vsp m, rd m' .st i = rd m .st i) ∧ ∃ M, BitsIn M (l 0) ∧ (∀ k (hk : k < is'.length), M.testBit (b k) = false → is'[k].Passed C.B) ∧
+          ∀ k (hk : k < rs'.length), (l 0).testBit (run k).2 = false → M &&& (run k).1 = 0 ∧ rs'[k].At C.B ρ) m₃
         (R.set (R.set (R.set (R.set v₃ 0 (v₃ 12)) 1 (v₃ 15)) 2 (v₃ 13)) 3 (v₃ 18)) := by
     intro ρ G hI hnum hT
     let _ := T ρ
     let _ := F ρ
     obtain ⟨I₃, G₃, V₃⟩ := O₃.inv hI
     rw [li, lr]
-    refine wp_mono (wp_native (H ρ) (hc ρ) I₃ (h := vsp m) (r := vsp m + V.items.length * 5)
+    refine wp_mono (wp_native (H ρ) (hc ρ) I₃ (h := vsp m) (r := vsp m + V.items.length * 5) (b := b) (W := run)
       (q := vsp m + V.items.length * 5 + V.rows.length * 5 + V.pairs.length * 2) z12 z15 z13
       (by have := S.items; have := S.rows; have := S.pairs; omega) b18 hnum (fun k hk => itemAt_of S L₃ (hG hT) hV.items k hk)
-      (fun k hk => rowAt_of hσ S L₃ (hG hT) hV.rows k hk) fun h r hr => allRows_fine hOk C.laws (allI h) r ((allR r).mpr hr)) ?_
-    rintro m₄ v₄ ⟨G₄, I₄, W₄, V₄, s₄, h₄⟩
-    exact ⟨G₄, I₄, G₃.trans W₄, V₄.trans V₃, fun i hi => (s₄ i (by omega)).trans (s₃ i hi), h₄⟩
+      (fun k hk => rowAt_of hσ S L₃ (hG hT) hV.rows k hk) (fun k hk => ?_) (by rw [← lr]; have := S.items; have := S.rows; omega) (fun k hk => (ob k (lo ▸ hk)).1) fine) ?_
+    · have k1 : k < V.items.length := li ▸ hk
+      obtain ⟨-, -, c2, c3⟩ := L₃.item k k1
+      rw [Nat.mul_comm k 5] at c2 c3
+      have k2 : k < is.length := by rwa [List.length_map] at hk
+      have hp := (Tab.places_spec (xs := V.items) (p := 0)).2 k k1 (by rw [Tab.places_spec.1]; exact k1)
+      have same : is'.map (fun i => dutyBit pl i.names) = Tab.places 0 V.items := by rw [hV.places, List.map_map]; rfl
+      have hbk : ∀ j, b j = ((Tab.places 0 V.items)[j]?).getD 0 := fun j => by show ((is'.map _)[j]?).getD 0 = _; rw [same]
+      have hbk' : b k = (Tab.places 0 V.items)[k]'(by rw [Tab.places_spec.1]; exact k1) := by
+        rw [hbk, List.getElem?_eq_getElem (by rw [Tab.places_spec.1]; exact k1)]; rfl
+      rw [← hbk'] at hp
+      refine ⟨?_, fun h0 => ?_, fun h0 => ?_⟩
+      · rw [eb k hk]; simp only [is', List.getElem_map]; show dutyBit pl is[k].names < 64; exact hV.small.1 _ (List.getElem_mem k2)
+      · have z := c3.symm.trans h0
+        rw [ite_eq_left z] at hp
+        have hk0 : k ≠ 0 := fun e => by
+          subst e
+          have := (spec.2 0 k1 k2).names
+          rw [ite_eq_left z] at this; cases this
+        rw [ite_eq_right hk0, ← hbk] at hp
+        exact ⟨hk0, hp⟩
+      · have z : ¬ V.items[k].2.2 % 4 = 0 := fun z => h0 (c3.trans z)
+        rw [ite_eq_right z] at hp
+        rw [c2, hp, ← lr]
+    rintro m₄ v₄ ⟨G₄, I₄, V₄, s₄, h₄⟩
+    exact ⟨G₄, I₄, V₄.trans V₃, fun i hi => (s₄ i (by omega)).trans (s₃ i hi), h₄⟩
   have ne := fun ρ => Nonempty.intro (Subtype.mk (p := fun G => @Inv Φ m G C.B (T ρ) ∧ (∀ j < 3, G.leaf 13 0 j = some (Tree.num (ρ j))) ∧
     ∀ c, c < 2 ^ 30 → Wf m c → G.term c = some (treeOf m c)) _ (hI ρ).choose_spec)
   have all := wp_forall ⟨fun _ => 0⟩ fun ρ => wp_forall (ne ρ) fun G => one ρ G.1 G.2.1 G.2.2.1 G.2.2.2
   refine wp_mono all fun m' l' K => ?_
   have K0 := fun ρ => K ρ ⟨_, (hI ρ).choose_spec⟩
-  obtain ⟨_, -, -, v, s, -⟩ := K0 fun _ => 0
-  exact ⟨fun ρ G a b c => let ⟨G', i, g, _⟩ := K ρ ⟨G, a, b, c⟩; ⟨G', i, g⟩, v, s, fun hx =>
-    certs_of_items hOk (let ⟨_, _, _, _, _, h⟩ := K0 fun _ => 0; allI (h hx).1) fun ρ r hr =>
-      let ⟨_, _, _, _, _, h⟩ := K0 ρ; (h hx).2 r ((allR r).mp hr)⟩
+  obtain ⟨_, -, v, s, -⟩ := K0 fun _ => 0
+  refine ⟨fun ρ G a b c => let ⟨G', i, _⟩ := K ρ ⟨G, a, b, c⟩; ⟨G', i⟩, v, s, certs_of_items (once := once) C.facts hOk (fun d hd hk => ?_) fun ρ d hd hk r hr => ?_⟩
+  all_goals
+    rw [← duties_fill hσ] at hd
+    obtain ⟨d, hd', rfl⟩ := List.mem_map.mp hd
+    have at_ : ∀ r ∈ d.rows, ∃ k, ∃ hk : k < own.length, own[k] = (d, r) ∧ (l' 0).testBit (run k).2 = false := fun r hr => by
+      obtain ⟨k, hk', e⟩ := List.getElem_of_mem (hV.allRows d hd' r hr)
+      exact ⟨k, hk', e, by rw [(ob k hk').2.1, e]; exact hk⟩
+  · obtain ⟨_, _, _, _, M, hM, h1, h2⟩ := K0 fun _ => 0
+    have I := allI M h1
+    refine fun i hi => I i (List.mem_flatMap.mpr ⟨_, dm d hd', hi⟩) ?_
+    rw [items_fill hσ (steady d hd')] at hi
+    obtain ⟨i', hi', rfl⟩ := List.mem_map.mp hi
+    show M.testBit (dutyBit pl i'.names) = false
+    cases e : d.rows with
+    | nil => rw [Duty.own_names e i' hi']; exact hM.off hk
+    | cons r rs =>
+      obtain ⟨k, hk', e', hb⟩ := at_ r (e ▸ .head _)
+      refine and_off (h2 k (lo.symm ▸ hk') hb).1 ((ob k hk').2.2 _ (.tail _ (.tail _ ?_)))
+      rw [e']; exact List.mem_map_of_mem hi'
+  · obtain ⟨_, _, _, _, M, hM, h1, h2⟩ := K0 ρ
+    rw [rows_fill hσ (steady d hd')] at hr
+    obtain ⟨r, hr', rfl⟩ := List.mem_map.mp hr
+    obtain ⟨k, hk', e', hb⟩ := at_ r hr'
+    have := (h2 k (lo.symm ▸ hk') hb).2
+    simpa only [rs', List.getElem_map, e'] using this
 
 theorem NamesOk.off {W : Name → Prop} (h : OffStack m m') (H : NamesOk Φ W m) : NamesOk Φ W m' := by
   have e : ∀ a, nameOf m' a = nameOf m a := fun a => h.fixes.name a
@@ -388,12 +468,12 @@ theorem NamesOk.fresh {W : Name → Prop} (H : NamesOk Φ W m) : ∃ g, W (Φ.ho
   exact ⟨_, H.free _ (fun h => hb (List.mem_append_right _ h)) fun a ha e =>
     absurd (List.mem_append_left _ (List.mem_map.mpr ⟨a, List.mem_range.mpr (by omega), e⟩)) hb⟩
 
-theorem tabs_ok {W : Name → Prop} (hN : NamesOk Φ W m) {g : Name} (hg : W (Φ.home g)) {P : Fn → Stmt} {U A B : Tab} {o₁ o₂ is₁ is₂ rs₁ rs₂} (hA : (U.append A).Tells o₁ is₁ rs₁) (hB : (U.append B).Tells o₂ is₂ rs₂)
+theorem tabs_ok {W : Name → Prop} (hN : NamesOk Φ W m) {g : Name} (hg : W (Φ.home g)) {P : Fn → Stmt} {U A B : Tab} {pl gs o₁ o₂ is₁ is₂ rs₁ rs₂} (hA : (U.append A).Tells pl gs o₁ is₁ rs₁) (hB : (U.append B).Tells pl gs o₂ is₂ rs₂)
     (hAB : (U.append A).Like (U.append B)) (hW : TermsAt m) {Q : Mem → Loc → Prop}
-    (hQ : ∀ V once is rs, V.Tells once is rs → (V = U.append A ∨ V = U.append B) → ∀ m₂ v, OffStack m m₂ → (∀ i < entBase, rd m₂ .st i = rd m .st i) → V.Lies m₂ →
+    (hQ : ∀ V once is rs, V.Tells pl gs once is rs → (V = U.append A ∨ V = U.append B) → ∀ m₂ v, OffStack m m₂ → (∀ i < entBase, rd m₂ .st i = rd m .st i) → V.Lies m₂ →
       (∀ x, 13 ≤ x → v x = l x) → (v 0 ≠ 0 → HintsOk Φ W m₂ (fun k => holeAt g m₂ k) V.ents) → Q m₂ v) :
     wp P (fun _ => True) n (tabsP U A B) Q m l := by
-  have rest : ∀ {V : Tab} {once is rs}, V.Tells once is rs → (V = U.append A ∨ V = U.append B) → (U.append A).Like V → ∀ {m₂}, OffStack m m₂ →
+  have rest : ∀ {V : Tab} {once is rs}, V.Tells pl gs once is rs → (V = U.append A ∨ V = U.append B) → (U.append A).Like V → ∀ {m₂}, OffStack m m₂ →
       (∀ i < entBase, rd m₂ .st i = rd m .st i) → V.Lies m₂ → wp P (fun _ => True) n (12 ≔ #(U.append A).ents.length ;; tableP) Q m₂ l := by
     intro V once is rs hV h ⟨e1, _⟩ m₂ hO hs hL
     have S := Tab.small hV.fits

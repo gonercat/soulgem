@@ -35,6 +35,6 @@ gather
 
 theorem checked : Checked D := fun f _ h => procs (f, _) (listed h)
 
-theorem image_whole : M.Whole ops lops quiet R.notLoaded := whole checked groups
+theorem image_whole : M.Whole ops quiet R.notLoaded := whole checked groups
 
 end Soulgem.C.Fin

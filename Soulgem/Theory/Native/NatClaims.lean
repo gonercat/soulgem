@@ -14,36 +14,37 @@ namespace Soulgem.R
 open Lean (Name)
 open Soulgem.Tree
 
-variable {Φ : Table} {B : Blocks Φ} {C : Fixed Φ} {m m' : Mem} {nm pn : Nat → Name}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] {C : Fixed Φ} {m m' : Mem} {nm pn : Nat → Name}
 
 def opNames : List Name := [`Nat.add, `Nat.sub, `Nat.land, `Nat.lor, `Nat.xor, `Nat.mul, `Nat.div, `Nat.mod, `Nat.pow, `Nat.shiftLeft, `Nat.shiftRight,
   `Nat.gcd, `Nat.beq, `Nat.ble]
 
-theorem computes (h : ∀ a r, NativeStep a r → Red B a r) : ∀ o (ho : o < opNames.length), Computes B opNames[o] o := by
-  intro o ho w x y
-  have op := fun c f (hc : (c, f) ∈ natOps) => (h _ _ (.op hc x y)).at w
+theorem computes (hB : B.Facts) {K : List Name → Prop} (h : Certs B K) : ∀ o (ho : o < opNames.length), Rests K opNames[o] → Computes B opNames[o] o := by
+  intro o ho hK w x y
+  have op := fun c f (hK : Rests K c) (hc : (c, f) ∈ natOps) => (((h.ops hB hK).1 f hc).red hB x y).at w
+  have pred := fun c f (hK : Rests K c) (hc : (c, f) ∈ natPreds) => (((h.ops hB hK).2 f hc).red hB x y).at w
   match o, ho with
-  | 0, _ => exact op `Nat.add (· + ·) (by simp [natOps])
-  | 1, _ => exact op `Nat.sub (· - ·) (by simp [natOps])
-  | 2, _ => exact op `Nat.land Nat.land (by simp [natOps])
-  | 3, _ => exact op `Nat.lor Nat.lor (by simp [natOps])
-  | 4, _ => exact op `Nat.xor Nat.xor (by simp [natOps])
-  | 5, _ => exact op `Nat.mul (· * ·) (by simp [natOps])
-  | 6, _ => exact op `Nat.div (· / ·) (by simp [natOps])
-  | 7, _ => exact op `Nat.mod (· % ·) (by simp [natOps])
-  | 8, _ => exact op `Nat.pow (· ^ ·) (by simp [natOps])
-  | 9, _ => exact op `Nat.shiftLeft Nat.shiftLeft (by simp [natOps])
-  | 10, _ => exact op `Nat.shiftRight Nat.shiftRight (by simp [natOps])
-  | 11, _ => exact op `Nat.gcd Nat.gcd (by simp [natOps])
+  | 0, _ => exact op `Nat.add (· + ·) hK (by simp [natOps])
+  | 1, _ => exact op `Nat.sub (· - ·) hK (by simp [natOps])
+  | 2, _ => exact op `Nat.land Nat.land hK (by simp [natOps])
+  | 3, _ => exact op `Nat.lor Nat.lor hK (by simp [natOps])
+  | 4, _ => exact op `Nat.xor Nat.xor hK (by simp [natOps])
+  | 5, _ => exact op `Nat.mul (· * ·) hK (by simp [natOps])
+  | 6, _ => exact op `Nat.div (· / ·) hK (by simp [natOps])
+  | 7, _ => exact op `Nat.mod (· % ·) hK (by simp [natOps])
+  | 8, _ => exact op `Nat.pow (· ^ ·) hK (by simp [natOps])
+  | 9, _ => exact op `Nat.shiftLeft Nat.shiftLeft hK (by simp [natOps])
+  | 10, _ => exact op `Nat.shiftRight Nat.shiftRight hK (by simp [natOps])
+  | 11, _ => exact op `Nat.gcd Nat.gcd hK (by simp [natOps])
   | 12, _ =>
-    have := (h _ _ (.pred (c := `Nat.beq) (f := Nat.beq) (by simp [natPreds]) x y)).at w
+    have := pred `Nat.beq Nat.beq hK (by simp [natPreds])
     rwa [show natres 12 x y = boolTree (Nat.beq x y) by
       unfold natres boolTree
       by_cases e : x = y
       · subst e; simp
       · simp [e]]
   | 13, _ =>
-    have := (h _ _ (.pred (c := `Nat.ble) (f := Nat.ble) (by simp [natPreds]) x y)).at w
+    have := pred `Nat.ble Nat.ble hK (by simp [natPreds])
     rwa [show natres 13 x y = boolTree (Nat.ble x y) by
       unfold natres boolTree
       by_cases e : x ≤ y
@@ -52,7 +53,7 @@ theorem computes (h : ∀ a r, NativeStep a r → Red B a r) : ∀ o (ho : o < o
 
 def natUses : List Name := [`Nat.zero, `Nat.succ]
 def byteUses : List Name := natUses ++ [`ByteArray.mk, `Array.mk, `List.nil, `List.cons, `UInt8, `UInt8.ofNat]
-def strUses : List Name := byteUses ++ [`String.ofByteArray, `ByteArray.IsValidUTF8.intro, `Eq.refl, `ByteArray, `Char, `Char.ofNat]
+def strUses : List Name := natUses ++ [`List.nil, `List.cons, `String.ofList, `Char, `Char.ofNat]
 
 def litUses : Nat → List Name
   | 0 => natUses
@@ -62,28 +63,28 @@ def litUses : Nat → List Name
 theorem natTree_names (n : Nat) : ∀ a ∈ (natTree n).names, a ∈ natUses := by
   induction n with
   | zero => simp [natTree, Tree.names, natUses]
-  | succ n ih => intro a ha; simp only [natTree, Tree.names, Set.mem_union, Set.mem_singleton_iff] at ha; rcases ha with rfl | ha; exacts [by simp [natUses], ih a ha]
+  | succ n ih => intro a ha; simp only [natTree, Tree.names, Set.mem] at ha; rcases ha with rfl | ha; exacts [by simp [natUses], ih a ha]
 
 theorem list_names {A : Tree} {l : List Tree} {S : List Name} (hA : ∀ a ∈ A.names, a ∈ S) (hl : ∀ t ∈ l, ∀ a ∈ t.names, a ∈ S) (h1 : `List.nil ∈ S) (h2 : `List.cons ∈ S) :
     ∀ a ∈ (Tree.list A l).names, a ∈ S := by
   induction l with
-  | nil => intro a ha; simp only [Tree.list, Tree.names, Set.mem_union, Set.mem_singleton_iff] at ha; rcases ha with rfl | ha; exacts [h1, hA a ha]
+  | nil => intro a ha; simp only [Tree.list, Tree.names, Set.mem] at ha; rcases ha with rfl | ha; exacts [h1, hA a ha]
   | cons t l ih =>
     intro a ha
-    simp only [Tree.list, Tree.names, Set.mem_union, Set.mem_singleton_iff] at ha
+    simp only [Tree.list, Tree.names, Set.mem] at ha
     rcases ha with ((rfl | ha) | ha) | ha
     exacts [h2, hA a ha, hl t (.head _) a ha, ih (fun t h => hl t (.tail _ h)) a ha]
 
 theorem bytes_names (bs : List UInt8) : ∀ a ∈ (Tree.bytesTree bs).names, a ∈ byteUses := by
   intro a ha
-  simp only [Tree.bytesTree, Tree.names, Set.mem_union, Set.mem_singleton_iff] at ha
+  simp only [Tree.bytesTree, Tree.names, Set.mem] at ha
   rcases ha with rfl | (rfl | rfl) | ha
   · simp [byteUses]
   · simp [byteUses]
   · simp [byteUses]
   · refine list_names (S := byteUses) (by simp [Tree.names, byteUses]) (fun t ht a ha => ?_) (by simp [byteUses]) (by simp [byteUses]) a ha
     obtain ⟨b, -, rfl⟩ := List.mem_map.mp ht
-    simp only [Tree.names, Set.mem_union, Set.mem_singleton_iff] at ha
+    simp only [Tree.names, Set.mem] at ha
     rcases ha with rfl | ha
     exacts [by simp [byteUses], List.mem_append_left _ (natTree_names _ a ha)]
 
@@ -92,25 +93,18 @@ theorem expand_names (l : Literal) : ∀ a ∈ (Φ.expand l).names, a ∈ litUse
   | nat n => exact natTree_names n
   | bytes bs => exact bytes_names bs
   | str s =>
-    have hb : ∀ bs, ∀ a ∈ (Tree.bytesTree bs).names, a ∈ strUses := fun bs a ha => List.mem_append_left _ (bytes_names bs a ha)
     intro a ha
     show a ∈ strUses
-    simp only [Table.expand, Tree.strTree, Tree.names, Set.mem_union, Set.mem_singleton_iff] at ha
-    rcases ha with (rfl | ha) | ((rfl | ha) | ha) | (rfl | rfl) | ha
+    simp only [Table.expand, Tree.strTree, Tree.names, Set.mem] at ha
+    rcases ha with rfl | ha
     · simp [strUses]
-    · exact hb _ a ha
-    · simp [strUses]
-    · exact hb _ a ha
-    · refine list_names (S := strUses) (by simp [Tree.names, strUses]) (fun t ht a ha => ?_) (by simp [strUses, byteUses]) (by simp [strUses, byteUses]) a ha
+    · refine list_names (S := strUses) (by simp [Tree.names, strUses]) (fun t ht a ha => ?_) (by simp [strUses]) (by simp [strUses]) a ha
       obtain ⟨c, -, rfl⟩ := List.mem_map.mp ht
-      simp only [Tree.names, Set.mem_union, Set.mem_singleton_iff] at ha
+      simp only [Tree.names, Set.mem] at ha
       rcases ha with rfl | ha
-      exacts [by simp [strUses], List.mem_append_left _ (List.mem_append_left _ (natTree_names _ a ha))]
-    · simp [strUses]
-    · simp [strUses]
-    · exact hb _ a ha
+      exacts [by simp [strUses], List.mem_append_left _ (natTree_names _ a ha)]
 
-theorem Typed.litTyped {l : Literal} {A : Tree} (h : Typed B (.lit l) A) : LitTyped B l := fun w hs => w.typed_of_hasType (h.2 w hs)
+theorem Always.litTyped {l : Literal} {A : Tree} (h : Always B (.lit l) A) : LitTyped B l := fun w hs => ⟨_, h.2 w hs⟩
 
 def LitClaim (C : Fixed Φ) (m : Mem) (k : Nat) : Prop := litRow m k % 2 ^ 31 ≠ 0 → (∀ a ∈ litUses k, Φ.home a ∈ Φ.safe ∧
   C.rank (Φ.home a) < litRow m k % 2 ^ 31 ∧ (C.out (Φ.home a) = true → 2 ^ 31 ≤ litRow m k)) ∧ ∀ l : Literal, l.kind = k → LitTyped C.B l

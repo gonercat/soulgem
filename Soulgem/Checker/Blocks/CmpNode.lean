@@ -6,9 +6,7 @@ public import Soulgem.Checker.Blocks.CmpState
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
-variable {Φ : Table} {N : Naming} {B : Blocks Φ} {m m' : Mem} {G G' : Ghost} {P : Fn → Stmt} {n : Nat} {l l' : Loc}
+variable {Φ : Table} {N : Naming} {B : Judge Φ} [B.Lawful] {m m' : Mem} {G G' : Ghost} {P : Fn → Stmt} {n : Nat} {l l' : Loc}
   {Q : Mem → Loc → Prop} {g t e d s x : Nat} {gg tt : Tree} {f : Frm}
 
 macro "ev" : tactic => `(tactic| simp only [Exp.eval, Cnd.holds, set, cell, idxE, fnE, argE, listE, wideE, rangeE, keyE,
@@ -32,7 +30,7 @@ structure NodeAt (N : Naming) (m : Mem) (G : Ghost) (l : Loc) (g t e d s x : Nat
   hs : s < 2 ^ 15
   hx : x < 4
 
-def Alike (B : Blocks Φ) [Tabs B] (m : Mem) (G : Ghost) (l : Loc) (d s x : Nat) (gg tt : Tree) (f : Frm) (m' : Mem) (l' : Loc) : Prop :=
+def Alike (B : Judge Φ) [Tabs B] (m : Mem) (G : Ghost) (l : Loc) (d s x : Nat) (gg tt : Tree) (f : Frm) (m' : Mem) (l' : Loc) : Prop :=
   (∃ G', Went B m G m' G') ∧ (∀ i < 6, l' i = l i) ∧ f.Row (Ann Φ) x s d gg tt
 
 theorem key_eval {e d s x : Nat} (he : e < 2 ^ 28) (hd : d < 2 ^ 15) (hs : s < 2 ^ 15) (hx : x < 4) :

@@ -3,7 +3,7 @@ module
 public import Soulgem.Checker.Read.GenAll
 public import Soulgem.Checker.Read.Meaning
 public import Soulgem.Checker.Read.Summary
-public import Soulgem.Statement.FormatFacts
+public import Soulgem.Statement.Spells
 
 @[expose] public section
 
@@ -34,6 +34,7 @@ def child (r : Nat) (v : Exp) : Stmt :=
 def up : Exp := .or (c (2 ^ 30)) (x 31)
 
 def settle (old : Cnd) (new : Stmt) (mask : Exp) : Stmt :=
+  need (.lt (x 31) (c (2 ^ 30 - 1))) ;;
   .set 42 (.add (x 30) (x 31)) ;;
   .ite (frozen (x 42))
     (.set 39 (x 32) ;; .set 32 (.add (x 32) (c 1)) ;;
@@ -66,11 +67,11 @@ theorem Held.move {e : Nat} {t : Tree} (h : Held m e t) (K : Fixes m m') (hc : �
 def written : List Col := [.nd, .mk, .wt, .jw, .rn, .dg, .cp, .ci, .pr]
 
 theorem kept_of (h : ∀ c, c ∉ written → ∀ i, rd m' c i = rd m c i) : Fixes m m' :=
-  .of (fun c hc => h c ((by decide : ∀ c ∈ .rl :: meaningCols, c ∉ written) c hc)) fun i _ => h .gl (by decide) i
+  .of (fun c hc => h c ((by decide : ∀ c ∈ tableCols, c ∉ written) c hc)) fun i _ => h .gl (by decide) i
 
 structure Nodes (m0 m : Mem) (l : Loc) (F n0 : Nat) (τ : State) : Prop where
   first : l 30 = F
-  few : F + l 31 ≤ 10 ^ 9
+  few : F + l 31 ≤ 2 ^ 32 ∧ l 31 < 2 ^ 30
   dense : ∀ v, τ.terms[v]?.isSome ↔ v < F + l 31
   kept : ∀ c, c ∉ written → ∀ i, rd m c i = rd m0 c i
   low : ∀ i < 2 ^ 30, rd m .nd i = rd m0 .nd i ∧ rd m .mk i = rd m0 .mk i
@@ -152,7 +153,7 @@ theorem Nodes.frame (N : Nodes m0 m l F n0 τ) (h : ∀ c i, c ≠ .dg → rd m'
     (h1 : l' 30 = l 30 ∧ l' 31 = l 31 ∧ l' 32 = l 32) : Nodes m0 m' l' F n0 τ :=
   N.frame_cp (fun c i hc _ => h c i hc) h1
 
-theorem Nodes.add (N : Nodes m0 m l F n0 τ) {T : Tree} (few : F + l 31 < 10 ^ 9) (W : Fresh m m' (l 31))
+theorem Nodes.add (N : Nodes m0 m l F n0 τ) {T : Tree} (few : F + l 31 < 2 ^ 32) (lt : l 31 < 2 ^ 30 - 1) (W : Fresh m m' (l 31))
     (hT : Held m' (rd m' .rn (l 31)) T) (h30 : l' 30 = l 30) (h31 : l' 31 = l 31 + 1)
     (own : rd m' .nd (2 ^ 30 + l 31) / 2 ^ 58 = 51 ∨ rd m' .nd (2 ^ 30 + l 31) / 2 ^ 58 = 52 →
       row (rd m' .nd (2 ^ 30 + l 31)) = l 31) (blank : Frozen m0 (F + l 31) → rd m' .nd (2 ^ 30 + l 31) = 0)
@@ -223,7 +224,7 @@ theorem child_ok {r : Nat} {v : Exp} (N : Nodes m0 m l F n0 τ) (hv : v.eval m l
     exact ⟨by omega, t, h4, N.held h3 h5⟩
 
 theorem settle_ok {old : Cnd} {new : Stmt} {mask : Exp} {T : Tree} {K : Nat} (N : Nodes m0 m l F n0 τ)
-    (few : F + l 31 < 10 ^ 9) (note : Noted K T)
+    (few : F + l 31 < 2 ^ 32) (note : Noted K T)
     (hm : ∀ l', (∀ y, y ≠ 32 → y ≠ 39 → y ≠ 42 → l' y = l y) → mask.eval m l' = K)
     (ho : ∀ l', (∀ y, y ≠ 32 → y ≠ 39 → y ≠ 42 → l' y = l y) → l' 39 < 2 ^ 30 → Noted (rd m .mk (l' 39)) T →
       old.holds m l' → Reps m (l' 39) T)
@@ -236,6 +237,8 @@ theorem settle_ok {old : Cnd} {new : Stmt} {mask : Exp} {T : Tree} {K : Nat} (N 
     (h : ∀ m' l', Nodes m0 m' l' F n0 { τ with terms := τ.terms.insert (F + l 31) T } →
       (∀ y, y ∉ [31, 32, 39, 42] → l' y = l y) → (∀ c, c ∉ written → ∀ i, rd m' c i = rd m c i) → Q m' l') :
     Ends Pr k (settle old new mask) Q m l := by
+  refine wp_seq (wp_need fun lt => ?_)
+  have lt : l 31 < 2 ^ 30 - 1 := lt
   have first := N.first
   have next := N.next
   have fr := N.frozen_eq (F + l 31)
@@ -256,11 +259,11 @@ theorem settle_ok {old : Cnd} {new : Stmt} {mask : Exp} {T : Tree} {K : Nat} (N 
     have W2 : Fresh m (wr m1 .rn (l 31) e) (l 31) := W.trans (.store (by omega) (.inr (.inr ⟨rfl, rfl⟩)))
     have eid : rd (wr m1 .rn (l 31) e) .rn (l 31) = e := by
       rw [rd_wr_same]; exact Nat.mod_eq_of_lt (by simp only [Col.size]; omega)
-    refine h _ _ (N.add few W2 ?_ (by rw [set_ne (by decide), hl 30 (by decide) (by decide) (by decide)]) set_same ?_ (by rw [o _ _ (by decide)]; exact blank) ?_)
+    refine h _ _ (N.add few lt W2 ?_ (by rw [set_ne (by decide), hl 30 (by decide) (by decide) (by decide)]) set_same ?_ (by rw [o _ _ (by decide)]; exact blank) ?_)
       (fun y hy => ?_) W2.kept
     · rw [eid]
       have K1 : Fixes m1 (wr m1 .rn (l 31) e) :=
-        .of (fun c hc i => o c i ((by decide : ∀ c ∈ Col.rl :: meaningCols, c ≠ .rn) c hc)) fun i _ => o .gl i (by decide)
+        .of (fun c hc i => o c i ((by decide : ∀ c ∈ tableCols, c ≠ .rn) c hc)) fun i _ => o .gl i (by decide)
       refine ⟨he, K1.reps ht fun i _ => ⟨⟨o _ _ (by decide), o _ _ (by decide)⟩, fun _ a _ => ?_, fun _ a _ => ?_⟩⟩
       · simp only [letCell, o .nd _ (by decide)]; split <;> exact o _ _ (by decide)
       · simp only [projCell, o .nd _ (by decide)]; split <;> exact o _ _ (by decide)

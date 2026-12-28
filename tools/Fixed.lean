@@ -68,7 +68,7 @@ run_cmd do
   let own := (reached env [``propext, ``Classical.choice, ``Quot.sound, ``Nat, ``False] {}).toList
   for c in own do
     let r ← ofExcept (record env c)
-    unless fixedRecord .v320 c == some r do throwError "{c}: another record than Lean's"
+    unless fixedRecord .v320 r.level c == some r do throwError "{c}: another record than Lean's"
   for c in [``Quot, ``Quot.mk, ``Quot.lift, ``Quot.ind] do
     let some i := env.find? c | throwError "{c}: missing"
     unless quotType .v320 c == some (i.levelParams, ← ofExcept (tree i.type)) do throwError "{c}: another type than Lean's"

@@ -8,9 +8,7 @@ public import Soulgem.Checker.Evaluate.Spec
 
 namespace Soulgem.R
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {X : Fn → Stmt} {n : Nat} {m m' m'' : Mem} {G G' : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {X : Fn → Stmt} {n : Nat} {m m' m'' : Mem} {G G' : Ghost}
 
 omit [Tabs B] in
 theorem IsNum.fill {w : Named B} {v k : Nat} (h : IsNum m G v k) : Fill m G w v (.lit (.nat k)) :=

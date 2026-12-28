@@ -52,25 +52,25 @@ theorem cut_once {b : Nat → Nat} {G kids : Nat} (hk : kids ≤ G) (h0 : b 0 = 
     · obtain rfl : i = kids := by omega
       exact absurd (hl.mp h) hb
 
-structure Closes (P : Fn → Stmt) (ops lops : List Fn) (m₀ : Mem) (before : List ReadEv) (x : Run) : Prop where
+structure Closes (P : Fn → Stmt) (ops : List Fn) (m₀ : Mem) (before : List ReadEv) (x : Run) : Prop where
   crew : ∃ (N : Nat) (last : List ReadEv) (log : Nat → List ReadEv) (ks : Nat → List Nat),
     x.reads = before ++ last ∧ (∀ r, r ∈ last ↔ ∃ i < N, r ∈ log i) ∧ (∀ i < N, (ks i).Nodup ∧ ∃ m, Did P ops m₀ (ks i) (log i) m) ∧
     ∀ k < rd m₀ .cu 0, ∃ j < N, k ∈ ks j ∧ ∀ i < N, k ∈ ks i → i = j
-  text : ∃ m m₁ m₂ r, Went P ops m₀ m ∧ Reach P lops m m₁ ∧ Ev P (P .report) m₁ (R.args []) (.go m₂ r) ∧ x.reported <+: shown m₂ (r 0) ∧ (x.exit = .code 0 → x.reported = shown m₂ (r 0))
+  text : ∃ m m₂ r, Went P ops m₀ m ∧ Ev P (P .report) m (R.args []) (.go m₂ r) ∧ x.reported <+: shown m₂ (r 0) ∧ (x.exit = .code 0 → x.reported = shown m₂ (r 0))
 
-variable {M : Im} {m₀ mg : Mem} {gs : List Range} {ops lops : List Fn} {before : List ReadEv} {Rn : Run → Prop} [May Rn] {S : ShellAt} {G : Nat}
+variable {M : Im} {m₀ mg : Mem} {gs : List Range} {ops : List Fn} {before : List ReadEv} {Rn : Run → Prop} [May Rn] {S : ShellAt} {G : Nat}
 
-theorem goes_ok (hM : M.Ok) (ho : M.L.step .ou = 1) (hg : M.Guards gs) (hp : Glue.Planned mg m₀ G) {F : EndAt} {T : Region} (hF : M.Ends F lops T) (hj : S.after = F.b)
-    (dead : ∀ rs x, x ≠ .code 0 → Rn ⟨rs, [], x⟩) (good : ∀ x, Closes M.D.P ops lops m₀ before x → Rn x) : After M S ops gs before m₀ G Rn := by
+theorem goes_ok (hM : M.Ok) (ho : M.L.step .ou = 1) (hg : M.Guards gs) (hp : Glue.Planned mg m₀ G) {F : EndAt} (hF : M.Ends F) (hj : S.after = F.b)
+    (dead : ∀ rs x, x ≠ .code 0 → Rn ⟨rs, [], x⟩) (good : ∀ x, Closes M.D.P ops m₀ before x → Rn x) : After M S ops gs before m₀ G Rn := by
   rintro kids hk m l em ⟨L, hl, hL⟩ n l' s m' hd hs
-  have cu : rd m₀ .cu (1024 + G) = rd m₀ .cu 0 := by
+  have cu : rd m₀ .cu (16384 + G) = rd m₀ .cu 0 := by
     rw [hp.high]; simp only [rd]; rw [hp.cu _ (by decide)]
   rw [hj]
-  refine end_ok (E := Rn) hM ho (plain_clear hM) hg hF hs (dead _) fun m₁ m₂ r h1 h2 => ?_
+  refine end_ok (E := Rn) hM ho (plain_clear hM) hg hF hs (dead _) fun m₂ r h2 => ?_
   have crew : ∃ (N : Nat) (last : List ReadEv) (log : Nat → List ReadEv) (ks : Nat → List Nat),
       before ++ l ++ l' = before ++ last ∧ (∀ r, r ∈ last ↔ ∃ i < N, r ∈ log i) ∧ (∀ i < N, (ks i).Nodup ∧ ∃ m, Did M.D.P ops m₀ (ks i) (log i) m) ∧
       ∀ k < rd m₀ .cu 0, ∃ j < N, k ∈ ks j ∧ ∀ i < N, k ∈ ks i → i = j := by
-    refine ⟨kids + 1, l ++ l', fun i => if i < kids then L i else l', fun i => if i < kids then group m₀ i else upTo (rd m₀ .cu (1024 + kids)) (rd m₀ .cu (1024 + G) - rd m₀ .cu (1024 + kids)),
+    refine ⟨kids + 1, l ++ l', fun i => if i < kids then L i else l', fun i => if i < kids then group m₀ i else upTo (rd m₀ .cu (16384 + kids)) (rd m₀ .cu (16384 + G) - rd m₀ .cu (16384 + kids)),
       List.append_assoc .., fun r => ?_, fun i hi => ?_, ?_⟩
     · rw [List.mem_append, hl]
       constructor
@@ -90,9 +90,9 @@ theorem goes_ok (hM : M.Ok) (ho : M.L.step .ou = 1) (hg : M.Guards gs) (hp : Glu
         · rw [h1, h2]; exact ⟨_, .nil⟩
         · exact ⟨_, h⟩
     · rw [← cu]
-      exact cut_once (b := fun i => rd m₀ .cu (1024 + i)) hk hp.low (fun i j => planned_le hp) (fun i hi => ite_eq_left hi) (ite_eq_right (Nat.lt_irrefl _))
+      exact cut_once (b := fun i => rd m₀ .cu (16384 + i)) hk hp.low (fun i j => planned_le hp) (fun i hi => ite_eq_left hi) (ite_eq_right (Nat.lt_irrefl _))
   have w : Went M.D.P ops m₀ m' := (Went.text .refl em).did hd
-  refine ⟨fun k x hx => good _ ⟨crew, m', m₁, m₂, r, w, h1, h2, List.take_prefix _ _, fun h => ?_⟩, good _ ⟨crew, m', m₁, m₂, r, w, h1, h2, List.prefix_rfl, fun _ => rfl⟩⟩
+  refine ⟨fun k x hx => good _ ⟨crew, m', m₂, r, w, h2, List.take_prefix _ _, fun h => ?_⟩, good _ ⟨crew, m', m₂, r, w, h2, List.prefix_rfl, fun _ => rfl⟩⟩
   rcases hx with rfl | rfl <;> cases h
 
 end Soulgem.C

@@ -9,7 +9,7 @@ namespace Soulgem.Cpu
 abbrev Word := BitVec 64
 abbrev Reg := Fin 16
 
-/-- The parity and the adjust flag are left out: `Soulgem/Machine/CpuDecode.lean` refuses what reads them. -/
+/-- The parity and the adjust flag are left out; no instruction here reads them. -/
 structure Flags where
   (cf zf sf of : Bool)
 deriving DecidableEq
@@ -21,7 +21,7 @@ structure State where
   mem : Word → Option UInt8
   pc : Word
 
-/-- `deny`: where no read (`false`) or no write (`true`) succeeds. The others are results that a manual leaves undefined (`flags`, `word`)
+/-- `deny`: where no read (`false`) or no write (`true`) succeeds. The others are results that are left open here (`flags`, `word`)
 and the effect of an access to unknown memory (`fault`, `byte`). A program has to be right for all their values. -/
 structure World where
   deny : Bool → Word → Bool
@@ -179,7 +179,7 @@ def multiply (signed : Bool) (a b : BitVec w) : BitVec (2 * w) × Bool :=
 
 def count (p : Nat → Bool) (n : Nat) : Nat := ((List.range n).filter p).length
 
-/-- `w`: operand size. The first operand is the destination. In `jmp` and `call` an immediate is a distance. -/
+/-- `w`: operand size. A destination `d` stands before the sources. In `jmp` and `call` an immediate is a distance. -/
 inductive Instr
   | mov (w : Nat) (d : Loc) (s : Src)
   | extend (signed : Bool) (w «from» : Nat) (d : Reg) (s : Loc)
@@ -257,7 +257,7 @@ def Instr.run (i : Instr) : M Unit := do
   | .cmov code w d s => setReg d (← getReg w (if holds code old then s else d))
   | .set code d => d.write (BitVec.ofNat 8 (holds code old).toNat)
   | .bt w a n => setFlags { undef with cf := (← getReg w a).getLsbD ((← n.read w).toNat % w) }
-  | .tzcnt w d s => -- processors without BMI1 run `bsf`, which sets other flags and for 0 leaves `d` undefined
+  | .tzcnt w d s => -- the flags are left open, and for 0 also `d`
     let v ← s.read w
     if v = 0 then setReg d (← read).word else setReg d (BitVec.ofNat w (count (fun i => v &&& .ofNat w (2 ^ (i + 1) - 1) == 0) w))
     setFlags undef

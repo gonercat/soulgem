@@ -11,16 +11,14 @@ public import Soulgem.Checker.Recursors.RedState
 
 namespace Soulgem.R
 
-open Metalean
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {P : Fn → Stmt} {n : Nat} {m m' m'' : Mem} {G G' : Ghost} {S T U : Set Name}
 
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {P : Fn → Stmt} {n : Nat} {m m' m'' : Mem} {G G' : Ghost} {S T U : Set Name}
-
-def Brings (B : Blocks Φ) (S T : Set Name) : Prop := ∀ w : World B, w.Declares S → w.Declares T
+def Brings (B : Judge Φ) (S T : Set Name) : Prop := ∀ w : World B, w.Declares S → w.Declares T
 
 theorem Brings.union (h : Brings B S T) (h' : Brings B S U) : Brings B S (T ∪ U) :=
   fun w hw c hc => hc.elim (h w hw c) (h' w hw c)
 
-def Names (B : Blocks Φ) (S : Set Name) (m : Mem) (G : Ghost) (q c : Nat) : Prop := q + c ≤ vsp m ∧
+def Names (B : Judge Φ) (S : Set Name) (m : Mem) (G : Ghost) (q c : Nat) : Prop := q + c ≤ vsp m ∧
   ∀ j < c, ∃ x, G.name (rd m .st (q + j)) = some x ∧ Brings B S {Φ.home x}
 
 def StackAbove (q : Nat) (m m' : Mem) : Prop := (∀ c, c ≠ .st → ∀ i, rd m' c i = rd m c i) ∧ ∀ i < q, rd m' .st i = rd m .st i
@@ -50,12 +48,12 @@ theorem parts_of (R : Binders m G) {t : Nat} {tt : Tree} (ht : G.term t = some t
   | @pi A b _ h2 => exact ⟨A, b, R.get _ A b (.inr ht), h2, rfl⟩
   | _ => omega
 
-class KinHost (B : Blocks Φ) [Tabs B] : Prop where
+class KinHost (B : Judge Φ) [Tabs B] : Prop where
   name : ∀ {m G a}, Tabs.holds B m G → a ≤ rd m .gl 144 → ∃ x, G.name a = some x
   home : ∀ {m G a b x y}, Tabs.holds B m G → G.name a = some x → G.name b = some y → rd m .ci a ≠ 0 → rd m .ci b ≠ 0 →
     rd m .gc (rd m .ci a * 16 - 3) = rd m .gc (rd m .ci b * 16 - 3) → Φ.home x = Φ.home y
 
-def NallSpec (B : Blocks Φ) [Tabs B] (P : Fn → Stmt) (n : Nat) : Prop := ∀ m G t tt q c md S, Inv m G B → Binders m G →
+def NallSpec (B : Judge Φ) [Tabs B] (P : Fn → Stmt) (n : Nat) : Prop := ∀ m G t tt q c md S, Inv m G B → Binders m G →
   G.term t = some tt → Names B S m G q c → (md = 1 → Brings B S (tt.consts Φ)) →
   Runs P n .nall [t, q, c, md] m fun m' r => StackAbove (q + c) m m' ∧
     if md = 1 then c ≤ r ∧ Names B S m' G q r else m' = m ∧ (r ≠ 0 → Brings B S (tt.consts Φ))
@@ -317,17 +315,16 @@ theorem open_brings {nm : Nat → Name} {C : Fixed Φ} [Tabs C.B] [Forms C.B] (R
   obtain ⟨A, h1, h2⟩ := R.type a c hc hr
   generalize namesAt nm m (rd m .cl (rd m .ci a)) = ps at h1
   have ty : ∀ w : World C.B, w.Declares {Φ.home c} → w.HasType (.const c (ps.map fun _ => .zero)) (A.instL ps (ps.map fun _ => .zero)) :=
-    fun w hw => (C.typed c ps A _ h1 (by simp)).2 w ⟨hw, by simp [Tree.atoms]⟩
+    fun w hw => (C.typed c ps A _ h1 (by simp) (by simp only [List.mem_map]; rintro _ ⟨_, _, rfl⟩ _; rfl)).2 w ⟨hw, by simp [Tree.atoms]⟩
   refine ⟨⟨A, h2, fun w hw => ?_⟩, fun h4 h5 => ?_⟩
   · have a0 := R.atoms _ _ h2
-    have := (ty w hw).declares_type (Tree.atoms_instL _ _ _ a0)
+    have := (ty w hw).declares_type C.facts (Tree.atoms_instL _ _ _ a0)
     rwa [Tree.consts_instL Φ _ _ _ a0] at this
   · obtain ⟨⟨x, p, h6, h7, -⟩, h8⟩ := (Forms.get hI.tabs).defs a c hc h4 h5
     refine ⟨p, h7, fun w hw => ?_⟩
     have a0 := R.atoms _ _ h7
     cases h1.symm.trans h6
-    obtain ⟨t', A', e1, -, e2⟩ := ty w hw
-    have g : w.Good (.const c (ps.map fun _ => .zero)) := ⟨⟨hw, by simp [Tree.atoms]⟩, t', A', e1, e2⟩
+    have g : w.Good (.const c (ps.map fun _ => .zero)) := ⟨⟨hw, by simp [Tree.atoms]⟩, .inl ⟨_, ty w hw⟩⟩
     have := ((h8 _ _ (.intro h1 h7) w g).1.sat g.1).1
     rwa [Tree.consts_instL Φ _ _ _ a0] at this
 

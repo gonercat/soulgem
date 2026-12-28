@@ -1,7 +1,7 @@
 module
 
 public import Soulgem.Checker.Evaluate.Reset
-public import Soulgem.Theory.Blocks.Proper
+public import Soulgem.Judge.Kernel
 
 @[expose] public section
 
@@ -9,30 +9,19 @@ namespace Soulgem.R
 
 variable {Φ : Table}
 
-structure Fixed (Φ : Table) where
-  B : Blocks Φ
-  blocks : B = theBlocks Φ
-  proper : Φ.Proper
+/-- A file with what the program knows of its rows. -/
+structure Fixed (Φ : Table) extends Kernel Φ where
   record : Nat → Option Name
-  rank : Name → Nat
   out : Name → Bool
   pf : Name → Option Tree
 
-theorem Fixed.laws (C : Fixed Φ) : C.B.Laws := C.blocks ▸ C.proper.laws
-
-theorem Fixed.lawful (C : Fixed Φ) : C.B.Lawful := C.laws.lawful
-
-theorem Fixed.typed (C : Fixed Φ) (c : Name) (ps : List Name) (A : Tree) (ls : List RawLevel)
-    (ht : Φ.typeOf c = some (ps, A)) (hl : ls.length = ps.length) : Typed C.B (.const c ls) (A.instL ps ls) :=
-  C.blocks ▸ C.proper.typed c ps A ls ht hl
-
-@[reducible] def Tabs.and {B : Blocks Φ} (S T : Tabs B) : Tabs B where
+@[reducible] def Tabs.and {B : Judge Φ} (S T : Tabs B) : Tabs B where
   holds m G := S.holds m G ∧ T.holds m G
   keep h h' K e s q l := .imp (S.keep h h' K e s q l) (T.keep h h' K e s q l)
   drop h h' D := .imp (S.drop h h' D) (T.drop h h' D)
 
 @[reducible] def marks (C : Fixed Φ) : Tabs C.B where
-  holds m _ := ∀ r c, C.record r = some c → rd m .cm r ≠ 0 → Mark C.B C.rank C.out c (C.pf c)
+  holds m _ := ∀ r c, C.record r = some c → rd m .cm r ≠ 0 → Mark Φ C.Ok C.rank C.out c (C.pf c)
   keep _ _ _ _ _ q _ h r c hr hm := h r c hr (by rwa [q.1 .cm (by decide)] at hm)
   drop _ _ D h r c hr hm := h r c hr (by rwa [D.same .cm (by decide) (by decide)] at hm)
 

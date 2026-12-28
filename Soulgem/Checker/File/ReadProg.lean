@@ -37,9 +37,12 @@ def ownS : Stmt :=
     need (.and (.eq (.load .cp recE) (.add (x 36) (c 1))) (.eq (.low 31 (.load .mk (x 36))) (c 0)))) .skip ;;
   .store .ci (.load .gc (.shl 4 (declE 1))) recE ;; .store .pr recE (c 0)
 
+def lineE : Exp := .shr 1 (declE 7)
+
 def values : Stmt :=
-  .set 2 (.mul (x 0) (c 5)) ;; .set 3 (ptE 4) ;;
+  .set 2 (.mul (x 0) (c 5)) ;; .set 3 (ptE 4) ;; need (.not (.lt (x 23) (x 3))) ;;
   .loop (.lt (x 3) (x 23)) (
+    need (.and (.lt lineE (x 23)) (.eq (.load .gd (.add (.shl 3 lineE) (c 6))) (x 3))) ;;
     .ite isProofE (child 36 (declE 5) ;; .store .cp (.add (declE 1) (c 1)) (.add (x 36) (c 1))) .skip ;;
     .ite isOwnE ownS .skip ;;
     .set 3 (.add (x 3) (c 1)))
@@ -47,7 +50,7 @@ def values : Stmt :=
 def points : Stmt :=
   need (.and (.and (.eq (x 30) (c 0)) (.eq (x 32) (c 0))) (.and (.and (.eq (x 33) (c 1)) (.eq (x 26) (c 1))) (.eq (x 25) (c 0)))) ;;
   .set 2 (.mul (.load .cu (c 0)) (c 5)) ;;
-  need (.and (.and (.eq (ptE 1) (.load .gl (c 36))) (.eq (nameRow (ptE 2)) (.add (.load .gl (c 144)) (c 1))))
+  need (.and (.and (.eq (ptE 1) (.load .gl (c 36))) (.eq (nameTo (ptE 2)) (.add (.load .gl (c 144)) (c 1))))
     (.and (.eq (ptE 3) (.load .gl (c 35))) (.eq (ptE 4) (.load .gl (c 146)))))
 
 def keep (j y : Nat) : Stmt := .store .wm (c j) (x y) ;; need (.eq (.load .wm (c j)) (x y))
@@ -129,19 +132,19 @@ theorem OwnOk.other {m1 : Mem} {i : Nat} (h : OwnOk M m w m1 i) (hm : ∀ c, c �
   have t : rd m' .gl 37 = rd m1 .gl 37 := hm _ (by decide) _
   ⟨h.const, ⟨t ▸ h.type.1, h.type.2.other hm⟩, fun g => let ⟨a, e, b1, b0, b2, b3⟩ := h.value g; ⟨a, e, b1, t ▸ b0, b2.other hm, b3⟩⟩
 
-theorem first_mono {n : Nat} (h : ∀ i < n, DeclWf M i) : ∀ {i j}, i ≤ j → j ≤ n → gdAt M i 1 ≤ gdAt M j 1 := by
-  intro i j hij hj
+theorem first_mono {p n : Nat} (h : ∀ i, p ≤ i → i < n → DeclWf M i) : ∀ {i j}, p ≤ i → i ≤ j → j ≤ n → gdAt M i 1 ≤ gdAt M j 1 := by
+  intro i j hp hij hj
   induction j with
   | zero => rw [Nat.le_zero.mp hij]
   | succ j ih =>
     rcases Nat.lt_or_ge i (j + 1) with h1 | h1
-    · have := ih (by omega) (by omega); rw [(h j (by omega)).next]; omega
+    · have := ih (by omega) (by omega); rw [(h j (by omega) (by omega)).next]; omega
     · rw [Nat.le_antisymm hij h1]
 
-theorem cellOf_ne {n : Nat} (h : ∀ i < n, DeclWf M i) {i j : Nat} (hj : IsProof M j) (hij : j < i) (hi : i < n) :
+theorem cellOf_ne {p n : Nat} (h : ∀ i, p ≤ i → i < n → DeclWf M i) {i j : Nat} (hj : IsProof M j) (hp : p ≤ j) (hij : j < i) (hi : i < n) :
     cellOf M i ≠ cellOf M j := by
-  have h1 := first_mono h (i := j + 1) (j := i) hij (by omega)
-  rw [(h j (by omega)).next, size, ite_eq_right (by rcases hj.1 with e | e <;> omega)] at h1
+  have h1 := first_mono h (i := j + 1) (j := i) (by omega) hij (by omega)
+  rw [(h j hp (by omega)).next, size, ite_eq_right (by rcases hj.1 with e | e <;> omega)] at h1
   have h2 : gdAt M i 1 < 2 ^ 32 := Nat.mod_lt _ (by decide)
   simp only [cellOf]; omega
 
@@ -208,12 +211,12 @@ theorem own_ok {k i : Nat} (N : Nodes m0 m l F n0 τ) (top : rd m .gl 37 = 2 ^ 3
 
 theorem values_ok (N : Nodes m0 m l F n0 τ) (top : rd m .gl 37 = 2 ^ 30 + l 31) (hgd : ∀ i, rd m .gd i = rd M .gd i) (hgc : ∀ i, rd m .gc i = rd M .gc i)
     (hgl : rd m .gl 145 = constCount M) (hpt : ∀ i, rd m .pt i = rd M .pt i)
-    (hck : ∀ i, rd m .ck i = rd M .ck i) (h0 : l 0 = a) (ha : a < 2 ^ 32) (hq : l 23 = q.decl) (hq' : q.decl < 2 ^ 32) (D : ∀ i < q.decl, DeclWf M i)
-    (T : ∀ i < q.decl, ∀ v, Cites M i v → τ.terms[v]? = some (w v)) :
-    Ends Pr n values (fun m' _ => Valued M m (pointAt M a).decl q.decl w m') m l := by
-  refine wp_seq (wp_set (wp_seq (wp_set ?_)))
+    (hck : ∀ i, rd m .ck i = rd M .ck i) (h0 : l 0 = a) (ha : a < 2 ^ 32) (hq : l 23 = q.decl) (hq' : q.decl < 2 ^ 32) (D : ∀ k < q.decl, DeclWf M (rowAt M k))
+    (T : ∀ k < q.decl, ∀ v, Cites M (rowAt M k) v → τ.terms[v]? = some (w v)) :
+    Ends Pr n values (fun m' _ => Valued M m (pointAt M a).decl q.decl w m' ∧ Placed M (pointAt M a).decl q.decl) m l := by
+  refine wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_need fun le => ?_)))))
   have h2 : (Exp.mul (x 0) (c 5)).eval m l = 5 * a := by simp only [Exp.eval, x, c, h0]; omega
-  rw [h2]
+  rw [h2] at le ⊢
   replace h2 : set l 2 (5 * a) 2 = 5 * a := set_same
   replace N : Nodes m0 m (set l 2 (5 * a)) F n0 τ := N.frame (fun _ _ _ => rfl) ⟨set_ne (by decide), set_ne (by decide), set_ne (by decide)⟩
   replace top : rd m .gl 37 = 2 ^ 30 + set l 2 (5 * a) 31 := top.trans (congrArg _ (set_ne (by decide)).symm)
@@ -222,14 +225,16 @@ theorem values_ok (N : Nodes m0 m l F n0 τ) (top : rd m .gl 37 = 2 ^ 30 + l 31)
   generalize set l 2 (5 * a) = l at *
   have e3 : (ptE 4).eval m l = (pointAt M a).decl := by
     simp only [ptE, x, c, Exp.eval, h2, hpt, pointAt]; rw [Nat.mod_eq_of_lt (by omega)]
-  rw [e3]
-  generalize (pointAt M a).decl = p
+  rw [e3] at le ⊢
+  replace le : (pointAt M a).decl ≤ q.decl := Nat.not_lt.mp (by simpa only [Cnd.holds, Exp.eval, x, set_same, set_ne (show 23 ≠ 3 by decide), hq] using le)
+  generalize (pointAt M a).decl = p at *
   have cl : ∀ j, cellOf M j < 2 ^ 32 := fun j => Nat.mod_lt _ (by decide)
-  refine wp_loop (fun m1 l1 => ∃ i, l1 3 = i ∧ l1 23 = q.decl ∧ p ≤ i ∧ (p < i → i ≤ q.decl) ∧ Nodes m0 m1 l1 F n0 τ ∧ Valued M m p i w m1)
-    ⟨p, set_same, (set_ne (by decide)).trans hq, Nat.le_refl p, fun h => absurd h (Nat.lt_irrefl p),
+  refine wp_loop (fun m1 l1 => ∃ i, l1 3 = i ∧ l1 23 = q.decl ∧ p ≤ i ∧ i ≤ q.decl ∧ Nodes m0 m1 l1 F n0 τ ∧ Valued M m p i w m1 ∧
+      ∀ j, p ≤ j → j < i → lineAt M j < q.decl ∧ rowAt M (lineAt M j) = j)
+    ⟨p, set_same, (set_ne (by decide)).trans hq, Nat.le_refl p, le,
       N.frame (fun _ _ _ => rfl) ⟨set_ne (by decide), set_ne (by decide), set_ne (by decide)⟩,
-      ⟨fun j h1 h2 => absurd h1 (by omega), fun _ _ _ => rfl, fun j h1 h2 => absurd h1 (by omega), fun _ => .inl rfl, fun _ => .inl rfl⟩, fun _ _ _ => rfl⟩ ?_ ?_
-  · rintro k - m1 l1 ⟨i, a3, a23, hp, hi, N1, V⟩ hc
+      ⟨⟨fun j h1 h2 => absurd h1 (by omega), fun _ _ _ => rfl, fun j h1 h2 => absurd h1 (by omega), fun _ => .inl rfl, fun _ => .inl rfl⟩, fun _ _ _ => rfl⟩, fun j h1 h2 => absurd h1 (by omega)⟩ ?_ ?_
+  · rintro k - m1 l1 ⟨i, a3, a23, hp, hi, N1, V, B⟩ hc
     have hc : i < q.decl := by simpa only [Cnd.holds, Exp.eval, x, a3, a23] using hc
     have cell : ∀ {m2 : Mem} {l2 : Loc} {j}, (∀ c, c ∉ [Col.cp, .ci, .pr] → ∀ i, rd m2 c i = rd m c i) → l2 3 = i → j < 8 → (declE j).eval m2 l2 = gdAt M i j :=
       fun {m2 l2 j} e h hj => by
@@ -239,6 +244,21 @@ theorem values_ok (N : Nodes m0 m l F n0 τ) (top : rd m .gl 37 = 2 ^ 30 + l 31)
     have ck : ∀ {m2 : Mem} {l2 : Loc}, (∀ c, c ∉ [Col.cp, .ci, .pr] → ∀ i, rd m2 c i = rd m c i) → l2 3 = i → ckE.eval m2 l2 = rd M .ck (cellOf M i) := fun {m2 l2} e h => by
       simp only [ckE, Exp.eval, cell e h (show 1 < 8 by decide), c, e .ck (by decide), hck, cellOf]
       rw [Nat.mod_eq_of_lt (by omega)]; simp only [rd, Nat.mod_mod]
+    refine wp_seq (wp_need fun ⟨r1, r2⟩ => ?_)
+    replace B : ∀ j, p ≤ j → j < i + 1 → lineAt M j < q.decl ∧ rowAt M (lineAt M j) = j := fun j h1 h2 => by
+      by_cases e : j = i
+      · subst e
+        have g7 : gdAt M j 7 < 2 ^ 32 := Nat.mod_lt _ (by decide)
+        have e7 : lineE.eval m1 l1 = lineAt M j := by simp only [lineE, Exp.eval, cell V.mem a3 (show 7 < 8 by decide), lineAt, Nat.pow_one]
+        have r1 : lineE.eval m1 l1 < l1 23 := r1
+        have r2 : rd m1 .gd ((lineE.eval m1 l1 * 2 ^ 3 % 2 ^ 64 + 6) % 2 ^ 64) = l1 3 := r2
+        rw [e7] at r1 r2; rw [a23] at r1; rw [a3, V.mem _ (by decide), hgd] at r2
+        refine ⟨r1, .trans ?_ r2⟩
+        rw [rowAt, gdAt]; congr 1; unfold lineAt at *; omega
+      · exact B j h1 (by omega)
+    replace D : ∀ j, p ≤ j → j < i + 1 → DeclWf M j := fun j h1 h2 => (B j h1 h2).2 ▸ D _ (B j h1 h2).1
+    replace T := T _ (B i hp (Nat.lt_succ_self i)).1
+    rw [(B i hp (Nat.lt_succ_self i)).2] at T
     refine wp_seq (wp_mono (Q' := fun m2 l2 => l2 3 = i ∧ l2 23 = q.decl ∧ Nodes m0 m2 l2 F n0 τ ∧ (∀ c, c ≠ .cp → ∀ i, rd m2 c i = rd m1 c i) ∧
       (IsProof M i → ∃ e, rd m2 .cp (cellOf M i) = e + 1 ∧ e < rd m2 .gl 37 ∧ Held m2 e (w (gdAt M i 5))) ∧
       ∀ s < 2 ^ 32, (IsProof M i → s ≠ cellOf M i) → rd m2 .cp s = rd m1 .cp s) (wp_ite (fun hk => ?_) fun hk => wp_skip ?_) ?_)
@@ -246,7 +266,7 @@ theorem values_ok (N : Nodes m0 m l F n0 τ) (top : rd m .gl 37 = 2 ^ 30 + l 31)
         unfold IsProof; simpa only [isProofE, Cnd.holds, ck V.mem a3, cell V.mem a3 (show 0 < 8 by decide), c, Exp.eval] using hk
       have e5 : (declE 5).eval m1 l1 = gdAt M i 5 := cell V.mem a3 (by decide)
       refine wp_seq (child_ok N1 (by rw [e5]; exact Nat.mod_lt _ (by decide)) (by decide) fun l2 o hlt t ht H => ?_)
-      rw [e5, T i hc _ (.inl ⟨hk.1, rfl⟩)] at ht; cases ht
+      rw [e5, T _ (.inl ⟨hk.1, rfl⟩)] at ht; cases ht
       refine wp_store ?_
       have b3 : l2 3 = i := (o 3 (by decide) (by decide)).trans a3
       have lt := H.lt
@@ -275,15 +295,15 @@ theorem values_ok (N : Nodes m0 m l F n0 τ) (top : rd m .gl 37 = 2 ^ 30 + l 31)
     have put : ∀ j, p ≤ j → j < i + 1 → IsProof M j → ∃ e, rd m2 .cp (cellOf M j) = e + 1 ∧ e < rd m2 .gl 37 ∧ Held m2 e (w (gdAt M j 5)) := fun j h1 h2 hj => by
       rcases b1 h2 with h2 | rfl
       · obtain ⟨e', q1, q3, q2⟩ := V.put j h1 h2 hj
-        exact ⟨e', by rw [same _ (cl _) fun _ => (cellOf_ne D hj h2 hc).symm]; exact q1, by rw [o' _ (by decide)]; exact q3, q2.other o'⟩
+        exact ⟨e', by rw [same _ (cl _) fun _ => (cellOf_ne D hj h1 h2 (Nat.lt_succ_self i)).symm]; exact q1, by rw [o' _ (by decide)]; exact q3, q2.other o'⟩
       · exact new hj
     have rest : ∀ r < 2 ^ 32, (∀ j, p ≤ j → j < i + 1 → IsProof M j → r ≠ cellOf M j) → rd m2 .cp r = rd m .cp r := fun s hs h =>
       (same s hs (h i hp (Nat.lt_succ_self i))).trans (V.rest s hs fun j h1 h2 => h j h1 (by omega))
     have step : ∀ {m3 l3}, l3 3 = i → l3 23 = q.decl → Nodes m0 m3 l3 F n0 τ → Valued M m p (i + 1) w m3 →
-        Ends Pr k (.set 3 (.add (x 3) (c 1))) (fun m1 l1 => ∃ i, l1 3 = i ∧ l1 23 = q.decl ∧ p ≤ i ∧ (p < i → i ≤ q.decl) ∧
-          Nodes m0 m1 l1 F n0 τ ∧ Valued M m p i w m1) m3 l3 := fun {m3 l3} h1 h2 N3 V3 => by
-      refine wp_set ⟨i + 1, ?_, (set_ne (by decide)).trans h2, by omega, fun _ => hc,
-        N3.frame (fun _ _ _ => rfl) ⟨set_ne (by decide), set_ne (by decide), set_ne (by decide)⟩, V3⟩
+        Ends Pr k (.set 3 (.add (x 3) (c 1))) (fun m1 l1 => ∃ i, l1 3 = i ∧ l1 23 = q.decl ∧ p ≤ i ∧ i ≤ q.decl ∧
+          Nodes m0 m1 l1 F n0 τ ∧ Valued M m p i w m1 ∧ ∀ j, p ≤ j → j < i → lineAt M j < q.decl ∧ rowAt M (lineAt M j) = j) m3 l3 := fun {m3 l3} h1 h2 N3 V3 => by
+      refine wp_set ⟨i + 1, ?_, (set_ne (by decide)).trans h2, by omega, hc,
+        N3.frame (fun _ _ _ => rfl) ⟨set_ne (by decide), set_ne (by decide), set_ne (by decide)⟩, V3, B⟩
       rw [set_same]; simp only [Exp.eval, x, c, h1]; omega
     have isOwn : isOwnE.holds m2 l2 ↔ IsOwn M i := by
       have t : typeE.eval m2 l2 = gcAt M (gdAt M i 1) 6 := by
@@ -293,7 +313,7 @@ theorem values_ok (N : Nodes m0 m l F n0 τ) (top : rd m .gl 37 = 2 ^ 30 + l 31)
     refine wp_seq (wp_ite (fun hk => ?_) fun hk => wp_skip ?_)
     · have hk := isOwn.mp hk
       refine wp_mono (own_ok (M := M) (w := w) N2 (by rw [mem _ (by decide), top, ← same_count N N2]) a3 (by omega) (fun a => (mem _ (by decide) a).trans (hgd a)) (fun a => (mem _ (by decide) a).trans (hgc a))
-        ((mem _ (by decide) _).trans hgl) (T i hc) hk) ?_
+        ((mem _ (by decide) _).trans hgl) T hk) ?_
       rintro m3 l3 ⟨o, O, rfl⟩
       generalize h3 : wr (wr m2 .ci (gcAt M (gdAt M i 1) 0) (gdAt M i 1 + 1)) .pr (gdAt M i 1 + 1) 0 = m3
       have u : ∀ c, c ≠ .ci → c ≠ .pr → ∀ i, rd m3 c i = rd m2 c i := fun c h1 h2 i => by rw [← h3, rd_wr_col h2, rd_wr_col h1]
@@ -309,7 +329,7 @@ theorem values_ok (N : Nodes m0 m l F n0 τ) (top : rd m .gl 37 = 2 ^ 30 + l 31)
           refine ⟨v1, e, ?_, v3⟩
           rw [← v2]
           have np : ∀ j, IsProof M j → j = i → False := fun j h e => by subst e; have := h.1; omega
-          exact ((same _ (cl _) fun h => (np i h rfl).elim).trans (V.rest _ (cl _) fun j h1 h2 h => cellOf_ne D h h2 hc)).symm
+          exact ((same _ (cl _) fun h => (np i h rfl).elim).trans (V.rest _ (cl _) fun j h1 h2 h => cellOf_ne D h h1 h2 (Nat.lt_succ_self i))).symm
       refine step ((o 3 (by decide) (by decide)).trans a3) ((o 23 (by decide) (by decide)).trans a23)
         (N2.frame_cp (fun c i _ h => u' c h i) ⟨o _ (by decide) (by decide), o _ (by decide) (by decide), o _ (by decide) (by decide)⟩)
         ⟨⟨fun j h1 h2 h => ?_, fun s hs h => (u _ (by decide) (by decide) s).trans (rest s hs h), fun j h1 h2 h => ?_, fun a => ?_, fun y => ?_⟩,
@@ -339,17 +359,14 @@ theorem values_ok (N : Nodes m0 m l F n0 τ) (top : rd m .gl 37 = 2 ^ 30 + l 31)
       · rw [other _ (by decide)]
         exact (V.names a).imp id fun ⟨j, h1, h2, h3', h4, h5, h6⟩ => ⟨j, h1, by omega, h3', h4, h5, (other _ (by decide) _).trans h6⟩
       · rw [other _ (by decide)]; exact V.proofs y
-  · rintro m1 l1 ⟨i, a3, a23, hp, hi, N1, V⟩ hc
+  · rintro m1 l1 ⟨i, a3, a23, hp, hi, N1, V, B⟩ hc
     have hc : ¬ i < q.decl := by simpa only [Cnd.holds, Exp.eval, x, a3, a23] using hc
-    by_cases h : p < i
-    · rwa [Nat.le_antisymm (hi h) (by omega)] at V
-    · obtain rfl : i = p := by omega
-      exact ⟨⟨fun j h1 h2 => by omega, fun s hs _ => V.rest s hs fun j h1 h2 => by omega, fun j h1 h2 => by omega,
-        fun a => (V.names a).imp id fun ⟨j, h1, h2, _⟩ => by omega, V.proofs⟩, V.mem⟩
+    obtain rfl : i = q.decl := by omega
+    exact ⟨V, hp, B⟩
 
 structure PointsOk (M : Mem) : Prop where
   first : pointAt M 0 = ⟨0, 0, 1, 1, 0⟩
-  last : nameAt M (pointAt M (rd M .cu 0)).name = lastName M + 1 ∧ (pointAt M (rd M .cu 0)).level = levelCount M ∧
+  last : namesTo M (pointAt M (rd M .cu 0)).name = lastName M + 1 ∧ (pointAt M (rd M .cu 0)).level = levelCount M ∧
     (pointAt M (rd M .cu 0)).decl = declCount M ∧ (pointAt M (rd M .cu 0)).frozen = rd M .gl 36
 
 structure Front (M : Mem) (a : Nat) (t : List Char) : Prop where
@@ -368,7 +385,7 @@ theorem Start.frame (S : Start M p q m l) (hm : ∀ c i, c ≠ .dg → rd m' c i
       hl 23 (by decide) (by decide)]; exact S5
 
 theorem front_ok [Procs Pr] (S : Start M (pointAt M a) q m l) (h0 : l 0 = a) (h40 : l 40 = 0) (hp : ∀ i, rd m .pt i = rd M .pt i)
-    (hcu : rd m .cu 0 = rd M .cu 0) (hr : rd M .cu 0 ≤ 512) :
+    (hcu : rd m .cu 0 = rd M .cu 0) (hr : rd M .cu 0 ≤ 16382) :
     Ends Pr n (.ite (.eq (x 0) (c 0)) (points ;; tables ;; header) .skip) (fun m' l' => ∃ t, Front M a t ∧ Has m 0 t ∧
       l' 40 = (bytes t).length ∧ (∀ c i, c ≠ .dg → rd m' c i = rd m c i) ∧ ∀ y, y ≠ 2 → y < 40 → l' y = l y) m l := by
   refine wp_ite (fun g => ?_) fun g => wp_skip ⟨[], ⟨fun e => absurd (h0.trans e) g, fun _ => rfl⟩, trivial, h40, fun _ _ _ => rfl, fun _ _ _ => rfl⟩
@@ -383,14 +400,14 @@ theorem front_ok [Procs Pr] (S : Start M (pointAt M a) q m l) (h0 : l 0 = a) (h4
     simp only [ptE, x, c, Exp.eval, set_same, hp]; rw [Nat.mod_eq_of_lt (by omega)]
   simp only [Cnd.holds] at g1 g2 g3 g4 g5 k1 k2 k3 k4
   rw [e, pt _ (by decide)] at k1 k3 k4
-  rw [e, (nameNo_eval (pt 2 (by decide)) (rd_lt M .pt _)).2] at k2
+  rw [e, nameTo_eval (pt 2 (by decide)) (rd_lt M .pt _)] at k2
   refine wp_seq (wp_mono tables_ok ?_)
   rintro _ _ ⟨e1, e2, T⟩
   obtain rfl := e1.symm; obtain rfl := e2.symm
   have T : Tables M := by
     obtain ⟨t1, t2, t3, t4, t5⟩ := T
     simp only [gdAt, lastName, constCount, declCount, levelCount, K.kept .nm (by decide), K.kept .gd (by decide),
-      K.gl 144 (by decide), K.gl 145 (by decide), K.gl 146 (by decide), K.gl 35 (by decide), (K.nameAt _).2] at t1 t2 t3 t4 t5
+      K.gl 144 (by decide), K.gl 145 (by decide), K.gl 146 (by decide), K.gl 35 (by decide), (K.nameAt _).2, K.namesTo] at t1 t2 t3 t4 t5
     exact ⟨t1, t2, t3, t4, t5⟩
   have small := T.small.1
   have P : PointsOk M := by
@@ -398,7 +415,7 @@ theorem front_ok [Procs Pr] (S : Start M (pointAt M a) q m l) (h0 : l 0 = a) (h4
     · have ext : ∀ p : Point, p.node = 0 → p.frozen = 0 → p.name = 1 → p.level = 1 → p.decl = 0 → p = ⟨0, 0, 1, 1, 0⟩ := by
         rintro ⟨⟩ rfl rfl rfl rfl rfl; rfl
       exact ext _ (b1.symm.trans g1) (b2.symm.trans g2) (b3.symm.trans g3) (b4.symm.trans g4) (b5.symm.trans g5)
-    · refine ((K.nameAt _).2.symm.trans (show nameAt m (pointAt M (rd M .cu 0)).name = _ from k2)).trans ?_
+    · refine ((K.namesTo _).symm.trans (show namesTo m (pointAt M (rd M .cu 0)).name = _ from k2)).trans ?_
       show (rd m .gl 144 + 1) % 2 ^ 64 = _
       rw [K.gl 144 (by decide)]; exact Nat.mod_eq_of_lt (by unfold lastName at small; omega)
     · exact k3.trans (K.gl 35 (by decide))
@@ -430,7 +447,8 @@ structure RunLeft (M m : Mem) (a : Nat) (m' : Mem) (τ : State) : Prop where
   cols : ∀ c, c ∉ .tx :: .wm :: written → c ≠ .gl → ∀ i, rd m' c i = rd m c i
   gl : ∀ i < 2 ^ 32, i ∉ runGls → rd m' .gl i = rd m .gl i
   none : rd m' .gl 160 = 0 ∧ rd m' .gl 161 = 0
-  proofs : ∃ w, (∀ i < (pointAt M (a + 1)).decl, ∀ v, Cites M i v → τ.terms[v]? = some (w v)) ∧
+  placed : Placed M (pointAt M a).decl (pointAt M (a + 1)).decl
+  proofs : ∃ w, (∀ k < (pointAt M (a + 1)).decl, ∀ v, Cites M (rowAt M k) v → τ.terms[v]? = some (w v)) ∧
     ProofsIn M m (pointAt M a).decl (pointAt M (a + 1)).decl w m'
 
 theorem cp_like (L : Like M m) (hm : ∀ c, c ∉ [Col.cp, .ci, .pr] → ∀ i, rd m' c i = rd m c i) : Like M m' :=
@@ -456,7 +474,7 @@ def saved (p : Point) (m : Mem) : Loc := fun y => if y = 30 then p.node else if 
 
 structure Midway (M m : Mem) (a o : Nat) (s : List Char) (σ τ : State) (m' : Mem) : Prop where
   cut : ∀ t, lines (s ++ t) = lines s ++ lines t
-  read : (lines s).foldlM State.lineText σ = some τ
+  read : Short.Reads σ (lines s) τ
   good : ∃ m0, Good M m0 (pointAt M a).node (pointAt M a).frozen τ m' (saved (pointAt M a) m')
   place : rd m' .wm 5 = o
   count : rd m' .gl 37 = 2 ^ 30 + ((pointAt M (a + 1)).node - (pointAt M a).node)
@@ -527,7 +545,7 @@ theorem partP_ok [Procs Pr] {S : List Fn} {o : Nat} (hS : Spares Pr S [.cp, .ci,
     (hT : ∀ c, c ≠ .tx → ∀ i, rd m' c i = rd m₁ c i) (hp : ∀ i, rd m .pt i = rd M .pt i) (h0 : l 0 = a) (ha : a < 2 ^ 32) :
     Ends Pr n partP (fun m₂ _ => l 1 ≤ high ∧ ∃ s' υ, Has m' o s' ∧ o + (bytes s').length = l 1 ∧ Midway M m a 0 (s ++ s') σ υ m₂) m' l := by
   refine H.enter hT hp h0 ha fun m2 l2 m0 G E a1 a2 a3 _ _ => ?_
-  have U : Upto M m0 (l2 40) (pointAt M a).node (pointAt M a).frozen τ [] τ m2 l2 := ⟨trivial, rfl, fun t => by simp [lines], by simp [lines], G⟩
+  have U : Upto M m0 (l2 40) (pointAt M a).node (pointAt M a).frozen τ [] τ m2 l2 := ⟨trivial, rfl, fun t => by simp [lines], rfl, G⟩
   refine wp_seq (wp_mono (wp_apart (cs := [.cp, .ci, .pr]) (gs := []) (runLines_ok (oneLine_ok declLines_ok) freeLine_ok U (a2 ▸ a3)) hS (by decide +kernel) hc) ?_)
   rintro m3 l3 ⟨⟨⟨s', υ, U'⟩, h1, -⟩, ap⟩
   have N := U'.good.nodes
@@ -538,7 +556,7 @@ theorem partP_ok [Procs Pr] {S : List Fn} {o : Nat} (hS : Spares Pr S [.cp, .ci,
   rw [a1] at hs hn
   have k : ∀ c, c ∉ written → c ≠ .wm → ∀ i, rd m4 c i = rd m2 c i := fun c h h' i => (b3 c h' i).trans ((N.kept c h i).trans (G.nodes.kept c h i).symm)
   have g : ∀ i < 2 ^ 32, rd m4 .gl i = rd m₁ .gl i := fun i h => (k _ (by decide) (by decide) i).trans ((E _ _ (.inr h)).trans (hT _ (by decide) i))
-  refine ⟨a3, s', υ, hs, by omega, fun t => by rw [List.append_assoc, H.cut, H.cut, U'.cut]; simp, by rw [H.cut, List.foldlM_append, H.read]; exact U'.read,
+  refine ⟨a3, s', υ, hs, by omega, fun t => by rw [List.append_assoc, H.cut, H.cut, U'.cut]; simp, by rw [H.cut]; exact U'.read.append H.read,
     ⟨_, U'.good.turn (fun c _ h => b3 c h) fun y hy => (b1 y hy).trans (set_ne (by rintro rfl; revert hy; decide))⟩, b2.trans set_same, (g 37 (by decide)).trans H.count, fun c h i => ?_,
     fun i h1 h2 => (g i h1).trans (H.gl i h1 h2), (g 160 (by decide)).trans H.none.1, (g 161 (by decide)).trans H.none.2⟩
   have o' : ∀ d ∈ [Col.tx, .wm, .gl], c ≠ d := fun d hd e => h (e ▸ (by decide : ∀ d ∈ [Col.tx, .wm, .gl], d ∈ partCols) d hd)
@@ -549,7 +567,7 @@ theorem partP_ok [Procs Pr] {S : List Fn} {o : Nat} (hS : Spares Pr S [.cp, .ci,
   exact h3.trans ((E c i (.inl (o' _ (by decide)))).trans ((hT c (o' _ (by decide)) i).trans (H.cols c h i)))
 
 theorem readP_ok [Procs Pr] {S : List Fn} (hput : Pr .put = partP) (hS : Spares Pr S [.cp, .ci, .pr] []) (hc : ∀ g ∈ readRun.calls, g ∈ S) (L : levelCount m = rd m .gl 157 → Like M m) (hp : ∀ i, rd m .pt i = rd M .pt i)
-    (hcu : rd m .cu 0 = rd M .cu 0) (hr : rd M .cu 0 ≤ 512) (h0 : l 0 = a) (ha : a < 2 ^ 32) :
+    (hcu : rd m .cu 0 = rd M .cu 0) (hr : rd M .cu 0 ≤ 16382) (h0 : l 0 = a) (ha : a < 2 ^ 32) :
     Ends Pr n readP (fun m' _ => l 1 ≤ high ∧ ∃ t, Front M a t ∧ Has m 0 t ∧ ∀ σ, Agree M (pointAt M a) σ → ∃ s τ, Has m 0 (t ++ s) ∧
       (bytes (t ++ s)).length = l 1 ∧ Midway M m a 0 s σ τ m') m l := by
   refine wp_seq (wp_need fun q => ?_)
@@ -579,7 +597,7 @@ theorem readP_ok [Procs Pr] {S : List Fn} (hput : Pr .put = partP) (hS : Spares 
   have E3 : ∀ c, c ∉ partCols → ∀ i, rd m3 c i = rd m c i := fun c h i =>
     (b3 c (by rintro rfl; exact h (by decide)) i).trans (E' c (by rintro rfl; exact h (by decide)) (by rintro rfl; exact h (by decide)) i)
   have g : ∀ i < 2 ^ 32, i ≠ 37 → rd m3 .gl i = rd m0 .gl i := fun i h1 h2 => (b3 _ (by decide) i).trans ((mm _ _ (by decide)).trans (E _ _ (.inr ⟨h1, h2⟩)))
-  have H : Midway M m a (l2 40) [] σ σ m3 := ⟨fun t => by simp [lines], by simp [lines], ⟨_, (S2.upto A).good.turn (fun c _ h => b3 c h) b1⟩, b2, (b3 _ (by decide) 37).trans S2.count, E3,
+  have H : Midway M m a (l2 40) [] σ σ m3 := ⟨fun t => by simp [lines], rfl, ⟨_, (S2.upto A).good.turn (fun c _ h => b3 c h) b1⟩, b2, (b3 _ (by decide) 37).trans S2.count, E3,
     fun i h1 h2 => (g i h1 (by rintro rfl; exact h2 (by decide))).trans (o _ _ (.inr ⟨h1, by rintro rfl; exact h2 (by decide), by rintro rfl; exact h2 (by decide)⟩)),
     (g 160 (by decide) (by decide)).trans z.1, (g 161 (by decide) (by decide)).trans z.2⟩
   refine wp_call fun k _ => ?_
@@ -604,9 +622,9 @@ theorem finP_ok [Procs Pr] {o : Nat} (H : Midway M m a o s σ τ m₁) (A : Agre
   have pc : ∀ c ∈ partCols, c ∈ .gl :: .tx :: .wm :: written := by decide
   refine wp_mono (values_ok N top (R.like.kept .gd (by decide)) (R.like.kept .gc (by decide)) (R.like.gl 145 (by decide)) (fun i => (out _ (by decide) i).trans (hp i))
     (fun i => (out _ (by decide) i).trans (hck i)) b0 ha last.2.2.2.2 (Nat.mod_lt _ (by decide)) D T) ?_
-  rintro m4 l4 ⟨V, v3⟩
+  rintro m4 l4 ⟨⟨V, v3⟩, B⟩
   have gl : ∀ i < 2 ^ 32, rd m4 .gl i = rd m₁ .gl i := fun i h => (v3 .gl (by decide) i).trans ((E _ _ (.inr h)).trans (hT _ (by decide) i))
-  refine ⟨R.other v3, ⟨fun c h1 h2 i => ?_, fun i h1 h2 => (gl i h1).trans (H.gl i h1 h2), ⟨(gl 160 (by decide)).trans H.none.1, (gl 161 (by decide)).trans H.none.2⟩, w, T, {
+  refine ⟨R.other v3, ⟨fun c h1 h2 i => ?_, fun i h1 h2 => (gl i h1).trans (H.gl i h1 h2), ⟨(gl 160 (by decide)).trans H.none.1, (gl 161 (by decide)).trans H.none.2⟩, B, w, T, {
       put := V.put, rest := fun r h1 h2 => (V.rest r h1 h2).trans (out _ (by decide) _)
       own := fun j h1 h2 h => ⟨(V.own j h1 h2 h).const, by rw [← out .ct (by decide) _]; exact (V.own j h1 h2 h).type, fun g => by
         rw [← out .cp (by decide) _]; exact (V.own j h1 h2 h).value g⟩

@@ -10,11 +10,11 @@ public import Soulgem.Checker.Recursors.RedState
 
 namespace Soulgem.R
 
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {P : Fn → Stmt} {n : Nat} {m m' : Mem} {G G' : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {P : Fn → Stmt} {n : Nat} {m m' : Mem} {G G' : Ghost}
 
 theorem nconvP_calls : nconvP.all (fun | .call _ f _ => (.nconv :: .eqsame :: convOps).contains f | .set .. | .skip => true | _ => false) = true := by decide +kernel
 
-def ConvSpec (B : Blocks Φ) [Tabs B] (P : Fn → Stmt) (n : Nat) : Prop :=
+def ConvSpec (B : Judge Φ) [Tabs B] (P : Fn → Stmt) (n : Nat) : Prop :=
   ∀ m G as, Inv m G B → Runs P n .nconv as m fun m' _ => ∃ G', Step m G B m' G' border
 
 theorem eqsameP_sets : eqsameP.all (fun | .set .. | .skip => true | _ => false) = true := by decide +kernel
@@ -22,16 +22,16 @@ theorem eqsameP_sets : eqsameP.all (fun | .set .. | .skip => true | _ => false) 
 theorem eqsame_moves (hP : P .eqsame = eqsameP) : Moves B P .eqsame := by
   intro m G as n hI
   unfold Runs; rw [hP]
-  exact wp_all (J := fun m' _ => ∃ G', Step m G B m' G' border) (fun _ h => h) (fun h _ => by cases h) (fun _ _ {_ _ _ _ _} h _ => by cases h)
-    (fun _ => trivial) eqsameP_sets ⟨G, .refl hI _⟩
+  exact wp_all (J := fun m' _ => ∃ G', Step m G B m' G' border) (fun _ h => h) (fun h _ => by cases h) (fun _ _ {_ _ _ _ _} _ h _ => by cases h)
+    (fun _ _ => trivial) eqsameP_sets ⟨G, .refl hI _⟩
 
 theorem nconv_ok (hP : P .nconv = nconvP) (hs : Moves B P .eqsame) (ho : ∀ f ∈ convOps, Moves B P f) (n : Nat) : ConvSpec B P n := by
   intro m G as hI
   induction n using Nat.strongRecOn generalizing m G as with
   | _ n ih =>
     unfold Runs; rw [hP]
-    refine wp_all (J := fun m' _ => ∃ G', Step m G B m' G' border) (fun _ h => h) (fun h _ => by cases h) (fun k hk x f as m' l hf ⟨G', S⟩ => ?_)
-      (fun _ => trivial) nconvP_calls ⟨G, .refl hI _⟩
+    refine wp_all (J := fun m' _ => ∃ G', Step m G B m' G' border) (fun _ h => h) (fun h _ => by cases h) (fun k hk x f as m' l _ hf ⟨G', S⟩ => ?_)
+      (fun _ _ => trivial) nconvP_calls ⟨G, .refl hI _⟩
     refine wp_call fun j hj => ?_
     have to : Runs P j f (as.map (·.eval m' l)) m' fun m'' _ => ∃ G'', Step m' G' B m'' G'' border := by
       rcases List.mem_cons.mp (List.contains_iff_mem.mp hf) with rfl | hf
@@ -41,7 +41,7 @@ theorem nconv_ok (hP : P .nconv = nconvP) (hs : Moves B P .eqsame) (ho : ∀ f �
         · exact ho f hf m' G' _ j S.inv
     exact wp_mono to fun _ _ ⟨G'', S'⟩ => ⟨G'', S.trans S' (Nat.le_refl _)⟩
 
-def Asks (B : Blocks Φ) [Tabs B] (P : Fn → Stmt) (n : Nat) (R : Mem → Ghost → Nat → Nat → Prop) : Prop :=
+def Asks (B : Judge Φ) [Tabs B] (P : Fn → Stmt) (n : Nat) (R : Mem → Ghost → Nat → Nat → Prop) : Prop :=
   ∀ m G a b, Inv m G B → Runs P n .eqsame [a, b] m fun m' z => m' = m ∧ (z ≠ 0 → R m G a b)
 
 theorem wp_ask {R : Mem → Ghost → Nat → Nat → Prop} {X : Mem → Prop} (hn : ∀ j < n, ∀ as, Runs P j .nconv as m fun m' _ => (∃ G', Step m G B m' G' border) ∧ X m')

@@ -6,8 +6,6 @@ public import Soulgem.Checker.Blocks.RecSmall
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
 structure RecDone (M : Mem) (ps : List Name) (us : List RawLevel) (T : Nat → Option Tree) (b : Nat → Nat) (q : Nat) : Prop where
   head : HeadSays M b q
   recur : RecurSays M T b q
@@ -19,7 +17,7 @@ def recChkP : Stmt :=
   0 ≔ L .bs #6 ;; recHeadP 1 (&0) ;; recurP 1 (&0) ;; levP ;; flagsP 3 (&0) (&2) (&1) (moreE (&0))
 
 section
-variable {Φ : Table} {B : Blocks Φ} [Stat B] [Need B] [Tabs B] {P : Fn → Stmt} {n : Nat} {m M : Mem} {G : Ghost} {l : Loc} {I : Nat}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Stat B] [Need B] [Tabs B] {P : Fn → Stmt} {n : Nat} {m M : Mem} {G : Ghost} {l : Loc} {I : Nat}
   {ps : List Name} {us : List RawLevel} {b : Nat → Nat} {S : List Fn} {fl : File}
 
 theorem more_is {x q : Nat} {e : Exp} (hM : ∀ c ∈ fileCols, ∀ i, rd m c i = rd M c i) (hb : ∀ i, rd m .bs i = b i) (hq : Is m l x e q) (hH : HeadSays M b q) :
@@ -57,9 +55,9 @@ theorem wp_recChk (N : Naming) [CmpHost N B] [H : FileHost B M fl] (T : Terms B)
 end
 
 section
-variable {Φ : Table} [Stat (theBlocks Φ)] [Need (theBlocks Φ)] [Tabs (theBlocks Φ)] {us : List RawLevel} {I q : Nat} {m M : Mem} {G : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Stat B] [Need B] [Tabs B] {us : List RawLevel} {I q : Nat} {m M : Mem} {G : Ghost}
   {T : Nat → Option Tree} {b : Nat → Nat} {r : RawBlock} {f : File}
-  (S : BlockSays (theBlocks Φ) r.params us I T b q m G) (hO : Owed m G (theBlocks Φ)) (h0 : T noBound = none) (hl : us.length = r.params.length)
+  (S : BlockSays B r.params us I T b q m G) (hO : Due B m G I) (h0 : T noBound = none) (hl : us.length = r.params.length)
   (W : Whole r.params us) (hL : Linked Φ M T b q r) (hr : RecsAt b M r (b (q + 9)) (b (q + 10))) (D : RecDone M r.params us T b q)
 include S hO h0 hl W hL hr D
 
@@ -84,7 +82,7 @@ theorem RecDone.nested : r.types.length + r.nnested = ((skelAt T b q).classes Φ
 
 theorem RecDone.flags {s : Nat} {t : IndType} {R : RType} (ht : r.types[s]? = some t) (hR : ((skelAt T b q).open_ (b := r)).types[s]? = some R) :
     FlagsSyn ((skelAt T b q).open_ (b := r)) Φ r s t
-      (((skelAt T b q).open_ (b := r)).level.eval (levelAt r.params : Name → Level r.params.length) = .zero ∧ ∃ C, R.ctors = [C] ∧ C.fields = []) := by
+      (ZeroIn r.params ((skelAt T b q).open_ (b := r)).level ∧ ∃ C, R.ctors = [C] ∧ C.fields = []) := by
   obtain ⟨z, p, V, F⟩ := D.levels
   obtain ⟨a, hN, F'⟩ := F.types
   exact Blk.flags S hO h0 hl W V hL D.head hr hN F' ht hR

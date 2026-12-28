@@ -14,29 +14,33 @@ enum { AXIOM, QUOT, IND, OPAQUE, THM, DEF };
 #define NONE 0xffffffffu
 #define WIDE (1u << 30)
 #define PARAM (1u << 31)
-#define SOUND(c) do { if (UNLIKELY(!(c))) { if (certain) refused(__LINE__); stop(); } } while (0)
 #define NEED(c) do { if (UNLIKELY(!(c))) stop(); } while (0)
 typedef const u8 *P;
 typedef uint16_t u16;
 static u32 format;
-static int distant;  // whether some variable has an index that no mask holds; then the values of theorems are in the table too
 static int certain;  // whether the whole text has been looked at, and its format is 3.2.0
+// Says that the file has a fault. The program ends with 1 only if its proved part refuses the file as well.
+static void fault(void) { if (!certain) stop(); put_gl(FLAWED, 1); }
 
 // Cells of the scratch arrays. A run has at most 2^27 bytes, and the line of a node at least 20.
-enum { RUNS = 512, LOOK = 48 << 20, NODES = 1 << 23, TABLE = 1 << 27, IDS = 1 << 29, LISTS = 1 << 22, LEVELS = 1 << 22, LEVELNODES = 1 << 14, NAMES = 1 << 26,
-  CONSTS = 1 << 22, DECLS = 1 << 22, RULES = 1 << 22, ITEMS = 1 << 16, LIMBS = 1 << 18, LOOKED = 1 << 24, SORTED = 1 << 24, CLEAN = 1 << 28, SLOTS = 1 << 10 };
+enum { RUNS = 16382, LOOK = 48 << 20, NODES = 1 << 23, LISTS = 1 << 22, LEVELS = 1 << 24, LEVELNODES = 1 << 16, NAMES = 1 << 28,
+  CONSTS = 1 << 22, DECLS = 1 << 22, RULES = 1 << 22, ITEMS = 1 << 22, LIMBS = 1 << 18, LOOKED = 1 << 24, SORTED = 1 << 26, CLEAN = 1 << 28, SLOTS = 1 << 10 };
 typedef struct { u32 a, b, c; } Triple;
-typedef struct { u64 from, to; u32 node, name, level, decl; } Run;
+typedef struct { u64 from, to; u32 node, name, level, decl, mixed, last; } Run;  // `last`: the latest run that declares a name used here
+// More nodes than a file has: their numbers and those of a run behind them fit a cell.
+#define IDS 0xff000000u
 // All scratch lies below 4 GiB, zero at the start. The rows of a run stand here, those of the file in the columns.
 struct Low {
   u64 raw_[NODES], limbs_[LIMBS];
   Triple tri_[NODES];
   u32 places_[NODES], given_[NODES];
   u16 uses_[NAMES];
+  u32 sequence_[DECLS], walk_[NODES + DECLS];
+  u64 trail_[NODES + DECLS];
   u64 live_[NODES / 64 + 1], leaves_[NODES / 64 + 1], fair_[NODES / 64 + 1];
-  union { u32 slots_[LISTS], heads_[NAMES], sizes_[LEVELS]; u64 zeros_[NAMES / 2]; };  // the names are ordered when all lists are there
+  union { u32 slots_[LISTS], sizes_[LEVELS]; };  // the levels are looked at when all lists are there
   u32 items_[ITEMS], merged_[SORTED], consts_[CONSTS][16], decls_[DECLS][8], rules_[RULES][4];
-  u8 open_[LEVELS], own_[NODES], tainted_[TABLE], clean_[CLEAN + 64];
+  u8 open_[LEVELS], own_[NODES + DECLS], over_[NODES], clean_[CLEAN + 64];
   Run run_[RUNS + 1];
 };
 #define TOP 0xc0000000ull
@@ -51,35 +55,58 @@ _Static_assert(LOW >> 32 || LOW + sizeof(struct Low) <= TOP, "scratch");
 #define nameat L->places_
 #define given L->given_
 #define uses L->uses_
+#define sequence L->sequence_
+#define walk L->walk_
+#define trail L->trail_
 #define slots L->slots_
 #define items L->items_
-#define heads L->heads_
 #define sizes L->sizes_
 #define merged L->merged_
 #define consts L->consts_
 #define decls L->decls_
 #define rules L->rules_
 #define own L->own_
-#define tainted L->tainted_
+#define over L->over_
 #define clean L->clean_
 #define run L->run_
 #define opens L->open_
+// Scratch that grows with the file stands in columns: from cell BEHIND on, which no proved program reads, or in cells filled later.
+#define BEHIND (1ull << 31)
+#define heads (n3 + BEHIND)
+#define tainted (dp + BEHIND)
+#define declof n1
+AI void sethead(u64 i, u32 v) { put_n3(BEHIND + i, v); }
+AI void settaint(u64 t, u8 v) { put_dp(BEHIND + t, v); }
 static P here;       // where `text_` and `numbers_` start and stop; no store may go through the address of a local
 static P base, end;  // the text of the run that is read
 static int odd;      // whether the text is not in the printer's form
+static int marred;   // whether a string or a byte literal of the text has a fault; no exit rests on it
+static u64 cleanfrom, cleanto;  // the bytes of the file that `clean` holds
 static u32 low;       // the first node of the run, down to a multiple of 64
 static u32 nruns, first, have, ntri, nlets, nprojs, ncon, ndec, nrul, allc, alld, allr, kept, keptnames, words, chars, longs;
 static u32 firstName, endName, firstLevel, endLevel;
-// While the runs are read, from the last to the first, `uses` has for a name the first run known to use it, plus one,
-// and `given` for a name of the run its declaration there, plus one. A declaration whose name is older has its terms in the table.
-static u32 reads;
+// While the runs are read, from the last to the first, `uses` has for a name the first run known to use it, plus one, and OLD if a run
+// behind that one declares it. The names of a run by first use stand in `walk`, and `sequence` has how many stand before a declaration's line; `given` has for a name of the run its declaration there, plus one.
+// A declaration whose name is older has its terms in the table.
+enum { OLD = 1 << 15, EARLY = 1 << 14, RUNOF = EARLY - 1 };
+static u32 reads, firsts;
+static u32 crossed, ahead, arranged, firsttext;  // whether a run uses a name that a later one declares (then `last` is set); the last run that declares a name used since the last declaration; whether the rows of the run have another order than its lines; the declarations before its first text
 static u32 earlyname[OWNS];
+// Further lines of the first run with a name of `earlyname` or `earlytext`, each with the first line of that name.
+enum { MORE = 64 };
+static u32 more[MORE][2], nmore;
+AI u32 firstline(u32 a) { for (u32 i = 0; i < nmore; i++) if (more[i][0] == a) return more[i][1]; return a; }
+static void noted(u32 *at, u32 id) {
+  if (!*at) *at = id;
+  else if (*at != id && firstline(id) == id && nmore < MORE) { more[nmore][0] = id; more[nmore++][1] = *at; }
+}
 
 AI u64 ld8(P p) { u64 x; __builtin_memcpy(&x, p, 8); return x; }
 AI u32 pop(u64 x) { return (u32)__builtin_popcountll(x); }
 AI int digit(u8 c) { return (u8)(c - '0') < 10; }
 // The number at *pp, by eight digits at once. What stands behind a number, one of , } ] ", differs from a digit in the upper half.
 #define UPPER 0xf0f0f0f0f0f0f0f0ull
+// After Daniel Lemire, "Quickly parsing eight digits" (2018).
 AI u32 eight(u64 x) {
   x = x * 10 + (x >> 8);
   return (u32)(((x & 0x000000FF000000FFull) * 0x000F424000000064ull + ((x >> 16) & 0x000000FF000000FFull) * 0x0000271000000001ull) >> 32);
@@ -119,21 +146,24 @@ AI P lineend(P p) { while (*p > '\n') p++; return p; }
 
 // The marks of a run stand in `live`, for node 64 w + j of `low` on in bit 63 - j of word w, so that the last node is found first;
 // those of earlier runs in `rb`.
-AI void earlier(u32 id) { const u32 x = (u32)rb[id >> 5]; if (UNLIKELY(!(x >> (id & 31) & 1))) put_rb(id >> 5, x | 1u << (id & 31)); }
+AI void earlier(u64 id) { const u32 x = (u32)rb[id >> 5]; if (UNLIKELY(!(x >> (id & 31) & 1))) put_rb(id >> 5, x | 1u << (id & 31)); }
 AI void mark(u32 id) {
   const u32 k = id - low;
   if (LIKELY(k < NODES)) { live[k >> 6] |= 1ull << 63 >> (k & 63); return; }
-  if (UNLIKELY(id >= IDS)) stop();
   earlier(id);
 }
 // A part stands before what it is a part of, so that no walk over levels or terms goes round.
 AI u32 before_(u32 id) { NEED(id < first + have); return id; }
 AI void child(u32 id) { if (before_(id) < first) earlier(id); }
-AI u32 rank(u32 id) { return (u32)rc[id >> 5] + pop(rb[id >> 5] & ((1u << (id & 31)) - 1)); }
+AI u32 rank(u64 id) { return (u32)rc[id >> 5] + pop(rb[id >> 5] & ((1u << (id & 31)) - 1)); }
 
 // Name v of the file is marked as node NAME + v. Until every mark is there, an entry of a list of names has bit 31.
-#define NAME (1u << 30)
-AI u32 markname(u32 v) { NEED(v < NAMES); earlier(NAME + v); return v; }
+#define NAME (1ull << 33)
+// Cell TWINS + v of `nm`: how far before v the first line with the same name is.
+#define TWINS (1u << 31)
+static int twins;  // whether some name of the file has two lines
+AI u32 origin(u32 v) { NEED(v < NAMES); return UNLIKELY(twins) ? v - (u32)nm[TWINS + v] : v; }
+AI u32 markname(u32 v) { v = origin(v); earlier(NAME + v); return v; }
 AI int isnamed(u32 v) { return rb[(NAME + v) >> 5] >> (v & 31) & 1; }
 AI u32 ranked(u32 v) { return rank(NAME + v); }
 static u32 list(const u32 *l, u32 n) {
@@ -172,21 +202,16 @@ static u32 names_(int fill) {
   return list(items, n);
 }
 AI u32 names(P *pp, int fill) { here = *pp; const u32 o = names_(fill); *pp = here; return o; }
-static int samelist(u32 a, u32 b) {
-  if (a == b) return 1;
-  if (!a || !b || dw[a] != dw[b]) return 0;
-  for (u32 i = 1; i <= dw[a]; i++) if (dw[a + i] != dw[b + i]) return 0;
-  return 1;
-}
 static u32 hex(u8 c) { return (c & 15) + 9u * (c >> 6); }
 AI int xdigit(u8 c) { return digit(c) || (c >= 'a' && c <= 'f'); }
-static P wide(P p) {
+// Behind the character at p that has more than one byte; 0 if it is not UTF-8.
+static P utf8(P p) {
   const u32 c = *p, n = c < 0xe0 ? 2 : c < 0xf0 ? 3 : 4;
-  SOUND(c >= 0xc2 && c < 0xf5);
-  SOUND(p[1] >> 6 == 2 && (c != 0xe0 || p[1] >= 0xa0) && (c != 0xed || p[1] < 0xa0) && (c != 0xf0 || p[1] >= 0x90) && (c != 0xf4 || p[1] < 0x90));
-  for (u32 i = 2; i < n; i++) SOUND(p[i] >> 6 == 2);
-  return p + n;
+  int fits = c >= 0xc2 && c < 0xf5 && (c != 0xe0 || p[1] >= 0xa0) && (c != 0xed || p[1] < 0xa0) && (c != 0xf0 || p[1] >= 0x90) && (c != 0xf4 || p[1] < 0x90);
+  for (u32 i = 1; fits && i < n; i++) fits = p[i] >> 6 == 2;
+  return fits ? p + n : 0;
 }
+static P wide(P p) { const P q = utf8(p); if (!q) fault(); return q ? q : p + 1; }
 static u32 text_(void) {
   P p = here;
   const u32 from = chars;
@@ -233,7 +258,15 @@ static u64 number(P p) {
 AI void node(u64 w) { NEED(have < NODES); raw[have++] = w; }
 AI void leaf(u32 kind, u64 a, u64 b) { const u32 k = first - low + have; leaves[k >> 6] |= 1ull << 63 >> (k & 63); node((u64)kind << 58 | a << 27 | b); }
 // Without a test of `have`: a run has at most 2^27 / 27 such lines, and what follows `raw` is scratch too.
-AI void pair(u64 kind, u32 a, u32 b) { child(a); child(b); raw[have++] = kind << 62 | (u64)a << 31 | b; }
+// A part has 31 bits there; from node 2^31 on bit 31 of both stands in `over`, and in `mk` until the places of the parts are known.
+#define FAR(id) UNLIKELY((id) >= PARAM - NODES)
+AI void pair(u64 kind, u32 a, u32 b) {
+  child(a); child(b);
+  if (FAR(first)) over[have] = (u8)(a >> 31 | b >> 31 << 1);
+  raw[have++] = kind << 62 | (u64)(a & ~PARAM) << 31 | (b & ~PARAM);
+}
+AI u32 part1(u32 i) { return ((u32)(raw[i] >> 31) & ~PARAM) | (FAR(first) ? (over[i] & 1u) << 31 : 0); }
+AI u32 part2(u32 i) { return ((u32)raw[i] & ~PARAM) | (FAR(first) ? over[i] >> 1 << 31 : 0); }
 AI void triple(u32 kind, u32 a, u32 b, u32 c) {
   if (kind == LET) { child(a); child(b); }
   child(c);
@@ -258,17 +291,18 @@ AI P flag(P p, u32 *r, u32 bit) { const int t = *p == 't'; r[10] |= (u32)t << bi
 #define FLAG(key, bit) p = flag(p + LEN(key), r, bit)
 #define LIST(cell, key) p += LEN(key), r[cell] = names(&p, fill)
 #define CELL(cell, key) r[cell] = (u32)NUM(LEN(key))
+#define NAMED(cell, key) r[cell] = origin((u32)NUM(LEN(key)))
 #define ROOT(cell, key) CELL(cell, key); root(r[cell], fill)
 AI void root(u32 v, int fill) { before_(v); if (fill) mark(v); }
 static P ctorline(P p, int fill) {
   u32 *r = newconst(3);
-  CELL(9, "{\"cidx\":"); CELL(3, ",\"induct\":"); FLAG(",\"isUnsafe\":", 0); LIST(5, ",\"levelParams\":"); CELL(0, ",\"name\":");
+  CELL(9, "{\"cidx\":"); NAMED(3, ",\"induct\":"); FLAG(",\"isUnsafe\":", 0); LIST(5, ",\"levelParams\":"); NAMED(0, ",\"name\":");
   CELL(12, ",\"numFields\":"); CELL(8, ",\"numParams\":"); ROOT(6, ",\"type\":");
   return p + 1;
 }
 static P recline(P p, int fill) {
   u32 *r = newconst(4);
-  LIST(3, "{\"all\":"); FLAG(",\"isUnsafe\":", 0); FLAG(",\"k\":", 1); LIST(5, ",\"levelParams\":"); CELL(0, ",\"name\":");
+  LIST(3, "{\"all\":"); FLAG(",\"isUnsafe\":", 0); FLAG(",\"k\":", 1); LIST(5, ",\"levelParams\":"); NAMED(0, ",\"name\":");
   CELL(9, ",\"numIndices\":"); CELL(12, ",\"numMinors\":"); CELL(11, ",\"numMotives\":"); CELL(8, ",\"numParams\":");
   p += LEN(",\"rules\":[");
   r[4] = nrul;
@@ -276,7 +310,7 @@ static P recline(P p, int fill) {
     NEED(nrul + 1 < RULES);
     u32 *g = rules[nrul++];
     if (*p == ',') p++;
-    g[0] = (u32)NUM(LEN("{\"ctor\":")); g[1] = (u32)NUM(LEN(",\"nfields\":")); g[2] = (u32)NUM(LEN(",\"rhs\":"));
+    g[0] = origin((u32)NUM(LEN("{\"ctor\":"))); g[1] = (u32)NUM(LEN(",\"nfields\":")); g[2] = (u32)NUM(LEN(",\"rhs\":"));
     root(g[2], fill);
     p++;
   }
@@ -292,7 +326,7 @@ static P typeline(P p, int fill) {
     r[10] = 4;
     FLAG(",\"hasEta\":", 6); FLAG(",\"hasLargeElim\":", 7); FLAG(",\"hasProjections\":", 5); FLAG(",\"isImpredicative\":", 3); FLAG(",\"isK\":", 4); FLAG(",\"isRec\":", 1);
   } else { FLAG(",\"isRec\":", 1); FLAG(",\"isReflexive\":", 3); }
-  FLAG(",\"isUnsafe\":", 0); LIST(5, ",\"levelParams\":"); CELL(0, ",\"name\":");
+  FLAG(",\"isUnsafe\":", 0); LIST(5, ",\"levelParams\":"); NAMED(0, ",\"name\":");
   CELL(9, ",\"numIndices\":"); CELL(7, ",\"numNested\":"); CELL(8, ",\"numParams\":"); ROOT(6, ",\"type\":");
   return p + 1;
 }
@@ -357,6 +391,22 @@ static int meant(u32 a) {
   }
   return 0;
 }
+// The constants that a text stands for, each as the place of its prefix here and its last part; where the first run names them; whether name a is one.
+static const struct { u8 before; char last[12]; } texts[] = {{0, ""}, {0, "String"}, {1, "ofList"}, {0, "Char"}, {3, "ofNat"}, {0, "ByteArray"}, {5, "mk"}, {0, "Array"}, {7, "mk"}, {0, "UInt8"}, {9, "ofNat"}, {0, "List"}, {11, "nil"},
+  {11, "cons"}, {0, "Nat"}, {14, "zero"}, {14, "succ"}};
+enum { TEXTS = sizeof(texts) / sizeof(texts[0]) };
+static u32 earlytext[TEXTS];
+AI int ending_in(P p, const char *s) { u32 n = 0; while (s[n]) n++; return same(p, s, n) && p[n] == '"'; }
+static u32 textname(u32 a) {
+  u32 q = 0;
+  if (a >= firstName && (a >= endName || (q = prefix(a)) == NONE || q >= a)) return 0;
+  const P s = here;
+  for (u32 k = 1; k < TEXTS; k++) {
+    if (a < firstName) { if (a && earlytext[k] == firstline(a)) return k; continue; }
+    if (ending_in(s, texts[k].last)) { const u32 b = q ? textname(q < firstName ? origin(q) : q) : 0; if (b == texts[k].before && !q == !b) return k; }
+  }
+  return 0;
+}
 static u32 walked, known;
 static u32 together;  // the terms of all runs are common ones
 static int maybe(u32 t) {
@@ -364,21 +414,22 @@ static int maybe(u32 t) {
   if (t < first || ++walked > 4096) return 1;
   const u64 x = raw[t - first];
   const u32 kind = (u32)(x >> 58), a = (u32)(x >> 27) & 0x7fffffff;
-  if (kind < BVAR) return maybe((u32)(x >> 31) & 0x7fffffff) && maybe((u32)x & 0x7fffffff);
+  if (kind < BVAR) return maybe(part1(t - first)) && maybe(part2(t - first));
   if (kind != CONST) return kind == BVAR || (kind == SORT && !a);
   static const u8 named[6] = {OWN_Nat, OWN_Nat_zero, OWN_Nat_succ, OWN_Nat_rec, OWN_False, OWN_Eq};
+  const u32 name = firstline(a);
   int all = 1;
-  for (u32 i = 0; i < 6; i++) { const u32 q = earlyname[named[i]]; if (q == a) return 1; all &= q != 0; }
+  for (u32 i = 0; i < 6; i++) { const u32 q = earlyname[named[i]]; if (q == name) return 1; all &= q != 0; }
   return !all;
 }
 // Cell 6 of a declaration of the run: whether its terms are in the table.
-static void keepdecl(u32 *d) { d[6] = 1; mark(consts[d[1]][6]); if (d[0] == DEF || distant) mark(d[5]); else child(d[5]); }
+static void keepdecl(u32 *d) { d[6] = 1; mark(consts[d[1]][6]); if (d[0] == DEF) mark(d[5]); else child(d[5]); }
 static void plain(u32 *d) {
   const u32 *r = consts[d[1]];
   NEED(r[0] < NAMES);
   if (r[0] >= firstName && r[0] < endName) given[r[0] - firstName] = ndec;
   walked = 0;
-  if (together || uses[r[0]] || r[10] & 1 || meant(r[0]) || (d[0] == THM && maybe(r[6]))) keepdecl(d);
+  if (together || (r[6] | (d[0] == DEF ? d[5] : 0)) >> 31 || uses[r[0]] || r[10] & 1 || meant(r[0]) || (d[0] == THM && maybe(r[6]))) keepdecl(d);
   else { child(r[6]); child(d[5]); }
 }
 // A node of the table names a: its declaration is before the node in the run, or its name was in use when it was read.
@@ -389,8 +440,22 @@ AI void needed(u32 a) {
   u32 *const d = decls[i - 1];
   if (d[0] >= OPAQUE && !d[6] && consts[d[1]][0] == a) keepdecl(d);
 }
+// The run of this declaration must stand with a later one, up to run `ahead`.
+static void cross(void) {
+  crossed = 1;
+  if (ahead > run[reads].last) run[reads].last = ahead;
+  ahead = 0;
+}
+// Names that a later run declares and only terms behind the last declaration of this run use: a block may stand in later runs than its terms.
+static void aheads(void) {
+  for (u32 c = 0; c < allc; c++) if (uses[(u32)gc[16ull * c]] == (OLD | (reads + 1)) && (gc[16ull * c + 1] < 2 || gc[16ull * c + 1] > 4)) { cross(); return; }
+  for (u32 i = 0; i < firsts; i++) if (uses[walk[i]] & OLD) uses[walk[i]] = (u16)(OLD | (ahead + 1));
+  ahead = 0;
+}
 static P declline(P p, int fill) {
   NEED(ndec + 1 < DECLS);
+  if (fill && UNLIKELY(ahead)) cross();
+  sequence[ndec] = firsts;
   u32 *d = decls[ndec++];
   for (u32 i = 0; i < 8; i++) d[i] = 0;
   d[1] = ncon;
@@ -412,7 +477,7 @@ static P declline(P p, int fill) {
     if (*p == '"') { r[2] = p[1] == 'a'; p += LEN("\"abbrev\","); } else { CELL(2, "{\"regular\":"); r[2] += 2; p += 2; }
   }
   if (d[0] == AXIOM || d[0] == OPAQUE) { FLAG("\"isUnsafe\":", 0); p++; }
-  LIST(5, "\"levelParams\":"); CELL(0, ",\"name\":");
+  LIST(5, "\"levelParams\":"); NAMED(0, ",\"name\":");
   if (d[0] == DEF) {
     p += LEN(",\"safety\":\"");
     r[10] = *p == 's' ? 0 : *p == 'u' ? 1 : 3;
@@ -460,17 +525,24 @@ static P levelline(P p) {
   endLevel++;
   p += 2;
   const u64 kind = *p == 's' ? 0 : *p == 'p' ? 1 : *p == 'm' ? 2 : 3;
-  const u64 a = NUM(kind == 0 ? LEN("succ\":") : kind == 1 ? LEN("param\":") : kind == 2 ? LEN("max\":[") : LEN("imax\":["));
+  u64 a = NUM(kind == 0 ? LEN("succ\":") : kind == 1 ? LEN("param\":") : kind == 2 ? LEN("max\":[") : LEN("imax\":["));
   const u64 b = kind < 2 ? 0 : NUM(1);
-  if (kind == 1) markname((u32)a);
+  if (kind == 1) a = markname((u32)a);
   put_rl(id, kind << 62 | a << 31 | b);
   return lineend(p) + 1;
 }
 AI P constline(P p, int fill) {
-  const u32 name = (u32)NUM(LEN("{\"const\":{\"name\":"));
+  const u32 name = origin((u32)NUM(LEN("{\"const\":{\"name\":")));
   if (fill) {
-    NEED(name < NAMES);
-    if (uses[name] != reads + 1) { uses[name] = (u16)(reads + 1); markname(name); }
+    if ((uses[name] & RUNOF) != reads + 1) {
+      if (UNLIKELY(uses[name] & OLD)) {
+        const u32 r = (uses[name] & RUNOF) - 1;
+        if (r > ahead) ahead = r;
+      }
+      uses[name] = (u16)((uses[name] & OLD) | (reads + 1));
+      walk[firsts++] = name;
+      markname(name);
+    }
   }
   p += LEN(",\"us\":");
   leaf(CONST, name, numbers(&p, fill));
@@ -485,7 +557,7 @@ AI P exprline(P p) {
   }
   switch (p[2]) {
     case 'p': {
-      const u32 i = (u32)NUM(LEN(",\"proj\":{\"idx\":")), of = (u32)NUM(LEN(",\"struct\":")), of_ = (u32)NUM(LEN(",\"typeName\":"));
+      const u32 i = (u32)NUM(LEN(",\"proj\":{\"idx\":")), of = (u32)NUM(LEN(",\"struct\":")), of_ = origin((u32)NUM(LEN(",\"typeName\":")));
       triple(PROJ, of_, i, of);
       break;
     }
@@ -499,7 +571,7 @@ AI P exprline(P p) {
     }
     case 's':
       if (p[3] == 'o') leaf(SORT, NUM(LEN(",\"sort\":")), 0);
-      else leaf(STR, (u64)(p + LEN(",\"strVal\":\"") - base), 0);
+      else { leaf(STR, (u64)(p + LEN(",\"strVal\":\"") - base), 0); if (ndec < firsttext) firsttext = ndec; }
       break;
     case 'n': leaf(NAT, (u64)(p + LEN(",\"natVal\":\"") - base), 0); break;
     default: stop();
@@ -507,8 +579,8 @@ AI P exprline(P p) {
   return lineend(p) + 1;
 }
 AI int isdecl(P p) { const u8 c = p[2]; return c == 'd' || c == 't' || c == 'o' || c == 'q' || (c == 'a' && p[3] == 'x') || (c == 'i' && p[3] == 'n' && p[4] == 'd'); }
-static void taintnode(void);
-static void taintdecl(void);
+static void taint(u32 i, u32 at);
+static void taintdecl(u32 i, u32 at);
 // The lines from p to e. The first reading also writes names, levels and lists; the second one carries the outside mark.
 AI void lines(P p, P e, int fill) {
   u32 width = 0, until = 0;  // digits of the next number of a node, up to which one
@@ -529,13 +601,13 @@ AI void lines(P p, P e, int fill) {
     } else if (p[2] == 'c') p = constline(p, fill);
     else if (p[2] == 'b') {
       if (p[3] == 'v') { const u64 i = NUM(LEN("{\"bvar\":")); leaf(BVAR, i >> 31 ? 0x7fffffff : i, 0); }
-      else leaf(BYTES, (u64)(p + LEN("{\"byteArrayVal\":\"") - base), 0);
+      else { leaf(BYTES, (u64)(p + LEN("{\"byteArrayVal\":\"") - base), 0); if (ndec < firsttext) firsttext = ndec; }
       p = lineend(p) + 1;
     } else if (p[2] == 'i' && p[3] == 'n' && p[4] == '"') { p = fill ? nameline(p) : lineend(p) + 1; continue; }
     else if (p[2] == 'i' && p[3] == 'l') { p = fill ? levelline(p) : lineend(p) + 1; continue; }
-    else if (isdecl(p)) { p = declline(p, fill); if (!fill) taintdecl(); continue; }
+    else if (isdecl(p)) { p = declline(p, fill); if (!fill && !arranged) taintdecl(ndec - 1, have); continue; }
     else stop();
-    if (!fill) taintnode();
+    if (!fill && !arranged) taint(have - 1, have - 1);
   }
   NEED(p == e);
 }
@@ -550,10 +622,10 @@ static u64 length(void) {
   while (hi - lo > 1) { const u64 mid = lo + (hi - lo) / 2; if (got(mid, 1)) lo = mid; else hi = mid; }
   return hi;
 }
-// A file for less than two runs of CUT: up to FEW runs of at least LEAST bytes, each up to the end of a declaration nearest to an equal share.
+// A file for less than two runs of CUT: up to FEW runs of at least LEAST bytes, each up to the end of a declaration nearest to an equal share. One run if the text has a fault: then its line is read before any record is checked.
 static void fewcuts(u64 size) {
   together = 1;
-  const u64 part = size / FEW > LEAST ? size / FEW : LEAST;
+  const u64 part = marred || gl[FLAWED] ? size : size / FEW > LEAST ? size / FEW : LEAST;
   u64 at = 0, before = 0;
   NEED(got(0, size) == size);
   for (u64 i = newline(0, size); i < size && at + part + part / 2 < size;) {
@@ -603,14 +675,19 @@ static void cuts(u64 size) {
 static void parts(u64 from, u64 to) {
   for (u64 k = from >> 20; (k + 1) << 20 < to; k++) put_wm(64 + k, from + newline(((k + 1) << 20) - from, to - from) + 1 - (k << 20));
 }
+enum { PIECE = 1u << 27 };  // the longest run
 static P reading(u32 r) {
   const u64 n = run[r].to - run[r].from;
-  NEED(n && n <= 1u << 27 && got(run[r].from, n) == n && tx[n - 1] == '\n');
+  NEED(n && n <= PIECE && got(run[r].from, n) == n && tx[n - 1] == '\n');
   parts(run[r].from, run[r].to);
-  have = ntri = ncon = ndec = nrul = 0;
+  have = ntri = ncon = ndec = nrul = firsts = 0;
+  firsttext = NONE;
   base = tx;
   end = tx + n;
-  if (UNLIKELY(odd)) { formed(tx, end); base = clean; end = clean + form; }
+  if (UNLIKELY(odd)) {
+    if (cleanfrom != run[r].from || cleanto != run[r].to) { formed(tx, tx, end); cleanfrom = run[r].from; cleanto = run[r].to; }
+    base = clean; end = clean + form;
+  }
   return r ? base : lineend(base) + 1;
 }
 static u32 firstnode(P p, P e, u32 none) {
@@ -646,10 +723,11 @@ NI void sweep(void) {
     leaves[w] = 0;
     for (u64 x = (live[w] | l) & in; x;) {
       const u32 i = (u32)__builtin_ctzll(x);
-      u64 n = raw[w * 64 + 63 - i + low - first];
+      const u32 v = w * 64 + 63 - i + low - first;
+      u64 n = raw[v];
       const u32 kind = (u32)(n >> 58);
       const Triple *t = &tri[(u32)(n >> 27) & (NODES - 1)];
-      if (LIKELY(kind < BVAR)) { mark((u32)(n >> 31) & 0x7fffffff); mark((u32)n & 0x7fffffff); }
+      if (LIKELY(kind < BVAR)) { mark(part1(v)); mark(part2(v)); if (FAR(first)) put_mk(kept, over[v]); }
       else if (kind == LET) {
         mark(t->a); mark(t->b); mark(t->c);
         put_lt(3ull * nlets, t->a); put_lt(3ull * nlets + 1, t->b); put_lt(3ull * nlets + 2, t->c);
@@ -665,12 +743,12 @@ NI void sweep(void) {
         if (kind == NAT) n = number(p);
         else {
           if (kind == STR) text(&p);
-          else for (; *p != '"'; p += 2) { NEED(*p > ' '); SOUND(xdigit(p[0]) && xdigit(p[1])); put_nb(chars++, hex(p[0]) << 4 | hex(p[1])); }
+          else for (; *p != '"'; p += 2) { NEED(*p > ' '); if (!xdigit(p[0]) || !xdigit(p[1])) fault(); put_nb(chars++, hex(p[0]) << 4 | hex(p[1])); }
           NEED(chars - o < 1 << 27);
           n = (u64)kind << 58 | (u64)o << 27 | (chars - o);
         }
       }
-      NEED(kept < TABLE);
+      NEED(kept < WIDE);
       put_nd(kept++, n);
       x = (live[w] | l) & in & (~1ull << i);
     }
@@ -682,26 +760,119 @@ NI void sweep(void) {
     if (!w) return;
   }
 }
+AI u32 constend(u32 i) { return i + 1 < ndec ? decls[i + 1][1] : ncon; }
+// Whether a declaration of the run stands before one that it needs. A node belongs to the next declaration, or to a later one.
+static int mixed(void) {
+  u32 quotient = NONE, seen = 0;
+  int found = 0;
+  for (u32 i = 0, c = 0; i < ndec && !found; i++) {
+    if (i) while (seen < sequence[i - 1]) uses[walk[seen++]] |= EARLY;
+    for (const u32 to = constend(i); c < to; c++) {
+      const u32 a = consts[c][0];
+      NEED(a < NAMES);
+      if (uses[a] & EARLY || (firsttext < i && textname(a))) found = 1;
+      if (decls[i][0] == QUOT) { if (quotient != NONE && quotient + 1 != i) found = 1; quotient = i; }
+    }
+  }
+  while (seen) uses[walk[--seen]] &= ~EARLY;
+  return found;
+}
+// What declarations and nodes need, for a walk that is done with each of them after all that it needs. A declaration has the number NODES + i.
+enum { SKIP = NONE - 1 };
+static u32 nlit;  // the declarations of `texts` stand at the start of `merged`; none do if that makes a circle
+static u32 quots[4];  // the quotient by its kinds, plus one: whoever needs one of them needs all
+AI u32 inrun(u32 id) { return id >= first ? id - first : SKIP; }
+AI u32 declares(u32 a) {
+  if (run[reads].mixed || a >= NAMES || !declof[a]) return SKIP;
+  u32 i = declof[a] - 1;
+  if (decls[i][0] == QUOT) for (u32 k = 0; k < 4; k++) if (quots[k]) i = quots[k] - 1;
+  return NODES + i;
+}
+static u32 wants(u32 v, u32 k) {
+  if (v < NODES) {
+    const u64 x = raw[v];
+    const u32 kind = (u32)(x >> 58), a = (u32)(x >> 27) & 0x7fffffff;
+    if (kind < BVAR) return k == 0 ? inrun(part1(v)) : k == 1 ? inrun(part2(v)) : NONE;
+    if (kind == LET) return k == 0 ? inrun(tri[a].a) : k == 1 ? inrun(tri[a].b) : k == 2 ? inrun(tri[a].c) : NONE;
+    if (kind == PROJ) return k == 0 ? inrun(tri[a].c) : k == 1 ? declares(tri[a].a) : NONE;
+    if (kind == CONST) return k ? NONE : declares(a);
+    if (kind == NAT) return k ? NONE : declares(earlyname[OWN_Nat]);
+    return kind > NAT && k < nlit ? merged[k] : NONE;
+  }
+  const u32 i = v - NODES, *d = decls[i], from = d[1], n = constend(i) - from;
+  if (!k) return d[0] >= OPAQUE ? inrun(d[5]) : d[0] == QUOT ? declares(earlyname[OWN_Eq]) : SKIP;
+  if (d[0] == QUOT) { if (k <= 4) return k <= d[5] && quots[k - 1] ? NODES + quots[k - 1] - 1 : SKIP; k -= 4; }
+  if (k <= n) return inrun(consts[from + k - 1][6]);
+  if (!d[4]) return NONE;
+  const u32 rule = consts[from + n - d[4]][4] + k - n - 1, *last = consts[from + n - 1];
+  return rule < last[4] + last[7] ? inrun(rules[rule][2]) : NONE;
+}
+// Whether the way in `trail` back to u is a circle of declarations. A type may name itself, and so may the parts of the quotient.
+static int circle(u32 n, u32 u) {
+  for (u32 one = NONE;;) {
+    const u32 v = (u32)trail[--n];
+    if (v >= NODES && decls[v - NODES][0] != QUOT) {
+      if (one != NONE || decls[v - NODES][0] != IND) return 1;
+      one = v;
+    }
+    if (v == u) return 0;
+  }
+}
+// Fills `walk`, and `sequence` with the declarations in it. If the rows are there, they give the order.
+static u32 walks;
+NI void arrange(void) {
+  const int again = run[reads].mixed;
+  nlit = 0;
+  for (u32 k = 0; k < 4; k++) quots[k] = 0;
+  if (!again) for (u32 i = 0, c = 0; i < ndec; i++) for (const u32 to = constend(i); c < to; c++) {
+    put_n1(consts[c][0], i + 1);
+    if (decls[i][0] == QUOT) quots[decls[i][5] & 3] = i + 1;
+    if (nlit < 64 && textname(consts[c][0])) merged[nlit++] = NODES + i;
+  }
+again:
+  walks = 0;
+  for (u32 i = 0; i < have; i++) own[i] = 0;
+  for (u32 i = 0; i < ndec; i++) own[NODES + i] = 0;
+  for (u32 s = 0, done = 0; s < 2 * ndec; s++) {
+    u32 i = s < ndec ? s : s - ndec;
+    if (again) i = (u32)gd[8ull * (run[reads].decl + i) + 7] / 2 - run[reads].decl;
+    else if (s < ndec && decls[i][0] == QUOT) i = declares(consts[decls[i][1]][0]) - NODES;
+    NEED(i < ndec);
+    if (own[NODES + i]) continue;
+    own[NODES + i] = 1;
+    trail[0] = NODES + i;
+    for (u32 n = 1; n;) {
+      const u64 t = trail[n - 1];
+      const u32 u = wants((u32)t, (u32)(t >> 32));
+      trail[n - 1] = t + (1ull << 32);
+      if (u == NONE) { own[(u32)t] = 2; walk[walks++] = (u32)t; if ((u32)t >= NODES) sequence[done++] = (u32)t - NODES; n--; }
+      else if (u != SKIP && !own[u]) { own[u] = 1; trail[n++] = u; }
+      else if (nlit && u != SKIP && own[u] == 1 && circle(n, u)) { nlit = 0; goto again; }
+    }
+  }
+  if (!again) for (u32 c = 0; c < ncon; c++) put_n1(consts[c][0], 0);
+}
+// At the kind of a declaration and its constant until `rows`: the type, and the value of a definition, are not in the table.
+#define UNKEPT 8u
 // The run's rows go behind those of the later runs, the last one first. A number of a row is its distance from the end.
 static void lift(void) {
-  NEED(allc + (u64)ncon <= CONSTS && alld + (u64)ndec <= DECLS && allr + (u64)nrul <= RULES);
+  NEED(allc + ncon < 1u << 28 && alld + ndec < 1u << 28 && allr + nrul < 1u << 30);
   allc += ncon; alld += ndec; allr += nrul;
-  for (u32 i = 0; i < ndec; i++) if (decls[i][0] >= OPAQUE && !decls[i][6]) {
-    consts[decls[i][1]][6] |= PARAM;
-    if (decls[i][0] == DEF) decls[i][5] |= PARAM;
-  }
-  for (u32 i = 0; i < ncon; i++) {
-    u32 *r = consts[i];
-    markname(r[0]);
-    if (r[1] == 3) markname(r[3]);
-    if (r[1] == 4) r[4] = allr - r[4];
-    r[13] = uses[r[0]];
-    for (u32 k = 0; k < 14; k++) if (r[k]) put_gc(16ull * (allc - 1 - i) + k, r[k]);
-  }
-  for (u32 i = 0; i < ndec; i++) {
-    u32 *r = decls[i];
-    r[1] = allc - r[1];
-    for (u32 k = 0; k < 6; k++) if (r[k]) put_gd(8ull * (alld - 1 - i) + k, r[k]);
+  for (u32 i = 0; i < ndec; i++) if (decls[i][0] >= OPAQUE && !decls[i][6]) { consts[decls[i][1]][1] |= UNKEPT; decls[i][0] |= UNKEPT; }
+  for (u32 s = 0, at = 0; s < ndec; s++) {
+    const u32 i = arranged ? sequence[s] : s, *d = decls[i];
+    for (u32 k = 0; k < 6; k++) { const u32 v = k == 1 ? allc - at : d[k]; if (v) put_gd(8ull * (alld - 1 - s) + k, v); }
+    put_gd(8ull * (alld - 1 - i) + 6, alld - s);
+    put_gd(8ull * (alld - 1 - s) + 7, alld - i);
+    for (u32 c = d[1], to = constend(i); c < to; c++, at++) {
+      u32 *r = consts[c];
+      markname(r[0]);
+      if (r[1] == 3) markname(r[3]);
+      if (r[1] == 4) r[4] = allr - r[4];
+      r[13] = uses[r[0]] & RUNOF;
+      uses[r[0]] = (u16)(OLD | (reads + 1));
+      for (u32 k = 0; k < 14; k++) if (r[k]) put_gc(16ull * (allc - 1 - at) + k, r[k]);
+    }
   }
   for (u32 i = 0; i < nrul; i++) markname(rules[i][0]);
   for (u32 i = 0; i < nrul; i++) for (u32 k = 0; k < 3; k++) if (rules[i][k]) put_gr(4ull * (allr - 1 - i) + k, rules[i][k]);
@@ -711,14 +882,12 @@ static void earlynames(P p, P e) {
     if (p[2] != 'i' || p[3] != 'n' || p[4] != '"') continue;
     const u32 id = (u32)NUM(LEN("{\"in\":"));
     if (p[2] != 's') continue;
-    const u32 pre = (u32)NUM(LEN(",\"str\":{\"pre\":"));
+    const u32 pre = firstline((u32)NUM(LEN(",\"str\":{\"pre\":")));
     p += LEN(",\"str\":\"");
-    for (u32 k = 1; k < OWNS; k++) {
-      const char *const s = ownnames[k].last;
-      u32 n = 0;
-      while (s[n]) n++;
-      if (pre == earlyname[ownnames[k].before] && (pre || !ownnames[k].before) && p[n] == '"' && same(p, s, n)) earlyname[k] = id;
-    }
+    for (u32 k = 1; k < OWNS; k++)
+      if (pre == earlyname[ownnames[k].before] && !pre == !ownnames[k].before && ending_in(p, ownnames[k].last)) noted(&earlyname[k], id);
+    for (u32 k = 1; k < TEXTS; k++)
+      if (pre == earlytext[texts[k].before] && !pre == !texts[k].before && ending_in(p, texts[k].last)) noted(&earlytext[k], id);
   }
 }
 
@@ -733,6 +902,36 @@ static void foresee(void) {
   if (first) return;
   for (; known < have; known++) { walked = 0; if (maybe(known)) fair[known >> 6] |= 1ull << (known & 63); }
 }
+// The greatest depth less one of a level argument of the constant `name`.
+static u32 deepest;
+#define WIPE(col, n) for (u64 i = 0; i < (n); i++) if (col[i]) put_##col(i, 0)
+// Takes back what the runs, `nodes`, `rows` and `sort` wrote for a file with so many nodes and names at most.
+static void undo(u32 nodes, u32 names) {
+  WIPE(rb, nodes / 32 + 1); WIPE(gc, 16ull * allc); WIPE(gd, 8ull * alld + 8); WIPE(gr, 4ull * allr); WIPE(nm, 4ull * keptnames + 4);
+  for (u32 i = 0; i <= names / 32; i++) if (rb[(NAME >> 5) + i]) put_rb((NAME >> 5) + i, 0);
+  WIPE(mk, kept); WIPE(rc, nodes / 32 + 2); WIPE(xb, keptnames + 1ull); WIPE(n1, keptnames + 1ull);
+  for (u32 i = 0; i <= names / 32 + 1; i++) if (rc[(NAME >> 5) + i]) put_rc((NAME >> 5) + i, 0);
+  for (u32 i = 0; i < names; i++) if (uses[i]) uses[i] = 0;
+  for (u32 i = 0; i < LISTS; i++) slots[i] = 0;
+  for (u32 i = 0; i <= NODES / 64; i++) live[i] = leaves[i] = 0;
+  nlets = nprojs = allc = alld = allr = kept = keptnames = chars = longs = crossed = ahead = deepest = 0;
+  run[nruns].decl = 0;
+  for (u32 i = 0; i < nruns; i++) run[i].mixed = run[i].last = 0;
+}
+// Puts the runs together that lie between a use and its declaration.
+static void join(void) {
+  u32 n = 0;
+  for (u32 i = 0; i < nruns; i++, n++) {
+    const u64 from = run[i].from;
+    for (u32 j = i, last = i; j <= last; j++) { if (run[j].last > last) last = run[j].last; i = last; }
+    NEED(run[i].to - from <= PIECE);
+    run[n] = (Run){.from = from, .to = run[i].to};
+  }
+  NEED(n < nruns);
+  run[nruns = n] = (Run){0};
+  const P p = reading(0);
+  earlynames(p, end);
+}
 static void runs(void) {
   words = 1;
   Run *z = &run[nruns];
@@ -744,15 +943,19 @@ static void runs(void) {
     reads = r;
     const u32 after = first;
     first = firstnode(p, e, after);
-    low = first == after ? 1u << 31 : first & ~63u;  // without nodes every mark goes to `rb`
+    low = first == after ? IDS : first & ~63u;  // without nodes every mark goes to `rb`
     firstName = firstLevel = endName = endLevel = NONE;
     firstlines(p, e);
+    if (UNLIKELY(ahead)) aheads();
+    NEED(first == after || first + (u64)have <= IDS);
     if (after == NONE && have) z->node = first + have;
     else NEED(first + have == after);
     NEED(name == NONE || endName == NONE || endName == name);
     NEED(level == NONE || endLevel == NONE || endLevel == level);
     if (firstName != NONE) name = firstName;
     if (firstLevel != NONE) level = firstLevel;
+    arranged = 0;
+    if (UNLIKELY(mixed())) { arrange(); arranged = run[r].mixed = 1; }
     sweep();
     lift();
     namerows();
@@ -771,19 +974,33 @@ static void runs(void) {
   }
 }
 
-AI u32 range(u32 m) { u32 v = m & (WIDE - 1); if (m & WIDE) return v >> 16; for (u32 k = 1; k < 32; k *= 2) v |= v >> k; return pop(v); }
+AI u32 range(u32 m) { u32 v = m & (WIDE - 1); if (m & WIDE) return v >> 14; for (u32 k = 1; k < 32; k *= 2) v |= v >> k; return pop(v); }
 AI u32 both(u32 a, u32 b) {
   if (LIKELY(!((a | b) & WIDE)) || a == b) return a | b;
   const u32 x = range(a), y = range(b);
-  return ((a | b) & (PARAM | 0xffff)) | WIDE | (x > y ? x : y) << 16;
+  return ((a | b) & (PARAM | 0x3fff)) | WIDE | (x > y ? x : y) << 14;
 }
 AI u32 under(u32 a) {
   if (LIKELY(!(a & WIDE))) return (a & PARAM) | (a & (WIDE - 1)) >> 1;
   const u32 r = range(a);
   if (r < 2) return a & PARAM;
-  return (a & PARAM) | (((a & 0xffff) >> 1 | 1 << 15) & (r < 17 ? (1u << (r - 1)) - 1 : 0xffff)) | WIDE | (r - 1) << 16;
+  return (a & PARAM) | (((a & 0x3fff) >> 1 | 1 << 13) & (r < 15 ? (1u << (r - 1)) - 1 : 0x3fff)) | WIDE | (r - 1) << 14;
 }
 static u32 openlist(u32 o) { u32 m = 0; for (u32 i = 1; o && i <= dw[o]; i++) m |= dw[o + i] < LEVELS ? opens[dw[o + i]] : 1; return m ? PARAM : 0; }
+static void deepen(u32 name, u32 o) {
+  u32 d = 0;
+  for (u32 i = 1; o && i <= dw[o]; i++) if (dw[o + i] < LEVELS && dp[dw[o + i]] > d) d = dp[dw[o + i]];
+  if (d > (u32)xb[name] + 1) put_xb(name, d - 1);
+  if (d > deepest + 1) deepest = d - 1;
+}
+// The value of a wrapper like `optParam`, which the search writes at any list of levels of the file (`annotation`).
+static int wraps(u32 v) {
+  for (u32 i = 0; i < 2 && nd[v] >> 62 == LAM; i++) {
+    v = (u32)nd[v] & 0x7fffffff;
+    if (nd[v] == ((u64)BVAR << 58 | (u64)i << 27)) return (int)i + 1;
+  }
+  return 0;
+}
 #define NOLIST (1u << 27)
 static u32 one;  // the list of the level 1; later a list of names can look the same
 NI void nodes(void) {
@@ -794,7 +1011,7 @@ NI void nodes(void) {
     at += pop((u32)rb[w]);
   }
   earlier(NAME);
-  for (u32 w = NAME / 32, at = 0; w <= (NAME + run[nruns].name) / 32 + 1; w++) {
+  for (u64 w = NAME / 32, at = 0; w <= (NAME + run[nruns].name) / 32 + 1; w++) {
     if (at) put_rc(w, at);
     at += pop((u32)rb[w]);
   }
@@ -812,21 +1029,25 @@ NI void nodes(void) {
     sizes[l] = k == 1 ? 1 : 1 + sizes[a] + (k ? sizes[b] : 0);
     NEED(sizes[l] <= LEVELNODES);
     opens[l] = k || opens[a];
+    const u32 deep = k == 1 ? 1 : k && dp[b] > dp[a] ? dp[b] : (u32)dp[a] + !k;
+    put_dp(l, deep > 255 ? 255 : deep);
     if (k == 1) put_rl(l, 1ull << 62 | (u64)ranked(a) << 31);
   }
   for (u32 t = 0; t < n; t++) {
     const u32 u = n - 1 - t;
     u64 x = nd[t];
     if (t < u) { const u64 y = nd[u]; put_nd(u, x); x = y; }
+    u32 bits = 0;
+    if (FAR(ids)) { bits = (u32)mk[t]; if (t < u) { const u32 y = (u32)mk[u]; put_mk(u, bits); bits = y; } put_mk(t, 0); }
     const u32 kind = (u32)(x >> 58), a = (u32)(x >> 27) & 0x7fffffff;
     u32 m = 0;
     if (LIKELY(kind < BVAR)) {
-      const u32 i = rank((u32)(x >> 31) & 0x7fffffff), j = rank((u32)x & 0x7fffffff);
+      const u32 i = rank(((u32)(x >> 31) & ~PARAM) | bits << 31), j = rank(((u32)x & ~PARAM) | bits >> 1 << 31);
       m = both((u32)mk[i], kind < 16 ? (u32)mk[j] : under((u32)mk[j]));
       x = x >> 62 << 62 | (u64)i << 31 | j;
-    } else if (kind == BVAR) m = a < 30 ? 1u << a : WIDE | (a + 1) << 16;
+    } else if (kind == BVAR) m = a < 30 ? 1u << a : WIDE | (a + 1) << 14;
     else if (kind == SORT) m = a < nl && !opens[a] ? 0 : PARAM;
-    else if (kind == CONST) { m = openlist((u32)x & ((1 << 27) - 1)); x = (x & ~(0x7fffffffull << 27)) | (u64)ranked(a) << 27; }
+    else if (kind == CONST) { m = openlist((u32)x & ((1 << 27) - 1)); x = (x & ~(0x7fffffffull << 27)) | (u64)ranked(a) << 27; deepen(ranked(a), (u32)x & ((1 << 27) - 1)); }
     else if (kind == LET) {
       u32 g[3];
       for (u32 k = 0; k < 3; k++) { g[k] = rank((u32)lt[3ull * a + k]); put_lt(3ull * a + k, g[k]); }
@@ -850,14 +1071,14 @@ NI void nodes(void) {
     } \
   }
 // A term of the file that is not in the table has bit 31.
-AI u32 cellrank(u32 v) { return v & PARAM ? v : rank(v); }
-AI u32 constcell(u32 k, u32 a, u32 kind, u32 v) { (void)a; return !k || (k == 3 && kind == 3) ? ranked(v) : k == 6 ? cellrank(v) : k == 4 && kind == 4 ? allr - v : v; }
-AI u32 declcell(u32 k, u32 kind, u32 b, u32 v) { (void)b; return k == 1 ? allc - v : k == 5 && kind == DEF ? cellrank(v) : v; }
+AI u32 cellrank(u32 kind, u32 v) { return kind & UNKEPT ? v | PARAM : rank(v); }
+AI u32 constcell(u32 k, u32 a, u32 kind, u32 v) { (void)a; return !k || (k == 3 && kind == 3) ? ranked(v) : k == 6 ? cellrank(kind, v) : k == 1 ? v & ~UNKEPT : k == 4 && kind == 4 ? allr - v : v; }
+AI u32 declcell(u32 k, u32 kind, u32 b, u32 v) { (void)b; return !k ? v & ~UNKEPT : k == 1 ? allc - v : k == 6 ? alld - v : k == 7 ? 2 * (alld - v) : k == 5 && (kind & ~UNKEPT) == DEF ? cellrank(kind, v) : v; }
 AI u32 rulecell(u32 k, u32 a, u32 b, u32 v) { (void)a; (void)b; return k == 2 ? rank(v) : k ? v : ranked(v); }
 AI u32 namecell1(u32 k, u32 a, u32 b, u32 v) { (void)a; (void)b; return k == 1 ? ranked(v) : v; }
 NI void rows(void) {
   TURN(gc, allc, 16, 14, constcell)
-  TURN(gd, alld, 8, 6, declcell)
+  TURN(gd, alld, 8, 8, declcell)
   TURN(gr, allr, 4, 3, rulecell)
   TURN(nm, keptnames + 1, 4, 4, namecell1)
   put_gd(8ull * alld + 1, allc);
@@ -865,38 +1086,67 @@ NI void rows(void) {
 }
 
 AI u64 namecell(u32 a, u32 k) { return nm[4ull * a + k]; }
-static int less(u32 a, u32 b) {
-  if (namecell(a, 0) != namecell(b, 0)) return namecell(a, 0) < namecell(b, 0);
-  if (namecell(a, 0) == 2) return namecell(a, 2) < namecell(b, 2);
-  if (namecell(a, 3) != namecell(b, 3)) return namecell(a, 3) < namecell(b, 3);
+AI int sign(u64 a, u64 b) { return a < b ? -1 : a > b; }
+// The order of two names with one prefix.
+static int order(u32 a, u32 b) {
+  if (namecell(a, 0) != namecell(b, 0)) return sign(namecell(a, 0), namecell(b, 0));
+  if (namecell(a, 0) == 2) return sign(namecell(a, 2), namecell(b, 2));
+  if (namecell(a, 3) != namecell(b, 3)) return sign(namecell(a, 3), namecell(b, 3));
   const P x = nb + namecell(a, 2), y = nb + namecell(b, 2);
-  for (u64 i = 0, n = namecell(a, 3); i < n; i++) if (x[i] != y[i]) return x[i] < y[i];
+  for (u64 i = 0, n = namecell(a, 3); i < n; i++) if (x[i] != y[i]) return sign(x[i], y[i]);
   return 0;
 }
+static int alike;  // whether two rows have the same name
 // Sorts the n names of one prefix, which stand in `n2` from `at` on, by merging.
 static void sorted(u32 at, u32 n) {
-  NEED(2ull * n <= SORTED);
-  u32 *a = merged, *b = merged + n;
-  for (u32 i = 0; i < n; i++) a[i] = (u32)n2[at + i];
+  u64 a = at, b = BEHIND + at;
   for (u32 k = 1; k < n; k *= 2) {
     for (u32 lo = 0; lo < n; lo += 2 * k) {
       const u32 mid = lo + k < n ? lo + k : n, hi = mid + k < n ? mid + k : n;
       u32 i = lo, j = mid;
-      for (u32 o = lo; o < hi; o++) b[o] = i < mid && (j == hi || !less(a[j], a[i])) ? a[i++] : a[j++];
+      for (u32 o = lo; o < hi; o++) {
+        const int c = i == mid ? -1 : j == hi ? 1 : order((u32)n2[a + j], (u32)n2[a + i]);
+        alike |= !c;
+        put_n2(b + o, n2[a + (c < 0 ? j++ : i++)]);
+      }
     }
-    u32 *t = a; a = b; b = t;
+    const u64 t = a; a = b; b = t;
   }
-  for (u32 i = 0; i < n; i++) put_n2(at + i, a[i]);
+  if (a != at) for (u32 i = 0; i < n; i++) put_n2(at + i, n2[a + i]);
 }
-NI void order(u32 n, u32 c) {
-  NEED(n + 2 < NAMES);
-  for (u32 i = 0; i < n / 2 + 1; i++) L->zeros_[i] = 0;
-  for (u32 i = 1; i <= n; i++) { NEED(namecell(i, 1) < i); heads[namecell(i, 1) + 1]++; }
-  for (u32 i = 0; i <= n; i++) heads[i + 1] += heads[i];
-  for (u32 i = 1; i <= n; i++) put_n2(heads[namecell(i, 1)]++, i);
+NI void sort(u32 n, u32 c) {
+  for (u32 i = 0; i < n + 2; i++) if (heads[i]) sethead(i, 0);
+  for (u32 i = 1; i <= n; i++) { NEED(namecell(i, 1) < i); const u64 q = namecell(i, 1) + 1; sethead(q, heads[q] + 1); }
+  for (u32 i = 0; i <= n; i++) sethead(i + 1ull, heads[i + 1] + heads[i]);
+  for (u32 i = 1; i <= n; i++) { const u64 q = namecell(i, 1), k = heads[q]; sethead(q, k + 1); put_n2(k, i); }
   for (u32 i = 0, s = 0; i <= n; i++) { if (heads[i] - s > 1) sorted(s, heads[i] - s); s = heads[i]; }
   for (u32 i = 0; i < n; i++) put_n1((u32)n2[i], i);
   for (u32 j = 0; j < c; j++) put_n3((u32)gc[16ull * j], j);
+}
+// Finds for each name with a row the first line that has it.
+NI void findtwins(u32 n, u32 ids) {
+  const cell32 *const same_ = n1 + BEHIND, *const line = n2 + BEHIND;
+  u32 mask = 15;
+  while (mask < 2 * n) mask = 2 * mask + 1;
+  for (u32 i = 0; i <= mask; i++) if (heads[i]) sethead(i, 0);
+  put_n1(BEHIND, 0);
+  for (u32 r = 1; r <= n; r++) {
+    const u32 up = same_[namecell(r, 1)], kind = (u32)namecell(r, 0), length = (u32)namecell(r, 3);
+    const P x = nb + namecell(r, 2);
+    u64 h = (u64)up << 2 | kind;
+    if (kind == 1) for (u32 i = 0; i < length; i++) h = (h ^ x[i]) * 0x100000001b3ull;
+    else h ^= namecell(r, 2) << 32;
+    h *= 0x9e3779b97f4a7c15ull;
+    u32 s = (u32)(h >> 32) & mask;
+    while (heads[s] && (same_[namecell(heads[s], 1)] != up || order(heads[s], r))) s = (s + 1) & mask;
+    if (!heads[s]) sethead(s, r);
+    put_n1(BEHIND + r, heads[s]);
+  }
+  for (u32 v = 0; v < ids; v++) if (isnamed(v)) {
+    const u32 r = ranked(v);
+    if (same_[r] == r) put_n2(BEHIND + r, v);
+    else put_nm(TWINS + v, v - line[same_[r]]);
+  }
 }
 static u32 lastname, ncs;
 static u32 constof(u32 a) { const u32 j = a <= lastname ? (u32)n3[a] : NONE; return j < ncs && gc[16ull * j] == a ? j : NONE; }
@@ -969,6 +1219,8 @@ static int stated(u32 i) {
   }
   return 0;
 }
+// Constant j is declared before constant `from`, and as in Lean.
+AI int aslean(u32 j, u32 from) { return j < from && gd[8ull * gc[16ull * j + 13] + 7] & 1; }
 static void places(u32 j, u32 o) {
   for (u32 k = 0; o && k < dw[o]; k++) { const u32 t = constof((u32)dw[o + 1 + k]); if (t != NONE) { put_gc(16ull * t + 14, j); put_gc(16ull * t + 15, k); } }
 }
@@ -988,7 +1240,7 @@ NI int records(u32 d) {
     const u64 b = 8ull * i;
     const u32 kind = (u32)gd[b], from = (u32)gd[b + 1], to = (u32)gd[b + 9], a = (u32)gc[16ull * from];
     int known = 0;
-    if (stated(i)) put_gd(b + 7, 1);
+    if (stated(i)) put_gd(b + 7, gd[b + 7] | 1);
     if (kind == IND) {
       if (a == ownid(OWN_Eq)) put_gl(148, i);
       for (u32 j = from; j < from + gd[b + 2]; j++) {
@@ -997,9 +1249,10 @@ NI int records(u32 d) {
         places(j, (u32)gc[16ull * j + 4]);
       }
     } else if (kind == QUOT) put_gl(149, 1);
-    else if (kind == AXIOM && safe(from) && (known = axiom(a))) {
-      put_gl(149 + (u32)known, 1);
-      known = known == 1 ? part[IFF] < ncs && part[EQ] < ncs : known == 2 ? part[NONEMPTY] < ncs : part[EQ] < ncs && part[QUOTIENT] < ncs;
+    else if (kind == AXIOM && gd[b + 7] & 1) {
+      known = axiom(a);
+      known = known == 1 ? aslean(part[IFF], from) && aslean(part[EQ], from) : known == 2 ? aslean(part[NONEMPTY], from) :
+        aslean(part[EQ], from) && aslean(part[QUOTIENT], from);
     }
     for (u32 j = from; j < to; j++) {
       const u64 r = 16ull * j;
@@ -1016,13 +1269,14 @@ NI int records(u32 d) {
       if (k == 7) { soil(w, use); outside = 1; }
       if (k == 6) put_cp(w, ownid(OWN_Eq));
       if (k == 4) put_cp(w, placeof((u32)gd[b + 5], lead) + 1);
+      if (k == 4 && dw[gc[r + 5]] && deepest > xb[gc[r]] && wraps((u32)cp[w] - 1)) put_xb((u32)gc[r], deepest);
       put_ck(w, k);
     }
   }
   // A name that the file declares otherwise than Lean, or not at all, counts as one it does not have.
   for (u32 i = 0; i < 6; i++) {
     const u32 a = ownid(named[i]), j = constof(a);
-    put_gl(128 + i, j != NONE && gd[8ull * gc[16ull * j + 13] + 7] ? a : PARAM);
+    put_gl(128 + i, j != NONE && gd[8ull * gc[16ull * j + 13] + 7] & 1 ? a : PARAM);
   }
   for (u32 i = 0; i < 2; i++) put_gl(6 + i, gl[129 + i]);
   return outside;
@@ -1079,49 +1333,9 @@ static int quotient(u32 j, u32 k) {
   lone = ownid(OWN_v);
   return ROW(j, 0) == ownid(pat[-2]) && dw[o] == pat[-1] && item(o, 1) == ownid(OWN_u) && (dw[o] < 2 || item(o, 2) == lone) && isterm(ROW(j, 6));
 }
-enum { K_REC = 1 << 1, ISREC = 1 << 1, IMPRED = 1 << 3, K_TYPE = 1 << 4, PROJS = 1 << 5, ETA = 1 << 6, LARGE = 1 << 7, SHARED = IMPRED | K_TYPE | LARGE, STEPS = 1000 };
-static u32 steps;
-static int always(u32 l, int zero) {
-  if (!l) return zero;
-  const u64 x = rl[l];
-  const u32 a = (u32)(x >> 31) & 0x7fffffff, b = (u32)x & 0x7fffffff, k = (u32)(x >> 62);
-  if (++steps > STEPS) return 0;
-  if (k < 2) return !k && !zero;
-  if (k == 3) return always(b, zero);
-  return zero ? always(a, 1) && always(b, 1) : always(a, 0) || always(b, 0);
-}
-static u32 body;
-static u32 binders(u32 t) {
-  for (u32 n = 0; n < STEPS; n++) { const u64 x = nd[t]; if (x >> 62 != PI) { body = t; return n; } t = (u32)x & 0x7fffffff; }
-  return NONE;
-}
-static int flagsfit(u32 j) {
-  const u32 f = ROW(j, 10), o = ROW(j, 4), n = o ? (u32)dw[o] : 0, single = dw[ROW(j, 3)] == 1 && !ROW(j, 7);
-  if (f & IMPRED && f & (LARGE | PROJS)) return 0;
-  if (f & ETA && (!(f & PROJS) || f & ISREC)) return 0;
-  if (f & PROJS && (n != 1 || ROW(j, 9))) return 0;
-  if (f & K_TYPE && !(single && n == 1 && !ROW(constof(item(o, 1)), 12))) return 0;
-  const u32 pis = binders(ROW(j, 6));
-  const u64 x = nd[body];
-  if (pis == NONE || x >> 58 != SORT) return 1;
-  if (pis != ROW(j, 8) + ROW(j, 9)) return 0;
-  const u32 l = (u32)(x >> 27) & 0x7fffffff;
-  steps = 0;
-  const int prop = always(l, 1), data = always(l, 0);
-  if (steps > STEPS || item(ROW(j, 3), 1) != ROW(j, 0)) return 1;
-  if (f & (IMPRED | K_TYPE) && !prop) return 0;
-  return !(f & LARGE) || data || (single && (!n || (n == 1 && f & (ETA | K_TYPE))));
-}
-static int endsin(u32 c, u32 j) {
-  const u32 pis = binders(ROW(c, 6));
-  if (pis == NONE) return 1;
-  u64 x = nd[body];
-  for (u32 n = 0; x >> 62 == APP; n++) { if (n == STEPS) return 1; x = nd[(u32)(x >> 31) & 0x7fffffff]; }
-  return x >> 58 == CONST && ((u32)(x >> 27) & 0x7fffffff) == ROW(j, 0) && pis == ROW(c, 8) + ROW(c, 12);
-}
+enum { K_REC = 1 << 1, ISREC = 1 << 1, IMPRED = 1 << 3, K_TYPE = 1 << 4, PROJS = 1 << 5, ETA = 1 << 6, LARGE = 1 << 7, SHARED = IMPRED | K_TYPE | LARGE };
 AI u32 left(u32 t) { return (u32)(nd[t] >> 31) & 0x7fffffff; }
 AI u32 right(u32 t) { return (u32)nd[t] & 0x7fffffff; }
-static int isvar(u32 t, u32 k) { return nd[t] == ((u64)BVAR << 58 | (u64)k << 27); }
 static int needs(u32 j, u32 a) {
   const u32 n = (u32)gl[36];
   NEED(n <= SORTED);
@@ -1135,6 +1349,27 @@ static int needs(u32 j, u32 a) {
   for (u32 i = 1, c = ROW(j, 4); c && i <= dw[c]; i++) { const u32 k = constof(item(c, i)); if (k != NONE) o |= merged[ROW(k, 6)]; }
   return o != 0;
 }
+static u32 steps;
+// Whether t names a type of `all`; 2 if the walk is too long.
+static u32 reaching(u32 t, u32 all) {
+  const u64 x = nd[t];
+  const u32 kind = (u32)(x >> 58), i = (u32)(x >> 27) & 0x7fffffff;
+  if (++steps > 1000) return 2;
+  if (kind < BVAR) { const u32 r = reaching(left(t), all); return r ? r : reaching(right(t), all); }
+  if (kind == LET) { u32 r = 0; for (u32 k = 0; !r && k < 3; k++) r = reaching((u32)lt[3ull * i + k], all); return r; }
+  return kind == PROJ ? reaching((u32)jt[3ull * i + 2], all) : kind == CONST && among(i, all);
+}
+// Whether the flag `isRec` of the block of j says that a field names one of its types.
+static int saysrec(u32 j) {
+  u32 r = 0;
+  steps = 0;
+  for (u32 i = 1, all = ROW(j, 3); i <= dw[all]; i++) for (u32 k = 1, o = ROW(constof(item(all, i)), 4); o && k <= dw[o]; k++) {
+    u32 t = constof(item(o, k));
+    if (t == NONE) return 1;
+    for (t = ROW(t, 6); !r && nd[t] >> 62 == PI; t = right(t)) r = reaching(left(t), all);
+  }
+  return r == 2 || !r == !(ROW(j, 10) & ISREC);
+}
 // Lean takes the types that list one another together. Two that do not, and need each other, have no order.
 static int circular(u32 j) {
   const u32 b = 8 * ROW(j, 13), from = (u32)gd[b + 1], to = from + (u32)gd[b + 2];
@@ -1142,10 +1377,7 @@ static int circular(u32 j) {
     if (!among(ROW(k, 0), ROW(j, 3)) && !among(ROW(j, 0), ROW(k, 3)) && needs(j, ROW(k, 0)) && needs(k, ROW(j, 0))) return 1;
   return 0;
 }
-static int sameparams(u32 j, u32 t) { return samelist(ROW(j, 5), ROW(t, 5)) && ROW(j, 8) == ROW(t, 8); }
-static int typeagrees(u32 j, u32 t, u32 all) {
-  return ofkind(ROW(t, 0), 2) && samelist(ROW(t, 3), all) && sameparams(t, j) && ROW(t, 7) == ROW(j, 7) && !((ROW(t, 10) ^ ROW(j, 10)) & SHARED);
-}
+static int typeagrees(u32 j, u32 t) { return ROW(t, 8) == ROW(j, 8) && ROW(t, 7) == ROW(j, 7) && !((ROW(t, 10) ^ ROW(j, 10)) & SHARED); }
 // k + 1 if a is the k-th name for the sort that a recursor adds: `u`, `u_1`, `u_2`; else 0.
 static u32 sortname(u32 a) {
   const u32 n = (u32)namecell(a, 3);
@@ -1164,12 +1396,7 @@ static int firstfree(u32 a, u32 p) {
   return k == lower;
 }
 static int recagrees(u32 j, u32 t) {
-  const u32 o = ROW(j, 5), p = ROW(t, 5), large = ROW(t, 10) & LARGE;
-  if (!samelist(ROW(j, 3), ROW(t, 3)) || ROW(j, 8) != ROW(t, 8) || !(ROW(j, 10) & K_REC) != !(ROW(t, 10) & K_TYPE)) return 0;
-  if (!large) return samelist(o, p) && !ROW(j, 7);
-  if (dw[o] != dw[p] + 1 || !firstfree(item(o, 1), p)) return 0;
-  for (u32 i = 1; i <= dw[p]; i++) if (item(o, i + 1) != item(p, i)) return 0;
-  return 1;
+  return !(ROW(j, 10) & K_REC) == !(ROW(t, 10) & K_TYPE) && (ROW(t, 10) & LARGE ? firstfree(item(ROW(j, 5), 1), ROW(t, 5)) : dw[ROW(j, 5)] == dw[ROW(t, 5)] && !ROW(j, 7));
 }
 static int unsafetype(u32 a) { const u32 t = constof(a); return t != NONE && ROW(t, 1) == 2 && !safe(t); }
 // Whether every block stands as its own lists say, each type and constructor in its place, with all its recursors, none of them unsafe, and the
@@ -1193,27 +1420,20 @@ static int regular(void) {
   }
   return !quotients || quotients == 4;
 }
-enum { LINES = LOOKED >> 4 };
-static u32 reach[LINES];  // by term of the file, how many binders it wants around it; later the types of the binders around a term
-#include "recs.h"
+// Whether a variable of the term has no binder; a term that no table has yet counts as closed.
+static int loose(u32 t) { return (u32)mk[t] << 1; }
+#define SOUND(c) do { if (UNLIKELY(!(c))) { fault(); return; } } while (0)
 NI void faults(void) {
-  for (u32 i = 1; i < lastname; i++) NEED(namecell((u32)n2[i - 1], 1) != namecell((u32)n2[i], 1) || less((u32)n2[i - 1], (u32)n2[i]));
+  for (u32 i = 1; i < lastname; i++) NEED(namecell((u32)n2[i - 1], 1) != namecell((u32)n2[i], 1) || order((u32)n2[i - 1], (u32)n2[i]) < 0);
   for (u32 j = 0; j < ncs; j++) SOUND(constof(ROW(j, 0)) == j);
   for (u32 j = 0; j < ncs; j++) if (safe(j)) {
-    for (u32 k = 0; ROW(j, 1) == 4 && k < ROW(j, 7); k++) {
-      const u64 g = 4ull * (ROW(j, 4) + k);
-      const u32 c = constof((u32)gr[g]);
-      SOUND(c == NONE || (ROW(c, 1) == 3 && gr[g + 1] == ROW(c, 12)));
-    }
     const u32 a = ROW(j, 0), kind = ROW(j, 1), all = ROW(j, 3), ctors = ROW(j, 4);
+    SOUND(!loose((u32)ct[j + 1]) && (ck[j + 1] == 6 || !cp[j + 1] || !loose((u32)cp[j + 1] - 1)));
     if (kind == 2) {
-      SOUND(!nosort(j) && !repeats(ROW(j, 5)) && among(a, all) && (dw[all] == 1 || !(ROW(j, 10) & K_TYPE)));
-      for (u32 i = 1; i <= dw[all]; i++) { const u32 t = constof(item(all, i)); SOUND(t != NONE && typeagrees(j, t, all)); }
-      for (u32 i = 1; ctors && i <= dw[ctors]; i++) {
-        const u32 c = constof(item(ctors, i));
-        SOUND(ofkind(item(ctors, i), 3) && ROW(c, 3) == a && ROW(c, 9) == i - 1 && sameparams(c, j) && endsin(c, j));
-      }
-      SOUND(flagsfit(j) && !circular(j));
+      SOUND(!nosort(j) && !repeats(ROW(j, 5)));
+      for (u32 i = 1; i <= dw[all]; i++) { const u32 t = constof(item(all, i)); SOUND(t != NONE && typeagrees(j, t)); }
+      for (u32 i = 1; ctors && i <= dw[ctors]; i++) SOUND(ofkind(item(ctors, i), 3));
+      SOUND((!(ROW(j, 10) & ETA) || (ROW(j, 10) & (PROJS | ISREC)) == PROJS) && saysrec(j) && !circular(j));
     } else if (kind == 3) { NEED(!unsafetype(all)); SOUND(ofkind(all, 2) && among(a, ROW(constof(all), 4))); }
     else {
       NEED(kind != 4 || !all || !dw[all] || !unsafetype(item(all, 1)));
@@ -1223,37 +1443,35 @@ NI void faults(void) {
     }
     if (kind != 5 && gl[149]) for (u32 k = OWN_Quot; k <= OWN_Quot_ind; k++) SOUND(a != ownid(k));
   }
-  for (u32 i = 0; i < gl[146]; i++) if (gd[8ull * i] == IND) SOUND(!otherblock(i));
-  SOUND(!mistyped());
 }
 
 static u32 seen;
 // The first node of the run that names a constant of its own record or a later one, and the last constant so named.
 static u32 early, late;
 AI u8 soiled(u32 id) { return id >= first ? own[id - first] : tainted[rank(id)]; }
-static u8 naming(u32 a, u32 i) {
+static u8 naming(u32 a, u32 at) {
   const u32 j = isnamed(a) ? constof(ranked(a)) : NONE;
   if (j == NONE) return 0;
-  if (j >= gd[8ull * seen + 1]) { if (i < early) early = i; if (j > late) late = j; }
+  if (j >= gd[8ull * seen + 1]) { if (at < early) early = at; if (j > late) late = j; }
   return co[j + 1] != 0;
 }
-static void taint(u32 i) {
+static void taint(u32 i, u32 at) {
   const u64 x = raw[i];
   const u32 kind = (u32)(x >> 58), a = (u32)(x >> 27) & (NODES - 1);
   u8 o = 0;
-  if (LIKELY(kind < BVAR)) o = soiled((u32)(x >> 31) & 0x7fffffff) | soiled((u32)x & 0x7fffffff);
-  else if (kind == CONST) o = naming((u32)(x >> 27) & 0x7fffffff, i);
+  if (LIKELY(kind < BVAR)) o = soiled(part1(i)) | soiled(part2(i));
+  else if (kind == CONST) o = naming((u32)(x >> 27) & 0x7fffffff, at);
   else if (kind == LET) o = soiled(tri[a].a) | soiled(tri[a].b) | soiled(tri[a].c);
-  else if (kind == PROJ) o = soiled(tri[a].c) | naming(tri[a].a, i);
+  else if (kind == PROJ) o = soiled(tri[a].c) | naming(tri[a].a, at);
   own[i] = o;
   const u32 id = first + i;
-  if (o && rb[id >> 5] >> (id & 31) & 1) tainted[rank(id)] = 1;
+  if (o && rb[id >> 5] >> (id & 31) & 1) settaint(rank(id), 1);
 }
-static void taintnode(void) { taint(have - 1); }
-static void taintdecl(void) {
-  const u32 *d = decls[ndec - 1];
+// `at` is the place in `walk`, or that of the next node if there is no walk.
+static void taintdecl(u32 i, u32 at) {
+  const u32 *d = decls[i], end = constend(i);
   u8 o = d[0] >= OPAQUE ? soiled(d[5]) : 0;
-  for (u32 j = d[1]; j < ncon; j++) {
+  for (u32 j = d[1]; j < end; j++) {
     o |= soiled(consts[j][6]);
     if (consts[j][1] == 4) for (u32 k = 0; k < consts[j][7]; k++) o |= soiled(rules[consts[j][4] + k][2]);
   }
@@ -1261,7 +1479,7 @@ static void taintdecl(void) {
   const u32 to = (u32)gd[b + 9];
   if (o) {
     for (u32 j = (u32)gd[b + 1]; j < to; j++) put_co(j + 1, 1);
-    for (u32 i = early; i < have; i++) taint(i);
+    for (u32 s = early; s < at; s++) { const u32 v = arranged ? walk[s] : s; if (v < NODES) taint(v, s); }
   }
   if (late < to) { early = NONE; late = 0; }
 }
@@ -1272,89 +1490,17 @@ NI void outsides(void) {
     const P p = reading(r);
     first = run[r].node;
     early = NONE; late = 0;
+    reads = r;
+    arranged = run[r].mixed;
     secondlines(p, end);
+    if (!arranged) continue;
+    arrange();
+    for (u32 s = 0; s < walks; s++) if (walk[s] < NODES) taint(walk[s], s); else taintdecl(walk[s] - NODES, s);
   }
 }
 
 #include "hints.h"
-// Names, levels and terms are numbered in order, names and levels from 1 and terms from 0. Lean's reader refuses any other number, and any reference to
-// a number that no earlier line has. What a number refers to follows from its key alone. No declaration may have a variable without a binder either.
-enum { TO_NAME, TO_LEVEL, TO_TERM, TO_BODY, ITSELF, INDEX = 7, NOREF };
-static u32 due[3];
-static u32 refers(P p) {
-  switch (p[0]) {
-    case 'a': return IS(p, "all\"") ? TO_NAME : IS(p, "arg\"") ? TO_TERM : NOREF;
-    case 'b': return IS(p, "body\"") ? TO_BODY : IS(p, "bvar\"") ? INDEX : NOREF;
-    case 'c': return IS(p, "ctor\"") || IS(p, "ctors\"") ? TO_NAME : NOREF;
-    case 'e': return IS(p, "expr\"") ? TO_TERM : NOREF;
-    case 'f': return IS(p, "fn\"") ? TO_TERM : NOREF;
-    case 'i': return IS(p, "in\"") ? ITSELF + TO_NAME : IS(p, "il\"") ? ITSELF + TO_LEVEL : IS(p, "ie\"") ? ITSELF + TO_TERM : IS(p, "imax\"") ? TO_LEVEL : IS(p, "induct\"") ? TO_NAME : NOREF;
-    case 'l': return IS(p, "levelParams\"") ? TO_NAME : NOREF;
-    case 'm': return IS(p, "max\"") ? TO_LEVEL : NOREF;
-    case 'n': return IS(p, "name\"") ? TO_NAME : NOREF;
-    case 'p': return IS(p, "pre\"") || IS(p, "param\"") ? TO_NAME : NOREF;
-    case 'r': return IS(p, "rhs\"") ? TO_TERM : NOREF;
-    case 's': return IS(p, "succ\"") || IS(p, "sort\"") ? TO_LEVEL : IS(p, "struct\"") ? TO_TERM : NOREF;
-    case 't': return IS(p, "type\"") ? TO_TERM : IS(p, "typeName\"") ? TO_NAME : NOREF;
-    case 'u': return IS(p, "us\"") ? TO_LEVEL : NOREF;
-    case 'v': return IS(p, "value\"") ? TO_TERM : NOREF;
-    default: return NOREF;
-  }
-}
-static int quotword(P p) { return IS(p, ":\"type\"") || IS(p, ":\"ctor\"") || IS(p, ":\"lift\"") || IS(p, ":\"ind\""); }
-AI P little(P p, u32 *n) { u32 x = 0, k = 0; for (; digit(*p); p++, k++) x = 10 * x + (*p - '0'); *n = x; return k && k < 10 ? p : 0; }
-AI P appline(P p, u32 *a, u32 *f, u32 *i) {
-  if (!IS(p, "{\"app\":{\"arg\":") || !(p = little(p + LEN("{\"app\":{\"arg\":"), a))) return 0;
-  if (!IS(p, ",\"fn\":") || !(p = little(p + LEN(",\"fn\":"), f))) return 0;
-  if (!IS(p, "},\"ie\":") || !(p = little(p + LEN("},\"ie\":"), i))) return 0;
-  return IS(p, "}\n") ? p + 2 : 0;
-}
-static void numbered(P p, P e) {
-  due[0] = due[1] = 1;
-  u32 ref = NOREF, mine = NOREF, pair = 0;  // `pair`: the levels that a `max` or `imax` still wants, plus one
-  u32 far = 0;                              // how many binders the terms of the line want around them
-  int unchecked = 0;                        // whether Lean's checker leaves the line out
-  for (p = lineend(p) + 1; p < e;) {
-    u32 a, f, i;
-    P q;
-    while (p[-1] == '\n' && p < e && (q = appline(p, &a, &f, &i)) && i == due[TO_TERM] && a < i && f < i && i < LINES) {
-      reach[i] = reach[a] > reach[f] ? reach[a] : reach[f]; due[TO_TERM]++; p = q;
-    }
-    if (p >= e) break;
-    if (*p == '"') {
-      const P from = ++p;
-      for (; *p != '"'; p++) p += *p == '\\';
-      if (*++p == ':') {
-        if (IS(from, "data\"")) return;
-        if (IS(from, "kind\"") && !quotword(p)) refused(__LINE__);
-        if (IS(from, "max\"") || IS(from, "imax\"")) pair = 3;
-        unchecked |= IS(from, "isUnsafe\":t") || (IS(from, "safety\"") && !IS(from, "safety\":\"s"));
-        ref = refers(from);
-      }
-    } else if (digit(*p)) {
-      u64 n = 0;
-      for (; digit(*p); p++) if (n < NONE) n = 10 * n + (*p - '0');
-      if (ref < ITSELF) {
-        const u32 to = ref == TO_BODY ? TO_TERM : ref;
-        if (n >= due[to] || pair == 1) refused(__LINE__);
-        pair -= pair > 1;
-        if (to == TO_TERM) { const u32 x = reach[n], y = x - (ref == TO_BODY && x); if (y > far) far = y; }
-      } else if (ref == INDEX) { far = n < 1u << 31 ? (u32)n + 1 : 1u << 31; distant |= n >= 16383; }
-      else if (ref != NOREF) { mine = ref - ITSELF; if (n != due[mine]) refused(__LINE__); }
-    } else if (*p++ == '\n') {
-      if (pair > 1) refused(__LINE__);
-      if (mine == TO_TERM) { NEED(due[mine] < LINES); reach[due[mine]] = far; }
-      else if (mine == NOREF && far && !unchecked) refused(__LINE__);
-      if (mine != NOREF) due[mine]++;
-      ref = mine = NOREF; pair = far = 0; unchecked = 0;
-    }
-  }
-}
-static int printed(P p, P e) {
-  u32 a, f, i;
-  for (P q; p < e; p = q) if (!(q = appline(p, &a, &f, &i))) { q = asis(p, DEPTH); if (!q || *q++ != '\n') return 0; }
-  return 1;
-}
+#include "lists.h"
 #define FORMAT "\"format\":{\"version\":\"3."
 static u32 version(u64 size) {
   u64 n = got(0, size <= LOOKED ? size : 1 << 18);
@@ -1362,16 +1508,16 @@ static u32 version(u64 size) {
   NEED(n);
   for (P p = tx; *p != '\n'; p++) if (IS(p, FORMAT "2.0\"")) certain = size <= LOOKED;
   P text = tx, e = tx + n;
-  if (!printed(tx, e)) {
-    if (!formed(tx, e)) { odd = 1; put_rc(1ull << 31, 1); }
+  const P at = printed(tx, e);
+  if (at < e) {
+    if (!formed(tx, at, e)) { odd = 1; put_rc(1ull << 31, 1); }
+    cleanto = n;
     text = clean; e = clean + form;
   }
-  const int whole = n == size;
   for (P p = text; *p > '\n'; p++) {
     const u32 known = IS(p, FORMAT "2.0\"") ? 320 : IS(p, FORMAT "1.") ? 310 : 0;
     if (!known) continue;
     certain = known == 320 && size <= LOOKED;
-    if (whole) numbered(text, e);
     return known;
   }
   return 0;
@@ -1389,8 +1535,11 @@ void loader(void) {
   cuts(size);
   foldends();
   foresee();
+  const Run *z;
+again:
   runs();
-  const Run *z = &run[nruns];
+  z = &run[nruns];
+  if (UNLIKELY(crossed)) { join(); undo(z->node, z->name); goto again; }
   lastname = keptnames; ncs = allc;
   put_gl(35, z->level); put_gl(157, z->level); put_gl(137, size); put_gl(144, lastname);
   nodes();
@@ -1402,11 +1551,12 @@ void loader(void) {
     put_cu(r + 1, r < nruns ? q->from : size);
     put_pt(5 * r, q->node); put_pt(5 * r + 1, rank(q->node)); put_pt(5 * r + 2, q->name); put_pt(5 * r + 3, q->level); put_pt(5 * r + 4, q->decl);
   }
-  order(lastname, ncs);
+  sort(lastname, ncs);
+  if (UNLIKELY(alike) && !twins) { findtwins(lastname, z->name); undo(z->node, z->name); twins = 1; goto again; }
   const int outside = records(z->decl);
   if (certain) faults();
   if (outside) outsides();
+  lists();
   hints();
-  if (!regular()) put_gl(258, IRREGULAR);
   start();
 }

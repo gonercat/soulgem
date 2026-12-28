@@ -72,6 +72,7 @@ for no,l in enumerate(moves(bits(open(a[1]).read())),1):
     t=l.split('#',1)[0].strip()
     if t and not t.endswith(':') and t[0]!='.' and '"' not in t:
         p=t.split(None,1); o=[opnd(x) for x in split(p[1])] if len(p)>1 else []; op=p[0]
+        if op.startswith('bt') and o[-1][0]=='m': bad.append((no,'no such instruction in the processor model',t))
         if any(x[0]=='m' and x[2]=='rsp' and op.startswith('lea') and o[-1][1]!='rsp' for x in o): bad.append((no,'address of a local',t))
         if op.startswith('lea') and o[-1][1]=='rsp': st['lea rsp']+=1
         if op.startswith('mov') and o[0][:2]==('r','rsp') and o[-1][:2]!=('r','rsp'): bad.append((no,'copy of rsp',t))

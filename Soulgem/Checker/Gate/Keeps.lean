@@ -10,26 +10,21 @@ open RO
 
 /-! ### The program
 
-112 is the declaration, 113 their number, 114 the declaration of `Eq`, and 116 to 118 are not zero if the file has the
-first, second and third standard axiom. 119 is the first constant, 120 its first level parameter and 121 its name. 122
-is 1 if the declaration is stated as Lean does. Array 129 claims it of a declaration, for other tests. -/
+112 is the declaration, 113 their number and 114 the declaration of `Eq`. 119 is the first constant, 120 its first level
+parameter and 121 its name. 122 is 1 if the declaration is stated as Lean does; array 129 has the same for later tests. -/
 
 def anyOf {α : Type} (p : α → Cnd) (l : List α) : Cnd := l.foldr (fun a c => .or (p a) c) (is (.lit 0) 1)
 def allOf {α : Type} (p : α → Cnd) (l : List α) : Cnd := l.foldr (fun a c => .and (p a) c) (is (.lit 0) 0)
 
-def axiomNeeds : List (Name × Nat × List Name) :=
-  [(`propext, 116, [`propext, `Iff, `Eq]), (`Classical.choice, 117, [`Classical.choice, `Nonempty]),
-    (`Quot.sound, 118, [`Quot.sound, `Quot, `Quot.mk, `Eq])]
-
 def recordOf (s : File.Stated) (v : Version) : Option Decl :=
   match s with
   | .type (c :: _) => if same c.name `False then some (block (falseRaw v)) else if same c.name `Nat then some (block (natRaw v))
-    else if same c.name `Eq then some (block (eqRaw v)) else if same c.name `Iff then some (block (iffRaw v))
-    else if same c.name `Nonempty then some (block (nonemptyRaw v)) else none
+    else if same c.name `Eq then some (block (eqRaw v `v)) else if same c.name `Iff then some (block (iffRaw v))
+    else if same c.name `Nonempty then some (block (nonemptyRaw v `v)) else none
   | .axiom c => if same c.name `propext then some (.axiom ⟨`propext, [], propextRaw⟩ false)
-    else if same c.name `Classical.choice then some (.axiom ⟨`Classical.choice, [`u], choiceRaw⟩ false)
+    else if same c.name `Classical.choice then some (.axiom ⟨`Classical.choice, [`v], choiceRaw `v⟩ false)
     else if same c.name `Quot.sound ∧ legacySort c.type = v.legacy then
-      some (.axiom ⟨`Quot.sound, [`u], quotSoundRaw v⟩ false) else none
+      some (.axiom ⟨`Quot.sound, [`v], quotSoundRaw v `v⟩ false) else none
   | _ => none
 where
   block (b : RawBlock) : Decl := .inductive b.types b.ctors b.recs
@@ -45,7 +40,7 @@ def isQuot : File.Stated → Bool | .quot _ => true | _ => false
 
 def statedOk (s : File.Stated) : Stmt :=
   .ite (isName (firstName s) (v 121)) (test (v 112) (isStated isFirst s) ;; .ite (is (v 130) 1)
-    (test (v 112) (restOf (recordOf s)) ;; RO.need (is (v 130) 1) ;; .set 122 (.lit 1)) .skip) .skip
+    (test (v 112) (restOf (levelT s) (recordOf s)) ;; RO.need (is (v 130) 1) ;; .set 122 (.lit 1)) .skip) .skip
 
 def quotOk (c : Name) : Stmt :=
   .ite (isName c (v 121)) (test (v 112) (quotT c) ;; RO.need (is (v 130) 1) ;; .set 123 (.lit 1) ;;
@@ -54,17 +49,12 @@ def quotOk (c : Name) : Stmt :=
 def eqOk : Cnd :=
   .and (.lt (v 114) (v 113)) (.and (.not (is (.peek 129 (v 114)) 0)) (isName `Eq (.peek 66 (.peek 94 (v 114)))))
 
-def axiomOk : Cnd :=
-  .or (.not (is (.peek 93 (v 112)) 0)) (.or (is (.peek 70 (v 119)) 0) (.and
-    (allOf (fun x => .or (.not (isName x.1 (v 121))) (.not (is (v x.2.1) 0))) axiomNeeds)
-    (.or (.not (anyOf (fun x => isName x.1 (v 121)) axiomNeeds)) (is (v 122) 1))))
-
 def declOk : Stmt :=
   .set 119 (.peek 94 (v 112)) ;; .set 120 (.peek 73 (.peek 87 (v 119))) ;; .set 121 (.peek 66 (v 119)) ;;
   .set 122 (.lit 0) ;; .set 123 (.lit 0) ;;
   .ite (is (.peek 93 (v 112)) 1) (each quotNames quotOk ;; RO.need (.and (is (v 123) 1) eqOk))
     (each (ownStated.filter (!isQuot ·)) statedOk) ;;
-  RO.need (.and axiomOk (.or (is (.peek 129 (v 112)) 0) (is (v 122) 1)))
+  RO.need (.or (.eq (.peek 129 (v 112)) (v 122)) (.and (is (.peek 93 (v 112)) 1) (is (.peek 129 (v 112)) 0)))
 
 def decls : Stmt := forAll 112 (v 113) declOk
 
@@ -122,21 +112,21 @@ theorem block_of_decl (hP : f.IsTable Φ) {t : IndType} {cs : List Ctor} {rs : L
     simp [ha, ht, Info.type?, hc, h1]
   simp [Info.lines, ha, hb]
 
-theorem keeps_of_exact (hP : f.IsTable Φ) {d : Decl} (hd : d ∈ f.decls) (h : d ∈ ownDecls Φ.version) :
+theorem keeps_of_exact (hP : f.IsTable Φ) {d : Decl} (hd : d ∈ f.decls) {p : Name} (h : d ∈ ownDecls Φ.version p) :
     Φ.keeps d := by
   have ax {c : Const} (hd : .axiom c false ∈ f.decls) : Φ.decl c.name = some (.axiom c.params c.type) :=
     (hP.plain (File.mem_safe.mpr (List.mem_flatMap.mpr ⟨_, hd, .head _⟩))).1
-  have done {q : Name} {r : RawDecl} (h : Φ.decl q = some r) (hf : Φ.fixed q = some r)
+  have done {q : Name} {r : RawDecl} (h : Φ.decl q = some r) (hf : fixedRecord Φ.version r.level q = some r)
       (hn : ∀ x ∈ d.consts, x.name ∈ r.declares q) : Φ.keeps d := fun x hx => by
-    rw [Φ.home_of_declares h (hn x hx), h, hf]
+    rw [Φ.home_of_declares h (hn x hx)]; exact Table.fixed_of h hf
   simp only [ownDecls, List.map_cons, List.map_nil, List.cons_append, List.nil_append, List.mem_cons,
     List.not_mem_nil, or_false] at h
   rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-  · exact done (ax hd) (by simp [Table.fixed, fixedRecord]) (by simp [Decl.consts, RawDecl.declares])
-  · exact done (ax hd) (by simp [Table.fixed, fixedRecord]) (by simp [Decl.consts, RawDecl.declares])
-  · exact done (ax hd) (by simp [Table.fixed, fixedRecord]) (by simp [Decl.consts, RawDecl.declares])
+  · exact done (ax hd) (by simp [fixedRecord, RawDecl.level]) (by simp [Decl.consts, RawDecl.declares])
+  · exact done (ax hd) (by simp [fixedRecord, RawDecl.level]) (by simp [Decl.consts, RawDecl.declares])
+  · exact done (ax hd) (by simp [fixedRecord, RawDecl.level]) (by simp [Decl.consts, RawDecl.declares])
   all_goals
-    exact done (block_of_decl hP hd rfl rfl rfl rfl) (by simp [Table.fixed, fixedRecord]; rfl)
+    exact done (block_of_decl hP hd rfl rfl rfl rfl) (by simp [fixedRecord, RawDecl.level]; rfl)
       (by simp [Decl.consts, RawDecl.declares, RawBlock.names, recNames, RawBlock.nnested, eqRaw, iffRaw,
         nonemptyRaw, natRaw, falseRaw])
 
@@ -153,30 +143,23 @@ theorem keeps_quot (hP : f.IsTable Φ) (hq : ∀ q ∈ f.quots, q.1.name ∈ quo
   simp [Table.fixed, fixedRecord]
 
 theorem recordOf_spec {s : File.Stated} (hs : s ∈ ownStated) {v : Version} {d : Decl} (h : recordOf s v = some d) :
-    d ∈ ownDecls v ∧ plainD d ∧ (∀ u, paramOf (some d) = some u → own u) ∧
-      ∀ p, (∀ u, paramOf (some d) = some u → p = u) → File.stated d = some (renS (fun _ => p) s) := by
-  have own' : ∀ v, ∀ d ∈ ownDecls v, plainD d ∧ ∀ u ∈ (paramOf (some d)).toList, own u := by
-    intro v; cases v <;> decide +kernel
-  have key : d ∈ ownDecls v ∧ ∀ p, (∀ u, paramOf (some d) = some u → p = u) → File.stated d = some (renS (fun _ => p) s) := by
-    simp only [ownStated, File.usual, List.cons_append, List.nil_append, List.drop_succ_cons, List.drop_zero,
-      List.take_succ_cons, List.take_zero, List.mem_cons, List.not_mem_nil, or_false] at hs
-    rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> cases v <;>
-      first
-      | (cases h; done)
-      | (cases h
-         refine ⟨by simp [ownDecls, recordOf.block], fun p hp => ?_⟩
-         first
-         | rfl
-         | (obtain rfl := hp _ rfl; rfl))
-  have := own' v d key.1
-  exact ⟨key.1, this.1, fun u hu => this.2 u (by simp [hu]), key.2⟩
+    plainD d ∧ ∀ p, renD (renOf s p) d ∈ ownDecls v p ∧ File.stated (renD (renOf s p) d) = some (renS (fun _ => p) s) := by
+  simp only [ownStated, File.usual, List.cons_append, List.nil_append, List.drop_succ_cons, List.drop_zero,
+    List.take_succ_cons, List.take_zero, List.mem_cons, List.not_mem_nil, or_false] at hs
+  rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> cases v <;>
+    first
+    | (cases h; done)
+    | (cases h
+       refine ⟨by decide +kernel, fun p => ⟨?_, by rfl⟩⟩
+       simp only [ownDecls, List.map_cons, List.map_nil, List.cons_append, List.nil_append, List.mem_cons]
+       repeat first | exact .inl rfl | refine .inr ?_)
 
 structure DeclGood (z : Scr) (l : Loc) (n : Nat) (N : Nat → Name) (v : Version) (i : Word) (d : Decl) : Prop where
   quot : ∀ c k, d = .quot c k → fixedQuot v (c, k) ∧ l 114 < l 113 ∧ z 129 (l 114) ≠ 0 ∧
     ((z 66 (z 94 (l 114))).toNat ≤ n → N (z 66 (z 94 (l 114))).toNat = `Eq)
-  exact : d.usual → (∃ c k, d = .quot c k) ∨ d ∈ ownDecls v
-  «axiom» : ∀ c, d = .axiom c false → ∀ x ∈ axiomNeeds, c.name = x.1 → d.usual ∧ l x.2.1 ≠ 0
+  exact : d.usual → (∃ c k, d = .quot c k) ∨ ∃ p, d ∈ ownDecls v p
   flag : z 129 i ≠ 0 → d.usual
+  unflagged : z 129 i = 0 → z 93 i ≠ 1 → ¬ d.usual
 
 variable {m : Mem} {z : Scr} {l : Loc} {n : Nat} {N : Nat → Name}
 
@@ -220,14 +203,14 @@ variable (hC : Coded z n N) (h73 : ∀ a, (z 73 a).toNat ≤ n)
 include hC h73 hi hv
 
 def During (l0 : Loc) (v' : Version) (d : Decl) (l : Loc) : Prop :=
-  (∀ x < 130, x ≠ 122 → x ≠ 123 → l x = l0 x) ∧ (l 122 = 1 → d.usual) ∧
+  (∀ x < 130, x ≠ 122 → x ≠ 123 → l x = l0 x) ∧ (l 122 ≠ 0 → d.usual) ∧
     (l 123 = 1 → ∀ c k, d = .quot c k → fixedQuot v' (c, k))
 
 theorem statedOk_ok {l0 : Loc} {i : Word} {d : Decl} (h12 : l0 112 = i) (h20 : l0 120 = z 73 (z 87 (z 94 i)))
     (h21 : l0 121 = z 66 (z 94 i)) (h1 : StatedAt m z n N i d) (h2 : DeclAt m z n N i d) {s : File.Stated}
     (hs : s ∈ ownStated) (hl : During l0 v' d l) :
     (statedOk s).wp T (fun m' z' l' => m' = m ∧ z' = z ∧ During l0 v' d l' ∧
-      (File.stated d = some (renS (fun _ => N (l0 120).toNat) s) → d ∈ ownDecls v')) m z l := by
+      (File.stated d = some (renS (fun _ => N (l0 120).toNat) s) → (∃ p, d ∈ ownDecls v' p) ∧ l' 122 ≠ 0) ∧ (l 122 ≠ 0 → l' 122 ≠ 0)) m z l := by
   have o : ∀ s ∈ ownStated, own (firstName s) ∧ constsS s ≠ [] := by
     have : ∀ s ∈ ownStated, own (firstName s) ∧ (constsS s).isEmpty = false := by decide +kernel
     exact fun s hs => ⟨(this s hs).1, fun e => by have := (this s hs).2; simp [e] at this⟩
@@ -238,8 +221,8 @@ theorem statedOk_ok {l0 : Loc} {i : Word} {d : Decl} (h12 : l0 112 = i) (h20 : l
   have le0 : (l0 120).toNat ≤ n := h20 ▸ h73 _
   have skip (h' : File.stated d ≠ some (renS (fun _ => N (l0 120).toNat) s)) : Stmt.skip.wp T (fun m' z' l' =>
       m' = m ∧ z' = z ∧ During l0 v' d l' ∧
-        (File.stated d = some (renS (fun _ => N (l0 120).toNat) s) → d ∈ ownDecls v')) m z l :=
-    wp_skip.mpr ⟨rfl, rfl, hl, fun h => absurd h h'⟩
+        (File.stated d = some (renS (fun _ => N (l0 120).toNat) s) → (∃ p, d ∈ ownDecls v' p) ∧ l' 122 ≠ 0) ∧ (l 122 ≠ 0 → l' 122 ≠ 0)) m z l :=
+    wp_skip.mpr ⟨rfl, rfl, hl, fun h => absurd h h', id⟩
   rw [statedOk, wp_ite]
   refine ⟨fun _ => ?_, fun hn => skip fun h => ?_⟩
   · rw [wp_seq]
@@ -253,7 +236,7 @@ theorem statedOk_ok {l0 : Loc} {i : Word} {d : Decl} (h12 : l0 112 = i) (h20 : l
     have dur1 : During l0 v' d l1 := ⟨fun x hx a b => (k1 x hx).trans (low x hx a b), by rw [k1 122 (by omega)]; exact hl.2.1,
       by rw [k1 123 (by omega)]; exact hl.2.2⟩
     simp only [wp_ite, wp_seq, wp_set, wp_test, is, Cnd.holds, v, Exp.eval]
-    refine ⟨fun h130 => ?_, fun h130 => ⟨rfl, rfl, dur1, fun h => absurd (k2.mpr h) h130⟩⟩
+    refine ⟨fun h130 => ?_, fun h130 => ⟨rfl, rfl, dur1, fun h => absurd (k2.mpr h) h130, by change _ → l1 122 ≠ 0; rw [k1 122 (by omega)]; exact id⟩⟩
     have st := k2.mp h130
     refine wp_mono (fun m2 z2 l2 ⟨e1, e2, k3, k4⟩ => ?_) test_ok
     subst e1 e2
@@ -264,7 +247,7 @@ theorem statedOk_ok {l0 : Loc} {i : Word} {d : Decl} (h12 : l0 112 = i) (h20 : l
     rw [e112'] at k4
     have rest := k4.mp h130'
     have us := usual_of_stated hs st
-    refine ⟨by trivial, by trivial, ⟨fun x hx a b => ?_, fun _ => us, ?_⟩, fun _ => ?_⟩
+    refine ⟨by trivial, by trivial, ⟨fun x hx a b => ?_, fun _ => us, ?_⟩, fun _ => ⟨?_, by simp [updL]⟩, fun _ => by simp [updL]⟩
     · exact (updL_ne a).trans ((k3 x hx).trans (dur1.1 x hx a b))
     · exact fun h => dur1.2.2 (((updL_ne (by omega)).trans (k3 123 (by omega))).symm.trans h)
     · cases hr : recordOf s v' with
@@ -272,13 +255,14 @@ theorem statedOk_ok {l0 : Loc} {i : Word} {d : Decl} (h12 : l0 112 = i) (h20 : l
         simp only [restOf, and_holds, byFormat_holds hv, hr, kindOf, kindT, Tst.holds] at rest
         exact rest.1.elim
       | some r =>
-        obtain ⟨r1, r2, r3, r4⟩ := recordOf_spec hs hr
+        obtain ⟨r1, r2⟩ := recordOf_spec hs hr
         have ep : (seen l1 0) 120 = l0 120 := by simp [seen, dur1.1]
-        have hp : ∀ u, paramOf (some r) = some u → N (l0 120).toNat = u := fun u hu => by
-          rw [← ep]
-          exact rest_param hC hv (by rw [hr]; exact hu) (r3 u hu) (by rw [ep]; exact le0) rest
-        rw [rest_eq hC h73 hv hr r2 h2 (st.trans (r4 _ hp).symm) rest]
-        exact r1
+        have lev : Params m2 z2 (seen l1 0) n N (levelT s) (renOf s (N (l0 120).toNat)) levels := by
+          unfold levelT renOf
+          split
+          · rw [← ep]; exact level_params hC hi (by rw [ep]; exact le0)
+          · exact nameParams hC (by decide)
+        exact ⟨_, rest_eq hC h73 lev hv hr r1 h2 (st.trans (r2 _).2.symm) rest ▸ (r2 _).1⟩
   · obtain ⟨f1, f2⟩ := firstName_at h1 h (nc _)
     rw [firstName_ren] at f2
     have e : (v 121).eval m z l = z 66 (z 94 i) := by simp [v, Exp.eval, low, h21]
@@ -327,26 +311,23 @@ theorem declOk_ok {d : Decl} (h1 : StatedAt m z n N (l 112) d) (h2 : DeclAt m z 
   have e20 : L 120 = z 73 (z 87 (z 94 (l 112))) := by subst hL; simp [updL, v, Exp.eval]
   have e21 : L 121 = z 66 (z 94 (l 112)) := by subst hL; simp [updL, v, Exp.eval]
   have e22 : L 122 = 0 ∧ L 123 = 0 := by subst hL; simp [updL, Exp.eval]
-  have start : During L v' d L := ⟨fun _ _ _ _ => rfl, by rw [e22.1]; exact fun h => absurd h (by decide),
+  have start : During L v' d L := ⟨fun _ _ _ _ => rfl, by rw [e22.1]; exact fun h => absurd rfl h,
     by rw [e22.2]; exact fun h => absurd h (by decide)⟩
   have finish {l1 : Loc} (dur : During L v' d l1) (hq : ∀ c k, d = .quot c k → fixedQuot v' (c, k) ∧ l 114 < l 113 ∧
       z 129 (l 114) ≠ 0 ∧ ((z 66 (z 94 (l 114))).toNat ≤ n → N (z 66 (z 94 (l 114))).toNat = `Eq))
-      (he : d.usual → (∃ c k, d = .quot c k) ∨ d ∈ ownDecls v') :
-      (RO.need (.and axiomOk (.or (is (.peek 129 (v 112)) 0) (is (v 122) 1)))).wp T
+      (he : d.usual → (∃ c k, d = .quot c k) ∨ ∃ p, d ∈ ownDecls v' p) (hu : z 93 (l 112) ≠ 1 → d.usual → l1 122 ≠ 0) :
+      (RO.need (.or (.eq (.peek 129 (v 112)) (v 122)) (.and (is (.peek 93 (v 112)) 1) (is (.peek 129 (v 112)) 0)))).wp T
         (fun m' z' l' => m' = m ∧ z' = z ∧ (∀ x < 119, l' x = l x) ∧ DeclGood z l n N v' (l 112) d) m z l1 := by
     have at' (x : Nat) (hx : x < 119) : l1 x = l x := (dur.1 x (by omega) (by omega) (by omega)).trans (low x hx)
     rw [wp_test]
-    simp only [axiomOk, Cnd.holds, allOf_holds, anyOf_holds, is, Exp.eval, v, at' 112 (by omega), dur.1 119 (by omega) (by omega) (by omega), e19]
-    refine fun ⟨a1, a2⟩ => ⟨by trivial, by trivial, at', hq, he, fun c hc x hx hn => ?_, fun h => dur.2.1 (a2.resolve_left h)⟩
-    subst hc
-    have o : ∀ x ∈ axiomNeeds, own x.1 ∧ x.2.1 < 119 := by decide +kernel
-    have ⟨b1, b2⟩ := (a1.resolve_left fun h => h h2.1).resolve_left fun h => absurd (h2.2.2.mpr h) (by simp)
-    have en : l1 121 = z 66 (z 94 (l 112)) := (dur.1 121 (by omega) (by omega) (by omega)).trans e21
-    have hx' : (isName x.1 (.var 121)).holds m z l1 := (isName_holds hC (o x hx).1 (by
-      simp only [Exp.eval, en]; exact h2.2.1.name.1)).mpr (by simp only [Exp.eval, en]; exact h2.2.1.name.2.symm.trans hn)
-    refine ⟨dur.2.1 (b2.resolve_left fun h => h ⟨x, hx, hx'⟩), ?_⟩
-    rw [← at' _ (o x hx).2]
-    exact (b1 x hx).resolve_left fun h => h hx'
+    simp only [Cnd.holds, is, Exp.eval, v, at' 112 (by omega)]
+    refine fun a => ⟨by trivial, by trivial, at', hq, he, fun h => ?_, fun h h' u => ?_⟩
+    · rcases a with a | a
+      · exact dur.2.1 (a ▸ h)
+      · exact absurd a.2 h
+    · rcases a with a | a
+      · exact hu h' u (a ▸ h)
+      · exact h' a.1
   rw [wp_ite]
   constructor
   · intro hk
@@ -363,23 +344,25 @@ theorem declOk_ok {d : Decl} (h1 : StatedAt m z n N (l 112) d) (h2 : DeclAt m z 
     have at' (x : Nat) (hx : x < 119) : l1 x = l x := (dur.1 x (by omega) (by omega) (by omega)).trans (low x hx)
     rw [wp_test]
     simp only [eqOk, Cnd.holds, is, Exp.eval, v, at' 114 (by omega), at' 113 (by omega)]
-    refine fun ⟨a1, a2, a3, a4⟩ => finish dur (fun c k e => ⟨dur.2.2 a1 c k e, a2, a3, fun hn => ?_⟩) fun _ => .inl hq
+    refine fun ⟨a1, a2, a3, a4⟩ => finish dur (fun c k e => ⟨dur.2.2 a1 c k e, a2, a3, fun hn => ?_⟩) (fun _ => .inl hq) fun h => absurd (by assumption) h
     have := (isName_holds (m := m1) (l := l1) hC (c := `Eq) (by decide) (e := .peek 66 (.peek 94 (.var 114)))
       (by simpa only [Exp.eval, at' 114 (by omega)] using hn)).mp a4
     simpa only [Exp.eval, at' 114 (by omega)] using this
   · intro hk
     have hk : z 93 (l 112) ≠ 1 := by simpa [is, Cnd.holds, Exp.eval, v, e12] using hk
     have hq : ∀ c k, d ≠ .quot c k := fun c k e => by subst e; exact hk h2.1
-    refine wp_mono (fun m1 z1 l1 ⟨e1, e2, dur, ha⟩ => ?_) (wp_each (During L v' d)
-      (fun s => File.stated d = some (renS (fun _ => N (L 120).toNat) s) → d ∈ ownDecls v')
-      (fun s hs l1 h => statedOk_ok hC h73 hi hv e12 e20 e21 h1 h2 (List.mem_filter.mp hs).1 h) start)
+    refine wp_mono (fun m1 z1 l1 ⟨e1, e2, dur, ha, _⟩ => ?_) (wp_each' (During L v' d)
+      (fun s l' => File.stated d = some (renS (fun _ => N (L 120).toNat) s) → (∃ p, d ∈ ownDecls v' p) ∧ l' 122 ≠ 0)
+      (fun s hs l1 h => wp_mono (fun _ _ _ ⟨h1, h2, h3, h4, h5⟩ => ⟨h1, h2, h3, h4, fun _ hb h => ⟨(hb h).1, h5 (hb h).2⟩⟩)
+        (statedOk_ok hC h73 hi hv e12 e20 e21 h1 h2 (List.mem_filter.mp hs).1 h)) start)
     subst e1 e2
-    refine finish dur (fun c k e => absurd e (hq c k)) fun hu => .inr ?_
-    obtain ⟨s, hs, h⟩ := stated_of_usual h1 hu
-    refine ha s (List.mem_filter.mpr ⟨hs, ?_⟩) (by rw [e20]; exact h)
-    cases s with
-    | quot c => cases d <;> simp [File.stated, renS] at h; exact absurd rfl (hq _ _)
-    | _ => rfl
+    have us (hu : d.usual) : (∃ p, d ∈ ownDecls v' p) ∧ l1 122 ≠ 0 := by
+      obtain ⟨s, hs, h⟩ := stated_of_usual h1 hu
+      refine ha s (List.mem_filter.mpr ⟨hs, ?_⟩) (by rw [e20]; exact h)
+      cases s with
+      | quot c => cases d <;> simp [File.stated, renS] at h; exact absurd rfl (hq _ _)
+      | _ => rfl
+    exact finish dur (fun c k e => absurd e (hq c k)) (fun hu => .inr (us hu).1) fun _ hu => (us hu).2
 
 end
 

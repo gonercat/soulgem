@@ -6,9 +6,7 @@ public import Soulgem.Checker.Blocks.BlkPart
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} {P : Fn → Stmt} {n : Nat} {m : Mem} {G : Ghost} {l : Loc} {I : Nat}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] {P : Fn → Stmt} {n : Nat} {m : Mem} {G : Ghost} {l : Loc} {I : Nat}
   {ps : List Name} {us : List RawLevel} {b : Nat → Nat} {S : List Fn}
 
 theorem wp_end (N : Naming) [Tabs B] [CmpHost N B] (hI : Inv m G B) (hb : ∀ i, rd m .bs i = b i) {f d k r q w : Nat} (h0 : l 0 = f) (h7 : l 7 = d)

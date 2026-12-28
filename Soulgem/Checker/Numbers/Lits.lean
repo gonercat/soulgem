@@ -9,7 +9,7 @@ public import Soulgem.Checker.Evaluate.Mods
 
 namespace Soulgem.R
 
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {X : Fn → Stmt} {n : Nat} {m : Mem} {G : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {X : Fn → Stmt} {n : Nat} {m : Mem} {G : Ghost}
 
 /-- 0 first cell in column `c`, 1 count; 9 10 cells and length of the result, 11 cell, 15 digit. -/
 def numP (c : Col) : Stmt :=

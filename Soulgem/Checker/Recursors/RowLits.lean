@@ -33,7 +33,7 @@ structure LitAt (M : Mem) (k : Nat) (bs : List Nat) (cs : List (List Nat × Nat)
 
 structure Lits (M : Mem) : Prop where
   nat : rd M .gl 16 ≠ 0 → LitAt M 0 natB ([(zeroB, 0), (succB, 1)])
-  str : rd M .gl 17 ≠ 0 → LitAt M 1 strB ([(ofB, 2)])
+  str : rd M .gl 17 ≠ 0 → LitAt M 1 strB ([(ofB, 1)])
   bytes : rd M .gl 18 ≠ 0 → LitAt M 2 bytesB ([(mkB, 1)])
 
 theorem bytesE_holds {e : Exp} : ∀ {bs : List Nat} {i : Nat}, (bytesE e i bs).holds M l → e.eval M l + i + bs.length < 2 ^ 64 →
@@ -91,7 +91,7 @@ theorem lit_wp {k : Nat} {bs : List Nat} {cs : Cnd} (L' : List (List Nat × Nat)
 
 theorem lits_wp (hQ : ∀ l, Lits M → Q M l) : wp P (fun _ => True) n litsS Q M l := by
   refine wp_seq (lit_wp ([(zeroB, 0), (succB, 1)]) (by decide) (fun l e h => ?_) fun _ h1 =>
-    wp_seq (lit_wp ([(ofB, 2)]) (by decide) (fun l e h => ?_) fun _ h2 =>
+    wp_seq (lit_wp ([(ofB, 1)]) (by decide) (fun l e h => ?_) fun _ h2 =>
       lit_wp ([(mkB, 1)]) (by decide) (fun l e h => ?_) fun _ h3 => hQ _ ⟨h1, h2, h3⟩))
   · have a := litCtorE_holds h.1 (by decide)
     have b := litCtorE_holds h.2 (by decide)
@@ -177,8 +177,8 @@ theorem lit_rows (H : Lits M) {G : Ghost} (hG : rd M .dw 0 = 0 → ∀ a ≤ las
     obtain ⟨a, b, c⟩ := key L (s := "String") (by decide +kernel)
     refine ⟨a, b, fun l hl => ?_⟩
     rcases l with _ | _ | _ <;> [cases hl; skip; cases hl]
-    obtain ⟨j, C⟩ := L.ctors (ofB, 2) (by simp)
-    exact C.typed h hf hP F K c (s := "ofByteArray") (by decide +kernel)
+    obtain ⟨j, C⟩ := L.ctors (ofB, 1) (by simp)
+    exact C.typed h hf hP F K c (s := "ofList") (by decide +kernel)
   | 2, _ =>
     have L := H.bytes h0
     obtain ⟨a, b, c⟩ := key L (s := "ByteArray") (by decide +kernel)

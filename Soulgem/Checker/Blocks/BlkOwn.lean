@@ -7,8 +7,6 @@ public import Soulgem.Checker.Blocks.BlkLink
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
 def after (t : Tree) : Nat → Tree
   | 0 => t
   | j + 1 => piCod (after t j)
@@ -69,15 +67,15 @@ def ownTypeP : Stmt :=
 def ownP : Stmt :=
   9 ≔ at' (&0) 4 ;; need (at' (&9) 15 ≐ #0 ⋏ gcE (at' (&9) 11) 8 ≐ at' (&0) 1) ;; upto 7 (at' (&0) 3) (ownTypeP ;; upto 8 (at' (&9) 3) ownCtorP)
 
-variable {Φ : Table} {B : Blocks Φ} [Stat B] [Need B] [Tabs B] {P : Fn → Stmt} {n : Nat} {m : Mem} {G : Ghost} {l : Loc} {I : Nat}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Stat B] [Need B] [Tabs B] {P : Fn → Stmt} {n : Nat} {m : Mem} {G : Ghost} {l : Loc} {I : Nat}
   {ps : List Name} {us : List RawLevel} {b : Nat → Nat} {S : List Fn}
 
-def Equal (B : Blocks Φ) [Stat B] [Need B] [Tabs B] (ps : List Name) (us : List RawLevel) (I : Nat) (Γ : List Tree) (t u : Tree) (v : RawLevel)
+def Equal (B : Judge Φ) [Stat B] [Need B] [Tabs B] (ps : List Name) (us : List RawLevel) (I : Nat) (Γ : List Tree) (t u : Tree) (v : RawLevel)
     (m : Mem) (G : Ghost) : Prop :=
-  SortedAt B ps us I Γ t v m G ∧ (Owed m G B → EqIn B ps us Γ t u)
+  SortedAt B ps us I Γ t v m G ∧ (Due B m G I → EqIn (Need.worlds B) ps us Γ t u) ∧ SortedAt B ps us I Γ u v m G
 
 theorem Equal.stays (Γ : List Tree) (t u : Tree) (v : RawLevel) : Stays B (Equal B ps us I Γ t u v) :=
-  Stays.and (SortedAt.stays _ _ _) (Stays.owed _)
+  Stays.and (SortedAt.stays _ _ _) (Stays.and (Stays.owed _) (SortedAt.stays _ _ _))
 
 theorem wp_equal (T : Terms B) (C : ∀ k < n, StepCalls B P k) (hO : Spares P outer own (8 :: 9 :: Stat.gls B)) (hP : P .bstep = bstepP)
     (hb : Spares P S ([.bs]) ([])) (hbS : Fn.bstep ∈ S) {Γ : List Tree} (h : In B ps us I b Γ.reverse m G) {x : Nat} {d t u s : Exp}
@@ -93,13 +91,15 @@ theorem wp_equal (T : Terms B) (C : ∀ k < n, StepCalls B P k) (hO : Spares P o
     refine hQ _ ?_
     obtain ⟨G', S', h5, h6⟩ := E
     have h7 := h6 (.sort _ _ _) List.mem_cons_self
+    have h9 := h6 (.sort _ _ _) (List.mem_cons_of_mem _ List.mem_cons_self)
     have h8 := h6 (.eq _ _ _) (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self))
     rw [show tmAt G.term (t.eval m l) = A by simp [tmAt, t1], show tmAt G.term (u.eval m l) = A' by simp [tmAt, t4],
       show lvAt G.term (s.eval m l) = v by simp [lvAt, t3]]
     exact ⟨G', S', h5, ⟨by simpa using t2, fun o => by simpa [Found1.Holds] using h7.1 o, h7.2 _ (by simp [Found1.terms])⟩,
-      fun o => by simpa [Found1.Holds] using h8.1 o⟩
+      fun o => by simpa [Found1.Holds] using h8.1 o,
+      by simpa using t5, fun o => by simpa [Found1.Holds] using h9.1 o, h9.2 _ (by simp [Found1.terms])⟩
 
-def DomOk (B : Blocks Φ) [Stat B] [Need B] [Tabs B] (ps : List Name) (us : List RawLevel) (I : Nat) (T : Nat → Option Tree) (b : Nat → Nat) (a : Nat) (t : Tree) (j : Nat)
+def DomOk (B : Judge Φ) [Stat B] [Need B] [Tabs B] (ps : List Name) (us : List RawLevel) (I : Nat) (T : Nat → Option Tree) (b : Nat → Nat) (a : Nat) (t : Tree) (j : Nat)
     (m : Mem) (G : Ghost) : Prop :=
   (∃ c, after t j = .pi (domOf t j) c) ∧ (domOf t j = tmAt T (b (a + 2 * j)) ∨
     Equal B ps us I ((teleAt T b a j).map Prod.fst) (domOf t j) (tmAt T (b (a + 2 * j))) (lvAt T (b (a + 2 * j + 1))) m G)
@@ -250,7 +250,7 @@ theorem wp_hidden (N : Naming) [CmpHost N B] (hI : Inv m G B) {t i w k : Nat} {e
       · exact e (by simpa only [Cnd.holds, h1 l' V, Exp.eval] using hh)
       · exact hh (by simpa only [Cnd.holds, Exp.eval, b2] using this)
 
-def ParsOk (B : Blocks Φ) [Stat B] [Need B] [Tabs B] (ps : List Name) (us : List RawLevel) (I : Nat) (T : Nat → Option Tree) (b : Nat → Nat) (q f : Nat) (t : Tree)
+def ParsOk (B : Judge Φ) [Stat B] [Need B] [Tabs B] (ps : List Name) (us : List RawLevel) (I : Nat) (T : Nat → Option Tree) (b : Nat → Nat) (q f : Nat) (t : Tree)
     (m : Mem) (G : Ghost) : Prop :=
   (f = 0 → ∀ j < b (q + 1), domOf t j = tmAt T (b (b (q + 2) + 2 * j))) ∧ ∀ j < b (q + 1), DomOk B ps us I T b (b (q + 2)) t j m G
 
@@ -288,7 +288,7 @@ theorem wp_pars (h : In B ps us I b (paramsAt G.term b q).reverse m G) (hq : q <
       (fun m' l' hm V => a0 hm ((V 0 (by simp)).trans h0) 1 (by decide)) (fun m' l' hm V => a0 hm ((V 0 (by simp)).trans h0) 2 (by decide)) (by omega)
       fun m' l' V hx ⟨G', S', i', D⟩ => hQ m' l' V hx ⟨G', S', i', fun h0 => absurd (he.trans h0) hf, D⟩
 
-def TypeOwn (B : Blocks Φ) [Stat B] [Need B] [Tabs B] (ps : List Name) (us : List RawLevel) (I : Nat) (T : Nat → Option Tree) (b : Nat → Nat) (M : Mem) (q s : Nat)
+def TypeOwn (B : Judge Φ) [Stat B] [Need B] [Tabs B] (ps : List Name) (us : List RawLevel) (I : Nat) (T : Nat → Option Tree) (b : Nat → Nat) (M : Mem) (q s : Nat)
     (m : Mem) (G : Ghost) : Prop :=
   let p := b (q + 4) + 16 * s
   let t := treeOf M (gcAt M (typeRow b (b (q + 4)) s) 6)
@@ -296,7 +296,7 @@ def TypeOwn (B : Blocks Φ) [Stat B] [Need B] [Tabs B] (ps : List Name) (us : Li
     (after t (b (q + 1)) = tmAt T (b p) ∨ (∀ g v, (after t (b (q + 1))).cut (b (p + 1)) ≠ some (g, .sort v)) ∧
       Equal B ps us I (paramsAt T b q) (after t (b (q + 1))) (tmAt T (b p)) (lvAt T (b (p + 8))) m G)
 
-def CtorOwn (B : Blocks Φ) [Stat B] [Need B] [Tabs B] (ps : List Name) (us : List RawLevel) (I : Nat) (T : Nat → Option Tree) (b : Nat → Nat) (M : Mem) (q s c : Nat)
+def CtorOwn (B : Judge Φ) [Stat B] [Need B] [Tabs B] (ps : List Name) (us : List RawLevel) (I : Nat) (T : Nat → Option Tree) (b : Nat → Nat) (M : Mem) (q s c : Nat)
     (m : Mem) (G : Ghost) : Prop :=
   let x := b (b (q + 4) + 16 * s + 4) + 16 * c
   gcAt M (ctorRow b (b (q + 4)) s c) 5 = b q ∧
@@ -405,7 +405,7 @@ theorem wp_ownType (h : In B ps us I b (paramsAt G.term b q).reverse m G) (hq : 
     refine hQ m₃ l₃ W (w9.trans hx) ⟨G₃, S₃, i₃, hn, by rw [← ht, ← hx]; exact D, .inl ?_⟩
     rw [← ht, ← hx, ← he]; simp [tmAt, hr]
 
-structure OwnOk (B : Blocks Φ) [Stat B] [Need B] [Tabs B] (ps : List Name) (us : List RawLevel) (I : Nat) (T : Nat → Option Tree) (b : Nat → Nat) (M : Mem) (q : Nat)
+structure OwnOk (B : Judge Φ) [Stat B] [Need B] [Tabs B] (ps : List Name) (us : List RawLevel) (I : Nat) (T : Nat → Option Tree) (b : Nat → Nat) (M : Mem) (q : Nat)
     (m : Mem) (G : Ghost) : Prop where
   first : b (b (q + 4) + 15) = 0 ∧ gcAt M (typeRow b (b (q + 4)) 0) 8 = b (q + 1)
   type : ∀ s < b (q + 3), TypeOwn B ps us I T b M q s m G

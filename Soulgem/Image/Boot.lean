@@ -21,14 +21,14 @@ def Area.items (stop : Nat) (a : Area) : List Item :=
   [some (.big .rax 9), some (.big .rdi a.at'), some (.big .rsi a.len), some (.big .rdx (if a.guard then 0 else 3)),
    some (.big .r10 0x124022), some (.big .r8 0xffffffffffffffff), some (.big .r9 0)] ++ mapCall stop
 
-def Area.Fresh (a : Area) (gs : List Range) (u : DataMem) : Prop :=
-  if a.guard then ⟨.ofNat 64 a.at', a.len⟩ ∈ gs else ∀ j < a.len, u[(BitVec.ofNat 64 a.at').plus j]? = some 0
+def Area.Fresh (a : Area) (gs : List Range) (u : Cpu.Mem) : Prop :=
+  if a.guard then ⟨.ofNat 64 a.at', a.len⟩ ∈ gs else ∀ j < a.len, u ((BitVec.ofNat 64 a.at').plus j) = some 0
 
 variable {M : Im} {E : Ends} [M.Away E] {gs : List Range} {rs : List ReadEv} {out : Bytes} {d : E.run ⟨rs, out, .killed⟩}
-variable {n i j : Nat} {m : Mem} {s : MachineData} {A : DataMem → Prop}
+variable {n i j : Nat} {m : Mem} {s : Cpu.State} {A : Cpu.Mem → Prop}
 
-theorem area_ok (hM : M.Ok) {a : Area} (ha : a.Ok) (hc : M.Items i (a.items M.quit)) (quit : ∀ x, x = .killed ∨ x = .code 2 → E.run ⟨rs, out, x⟩)
-    (k : ∀ gs' s', (∀ g ∈ gs, g ∈ gs') → (torn ∈ gs' → torn ∈ gs) → (∀ b : Addr, s.dmem[b]?.isSome → s'.dmem[b]? = s.dmem[b]?) → a.Fresh gs' s'.dmem →
+theorem area_ok (hM : M.Ok) {a : Area} (ha : a.Ok) (hc : M.Items i (a.items M.quit)) (quit : ∀ x, x ≠ .code 0 → E.run ⟨rs, out, x⟩)
+    (k : ∀ gs' s', (∀ g ∈ gs, g ∈ gs') → (torn ∈ gs' → torn ∈ gs) → (∀ b : Addr, (s.mem b).isSome → s'.mem b = s.mem b) → a.Fresh gs' s'.mem →
       (M.X E gs' rs out d).Sf n (i + 10) s') : (M.X E gs rs out d).Sf n i s := by
   obtain ⟨hc, hc'⟩ := Im.Items.app hc
   refine Ctx.Sf.mono (n := n + 7) ?_ (by omega)
@@ -43,9 +43,9 @@ theorem area_ok (hM : M.Ok) {a : Area} (ha : a.Ok) (hc : M.Items i (a.items M.qu
   · simp only [V_put, reduceCtorEq, ↓reduceIte]; exact ofNat_nat (by decide)
   · simp only [V_put, reduceCtorEq, ↓reduceIte]; exact ofNat_nat (by decide)
   · simp only [V_put, reduceCtorEq, ↓reduceIte]; exact ofNat_nat (by decide)
-  replace free : ∀ j < a.len, s.dmem[(BitVec.ofNat 64 a.at').plus j]? = none := free
-  replace hd : s'.dmem = (mapped gs s.dmem a.at' a.len a.guard).2 := hd
-  show (M.X E (mapped gs s.dmem a.at' a.len a.guard).1 rs out d).Sf n (i + 10) s'
+  replace free : ∀ j < a.len, s.mem ((BitVec.ofNat 64 a.at').plus j) = none := free
+  replace hd : s'.mem = (mapped gs s.mem a.at' a.len a.guard).2 := hd
+  show (M.X E (mapped gs s.mem a.at' a.len a.guard).1 rs out d).Sf n (i + 10) s'
   cases hg : a.guard with
   | true =>
     rw [hg] at hd
@@ -55,36 +55,31 @@ theorem area_ok (hM : M.Ok) {a : Area} (ha : a.Ok) (hc : M.Items i (a.items M.qu
     exact List.mem_cons_self ..
   | false =>
     rw [hg] at hd
-    have hl : (List.replicate a.len (0 : UInt8)).length < 2 ^ 64 := by rw [List.length_replicate]; omega
     refine k _ s' (fun g h => h) id (fun b hb => ?_) ?_
     · rw [hd]
-      show (s.dmem.storeBytes _ _)[b]? = _
-      rw [getElem?_storeBytes _ _ _ _ hl, ite_eq_right]
-      intro h
+      refine if_neg fun h => ?_
       rw [List.length_replicate] at h
       have := free _ h
-      rw [show (BitVec.ofNat 64 a.at').plus (b - BitVec.ofNat 64 a.at').toNat = b by
-        rw [BitVec.plus, BitVec.ofNat_toNat, BitVec.setWidth_eq, BitVec.add_comm, BitVec.sub_add_cancel]] at this
+      rw [plus_sub] at this
       rw [this] at hb; cases hb
     · unfold Area.Fresh
       rw [ite_eq_right (by rw [hg]; decide)]
       intro j hj
       rw [hd]
-      show (s.dmem.storeBytes _ _)[_]? = _
-      have e : ((BitVec.ofNat 64 a.at').plus j - BitVec.ofNat 64 a.at').toNat = j := by
-        rw [BitVec.plus, BitVec.add_comm, BitVec.add_sub_cancel, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
-      rw [getElem?_storeBytes _ _ _ _ hl, e, List.length_replicate, ite_eq_left hj, List.getElem?_replicate, ite_eq_left hj]
+      show Cpu.fill _ _ _ _ = _
+      unfold Cpu.fill
+      rw [sub_plus _ (by omega), List.length_replicate, if_pos hj, List.getElem?_replicate, if_pos hj]
 
-theorem Area.Fresh.keep {a : Area} {gs' : List Range} {u u' : DataMem} (h : a.Fresh gs u) (hg : ∀ g ∈ gs, g ∈ gs')
-    (hu : ∀ b : Addr, u[b]?.isSome → u'[b]? = u[b]?) : a.Fresh gs' u' := by
+theorem Area.Fresh.keep {a : Area} {gs' : List Range} {u u' : Cpu.Mem} (h : a.Fresh gs u) (hg : ∀ g ∈ gs, g ∈ gs')
+    (hu : ∀ b : Addr, (u b).isSome → u' b = u b) : a.Fresh gs' u' := by
   unfold Area.Fresh at h ⊢
   split at h
   · next e => rw [ite_eq_left e]; exact hg _ h
   · next e => rw [ite_eq_right e]; exact fun j hj => by rw [hu _ (by rw [h j hj]; rfl)]; exact h j hj
 
-theorem areas_ok (hM : M.Ok) (quit : ∀ x, x = .killed ∨ x = .code 2 → E.run ⟨rs, out, x⟩) : ∀ (l : List Area) {i : Nat} {gs : List Range} {s : MachineData},
+theorem areas_ok (hM : M.Ok) (quit : ∀ x, x ≠ .code 0 → E.run ⟨rs, out, x⟩) : ∀ (l : List Area) {i : Nat} {gs : List Range} {s : Cpu.State},
     (∀ a ∈ l, a.Ok) → M.Items i (l.flatMap (Area.items M.quit)) →
-    (∀ gs' s', (∀ g ∈ gs, g ∈ gs') → (torn ∈ gs' → torn ∈ gs) → (∀ b : Addr, s.dmem[b]?.isSome → s'.dmem[b]? = s.dmem[b]?) → (∀ a ∈ l, a.Fresh gs' s'.dmem) →
+    (∀ gs' s', (∀ g ∈ gs, g ∈ gs') → (torn ∈ gs' → torn ∈ gs) → (∀ b : Addr, (s.mem b).isSome → s'.mem b = s.mem b) → (∀ a ∈ l, a.Fresh gs' s'.mem) →
       (M.X E gs' rs out d).Sf n (i + 10 * l.length) s') → (M.X E gs rs out d).Sf n i s
   | [], i, gs, s, _, _, k => k gs s (fun _ h => h) id (fun _ _ => rfl) nofun
   | a :: l, i, gs, s, h, hc, k => by
@@ -101,21 +96,13 @@ theorem areas_ok (hM : M.Ok) (quit : ∀ x, x = .killed ∨ x = .code 2 → E.ru
 
 def empty : Mem := fun _ _ => 0
 
-theorem has_zero {u : DataMem} {a : Addr} {w : Width} (h : ∀ k < w.bytes, u[a.plus k]? = some 0) : Has u a w.bytes 0 := by
-  have := loadBytes_eq (m := u) (a := a) (bs := List.replicate w.bytes 0) fun k hk => by
-    rw [List.length_replicate] at hk
-    rw [h k hk, List.getElem?_replicate, ite_eq_left hk]
-  rw [List.length_replicate] at this
-  unfold Has Mem.loadInt
-  rw [this]
-  cases w <;> rfl
-
-theorem holds_empty {L : Lay} (hL : L.Ok) {u : DataMem} (h : ∀ j < L.hi - L.lo, u[(BitVec.ofNat 64 L.lo).plus j]? = some 0) : Holds L empty u := by
+theorem holds_empty {L : Lay} (hL : L.Ok) {u : Cpu.Mem} (h : ∀ j < L.hi - L.lo, u ((BitVec.ofNat 64 L.lo).plus j) = some 0) : Holds L empty u := by
   intro c i hi
   have hb := hL.bound c i hi
   have e : empty c i % c.size = 0 := Nat.zero_mod _
   rw [e]
-  refine has_zero fun k hk => ?_
+  refine ⟨Nat.pow_pos (by decide), fun k hk => ?_⟩
+  rw [show byteOf 0 k = 0 by simp [byteOf]]
   have := h (L.pl c i - L.lo + k) (by omega)
   rwa [show (BitVec.ofNat 64 L.lo).plus (L.pl c i - L.lo + k) = (BitVec.ofNat 64 (L.pl c i)).plus k by
     simp only [BitVec.plus, ← BitVec.ofNat_add]; congr 1; omega] at this
@@ -123,7 +110,7 @@ theorem holds_empty {L : Lay} (hL : L.Ok) {u : DataMem} (h : ∀ j < L.hi - L.lo
 def Im.areas (M : Im) (low lowLen stackLen : Nat) (more : List Area) : List Area :=
   [⟨low, lowLen, false⟩, ⟨M.K.bot - guardLen, guardLen, true⟩, ⟨M.K.bot, stackLen, false⟩, ⟨M.L.lo, M.L.hi - M.L.lo, false⟩] ++ more
 
-theorem boot_ok (hM : M.Ok) (hA : M.Clear A) (hg : torn ∉ gs) (quit : ∀ x, x = .killed ∨ x = .code 2 → E.run ⟨rs, out, x⟩) {low lowLen stackLen : Nat} {more : List Area}
+theorem boot_ok (hM : M.Ok) (hA : M.Clear A) (hg : torn ∉ gs) (quit : ∀ x, x ≠ .code 0 → E.run ⟨rs, out, x⟩) {low lowLen stackLen : Nat} {more : List Area}
     (ok : ∀ a ∈ M.areas low lowLen stackLen more, a.Ok) (hs : M.K.top + 8 ≤ M.K.bot + stackLen)
     (hc : M.Items i ((M.areas low lowLen stackLen more).flatMap (Area.items M.quit) ++ [some (.big .rsp M.sp)]))
     (hf : ∀ gs' u, (∀ a ∈ M.areas low lowLen stackLen more, a.Fresh gs' u) → A u)
@@ -151,7 +138,7 @@ theorem boot_ok (hM : M.Ok) (hA : M.Clear A) (hg : torn ∉ gs) (quit : ∀ x, x
       apply BitVec.eq_of_toNat_eq
       have hn : (BitVec.ofNat 64 M.K.bot).toNat = M.K.bot := num (by omega)
       rw [toNat_plus (by omega), hn]; omega] at h
-    show s'.dmem[a]?.isSome
+    show (s'.mem a).isSome
     rw [h]; rfl
 
 end Soulgem.C

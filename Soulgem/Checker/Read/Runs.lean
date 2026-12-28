@@ -18,13 +18,13 @@ structure Point where
   decl : Nat
 
 structure Agree (M : Mem) (p : Point) (τ : State) : Prop where
-  few : p.node ≤ 10 ^ 9 ∧ p.frozen ≤ 2 ^ 30
+  few : p.node ≤ 2 ^ 32 ∧ p.frozen ≤ 2 ^ 30
   dense : ∀ v, τ.terms[v]?.isSome ↔ v < p.node
   old : ∀ v < p.node, Frozen M v → placeOf M v < 2 ^ 30 → ∃ t, τ.terms[v]? = some t ∧ Held M (placeOf M v) t
   used : ∀ e < p.frozen, ∃ v < p.node, Frozen M v ∧ placeOf M v = e
   names : Names M τ.names p.name
   levels : ∀ v, τ.levels[v]? = if v < p.level then some (levelOf M v) else none
-  bounds : 0 < p.level ∧ p.level ≤ levelCount M
+  bounds : 0 < p.level ∧ p.level ≤ levelCount M ∧ p.level ≤ 2 ^ 31
   levelsOk : ∀ i < p.level, i ≠ 0 → LevelOk M i
   decls : Declared M τ p.decl
 
@@ -50,7 +50,7 @@ structure Own (M : Mem) (F : Nat) (m : Mem) (v : Nat) (t : Tree) : Prop where
 
 structure RunRead (M : Mem) (p q : Point) (s : List Char) (σ τ : State) (m : Mem) : Prop where
   cut : ∀ t, lines (s ++ t) = lines s ++ lines t
-  read : (lines s).foldlM State.lineText σ = some τ
+  read : Short.Reads σ (lines s) τ
   agree : Agree M q τ
   like : Like M m
   rest : ∀ e < rd m .gl 37, 2 ^ 30 ≤ e → rd m .nd e ≠ 0 → ∃ t, Held m e t
@@ -62,10 +62,10 @@ theorem Good.turn (G : Good M m0 F n0 τ m l) (hm : ∀ c, c ≠ .tx → c ≠ .
   generalize e : (fun c => if c = .tx ∨ c = .wm then m' c else m0 c : Mem) = m1
   have o : ∀ c, c ≠ .tx → c ≠ .wm → ∀ i, rd m1 c i = rd m0 c i := fun c h1 h2 i => by rw [← e]; simp [rd, h1, h2]
   have n : ∀ c, c = .tx ∨ c = .wm → ∀ i, rd m1 c i = rd m' c i := fun c h i => by rw [← e]; simp [rd, h]
-  have q : ∀ c ∈ .rl :: frozenCols, c ≠ .tx ∧ c ≠ .wm := by decide
-  have L : Like m0 m1 := ⟨fun c hc => o c (q c (.tail _ hc)).1 (q c (.tail _ hc)).2, fun i _ => o .rl (by decide) (by decide) i, fun i _ => o .gl (by decide) (by decide) i,
+  have q : ∀ c ∈ .dp :: .rl :: frozenCols, c ≠ .tx ∧ c ≠ .wm := by decide
+  have L : Like m0 m1 := ⟨fun c hc => o c (q c (.tail _ (.tail _ hc))).1 (q c (.tail _ (.tail _ hc))).2, fun i _ => o .rl (by decide) (by decide) i, fun i _ => o .dp (by decide) (by decide) i, fun i _ => o .gl (by decide) (by decide) i,
     fun i _ => ⟨o .nd (by decide) (by decide) i, o .mk (by decide) (by decide) i⟩⟩
-  have L' : Like m m' := ⟨fun c hc => hm c (q c (.tail _ hc)).1 (q c (.tail _ hc)).2, fun i _ => hm .rl (by decide) (by decide) i, fun i _ => hm .gl (by decide) (by decide) i,
+  have L' : Like m m' := ⟨fun c hc => hm c (q c (.tail _ (.tail _ hc))).1 (q c (.tail _ (.tail _ hc))).2, fun i _ => hm .rl (by decide) (by decide) i, fun i _ => hm .dp (by decide) (by decide) i, fun i _ => hm .gl (by decide) (by decide) i,
     fun i _ => ⟨hm .nd (by decide) (by decide) i, hm .mk (by decide) (by decide) i⟩⟩
   have N := G.nodes
   have h30 := hl 30 (by decide); have h31 := hl 31 (by decide); have h32 := hl 32 (by decide)
@@ -97,11 +97,12 @@ theorem Good.turn (G : Good M m0 F n0 τ m l) (hm : ∀ c, c ≠ .tx → c ≠ .
     obtain ⟨j, c1, c2, c3⟩ := a3 e b1 (h32 ▸ b2)
     exact ⟨j, h31 ▸ c1, (L.frozen _).1.mpr c2, (L.frozen _).2.trans c3⟩
   · rw [G.levels, h26]; split
-    · next h => rw [L.toKept.level (Nat.lt_of_lt_of_le h G.bounds.2)]
+    · next h => rw [L.toKept.level (Nat.lt_of_lt_of_le h G.bounds.2.1)]
     · rfl
   · rw [h26, g2]; exact G.bounds
   · have hi := h26 ▸ hi
-    simpa only [LevelOk, g1, L.rl i (Nat.lt_of_lt_of_le hi G.bounds.2)] using G.levelsOk i hi h0
+    have lt := Nat.lt_of_lt_of_le hi G.bounds.2.1
+    simpa only [LevelOk, g1, L.rl i lt, L.dp i lt, L.toKept.level lt] using G.levelsOk i hi h0
 
 theorem Start.upto {p q : Point} (S : Start M p q m l) (A : Agree M p σ) :
     Upto M m (l 40) p.node p.frozen σ [] σ m l := by
@@ -110,7 +111,7 @@ theorem Start.upto {p q : Point} (S : Start M p q m l) (A : Agree M p σ) :
   have few := A.few
   have g1 : lastName m = lastName M := S.like.gl 144 (by decide)
   have g2 : levelCount m = levelCount M := S.like.gl 35 (by decide)
-  refine ⟨trivial, rfl, fun t => by simp [lines], by simp [lines], ⟨⟨b1, by omega, fun v => ?_, fun _ _ _ => rfl, fun _ _ => ⟨rfl, rfl⟩,
+  refine ⟨trivial, rfl, fun t => by simp [lines], rfl, ⟨⟨b1, by omega, fun v => ?_, fun _ _ _ => rfl, fun _ _ => ⟨rfl, rfl⟩,
     fun j hj => by omega, fun j hj => by omega, fun j hj => by omega, fun v hv hf hp => ?_, ⟨by omega, by omega, fun e h1 h2 => by omega⟩⟩,
     ?_, fun v => ?_, ?_, fun i hi h0 => ?_, ?_, ?_⟩⟩
   · rw [A.dense, b2]; rfl
@@ -119,10 +120,11 @@ theorem Start.upto {p q : Point} (S : Start M p q m l) (A : Agree M p σ) :
     exact ⟨t, h1, S.like.held hp h2⟩
   · rw [b4]; exact A.names.like S.like
   · rw [A.levels, b5]; split
-    · next h => rw [K.level (Nat.lt_of_lt_of_le h A.bounds.2)]
+    · next h => rw [K.level (Nat.lt_of_lt_of_le h A.bounds.2.1)]
     · rfl
   · rw [b5, g2]; exact A.bounds
-  · simpa only [LevelOk, g1, S.like.rl i (Nat.lt_of_lt_of_le (b5 ▸ hi) A.bounds.2)] using A.levelsOk i (b5 ▸ hi) h0
+  · have lt := Nat.lt_of_lt_of_le (b5 ▸ hi) A.bounds.2.1
+    simpa only [LevelOk, g1, S.like.rl i lt, S.like.dp i lt, K.level lt] using A.levelsOk i (b5 ▸ hi) h0
   · rw [b6]; exact A.decls
   · exact S.like
 
@@ -131,7 +133,7 @@ def counts : Stmt :=
   need (.and (.eq (.add (x 30) (x 31)) (x 28)) (.and (.eq (x 32) (x 29)) (.and (.eq (x 33) (x 27)) (.and (.eq (x 26) (x 24)) (.eq (x 25) (x 23))))))
 
 theorem counts_ok {p q : Point} {s : List Char} (G : Good M m p.node p.frozen τ m' l') (A : Agree M p σ) (cut : ∀ t, lines (s ++ t) = lines s ++ lines t)
-    (read : (lines s).foldlM State.lineText σ = some τ) (count' : rd m' .gl 37 = 2 ^ 30 + (q.node - p.node))
+    (read : Short.Reads σ (lines s) τ) (count' : rd m' .gl 37 = 2 ^ 30 + (q.node - p.node))
     (last : l' 28 = q.node ∧ l' 29 = q.frozen ∧ l' 27 = q.name ∧ l' 24 = q.level ∧ l' 23 = q.decl) :
     Ends Pr k counts (fun m₁ l₁ => m' = m₁ ∧ l' = l₁ ∧ RunRead M p q s σ τ m' ∧ rd m' .gl 37 = 2 ^ 30 + l' 31 ∧ l' 25 = q.decl) m' l' := by
   refine wp_need ?_
@@ -185,63 +187,30 @@ theorem counts_ok {p q : Point} {s : List Char} (G : Good M m p.node p.frozen τ
     · rfl
   · rw [← h5, ← g2]; exact G.bounds
   · have := G.bounds.2
-    simpa only [LevelOk, g1, L.rl i (by omega)] using G.levelsOk i (h5 ▸ hi) h0
+    simpa only [LevelOk, g1, L.rl i (by omega), L.dp i (by omega), L.toKept.level (i := i) (by omega)] using G.levelsOk i (h5 ▸ hi) h0
   · exact h6 ▸ G.decls
 
-theorem line_terms {j : Json} (h : σ.line j = some τ) {v : Nat} {t : Tree} (ht : σ.terms[v]? = some t) :
-    τ.terms[v]? = some t := by
-  have entry : ∀ {key kind i v'}, σ.entry key i kind v' = some τ → τ.terms[v]? = some t := by
-    intro key kind i v' h
-    unfold State.entry at h
-    split at h
-    · simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-      obtain ⟨_, _, h⟩ := h; split at h <;> cases h; exact ht
-    · simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-      obtain ⟨_, _, h⟩ := h; split at h <;> cases h; exact ht
-    · simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-      obtain ⟨_, _, h⟩ := h
-      split at h
-      · cases h
-      · next hn =>
-        cases h
-        have : i ≠ v := by
-          rintro rfl
-          exact hn (Std.HashMap.isSome_getElem?_iff_mem.mp (by rw [ht]; rfl))
-        show (σ.terms.insert i _)[v]? = _
-        rw [Std.HashMap.getElem?_insert]; simp [this, ht]
-    · cases h
-  unfold State.line at h
-  split at h
-  · simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-    obtain ⟨_, _, h⟩ := h; cases h; exact ht
-  · split at h <;> (simp only [Option.bind_eq_some_iff] at h; obtain ⟨_, _, h⟩ := h; exact entry h)
-  · cases h
-
-theorem lines_terms {v : Nat} {t : Tree} : ∀ {ls : List (List Char)} {σ : State}, ls.foldlM State.lineText σ = some τ →
-    σ.terms[v]? = some t → τ.terms[v]? = some t
-  | [], σ, h, ht => by cases h; exact ht
-  | a :: ls, σ, h, ht => by
-    simp only [List.foldlM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-    obtain ⟨υ, h1, h2⟩ := h
-    simp only [State.lineText, Option.bind_eq_some_iff] at h1
-    obtain ⟨j, _, h1⟩ := h1
-    exact lines_terms h2 (line_terms h1 ht)
+theorem lines_terms {v : Nat} {t : Tree} {ls : List (List Char)} (h : Short.Reads σ ls τ) : σ.terms[v]? = some t → τ.terms[v]? = some t :=
+  h.keep (P := fun ρ => ρ.terms[v]? = some t) fun h ht => by
+    rcases Short.readLine_some h with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨i, _, _, _, hi, _, rfl⟩ <;> try exact ht
+    have : i ≠ v := by rintro rfl; exact hi (Std.HashMap.isSome_getElem?_iff_mem.mp (by rw [ht]; rfl))
+    simp [Std.HashMap.getElem?_insert, this, ht]
 
 def _root_.Soulgem.State.Le (σ τ : State) : Prop := ∀ (v : Nat) (t : Tree), σ.terms[v]? = some t → τ.terms[v]? = some t
 
 theorem runs_ok {p : Nat → Point} {s : Nat → List Char} {X : Nat → State → Prop} {m : Nat → Mem} {r : Nat}
     (h : ∀ k < r, ∀ σ, Agree M (p k) σ → ∃ τ, RunRead M (p k) (p (k + 1)) (s k) σ τ (m k) ∧ X k τ) (A : Agree M (p 0) σ) :
     ∃ τ, (∀ t, lines ((List.range r).flatMap s ++ t) = lines ((List.range r).flatMap s) ++ lines t) ∧
-      (lines ((List.range r).flatMap s)).foldlM State.lineText σ = some τ ∧ Agree M (p r) τ ∧
+      Short.Reads σ (lines ((List.range r).flatMap s)) τ ∧ Agree M (p r) τ ∧
       ∀ k < r, ∃ σ υ, Agree M (p k) σ ∧ RunRead M (p k) (p (k + 1)) (s k) σ υ (m k) ∧ X k υ ∧ υ.Le τ := by
   induction r with
-  | zero => exact ⟨σ, by simp [lines], by simp [lines], A, fun k hk => absurd hk (Nat.not_lt_zero k)⟩
+  | zero => exact ⟨σ, by simp [lines], rfl, A, fun k hk => absurd hk (Nat.not_lt_zero k)⟩
   | succ r ih =>
     obtain ⟨τ, cut, h1, h2, h3⟩ := ih fun k hk => h k (by omega)
     obtain ⟨υ, R, x⟩ := h r (by omega) τ h2
     refine ⟨υ, fun t => ?_, ?_, R.agree, fun k hk => ?_⟩
     · rw [List.range_succ, List.flatMap_append, List.append_assoc, cut, cut]; simp [R.cut]
-    · rw [List.range_succ, List.flatMap_append, cut, List.foldlM_append, h1]; simpa using R.read
+    · rw [List.range_succ, List.flatMap_append, cut]; exact .append (by simpa using R.read) h1
     · by_cases hk' : k = r
       · subst hk'; exact ⟨τ, υ, h2, R, x, fun _ _ h => h⟩
       · obtain ⟨σ', υ', a0, a1, a2, a3⟩ := h3 k (by omega)

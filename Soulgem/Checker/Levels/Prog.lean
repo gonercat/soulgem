@@ -9,7 +9,10 @@ public import Soulgem.Checker.Evaluate.Evaluator
 namespace Soulgem.R.Levels
 
 
-def stow (c : Col) (k x : Nat) (e : Exp) : Stmt := need (&x ≺ #(2 ^ k)) ;; .store c &x e
+/-- Every write into a table of levels is marked, so that only marked places need emptying. -/
+def noteAt (i : Exp) : Stmt := .store .lz (.shr 7 i) #1
+
+def stow (c : Col) (k x : Nat) (e : Exp) : Stmt := need (&x ≺ #(2 ^ k)) ;; noteAt &x ;; .store c &x e
 
 /-- Kind of a node word: 0 successor, 1 parameter, 2 `max`, 3 `imax`; its fields. Id 0 is level 0. -/
 def kindE (w : Exp) : Exp := .shr 62 w
@@ -149,7 +152,7 @@ def instP : Stmt :=
   .ite (L .li &1 ≐ #0) (0 ≔ #1) (
   2 ≔ .shr 46 (.mul (.shl 32 &1 ⊞ &0) #k1) ;; 3 ≔ #0 ;;
   .loop (&3 ≐ #0) (4 ≔ L .lj &2 ;;
-    .ite (&4 ≐ #0) (3 ≔ C 34 ;; need (&3 ≺ #maxInst) ;; .store .ip &3 &0 ;; .store .il &3 &1 ;; stow .lj 18 2 &3 ;;
+    .ite (&4 ≐ #0) (3 ≔ C 34 ;; need (&3 ≺ #maxInst) ;; stow .lj 18 2 &3 ;; .store .ip &3 &0 ;; .store .il &3 &1 ;;
       .store .gl #34 (&3 ⊞ #1))
     (.ite (L .ip &4 ≐ &0 ⋏ L .il &4 ≐ &1) (3 ≔ &4) (2 ≔ .low 18 (&2 ⊞ #1)))) ;;
   0 ≔ &3)

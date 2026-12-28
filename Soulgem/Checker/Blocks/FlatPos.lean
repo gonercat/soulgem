@@ -7,8 +7,6 @@ public import Soulgem.Checker.Blocks.BlkBlock
 
 namespace Soulgem
 
-open Metalean
-
 def nUp (k : Nat) (N : Nat → Prop) (i : Nat) : Prop := k ≤ i ∧ N (i - k)
 
 theorem nUp_zero (N : Nat → Prop) : nUp 0 N = N := funext fun i => by simp [nUp]
@@ -37,7 +35,7 @@ theorem Tree.ShownCtor.of_fields {Φ : Table} {N : Nat → Prop} {i : Nat} {as f
 
 namespace R.Blk
 
-variable {Φ : Table} {B : Blocks Φ} [Stat B] [Need B] [Tabs B] {ps : List Name} {us : List RawLevel} {I : Nat} {T : Nat → Option Tree} {b : Nat → Nat} {q : Nat} {m : Mem} {G : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Stat B] [Need B] [Tabs B] {ps : List Name} {us : List RawLevel} {I : Nat} {T : Nat → Option Tree} {b : Nat → Nat} {q : Nat} {m : Mem} {G : Ghost}
   {Γ : List Tree} {t : Tree} {place : Nat → Nat → Prop}
 
 theorem FormSays.shown {ns w r f a k : Nat} (h : FormSays B ps us I T b q place w r f Γ t m G) (ht : t = tmAt T a) (n0 : b (q + 6) = 0) (hk : ns + k ≤ Γ.length)
@@ -85,8 +83,7 @@ theorem BlockSays.shown (h : BlockSays B ps us I T b q m G) (n0 : b (q + 6) = 0)
     let C := ctorAt T b (b (b (q + 4) + 16 * p + 1)) (ctorCell b (b (q + 4) + 16 * p) i)
     (C.fields.foldr .pi ((Tree.bvar (C.fields.length + (b (q + 3) - 1 - p))).apps C.targets)).ShownCtor Φ (· < b (q + 3)) := by
   intro C
-  obtain ⟨_ | depth, h1⟩ := h.own
-  · exact h1.elim
+  have h1 := h.own
   obtain ⟨c, hc⟩ : ∃ c, c = ctorCell b (b (q + 4) + 16 * p) i := ⟨_, rfl⟩
   have h2 := h1 p hp i hi
   dsimp only at h2
@@ -129,8 +126,7 @@ theorem BlockSays.piAt_eq (h : BlockSays B ps us I T b q m G) {p i f j : Nat} (h
     let c := ctorCell b (b (q + 4) + 16 * p) i
     f < b c → let F := b (b (c + 2) + f); j < b F → piAt T b F j = .pi (piDom (piAt T b F j)) (piCod (piAt T b F j)) := by
   intro c hf F hj
-  obtain ⟨_ | depth, h1⟩ := h.own
-  · exact h1.elim
+  have h1 := h.own
   · exact (((h1 p hp i hi).forms f hf).pis j hj).1.1
 
 end R.Blk

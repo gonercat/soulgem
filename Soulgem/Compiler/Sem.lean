@@ -5,7 +5,7 @@ namespace Soulgem.C
 open X86 X86.Ops
 open R (Exp Cnd Stmt Fn Col Mem Loc rd wr)
 
-variable {G : Glob} {A : Act} {dep : Nat} {fs fs' : List Fact} {m : Mem} {ls : Nat → Loc} {s : MachineData}
+variable {G : Glob} {A : Act} {dep : Nat} {fs fs' : List Fact} {m : Mem} {ls : Nat → Loc} {s : Cpu.State}
 
 theorem has_ok {p : Pl} {x : Val} (h : has fs p x = true) (H : ∀ f ∈ fs, f.Ok A m ls s) : p.Is A s (x.num A m ls) := by
   unfold has at h
@@ -60,7 +60,7 @@ theorem bd_ok {v : Nat} (H : ∀ f ∈ fs, f.Ok A m ls s) : ∀ {e : Exp} {k : N
   | lit n => intro k h; exact of_decide_eq_true h
   | load c i =>
     intro k h
-    have h : (wd c).bits ≤ k := of_decide_eq_true h
+    have h : (wd c) ≤ k := of_decide_eq_true h
     refine Nat.lt_of_lt_of_le ?_ (Nat.pow_le_pow_right (by decide) h)
     rw [← (size_wd c).1]
     exact Nat.mod_lt _ (by cases c <;> decide)
@@ -93,23 +93,13 @@ theorem bd_ok {v : Nat} (H : ∀ f ∈ fs, f.Ok A m ls s) : ∀ {e : Exp} {k : N
     exact Nat.lt_of_le_of_lt (ctz_le _) (Nat.lt_of_lt_of_le (by decide : 64 < 2 ^ 7) (Nat.pow_le_pow_right (by decide) (of_decide_eq_true h)))
   | _ => intro k h; exact base h
 
-theorem Has.lt {d : DataMem} {a : Addr} {w v : Nat} (h : Has d a w v) : v < 256 ^ w := by
-  unfold Has Mem.loadInt at h
-  obtain ⟨bs, hb, h⟩ := Option.map_eq_some_iff.mp h
-  have h1 := Int.ofBytes_lt bs
-  have h2 : bs.length = w := by
-    have := len_some hb
-    simpa using this
-  rw [h2, h] at h1
-  exact Int.ofNat_lt.mp (by rw [Int.natCast_pow]; exact h1)
+theorem Big.le {w : Nat} (h : Big w) : 2 ^ 32 ≤ 2 ^ w := by rcases h with rfl | rfl <;> decide
 
-theorem Big.le {w : Width} (h : Big w) : 2 ^ 32 ≤ 2 ^ w.bits := by rcases h with rfl | rfl <;> decide
-
-theorem V_lt (r : Reg64) : V s r < 2 ^ 64 := (s.regs.get64 r).isLt
-theorem ofV (r : Reg64) : BitVec.ofNat 64 (V s r) = s.regs.get64 r := BitVec.ofNat_toNat ..
+theorem V_lt (r : Gpr) : V s r < 2 ^ 64 := (s.get r).isLt
+theorem ofV (r : Gpr) : BitVec.ofNat 64 (V s r) = s.get r := BitVec.ofNat_toNat ..
 
 theorem pl_val {o : Opd} {p : Pl} {x : Nat} (h : Rel G A dep fs m ls s) (hA : A.r0 < 2 ^ 64) (hp : o.pl dep = some p) (hx : p.Is A s x) :
-    o.val .W64 s x ∧ x < 2 ^ 64 := by
+    o.val 64 s x ∧ x < 2 ^ 64 := by
   cases o with
   | r a => cases hp; cases hx; exact ⟨Nat.mod_eq_of_lt (V_lt a), V_lt a⟩
   | i n =>
@@ -123,13 +113,13 @@ theorem pl_val {o : Opd} {p : Pl} {x : Nat} (h : Rel G A dep fs m ls s) (hA : A.
     split at hp
     · next hd =>
       cases hp
-      have e : s.regs.get64 .rsp + BitVec.ofNat 64 d = .ofNat 64 (A.r0 - 8 * ((dep - d) / 8)) := by
+      have e : s.get .rsp + BitVec.ofNat 64 d = .ofNat 64 (A.r0 - 8 * ((dep - d) / 8)) := by
         have := h.sp
         rw [← ofV, ← BitVec.ofNat_add]; congr 1; omega
-      exact ⟨by show Has _ _ _ _; rw [e]; exact hx.2, hx.2.lt⟩
+      exact ⟨by show Has _ _ _ _; rw [e]; exact hx.2, hx.2.1⟩
     · cases hp
 
-theorem baseH_ok {b : Reg64} {n d : Nat} (h : baseH fs b n d = true) (H : ∀ f ∈ fs, f.Ok A m ls s) : V s b + d = n := by
+theorem baseH_ok {b : Gpr} {n d : Nat} (h : baseH fs b n d = true) (H : ∀ f ∈ fs, f.Ok A m ls s) : V s b + d = n := by
   obtain ⟨f, hf, h⟩ := List.anyK_eq_true.mp h
   split at h
   · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
@@ -148,7 +138,7 @@ theorem cellH_ok {L : Lay} {a : Ad} {c : Col} {v : Nat} {i : Exp} (h : cellH L f
   · rw [Bool.and_eq_true] at h
     obtain ⟨hb, h⟩ := h
     have hb : V s b + d = _ := baseH_ok hb H
-    have key : V s x * w.bytes = L.step c * (i.eval m (ls v) % 2 ^ 32) := by
+    have key : V s x * (w / 8) = L.step c * (i.eval m (ls v) % 2 ^ 32) := by
       rcases Bool.or_eq_true _ _ |>.mp h with h | h
       · simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at h
         obtain ⟨h1, h⟩ := h
@@ -175,8 +165,8 @@ theorem cellH_ok {L : Lay} {a : Ad} {c : Col} {v : Nat} {i : Exp} (h : cellH L f
       rw [← ofV, show ∀ x : BitVec 64, x + 0 = x from BitVec.add_zero, ← BitVec.ofNat_add, this]
     · cases h
 
-theorem opH_ok {w : Width} (hw : Big w) {o : Opd} {v : Nat} {e : Exp} (hA : A.r0 < 2 ^ 64) (h : opH G.L dep fs w o v e = true)
-    (hr : Rel G A dep fs m ls s) : o.val w s (e.eval m (ls v)) ∧ e.eval m (ls v) < 2 ^ w.bits := by
+theorem opH_ok {w : Nat} (hw : Big w) {o : Opd} {v : Nat} {e : Exp} (hA : A.r0 < 2 ^ 64) (h : opH G.L dep fs w o v e = true)
+    (hr : Rel G A dep fs m ls s) : o.val w s (e.eval m (ls v)) ∧ e.eval m (ls v) < 2 ^ w := by
   cases o with
   | m a =>
     simp only [opH] at h
@@ -202,19 +192,19 @@ theorem opH_ok {w : Width} (hw : Big w) {o : Opd} {v : Nat} {e : Exp} (hA : A.r0
       have hm := hr.mem c (i.eval m (ls v) % 2 ^ 32) (Nat.lt_of_lt_of_le (Nat.mod_lt _ (by decide)) (cells_ge c).1)
       rw [h1, ← cellH_ok h2 hr.fs] at hm
       have hm := (Has.split (k := 4) (j := 4) hm).2
-      have e : Ad.at { a with d := a.d - 4 } s + .ofNat 64 4 = a.at s := by
-        simp only [Ad.at, BitVec.add_assoc, ← BitVec.ofNat_add, Nat.sub_add_cancel h0]
+      have e : (Ad.at { a with d := a.d - 4 } s).plus 4 = a.at s := by
+        simp only [Ad.at, BitVec.plus, BitVec.add_assoc, ← BitVec.ofNat_add, Nat.sub_add_cancel h0]
       rw [e] at hm
-      exact ⟨hm, hm.lt⟩
+      exact ⟨hm, hm.1⟩
     · next k i =>
       simp only [Bool.and_eq_true, decide_eq_true_eq] at h
       obtain ⟨⟨h1, h2⟩, h3⟩ := h
-      have hb : k = w.bytes := by rcases hw with rfl | rfl <;> simp only [Width.bits, Width.bytes] at * <;> omega
+      have hb : k = w / 8 := by omega
       subst hb
       refine ⟨?_, ?_⟩
       · show Has _ _ _ _
         rw [cellH_ok h3 hr.fs]
-        exact hr.mem.word h2 _ _ (by cases w <;> decide)
+        exact hr.mem.word h2 _ _ (by rcases hw with rfl | rfl <;> decide)
       · refine Nat.lt_of_lt_of_le (word_lt m _ _) (Nat.le_of_eq ?_)
         rw [show 256 = 2 ^ 8 from rfl, ← Nat.pow_mul, h1]
     · cases h
@@ -229,7 +219,7 @@ theorem opH_ok {w : Width} (hw : Big w) {o : Opd} {v : Nat} {e : Exp} (hA : A.r0
     simp only [opH, Opd.pl, Bool.and_eq_true, Bool.or_eq_true] at h
     obtain ⟨h1, h⟩ := h
     have h1 : V s a = _ := has_ok h1 hr.fs
-    have hl : V s a < 2 ^ w.bits := by
+    have hl : V s a < 2 ^ w := by
       rcases h with h | h
       · obtain rfl := of_decide_eq_true h; exact V_lt a
       · rw [h1]; exact Nat.lt_of_lt_of_le (bd_ok hr.fs h) hw.le
@@ -291,26 +281,56 @@ theorem drop_eq {x : Nat} (h0 : x ≠ 0) (hx : x < 2 ^ 64) :
       show (2 * q + 1) / 2 = q by omega, show 2 * q / 2 = q by omega, Bool.and_self]
     simp
 
-def I.Val (s : MachineData) (v : BitVec 64) : I → Prop
-  | .mov w _ o => Big w ∧ ∃ u, o.val w s u ∧ u < 2 ^ w.bits ∧ v = .ofNat 64 u
+theorem count_below (k n : Nat) (h : k ≤ n) : ((List.range n).filter (· < k)).length = k := by
+  induction n with
+  | zero => simp; omega
+  | succ n ih =>
+    rw [List.range_succ, List.filter_append, List.length_append]
+    by_cases hk : k ≤ n
+    · rw [ih hk]; simp [show ¬ n < k by omega]
+    · obtain rfl : k = n + 1 := by omega
+      rw [List.filter_eq_self.2 fun x hx => by simpa using Nat.lt_succ_of_lt (List.mem_range.1 hx)]; simp
+
+theorem zeros_ctz {v : BitVec 64} (hv : v ≠ 0) : zeros v = R.ctz v.toNat := by
+  have mask (k i : Nat) : (BitVec.ofNat 64 (2 ^ k - 1)).getLsbD i = (decide (i < 64) && decide (i < k)) := by
+    rw [BitVec.getLsbD_ofNat, Nat.testBit_two_pow_sub_one]
+  unfold R.ctz
+  cases hf : (List.range 64).find? (v.toNat.testBit ·) with
+  | none => exact absurd (BitVec.eq_of_getLsbD_eq fun i hi => (Bool.eq_false_iff.mpr (List.find?_eq_none.1 hf i (List.mem_range.2 hi))).trans BitVec.getLsbD_zero.symm) hv
+  | some k =>
+    obtain ⟨hb, hk, hl⟩ := List.find?_range_eq_some.1 hf
+    have hk := List.mem_range.1 hk
+    refine (congrArg List.length (List.filter_congr fun i hi => ?_)).trans (count_below k 64 (Nat.le_of_lt hk))
+    rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_eq]
+    refine ⟨fun h0 => Nat.lt_of_not_le fun hle => ?_, fun hlt => BitVec.eq_of_getLsbD_eq fun j hj => ?_⟩
+    · have := congrArg (·.getLsbD k) h0
+      simp only [BitVec.getLsbD_and, mask, show v.getLsbD k = true from hb, hk, show k < i + 1 by omega] at this
+      simp at this
+    · rw [BitVec.getLsbD_and, mask]
+      by_cases h : j < i + 1
+      · have : v.getLsbD j = false := Bool.not_eq_true' _ |>.mp (hl j (by omega))
+        simp [this]
+      · simp [h]
+
+def I.Val (s : Cpu.State) (v : BitVec 64) : I → Prop
+  | .mov w _ o => Big w ∧ ∃ u, o.val w s u ∧ u < 2 ^ w ∧ v = .ofNat 64 u
   | .big _ n => v = .ofNat 64 n
-  | .bin f d o => ∃ u, o.val .W64 s u ∧ v = f.f (s.regs.get64 d) (.ofNat 64 u)
-  | .shi l d k => (0 < k ∧ k < 64) ∧ v = if l then s.regs.get64 d <<< k else s.regs.get64 d >>> k
-  | .shx l _ a t => v = if l then s.regs.get64 a <<< (V s t % 64) else s.regs.get64 a >>> (V s t % 64)
+  | .bin f d o => ∃ u, o.val 64 s u ∧ v = f.f (s.get d) (.ofNat 64 u)
+  | .shi l d k => (0 < k ∧ k < 64) ∧ v = if l then s.get d <<< k else s.get d >>> k
+  | .shx l _ a t => v = if l then s.get a <<< (V s t % 64) else s.get a >>> (V s t % 64)
   | .lea _ a => v = a.at s
   | .lea4 _ a => v = .ofNat 64 ((a.at s).toNat % 2 ^ 32)
-  | .cnt _ a => v = .ofNat 64 (ones (s.regs.get64 a))
-  | .zx _ a => ∃ u, Has s.dmem (a.at s) 1 u ∧ u < 256 ∧ v = .ofNat 64 u
-  | .tz _ a => s.regs.get64 a ≠ 0 ∧ v = .ofNat 64 (lowZeros (s.regs.get64 a))
+  | .cnt _ a => v = .ofNat 64 (Cpu.count (s.get a).getLsbD 64)
+  | .zx _ a => ∃ u, Has s.mem (a.at s) 1 u ∧ u < 256 ∧ v = .ofNat 64 u
+  | .tz _ a => s.get a ≠ 0 ∧ v = .ofNat 64 (zeros (s.get a))
   | _ => False
 
-theorem Opd.val_inj {o : Opd} {w : Width} {u v : Nat} (h : o.val w s u) (h' : o.val w s v) : u = v := by
+theorem Opd.val_inj {o : Opd} {w : Nat} {u v : Nat} (h : o.val w s u) (h' : o.val w s v) : u = v := by
   cases o with
   | r a => exact h.symm.trans h'
   | i n => exact h.2.symm.trans h'.2
   | m | sl =>
-    have : some (u : Int) = some (v : Int) := Eq.trans (Eq.symm h) h'
-    injection this with this; exact_mod_cast this
+    exact Has.inj h h'
 
 theorem I.Val.inj {c : I} {u v : BitVec 64} (h : c.Val s u) (h' : c.Val s v) : u = v := by
   cases c with
@@ -320,7 +340,7 @@ theorem I.Val.inj {c : I} {u v : BitVec 64} (h : c.Val s u) (h' : c.Val s v) : u
   | cnt => exact Eq.trans h (Eq.symm h')
   | zx d a =>
     obtain ⟨x, h1, -, rfl⟩ := h; obtain ⟨y, h2, -, rfl⟩ := h'
-    rw [Opd.val_inj (o := .m a) (w := .W8) h1 h2]
+    rw [Opd.val_inj (o := .m a) (w := 8) h1 h2]
   | shx => exact Eq.trans h (Eq.symm h')
   | lea => exact Eq.trans h (Eq.symm h')
   | lea4 => exact Eq.trans h (Eq.symm h')
@@ -328,7 +348,7 @@ theorem I.Val.inj {c : I} {u v : BitVec 64} (h : c.Val s u) (h' : c.Val s v) : u
   | tz => exact h.2.trans h'.2.symm
   | _ => exact h.elim
 
-theorem run_ok {X : Ctx} {n i : Nat} {c : I} {v : BitVec 64} {d : Reg64} {p : Option Pl} (h : At X i c) (hv : c.Val s v)
+theorem run_ok {X : Ctx} {n i : Nat} {c : I} {v : BitVec 64} {d : Gpr} {p : Option Pl} (h : At X i c) (hv : c.Val s v)
     (hd : c.dst dep = some (d, p)) (k : ∀ st, X.Sf n (i + 1) (Ops.put s d v st)) : X.Sf (n + 1) i s := by
   cases c <;> cases hd
   case mov w o => obtain ⟨hw, u, h1, h2, rfl⟩ := hv; exact s_mov hw h h1 k h2
@@ -342,7 +362,7 @@ theorem run_ok {X : Ctx} {n i : Nat} {c : I} {v : BitVec 64} {d : Reg64} {p : Op
   case cnt a => cases hv; exact s_cnt h k
   case zx a => obtain ⟨u, h1, h2, rfl⟩ := hv; exact s_zx h h1 h2 k
 
-theorem copy_ok {c : I} {d : Reg64} {p : Pl} {x : Val} (hA : A.r0 < 2 ^ 64) (hr : Rel G A dep fs m ls s)
+theorem copy_ok {c : I} {d : Gpr} {p : Pl} {x : Val} (hA : A.r0 < 2 ^ 64) (hr : Rel G A dep fs m ls s)
     (hd : c.dst dep = some (d, some p)) (hx : .at p x ∈ fs) : ∃ v, c.Val s v ∧ x.num A m ls = v.toNat := by
   have hx : p.Is A s (x.num A m ls) := hr.fs _ hx
   cases c <;> simp only [I.dst, Option.some.injEq, Prod.mk.injEq, reduceCtorEq, and_false] at hd
@@ -360,7 +380,7 @@ theorem copy_ok {c : I} {d : Reg64} {p : Pl} {x : Val} (hA : A.r0 < 2 ^ 64) (hr 
     · next hn => cases hd; cases hx; exact ⟨_, rfl, (num hn).symm⟩
     · cases hd
 
-theorem at_none {b : Reg64} {d : Nat} : (Ad.at ⟨b, none, d⟩ s).toNat = (V s b + d) % 2 ^ 64 := by
+theorem at_none {b : Gpr} {d : Nat} : (Ad.at ⟨b, none, d⟩ s).toNat = (V s b + d) % 2 ^ 64 := by
   simp only [Ad.at, ← ofV, show ∀ x : BitVec 64, x + 0 = x from BitVec.add_zero, ← BitVec.ofNat_add, BitVec.toNat_ofNat]
 
 theorem sumH_ok {a : Ad} {v : Nat} {e : Exp} (h : sumH fs v a e = true) (H : ∀ f ∈ fs, f.Ok A m ls s) :
@@ -375,11 +395,18 @@ theorem sumH_ok {a : Ad} {v : Nat} {e : Exp} (h : sumH fs v a e = true) (H : ∀
   · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
     obtain ⟨⟨h1, rfl⟩, h⟩ := h
     rw [at_none, hg h, ← Nat.add_sub_assoc h1]; rfl
-  · rw [Bool.or_eq_true, Bool.and_eq_true, Bool.and_eq_true] at h
-    rcases h with ⟨h1, h2⟩ | ⟨h1, h2⟩ <;>
-    simp only [Ad.at, ← ofV, hg h1, hg h2, Exp.eval, ← BitVec.ofNat_add, ← BitVec.ofNat_mul, Width.bytes, Nat.mul_one,
-      Nat.add_zero, BitVec.toNat_ofNat]
-    rw [Nat.add_comm]
+  · rw [Bool.or_eq_true] at h
+    rcases h with h | h
+    · simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h
+      obtain ⟨rfl, ⟨h1, h2⟩ | ⟨h1, h2⟩⟩ := h <;>
+      simp only [Ad.at, ← ofV, hg h1, hg h2, Exp.eval, ← BitVec.ofNat_add, ← BitVec.ofNat_mul, Nat.div_self (show 0 < 8 by decide), Nat.mul_one,
+        Nat.add_zero, BitVec.toNat_ofNat]
+      rw [Nat.add_comm]
+    · split at h
+      · simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h
+        obtain ⟨rfl, ⟨h1, h2⟩ | ⟨h1, h2⟩⟩ := h <;>
+        simp only [Ad.at, ← ofV, hg h1, hg h2, Exp.eval, ← BitVec.ofNat_add, ← BitVec.ofNat_mul, Nat.div_self (show 0 < 8 by decide), Nat.mul_one, BitVec.toNat_ofNat] <;> omega
+      · cases h
   · cases h
 
 theorem just_ok {c : I} {x : Val} (hA : A.r0 < 2 ^ 64) (hr : Rel G A dep fs m ls s) (hj : just G.L dep fs c x = true) :
@@ -415,11 +442,11 @@ theorem just_ok {c : I} {x : Val} (hA : A.r0 < 2 ^ 64) (hr : Rel G A dep fs m ls
       obtain ⟨⟨rfl, rfl⟩, h⟩ := hj
       refine ⟨_, rfl, ?_⟩
       have h := hh h
-      simp only [Val.num, Ad.at, ← ofV, ← BitVec.ofNat_mul, ← BitVec.ofNat_add, h, BitVec.toNat_ofNat, Width.bytes]
+      simp only [Val.num, Ad.at, ← ofV, ← BitVec.ofNat_mul, ← BitVec.ofNat_add, h, BitVec.toNat_ofNat]
       omega
     · cases hj
   | e v e =>
-    have ho {q y} (h : opH G.L dep fs .W64 q v y = true) := opH_ok (.inr rfl) hA h hr
+    have ho {q y} (h : opH G.L dep fs 64 q v y = true) := opH_ok (.inr rfl) hA h hr
     unfold just at hj
     simp only at hj
     split at hj
@@ -441,11 +468,11 @@ theorem just_ok {c : I} {x : Val} (hA : A.r0 < 2 ^ 64) (hr : Rel G A dep fs m ls
         split at h
         · next x a =>
           refine ⟨_, ⟨hw, _, rfl, Nat.mod_lt _ (by decide), rfl⟩, ?_⟩
-          rw [num (Nat.mod_lt _ (by decide)), show V s a % 2 ^ Width.W64.bits = V s a from Nat.mod_eq_of_lt (V_lt a)]
+          rw [num (Nat.mod_lt _ (by decide)), show V s a % 2 ^ 64 = V s a from Nat.mod_eq_of_lt (V_lt a)]
           simp only [Val.num, Exp.eval, Nat.pow_zero, Nat.mul_one, ← hg h]; exact Nat.mod_eq_of_lt (BitVec.isLt _)
         · next x a =>
           refine ⟨_, ⟨hw, _, rfl, Nat.mod_lt _ (by decide), rfl⟩, ?_⟩
-          rw [num (Nat.mod_lt _ (by decide)), show V s a % 2 ^ Width.W64.bits = V s a from Nat.mod_eq_of_lt (V_lt a)]
+          rw [num (Nat.mod_lt _ (by decide)), show V s a % 2 ^ 64 = V s a from Nat.mod_eq_of_lt (V_lt a)]
           simp only [Val.num, Exp.eval, Nat.pow_zero, Nat.div_one, ← hg h]
         · cases h
     · next d n =>
@@ -456,12 +483,12 @@ theorem just_ok {c : I} {x : Val} (hA : A.r0 < 2 ^ 64) (hr : Rel G A dep fs m ls
         exact ⟨_, rfl, (num h).symm⟩
       · cases hj
     · next f d q =>
-      have mk {y : Exp} (h : opH G.L dep fs .W64 q v y = true) (ht : e.eval m (ls v) =
-          (f.f (s.regs.get64 d) (.ofNat 64 (y.eval m (ls v)))).toNat) : ∃ u, (I.bin f d q).Val s u ∧ e.eval m (ls v) = u.toNat :=
+      have mk {y : Exp} (h : opH G.L dep fs 64 q v y = true) (ht : e.eval m (ls v) =
+          (f.f (s.get d) (.ofNat 64 (y.eval m (ls v)))).toNat) : ∃ u, (I.bin f d q).Val s u ∧ e.eval m (ls v) = u.toNat :=
         ⟨_, ⟨_, (ho h).1, rfl⟩, ht⟩
-      have nm {y : Exp} (h : opH G.L dep fs .W64 q v y = true) : (BitVec.ofNat 64 (y.eval m (ls v))).toNat = y.eval m (ls v) :=
+      have nm {y : Exp} (h : opH G.L dep fs 64 q v y = true) : (BitVec.ofNat 64 (y.eval m (ls v))).toNat = y.eval m (ls v) :=
         num (ho h).2
-      have hd {y : Exp} (h : has fs (.r d) (.e v y) = true) : (s.regs.get64 d).toNat = y.eval m (ls v) := hg h
+      have hd {y : Exp} (h : has fs (.r d) (.e v y) = true) : (s.get d).toNat = y.eval m (ls v) := hg h
       split at hj <;> try rw [Bool.or_eq_true, Bool.and_eq_true, Bool.and_eq_true] at hj
       · rcases hj with ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> refine mk h2 ?_ <;> simp only [Bin.f, BitVec.toNat_add, hd h1, nm h2, Exp.eval]
         rw [Nat.add_comm]
@@ -469,7 +496,7 @@ theorem just_ok {c : I} {x : Val} (hA : A.r0 < 2 ^ 64) (hr : Rel G A dep fs m ls
         obtain ⟨h1, h2⟩ := hj
         refine mk h2 ?_
         simp only [Bin.f, BitVec.toNat_sub, hd h1, nm h2, Exp.eval]
-        have := (ho h2).2; simp only [Width.bits] at this; congr 1; omega
+        have := (ho h2).2; congr 1; omega
       · rcases hj with ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> refine mk h2 ?_ <;> simp only [Bin.f, BitVec.toNat_and, hd h1, nm h2, Exp.eval]
         rw [Nat.and_comm]
       · next k x =>
@@ -546,7 +573,7 @@ theorem just_ok {c : I} {x : Val} (hA : A.r0 < 2 ^ 64) (hr : Rel G A dep fs m ls
         have h := hg h
         refine ⟨_, ⟨fun e => h0 ?_, rfl⟩, ?_⟩
         · rw [← h]; unfold V; rw [e]; rfl
-        · have e : lowZeros (s.regs.get64 a) = R.ctz (V s a) := rfl
+        · have e : zeros (s.get a) = R.ctz (V s a) := zeros_ctz fun e => h0 (by rw [← h]; unfold V; rw [e]; rfl)
           rw [e, h]
           exact (num (Nat.lt_of_le_of_lt (ctz_le _) (by decide))).symm
       · cases hj
@@ -555,7 +582,7 @@ theorem just_ok {c : I} {x : Val} (hA : A.r0 < 2 ^ 64) (hr : Rel G A dep fs m ls
       · next x =>
         have h := hg hj
         refine ⟨_, rfl, ?_⟩
-        have e : ones (s.regs.get64 a) = ((List.range 64).filter ((V s a).testBit ·)).length := rfl
+        have e : Cpu.count (s.get a).getLsbD 64 = ((List.range 64).filter ((V s a).testBit ·)).length := rfl
         rw [e, h]
         exact (num (Nat.lt_of_le_of_lt (Nat.le_trans (List.length_filter_le ..) (Nat.le_of_eq List.length_range)) (by decide))).symm
       · cases hj
@@ -566,7 +593,7 @@ theorem just_ok {c : I} {x : Val} (hA : A.r0 < 2 ^ 64) (hr : Rel G A dep fs m ls
         obtain ⟨h1, h2⟩ := hj
         have h3 := hr.mem c (i.eval m (ls v) % 2 ^ 32) (Nat.lt_of_lt_of_le (Nat.mod_lt _ (by decide)) (cells_ge c).1)
         rw [h1, ← cellH_ok h2 hr.fs] at h3
-        have h4 := h3.lt
+        have h4 := h3.1
         exact ⟨_, ⟨_, h3, h4, rfl⟩, (num (Nat.lt_trans h4 (by decide))).symm⟩
       · cases hj
     · cases hj

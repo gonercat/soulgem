@@ -7,8 +7,6 @@ public import Soulgem.Theory.Blocks.Placed
 
 namespace Soulgem
 
-open Metalean
-
 variable {Ss ps : List Name} {np : Nat}
 
 def ownPut (Ss ps : List Name) (np i : Nat) : Tree :=
@@ -22,13 +20,8 @@ theorem ownApp_head (S : Name) (d : Nat) : (ownApp S ps np d).head = .const S (p
 
 theorem ownApp_args (S : Name) (d : Nat) : (ownApp S ps np d).args.length = np := by simp [ownApp, args_apps, args]
 
-theorem lift_apps' (s d : Nat) (as : List Tree) : ∀ f : Tree, (f.apps as).lift s d = (f.lift s d).apps (as.map (·.lift s d)) := by
-  induction as with
-  | nil => exact fun _ => rfl
-  | cons a as ih => exact fun f => ih (.app f a)
-
 theorem ownApp_lift (S : Name) (d : Nat) : (ownApp S ps np np).lift d 0 = ownApp S ps np (np + d) := by
-  rw [ownApp, lift_apps', ownApp, List.map_map]
+  rw [ownApp, Tree.lift_apps, ownApp, List.map_map]
   congr 1
   refine List.map_congr_left fun i hi => ?_
   have := List.mem_range.mp hi

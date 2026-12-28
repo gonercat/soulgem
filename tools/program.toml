@@ -21,12 +21,6 @@ srcDir = "tools"
 name = "Soulgem"
 
 [[lean_lib]]
-name = "Metalean"
-
-[[lean_lib]]
-name = "Kraken"
-
-[[lean_lib]]
 name = "Proofs"
 roots = ["Soulgem.Checker.Blocks.InCxt", "Soulgem.Checker.Blocks.BlkSelf"]
 leanOptions = { debug.byAsSorry = false }

@@ -8,8 +8,6 @@ public import Soulgem.Theory.Blocks.RawTerms
 
 namespace Soulgem
 
-open Metalean
-
 namespace RawLevel
 
 def base : RawLevel → RawLevel × Nat
@@ -103,8 +101,8 @@ variable (find : Name → Option RawBlock) (b : RawBlock)
 
 def auxName (p : Nat) : Name := (b.typeNames.headD .anonymous).str s!"rec_{p + 1}"
 
-/-- The name of the first recursor. Neither the constructors nor earlier declarations have it, so its projections can serve as marks: `.proj b.mark k t` stands
-for `t` with something that Lean compares and the records leave out, the name or kind of a binder, at its type, or an annotation. -/
+/-- The name of the first recursor. Neither the constructors nor earlier declarations have it, so its projections can serve as marks:
+`.proj b.mark k t` stands for `t` with something that the records leave out, the name or kind of a binder, at its type, or an annotation. -/
 def mark : Name := (b.typeNames.headD .anonymous).str "rec"
 
 def nestAt (d : Nat) (t : Tree) : Option (Nest × Nat × List Tree) :=

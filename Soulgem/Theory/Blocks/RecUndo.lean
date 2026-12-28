@@ -8,23 +8,18 @@ public import Soulgem.Checker.Blocks.BlockTerm
 
 namespace Soulgem
 
-open Metalean
-
 def Whole (ps : List Name) (us : List RawLevel) : Prop :=
-  ∀ {ℓ : Nat} (lv : Name → Level ℓ), ∃ lv' : Name → Level ℓ, ∀ p ∈ ps, ((RawLevel.param p).subst ps us).eval lv' = lv p
+  ∀ v : Name → Nat, ∃ v', ∀ p ∈ ps, ((RawLevel.param p).subst ps us).at v' = v p
 
 variable {ps : List Name} {us : List RawLevel}
 
-theorem RawLevel.eval_whole {ℓ : Nat} {lv lv' : Name → Level ℓ} (h : ∀ p ∈ ps, ((RawLevel.param p).subst ps us).eval lv' = lv p) :
-    ∀ {l : RawLevel}, l.levelsIn ps → (l.subst ps us).eval lv' = l.eval lv
+theorem RawLevel.at_whole {v v' : Name → Nat} (h : ∀ p ∈ ps, ((RawLevel.param p).subst ps us).at v' = v p) :
+    ∀ {l : RawLevel}, l.levelsIn ps → (l.subst ps us).at v' = l.at v
   | zero, _ => rfl
-  | succ a, hl => congrArg Level.succ (eval_whole h (l := a) hl)
-  | max a b, hl => by
+  | succ a, hl => congrArg (· + 1) (at_whole h (l := a) hl)
+  | max a b, hl | imax a b, hl => by
     simp only [levelsIn, Bool.and_eq_true] at hl
-    simp only [subst, eval, eval_whole h hl.1, eval_whole h hl.2]
-  | imax a b, hl => by
-    simp only [levelsIn, Bool.and_eq_true] at hl
-    simp only [subst, eval, eval_whole h hl.1, eval_whole h hl.2]
+    simp only [subst, RawLevel.at, at_whole h hl.1, at_whole h hl.2]
   | param p, hl => h p (by simpa [levelsIn] using hl)
 
 theorem Spelt.sim {A : Name → Nat → Prop} {t u : Tree} (h : Spelt t u) : Sim A t u := by
@@ -44,18 +39,18 @@ variable (h : Whole ps us)
 include h
 
 theorem level {a b : RawLevel} (ha : a.levelsIn ps) (hb : b.levelsIn ps)
-    (e : ∀ {ℓ : Nat} (lv : Name → Level ℓ), (a.subst ps us).eval lv = (b.subst ps us).eval lv) {ℓ : Nat} (lv : Name → Level ℓ) : a.eval lv = b.eval lv := by
-  obtain ⟨lv', h1⟩ := h lv
-  rw [← RawLevel.eval_whole h1 ha, ← RawLevel.eval_whole h1 hb, e]
+    (e : LevelEq (a.subst ps us) (b.subst ps us)) : LevelEq a b := fun v => by
+  obtain ⟨v', h1⟩ := h v
+  rw [← RawLevel.at_whole h1 ha, ← RawLevel.at_whole h1 hb, e]
 
 theorem levels {as bs : List RawLevel} (ha : ∀ a ∈ as, a.levelsIn ps) (hb : ∀ b ∈ bs, b.levelsIn ps)
-    (e : ∀ {ℓ : Nat} (lv : Name → Level ℓ), (as.map (·.subst ps us)).map (·.eval lv) = (bs.map (·.subst ps us)).map (·.eval lv)) {ℓ : Nat}
-    (lv : Name → Level ℓ) : as.map (·.eval lv) = bs.map (·.eval lv) := by
-  obtain ⟨lv', h1⟩ := h lv
-  have e1 := e lv'
+    (e : ∀ v, (as.map (·.subst ps us)).map (·.at v) = (bs.map (·.subst ps us)).map (·.at v)) (v : Name → Nat) :
+    as.map (·.at v) = bs.map (·.at v) := by
+  obtain ⟨v', h1⟩ := h v
+  have e1 := e v'
   simp only [List.map_map, Function.comp_def] at e1
-  rwa [List.map_congr_left (g := (·.eval lv)) fun a h2 => RawLevel.eval_whole h1 (ha a h2),
-    List.map_congr_left (g := (·.eval lv)) fun a h2 => RawLevel.eval_whole h1 (hb a h2)] at e1
+  rwa [List.map_congr_left (g := (·.at v)) fun a h2 => RawLevel.at_whole h1 (ha a h2),
+    List.map_congr_left (g := (·.at v)) fun a h2 => RawLevel.at_whole h1 (hb a h2)] at e1
 
 theorem eq : ∀ {t u : Tree}, t.levelsIn ps → u.levelsIn ps → t.instL ps us = u.instL ps us → Spelt t u := by
   intro t

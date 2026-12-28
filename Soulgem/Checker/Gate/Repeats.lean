@@ -280,7 +280,7 @@ theorem repeats_records : Repeats f.records := by
     obtain ⟨r1, ⟨r2, r4⟩, r3⟩ := (hR k hk).type h2
     rw [e] at r1 r2 r3 r4
     refine ⟨?_, by rw [← a2.nparams, r1, a1.nparams], by rw [← a2.nnested, r2, a1.nnested], fun i k' p e' l hf => ?_⟩
-    swap
+    rotate_left
     · obtain ⟨c1, c2⟩ := flags_of_bits a2.bools a1.bools r4 hf
       exact ⟨fun hk => by rw [a1.all, namesAt_length, c1 hk]; rfl, c2⟩
     rw [show t.params = _ from a2.const.params, r3.names]
@@ -314,7 +314,7 @@ theorem repeats_records : Repeats f.records := by
     have h60 : z 60 (z 66 k) ≤ n ∧ N (z 60 (z 66 k)).toNat = T := by
       obtain ⟨p1, ⟨s', _, _, p4⟩ | ⟨_, p4⟩⟩ := hN.name _ b0 (BitVec.le_def.mp (back k hk).1) <;>
         rw [← n2, show Info.name (.recursor r) = _ from hs'] at p4
-      swap; · cases p4
+      rotate_left; · cases p4
       injection p4 with p4 p5
       exact ⟨by have := (back k hk).1; bv_omega, p4.symm⟩
     obtain ⟨_, _, a3, _, _, _, _, a8, _⟩ := id b1

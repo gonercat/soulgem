@@ -234,6 +234,40 @@ theorem present_safe {k : Nat} {c : Name} (hp : GateW.Present (V M) (V M 119 1) 
   rfl
 
 include hf hP F K in
+/-- The test `asLean` is exact, but for the last two constants of a quotient. -/
+theorem lean_iff {j : RO.Word} (hj : j.toNat < constCount M) (hn : constName M j.toNat ∉ [`Quot.lift, `Quot.ind]) :
+    GateW.AsLean (V M) j ↔ f.Usual (constName M j.toNat) := by
+  obtain ⟨i, hi, ei, hd, -, hm⟩ := decl_at h hf F hj
+  rw [show BitVec.ofNat 32 j.toNat = j by simp] at ei
+  have hx : f.decls[(V M 98 j).toNat]? = some (declOf M w i) := by rw [hf, h.decls, ei]; simp [hi]
+  obtain ⟨hl, hx⟩ := List.getElem?_eq_some_iff.mp hx
+  have told := K.told.usual _ hl
+  rw [hx] at told
+  have hc : constName M j.toNat ∈ (declOf M w i).names := by
+    rw [Decl.names, ← Decl.infos_consts, ← (info_name h hj).1]
+    exact List.mem_map_of_mem (f := (·.2.name)) hm
+  have all (u : (declOf M w i).usual) : f.Usual (constName M j.toNat) := fun d hd' hc' => by
+    cases hP.single.once _ hd' _ hd _ hc' hc
+    exact (Decl.usual_iff _).mp u
+  by_cases k : V M 93 (V M 98 j) = 1
+  · refine ⟨fun _ => all ?_, fun _ => .inr k⟩
+    have e93 := V_gd (M := M) (a := 93) (V M 98 j) rfl (by decide)
+    rw [k, ei] at e93
+    have e : declOf M w i = .quot (constOf M (gdAt M i 1)) (quotKindOf (gdAt M i 5)) := by simp [declOf, ← e93]
+    rw [e] at hd hc ⊢
+    have hc : constName M j.toNat = (constOf M (gdAt M i 1)).name := by simpa [Decl.names, Decl.consts] using hc
+    have hq := hP.quot (_, _) (List.mem_filterMap.mpr ⟨_, File.mem_safe.mpr (List.mem_flatMap.mpr ⟨_, hd, .head _⟩), rfl⟩)
+    refine hP.usual_quot hq ?_
+    have := hq.1
+    rw [← hc] at this ⊢
+    unfold quotType at this
+    simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hn
+    repeat' split at this
+    all_goals simp_all
+  · refine ⟨fun a => all (told.1 (a.resolve_right k)), fun u => .inl fun e => told.2 e k ?_⟩
+    exact Passed.usual_of u hd hc
+
+include hf hP F K in
 theorem row_at {nm : Nat → Name} {G : Ghost} (R : Reads M nm G) (B : Brought M w ci G) {C : Fixed Φ} (hp : C.pf = f.proof) {j : Nat} (hj : j < constCount M)
     (h0 : rd M .ck (j + 1) ≠ 0) (h8 : rd M .ck (j + 1) ≠ 8) (hci : ci (gcAt M j 0) = j + 1) : RowIs nm C M G (j + 1) (constName M j) := by
   obtain ⟨hc, hh, kind⟩ := own_home h hf hP F K hj h0 h8
@@ -264,29 +298,51 @@ theorem row_at {nm : Nat → Name} {G : Ghost} (R : Reads M nm G) (B : Brought M
     have ed : declOf M w i = .axiom (plainOf M w j) false := by simp [declOf, g, ← first (by omega), hc, plainOf_low (w := w) (Nat.lt_trans low (by decide))]
     rw [ed] at hd hm
     exact ⟨hd, keep (by rw [List.mem_singleton.mp hm])⟩
+  have needs {c a : Name} (ha : a ∈ standardNeeds c) (hc : c ∈ standardAxioms) : a ∉ [`Quot.lift, `Quot.ind] := by
+    simp only [standardAxioms, List.mem_cons, List.not_mem_nil, or_false] at hc
+    rcases hc with rfl | rfl | rfl <;> simp [standardNeeds] at ha <;> grind
+  have parts {c : Name} (hc : c ∈ standardAxioms) : ∃ x ∈ GateW.standardParts, c = x.1 ∧ ∀ y ∈ x.2, y.2 ∈ standardNeeds c := by
+    simp only [standardAxioms, List.mem_cons, List.not_mem_nil, or_false] at hc
+    rcases hc with rfl | rfl | rfl <;> simp [GateW.standardParts, standardNeeds] <;> grind
+  have self (hs : constName M j ∈ standardAxioms) : GateW.AsLean (V M) (.ofNat 32 j) ↔ f.Usual (constName M j) := by
+    have := lean_iff h hf hP F K (j := .ofNat 32 j) (by rwa [v]) (by rw [v]; exact needs (Passed.needs_self hs) hs)
+    rwa [v] at this
+  have part {k : Nat} {c a : Name} (hc : c ∈ standardAxioms) (hp : GateW.Present (V M) (V M 119 1) (nameOf M) k a)
+      (ha : a ∈ standardNeeds c) : GateW.AsLean (V M) (V M 119 (.ofNat 32 k)) ↔ f.Usual a := by
+    obtain ⟨h1, h2, -⟩ := hp
+    have e : constName M (V M 119 (.ofNat 32 k)).toNat = a := by rw [← h2, V_gc (a := 66) (k := 0) _ rfl (by decide)]
+    have := lean_iff h hf hP F K ((lt_count h).mp h1) (by rw [e]; exact needs ha hc)
+    rwa [e] at this
   rcases kind with k | k | k | k | k | k | k | k
   · exact absurd (ck 8 (by decide) k.1) h8
   · obtain ⟨-, a1, a2⟩ := ax (fin 0 (by decide) k.1)
     simp only [RowIs, a1]
     refine ⟨.inr ⟨ck 7 (by decide) k.2.1, fun hs => ?_⟩, head, a2⟩
-    have hn := k.2.2
-    rw [V_gc _ rfl (by decide), v] at hn
-    rcases hs.1 with e | e | e
-    · exact hn _ (.head _) e
-    · exact hn _ (.tail _ (.head _)) e
-    · exact hn _ (.tail _ (.tail _ (.head _))) e
+    have hu := (hP.standard_file hs ⟨_, _, a1⟩).2
+    have hs : constName M j ∈ standardAxioms := by simpa [StandardAxioms, standardAxioms] using hs.1
+    obtain ⟨x, hx, e, hy⟩ := parts hs
+    rcases k.2.2 x hx (by rw [V_gc _ rfl (by decide), v]; exact e) with a | ⟨y, h1, h2, a⟩
+    · exact a ((self hs).mpr (hu _ (Passed.needs_self hs)))
+    · exact a ((part hs h2 (hy y h1)).mpr (hu _ (hy y h1)))
   · obtain ⟨a0, a1, a2⟩ := ax (fin 0 (by decide) k.1)
     simp only [RowIs, a1]
     refine ⟨.inl ⟨ck 3 (by decide) k.2.1, ?_⟩, head, a2⟩
-    obtain ⟨x, hx, e1, hy⟩ := k.2.2
+    obtain ⟨a, x, hx, e1, hy⟩ := k.2.2
     rw [V_gc _ rfl (by decide), v] at e1
-    have t : ∀ x ∈ GateW.standardParts, x.1 ∈ standardAxioms ∧ ∀ a ∈ standardNeeds x.1, a ≠ x.1 → ∃ y ∈ x.2, y.2 = a := by
+    have t : ∀ x ∈ GateW.standardParts, x.1 ∈ standardAxioms ∧ (∀ y ∈ x.2, y.2 ∈ standardNeeds x.1) ∧
+        ∀ a ∈ standardNeeds x.1, a ≠ x.1 → ∃ y ∈ x.2, y.2 = a := by
       simp [GateW.standardParts, standardAxioms, standardNeeds]
-    have e1 : (plainOf M w j).name = x.1 := e1
-    refine hP.standard_of_present a0 (e1 ▸ (t x hx).1) fun a ha hne => ?_
-    rw [e1] at ha hne
-    obtain ⟨y, h1, rfl⟩ := (t x hx).2 a ha hne
-    exact present_safe h hf F (hy y h1)
+      grind
+    have e1 : constName M j = x.1 := e1
+    obtain ⟨t1, t2, t3⟩ := t x hx
+    rw [← e1] at t1 t2 t3
+    refine hP.standard_of_present a0 t1 (fun a' ha => ?_) fun a' ha hne => ?_
+    · by_cases hne : a' = constName M j
+      · exact hne ▸ (self t1).mp a
+      · obtain ⟨y, h1, rfl⟩ := t3 a' ha hne
+        exact (part t1 (hy y h1).1 ha).mp (hy y h1).2
+    · obtain ⟨y, h1, rfl⟩ := t3 a' ha hne
+      exact present_safe h hf F (hy y h1).1
   · obtain ⟨k0, k1, k2, k3, k4⟩ := k
     obtain ⟨k', hk, e1, -, -, -, e4⟩ := home_row h hf hP F K hj hc
     rw [ei] at e4

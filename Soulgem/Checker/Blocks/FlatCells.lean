@@ -8,22 +8,6 @@ public import Soulgem.Checker.Blocks.FlatMutual
 
 namespace Soulgem
 
-open Metalean
-
-theorem Tree.put_apps_map (W : Nat → Tree) (d : Nat) : ∀ (as : List Tree) (f : Tree), (f.apps as).put W d = (f.put W d).apps (as.map (·.put W d))
-  | [], _ => rfl
-  | a :: as, f => put_apps_map W d as (.app f a)
-
-theorem Tree.names_put_of {W : Nat → Tree} {n : Name} {i : Nat} (hn : n ∈ (W i).names) : ∀ {t : Tree} {d : Nat}, t.reads (d + i) → n ∈ (t.put W d).names
-  | .bvar j, d, h => by
-    obtain rfl : j = d + i := h
-    rw [put, ite_eq_right (by omega), names_lift, Nat.add_sub_cancel_left]; exact hn
-  | .app _ _, _, h => h.imp (names_put_of hn) (names_put_of hn)
-  | .lam _ _, _, h | .pi _ _, _, h => h.imp (names_put_of hn) fun h => names_put_of hn (by rwa [Nat.add_right_comm] at h)
-  | .letE _ _ _, _, h => h.elim (fun h => .inl (.inl (names_put_of hn h))) fun h => h.elim (fun h => .inl (.inr (names_put_of hn h)))
-      fun h => .inr (names_put_of hn (by rwa [Nat.add_right_comm] at h))
-  | .proj _ _ _, _, h => .inr (names_put_of hn h)
-
 theorem Tree.reads_putL {ps : List Name} {ls : List RawLevel} {t : Tree} : ∀ {i}, (t.putL ps ls).reads i ↔ t.reads i := by
   induction t with
   | app _ _ h1 h2 | lam _ _ h1 h2 | pi _ _ h1 h2 => exact or_congr h1 h2
@@ -40,7 +24,7 @@ theorem RawBlock.run_range {α : Type} {R : α → Nat → Nat → Prop} {f : Na
 
 namespace R.Blk
 
-variable {Φ : Table} {M : Mem} {T : Nat → Option Tree} {b : Nat → Nat} {q X q' V : Nat} {r : RawBlock} {D : Set Name} {c n : Name} {us : List RawLevel}
+variable {Φ : Table} {Z : Judgements Φ} {M : Mem} {T : Nat → Option Tree} {b : Nat → Nat} {q X q' V : Nat} {r : RawBlock} {D : Set Name} {c n : Name} {us : List RawLevel}
 
 def flatSkel (T : Nat → Option Tree) (b : Nat → Nat) (q' : Nat) : DSkel := { skelAt T b q' with eta := [] }
 
@@ -50,7 +34,6 @@ def rootTrees (T : Nat → Option Tree) (b : Nat → Nat) (k q' p : Nat) : List 
   (List.range (b (ownCell b q' p + 3))).map fun i => tmAt T (rootAt b k (ctorCell b (ownCell b q' p) i))
 
 structure FlatTerms (T : Nat → Option Tree) (b : Nat → Nat) (q' : Nat) (ps : List Name) : Prop where
-  types : ∀ p < b (q' + 3), (tmAt T (b (ownCell b q' p))).levelsIn ps
   ctors : ∀ p < b (q' + 3), ∀ i < b (ownCell b q' p + 3), let e := ctorCell b (ownCell b q' p) i
     (tmAt T (b (e + 6))).levelsIn ps ∧ tmAt T (b (e + 3)) = (Tree.bvar (b e + (b (q' + 3) - 1 - p))).apps (argsOf (b (ownCell b q' p + 1)) (tmAt T (b (e + 3))))
 
@@ -202,7 +185,7 @@ def markArgs (T : Nat → Option Tree) (b : Nat → Nat) (q X g : Nat) : List Tr
 def markedNests (Φ : Table) (T : Nat → Option Tree) (b : Nat → Nat) (q X : Nat) (r : RawBlock) : List Nest :=
   ((skelAt T b q).nests Φ r).mapIdx fun g K => ⟨K.block, K.levels, markArgs T b q X g⟩
 
-variable (hS : (skelAt T b q).Facts Φ D c r) (O : OwnTerms T b q r)
+variable (hS : (skelAt T b q).Facts Z D c r) (O : OwnTerms T b q r)
 include hS O
 
 omit HH Y C hS in
@@ -241,12 +224,12 @@ theorem nest_rest {K : Nest} {W n : Nat} {R : Tree} {qs : List Name} (h : K.args
     K.rest qs R = ((K.block.rest R).putL qs K.levels).put (typesPut T b W n) 0 :=
   Tree.put_congr fun i hi => args_put h (hr i (Tree.reads_putL.mp hi))
 
-structure FlatHyp (Φ : Table) (M : Mem) (T : Nat → Option Tree) (b : Nat → Nat) (q X q' V : Nat) (r : RawBlock) (D : Set Name) (c : Name) (us : List RawLevel) : Prop where
+structure FlatHyp {Φ : Table} (Z : Judgements Φ) (M : Mem) (T : Nat → Option Tree) (b : Nat → Nat) (q X q' V : Nat) (r : RawBlock) (D : Set Name) (c : Name) (us : List RawLevel) : Prop where
   link : Linked Φ M T b q r
   head : HeadSays M b q
   says : FlatSays Φ T b M r.mark q X q' V ((skelAt T b q).flatClass (flatSkel T b q') Φ r)
   conts : ∀ g < b (q + 6), ∃ c ls r', ContOk Φ r.params us T b (b (q + 7) + 16 * g) (lvAt T (b (q + 5))) c ls r' ∧ r'.params.Nodup
-  facts : (skelAt T b q).Facts Φ D c r
+  facts : (skelAt T b q).Facts Z D c r
   records : RecordsOK (skelAt T b q) Φ r
   owns : OwnTerms T b q r
   nums : ∀ g ≤ b (q + 6), NumsOk b M (groupCell b q g)
@@ -256,7 +239,7 @@ structure FlatHyp (Φ : Table) (M : Mem) (T : Nat → Option Tree) (b : Nat → 
 
 namespace FlatHyp
 
-variable (H : FlatHyp Φ M T b q X q' V r D c us)
+variable (H : FlatHyp Z M T b q X q' V r D c us)
 include H
 
 theorem levs : ∀ g < b (q + 6), ∃ c qs ls, LevNames M b T (b (q + 7) + 16 * g) c qs ls ∧ qs.Nodup := fun g hg =>
@@ -457,7 +440,7 @@ theorem flat_named : ∀ K ∈ (skelAt T b q).nests Φ r, ∃ a ∈ K.args, ∃ 
   obtain ⟨a, ha, i, hi, hr⟩ := H.says.named g g1
   have hn : r.typeNames.length = b (q + 3) := by rw [RawBlock.typeNames, List.length_map]; exact (H.link.record (Nat.zero_le _)).length
   have hs : b (q + 3) - 1 - i < r.typeNames.length := by omega
-  refine ⟨_, List.mem_map_of_mem ha, r.typeNames[b (q + 3) - 1 - i], List.getElem_mem hs, Tree.names_put_of (i := i) ?_ (by rwa [Nat.zero_add])⟩
+  refine ⟨_, List.mem_map_of_mem ha, r.typeNames[b (q + 3) - 1 - i], List.getElem_mem hs, (Tree.names_part.put _ 0).mpr (.inr ⟨i, by rwa [Nat.zero_add], ?_⟩)⟩
   rw [typesPut, ite_eq_left hi, H.owns _ (by omega), List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hs]
   exact Tree.mem_names_apps.mpr (.inl rfl)
 
@@ -465,7 +448,6 @@ theorem flat : (skelAt T b q).Flat (flatSkel T b q') Φ r (markedNests Φ T b q 
   params := by have := H.says.nums; simp [flatSkel, skelAt, this.1, this.2.1]
   level := by have := H.says.nums; simp [flatSkel, skelAt, this.2.2.1]
   insts := by have := H.says.nums; simp [flatSkel, skelAt, this.2.2.2.2]
-  eta s := by simp [flatSkel]
   count := by rw [flat_len H.says, classes_length H.link H.head]
   own s hs := by
     have hs : s < b (q + 3) := Nat.lt_of_lt_of_eq hs (H.link.record (Nat.zero_le _)).length

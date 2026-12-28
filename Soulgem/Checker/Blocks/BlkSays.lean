@@ -7,9 +7,7 @@ public import Soulgem.Checker.Blocks.BlkCells
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Stat B] [Need B] [Tabs B]
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Stat B] [Need B] [Tabs B]
 
 section
 variable (T : Nat → Option Tree) (b : Nat → Nat)
@@ -49,7 +47,7 @@ def RecordOk (Φ : Table) (ps : List Name) (ls : List RawLevel) (J : DInst) : Pr
           (C.fields.foldr .pi ((Tree.bvar (C.fields.length + (J.group.own.length - 1 - s))).apps C.targets))
 
 def HeadsOk (Φ : Table) (ps : List Name) (ls : List RawLevel) (J : DInst) (X : Nat → Tree) (nx : Nat → Nat) (level : RawLevel) : Prop :=
-  ∃ b, Φ.decl J.head = some (.block b) ∧ b.params.length = J.levels.length ∧
+  ∃ b, Φ.decl J.head = some (.block b) ∧ b.params.length = J.levels.length ∧ b.types.length = J.group.own.length ∧
     (∀ (s : Nat) t, b.types[s]? = some t → X s = (Tree.const t.name J.levels).apps J.params ∧ nx s = t.nindices) ∧
     ∃ (s : Nat) (t : IndType) (f : Tree) (l : RawLevel), b.types[s]? = some t ∧
       ((t.type.cut b.nparams).bind fun x => x.2.cut t.nindices) = some (f, .sort l) ∧
@@ -86,31 +84,29 @@ structure CtorSays (place : Nat → Nat → Prop) (n s nx r u c : Nat) (Γ : Lis
   forms : ∀ i < b c, FormSays B ps us I T b q place Γ.length (b (c + 4)) (b (b (c + 2) + i))
     (Γ ++ ((teleAt T b (b (c + 1)) (b c)).map Prod.fst).take i) (tmAt T (b (b (c + 1) + 2 * i))) m G
 
-structure PlaceSays (group : (n p r u : Nat) → List Tree → Mem → Ghost → Prop) (r : Nat) (Γ : List Tree) (m : Mem) (G : Ghost)
-    (K g : Nat) : Prop where
+structure OccSays (r : Nat) (Γ : List Tree) (m : Mem) (G : Ghost) (K g : Nat) : Prop where
   inst : g < b (q + 6) ∧ b K = b (b (q + 7) + 16 * g) ∧ b (K + 1) = b (b (q + 7) + 16 * g + 1) ∧ b (K + 3) = b (b (q + 7) + 16 * g + 3)
-  record : RecordOk Φ ps us (instAt T b K)
-  heads : HeadsOk Φ ps us (instAt T b K) (fun s => tmAt T (b (b (K + 6) + s))) (fun s => b (b (K + 4) + 16 * s + 1)) (lvAt T (b (q + 5)))
-  typed : 0 < b (K + 3) ∧ Lies (tmAt T (b (b (K + 6)))) Γ.length ∧ (Owed m G B → TypedIn B ps us Γ (tmAt T (b (b (K + 6))))) ∧
+  heads : HeadsOk Φ ps us (instAt T b K) (fun s => tmAt T (b (b (K + 6) + s))) (fun s => b (b (b (q + 7) + 16 * g + 4) + 16 * s + 1)) (lvAt T (b (q + 5)))
+  typed : 0 < b (K + 3) ∧ Lies (tmAt T (b (b (K + 6)))) Γ.length ∧ (Due B m G I → TypedIn (Need.worlds B) ps us Γ (tmAt T (b (b (K + 6))))) ∧
     Sees B m G I (tmAt T (b (b (K + 6))))
   params : ∀ i < b (K + 1), Spelt (((tmAt T (b (b (K + 2) + i))).put (closerAt T b q r Γ.length) 0).instL ps us)
     ((tmAt T (b (b (b (q + 7) + 16 * g + 2) + i))).instL ps us)
+  above : b (q + 1) + b (q + 3) ≤ Γ.length
+
+def GroupSays (n p r u : Nat) (Γ : List Tree) (m : Mem) (G : Ghost) : Prop := ∀ s < n, ∀ c < b (p + 16 * s + 3),
+  let c := b (p + 16 * s + 4) + 16 * c
+  CtorSays B ps us I T b q (OccSays B ps us I T b q (b (c + 4)) Γ m G) n s (b (p + 16 * s + 1)) r u c Γ m G
+
+structure PlaceSays (r : Nat) (Γ : List Tree) (m : Mem) (G : Ghost) (K g : Nat) : Prop extends OccSays B ps us I T b q r Γ m G K g where
+  record : RecordOk Φ ps us (instAt T b K)
   own : ∀ s < b (K + 3), tmAt T (b (b (K + 4) + 16 * s + 6)) = (tmAt T (b (b (K + 4) + 16 * s))).lift s 0 ∧
     OnlyAt b Γ.length r 2 Γ.length (tmAt T (b (b (K + 4) + 16 * s))) ∧
     SortedAt B ps us I (Γ ++ (boundAt T b (b (K + 3)) (b (K + 4))).take s) (tmAt T (b (b (K + 4) + 16 * s + 6)))
       (lvAt T (b (b (K + 4) + 16 * s + 8))) m G
   small : b (K + 3) < 2 ^ 16
-  above : b (q + 1) + b (q + 3) ≤ Γ.length
-  forms : (instAt T b K).forms = liftForms (Γ.length - (b (q + 1) + b (q + 3))) (instAt T b (b (q + 7) + 16 * g)).forms
   outer : ∀ i < Γ.length, b (b (K + 5) + i) = b (r + i)
   inner : ∀ s < b (K + 3), b (b (K + 5) + Γ.length + s) = codeOf (g + 1) s
-  group : group (b (K + 3)) (b (K + 4)) (b (K + 5)) noBound (Γ ++ boundAt T b (b (K + 3)) (b (K + 4))) m G
-
-def GroupSays : Nat → (n p r u : Nat) → List Tree → Mem → Ghost → Prop
-  | 0, _, _, _, _, _, _, _ => False
-  | depth + 1, n, p, r, u, Γ, m, G => ∀ s < n, ∀ c < b (p + 16 * s + 3),
-    let c := b (p + 16 * s + 4) + 16 * c
-    CtorSays B ps us I T b q (PlaceSays B ps us I T b q (GroupSays depth) (b (c + 4)) Γ m G) n s (b (p + 16 * s + 1)) r u c Γ m G
+  group : GroupSays B ps us I T b q (b (K + 3)) (b (K + 4)) (b (K + 5)) noBound (Γ ++ boundAt T b (b (K + 3)) (b (K + 4))) m G
 
 def paramsAt : List Tree := (teleAt T b (b (q + 2)) (b (q + 1))).map Prod.fst
 
@@ -128,8 +124,8 @@ structure BlockSays (m : Mem) (G : Ghost) : Prop where
   stored : ∀ s < b (q + 3), (T (b (b (q + 4) + 16 * s))).isSome = true
   outer : ∀ i < b (q + 1), b (b (q + 8) + i) = 0
   inner : ∀ s < b (q + 3), b (b (q + 8) + b (q + 1) + s) = codeOf 0 s
-  own : ∃ depth, GroupSays B ps us I T b q depth (b (q + 3)) (b (q + 4)) (b (q + 8)) (b (q + 5)) (baseAt T b q) m G
-  insts : ∀ g < b (q + 6), ∃ depth, PlaceSays B ps us I T b q (GroupSays B ps us I T b q depth) (b (q + 8)) (baseAt T b q) m G
+  own : GroupSays B ps us I T b q (b (q + 3)) (b (q + 4)) (b (q + 8)) (b (q + 5)) (baseAt T b q) m G
+  insts : ∀ g < b (q + 6), PlaceSays B ps us I T b q (b (q + 8)) (baseAt T b q) m G
     (b (q + 7) + 16 * g) g
   eta : ∀ s < b (q + 3), let p := b (q + 4) + 16 * s
     b (p + 5) ≠ 0 → b (p + 3) = 1 ∧ b (p + 1) = 0 ∧ (∀ i < b (b (p + 4)),

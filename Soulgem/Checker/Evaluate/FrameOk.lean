@@ -4,11 +4,11 @@ public import Soulgem.Checker.Evaluate.ScopeOk
 
 @[expose] public section
 
+set_option linter.unusedSectionVars false
+
 namespace Soulgem.R
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {X : Fn → Stmt} {n : Nat} {m m' : Mem} {G G' : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {X : Fn → Stmt} {n : Nat} {m m' : Mem} {G G' : Ghost}
 
 theorem cx_step (h : Inv m G B) {i F v : Nat} (hi : F ≤ i) (h32 : i < 2 ^ 32) :
     Step m G B (wr m .cx i v) G F := by
@@ -28,6 +28,38 @@ theorem st_step (h : Inv m G B) {i F v : Nat} (hi : vsp m ≤ i) (h32 : i < 2 ^ 
   refine ⟨q.1, q.2, fun j _ => by simp [rd_wr], fun j hj => ?_, by simp [vsp, rd_wr], by
     simp [epoch, rd_wr]⟩
   rw [rd_wr, ite_eq_right]; rintro ⟨-, h2⟩; omega
+
+theorem memo_step [Memos B] {d : Col} (hd : d = .m2 ∨ d = .m3) (hI : Inv m G B) {v r F : Nat} (o : r ≠ 0 → 1 < v ∧ Is m v ∧ Ok (B := B) m G (fun w s => Fill m G w v s) r) :
+    Step m G B (wr m d v r) G F := by
+  have q : ∀ c, c ≠ .m2 ∧ c ≠ .m3 → ∀ i, rd (wr m d v r) c i = rd m c i := fun c h i =>
+    rd_wr_col (fun e => hd.elim (fun x => h.1 (e.trans x)) fun x => h.2 (e.trans x)) ..
+  have K : Grow m G (wr m d v r) G := ⟨.refl G, Nat.le_of_eq (q _ (by decide) 0).symm, Nat.le_of_eq (q _ (by decide) 1).symm,
+    fun _ c hc => q c ⟨by rintro rfl; simp at hc, by rintro rfl; simp at hc⟩ _, fun _ => q _ (by decide) _, fun c hc => q c ⟨by rintro rfl; simp at hc, by rintro rfl; simp at hc⟩,
+    fun _ => q _ (by decide) _⟩
+  have t := Memos.put hd hI.toCore o hI.tabs
+  generalize wr m d v r = m₁ at *
+  refine ⟨⟨hI.step K ⟨rfl, rfl, rfl, rfl, rfl⟩ (fun _ _ _ => .inl)
+    (fun v hv => (hI.digs v ⟨hv.1, by have := hv.2; rwa [R.nv, q _ (by decide)] at this⟩).keep
+      ⟨hv.1, by have := hv.2; rwa [R.nv, q _ (by decide)] at this⟩ K (fun _ => id) (q _ (by decide) v) fun i _ _ => q _ (by decide) i)
+    (q _ (by decide)) (q _ (by decide) 0) (fun v hv => .inl ?_)
+    (fun k x hx => .inl hx) ⟨Nat.le_of_eq (q _ (by decide) 2).symm, ?_⟩ (q _ (by decide) 4) (fun i _ _ => q _ (by decide) i)
+    (fun i => .inl fun c hc => q c ⟨by rintro rfl; simp at hc, by rintro rfl; simp at hc⟩ i) (fun v hv => .inl ⟨?_, q _ (by decide) v⟩)
+    (fun i => .inl fun c hc => q c ⟨by rintro rfl; simp at hc, by rintro rfl; simp at hc⟩ i)
+    (.inl fun c hc => q c ⟨by rintro rfl; simp at hc, by rintro rfl; simp at hc⟩) ?_ ?_ ?_, t⟩, K, fun i _ => q _ (by decide) i, fun i _ => q _ (by decide) i, q _ (by decide) 3, q _ (by decide) 4⟩
+  · exact ⟨hv.1, by have := hv.2; rwa [R.nv, q _ (by decide)] at this⟩
+  · rw [R.ser, q _ (by decide)]; exact hI.ser
+  · exact ⟨hv.1, by have := hv.2; rwa [R.nv, q _ (by decide)] at this⟩
+  · rw [R.nav, q _ (by decide)]; exact hI.nav
+  · rw [R.nv, q _ (by decide), q _ (by decide)]; exact hI.nv
+  · rw [R.vsp, q _ (by decide)]; exact hI.vsp
+
+theorem sl_step (h : Inv m G B) (i v F : Nat) : Step m G B (wr m .sl i v) G F := by
+  have q : ∀ c, c ≠ .sl → ∀ j, rd (wr m .sl i v) c j = rd m c j := fun c hc j => rd_wr_col hc ..
+  have S := table_step h (m' := wr m .sl i v) (H := G.hist) id (fun c hc => q c (by rintro rfl; simp at hc)) (fun j _ _ => q .gl (by decide) j)
+    (fun _ _ h => .inl h) ⟨Nat.le_of_eq (q .gl (by decide) 2).symm, by rw [show ser (wr m .sl i v) = ser m from q .gl (by decide) 2]; exact h.ser⟩
+    (fun j => .inl fun c hc => q c (by rintro rfl; simp at hc) j) (fun j _ => .inl (q _ (by decide) j)) (fun j => .inl fun c hc => q c (by rintro rfl; simp at hc) j)
+    (fun j _ _ => q _ (by decide) j)
+  exact ⟨S.1, S.2, fun _ _ => q _ (by decide) _, fun _ _ => q _ (by decide) _, q .gl (by decide) 3, q .gl (by decide) 4⟩
 
 theorem wp_noPair {P : Fn → Stmt} {T : Mem → Prop} {n : Nat} {l : Loc} {Q : Mem → Loc → Prop} (hI : Inv m G B) (hQ : ∀ m', Inv m' G B → Q m' l) :
     wp P T n noPair Q m l := wp_store (hQ _ (st_step (F := 0) hI hI.vsp (by decide)).inv)

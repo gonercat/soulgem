@@ -3,7 +3,7 @@ module
 public import Soulgem.Checker.Read.Meaning
 public import Soulgem.Checker.Evaluate.Evaluator
 public import Soulgem.Theory.Native.NativeStep
-public import Soulgem.Theory.Typing.Cert
+public import Soulgem.Judge.Cert
 public import Soulgem.Theory.Native.NamesProg
 
 /-! A table of names, levels and terms; an entry refers to earlier entries only. -/
@@ -68,7 +68,7 @@ def Ent.mean (env : List Mean) (i : Nat) : Ent → Mean :=
   | .hole _ => .tree (marker (i - 1))
   | .zero => .level .zero
   | .succ a => match at_ a with
-    | .level u => .level (.succ u)
+    | .level .zero => .level (.succ .zero)
     | _ => .none
   | .reps a n => match at_ a with
     | .level u => .levels (.replicate n u)
@@ -117,6 +117,9 @@ def hintBase : Nat := 2 ^ 31
 def entBase : Nat := 2 ^ 31 + 2 ^ 14
 def byteBase : Nat := 2 ^ 31 + 2 ^ 15
 
+/-- The number of nodes that the loader made for its own terms. -/
+def madeCell : Nat := 2 ^ 31 + 2 ^ 17 + 1
+
 def among : List Stmt → Nat → Stmt
   | [], _ => 0 ≔ #0
   | s :: ss, k => .ite (&4 ≐ #k) s (among ss (k + 1))
@@ -160,7 +163,7 @@ def entP : Stmt :=
     askC (term #0 ⋏ &9 ≐ #(53 * 2 ^ 58) ⊞ .shl 27 (.low 28 &2)),
     10 ≔ .mul (idxE &9) #3 ;;
       askC (term (mask 8) ⋏ &8 ≺ &3 ⋏ .not (C 144 ≺ &7) ⋏ .shr 58 &9 ≐ #52 ⋏ L .jt &10 ≐ &7 ⋏ L .jt (&10 ⊞ #1) ≐ #0 ⋏ L .jt (&10 ⊞ #2) ≐ &8),
-    askC (&3 ≺ C 36 ⋏ .not (&9 ≐ #0) ⋏ .low 31 (mask 3) ≺ &5 ⊞ #1),
+    askC (&3 ≺ C 36 ⊞ L .st #madeCell ⋏ .not (&9 ≐ #0) ⋏ .low 31 (mask 3) ≺ &5 ⊞ #1),
     askC (&3 ≐ #0),
     askC (&7 ≺ &3 ⋏ &3 ≺ #(2 ^ 31) ⋏ .shr 31 (L .rl &3) ≐ &7),
     askC (&3 ≺ #(2 ^ 27) ⋏ L .dw &3 ≐ &6 ⋏ (&6 ≐ #0 ⋎ L .dw (&3 ⊞ #1) ≐ &7) ⋏ (&6 ≺ #2 ⋎ L .dw (&3 ⊞ #2) ≐ &7)),
@@ -168,13 +171,31 @@ def entP : Stmt :=
     askC (&7 ≺ &3 ⋏ &3 ≺ #(2 ^ 31) ⋏ nm 0 ≐ #1 ⋏ nm 1 ≐ &7 ⋏ nm 3 ≐ .low 5 &6) ;; 10 ≔ nm 2 ;; 11 ≔ #0 ;;
       .loop (&11 ≺ .low 5 &6) (askC (L .nb (&10 ⊞ &11) ≐ byteE) ;; 11 ≔ &11 ⊞ #1)] 0)
 
-def tableP : Stmt := 0 ≔ #1 ;; 1 ≔ #0 ;; .loop (&1 ≺ &12) (entP ;; 1 ≔ &1 ⊞ #1)
+/-- Node `&1`: a pair of nodes before it, a projection of one, a variable, or a constant whose levels are 0 or 1. -/
+def nodeP : Stmt :=
+  let mask (j : Nat) : Exp := L .mk &j
+  let small (j : Nat) : Cnd := .not (#j ≺ L .dw &8 ⊞ #1) ⋎ L .dw (&8 ⊞ #j) ≺ C 35 ⋏ .shr 31 (L .rl (L .dw (&8 ⊞ #j))) ≐ #0
+  let pair (k : Exp) : Stmt := askC (mask 1 ≐ k ⋏ &7 ≺ &1 ⋏ &8 ≺ &1 ⋏ .not (L .nd &7 ≐ #0) ⋏ .not (L .nd &8 ≐ #0) ⋏ .shr 30 (.or (mask 7) (mask 8)) ≐ #0)
+  9 ≔ L .nd &1 ;; .ite (&9 ≺ #(3 * 2 ^ 62))
+    (7 ≔ fnE &9 ;; 8 ≔ argE &9 ;; .ite (&9 ≺ #(2 ^ 62)) (pair (.or (mask 7) (mask 8))) (pair (.or (mask 7) (.shr 1 (mask 8)))))
+    (.ite (.shr 58 &9 ≐ #52)
+      (10 ≔ .mul (idxE &9) #3 ;; 7 ≔ L .jt &10 ;; 8 ≔ L .jt (&10 ⊞ #2) ;; askC (mask 1 ≐ mask 8 ⋏ &8 ≺ &1 ⋏ .not (L .nd &8 ≐ #0) ⋏ .not (C 144 ≺ &7)))
+      (7 ≔ idxE &9 ;; 8 ≔ listE &9 ;; .ite (.shr 58 &9 ≐ #48) (askC (&7 ≺ #30 ⋏ mask 1 ≐ .shlv #1 &7))
+        (askC (.shr 58 &9 ≐ #50 ⋏ mask 1 ≐ #0 ⋏ .not (C 144 ≺ &7) ⋏ L .dw &8 ≺ #3 ⋏ small 1 ⋏ small 2))))
+
+def madeP : Stmt := 1 ≔ C 36 ;; 2 ≔ &1 ⊞ L .st #madeCell ;; askC (&2 ≺ #(2 ^ 30)) ;; .loop (&1 ≺ &2) (nodeP ;; 1 ≔ &1 ⊞ #1)
+
+def tableP : Stmt := 0 ≔ #1 ;; madeP ;; 1 ≔ #0 ;; .loop (&1 ≺ &12) (entP ;; 1 ≔ &1 ⊞ #1)
 
 variable {P : Fn → Stmt} {n : Nat} {m : Mem} {l : Loc} {σ : Nat → Tree}
 
-def TermsAt (m : Mem) : Prop := ∀ c < rd m .gl 36, rd m .nd c ≠ 0 → c < 2 ^ 30 ∧ Wf m c
+/-- The nodes below `N` that are not 0 are terms. -/
+def TermsTo (m : Mem) (N : Nat) : Prop := ∀ c < N, rd m .nd c ≠ 0 → c < 2 ^ 30 ∧ Wf m c
 
-def NoParam (u : RawLevel) : Prop := ∀ ps us, u.subst ps us = u
+abbrev TermsAt (m : Mem) : Prop := TermsTo m (rd m .gl 36)
+
+/-- The levels of the table: no parameters, value 0 or 1. -/
+def NoParam (u : RawLevel) : Prop := (∀ ps us, u.subst ps us = u) ∧ u.depth ≤ 1
 
 def IdOf (m : Mem) (σ : Nat → Tree) (c : Nat) : Mean → Prop
   | .tree t => c < 2 ^ 30 ∧ Wf m c ∧ treeOf m c = t.fillIn σ

@@ -7,9 +7,9 @@ namespace Soulgem.C.Fin
 open X86 X86.Ops
 open R (Fn Col)
 
-attribute [local irreducible] code tbl places len head frontP printP afterP gap loaderC searchC layoutC sheets loaderB loaderE searchB searchE layoutB layoutE
+attribute [local irreducible] code tbl places len head frontP printP afterP gap loaderC searchC sheets loaderB loaderE searchB searchE
 
-noncomputable def M : Im := shape (bytesIn pieces) ⟨.ofNat 64 (0x400000 + off START), 0x400000, len⟩ off code.get fn
+noncomputable def M : Im := shape (bytesIn pieces) ⟨.ofNat 64 (0x400000 + off ENTER), 0x400000, len⟩ off code.get fn
 
 theorem laid' : M.img.length = len ∧ ∀ p ∈ pieces, X86.Holds M.img p.at' p.N p.n := by
   have := laid_ok (pre := .nil) laid_all rfl
@@ -17,7 +17,7 @@ theorem laid' : M.img.length = len ∧ ∀ p ∈ pieces, X86.Holds M.img p.at' p
 theorem img_len : M.img.length = len := laid'.1
 theorem piece {p : Piece} (h : p ∈ pieces) : X86.Holds M.img p.at' p.N p.n := laid'.2 p h
 
-theorem sizes' : len ≤ 2 ^ 32 ∧ 120 ≤ head.n ∧ Crew.printBytes.length ≤ printP.n := by
+theorem sizes' : len ≤ 2 ^ 32 ∧ 120 ≤ head.n ∧ 46 ≤ printP.n := by
   have h := sizes
   simp only [Bool.and_eq_true] at h
   exact ⟨Nat.le_of_ble_eq_true h.1.1, Nat.le_of_ble_eq_true h.1.2, Nat.le_of_ble_eq_true h.2⟩
@@ -36,9 +36,9 @@ theorem after_items : M.Items EXIT after := by
 
 theorem part (k : Nat) (l : List Item) (e : ((front F).drop k).take l.length = l) : M.Items (FRONT + k) l := front_items.part e
 
-def sits (c : Col) : Bool := reg c < 111 && dist c + (wd c).bytes ≤ size c && size c * cells c ≤ 2 ^ 36
+def sits (c : Col) : Bool := reg c < 111 && dist c + (wd c / 8) ≤ size c && size c * cells c ≤ 2 ^ 36
 def fits (c c' : Col) : Bool :=
-  reg c != reg c' || (size c == size c' && (c == c' || dist c + (wd c).bytes ≤ dist c' || dist c' + (wd c').bytes ≤ dist c))
+  reg c != reg c' || (size c == size c' && (c == c' || dist c + (wd c / 8) ≤ dist c' || dist c' + (wd c' / 8) ≤ dist c))
 
 theorem sits_ok (c : Col) : sits c = true := by cases c <;> decide +kernel
 theorem fits_all : (allCols.all fun c => allCols.all (fits c)) = true := by decide +kernel
@@ -74,8 +74,8 @@ theorem lay_ok : lay.Ok where
     exact ⟨by rcases h with (h | h) | h <;> first | exact h | omega, rfl⟩
   hi := by decide
 
-theorem put_step {c : Col} (h : c ∈ putCols) : lay.step c = (every c).bytes :=
-  Nat.eq_of_beq_eq_true (List.all_eq_true.mp (show (putCols.all fun c => Nat.beq (lay.step c) (every c).bytes) = true by decide +kernel) c h)
+theorem put_step {c : Col} (h : c ∈ putCols) : lay.step c = (every c / 8) :=
+  Nat.eq_of_beq_eq_true (List.all_eq_true.mp (show (putCols.all fun c => Nat.beq (lay.step c) (every c / 8)) = true by decide +kernel) c h)
 
 theorem found {f : R.Fn} {G : FnI} (h : (f, G) ∈ tbl) : fn f = some G := by
   obtain ⟨i, hi, hx⟩ := List.getElem_of_mem h
@@ -106,17 +106,14 @@ theorem elf_all : elf? M.img = some M.e := by
   rw [elf_of h (length_bytesOf ..), ← bytesK_eq, img_len]
   exact elf_ok
 
-theorem piece_bytes {c : Code} {a N m o : Nat} {bs : Bytes} (hc : X86.Holds c a N m) (h : o + bs.length ≤ m) (hb : bytesK (N >>> (8 * o)) bs.length = bs) :
-    ∃ rest, c.drop (a + o) = bs ++ rest := by
-  have h1 := (hc.cut (k := o) (by omega)).2
-  obtain ⟨t, h2, -⟩ := (h1.cut (k := bs.length) (by omega)).1
-  exact ⟨t, by rw [h2, bytesOf_mod, ← bytesK_eq, hb]⟩
-
-theorem printer_ok : Crew.Printer M.img M.e (M.pc PRINT) where
-  elf := elf_all
-  code := by
-    obtain ⟨rest, h⟩ := piece_bytes (o := 0) (bs := Crew.printBytes) (piece (p := printP) (by simp [pieces])) (by have := sizes'.2.2; omega) print_bytes
-    exact ⟨off PRINT, rest, rfl, by rw [← h, place_list.2.1]; rfl⟩
+theorem prints_ok : M.Prints (off PRINT) where
+  items := items_of (M := M.printer _) (piece (p := printP) (by simp [pieces])) img_len len_ok place_list.2.1.symm print_bytes print_steps
+  trap := by
+    have h := ((piece (p := printP) (by simp [pieces])).cut (k := 44) (by have := sizes'.2.2; omega)).2
+    rw [place_list.2.1] at h
+    refine readAt_fetch (by rw [img_len]; exact len_ok) _ _ ?_
+    rw [readAt, if_pos (by obtain ⟨_, -, h⟩ := h; have := sizes'.2.2; omega)]
+    exact h.decodeK print_trap
 
 theorem pc_at {i o : Nat} (h : off i = o) : M.pc i = M.e.addr o := by rw [← h]; rfl
 
@@ -136,6 +133,7 @@ theorem image_ok' (hD : Checked D) (hS : ∀ s ∈ sheets, Sheets off len s) : M
   checked := hD
   stop := part (STOP - FRONT) _ rfl
   quit := part (QUIT - FRONT) _ rfl
+  bad := part (BAD - FRONT) _ rfl
   ret := ret_ok
 
 theorem conv {f : R.Fn} {k : Nat} (h : Conv? f k (fn f) = true) : M.Conv f k (F f) := by
@@ -157,8 +155,8 @@ theorem conv_2 : ∀ f ∈ [R.Fn.read, .put, .size, .cover], M.Conv f 2 (F f) :=
 theorem iso {T : X86.Blocks} {E : List Nat} {l : List Chunk} (hp : ∀ x ∈ l, x.p ∈ pieces) (ht : T = glued l)
     (h : l.all (fun x => walkAll T E x.b x.p.N x.p.n x.p.at') = true) : isolated (X86.readAt M.img) T E = true := chunks_ok ht (fun x hx => piece (hp x hx)) h
 
-theorem region_code {T : X86.Blocks} {E : List Nat} {stop : Int64} (h : isolated (X86.readAt M.img) T E = true) (a d)
-    (hv : (region M.e (X86.readAt M.img) T E stop).V a d) : ∃ c fall goto, X86.Checked M.img M.e (region M.e (X86.readAt M.img) T E stop) a d c fall goto :=
+theorem region_code {T : X86.Blocks} {E : List Nat} {stop : Cpu.Word} (h : isolated (X86.readAt M.img) T E = true) (a d)
+    (hv : (region M.e (X86.readAt M.img) T E stop).V a d) : ∃ i len fall goto, X86.Checked M.img M.e (region M.e (X86.readAt M.img) T E stop) a d i len fall goto :=
   isolated_checked (readAt_fetch (by rw [img_len]; exact len_ok)) h a d hv
 
 theorem leaves_ok {no : Nat} {fs : List R.Fn} {E : List Nat} (h : leaves no fs E = true) {o : Nat} (ho : o ∈ E) :
@@ -171,14 +169,9 @@ theorem leaves_ok {no : Nat} {fs : List R.Fn} {E : List Nat} (h : leaves no fs E
   · exact .inr <| .inr ⟨f, hf, G, found hx, List.all_eq_true.mp own_ok _ hx, (pc_at (Nat.eq_of_beq_eq_true he)).symm⟩
 
 theorem search_part : ∃ T, M.Search ops 1 OVER (M.pc (WORK + 72 + 5)) T := by
-  have hp := iso (l := searchC) (fun x hx => by simp only [pieces, List.mem_cons, List.mem_append, List.mem_map]; have : ∃ y ∈ searchC, y.p = x.p := ⟨x, hx, rfl⟩; tauto) search_glued search_iso
+  have hp := iso (l := searchC) (fun x hx => by simp only [pieces, List.mem_cons, List.mem_append, List.mem_map]; have : ∃ y ∈ searchC, y.p = x.p := ⟨x, hx, rfl⟩; grind) search_glued search_iso
   exact ⟨region M.e (X86.readAt M.img) searchB searchE _, rfl, region_start hp search_at, region_code hp,
     fun a ⟨o, ho, e⟩ => e ▸ leaves_ok search_leaves ho, part (OVER - FRONT) _ rfl⟩
-
-theorem layout_part : ∃ T, M.Search lops 2 NONE (M.pc (AFTER + 1)) T := by
-  have hp := iso (l := layoutC) (fun x hx => by simp only [pieces, List.mem_cons, List.mem_append, List.mem_map]; have : ∃ y ∈ layoutC, y.p = x.p := ⟨x, hx, rfl⟩; tauto) layout_glued layout_iso
-  exact ⟨region M.e (X86.readAt M.img) layoutB layoutE _, rfl, region_start hp layout_at, region_code hp,
-    fun a ⟨o, ho, e⟩ => e ▸ leaves_ok layout_leaves ho, part (NONE - FRONT) _ rfl⟩
 
 theorem flat4 {α β : Type} {f : α → List β} (hf : ∀ a, (f a).length = 4) : ∀ {l : List α} {k : Nat} {a : α}, l[k]? = some a → ((l.flatMap f).drop (4 * k)).take 4 = f a
   | x :: l, 0, a, h => by
@@ -188,14 +181,25 @@ theorem flat4 {α β : Type} {f : α → List β} (hf : ∀ a, (f a).length = 4)
     rw [List.flatMap_cons, show 4 * (k + 1) = (f x).length + 4 * k by rw [hf]; omega, List.drop_length_add_append]
     exact flat4 hf (by simpa using h)
 
+theorem puts_len : puts.length = 4 * putCols.length := by decide +kernel
+
+theorem enter_items : M.Items ENTER (enterItems START QUIT) := by
+  have h : (exitAt EXIT 0 ++ puts).length = 4 + 4 * putCols.length := by
+    rw [List.length_append, puts_len]; exact congrArg (· + _) (show (exitAt EXIT 0).length = 4 from rfl)
+  have := after_items.part (k := 4 + 4 * putCols.length) (l' := enterItems START QUIT) (by rw [after, ← h, List.drop_left]; exact List.take_length)
+  rwa [← Nat.add_assoc] at this
+
 theorem put_items {c : Col} {k : Nat} (h : putCols[k]? = some c) : M.Items (PUTS + 4 * k) (putItems (lay.pl c 0) (wd c) (every c)) := by
   have := after_items.part (k := 4 + 4 * k) (l' := putItems (lay.pl c 0) (wd c) (every c)) (by
-    rw [after, ← List.drop_drop]
-    exact flat4 (f := fun c => putItems (lay.pl c 0) (wd c) (every c)) (fun _ => rfl) h)
+    have hk := (List.getElem?_eq_some_iff.mp h).1
+    have e := flat4 (f := fun c => putItems (lay.pl c 0) (wd c) (every c)) (fun _ => rfl) h
+    rw [after, List.append_assoc, ← List.drop_drop]
+    show (((puts ++ _).drop (4 * k)).take 4) = _
+    rwa [List.drop_append_of_le_length (by rw [puts_len]; omega), List.take_append_of_le_length (by rw [List.length_drop, puts_len]; omega)])
   rwa [← Nat.add_assoc] at this
 
 theorem loader_part : ∃ T, M.Loader R.notLoaded 0 FETCH BAD LIM (M.pc (START + 51 + 1)) T := by
-  have hp := iso (l := loaderC) (fun x hx => by simp only [pieces, List.mem_cons, List.mem_append, List.mem_map]; have : ∃ y ∈ loaderC, y.p = x.p := ⟨x, hx, rfl⟩; tauto) loader_glued loader_iso
+  have hp := iso (l := loaderC) (fun x hx => by simp only [pieces, List.mem_cons, List.mem_append, List.mem_map]; have : ∃ y ∈ loaderC, y.p = x.p := ⟨x, hx, rfl⟩; grind) loader_glued loader_iso
   refine ⟨region M.e (X86.readAt M.img) loaderB loaderE _, rfl, region_start hp loader_at, region_code hp, ?_, part (FETCH - FRONT) _ rfl, part (BAD - FRONT) _ rfl, by decide⟩
   rintro a ⟨o, ho, rfl⟩
   have := List.all_eq_true.mp loader_leaves o ho
@@ -213,7 +217,7 @@ theorem loader_part : ∃ T, M.Loader R.notLoaded 0 FETCH BAD LIM (M.pc (START +
 
 noncomputable def quiet : List R.Fn := apart.choose
 
-theorem whole (hD : Checked D) (hS : ∀ s ∈ sheets, Sheets off len s) : M.Whole ops lops quiet R.notLoaded where
+theorem whole (hD : Checked D) (hS : ∀ s ∈ sheets, Sheets off len s) : M.Whole ops quiet R.notLoaded where
   «ok» := image_ok' hD hS
   text := rfl
   out := rfl
@@ -222,9 +226,9 @@ theorem whole (hD : Checked D) (hS : ∀ s ∈ sheets, Sheets off len s) : M.Who
   parts := by
     obtain ⟨T, hT⟩ := loader_part
     obtain ⟨T', hT'⟩ := search_part
-    obtain ⟨T'', hT''⟩ := layout_part
-    refine ⟨startAt F, T, workAt F, T', shellAt F, endAt F, T'', F .cover, ?_, ?_, ?_, ?_, ?_, rfl⟩
+    refine ⟨startAt F, T, workAt F, T', shellAt F, endAt F, F .cover, ?_, ?_, ?_, ?_, ?_, rfl⟩
     · refine {
+        enter := enter_items
         areas := part (START - FRONT) _ rfl
         load := part (START + 51 - FRONT) _ rfl
         tail := part (START + 53 - FRONT) _ rfl
@@ -234,14 +238,13 @@ theorem whole (hD : Checked D) (hS : ∀ s ∈ sheets, Sheets off len s) : M.Who
         gate := conv_0 _ (by simp)
         top := conv_0 _ (by simp)
         again := conv_0 _ (by simp)
-        retry := part (STOP + 4 - FRONT) _ rfl
+        retry := part (STOP + 9 - FRONT) _ rfl
         crew := conv_0 _ (by simp)
         pcrew := rfl
         entry := ?_ }
       · simp only [Im.areas, List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at ha
         rcases ha with rfl | rfl | rfl | rfl | rfl <;> exact ⟨by decide, by decide, by decide⟩
-      · show M.e.addr (off START) = .ofBitVec (.ofNat 64 (0x400000 + off START))
-        exact congrArg Int64.ofBitVec (BitVec.ofNat_add ..).symm
+      · exact (BitVec.ofNat_add ..).symm
     · exact {
         head := part (WORK - FRONT) _ rfl
         pull := part (WORK + 8 - FRONT) _ rfl
@@ -258,7 +261,7 @@ theorem whole (hD : Checked D) (hS : ∀ s ∈ sheets, Sheets off len s) : M.Who
         fin := conv_1 _ (by simp)
         owed := conv_1 _ (by simp)
         over := part (OVER - FRONT) _ rfl
-        retry := part (STOP + 4 - FRONT) _ rfl
+        retry := part (STOP + 9 - FRONT) _ rfl
         again := conv_0 _ (by simp)
         search := hT'
         pcut := rfl
@@ -283,14 +286,12 @@ theorem whole (hD : Checked D) (hS : ∀ s ∈ sheets, Sheets off len s) : M.Who
     · exact ⟨part (CREW - FRONT) _ rfl, conv_2 _ (by simp), rfl⟩
     · refine {
         items := part (AFTER - FRONT) _ rfl
-        print := printer_ok
+        print := prints_ok
         next := ?_
         exit := after_items.part (k := 0) (l' := exitAt EXIT 0) rfl
-        none := part (NONE - FRONT) _ rfl
-        report := conv_0 _ (by simp)
-        layout := hT'' }
-      show M.e.addr (off PRINT) + .ofNat 46 = M.e.addr (off EXIT)
-      rw [addr_len, ← place_list.2.1, place_list.2.2]
+        report := conv_0 _ (by simp) }
+      show off PRINT + 46 = off EXIT
+      rw [← place_list.2.1, place_list.2.2]
 
 theorem img_eq : M.img = image := (chain_eq pieces).trans image_ok
 

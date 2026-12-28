@@ -9,7 +9,7 @@ public import Soulgem.Statement.DenotesDef
 
 namespace Soulgem
 
-/-- No constant of `d` is unsafe or partial. soulgem does not check the others. -/
+/-- No constant of `d` is unsafe or partial. -/
 def Decl.isSafe : Decl → Bool
   | .axiom _ u | .opaque _ _ u _ => !u
   | .def _ _ _ s _ => (s matches .safe)
@@ -20,12 +20,12 @@ namespace File
 
 variable (f : File)
 
-/-- `a` is declared in a declaration that is not checked, or it needs an axiom that is not one of Lean's three as Lean declares it. -/
+/-- `a` is declared in a declaration that is not safe, or it needs an axiom that is not `Standard`. -/
 def Unproved (a : Name) : Prop :=
   (∃ d ∈ f.decls, a ∈ d.names ∧ d.isSafe = false) ∨ ∃ x, f.Needs a x ∧ f.IsAxiom x ∧ ¬ f.Standard x
 
-/-- What the file proves is true, unless it is `Unproved`, if its type is literally the raw term of a `Plain` sentence and the constants
-in it are declared as in Lean. Such a term has no constant but `Nat`, `Nat.zero`, `Nat.succ`, `Nat.rec`, `Eq` and `False`. -/
+/-- What the file proves is true, unless it is `Unproved`, if its type is literally the raw term of a `Plain` sentence and the constants in
+it are declared as in `usual`. -/
 def Sound : Prop :=
   ∀ d ∈ f.decls, ∀ t φ, d.Proves t (Plain.tree φ) → (∀ c ∈ φ.tree.uses, f.Usual c) →
     ¬ f.Unproved t → φ.Holds

@@ -23,7 +23,7 @@ end
 
 def fileCols : List Col := [.gc, .gd, .gr, .nm, .nb, .dw]
 
-class FileHost (B : Blocks Φ) [Tabs B] (M : outParam Mem) (f : outParam File) : Prop where
+class FileHost (B : Judge Φ) [Tabs B] (M : outParam Mem) (f : outParam File) : Prop where
   passed : Passed f Φ
   rows : ∃ w, Stores M w f.decls
   cells : ∀ {m G}, Tabs.holds B m G → ∀ c ∈ fileCols, ∀ i, rd m c i = rd M c i
@@ -71,7 +71,7 @@ theorem ctorsP_ok {x : Nat} {t o : Exp} {tv ov pc nc : Nat} (hx : k ≤ x + 4) (
   simp only [Exp.eval, e2, ho l2 L, v4] at g1 g2 g3 g4
   exact ⟨g1, g2, g3, (GateR.rd_congr _ (by omega)).trans g4.symm⟩
 
-theorem linkP_ok {B : Blocks Φ} [Tabs B] [H : FileHost B M f] {G : Ghost} (hT : Tabs.holds B m G) (hb : ∀ i, rd m .bs i = b i)
+theorem linkP_ok {B : Judge Φ} [B.Lawful] [Tabs B] [H : FileHost B M f] {G : Ghost} (hT : Tabs.holds B m G) (hb : ∀ i, rd m .bs i = b i)
     {x : Nat} {he ne pe : Exp} {h n p : Nat} (hx : k ≤ x) (hh : ∀ l', Below x l l' → he.eval m l' = h) (hn : ∀ l', Below x l l' → ne.eval m l' = n)
     (hp : ∀ l', Below x l l' → pe.eval m l' = p) (hs : n < 2 ^ 32) : Shows P m k (linkP x he ne pe) l (LinkOk b Φ M h n p) := by
   have gc : ∀ j i, gcAt m j i = gcAt M j i := fun j i => H.cells hT .gc (by decide) _

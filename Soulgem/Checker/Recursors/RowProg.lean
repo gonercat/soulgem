@@ -137,14 +137,14 @@ def strB : List Nat := [83, 116, 114, 105, 110, 103]
 def bytesB : List Nat := [66, 121, 116, 101, 65, 114, 114, 97, 121]
 def zeroB : List Nat := [122, 101, 114, 111]
 def succB : List Nat := [115, 117, 99, 99]
-def ofB : List Nat := [111, 102, 66, 121, 116, 101, 65, 114, 114, 97, 121]
+def ofB : List Nat := [111, 102, 76, 105, 115, 116]
 def mkB : List Nat := [109, 107]
 
 def litS (k : Nat) (bs : List Nat) (cs : Cnd) : Stmt :=
   0 ≔ C (16 + k) ;; when (.not (&0 ≐ #0)) (1 ≔ L .ci &0 ;; need (.not (C 144 ≺ &0) ⋏ L .dw #0 ≐ #0 ⋏ nameE &0 #0 bs ⋏ cs))
 
 def litsS : Stmt :=
-  litS 0 natB (litCtorE &0 &1 zeroB 0 ⋏ litCtorE &0 (&1 ⊞ #1) succB 1) ;; litS 1 strB (litCtorE &0 &1 ofB 2) ;;
+  litS 0 natB (litCtorE &0 &1 zeroB 0 ⋏ litCtorE &0 (&1 ⊞ #1) succB 1) ;; litS 1 strB (litCtorE &0 (C 19) ofB 1) ;;
   litS 2 bytesB (litCtorE &0 &1 mkB 1)
 
 end Rows

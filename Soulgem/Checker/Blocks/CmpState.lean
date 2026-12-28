@@ -8,8 +8,6 @@ public import Soulgem.Checker.Evaluate.Spec
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
 variable {Φ : Table}
 
 def cmpCols : List Col := [.xg, .xe, .we, .rp, .bs, .rn]
@@ -42,7 +40,7 @@ structure FrmAt (e : Nat) (f : Frm) : Prop where
   mv : fcell m e 7 = f.mv
 
 def FrmOk (e : Nat) : Prop := ∃ f, FrmAt m G e f ∧ f.ps₀ = N.at_ m (fcell m e 6) ∧ N.own f.ps₀ f.us₀ ∧
-  (fcell m e 5 = 0 ∧ f.ps = f.ps₀ ∧ f.us = f.us₀ ∨ fcell m e 5 ≠ 0 ∧
+  (fcell m e 5 = 2 ^ 31 ∧ f.ps = f.ps₀ ∧ f.us = f.us₀ ∨ fcell m e 5 ≠ 2 ^ 31 ∧
     rd m .ci (idxOf (rd m .nd (fcell m e 5))) ≠ 0 ∧ ∃ c ls, G.term (fcell m e 5) = some (.const c ls) ∧
     f.ps = N.at_ m (rd m .cl (rd m .ci (idxOf (rd m .nd (fcell m e 5))))) ∧ f.us.length = f.ps.length ∧
     List.Forall₂ LevelEq (ls.map (·.subst f.ps₀ f.us₀)) f.us)
@@ -58,7 +56,7 @@ structure CmpOk (Φ : Table) : Prop where
 
 end
 
-variable {N : Naming} {B : Blocks Φ} {m m' m'' : Mem} {G G' : Ghost}
+variable {N : Naming} {B : Judge Φ} [B.Lawful] {m m' m'' : Mem} {G G' : Ghost}
 
 theorem FrmAt.inj {e : Nat} {f f' : Frm} (h : FrmAt m G e f) (h' : FrmAt m G e f') : f = f' := by
   obtain ⟨a1, a2, a3, a4, a5, a6⟩ := h
@@ -104,7 +102,7 @@ theorem CmpOk.still (h : CmpOk N m G Φ) (s : Still m G m' G') : CmpOk N m' G' �
     · rw [N.same _ s.dw]; simp only [fcell, s.we]; exact h2
     · simp only [fcell, s.we, s.term, s.nd, s.ci, s.cl, N.same _ s.dw]; exact h4
 
-@[reducible] def cmpTabs (N : Naming) (B : Blocks Φ) : Tabs B where
+@[reducible] def cmpTabs (N : Naming) (B : Judge Φ) : Tabs B where
   holds m G := CmpOk N m G Φ
   keep _ _ K _ s q _ h := h.still ⟨q.1 _ (by decide), q.1 _ (by decide), q.1 _ (by decide), q.1 _ (by decide),
     K.fixed _ (by decide), K.fixed _ (by decide), K.fixed _ (by decide), fun i h1 h2 => q.2.1 i (by omega) (by omega),
@@ -119,7 +117,7 @@ theorem CmpOk.still (h : CmpOk N m G Φ) (s : Still m G m' G') : CmpOk N m' G' �
 def Mine (m m' : Mem) : Prop := (∀ c, c ∉ .gl :: cmpCols → ∀ i, rd m' c i = rd m c i) ∧
   ∀ i < 2 ^ 32, i < 160 ∨ 176 ≤ i → rd m' .gl i = rd m .gl i
 
-class CmpHost (N : Naming) (B : Blocks Φ) [Tabs B] : Prop where
+class CmpHost (N : Naming) (B : Judge Φ) [Tabs B] : Prop where
   rows : ∀ {m G}, Tabs.holds B m G → CmpOk N m G Φ
   put : ∀ {m m' G}, Core m G B → Tabs.holds B m G → Mine m m' → CmpOk N m' G Φ → Tabs.holds B m' G
   used : ∀ {m G t}, Tabs.holds B m G → t < 2 ^ 31 → Kept m t → rd m .nd t ≠ 0 → ∃ tt, G.term t = some tt
@@ -164,7 +162,7 @@ theorem Cells.trans (h : Cells m m') (h' : Cells m' m'') : Cells m m'' :=
 theorem Cells.frm {e : Nat} {f : Frm} (h : Cells m m') (K : Grow m G m' G') (hf : FrmAt m G e f) : FrmAt m' G' e f :=
   hf.still (fun _ => h.col .we (by decide) _) K.ghost.term K.ghost.inst
 
-structure Went (B : Blocks Φ) [Tabs B] (m : Mem) (G : Ghost) (m' : Mem) (G' : Ghost) : Prop where
+structure Went (B : Judge Φ) [Tabs B] (m : Mem) (G : Ghost) (m' : Mem) (G' : Ghost) : Prop where
   step : ∀ F, Step m G B m' G' F
   cells : Cells m m'
 
@@ -175,7 +173,7 @@ omit [CmpHost N B] in
 theorem Went.trans {G'' : Ghost} (h : Went B m G m' G') (h' : Went B m' G' m'' G'') : Went B m G m'' G'' :=
   ⟨fun F => (h.step F).trans (h'.step F) (Nat.le_refl _), h.cells.trans h'.cells⟩
 
-structure Levs (N : Naming) (B : Blocks Φ) [Tabs B] (P : Fn → Stmt) (n : Nat) : Prop where
+structure Levs (N : Naming) (B : Judge Φ) [Tabs B] (P : Fn → Stmt) (n : Nat) : Prop where
   linst : ∀ m G t l I ps us, Inv m G B → G.term t = some (.sort l) → rd m .nd t / 2 ^ 58 = 49 → G.inst I = some (ps, us) →
     Runs P n .linst [idxOf (rd m .nd t), I] m fun m' r => ∃ G' v, Went B m G m' G' ∧
       G'.leaf 1 r 0 = some (.sort v) ∧ LevelEq (l.subst ps us) v ∧ l.levelsIn ps

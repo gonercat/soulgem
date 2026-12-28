@@ -8,8 +8,6 @@ public import Soulgem.Checker.Blocks.PutOwn
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
 variable {Φ : Table} {P : Fn → Stmt} {m : Mem} {G : Ghost} {l l' : Loc} {k x y : Nat} {b : Nat → Nat} {e e' : Exp} {v v' : Nat} {F : Prop} {s : Stmt}
 
 def Val (m : Mem) (x : Nat) (l : Loc) (e : Exp) (v : Nat) : Prop := ∀ l', Below x l l' → e.eval m l' = v
@@ -37,7 +35,7 @@ end Val
 
 def nodeE (t : Exp) (k : Nat) : Cnd := t ≺ #(2 ^ 31) ⋏ keptE t ⋏ .shr 58 (L .nd t) ≐ #k
 
-variable {B : Blocks Φ} [Tabs B]
+variable {B : Judge Φ} [B.Lawful] [Tabs B]
 
 theorem nodeE_ok (N : Naming) [CmpHost N B] (hI : Inv m G B) {t : Nat} (ht : e.eval m l = t) (hk : k ≠ 0) (h : (nodeE e k).holds m l) :
     ∃ tt, G.term t = some tt ∧ rd m .nd t / 2 ^ 58 = k := by
@@ -89,7 +87,7 @@ theorem belowE_ok (hI : Inv m G B) {et ed : Exp} {t d : Nat} {tt : Tree} (h1 : e
 theorem Val.item {o j : Nat} (h : Val m x l e o) (h' : Val m x l e' j) (ho : o < 2 ^ 32) (hj : j < 2 ^ 32) :
     Val m x l (L .dw (e ⊞ #1 ⊞ e')) (rd m .dw (o + 1 + j)) := ((h.add .lit (by omega)).add h' (by omega)).col .dw
 
-class ContHost (B : Blocks Φ) [Tabs B] (M : outParam Mem) : Prop where
+class ContHost (B : Judge Φ) [Tabs B] (M : outParam Mem) : Prop where
   atoms : ∀ {m G t tt}, Tabs.holds B m G → G.term t = some tt → tt.atoms = ∅
   type : ∀ {m G a c}, Tabs.holds B m G → G.name a = some c → rd m .ci a ≠ 0 → ∃ ps A, Φ.typeOf c = some (ps, A) ∧
     G.term (rd m .ct (rd m .ci a)) = some A

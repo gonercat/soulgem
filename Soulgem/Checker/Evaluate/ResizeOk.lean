@@ -1,25 +1,14 @@
 module
 
-public import Soulgem.Checker.Evaluate.Spec
+public import Soulgem.Checker.Evaluate.Reset
 
 @[expose] public section
 
+set_option linter.unusedSectionVars false
+
 namespace Soulgem.R
 
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {X P : Fn → Stmt} {n : Nat}
-
-def Stmt.onlyCol (c : Col) : Stmt → Bool := all fun
-  | .store c' _ _ => decide (c' = c)
-  | .call .. => false
-  | _ => true
-
-theorem wp_only {c : Col} {s : Stmt} (h : s.onlyCol c) {m : Mem} {l : Loc} {Q : Mem → Loc → Prop}
-    (hQ : ∀ m' l', (∀ c', c' ≠ c → ∀ i, rd m' c' i = rd m c' i) → Q m' l') :
-    wp P (fun _ => True) n s Q m l :=
-  wp_mono (wp_all (J := fun m' _ => ∀ c', c' ≠ c → ∀ i, rd m' c' i = rd m c' i) (fun _ j => j)
-    (fun h j c' hc i => (rd_wr_col (by cases of_decide_eq_true h; exact hc) ..).trans (j c' hc i))
-    (fun _ _ => fun h _ => absurd (show false = true from h) nofun) (fun _ => trivial) h
-    fun _ _ _ => rfl) hQ
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {X P : Fn → Stmt} {n : Nat}
 
 theorem resize_ok : ResizeSpec B (prog X) n := by
   intro m G hI

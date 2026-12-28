@@ -134,7 +134,7 @@ theorem name_of_generated {i : Word} (hi : 0 < i) (hi' : i ≤ n) (h : Generated
       (0 < z 72 (z 67 (z 60 i)) ∧ z 73 (z 71 (z 67 (z 60 i))) = z 60 i) ∧
         ∃ k < (z 76 (z 67 (z 60 i))).toNat, N i.toNat = (N (z 60 i).toNat).str s!"rec_{k + 1}" := by
   obtain ⟨p1, ⟨s, p2, p3, p4⟩ | ⟨p2, _⟩⟩ := hN.name i hi hi'
-  swap; · rw [h.1.2.2] at p2; cases p2
+  rotate_left; · rw [h.1.2.2] at p2; cases p2
   obtain ⟨_, ⟨c0, c1, c2⟩, c⟩ := h
   by_cases e : z 63 i = 3
   · left

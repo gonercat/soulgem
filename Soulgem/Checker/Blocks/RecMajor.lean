@@ -7,9 +7,7 @@ public import Soulgem.Checker.Blocks.BlkSee
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {P : Fn → Stmt} {m : Mem} {G : Ghost} {l : Loc} {k : Nat} {s : Stmt} {F : Prop}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {P : Fn → Stmt} {m : Mem} {G : Ghost} {l : Loc} {k : Nat} {s : Stmt} {F : Prop}
 
 /-- Uses the locals `x` to `x + 6`; `s` runs with the body in `x + 4`. -/
 def majorP (x : Nat) (g t e n c e' : Exp) (s : Stmt) : Stmt :=

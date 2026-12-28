@@ -1,6 +1,7 @@
 module
 
 public import Soulgem.Checker.Read.Meaning
+public import Soulgem.Checker.Read.Lits
 public import Soulgem.Checker.Gate.Rows
 public import Soulgem.Checker.Records.Lev
 public import Soulgem.Checker.Numbers.StrLit
@@ -86,21 +87,6 @@ theorem name_some {a : Nat} {c : Name} : (startGhost nm pn m).name a = some c �
   show (if _ then _ else _) = _ ↔ _
   split <;> simp [*]
 
-theorem digits_front (f : Nat → Nat) : ∀ n, digits f (n + 1) = f 0 + 2 ^ 32 * digits (fun i => f (i + 1)) n
-  | 0 => by simp [digits]
-  | n + 1 => by
-    rw [digits, digits_front f n, digits, Nat.mul_add, Nat.pow_succ (n := 2 ^ 32), ← Nat.add_assoc]
-    congr 1
-    rw [Nat.mul_left_comm (2 ^ 32), Nat.mul_comm (2 ^ 32)]
-
-theorem longOf_digits (n : Nat) : ∀ a, longOf m a n = digits (fun i => rd m .ld (a + i)) n := by
-  induction n with
-  | zero => exact fun _ => rfl
-  | succ n ih =>
-    intro a
-    rw [longOf, digits_front, ih, Nat.add_zero]
-    congr 2; congr 1; funext i; rw [Nat.add_assoc, Nat.add_comm 1]
-
 theorem blob_eq (a n : Nat) : blob m a n = bytesOf m a n := rfl
 
 theorem textTree_eq {a n : Nat} (h : (String.fromUTF8? ⟨(bytesOf m a n).toArray⟩).isSome) :
@@ -135,10 +121,10 @@ theorem node_ok (hn : Numbered m nm) (hw : LevelsWf m) {t : Nat} (W : Wf m t) (h
     by_cases k3 : rd m .nd t / 2 ^ 58 = 50
     · rw [ite_eq_right k1, ite_eq_right k2, ite_eq_left k3]
       obtain ⟨a, b⟩ := g2 k3
-      refine .const k3 (name_some.mpr ⟨a, hn.name _ a⟩) ((ite_eq_left ⟨by omega, b⟩).trans (congrArg some ?_))
-      exact List.map_congr_left fun i hi => raw_flev hn hw (b i hi)
+      refine .const k3 (name_some.mpr ⟨a, hn.name _ a⟩) ((ite_eq_left ⟨by omega, fun i hi => (b i hi).1⟩).trans (congrArg some ?_))
+      exact List.map_congr_left fun i hi => raw_flev hn hw (b i hi).1
     by_cases k4 : rd m .nd t / 2 ^ 58 = 53
-    · rw [ite_eq_right k1, ite_eq_right k2, ite_eq_right k3, ite_eq_left k4, longOf_digits]; exact .nat k4
+    · rw [ite_eq_right k1, ite_eq_right k2, ite_eq_right k3, ite_eq_left k4, Reader.longOf_eq]; exact .nat k4
     by_cases k5 : rd m .nd t / 2 ^ 58 = 54
     · rw [ite_eq_right k1, ite_eq_right k2, ite_eq_right k3, ite_eq_right k4, ite_eq_left k5, ← textTree_eq (g3 k5)]
       rw [textTree_eq (g3 k5)]; exact .str k5 (congrArg some (textTree_eq (g3 k5)))
@@ -195,7 +181,7 @@ theorem term_sort (hn : Numbered m nm) (hw : LevelsWf m) {t : Nat} {tt : Tree} (
   obtain ⟨ht, W, rfl⟩ := term_some.mp h
   cases W with
   | leaf _ h1 h2 h3 h4 =>
-    have g := h4.2.1 k
+    have g := (h4.2.1 k).1
     refine ⟨g, ?_⟩
     rw [tree_leaf h1 h2 h3, leafOf, ite_eq_right (by omega), ite_eq_left k]
     exact congrArg Tree.sort (raw_flev hn hw g).symm

@@ -8,9 +8,7 @@ public import Soulgem.Checker.Evaluate.Mods
 
 namespace Soulgem.R
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} {m m' : Mem} {G G' : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] {m m' : Mem} {G G' : Ghost}
 
 theorem exec_congr {P P' : Fn → Stmt} {S : List Fn} (h : ∀ f ∈ S, P f = P' f ∧ ∀ g ∈ (P f).calls, g ∈ S)
     (n : Nat) (s : Stmt) (hs : ∀ g ∈ s.calls, g ∈ S) (m : Mem) (l : Loc) :
@@ -183,7 +181,7 @@ theorem Holds.instOf (h : Holds nm pn m G) {I : Nat} {ps : List Name} {ls : List
   · next h1 =>
     cases hI
     have h2 := (h.lists.inst I h1).2
-    refine ⟨h1, h.lists.instOk h1, by simp [names], by simp [entry, h2], fun j hj => by simp [names], fun j hj => ?_⟩
+    refine ⟨h1, by simp [names], by simp [entry, h2], fun j hj => by simp [names], fun j hj => ?_⟩
     simp only [entry, List.getElem_map, List.getElem_range]; exact fun _ => rfl
   · cases hI
 
@@ -199,12 +197,12 @@ theorem names_has {I i : Nat} {ps : List Name} {ls : List RawLevel} (h : Inst m 
   rw [show j - 1 + 1 = j by omega, h3] at this
   exact this ▸ List.getElem_mem hj
 
-structure Fits (nm pn : Nat → Name) (B : Blocks Φ) [Tabs B] : Prop where
+structure Fits (nm pn : Nat → Name) (B : Judge Φ) [Tabs B] : Prop where
   has : ∀ {m G}, Tabs.holds B m G → Holds nm pn m G
   add : ∀ {m m' G G'}, Core m G B → Core m' G' B → Grow m G m' G' → G.More G' → Calm m m' → Holds nm pn m' G' →
     Tabs.holds B m G → Tabs.holds B m' G'
 
-theorem Fits.step {nm pn : Nat → Name} {B : Blocks Φ} [Tabs B] (hT : Fits nm pn B) (h : Inv m G B) (M : G.More G')
+theorem Fits.step {nm pn : Nat → Name} {B : Judge Φ} [B.Lawful] [Tabs B] (hT : Fits nm pn B) (h : Inv m G B) (M : G.More G')
     (q : Calm m m') (h0 : ∀ a c us, G'.con a 0 = some (c, us) → us = [])
     (hc : ∀ a l c us, G'.con a l = some (c, us) → G.name a = some c) (hS : Holds nm pn m' G') (F : Nat) :
     Step m G B m' G' F := by
@@ -215,7 +213,7 @@ theorem Fits.step {nm pn : Nat → Name} {B : Blocks Φ} [Tabs B] (hT : Fits nm 
   exact ⟨⟨c, hT.add h.toCore c K M q hS h.tabs⟩, K, fun _ _ => q.col _ rfl (by decide) _,
     fun _ _ => q.col _ rfl (by decide) _, q.gl 3 (by decide) (by decide), q.gl 4 (by decide) (by decide)⟩
 
-@[reducible] def tabs (nm pn : Nat → Name) (B : Blocks Φ) : Tabs B where
+@[reducible] def tabs (nm pn : Nat → Name) (B : Judge Φ) : Tabs B where
   holds := Holds nm pn
   keep h h' K e s q _ t := by
     refine t.of_eq (fun c i hc => q.1 c (by revert hc; cases c <;> decide) i) (fun i h1 h2 => q.2.1 i (by omega) (by omega)) s
@@ -356,8 +354,7 @@ theorem self_spec (hP : ∀ f ∈ ops, P f = prog f) [Tabs B] (hT : Fits nm pn B
     simp only [List.get_eq_getElem, List.getElem_map, List.getElem_range]
     have := (O.row (j + 1) (by omega) (by rw [e.dw]; omega)).2
     rw [show rd m' .li (rd m' .il (v 0) + (j + 1)) = rd m' .li (r + (j + 1)) from this]
-    intro ℓ lv
-    exact Level.ext fun ν => by rw [Lv.eval_raw, (h3 j hj).2]; rfl
+    exact fun v => by rw [Lv.at_raw, (h3 j hj).2]; rfl
 
 theorem inst_spec (hP : ∀ f ∈ ops, P f = prog f) [Tabs B] (hT : Fits nm pn B) :
     ∀ m G o r a c us, Inv m G B → G.con a r = some (c, us) →
@@ -412,9 +409,9 @@ theorem node_sort (hP : ∀ f ∈ ops, P f = prog f) [Tabs B] (hT : Fits nm pn B
   have hL := (hT.has h.tabs).lists
   refine wp_mono (runs_in hP (by decide) (lnode_ok hL.lev hk (absurd · h1) (fun _ => ha) hb hb')) ?_
   rintro m' r ⟨S, hr, hv⟩
-  refine ⟨_, S.ext.step (S.lists hL) hT h, by have := S.inv.pos; omega, (lev m' (r 0)).raw pn, fun z => ?_, fun lv => Level.ext fun ν => ?_⟩
+  refine ⟨_, S.ext.step (S.lists hL) hT h, by have := S.inv.pos; omega, (lev m' (r 0)).raw pn, fun z => ?_, fun v => ?_⟩
   · simp only [Ghost.now, ite_true, sorts]; exact ite_eq_left hr
-  · rw [Lv.eval_raw, Lv.eval_raw, hv]
+  · rw [Lv.at_raw, Lv.at_raw, hv]
 
 theorem imax_spec (hP : ∀ f ∈ ops, P f = prog f) [Tabs B] (hT : Fits nm pn B) :
     ∀ m G a b x y u v, Inv m G B → G.leaf 1 a x = some (.sort u) →

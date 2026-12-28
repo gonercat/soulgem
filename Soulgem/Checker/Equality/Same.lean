@@ -4,11 +4,11 @@ public import Soulgem.Checker.Equality.World1
 
 @[expose] public section
 
+set_option linter.unusedSectionVars false
+
 namespace Soulgem
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful]
 
 namespace Tree
 
@@ -67,7 +67,7 @@ theorem entry_apps {f g : Tree} {as bs : List Tree} (hf : Entry N w f g) (cf : f
     simp only [Tree.push, getD_lt this, getD_lt (hl ▸ this : i < bs.length)]
     exact h i this _
 
-theorem entry_refl (ht : t.Below N) : Entry N w t t := .of_eq ht ht (.refl t)
+theorem entry_refl (ht : t.Below N) : Entry N w t t := .rfl ht
 
 theorem below_apps {f : Tree} {as : List Tree} (h : (f.apps as).Below N) :
     f.Below N ∧ ∀ a ∈ as, a.Below N :=
@@ -138,12 +138,10 @@ theorem Fill.entry (h1 : Fill m G W v t) : ∀ {s}, Fill m G W v s → t.Below N
     | _ => omega
 
 theorem Fill.tyEq (h1 : Fill m G W v t) (h2 : Fill m G W v s) (s1 : W.Sat t) (s2 : W.Sat s) : W.TyEq t s := by
-  intro t' s' e1 e2 ⟨l, hl⟩ ⟨l', hl'⟩
   obtain ⟨n, h3⟩ := t.atoms_bound
   obtain ⟨k, h4⟩ := s.atoms_bound
-  have h := (h1.entry h2 (N := n + k) (fun j A h => Nat.lt_of_lt_of_le (h3 j A h) (Nat.le_add_right _ _))
-    fun j A h => Nat.lt_of_lt_of_le (h4 j A h) (Nat.le_add_left _ _)).2.2 _ .refl s1 s2 ⟨t', _, e1, hl⟩ ⟨s', _, e2, hl'⟩
-  exact TypeEq.ofDefEq (h.types e1 e2 hl hl')
+  exact ((h1.entry h2 (N := n + k) (fun j A h => Nat.lt_of_lt_of_le (h3 j A h) (Nat.le_add_right _ _))
+    fun j A h => Nat.lt_of_lt_of_le (h4 j A h) (Nat.le_add_left _ _)).2.2 _ .refl s1 s2).types
 
 end R
 

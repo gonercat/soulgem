@@ -11,11 +11,7 @@ public import Soulgem.Checker.Marks.Tabs
 
 namespace Soulgem.R
 
-open Metalean
-
 variable {Φ : Table} {nm pn : Nat → Name} {P X : Fn → Stmt} {S : List Fn} {n : Nat}
-
-theorem prog_prog (X : Fn → Stmt) : prog (prog X) = prog X := by funext f; cases f <;> rfl
 
 structure EvalFns (P : Fn → Stmt) : Prop where
   own : prog P = P
@@ -27,7 +23,7 @@ structure EvalFns (P : Fn → Stmt) : Prop where
   nat : NatFns P
 
 section
-variable {B : Blocks Φ} [Tabs B]
+variable {B : Judge Φ} [B.Lawful] [Tabs B]
 
 theorem litnum_ok (hX : X .litnum = numP .ld) (hp : X .place = placeP) (hi : ∀ j < n, InternSpec B (prog X) j) : LitnumSpec B (prog X) n := by
   intro m G p k hI
@@ -35,7 +31,7 @@ theorem litnum_ok (hX : X .litnum = numP .ld) (hp : X .place = placeP) (hi : ∀
   rw [hX]
   exact num_ok (by decide) rfl hp hi hI
 
-theorem outside_all (hB : B.Lawful) (h : EvalFns P) (hl : ∀ n, LinstSpec B P n) (hR : Structs B)
+theorem outside_all (hB : LitExpand B) (h : EvalFns P) (hl : ∀ n, LinstSpec B P n) (hR : Structs B)
     (hv : ∀ n, LevelsSpec B P n) (hk : ∀ n, InstSpec B P n) (hm : ∀ n, MarksSpec B P n)
     (ih : ∀ j < n, Inside B P j) : Outside B P n := by
   have hi : ∀ n, InternSpec B (prog P) n := fun n => intern_ok fun _ _ => resize_ok
@@ -48,7 +44,7 @@ theorem outside_all (hB : B.Lawful) (h : EvalFns P) (hl : ∀ n, LinstSpec B P n
     instkey := by rw [h.own]; exact hk n
     marks := by rw [h.own]; exact hm n }
 
-theorem inside_all (h : EvalFns P) (ho : ∀ n, (∀ j < n, Inside B P j) → Outside B P n) : Inside B P n := by
+theorem inside_all [Memos B] (h : EvalFns P) (ho : ∀ n, (∀ j < n, Inside B P j) → Outside B P n) : Inside B P n := by
   have key := inside_of (B := B) (X := P) (fun n ih => by rw [h.own] at ih ⊢; exact ho n ih) n
   rwa [h.own] at key
 
@@ -64,13 +60,14 @@ theorem linst_ok [Tabs C.B] (H : RecHost nm C) (hT : Levels.Fits nm pn C.B) (hP 
   exact wp_mono (Levels.linst_spec hP hT inj m G _ I ps ls h h2 h4) fun _ _ ⟨G', S, a, _, v, b, c⟩ => ⟨G', S, a, v, b 0, c⟩
 
 theorem eval_store {T : Tabs C.B} (hP : Linked P S) (h : EvalFns P) (hF : T.Free) (inj : Function.Injective nm)
-    (hB : Bears C T) (hR : @Structs Φ C.B ((marks C).and (allRecs C T nm pn))) :
+    (hB : Bears C T) (hR : @Structs Φ C.B ((marks C).and (allRecs C T nm pn)))
+    (hK : @Memos Φ C.B ((marks C).and (allRecs C T nm pn))) :
     ∀ n, @Inside Φ C.B ((marks C).and (allRecs C T nm pn)) P n ∧ @Outside Φ C.B ((marks C).and (allRecs C T nm pn)) P n := by
   let _ := (marks C).and (allRecs C T nm pn)
   have H := host_levels (nm := nm) (pn := pn) hB
   have hT := fits_all (nm := nm) (pn := pn) hF
   have ho : ∀ n, (∀ j < n, Inside C.B P j) → Outside C.B P n := fun _ =>
-    outside_all C.lawful h (fun _ => linst_ok H hT hP.levels inj) hR (fun _ => Levels.levels_spec hP.levels hT inj)
+    outside_all C.lit h (fun _ => linst_ok H hT hP.levels inj) hR (fun _ => Levels.levels_spec hP.levels hT inj)
       (fun _ => Levels.instkey_spec h.instkey hT) fun _ => marks_spec H hT h.marks
   have hi : ∀ n, Inside C.B P n := fun _ => inside_all h ho
   exact fun n => ⟨hi n, ho n fun j _ => hi j⟩

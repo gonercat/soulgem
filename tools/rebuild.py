@@ -8,6 +8,7 @@ machine code (where it writes and jumps), and the theorems hold whatever values 
 
 The theorems are about the bytes of bin/soulgem, so no check of the proof needs this tool: it shows what those bytes are made from.
 The compiler, assembler and linker are those of Lean's toolchain, which lean-toolchain fixes. PASS means that each byte agrees."""
+import os
 import struct
 import subprocess
 import sys
@@ -18,9 +19,11 @@ HERE = Path(__file__).resolve().parents[1]
 SOURCE = HERE / 'unproved'
 OUT = HERE / '.lake/program/soulgem'
 PRINT = HERE / '.lake/program/lean/bin/print'
+# Lake may otherwise take compiled files from a cache of the user.
+ENV = {**os.environ, 'LAKE_ARTIFACT_CACHE': 'false'}
 # Size of the ELF header and its one program header; the file is loaded as a whole at LOAD.
 HEADER, LOAD = 120, 0x400000
-UNITS = ('loader', '-O2'), ('search', '-O3'), ('layout', '-O3')
+UNITS = ('loader', '-O2'), ('search', '-O3')
 FLAGS = ('-w -std=gnu23 -nostdinc -mno-red-zone -fno-pie -fomit-frame-pointer -fno-asynchronous-unwind-tables -fno-stack-protector '
          '-fcf-protection=none -mno-sse -fno-jump-tables -ffreestanding -fno-builtin -mpopcnt -Xclang -target-feature -Xclang +slow-shld').split()
 SCRIPT = """SECTIONS {{ .text {start:#x} : SUBALIGN(8) {{ {objects} *(.text*) *(.rodata*) }} .data : {{ *(.data*) }}
@@ -30,7 +33,7 @@ ASSERT(SIZEOF(.data) == 0, "the program has no segment for data")
 
 
 def do(*cmd, cwd):
-    done = subprocess.run([str(c) for c in cmd], cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False)
+    done = subprocess.run([str(c) for c in cmd], cwd=cwd, env=ENV, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False)
     if done.returncode:
         sys.exit(f'FAILED: {cmd[0]}, exit {done.returncode}\n{done.stdout[-3000:]}')
     return done.stdout.strip()

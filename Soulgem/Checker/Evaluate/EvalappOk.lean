@@ -4,19 +4,19 @@ public import Soulgem.Checker.Evaluate.SpineOk
 
 @[expose] public section
 
+set_option linter.unusedSectionVars false
+
 namespace Soulgem.R
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {X : Fn → Stmt} {n : Nat} {m : Mem} {G : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {X : Fn → Stmt} {n : Nat} {m : Mem} {G : Ghost}
   {t F I sp c x : Nat} {tt : Tree} {E : Nat → Nat}
 
 /-- The value of the application is in local 15; the stack is still raised. -/
-def Fin (B : Blocks Φ) [Tabs B] (m : Mem) (G : Ghost) (F sp : Nat) (tt : Tree) (E : Nat → Nat) (I c : Nat) (l : Loc)
+def Fin (B : Judge Φ) [Tabs B] (m : Mem) (G : Ghost) (F sp : Nat) (tt : Tree) (E : Nat → Nat) (I c : Nat) (l : Loc)
     (m' : Mem) (l' : Loc) : Prop := (∀ y < 7, l' y = l y) ∧ ∃ G', Up m G B m' G' F c ∧ Kept m m' F sp ∧
   Ok (B := B) m' G' (Cl m' G' tt E I) (l' 15)
 
-inductive Head (B : Blocks Φ) [Tabs B] (m : Mem) (G : Ghost) (E : Nat → Nat) (I h : Nat) (hh : Tree) (c : Nat)
+inductive Head (B : Judge Φ) [Tabs B] (m : Mem) (G : Ghost) (E : Nat → Nat) (I h : Nat) (hh : Tree) (c : Nat)
     (m' : Mem) (G' : Ghost) (l' : Loc) : Prop
   | const {nm us vs ps ls} : rd m .nd h / 2 ^ 58 = 50 → hh = .const nm us → G.inst I = some (ps, ls) →
       List.Forall₂ LevelEq (us.map (·.subst ps ls)) vs → l' 12 < 2 ^ 32 → l' 13 < 2 ^ 32 →

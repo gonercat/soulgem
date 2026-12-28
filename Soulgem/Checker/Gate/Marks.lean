@@ -23,6 +23,11 @@ def quotAt : Exp := .peek 119 (.lit 12)
 def standardParts : List (Name × List (Nat × Name)) :=
   [(`propext, [(9, `Iff), (10, `Eq)]), (`Classical.choice, [(11, `Nonempty)]), (`Quot.sound, [(10, `Eq), (12, `Quot)])]
 
+/-- The declaration of constant `e` is stated as Lean does; that of a quotient always is. -/
+def asLean (e : Exp) : Cnd := .or (.not (is (.peek 129 (.peek 98 e)) 0)) (is (.peek 93 (.peek 98 e)) 1)
+
+def part (k : Nat) : Exp := .peek 119 (.lit (.ofNat 32 k))
+
 def ck : Exp := .peek 120 (v 115)
 def cp : Exp := .peek 123 (v 115)
 def co (r : Exp) : Exp := .peek 124 r
@@ -36,9 +41,10 @@ def kindOk : List Cnd :=
   let d := .peek 93 (v 114)
   [.and (is ck 8) (.or (.and (is d 1) (.not (.eq (v 112) quotAt)))
       (.and (.not (is d 1)) (.not (.eq (.peek 94 (v 114)) (v 112))))),
-    .and (is d 0) (.and (is ck 7) (.not (anyOf (fun x => nameIs x.1) standardParts))),
-    .and (is d 0) (.and (is ck 3) (anyOf (fun x => .and (nameIs x.1) (allOf (fun y => present y.1 y.2) x.2))
-      standardParts)),
+    .and (is d 0) (.and (is ck 7) (allOf (fun x => .or (.not (nameIs x.1)) (.or (.not (asLean (v 112)))
+      (anyOf (fun y => .and (present y.1 y.2) (.not (asLean (part y.1)))) x.2))) standardParts)),
+    .and (is d 0) (.and (is ck 3) (.and (asLean (v 112)) (anyOf (fun x => .and (nameIs x.1)
+      (allOf (fun y => .and (present y.1 y.2) (asLean (part y.1))) x.2)) standardParts))),
     .and (is d 1) (.and (is ck 6) (.and (.eq (v 112) quotAt) (.and (.not (.lt (v 100) cp)) (isName `Eq cp)))),
     .and (is d 2) (.and (is ck 2) (.eq (.peek 94 (v 114)) (v 112))),
     .and (is d 3) (.and (is ck 5) (is cp 0)),
@@ -90,11 +96,16 @@ variable (z : Scr) (n nc : Word) (N : Nat → Name)
 def Present (k : Nat) (c : Name) : Prop :=
   z 119 (.ofNat 32 k) < nc ∧ N (z 66 (z 119 (.ofNat 32 k))).toNat = c ∧ z 70 (z 119 (.ofNat 32 k)) ≠ 0
 
+/-- What `asLean` tests, for constant `j`. -/
+def AsLean (j : Word) : Prop := z 129 (z 98 j) ≠ 0 ∨ z 93 (z 98 j) = 1
+
 /-- The row `r` of constant `j`, whose declaration is `i`. -/
 def KindAt (j i r : Word) : Prop :=
   z 120 r = 8 ∧ (z 93 i = 1 ∧ j ≠ z 119 12 ∨ z 93 i ≠ 1 ∧ z 94 i ≠ j) ∨
-  z 93 i = 0 ∧ z 120 r = 7 ∧ (∀ x ∈ standardParts, N (z 66 j).toNat ≠ x.1) ∨
-  z 93 i = 0 ∧ z 120 r = 3 ∧ (∃ x ∈ standardParts, N (z 66 j).toNat = x.1 ∧ ∀ y ∈ x.2, Present z nc N y.1 y.2) ∨
+  z 93 i = 0 ∧ z 120 r = 7 ∧ (∀ x ∈ standardParts, N (z 66 j).toNat = x.1 → ¬ AsLean z j ∨
+    ∃ y ∈ x.2, Present z nc N y.1 y.2 ∧ ¬ AsLean z (z 119 (.ofNat 32 y.1))) ∨
+  z 93 i = 0 ∧ z 120 r = 3 ∧ AsLean z j ∧ (∃ x ∈ standardParts, N (z 66 j).toNat = x.1 ∧
+    ∀ y ∈ x.2, Present z nc N y.1 y.2 ∧ AsLean z (z 119 (.ofNat 32 y.1))) ∨
   z 93 i = 1 ∧ z 120 r = 6 ∧ j = z 119 12 ∧ (z 123 r).toNat ≤ n.toNat ∧ N (z 123 r).toNat = `Eq ∨
   z 93 i = 2 ∧ z 120 r = 2 ∧ z 94 i = j ∨
   z 93 i = 3 ∧ z 120 r = 5 ∧ z 123 r = 0 ∨
@@ -118,6 +129,7 @@ structure Marked (f : File) : Prop where
     ∀ us, LevelsAt z n.toNat N (z 127 6 + 1) 1 us → us = [.succ .zero]
   zero : z 80 (z 127 7) = 0
   none : z 84 0 = 0
+  told : Told z n N f
   row0 : z 120 0 = 0
   name0 : z 61 0 + 1 = 0
 
@@ -140,15 +152,19 @@ theorem kindOk_holds (hC : Coded z (l 100).toNat N) (hb : ∀ j < l 107, (z 66 j
   have p1 : ∀ x ∈ standardParts, own x.1 ∧ ∀ y ∈ x.2, own y.2 := by decide +kernel
   have k (e : Exp) (k : Nat) : (is e k).holds m z l ↔ e.eval m z l = .ofNat 32 k := by
     simp only [is, Cnd.holds, Exp.eval]
+  have lean (e : Exp) : (asLean e).holds m z l ↔ AsLean z (e.eval m z l) := by
+    simp only [asLean, AsLean, Cnd.holds, k, Exp.eval]; rfl
   simp only [anyOf_holds, kindOk, List.mem_cons, List.not_mem_nil, or_false, id] at h
   obtain ⟨c, h1, h⟩ := h
   rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-    simp only [Cnd.holds, anyOf_holds, allOf_holds, yes, ck, cp, quotAt, stored, v, k, Exp.eval] at h
+    simp only [Cnd.holds, anyOf_holds, allOf_holds, lean, yes, ck, cp, quotAt, stored, part, v, k, Exp.eval] at h
   · exact .inl h
-  · refine .inr (.inl ⟨h.1, h.2.1, fun x hx e => h.2.2 ⟨x, hx, (name (p1 x hx).1).mpr e⟩⟩)
-  · obtain ⟨h1, h2, x, hx, h3, h4⟩ := h
-    exact .inr (.inr (.inl ⟨h1, h2, x, hx, (name (p1 x hx).1).mp h3, fun y hy =>
-      (present_holds hC hb ((p1 x hx).2 y hy)).mp (h4 y hy)⟩))
+  · refine .inr (.inl ⟨h.1, h.2.1, fun x hx e => ?_⟩)
+    refine ((h.2.2 x hx).resolve_left fun h => h ((name (p1 x hx).1).mpr e)).imp id fun ⟨y, hy, h3, h4⟩ => ?_
+    exact ⟨y, hy, (present_holds hC hb ((p1 x hx).2 y hy)).mp h3, h4⟩
+  · obtain ⟨h1, h2, h0, x, hx, h3, h4⟩ := h
+    exact .inr (.inr (.inl ⟨h1, h2, h0, x, hx, (name (p1 x hx).1).mp h3, fun y hy =>
+      ⟨(present_holds hC hb ((p1 x hx).2 y hy)).mp (h4 y hy).1, (h4 y hy).2⟩⟩))
   · obtain ⟨h1, h2, h3, h4, h5⟩ := h
     have h4 := BitVec.le_def.mp (BitVec.not_lt.mp h4)
     exact .inr (.inr (.inr (.inl ⟨h1, h2, h3, h4, (isName_holds (e := .peek 123 (.var 115)) hC (by decide) h4).mp h5⟩)))
@@ -255,7 +271,7 @@ theorem marks_ok {nd : Word} (ht : (f.infos.map (·.2.name)).Nodup)
     have e2 := F.injective _ _ (hb j hj') hn e1
     have e3 : z2 98 (z2 67 (z2 127 (l' 112))) = i := by rw [← e2, (F.back j hj').2, e9]
     simp only [Cnd.holds, yes, is, v, Exp.eval, h 100 (by simp), d0] at hc
-    refine Decl.usual_iff _ |>.mp (G.usual i hi ?_)
+    refine Decl.usual_iff _ |>.mp ((G.usual i hi).1 ?_)
     have hc := hc.resolve_left fun h => absurd (BitVec.lt_def.mp h) (Nat.not_lt.mpr hn)
     rwa [e3] at hc
   subst e1 e2
@@ -264,7 +280,7 @@ theorem marks_ok {nd : Word} (ht : (f.infos.map (·.2.name)).Nodup)
   intro hc
   obtain ⟨o1, o2, o3, o4, o5, o6⟩ := ownOk_holds (N := N) (by rw [f0]; exact G.coded) hc
   rw [f0] at o1 o2
-  refine ⟨rfl, rfl, fun j hj => (h1 j hj).1, fun j hj => (h1 j hj).2, fun a ha => h2 a ?_, fun x hx hn => ?_, o2, o3, o4, o5, o6⟩
+  refine ⟨rfl, rfl, fun j hj => (h1 j hj).1, fun j hj => (h1 j hj).2, fun a ha => h2 a ?_, fun x hx hn => ?_, o2, o3, o4, G, o5, o6⟩
   · rw [BitVec.lt_def, BitVec.toNat_add]
     show _ < ((l 100).toNat + 1) % 2 ^ 32
     omega

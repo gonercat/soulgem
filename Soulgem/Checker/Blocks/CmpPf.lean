@@ -6,9 +6,7 @@ public import Soulgem.Checker.Blocks.CmpNode
 
 namespace Soulgem.R.Blk
 
-open Metalean
-
-variable {Φ : Table} {N : Naming} {B : Blocks Φ} {m m' : Mem} {G G' : Ghost} {P : Fn → Stmt} {n : Nat} {l l' : Loc}
+variable {Φ : Table} {N : Naming} {B : Judge Φ} [B.Lawful] {m m' : Mem} {G G' : Ghost} {P : Fn → Stmt} {n : Nat} {l l' : Loc}
   {Q : Mem → Loc → Prop} {g t e d s x : Nat} {gg tt : Tree} {f : Frm} [Tabs B] [CmpHost N B]
 
 omit [CmpHost N B] in
@@ -72,11 +70,11 @@ theorem or_lt {x : Nat} (h : x < 4) : x ||| 1 < 4 := by
   match x, h with
   | 0, _ | 1, _ | 2, _ | 3, _ => decide
 
-theorem evals {us vs : List RawLevel} (h : List.Forall₂ LevelEq us vs) {ℓ : Nat} (lv : Name → Level ℓ) :
-    us.map (·.eval lv) = vs.map (·.eval lv) := by
+theorem evals {us vs : List RawLevel} (h : List.Forall₂ LevelEq us vs) (v : Name → Nat) :
+    us.map (·.at v) = vs.map (·.at v) := by
   induction h with
   | nil => rfl
-  | cons h _ ih => rw [List.map_cons, List.map_cons, ih, h lv]
+  | cons h _ ih => rw [List.map_cons, List.map_cons, ih, h v]
 
 theorem cellOf_ok {a b : Col} {et ew : Exp} {t' : Nat} {i y : Nat} (hi : i < 3) (e1 : et.eval m l = t')
     (e2 : ew.eval m l = rd m .nd t')

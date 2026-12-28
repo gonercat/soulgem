@@ -4,11 +4,13 @@ public import Soulgem.Checker.Infer.Spec
 
 @[expose] public section
 
+set_option linter.unusedSectionVars false
+
 namespace Soulgem.R
 
-open Metalean
+open Judge.Lawful
 
-variable {Φ : Table} {B : Blocks Φ} [Stat B] [Tabs B] {X : Fn → Stmt} {k n I F sp : Nat} {m m' : Mem} {G G' : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Stat B] [Tabs B] {X : Fn → Stmt} {k n I F sp : Nat} {m m' : Mem} {G G' : Ghost}
   {E τ : Nat → Nat} {tt : Tree}
 
 theorem own_seen (hq : ∀ c, c ∉ wrote → c ≠ .gl → ∀ i, rd m' c i = rd m c i) : ∀ c ∈ .cx :: .st :: seen, ∀ i, rd m' c i = rd m c i :=
@@ -41,7 +43,7 @@ theorem rows_own (H : Hosts B) (hI : Inv m G B) (hq : ∀ c, c ∉ wrote → c �
     ((own_grow (G := G) hq hg).is ⟨by decide, hI.blank.1⟩)
 
 theorem m4_step (H : Hosts B) (hI : Inv m G B) {v r : Nat} (iv : Is m v) (h1 : v ≠ 1) (ir : Is m r)
-    (h : TypeOfOk m G B v r) : Step m G B (wr m .m4 v r) G F := by
+    (h : M4Ok m G B v r) : Step m G B (wr m .m4 v r) G F := by
   have e : ∀ c, c ≠ .m4 → ∀ i, rd (wr m .m4 v r) c i = rd m c i := fun c hc _ => rd_wr_col hc ..
   have hq : ∀ c, c ∉ wrote → c ≠ .gl → ∀ i, rd (wr m .m4 v r) c i = rd m c i := fun c hc _ => e c (by rintro rfl; exact hc (by decide))
   have hg : ∀ i, i ≠ 8 → i ≠ 9 → i < 2 ^ 32 → rd (wr m .m4 v r) .gl i = rd m .gl i := fun i _ _ _ => e _ (by decide) i
@@ -66,10 +68,10 @@ theorem m4_step (H : Hosts B) (hI : Inv m G B) {v r : Nat} (iv : Is m v) (h1 : v
       have iu' : Is m u := ⟨iu.1, Nat.lt_of_lt_of_eq iu.2 (e .gl (by decide) 0)⟩
       rw [cell u (Nat.lt_trans (hI.is_lt iu') (by decide))] at h0 ⊢
       by_cases e : u = v
-      · subst e; rw [ite_eq_left rfl]; exact ⟨K.is ir, h.fwd K hI.vals iu' ir⟩
+      · subst e; rw [ite_eq_left rfl]; exact ⟨K.is ir, h.fwd K hI.vals p hs iu' ir⟩
       · rw [ite_eq_right e] at h0 ⊢
         obtain ⟨a, b⟩ := R.types u iu' h0
-        exact ⟨K.is a, b.fwd K hI.vals iu' a⟩ }
+        exact ⟨K.is a, b.fwd K hI.vals p hs iu' a⟩ }
 
 theorem tc_SI (H : Hosts B) (hI : Inv m G B) {i v : Nat} (hi : F ≤ i) (h32 : i < 2 ^ 32) :
     SI m G B (wr m .tc i v) G F sp := by
@@ -92,7 +94,6 @@ theorem cx_SI (hI : Inv m G B) {i v : Nat} (hi : F ≤ i) (h32 : i < 2 ^ 32) (hk
     kept := fun j h1 h2 h3 => rd_wr_ne _ _ _ (by rcases hk with h | h <;> omega) }
 
 theorem zero_add_cell {s : Nat} (hs : s < 2 ^ 32) : (s * 2 ^ 32 % 2 ^ 64 + 0) % 2 ^ 64 % 2 ^ 64 / 2 ^ 32 = s := by omega
-
 
 abbrev IP (X : Fn → Stmt) := inferProg X
 

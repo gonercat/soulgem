@@ -7,9 +7,7 @@ public import Soulgem.Checker.Recursors.IotaOk
 
 namespace Soulgem.R.Walk
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful]
 
 def At (R q r : Nat) : Prop := R + 2 ≤ r ∧ r + 3 ≤ q ∧ (r - (R + 2)) % 3 = 0
 

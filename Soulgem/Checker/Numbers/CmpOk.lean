@@ -8,9 +8,7 @@ public import Soulgem.Checker.Numbers.RecipeOk
 
 namespace Soulgem.R
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {X : Fn → Stmt} {n : Nat} {m m₀ m₁ m' : Mem} {G : Ghost}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {X : Fn → Stmt} {n : Nat} {m m₀ m₁ m' : Mem} {G : Ghost}
 
 /-- 0 1 the numbers; 3 5 their cells, 4 6 the lengths; 9 answer: 0 equal, 1 less, 2 greater; 10 the
 greater length, 11 digit, 12 13 its values, 16 first free cell. -/
@@ -30,7 +28,7 @@ theorem digits_less {f g : Nat → Nat} (hf : ∀ i, f i < β) {i : Nat} (h : f 
   have h2 := Nat.mul_le_mul_right (β ^ i) h
   rw [Nat.succ_mul] at h2; simp only [digits]; omega
 
-def CmpSpec (B : Blocks Φ) [Tabs B] (P : Fn → Stmt) (n : Nat) : Prop := ∀ m G a b x y, Inv m G B →
+def CmpSpec (B : Judge Φ) [Tabs B] (P : Fn → Stmt) (n : Nat) : Prop := ∀ m G a b x y, Inv m G B →
   IsNum m G a x → IsNum m G b y →
   Runs P n .ncmp [a, b] m fun m' r => ∃ G', (∀ F, Step m G B m' G' F) ∧ Cmp r x y
 

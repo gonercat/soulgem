@@ -6,9 +6,7 @@ public import Soulgem.Checker.Evaluate.WalkRecOk
 
 namespace Soulgem.R.Walk
 
-open Metalean
-
-variable {Φ : Table} {B : Blocks Φ} [Tabs B] {Y : Fn → Stmt} {n : Nat} {m₀ m m' : Mem} {G₀ G G' : Ghost} {sp : Nat}
+variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {Y : Fn → Stmt} {n : Nat} {m₀ m m' : Mem} {G₀ G G' : Ghost} {sp : Nat}
   {l₀ l l' : Loc} {S : Named B → Tree → Prop} {R q q' t e s : Nat}
 
 theorem More.of_step (U : Up m₀ G₀ B m G sp room) (T : Step m G B m' G' sp) (hq : q ≤ vsp m₀ + room) : More m G q m' G' q :=
@@ -26,7 +24,7 @@ omit [Tabs B] in
 theorem red_mid {w : World B} {f : Tree} {xs ys : List Tree} {e u : Tree} (h : w.Red e u) :
     w.Red (f.apps (xs ++ e :: ys)) (f.apps (xs ++ u :: ys)) := by
   have a : ∀ x : Tree, xs ++ x :: ys = (xs ++ [x]) ++ ys := fun x => by simp
-  rw [a, a, apps_append, apps_append _ (xs ++ [u])]; exact red_head (red_last h) ys
+  rw [a, a, Tree.apps_append, Tree.apps_append _ (xs ++ [u])]; exact red_head (red_last h) ys
 
 theorem Den.fill {w : Named B} {v : Nat} {s : Tree} (h : Den m G R q w v 0 s) : Fill m G w v s := by
   cases h with
@@ -140,7 +138,7 @@ theorem wp_rec [Forms B] (hw : ∀ j < n, FormSpec B (prog Y) j .whnf (fun v sp 
   rw [← g₅ 6 (by decide), ← g₅ 7 (by decide), ← g₅ 8 (by decide), ← g₅ 9 (by decide)] at L₂
   refine wp_rule (a := a) (v := v') (x := x) (c := c) V₄ L₂.recs L₂.list ?_ ?_ (by rw [g₅ 11 (by decide), h11]) p14 p18 p20 p21
   · rw [g₅ 6 (by decide), g₄ 17 (by decide), f17]; exact n1
-  refine ⟨iv, c1, K.ghost.name hn, by rw [h0₂]; exact h0, x34, c2, c3, Nat.not_lt.mp c4, c5, by rw [c3]; exact c6, fun w b hb hg => ?_⟩
+  refine ⟨iv, c1, K.ghost.name hn, by rw [h0₂]; exact h0, c2, c3, Nat.not_lt.mp c4, c5, by rw [c3]; exact c6, fun w b hb hg => ?_⟩
   obtain ⟨u, us, d1, d2, d3⟩ := L.tree w b hb hg
   obtain ⟨ls, rfl⟩ := d1.con h8 ht
   obtain ⟨xs, e₀, ys, rfl, d4, d5, d6⟩ := d2.nth N

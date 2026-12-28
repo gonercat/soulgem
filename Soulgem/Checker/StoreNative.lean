@@ -7,12 +7,10 @@ public import Soulgem.Theory.Native.NatShares
 
 namespace Soulgem.R
 
-open Metalean
-
 variable {Φ : Table} {C : Fixed Φ} {o : Origin C} {pn : Nat → Name} {P : Fn → Stmt} {S R N : List Fn} {n : Nat} {M : Mem} {l : Loc}
 
 structure TopFns (P : Fn → Stmt) (N : List Fn) : Prop where
-  native : P .native = nativeAll 16 (tabU.append tabA)
+  native : P .native = nativeAll noLevels (tabU.append tabA) rowRests
   nall : P .nall = nallP
   nshut : P .nshut = nshutP
   cred : P .cred = credP
@@ -50,7 +48,7 @@ theorem native_calls (inj' : Function.Injective pn) (n : Nat) : @NativeCalls Φ 
         (fun j _ => (p j).red.field) ih X.cred
   exact {
     nall := nall n
-    shut := shut_ok H X.nshut (fun k _ => ⟨self k, K.base k, K.sort k, K.eval k, K.check k⟩) (fun k _ => K.same k) (fun k _ => conv k) h.link.outer
+    shut := shut_ok H X.nshut (congrFun h.own .reset).symm (fun k _ => ⟨self k, K.base k, K.sort k, K.eval k, K.check k⟩) (fun k _ => K.same k) (fun k _ => conv k) h.link.outer
     eval := (p n).inside.eval
     apply := (p n).inside.apply
     levels := (p n).outside.levels

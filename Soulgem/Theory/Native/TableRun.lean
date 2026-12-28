@@ -112,15 +112,17 @@ theorem table_ok {B : List Nat} {es : List Ent} (hW : TermsAt m) (hN : NamesOk �
     (hf : fitsAll B es 0 = true) {g : Lean.Name} (hg : V (Φ.home g)) (hσ : ∀ k, σ k = holeAt g m k) (l12 : l 12 = es.length)
     {Q : Mem → Loc → Prop} (hQ : ∀ v, (∀ x, 12 ≤ x → v x = l x) → (v 0 ≠ 0 → HintsOk Φ V m σ es) → Q m v) :
     wp P (fun _ => True) n tableP Q m l := by
-  refine wp_seq (wp_set (wp_seq (wp_set (wp_loop (fun m' x => m' = m ∧ (∀ z, 12 ≤ z → x z = l z) ∧ x 1 ≤ es.length ∧ (x 0 ≠ 0 → HintsOk Φ V m σ (es.take (x 1))))
-    ⟨rfl, fun z hz => by simp only [set, show ¬ z = 1 by omega, show ¬ z = 0 by omega, ite_false], Nat.zero_le _, fun _ => ⟨fun a ha => absurd ha (Nat.not_lt_zero a), fun a k h => by cases h⟩⟩ ?_ ?_))))
+  refine wp_seq (wp_set (wp_seq (made_ok hW fun l₀ k12 k0 => ?_)))
+  have k12 : ∀ x, 12 ≤ x → l₀ x = l x := fun x hx => (k12 x hx).trans (by simp only [set, show ¬ x = 0 by omega, ite_false])
+  refine wp_seq (wp_set (wp_loop (fun m' x => m' = m ∧ (∀ z, 12 ≤ z → x z = l z) ∧ x 1 ≤ es.length ∧ (x 0 ≠ 0 → l₀ 0 ≠ 0 ∧ HintsOk Φ V m σ (es.take (x 1))))
+    ⟨rfl, fun z hz => (show set l₀ 1 _ z = l₀ z by simp only [set, show ¬ z = 1 by omega, ite_false]).trans (k12 z hz), Nat.zero_le _, fun h => ⟨h, fun a ha => absurd ha (Nat.not_lt_zero a), fun a k h => by cases h⟩⟩ ?_ ?_))
   · rintro k - m x ⟨rfl, x12, x1, hx⟩ hi
     have hi : x 1 < x 12 := hi
     rw [x12 12 (Nat.le_refl _), l12] at hi
     have hlen : (es.take (x 1)).length = x 1 := List.length_take_of_le x1
     have hc : rd m .st (entBase + x 1) = es[x 1].code := by rw [hE _ (by rw [List.length_map]; exact hi), List.getElem_map]
-    refine wp_seq (ent_ok (env := means (es.take (x 1)) [] 0) hW hN hB (Nat.lt_trans hi hl) (by have := fitsAll_at hf hi; rwa [Nat.zero_add] at this) hc rfl
-      (fun h a ha => by have := (hx h).ids a (by omega); rwa [meanAt, hlen] at this) hg hσ
+    refine wp_seq (ent_ok (env := means (es.take (x 1)) [] 0) (fun h => (k0 (hx h).1).2) hN hB (Nat.lt_trans hi hl) (by have := fitsAll_at hf hi; rwa [Nat.zero_add] at this) hc rfl
+      (fun h a ha => by have := (hx h).2.ids a (by omega); rwa [meanAt, hlen] at this) hg hσ
       (fun a ha y hx => Plain.not_quot (by
         have := means_plain (env := []) (fitsAll_take (x 1) hf) (by simp)
         rw [List.getD_eq_getElem?_getD] at hx
@@ -131,11 +133,11 @@ theorem table_ok {B : List Nat} {es : List Ent} (hW : TermsAt m) (hN : NamesOk �
     · show (v 1 + 1) % 2 ^ 64 ≤ _; omega
     · obtain ⟨h1, h2, h3⟩ := h h0
       rw [show R.set v 1 ((&1 ⊞ #1).eval m v) 1 = x 1 + 1 by show (v 1 + 1) % 2 ^ 64 = _; omega, List.take_succ_eq_append_getElem hi]
-      exact (hx h1).snoc (by rw [hlen]; exact h2) (by rw [hlen]; exact h3)
+      exact ⟨(hx h1).1, (hx h1).2.snoc (by rw [hlen]; exact h2) (by rw [hlen]; exact h3)⟩
   · rintro m x ⟨rfl, x12, x1, hx⟩ hi
     have hi : ¬ x 1 < x 12 := hi
     rw [x12 12 (Nat.le_refl _), l12] at hi
-    exact hQ x x12 fun h => by have := hx h; rwa [List.take_of_length_le (by omega)] at this
+    exact hQ x x12 fun h => by have := (hx h).2; rwa [List.take_of_length_le (by omega)] at this
 
 def putTab : Nat → List Nat → Stmt → Stmt
   | _, [], s => s

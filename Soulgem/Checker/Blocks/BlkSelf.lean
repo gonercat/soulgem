@@ -389,8 +389,8 @@ theorem BlockSays.self (hO : Due B m G I) (h0 : 0 < b (q + 3))
   · intro g hg
     exact (S.insts g hg).self W hL Y h0 hb hc
   · intro s hs p he
-    obtain ⟨h1, h2, h3, h4, h5⟩ := S.eta s hs he
-    refine ⟨h1, h2, h3, h4, fun l hl => LevelLe.self W.whole ?_ Y.level (h5 l hl)⟩
+    obtain ⟨h1, h2, h4, h5⟩ := S.eta s hs he
+    refine ⟨h1, h2, h4, fun l hl => LevelLe.self W.whole ?_ Y.level (h5 l hl)⟩
     have h6 := (S.own s hs 0 (by omega)).tele
     obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hl
     obtain ⟨j, hj⟩ := List.mem_iff_getElem?.mp hx

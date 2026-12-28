@@ -1,6 +1,6 @@
 module
 
-public import Soulgem.Rules.Connect.Deep
+public import Soulgem.Rules.Connect.Generated
 public import Soulgem.Rules.TAdds
 
 /-! Terms that differ in the spelling of levels and in annotations, and the size of a term with every `let` written out. -/
@@ -85,24 +85,12 @@ theorem unshift {m : Nat} {t u : Term} : ∀ {k : Nat}, Respell E n (t.shift m k
       intro t k e; cases t <;> simp only [Term.shift] at e <;> first | (cases e; exact ⟨.sort _, rfl, .sort h h'⟩) | (split at e <;> cases e) | cases e
     | const h h' =>
       intro t k e; cases t <;> simp only [Term.shift] at e <;> first | (cases e; exact ⟨.const _ _, rfl, .const h h'⟩) | (split at e <;> cases e) | cases e
-    | app _ _ h1 h2 =>
+    | app _ _ h1 h2 | lam _ _ h1 h2 | pi _ _ h1 h2 =>
       intro t k e
       cases t <;> simp only [Term.shift] at e <;> first | (split at e <;> cases e; done) | (cases e; done) | skip
       injection e with e1 e2
       obtain ⟨x, rfl, h3⟩ := h1 e1; obtain ⟨y, rfl, h4⟩ := h2 e2
-      exact ⟨.app x y, rfl, .app h3 h4⟩
-    | lam _ _ h1 h2 =>
-      intro t k e
-      cases t <;> simp only [Term.shift] at e <;> first | (split at e <;> cases e; done) | (cases e; done) | skip
-      injection e with e1 e2
-      obtain ⟨x, rfl, h3⟩ := h1 e1; obtain ⟨y, rfl, h4⟩ := h2 e2
-      exact ⟨.lam x y, rfl, .lam h3 h4⟩
-    | pi _ _ h1 h2 =>
-      intro t k e
-      cases t <;> simp only [Term.shift] at e <;> first | (split at e <;> cases e; done) | (cases e; done) | skip
-      injection e with e1 e2
-      obtain ⟨x, rfl, h3⟩ := h1 e1; obtain ⟨y, rfl, h4⟩ := h2 e2
-      exact ⟨.pi x y, rfl, .pi h3 h4⟩
+      first | exact ⟨.app x y, rfl, .app h3 h4⟩ | exact ⟨.lam x y, rfl, .lam h3 h4⟩ | exact ⟨.pi x y, rfl, .pi h3 h4⟩
     | letE _ _ _ h1 h2 h3 =>
       intro t k e
       cases t <;> simp only [Term.shift] at e <;> first | (split at e <;> cases e; done) | (cases e; done) | skip
@@ -121,9 +109,7 @@ theorem unshift {m : Nat} {t u : Term} : ∀ {k : Nat}, Respell E n (t.shift m k
       rename_i f a
       injection e with e1 e2
       cases f <;> simp only [Term.shift] at e1 <;> first | (split at e1 <;> cases e1; done) | (cases e1; done) | skip
-      cases e1
-      obtain ⟨x, rfl, h3⟩ := h1 e2
-      exact ⟨x, rfl, .one hc h3⟩
+      grind [one]
     | two hc _ h1 =>
       intro t k e
       cases t <;> simp only [Term.shift] at e <;> first | (split at e <;> cases e; done) | (cases e; done) | skip
@@ -133,9 +119,7 @@ theorem unshift {m : Nat} {t u : Term} : ∀ {k : Nat}, Respell E n (t.shift m k
       rename_i f b
       injection e1 with e1 e3
       cases f <;> simp only [Term.shift] at e1 <;> first | (split at e1 <;> cases e1; done) | (cases e1; done) | skip
-      cases e1
-      obtain ⟨x, rfl, h3⟩ := h1 e3
-      exact ⟨x, rfl, .two hc h3⟩
+      grind [two]
   intro k h; exact key h rfl
 
 end Respell
@@ -162,13 +146,7 @@ theorem width_shift {m : Nat} : ∀ {t : Term} {k : Nat} {ρ : Nat → Nat}, wid
     | zero => simp [ext1]
     | succ i => simp [ext1, show i + 1 + m = i + m + 1 by omega]
   intro t
-  induction t with
-  | var i => intro k ρ; simp only [Term.shift, width]; split <;> rfl
-  | sort | const | lit => intros; rfl
-  | app _ _ h1 h2 => intros; simp only [Term.shift, width, h1, h2]
-  | lam _ _ h1 h2 | pi _ _ h1 h2 => intros; simp only [Term.shift, width, h1, h2, key]
-  | letE _ _ _ h1 h2 h3 => intros; simp only [Term.shift, width, h1, h2, h3, key]
-  | proj _ _ _ h1 => intros; simp only [Term.shift, width, h1]
+  induction t <;> simp_all [shift, width] <;> grind [shift, width]
 
 theorem width_subst : ∀ {t : Term} {σ : Nat → Term} {ρ : Nat → Nat}, width ρ (t.subst σ) = width (fun i => width ρ (σ i)) t := by
   have key {w : Nat} {σ : Nat → Term} {ρ : Nat → Nat} : (fun i => width (ext1 w ρ) (Term.up σ i)) = ext1 w fun i => width ρ (σ i) := by
@@ -177,13 +155,7 @@ theorem width_subst : ∀ {t : Term} {σ : Nat → Term} {ρ : Nat → Nat}, wid
     | zero => rfl
     | succ i => simp only [Term.up, width_shift, Nat.not_lt_zero, ite_false, ext1]
   intro t
-  induction t with
-  | var i => intros; rfl
-  | sort | const | lit => intros; rfl
-  | app _ _ h1 h2 => intros; simp only [Term.subst, width, h1, h2]
-  | lam _ _ h1 h2 | pi _ _ h1 h2 => intros; simp only [Term.subst, width, h1, h2, key]
-  | letE _ _ _ h1 h2 h3 => intros; simp only [Term.subst, width, h1, h2, h3, key]
-  | proj _ _ _ h1 => intros; simp only [Term.subst, width, h1]
+  induction t <;> simp_all [subst, width]
 
 abbrev size (t : Term) : Nat := width (fun _ => 1) t
 

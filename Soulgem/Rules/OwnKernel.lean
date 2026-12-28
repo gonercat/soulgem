@@ -78,45 +78,44 @@ theorem levels_named {ps : List Name} {v : Nat × Tree → Term} : ∀ {t : Tree
     exact ⟨i1 h1.1 hl.1.1 hc.1, i2 h1.2 hl.1.2 hc.2.1, i3 ha.2 hl.2 hc.2.2⟩
   | proj S i e i1 => intro d ha hl hc; exact ⟨trivial, i1 ha hl hc⟩
 
-/-- Levels for the parameters: the names of `ps` in their order. -/
-theorem names_level {ps : List Name} {us : List RawLevel} (h : Params ps us) : ∃ lv : Lean.Name → Level, (∀ u, (lv u).Scoped ps.length) ∧ (∀ u, Within (lv u) 1) ∧
-    ∀ l : RawLevel, l.levelsIn ps = true → LeanRules.LevelsEquiv ([lev lv (l.subst ps us)]) ([lev (fun u => .param (ps.idxOf u)) l]) := by
+/-- Levels for the names behind `us` that give `ps` what `lv` gives. -/
+theorem names_to {ps : List Name} {us : List RawLevel} (h : Params ps us) (lv : Lean.Name → Level) : ∃ lv' : Lean.Name → Level, (∀ u, lv' u = .zero ∨ ∃ p ∈ ps, lv' u = lv p) ∧
+    ∀ l : RawLevel, l.levelsIn ps = true → LeanRules.LevelsEquiv ([lev lv' (l.subst ps us)]) ([lev lv l]) := by
   classical
   obtain ⟨pn, inj, e⟩ := h.each
-  let lv : Lean.Name → Level := fun u => if h : ∃ j, j < ps.length ∧ pn j = u then .param h.choose else .zero
-  have hp (j : Nat) (hj : j < ps.length) : lv (pn j) = .param j := by
-    have h : ∃ i, i < ps.length ∧ pn i = pn j := ⟨j, hj, rfl⟩
-    simp only [lv, dite_eq_left h, inj h.choose_spec.2]
-  refine ⟨lv, fun u => ?_, fun u b v hv => ?_, fun l hl => equiv_of fun v => ?_⟩
-  · dsimp only [lv]; split
-    · next h => exact h.choose_spec.1
-    · trivial
-  · dsimp only [lv]; split
-    · exact hv _
-    · exact Nat.zero_le _
+  let lv' : Lean.Name → Level := fun u => if h : ∃ j : Fin ps.length, pn j = u then lv ps[h.choose] else .zero
+  have hp (j : Nat) (hj : j < ps.length) : lv' (pn j) = lv ps[j] := by
+    have h : ∃ i : Fin ps.length, pn i = pn j := ⟨⟨j, hj⟩, rfl⟩
+    grind
+  refine ⟨lv', fun u => ?_, fun l hl => equiv_of fun v => ?_⟩
+  · dsimp only [lv']; split
+    · exact .inr ⟨_, List.getElem_mem _, rfl⟩
+    · exact .inl rfl
   · rw [lev_eval, lev_eval, at_subst]
     induction l with
     | zero => rfl
     | succ a ih => exact congrArg (· + 1) (ih hl)
     | max a b h1 h2 | imax a b h1 h2 =>
-      simp only [RawLevel.levelsIn, Bool.and_eq_true] at hl
-      simp only [RawLevel.at] at h1 h2 ⊢; rw [h1 hl.1, h2 hl.2]
+      grind [RawLevel.levelsIn, RawLevel.at]
     | param u =>
       have h1 : ps.idxOf u < ps.length := List.idxOf_lt_length_iff.2 (by simpa [RawLevel.levelsIn] using hl)
       have h2 : ps.idxOf u < us.length := h.length ▸ h1
       simp only [RawLevel.at, RawLevel.subst, List.getD, List.getElem?_eq_getElem h2, Option.getD_some]
-      rw [e _ h2 _]; simp only [RawLevel.at, hp _ h1, Level.eval]
+      rw [e _ h2 _]; simp only [RawLevel.at, hp _ h1, List.getElem_idxOf]
 
-/-- The heights with room for the type of a type. -/
-def up2 (H : Lean.Name → Nat) (c : Lean.Name) : Nat := H c + 2
+/-- Levels for the parameters: the names of `ps` in their order. -/
+theorem names_level {ps : List Name} {us : List RawLevel} (h : Params ps us) : ∃ lv : Lean.Name → Level, (∀ u, (lv u).Scoped ps.length) ∧ (∀ u, Within (lv u) 1) ∧
+    ∀ l : RawLevel, l.levelsIn ps = true → LeanRules.LevelsEquiv ([lev lv (l.subst ps us)]) ([lev (fun u => .param (ps.idxOf u)) l]) := by
+  obtain ⟨lv, h1, h2⟩ := names_to h fun u => .param (ps.idxOf u)
+  refine ⟨lv, fun u => ?_, fun u b v hv => ?_, h2⟩ <;> rcases h1 u with e | ⟨p, hp, e⟩ <;> rw [e]
+  · trivial
+  · exact List.idxOf_lt_length_iff.2 hp
+  · exact Nat.zero_le _
+  · exact hv _
 
-/-- The blocks of the axioms are not above what no constant is above. -/
-theorem below_of {H : Heights} {V : LeanRules.Env} {h : Nat} (hl : ∀ k ∈ V.consts, H.top k.name ≤ h + 2) : Below (up2 H) V (h + 2) := by
-  have hl : ∀ k ∈ V.consts, H k.name ≤ h := fun k hk => by have := hl k hk; have := H.le k.name; omega
-  have low {B : LeanRules.Block} {a : Lean.Name} (hB : .induct B ∈ V) (h1 : ∃ k ∈ B.recConsts, k.name = a) : up2 H a ≤ h + 2 := by
-    obtain ⟨k, hk, rfl⟩ := h1
-    exact Nat.add_le_add_right (hl k (List.mem_flatMap.2 ⟨_, hB, List.mem_append_right _ hk⟩)) 2
-  exact ⟨fun hB => low hB ⟨_, .head _, rfl⟩, fun ⟨_, hB⟩ => low hB ⟨_, .head _, rfl⟩, fun ⟨_, hB⟩ => low hB ⟨_, .head _, rfl⟩⟩
+/-- No constant is above what no budget of a constant is above. -/
+theorem below_of {H : Heights} {V : LeanRules.Env} {h : Nat} (hl : ∀ k ∈ V.consts, H.top k.name ≤ h + 2) : ∀ k ∈ V.consts, H k.name ≤ h := fun k hk => by
+  have := hl k hk; have := H.le k.name; omega
 
 section
 variable {o : Bool} {d : LeanRules.Decl} {V : LeanRules.Env}
@@ -132,21 +131,24 @@ end
 section
 variable (Φ : Table) (H : Lean.Name → Nat)
 
+/-- The environment has the declaration of `c`. -/
+def Holds (V : LeanRules.Env) (c : Name) : Prop := ∃ k ∈ V.consts, Φ.home k.name = c
+
+/-- The block is one of the file, spelled as there. -/
+def Spelled (V : LeanRules.Env) (B : LeanRules.Block) : Prop :=
+  ∃ q b, Holds Φ V q ∧ (∀ k ∈ (LeanRules.Decl.induct B).consts, Φ.home k.name = q) ∧ Φ.decl q = some (.block b) ∧ Conn.Body b B ∧ Conn.BlockLeads Φ B
+
 /-- An environment of the rules that is typed within the heights and has declarations of the file. -/
 structure Kept (V : LeanRules.Env) : Prop where
   wf : LeanRules.Env.WF Φ.version.legacy V
   steps : TE.Steps H V
   typed : TE.TypedEnv H V
+  lows : Lows H V
   file : FileOf Φ H V
-  blocks : Conn.BlocksOf Φ V
-  costs : Costs (up2 H) V
+  blocks : ∀ B, .induct B ∈ V → Spelled Φ V B
 
 theorem Kept.back {Φ : Table} {H : Lean.Name → Nat} {V : LeanRules.Env} (K : Kept Φ H V) {m n : Nat} {Γ : LeanRules.Ctx} {e T : Term} (h : J (TE.sg H m V) n Γ e e T) :
-    HTb (up2 H) m V n Γ e T :=
-  have c := (K.typed.at m).closed; (h.backTo (H := up2 H) ⟨c.1, c.2, c.3, c.4⟩ (fun _ => Nat.le_refl _) K.steps.keys).1
-
-/-- The environment has the declaration of `c`. -/
-def Holds (V : LeanRules.Env) (c : Name) : Prop := ∃ k ∈ V.consts, Φ.home k.name = c
+    LeanRules.HasType V n Γ e T := (h.back (K.typed.at m).closed).1
 
 /-- The environment has the declaration of `a`, not above the height of `c`. -/
 def Under (V : LeanRules.Env) (c a : Name) : Prop := ∃ k ∈ V.consts, Φ.home k.name = a ∧ H k.name ≤ H c
@@ -214,149 +216,88 @@ end
 section
 variable {Φ : Table} {H : Lean.Name → Nat} {V : LeanRules.Env} {d : LeanRules.Decl}
 
-theorem Reads.mono {W : LeanRules.Env} (hW : ∀ k, (TE.sg H k V).Le (TE.sg H k W)) {k : Nat} {ps : List Name} {s : Tree} {t : Term} (h : Reads H V k ps s t) : Reads H W k ps s t :=
-  h.imp fun _ h => h.mono (hW _)
-
-theorem BlockReads.mono {W : LeanRules.Env} (hW : ∀ k, (TE.sg H k V).Le (TE.sg H k W)) {o : Bool} {b : RawBlock} {B : LeanRules.Block} (h : BlockReads o H V b B) : BlockReads o H W b B :=
-  { h with rule := fun R hR u hu =>
-      have ⟨q, j, f, c, e, h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ := h.rule R hR u hu
-      ⟨q, j, f, c, e, h1, h2, h3, h4, h5, h6, h7, h8, h9.mono hW⟩ }
-
-theorem fixed_block (Φ : Table) : ∀ a ∈ [`Eq, `Iff, `Nonempty], ∃ b, Φ.fixed a = some (.block b) := by
-  simp [Table.fixed, fixedRecord]
-
-variable (Φ H V d) in
-/-- What the declaration `d` of the rules has to have to stand for the declaration `raw` of the file. -/
-structure Stands (q : Name) (raw : RawDecl) : Prop where
-  ne : ∃ k, k ∈ d.consts
-  home : ∀ k ∈ d.consts, Φ.home k.name = q
-  const : ∀ k ∈ d.consts, ∃ ps A, Φ.typeOf k.name = some (ps, A) ∧ k.univs = ps.length ∧ Reads H (d :: V) (H k.name) ps A k.type
-  whole : ∀ a, Φ.home a = q → (Φ.typeOf a).isSome → ∃ k ∈ d.consts, k.name = a
-  uses : ∀ a ∈ raw.consts Φ, a ≠ q → Under Φ H V q a
-  defs : ∀ ps A v, raw = .def ps A v → ∃ T, d = .def q ps.length T (named ps v)
-  block : ∀ b, raw = .block b → ∃ B, d = .induct B ∧ BlockReads Φ.version.legacy H (d :: V) b B
-  records : ∀ b, raw = .block b → b.LevelsOK ∧ RecordOK b
-  quot : raw = .quot → d = .quot Φ.version.legacy
-  axioms : ∀ a n B, d = .axiom a n B → ∃ ps A, Φ.decl a = some (.axiom ps A) ∧ n = ps.length ∧ B = named ps A
-  eq : q = `Eq → Φ.decl `Eq = Φ.fixed `Eq → d = .induct LeanRules.eqBlock
-  iff : q = `Iff → Φ.decl `Iff = Φ.fixed `Iff → ∃ l, d = .induct (iffBlock l)
-  nonempty : q = `Nonempty → Φ.decl `Nonempty = Φ.fixed `Nonempty → ∃ l, d = .induct (nonemptyBlock l)
-
 theorem Table.Proper.home_self (hP : Φ.Proper) {q : Name} {raw : RawDecl} (hd : Φ.decl q = some raw) : Φ.home q = q :=
   Φ.home_of_declares hd (hP.own _ (Φ.mem_of_decl hd))
 
+theorem Stands.mono {W : LeanRules.Env} (hV : ∀ {x}, x ∈ V → x ∈ W) (hW : ∀ k, (TE.sg H k V).Le (TE.sg H k W)) {q : Name} {raw : RawDecl} (N : Stands Φ H V d q raw) : Stands Φ H W d q raw :=
+  { N with
+    const := fun k h => let ⟨ps, A, h1, h2, h3⟩ := N.const k h; ⟨ps, A, h1, h2, h3.mono hW⟩
+    uses := fun k h a ha => let ⟨k', h1, h2⟩ := N.uses k h a ha; ⟨k', let ⟨d, h, h'⟩ := List.mem_flatMap.1 h1; List.mem_flatMap.2 ⟨d, hV h, h'⟩, h2⟩
+    block := fun b e => let ⟨B, h1, h2⟩ := N.block b e; ⟨B, h1, h2.mono hW⟩ }
+
 /-- The reading of the file goes on with a declaration. -/
-theorem FileOf.cons (K : FileOf Φ H V) (hP : Φ.Proper) {q : Name} {raw : RawDecl} (hd : Φ.decl q = some raw) (N : Stands Φ H V d q raw) : FileOf Φ H (grow Φ.version.legacy d V) := by
-  have hq := Table.Proper.home_self hP hd
-  let W := grow Φ.version.legacy d V
-  have eW : W.consts = d.consts ++ V.consts := grow_consts
-  have mem {k : LeanRules.Const} (h : k ∈ W.consts) : k ∈ d.consts ∨ k ∈ V.consts := List.mem_append.1 (eW ▸ h)
-  have old {k : LeanRules.Const} (h : k ∈ V.consts) : k ∈ W.consts := eW ▸ List.mem_append_right _ h
-  have new {k : LeanRules.Const} (h : k ∈ d.consts) : k ∈ W.consts := eW ▸ List.mem_append_left _ h
-  have up {x : LeanRules.Decl} (h : x ∈ V) : x ∈ W := grow_up (.tail _ h)
-  have hd' : d ∈ W := grow_up (.head _)
-  have le (k : Nat) : (TE.sg H k (d :: V)).Le (TE.sg H k W) := grow_new
-  have own {k : LeanRules.Const} (h : k ∈ d.consts) {e : RawDecl} (h1 : Φ.decl (Φ.home k.name) = some e) : raw = e := by
-    rw [N.home k h, hd] at h1; exact Option.some.inj h1
-  refine { height := K.height, const := ?_, whole := ?_, uses := ?_, defs := ?_, blocks := ?_, records := ?_, quot := ?_, axioms := ?_, eq := ?_, iff := ?_, nonempty := ?_ }
-  · intro k h
-    rcases mem h with h | h
-    · obtain ⟨qs, B, h1, h2, h3⟩ := N.const k h; exact ⟨qs, B, h1, h2, h3.mono le⟩
-    · obtain ⟨qs, B, h1, h2, h3⟩ := K.const k h; exact ⟨qs, B, h1, h2, h3.mono fun _ => grow_le⟩
-  · intro k h a h1 h2
-    rcases mem h with h | h
-    · obtain ⟨k', h3, h4⟩ := N.whole a (h1.trans (N.home k h)) h2; exact ⟨k', new h3, h4⟩
-    · obtain ⟨k', h3, h4⟩ := K.whole k h a h1 h2; exact ⟨k', old h3, h4⟩
-  · intro k h e h1 a ha
-    rcases mem h with h | h
-    · obtain rfl := own h h1
-      by_cases e : a = q
-      · exact ⟨k, new h, (N.home k h).trans e.symm, Nat.le_refl _⟩
-      · obtain ⟨k', h3, h4, h5⟩ := N.uses a ha e
-        exact ⟨k', old h3, h4, by rw [K.height ((N.home k h).trans hq.symm)]; exact h5⟩
-    · obtain ⟨k', h3, h4⟩ := K.uses k h e h1 a ha; exact ⟨k', old h3, h4⟩
-  · intro k h qs B v h1
-    rcases mem h with h | h
-    · have e : k.name = q := (Table.Proper.home_self hP h1).symm.trans (N.home k h)
-      rw [e] at h1 ⊢
-      obtain ⟨T, rfl⟩ := N.defs qs B v (Option.some.inj (hd.symm.trans h1)); exact ⟨T, hd'⟩
-    · exact (K.defs k h qs B v h1).imp fun _ h => up h
-  · intro k h b h1
-    rcases mem h with h | h
-    · obtain ⟨B, e, h2⟩ := N.block b (own h h1); subst e; exact ⟨B, hd', h2.mono le, grow_has⟩
-    · exact (K.blocks k h b h1).imp fun _ h => ⟨up h.1, h.2.1.mono fun _ => grow_le, fun h1 h2 => up (h.2.2 h1 h2)⟩
-  · intro k h b h1
-    rcases mem h with h | h
-    · exact N.records b (own h h1)
-    · exact K.records k h b h1
-  · intro k h h1
-    rcases mem h with h | h
-    · exact N.quot (own h h1) ▸ hd'
-    · exact up (K.quot k h h1)
-  · intro a n B h
+theorem FileOf.cons (K : FileOf Φ H V) {q : Name} {raw : RawDecl} (hd : Φ.decl q = some raw) (N : Stands Φ H (d :: V) d q raw) : FileOf Φ H (grow Φ.version.legacy d V) where
+  height := K.height
+  each d' h k hk := by
+    rcases grow_back h with h | ⟨_, rfl⟩
+    · cases h with
+      | head => rw [N.home k hk]; exact ⟨raw, hd, N.mono grow_up fun _ => grow_new⟩
+      | tail _ h => exact (K.each d' h k hk).imp fun _ h => ⟨h.1, h.2.mono (fun h => grow_up (.tail _ h)) fun _ => grow_le⟩
+    · cases hk
+  proofs B h h1 h2 := by
     rcases grow_back h with h | ⟨_, h⟩
     · cases h with
-      | head => exact N.axioms _ _ _ rfl
-      | tail _ h => exact K.axioms a n B h
+      | head => exact grow_has h1 h2
+      | tail _ h => exact grow_up (.tail _ (K.proofs B h h1 h2))
     · cases h
-  · intro k h h1 h2
-    rcases mem h with h | h
-    · exact N.eq ((N.home k h).symm.trans h1) h2 ▸ hd'
-    · exact up (K.eq k h h1 h2)
-  · intro k h h1 h2
-    rcases mem h with h | h
-    · obtain ⟨l, e⟩ := N.iff ((N.home k h).symm.trans h1) h2; exact ⟨l, e ▸ hd'⟩
-    · obtain ⟨l, h⟩ := K.iff k h h1 h2; exact ⟨l, up h⟩
-  · intro k h h1 h2
-    rcases mem h with h | h
-    · obtain ⟨l, e⟩ := N.nonempty ((N.home k h).symm.trans h1) h2; exact ⟨l, e ▸ hd'⟩
-    · obtain ⟨l, h⟩ := K.nonempty k h h1 h2; exact ⟨l, up h⟩
 
-theorem _root_.Soulgem.Conn.BlocksOf.proofs {V : LeanRules.Env} (h : Conn.BlocksOf Φ V) {B : LeanRules.Block} : Conn.BlocksOf Φ (.proofProjs B :: V) where
-  body a b hk hb := (h.body a b hk hb).imp fun _ h => ⟨.tail _ h.1, h.2⟩
-  back B hB := h.back B ((List.mem_cons.1 hB).resolve_left nofun)
-  leads B hB := h.leads B ((List.mem_cons.1 hB).resolve_left nofun)
-  one B hB := h.one B ((List.mem_cons.1 hB).resolve_left nofun)
+/-- What the declaration refers to stands under each of its constants. -/
+theorem stands_uses (hH : ∀ {a b}, Φ.home a = Φ.home b → H a = H b) {q : Name} (hq : Φ.home q = q) {s : Set Name} (home : ∀ k ∈ d.consts, Φ.home k.name = q)
+    (hu : ∀ a ∈ s, a ≠ q → Under Φ H V q a) : ∀ k ∈ d.consts, ∀ a ∈ s, Under Φ H (d :: V) k.name a := fun k hk a ha => by
+  by_cases e : a = q
+  · exact ⟨k, List.mem_append_left _ hk, (home k hk).trans e.symm, Nat.le_refl _⟩
+  · obtain ⟨k', h1, h2, h3⟩ := hu a ha e
+    exact ⟨k', List.mem_append_right _ h1, h2, by rw [hH ((home k hk).trans hq.symm)]; exact h3⟩
+
+theorem Kept.names (K : Kept Φ H V) {q : Name} (hn : ¬ Holds Φ V q) (hq : ∀ k ∈ d.consts, Φ.home k.name = q) (hN : (d.consts.map (·.name)).Nodup) :
+    ((LeanRules.Env.consts (d :: V)).map (·.name)).Nodup := by
+  rw [show LeanRules.Env.consts (d :: V) = d.consts ++ V.consts from rfl, List.map_append]
+  refine List.nodup_append.2 ⟨hN, K.steps.names, fun a ha b hb e => ?_⟩
+  obtain ⟨k, hk, rfl⟩ := List.mem_map.1 ha
+  obtain ⟨k', hk', e'⟩ := List.mem_map.1 hb
+  exact hn ⟨k', hk', by rw [e', ← e]; exact hq k hk⟩
 
 /-- An environment goes on with a declaration that stands for one of the file. -/
-theorem Kept.cons (K : Kept Φ H V) (hP : Φ.Proper) {q : Name} {raw : RawDecl} (hd : Φ.decl q = some raw) (N : Stands Φ H V d q raw) (hn : ¬ Holds Φ V q)
-    (hN : (d.consts.map (·.name)).Nodup) (hJ : TE.DeclJ H V d) (hO : d.OK Φ.version.legacy V) (hC : DeclCosts (up2 H) V d) (hB : Conn.BlocksOf Φ (d :: V)) : Kept Φ H (grow Φ.version.legacy d V) ∧ (∃ k, k ∈ d.consts) ∧ ∀ k ∈ d.consts, Φ.home k.name = q := by
-  have hN : ((LeanRules.Env.consts (d :: V)).map (·.name)).Nodup := by
-    show ((d.consts ++ V.consts).map _).Nodup
-    rw [List.map_append]
-    refine List.nodup_append.2 ⟨hN, K.steps.names, fun a ha b hb e => ?_⟩
-    obtain ⟨k, hk, rfl⟩ := List.mem_map.1 ha
-    obtain ⟨k', hk', e'⟩ := List.mem_map.1 hb
-    exact hn ⟨k', hk', by rw [e', ← e]; exact N.home k hk⟩
+theorem Kept.cons (K : Kept Φ H V) {q : Name} {raw : RawDecl} (hd : Φ.decl q = some raw) (N : Stands Φ H (d :: V) d q raw) (hn : ¬ Holds Φ V q)
+    (hq : Φ.home q = q) (low : ∀ k ∈ V.consts, H k.name ≤ H q)
+    (hN : (d.consts.map (·.name)).Nodup) (hJ : TE.DeclJ H V d) (hO : d.OK Φ.version.legacy V) (hB : ∀ B, d = .induct B → ∃ b, raw = .block b ∧ Conn.Body b B ∧ Conn.BlockLeads Φ B) : Kept Φ H (grow Φ.version.legacy d V) ∧ (∃ k, k ∈ d.consts) ∧ ∀ k ∈ d.consts, Φ.home k.name = q := by
+  have hN := K.names hn N.home hN
   refine ⟨?_, N.ne, N.home⟩
-  have hF := K.file.cons hP hd N
+  have hF := K.file.cons hd N
   have s := TE.Steps.cons K.steps K.typed hJ hN
   have w := LeanRules.Env.WF.cons K.wf hO hN
   have y := K.typed.cons hJ hN
-  rcases grow_is Φ.version.legacy d V with e | ⟨B, rfl, ho, h0, e⟩ <;> rw [e] at hF ⊢
-  · exact ⟨w, s, y, hF, hB, hC, K.costs⟩
+  have three {k : LeanRules.Const} (hk : k ∈ d.consts) : Below H V (H k.name) := K.steps.key_mem.three fun a ha => K.file.height ((N.home k hk).trans hq.symm) ▸ low a ha
+  have l : Lows H (d :: V) := by
+    cases d with
+    | «axiom» => exact ⟨three (.head _), K.lows⟩
+    | quot => exact ⟨three (.head _), K.lows⟩
+    | _ => exact K.lows
+  have b (B) (h : .induct B ∈ grow Φ.version.legacy d V) : Spelled Φ (grow Φ.version.legacy d V) B := by
+    unfold Spelled Holds; rw [grow_consts]
+    cases (grow_back h).resolve_right nofun with
+    | head => obtain ⟨b, rfl, h⟩ := hB B rfl; exact ⟨q, b, N.ne.imp fun _ h => ⟨List.mem_append_left _ h, N.home _ h⟩, N.home, hd, h⟩
+    | tail _ h => obtain ⟨q, b, ⟨k, h1, h2⟩, h⟩ := K.blocks B h; exact ⟨q, b, ⟨k, List.mem_append_right _ h1, h2⟩, h⟩
+  rcases grow_is Φ.version.legacy d V with e | ⟨B, rfl, ho, h0, e⟩ <;> rw [e] at hF b ⊢
+  · exact ⟨w, s, y, l, hF, b⟩
   · obtain ⟨-, -, _, hj, -⟩ := id hJ
     have h1 : TE.DeclJ H (.induct B :: V) (.proofProjs B) := ⟨h0, .head _, hj.own⟩
-    exact ⟨.cons w ⟨ho, h0, .head _⟩ hN, .cons s y h1 hN, y.cons h1 hN, hF, hB.proofs, trivial, hC, K.costs⟩
+    exact ⟨.cons w ⟨ho, h0, .head _⟩ hN, .cons s y h1 hN, y.cons h1 hN, l, hF, b⟩
 
 variable {c : Name} {raw : RawDecl} {ps : List Name} {A : Tree}
 
 /-- An environment goes on with a declaration of one constant. -/
 theorem Kept.one (K : Kept Φ H V) (hP : Φ.Proper) (hd : Φ.decl c = some raw) (hs : raw.statement = some (ps, A))
-    (hu : ∀ a ∈ raw.consts Φ, Under Φ H V c a) (hk : d.consts = [⟨c, ps.length, named ps A⟩]) (hn : ¬ Holds Φ V c) (hJ : TE.DeclJ H V d) (hO : d.OK Φ.version.legacy V) (hC : DeclCosts (up2 H) V d)
+    (hu : ∀ a ∈ raw.consts Φ, Under Φ H V c a) (hk : d.consts = [⟨c, ps.length, named ps A⟩]) (hn : ¬ Holds Φ V c) (low : ∀ k ∈ V.consts, H k.name ≤ H c) (hJ : TE.DeclJ H V d) (hO : d.OK Φ.version.legacy V)
     (ht : ∃ T, J (TE.sg H (H c + 2) V) ps.length ([]) (named ps A) (named ps A) T)
     (hdef : ∀ qs B v, raw = .def qs B v → ∃ T, d = LeanRules.Decl.def c qs.length T (named qs v))
     (hax : ∀ a n B, d = LeanRules.Decl.axiom a n B → ∃ qs B', Φ.decl a = some (.axiom qs B') ∧ n = qs.length ∧ B = named qs B') (hi : ∀ B, d ≠ .induct B := by nofun) :
     Kept Φ H (grow Φ.version.legacy d V) ∧ (∃ k, k ∈ d.consts) ∧ ∀ k ∈ d.consts, Φ.home k.name = c := by
   have hc : Φ.home c = c := Φ.home_eq hd hs
-  have std {a : Name} (hm : a ∈ [`Eq, `Iff, `Nonempty]) (h : c = a) (h1 : Φ.decl a = Φ.fixed a) : False := by
-    obtain ⟨b, h2⟩ := fixed_block Φ a hm
-    subst h; cases (hd.symm.trans (h1.trans h2)); cases hs
-  refine K.cons hP hd ?_ hn (by rw [hk]; exact List.nodup_cons.2 ⟨nofun, .nil⟩) hJ hO hC (K.blocks.skip (q := c) (fun k h => by rw [hk] at h; cases List.mem_singleton.1 h; exact hc)
-    (fun b h => by rw [hd] at h; cases h; cases hs) hi)
-  refine { ne := ⟨_, by rw [hk]; exact .head _⟩, home := ?_, const := ?_, whole := ?_, uses := fun a ha _ => hu a ha, defs := hdef, block := ?_, records := ?_, quot := ?_,
-           axioms := hax, eq := fun h h1 => (std (by simp) h h1).elim, iff := fun h h1 => (std (by simp) h h1).elim, nonempty := fun h h1 => (std (by simp) h h1).elim }
-  · intro k h; rw [hk] at h; cases List.mem_singleton.1 h; exact hc
+  refine K.cons hd ?_ hn hc low (by rw [hk]; exact List.nodup_cons.2 ⟨nofun, .nil⟩) hJ hO fun B h => absurd h (hi B)
+  have hh : ∀ k ∈ d.consts, Φ.home k.name = c := by intro k h; rw [hk] at h; cases List.mem_singleton.1 h; exact hc
+  refine { ne := ⟨_, by rw [hk]; exact .head _⟩, home := hh, const := ?_, whole := ?_, uses := stands_uses K.file.height hc hh fun a ha _ => hu a ha, defs := hdef, block := ?_, records := ?_, quot := ?_,
+           axioms := hax, standard := fun a B hB h h1 => ?_ }
   · intro k h; rw [hk] at h; cases List.mem_singleton.1 h
     refine ⟨ps, A, ?_, rfl, ht.imp fun _ h => h.mono TE.le_cons⟩
     show Φ.typeOf c = _
@@ -367,6 +308,8 @@ theorem Kept.one (K : Kept Φ H V) (hP : Φ.Proper) (hd : Φ.decl c = some raw) 
   · rintro b rfl; cases hs
   · rintro b rfl; cases hs
   · rintro rfl; cases hs
+  · obtain ⟨b, h2⟩ := fixed_block Φ hB
+    subst h; cases (hd.symm.trans (h1.trans h2)); cases hs
 end
 
 section
@@ -378,7 +321,7 @@ theorem own_axiom (hd : Φ.decl c = some (.axiom ps A)) (h : TypeShown (B := own
   have hc : Φ.home c = c := Φ.home_eq hd rfl
   have hu : ∀ a ∈ (RawDecl.axiom ps A).consts Φ, Under Φ (D.height Φ) V c a := fun a ha => hu a (by simp only [ext, hd]; exact .inl ha)
   obtain ⟨l, t, -, -⟩ := shown_type K hc low h hu
-  exact ⟨.axiom c ps.length (named ps A), K.one hP hd rfl hu rfl hn ⟨l, t⟩ ⟨l, (K.back t).toHasType⟩ ⟨⟨l, K.back t, t.bounds.2.2.2⟩, below_of low⟩ ⟨_, t⟩ (fun _ _ _ => nofun)
+  exact ⟨.axiom c ps.length (named ps A), K.one hP hd rfl hu rfl hn (below_of low) ⟨l, t⟩ ⟨l, K.back t⟩ ⟨_, t⟩ (fun _ _ _ => nofun)
     (fun _ _ _ e => by cases e; exact ⟨ps, A, hd, rfl, rfl⟩), by simp only [Is, hd]; exact ⟨h.params.nodup, by rw [Conn.named_eq h.plain.atoms t.levels.1]⟩⟩
 
 theorem own_def (hd : Φ.decl c = some (.def ps A p)) (h : TypeShown (B := own Φ (D.heights Φ)) (D.At Φ c) ps us Z A)
@@ -388,7 +331,7 @@ theorem own_def (hd : Φ.decl c = some (.def ps A p)) (h : TypeShown (B := own �
   have hu : ∀ a ∈ (RawDecl.def ps A p).consts Φ, Under Φ (D.height Φ) V c a := fun a ha => hu a (by simp only [ext, hd]; exact .inl ha)
   obtain ⟨l, t, -, hv⟩ := shown_type K hc low h fun a ha => hu a (.inl ha)
   have v := hv h' fun a ha => hu a (.inr ha)
-  exact ⟨.def c ps.length (named ps A) (named ps p), K.one hP hd rfl hu rfl hn ⟨⟨l, t⟩, v⟩ ⟨⟨l, (K.back t).toHasType⟩, (K.back v).toHasType⟩ (K.back v) ⟨_, t⟩ (fun _ _ _ e => by cases e; exact ⟨_, rfl⟩) nofun,
+  exact ⟨.def c ps.length (named ps A) (named ps p), K.one hP hd rfl hu rfl hn (below_of low) ⟨⟨l, t⟩, v⟩ ⟨⟨l, (K.back t)⟩, (K.back v)⟩ ⟨_, t⟩ (fun _ _ _ e => by cases e; exact ⟨_, rfl⟩) nofun,
     by simp only [Is, hd]; exact ⟨h.params.nodup, by rw [Conn.named_eq h.plain.atoms t.levels.1, Conn.named_eq h'.plain.atoms v.levels.1]⟩⟩
 
 theorem own_opaque (hd : Φ.decl c = some (.opaque ps A)) (h : TypeShown (B := own Φ (D.heights Φ)) (D.At Φ c) ps us Z A)
@@ -398,7 +341,7 @@ theorem own_opaque (hd : Φ.decl c = some (.opaque ps A)) (h : TypeShown (B := o
   have hu : ∀ a ∈ A.consts Φ ∪ p.consts Φ, Under Φ (D.height Φ) V c a := fun a ha => hu a (by simp only [ext, hd]; exact ha)
   obtain ⟨l, t, -, hv⟩ := shown_type K hc low h fun a ha => hu a (.inl ha)
   have v := hv h' fun a ha => hu a (.inr ha)
-  exact ⟨.opaque c ps.length (named ps A) (named ps p), K.one hP hd rfl (fun a ha => hu a (.inl ha)) rfl hn ⟨l, t⟩ ⟨⟨l, (K.back t).toHasType⟩, (K.back v).toHasType⟩ (K.back v) ⟨_, t⟩ nofun nofun,
+  exact ⟨.opaque c ps.length (named ps A) (named ps p), K.one hP hd rfl (fun a ha => hu a (.inl ha)) rfl hn (below_of low) ⟨⟨l, t⟩, v⟩ ⟨⟨l, (K.back t)⟩, (K.back v)⟩ ⟨_, t⟩ nofun nofun,
     by simp only [Is, hd]; exact ⟨h.params.nodup, p, rfl, by rw [Conn.named_eq h.plain.atoms t.levels.1, Conn.named_eq h'.plain.atoms v.levels.1]⟩⟩
 
 theorem own_thm (hd : Φ.decl c = some (.thm ps A)) (hZ : ∀ l, Z l → LevelEq l .zero) (h : TypeShown (B := own Φ (D.heights Φ)) (D.At Φ c) ps us Z A)
@@ -409,7 +352,7 @@ theorem own_thm (hd : Φ.decl c = some (.thm ps A)) (hZ : ∀ l, Z l → LevelEq
   obtain ⟨l, t, z, hv⟩ := shown_type K hc low h fun a ha => hu a (.inl ha)
   have t := J.sortc (l' := .zero) t trivial (z hZ)
   have v := hv h' fun a ha => hu a (.inr ha)
-  exact ⟨.theorem c ps.length (named ps A) (named ps p), K.one hP hd rfl (fun a ha => hu a (.inl ha)) rfl hn ⟨_, t⟩ ⟨(K.back t).toHasType, (K.back v).toHasType⟩ (K.back v) ⟨_, t⟩ nofun nofun,
+  exact ⟨.theorem c ps.length (named ps A) (named ps p), K.one hP hd rfl (fun a ha => hu a (.inl ha)) rfl hn (below_of low) ⟨⟨_, t⟩, v⟩ ⟨(K.back t), (K.back v)⟩ ⟨_, t⟩ nofun nofun,
     by simp only [Is, hd]; exact ⟨h.params.nodup, p, rfl, by rw [Conn.named_eq h.plain.atoms t.levels.1, Conn.named_eq h'.plain.atoms v.levels.1]⟩⟩
 end
 
@@ -432,31 +375,18 @@ theorem own_quot {Φ : Table} (hP : Φ.Proper) {H : Heights} (hH : ∀ {a b}, Φ
   have hh {a : Name} (ha : a ∈ quotNames) : Φ.home a = q := Φ.home_of_declares hd ha
   have hk {k : LeanRules.Const} (h : k ∈ LeanRules.Quot.consts Φ.version.legacy) : k.name ∈ quotNames := by rw [← quot_names Φ.version.legacy]; exact List.mem_map_of_mem h
   have hE : Φ.home `Eq = `Eq := by
-    obtain ⟨b, h⟩ := fixed_block Φ `Eq (by simp)
+    obtain ⟨b, h⟩ := fixed_block Φ (.head _)
     exact Table.Proper.home_self hP (he.trans h)
   obtain ⟨e, h1, h2, h3⟩ := hu `Eq (by simp [ext, hd, RawDecl.consts, hE])
-  have std := K.file.eq e h1 h2 he
+  have std := (K.file.standard h1 (.head _) h2 he).one
   have hQ : ∀ c ∈ LeanRules.Quot.consts Φ.version.legacy, H c.name = H `Quot := fun c hc => hH ((hh (hk hc)).trans (hh (by simp [quotNames])).symm)
   have hJ : TE.DeclJ H V (.quot Φ.version.legacy) := ⟨std, hQ, by
-    rw [← hH (h2.trans hE.symm), hH ((hh (a := `Quot) (by simp [quotNames])).trans hq.symm)]; exact h3⟩
+    rw [hH ((hh (a := `Quot) (by simp [quotNames])).trans hq.symm)]; exact below_of low _ (TE.eq_mem std)⟩
   have hN : ((LeanRules.Quot.consts Φ.version.legacy).map (·.name)).Nodup := by rw [quot_names]; simp [quotNames]
-  have hN' : ((LeanRules.Env.consts (.quot Φ.version.legacy :: V)).map (·.name)).Nodup := by
-    show ((LeanRules.Quot.consts Φ.version.legacy ++ V.consts).map _).Nodup
-    rw [List.map_append]
-    refine List.nodup_append.2 ⟨hN, K.steps.names, fun a ha b hb e => ?_⟩
-    obtain ⟨k, hk', rfl⟩ := List.mem_map.1 ha
-    obtain ⟨k', h, e'⟩ := List.mem_map.1 hb
-    exact hn ⟨k', h, by rw [e', ← e]; exact hh (hk hk')⟩
-  have no {a : Name} (hm : a ∈ [`Eq, `Iff, `Nonempty]) (h : q = a) (h1 : Φ.decl a = Φ.fixed a) : False := by
-    obtain ⟨b, h2⟩ := fixed_block Φ a hm
-    subst h; cases hd.symm.trans (h1.trans h2)
-  refine ⟨.quot Φ.version.legacy, K.cons hP hd ?_ hn hN hJ ⟨rfl, std⟩ ⟨?_, fun c hc => Nat.add_le_add_right (Nat.le_of_eq (hQ c hc).symm) 2⟩ (K.blocks.skip (q := q) (fun k h => hh (hk h)) (fun b h => by rw [hd] at h; cases h) nofun), by simp only [Is, hd]⟩
-  rotate_left
-  · have := below_of low
-    rwa [hH ((hh (a := `Quot) (by simp [quotNames])).trans hq.symm).symm] at this
-  refine { ne := ⟨_, .head _⟩, home := fun k h => hh (hk h), const := ?_, whole := ?_, uses := fun a ha _ => hu a (by simpa only [ext, hd, Set.union_empty] using ha), defs := nofun,
-           block := nofun, records := nofun, quot := fun _ => rfl, axioms := nofun, eq := fun h h1 => (no (by simp) h h1).elim, iff := fun h h1 => (no (by simp) h h1).elim,
-           nonempty := fun h h1 => (no (by simp) h h1).elim }
+  have hN' := K.names (d := .quot Φ.version.legacy) hn (fun k h => hh (hk h)) hN
+  refine ⟨.quot Φ.version.legacy, K.cons hd ?_ hn hq (below_of low) hN hJ ⟨rfl, std⟩ nofun, by simp only [Is, hd]⟩
+  refine { ne := ⟨_, .head _⟩, home := fun k h => hh (hk h), const := ?_, whole := ?_, uses := stands_uses (d := .quot Φ.version.legacy) hH hq (fun k h => hh (hk h)) fun a ha _ => hu a (by simpa only [ext, hd, Set.union_empty] using ha), defs := nofun,
+           block := nofun, records := nofun, quot := fun _ => rfl, axioms := nofun, standard := fun a B hB h h1 => ?_ }
   · intro k h
     obtain ⟨ps, A, h4, h5, h6⟩ := quot_named Φ.version k h
     refine ⟨ps, A, ?_, h5, ?_⟩
@@ -476,6 +406,8 @@ theorem own_quot {Φ : Table} (hP : Φ.Proper) {H : Heights} (hH : ∀ {a b}, Φ
       cases h4
     rw [← quot_names Φ.version.legacy] at this
     exact List.mem_map.1 this
+  · obtain ⟨b, h2⟩ := fixed_block Φ hB
+    subst h; cases hd.symm.trans (h1.trans h2)
 
 /-- The rules within the bounds `D`, as what the proof of the program takes from a theory. -/
 noncomputable def ownKernel {Φ : Table} (hP : Φ.Proper) (D : Bounds) : Kernel Φ where

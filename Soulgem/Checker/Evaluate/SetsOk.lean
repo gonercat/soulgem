@@ -20,6 +20,13 @@ theorem rng_wide {t : Nat} (h : (rd m .mk t).testBit 30) : rng m t = rd m .mk t 
 theorem setLen_le (t : Nat) : setLen m t ≤ 1024 := by
   unfold setLen rng; split <;> omega
 
+theorem chunks_le (t : Nat) : chunks m t ≤ 128 := by
+  unfold chunks rng; split <;> omega
+
+theorem chunksE_eval {l : Loc} {e : Exp} {t : Nat} (he : e.eval m l = rd m .mk t) (hw : (rd m .mk t).testBit 30) :
+    (chunksE e).eval m l = chunks m t := by
+  evloc [chunksE, rangeE, he, chunks, rng_wide hw]; omega
+
 theorem lenE_eval {l : Loc} {e : Exp} {t : Nat} (he : e.eval m l = rd m .mk t) (hw : (rd m .mk t).testBit 30) :
     (lenE e).eval m l = setLen m t := by
   evloc [lenE, rangeE, he, setLen, rng_wide hw]; omega
@@ -51,6 +58,23 @@ theorem SetWord.shift (h : SetWord p j a) (h' : SetWord p (j + 1) b) :
 theorem SetWord.none (h : ∀ i < 64, ¬ p (64 * j + i)) : SetWord p j 0 :=
   ⟨by decide, fun i hi => by simpa using h i hi⟩
 
+theorem SetWord.empty (h : SetWord p j 0) {i : Nat} (hi : i / 64 = j) : ¬ p i := fun hp => by
+  have := (h.2 (i % 64) (by omega)).mpr (by rwa [show 64 * j + i % 64 = i by omega])
+  simp at this
+
+variable {S S' : Nat → Prop} {c : Nat}
+
+theorem ChunkAt.congr (h : ChunkAt m S p c a) (hp : ∀ i, i / 512 = c → (p i ↔ q i)) : ChunkAt m S q c a :=
+  h.imp (fun ⟨h0, h⟩ => ⟨h0, fun i hi => mt (hp i hi).mpr (h i hi)⟩) fun ⟨h0, h⟩ => ⟨h0, fun k hk =>
+    ⟨(h k hk).1, (h k hk).2.1, fun i hi => ((h k hk).2.2 i hi).trans (hp _ (by omega))⟩⟩
+
+theorem ChunkAt.keep (h : ChunkAt m S p c a) (hs : ∀ i, S i → S' i ∧ rd m' .xw i = rd m .xw i) : ChunkAt m' S' p c a :=
+  h.imp id fun ⟨h0, h⟩ => ⟨h0, fun k hk => ⟨(hs _ (h k hk).1).1, by rw [(hs _ (h k hk).1).2]; exact (h k hk).2⟩⟩
+
+theorem ChunkAt.none (h : ∀ i, i / 512 = c → ¬ p i) : ChunkAt m S p c 0 := .inl ⟨rfl, h⟩
+
+theorem ChunkAt.free (h : ChunkAt m S p c 0) : ∀ i, i / 512 = c → ¬ p i := h.elim (·.2) fun h => absurd rfl h.1
+
 end
 
 def setEnd (m : Mem) : Nat := if rd m .xk setRows = epoch m then rd m .xs setRows else 0
@@ -61,7 +85,22 @@ structure SetsOnly (m m' : Mem) : Prop where
   word : ∀ i < R.setEnd m, rd m' .xw i = rd m .xw i
 
 def PartAt (m : Mem) (t : Nat) (tt : Tree) (a : Nat) : Prop :=
-  (rd m .mk t).testBit 30 → SetAt m t tt a ∧ a + setLen m t ≤ setEnd m
+  (rd m .mk t).testBit 30 → SetAt m t tt a (setEnd m)
+
+def wordAt (m : Mem) (a j : Nat) : Nat :=
+  if rd m .xw (a + j / 8) = 0 then 0 else rd m .xw (rd m .xw (a + j / 8) + j % 8)
+
+theorem wordAt_congr (h : ∀ i, rd m' .xw i = rd m .xw i) (a j : Nat) : wordAt m' a j = wordAt m a j := by
+  simp only [wordAt, h]
+
+theorem SetAt.word {t : Nat} {tt : Tree} {a e j : Nat} (h : SetAt m t tt a e) (hj : j < setLen m t) :
+    SetWord tt.reads j (wordAt m a j) := by
+  unfold wordAt
+  rcases h.2 (j / 8) (by unfold chunks; unfold setLen at hj; omega) with ⟨h0, h⟩ | ⟨h0, h⟩
+  · rw [ite_eq_left h0]; exact .none fun i hi => h _ (by omega)
+  · rw [ite_eq_right h0]
+    have := (h (j % 8) (by omega)).2
+    rwa [show 8 * (j / 8) + j % 8 = j by omega] at this
 
 def WsetSpec (B : Judge Φ) [Tabs B] (P : Fn → Stmt) (n : Nat) : Prop := ∀ m G t tt, Inv m G B → G.term t = some tt →
   Runs P n .wset [t] m fun m' r => Inv m' G B ∧ SetsOnly m m' ∧ PartAt m' t tt r
@@ -75,12 +114,19 @@ theorem SetsOnly.trans (h : SetsOnly m m') (h' : SetsOnly m' m'') : SetsOnly m m
 theorem SetsOnly.len (h : SetsOnly m m') (t : Nat) : setLen m' t = setLen m t := by
   unfold R.setLen rng; rw [h.same .mk (by decide)]
 
+theorem SetsOnly.chunks (h : SetsOnly m m') (t : Nat) : chunks m' t = chunks m t := by
+  unfold R.chunks rng; rw [h.same .mk (by decide)]
+
+theorem SetAt.keep {t : Nat} {tt : Tree} {a e e' : Nat} (h : SetAt m t tt a e) (hc : R.chunks m' t = R.chunks m t) (he : e ≤ e')
+    (hw : ∀ i < e, rd m' .xw i = rd m .xw i) : SetAt m' t tt a e' :=
+  ⟨by rw [hc]; exact Nat.le_trans h.1 he, fun c hc' => by
+    rw [hc] at hc'; rw [hw _ (by have := h.1; omega)]
+    exact (h.2 c hc').keep fun i (hi : i < e) => ⟨Nat.lt_of_lt_of_le hi he, hw i hi⟩⟩
+
 theorem PartAt.keep {t : Nat} {tt : Tree} {a : Nat} (h : PartAt m t tt a) (S : SetsOnly m m') : PartAt m' t tt a := by
   intro hw
   rw [S.same .mk (by decide)] at hw
-  obtain ⟨h1, h2⟩ := h hw
-  refine ⟨fun j hj => ?_, by rw [S.len]; exact Nat.le_trans h2 S.free⟩
-  rw [S.len] at hj; rw [S.word _ (by omega)]; exact h1 j hj
+  exact (h hw).keep (S.chunks t) S.free S.word
 
 theorem sets_inv (h : Inv m G B) (hq : ∀ c, c ∉ [Col.xt, .xk, .xs, .xw] → ∀ i, rd m' c i = rd m c i)
     (hs : SetsOk m' G) : Inv m' G B ∧ Grow m G m' G := by
@@ -111,17 +157,27 @@ theorem setEnd_lt (m : Mem) : setEnd m < 2 ^ 32 := by
   · exact rd_lt m .xs _
   · decide
 
+theorem set_set {l : Loc} {x a b : Nat} : set (set l x a) x b = set l x b := by funext y; simp only [set]; split <;> rfl
+
+theorem readWord_ok {a r A j : Nat} {e : Exp} {l : Loc} {Q : Mem → Loc → Prop} (ha : l a = A) (he : e.eval m l = j)
+    (he' : ∀ v, e.eval m (set l r v) = j) (hA : A < 2 ^ 32) (hj : j < 2 ^ 32) (hQ : Q m (set l r (wordAt m A j))) :
+    wp (prog X) (fun _ => True) n (readWord a e r) Q m l := by
+  have ea : (A + j / 2 ^ 3) % 2 ^ 64 = A + j / 8 := by omega
+  refine wp_seq (wp_set (wp_when (fun h => wp_set ?_) fun h => ?_)) <;> evloc [ha, he, ea] at h ⊢
+  · rw [set_set]
+    simp only [he', rd, Nat.mod_mod_of_dvd _ (show 2 ^ 32 ∣ 2 ^ 64 by decide)] at h ⊢
+    simpa only [wordAt, rd, h, ite_false] using hQ
+  · simpa only [wordAt, Classical.not_not.mp h, ite_true] using hQ
+
 theorem wordOf_ok {x a r j t b : Nat} {tt : Tree} {e : Exp} {l : Loc} {Q : Mem → Loc → Prop} (T : TermOk m G t tt)
-    (hp : PartAt m t tt b) (hx : l x = t) (ha : l a = b) (he : e.eval m l = j) (hj : j < 2 ^ 32)
-    (hQ : ∀ r', SetWord tt.reads j r' → Q m (set l r r')) : wp (prog X) (fun _ => True) n (wordOf x a e r) Q m l := by
+    (hp : PartAt m t tt b) (hx : l x = t) (ha : l a = b) (he : e.eval m l = j)
+    (he' : ∀ v, e.eval m (set l r v) = j) (hj : j < 2 ^ 32) (hQ : ∀ r', SetWord tt.reads j r' → Q m (set l r r')) : wp (prog X) (fun _ => True) n (wordOf x a e r) Q m l := by
   refine wp_ite (fun hw => ?_) fun hw => ?_ <;> evloc [wideE, hx] at hw
   · have hw := wide_iff.mp hw
-    obtain ⟨h1, h2⟩ := hp hw
     have hn := lenE_eval (l := l) (e := L .mk &x) (by evloc [hx]) hw
-    refine wp_ite (fun h => wp_set ?_) fun h => wp_set ?_ <;> simp only [Cnd.holds, he, hn] at h
-    · have := setEnd_lt m
-      evloc [ha, he, show (b + j) % 2 ^ 64 = b + j by omega]
-      exact hQ _ (h1 j h)
+    refine wp_ite (fun h => readWord_ok ha he he' (Nat.lt_of_le_of_lt (Nat.le_trans (Nat.le_add_right _ _) (hp hw).1) (setEnd_lt m)) hj
+      (hQ _ ((hp hw).word ?_))) fun h => wp_set ?_ <;> simp only [Cnd.holds, he, hn] at h
+    · exact h
     · refine hQ 0 (.none fun i hi hr => ?_)
       have := (T.wide hw _ hr).1; unfold setLen at h; omega
   · have hm := T.mask (by simpa using mt wide_iff.mpr hw)
@@ -226,23 +282,43 @@ theorem sets_ok (hs : ∀ j < n, WsetSpec B (prog X) j) {tt : Tree} {l : Loc} {Q
     · exact p₁.keep S₂
     · exact p₂
 
+theorem placeIn_ok {x a r c t b : Nat} {tt : Tree} {e : Exp} {l : Loc} {Q : Mem → Loc → Prop} (T : TermOk m G t tt)
+    (hp : PartAt m t tt b) (hx : l x = t) (ha : l a = b) (he : e.eval m l = c) (hc : c < 2 ^ 32)
+    (hQ : ∀ q, (c ≠ 0 ∨ (rd m .mk t).testBit 30 → ChunkAt m (· < setEnd m) tt.reads c q) → Q m (set l r q)) :
+    wp (prog X) (fun _ => True) n (placeIn x a e r) Q m l := by
+  refine wp_ite (fun h => wp_set (hQ _ fun _ => ?_)) fun h => wp_set (hQ _ fun h' => .none fun i hi hr => ?_) <;>
+    simp only [Cnd.holds] at h
+  · obtain ⟨h1, h2⟩ := h
+    evloc [wideE, hx] at h1
+    have hw := wide_iff.mp h1
+    obtain ⟨h3, h4⟩ := hp hw
+    rw [he, chunksE_eval (l := l) (e := L .mk &x) (by evloc [hx]) hw] at h2
+    have := setEnd_lt m
+    evloc [ha, he, show (b + c) % 2 ^ 64 = b + c by omega]
+    exact h4 c h2
+  · evloc [wideE, hx] at h
+    by_cases hw : (rd m .mk t).testBit 30
+    · refine h ⟨wide_iff.mpr hw, ?_⟩
+      rw [he, chunksE_eval (l := l) (e := L .mk &x) (by evloc [hx]) hw]
+      have := (T.wide hw _ hr).1; unfold chunks; omega
+    · have := ((T.mask (by simpa using hw) _).mp hr).1
+      exact h'.elim (by omega) hw
+
 theorem SetsOk.above (h : SetsOk m G) (hq : ∀ c, c ≠ .xw → ∀ i, rd m' c i = rd m c i)
     (hw : ∀ i < setEnd m, rd m' .xw i = rd m .xw i) : SetsOk m' G := by
-  have l : ∀ t, setLen m' t = setLen m t := fun t => by unfold setLen rng; rw [hq .mk (by decide)]
   obtain ⟨h1, h2⟩ := h
-  unfold SetsOk SetAt
+  unfold SetsOk
   simp only [ser, epoch, hq _ (show Col.gl ≠ .xw by decide), hq _ (show Col.xt ≠ .xw by decide),
-    hq _ (show Col.xk ≠ .xw by decide), hq _ (show Col.xs ≠ .xw by decide), l]
+    hq _ (show Col.xk ≠ .xw by decide), hq _ (show Col.xs ≠ .xw by decide)]
   refine ⟨h1, fun i hi h => ⟨(h2 i hi h).1, fun tt ht => ?_⟩⟩
   obtain ⟨h3, h4⟩ := h2 i hi h
-  obtain ⟨h5, h6⟩ := h4 tt ht
-  refine ⟨h5, fun j hj => ?_⟩
-  rw [hw _ (by rw [setEnd, ite_eq_left h3]; omega)]; exact h6 j hj
+  refine (h4 tt ht).keep (by unfold chunks rng; rw [hq .mk (by decide)]) (Nat.le_refl _) fun j hj => hw _ ?_
+  rwa [setEnd, ite_eq_left h3]
 
 theorem row_ok (hO : SetsOk m G) (e1 : epoch m ≤ ser m) (hser : ser m < 2 ^ 32) {t f i k : Nat} {tt : Tree} (hf : f = setEnd m)
-    (ht : G.term t = some tt) (t31 : t < 2 ^ 31) (hk : f + k < 2 ^ 32) (hi : i < setRows) (el : k = setLen m t)
-    (hw : SetAt m t tt f)
-    (hm : m' = wr (wr (wr (wr (wr m .xk setRows (epoch m)) .xs setRows (f + k)) .xt i t) .xk i (epoch m)) .xs i f) :
+    (ht : G.term t = some tt) (t31 : t < 2 ^ 31) (hk : k < 2 ^ 32) (hi : i < setRows) (hfk : f ≤ k)
+    (hw : SetAt m t tt f k)
+    (hm : m' = wr (wr (wr (wr (wr m .xk setRows (epoch m)) .xs setRows k) .xt i t) .xk i (epoch m)) .xs i f) :
     SetsOnly m m' ∧ PartAt m' t tt f ∧ SetsOk m' G := by
   have e32 : epoch m < 2 ^ 32 := Nat.lt_of_le_of_lt e1 hser
   have q : ∀ c, c ∉ [Col.xt, .xk, .xs, .xw] → ∀ i, rd m' c i = rd m c i := by
@@ -254,7 +330,7 @@ theorem row_ok (hO : SetsOk m G) (e1 : epoch m ≤ ser m) (hser : ser m < 2 ^ 32
     subst hm; intro x
     simp only [rd_wr, reduceCtorEq, false_and, true_and, ite_false, ri, rr, Col.size, Nat.mod_eq_of_lt e32]
     split <;> split <;> simp_all
-  have rx : ∀ x, rd m' .xs x = if x % 2 ^ 32 = i then f else if x % 2 ^ 32 = setRows then f + k else rd m .xs x := by
+  have rx : ∀ x, rd m' .xs x = if x % 2 ^ 32 = i then f else if x % 2 ^ 32 = setRows then k else rd m .xs x := by
     subst hm; intro x
     simp only [rd_wr, reduceCtorEq, false_and, true_and, ite_false, ri, rr, Col.size, Nat.mod_eq_of_lt hk,
       Nat.mod_eq_of_lt (show f < 2 ^ 32 by omega)]
@@ -265,11 +341,11 @@ theorem row_ok (hO : SetsOk m G) (e1 : epoch m ≤ ser m) (hser : ser m < 2 ^ 32
   have ni : setRows ≠ i := by omega
   have ep : epoch m' = epoch m := q .gl (by decide) 4
   have k0 : rd m' .xk setRows = epoch m := by rw [rk, rr, ite_eq_left (.inr rfl)]
-  have s0 : rd m' .xs setRows = f + k := by rw [rx, rr, ite_eq_right ni, ite_eq_left rfl]
-  have fr : setEnd m' = f + k := by unfold setEnd; rw [k0, ep, ite_eq_left rfl, s0]
+  have s0 : rd m' .xs setRows = k := by rw [rx, rr, ite_eq_right ni, ite_eq_left rfl]
+  have fr : setEnd m' = k := by unfold setEnd; rw [k0, ep, ite_eq_left rfl, s0]
   have S : SetsOnly m m' := ⟨q, by omega, fun j _ => w j⟩
-  have at' : ∀ {x tx a}, SetAt m x tx a → SetAt m' x tx a := fun h j hj => by rw [w]; exact h j (by rwa [S.len] at hj)
-  refine ⟨S, fun _ => ⟨at' hw, by rw [S.len, fr, el]⟩, fun x => ?_, fun x hx h => ⟨k0.trans ep.symm, ?_⟩⟩
+  have at' : ∀ {x tx a e}, e ≤ k → SetAt m x tx a e → SetAt m' x tx a k := fun he h => h.keep (S.chunks _) he fun j _ => w j
+  refine ⟨S, fun _ => fr ▸ at' (Nat.le_refl _) hw, fun x => ?_, fun x hx h => ⟨k0.trans ep.symm, ?_⟩⟩
   · rw [show ser m' = ser m from q .gl (by decide) 2, rk]
     split
     · exact e1
@@ -279,15 +355,14 @@ theorem row_ok (hO : SetsOk m G) (e1 : epoch m ≤ ser m) (hser : ser m < 2 ^ 32
     split
     · intro tx hx'
       cases ht.symm.trans hx'
-      exact ⟨by rw [S.len, el], at' hw⟩
+      exact at' (Nat.le_refl _) hw
     · next hn =>
       rw [ite_eq_right (by omega)]
       rw [rk, xx, ite_eq_right (by omega), ep] at h
       obtain ⟨h1, h2⟩ := hO.2 x hx h
       intro tx hx'
-      obtain ⟨h3, h4⟩ := h2 tx hx'
       have : f = rd m .xs setRows := by rw [hf, setEnd, ite_eq_left h1]
-      exact ⟨by rw [S.len]; omega, at' h4⟩
+      exact at' (by omega) (h2 tx hx')
 
 theorem bvar_word {i j : Nat} (hi : i < 2 ^ 31) : SetWord (Tree.bvar i).reads j
     (if i / 2 ^ 6 = j then 1 * 2 ^ (i % 2 ^ 6 % 64) % 2 ^ 64 else 0) := by
@@ -299,36 +374,36 @@ theorem bvar_word {i j : Nat} (hi : i < 2 ^ 31) : SetWord (Tree.bvar i).reads j
   · exact .none fun x hx h => by simp only [Tree.reads] at h; omega
 
 theorem word_ok {t : Nat} {tt : Tree} {l : Loc} {Q : Mem → Loc → Prop} (hI : Inv m G B) (h2 : l 2 = rd m .nd t)
-    (hj : l 12 < 2 ^ 31) (hf : rd m .nd t / 2 ^ 58 = 48 ∧ tt = .bvar (idxOf (rd m .nd t)) ∨
+    (hj : l 23 < 2 ^ 31) (hf : rd m .nd t / 2 ^ 58 = 48 ∧ tt = .bvar (idxOf (rd m .nd t)) ∨
       rd m .nd t / 2 ^ 58 ≠ 48 ∧ PartSets m G tt l)
-    (hQ : ∀ l', (∀ y < 13, l' y = l y) → SetWord tt.reads (l 12) (l' 13) → Q m l') :
+    (hQ : ∀ l', (∀ y < 20, l' y = l y) → SetWord tt.reads (l 23) (l' 20) → Q m l') :
     wp (prog X) (fun _ => True) n wsetP.word Q m l := by
   refine wp_ite (fun h => ?_) fun h => ?_ <;> evloc [wsetP.bvar, h2] at h
   · obtain ⟨-, rfl⟩ := hf.resolve_right fun h' => h'.1 h
-    have b := bvar_word (i := idxOf (rd m .nd t)) (j := l 12) (by unfold idxOf; omega)
+    have b := bvar_word (i := idxOf (rd m .nd t)) (j := l 23) (by unfold idxOf; omega)
     refine wp_seq (wp_set (wp_when (fun h' => wp_set (hQ _ (fun y hy => ?_) ?_)) fun h' => hQ _ (fun y hy => ?_) ?_)) <;>
-      try simp only [set, show y ≠ 13 by omega, ite_false]
+      try simp only [set, show y ≠ 20 by omega, ite_false]
     all_goals
       evloc [idxE, h2] at h' ⊢
       simp only [idxOf, h', ite_true, ite_false] at b
       exact b
   · obtain ⟨-, t₁, t₂, h4, h5, p₁, p₂, h3⟩ := hf.resolve_left fun h' => h h'.1
-    have e1 : (l 12 + 1) % 2 ^ 64 = l 12 + 1 := by omega
-    refine wp_seq (wordOf_ok (hI.terms _ _ h4) p₁ rfl rfl rfl (by evloc; omega) fun r₁ b₁ =>
-      wp_seq (wordOf_ok (hI.terms _ _ h5) p₂ rfl rfl rfl (by evloc; omega)
+    have e1 : (l 23 + 1) % 2 ^ 64 = l 23 + 1 := by omega
+    refine wp_seq (wordOf_ok (hI.terms _ _ h4) p₁ rfl rfl rfl (fun _ => rfl) (by evloc; omega) fun r₁ b₁ =>
+      wp_seq (wordOf_ok (hI.terms _ _ h5) p₂ rfl rfl rfl (fun _ => rfl) (by evloc; omega)
         fun r₂ b₂ => wp_seq (wp_set (wp_when (fun h7 => ?_) fun h7 => ?_)))) <;>
       evloc at h7 b₁ b₂
     · obtain ⟨-, t₃, h6, p₃, h8⟩ := h3.resolve_left fun h' => h'.1 h7
-      refine wp_seq (wordOf_ok (hI.terms _ _ h6) p₃ rfl rfl rfl
+      refine wp_seq (wordOf_ok (hI.terms _ _ h6) p₃ rfl rfl rfl (fun _ => rfl)
         (by evloc; omega) fun r₃ b₃ =>
-          wp_seq (wordOf_ok (hI.terms _ _ h6) p₃ rfl rfl rfl
+          wp_seq (wordOf_ok (hI.terms _ _ h6) p₃ rfl rfl rfl (fun _ => rfl)
             (by evloc; omega) fun r₄ b₄ => wp_set (hQ _ (fun y hy => ?_) ?_)))
-      · simp only [set, show y ≠ 13 ∧ y ≠ 14 ∧ y ≠ 15 by omega, ite_false]
+      · simp only [set, show y ≠ 20 ∧ y ≠ 21 ∧ y ≠ 22 by omega, ite_false]
       · evloc [e1] at b₃ b₄ ⊢
         exact ((b₁.or b₂).or (b₃.shift b₄)).congr h8
     · obtain ⟨-, h8⟩ := h3.resolve_right fun h' => h7 h'.1
       refine hQ _ (fun y hy => ?_) ?_
-      · simp only [set, show y ≠ 13 ∧ y ≠ 14 by omega, ite_false]
+      · simp only [set, show y ≠ 20 ∧ y ≠ 21 by omega, ite_false]
       · evloc
         exact (b₁.or b₂).congr h8
 

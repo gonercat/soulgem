@@ -70,8 +70,11 @@ def Returns (s s' : State) (a : Word) (m : Mem) : Prop :=
 def fetch (img : Bytes) (e : Elf) (pc : Word) : Option Fetched :=
   if (pc - e.base).toNat < img.length then decode (img.drop (pc - e.base).toNat) else none
 
-structure Loads (img : Bytes) (e : Elf) (s : State) : Prop where
-  mem : s.mem = fill (fun _ => none) e.base img
+/-- The program in memory, and at `rsp` the number of arguments and a pointer to each. What else is in memory is open. -/
+structure Loads (img : Bytes) (e : Elf) (args : List Bytes) (s : State) : Prop where
+  image : Has s.mem e.base img
+  count : ∃ bs, bs.length = 8 ∧ le bs = args.length ∧ Has s.mem (s.reg 4) bs
+  each : ∀ i a, args[i]? = some a → 0 ∉ a ∧ ∃ bs, bs.length = 8 ∧ Has s.mem ((s.reg 4).plus (8 * i + 8)) bs ∧ Has s.mem (.ofNat 64 (le bs)) (a ++ [0])
   pc : s.pc = e.entry
 
 end Soulgem.Cpu

@@ -16,8 +16,8 @@ theorem real_all : ∃ S R, AllFns real S R := by
                 nat := ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl⟩ }
       eq := by intro f hf; cases f <;> first | rfl | exact absurd hf (by decide) }
     link := {
-      levels := by intro f hf; cases f <;> first | rfl | exact absurd hf (by decide)
-      recs := by intro f hf; cases f <;> first | rfl | exact absurd hf (by decide)
+      levels := by intro f hf; cases f <;> first | rfl | exact absurd hf (by decide) | (simp [Levels.ops] at hf)
+      recs := by intro f hf; cases f <;> first | rfl | exact absurd hf (by decide) | (simp at hf)
       outer := by unfold Spares; decide +kernel
       leaves := ⟨s2, s1⟩ }
     red := by constructor <;> rfl
@@ -61,8 +61,8 @@ theorem restarts_real : ∃ S T N, Restarts real fileOps S T N := by
     marks := n2
     late := fun f hf => ⟨(by decide +kernel : ∀ f ∈ fileOps, (real f).ends (·.spares ([.cm]) ([])) = true) f hf, fun g hg => n1 g (List.mem_flatMap.mpr ⟨f, hf, hg⟩)⟩ }⟩
 
-/-- The columns that must be empty when the gate starts: the unproved code that loads the input cannot write to them. -/
-def notLoaded : List Col := ((List.range 200).map Col.ofNat).eraseDups.filter fun c => isEmpty c || c matches .rr | .ru
+/-- The columns that must be empty when the gate starts: the loader does not write to them. -/
+def notLoaded : List Col := (ctors% Col).filter fun c => isEmpty c || c matches .rr | .ru
 
 theorem notLoaded_all (c : Col) : isEmpty c = true ∨ c = .rr ∨ c = .ru → c ∈ notLoaded := by cases c <;> decide +kernel
 

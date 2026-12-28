@@ -1,6 +1,7 @@
 module
 
-public import Soulgem.Rules.Connect.FlagRun
+public import Soulgem.Rules.Connect.EqL
+public import Soulgem.Rules.Connect.Generated
 public import Soulgem.Rules.TAdds
 
 /-! Terms that differ in the spelling of levels and, at some places, by equality within a budget. -/
@@ -94,22 +95,14 @@ theorem ren_insert {Δ : Tele} {Ξ Γ : Ctx} : Inj.Ren ((Tele.shift Δ Ξ.length
   by_cases hi : i < Δ.length
   · rw [List.getElem?_append_left (by simpa using hi), List.getElem?_reverse hi] at hA
     refine ⟨i, A.shift Ξ.length (Δ.length - 1 - i), by simp only [hi, ite_true], ?_, ?_⟩
-    · rw [List.getElem?_append_left (by simpa [Tele.shift] using hi), List.getElem?_reverse (by simpa [Tele.shift] using hi)]
-      simp [Tele.shift, hA]
+    · grind [Tele.shift]
     · rw [shift_eq_subst, shift_eq_subst, shift_eq_subst, subst_subst, subst_subst]
-      refine subst_congr fun v => ?_
-      simp only [Nat.not_lt_zero, ite_false, Term.subst]
-      by_cases hv : v < Δ.length - 1 - i
-      · simp only [hv, show v + (i + 1) < Δ.length by omega, ite_true, Term.subst]
-      · simp only [hv, show ¬ v + (i + 1) < Δ.length by omega, ite_false, Term.subst]; congr 1; omega
+      grind [subst]
   · rw [List.getElem?_append_right (by simpa using hi), List.length_reverse] at hA
     refine ⟨i + Ξ.length, A, by simp only [hi, ite_false], ?_, ?_⟩
-    · rw [List.getElem?_append_right (by simp [Tele.shift]; omega), List.getElem?_append_right (by simp [Tele.shift]; omega)]
-      simp only [Tele.shift, List.length_reverse, List.length_mapIdx]
-      rw [← hA]; congr 1; omega
+    · grind [Tele.shift]
     · rw [shift_eq_subst, shift_eq_subst, subst_subst]
-      refine subst_congr fun v => ?_
-      simp only [Nat.not_lt_zero, ite_false, Term.subst, show ¬ v + (i + 1) < Δ.length by omega]; congr 1; omega
+      grind [subst]
 
 theorem Eqv.insert (K : Inj.ClosedEnv X) {Δ : Tele} {Ξ Γ : Ctx} {t u : Term} (h : Eqv X n (Δ.reverse ++ Γ) t u) :
     Eqv X n ((Tele.shift Δ Ξ.length 0).reverse ++ (Ξ ++ Γ)) (t.shift Ξ.length Δ.length) (u.shift Ξ.length Δ.length) := by

@@ -55,15 +55,16 @@ theorem std_axiom {H : Lean.Name → Nat} {V : LeanRules.Env} (K : FileOf Φ H V
   · obtain ⟨rfl, rfl⟩ : ([]) = ps ∧ propextRaw = A := by simpa [Table.fixed, fixedRecord] using hc
     obtain ⟨-, h1, k, hk, e⟩ := fix (a := `Eq) (by simp [propextRaw, Tree.consts]) (by simp)
     obtain ⟨-, h1', k', hk', e'⟩ := fix (a := `Iff) (by simp [propextRaw, Tree.consts]) (by simp)
-    exact .inl ⟨rfl, by simp [propextRaw, propextType, named, tr, lev, pis, apps, LeanRules.Quot.eq], K.eq k hk e h1, K.iff k' hk' e' h1'⟩
+    exact .inl ⟨rfl, by simp [propextRaw, propextType, named, tr, lev, pis, apps, LeanRules.Quot.eq], (K.standard hk (.head _) e h1).one, K.standard hk' (.tail _ (.head _)) e' h1'⟩
   · obtain ⟨rfl, rfl⟩ : [Φ.levelOf `Classical.choice] = ps ∧ choiceRaw _ = A := by simpa [Table.fixed, fixedRecord] using hc
     obtain ⟨-, h1, k, hk, e⟩ := fix (a := `Nonempty) (by simp [choiceRaw, Tree.consts]) (by simp)
-    exact .inr (.inl ⟨rfl, by simp [choiceRaw, choiceType, named, tr, lev, pis, List.idxOf_cons], K.nonempty k hk e h1⟩)
+    exact .inr (.inl ⟨rfl, by simp [choiceRaw, choiceType, named, tr, lev, pis, List.idxOf_cons], K.standard hk (.tail _ (.tail _ (.head _))) e h1⟩)
   · obtain ⟨rfl, rfl⟩ : [Φ.levelOf `Quot.sound] = ps ∧ quotSoundRaw Φ.version _ = A := by simpa [Table.fixed, fixedRecord] using hc
     obtain ⟨-, h1, k, hk, e⟩ := fix (a := `Eq) (by simp [quotSoundRaw, Tree.consts]) (by simp)
     obtain ⟨-, h1', k', hk', e'⟩ := fix (a := `Quot) (by simp [quotSoundRaw, Tree.consts]) (by simp)
+    obtain ⟨_, hq, _, N⟩ := K.of hk' (raw := .quot) (by rw [e', h1']; simp [Table.fixed, fixedRecord])
     exact .inr (.inr ⟨rfl, Φ.version.legacy, by cases hv : Φ.version.legacy <;> simp [quotSoundRaw, soundType, Version.quotSort, hv, named, tr, lev, pis, apps, List.idxOf_cons, LeanRules.Quot.rel, LeanRules.Quot.eq, Term.shift],
-      K.eq k hk e h1, K.quot k' hk' (by rw [e', h1']; simp [Table.fixed, fixedRecord])⟩)
+      (K.standard hk (.head _) e h1).one, N.quot rfl ▸ hq⟩)
 
 end
 
@@ -110,9 +111,9 @@ theorem kept_nil : Kept Φ (D.height Φ) ([]) where
   wf := .nil
   steps := .nil
   typed := TE.TypedEnv.nil
-  file := ⟨fun h => congrArg D.line h, nofun, nofun, nofun, nofun, nofun, nofun, nofun, nofun, nofun, nofun, nofun⟩
-  blocks := .nil
-  costs := trivial
+  lows := trivial
+  file := ⟨fun h => congrArg D.line h, nofun, nofun⟩
+  blocks := nofun
 
 include hP
 
@@ -137,7 +138,8 @@ theorem EnvOf.add {n : Nat} {V : LeanRules.Env} {cs : List Name} (U : EnvOf Φ (
     cases d with
     | «axiom» a m B =>
       refine ⟨?_, S⟩
-      obtain ⟨ps, A, h1, rfl, rfl⟩ := K.file.axioms a m B (.head _)
+      obtain ⟨_, _, N⟩ := K.file.each _ (.head _) ⟨a, m, B⟩ (.head _)
+      obtain ⟨ps, A, h1, rfl, rfl⟩ := N.axioms a m B rfl
       obtain rfl : a = c := (Table.Proper.home_self hP h1).symm.trans (hh ⟨a, _, _⟩ (.head _))
       refine std_axiom U.kept.file hP h1 (Classical.not_not.1 fun h => ha a ⟨hc, by omega⟩ ⟨⟨ps, A, h1⟩, h⟩) fun b hb => hx' b ?_
       simp only [ext, h1]; exact .inl hb

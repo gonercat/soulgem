@@ -71,7 +71,7 @@ theorem Added.valOk {q : Want} (A : Added q m m') (h : q.Pre m G) :
   · rw [A.cnt] at h1 ⊢; exact A.nav.2.2 h1
 
 theorem Added.inv {q : Want} (A : Added q m m') (h : q.Pre m G) (hI : Inv m G B)
-    (hz : R.nv m' ≤ rd m' .gl 5 / 2 ∧ rd m' .gl 5 < 2 ^ 32) : Inv m' G B := by
+    (hz : R.nv m' ≤ rd m' .gl 5 * 7 / 8 ∧ rd m' .gl 5 < 2 ^ 31) : Inv m' G B := by
   have K : Grow m G m' G := A.grow
   have is : ∀ v, R.Is m' v → R.Is m v ∨ v = R.nv m := fun v hv => by
     have := hv.2; rw [A.nv] at this
@@ -173,34 +173,34 @@ theorem added_mem {q : Want} (h : q.Pre m G) (hI : Inv m G B) {m₁ : Mem} {b u 
     (ha : ∀ j < q.c, (if q.c = 1 then b else rd m₁ .av (b + j)) = q.y m j)
     (hu : u < 2 ^ 16) (hu1 : q.h % 2 ^ 16 ≤ u) (hu2 : ∀ j < q.c, bnd m (q.y m j) ≤ u)
     (hd : d = q.h / 2 ^ 16 * 2 ^ 16 + u)
-    (hm' : m' = wr (wr (wr (wr (wr (wr (wr (wr (wr (wr m₁ .gl 0 (R.nv m + 1)) .vh (R.nv m) d) .va (R.nv m) q.a)
+    (hm' : ∀ c i, rd m' c i = rd (wr (wr (wr (wr (wr (wr (wr (wr (wr (wr m₁ .gl 0 (R.nv m + 1)) .vh (R.nv m) d) .va (R.nv m) q.a)
       .vb (R.nv m) q.b) .vc (R.nv m) b) .vm (R.nv m) 0) .m2 (R.nv m) 0) .m3 (R.nv m) 0) .m4 (R.nv m) 0)
-      .sl s t) : Added q m m' ∧ rd m' .gl 5 = rd m .gl 5 := by
-  have n31 : R.nv m ≤ 2 ^ 31 := by have := hI.nv; omega
+      .sl s t) c i) : Added q m m' ∧ rd m' .gl 5 = rd m .gl 5 := by
+  have n31 : R.nv m < 2 ^ 32 := by have := hI.nv; omega
   have hh := h.h
   have q1 : ∀ c, c ∉ [Col.gl, .vh, .va, .vb, .vc, .vm, .m2, .m3, .m4, .sl] → ∀ i, rd m' c i = rd m₁ c i := by
-    subst hm'; intro c hc i; simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hc
-    simp only [rd_wr, hc, false_and, ite_false]
+    intro c hc i; simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hc
+    simp only [hm', rd_wr, hc, false_and, ite_false]
   have old : ∀ c, c ≠ .gl → c ≠ .sl → ∀ i < R.nv m, rd m' c i = rd m₁ c i := by
-    subst hm'; intro c h1 h2 i hi
+    intro c h1 h2 i hi
     have : ¬ i % 2 ^ 32 = R.nv m % 2 ^ 32 := by omega
-    simp only [rd_wr, h1, h2, this, false_and, and_false, ite_false]
+    simp only [hm', rd_wr, h1, h2, this, false_and, and_false, ite_false]
   have gl' : ∀ i < 2 ^ 32, i ≠ 0 → rd m' .gl i = rd m₁ .gl i := by
-    subst hm'; intro i h1 h2
+    intro i h1 h2
     have : ¬ i % 2 ^ 32 = 0 % 2 ^ 32 := by omega
-    simp only [rd_wr, reduceCtorEq, this, false_and, and_false, ite_false]
+    simp only [hm', rd_wr, reduceCtorEq, this, false_and, and_false, ite_false]
   have gl0 : rd m' .gl 0 = R.nv m + 1 := by
-    subst hm'; simp only [rd_wr, reduceCtorEq, false_and, true_and, ite_true, ite_false, Col.size]
+    simp only [hm', rd_wr, reduceCtorEq, false_and, true_and, ite_true, ite_false, Col.size]
     exact Nat.mod_eq_of_lt (by omega)
   have new : rd m' .vh (R.nv m) = d ∧ rd m' .va (R.nv m) = q.a ∧ rd m' .vb (R.nv m) = q.b ∧
       rd m' .vc (R.nv m) = b ∧ rd m' .vm (R.nv m) = 0 := by
     have := h.a; have := h.b
-    subst hm'; simp only [rd_wr, reduceCtorEq, false_and, true_and, ite_true, ite_false, Col.size]
+    simp only [hm', rd_wr, reduceCtorEq, false_and, true_and, ite_true, ite_false, Col.size]
     refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> first | trivial | exact Nat.mod_eq_of_lt (by omega)
   obtain ⟨v1, v2, v3, v4, v5⟩ := new
   have memos : ∀ c ∈ [Col.m2, .m3, .m4], rd m' c (R.nv m) = 0 := by
-    subst hm'; intro c hc; simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
-    rcases hc with rfl | rfl | rfl <;> simp only [rd_wr, reduceCtorEq, false_and, true_and, ite_true, ite_false] <;>
+    intro c hc; simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
+    rcases hc with rfl | rfl | rfl <;> simp only [hm', rd_wr, reduceCtorEq, false_and, true_and, ite_true, ite_false] <;>
       exact Nat.zero_mod _
   have nav' : R.nav m' = R.nav m₁ := gl' 1 (by decide) (by decide)
   have ec : R.cnt m' (R.nv m) = q.c := by rw [R.cnt, v1, ← h.cnt]; omega
@@ -326,6 +326,17 @@ theorem wp_fields {q : Want} (h : q.Pre m G) (hI : Inv m G B) {l : Loc} (hl : q.
     exact hQ m l hl rfl rfl ⟨fun _ _ _ => rfl, fun _ _ _ => rfl, ⟨Nat.le_refl _, hnav, fun h => absurd h h2⟩, fun _ _ _ => rfl, fun _ _ => rfl,
       by rw [h16]; decide, fun j hj => by omega, u18, Nat.le_of_eq h17.symm, fun j hj => by omega⟩
 
+theorem wp_clear_cell {c : Col} {l : Loc} {Q : Mem → Loc → Prop} (hQ : ∀ m', (∀ d i, rd m' d i = rd (wr m c (l 10) 0) d i) → Q m' l) :
+    wp (prog X) (fun _ => True) n (internP.clear c) Q m l := by
+  refine wp_when (fun _ => wp_store (hQ _ fun _ _ => rfl)) fun h => hQ _ fun d i => ?_
+  have h : rd m c (l 10) = 0 := Decidable.not_not.mp h
+  rw [rd_wr]; split
+  · next e => obtain ⟨rfl, e⟩ := e; rw [show rd m d i = rd m d (l 10) by unfold rd; rw [e], h]; exact (Nat.zero_mod _).symm
+  · rfl
+
+theorem rd_wr_congr {m₁ m₂ : Mem} (h : ∀ d i, rd m₁ d i = rd m₂ d i) {c : Col} {v x : Nat} : ∀ d i, rd (wr m₁ c v x) d i = rd (wr m₂ c v x) d i := fun d i => by
+  rw [rd_wr, rd_wr, h]
+
 theorem wp_add {q : Want} (h : q.Pre m G) (hI : Inv m G B) (hr : ∀ j < n, ResizeSpec B (prog X) j)
     {l : Loc} (hl : q.At l) {Q : Mem → Loc → Prop}
     (hQ : ∀ m' l', q.At l' → l' 10 = R.nv m → q.Post B m G m' (R.nv m) → Q m' l') :
@@ -338,27 +349,31 @@ theorem wp_add {q : Want} (h : q.Pre m G) (hI : Inv m G B) (hr : ∀ j < n, Resi
   have en : rd m₁ .gl 0 = R.nv m := f.gl 0 (by decide) (by decide)
   have u1 := f.u18
   refine wp_seq (wp_set ?_)
-  iterate 10 refine wp_seq (wp_store ?_)
-  evloc [en, a.1, a.2.1, a.2.2.1, e8, e6]
+  iterate 5 refine wp_seq (wp_store ?_)
+  refine wp_seq (wp_clear_cell fun k₁ g₁ => wp_seq (wp_clear_cell fun k₂ g₂ => wp_seq (wp_clear_cell fun k₃ g₃ => wp_seq (wp_clear_cell fun k₄ g₄ => wp_seq (wp_store ?_)))))
+  evloc [en, a.1, a.2.1, a.2.2.1, e8, e6] at g₁ g₂ g₃ g₄ ⊢
+  replace g₂ := fun d i => (g₂ d i).trans (rd_wr_congr g₁ d i)
+  replace g₃ := fun d i => (g₃ d i).trans (rd_wr_congr g₂ d i)
+  replace g₄ := fun d i => (g₄ d i).trans (rd_wr_congr g₃ d i)
   have x1 : (R.nv m + 1) % 2 ^ 64 = R.nv m + 1 := by omega
   have x2 : (q.h / 2 ^ 16 * 2 ^ 16 % 2 ^ 64 + l₁ 17) % 2 ^ 64 = q.h / 2 ^ 16 * 2 ^ 16 + l₁ 17 := by omega
-  rw [x1, x2]
+  rw [x1, x2] at g₄
   generalize ht : (l 6 / 2 ^ 58 * 2 ^ 26 % 2 ^ 64 + R.nv m) % 2 ^ 64 = t
   generalize hm : wr _ .sl _ t = m₂
-  obtain ⟨A, e5⟩ := added_mem h hI (m₁ := m₁) (b := l₁ 16) (u := l₁ 17) (s := l 8) (t := t) f.same f.gl f.nav f.tops f.av f.b32 f.args
-    u1 f.header f.bound rfl hm.symm
+  obtain ⟨A, e5⟩ := added_mem h hI (m₁ := m₁) (b := l₁ 16) (u := l₁ 17) (t := t) f.same f.gl f.nav f.tops f.av f.b32 f.args
+    u1 f.header f.bound rfl (hm ▸ rd_wr_congr g₄)
   have a' := a.set (y := 10) (v := R.nv m) (by decide)
-  refine wp_when (fun h4 => ?_) fun h4 => ?_
-  · refine call_of (fun k hk => hr k hk m₂ G fun m₃ e hz => ?_) fun m₃ r ⟨S, T⟩ => ?_
-    · refine (A.size e).inv h hI ⟨?_, hz.2⟩
-      have : R.nv m₃ = R.nv m₂ := e _ 0 (.inr (by decide))
-      rw [this]; exact hz.1
-    · exact hQ _ _ (a'.set (by decide)) (by simp only [set, Nat.reduceEqDiff, ite_true, ite_false])
-        (A.post h hI S T)
-  · evloc at h4
-    refine hQ _ _ a' (by simp only [set, ite_true]) (A.post h hI (fun F => .refl (A.inv h hI ⟨?_, by omega⟩) F) fun _ _ _ => rfl)
-    show rd m₂ .gl 0 ≤ _
-    omega
+  have more : ∀ full : Exp, (¬ full.eval m₂ (set l₁ 10 (R.nv m)) < rd m₂ .gl 0 → rd m₂ .gl 0 ≤ rd m₂ .gl 5 * 7 / 8) →
+      wp (prog X) (fun _ => True) n (internP.more full) Q m₂ (set l₁ 10 (R.nv m)) := fun full hf => by
+    refine wp_when (fun h4 => ?_) fun h4 => ?_
+    · refine call_of (fun k hk => hr k hk m₂ G fun m₃ e hz => ?_) fun m₃ r ⟨S, T⟩ => ?_
+      · refine (A.size e).inv h hI ⟨?_, hz.2⟩
+        have : R.nv m₃ = R.nv m₂ := e _ 0 (.inr (by decide))
+        rw [this]; exact hz.1
+      · exact hQ _ _ (a'.set (by decide)) (by simp only [set, Nat.reduceEqDiff, ite_true, ite_false])
+          (A.post h hI S T)
+    · exact hQ _ _ a' (by simp only [set, ite_true]) (A.post h hI (fun F => .refl (A.inv h hI ⟨hf h4, by omega⟩) F) fun _ _ _ => rfl)
+  exact wp_ite (fun _ => more _ fun h => by evloc at h; omega) fun _ => more _ fun h => by evloc at h; omega
 
 theorem intern_ok (hr : ∀ j < n, ResizeSpec B (prog X) j) : InternSpec B (prog X) n := by
   intro m G h a b p c hI h1 h2 h3 h4 h5 h6 h7 h8
@@ -368,11 +383,10 @@ theorem intern_ok (hr : ∀ j < n, ResizeSpec B (prog X) j) : InternSpec B (prog
       kind m' r = h / 2 ^ 28 ∧ cnt m' r = c ∧ rd m' .va r = a ∧ rd m' .vb r = b ∧
       (∀ j < c, arg m' r j = rd m .st (p + j)) ∧ Tops m m' := fun ⟨G', S, ⟨h1, h2, h3, h4, h5, h6⟩, T⟩ => ⟨G', S, h1, h2, h3, h4, h5, h6, T⟩
   have a0 : q.At (args [h, a, b, p, c]) := ⟨rfl, rfl, rfl, rfl, rfl⟩
-  refine wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_set (wp_seq ?_))))))))
-  refine wp_loop (fun m' l' => m' = m ∧ q.At l') ⟨rfl, (((a0.set (by decide)).set (by decide)).set
-    (by decide)).set (by decide)⟩ ?_ ?_
+  refine wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_set (wp_seq ?_))))))
+  refine wp_loop (fun m' l' => m' = m ∧ q.At l') ⟨rfl, ((a0.set (by decide)).set (by decide)).set (by decide)⟩ ?_ ?_
   · rintro k - _ l' ⟨rfl, a⟩ -
-    exact wp_seq (wp_set (wp_seq (wp_set (wp_set ⟨rfl, ((a.set (by decide)).set (by decide)).set (by decide)⟩))))
+    exact wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_set (wp_set ⟨rfl, (((a.set (by decide)).set (by decide)).set (by decide)).set (by decide)⟩))))))
   rintro m' l₀ ⟨rfl, a₀⟩ -
   refine wp_seq (wp_mono (Q' := fun m₂ l' => m₂ = m' ∧ q.At l') (wp_when (fun _ => wp_seq (wp_set (wp_set
     ⟨rfl, (a₀.set (by decide)).set (by decide)⟩))) fun _ => ⟨rfl, a₀⟩) ?_)
@@ -383,26 +397,27 @@ theorem intern_ok (hr : ∀ j < n, ResizeSpec B (prog X) j) : InternSpec B (prog
   · rintro k hk m₂ l' ⟨a, hd⟩ hc
     evloc at hc
     obtain ⟨e10, rfl⟩ := hd.resolve_right fun h => h.1 hc
-    refine wp_seq (wp_set (wp_ite (fun _ => ?_) fun h0 => ?_))
+    refine wp_seq (wp_set (wp_seq (wp_mono (Q' := fun m₃ l₃ => q.At l₃ ∧
+      (l₃ 10 = 0 ∧ m₃ = m₂ ∨ l₃ 10 ≠ 0 ∧ q.Post B m₂ G m₃ (l₃ 10))) ?_ fun m₃ l₃ ⟨a₃, h⟩ =>
+        wp_when (fun _ => wp_seq (wp_need fun _ => wp_set ⟨a₃.set (by decide), by simpa only [set, Nat.reduceEqDiff, ite_false] using h⟩))
+          fun _ => ⟨a₃, h⟩)))
+    refine wp_ite (fun _ => ?_) fun h0 => ?_
     · refine wp_add (l := set l' 9 _) pre hI (fun j hj => hr j (by omega)) (a.set (by decide)) fun m₃ l₃ a₃ e hp => ?_
       have := hI.blank.1
       exact ⟨a₃, .inr ⟨by omega, e ▸ hp⟩⟩
     evloc at h0
-    have a9 := a.set (y := 9) (v := rd m₂ .sl (l' 8)) (by decide)
-    refine wp_seq (wp_mono (Q' := fun m₃ l₃ => q.At l₃ ∧
-      (l₃ 10 = 0 ∧ m₃ = m₂ ∨ l₃ 10 ≠ 0 ∧ q.Post B m₂ G m₃ (l₃ 10))) ?_ fun m₃ l₃ ⟨a₃, h⟩ =>
-        wp_set ⟨a₃.set (by decide), by simpa only [set, Nat.reduceEqDiff, ite_false] using h⟩)
+    have a9 := a.set (y := 9) (v := rd m₂ .sl (l' 8 &&& rd m₂ .gl 5)) (by decide)
     refine wp_when (fun _ => wp_seq (wp_set ?_)) fun _ => ⟨a9, .inl ⟨e10, rfl⟩⟩
     refine wp_when (fun hh => ?_) fun _ => ⟨a9.set (by decide), .inl ⟨e10, rfl⟩⟩
     obtain ⟨c0, c1, c2, c3⟩ := hh
     evloc [a.1, a.2.1, a.2.2.1] at c0 c1 c2 c3
-    have hk1 : kind m₂ (rd m₂ .sl (l' 8) % 2 ^ 26) = h / 2 ^ 28 := by
-      have : rd m₂ .vh (rd m₂ .sl (l' 8) % 2 ^ 26) / 2 ^ 16 = h / 2 ^ 16 := c3
+    have hk1 : kind m₂ (rd m₂ .sl (l' 8 &&& rd m₂ .gl 5) % 2 ^ 26) = h / 2 ^ 28 := by
+      have : rd m₂ .vh (rd m₂ .sl (l' 8 &&& rd m₂ .gl 5) % 2 ^ 26) / 2 ^ 16 = h / 2 ^ 16 := c3
       unfold kind; omega
-    have hk2 : cnt m₂ (rd m₂ .sl (l' 8) % 2 ^ 26) = c := by
-      have : rd m₂ .vh (rd m₂ .sl (l' 8) % 2 ^ 26) / 2 ^ 16 = h / 2 ^ 16 := c3
+    have hk2 : cnt m₂ (rd m₂ .sl (l' 8 &&& rd m₂ .gl 5) % 2 ^ 26) = c := by
+      have : rd m₂ .vh (rd m₂ .sl (l' 8 &&& rd m₂ .gl 5) % 2 ^ 26) / 2 ^ 16 = h / 2 ^ 16 := c3
       rw [cnt, this, h3]
-    have hv : R.Is m₂ (rd m₂ .sl (l' 8) % 2 ^ 26) := ⟨Nat.pos_of_ne_zero fun h => by
+    have hv : R.Is m₂ (rd m₂ .sl (l' 8 &&& rd m₂ .gl 5) % 2 ^ 26) := ⟨Nat.pos_of_ne_zero fun h => by
       rw [h, hI.zero] at hk1; omega, c0⟩
     refine wp_compare pre (a9.set (y := 12) (by decide)) (l := set _ 12 _) e10 rfl hk2 fun l₃ a₃ hd => ⟨a₃, ?_⟩
     rcases hd with e | ⟨e, hs⟩

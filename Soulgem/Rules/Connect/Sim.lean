@@ -36,10 +36,6 @@ variable {Φ : Table} {ar : Name → Nat} {ns ns' : List Name} {m₀ m : Nat} {�
 
 theorem ups_at {k i : Nat} {σ : Nat → Term} : upn k σ (k + i) = (σ i).shift k 0 := by simp [upn_eq, show ¬ k + i < k by omega]
 
-theorem shift_twice {t : Term} {d e : Nat} : (t.shift e 0).shift d e = t.shift (e + d) 0 := by
-  rw [shift_eq_subst (t := t.shift e 0), shift0_subst, shift_eq_subst]
-  exact subst_congr fun i => by simp [show ¬ i + e < e by omega, Nat.add_assoc]
-
 theorem shift_close {t : Term} {k : Nat} (h : ∀ i, σ (m + i) = .var i) : (t.shift m k).subst (upn k σ) = t := by
   rw [shift_eq_subst, subst_subst]
   refine (subst_congr fun i => ?_).trans subst_var
@@ -75,8 +71,7 @@ theorem Leads.reads {k : Nat} {t : Term} {r' r} (h : Leads Φ ns m k t r') (e : 
     exact this (by simp [Term.hasVar])
   | pi _ ih =>
     obtain ⟨x, h1, rfl⟩ := Option.map_eq_some_iff.1 e
-    obtain ⟨h2, h3⟩ := ih h1
-    exact ⟨h2, by simp only [Term.hasVar, Bool.or_eq_true]; exact .inr (by rwa [Nat.add_right_comm])⟩
+    grind [hasVar]
   | step h _ ih => exact ⟨(ih e).1, h.hasVar (ih e).2⟩
 
 /-- The two fields lead to the same place, up to the spelling of levels. -/
@@ -127,7 +122,7 @@ theorem sim (h₀ : Shuts Φ ar m₀ σ₀) (h : Shuts Φ ar m σ) {k : Nat} {t�
       obtain ⟨rfl, q1, q2⟩ := eqL_consts q
       obtain ⟨q3, q4⟩ := q2.split (e3.trans h3.symm)
       refine .inl ⟨_, rfl, hj₀, hj, ?_, ⟨rfl, nofun⟩, by simpa using q4⟩
-      exact eqL_unshift (m := k) (k := 0) (by rw [e2, h2]; exact eqL_apps q3 ⟨rfl, q1⟩)
+      exact (eqL_shift_iff (m := k) (k := 0)).1 (by rw [e2, h2]; exact eqL_apps q3 ⟨rfl, q1⟩)
     | pi => exact (const_not_pi q).elim
     | step hs _ =>
       obtain ⟨vs', as', h1, -, -⟩ := eqL_const_inv q
@@ -188,49 +183,34 @@ theorem sim (h₀ : Shuts Φ ar m₀ σ₀) (h : Shuts Φ ar m σ) {k : Nat} {t�
 /-! ### A type of the container's block at its arguments is not hidden -/
 
 /-- `x`, under `d` binders, is a part of `t`, up to the spelling of levels. -/
-inductive OccL (x : Term) : Nat → Term → Prop
-  | here {d t} : t ≈L x.shift d 0 → OccL x d t
-  | fn {d f a} : OccL x d f → OccL x d (.app f a)
-  | arg {d f a} : OccL x d a → OccL x d (.app f a)
-  | lamD {d A b} : OccL x d A → OccL x d (.lam A b)
-  | lamB {d A b} : OccL x (d + 1) b → OccL x d (.lam A b)
-  | piD {d A b} : OccL x d A → OccL x d (.pi A b)
-  | piB {d A b} : OccL x (d + 1) b → OccL x d (.pi A b)
-  | letD {d A v b} : OccL x d A → OccL x d (.letE A v b)
-  | letV {d A v b} : OccL x d v → OccL x d (.letE A v b)
-  | letB {d A v b} : OccL x (d + 1) b → OccL x d (.letE A v b)
-  | proj {d S i e} : OccL x d e → OccL x d (.proj S i e)
+def OccL (x : Term) (d : Nat) (t : Term) : Prop := t ≈L x.shift d 0 ∨ match t with
+  | .app f a => OccL x d f ∨ OccL x d a
+  | .lam A b | .pi A b => OccL x d A ∨ OccL x (d + 1) b
+  | .letE A v b => OccL x d A ∨ OccL x d v ∨ OccL x (d + 1) b
+  | .proj _ _ e => OccL x d e
+  | _ => False
 
-theorem OccL.eqL {x : Term} {d : Nat} {t : Term} (h : OccL x d t) : ∀ {u : Term}, t ≈L u → OccL x d u := by
-  induction h with
-  | here h => exact fun e => .here (eqL_trans (eqL_symm e) h)
-  | fn _ ih => intro u e; cases u <;> first | exact e.elim | exact .fn (ih e.1)
-  | arg _ ih => intro u e; cases u <;> first | exact e.elim | exact .arg (ih e.2)
-  | lamD _ ih => intro u e; cases u <;> first | exact e.elim | exact .lamD (ih e.1)
-  | lamB _ ih => intro u e; cases u <;> first | exact e.elim | exact .lamB (ih e.2)
-  | piD _ ih => intro u e; cases u <;> first | exact e.elim | exact .piD (ih e.1)
-  | piB _ ih => intro u e; cases u <;> first | exact e.elim | exact .piB (ih e.2)
-  | letD _ ih => intro u e; cases u <;> first | exact e.elim | exact .letD (ih e.1)
-  | letV _ ih => intro u e; cases u <;> first | exact e.elim | exact .letV (ih e.2.1)
-  | letB _ ih => intro u e; cases u <;> first | exact e.elim | exact .letB (ih e.2.2)
-  | proj _ ih => intro u e; cases u <;> first | exact e.elim | exact .proj (ih e.2.2)
+theorem OccL.here {x : Term} {d : Nat} {t : Term} (h : t ≈L x.shift d 0) : OccL x d t := by unfold OccL; exact .inl h
 
-theorem OccL.shift {x : Term} {e : Nat} {t : Term} (h : OccL x e t) {d : Nat} : OccL x (e + d) (t.shift d e) := by
-  induction h with
-  | @here e t h =>
-    refine .here ?_
-    have := eqL_shift (m := d) (k := e) h
-    rwa [shift_twice] at this
-  | fn _ ih => exact .fn ih
-  | arg _ ih => exact .arg ih
-  | lamD _ ih => exact .lamD ih
-  | lamB _ ih => exact .lamB (Nat.add_right_comm .. ▸ ih)
-  | piD _ ih => exact .piD ih
-  | piB _ ih => exact .piB (Nat.add_right_comm .. ▸ ih)
-  | letD _ ih => exact .letD ih
-  | letV _ ih => exact .letV ih
-  | letB _ ih => exact .letB (Nat.add_right_comm .. ▸ ih)
-  | proj _ ih => exact .proj ih
+theorem OccL.eqL {x t : Term} : ∀ {d : Nat} {u : Term}, OccL x d t → t ≈L u → OccL x d u := by
+  induction t <;> intro d u h e <;> cases u <;> first | exact e.elim | refine Or.imp (eqL_trans (eqL_symm e)) ?_ h
+  case app.app h1 h2 _ _ => exact Or.imp (h1 · e.1) (h2 · e.2)
+  case lam.lam h1 h2 _ _ => exact Or.imp (h1 · e.1) (h2 · e.2)
+  case pi.pi h1 h2 _ _ => exact Or.imp (h1 · e.1) (h2 · e.2)
+  case letE.letE h1 h2 h3 _ _ _ => exact Or.imp (h1 · e.1) (Or.imp (h2 · e.2.1) (h3 · e.2.2))
+  case proj.proj h1 _ _ _ => exact (h1 · e.2.2)
+  all_goals exact id
+
+theorem OccL.shift {x : Term} {d : Nat} {t : Term} : ∀ {e : Nat}, OccL x e t → OccL x (e + d) (t.shift d e) := by
+  have sh {e : Nat} {t : Term} (h : t ≈L x.shift e 0) : t.shift d e ≈L x.shift (e + d) 0 := by
+    have := (eqL_shift_iff (m := d) (k := e)).2 h
+    rwa [shift_shift (Nat.zero_le _) (by omega)] at this
+  induction t with
+  | app _ _ h1 h2 => exact Or.imp sh (Or.imp h1 h2)
+  | lam _ _ h1 h2 | pi _ _ h1 h2 => exact Or.imp sh (Or.imp h1 (Nat.add_right_comm .. ▸ h2 ·))
+  | letE _ _ _ h1 h2 h3 => exact Or.imp sh (Or.imp h1 (Or.imp h2 (Nat.add_right_comm .. ▸ h3 ·)))
+  | proj _ _ _ h1 => exact Or.imp sh h1
+  | _ => exact fun h => .here (sh (Or.resolve_right h id))
 
 theorem occ_subst {x : Term} {σ : Nat → Term} {i : Nat} (hx : OccL x 0 (σ i)) : ∀ {t : Term} {d : Nat}, t.hasVar (d + i) = true → OccL x d (t.subst (upn d σ)) := by
   intro t
@@ -242,78 +222,28 @@ theorem occ_subst {x : Term} {σ : Nat → Term} {i : Nat} (hx : OccL x 0 (σ i)
     rw [Term.subst, ups_at]
     simpa using hx.shift (d := d)
   | sort | const | lit => intro d h; cases h
-  | app _ _ h1 h2 =>
-    intro d h; simp only [Term.hasVar, Bool.or_eq_true] at h
-    exact h.elim (fun h => .fn (h1 h)) fun h => .arg (h2 h)
-  | lam _ _ h1 h2 =>
-    intro d h; simp only [Term.hasVar, Bool.or_eq_true] at h
-    exact h.elim (fun h => .lamD (h1 h)) fun h => .lamB (by rw [← upn_add_one]; exact h2 (Nat.add_right_comm .. ▸ h))
-  | pi _ _ h1 h2 =>
-    intro d h; simp only [Term.hasVar, Bool.or_eq_true] at h
-    exact h.elim (fun h => .piD (h1 h)) fun h => .piB (by rw [← upn_add_one]; exact h2 (Nat.add_right_comm .. ▸ h))
+  | app _ _ h1 h2 => intro d h; exact .inr ((Bool.or_eq_true _ _ ▸ h).imp h1 h2)
+  | lam _ _ h1 h2 | pi _ _ h1 h2 =>
+    intro d h; exact .inr ((Bool.or_eq_true _ _ ▸ h).imp h1 fun h => by rw [← upn_add_one]; exact h2 (Nat.add_right_comm .. ▸ h))
   | letE _ _ _ h1 h2 h3 =>
-    intro d h; simp only [Term.hasVar, Bool.or_eq_true] at h
-    exact h.elim (fun h => h.elim (fun h => .letD (h1 h)) fun h => .letV (h2 h)) fun h => .letB (by rw [← upn_add_one]; exact h3 (Nat.add_right_comm .. ▸ h))
-  | proj _ _ _ h1 => exact fun h => .proj (h1 h)
+    intro d h; simp only [Term.hasVar, Bool.or_eq_true, or_assoc] at h
+    exact .inr (h.imp h1 (Or.imp h2 fun h => by rw [← upn_add_one]; exact h3 (Nat.add_right_comm .. ▸ h)))
+  | proj _ _ _ h1 => exact fun h => .inr (h1 h)
 
-theorem OccL.unshift {x : Term} {d : Nat} : ∀ {t : Term} {e : Nat}, OccL x (e + d) (t.shift d e) → OccL x e t := by
-  have here {t : Term} {e : Nat} (h : t.shift d e ≈L x.shift (e + d) 0) : OccL x e t := by
-    refine .here (eqL_unshift (m := d) (k := e) ?_)
-    rwa [shift_twice]
-  intro t
+theorem OccL.unshift {x : Term} {d : Nat} {t : Term} : ∀ {e : Nat}, OccL x (e + d) (t.shift d e) → OccL x e t := by
+  have sh {t : Term} {e : Nat} (h : t.shift d e ≈L x.shift (e + d) 0) : t ≈L x.shift e 0 := by
+    refine (eqL_shift_iff (m := d) (k := e)).1 ?_
+    rwa [shift_shift (Nat.zero_le _) (by omega)]
   induction t with
   | var i =>
-    intro e h
-    generalize hu : Term.shift d e (.var i) = u at h
-    cases h with
-    | here h => exact here (hu ▸ h)
-    | _ => simp only [Term.shift] at hu; split at hu <;> cases hu
-  | sort | const | lit =>
-    intro e h
-    generalize hu : Term.shift d e _ = u at h
-    cases h with
-    | here h => exact here (hu ▸ h)
-    | _ => cases hu
-  | app _ _ h1 h2 =>
-    intro e h
-    generalize hu : Term.shift d e _ = u at h
-    cases h with
-    | here h => exact here (hu ▸ h)
-    | fn h => cases hu; exact .fn (h1 h)
-    | arg h => cases hu; exact .arg (h2 h)
-    | _ => cases hu
-  | lam _ _ h1 h2 =>
-    intro e h
-    generalize hu : Term.shift d e _ = u at h
-    cases h with
-    | here h => exact here (hu ▸ h)
-    | lamD h => cases hu; exact .lamD (h1 h)
-    | lamB h => cases hu; exact .lamB (h2 (Nat.add_right_comm .. ▸ h))
-    | _ => cases hu
-  | pi _ _ h1 h2 =>
-    intro e h
-    generalize hu : Term.shift d e _ = u at h
-    cases h with
-    | here h => exact here (hu ▸ h)
-    | piD h => cases hu; exact .piD (h1 h)
-    | piB h => cases hu; exact .piB (h2 (Nat.add_right_comm .. ▸ h))
-    | _ => cases hu
-  | letE _ _ _ h1 h2 h3 =>
-    intro e h
-    generalize hu : Term.shift d e _ = u at h
-    cases h with
-    | here h => exact here (hu ▸ h)
-    | letD h => cases hu; exact .letD (h1 h)
-    | letV h => cases hu; exact .letV (h2 h)
-    | letB h => cases hu; exact .letB (h3 (Nat.add_right_comm .. ▸ h))
-    | _ => cases hu
-  | proj _ _ _ h1 =>
-    intro e h
-    generalize hu : Term.shift d e _ = u at h
-    cases h with
-    | here h => exact here (hu ▸ h)
-    | proj h => cases hu; exact .proj (h1 h)
-    | _ => cases hu
+    refine fun {e} h => .here (sh ?_)
+    simp only [Term.shift] at h ⊢
+    by_cases hi : i < e <;> simp only [hi, ite_true, ite_false] at h ⊢ <;> exact Or.resolve_right (b := False) h id
+  | app _ _ h1 h2 => exact Or.imp sh (Or.imp h1 h2)
+  | lam _ _ h1 h2 | pi _ _ h1 h2 => exact Or.imp sh (Or.imp h1 fun h => h2 (Nat.add_right_comm .. ▸ h))
+  | letE _ _ _ h1 h2 h3 => exact Or.imp sh (Or.imp h1 (Or.imp h2 fun h => h3 (Nat.add_right_comm .. ▸ h)))
+  | proj _ _ _ h1 => exact Or.imp sh h1
+  | _ => exact Or.imp sh id
 
 theorem tsize_eqL {t : Term} : ∀ {u : Term}, t ≈L u → tsize t = tsize u := by
   induction t with
@@ -322,10 +252,15 @@ theorem tsize_eqL {t : Term} : ∀ {u : Term}, t ≈L u → tsize t = tsize u :=
   | letE _ _ _ h1 h2 h3 => intro u h; cases u <;> first | exact h.elim | exact congrArg (· + 1) (by rw [h1 h.1, h2 h.2.1, h3 h.2.2])
   | proj _ _ _ h1 => intro u h; cases u <;> first | exact h.elim | exact congrArg (· + 1) (h1 h.2.2)
 
-theorem OccL.size {x : Term} {d : Nat} {t : Term} (h : OccL x d t) : tsize x ≤ tsize t := by
-  induction h with
-  | here h => rw [tsize_eqL h, tsize_shift]
-  | _ => simp only [tsize]; omega
+theorem OccL.size {x t : Term} : ∀ {d : Nat}, OccL x d t → tsize x ≤ tsize t := by
+  have base {d : Nat} {t : Term} (h : t ≈L x.shift d 0) : tsize x ≤ tsize t := by rw [tsize_eqL h, tsize_shift]
+  induction t with
+  | app _ _ h1 h2 | lam _ _ h1 h2 | pi _ _ h1 h2 =>
+    intro d h; rcases h with h | h | h <;> [exact base h; have := h1 h; have := h2 h] <;> simp only [tsize] <;> omega
+  | letE _ _ _ h1 h2 h3 =>
+    intro d h; rcases h with h | h | h | h <;> [exact base h; have := h1 h; have := h2 h; have := h3 h] <;> simp only [tsize] <;> omega
+  | proj _ _ _ h1 => intro d h; rcases h with h | h <;> [exact base h; have := h1 h] <;> simp only [tsize] <;> omega
+  | _ => exact fun h => base (Or.resolve_right h id)
 
 /-- A type of the container's block at `ls` and `Ds` inside a text at these arguments comes from one of the arguments. -/
 theorem occ_args {n : Name} {us : List Level} (hn : n ∈ ns) {Ds : List Term} : ∀ {w : Term} {d : Nat}, NoConst ns w →
@@ -343,7 +278,7 @@ theorem occ_args {n : Name} {us : List Level} (hn : n ∈ ns) {Ds : List Term} :
         simp [upn_eq, hi, Term.subst, spine_apps, Term.spine] at this
       · obtain ⟨j, rfl⟩ : ∃ j, i = d + j := ⟨i - d, by omega⟩
         rw [Term.subst, ups_at] at h
-        exact ⟨j, as.length, Nat.le_refl _, by rw [List.take_length]; exact eqL_unshift h⟩
+        exact ⟨j, as.length, Nat.le_refl _, by rw [List.take_length]; exact eqL_shift_iff.1 h⟩
     | const c vs =>
       intro as hw h
       rw [shift_apps] at h
@@ -373,60 +308,17 @@ theorem occ_args {n : Name} {us : List Level} (hn : n ∈ ns) {Ds : List Term} :
   | var i =>
     intro d hw h
     by_cases hi : i < d
-    · rw [Term.subst, upn_eq, ite_eq_left hi] at h
-      generalize e : Term.var i = u at h
-      cases h with
-      | here h => exact here (w := .var i) hw (by rw [Term.subst, upn_eq, ite_eq_left hi, e]; exact h)
-      | _ => cases e
+    · refine here (w := .var i) (d := d) hw ?_
+      rw [Term.subst, upn_eq, ite_eq_left hi] at h ⊢
+      exact Or.resolve_right (b := False) h id
     · obtain ⟨j, rfl⟩ : ∃ j, i = d + j := ⟨i - d, by omega⟩
-      rw [Term.subst, ups_at] at h
-      exact ⟨j, .inl (OccL.unshift (d := d) (e := 0) (by simpa using h))⟩
-  | sort | const | lit =>
-    intro d hw h
-    generalize e : Term.subst _ _ = u at h
-    cases h with
-    | here h => exact here hw (e ▸ h)
-    | _ => cases e
-  | app _ _ h1 h2 =>
-    intro d hw h
-    generalize e : Term.subst _ _ = u at h
-    cases h with
-    | here h => exact here hw (e ▸ h)
-    | fn h => cases e; exact h1 hw.1 h
-    | arg h => cases e; exact h2 hw.2 h
-    | _ => cases e
-  | lam _ _ h1 h2 =>
-    intro d hw h
-    generalize e : Term.subst _ _ = u at h
-    cases h with
-    | here h => exact here hw (e ▸ h)
-    | lamD h => cases e; exact h1 hw.1 h
-    | lamB h => cases e; exact h2 hw.2 (by rw [upn_add_one]; exact h)
-    | _ => cases e
-  | pi _ _ h1 h2 =>
-    intro d hw h
-    generalize e : Term.subst _ _ = u at h
-    cases h with
-    | here h => exact here hw (e ▸ h)
-    | piD h => cases e; exact h1 hw.1 h
-    | piB h => cases e; exact h2 hw.2 (by rw [upn_add_one]; exact h)
-    | _ => cases e
+      grind [subst, ups_at, OccL.unshift]
+  | sort | const | lit => exact fun hw h => here hw (Or.resolve_right h id)
+  | app _ _ h1 h2 => exact fun hw h => Or.elim h (here hw) (Or.elim · (h1 hw.1) (h2 hw.2))
+  | lam _ _ h1 h2 | pi _ _ h1 h2 => exact fun hw h => Or.elim h (here hw) (Or.elim · (h1 hw.1) fun h => h2 hw.2 (by rw [upn_add_one]; exact h))
   | letE _ _ _ h1 h2 h3 =>
-    intro d hw h
-    generalize e : Term.subst _ _ = u at h
-    cases h with
-    | here h => exact here hw (e ▸ h)
-    | letD h => cases e; exact h1 hw.1 h
-    | letV h => cases e; exact h2 hw.2.1 h
-    | letB h => cases e; exact h3 hw.2.2 (by rw [upn_add_one]; exact h)
-    | _ => cases e
-  | proj _ _ _ h1 =>
-    intro d hw h
-    generalize e : Term.subst _ _ = u at h
-    cases h with
-    | here h => exact here hw (e ▸ h)
-    | proj h => cases e; exact h1 hw.2 h
-    | _ => cases e
+    exact fun hw h => Or.elim h (here hw) (Or.elim · (h1 hw.1) (Or.elim · (h2 hw.2.1) fun h => h3 hw.2.2 (by rw [upn_add_one]; exact h)))
+  | proj _ _ _ h1 => exact fun hw h => Or.elim h (here hw) (h1 hw.2)
 
 /-- The container at the levels `ls` is not among its own arguments beyond the place where it ends. -/
 def NotSelf (ns : List Name) (ls : List Level) (Ds : List Term) : Prop :=
@@ -434,34 +326,29 @@ def NotSelf (ns : List Name) (ls : List Level) (Ds : List Term) : Prop :=
 
 /-- What stands for `i` contains no type of the container's block at these arguments, if it is hidden. -/
 theorem not_hidden {Ds : List Term} {us : List Level} (hN : NotSelf ns us Ds) {n : Name} (hn : n ∈ ns) {i : Nat} (hi : OccL (apps (.const n us) Ds) 0 (σ i)) :
-    ¬ Hidden ns ls (fun i => Ds.reverse[i]?.getD (.var (i - Ds.length))) σ i := fun ⟨d, w, u, h1, h2, h3⟩ => by
+    ¬ Hidden ns ls (pushes .var Ds) σ i := fun ⟨d, w, u, h1, h2, h3⟩ => by
   have h4 := (occ_subst hi h3).eqL (eqL_symm h2)
   obtain ⟨j, h5⟩ := occ_args hn (all_instL.2 h1) h4
   cases h6 : Ds.reverse[j]? with
   | none =>
-    simp only [h6, Option.getD_none] at h5
+    simp only [pushes_get, h6, Option.getD_none] at h5
     have key {as : List Term} : ¬ Term.var (j - Ds.length) ≈L apps (.const n us) as := fun h => by
       obtain ⟨_, _, h7, -⟩ := eqL_const_inv (eqL_symm h)
       have := congrArg Term.spine h7
       simp [spine_apps, Term.spine] at this
     rcases h5 with h5 | ⟨l, -, h5⟩
-    · generalize e : Term.var _ = v at h5 key
-      cases h5 with
-      | here h => rw [Term.shift_zero] at h; exact key h
-      | _ => cases e
+    · exact key (Term.shift_zero (t := apps (.const n us) Ds) ▸ Or.resolve_right h5 id)
     · exact key h5
   | some x =>
-    simp only [h6, Option.getD_some] at h5
+    simp only [pushes_get, h6, Option.getD_some] at h5
     obtain ⟨p, h7⟩ := List.getElem?_of_mem (List.mem_reverse.1 (List.mem_of_getElem? h6))
     have big {l : List Term} (h : x ∈ l) : tsize x < tsize (apps (.const n us) l) := tsize_apps.2 _ h
     rcases h5 with h5 | ⟨l, -, h5⟩
     · have := h5.size
-      have := big (List.mem_of_getElem? h7)
-      omega
+      grind
     · rcases Nat.lt_or_ge p l with h8 | h8
       · have := big (l := Ds.take l) (List.mem_of_getElem? (i := p) (by rw [List.getElem?_take, ite_eq_left h8]; exact h7))
-        rw [tsize_eqL h5] at this
-        omega
+        grind [tsize_eqL]
       · exact hN n hn p l x h8 h7 h5
 
 end Soulgem.Conn

@@ -98,15 +98,7 @@ theorem pis_put {n : Nat} {W' : Nat → Tree} (hW : ∀ i < n, ∃ j, W' i = .bv
     (G.put (ownAtom n) d).EndsAtom → ((G.instL qs us).put W' d).npis = (G.put (ownAtom n) d).npis
   | .pi A b, d, ha, h => congrArg (· + 1) (pis_put hW (G := b) (d := d + 1) (Set.union_empty_iff.mp ha).2 h)
   | .bvar i, d, _, h => by
-    simp only [instL, put] at h ⊢
-    by_cases hi : i < d
-    · simp [hi, npis]
-    · rw [ite_eq_right hi] at h
-      rw [ite_eq_right hi, ite_eq_right hi]
-      by_cases hj : i - d < n
-      · obtain ⟨j, e⟩ := hW _ hj
-        rw [e]; simp only [ownAtom, ite_eq_left hj, lift, Nat.not_lt_zero, ite_false, npis]
-      · simp [ownAtom, hj, lift, EndsAtom, head] at h
+    grind [instL, put, npis, ownAtom, lift, EndsAtom, head]
   | .atom k A, _, ha, _ => absurd ha (Set.Nonempty.ne_empty ⟨_, .inl rfl⟩)
   | .sort _, _, _, _ => rfl
   | .const _ _, _, _, _ => rfl
@@ -122,13 +114,7 @@ theorem DForm.Clean.readsIn {D : Set Name} {P : Nat → Prop} : ∀ {ψ : DForm}
     (∀ i ρ, Δ.role i = some ρ → ρ.Fixed → i < e ∨ P (i - e)) → ψ.ReadsIn P e
   | .const, _, _, _, _ => trivial
   | .pi A φ, Δ, e, ⟨h1, h2, h3⟩, h => ⟨h1.atoms, fun i hi => have ⟨ρ, a, b⟩ := h2 i hi; h i ρ a b, h3.readsIn fun i ρ a b => by
-      cases i with
-      | zero => exact .inl (Nat.succ_pos e)
-      | succ i =>
-        have : Δ.role i = some ρ := by simpa [Cxt.role] using a
-        rcases h i ρ this b with h | h
-        · exact .inl (Nat.succ_lt_succ h)
-        · exact .inr (by rwa [Nat.add_sub_add_right])⟩
+      cases i <;> simp_all [Cxt.role] <;> grind [Cxt.role]⟩
   | .recur _ _, _, _, h1, h => fun t ht => ⟨(h1 t ht).1.atoms, fun i hi => have ⟨ρ, a, b⟩ := (h1 t ht).2 i hi; h i ρ a b⟩
 
 theorem DForm.Arity.classIn {ar : Nat × Nat → Option Nat} {U : Nat × Nat → Prop} (h : ∀ k n, ar k = some n → U k) : ∀ {ψ : DForm}, ψ.Arity ar → ψ.ClassIn U
@@ -140,8 +126,7 @@ theorem DSkel.formReads (S : DSkel) {Ts Fs : Cxt} {T f i : Nat} {ρ : RRole} (hT
     (h : Cxt.role (S.paramCxt ++ Ts ++ Fs) i = some ρ) (hρ : ρ.Fixed) : FormReads S T f i := by
   obtain ⟨x, h1, rfl⟩ := Option.map_eq_some_iff.mp h
   have h2 : i < S.np + T + f := by
-    have := (List.getElem?_eq_some_iff.mp h1).1
-    simp [DSkel.paramCxt, hT, hF] at this; dsimp only [DSkel.np]; omega
+    grind [paramCxt]
   by_cases h3 : i < f
   · exact .inl h3
   refine .inr ⟨?_, by omega⟩
@@ -192,9 +177,7 @@ theorem type_low {s : Nat} {t : IndType} (ht : b.types[s]? = some t) :
     (b.rest t.type).atoms = ∅ ∧ ∀ i, (b.rest t.type).reads i → i < S.np := by
   obtain ⟨-, R, h1, -, h2⟩ := F.record.type s t ht
   rw [h1.rest (by rw [F.record.nparams, List.length_map])]
-  rcases h2 with h2 | ⟨_, _, _, _, _, h3, h4, _⟩
-  · exact F.own_low (List.mem_of_getElem? h2)
-  · exact ⟨h3, h4⟩
+  grind [own_low]
 
 theorem lengths {s : Nat} {t : IndType} (ht : b.types[s]? = some t) : s < S.own.length ∧ s < S.indices.length ∧ s < S.ctors.length := by
   have h1 := (List.getElem?_eq_some_iff.mp ht).1
@@ -205,8 +188,7 @@ theorem lengths {s : Nat} {t : IndType} (ht : b.types[s]? = some t) : s < S.own.
 theorem inst {g : Nat} {J : DInst} (h : S.insts[g]? = some J) : ∃ b', Φ.decl J.head = some (.block b') ∧ recordOf Φ b J.head = b' ∧ S.record Φ b (g + 1) = b' ∧
     b'.nparams = J.params.length ∧ b'.types.length = J.group.own.length := by
   obtain ⟨b', h1, h2, h3, -⟩ := (F.groups.insts g J h).2.1.block
-  have h4 : recordOf Φ b J.head = b' := by simp [recordOf, h1]
-  exact ⟨b', h1, h4, by simp [DSkel.record, h, h4], h2, h3⟩
+  grind [recordOf, DSkel.record]
 
 theorem mem_classes {k : Nat × Nat} {n : Nat} (h : S.arity Φ k = some n) : k ∈ S.classes Φ b := by
   obtain ⟨_ | g, s⟩ := k
@@ -264,13 +246,10 @@ theorem own_record : RecordOK b := by
         · exact h4.elim
         · obtain ⟨x, hx, rfl⟩ := List.mem_map.mp ha
           have : _ = j - 0 := h4
-          have := List.mem_range.mp hx
-          omega
+          grind
       · next h6 =>
         have : _ = j - 0 := h4
-        rw [List.length_map] at h6 this
-        have := F.np_eq
-        omega
+        grind [np_eq]
   · have hc := Tree.foldr_cut C.fields ((Tree.bvar (C.fields.length + (S.own.length - 1 - s))).apps C.targets)
     have hc' := Tree.cut_put (ownPut (b.types.map (·.name)) ((b.ctorsOf b.types[s].name)[i]).params b.nparams) (d := 0) hc
     refine ⟨(C.fields.foldr Tree.pi (.sort .zero)).put (ownPut (b.types.map (·.name)) ((b.ctorsOf b.types[s].name)[i]).params b.nparams) 0, C.targets.map (·.put (ownPut (b.types.map (·.name)) ((b.ctorsOf b.types[s].name)[i]).params b.nparams) (0 + C.fields.length)), ?_, ?_⟩
@@ -279,9 +258,7 @@ theorem own_record : RecordOK b := by
       have e : (Tree.bvar (C.fields.length + (S.own.length - 1 - s))).put (ownPut (b.types.map (·.name)) ((b.ctorsOf b.types[s].name)[i]).params b.nparams)
           (0 + C.fields.length) = Tree.ownApp b.types[s].name ((b.ctorsOf b.types[s].name)[i]).params b.nparams (b.nparams + C.fields.length) := by
         rw [Tree.put, ite_eq_right (by omega), Nat.zero_add, Nat.add_sub_cancel_left, ownPut, List.length_map, ite_eq_left (by omega), Tree.ownApp_lift]
-        congr 1
-        rw [show b.types.length - 1 - (S.own.length - 1 - s) = s by omega]
-        simp [hs]
+        grind
       rw [e, Tree.ownApp_eq]
       simp [Tree.apps]
 
@@ -298,15 +275,7 @@ theorem records : RecordsOK S Φ b where
     have := (F.groups.insts g _ (List.getElem?_eq_getElem hg)).2.1.has t ht
     exact ⟨this.atoms, fun i hi => by simpa [DSkel.base, DSkel.paramCxt, Cxt.types] using this.reads i hi⟩
   record g := by
-    cases g with
-    | zero => exact F.own_record
-    | succ g =>
-      cases h : S.insts[g]? with
-      | none => simp only [DSkel.record, h]; exact F.own_record
-      | some J =>
-        obtain ⟨b', h1, -, h2, -⟩ := F.inst h
-        rw [h2]
-        exact hO J (List.mem_of_getElem? h) b' h1
+    cases g <;> grind [own_record, DSkel.record, inst]
   nparams := F.np_eq
   ownReads A hA := F.own_low hA
   indices k hk t ht := by
@@ -330,9 +299,7 @@ theorem records : RecordsOK S Φ b where
       rw [h4] at ht
       obtain ⟨r, l, h7⟩ := h6 t (List.mem_of_getElem? ht)
       obtain ⟨x, h8, h9⟩ := Option.bind_eq_some_iff.mp h7
-      refine ⟨(r, .sort l), ?_⟩
-      rw [DSkel.typeRest, ite_eq_right (Nat.succ_ne_zero g), h4, RawBlock.rest, h8]
-      exact h9
+      grind [typeRest, RawBlock.rest]
   inst g J h := by
     obtain ⟨b', h1, h2, -, h3, -⟩ := F.inst h
     rw [h2]
@@ -355,9 +322,7 @@ theorem forms_end {Ts : Cxt} {g gg T : Nat} {o : DGroup} {φs : List (List (List
   refine ⟨h6.1, (h3 f ψ hψ).readsIn fun i ρ a b => .inr ?_, h6.2, h7.classIn fun k n => F.mem_classes⟩
   refine S.formReads (Ts := Ts ++ Cxt.types gg o.own) (Fs := Cxt.fields C φ f) (by simp [Cxt.types, hN, hT]) (by rw [DCtor.fields_length h2]; omega)
     (fun x hx => ?_) (by simpa using a) b
-  rcases List.mem_append.mp hx with hx | hx
-  · exact hr x hx
-  · exact Cxt.types_role x hx
+  grind [Cxt.types_role]
 
 section
 

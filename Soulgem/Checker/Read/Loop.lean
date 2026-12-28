@@ -17,7 +17,7 @@ structure Upto (M m0 : Mem) (p0 F n0 : Nat) (σ : State) (cs : List Char) (τ : 
   text : Has m0 p0 cs
   pos : l 40 = p0 + (bytes cs).length
   cut : ∀ t, lines (cs ++ t) = lines cs ++ lines t
-  read : Short.Reads σ (lines cs) τ
+  read : ReadsBy (cells M) σ (lines cs) τ
   good : Good M m0 F n0 τ m l
 
 /-- Locals 20 to 22 are guesses, 25 to 33 count. -/
@@ -34,11 +34,13 @@ theorem Good.scratch (G : Good M m0 F n0 τ m l) (hm : ∀ c i, c ≠ .dg → rd
     Good M m0 F n0 τ m' l' :=
   { G.locals h with nodes := G.nodes.frame hm ⟨h _ (by decide), h _ (by decide), h _ (by decide)⟩ }
 
-def Long (M : Mem) (t : Tm) (s : Stmt) : Prop := ∀ {Pr k m0 F n0 τ m l ws j}, Enc (rd m .tx) t ws j → At (rd m .dg) 0 ws →
-  ws.length < 2 ^ 32 → Good M m0 F n0 τ m l → Like M m → Ends Pr k s (fun m' l' => ∃ τ', Short.readLine τ j = some τ' ∧
+def LongBy (R : State → Json → State → Prop) (M : Mem) (t : Tm) (s : Stmt) : Prop := ∀ {Pr k m0 F n0 τ m l ws j}, Enc (src m) t ws j → At (rd m .dg) 0 ws →
+  ws.length < 2 ^ 32 → Good M m0 F n0 τ m l → Like M m → Ends Pr k s (fun m' l' => ∃ τ', R τ j τ' ∧
     Good M m0 F n0 τ' m' l' ∧ ∀ y, y < 20 ∨ y = 23 ∨ y = 24 ∨ 26 < y ∧ y < 30 ∨ y = 34 ∨ y = 35 ∨ y = 40 → l' y = l y) m l
 
-theorem Long.with {g : Stmt} [Chosen q] (hg : ∀ {Pr} [Procs Pr], Skips Pr g) (hb : Long M t s) (hok : t.ok) (hs : t.size + 1 < high) : Line M m0 (lineWith g q t s) := by
+abbrev Long (M : Mem) : Tm → Stmt → Prop := LongBy (fun τ j τ' => Short.readLine τ j = some τ') M
+
+theorem Long.with {g : Stmt} [Chosen q] (hg : ∀ {Pr} [Procs Pr], Skips Pr g) (hb : LongBy (Follows (cells M)) M t s) (hok : t.ok) (hs : t.size + 1 < high) : Line M m0 (lineWith g q t s) := by
   refine ⟨fun {Pr} _ {k p0 F n0 σ cs τ m l} U hp => ?_⟩
   have hh : high = 2 ^ 31 := rfl
   have b1 : (bytes ['\n']).length = 1 := bytes_one (by decide)
@@ -61,7 +63,7 @@ theorem Long.with {g : Stmt} [Chosen q] (hg : ∀ {Pr} [Procs Pr], Skips Pr g) (
   have tx0 : rd m .tx = rd m0 .tx := funext fun i => U.good.nodes.kept .tx (by decide) i
   have G1 := U.good.scratch (m' := m1) (l' := l2) (fun c i h => S2.mem c i (.inl h))
     fun y hy => (S2.loc y (.inl (by omega))).trans (lne y (by omega))
-  refine wp_mono (hb (tx ▸ E) (l41 ▸ S2.out) (by have := S2.size.2; have := S2.top; omega) G1 (G1.nodes.like.trans U.good.like)) ?_
+  refine wp_mono (hb (S2.src_eq ▸ E) (l41 ▸ S2.out) (by have := S2.size.2; have := S2.top; omega) G1 (G1.nodes.like.trans U.good.like)) ?_
   rintro m' l' ⟨τ', hj, G', o⟩
   have hl : ∀ t, lines ((cs ++ (cs1 ++ ['\n'])) ++ t) = lines cs ++ cs1 :: lines t := fun t => by
     rw [show (cs ++ (cs1 ++ ['\n'])) ++ t = cs ++ (cs1 ++ '\n' :: t) by simp, U.cut, lines_line nl]
@@ -71,22 +73,22 @@ theorem Long.with {g : Stmt} [Chosen q] (hg : ∀ {Pr} [Procs Pr], Skips Pr g) (
   · have := S2.text
     rwa [l40, U.pos, Has, tx0] at this
   · rw [o 40 (by omega), S2.pos, l40, U.pos, bytes_append cs, List.length_append]; omega
-  · rw [hl0']; exact .append (show Short.Reads τ [cs1] τ' from ⟨j, τ', hc1 ▸ .pad g1.1 T g2.1, hj, rfl⟩) U.read
+  · rw [hl0']; exact .append (fun σ₀ R => let ⟨τ₀, h, R'⟩ := hj σ₀ R; ⟨τ₀, ⟨j, τ₀, hc1 ▸ .pad g1.1 T g2.1, h, rfl⟩, R'⟩) U.read
   · rw [o y (by omega), S2.loc y (.inl (by omega)), lne y (by omega)]
 
-theorem Long.line [Chosen q] (hb : Long M t s) (hok : t.ok) (hs : t.size + 1 < high) : Line M m0 (lineOf q t s) :=
-  Long.with skips_skip hb hok hs
+theorem Long.line [Chosen q] (hM : cells M 0 ≠ 2) (hb : Long M t s) (hok : t.ok) (hs : t.size + 1 < high) : Line M m0 (lineOf q t s) :=
+  Long.with skips_skip (fun E A hw G L => wp_mono (hb E A hw G L) fun _ _ ⟨τ', h, r⟩ => ⟨τ', (Alike.refl (κ := .plain) _ hM).follows h, r⟩) hok hs
 
 theorem Body.long (hb : Body t s) : Long M t s :=
   fun E A _ G _ => wp_mono (hb E A G) fun _ _ ⟨τ', h1, h2, h3⟩ => ⟨τ', h1, h2, fun y hy => h3 y (by omega)⟩
 
-theorem Body.line [Chosen q] (hb : Body t s) (hok : t.ok) (hs : t.size + 1 < high) : Line M m0 (lineOf q t s) :=
-  Long.line (Body.long hb) hok hs
+theorem Body.line [Chosen q] (hM : cells M 0 ≠ 2) (hb : Body t s) (hok : t.ok) (hs : t.size + 1 < high) : Line M m0 (lineOf q t s) :=
+  Long.line hM (Body.long hb) hok hs
 
 theorem Long.free (hb : Long M t s) (hd : t.distinct) (hok : t.free.ok) (hs : t.free.size + 1 < high) : Line M m0 (lineWith gap Tm.fn? t.free s) := by
   refine Long.with skips_gap (fun E A hw G L => ?_) hok hs
-  obtain ⟨j, E', S⟩ := Tm.free_enc t hd E
-  exact wp_mono (hb E' A hw G L) fun _ _ ⟨τ', h, r⟩ => ⟨τ', by rw [S.line, h], r⟩
+  obtain ⟨j, E', S⟩ := Tm.free_enc t hd .plain E
+  exact wp_mono (hb E' A hw G L) fun _ _ ⟨τ', h, r⟩ => ⟨τ', L.cells ▸ S.follows h, r⟩
 
 theorem Line.ite {c : Cnd} (h : Line M m0 s) (h' : Line M m0 s') : Line M m0 (.ite c s s') :=
   ⟨fun U hp => wp_ite (fun _ => h.run U hp) fun _ => h'.run U hp⟩
@@ -145,15 +147,15 @@ def oneLine (rest : Stmt) : Stmt :=
     (.ite (after 20 ",\"max") (lineOf inline (twoT "max") (twoB 2)) (lineOf inline (twoT "imax") (twoB 3)))))
   (.ite (starts "{\"byt") (lineOf inline bytesT (bytesB .tx 2 (out 0) (out 1))) rest)))))))
 
-theorem oneLine_ok (h : Line M m0 s) : Line M m0 (oneLine s) := by
+theorem oneLine_ok (hM : cells M 0 ≠ 2) (h : Line M m0 s) : Line M m0 (oneLine s) := by
   have i (g) (hg : (digits g).sets 20 23) {s} := Line.guess (M := M) (m0 := m0) (s := s) hg (.inl (by decide))
-  refine .ite (app_body.line ?_ ?_) (.ite (pi_body.line ?_ ?_) (.ite (i 22 (by decide) (.ite (lam_body.line ?_ ?_)
-    (.ite (let_body.line ?_ ?_) (.ite (proj_body.line ?_ ?_) (.ite (sort_body.line ?_ ?_) (.ite (str_body.line ?_ ?_)
-    (.ite (nat_body.line ?_ ?_) .refuse)))))))
-    (.ite (i 21 (by decide) (.ite (strName_body.line ?_ ?_) (numName_body.line ?_ ?_)))
-    (.ite (const_body.line ?_ ?_) (.ite (bvar_body.line ?_ ?_) (.ite (i 20 (by decide) (.ite (succ_body.line ?_ ?_)
-    (.ite (param_body.line ?_ ?_) (.ite (Body.line (two_body (.inl ⟨rfl, rfl⟩)) ?_ ?_) (Body.line (two_body (.inr ⟨rfl, rfl⟩)) ?_ ?_)))))
-    (.ite (bytes_body.line ?_ ?_) h))))))) <;> decide
+  refine .ite (app_body.line hM ?_ ?_) (.ite (pi_body.line hM ?_ ?_) (.ite (i 22 (by decide) (.ite (lam_body.line hM ?_ ?_)
+    (.ite (let_body.line hM ?_ ?_) (.ite (proj_body.line hM ?_ ?_) (.ite (sort_body.line hM ?_ ?_) (.ite (str_body.line hM ?_ ?_)
+    (.ite (nat_body.line hM ?_ ?_) .refuse)))))))
+    (.ite (i 21 (by decide) (.ite (strName_body.line hM ?_ ?_) (numName_body.line hM ?_ ?_)))
+    (.ite (const_body.line hM ?_ ?_) (.ite (bvar_body.line hM ?_ ?_) (.ite (i 20 (by decide) (.ite (succ_body.line hM ?_ ?_)
+    (.ite (param_body.line hM ?_ ?_) (.ite (Body.line hM (two_body (.inl ⟨rfl, rfl⟩)) ?_ ?_) (Body.line hM (two_body (.inr ⟨rfl, rfl⟩)) ?_ ?_)))))
+    (.ite (bytes_body.line hM ?_ ?_) h))))))) <;> decide
 
 def choose (e : Stmt) : Nat → List (String × Tm × Stmt) → Stmt
   | _, [] => e
@@ -177,7 +179,7 @@ def runLines (s s' : Stmt) : Stmt :=
   .loop (.lt P (x 34)) (.set 36 freeForm ;; .loop (.and (.lt P (x 34)) (.eq (x 36) (c 0))) s ;; .ite (.lt P (x 34)) s' .skip) ;;
   need (.eq P (x 34))
 
-theorem runLines_ok [Procs Pr] (h : Line M m0 s) (h' : Line M m0 s') (U : Upto M m0 p0 F n0 σ cs τ m l) (he : l 34 ≤ high) :
+theorem runLines_ok [Procs Pr] (h : cells M 0 ≠ 2 → Line M m0 s) (h' : Line M m0 s') (U : Upto M m0 p0 F n0 σ cs τ m l) (he : l 34 ≤ high) :
     Ends Pr k (runLines s s') (fun m' l' => (∃ cs τ, Upto M m0 p0 F n0 σ cs τ m' l') ∧ l' 40 = l 34 ∧ Stays l l') m l := by
   let J : Mem → Loc → Prop := fun m' l' => (∃ cs τ, Upto M m0 p0 F n0 σ cs τ m' l') ∧ Stays l l'
   have step : ∀ {k s m1 l1}, Line M m0 s → J m1 l1 → l1 40 < l1 34 → Ends Pr k s J m1 l1 := by
@@ -188,10 +190,13 @@ theorem runLines_ok [Procs Pr] (h : Line M m0 s) (h' : Line M m0 s') (U : Upto M
   refine wp_seq (wp_mono (wp_loop J ⟨⟨_, _, U⟩, fun _ _ => rfl⟩ ?_ fun _ _ h _ => h) ?_)
   · rintro k _ m1 l1 ⟨⟨cs, τ, U⟩, o⟩ _
     have o' : ∀ {v} y, y ≠ 36 → R.set l1 36 v y = l1 y := fun y hy => set_ne hy
-    refine wp_seq (wp_set (wp_seq (wp_mono (wp_loop J ⟨⟨cs, τ, { U with
+    refine wp_seq (wp_set (wp_seq (wp_mono (wp_loop (fun m' l' => J m' l' ∧ (cells M 0 = 2 → l' 36 = 2)) ⟨⟨⟨cs, τ, { U with
       pos := by rw [o' 40 (by decide)]; exact U.pos
-      good := U.good.scratch (fun _ _ _ => rfl) fun y hy => o' y (by omega) }⟩, fun y hy => (o' y (by omega)).trans (o y hy)⟩
-      (fun k _ m2 l2 j hc => step h j hc.1) fun _ _ j _ => j) ?_)))
+      good := U.good.scratch (fun _ _ _ => rfl) fun y hy => o' y (by omega) }⟩, fun y hy => (o' y (by omega)).trans (o y hy)⟩, fun h2 => ?_⟩
+      (fun k _ m2 l2 j hc => ?_) fun _ _ j _ => j.1) ?_)))
+    · rw [set_same]; exact (congrFun (U.good.nodes.like.trans U.good.like).cells 0).trans h2
+    · have h2 : cells M 0 ≠ 2 := fun e => by have h1 : l2 36 = 0 := hc.2; rw [j.2 e] at h1; exact absurd h1 (by decide)
+      exact wp_mono (step (h h2) j.1 hc.1) fun _ _ j => ⟨j, fun e => absurd e h2⟩
     exact fun m2 l2 j => wp_ite (fun hc => step h' j hc) fun _ => wp_skip j
   rintro m' l' ⟨⟨cs, τ, U⟩, o⟩
   refine wp_need fun h1 => ?_

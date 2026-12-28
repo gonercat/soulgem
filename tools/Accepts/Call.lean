@@ -124,6 +124,7 @@ def Sys.kernel (S : Sys) : Cpu.Kernel where
   pipe := S.pipe.map Bag.view
   reads := S.reads.map fun r => ⟨r.1, r.2, X86.bytesOf (S.file >>> (8 * r.1)) (S.got r.1 r.2)⟩
   reported := bytes S.out
+  args := [[]]
 
 structure Proc.Ok (e : Elf) (p : Proc) : Prop where
   mem : p.s.M.Ok 0 (2 ^ 64)
@@ -274,9 +275,9 @@ theorem calls_ok {x : Act} (hO : S.Ok e) (hf : S.procs[i]? = some p) (h : answer
         { S.kernel with reads := S.kernel.reads ++ [⟨p.s.reg 10, p.s.reg 2, X86.bytesOf (S.file >>> (8 * p.s.reg 10)) (S.got (p.s.reg 10) (p.s.reg 2))⟩] }, ?_, ?_⟩
       · simp only [Cpu.Calls, hv, State.rax, vreg, h0]
         rw [ends_of, show S.bag 0 = none from rfl]
-        refine ite_yes rfl ?_
+        refine ite_yes (by simp only [hv, State.rdi, vreg]; exact wreg h1) (ite_yes rfl ?_)
         unfold Cpu.ReadInput
-        refine ite_yes (by simp only [hv, State.rdi, State.rsi, State.rdx, vreg]; exact ⟨wreg h1, b3⟩) ?_
+        refine ite_yes (by simp only [hv, State.rdi, State.rsi, State.rdx, vreg]; exact ⟨.inl rfl, wreg h1, b3⟩) ?_
         simp only [hv, State.rsi, State.rdx, State.r10, vreg]
         refine ⟨X86.bytesOf (S.file >>> (8 * p.s.reg 10)) (S.got (p.s.reg 10) (p.s.reg 2)), [], _, _, ?_, back_ok (Nat.lt_of_le_of_lt h4 (lt 2)) ?_, .inl ⟨?_, rfl⟩⟩
         · simp only [X86.length_bytesOf, List.length_nil]; exact h4

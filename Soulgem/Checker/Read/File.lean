@@ -12,7 +12,7 @@ namespace Soulgem.Reader
 
 open R Json
 
-variable {Pr : Fn → Stmt} {k : Nat} {m M : Mem} {l : Loc} {ws : List Nat} {f : Nat → Nat}
+variable {Pr : Fn → Stmt} {k : Nat} {m M : Mem} {l : Loc} {ws : List Nat} {f : Src}
 
 def headT : Tm := .obj (.last "meta".toList (.obj
   (.more "exporter".toList (.obj (.more "name".toList .text (.last "version".toList .text)))
@@ -255,7 +255,7 @@ structure FileRead (M : Mem) (h : List Char) (s : Nat → List Char) (X : Nat �
   proof : ∀ i < declCount M, ∀ v, Cites M i v → τ.terms[v]? = some (w v)
   old : ∀ e < rd M .gl 36, ∃ t, Held M e t
   deep : Deep M
-  own : ∀ k < r, ∃ σ υ, Agree M (p k) σ ∧ RunRead M (p k) (p (k + 1)) (s k) σ υ (m k) ∧ X k υ ∧ υ.Le τ
+  own : ∀ k < r, ∃ σ υ σ₀, Ren (cells M) σ₀ σ ∧ Agree M (p k) σ ∧ RunRead M (p k) (p (k + 1)) (s k) σ υ (m k) ∧ X k υ ∧ υ.Le τ
 
 /-- If the header, the numbers and every run pass, the bytes are a file of the format. -/
 theorem file_ok {h : List Char} {H : List (String × Json)} {p : Nat → Point} {s : Nat → List Char} {X : Nat → State → Prop} {m : Nat → Mem} {r : Nat}
@@ -264,15 +264,15 @@ theorem file_ok {h : List Char} {H : List (String × Json)} {p : Nat → Point} 
     (hr : namesTo M (p r).name = lastName M + 1 ∧ (p r).level = levelCount M ∧ (p r).decl = declCount M ∧ (p r).frozen = rd M .gl 36)
     (placed : ∀ k < r, ∀ υ, X k υ → Placed M (p k).decl (p (k + 1)).decl) :
     ∃ f w τ, FileRead M h s X p m r f w τ := by
-  obtain ⟨τ, -, h1, h2, h3⟩ := runs_ok runs (h0 ▸ T.start)
+  obtain ⟨τ, τ₀, -, h1, R₀, h2, h3⟩ := runs_ok runs (h0 ▸ T.start) Ren.start
   obtain ⟨v, v1, v2⟩ := hh.version
   obtain ⟨w, d1, d2, d3⟩ := h2.decls
-  have placed : ∀ k < r, Placed M (p k).decl (p (k + 1)).decl := fun k hk => let ⟨_, υ, _, _, x, _⟩ := h3 k hk; placed k hk υ x
+  have placed : ∀ k < r, Placed M (p k).decl (p (k + 1)).decl := fun k hk => let ⟨_, υ, _, _, _, _, x, _⟩ := h3 k hk; placed k hk υ x
   have back := Placed.all (p := fun k => (p k).decl) placed (by rw [h0])
   rw [hr.2.2.1] at d1 d2 d3 back
-  refine ⟨⟨H, (List.range (declCount M)).map (declOf M w)⟩, w, τ, ⟨⟨H, τ.decls.toList⟩, ?_, rfl, d1 ▸ perm_of_back back⟩, ⟨v, v1, v2 _⟩, ?_, h2,
+  refine ⟨⟨H, (List.range (declCount M)).map (declOf M w)⟩, w, τ, ⟨⟨H, τ₀.decls.toList⟩, ?_, rfl, R₀.decls ▸ d1 ▸ perm_of_back back⟩, ⟨v, v1, v2 _⟩, ?_, h2,
     fun k hk => hr.2.2.1 ▸ Placed.mono (p := fun k => (p k).decl) placed (r - k) k (by omega), fun i hi => (back i hi).2 ▸ d3 _ (back i hi).1, fun e he => ?_, fun i hi => ?_, h3⟩
-  · exact Short.denotes_iff.mpr ⟨.ofList _, h, _, τ, by rw [String.toByteArray_ofList, List.utf8Encode_eq_toByteArray, List.data_toByteArray]; rfl,
+  · exact Short.denotes_iff.mpr ⟨.ofList _, h, _, τ₀, by rw [String.toByteArray_ofList, List.utf8Encode_eq_toByteArray, List.data_toByteArray]; rfl,
       by rw [String.toList_ofList, lines_line hh.line], hh.read, h1, rfl⟩
   · exact ⟨T.anonymous, fun i a b => nameWf_of (h2.names.valid i (by omega) (by omega)),
       fun i a b => levelWf_of (h2.levelsOk i (by omega) (by omega)), rfl, fun i hi => (back i hi).2 ▸ d2 _ (back i hi).1, T.first, T.last, T.small⟩

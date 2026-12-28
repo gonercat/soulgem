@@ -8,7 +8,7 @@ namespace Soulgem.GateW
 
 open RO
 
-infixr:60 " ;; " => Stmt.seq
+scoped infixr:60 " ;; " => Stmt.seq
 
 def v (x : Nat) : Exp := .var x
 def inc (x : Nat) : Stmt := .set x (.add (v x) (.lit 1))

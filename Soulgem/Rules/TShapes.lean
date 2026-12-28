@@ -16,22 +16,10 @@ open Lean (Name)
 open Inj
 open OwnTheory (Within Fits blockKey)
 
-theorem pj_mem {B : Block} {p : Projection} (hp : p ∈ B.projections) : ∃ f ∈ B.own, f.hasProj ∧ ∃ c ∈ f.ctors, ∃ i A, (B.types c)[i]? = some A ∧ p = pj B f c i A := by
-  rw [projections_eq] at hp
-  obtain ⟨f, hf, hp⟩ := List.mem_flatMap.1 hp
-  split at hp
-  · cases hp
-  · rename_i hh
-    obtain ⟨c, hc, hp⟩ := List.mem_flatMap.1 hp
-    obtain ⟨i, hi⟩ := List.mem_iff_getElem?.1 hp
-    simp only [pjs, List.getElem?_mapIdx, Option.map_eq_some_iff] at hi
-    obtain ⟨A, hA, rfl⟩ := hi
-    exact ⟨f, hf, by simpa using hh, c, hc, i, A, hA, rfl⟩
-
 theorem pj_const {d : Decl} {p : Projection} (hp : p ∈ d.projections) : p.typeName ∈ d.consts.map (·.name) := by
   cases d <;> first | cases hp; done | skip
   rename_i B
-  obtain ⟨f, hf, _, c, _, i, A, _, rfl⟩ := pj_mem hp
+  obtain ⟨f, hf, _, c, _, i, A, _, rfl⟩ := mem_projections.1 hp
   exact List.mem_map.2 ⟨⟨f.name, B.univs, pis B.params (B.famType f)⟩, List.mem_append_left _ (List.mem_append_left _ (List.mem_map.2 ⟨f, hf, rfl⟩)), rfl⟩
 
 variable {H : Name → Nat}
@@ -41,11 +29,7 @@ theorem names_env {S : Sig} {E : Env} {B : Block} (hS : S.consts = E.consts) (h 
   have h3 : ((E₃ S B).consts.map (·.name)).Nodup := by
     refine (List.Perm.map _ ?_).nodup_iff.1 h
     show ((B.typeConsts ++ B.ctorConsts ++ B.recConsts) ++ E.consts).Perm (B.recConsts ++ (B.ctorConsts ++ (B.typeConsts ++ S.consts)))
-    rw [hS]
-    have a1 := List.perm_append_comm (l₁ := B.typeConsts ++ B.ctorConsts) (l₂ := B.recConsts)
-    have a2 := List.perm_append_comm (l₁ := B.typeConsts) (l₂ := B.ctorConsts)
-    have a3 := (a1.trans (a2.append_left _)).append_right E.consts
-    simpa only [List.append_assoc] using a3
+    grind
   have h2 : ((E₂ S B).consts.map (·.name)).Nodup := h3.sublist ((List.sublist_append_right _ _).map _)
   exact ⟨h2.sublist ((List.sublist_append_right _ _).map _), h2, h3⟩
 
@@ -61,10 +45,7 @@ theorem pj_open {f : Family} (hf : f ∈ B.own) (hp : f.hasProj) {c : Ctor} (hc 
     J Ω B.univs ((B.types c).reverse ++ B.params.reverse) (.proj f.name i (mkv B f c)) (.var (c.fields.length - 1 - i)) (A.subst (wk (c.fields.length - i))) := by
   have hF := fullΩ hB hΩ hle hf hp hc
   have hi : i < c.fields.length := types_length (B := B) ▸ (List.getElem?_eq_some_iff.1 hA).1
-  have hq : ∀ j, j < c.fields.length → pjEqn B f c j ∈ Ω.eqns := fun j hj => hle.eqn _ (by
-    refine List.mem_append_left E.eqns (List.mem_append_left _ (List.mem_append_right _ ?_))
-    rw [projEqns_eq]
-    exact List.mem_flatMap.2 ⟨f, hf, by simp only [hp, Bool.not_true]; exact List.mem_flatMap.2 ⟨c, hc, List.mem_map.2 ⟨j, List.mem_range.2 hj, rfl⟩⟩⟩)
+  have hq : ∀ j, j < c.fields.length → pjEqn B f c j ∈ Ω.eqns := fun j hj => hle.eqn _ (List.mem_append_left E.eqns (List.mem_append_left _ (List.mem_append_right _ (mem_projEqns.2 ⟨f, hf, hp, c, hc, j, hj, rfl⟩))))
   obtain ⟨A', h1, h2, h3, h4⟩ := pjEqn_typed hF i hi fun j hj => hq j (by omega)
   cases hA.symm.trans h1
   exact eqn_open hF hi h2 (hq i hi) hA h3 h4
@@ -87,6 +68,11 @@ theorem new_of {E : Sig} {cs : List Const} (hn : ((TE.axs cs E).consts.map (·.n
   uniq c h d h' e := TE.name_inj' hn (List.mem_append_left _ h) (List.mem_append_left _ h') e
   ty c h := (hc c h).imp fun _ h => h
 
+theorem con_vars {E : Env} {B : Block} {t : Nat} {Con : TyD → Prop} (hB : TE.Blk H E B t Con) {f : Family} (hf : f ∈ B.own) {c : Ctor} : apps (.const c.name (Level.params B.univs)) (vars (ctD H B f c).tele.length 0) = TE.mkv B f c := by
+  have : (ctD H B f c).tele.length = B.params.length + c.fields.length := by simp [CtD.tele, ctD, tyD, TE.types_length]
+  rw [this, TE.mkv, TE.own_at (hB.bj.own f hf), LeanRules.Term.shift_wk, subst_apps, LeanRules.Term.lst_subst, ← apps_append]
+  exact congrArg (apps _) (LeanRules.Term.lst_add (τ := .var))
+
 section
 variable {E : Env} {B : Block} {t : Nat} {Con : TyD → Prop} (hB : TE.Blk H E B t Con) {Ω : Sig} (hΩ : SigOK Ω) (hle : (TE.sg H M (.induct B :: E)).Le Ω)
 include hB hΩ hle
@@ -95,10 +81,8 @@ theorem projs_mem {f : Family} (hf : f ∈ B.own) : ∀ p ∈ (tyD H B f).projs,
   by_cases h : f.hasProj
   · obtain ⟨c, hc⟩ := List.length_eq_one_iff.1 (hB.bj.proj f hf h).1
     rw [projs_pjs (hB.bj.own f hf) h hc] at hp
-    refine hle.proj _ (List.mem_append_left E.projections ?_)
-    show p ∈ B.projections
-    rw [TE.projections_eq]
-    exact List.mem_flatMap.2 ⟨f, hf, by simp only [h, Bool.not_true]; exact List.mem_flatMap.2 ⟨c, hc ▸ .head _, hp⟩⟩
+    obtain ⟨i, A, hA, rfl⟩ := TE.mem_pjs.1 hp
+    exact hle.proj _ (List.mem_append_left E.projections (TE.mem_projections.2 ⟨f, hf, h, c, hc ▸ .head _, i, A, hA, rfl⟩))
   · simp [TyD.projs, tyD, h] at hp
 
 theorem prjEq {f : Family} (hf : f ∈ B.own) {c : Ctor} (hc : c ∈ f.ctors) : PrjEq Ω (ctD H B f c) := fun Fs j A hF hA => by
@@ -108,13 +92,9 @@ theorem prjEq {f : Family} (hf : f ∈ B.own) {c : Ctor} (hc : c ∈ f.ctors) : 
   rw [hc'] at hc; cases List.mem_singleton.1 hc
   have h1 := (TE.pj_open hB hΩ.at (to_Ω hB hle) hf hp (hc' ▸ .head _) hA)
   have e1 : (ctD H B f c).tele.reverse = (B.types c).reverse ++ B.params.reverse := List.reverse_append
-  have e2 : apps (.const c.name (Level.params B.univs)) (vars (ctD H B f c).tele.length 0) = TE.mkv B f c := by
-    have : (ctD H B f c).tele.length = B.params.length + c.fields.length := by simp [CtD.tele, ctD, tyD, TE.types_length]
-    rw [this, TE.mkv, TE.own_at (hB.bj.own f hf), TE.shift_wk, subst_apps, TE.lst_subst, ← apps_append]
-    exact congrArg (apps _) (TE.lst_add (τ := .var))
-  rw [e, e1, TE.types_length, TE.shift_wk]
+  rw [e, e1, TE.types_length, LeanRules.Term.shift_wk]
   show J _ _ _ (.proj f.name j (apps (.const c.name (Level.params B.univs)) (vars (ctD H B f c).tele.length 0))) _ _
-  rw [e2]; exact h1
+  rw [con_vars hB hf]; exact h1
 end
 
 open Classical in
@@ -162,7 +142,7 @@ theorem parts_recs : (blockParts H E B).recs.map Parts.recC = B.recConsts := by
     simp only [Option.map_some, e]
     refine congrArg some (congrArg (Const.mk _ _) ?_)
     show pis (recD H B j f ls Ds B₀ g).tele _ = _
-    rw [recD_tele h, TE.recTy_eq, TE.mL_first, pis_instL]; rfl
+    rw [recD_tele h, TE.recTy_eq, TE.mL_first, LeanRules.Term.instL_pis]; rfl
 
 /-! ### Equations -/
 
@@ -182,38 +162,22 @@ theorem fields_some {f : Family} (hf : f ∈ B.own) (hp : f.hasProj) : (tyD H B 
   obtain ⟨c, hc⟩ := List.length_eq_one_iff.1 (hB.bj.proj f hf hp).1
   simp [tyD, hp, hc]
 
-theorem con_vars {f : Family} (hf : f ∈ B.own) {c : Ctor} : apps (.const c.name (Level.params B.univs)) (vars (ctD H B f c).tele.length 0) = TE.mkv B f c := by
-  have : (ctD H B f c).tele.length = B.params.length + c.fields.length := by simp [CtD.tele, ctD, tyD, TE.types_length]
-  rw [this, TE.mkv, TE.own_at (hB.bj.own f hf), TE.shift_wk, subst_apps, TE.lst_subst, ← apps_append]
-  exact congrArg (apps _) (TE.lst_add (τ := .var))
-
 theorem proj_shape {e : Eqn} (he : e ∈ B.projEqns) : ∃ f ∈ B.own, f.hasProj ∧ ∃ c ∈ f.ctors, ∃ i, i < (ctD H B f c).fields.length ∧ e = (ctD H B f c).prjEqn i := by
-  rw [TE.projEqns_eq] at he
-  obtain ⟨f, hf, he⟩ := List.mem_flatMap.1 he
-  split at he
-  · cases he
-  rename_i hh
-  obtain ⟨c, hc, he⟩ := List.mem_flatMap.1 he
-  obtain ⟨i, hi, rfl⟩ := List.mem_map.1 he
+  obtain ⟨f, hf, hh, c, hc, i, hi, rfl⟩ := TE.mem_projEqns.1 he
   have hl : (ctD H B f c).fields.length = c.fields.length := TE.types_length
-  refine ⟨f, hf, by simpa using hh, c, hc, i, hl ▸ List.mem_range.1 hi, ?_⟩
+  refine ⟨f, hf, hh, c, hc, i, hl ▸ hi, ?_⟩
   rw [CtD.prjEqn, hl]
   show _ = Eqn.mk _ (lams _ (.proj _ _ (apps (.const c.name (Level.params B.univs)) (vars (ctD H B f c).tele.length 0)))) _
   rw [con_vars hB hf]; rfl
 
 theorem eta_shape {e : Eqn} (he : e ∈ B.etaEqns) : ∃ f ∈ B.own, f.hasProj ∧ ∃ c ∈ f.ctors, e = (ctD H B f c).etaEqn := by
-  rw [TE.etaEqns_eq] at he
-  obtain ⟨f, hf, he⟩ := List.mem_flatMap.1 he
-  split at he
-  · cases he
-  rename_i hh
-  obtain ⟨c, hc, rfl⟩ := List.mem_map.1 he
-  refine ⟨f, hf, (hB.bj.eta f hf (by simpa using hh)).1, c, hc, ?_⟩
+  obtain ⟨f, hf, hh, c, hc, rfl⟩ := TE.mem_etaEqns.1 he
+  refine ⟨f, hf, (hB.bj.eta f hf hh).1, c, hc, ?_⟩
   have h0 := hB.bj.own f hf
   have hl : (ctD H B f c).fields.length = c.fields.length := TE.types_length
   rw [CtD.etaEqn, CtD.etaR, hl]
   show _ = Eqn.mk _ (lams (B.params ++ [(tyD H B f).over (Level.params B.univs)]) _) (lams (B.params ++ [(tyD H B f).over (Level.params B.univs)]) _)
-  rw [over_at h0, TE.etaEqn, TE.own_at h0 (c := c.name), TE.shift_wk, subst_apps, TE.lst_subst, ← apps_append]
+  rw [over_at h0, TE.etaEqn, TE.own_at h0 (c := c.name), LeanRules.Term.shift_wk, subst_apps, LeanRules.Term.lst_subst, ← apps_append]
   rfl
 
 /-- The projections of an element as arguments of the constructor. -/
@@ -230,8 +194,8 @@ theorem eta_args {f : Family} (hf : f ∈ B.own) (hp : f.hasProj) {c : Ctor} (hc
   have hΓ : CtxOK (TE.F₀ (TE.bsg H E B) B) B.univs (f.at B f.name :: B.params.reverse) := ⟨⟨_, hF.ty⟩, hF.pctx⟩
   have hw := SubEq.wk hE (Δ := [f.at B f.name]) (Γ := B.params.reverse) hΓ
   have hv := (SubEq.id hE hΓ).left 0 _ rfl
-  rw [LeanRules.Term.subst_var, TE.shift_wk] at hv
-  have h2 := TE.prs_args hF.toStruct (Nat.le_refl _) hF.below hw hv
+  rw [LeanRules.Term.subst_var, LeanRules.Term.shift_wk] at hv
+  have h2 := TE.prjs_args hF.toStruct (Nat.le_refl _) hF.below hw hv
   rw [List.take_of_length_le (by rw [TE.types_length]; exact Nat.le_refl _)] at h2
   have h1 := SubEq.args (Δ := B.params) (Θ := []) (τ := wk 1) (by simpa using hw)
   have h3 := h1.append (by rw [pushes_lst]; exact h2)
@@ -328,12 +292,11 @@ theorem parts_ok (hle : (TE.sg H M (.induct B :: E)).Le Ω) :
     rw [e]; exact recOK hB hf h hΩ hle
   case projs =>
     intro p hp
-    obtain ⟨f, hf, hh, c, hc, i, A, hA, rfl⟩ := TE.pj_mem hp
+    obtain ⟨f, hf, hh, c, hc, i, A, hA, rfl⟩ := TE.mem_projections.1 hp
     refine ⟨_, List.mem_map_of_mem hf, ?_⟩
     obtain ⟨c', hc'⟩ := List.length_eq_one_iff.1 (hB.bj.proj f hf hh).1
     rw [projs_pjs (hB.bj.own f hf) hh hc']
-    rw [hc'] at hc; cases List.mem_singleton.1 hc
-    exact List.mem_iff_getElem?.2 ⟨i, by simp [TE.pjs, hA]⟩
+    grind [TE.pjs]
   case eqns =>
     intro q hq
     have hqk := fun f hf c hc => hqk hq (f := f) hf (c := c) hc

@@ -49,8 +49,7 @@ theorem ext' {x y : M.V} (h : ∀ z, z ∈ x ↔ z ∈ y) : x = y := M.ext h
 
 theorem Small.mem {n} {C : M.V → Prop} (h : Small n C) {y} : y ∈ coll C ↔ C y := by
   have h' : ∃ b : M.V, ∀ y, y ∈ b ↔ C y := h.elim fun b hb => ⟨b, hb.2⟩
-  simp only [coll, h', dite_true]
-  exact h'.choose_spec y
+  grind [coll]
 
 theorem Small.coll_mem {n} {C : M.V → Prop} (h : Small n C) : coll C ∈ M.W n := by
   obtain ⟨b, hb, he⟩ := h
@@ -59,9 +58,7 @@ theorem Small.coll_mem {n} {C : M.V → Prop} (h : Small n C) : coll C ∈ M.W n
 
 theorem coll_eq {x : M.V} : coll (· ∈ x) = x := by
   have h' : ∃ b : M.V, ∀ y, y ∈ b ↔ y ∈ x := ⟨x, fun _ => .rfl⟩
-  apply ext'; intro z
-  simp only [coll, h', dite_true]
-  exact h'.choose_spec z
+  apply ext'; grind [coll]
 
 theorem mem_W_iff {n} {x : M.V} : x ∈ M.W n ↔ Small n (· ∈ x) :=
   ⟨fun h => ⟨x, h, fun _ => .rfl⟩, fun h => coll_eq (x := x) ▸ h.coll_mem⟩
@@ -115,9 +112,7 @@ theorem Small.or {C D : M.V → Prop} (h : Small n C) (h' : Small n D) : Small n
   obtain ⟨d, hd, h2⟩ := h'
   obtain ⟨a, ha, h3⟩ := small_two hn hc hd
   refine small_bUnion hn ha (F := fun x y => y ∈ x) (fun x hx => mem_W_iff.1 (mem_trans hn hx ha)) ?_
-  rintro y (hy | hy)
-  · exact ⟨c, (h3 _).2 (.inl rfl), (h1 _).2 hy⟩
-  · exact ⟨d, (h3 _).2 (.inr rfl), (h2 _).2 hy⟩
+  grind
 
 theorem small_nat {f : Nat → M.V} (hf : ∀ k, f k ∈ M.W n) : Small n fun y : M.V => ∃ k, y = f k :=
   M.count f hn hf
@@ -280,17 +275,14 @@ theorem small_ap {f x : M.V} (hn : n ≤ M.N) (hf : f ∈ M.W n) (hx : Top x) :
   by_cases h : ∃ y, Top y ∧ z = pair x y
   · obtain ⟨y, hy, rfl⟩ := h
     refine (small_one hn (mem_of_pair hn hx hy (mem_trans hn hz hf)).2).sub hn ?_
-    rintro y' ⟨_, hy', h⟩
-    exact (pair_inj hx hy hx hy' h).2.symm
+    grind [pair_inj]
   · exact (small_empty hn).sub hn fun y hy => h ⟨y, hy.2⟩
 
 theorem mem_ap {f x y : M.V} (hf : Top f) (hx : Top x) : y ∈ ap f x ↔ Top y ∧ pair x y ∈ f :=
   by rw [ap, ite_eq_left ⟨hf, hx⟩]; exact (small_ap (Nat.le_refl _) hf hx).mem
 
 theorem ap_mem {f x : M.V} (hn : n ≤ M.N) (hf : f ∈ M.W n) : ap f x ∈ M.W n := by
-  rw [ap]; split
-  · exact (small_ap hn hf ‹Top f ∧ Top x›.2).coll_mem
-  · exact empty_mem hn
+  grind [ap, small_ap, Small.coll_mem, empty_mem]
 
 theorem Top.ap {f x : M.V} (hf : Top f) : Top (ap f x) := ap_mem (Nat.le_refl _) hf
 
@@ -356,9 +348,7 @@ theorem small_data (hn : n ≤ M.N) {k : Nat} {vs : List M.V} (h : ∀ x ∈ vs,
     have hW := h x (List.mem_of_getElem? hx)
     refine small_bUnion hn hW (F := fun y z => z = pair (num (i + 1)) y)
       (fun y hy => small_one hn (pair_mem hn (num_mem hn _) (mem_trans hn hy hW))) ?_
-    rintro z ⟨x', hx', y, hy, rfl⟩
-    cases hx.symm.trans hx'
-    exact ⟨y, hy, rfl⟩
+    grind
   · exact (small_empty hn).sub hn fun z ⟨x, hx, _⟩ => hi ⟨x, hx⟩
 
 theorem data_mem (hn : n ≤ M.N) {k : Nat} {vs : List M.V} (h : ∀ x ∈ vs, x ∈ M.W n) :
@@ -389,9 +379,7 @@ theorem ap_data_succ {i : Nat} {x : M.V} (hx : vs[i]? = some x) : ap (data k vs)
     · have := num_inj (pair_inj (num_top _) ty (num_top 0) (.of_mem hy' (num_top k)) e).1
       omega
     · obtain ⟨e1, rfl⟩ := pair_inj (num_top _) ty (num_top _) (.of_mem hy' (h x' (List.mem_of_getElem? hx'))) e
-      cases num_inj e1
-      cases hx.symm.trans hx'
-      exact hy'
+      grind [num_inj]
   · exact ⟨.of_mem hy hW, (mem_data h).2 (.inr ⟨i, x, hx, y, hy, rfl⟩)⟩
 end
 

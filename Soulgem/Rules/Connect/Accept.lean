@@ -2,7 +2,7 @@ module
 
 public import Soulgem.Rules.Connect.OwnReads
 public import Soulgem.Rules.Connect.Connect
-public import Soulgem.Rules.Connect.WholeOk
+public import Soulgem.Rules.Connect.Generated
 
 /-! What a run shows of a block over the worlds of the rules gives the block of the rules. -/
 
@@ -18,9 +18,9 @@ open Soulgem.Rules Inj
 
 variable {Φ : Table} {H : Name → Nat} {V : LeanRules.Env} {M : Nat} {ps : List Name}
 
-theorem within_le (hE : ClosedEnv (TE.sg H M V)) (hK : TE.Keys H V) : (within Φ (TE.sg H M V)).Le (rules Φ V) where
-  sort h := (_root_.Main.back hE hK h.1).1
-  eq := fun ⟨_, h⟩ => (_root_.Main.back hE hK h).2
-  typed := fun ⟨_, h⟩ => ⟨_, (_root_.Main.back hE hK h).1⟩
+theorem within_le (hE : ClosedEnv (TE.sg H M V)) : (within Φ (TE.sg H M V)).Le (rules Φ V) where
+  sort h := (h.1.back hE).1
+  eq := fun ⟨_, h⟩ => (h.back hE).2.2
+  typed := fun ⟨_, h⟩ => ⟨_, (h.back hE).1⟩
 
 end Soulgem.Conn

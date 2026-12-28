@@ -139,10 +139,7 @@ theorem cod_prop (hA : J E n Γ A A (.sort l)) (hC : J E n (A :: Γ) C C (.sort 
   have h1 := R.inj.level hΓ (.pi hA hA hC) h
   refine .sortc hC trivial (level_zero fun v => ?_)
   have := eval_of h1 v
-  simp only [Level.eval] at this
-  split at this
-  · assumption
-  · exact Nat.le_zero.mp (Nat.le_trans (Nat.le_max_right _ _) (Nat.le_of_eq this))
+  grind [Level.eval]
 
 omit hΓ in
 theorem var_app (hΓ' : CtxOK E n (P :: Γ)) (h : J E n Γ x y (.pi P C)) : J E n (P :: Γ) (.app (x.shift 1 0) (.var 0)) (.app (y.shift 1 0) (.var 0)) C := by

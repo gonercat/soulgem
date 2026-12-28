@@ -264,8 +264,7 @@ theorem J.subst_of {S : Ctx → Ctx → (Nat → Term) → Prop} (hty : ∀ {Γ 
     intro Γ σ hs; have i2 := i2 hs; rw [inst_subst] at i2 ⊢; exact .zeta (i0 hs) (i1 hs) i2
   | lit _ ih => intro Γ σ hs; have ih := ih hs; rw [expand_subst] at ih ⊢; exact .lit ih
   | eqn hq hl hs hf _ _ i1 i2 =>
-    intro Γ σ h; have i1 := i1 h; have i2 := i2 h
-    rw [(hE.eqn _ hq _ _).1] at i1 ⊢; rw [(hE.eqn _ hq _ _).2] at i2 ⊢; exact .eqn hq hl hs hf i1 i2
+    grind [ClosedEnv.eqn, eqn]
 
 omit hE in
 theorem subst_up_shift {A : Term} {i : Nat} {σ : Nat → Term} : (A.shift (i + 1 + 1) 0).subst (up σ) = ((A.shift (i + 1) 0).subst σ).shift 1 0 := by
@@ -347,13 +346,7 @@ theorem SubEq.id {Γ : Ctx} (h : CtxOK E n Γ) : SubEq E n Γ Γ .var .var := by
   exact ⟨h, h1, h1, h1⟩
 
 omit hE in
-theorem inst_push {b a : Term} : b.inst a = b.subst (push a .var) := by
-  rw [inst_eq]; exact subst_congr fun i => by cases i <;> rfl
-
 omit hE in
-theorem up_inst {b a : Term} {σ : Nat → Term} : (b.subst (Term.up σ)).inst a = b.subst (push a σ) := by
-  rw [Inj.inst_up]; exact subst_congr fun i => by cases i <;> rfl
-
 omit hE in
 theorem SubEq.snoc {Γ Δ : Ctx} {σ σ' : Nat → Term} (h : SubEq E n Γ Δ σ σ') {A a a' : Term} (ha : J E n Γ a a (A.subst σ))
     (ha' : J E n Γ a' a' (A.subst σ')) (h2 : J E n Γ a a' (A.subst σ)) : SubEq E n Γ (A :: Δ) (push a σ) (push a' σ') := by
@@ -364,7 +357,7 @@ theorem SubEq.snoc {Γ Δ : Ctx} {σ σ' : Nat → Term} (h : SubEq E n Γ Δ σ
   | succ i => first | exact h.left i C hC | exact h.right i C hC | exact h.eq i C hC
 
 theorem J.inst {Γ : Ctx} {A a e e' T : Term} (hΓ : CtxOK E n Γ) (h : J E n (A :: Γ) e e' T) (ha : J E n Γ a a A) : J E n Γ (e.inst a) (e'.inst a) (T.inst a) := by
-  rw [inst_push, inst_push, inst_push]
+  rw [inst_eq, inst_eq, inst_eq]
   exact h.subst hE ((SubEq.id hE hΓ).snoc (by rw [subst_var]; exact ha) (by rw [subst_var]; exact ha) (by rw [subst_var]; exact ha))
 
 omit hE in
@@ -468,7 +461,7 @@ theorem J.subst_eq {Δ : Ctx} {e e' A : Term} (h : J E n Δ e e' A) :
 
 theorem J.inst_congr {Γ : Ctx} {A a a' e e' T : Term} (hΓ : CtxOK E n Γ) (h : J E n (A :: Γ) e e' T) (ha : J E n Γ a a' A) : J E n Γ (e.inst a) (e'.inst a') (T.inst a) := by
   have h1 := ha.regular hE hΓ
-  rw [inst_push, inst_push, inst_push]
+  rw [inst_eq, inst_eq, inst_eq]
   exact h.subst_eq hE ((SubEq.id hE hΓ).snoc (by rw [subst_var]; exact h1.2.1) (by rw [subst_var]; exact h1.2.2) (by rw [subst_var]; exact ha))
 
 /-- A context entry is replaced by an equal one. -/
@@ -544,7 +537,6 @@ theorem J.app_inv {Γ : Ctx} (hΓ : CtxOK E n Γ) {f a T : Term} (h : J E n Γ (
 theorem J.ap {Γ : Ctx} (hΓ : CtxOK E n Γ) {f f' a a' A B : Term} (hf : J E n Γ f f' (.pi A B)) (ha : J E n Γ a a' A) :
     J E n Γ (.app f a) (.app f' a') (B.inst a) := by
   obtain ⟨_, h⟩ := (hf.regular hE hΓ).1.ty nofun
-  obtain ⟨_, _, h1, h2⟩ := J.pi_inv hE hΓ h
-  exact .app h1 h2 hf ha
+  grind [pi_inv, app]
 end
 end Inj

@@ -39,14 +39,12 @@ local macro "steps " h:ident : tactic => `(tactic| simp only [Option.bind_eq_bin
 theorem NoAtoms.const (h : σ.NoAtoms) {v : Json} {k : Const} (hk : Short.readConst σ v = some k) : k.type.atoms = ∅ := by
   unfold Short.readConst at hk
   steps hk
-  obtain ⟨_, _, _, _, _, h1, rfl⟩ := hk
-  exact h.get h1
+  grind [get]
 
 theorem NoAtoms.binder (h : σ.NoAtoms) {v : Json} {q : Tree × Tree} (hq : Short.readBinder σ v = some q) : q.1.atoms = ∅ ∧ q.2.atoms = ∅ := by
   replace hq := Short.record_some hq
   steps hq
-  obtain ⟨_, _, _, _, _, _, _, h1, _, h2, rfl⟩ := hq
-  exact ⟨h.get h1, h.get h2⟩
+  grind [get]
 
 theorem NoAtoms.readTerm (h : σ.NoAtoms) {k : String} {v : Json} {t : Tree} (ht : Short.readTerm σ k v = some t) : t.atoms = ∅ := by
   unfold Short.readTerm at ht
@@ -60,9 +58,7 @@ theorem NoAtoms.readTerm (h : σ.NoAtoms) {k : String} {v : Json} {t : Tree} (ht
   case h_7 => obtain ⟨_, _, _, _, _, h1, _, h2, _, h3, rfl⟩ := ht; simp [Tree.atoms, h.get h1, h.get h2, h.get h3]
   case h_8 => obtain ⟨_, _, _, _, _, h1, rfl⟩ := ht; simp [Tree.atoms, h.get h1]
   case h_9 => obtain ⟨_, _, _, _, rfl⟩ := ht; rfl
-  case h_12 =>
-    obtain ⟨_, _, ht⟩ := ht
-    split at ht <;> first | exact h.get ht | cases ht
+  grind [get]
 
 theorem mapM_all {α β : Type} {g : α → Option β} {P : β → Prop} (hg : ∀ a b, g a = some b → P b) :
     ∀ {l : List α} {r : List β}, l.mapM g = some r → ∀ b ∈ r, P b := by
@@ -72,11 +68,7 @@ theorem mapM_all {α β : Type} {g : α → Option β} {P : β → Prop} (hg : �
   | cons a l ih =>
     intro r h
     simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
-    obtain ⟨x, h1, xs, h2, rfl⟩ := h
-    intro b hb
-    rcases List.mem_cons.mp hb with rfl | hb
-    · exact hg _ _ h1
-    · exact ih h2 b hb
+    grind
 
 theorem list_all {β : Type} {g : Json → Option β} {P : β → Prop} (hg : ∀ a b, g a = some b → P b) {j : Json}
     {r : List β} (h : j.list? g = some r) : ∀ b ∈ r, P b := by
@@ -86,20 +78,17 @@ theorem list_all {β : Type} {g : Json → Option β} {P : β → Prop} (hg : �
 theorem NoAtoms.indType (h : σ.NoAtoms) (a : Json) (b : IndType) (hb : Short.readIndType σ a = some b) : b.type.atoms = ∅ := by
   unfold Short.readIndType at hb
   steps hb
-  obtain ⟨_, h1, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := hb
-  exact h.const h1
+  grind [const]
 
 theorem NoAtoms.ctor (h : σ.NoAtoms) (a : Json) (b : Ctor) (hb : Short.readCtor σ a = some b) : b.type.atoms = ∅ := by
   replace hb := Short.record_some hb
   steps hb
-  obtain ⟨_, h1, _, _, _, _, _, _, _, _, _, _, rfl⟩ := hb
-  exact h.const h1
+  grind [const]
 
 theorem NoAtoms.rule (h : σ.NoAtoms) (a : Json) (b : Rule) (hb : Short.readRule σ a = some b) : b.rhs.atoms = ∅ := by
   replace hb := Short.record_some hb
   steps hb
-  obtain ⟨_, _, _, _, _, h3, rfl⟩ := hb
-  exact h.get h3
+  grind [get]
 
 theorem NoAtoms.recursor (h : σ.NoAtoms) (a : Json) (b : Recursor) (hb : Short.readRecursor σ a = some b) :
     b.type.atoms = ∅ ∧ ∀ r ∈ b.rules, r.rhs.atoms = ∅ := by
@@ -134,17 +123,10 @@ theorem NoAtoms.readDecl (h : σ.NoAtoms) {k : String} {v : Json} {d : Decl} (hd
 
 theorem NoAtoms.line {j : Json} (hs : Short.readLine σ j = some τ) (h : σ.NoAtoms) : τ.NoAtoms := by
   rcases Short.readLine_some hs with ⟨_, _, d, h1, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨i, _, _, _, _, h1, rfl⟩
-  · refine ⟨h.terms, fun d' hd => ?_⟩
-    rcases Array.mem_push.mp hd with hd | rfl
-    · exact h.decls _ hd
-    · exact h.readDecl h1
+  · grind [mk, terms, decls, readDecl]
   · exact ⟨h.terms, h.decls⟩
   · exact ⟨h.terms, h.decls⟩
-  · refine ⟨fun j t ht => ?_, h.decls⟩
-    rw [Std.HashMap.getElem?_insert] at ht
-    split at ht
-    · cases ht; exact h.readTerm h1
-    · exact h.terms j t ht
+  grind [mk, decls, readTerm, terms]
 
 end State
 
@@ -172,26 +154,11 @@ theorem File.proper {f : File} {Φ : Table} (h : ∀ d ∈ f.decls, d.NoAtoms) (
         · exact key _ (h3 x hx).1 _ (.head _)
       · exact key _ (h3 r hr).1 _ (.tail _ (List.mem_map.mpr ⟨u, hu, rfl⟩))
     | _ =>
-      rcases hP.mem_lines.mp hx with ⟨i, hi, ls, h1, h2⟩ | ⟨_, h2⟩
-      · cases i with
-        | plain c d p =>
-          cases h1
-          simp only [List.mem_singleton, Prod.mk.injEq] at h2
-          obtain ⟨-, rfl⟩ := h2
-          obtain ⟨d', hd, h3⟩ := List.mem_flatMap.mp (File.mem_safe.mp hi)
-          have h4 := Decl.infos_statement h3
-          simp only [RawDecl.statement, Option.some.injEq, Prod.mk.injEq] at h4
-          refine key _ hi t ?_
-          simp only [RawDecl.trees, List.mem_cons, List.not_mem_nil, or_false] at ht
-          simp [Info.trees]
-          grind
-        | type t' =>
-          simp only [Info.lines] at h1
-          split at h1
-          · obtain ⟨b', h3, rfl⟩ := Option.map_eq_some_iff.mp h1
-            simp at h2
-          · cases h1; cases h2
-        | _ => cases h1; cases h2
-      · cases h2
+      cases hP.source hx with
+      | plain hd h3 =>
+        have h4 := Decl.infos_statement h3
+        simp only [RawDecl.statement, Option.some.injEq, Prod.mk.injEq] at h4
+        refine key _ (File.mem_safe.mpr (List.mem_flatMap.mpr ⟨_, hd, h3⟩)) t ?_
+        grind [RawDecl.trees, Info.trees]
 
 end Soulgem

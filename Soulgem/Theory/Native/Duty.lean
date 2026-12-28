@@ -155,13 +155,7 @@ def orderDuties (H : Holes) (c : Name) : List Duty :=
 def nameSet (cs : List Name) : List Name := cs.foldr (fun c r => if c ∈ r then r else c :: r) []
 
 theorem mem_nameSet {a : Name} {cs : List Name} : a ∈ nameSet cs ↔ a ∈ cs := by
-  induction cs with
-  | nil => rfl
-  | cons c cs ih =>
-    show a ∈ (if c ∈ nameSet cs then nameSet cs else c :: nameSet cs) ↔ _
-    split <;> rename_i h
-    · rw [List.mem_cons, ← ih]; exact ⟨.inr, fun h' => h'.elim (fun e => e ▸ h) id⟩
-    · simp [ih]
+  induction cs <;> grind [nameSet]
 
 /-- The names whose duties the values of `c` rest on. -/
 def usesOf (c : Name) : List Name :=

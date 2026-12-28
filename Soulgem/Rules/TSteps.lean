@@ -2,7 +2,9 @@ module
 
 public import Soulgem.Rules.TBack
 public import Soulgem.Rules.TQuot
-public import Soulgem.Rules.THts
+public import Soulgem.Rules.Heights
+public import Soulgem.Rules.ThreeAxioms
+public import Soulgem.Rules.Connect.TermSub
 import all Init.Prelude
 
 /-! From the premises of the rules and their costs to typed equality, one declaration after the other. -/
@@ -18,7 +20,21 @@ namespace TE
 open LeanRules LeanRules.Term
 open Lean (Name)
 open Inj
-open OwnTheory (HTb DEb key blockKey Within Fits BlockCosts BlockCost DeclCosts Costs TeleB)
+open OwnTheory
+
+/-- The heights of what a declaration adds: the constructors and recursors of a block have one height, and so have the quotient constants. -/
+def LevelD (H : Name → Nat) : Decl → Prop
+  | .induct B => (∀ f ∈ B.own, H f.name ≤ H (blockKey B)) ∧ ∀ c ∈ B.ctorConsts ++ B.recConsts, H c.name = H (blockKey B)
+  | .quot o => ∀ c ∈ Quot.consts o, H c.name = H `Quot
+  | _ => True
+
+def Heights (H : Name → Nat) (E : Env) : Prop := ∀ d ∈ E, LevelD H d
+
+theorem typeConst_mem {B : Block} {f : Family} (hf : f ∈ B.own) :
+    (⟨f.name, B.univs, .pis B.params (B.famType f)⟩ : Const) ∈ (Decl.induct B).consts :=
+  List.mem_append_left _ (List.mem_append_left _ (List.mem_map.2 ⟨f, hf, rfl⟩))
+
+theorem name_mem {d : Decl} {E : Env} (hd : d ∈ E) {c : Const} (hc : c ∈ d.consts) : c ∈ E.consts := List.mem_flatMap.2 ⟨d, hd, hc⟩
 
 /-! ### The constant whose height an equation has -/
 
@@ -71,32 +87,13 @@ theorem LevelD.eqn {q : Eqn} (hq : q ∈ B.iotaEqns ++ B.projEqns ++ B.etaEqns) 
       obtain ⟨hf, _⟩ := allCtors_mem (List.mem_of_getElem? h1)
       simp only [eqnName, headName_first, headName_lams, headName_apps]
       exact hL.2 _ (List.mem_append_right _ (recConst_eq hf))
-    · rw [projEqns_eq] at hq
-      obtain ⟨f, hf, hq⟩ := List.mem_flatMap.1 hq
-      split at hq
-      · cases hq
-      · obtain ⟨c, hc, hq⟩ := List.mem_flatMap.1 hq
-        obtain ⟨i, _, rfl⟩ := List.mem_map.1 hq
-        simp only [eqnName, pjEqn, headName_lams, headName, mkv, headName_apps, headName_at]
-        exact hL.con hf hc
-  · rw [etaEqns_eq] at hq
-    obtain ⟨f, hf, hq⟩ := List.mem_flatMap.1 hq
-    split at hq
-    · cases hq
-    · obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hq
-      simp only [eqnName, etaEqn, headName_lams, headName, headName_apps, headName_at]
-      exact hL.con hf hc
+    · rw [mem_projEqns] at hq
+      grind [eqnName, pjEqn, headName_lams, headName, mkv, headName_apps, headName_at, con]
+  · rw [mem_etaEqns] at hq
+    grind [eqnName, etaEqn, headName_lams, headName, headName_apps, headName_at, con]
 
 theorem LevelD.proj {p : Projection} (hp : p ∈ B.projections) : H (.str p.typeName "rec") = H (blockKey B) := by
-  rw [projections_eq] at hp
-  obtain ⟨f, hf, hp⟩ := List.mem_flatMap.1 hp
-  split at hp
-  · cases hp
-  · obtain ⟨c, _, hp⟩ := List.mem_flatMap.1 hp
-    obtain ⟨i, hi⟩ := List.mem_iff_getElem?.1 hp
-    simp only [pjs, List.getElem?_mapIdx, Option.map_eq_some_iff] at hi
-    obtain ⟨A, _, rfl⟩ := hi
-    exact hL.rec hf
+  obtain ⟨f, hf, _, _, _, _, _, _, rfl⟩ := mem_projections.1 hp; exact hL.rec hf
 end
 
 /-- A projection to a proof is that of a field of the only constructor. -/
@@ -113,7 +110,7 @@ theorem prf_mem {B : Block} {p : ProofProjection} (hp : p ∈ B.proofProjections
     simp only [List.getElem?_mapIdx, Option.map_eq_some_iff] at hi
     obtain ⟨A, hA, rfl⟩ := hi
     refine ⟨f, hf, hh.1.1, hh.1.2, c, hc, i, A, hA, ?_⟩
-    simp only [fam, prs_lst, wk]
+    simp only [fam, prjs_lst, wk]
 
 theorem Heights.keys {H : Name → Nat} {E : Env} (hL : Heights H E) (hP : ∀ B, .proofProjs B ∈ E → .induct B ∈ E) : Keys H E where
   proj d hd p hp := by
@@ -136,12 +133,17 @@ theorem Heights.keys {H : Name → Nat} {E : Env} (hL : Heights H E) (hP : ∀ B
 /-- The budget of a block: its height, and two more. -/
 abbrev bsg (H : Name → Nat) (E : Env) (B : Block) : Sig := sg H (H (blockKey B) + 2) E
 
+/-- The rule on recursion inside containers, with typed equality. -/
+def FollowsJ (E : Env) (S : Sig) (B : Block) : Prop := ∀ f ∈ B.nested, ∀ ls Ds, f.outer = some (ls, Ds) →
+  ∃ B₀, .induct B₀ ∈ E ∧ f.name ∈ B₀.names ∧ FollowsBy (fun Γ t t' => ∃ T, J (E₁ S B) B.univs Γ t t' T) B B₀ ls Ds
+
+/-- What a declaration of the rules is within the heights `H`. -/
 def DeclJ (H : Name → Nat) (E : Env) : Decl → Prop
-  | .axiom c n A | .opaque c n A _ | .theorem c n A _ => ConstTyped (sg H 0 E) ⟨c, n, A⟩
-  | .def c n A e => ConstTyped (sg H 0 E) ⟨c, n, A⟩ ∧ J (sg H (H c + 2) E) n [] e e A
+  | .axiom c n A => ConstTyped (sg H 0 E) ⟨c, n, A⟩
+  | .def c n A e | .opaque c n A e | .theorem c n A e => ConstTyped (sg H 0 E) ⟨c, n, A⟩ ∧ J (sg H (H c + 2) E) n [] e e A
   | .quot o => .induct eqBlock ∈ E ∧ (∀ c ∈ Quot.consts o, H c.name = H `Quot) ∧ H `Eq ≤ H `Quot
   | .proofProjs B => B.level.AlwaysProp ∧ .induct B ∈ E ∧ ∀ f ∈ B.own, f.outer = none
-  | .induct B => B.OK true E ∧ LevelD H (.induct B) ∧ ∃ t, BlockJ E (bsg H E B) t B ∧ ∃ Con, Ready (E₁ (bsg H E B) B) Con
+  | .induct B => B.OK true E ∧ LevelD H (.induct B) ∧ ∃ t, BlockJ E (bsg H E B) t B ∧ FollowsJ E (bsg H E B) B ∧ ∃ Con, Ready (E₁ (bsg H E B) B) Con
 
 variable {H : Name → Nat}
 
@@ -166,9 +168,12 @@ theorem TypedEnv.single {E : Env} (hT : TypedEnv H E) {d : Decl} {c : Const} (hc
     · exact (hT.eqn q h').mono le_cons
   · cases h' with
     | head =>
-      have : p ∈ Decl.projections (.induct B) := hp'
-      rw [hp] at this; cases this
+      grind [Decl.projections]
     | tail _ h' => exact let ⟨f, C, l, h⟩ := hT.proj B h' p hp'; ⟨f, C, l, h.mono le_cons⟩
+
+theorem keys_types {E : Env} (h : Keys H E) {B : Block} : Keys H (Block.typesEnv E B) := by
+  exact ⟨fun d hd p hp => (OwnTheory.mem_typesEnv hd).elim (h.proj d · p hp) fun e => (nomatch e.1 ▸ hp), fun d hd q hq => (OwnTheory.mem_typesEnv hd).elim (h.eqn d · q hq) fun e => (nomatch e.2.1 ▸ hq),
+    fun d hd p hp => (OwnTheory.mem_typesEnv hd).elim (h.prf d · p hp) fun e => (nomatch e.2.2 ▸ hp)⟩
 
 theorem eq_mem {E : Env} (h : .induct eqBlock ∈ E) : Q.eqConst ∈ E.consts := List.mem_flatMap.2 ⟨_, h, .head _⟩
 
@@ -203,8 +208,7 @@ theorem TypedEnv.quot {o : Bool} {E : Env} (hT : TypedEnv H E) (h : .induct eqBl
     · have h3 : c ∈ [Q.ck o 2, Q.ck o 3, Q.ck o 1, Q.ck o 0, Q.eqConst] := by
         have : c ∈ Quot.consts o := h
         rw [Q.consts_eq] at this
-        simp only [List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at this ⊢
-        rcases this with rfl | rfl | rfl | rfl <;> simp
+        grind
       exact ConstTyped.mono (E' := sg H k (.quot o :: E)) hs' (hK.mem c h3).2
     · exact (hT.const c h).mono le_cons
   · rcases List.mem_append.1 h with h | h
@@ -215,9 +219,7 @@ theorem TypedEnv.quot {o : Bool} {E : Env} (hT : TypedEnv H E) (h : .induct eqBl
 theorem types_nodup {S : Sig} {E : Env} {B : Block} (hS : S.consts = E.consts) (hN : ((Env.consts (.induct B :: E)).map (·.name)).Nodup) : ((E₁ S B).consts.map (·.name)).Nodup := by
   refine List.Nodup.sublist ?_ hN
   show ((B.typeConsts ++ S.consts).map _).Sublist (((B.typeConsts ++ B.ctorConsts ++ B.recConsts) ++ E.consts).map _)
-  rw [hS]
-  refine List.Sublist.map _ (List.Sublist.append ?_ (List.Sublist.refl _))
-  rw [List.append_assoc]; exact List.sublist_append_left _ _
+  grind
 
 theorem below_lams {Δ : Tele} {b : Term} : ∀ {k : Nat}, (∀ (i : Nat) (C : Term), Δ[i]? = some C → Below (k + i) C) → Below (k + Δ.length) b → Below k (lams Δ b) := by
   induction Δ with
@@ -248,7 +250,7 @@ theorem prf_closed {E : Env} (hT : TypedEnv H E) {B : Block} (hB : .induct B ∈
       obtain ⟨v, hv, rfl⟩ := ha
       show v < _; omega
   · refine below_subst h3 fun v hv => ?_
-    rw [prs_lst, List.length_append, List.length_singleton]
+    rw [prjs_lst, List.length_append, List.length_singleton]
     dsimp only
     split
     · show 0 < _; omega
@@ -264,19 +266,19 @@ theorem TypedEnv.proofs {E : Env} (hT : TypedEnv H E) {B : Block} (h : DeclJ H E
 /-- Everything that a declaration adds is typed. -/
 theorem TypedEnv.cons {E : Env} (hT : TypedEnv H E) {d : Decl} (h : DeclJ H E d) (hN : ((Env.consts (d :: E)).map (·.name)).Nodup) : TypedEnv H (d :: E) := by
   cases d with
-  | «axiom» c n A | «opaque» c n A e | «theorem» c n A e => exact hT.single (c := ⟨c, n, A⟩) rfl rfl rfl h nofun
+  | «axiom» c n A | «opaque» c n A e | «theorem» c n A e => exact hT.single (c := ⟨c, n, A⟩) rfl rfl rfl (by first | exact h.1 | exact h) nofun
   | «def» c n A e =>
     refine hT.single (c := ⟨c, n, A⟩) rfl rfl rfl h.1 fun q hq => ⟨by cases List.mem_singleton.1 hq; rfl, ?_⟩
     cases List.mem_singleton.1 hq
     have hw := (ok_axs hT.ok (cs := [⟨c, n, A⟩]) fun c' hc => by cases List.mem_singleton.1 hc; exact h.1).at (M := H c + 2)
     have hm := h.1.mono (le_axs (cs := [⟨c, n, A⟩]) (E := sg H 0 E))
-    have h1 := J.cst (E := axs [⟨c, n, A⟩] (sg H (H c + 2) E)) (Γ := []) hw (c := ⟨c, n, A⟩) (.head _) hm params_length scoped_params (params_fit (Nat.le_refl _))
+    have h1 := J.cst (E := axs [⟨c, n, A⟩] (sg H (H c + 2) E)) (Γ := []) hw (c := ⟨c, n, A⟩) (.head _) hm params_length Level.params_scoped (params_fit (Nat.le_refl _))
     rw [instL_params] at h1
     obtain ⟨l, h2⟩ := hm
     exact ⟨[], _, _, A, rfl, rfl, trivial, ⟨l, h2⟩, h1, h.2.mono le_axs, .const ⟨c, n, A⟩ _ [] [] A (.head _) rfl rfl rfl⟩
   | proofProjs B => exact hT.proofs h
   | quot o => exact hT.quot h.1 h.2.1 h.2.2 hN
   | induct B =>
-    obtain ⟨_, _, t, h1, _, h2⟩ := h
+    obtain ⟨_, _, t, h1, _, _, h2⟩ := h
     exact hT.block h1 h2.good (types_nodup rfl hN)
 end TE

@@ -82,12 +82,7 @@ theorem uses_ok {Q : Mem → Loc → Prop} : ∀ {js : List Nat} {done : List Na
           · obtain rfl := List.mem_singleton.mp hj
             rw [hr]; exact ⟨c0, d1, b11, fun _ => rfl⟩
         · have o : ¬ ¬ rd m .co (l₁ 8) = 0 := o
-          rw [a8] at o
-          rcases List.mem_append.mp hj with hj | hj
-          · obtain ⟨q0, q1, q2, q3⟩ := h3 (a10 ▸ h) j' hj
-            exact ⟨q0, q1, Nat.le_trans q2 d11, fun h => a7.trans (q3 h)⟩
-          · obtain rfl := List.mem_singleton.mp hj
-            rw [hr]; exact ⟨c0, d1, b11, fun h => absurd h o⟩
+          grind
       refine wp_seq (wp_ite (fun g => wp_set (last _ rfl c2 (Nat.le_refl _) (Nat.le_of_lt g) rfl rfl fun x hx => ?_)) fun g => wp_skip (last _ rfl h1 (Nat.le_of_not_lt g) (Nat.le_refl _) rfl rfl fun x hx => ?_))
       · simp only [set, show ¬ x = 11 by omega, show ¬ x = 8 by omega, ite_false]
       · simp only [set, show ¬ x = 8 by omega, ite_false]
@@ -213,8 +208,7 @@ theorem idsP_ok {Q : Mem → Loc → Prop} : ∀ (ks : List (Nat × Nat)) {m : M
         have : i % 2 ^ 32 ≠ k := fun q => (h'.resolve_left fun h => h rfl) (q ▸ .head _)
         exact rd_wr_ne _ _ _ (by omega)
       · exact rd_wr_col e ..
-    rw [show j' = j from one _ h' _ hp rfl]
-    have := K.lt k3; omega
+    grind [Known.lt]
 
 theorem litP_ok {Q : Mem → Loc → Prop} {k : Nat} {js : List Nat} {c : Cnd} (hk : k < 3) (hj : ∀ j ∈ js, j < 31) (hs : litUses k = js.map setName)
     (h : Cells C I M m) (hc : ∀ l', (∀ x, 12 ≤ x → l' x = l x) → c.holds m l' → ∀ t : Literal, t.kind = k → LitTyped C.B t)
@@ -257,9 +251,7 @@ theorem litP_ok {Q : Mem → Loc → Prop} {k : Nat} {js : List Nat} {c : Cnd} (
     obtain ⟨s1, s2⟩ := (K.saved j (hj j hj')).2 u0
     rw [h.col .ci (by decide) (by decide)] at u1 u2 u3
     rw [h.col .co (by decide) (by decide)] at u3
-    obtain ⟨t1, t2, t3⟩ := K.home _ s1 u1
-    rw [s2] at t1 t2 t3
-    exact ⟨t1, by omega, fun o => by have := u3 (t3.mp o); omega⟩
+    grind [Known.home]
 
 theorem Cells.id (h : Cells C I M m) {k j : Nat} (h' : (k, j) ∈ idPlaces) (h0 : rd m .gl k ≠ 0) : rd m .gl k ≤ lastName m ∧ nameOf m (rd m .gl k) = setName j := by
   have e := (h.ids k j h').resolve_left h0

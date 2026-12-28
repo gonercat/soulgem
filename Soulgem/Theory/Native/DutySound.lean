@@ -242,8 +242,7 @@ theorem op_value (hO : O.Ok) (hB : B.Facts) {j : Fn} (hj : j.hyps = 0) (hs : ter
   refine fun a b => .of_some fun hne => ?_
   have := (rows_of H hO hB).good S j a b 0 ⟨hne, hS, hK⟩ (by simp [hj]) (.sort .zero) (.sort .zero)
     (by simp [hj]) (by simp [hj])
-  rw [hs] at this
-  simpa [Tree.sub, at_] using this
+  grind [sub, at_]
 
 theorem ops_value (hO : O.Ok) (hB : B.Facts) {c : Name} (hK : Rests K c) :
     (∀ f, (c, f) ∈ natOps → Num₂ B {Φ.home c} (.const c []) f) ∧
@@ -308,16 +307,14 @@ theorem duties_array : ∀ d ∈ arrayDuties once, d.Holds B :=
 theorem duties_str : ∀ d ∈ strDuties, d.Holds B := duties_text H T _ (fun d h => by simp [duties, h]) (by decide +kernel)
 theorem duties_char : ∀ d ∈ charDuties O, d.Holds B := fun d h => H d (by simp [duties, h]) (T _ (by
   have : d.of = [`Char.ofNat, `String.ofList] := by
-    simp only [charDuties, List.mem_append, List.mem_cons, List.not_mem_nil, or_false, List.mem_map] at h
-    rcases h with (rfl | rfl) | ⟨r, -, rfl⟩ <;> rfl
+    grind [charDuties]
   rw [this]; simp [textKeys]))
 
 end
 
 theorem list_ty {cs : List Name} {A : Tree} (hA : A.atoms = ∅) (hS : Sees B S cs)
     (h : ∀ d ∈ listDuties cs A, d.Holds B) : ListTy B S A := by
-  simp only [listDuties, List.forall_mem_cons] at h
-  exact ⟨hA, hS.ty h.1, hS.ty h.2.1⟩
+  grind [listDuties, ListTy.mk, Sees.ty]
 
 section
 variable {once : Bool} {O : Holes} {K : List Name → Prop} (H : ∀ d ∈ duties O once, K d.of → d.Holds B) (T : Texts K) (hB : B.Facts)

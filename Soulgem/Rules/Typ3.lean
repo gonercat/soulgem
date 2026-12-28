@@ -143,7 +143,7 @@ theorem TyS.const_eq : S.Eq (.const T.name ls) (.const T.name ls) ((pis (Tele.in
   have hs {Γ : Ctx} : J E n Γ (.sort (T.level.inst ls)) (.sort (T.level.inst ls)) (.sort (T.level.inst ls).succ) :=
     .sort (Level.inst_scoped hT.ty.lvl hl.1 hl.2) (Level.inst_scoped hT.ty.lvl hl.1 hl.2) .rfl (hT.wl hl)
   obtain ⟨_, h⟩ := (hT.tele hl hl .rfl).1.tel.pis (hs (Γ := (Tele.instL T.tele ls).reverse ++ []))
-  have h1 : T.const.type.instL ls = pis (Tele.instL T.tele ls) (.sort (T.level.inst ls)) := pis_instL
+  have h1 : T.const.type.instL ls = pis (Tele.instL T.tele ls) (.sort (T.level.inst ls)) := LeanRules.Term.instL_pis
   exact hT.cl'.sub (h1 ▸ J.const hT.ty.mem hl.1 hl.2 hl.2 .rfl hl.3 (h1 ▸ h)) (Δ := []) (σ := .var) (σ' := .var) ⟨nofun, nofun, nofun⟩
 
 /-- The value of a type at typed arguments. -/
@@ -152,7 +152,7 @@ theorem TyS.app_code {as : List (D × Term)} (hc : ∀ a ∈ as, Coh a.1) (hn : 
     EnvOK S K (litV S K v) v (Tele.instL T.tele ls).reverse e.1 e.2 e.2 ∧ appD S (K T.name ls) as = T.code S v K ls e.1 e.2 := by
   have hs {Γ : Ctx} : J E n Γ (.sort (T.level.inst ls)) (.sort (T.level.inst ls)) (.sort (T.level.inst ls).succ) :=
     .sort (Level.inst_scoped hT.ty.lvl hl.1 hl.2) (Level.inst_scoped hT.ty.lvl hl.1 hl.2) .rfl (hT.wl hl)
-  have h1 : T.const.type.instL ls = pis (Tele.instL T.tele ls) (.sort (T.level.inst ls)) := pis_instL
+  have h1 : T.const.type.instL ls = pis (Tele.instL T.tele ls) (.sort (T.level.inst ls)) := LeanRules.Term.instL_pis
   have h2 := (appD_R hT.cl' hI hT.sig.closed (hT.tele hl hl .rfl).1.tel hs (hT.code_body hl hI) (EnvOK.nil (ρ := fun _ => bot) (σ := .var)) (hT.const_eq hl hI hV) (by simp [hn]) hc).2 hg
   have h3 := hV ls
   rw [h1] at h3
@@ -166,7 +166,7 @@ theorem TyS.app_fn {as : List (D × Term)} (hc : ∀ a ∈ as, Coh a.1) (h : ¬ 
     ∀ t, appD S (K T.name ls) as t → ∃ bs d u, t = .fn bs d u := by
   have hls := Level.inst_scoped hT.ty.lvl hl.1 hl.2
   have hs {Γ : Ctx} : J E n Γ (.sort (T.level.inst ls)) (.sort (T.level.inst ls)) (.sort (T.level.inst ls).succ) := .sort hls hls .rfl (hT.wl hl)
-  have h1 : T.const.type.instL ls = pis (Tele.instL T.tele ls) (.sort (T.level.inst ls)) := pis_instL
+  have h1 : T.const.type.instL ls = pis (Tele.instL T.tele ls) (.sort (T.level.inst ls)) := LeanRules.Term.instL_pis
   have h3 := hV ls
   rw [h1] at h3
   have hd := (hT.tele hl hl .rfl).1.tel

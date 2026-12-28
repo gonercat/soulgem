@@ -85,7 +85,7 @@ theorem motive_eq {j : Nat} {k : Nat × Nat} {f : Family} (h1 : (S.classes Φ b)
   obtain ⟨X, hX⟩ := typeIn_mv (ps' := ps') (rest := rest) F hl (D := S.np + j) (by omega) h
   obtain ⟨t', -, -, h4⟩ := tm_atEnd hX
   have h5 := h4 (r := fun _ => .pi (S.classAt Φ b ls (S.np + j + f.indices.length) k (varsAt (S.np + j + f.indices.length) (S.np + j) f.indices.length)) (.sort u)) .pi
-  rw [tele_shift_length, List.length_map] at h5
+  rw [Term.shift_length, List.length_map] at h5
   rw [DSkel.motiveAt]
   dsimp only
   rw [h.nindices, h5, tm, class_mv (rest := rest) F hl (by omega) h, varsAt_vars (by omega), tm, hu, instL_pis, List.map_append, tele_shift_instL, pis_append,
@@ -121,7 +121,7 @@ theorem minor_eq {m j c : Nat} {k : Nat × Nat} {f : Family} {C : Ctor} (h1 : (S
   have hr : (S.recFields k c).length = l.length := by rw [h4, List.length_map]
   obtain ⟨t', h7, ⟨g, h9⟩, h8⟩ := tm_atEnd (ctor_mv (ps' := ps') (rest := rest) F hl (D := S.np + (S.classes Φ b).length + m) (by omega) hC)
   have hK : (Tele.shift ((B.types C).map (·.instL (ls.map (lv ps') ++ rest))) (S.np + (S.classes Φ b).length + m - S.np) 0).length = q.nfields := by
-    rw [tele_shift_length, List.length_map, Block.types, List.length_mapIdx, hC.nfields]
+    rw [Term.shift_length, List.length_map, Block.types, List.length_mapIdx, hC.nfields]
   rw [hK] at h8 h9
   have hh : t'.headed := by
     obtain ⟨x, e1, e2⟩ := hC.ends
@@ -209,12 +209,7 @@ theorem before_eq {c : Tree → Tree → Tree} {d : Term → Term → Term} (hc 
     rw [h7, Block.minors, h8]
     refine List.ext_getElem? fun s => ?_
     simp only [List.getElem?_map, List.getElem?_zipIdx, List.getElem?_mapIdx, Option.map_map, Nat.zero_add]
-    cases hx : l[s]? with
-    | none => rfl
-    | some x =>
-      obtain ⟨k, c', j, f, C⟩ := x
-      obtain ⟨e1, e2, e3⟩ := h9 _ (List.mem_of_getElem? hx)
-      exact congrArg some (minor_eq F hl e1 e2 e3)
+    cases hx : l[s]? <;> grind [minor_eq]
   · rw [Block.motives]
     refine List.ext_getElem? fun j => ?_
     simp only [List.getElem?_map, List.getElem?_zipIdx, List.getElem?_mapIdx, Option.map_map, Nat.zero_add]
@@ -246,10 +241,10 @@ theorem recType_eq {j : Nat} {k : Nat × Nat} {f : Family} (h1 : (S.classes Φ b
   obtain ⟨t', -, -, h4⟩ := tm_atEnd hY
   have h5 := h4 (r := fun _ => .pi (S.classAt Φ b ls (S.np + X + f.indices.length) k (varsAt (S.np + X + f.indices.length) (S.np + X) f.indices.length))
     (.app ((S.motiveVar Φ b (S.np + X + f.indices.length + 1) k).apps (varsAt (S.np + X + f.indices.length + 1) (S.np + X) f.indices.length)) (.bvar 0))) .pi
-  rw [tele_shift_length, List.length_map] at h5
+  rw [Term.shift_length, List.length_map] at h5
   rw [h5, instL_pis, List.append_assoc, List.map_append, pis_append, List.map_append, pis_append, tele_shift_instL, show S.np + X - S.np = X by omega]
   refine congrArg (pis _) (congrArg (pis _) ?_)
-  rw [tm, class_mv (rest := rest) F hl (by omega) h, varsAt_vars (by omega), tm, tm_apps, tm_motiveVar h1, varsAt_vars (by omega), Inj.vars_succ, instL_apps,
+  rw [tm, class_mv (rest := rest) F hl (by omega) h, varsAt_vars (by omega), tm, tm_apps, tm_motiveVar h1, varsAt_vars (by omega), LeanRules.Term.vars_succ, instL_apps,
     List.map_append, vars_instL, apps_append]
   simp only [List.map_cons, List.map_nil, instL_apps, vars_instL, instL_shift, mv, pis, List.foldr, Term.instL, tm]
   simp only [apps, List.foldl]
@@ -283,7 +278,7 @@ theorem rule_eq {i j c : Nat} {k : Nat × Nat} {f : Family} {C : Ctor} {rn : Nat
   generalize B.fams.length + B.minors.length = X at *
   obtain ⟨t', -, -, h8⟩ := tm_atEnd (ctor_mv (ps' := ps') (rest := rest) F hl (D := S.np + X) (by omega) hC)
   have hK : (Tele.shift ((B.types C).map (·.instL (ls.map (lv ps') ++ rest))) (S.np + X - S.np) 0).length = q.nfields := by
-    rw [tele_shift_length, List.length_map, Block.types, List.length_mapIdx, hC.nfields]
+    rw [Term.shift_length, List.length_map, Block.types, List.length_mapIdx, hC.nfields]
   rw [hK] at h8
   rw [h8 .lam, instL_lams, List.map_append, lams_append, tele_shift_instL, hC.nfields, show S.np + X - S.np = X by omega]
   refine congrArg (lams _) (congrArg (lams _) ?_)

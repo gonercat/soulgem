@@ -11,20 +11,6 @@ set_option autoImplicit false
 
 namespace LeanRules.Term
 
-theorem nf_nf {t : Term} : t.nf.nf = t.nf := by
-  have h (l : Level) : l.nf.nf = l.nf := Level.nf_eq.2 (Level.eval_nf l)
-  induction t <;> simp_all [Term.nf]
-
-theorem nf_apps {f : Term} {as : List Term} : (f.apps as).nf = f.nf.apps (as.map nf) := by
-  induction as generalizing f with
-  | nil => rfl
-  | cons a as ih => exact ih
-
-theorem nf_pis {Δ : Tele} {b : Term} : (pis Δ b).nf = pis (Δ.map nf) b.nf := by
-  induction Δ with
-  | nil => rfl
-  | cons A Δ ih => exact congrArg (pi _) ih
-
 end LeanRules.Term
 
 namespace OwnTheory

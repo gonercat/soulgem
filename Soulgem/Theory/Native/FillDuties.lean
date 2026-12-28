@@ -72,13 +72,7 @@ theorem term_fill (j : Fn) : (term markers j).fillIn σ = term σ j := by
 
 theorem RT.fill (hσ : ∀ i, (σ i).atoms = ∅) {T T' : Nat → Tree} (hT : ∀ i, (T i).fillIn σ = T' i) (t : RT) :
     (t.tree (term markers) T).fillIn σ = t.tree (term σ) T' := by
-  induction t with
-  | var i | num n | zero => rfl
-  | succ t ih => simp only [RT.tree, Tree.fillIn, ih]
-  | call j a b c p q h1 h2 h3 =>
-    simp only [RT.tree]; rw [← term_fill (σ := σ) j]
-    refine Eq.trans (Tree.fill_sub hσ (fun k A => ?_) _) rfl
-    rw [Tree.fill_at]; simp only [List.map_cons, List.map_nil, h1, h2, h3, Tree.fillIn, hT]
+  induction t <;> simp_all [tree, fillIn, term_fill, fill_sub, fill_at]
 
 theorem NRow.types_fill (hσ : ∀ i, (σ i).atoms = ∅) (r : NRow) : (r.types (markers 0) (term markers)).map (Tree.fillIn σ) = r.types (σ 0) (term σ) := by
   have h := fun t => RT.fill (T := fun _ => .sort .zero) (T' := fun _ => .sort .zero) hσ (fun _ => rfl) t

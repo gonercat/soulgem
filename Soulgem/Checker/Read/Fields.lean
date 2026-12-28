@@ -247,7 +247,7 @@ theorem hint_iff {f j} (h : Enc f hintT ws j) : (∃ n : Nat, ws = [1, n] ∧ j 
     | 0, _ => exact .inr (.inl ⟨rfl, rfl⟩)
     | 1, _ => exact .inr (.inr ⟨rfl, rfl⟩)
 
-theorem Encs.split {f : Nat → Nat} : ∀ {t ws js}, Encs f t ws js →
+theorem Encs.split {f : Src} : ∀ {t ws js}, Encs f t ws js →
     ∃ wss : List (List Nat), ws = wss.flatten ∧ wss.length = js.length ∧
       ∀ i (h1 : i < wss.length) (h2 : i < js.length), Enc f t wss[i] js[i]
   | _, _, _, .nil => ⟨[], rfl, rfl, fun i h1 => absurd h1 (Nat.not_lt_zero i)⟩
@@ -296,7 +296,7 @@ theorem step_ok {S : Prop} (h43 : l' 43 + 1 = p + ws.length) (hp : p + ws.length
   refine wp_set ⟨rfl, ?_, hS, fun y hy => (set_ne (by omega)).trans (ho y hy)⟩
   rw [set_same]; simp only [x, c, Exp.eval]; omega
 
-variable {v : Val} {j : Json} {f : Nat → Nat}
+variable {v : Val} {j : Json} {f : Src}
 
 theorem word_ok {g : Cnd} {S : Prop} {w : Nat} (h43 : l 43 = p) (hp : p + [w].length < 2 ^ 32)
     (h : g.holds m l → S) : Ends Pr k (need g ;; step) (Past d p m l [w] S) m l :=

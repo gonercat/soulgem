@@ -20,28 +20,6 @@ open Inj (J)
 
 /-! ### The numbering of the levels of a recursor -/
 
-theorem level_inst_inst {L L' : List Level} (h : L'.length ≤ L.length) : ∀ {l : Level}, (l.inst L).inst L' = l.inst (L.map (·.inst L'))
-  | .zero => rfl
-  | .succ a => congrArg Level.succ (level_inst_inst h (l := a))
-  | .max a b | .imax a b => by simp only [Level.inst, level_inst_inst h (l := a), level_inst_inst h (l := b)]
-  | .param i => by
-    simp only [Level.inst, List.getElem?_map]
-    cases h1 : L[i]? with
-    | some l => rfl
-    | none =>
-      have := List.getElem?_eq_none_iff.1 h1
-      simp [Level.inst, List.getElem?_eq_none (Nat.le_trans h this)]
-
-theorem instL_twice {L L' : List Level} (h : L'.length ≤ L.length) : ∀ {t : Term}, (t.instL L).instL L' = t.instL (L.map (·.inst L'))
-  | .var _ | .lit _ => rfl
-  | .sort _ => congrArg Term.sort (level_inst_inst h)
-  | .const c ls => by
-    simp only [Term.instL, List.map_map]
-    exact congrArg _ (List.map_congr_left fun l _ => level_inst_inst h)
-  | .app a b | .lam a b | .pi a b => by simp only [Term.instL, instL_twice h (t := a), instL_twice h (t := b)]
-  | .letE a b c => by simp only [Term.instL, instL_twice h (t := a), instL_twice h (t := b), instL_twice h (t := c)]
-  | .proj _ _ a => by simp only [Term.instL, instL_twice h (t := a)]
-
 section
 variable {X : Inj.Sig} {Con : Inj.TyD → Prop} (R : TE.Ready X Con)
 include R
@@ -59,13 +37,12 @@ theorem first_eq {B : Block} {t t' T : Term} (h : Near X B.recUnivs ([]) t t') (
         rcases List.mem_cons.1 hl with rfl | hl
         · exact ⟨_, by omega, rfl⟩
         · obtain ⟨i, hi, rfl⟩ := List.mem_map.1 hl
-          have := List.mem_range.1 hi
-          exact ⟨i, by omega, rfl⟩
+          grind
       have hs : ∀ l ∈ (Level.param B.univs) :: Level.params B.univs, l.Scoped B.recUnivs := fun l hl => by
         obtain ⟨i, hi, rfl⟩ := hU l hl; exact hi
       have h1 := J.lv (E := X) (k := X.M) (Γ := []) R.cl R.typed.sig.lev (ls := (Level.param B.univs) :: Level.params B.univs) (by simp [Level.params, hu]) hs hs .rfl
         (TE.fits_param (Nat.le_refl _) fun l hl => (hU l hl).imp fun _ h => h.2) trivial ht
-      rw [instL_twice (by simp [TE.mfl, Level.params]), TE.mf_levels, Port.instL_id] at h1
+      rw [instL_instL (.inr (by simp [TE.mfl, Level.params])), TE.mf_levels, instL_params] at h1
       exact ⟨_, h1⟩
     · exact ⟨_, ht⟩
   exact ⟨_, (Near.eq R h trivial h0).first R.typed.sig⟩
@@ -94,7 +71,7 @@ theorem unfolds {Ht : Name → Nat} {M : Nat} {V : LeanRules.Env} (steps : TE.St
   have hq : (⟨k, .const c (Level.params k), v⟩ : LeanRules.Eqn) ∈ V.eqns := List.mem_flatMap.2 ⟨_, hd, .head _⟩
   obtain ⟨U, e, -⟩ := Soulgem.Rules.eqn_step R hΓ hq (k := Ht c + 2) rfl (typed.eqn _ hq) (Θ := []) (l := .const c (Level.params k)) (r := v) rfl rfl (fun _ _ => Term.noConfusion) l.len l.sc l.fit
     (as := []) trivial
-  have e2 : Inj.pushes Term.var ([] : List Term) = Term.var := rfl
+  have e2 : pushes Term.var ([] : List Term) = Term.var := rfl
   rw [e2, subst_var, subst_var, Term.instL, Inj.params_inst l.len] at e
   exact Eqv.at_ R hΓ ⟨_, e⟩ h
 
@@ -156,20 +133,19 @@ theorem respell_eq {V : LeanRules.Env} {X : Inj.Sig} {Con : Inj.TyD → Prop} (R
       have e2 : J X n Γ _ _ _ := .trans e1 (beta_eqv R hΓ (e1.regular R.cl hΓ).2.2)
       have e3 := Eqv.at_ R hΓ ⟨_, e2.ap R.cl hΓ td⟩ ht
       have e4 := beta_eqv R hΓ (e3.regular R.cl hΓ).2.2
-      have e5 : (((Term.var 1).subst (Term.up (inst1 Y))).inst d) = Y := by rw [inst_eq]; exact _root_.LeanRules.Term.shift1_inst1
+      have e5 : (((Term.var 1).subst (Term.up (push Y .var))).inst d) = Y := by rw [inst_eq]; exact LeanRules.Term.shift1_push.trans LeanRules.Term.subst_var
       have e6 : J X n Γ _ Y T := e5 ▸ e4
       exact .trans e3 (.trans e6 (ih (by simp only [size]; omega) hΓ hX (e6.regular R.cl hΓ).2.2))
 
 /-- A typed term has the same types when it is respelled. -/
 theorem respell_typed {o : Bool} {E : LeanRules.Env} (hE : Env.WF o E) {n : Nat} {Γ : Ctx} {t u T : Term} (h : Respell E n t u) (hΓ : CtxOK E n Γ) (ht : HasType E n Γ t T) :
     HasType E n Γ u T ∧ DefEq E n Γ t u := by
-  obtain ⟨H, hS, hT, hK⟩ := _root_.Main.data hE
-  obtain ⟨m, hm⟩ := _root_.Main.eqv_large hS hT hΓ (.refl ht) ht
+  obtain ⟨H, hS, hT, F⟩ := _root_.Main.data hE
+  obtain ⟨m, hm⟩ := _root_.Main.eqv_large F hΓ (.refl ht) ht
   obtain ⟨h1, h2⟩ := hm m (Nat.le_refl _)
-  have R := Inj.ready (M := m + 2) hS hT
+  have R := Inj.ready (M := m) hS hT
   have h3 := respell_eq R (unfolds hS hT) _ (Nat.lt_succ_self _) h1 h h2
-  have cl := (hT.at (m + 2)).closed
-  exact ⟨(_root_.Main.back cl hK (h3.regular R.cl h1).2.2).1, (_root_.Main.back cl hK h3).2⟩
+  exact (h3.back R.cl).2
 
 /-! ### Stored terms -/
 
@@ -189,8 +165,7 @@ theorem sim_respell {ps : List Name} {t u : Tree} (h : Soulgem.Sim (Annot Φ) t 
     obtain ⟨x, h4, h5⟩ := List.mem_flatMap.1 h3
     rcases List.mem_cons.1 h4 with rfl | h4
     · have h6 := Φ.home_of_declares hd (block_names H ▸ List.mem_map_of_mem h5 : d.name ∈ r.names)
-      rw [hh] at h6
-      rw [h6, hd] at h1; cases h1
+      grind
     · have h6 := T.only d (List.mem_flatMap.2 ⟨x, h4, h5⟩)
       rw [hh] at h6
       obtain ⟨A', h7⟩ := T.defs _ h6 qs A v h1

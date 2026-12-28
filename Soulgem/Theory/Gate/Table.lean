@@ -173,15 +173,7 @@ def typeOf (c : Name) : Option (List Name × Tree) :=
 theorem eq_of_shared {l : List (Name × RawDecl)} (h : (l.flatMap fun x => x.2.declares x.1).Nodup)
     {x y : Name × RawDecl} {c : Name} (hx : x ∈ l) (hy : y ∈ l) (hcx : c ∈ x.2.declares x.1)
     (hcy : c ∈ y.2.declares y.1) : x = y := by
-  induction l with
-  | nil => cases hx
-  | cons z l ih =>
-    rw [List.flatMap_cons, List.nodup_append] at h
-    rcases List.mem_cons.mp hx with rfl | hx' <;> rcases List.mem_cons.mp hy with rfl | hy'
-    · rfl
-    · exact absurd rfl (h.2.2 c hcx c (List.mem_flatMap.mpr ⟨y, hy', hcy⟩))
-    · exact absurd rfl (h.2.2 c hcy c (List.mem_flatMap.mpr ⟨x, hx', hcx⟩))
-    · exact ih h.2.1 hx' hy'
+  induction l <;> grind
 
 theorem mem_of_decl {c : Name} {d : RawDecl} (h : Φ.decl c = some d) : (c, d) ∈ Φ.lines := by
   obtain ⟨⟨c', d'⟩, h1, h2⟩ := Option.map_eq_some_iff.mp h
@@ -192,11 +184,7 @@ theorem mem_of_decl {c : Name} {d : RawDecl} (h : Φ.decl c = some d) : (c, d) �
 theorem home_of_mem {x : Name × RawDecl} (hx : x ∈ Φ.lines) {c : Name}
     (hc : c ∈ x.2.declares x.1) : Φ.home c = x.1 := by
   unfold home
-  cases h : Φ.lines.find? fun x => decide (c ∈ x.2.declares x.1) with
-  | none => exact absurd hc (by simpa using List.find?_eq_none.mp h x hx)
-  | some y =>
-    have h2 : c ∈ y.2.declares y.1 := by simpa using List.find?_some h
-    rw [eq_of_shared Φ.nodup (List.mem_of_find?_eq_some h) hx h2 hc]; rfl
+  cases h : Φ.lines.find? fun x => decide (c ∈ x.2.declares x.1) <;> grind [eq_of_shared, nodup]
 
 theorem home_of_declares {q c : Name} {d : RawDecl} (hd : Φ.decl q = some d)
     (hc : c ∈ d.declares q) : Φ.home c = q := Φ.home_of_mem (Φ.mem_of_decl hd) hc

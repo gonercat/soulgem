@@ -6,6 +6,18 @@ namespace Soulgem.X86
 
 open Cpu (Fetched Code)
 
+theorem addr_len (e : Elf) (off n : Nat) : e.addr off + .ofNat 64 n = e.addr (off + n) := plus_plus ..
+
+theorem addr_add (e : Elf) (off : Nat) (k : Cpu.Word) (h : 0 ≤ (off : Int) + k.toInt) : e.addr off + k = e.addr ((off : Int) + k.toInt).toNat := by
+  unfold Elf.addr BitVec.plus
+  rw [BitVec.add_assoc]
+  congr 1
+  apply BitVec.eq_of_toNat_eq
+  have := BitVec.toInt_eq_toNat_cond k
+  have := k.isLt
+  rw [BitVec.toNat_add, BitVec.toNat_ofNat, BitVec.toNat_ofNat]
+  split at * <;> omega
+
 structure Piece where
   at' : Nat
   N : Nat
@@ -30,26 +42,6 @@ theorem laid_ok {e : Nat} : ∀ {l : List Piece} {o : Nat} {pre : Bytes}, laid e
     rcases List.mem_cons.mp hq with rfl | hq
     · refine ⟨bytesIn l, by rw [← ha, ← hp, List.append_assoc, List.drop_left], by simp [length_bytesOf]; omega⟩
     · exact ih.2 q hq
-
-structure Chunk where
-  o : Nat
-  b : Blocks
-  p : Piece
-
-def glued : List Chunk → Blocks
-  | [] => .none
-  | [c] => c.b
-  | c :: d :: l => .node d.o c.b (glued (d :: l))
-
-theorem glued_all {P : Nat → Nat → Nat → Bool} : ∀ {l : List Chunk}, (∀ c ∈ l, c.b.all P = true) → (glued l).all P = true
-  | [], _ => rfl
-  | [c], h => h c (.head _)
-  | c :: d :: l, h => all_node (h c (.head _)) (glued_all (l := d :: l) fun x hx => h x (.tail _ hx))
-
-theorem chunks_ok {c : Code} {T : Blocks} {E : List Nat} {l : List Chunk} (ht : T = glued l) (hp : ∀ x ∈ l, Holds c x.p.at' x.p.N x.p.n)
-    (h : l.all (fun x => walkAll T E x.b x.p.N x.p.n x.p.at') = true) : isolated (readAt c) T E = true := by
-  have e : ∀ P, T.all P = (glued l).all P := fun P => by rw [ht]
-  exact (e _).trans (glued_all fun x hx => walk_all (hp x hx) (List.all_eq_true.mp h x hx))
 
 def chain : List Piece → Bytes
   | [] => .nil

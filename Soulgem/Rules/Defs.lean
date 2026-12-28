@@ -88,7 +88,7 @@ theorem DVal.app {P : Itp → Prop} {d : DC} {K : Itp} (hV : DVal S v K d) (hd :
   have hf := hl₁.3.mono hle.bud
   have h0 := (hd.tel.mono (hle.at (Nat.le_refl _))).instL hE.closed hE.lev hl.1 hl.2 hl.2 .rfl hf .nil
   have hr' := (hr.mono (hle.at (Nat.le_refl _))).instL hE.closed hE.lev hl.1 hl.2 hl.2 .rfl hf h0.2.ctx h0.2.var
-  have h1 : d.const.type.instL ls = pis (Tele.instL d.tele ls) (d.res.instL ls) := pis_instL
+  have h1 : d.const.type.instL ls = pis (Tele.instL d.tele ls) (d.res.instL ls) := LeanRules.Term.instL_pis
   obtain ⟨_, h2⟩ := h0.1.tel.pis hr'
   have h3 : S.Eq (.const d.name ls) (.const d.name ls) ((pis (Tele.instL d.tele ls) (d.res.instL ls)).subst .var) :=
     h1 ▸ hS.sub (Δ := []) (.const hm hl.1 hl.2 hl.2 .rfl hl.3 (h1 ▸ h2)) (σ := .var) (σ' := .var) ⟨nofun, nofun, nofun⟩
@@ -96,8 +96,7 @@ theorem DVal.app {P : Itp → Prop} {d : DC} {K : Itp} (hV : DVal S v K d) (hd :
   have h5 := hV ls
   rw [h1] at h5
   rw [subst_var] at h4
-  rw [h5]
-  exact ⟨by simpa using h4.1, h4.2.2⟩
+  grind
 
 /-! ### Values that do not change when constants are added -/
 

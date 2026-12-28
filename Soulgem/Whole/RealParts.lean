@@ -20,7 +20,7 @@ def startCounts : List (Nat × Nat) := [(0, 2), (1, 0), (2, 1), (3, 0), (4, 1), 
 def glE (k : Nat) : Exp := .load .gl (.lit k)
 
 def freshE : Cnd := startCounts.foldr (fun x c => .and (.eq (glE x.1) (.lit x.2)) c)
-  (R.claimGls.foldr (fun k c => .and (.eq (glE k) (.lit 0)) c) (.and (.and (.eq (glE 157) (glE 35)) (.and (.eq (glE 6) (glE 129)) (.eq (glE 7) (glE 130)))) (.and (.and (.not (.lt (glE 5) (.lit 4))) (.lt (glE 5) (.lit (2 ^ 32))))
+  (R.claimGls.foldr (fun k c => .and (.eq (glE k) (.lit 0)) c) (.and (.and (.eq (glE 157) (glE 35)) (.and (.eq (glE 6) (glE 129)) (.eq (glE 7) (glE 130)))) (.and (.and (.not (.lt (glE 5) (.lit 4))) (.lt (glE 5) (.lit (2 ^ 31))))
     (.and (.eq (.load .dw (.lit 0)) (.lit 0)) (.and (.eq (.load .vh (.lit 0)) (.lit 0)) (.eq (.load .vh (.lit 1)) (.lit (12 * 2 ^ 28))))))))
 
 structure Fresh (m : Mem) : Prop where

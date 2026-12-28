@@ -19,8 +19,7 @@ theorem baseAt_lift {D i : Nat} (hD : S.np ≤ D) (hi : i < S.np + b.types.lengt
   split
   · rw [Tree.lift_apps, varsAt_lift (by omega)]; rfl
   · rw [argsAt_varsAt (by omega), argsAt_varsAt (by omega)]
-    simp only [Tree.lift, Nat.not_lt_zero, ite_false]
-    congr 1; omega
+    grind [Tree.lift]
 
 theorem groupAt_lift (h : S.InstsOK Φ b) {D : Nat} (hD : S.np ≤ D) (n g : Nat) :
     (S.groupAt Φ b ls (D + n) g).params = (S.groupAt Φ b ls D g).params.map (·.lift n 0) := by

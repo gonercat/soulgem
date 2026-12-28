@@ -18,7 +18,7 @@ variable {X : Inj.Sig} {n : Nat}
 /-- Equal up to the spelling of levels, the levels of the second in scope. -/
 def Lev (n : Nat) (t u : Term) : Prop := t.EqUpToLevels u ∧ u.LScoped n
 
-theorem Lev.shift {t u : Term} {m k : Nat} (h : Lev n t u) : Lev n (t.shift m k) (u.shift m k) := ⟨eqL_shift h.1, All.shift h.2⟩
+theorem Lev.shift {t u : Term} {m k : Nat} (h : Lev n t u) : Lev n (t.shift m k) (u.shift m k) := ⟨eqL_shift_iff.2 h.1, All.shift h.2⟩
 
 theorem Lev.near {Γ : Ctx} {t u : Term} (h : Lev n t u) : Near X n Γ t u := .lev h.1 h.2
 theorem Lev.refl {t : Term} (h : t.LScoped n) : Lev n t t := ⟨LeanRules.Term.eqUp_refl, h⟩
@@ -33,7 +33,7 @@ theorem Near.insert (K : Inj.ClosedEnv X) {Ξ Γ Θ : Ctx} {t u : Term} (h : Nea
     Near X n ((Tele.shift Δ Ξ.length 0).reverse ++ (Ξ ++ Γ)) (t.shift Ξ.length Δ.length) (u.shift Ξ.length Δ.length) := by
   induction h with
   | conv h => rintro Δ rfl; exact .conv (h.insert K)
-  | lev h h' => exact fun _ => .lev (eqL_shift h) (All.shift h')
+  | lev h h' => exact fun _ => .lev (eqL_shift_iff.2 h) (All.shift h')
   | app _ _ h1 h2 => exact fun e => .app (h1 e) (h2 e)
   | @lam _ A _ _ _ _ _ h1 h2 =>
     intro Δ e
@@ -140,37 +140,14 @@ include N
 theorem BlockNear.nfams : B'.fams.length = B.fams.length := N.fams.1.symm
 
 theorem level_near : B'.motiveLevel = B.motiveLevel ∧ B.motiveLevel.Scoped B.recUnivs ∧ B'.recUnivs = B.recUnivs ∧ B'.recLevels = B.recLevels ∧ (∀ l ∈ B.recLevels, l.Scoped B.recUnivs) := by
-  have h : ∀ l ∈ Level.params B.univs, l.Scoped B.recUnivs := fun l hl => by
-    obtain ⟨i, hi, rfl⟩ := List.mem_map.1 hl
-    have := List.mem_range.1 hi
-    show i < B.recUnivs
-    unfold Block.recUnivs; split <;> omega
-  refine ⟨by simp [Block.motiveLevel, N.large, N.univs], ?_, by simp [Block.recUnivs, N.large, N.univs], by simp [Block.recLevels, N.large, N.univs], ?_⟩
-  · unfold Block.motiveLevel Block.recUnivs; split
-    · exact Nat.lt_succ_self _
-    · trivial
-  · unfold Block.recLevels; split
-    · next h' =>
-      intro l hl
-      rcases List.mem_cons.1 hl with rfl | hl
-      · simp [Block.recUnivs, h', Level.Scoped]
-      · exact h l hl
-    · exact h
+  grind [Level.params, Level.Scoped, recUnivs, Block.motiveLevel, BlockNear.large, BlockNear.univs, recLevels]
 
 theorem recName_near (j : Nat) : B'.recName j = B.recName j := by
   have h1 : B'.own.length = B.own.length := by simpa [Block.names] using congrArg List.length N.names
   have h2 := congrArg (fun l => l[j]?) N.names
   simp only [Block.names, List.getElem?_map] at h2
   unfold Block.recName
-  cases h3 : B.own[j]? with
-  | none =>
-    rw [h3] at h2
-    have h4 : B'.own[j]? = none := by simpa using h2
-    rw [h4]; simp only [N.names, h1]
-  | some f =>
-    rw [h3] at h2
-    obtain ⟨f', h4, h5⟩ := Option.map_eq_some_iff.1 h2
-    rw [h4]; simp only [h5]
+  cases h3 : B.own[j]? <;> grind [BlockNear.names]
 
 theorem lscoped_vars {k m : Nat} : ∀ t ∈ vars k m, t.LScoped n := fun a ha => by
   simp only [vars, List.mem_map] at ha; obtain ⟨i, -, rfl⟩ := ha; trivial

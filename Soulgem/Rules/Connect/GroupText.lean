@@ -41,8 +41,7 @@ theorem cutPis_pis {X : Term} : ∀ {Δ : Tele}, cutPis Δ.length (pis Δ X) = (
   | [] => by cases X <;> rfl
   | A :: Δ => by
     have := cutPis_pis (X := X) (Δ := Δ)
-    show cutPis (Δ.length + 1) (.pi A (pis Δ X)) = _
-    rw [cutPis, this]
+    grind [cutPis, pis]
 
 /-- A text that a scan cuts after `n` binders is a function type with `n` binders. -/
 theorem cut_text {ps : List Name} {n : Nat} {t g x : Tree} (h : t.cut n = some (g, x)) : ∃ Δ : Tele, Δ.length = n ∧ tm ps t = pis Δ (tm ps x) := by
@@ -55,9 +54,7 @@ section
 variable (H : Delivered (rules Φ E) D c r S F Ms Gs) (T : Built Φ E D)
 include H
 
-theorem self_levels : ∀ l ∈ selfLevels r.params, l.levelsIn r.params := fun l hl => by
-  obtain ⟨u, hu, rfl⟩ := List.mem_map.1 hl
-  simpa [RawLevel.levelsIn] using hu
+theorem self_levels : ∀ l ∈ selfLevels r.params, l.levelsIn r.params := by grind [RawLevel.levelsIn]
 
 /-- The levels and the arguments of a group, as terms. -/
 structure GroupOK (E' : LeanRules.Env) (k : Nat × Nat) : Prop where
@@ -109,22 +106,7 @@ theorem group_ok {p : Nat} {k : Nat × Nat} (hk : (S.classes Φ r)[p]? = some k)
         simp only [famOf, Family.at, List.map_map]
         congr 1
         refine List.map_congr_left fun t ht => ?_
-        rw [Function.comp_apply, tm_put0, instMany]
-        refine tm_agree fun i hi => ?_
-        have hi := ((H.facts.groups.insts g _ hJ).2.1.has t ht).reads i hi
-        rw [base_len H] at hi
-        have hl : (selves r S).length = r.types.length := by simp [selves]
-        unfold DSkel.baseAt
-        split
-        · next h =>
-          have hj : r.types.length - 1 - i < r.types.length := by omega
-          rw [List.getElem?_reverse (hl ▸ h), hl]
-          simp only [selves, List.getElem?_map, List.getElem?_eq_getElem hj, Option.map_some, Option.getD_some, tm_apps, tm, List.getD_eq_getElem?_getD]
-          rw [Port.varsAt_vars (by omega), Port.self, Port.params_of_nodup H.facts.names]; simp
-        · next h =>
-          rw [List.getElem?_eq_none (by simp [hl]; omega), Port.tm_argsAt, Port.varsAt_vars (by omega), hl]
-          simp only [Option.getD_none]
-          simp [vars, show i - r.types.length < S.params.length by omega]
+        exact (tm_base H hJ ht).symm
     · rw [hrec, P.record]; exact P.body.levels
 
 end
@@ -133,14 +115,6 @@ end
 theorem put_scoped {ps qs : List Name} {ls : List RawLevel} {as : List Tree} {t : Tree} (h1 : ∀ l ∈ ls, l.levelsIn ps) (h2 : ls.length = qs.length) (h3 : ∀ a ∈ as, a.levelsIn ps)
     (h : t.levelsIn qs) : (tm ps ((t.instL qs ls).put (argsAt as) 0)).LScoped ps.length :=
   Port.tm_lscoped (Tree.levelsIn_put (argsAt_levels h3) (Tree.levelsIn_instL h1 h2 h) 0)
-
-theorem pis_lscoped {n : Nat} {X : Term} : ∀ {Δ : Tele}, (pis Δ X).LScoped n → (∀ A ∈ Δ, A.LScoped n) ∧ X.LScoped n
-  | [], h => ⟨nofun, h⟩
-  | A :: Δ, h => have ⟨h1, h2⟩ := pis_lscoped (Δ := Δ) h.2; ⟨fun B hB => (List.mem_cons.1 hB).elim (· ▸ h.1) (h1 B), h2⟩
-
-theorem apps_lscoped {n : Nat} : ∀ {as : List Term} {f : Term}, (apps f as).LScoped n → f.LScoped n ∧ ∀ a ∈ as, a.LScoped n
-  | [], _, h => ⟨h, nofun⟩
-  | a :: as, f, h => have ⟨h1, h2⟩ := apps_lscoped (as := as) (f := .app f a) h; ⟨h1.1, fun b hb => (List.mem_cons.1 hb).elim (· ▸ h1.2) (h2 b)⟩
 
 section
 variable (H : Delivered (rules Φ E) D c r S F Ms Gs) (T : Built Φ E D)
@@ -161,8 +135,7 @@ theorem ctor_read {p i : Nat} {k : Nat × Nat} {f : Family} {q : Soulgem.Ctor} (
   have h7 := (ctor_levels G.record (List.mem_filter.1 hq').1).2
   have hn : f.name = t.name := by
     obtain ⟨k', o, a, e, h8, h9⟩ := fams_get H hf
-    cases hk.symm.trans h8
-    rw [h9]; simp [famOf, ht']
+    grind [famOf]
   have hl : (Port.grp S Φ r k.1).levels.length = q.params.length := G.nlevels.trans h3.symm
   have e : ctorText Φ r S k q = tm r.params (((((S.record Φ r k.1).rest q.type).instL q.params (Port.grp S Φ r k.1).levels).put (argsAt (Port.grp S Φ r k.1).params) 0)) := by
     rw [ctorText, DSkel.restIn, G.block]
@@ -178,9 +151,7 @@ theorem ctor_read {p i : Nat} {k : Nat × Nat} {f : Family} {q : Soulgem.Ctor} (
     rw [Port.tm_put]
     simp only [tm, Term.subst, upn_eq, h8]
     rw [ite_eq_right (by omega), Port.tm_argsAt, List.getElem?_reverse (by simp [G.nparams]; omega)]
-    simp only [List.length_map, G.nparams, Nat.zero_add]
-    rw [show (S.record Φ r k.1).nparams - 1 - ((S.record Φ r k.1).nparams + q.nfields - 1 - j - q.nfields) = j by omega, List.getElem?_eq_getElem (by simpa [G.nparams] using j3)]
-    simp
+    grind [GroupOK.nparams]
   · simp [h5, ht']
   · rw [e]; exact put_scoped G.levels hl G.params h7
   · rw [G.block, G.nparams]; exact ⟨h7, tm_below h2⟩
@@ -190,13 +161,6 @@ theorem ctor_read {p i : Nat} {k : Nat × Nat} {f : Family} {q : Soulgem.Ctor} (
       | nil => exact fun h => h
       | cons a l ih => exact fun h => ih (f := .app _ a) h
     exact this rfl
-
-omit H T in
-theorem pis_eqL_len {X Y : Term} : ∀ {Δ Δ' : Tele}, Δ.length = Δ'.length → (pis Δ X).EqUpToLevels (pis Δ' Y) → Pts EqUpToLevels Δ Δ' ∧ X.EqUpToLevels Y
-  | [], [], _, h => ⟨.nil, h⟩
-  | [], _ :: _, h, _ => by cases h
-  | _ :: _, [], h, _ => by cases h
-  | A :: Δ, B :: Δ', hl, h => have ⟨h1, h2⟩ := pis_eqL_len (Δ := Δ) (Δ' := Δ') (Nat.succ.inj hl) h.2; ⟨.cons h.1 h1, h2⟩
 
 /-- **The type of class `k`, read**: its indices are those of the block, up to the spelling of levels. -/
 theorem type_read {p : Nat} {k : Nat × Nat} {f : Family} (hk : (S.classes Φ r)[p]? = some k) (hf : (blockOf Φ r S F).fams[p]? = some f) :
@@ -227,7 +191,7 @@ theorem type_read {p : Nat} {k : Nat × Nat} {f : Family} (hk : (S.classes Φ r)
     obtain ⟨Δ, j9, j10⟩ := cut_text (ps := r.params) (Tree.cut_put (argsAt (Port.grp S Φ r k.1).params) (d := 0) (Tree.cut_instL (ps := qs) (ls := (Port.grp S Φ r k.1).levels) hx))
     rw [j10] at j7 j8
     rw [← hft, Block.famType] at j7
-    refine ⟨Δ, _, by rw [j6]; exact j10, by rw [j9, ht'], (pis_lscoped j8).1, (pis_eqL_len ?_ j7).1, ?_⟩
+    refine ⟨Δ, _, by rw [j6]; exact j10, by rw [j9, ht'], (all_pis.1 j8).1, (pis_eqL_len ?_ j7).1, ?_⟩
     · rw [j9, hfi, List.length_map, h4, ht']
     · rw [j5]; exact ⟨j2, j1, tm_below j3⟩
   obtain ⟨g, s⟩ := k

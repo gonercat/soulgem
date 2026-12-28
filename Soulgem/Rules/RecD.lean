@@ -48,12 +48,7 @@ theorem cont_sel {r : RuleD} {ls : List Level} {σ : Nat → Term} {us : List Te
               S.Eq u u ((A.instL ls).subst (pushes (R.out σ) (us.take i))) ∧ f X (.fldLab i (S.cls ((A.instL ls).subst (pushes (R.out σ) (us.take i))) u))) = fun _ _ => True :=
             funext fun X => funext fun _ => eq_true fun A u hA hu => (h ⟨A, u, hA, hu⟩).elim
           rw [this]; exact cont_const) r.F.length
-    have e : (fun (X : D) (_ : Tok) => ∀ (i : Nat) (A u : Term), r.F[i]? = some A → us[i]? = some u →
-        S.Eq u u ((A.instL ls).subst (pushes (R.out σ) (us.take i))) ∧ f X (.fldLab i (S.cls ((A.instL ls).subst (pushes (R.out σ) (us.take i))) u))) =
-        fun X _ => ∀ i, i < r.F.length → ∀ A u : Term, r.F[i]? = some A → us[i]? = some u →
-          S.Eq u u ((A.instL ls).subst (pushes (R.out σ) (us.take i))) ∧ f X (.fldLab i (S.cls ((A.instL ls).subst (pushes (R.out σ) (us.take i))) u)) :=
-      funext fun X => funext fun _ => propext ⟨fun h i _ => h i, fun h i A u hA => h i (List.getElem?_eq_some_iff.1 hA).1 A u hA⟩
-    rw [e]; exact key
+    grind
   · simp only [hd, ite_false]
     exact cont_const
 

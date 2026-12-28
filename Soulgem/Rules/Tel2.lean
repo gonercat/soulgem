@@ -52,11 +52,6 @@ theorem IsTel.mono {E' : Sig} (hE : E.Le E') : ∀ {Δ : Tele} {Γ : Ctx}, IsTel
 
 abbrev Tele.instL (Δ : Tele) (ls : List Level) : Tele := Δ.map (·.instL ls)
 
-theorem pis_instL {Δ : Tele} {C : Term} {ls : List Level} : (pis Δ C).instL ls = pis (Tele.instL Δ ls) (C.instL ls) := by
-  induction Δ with
-  | nil => rfl
-  | cons A Δ ih => show Term.pi _ (Term.instL ls (pis Δ C)) = _; rw [ih]; rfl
-
 theorem lams_instL {Δ : Tele} {C : Term} {ls : List Level} : (lams Δ C).instL ls = lams (Tele.instL Δ ls) (C.instL ls) := by
   induction Δ with
   | nil => rfl
@@ -199,8 +194,7 @@ theorem ret_cont {Δ : Tele} {as : List Term} : ∀ {J : D → Itp} {ρ : D → 
     | cons a as =>
       cases k with
       | zero =>
-        have (X : D) : xs X = [] := List.eq_nil_of_length_eq_zero (hk X)
-        simp only [this, List.zip_nil_left, ret]; exact ⟨hρ, _, fun _ => rfl⟩
+        simp_all [ret]
       | succ k =>
         have h1 (X : D) : xs X = ((xs X)[0]?).getD bot :: (xs X).tail := by
           have := hk X; cases h : xs X with

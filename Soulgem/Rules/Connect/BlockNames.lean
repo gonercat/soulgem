@@ -19,7 +19,7 @@ open Port (tm lv tm_lift)
 variable {Φ : Table} {D : Set Name} {c : Name} {r : RawBlock} {S F : DSkel} {Ms : List Nest} {Gs : Nat → List Tree} {E : LeanRules.Env}
 
 section
-variable (H : Delivered (rules Φ E) D c r S F Ms Gs)
+variable {Y : Judgements Φ} (H : Delivered Y D c r S F Ms Gs)
 include H
 
 theorem ctor_names : (blockOf Φ r S F).own.flatMap (·.ctors.map (·.name)) = r.ctors.map (·.name) := by

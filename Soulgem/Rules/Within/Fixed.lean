@@ -1,6 +1,5 @@
 module
 
-public import Soulgem.Rules.Within.BlockJ
 public import Soulgem.Rules.Connect.Accept
 public import Soulgem.Rules.OwnFile
 public import Soulgem.Checker.Blocks.RecSmall
@@ -39,11 +38,10 @@ theorem type_text {E : LeanRules.Env} {D : Set Name} (H : Delivered (rules Φ E)
     have h4 := H.facts.typing.own s R ix h1 h2
     refine ⟨Ds, ix, h4 ▸ hP, h2, h4 ▸ h1, ?_⟩
     rw [h4, H.facts.nindices s t ix ht h2, ← List.length_map (f := Prod.fst), Tree.foldr_cut] at h
-    simp only [Option.some.injEq, Prod.mk.injEq, Tree.sort.injEq] at h
-    exact h.2.symm
+    grind
   · rw [H.facts.nindices s t ix ht h2] at h; exact absurd h (h3.1 g l)
 
-theorem kLike_zero {E : LeanRules.Env} {D : Set Name} (T : Built Φ E D) (H : Delivered (rules Φ E) D c r S F Ms Gs) {s : Nat} {t : IndType} (ht : r.types[s]? = some t) (h : t.KLike r) (v : Nat → Nat) :
+theorem kLike_zero {E : LeanRules.Env} {D : Set Name} (H : Delivered (rules Φ E) D c r S F Ms Gs) {s : Nat} {t : IndType} (ht : r.types[s]? = some t) (h : t.KLike r) (v : Nat → Nat) :
     (blockOf Φ r S F).level.eval v = 0 := by
   show (lv r.params S.level).eval v = 0
   rcases h with h | ⟨l, ⟨g, h⟩, h1⟩
@@ -56,7 +54,7 @@ theorem kLike_zero {E : LeanRules.Env} {D : Set Name} (T : Built Φ E D) (H : De
       simp only [FlagsSyn, e] at h2
       have h3 := (h2.2.2.2.1 h).1
       rw [show (S.open_ (b := r)).level = S.level from RawLevel.subst_self _ _] at h3
-      exact (lv_zero (level_in T.books H)).1 h3 v
+      exact (lv_zero (level_in H)).1 h3 v
   · obtain ⟨_, _, -, -, -, rfl⟩ := type_text H ht h
     rw [lv_at]; exact h1 _
 
@@ -65,19 +63,19 @@ theorem fam_nindices {E : LeanRules.Env} {D : Set Name} (H : Delivered (rules Φ
   obtain ⟨ix, h1, h2⟩ := H.flat.indices s (0, s) (classes_own (List.getElem?_eq_some_iff.1 ht).1)
   simp [famOf, List.getD_eq_getElem?_getD, h1, h2, DSkel.typeAt, DSkel.record, ht]
 
-theorem level_prop {E : LeanRules.Env} {D : Set Name} (T : Built Φ E D) (H : Delivered (rules Φ E) D c r S F Ms Gs) (h : (blockOf Φ r S F).level.AlwaysProp) : LevelEq S.level .zero := by
-  have := (_root_.Soulgem.level_zero (us := selfLevels r.params) (by simp [selfLevels]) (fun v => ⟨v, fun p _ => congrArg (RawLevel.at v) (RawLevel.subst_self r.params (.param p))⟩) (level_in T.books H)).1
-    ((lv_zero (level_in T.books H)).2 h)
+theorem level_prop {E : LeanRules.Env} {D : Set Name} (H : Delivered (rules Φ E) D c r S F Ms Gs) (h : (blockOf Φ r S F).level.AlwaysProp) : LevelEq S.level .zero := by
+  have := (_root_.Soulgem.level_zero (us := selfLevels r.params) (by simp [selfLevels]) (fun v => ⟨v, fun p _ => congrArg (RawLevel.at v) (RawLevel.subst_self r.params (.param p))⟩) (level_in H)).1
+    ((lv_zero (level_in H)).2 h)
   rwa [RawLevel.subst_self] at this
 
 /-- The projections and the eta rule that the laws ask of a type are in the block. In format 3.1.0 a proposition with data has its projections in a declaration of its own. -/
-theorem flags_read {E : LeanRules.Env} {D : Set Name} (H : Delivered (rules Φ E) D c r S F Ms Gs) (T : Built Φ E D) (hd : Φ.decl c = some (.block r)) (hc : c ∉ D)
+theorem flags_read {E : LeanRules.Env} {D : Set Name} {Ht : Name → Nat} {M : Nat} (Q : Seen Φ Ht M E D c r S F Ms Gs)
     {s : Nat} {t : IndType} (ht : r.types[s]? = some t) (hv : t.flags.version = Φ.version) : let f := famOf Φ r S F none (projOf Φ r S F s t) (etaOf Φ r S F s t) s (0, s)
     (t.flags.projects → (r.ctorsOf t.name).length = 1 → f.indices = [] → f.hasProj ∨ Φ.version.legacy = true ∧ (blockOf Φ r S F).level.AlwaysProp ∧ ¬ t.Big r ∧ f.ctors.length = 1) ∧
       (t.HasEta r → f.hasEta) := by
   intro f
-  have c1 := own_ctors H ht (projOf Φ r S F s t) (etaOf Φ r S F s t)
-  have hz : f.indices.length = t.nindices := fam_nindices H ht
+  have c1 := own_ctors Q.rules ht (projOf Φ r S F s t) (etaOf Φ r S F s t)
+  have hz : f.indices.length = t.nindices := fam_nindices Q.rules ht
   cases e : t.flags with
   | v310 x =>
     constructor
@@ -88,17 +86,17 @@ theorem flags_read {E : LeanRules.Env} {D : Set Name} (H : Delivered (rules Φ E
       refine .inr ⟨by rw [← hv, e]; rfl, h4.1, ?_, c1.trans h1⟩
       rintro (h5 | ⟨g, l, h5, h6⟩)
       · simp [IndType.flag, e] at h5
-      · obtain ⟨_, _, -, -, -, rfl⟩ := type_text H ht (g := .sort .zero) (l := l) (by rw [h5, ← hz, h2]; rfl)
-        exact h6 (level_prop T H h4.1)
+      · obtain ⟨_, _, -, -, -, rfl⟩ := type_text Q.rules ht (g := .sort .zero) (l := l) (by rw [h5, ← hz, h2]; rfl)
+        exact h6 (level_prop Q.rules h4.1)
     · rintro (h1 | ⟨_, h1, h2 | ⟨h2, h3, h4⟩⟩)
       · simp [IndType.flag, e] at h1
       · simp [IndType.flag, e] at h2
       have h5 := List.eq_nil_of_length_eq_zero (hz.trans h3)
       refine (eta_310 e).2 ⟨(proj_310 e).2 ⟨c1.trans h2, h5, ?_⟩, h1⟩
       rcases h4 with ⟨l, ⟨g, h4⟩, h6⟩ | ⟨R, hR, h4⟩
-      · obtain ⟨_, _, -, -, -, rfl⟩ := type_text H ht h4
-        exact fun h => h6 (level_prop T H h.1)
-      · exact large_predicative H T hd hc (List.any_eq_true.2 ⟨R, hR, by simp [h4, (H.facts.record.type s t ht).1]⟩) ht e h5
+      · obtain ⟨_, _, -, -, -, rfl⟩ := type_text Q.rules ht h4
+        exact fun h => h6 (level_prop Q.rules h.1)
+      · exact large_predicative Q (List.any_eq_true.2 ⟨R, hR, by simp [h4, (Q.rules.facts.record.type s t ht).1]⟩) ht e h5
   | v320 i k p e' l =>
     refine ⟨fun h1 _ _ => .inl (by simpa [f, famOf, projOf, e, Flags.projects] using h1), ?_⟩
     rintro (h1 | ⟨⟨_, h1⟩, -⟩)
@@ -131,9 +129,7 @@ theorem recur_var {n k i : Nat} {t : Tree} {ψ : DForm} {ps : List Name} (h : t.
 theorem recur_pi {n k j : Nat} {A : Tree} {ψ : DForm} {ps : List Name} (h : (Tree.pi A (.bvar j)).Goes Φ n k ψ) (hj : j < k + 1 ∨ k + 1 + n ≤ j) : formOf ps n k ψ = none := by
   obtain ⟨-, ⟨rfl, -⟩ | ⟨φ, rfl, h'⟩⟩ := h.pi_inv
   · rfl
-  · have h1 := recur_var (ps := ps) (i := j) (k := k + 1) h' rfl hj
-    show (formOf ps n (k + 1) φ).map _ = none
-    rw [h1]; rfl
+  grind [recur_var, formOf]
 
 theorem tm_var {ps : List Name} {t : Tree} {i : Nat} (h : tm ps t = .var i) : t = .bvar i := by
   match t, h with
@@ -147,89 +143,64 @@ theorem foldr_inj {R : Tree} : ∀ {l l' : List Tree}, l.length = l'.length → 
   | [], [], _, _ => rfl
   | _ :: _, _ :: _, h, e => by cases (Tree.pi.inj e).1; rw [foldr_inj (Nat.succ.inj h) (Tree.pi.inj e).2]
 
-/-- `σ` is the replacement of the one variable for a type, below `p` fields. -/
-structure Cl (p : Nat) (σ : Nat → Term) : Prop where
-  low : ∀ v < p, σ v = .var v
-  at_ : ∀ j, σ p ≠ .var j
-  no : ∀ A B, ¬ (σ p).EqUpToLevels (.pi A B)
-  high : ∀ v > p, σ v = .var (v - 1)
-
-theorem Cl.up {p : Nat} {σ : Nat → Term} (h : Cl p σ) : Cl (p + 1) (Term.up σ) where
-  low v hv := by
-    cases v with
-    | zero => rfl
-    | succ v => simp [Term.up, h.low v (by omega), Term.shift]
-  at_ j e := by
-    cases e' : σ p with
-    | var i => exact h.at_ i e'
-    | _ => simp [Term.up, e', Term.shift] at e
-  no A B e := by
-    cases e' : σ p with
-    | pi A B => exact h.no A B (e' ▸ LeanRules.Term.eqUp_refl)
-    | _ => simp [Term.up, e', Term.shift, Term.EqUpToLevels] at e
-  high v hv := by
-    cases v with
-    | zero => omega
-    | succ v => simp only [Term.up, h.high v (by omega), Term.shift, Nat.not_lt_zero, ite_false, Term.var.injEq]; omega
-
-theorem Cl.var {p j : Nat} {σ : Nat → Term} (h : Cl p σ) {t : Term} (e : (t.subst σ).EqUpToLevels (.var j)) : t = .var (if j < p then j else j + 1) := by
-  cases t with
-  | var i =>
-    simp only [Term.subst] at e
-    rcases Nat.lt_trichotomy i p with h1 | rfl | h1
-    · rw [h.low i h1] at e; cases (e : i = j); rw [if_pos h1]
-    · cases e' : σ i <;> rw [e'] at e
-      · exact absurd e' (h.at_ _)
-      all_goals exact e.elim
-    · rw [h.high i h1] at e; cases (e : i - 1 = j); rw [if_neg (by omega)]; congr 1; omega
-  | _ => exact e.elim
-
-theorem Cl.pi {p i j : Nat} {σ : Nat → Term} (h : Cl p σ) {t : Term} (e : (t.subst σ).EqUpToLevels (.pi (.var i) (.var j))) :
-    t = .pi (.var (if i < p then i else i + 1)) (.var (if j < p + 1 then j else j + 1)) := by
-  cases t with
-  | pi A B => obtain ⟨e1, e2⟩ := e; rw [h.var e1, h.up.var e2]
-  | var v =>
-    simp only [Term.subst] at e
-    rcases Nat.lt_trichotomy v p with h1 | rfl | h1
-    · rw [h.low v h1] at e; exact e.elim
-    · exact absurd e (h.no _ _)
-    · rw [h.high v h1] at e; exact e.elim
-  | _ => exact e.elim
-
 theorem consts_foldr {t A : Tree} {a : Name} : ∀ {l : List Tree}, A ∈ l → a ∈ A.consts Φ → a ∈ (l.foldr .pi t).consts Φ
   | _ :: _, h, h1 => (List.mem_cons.1 h).elim (fun e => .inl (e ▸ h1)) fun h => .inr (consts_foldr h h1)
 
 def oneFam (n : Name) (ix : Tele) (C : LeanRules.Ctor) (p e : Bool) : Family := { name := n, indices := ix, ctors := [C], hasProj := p, hasEta := e }
 
-theorem cl_close {B : Block} {n : Name} {ix : Tele} {C : LeanRules.Ctor} {p e : Bool} (h : B.fams = [oneFam n ix C p e]) (k : Nat) : ∃ σ, Cl k σ ∧ ∀ A, B.close k A = A.subst σ := by
-  have hd : ∀ (as : List Term), (∀ j, apps (.const n (Level.params B.univs)) as ≠ .var j) ∧ ∀ A' B', ¬ (apps (.const n (Level.params B.univs)) as).EqUpToLevels (.pi A' B') := fun as => by
-    rcases as.eq_nil_or_concat with rfl | ⟨as, a, rfl⟩
-    · exact ⟨nofun, fun _ _ h => by exact h⟩
-    · simp only [apps, List.concat_eq_append, List.foldl_append, List.foldl_cons, List.foldl_nil]; exact ⟨nofun, fun _ _ h => by exact h⟩
-  refine ⟨_, ⟨fun v hv => if_pos hv, ?_, ?_, fun v hv => ?_⟩, fun A => rfl⟩
-  · intro j
-    simp only [h, List.length_singleton, Nat.lt_irrefl, ite_false, Nat.sub_self, List.getElem?_cons_zero, Nat.lt_add_one, ite_true, oneFam, Family.at, Inj.shift_apps, Term.shift]
-    exact (hd _).1 j
-  · intro A' B'
-    simp only [h, List.length_singleton, Nat.lt_irrefl, ite_false, Nat.sub_self, List.getElem?_cons_zero, Nat.lt_add_one, ite_true, oneFam, Family.at, Inj.shift_apps, Term.shift]
-    exact (hd _).2 A' B'
-  · simp only [h, List.length_singleton]
-    rw [if_neg (by omega)]
-    split
-    · rw [if_neg (by omega)]
-    · rfl
-
 section
-variable {B : Block} {n : Name} {ix : Tele} {C : LeanRules.Ctor} {p e : Bool} {A : Term} (k i j : Nat)
+variable {B : Block} {f : Family} (h : B.fams = [f]) (ho : f.outer = none) {k : Nat} {A : Term}
+include h ho
 
-theorem field_var (g : (B.close k A).EqUpToLevels (.var j)) (h : B.fams = [oneFam n ix C p e]) : A = .var (if j < k then j else j + 1) := by
-  obtain ⟨σ, s1, s2⟩ := cl_close h k
-  exact s1.var (s2 _ ▸ g)
+/-- The one variable for a type becomes the type; the others stay. -/
+theorem close_var {i : Nat} : B.close k (.var i) = if i < k then .var i else if i = k then apps (.const f.name (Level.params B.univs)) ((lst .var B.params.length).map (·.shift k 0)) else .var (i - 1) := by
+  rw [TE.close_eq, Term.subst, upn_eq]
+  split
+  · rfl
+  · split
+    · have := TE.clo_lt (B := B) (j := 0) (f := f) (by rw [h]; rfl)
+      subst i; rw [h] at this; rw [Nat.sub_self, show TE.clo B 0 = _ from this, TE.own_at ho, shift_apps]; rfl
+    · obtain ⟨j, rfl⟩ : ∃ j, i = j + 1 + k := ⟨i - k - 1, by omega⟩
+      have := TE.clo_ge (B := B) (v := j); rw [h] at this
+      rw [Nat.add_sub_cancel, show j + 1 = j + [f].length from rfl, this]; simp [Term.shift]
 
-theorem field_pi (g : (B.close k A).EqUpToLevels (.pi (.var i) (.var j))) (h : B.fams = [oneFam n ix C p e]) :
+theorem field_var {j : Nat} (g : (B.close k A).EqUpToLevels (.var j)) : A = .var (if j < k then j else j + 1) := by
+  cases A with
+  | var i =>
+    rw [close_var h ho] at g
+    split at g
+    · cases (g : i = j); rw [if_pos ‹_›]
+    · split at g
+      · obtain ⟨_, _, e, -⟩ := eqL_const_inv g; exact absurd e.symm (apps_ne (f := .const _ _) (X := .var _) nofun nofun)
+      · cases (g : i - 1 = j); rw [if_neg (by omega)]; congr 1; omega
+  | _ => exact g.elim
+
+theorem field_pi {i j : Nat} (g : (B.close k A).EqUpToLevels (.pi (.var i) (.var j))) :
     A = .pi (.var (if i < k then i else i + 1)) (.var (if j < k + 1 then j else j + 1)) := by
-  obtain ⟨σ, s1, s2⟩ := cl_close h k
-  exact s1.pi (s2 _ ▸ g)
+  cases A with
+  | pi A C =>
+    have e : C = _ := field_var h ho (k := k + 1) (by rw [TE.close_eq] at g ⊢; exact g.2)
+    rw [field_var h ho g.1, e]
+  | var =>
+    rw [close_var h ho] at g
+    split at g
+    · exact g.elim
+    · split at g
+      · obtain ⟨_, _, e, -⟩ := eqL_const_inv g; exact absurd e.symm (apps_ne (f := .const _ _) (X := .pi _ _) nofun nofun)
+      · exact g.elim
+  | _ => exact g.elim
+
+theorem close_self {ls : List Level} (g : (B.close 0 A).EqUpToLevels (.const f.name ls)) : A = .var 0 ∨ ∃ ls', A = .const f.name ls' := by
+  cases A with
+  | var i =>
+    rw [close_var h ho] at g
+    split at g
+    · exact g.elim
+    · split at g
+      · subst i; exact .inl rfl
+      · exact g.elim
+  | const m ls' => exact .inr ⟨ls', by rw [show m = f.name from g.1]⟩
+  | _ => exact g.elim
 end
 
 /-- What the block has for the field `f` that the record spells `A`. -/
@@ -266,8 +237,7 @@ theorem single {E : LeanRules.Env} {D : Set Name} (R : Delivered (rules Φ E) D 
     rw [b3] at e1
     have h5 := congrArg (Tree.cut (S.params.map Prod.fst).length) e1
     rw [Tree.foldr_cut, ← e2, Tree.foldr_cut] at h5
-    simp only [Option.some.injEq, Prod.mk.injEq] at h5
-    exact h5.2
+    grind
   have fam : (blockOf Φ r S F).own[0]? = some (famOf Φ r S F none p e 0 (0, 0)) := by simp [blockOf, ownFams, ht, hp, he]
   have e3 : famOf Φ r S F none p e 0 (0, 0) = { name := t.name, indices := (ix.map Prod.fst).map (tm r.params), ctors := (famOf Φ r S F none p e 0 (0, 0)).ctors, hasProj := p, hasEta := e } := by
     have h7 : famOf Φ r S F none p e 0 (0, 0) = ⟨(S.typeAt Φ r (0, 0)).name, (F.indices.getD 0 ([])).map fun x => tm r.params x.1, (famOf Φ r S F none p e 0 (0, 0)).ctors, none, p, e⟩ := rfl
@@ -277,8 +247,7 @@ theorem single {E : LeanRules.Env} {D : Set Name} (R : Delivered (rules Φ E) D 
   refine ⟨ix.map Prod.fst, (famOf Φ r S F none p e 0 (0, 0)).ctors, ?_, b4 ▸ b3, R.facts.record.nparams, by rw [List.length_map, R.facts.nindices 0 t ix t0 h2], by simp [famOf, hq0], fun i q C hq hC => ?_⟩
   · have e1 : ownFams Φ r S F = [famOf Φ r S F none p e 0 (0, 0)] := by simp [ownFams, ht, hp, he]
     have e2 : nestedFams Φ r S F = [] := by rw [nestedFams, List.drop_of_length_le (by simp [n1, ht])]; rfl
-    rw [blockOf, e1, e2, hv]
-    exact congrArg (fun f => ({ univs := r.params.length, params := S.params.map (fun x => tm r.params x.1), level := lv r.params S.level, own := [f], largeElim := lg } : Block)) e3
+    grind [blockOf]
   · have h5 := B.ctor 0 i t _ q C t0 fam hq hC
     refine ⟨h5.1, ?_, e3 ▸ h5.2, ?_⟩
     all_goals
@@ -346,15 +315,15 @@ theorem fixed_eq {p : Name} (h : r = eqRaw Φ.version p) : blockOf Φ r S F = eq
     cases (h6 : _ = _)
     simp [eqBlock, oneFam, eqRaw, List.head!, ← h7, ← h8, ← h9, tm, lv, RawBlock.params]
 
-theorem fixed_iff (T : Built Φ E D) (hd : Φ.decl c = some (.block r)) (hc : c ∉ D) (h : r = iffRaw Φ.version) : ∃ l, blockOf Φ r S F = OwnTheory.iffBlock l := by
+theorem fixed_iff {Ht : Name → Nat} {M : Nat} (Q : Seen Φ Ht M E D c r S F Ms Gs) (h : r = iffRaw Φ.version) : ∃ l, blockOf Φ r S F = OwnTheory.iffBlock l := by
   subst h
   generalize Φ.version = v at *
   have ec : (iffRaw v).ctorsOf (iffRaw v).types.head!.name = (iffRaw v).ctors := by simp [RawBlock.ctorsOf, iffRaw, List.head!]
   have ⟨h1, h2⟩ := flag_values (Φ := Φ) (r := iffRaw v) (S := S) (F := F) (s := 0) (t := (iffRaw v).types.head!) (i := false) (k := false) (p := true) (e := true) (l := true) rfl
     (fun hv => iff_of_true (by
       have h3 := List.eq_nil_of_length_eq_zero (fam_nindices R (s := 0) (t := (iffRaw v).types.head!) rfl (a := false) (e := false))
-      exact ⟨by rw [own_ctors R (s := 0) (t := (iffRaw v).types.head!) rfl, ec]; rfl, h3, large_predicative R T hd hc rfl (s := 0) (t := (iffRaw v).types.head!) (x := false) rfl (by subst hv; rfl) h3⟩) rfl) (.inl rfl)
-  clear T hd hc
+      exact ⟨by rw [own_ctors R (s := 0) (t := (iffRaw v).types.head!) rfl, ec]; rfl, h3, large_predicative Q rfl (s := 0) (t := (iffRaw v).types.head!) (x := false) rfl (by subst hv; rfl) h3⟩) rfl) (.inl rfl)
+  clear Q
   obtain ⟨ix, Cs, is, e, h2, h3, h4, h5, h6, h10⟩ := one R B (t := (iffRaw v).types.head!) (q := (iffRaw v).ctors.head!) rfl (by simp [RawBlock.ctorsOf, iffRaw, List.head!]) rfl h1 h2 (lg := true) rfl (g := _) (l := .zero) rfl
   rw [e] at h6 ⊢
   clear e B
@@ -371,12 +340,10 @@ theorem fixed_iff (T : Built Φ E D) (hd : Φ.decl c = some (.block r)) (hc : c 
     obtain ⟨A, ψ, a1, -, a2, a2'⟩ := h10 0 f rfl
     obtain ⟨A', ψ', a3, -, a4, a4'⟩ := h10 1 f' rfl
     obtain rfl : is = [] := List.eq_nil_of_length_eq_zero (by omega)
-    have t1 := field_pi (A := f.type) 0 1 1 g1 rfl
-    have t2 := field_pi (A := f'.type) 1 1 3 g2 rfl
+    have t1 := field_pi (A := f.type) (k := 0) (i := 1) (j := 1) rfl rfl g1
+    have t2 := field_pi (A := f'.type) (k := 1) (i := 1) (j := 3) rfl rfl g2
     have r1 : f.recur = none := by
-      obtain ⟨x, y, rfl, y1, y2⟩ := tm_pi (a1.symm.trans t1)
-      cases tm_var y2
-      rw [a2', recur_pi a2 (by simp)]
+      grind [tm_pi, tm_var, recur_pi]
     have r2 : f'.recur = none := by
       obtain ⟨x, y, rfl, y1, y2⟩ := tm_pi (a3.symm.trans t2)
       cases tm_var y2
@@ -406,15 +373,15 @@ theorem fixed_nonempty (T : Built Φ E D) {o : Bool} (hO : (blockOf Φ r S F).OK
     simp only [TE.nargs] at n1
     obtain ⟨A, ψ, a1, -, a2, a2'⟩ := h10 0 f rfl
     obtain rfl : is = [] := List.eq_nil_of_length_eq_zero (by omega)
-    have t1 := field_var (A := f.type) 0 0 g1 rfl
+    have t1 := field_var (A := f.type) (k := 0) (j := 0) rfl rfl g1
     have r1 : f.recur = none := by rw [a2', recur_var a2 (tm_var (a1.symm.trans t1)) (by simp)]
     obtain ⟨F1, l1, R1⟩ := f
     cases r1; cases t1
     have hC := hO.ctors 0 _ rfl _ (.head _)
-    have hΓ := ctorCtx_ok T.books.closed hO.level hO.params hO.indices (fun p a h => (hC.fields p a h).typed) 0
+    have hΓ := ctorCtx_ok T.ok.closed hO.level hO.params hO.indices (fun p a h => (hC.fields p a h).typed) 0
     have hf := (hC.fields 0 _ rfl).typed
     have hx (Γ : Ctx) (h : Γ[1]? = some (.sort (.param 0))) : HasType E (nonemptyRaw v q).params.length Γ (.var 1) (.sort (.param 0)) := .var h
-    have hl : LevelsEquiv ([l1]) ([.param 0]) := T.inj.sort hΓ (_root_.Laws.unique T.books T.regular T.inj hΓ hf (hx _ (by
+    have hl : LevelsEquiv ([l1]) ([.param 0]) := T.ok.sort hΓ (T.ok.unique hΓ hf (hx _ (by
       show some (tm _ a.1) = _
       rw [← h2]; simp [tm, lv, nonemptyRaw, RawBlock.params])) (.refl hf))
     have ⟨p1, p2⟩ := flag_values (Φ := Φ) (r := nonemptyRaw v q) (S := S) (F := F) (s := 0) key (fun _ => iff_of_false (fun h => h.2.2 (by
@@ -437,8 +404,7 @@ theorem fixed_false (h : r = falseRaw Φ.version) : blockOf Φ r S F = OwnTheory
   have h3 : 0 = S.params.length := h3
   obtain rfl : ix = [] := List.eq_nil_of_length_eq_zero h4
   obtain rfl : Cs = [] := List.eq_nil_of_length_eq_zero h5
-  rw [List.eq_nil_of_length_eq_zero h3.symm]
-  simp [OwnTheory.falseBlock, falseRaw, List.head!, lv, RawBlock.params]
+  grind [OwnTheory.falseBlock, falseRaw, List.head!, lv, RawBlock.params]
 
 omit R B in
 /-- A field that is the one variable for a type is recursive. -/
@@ -454,21 +420,6 @@ theorem recur_self {ψ : DForm} {ps : List Name} (h : (Tree.bvar 0).Goes Φ 1 0 
   | pi => cases e
   | const => cases e
   | step h _ => subst e; cases h
-
-omit R B in
-theorem close_self {B : Block} {n : Name} {ix : Tele} {Cs : List LeanRules.Ctor} {p e : Bool} {ls : List Level} {A : Term}
-    (h : B.fams = [{ name := n, indices := ix, ctors := Cs, hasProj := p, hasEta := e }]) (g : (B.close 0 A).EqUpToLevels (.const n ls)) : A = .var 0 ∨ ∃ ls', A = .const n ls' := by
-  cases A with
-  | var i =>
-    simp only [Block.close, Term.subst, h, List.length_singleton, Nat.not_lt_zero, ite_false, Nat.sub_zero] at g
-    cases i with
-    | zero => exact .inl rfl
-    | succ i =>
-      split at g
-      · rw [if_neg (by omega)] at g; exact g.elim
-      · exact g.elim
-  | const m ls' => exact .inr ⟨ls', by rw [show m = n from g.1]⟩
-  | _ => exact g.elim
 
 theorem fixed_nat (h : r = natRaw Φ.version) (hc : Φ.home `Nat = c) : ∃ l, blockOf Φ r S F = OwnTheory.natBlock l := by
   subst h
@@ -502,13 +453,13 @@ theorem fixed_nat (h : r = natRaw Φ.version) (hc : Φ.home `Nat = c) : ∃ l, b
     obtain ⟨ty, lv, rc⟩ := f
     cases (e0 : _ = `Nat.zero)
     cases (e1 : _ = `Nat.succ)
-    rcases close_self rfl t1 with h | ⟨ls, h⟩
+    rcases close_self (f := { name := `Nat, indices := _, ctors := _ }) (ls := _) rfl rfl t1 with h | ⟨ls, h⟩
     · cases (h : ty = _)
       cases tm_var (a1.symm : tm _ A = _)
       cases (a4.trans (recur_self a3) : rc = _)
       refine ⟨fun _ => lv, ?_⟩
       simp [OwnTheory.natBlock, natRaw, List.head!, Port.lv, RawBlock.params]
-    · cases (h : ty = _)
+    · obtain rfl : ty = .const `Nat ls := h
       refine absurd ?_ a2
       match A, a1 with
       | .const _ _, a1 => cases a1; exact hc.symm

@@ -46,6 +46,8 @@ inductive I
   | jmp (t : Nat)
   | call (t : Nat)
   | ret
+  | trap
+  | tick (a : Nat)
 deriving DecidableEq
 
 def Ad.to (a : Ad) : Cpu.Addr := ⟨.reg a.b.no, a.x.map fun p => (p.1.no, p.2 / 8), .ofNat 64 a.d, false⟩
@@ -89,12 +91,14 @@ def I.ins (c : I) (rel : Cpu.Word) : Cpu.Instr :=
   | .jmp _ => .jmp (.imm rel)
   | .call _ => .call (.imm rel)
   | .ret => .ret
+  | .trap => .ud2
+  | .tick a => .alu .sub 64 (.mem ⟨.none, none, .ofNat 64 a, false⟩) (.imm 1)
 
 def I.to : I → Option Nat
   | .jcc _ t | .jmp t | .call t => some t
   | _ => none
 
-variable {X : Ctx} {n i : Nat} {s : Cpu.State}
+variable {X : Ctx} {i : Nat} {s : Cpu.State}
 
 structure Is (X : Ctx) (i : Nat) (c : I) (len : Nat) (rel : Cpu.Word) : Prop where
   code : Cpu.fetch X.img X.e (X.pc i) = some (.op (c.ins rel) len)
@@ -104,7 +108,7 @@ structure Is (X : Ctx) (i : Nat) (c : I) (len : Nat) (rel : Cpu.Word) : Prop whe
 def At (X : Ctx) (i : Nat) (c : I) : Prop := ∃ len rel, Is X i c len rel
 
 theorem go {c : I} (h : At X i c) (k : ∀ rel, (∀ t, c.to = some t → X.pc (i + 1) + rel = X.pc t) → ∀ W, Fits X.e X.gs W →
-    Yields (c.ins rel).run W { s with pc := X.pc (i + 1) } fun _ t => X.From n t.pc t) : X.Sf (n + 1) i s := by
+    Yields (c.ins rel).run W { s with pc := X.pc (i + 1) } fun _ t => X.From t.pc t) : X.Sf i s := by
   obtain ⟨len, rel, h⟩ := h
   refine Safe.op h.code X.dead fun W hW t ht => k rel h.jump W hW () t ?_
   rw [← h.next]; exact ht
@@ -121,7 +125,7 @@ theorem sl_eq (d : Nat) : Cpu.Addr.at ⟨.reg 4, none, .ofNat 64 d, false⟩ s =
 
 def Opd.val (w : Nat) (s : Cpu.State) (v : Nat) : Opd → Prop
   | .r a => V s a % 2 ^ w = v
-  | .i n => n < 2 ^ 31 ∧ n = v
+  | .i n => n < 2 ^ 64 ∧ n % 2 ^ w = v
   | .m a => Has s.mem (a.at s) (w / 8) v
   | .sl d => Has s.mem (s.get .rsp + .ofNat 64 d) (w / 8) v
 
@@ -140,7 +144,7 @@ include hW
 theorem Yields.src (hw : w ≤ 64) (h : o.val w s v) (k : Q (.ofNat w v) s) : Yields (o.to.read w) W s Q := by
   cases o with
   | r a => exact .bind (.get (.pure (by rw [show (s.reg a.no).setWidth w = _ from of_num hw _ h]; exact k)))
-  | i n => obtain ⟨-, rfl⟩ := h; exact .pure (by rw [BitVec.setWidth_ofNat_of_le hw]; exact k)
+  | i n => obtain ⟨-, rfl⟩ := h; exact .pure (by rw [BitVec.setWidth_ofNat_of_le hw, show BitVec.ofNat w n = .ofNat w (n % 2 ^ w) by apply BitVec.eq_of_toNat_eq; simp]; exact k)
   | m a => exact .bind (.get (.load hW fun _ x hx => by rw [hx v (by rw [ad_eq]; exact h)]; exact k))
   | sl d => exact .bind (.get (.load hW fun _ x hx => by rw [hx v (by rw [sl_eq]; exact h)]; exact k))
 

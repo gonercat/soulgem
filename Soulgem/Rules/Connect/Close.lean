@@ -77,7 +77,7 @@ theorem openSub_put (i : Nat) : (openSub Φ r S F i).put (ownPut r.typeNames r.p
 theorem closed_put {t : Tree} : (t.put (openSub Φ r S F) 0).put (ownPut r.typeNames r.params S.np) 0 = t.put (S.flatPut F Φ r (S.nests Φ r)) 0 := by
   rw [Tree.put_put]; exact congrArg (fun W => Tree.put W 0 t) (funext (openSub_put H))
 
-variable (T : Built Φ E D) (hd : Φ.decl c = some (.block r)) (hc : c ∉ D)
+variable (hd : Φ.decl c = some (.block r)) (hc : c ∉ D)
 
 include hd hc in
 theorem openSub_clean (i : Nat) : c ∉ (openSub Φ r S F i).consts Φ := by
@@ -176,39 +176,38 @@ theorem open_nest {p g s i : Nat} {J : DInst} {b' : RawBlock} {B₀ : Block} {gF
     | none => rw [h3] at h; exact h
     | some a => rw [h3] at h; exact hk'.2 a (List.mem_reverse.1 (List.mem_of_getElem? h3)) h
 
-include T in
+end
+
+section
+variable {Ht : Name → Nat} {M : Nat} (Q : Seen Φ Ht M E D c r S F Ms Gs)
+include Q
+
 /-- The variables of the second block have their types once the containers are written out. -/
 theorem open_maps (C : LeanRules.Ctor) : Maps E r.params.length ((blockOf Φ r S F).ctorCtx C 0) (Own.ownCtx (blockOf Φ r S F)) fun i => tm r.params (openSub Φ r S F i) := by
-  have hm := fams_length H
+  have hm := fams_length Q.rules
   have ho : (blockOf Φ r S F).own.length = r.types.length := by simp [blockOf, ownFams]
-  have hol : r.types.length ≤ F.own.length := H.flat.count ▸ own_le H
+  have hol : r.types.length ≤ F.own.length := Q.rules.flat.count ▸ own_le Q.rules
   intro i A hA
   simp only [Block.ctorCtx, List.take_zero, List.map_nil, List.append_nil, List.reverse_append] at hA
   have out {k j : Nat} (hk : k + j + 1 = F.own.length) {X : Term} : ((X.shift k 0).shift (j + 1) 0).subst (fun i => tm r.params (openSub Φ r S F i)) = X.shift r.types.length 0 := by
     rw [shift_eq_subst, shift_eq_subst, shift_eq_subst, subst_subst, subst_subst]
     refine subst_congr fun j' => ?_
-    simp only [Nat.not_lt_zero, ite_false, Term.subst, openSub, show ¬ j' + k + (j + 1) < F.own.length by omega, tm]
-    congr 1; omega
+    grind [subst, openSub, tm]
   by_cases hi : i < F.own.length
   · rw [List.getElem?_append_left (by simpa [hm] using hi), List.getElem?_reverse (by simpa [hm] using hi)] at hA
     simp only [List.length_mapIdx, List.getElem?_mapIdx, hm, Option.map_eq_some_iff] at hA
     obtain ⟨f, hf, rfl⟩ := hA
     rw [out (by omega)]
-    rcases fams_from H hf with ⟨a, e, h1, h2, h3, h4⟩ | ⟨g, s, J, h1, h2, h3, -, h5, h6, h7, -⟩
+    rcases fams_from Q.rules hf with ⟨a, e, h1, h2, h3, h4⟩ | ⟨g, s, J, h1, h2, h3, -, h5, h6, h7, -⟩
     · simp only [openSub, hi, ite_true, h1, tm]
       have h5 : (Own.ownCtx (blockOf Φ r S F))[r.types.length - 1 - (F.own.length - 1 - i)]? = some (((blockOf Φ r S F).famType f).shift (F.own.length - 1 - i) 0) := by
-        rw [Own.ownCtx, List.reverse_append, List.getElem?_append_left (by simp [ho]; omega), List.getElem?_reverse (by simp [ho]; omega)]
-        simp only [List.length_mapIdx, ho, show r.types.length - 1 - (r.types.length - 1 - (F.own.length - 1 - i)) = F.own.length - 1 - i by omega, List.getElem?_mapIdx]
-        have : (blockOf Φ r S F).own[F.own.length - 1 - i]? = some f := by
-          rw [Block.fams, List.getElem?_append_left (by omega)] at hf; exact hf
-        rw [this]; rfl
+        grind [Own.ownCtx, fams]
       have h6 := HasType.var (E := E) (n := r.params.length) h5
       refine (congrArg (HasType _ _ _ _) ?_).mp h6
       rw [shift_eq_subst, shift_eq_subst, shift_eq_subst, subst_subst]
-      refine subst_congr fun j => ?_
-      simp only [Nat.not_lt_zero, ite_false, Term.subst]; congr 1; omega
-    · obtain ⟨b', B₀, gF, t, A, P⟩ := place T H h3 h6
-      have h8 := nest_typed H T hf h1 h3 P
+      grind [subst]
+    · obtain ⟨b', B₀, gF, t, A, P⟩ := place Q.built Q.rules h3 h6
+      have h8 := Q.nest_typed hf h1 h3 P
       rw [ho] at h8
       simp only [openSub, hi, ite_true, h1, h3, Option.map_some, Option.getD_some, tm_apps, tm]
       have : (recordOf Φ r J.head).typeNames.getD s .anonymous = gF.name := by
@@ -217,27 +216,24 @@ theorem open_maps (C : LeanRules.Ctor) : Maps E r.params.length ((blockOf Φ r S
   · rw [List.getElem?_append_right (by simpa [hm] using hi)] at hA
     simp only [List.length_reverse, List.length_mapIdx, hm] at hA
     have h5 : (Own.ownCtx (blockOf Φ r S F))[i - F.own.length + r.types.length]? = some A := by
-      rw [Own.ownCtx, List.reverse_append, List.getElem?_append_right (by simp [ho])]
-      simp only [List.length_reverse, List.length_mapIdx, ho, Nat.add_sub_cancel]; exact hA
+      grind [Own.ownCtx]
     have h6 := HasType.var (E := E) (n := r.params.length) h5
     simp only [openSub, hi, ite_false, tm]
     refine (congrArg (HasType _ _ _ _) ?_).mp h6
     rw [shift_eq_subst, shift_eq_subst, subst_subst]
-    refine subst_congr fun j => ?_
-    simp only [Nat.not_lt_zero, ite_false, Term.subst, openSub, show ¬ j + (i + 1) < F.own.length by omega, tm]; congr 1; omega
+    grind [subst, tm]
 
-include T in
 /-- **The fields of a constructor of the second block, containers written out**, at the levels that the block states. -/
 theorem open_tele {p i : Nat} {f : Family} {q : Soulgem.Ctor} {G : DCtor} (hf : (blockOf Φ r S F).fams[p]? = some f) (hC : ctorOf r F p i q G ∈ f.ctors) :
-    TeleAt E r.params.length (Own.ownCtx (blockOf Φ r S F)) (Tele.sub (G.fields.map (tm r.params)) fun i => tm r.params (openSub Φ r S F i)) ((ctorOf r F p i q G).fields.map (·.level)) ∧
-      ∃ X, (∀ A b, X ≠ .pi A b) ∧ tm r.params ((F.ctorTree p G).put (openSub Φ r S F) 0) = pis (Tele.sub (G.fields.map (tm r.params)) fun i => tm r.params (openSub Φ r S F i)) X := by
-  have w := ctor_walk T H hf hC
+    TeleAt E r.params.length (Own.ownCtx (blockOf Φ r S F)) (telS (fun i => tm r.params (openSub Φ r S F i)) (G.fields.map (tm r.params))) ((ctorOf r F p i q G).fields.map (·.level)) ∧
+      ∃ X, (∀ A b, X ≠ .pi A b) ∧ tm r.params ((F.ctorTree p G).put (openSub Φ r S F) 0) = pis (telS (fun i => tm r.params (openSub Φ r S F i)) (G.fields.map (tm r.params))) X := by
+  have w := Q.ctor hf hC
   constructor
-  · refine TeleAt.sub T.books.closed (open_maps H T (ctorOf r F p i q G)) (teleAt_of (by simp [ctorOf]) fun j A l hA hl => ?_)
+  · refine TeleAt.sub Q.built.ok.closed (open_maps Q (ctorOf r F p i q G)) (teleAt_of (by simp [ctorOf]) fun j A l hA hl => ?_)
     simp only [List.getElem?_map, Option.map_eq_some_iff] at hA hl
     obtain ⟨x, h1, rfl⟩ := hA
     obtain ⟨a, h2, rfl⟩ := hl
-    have h3 := w.typed j a h2
+    have h3 := (w.fields j a h2).typed
     have e : a.type = tm r.params x := by
       simp only [ctorOf, List.getElem?_mapIdx, h1, Option.map_some, Option.some.injEq] at h2; rw [← h2]
     rw [e] at h3
@@ -246,18 +242,18 @@ theorem open_tele {p i : Nat} {f : Family} {q : Soulgem.Ctor} {G : DCtor} (hf : 
       simp only [ctorOf, List.getElem?_map, List.getElem?_mapIdx, Option.map_map]; rfl
     refine (congrArg (HasType E r.params.length · (tm r.params x) (.sort a.level)) ?_).mp h3
     simp only [Block.ctorCtx, List.map_take, e1, List.take_zero, List.append_nil, List.reverse_append]; rfl
-  · rw [tm_put0, DSkel.ctorTree, foldr_pis H, subst_pis]
+  · rw [tm_put0, DSkel.ctorTree, foldr_pis Q.rules, subst_pis]
     refine ⟨_, fun A b e => ?_, rfl⟩
     rw [tm_apps, subst_apps] at e
-    have hp : p < F.own.length := by rw [← fams_length H]; exact (List.getElem?_eq_some_iff.1 hf).1
+    have hp : p < F.own.length := by rw [← fams_length Q.rules]; exact (List.getElem?_eq_some_iff.1 hf).1
     simp only [tm, Term.subst, List.length_map] at e
     rw [upn_eq, ite_eq_right (by omega), show G.fields.length + (F.own.length - 1 - p) - G.fields.length = F.own.length - 1 - p by omega] at e
-    have hd : ∀ (l : List Term) (h : Term), (∃ n ls, h.spine.1 = .const n ls) ∨ (∃ v, h.spine.1 = .var v) ∨ (∃ l, h.spine.1 = .sort l) → ∀ A b, apps h l ≠ .pi A b := by
+    have Q.decl : ∀ (l : List Term) (h : Term), (∃ n ls, h.spine.1 = .const n ls) ∨ (∃ v, h.spine.1 = .var v) ∨ (∃ l, h.spine.1 = .sort l) → ∀ A b, apps h l ≠ .pi A b := by
       intro l h h1 A b e
       have := congrArg (fun t => t.spine.1) e
       simp only [spine_apps] at this
       rcases h1 with ⟨_, _, h1⟩ | ⟨_, h1⟩ | ⟨_, h1⟩ <;> rw [h1] at this <;> cases this
-    refine hd _ _ ?_ A b e
+    refine Q.decl _ _ ?_ A b e
     unfold openSub
     split
     · split

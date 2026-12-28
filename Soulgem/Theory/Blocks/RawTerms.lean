@@ -64,15 +64,7 @@ theorem lift_reads {s : Nat} {t : Tree} {c j : Nat} : (t.lift s c).reads j ↔ (
     (fun k i h => by simp only [Tree.lift, ite_eq_left (show i < c + k by omega)]; show ¬ i = k + j; omega)
     fun k v => by simp only [Tree.lift, reads, Set.mem]; split <;> split <;> omega
   simp only [Set.mem, Nat.zero_add, Nat.add_zero, false_or] at this
-  rw [this]
-  constructor
-  · rintro ⟨v, h, rfl⟩
-    split
-    · exact .inl ⟨‹_›, h⟩
-    · exact .inr ⟨by omega, by rwa [Nat.add_sub_cancel]⟩
-  · rintro (⟨h1, h2⟩ | ⟨h1, h2⟩)
-    · exact ⟨j, h2, (ite_eq_left h1).symm⟩
-    · exact ⟨_, h2, by rw [ite_eq_right (by omega)]; omega⟩
+  grind
 
 theorem put_reads {W : Nat → Tree} {t : Tree} {d j : Nat} :
     (t.put W d).reads j ↔ (j < d ∧ t.reads j) ∨ (d ≤ j ∧ ∃ i, t.reads (d + i) ∧ (W i).reads (j - d)) := by
@@ -85,14 +77,7 @@ theorem put_reads {W : Nat → Tree} {t : Tree} {d j : Nat} :
       · rw [show k + v - (d + k) = v - d by omega, lift_reads, show k + j - (d + k) = j - d by omega]; simp only [Nat.not_lt_zero, false_and, false_or]
         exact ⟨fun h => .inr ⟨by omega, by omega, h.2⟩, fun h => h.elim (by omega) fun h => ⟨by omega, h.2.2⟩⟩
   simp only [Set.mem, Nat.zero_add, Nat.add_zero, false_or] at this
-  rw [this]
-  constructor
-  · rintro ⟨v, h, ⟨h1, rfl⟩ | ⟨h1, h2, h3⟩⟩
-    · exact .inl ⟨h1, h⟩
-    · exact .inr ⟨h1, v - d, by rwa [Nat.add_sub_cancel' h2], h3⟩
-  · rintro (⟨h1, h2⟩ | ⟨h1, i, h2, h3⟩)
-    · exact ⟨j, h2, .inl ⟨h1, rfl⟩⟩
-    · exact ⟨_, h2, .inr ⟨h1, Nat.le_add_right .., by rwa [Nat.add_sub_cancel_left]⟩⟩
+  grind
 
 section
 variable {W W' : Nat → Tree} {t : Tree}
@@ -165,12 +150,9 @@ theorem lift_put_at {W : Nat → Tree} (n h : Nat) (t : Tree) (d : Nat) : (t.put
     by_cases h1 : i < d + k
     · simp only [put, h1, ite_true, ite_eq_left (show i < d + n + k by omega), lift]
     · by_cases h2 : i < d + n + k
-      · simp only [put, h1, h2, ite_true, ite_false, ite_eq_left (show i - (d + k) < n by omega), lift, Nat.not_lt_zero]
-        congr 1; omega
+      · grind [put, lift]
       · have := lift_mid (show d + k ≤ d + n + k by omega) h (W (i - (d + n + k))) 0
-        rw [Nat.zero_add] at this
-        simp only [put, h1, h2, ite_false, ite_eq_right (show ¬ i - (d + k) < n by omega), this, lift_lift, show i - (d + k) - n = i - (d + n + k) by omega,
-          show n + h + (d + k) = d + n + k + h by omega]
+        grind [put, lift_lift]
 
 theorem put_below (W : Nat → Tree) (k : Nat) (t : Tree) (d : Nat) : t.put W (d + k) = t.put (fun i => if i < k then .bvar i else (W (i - k)).lift k 0) d := by
   have := lift_put_at (W := W) k 0 t d

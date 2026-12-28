@@ -36,12 +36,12 @@ theorem closing_ne {Δ : Cxt} {m i n : Nat} {l : List Term} (h : ∀ i k, Δ.rol
     · next k hk =>
       obtain ⟨nm, ls, as, e⟩ := h _ k hk
       rw [e, shift_apps, ← apps_append]
-      exact apps_const_ne _ _
+      exact apps_ne (by simp [shift]) (by simp)
     · intro e
       have := congrArg (fun t => t.spine.1) e
       simp only [spine_apps] at this
       cases this
-  · exact apps_var_ne _ _
+  · exact apps_ne (by simp [shift]) (by simp)
 
 section
 variable (H : Delivered (within Φ X) D c r S F Ms Gs) (H' : Delivered (rules Φ E) D c r S F Ms Gs) (T : Built Φ E D) (Q : Sits E X X' Con (blockOf Φ r S F))
@@ -68,15 +68,38 @@ theorem side_of {p i : Nat} {k : Nat × Nat} {q : Soulgem.Ctor} (hk : (S.classes
     ∃ Δ, Side X' r.params (blockOf Φ r S F).params.reverse (atS Φ r S F) (Port.ntypes S Φ r k.1) (S.formsAt k i) (ctorText Φ r S k q) Δ := by
   obtain ⟨g, s'⟩ := k
   obtain ⟨b1, b2, b3⟩ := DSkel.class_pos hk
-  have ne {Δ : Cxt} {m : Nat} (h : ∀ i k, Δ.role i = some (.type k) → k ∈ S.classes Φ r) : ∀ i k, Δ.role i = some (.type k) → ∃ nm ls as, atS Φ r S F k = apps (.const nm ls) as := fun i k hi => by
-    obtain ⟨p, hp⟩ := List.getElem?_of_mem (h i k hi)
-    obtain ⟨_, _, _, -, e⟩ := atS_former H' T Q hp
-    exact ⟨_, _, _, e⟩
   have baseIn : ∀ i k, S.base.role i = some (.type k) → k ∈ S.classes Φ r := fun i k hi => by
     have h1 := ((base_closes H).type i k hi).1
     rw [base_role H, ite_eq_left h1] at hi
     cases hi
     exact List.mem_of_getElem? (classes_own (by omega))
+  have fin {Δ : Cxt} {m x : Nat} {C : DCtor} {φ : List DForm} (h1 : Closes (atS Φ r S F) Δ m (closing Φ r S F Δ m))
+      (hm : SubEq X' r.params.length (blockOf Φ r S F).params.reverse (ctxOf r.params (Δ.map Prod.fst)) (closing Φ r S F Δ m) (closing Φ r S F Δ m))
+      (hcl : ∀ i, i < Δ.length → (tm r.params (S.closer Φ Δ i)).subst (closing Φ r S F S.base r.types.length) = closing Φ r S F Δ m i)
+      (hφ : φ.length = C.fields.length) (hF : ∀ (f : Nat) t ψ, C.fields[f]? = some t → φ[f]? = some ψ →
+        ψ.Holds (within Φ X) D r.params (selfLevels r.params) (S.former Φ) (fun g' Ds => ∃ J, S.insts[g']? = some J ∧ S.OccAt (within Φ X) D r.params (selfLevels r.params) Δ g' J Ds)
+          f (Δ ++ Cxt.fields C φ f) t)
+      (hn : ∀ i k, Δ.role i = some (.type k) → k ∈ S.classes Φ r) {text : Term}
+      (ht : text.EqUpToLevels ((tm r.params (C.fields.foldr .pi ((Tree.bvar (C.fields.length + x)).apps C.targets))).subst (closing Φ r S F Δ m))) :
+      ∃ Θ, Side X' r.params (blockOf Φ r S F).params.reverse (atS Φ r S F) m φ text Θ := by
+    have hg := group_open Q.le Q.ready h1 hm (o := _) (fun g v C Ds h1 h2 => by
+      obtain ⟨J, h3, h4⟩ := h2
+      exact ⟨_, former_at H h3 h1, placed_args H Q hm hcl h3 h4⟩) hφ hF
+    refine ⟨telS (closing Φ r S F Δ m) (C.fields.map (tm r.params)), by simp [telS_length, hφ], ?_, fun f A hA => ?_, fun f A ψ hA hψ γ k is h => ?_⟩
+    · rw [foldr_pis H, subst_pis] at ht
+      refine ⟨_, fun A b => ?_, ht⟩
+      rw [tm_apps, subst_apps]
+      simp only [tm, Term.subst, List.length_map, upn_eq, show ¬ C.fields.length + x < C.fields.length by omega, ite_false]
+      exact closing_ne (fun i k hi => by
+        obtain ⟨p, hp⟩ := List.getElem?_of_mem (hn i k hi)
+        grind [atS_former]) A b
+    all_goals
+      simp only [telS_get, List.getElem?_map, Option.map_map, Option.map_eq_some_iff] at hA
+      obtain ⟨t, ht, rfl⟩ := hA
+      have hf := (List.getElem?_eq_some_iff.1 ht).1
+      simp only [Function.comp_apply]
+    · exact ((hg f (Nat.le_of_lt hf)).2.2.2 t _ ht (List.getElem?_eq_getElem (l := φ) (by omega))).1
+    · exact ((hg f (Nat.le_of_lt hf)).2.2.2 t _ ht hψ).2 γ k is h
   cases g with
   | zero =>
     have hs : s' < r.types.length := b2
@@ -100,32 +123,11 @@ theorem side_of {p i : Nat} {k : Nat × Nat} {q : Soulgem.Ctor} (hk : (S.classes
           rw [base_role H, ite_eq_left h1] at h; cases h
         · rw [Nat.add_sub_cancel]
       rw [this]; rfl
-    have hg := group_open Q.le Q.ready (base_closes H) (base_maps H Q) (o := _) (fun g v C Ds h1 h2 => by
-      obtain ⟨J, h3, h4⟩ := h2
-      exact ⟨_, former_at H h3 h1, placed_args H Q (base_maps H Q) hcl h3 h4⟩) h9 fun f t ψ ht hψ => (h10 f t ψ ht hψ).2
     have hφ : S.formsAt (0, s') i = φ := by simp [DSkel.formsAt, h8]
-    refine ⟨Tele.sub (C.fields.map (tm r.params)) (closing Φ r S F S.base r.types.length), ?_, ?_, ?_, ?_⟩
-    · rw [hφ, h9]; simp [Tele.sub]
-    · refine ⟨(tm r.params ((Tree.bvar (C.fields.length + (S.own.length - 1 - s'))).apps C.targets)).subst (upn (C.fields.map (tm r.params)).length (closing Φ r S F S.base r.types.length)), fun A b => ?_, ?_⟩
-      rotate_left
-      · rw [ctorText_own H' hs (List.mem_of_getElem? hq), h6, tm_ownPut H, ← base_sub H, DSkel.ctorTree, foldr_pis H, subst_pis]
-        exact LeanRules.Term.eqUp_refl
-      · rw [tm_apps, subst_apps]
-        simp only [tm, Term.subst, List.length_map, upn_eq, show ¬ C.fields.length + (S.own.length - 1 - s') < C.fields.length by omega, ite_false]
-        exact closing_ne (ne (m := 0) baseIn) A b
-    · intro f A hA
-      simp only [Tele.sub, List.getElem?_mapIdx, List.getElem?_map, Option.map_map, Option.map_eq_some_iff] at hA
-      obtain ⟨t, ht, rfl⟩ := hA
-      have hf := (List.getElem?_eq_some_iff.1 ht).1
-      simp only [Function.comp_apply]
-      exact ((hg f (Nat.le_of_lt hf)).2.2.2 t _ ht (List.getElem?_eq_getElem (l := φ) (by omega))).1
-    · intro f A ψ hA hψ γ k is h
-      simp only [Tele.sub, List.getElem?_mapIdx, List.getElem?_map, Option.map_map, Option.map_eq_some_iff] at hA
-      obtain ⟨t, ht, rfl⟩ := hA
-      have hf := (List.getElem?_eq_some_iff.1 ht).1
-      rw [hφ] at hψ
-      simp only [Function.comp_apply]
-      exact ((hg f (Nat.le_of_lt hf)).2.2.2 t _ ht hψ).2 γ k is h
+    rw [hφ]
+    refine fin (x := S.own.length - 1 - s') (base_closes H) (base_maps H Q) hcl h9 (fun f t ψ ht hψ => (h10 f t ψ ht hψ).2) baseIn ?_
+    rw [ctorText_own H' hs (List.mem_of_getElem? hq), h6, tm_ownPut H, ← base_sub H, DSkel.ctorTree]
+    exact LeanRules.Term.eqUp_refl
   | succ g =>
     have hJ := List.getElem?_eq_getElem (l := S.insts) (i := g) b1
     have hrec : S.record Φ r (g + 1) = recordOf Φ r S.insts[g].head := by simp [DSkel.record, hJ]
@@ -161,42 +163,14 @@ theorem side_of {p i : Nat} {k : Nat × Nat} {q : Soulgem.Ctor} (hk : (S.classes
             rw [base_role H, ite_eq_left h3] at h; cases h
           · rw [hlen]; congr 1; omega
         rw [h2, ← show i - S.insts[g].group.own.length + S.insts[g].group.own.length = i by omega, group_sub H hJ, Nat.add_sub_cancel]; rfl
-    have hg := group_open Q.le Q.ready (group_closes H hJ) (group_maps H Q T H' hJ) (o := _) (fun g v C Ds h1 h2 => by
-      obtain ⟨J, h3, h4⟩ := h2
-      exact ⟨_, former_at H h3 h1, placed_args H Q (group_maps H Q T H' hJ) hcl h3 h4⟩) h9 fun f t ψ ht hψ => (h10 f t ψ ht hψ).2
     have hφ : S.formsAt (g + 1, s') i = φ := by simp only [DSkel.formsAt, hJ, Option.map_some, Option.getD_some, h8]
-    refine ⟨Tele.sub (C.fields.map (tm r.params)) (closing Φ r S F (S.base ++ Cxt.types (g + 1) S.insts[g].group.own) (S.insts[g].group.own.length + r.types.length)), ?_, ?_, ?_, ?_⟩
-    · rw [hφ, h9]; simp [Tele.sub]
-    · refine ⟨(tm r.params ((Tree.bvar (C.fields.length + (S.insts[g].group.own.length - 1 - s'))).apps C.targets)).subst (upn (C.fields.map (tm r.params)).length (closing Φ r S F (S.base ++ Cxt.types (g + 1) S.insts[g].group.own) (S.insts[g].group.own.length + r.types.length))), fun A b => ?_, ?_⟩
-      rotate_left
-      · rw [foldr_pis H, subst_pis] at h6; exact h6
-      · rw [tm_apps, subst_apps]
-        simp only [tm, Term.subst, List.length_map, upn_eq, show ¬ C.fields.length + (S.insts[g].group.own.length - 1 - s') < C.fields.length by omega, ite_false]
-        refine closing_ne (ne (m := 0) fun i k hi => ?_) A b
-        rw [group_role H hJ] at hi
-        split at hi
-        · cases hi
-          exact List.mem_of_getElem? (DSkel.class_get' (S := S) (Φ := Φ) (b := r) (g := g + 1) b1 (by rw [hrec, hr]; omega))
-        · exact baseIn _ _ hi
-    · intro f A hA
-      simp only [Tele.sub, List.getElem?_mapIdx, List.getElem?_map, Option.map_map, Option.map_eq_some_iff] at hA
-      obtain ⟨t, ht, rfl⟩ := hA
-      have hf := (List.getElem?_eq_some_iff.1 ht).1
-      simp only [Function.comp_apply]
-      exact ((hg f (Nat.le_of_lt hf)).2.2.2 t _ ht (List.getElem?_eq_getElem (l := φ) (by omega))).1
-    · intro f A ψ hA hψ γ k is h
-      simp only [Tele.sub, List.getElem?_mapIdx, List.getElem?_map, Option.map_map, Option.map_eq_some_iff] at hA
-      obtain ⟨t, ht, rfl⟩ := hA
-      have hf := (List.getElem?_eq_some_iff.1 ht).1
-      rw [hφ] at hψ
-      simp only [hm] at h
-      simp only [Function.comp_apply]
-      exact ((hg f (Nat.le_of_lt hf)).2.2.2 t _ ht hψ).2 γ k is h
-
-omit H H' T Q in
-theorem level_mono {l : Level} {k n : Nat} (h : l.Scoped k) (hk : k ≤ n) : l.Scoped n := by
-  have := Port.LScoped_mono (t := .sort l) h hk
-  exact this
+    rw [hφ, hm]
+    refine fin (group_closes H hJ) (group_maps H Q T H' hJ) hcl h9 (fun f t ψ ht hψ => (h10 f t ψ ht hψ).2) (fun i k hi => ?_) h6
+    rw [group_role H hJ] at hi
+    split at hi
+    · cases hi
+      exact List.mem_of_getElem? (DSkel.class_get' (S := S) (Φ := Φ) (b := r) (g := g + 1) b1 (by rw [hrec, hr]; omega))
+    · exact baseIn _ _ hi
 
 /-- How field `j` of the block and its form in the first pass go together. -/
 def RecPair (Φ : Table) (r : RawBlock) (S : DSkel) (X' : Inj.Sig) (P T : Tele) (m j : Nat) (a : Option (Tele × Nat × List Term)) (ψ : DForm) : Prop :=
@@ -206,15 +180,9 @@ def RecPair (Φ : Table) (r : RawBlock) (S : DSkel) (X' : Inj.Sig) (P T : Tele) 
   | _, _ => False
 
 omit H H' T Q in
-theorem pis_eqL {X Y : Term} (hX : ∀ A b, X ≠ .pi A b) (hY : ∀ A b, Y ≠ .pi A b) : ∀ {Δ Δ' : Tele}, (pis Δ X).EqUpToLevels (pis Δ' Y) → Pts EqUpToLevels Δ Δ' ∧ X.EqUpToLevels Y
-  | [], [], h => ⟨.nil, h⟩
-  | [], B :: Δ', h => by cases X <;> first | exact absurd rfl (hX _ _) | exact (show False from h).elim
-  | A :: Δ, [], h => by cases Y <;> first | exact absurd rfl (hY _ _) | exact (show False from h).elim
-  | A :: Δ, B :: Δ', h => have ⟨h1, h2⟩ := pis_eqL hX hY (Δ := Δ) (Δ' := Δ') h.2; ⟨.cons h.1 h1, h2⟩
-
 omit H H' T Q in
 theorem at_ne {f : Family} {B : Block} {nm : Name} {as : List Term} {n : Nat} (A b : Term) : apps ((f.at B nm).shift n 0) as ≠ .pi A b := by
-  unfold Family.at; split <;> rw [shift_apps, ← apps_append] <;> exact apps_const_ne _ _
+  unfold Family.at; split <;> rw [shift_apps, ← apps_append] <;> exact apps_ne (by simp [shift]) (by simp)
 
 /-- **Recursive fields correspond**, class for class, with equal binders and indices. -/
 theorem field_near {p i : Nat} {k : Nat × Nat} {f : Family} {q : Soulgem.Ctor} {C : LeanRules.Ctor} {Δ : Tele} (hk : (S.classes Φ r)[p]? = some k) (hf : (blockOf Φ r S F).fams[p]? = some f)
@@ -306,8 +274,7 @@ theorem field_near {p i : Nat} {k : Nat × Nat} {f : Family} {q : Soulgem.Ctor} 
       have up {Γ : Ctx} (h : Inj.CtxOK X' r.params.length Γ) {t u : Term} (h' : Eqv X' r.params.length Γ t u) : Eqv X' n Γ t u :=
         have ⟨_, h'⟩ := h'; ⟨_, h'.lift (k := X'.M) R.cl R.typed.sig.lev hn (Nat.le_refl _) h⟩
       refine ⟨rfl, by rw [hlt]; exact Nat.le_of_lt hj, rfl, ⟨d1, fun e Y Y' hY hY' => ?_⟩, ?_⟩
-      · have := up (hγ e) (d2 e Y Y' hY hY')
-        simpa using this
+      · grind
       · have hc := hγ γ.length
         rw [List.take_length] at hc
         refine ⟨d3.1, fun i a b ha hb => ?_⟩

@@ -20,23 +20,11 @@ universe u
 theorem val_free {M : Model.{u}} {I : Itp M} {v : Nat → Nat} {t : Term} {ρ ρ' : Nat → M.V} (h : ∀ i, t.hasVar i = true → ρ i = ρ' i) :
     val I v t ρ = val I v t ρ' := by
   have up {b : Term} {ρ ρ' : Nat → M.V} (x : M.V) (h : ∀ i, b.hasVar (i + 1) = true → ρ i = ρ' i) :
-      ∀ i, b.hasVar i = true → cons x ρ i = cons x ρ' i := fun i hi => by
+      ∀ i, b.hasVar i = true → push x ρ i = push x ρ' i := fun i hi => by
     cases i with
     | zero => rfl
     | succ i => exact h i hi
-  induction t generalizing ρ ρ' with
-  | var j => exact h j (by simp [Term.hasVar])
-  | sort | const | lit => rfl
-  | app a b ih1 ih2 =>
-    simp only [Term.hasVar, Bool.or_eq_true] at h
-    simp only [val, ih1 fun i hi => h i (.inl hi), ih2 fun i hi => h i (.inr hi)]
-  | lam a b ih1 ih2 | pi a b ih1 ih2 =>
-    simp only [Term.hasVar, Bool.or_eq_true] at h
-    simp only [val, ih1 fun i hi => h i (.inl hi), fun x => ih2 (up x fun i hi => h i (.inr hi))]
-  | letE a e b ih1 ih2 ih3 =>
-    simp only [Term.hasVar, Bool.or_eq_true] at h
-    simp only [val, ih2 fun i hi => h i (.inl (.inr hi)), ih3 (up _ fun i hi => h i (.inr hi))]
-  | proj T i s ih => simp only [val, ih h]
+  induction t generalizing ρ ρ' <;> grind [hasVar, val]
 
 /-- Field `p` is field `i`, or stands before it and a later field mentions it. -/
 def Marked (c : Ctor) (i p : Nat) : Prop := p = i ∨ p < i ∧ ∃ q b, c.fields[q]? = some b ∧ p < q ∧ b.type.hasVar (q - 1 - p) = true
@@ -73,7 +61,7 @@ theorem proj_body {f : Family} (hf : f ∈ B.own) (h1 : f.ctors.length = 1) (h2 
     (hA' : (B.types c)[i]? = some A) (hap : ∀ {j fs t}, Rule I v B ρ (Ind I v B ρ) j 0 f c fs [] t → ∀ {p x}, Marked c i p → fs[p]? = some x → field p t = x)
     {s : M.V} (hs : s ∈ val I v (f.at B f.name) ρ) :
     let A' := A.subst fun v => if v < i then .proj f.name (i - 1 - v) (.var 0) else .var (v - i + 1)
-    Ty (val I v A' (cons s ρ)) ∧ field i s ∈ val I v A' (cons s ρ) ∧ Flat s := by
+    Ty (val I v A' (push s ρ)) ∧ field i s ∈ val I v A' (push s ρ) ∧ Flat s := by
   intro A'
   obtain ⟨j, fs, hr⟩ := struct_elem h hA hf h1 h2 hc hs
   have hl := rule_length hr
@@ -84,11 +72,11 @@ theorem proj_body {f : Family} (hf : f ∈ B.own) (h1 : f.ctors.length = 1) (h2 
   have hx := List.getElem?_eq_getElem hi'
   have hl' : (fs.take i).length = i := by rw [List.length_take]; omega
   have ha := List.getElem?_eq_getElem (hl ▸ hi')
-  have e : val I v A' (cons s ρ) = val I v A (ext ρ (fs.take i)) := by
+  have e : val I v A' (push s ρ) = val I v A (pushes ρ (fs.take i)) := by
     have hA'' := hA'
     rw [Block.types, List.getElem?_mapIdx, ha] at hA''
     cases hA''
-    have hge (m : Nat) : ext ρ (fs.take i) (m + i) = ρ m := by have := ext_ge (ρ := ρ) (xs := fs.take i) (i := m); rwa [hl'] at this
+    have hge (m : Nat) : pushes ρ (fs.take i) (m + i) = ρ m := by have := pushes_add (σ := ρ) (as := fs.take i) (i := m); rwa [hl'] at this
     rw [val_subst]; dsimp only; rw [close_atσ, atσ, val_subst, val_subst]
     refine val_free fun m hm => ?_
     rw [upn_eq]
@@ -97,7 +85,7 @@ theorem proj_body {f : Family} (hf : f ∈ B.own) (h1 : f.ctors.length = 1) (h2 
       simp only [val, h3, ite_true]
       have h4 := hap hr (p := i - 1 - m) (.inr ⟨by omega, i, _, ha, by omega, by rwa [show i - 1 - (i - 1 - m) = m by omega]⟩)
         (List.getElem?_eq_getElem (by omega))
-      have h5 := ext_get (ρ := ρ) (xs := fs.take i) (i := i - 1 - m) (by omega)
+      have h5 := pushes_getElem (σ := ρ) (as := fs.take i) (i := i - 1 - m) (by omega)
       rw [show (fs.take i).length - 1 - (i - 1 - m) = m by omega, List.getElem_take] at h5
       exact h4.trans h5.symm
     · rw [val_shift, val_shift]
@@ -151,7 +139,7 @@ theorem projAt {f : Family} (hf : f ∈ B.own) (h1 : f.ctors.length = 1) (h2 : f
     have e : 𝓘 M f.name ((Level.params B.univs).map (·.eval (levelVal v ls))) = _ := (hI M).type j f hj (levelVal v ls) ρ
     rw [show (Level.params B.univs).map (·.eval fun i => (ls[i]?.getD (.param i)).eval v) =
       (Level.params B.univs).map (·.eval (levelVal v ls)) from rfl, e] at hT hs
-    have hfv ps (hp : TelSat (𝓘 M) (levelVal v ls) ρ B.params ps) : Ty (famVal (𝓘 M) (levelVal v ls) B (ext ρ ps) j f) := by
+    have hfv ps (hp : TelSat (𝓘 M) (levelVal v ls) ρ B.params ps) : Ty (famVal (𝓘 M) (levelVal v ls) B (pushes ρ ps) j f) := by
       have h3 := (famVal_mem (hS ps hp).1 (own_get hj)).1
       rw [Block.famType, h2] at h3
       exact U_Ty (by have := (hS ps hp).1.height; omega) h3
@@ -159,19 +147,19 @@ theorem projAt {f : Family} (hf : f ∈ B.own) (h1 : f.ctors.length = 1) (h2 : f
     have hat ps (hp : TelSat (𝓘 M) (levelVal v ls) ρ B.params ps) := (hS ps hp).2.fam j f (own_get hj)
     have hΘ : TelTy (𝓘 M) (levelVal v ls) ρ (B.params ++ [f.at B f.name]) :=
       telTy_append.2 ⟨hTy, fun ps hp => ⟨hat ps hp ▸ hfv ps hp, fun _ _ => trivial⟩⟩
-    have body ps (hp : TelSat (𝓘 M) (levelVal v ls) ρ B.params ps) := @proj_body B M (𝓘 M) (levelVal v ls) (ext ρ ps) (hS ps hp).1 (hS ps hp).2 f hf h1 h2 c hc
+    have body ps (hp : TelSat (𝓘 M) (levelVal v ls) ρ B.params ps) := @proj_body B M (𝓘 M) (levelVal v ls) (pushes ρ ps) (hS ps hp).1 (hS ps hp).2 f hf h1 h2 c hc
       i A hA' (hap (hS ps hp).1)
     have key : ∀ zs, TelSat (𝓘 M) (levelVal v ls) ρ (B.params ++ [f.at B f.name]) zs →
-        Ty (val (𝓘 M) (levelVal v ls) (A.subst fun v => if v < i then .proj f.name (i - 1 - v) (.var 0) else .var (v - i + 1)) (ext ρ zs)) := by
+        Ty (val (𝓘 M) (levelVal v ls) (A.subst fun v => if v < i then .proj f.name (i - 1 - v) (.var 0) else .var (v - i + 1)) (pushes ρ zs)) := by
       intro zs hz
       obtain ⟨ps, _, rfl, hp, hz⟩ := telSat_append.1 hz
       obtain ⟨s, rfl, hs⟩ := telSat_single.1 hz
-      rw [ext_append]
+      rw [pushes_append]
       exact (body ps hp hs).1
     have hs' := hat Ps h3 ▸ h4
     rw [val_instL]
     show Ty (aps (val _ (levelVal v ls) (Term.lams _ _) ρ) _) ∧ _ ∈ aps (val _ (levelVal v ls) (Term.lams _ _) ρ) _ ∧ _
-    rw [val_lams, aps_lamT hΘ (fun zs hz => (key zs hz).1) (h3.append (telSat_single.2 ⟨s, rfl, hs'⟩)), ext_append]
+    rw [val_lams, aps_lamT hΘ (fun zs hz => (key zs hz).1) (h3.append (telSat_single.2 ⟨s, rfl, hs'⟩)), pushes_append]
     exact body Ps h3 hs'
   · refine .of_all fun M ρ Ps s _ hs => ?_
     rw [(hI M).arity f hf _ (by rw [List.length_map]; exact hls), aps_empty] at hs
@@ -219,52 +207,41 @@ theorem block_eqn {q : Eqn} (hq : q ∈ B.iotaEqns ++ B.projEqns ++ B.etaEqns) (
       refine lamT_congr fun zs hz => ?_
       exact iota_val hTy (fun ps hp => ⟨(hS ps hp).1, (hS ps hp).2, det_of_ok hB (hS ps hp).1⟩) hM.2
         (fun j f hf => by rw [elimVal_recLevels]; exact (hI M).recr j f hf v ρ) hq' hz
-    · obtain ⟨f, hf, hq⟩ := List.mem_flatMap.1 hq
-      split at hq
-      · cases hq
-      · rename_i hpr
-        have hpr : f.hasProj = true := by simpa using hpr
-        obtain ⟨c, hc, hq⟩ := List.mem_flatMap.1 hq
-        obtain ⟨i, hi, rfl⟩ := List.mem_map.1 hq
-        rw [List.mem_range] at hi
-        obtain ⟨j, hj⟩ := List.getElem?_of_mem hf
-        obtain ⟨k, hk⟩ := List.getElem?_of_mem hc
-        refine (hb v hv).mono fun M hM ρ => ?_
-        dsimp only
-        rw [val_lams, val_lams]
-        refine lamT_congr fun zs hz => ?_
-        obtain ⟨ps, fs, rfl, hp, hs⟩ := telSat_append.1 hz
-        obtain ⟨hBS, hA⟩ := (hM ρ).2 ps hp
-        have hr := (mk_rule hBS (own_get hj) hk ((types_sat hA.fam).1 hs)).1
-        have hl := rule_length hr
-        have hx := List.getElem?_eq_getElem (show i < fs.length by omega)
-        rw [ext_append]
-        show field _ (val _ _ (Term.apps _ _) _) = _
-        rw [val_apps, val_vars0 hl.symm, val_shift_ext0 hl.symm, hA.ctor hr,
-          ap_field hB hBS (hB.proj f hf hpr).2.2 hr hx]
-        exact (val_var_get (ys := []) hx (by simp only [List.length_nil]; omega)).symm
-  · obtain ⟨f, hf, hq⟩ := List.mem_flatMap.1 hq
-    split at hq
-    · cases hq
-    · rename_i hη
-      have hpr := (Block.eta_wide (hB.eta f hf (by simpa using hη))).1
-      obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hq
+    · obtain ⟨f, hf, hpr, c, hc, i, hi, rfl⟩ := TE.mem_projEqns.1 hq
+      obtain ⟨j, hj⟩ := List.getElem?_of_mem hf
+      obtain ⟨k, hk⟩ := List.getElem?_of_mem hc
       refine (hb v hv).mono fun M hM ρ => ?_
-      dsimp only
+      dsimp only [TE.pjEqn, TE.mkv]
       rw [val_lams, val_lams]
       refine lamT_congr fun zs hz => ?_
-      obtain ⟨ps, _, rfl, hp, hz⟩ := telSat_append.1 hz
-      obtain ⟨s, rfl, hs⟩ := telSat_single.1 hz
+      obtain ⟨ps, fs, rfl, hp, hs⟩ := telSat_append.1 hz
       obtain ⟨hBS, hA⟩ := (hM ρ).2 ps hp
-      obtain ⟨hp1, hp2, hi⟩ := hB.proj f hf hpr
-      obtain ⟨j, fs, hr⟩ := struct_elem hBS hA hf hp1 hp2 hc hs
+      have hr := (mk_rule hBS (own_get hj) hk ((types_sat hA.fam).1 hs)).1
       have hl := rule_length hr
-      have e : ((List.range c.fields.length).map fun i => Term.proj f.name i (.var 0)).map
-          (val (𝓘 M) v · (ext (ext ρ ps) [s])) = fs := by
-        refine List.ext_getElem (by simp [hl]) fun i h1 h2 => ?_
-        simp only [List.getElem_map, List.getElem_range]
-        exact ap_field hB hBS hi hr (List.getElem?_eq_getElem h2)
-      rw [ext_append, val_apps, e, val_shift_ext0 (xs := [s]) (m := 1) rfl, hA.ctor hr]; rfl
+      have hx := List.getElem?_eq_getElem (show i < fs.length by omega)
+      rw [pushes_append]
+      show field _ (val _ _ (Term.apps _ _) _) = _
+      rw [val_apps, val_vars0 hl.symm, val_shift_ext0 hl.symm, hA.ctor hr,
+        ap_field hB hBS (hB.proj f hf hpr).2.2 hr hx]
+      exact (val_var_get (ys := []) hx (by simp only [List.length_nil]; omega)).symm
+  · obtain ⟨f, hf, hη, c, hc, rfl⟩ := TE.mem_etaEqns.1 hq
+    have hpr := (hB.eta f hf hη).1
+    refine (hb v hv).mono fun M hM ρ => ?_
+    dsimp only [TE.etaEqn, Inj.prjs]
+    rw [val_lams, val_lams]
+    refine lamT_congr fun zs hz => ?_
+    obtain ⟨ps, _, rfl, hp, hz⟩ := telSat_append.1 hz
+    obtain ⟨s, rfl, hs⟩ := telSat_single.1 hz
+    obtain ⟨hBS, hA⟩ := (hM ρ).2 ps hp
+    obtain ⟨hp1, hp2, hi⟩ := hB.proj f hf hpr
+    obtain ⟨j, fs, hr⟩ := struct_elem hBS hA hf hp1 hp2 hc hs
+    have hl := rule_length hr
+    have e : ((List.range c.fields.length).map fun i => Term.proj f.name i (.var 0)).map
+        (val (𝓘 M) v · (pushes (pushes ρ ps) [s])) = fs := by
+      refine List.ext_getElem (by simp [hl]) fun i h1 h2 => ?_
+      simp only [List.getElem_map, List.getElem_range]
+      exact ap_field hB hBS hi hr (List.getElem?_eq_getElem h2)
+    rw [pushes_append, val_apps, e, val_shift_ext0 (xs := [s]) (m := 1) rfl, hA.ctor hr]; rfl
 
 theorem blockModels (hr : ∀ c ∈ B.ctorConsts ++ B.recConsts, Bd.H (blockKey B) ≤ Bd.H c.name) (hm : Models E 𝓘) (hT : Models (Block.typesEnv E B) 𝓘) : Models (.induct B :: E) 𝓘 := by
   refine ⟨fun c hc v hv => ?_, fun d hd q hq v hv => ?_, fun d hd' p hp ls v m hv hd => ?_, fun B' hB' => ?_, fun c hc M us hu => ?_⟩

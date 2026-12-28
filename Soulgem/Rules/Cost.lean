@@ -21,20 +21,7 @@ def depth : Level → Nat
   | .max a b | .imax a b => Nat.max (depth a) (depth b)
 
 theorem eval_le {v : Nat → Nat} {b : Nat} (hv : ∀ i, v i ≤ b + 1) (l : Level) : l.eval v ≤ b + depth l := by
-  induction l with
-  | zero => exact Nat.zero_le _
-  | param i => exact hv i
-  | succ l ih => simp only [Level.eval, depth]; omega
-  | max a c iha ihb =>
-    simp only [Level.eval, depth]
-    exact Nat.max_le.2 ⟨Nat.le_trans iha (Nat.add_le_add_left (Nat.le_max_left ..) _),
-      Nat.le_trans ihb (Nat.add_le_add_left (Nat.le_max_right ..) _)⟩
-  | imax a c iha ihb =>
-    simp only [Level.eval, depth]
-    split
-    · exact Nat.zero_le _
-    · exact Nat.max_le.2 ⟨Nat.le_trans iha (Nat.add_le_add_left (Nat.le_max_left ..) _),
-        Nat.le_trans ihb (Nat.add_le_add_left (Nat.le_max_right ..) _)⟩
+  induction l <;> grind [Level.eval, depth]
 
 /-- When the variables are at most `b + 1`, the value of `l` is at most `b + k`. -/
 def Within (l : Level) (k : Nat) : Prop := ∀ (b : Nat) (v : Nat → Nat), (∀ i, v i ≤ b + 1) → l.eval v ≤ b + k
@@ -93,10 +80,13 @@ instance {k m : Nat} {ls : List Level} : Decidable (FitsD k m ls) := inferInstan
 theorem FitsD.fits {k m : Nat} {ls : List Level} (h : FitsD k m ls) : Fits k m ls :=
   ⟨h.1, fun l hl => .of_depth (by have := h.2 l hl; omega)⟩
 
-/-- The height `N` of the models, which have the universes `W 0`, ..., `W N`, and the heights of the constants. -/
+/-- The height `N` of the models, which have the universes `W 0`, ..., `W N`, and the numbers that the heights of the constants come from. -/
 class Bd where
   N : Nat
-  H : Name → Nat
+  base : Name → Nat
+
+/-- The height of a constant: a type of a type may be two universes above the term. -/
+def Bd.H [Bd] (c : Name) : Nat := Bd.base c + 2
 
 /-- The values of the level variables leave room for the budget `m` below `N`. -/
 def Room [Bd] (m : Nat) (v : Nat → Nat) : Prop := ∃ b, (∀ i, v i ≤ b + 1) ∧ b + m + 3 ≤ Bd.N
@@ -118,9 +108,7 @@ theorem var (h : Room m v) (i : Nat) : v i + 2 ≤ Bd.N := by
 theorem of_le {v' : Nat → Nat} (h : Room m v) (h' : ∀ i, v' i = 0 ∨ ∃ j, v' i = v j) : Room m v' := by
   obtain ⟨b, h1, h2⟩ := h
   refine ⟨b, fun i => ?_, h2⟩
-  rcases h' i with e | ⟨j, e⟩
-  · omega
-  · exact e ▸ h1 j
+  grind
 
 theorem const (h : Room m v) (i : Nat) {n : Nat} (hn : n ≤ Nat.max 1 (v i)) : Room m fun _ => n := by
   obtain ⟨b, h1, h2⟩ := h
@@ -189,124 +177,9 @@ inductive DEb (H : Name → Nat) (m : Nat) (E : Env) (n : Nat) : Ctx → Term �
 
 end
 
-section
-variable {H : Name → Nat} {m m' : Nat} {E : Env} {n : Nat}
-
-mutual
-
-theorem HTb.toHasType {Γ : Ctx} {e A : Term} : HTb H m E n Γ e A → HasType E n Γ e A
-  | .var h => .var h
-  | .sort h _ => .sort h
-  | .const h h1 h2 _ => .const h h1 h2
-  | .app h h' => .app h.toHasType h'.toHasType
-  | .lam h _ h2 => .lam h.toHasType h2.toHasType
-  | .pi h _ h2 _ => .pi h.toHasType h2.toHasType
-  | .letE h h1 h2 => .letE h.toHasType h1.toHasType h2.toHasType
-  | .proj hd h _ h2 => .proj (List.mem_flatMap.2 ⟨_, hd, h⟩) h2.toHasType
-  | .proofProj hd h h0 _ h1 h2 => .proofProj (List.mem_flatMap.2 ⟨_, hd, h⟩) h0 h1.toHasType h2.toHasType
-  | .lit h => .lit h.toHasType
-  | .conv h h' => .conv h.toHasType h'.toDefEq
-
-theorem DEb.toDefEq {Γ : Ctx} {e e' : Term} : DEb H m E n Γ e e' → DefEq E n Γ e e'
-  | .refl h => .refl h.toHasType
-  | .symm h => .symm h.toDefEq
-  | .trans h h' => .trans h.toDefEq h'.toDefEq
-  | .sort h h1 h2 => .sort h h1 h2
-  | .const h h1 h2 => .const h.toHasType h1.toHasType h2
-  | .app h h1 h2 h3 h4 h5 => .app h.toHasType h1.toHasType h2.toDefEq h3.toHasType h4.toHasType h5.toDefEq
-  | .lam h _ h2 h3 => .lam h.toHasType h2.toDefEq h3.toDefEq
-  | .pi h _ h2 h3 h4 => .pi h.toHasType h2.toDefEq h3.toHasType h4.toDefEq
-  | .proj h h1 h2 => .proj h.toHasType h1.toHasType h2.toDefEq
-  | .beta h h1 => .beta h.toHasType h1.toHasType
-  | .eta h => .eta h.toHasType
-  | .proofIrrel h h1 h2 => .proofIrrel h.toHasType h1.toHasType h2.toHasType
-  | .zeta h h1 h2 => .zeta h.toHasType h1.toHasType h2.toHasType
-  | .lit h => .lit h.toHasType
-  | .eqn hd h h1 h2 _ => .eqn (List.mem_flatMap.2 ⟨_, hd, h⟩) h1 h2
-
-end
-
-mutual
-
-theorem HTb.mono (hm : m ≤ m') {Γ : Ctx} {e A : Term} : HTb H m E n Γ e A → HTb H m' E n Γ e A
-  | .var h => .var h
-  | .sort h h' => .sort h (h'.mono (Nat.succ_le_succ hm))
-  | .const h h1 h2 h3 => .const h h1 h2 (h3.mono hm)
-  | .app h h' => .app (h.mono hm) (h'.mono hm)
-  | .lam h h1 h2 => .lam (h.mono hm) (h1.mono (Nat.succ_le_succ hm)) (h2.mono hm)
-  | .pi h h1 h2 h3 => .pi (h.mono hm) (h1.mono (Nat.succ_le_succ hm)) (h2.mono hm) (h3.mono (Nat.succ_le_succ hm))
-  | .letE h h1 h2 => .letE (h.mono hm) (h1.mono hm) (h2.mono hm)
-  | .proj hd h h1 h2 => .proj hd h (h1.mono hm) (h2.mono hm)
-  | .proofProj hd h h0 h1 h2 h3 => .proofProj hd h h0 (h1.mono hm) (h2.mono hm) (h3.mono hm)
-  | .lit h => .lit (h.mono hm)
-  | .conv h h' => .conv (h.mono hm) (h'.mono hm)
-
-theorem DEb.mono (hm : m ≤ m') {Γ : Ctx} {e e' : Term} : DEb H m E n Γ e e' → DEb H m' E n Γ e e'
-  | .refl h => .refl (h.mono hm)
-  | .symm h => .symm (h.mono hm)
-  | .trans h h' => .trans (h.mono hm) (h'.mono hm)
-  | .sort h h1 h2 => .sort h h1 h2
-  | .const h h1 h2 => .const (h.mono hm) (h1.mono hm) h2
-  | .app h h1 h2 h3 h4 h5 => .app (h.mono hm) (h1.mono hm) (h2.mono hm) (h3.mono hm) (h4.mono hm) (h5.mono hm)
-  | .lam h h1 h2 h3 => .lam (h.mono hm) (h1.mono (Nat.succ_le_succ hm)) (h2.mono hm) (h3.mono hm)
-  | .pi h h1 h2 h3 h4 => .pi (h.mono hm) (h1.mono (Nat.succ_le_succ hm)) (h2.mono hm) (h3.mono hm) (h4.mono hm)
-  | .proj h h1 h2 => .proj (h.mono hm) (h1.mono hm) (h2.mono hm)
-  | .beta h h1 => .beta (h.mono hm) (h1.mono hm)
-  | .eta h => .eta (h.mono hm)
-  | .proofIrrel h h1 h2 => .proofIrrel (h.mono hm) (h1.mono hm) (h2.mono hm)
-  | .zeta h h1 h2 => .zeta (h.mono hm) (h1.mono hm) (h2.mono hm)
-  | .lit h => .lit (h.mono hm)
-  | .eqn hd h h1 h2 h3 => .eqn hd h h1 h2 (h3.mono hm)
-
-end
-
-/-- A larger environment, and other heights for constants that the smaller one does not have. -/
-structure Ext (H H' : Name → Nat) (E E' : Env) : Prop where
-  sub : ∀ d ∈ E, d ∈ E'
-  const : ∀ c ∈ E.consts, H' c.name = H c.name
-  key : ∀ d ∈ E, H' (key d) = H (key d)
-
-section
-variable {H' : Name → Nat} {E' : Env} (h' : Ext H H' E E')
-include h'
-
-theorem Ext.consts {c : Const} (hc : c ∈ E.consts) : c ∈ E'.consts :=
-  let ⟨d, hd, hc⟩ := List.mem_flatMap.1 hc; List.mem_flatMap.2 ⟨d, h'.sub d hd, hc⟩
-
-mutual
-
-theorem HTb.ext {Γ : Ctx} {e A : Term} : HTb H m E n Γ e A → HTb H' m E' n Γ e A
-  | .var h => .var h
-  | .sort h h1 => .sort h h1
-  | .const h h1 h2 h3 => .const (h'.consts h) h1 h2 (h'.const _ h ▸ h3)
-  | .app h h1 => .app h.ext h1.ext
-  | .lam h h1 h2 => .lam h.ext h1 h2.ext
-  | .pi h h1 h2 h3 => .pi h.ext h1 h2.ext h3
-  | .letE h h1 h2 => .letE h.ext h1.ext h2.ext
-  | .proj hd h h1 h2 => .proj (h'.sub _ hd) h (h'.key _ hd ▸ h1) h2.ext
-  | .proofProj hd h h0 h1 h2 h3 => .proofProj (h'.sub _ hd) h h0 (h'.key _ hd ▸ h1) h2.ext h3.ext
-  | .lit h => .lit h.ext
-  | .conv h h1 => .conv h.ext h1.ext
-
-theorem DEb.ext {Γ : Ctx} {e e' : Term} : DEb H m E n Γ e e' → DEb H' m E' n Γ e e'
-  | .refl h => .refl h.ext
-  | .symm h => .symm h.ext
-  | .trans h h1 => .trans h.ext h1.ext
-  | .sort h h1 h2 => .sort h h1 h2
-  | .const h h1 h2 => .const h.ext h1.ext h2
-  | .app h h1 h2 h3 h4 h5 => .app h.ext h1.ext h2.ext h3.ext h4.ext h5.ext
-  | .lam h h1 h2 h3 => .lam h.ext h1 h2.ext h3.ext
-  | .pi h h1 h2 h3 h4 => .pi h.ext h1 h2.ext h3.ext h4.ext
-  | .proj h h1 h2 => .proj h.ext h1.ext h2.ext
-  | .beta h h1 => .beta h.ext h1.ext
-  | .eta h => .eta h.ext
-  | .proofIrrel h h1 h2 => .proofIrrel h.ext h1.ext h2.ext
-  | .zeta h h1 h2 => .zeta h.ext h1.ext h2.ext
-  | .lit h => .lit h.ext
-  | .eqn hd h h1 h2 h3 => .eqn (h'.sub _ hd) h h1 h2 (h'.key _ hd ▸ h3)
-
-end
-end
+def TeleB (H : Name → Nat) (m : Nat) (E : Env) (n : Nat) : Ctx → Tele → Prop
+  | _, [] => True
+  | Γ, A :: Δ => (∃ l, HTb H m E n Γ A (.sort l) ∧ Within l (m + 1)) ∧ TeleB H m E n (A :: Γ) Δ
 
 /-- `P` holds for all large bounds. -/
 def Large (P : Nat → Prop) : Prop := ∃ K, ∀ K', K ≤ K' → P K'
@@ -336,69 +209,7 @@ theorem all_getElem? {α : Type} {P : Nat → α → Nat → Prop} {l : List α}
 
 theorem fits (k : Nat) (ls : List Level) : Large fun m => Fits k m ls :=
   ((ge k).and (all_mem fun l _ => (ge (depth l + k)).mono fun _ => Nat.le_succ_of_le)).mono fun _ h => FitsD.fits h
-theorem level (l : Level) : Large fun m => Within l (m + 1) := (ge (depth l)).mono fun _ h => .of_depth (Nat.le_succ_of_le h)
+theorem level (l : Level) : Large (Within l) := (ge (depth l)).mono fun _ => .of_depth
 end Large
-
-mutual
-
-/-- Every derivation meets finitely many levels. -/
-theorem HTb.large {Γ : Ctx} {e A : Term} : HasType E n Γ e A → Large fun m => HTb H m E n Γ e A
-  | .var h => .of_all fun _ => .var h
-  | .sort (l := l) h => (Large.level l).mono fun _ h' => .sort h h'
-  | .const (ls := ls) h h1 h2 => (Large.fits _ ls).mono fun _ => .const h h1 h2
-  | .app h h' => ((HTb.large h).and (HTb.large h')).mono fun _ h => .app h.1 h.2
-  | .lam (l := l) h h' => (((HTb.large h).and (HTb.large h')).and (.level l)).mono fun _ h => .lam h.1.1 h.2 h.1.2
-  | .pi (l := l) (l' := l') h h' => (((HTb.large h).and (HTb.large h')).and ((Large.level l).and (.level l'))).mono
-      fun _ h => .pi h.1.1 h.2.1 h.1.2 h.2.2
-  | .letE h h1 h2 => ((HTb.large h).and ((HTb.large h1).and (HTb.large h2))).mono fun _ h => .letE h.1 h.2.1 h.2.2
-  | .proj (ls := ls) h h' => by
-    obtain ⟨d, hd, h⟩ := List.mem_flatMap.1 h
-    exact ((HTb.large h').and (.fits _ ls)).mono fun _ h1 => .proj hd h h1.2 h1.1
-  | .proofProj (ls := ls) h h0 h1 h2 => by
-    obtain ⟨d, hd, h⟩ := List.mem_flatMap.1 h
-    exact (((HTb.large h1).and (HTb.large h2)).and (.fits _ ls)).mono fun _ h3 => .proofProj hd h h0 h3.2 h3.1.1 h3.1.2
-  | .lit h => (HTb.large h).mono fun _ => .lit
-  | .conv h h' => ((HTb.large h).and (DEb.large h')).mono fun _ h => .conv h.1 h.2
-
-theorem DEb.large {Γ : Ctx} {e e' : Term} : DefEq E n Γ e e' → Large fun m => DEb H m E n Γ e e'
-  | .refl h => (HTb.large h).mono fun _ => .refl
-  | .symm h => (DEb.large h).mono fun _ => .symm
-  | .trans h h' => ((DEb.large h).and (DEb.large h')).mono fun _ h => .trans h.1 h.2
-  | .sort h h1 h2 => .of_all fun _ => .sort h h1 h2
-  | .const h h1 h2 => ((HTb.large h).and (HTb.large h1)).mono fun _ h => .const h.1 h.2 h2
-  | .app h h1 h2 h3 h4 h5 => ((((HTb.large h).and (HTb.large h1)).and (DEb.large h2)).and
-      (((HTb.large h3).and (HTb.large h4)).and (DEb.large h5))).mono fun _ h => .app h.1.1.1 h.1.1.2 h.1.2 h.2.1.1 h.2.1.2 h.2.2
-  | .lam (l := l) h h2 h3 => (((HTb.large h).and (.level l)).and ((DEb.large h2).and (DEb.large h3))).mono
-      fun _ h => .lam h.1.1 h.1.2 h.2.1 h.2.2
-  | .pi (l := l) h h2 h3 h4 => ((((HTb.large h).and (.level l)).and ((DEb.large h2).and (DEb.large h4))).and (HTb.large h3)).mono
-      fun _ h => .pi h.1.1.1 h.1.1.2 h.1.2.1 h.2 h.1.2.2
-  | .proj h h1 h2 => (((HTb.large h).and (HTb.large h1)).and (DEb.large h2)).mono fun _ h => .proj h.1.1 h.1.2 h.2
-  | .beta h h1 => ((HTb.large h).and (HTb.large h1)).mono fun _ h => .beta h.1 h.2
-  | .eta h => (HTb.large h).mono fun _ => .eta
-  | .proofIrrel h h1 h2 => (((HTb.large h).and (HTb.large h1)).and (HTb.large h2)).mono fun _ h => .proofIrrel h.1.1 h.1.2 h.2
-  | .zeta h h1 h2 => ((HTb.large h).and ((HTb.large h1).and (HTb.large h2))).mono fun _ h => .zeta h.1 h.2.1 h.2.2
-  | .lit h => (HTb.large h).mono fun _ => .lit
-  | .eqn (ls := ls) h h1 h2 => by
-    obtain ⟨d, hd, h⟩ := List.mem_flatMap.1 h
-    exact (Large.fits _ ls).mono fun _ => .eqn hd h h1 h2
-
-end
-
-def TeleB (H : Name → Nat) (m : Nat) (E : Env) (n : Nat) : Ctx → Tele → Prop
-  | _, [] => True
-  | Γ, A :: Δ => (∃ l, HTb H m E n Γ A (.sort l) ∧ Within l (m + 1)) ∧ TeleB H m E n (A :: Γ) Δ
-
-theorem TeleB.large {Γ : Ctx} {Δ : Tele} (h : IsTele E n Γ Δ) : Large fun m => TeleB H m E n Γ Δ := by
-  induction Δ generalizing Γ with
-  | nil => exact .of_all fun _ => trivial
-  | cons A Δ ih =>
-    obtain ⟨⟨l, hA⟩, h⟩ := h
-    exact (((HTb.large hA).and (.level l)).and (ih h)).mono fun _ h => ⟨⟨l, h.1⟩, h.2⟩
-
-theorem TeleB.ext {H' : Name → Nat} {E' : Env} (h' : Ext H H' E E') {Γ : Ctx} {Δ : Tele} (h : TeleB H m E n Γ Δ) : TeleB H' m E' n Γ Δ := by
-  induction Δ generalizing Γ with
-  | nil => trivial
-  | cons A Δ ih => exact ⟨h.1.imp fun _ h => ⟨h.1.ext h', h.2⟩, ih h.2⟩
-end
 
 end OwnTheory

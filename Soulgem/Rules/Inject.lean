@@ -54,21 +54,12 @@ theorem head_const {E : Sig} {n : Nat} {Δ : Ctx} {e e' T : Term} (h : J E n Δ 
     let P (t : Term) : Prop := ∀ c ls Ps, t = apps (.const c ls) Ps → ∃ d ∈ E.consts, d.name = c ∧ LvOK E n d ls
     (∀ i A, Δ[i]? = some A → P (σ i)) → P (e.subst σ) ∧ P (e'.subst σ) := by
   have no {t : Term} (h1 : ∀ c ls, t ≠ .const c ls) (h2 : ∀ f a, t ≠ .app f a) : ∀ c ls Ps, t = apps (.const c ls) Ps → ∃ d ∈ E.consts, d.name = c ∧ LvOK E n d ls := by
-    rintro c ls Ps rfl
-    rcases apps_const_inv (c := c) (ls := ls) (Ps := Ps) with ⟨_, h⟩ | ⟨_, _, _, h⟩
-    · exact (h1 _ _ h).elim
-    · exact (h2 _ _ h).elim
+    grind [apps_const_inv]
   have ap {f a : Term} (h : ∀ c ls Ps, f = apps (.const c ls) Ps → ∃ d ∈ E.consts, d.name = c ∧ LvOK E n d ls) :
       ∀ c ls Ps, .app f a = apps (.const c ls) Ps → ∃ d ∈ E.consts, d.name = c ∧ LvOK E n d ls := by
-    intro c ls Ps e
-    rcases apps_const_inv (c := c) (ls := ls) (Ps := Ps) with ⟨_, h1⟩ | ⟨Ps', _, _, h1⟩
-    · rw [h1] at e; cases e
-    · rw [h1] at e; injection e with e1 _; exact h c ls Ps' e1
+    grind [apps_const_inv]
   have ct {c : Const} {ls : List Level} (hc : c ∈ E.consts) (hl : LvOK E n c ls) : ∀ c' ls' Ps, .const c.name ls = apps (.const c' ls') Ps → ∃ d ∈ E.consts, d.name = c' ∧ LvOK E n d ls' := by
-    intro c' ls' Ps e
-    rcases apps_const_inv (c := c') (ls := ls') (Ps := Ps) with ⟨_, h1⟩ | ⟨Ps', _, _, h1⟩
-    · rw [h1] at e; injection e with e1 e2; subst e1 e2; exact ⟨c, hc, rfl, hl⟩
-    · rw [h1] at e; cases e
+    grind [apps_const_inv]
   induction h with
   | var hA _ _ => exact fun hP => ⟨hP _ _ hA, hP _ _ hA⟩
   | sort => exact fun _ => ⟨no nofun nofun, no nofun nofun⟩
@@ -201,8 +192,7 @@ theorem tycon_val {T : TyD} (hD : Declared E T) {K : Itp} (hI : IOK E (Sys.terms
     show appD _ (K T.name ls) _ _ ↔ _
     rw [h5, h6]
     show _ ∧ _ ∧ M = ArgEq E n Γ T.name ls ((vars T.tele.length 0).map (·.subst (pushes .var Ps))) ↔ _
-    rw [h7]
-    exact ⟨fun h => h.2.2, fun h => ⟨rfl, rfl, h⟩⟩
+    grind
   · obtain ⟨_, _, _, h4⟩ := hs.app_fn ⟨hl.1, hl.2, hle.ht ▸ hM ▸ hl.3⟩ (hI.mono hle) hKT hc' hg _ h3
     cases h4
 
@@ -247,8 +237,7 @@ theorem tycon_head {T T' : TyD} (hC : Con T) (hD : Declared E T) (hC' : Con T') 
   rw [(sound hS hI hE h h1).eq] at h4
   have hv := sound hS hI hE (h.regular hE hΓ).2.2 h1
   have h5 := hv.coh h4 (((key hC' hD' (h.regular hE hΓ).2.2).2 _).2 rfl)
-  simp only [Co] at h5
-  exact h5.2.1
+  grind [Co]
 
 /-- Equal types with the same type constructor have equal levels and equal arguments, one by one, indices included. -/
 theorem tycon_inj {T : TyD} (hC : Con T) (hD : Declared E T) {ls ls' : List Level} {Ps Ps' : List Term} {l : Level} (h : J E n Γ (apps (.const T.name ls) Ps) (apps (.const T.name ls') Ps') (.sort l)) :

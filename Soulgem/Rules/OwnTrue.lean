@@ -32,7 +32,7 @@ theorem is_const {Φ : Table} {V : LeanRules.Env} {c : Name} {p : Option Tree} {
   · obtain ⟨-, _, -, rfl⟩ := h; exact .head _
 
 /-- **What the file proves is true.** -/
-theorem Kepts.sound {B : Nat} (hB : TrueUpTo B) {f : File} (h : Kepts B f) : f.Sound := by
+theorem Kepts.sound {B : Nat} (hB : TrueJ B) {f : File} (h : Kepts B f) : f.Sound := by
   obtain ⟨Φ, hp, hP, H, V, K, S, hH, hle, hC, hI, hh⟩ := h.proved
   intro d hd t φ ht hu hn
   have key : ∃ c : Const, c ∈ d.consts ∧ c.name = t ∧ d.isSafe = true ∧ ∃ r, Φ.decl t = some r ∧ r.statement = some (c.params, φ.tree) := by
@@ -52,13 +52,13 @@ theorem Kepts.sound {B : Nat} (hB : TrueUpTo B) {f : File} (h : Kepts B f) : f.S
   obtain ⟨E, e, h1, h2⟩ := hI _ hv
   have hk : (⟨c.name, c.params.length, tm c.params φ.tree⟩ : LeanRules.Const) ∈ V.consts :=
     List.mem_flatMap.2 ⟨e, h1.subset (.head _), is_const h2 hr hrs⟩
-  have ht : ∃ e, HTb (up2 H) (H c.name + 2) V c.params.length ([]) e (tm c.params φ.tree) := by
+  have ht : ∃ e, J (TE.sg H (H c.name + 2) V) c.params.length ([]) e e (tm c.params φ.tree) := by
     have R := Inj.ready (M := H c.name + 2) K.steps K.typed
     have hc : J (TE.sg H (H c.name + 2) V) c.params.length ([]) (.const c.name (Level.params c.params.length)) _ _ :=
-      J.cst R.typed.sig hk (R.typed.const _ hk) (by simp [Level.params]) TE.scoped_params (params_fit (Nat.le_refl _))
+      J.cst R.typed.sig hk (R.typed.const _ hk) (by simp [Level.params]) Level.params_scoped (params_fit (Nat.le_refl _))
     rw [instL_params] at hc
-    exact ⟨_, K.back hc⟩
-  refine hB (up2 H) (H c.name + 2) V _ K.wf S K.costs (by have := hH c.name; omega) c.params.length c.params φ (fun a ha => ?_) ht
+    exact ⟨_, hc⟩
+  refine hB H (H c.name + 2) V K.steps K.lows S (by have := hH c.name; omega) c.params.length c.params φ (fun a ha => ?_) ht
   have h4 : Φ.home a ∈ ext Φ c.name (f.proof c.name) := by
     have h5 := Tree.uses_consts (Φ := Φ) ha
     simp only [ext, hr]
@@ -84,7 +84,7 @@ theorem Kepts.sound {B : Nat} (hB : TrueUpTo B) {f : File} (h : Kepts B f) : f.S
     have e1 := h10.2.1 rfl
     rw [e1] at hb h9 ht
     obtain ⟨k, hk, e2⟩ := e1 ▸ h5
-    refine ⟨K.file.eq k hk e2 (hb.trans h9.symm), Nat.add_le_add_right (ht _ ?_) 2⟩
+    refine ⟨(K.file.standard hk (.head _) e2 (hb.trans h9.symm)).one, Nat.add_le_add_right (ht _ ?_) 2⟩
     simp only [Table.fixed, fixedRecord, if_pos, Option.some.injEq] at h9
     simp [← h9, RawDecl.declares, RawBlock.names, recNames, RawBlock.nnested, eqRaw]
   · rintro rfl

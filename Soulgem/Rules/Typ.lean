@@ -132,28 +132,10 @@ end
 
 /-! ### The types of the projections -/
 
-theorem inst_params {l : Level} {u : Nat} : l.inst (Level.params u) = l := by
-  induction l with
-  | param i =>
-    simp only [Level.inst, Level.params, List.getElem?_map]
-    by_cases h : i < u
-    · rw [List.getElem?_range h]; rfl
-    · rw [List.getElem?_eq_none (by simpa using h)]; rfl
-  | _ => simp_all [Level.inst]
-
-theorem instL_params {t : Term} {u : Nat} : t.instL (Level.params u) = t := by
-  induction t with
-  | sort => simp only [instL, inst_params]
-  | const c ls => simp only [instL, inst_params, List.map_id']
-  | _ => simp_all [instL]
-
 theorem params_length {u : Nat} : (Level.params u).length = u := by simp [Level.params]
 
-theorem vars_shift {n m : Nat} : (vars n m).map (·.shift 1 0) = vars n (m + 1) := by
-  simp only [vars, List.map_map]; rfl
-
 theorem shift_wk1 {t : Term} : t.shift 1 0 = t.subst fun i => .var (i + 1) := by rw [shift_eq_subst]; rfl
-theorem vars_wk1 {n m : Nat} : (vars n m).map (·.subst fun i => .var (i + 1)) = vars n (m + 1) := by simp only [← shift_wk1, vars_shift]
+theorem vars_wk1 {n m : Nat} : (vars n m).map (·.subst fun i => .var (i + 1)) = vars n (m + 1) := by simp only [← shift_wk1, vars_shift (Nat.zero_le _)]
 
 theorem Sig.le_addProjs {E : Sig} {ps : List Projection} : E.Le (E.addProjs ps) := ⟨fun _ h => h, fun _ h => h, fun _ h => List.mem_append_left _ h, fun _ h => h, rfl, Nat.le_refl _⟩
 
@@ -188,8 +170,7 @@ theorem projs_get {i : Nat} {A : Term} (h : Fs[i]? = some A) : T.projs[i]? = som
 
 omit hE hT in
 theorem projs_get' {i : Nat} {p : Projection} (h : T.projs[i]? = some p) : ∃ A, Fs[i]? = some A ∧ p = T.projAt i A := by
-  simp only [TyD.projs, hF, List.getElem?_mapIdx, Option.map_eq_some_iff] at h
-  obtain ⟨A, h1, h2⟩ := h; exact ⟨A, h1, h2.symm⟩
+  grind [TyD.projs]
 
 theorem TyOK.proj_ty {E' : Sig} (hs : (E.at T.ph).Le E') {i : Nat} {A : Term} {l : Level} (hw : Within l E'.M)
     (h : J E' T.univs (T.over (Level.params T.univs) :: T.params.reverse) (A.subst (T.sub i)) (A.subst (T.sub i)) (.sort l)) :
@@ -224,7 +205,7 @@ theorem TyOK.proj_over {E' : Sig} (hE' : SigOK E') {i : Nat} {A : Term} (hs : ((
   have h2 := J.beta_vars hE'.closed (b := A.subst (T.sub i)) (C := .sort l) ((hT.ptel hE hF).mono h0) (by simpa using hsl) (by simpa using h1)
   have h3 : Projection.over (T.projAt i A) (Level.params T.univs) (vars T.params.length 0) =
       apps (lams (T.params ++ [T.over (Level.params T.univs)]) (A.subst (T.sub i))) (vars (T.params ++ [T.over (Level.params T.univs)]).length 0) := by
-    simp only [Projection.over, Projection.at, instL_params, vars_shift, List.length_append, List.length_singleton, vars_succ]; rfl
+    simp only [Projection.over, Projection.at, instL_params, vars_shift (Nat.zero_le _), List.length_append, List.length_singleton, vars_succ]; rfl
   rwa [← h3, show (T.params ++ [T.over (Level.params T.univs)]).reverse = T.over (Level.params T.univs) :: T.params.reverse by simp] at h2
 
 /-- The projection of a variable, at the type of the field over the earlier projections. -/
@@ -238,7 +219,7 @@ theorem TyOK.proj_var {E' : Sig} (hE' : SigOK E') {i : Nat} {A : Term} (hs : ((T
   have hsl : J E' T.univs (T.over (Level.params T.univs) :: T.params.reverse) (.sort l) (.sort l) (.sort l.succ) := .sort h1.levels.2.2 h1.levels.2.2 .rfl hw
   have h4 := h2.trans (.symm hsl h2)
   have hw : (T.over (Level.params T.univs)).shift 1 0 = apps (.const T.name (Level.params T.univs)) (vars T.params.length 1) := by
-    simp only [TyD.over, shift_apps, vars_shift]; rfl
+    simp only [TyD.over, shift_apps, vars_shift (Nat.zero_le _)]; rfl
   have h5 := ho.weaken hE'.closed (B := T.over (Level.params T.univs))
   have h6 : J E' T.univs (T.over (Level.params T.univs) :: T.params.reverse) (.var 0) (.var 0) ((T.over (Level.params T.univs)).shift 1 0) := .var (i := 0) (A := T.over (Level.params T.univs)) rfl h5
   have hr : Ren (T.over (Level.params T.univs) :: T.params.reverse) T.params.reverse fun i => .var (i + 1) := fun j B hB => ⟨j + 1, B, rfl, hB, by
@@ -249,8 +230,7 @@ theorem TyOK.proj_var {E' : Sig} (hE' : SigOK E') {i : Nat} {A : Term} (hs : ((T
   have h8 := J.proj hp params_length ⟨T.ph, hs.ht ▸ (hT.hp _ (List.mem_of_getElem? (projs_get hF hA)) _).2 rfl, params_fit hs.bud⟩ h5 h6 h7
   refine .conv h8 (l := l) ?_
   have h9 : Projection.at (T.projAt i A) (Level.params T.univs) (vars T.params.length 1) (.var 0) = Projection.over (T.projAt i A) (Level.params T.univs) (vars T.params.length 0) := by
-    simp only [Projection.over, vars_shift]
-  show J _ _ _ (Projection.at (T.projAt i A) (Level.params T.univs) (vars T.params.length 1) (.var 0)) _ _
-  rw [h9]; exact h2
+    simp only [Projection.over, vars_shift (Nat.zero_le _)]
+  grind [TyD.projAt]
 end
 end Inj

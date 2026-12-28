@@ -82,11 +82,17 @@ def setLen (t : Nat) : Nat := rng m t / 64 + 1
 
 def SetWord (p : Nat → Prop) (j r : Nat) : Prop := r < 2 ^ 64 ∧ ∀ i < 64, r.testBit i ↔ p (64 * j + i)
 
-def SetAt (t : Nat) (tt : Tree) (a : Nat) : Prop := ∀ j < setLen m t, SetWord tt.reads j (rd m .xw (a + j))
+def chunks (t : Nat) : Nat := rng m t / 512 + 1
+
+/-- Chunk `c` of the numbers with `p` is the 8 words at `q`, all in cells with `S`; `0` is the place of an empty chunk. -/
+def ChunkAt (S p : Nat → Prop) (c q : Nat) : Prop :=
+  q = 0 ∧ (∀ i, i / 512 = c → ¬ p i) ∨ q ≠ 0 ∧ ∀ k < 8, S (q + k) ∧ SetWord p (8 * c + k) (rd m .xw (q + k))
+
+def SetAt (t : Nat) (tt : Tree) (a e : Nat) : Prop :=
+  a + chunks m t ≤ e ∧ ∀ c < chunks m t, ChunkAt m (· < e) tt.reads c (rd m .xw (a + c))
 
 def SetsOk : Prop := (∀ i, rd m .xk i ≤ ser m) ∧ ∀ i < setRows, rd m .xk i = epoch m → rd m .xk setRows = epoch m ∧
-  ∀ tt, G.term (rd m .xt i) = some tt → rd m .xs i + setLen m (rd m .xt i) ≤ rd m .xs setRows ∧
-    SetAt m (rd m .xt i) tt (rd m .xs i)
+  ∀ tt, G.term (rd m .xt i) = some tt → SetAt m (rd m .xt i) tt (rd m .xs i) (rd m .xs setRows)
 
 def span (t : Nat) : Nat := if (rd m .mk t).testBit 30 then 32 + rng m t else 32
 
@@ -136,7 +142,7 @@ structure Core (B : Judge Φ) : Prop where
   proofs : ∀ a c, G.name a = some c → rd m .pr (rd m .ci a) ≠ 0 → ∀ j, marked m a j →
     ∀ (w : World B) vs us, w.Good ((Tree.const c vs).apps us) → ∀ h : j < us.length, w.IsProof us[j]
   nav : nav m ≤ TOP
-  nv : nv m ≤ rd m .gl 5 / 2 ∧ rd m .gl 5 < 2 ^ 32
+  nv : nv m ≤ rd m .gl 5 * 7 / 8 ∧ rd m .gl 5 < 2 ^ 31
   vsp : vsp m ≤ 2 ^ 31
 
 def Ghost.fresh (G : Ghost) (k : Nat) : Ghost := { G with
@@ -151,10 +157,11 @@ structure Drop (m : Mem) (G : Ghost) (m' : Mem) (G' : Ghost) : Prop where
   empty : vsp m' = 0
   same : ∀ c, c ≠ .sl → c ≠ .gl → ∀ i, rd m' c i = rd m c i
   owed : rd m' .gl 8 = 0
-  gl : ∀ i, 5 ≤ i → i < 2 ^ 32 → i ≠ 8 → rd m' .gl i = rd m .gl i
+  slots : rd m' .gl 5 = rd m .gl 5 ∨ rd m' .gl 5 = 2 ^ 16 - 1
+  gl : ∀ i, 6 ≤ i → i < 2 ^ 32 → i ≠ 8 → rd m' .gl i = rd m .gl i
 
 def mine : List Col := [.vh, .va, .vb, .vc, .vm, .m2, .m3, .m4, .av, .sl, .sp, .sv, .ss, .ft, .fk, .fv,
-  .xt, .xk, .xs, .xw, .cx, .st, .gl, .dg, .pr]
+  .xt, .xk, .xs, .xw, .cx, .st, .gl, .dg, .pr] ++ scratch
 
 def Quiet (m m' : Mem) : Prop := (∀ c, c ∉ mine → ∀ i, rd m' c i = rd m c i) ∧
   (∀ i, 8 ≤ i → i < 2 ^ 32 → rd m' .gl i = rd m .gl i) ∧
@@ -293,9 +300,9 @@ theorem DigsAt.keep {v : Nat} (h : DigsAt m G v) (hv : Is m v) (K : Grow m G m' 
 
 theorem SetsOk.keep (h : SetsOk m G) (hq : ∀ c ∈ [Col.xt, .xk, .xs, .xw, .mk], ∀ i, rd m' c i = rd m c i)
     (ht : G'.term = G.term) (hs : R.ser m ≤ R.ser m') (he : R.epoch m' = R.epoch m) : SetsOk m' G' := by
-  have l : ∀ t, setLen m' t = setLen m t := fun t => by unfold setLen rng; rw [hq .mk (by simp)]
+  have l : ∀ t, chunks m' t = chunks m t := fun t => by unfold chunks rng; rw [hq .mk (by simp)]
   obtain ⟨h1, h2⟩ := h
-  unfold SetsOk SetAt
+  unfold SetsOk SetAt ChunkAt
   simp only [hq .xt (by simp), hq .xk (by simp), hq .xs (by simp), hq .xw (by simp), l, ht, he]
   exact ⟨fun i => Nat.le_trans (h1 i) hs, h2⟩
 
@@ -314,7 +321,7 @@ theorem Core.step' (h : Core m G B) (K : Grow m G m' G') (hG : G.Same G')
     (hf : ∀ i, (∀ c ∈ [Col.ft, .fk, .fv], rd m' c i = rd m c i) ∨
       rd m' .fk i ≤ R.ser m' ∧ KeptOk m' G' B i)
     (hx : (∀ c ∈ [Col.xt, .xk, .xs, .xw], ∀ i, rd m' c i = rd m c i) ∨ SetsOk m' G')
-    (hn : R.nav m' ≤ TOP) (hz : R.nv m' ≤ rd m' .gl 5 / 2 ∧ rd m' .gl 5 < 2 ^ 32)
+    (hn : R.nav m' ≤ TOP) (hz : R.nv m' ≤ rd m' .gl 5 * 7 / 8 ∧ rd m' .gl 5 < 2 ^ 31)
     (hp : R.vsp m' ≤ 2 ^ 31) : Core m' G' B where
   lits := by rw [hG.1, hG.2.1, hg 6 (by decide) (by decide), hg 7 (by decide) (by decide)]; exact h.lits
   nums a n t ht := (hl a n t ht).elim (fun h1 => (h.nums a n t h1).grow K) id
@@ -375,7 +382,7 @@ theorem Core.step (h : Core m G B) (K : Grow m G m' G') (hG : G.Same G')
     (hf : ∀ i, (∀ c ∈ [Col.ft, .fk, .fv], rd m' c i = rd m c i) ∨
       rd m' .fk i ≤ R.ser m' ∧ KeptOk m' G' B i)
     (hx : (∀ c ∈ [Col.xt, .xk, .xs, .xw], ∀ i, rd m' c i = rd m c i) ∨ SetsOk m' G')
-    (hn : R.nav m' ≤ TOP) (hz : R.nv m' ≤ rd m' .gl 5 / 2 ∧ rd m' .gl 5 < 2 ^ 32)
+    (hn : R.nav m' ≤ TOP) (hz : R.nv m' ≤ rd m' .gl 5 * 7 / 8 ∧ rd m' .gl 5 < 2 ^ 31)
     (hp : R.vsp m' ≤ 2 ^ 31) : Core m' G' B :=
   h.step' K hG hl hd (fun a c => by simp only [marked, hG.1, hpr, K.fixed .ci (by simp)]; exact h.proofs a c)
     h0 hv hh hs he hg hsc hco hf hx hn hz hp
@@ -420,6 +427,14 @@ theorem Inv.room (h : Inv m G B) (hq : ∀ c, c ∉ [Col.cx, .st, .gl, .dg] → 
     fun i h1 h2 => hg i (by omega) h2, fun c hc v hv => .inl ⟨⟨hv.1, Nat.lt_of_lt_of_eq hv.2 (hg 0 (by decide) (by decide))⟩,
       hq c (by revert c; decide) v⟩⟩ ⟨Nat.le_of_eq (hg 2 (by decide) (by decide)).symm, fun _ _ => .inl⟩
     (h.toCore.of_seen q (fun i _ h1 => hg i h1 (by omega)) hp), K⟩
+
+theorem Inv.other (h : Inv m G B) (hq : ∀ c, c ∉ scratch → ∀ i, rd m' c i = rd m c i) : Inv m' G B := by
+  have q : ∀ c ∈ seen, ∀ i, rd m' c i = rd m c i := fun c hc => hq c (by revert c; decide)
+  have g := hq .gl (by decide)
+  have K : Grow m G m' G := .of_seen q fun i _ => g i
+  exact h.next K ⟨rfl, rfl, rfl, rfl, rfl⟩ (g 4) ⟨fun c hc => hq c fun h => hc (by clear hc; revert c; decide), fun i _ _ => g i,
+    fun c hc v hv => .inl ⟨⟨hv.1, Nat.lt_of_lt_of_eq hv.2 (g 0)⟩, hq c (by revert c; decide) v⟩⟩ ⟨Nat.le_of_eq (g 2).symm, fun _ _ => .inl⟩
+    (h.toCore.of_seen q (fun i _ _ => g i) (Nat.le_trans (Nat.le_of_eq (g 3)) h.toCore.vsp))
 
 theorem Inv.quiet (h : Inv m G B) (hq : ∀ c, c ≠ .cx → c ≠ .st → c ≠ .gl → ∀ i, rd m' c i = rd m c i)
     (hg : ∀ i, i ≠ 3 → i < 2 ^ 32 → rd m' .gl i = rd m .gl i) (hp : R.vsp m' ≤ 2 ^ 31) : Inv m' G B ∧ Grow m G m' G :=

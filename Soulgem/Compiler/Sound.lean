@@ -129,20 +129,25 @@ structure End (G : Glob) (A : Act) (m : Mem) (s : Cpu.State) : Prop where
   mem : Holds G.L m s.mem
   out : Out G A s.mem
   kn : Kn G s.mem
+  left : Left G A.fuel s.mem
 
-def Contract (G : Glob) (D : Prg) (N : Nat) (f : Fn) (F : FnI) : Prop :=
-  ∀ (A : Act) (m : Mem) (as : List Nat) (s : Cpu.State), A.Ok G → V s .rsp = A.r0 → A.old = s.get →
-    A.d0 = s.mem → Holds G.L m s.mem → Kn G s.mem → as.length = F.n → (∀ p ∈ F.par, V s p.1 = as.getD p.2 0) →
+def Contract (G : Glob) (D : Prg) (A : Act) (f : Fn) (F : FnI) : Prop :=
+  ∀ (m : Mem) (as : List Nat) (s : Cpu.State), A.Ok G → V s .rsp = A.r0 → A.old = s.get →
+    A.d0 = s.mem → Holds G.L m s.mem → Kn G s.mem → Left G A.fuel s.mem → as.length = F.n → (∀ p ∈ F.par, V s p.1 = as.getD p.2 0) →
     (∀ m' l' s', Ev D.P (D.P f) m (R.args as) (.go m' l') → End G A m' s' → V s' F.res = l' 0 → V s' .rsp = A.r0 + 8 →
       (∀ a ∈ F.keep, s'.get a = s.get a) → ¬ Faults G.X.e G.X.gs false (.ofNat 64 A.r0) 8 →
-      G.X.From N A.ra s') →
-    (∀ m' s', Ev D.P (D.P f) m (R.args as) (.stop m') → End G A m' s' → G.X.Sf N D.stop s') → G.X.Sf (N + 1) F.entry s
+      G.X.From A.ra s') →
+    (∀ m' s', Ev D.P (D.P f) m (R.args as) (.stop m') → End G A m' s' → G.X.Sf D.stop s') → G.X.Sf F.entry s
+
+/-- What the code of a frame may rest on: contracts of deeper frames, and of the same frame at a smaller rank. -/
+def Below (G : Glob) (D : Prg) (A : Act) (q : Nat) : Prop :=
+  ∀ f F, D.fn f = some F → ∀ A' : Act, A'.r0 < A.r0 ∨ A'.r0 = A.r0 ∧ F.rank < q → Contract G D A' f F
 
 theorem getD_map (as : List Exp) (l : Loc) (j : Nat) : (as.map (·.eval m l)).getD j 0 = (as.getD j (.lit 0)).eval m l := by
   simp only [List.getD, List.getElem?_map]
   cases as[j]? <;> rfl
 
-theorem Rel.toEnd {dep : Nat} (h : Rel G A dep fs m ls s) : End G A m s := ⟨h.mem, h.out, h.kn⟩
+theorem Rel.toEnd {dep : Nat} (h : Rel G A dep fs m ls s) : End G A m s := ⟨h.mem, h.out, h.kn, h.left⟩
 
 theorem after_ok {F : FnI} {k x v dep : Nat} {s' : Cpu.State} (H : ∀ f ∈ fs, f.Ok A m ls s) (hv : V s' F.res = v)
     (hk : ∀ a ∈ F.keep, V s' a = V s a)
@@ -179,58 +184,55 @@ theorem argsAt_ok {F : FnI} {k : Nat} {as : List Exp} (h : argsAt F k as fs = tr
 variable (hG : G.Ok) (hD : D.Ok G)
 include hG hD
 
-theorem tail_ok (hA : A.Ok G) {k x : Nat} {f : Fn} {as : List Exp} {F : FnI} (hf : ∀ N' < N, Contract G D N' f F)
+theorem tail_ok (hA : A.Ok G) {k x : Nat} {f : Fn} {as : List Exp} {F : FnI} (hf : ∀ A' : Act, A'.r0 = A.r0 → Contract G D A' f F)
     (hrs : F.res ≠ .rsp) (hd : st.dep = 0) (hc : D.code D.back = some .ret) (hp : argsAt F k as st.fs = true) (hr : Rel G A st.dep st.fs m ls s)
-    (K : ∀ m' l', Ev D.P (D.P f) m (R.args (as.map (·.eval m (ls k)))) (.go m' l') →
-      Go G A N [⟨D.back, true, 0, after F k x 0 st.fs⟩] m' (upd ls k (R.set (ls k) x (l' 0))))
-    (S : ∀ m' s', Ev D.P (D.P f) m (R.args (as.map (·.eval m (ls k)))) (.stop m') → End G A m' s' → G.X.Sf N D.stop s') :
-    G.X.Sf N F.entry s := by
+    (K : ∀ m' l', l' 0 < 2 ^ 64 → Ev D.P (D.P f) m (R.args (as.map (·.eval m (ls k)))) (.go m' l') →
+      Go G A [⟨D.back, 0, after F k x 0 st.fs⟩] m' (upd ls k (R.set (ls k) x (l' 0))))
+    (S : ∀ m' s', Ev D.P (D.P f) m (R.args (as.map (·.eval m (ls k)))) (.stop m') → End G A m' s' → G.X.Sf D.stop s') :
+    G.X.Sf F.entry s := by
   have hb := r0_bound hG hA
   have hlt := r0_lt hG hA
   have hlo := hG.L.bound .nd 0 (by decide)
   have hsp : V s .rsp = A.r0 := by have := hr.sp; omega
-  cases N with
-  | zero => trivial
-  | succ N =>
-    obtain ⟨h1, h2⟩ := argsAt_ok hp hr.fs
-    have far : ∀ i < 8, ((BitVec.ofNat 64 A.r0).plus i).toNat = A.r0 + i := fun i hi => by
-      have := toNat_plus (a := BitVec.ofNat 64 A.r0) (i := i) (by rw [num hlt]; omega)
-      rwa [num hlt] at this
-    have hra : ∀ {d}, (∀ a : Addr, A.r0 ≤ a.toNat → ¬ (G.L.lo ≤ a.toNat ∧ a.toNat < G.L.hi) → d a = A.d0 a) →
-        Has d (.ofNat 64 A.r0) 8 A.ra.toNat := fun h =>
-      hA.ra.congr fun i hi => by have := far i hi; exact h _ (by omega) (by omega)
-    let A1 : Act := ⟨A.r0, s.get, s.mem, A.ra⟩
-    refine hf N (Nat.lt_succ_self N) A1 m _ s ⟨hA.bot, hA.top, hra hr.out⟩ hsp rfl rfl hr.mem hr.kn h1 (fun p hp => (h2 p hp).2)
-      (fun m' l' s' hev hend hres hsp' hkeep hn => ?_) fun m' s' hev hend => (S m' s' hev
-        ⟨hend.mem, fun a x y => (hend.out a x y).trans (hr.out a x y), hend.kn⟩).mono (Nat.le_succ N)
-    have hout : Out G A s'.mem := fun a x y => (hend.out a x y).trans (hr.out a x y)
-    have hsp' : V s' .rsp = A.r0 + 8 := hsp'
-    let s0 : Cpu.State := Ops.put s' .rsp (.ofNat 64 A.r0) s'.flags
-    have h0 : s0.get .rsp = .ofNat 64 A.r0 := by simp only [s0, get_put, ite_true]
-    have ne : ∀ {r}, r ≠ .rsp → s0.get r = s'.get r := fun h => by simp only [s0, get_put, ite_eq_right h]
-    have hgo : G.X.Sf (N + 1) D.back s0 := by
-      refine (K m' l' hev _ (.head _) s0 ⟨?_, after_ok hr.fs ?_ (fun a ha => ?_) (fun j y hj h => ?_), hend.mem, hout, hend.kn⟩).sf rfl
-      · show (s0.get .rsp).toNat + 0 = _; rw [h0, num hlt]; rfl
-      · show (s0.get F.res).toNat = _; rw [ne hrs]; exact hres
-      · by_cases e : a = .rsp
-        · subst e; show (s0.get .rsp).toNat = _; rw [h0, num hlt, hsp]
-        · show (s0.get a).toNat = _; rw [ne e, hkeep a ha]; rfl
-      · have := h.1.1; omega
-    have := ret_inv (hD.code _ _ hc) (hD.back _) (by rw [h0]; exact hra hout) (by rw [h0]; exact hn) hgo
-    have e : BitVec.ofNat 64 A.r0 + 8 = s'.get .rsp := by
-      apply BitVec.eq_of_toNat_eq
-      rw [show (8 : BitVec 64) = .ofNat 64 8 from rfl, ← BitVec.ofNat_add, num (by omega)]; exact hsp'.symm
-    rw [h0, e] at this
-    exact put_put s' .. ▸ this
+  obtain ⟨h1, h2⟩ := argsAt_ok hp hr.fs
+  have far : ∀ i < 8, ((BitVec.ofNat 64 A.r0).plus i).toNat = A.r0 + i := fun i hi => by
+    have := toNat_plus (a := BitVec.ofNat 64 A.r0) (i := i) (by rw [num hlt]; omega)
+    rwa [num hlt] at this
+  have hra : ∀ {d}, (∀ a : Addr, A.r0 ≤ a.toNat → ¬ (G.L.lo ≤ a.toNat ∧ a.toNat < G.L.hi) → d a = A.d0 a) →
+      Has d (.ofNat 64 A.r0) 8 A.ra.toNat := fun h =>
+    hA.ra.congr fun i hi => by have := far i hi; exact h _ (by omega) (by omega)
+  let A1 : Act := ⟨A.r0, s.get, s.mem, A.ra, A.fuel⟩
+  refine hf A1 rfl m _ s ⟨hA.bot, hA.top, hra hr.out⟩ hsp rfl rfl hr.mem hr.kn hr.left h1 (fun p hp => (h2 p hp).2)
+    (fun m' l' s' hev hend hres hsp' hkeep hn => ?_) fun m' s' hev hend => S m' s' hev
+      ⟨hend.mem, fun a x y => (hend.out a x y).trans (hr.out a x y), hend.kn, hend.left⟩
+  have hout : Out G A s'.mem := fun a x y => (hend.out a x y).trans (hr.out a x y)
+  have hsp' : V s' .rsp = A.r0 + 8 := hsp'
+  let s0 : Cpu.State := Ops.put s' .rsp (.ofNat 64 A.r0) s'.flags
+  have h0 : s0.get .rsp = .ofNat 64 A.r0 := by simp only [s0, get_put, ite_true]
+  have ne : ∀ {r}, r ≠ .rsp → s0.get r = s'.get r := fun h => by simp only [s0, get_put, ite_eq_right h]
+  have hgo : G.X.Sf D.back s0 := by
+    refine (K m' l' (hres ▸ V_lt _) hev _ (.head _) s0 ⟨?_, after_ok hr.fs ?_ (fun a ha => ?_) (fun j y hj h => ?_), hend.mem, hout, hend.kn, hend.left⟩)
+    · show (s0.get .rsp).toNat + 0 = _; rw [h0, num hlt]; rfl
+    · show (s0.get F.res).toNat = _; rw [ne hrs]; exact hres
+    · by_cases e : a = .rsp
+      · subst e; show (s0.get .rsp).toNat = _; rw [h0, num hlt, hsp]
+      · show (s0.get a).toNat = _; rw [ne e, hkeep a ha]; rfl
+    · have := h.1.1; omega
+  have := ret_inv (hD.code _ _ hc) (hD.back _) (by rw [h0]; exact hra hout) (by rw [h0]; exact hn) hgo
+  have e : BitVec.ofNat 64 A.r0 + 8 = s'.get .rsp := by
+    apply BitVec.eq_of_toNat_eq
+    rw [show (8 : BitVec 64) = .ofNat 64 8 from rfl, ← BitVec.ofNat_add, num (by omega)]; exact hsp'.symm
+  rw [h0, e] at this
+  exact put_put s' .. ▸ this
 
-theorem call_ok (hA : A.Ok G) {k x t : Nat} {f : Fn} {as : List Exp} {F : FnI} (hf : ∀ N' < N, Contract G D N' f F)
+theorem call_ok (hA : A.Ok G) {k x t : Nat} {f : Fn} {as : List Exp} {F : FnI} (hf : ∀ A' : Act, A'.r0 < A.r0 → Contract G D A' f F)
     (hc : D.code st.i = some (.call t)) (ht : t = F.entry) (h8 : st.dep % 8 = 0) (hd : st.dep + 8 ≤ maxDep)
     (hp : argsAt F k as st.fs = true)
     (hr : Rel G A st.dep st.fs m ls s)
-    (K : ∀ m' l', Ev D.P (D.P f) m (R.args (as.map (·.eval m (ls k)))) (.go m' l') →
-      Go G A N [⟨st.i + 1, true, st.dep, after F k x st.dep st.fs⟩] m' (upd ls k (R.set (ls k) x (l' 0))))
-    (S : ∀ m' s', Ev D.P (D.P f) m (R.args (as.map (·.eval m (ls k)))) (.stop m') → End G A m' s' → G.X.Sf N D.stop s') :
-    Owe G N st s := by
+    (K : ∀ m' l', l' 0 < 2 ^ 64 → Ev D.P (D.P f) m (R.args (as.map (·.eval m (ls k)))) (.go m' l') →
+      Go G A [⟨st.i + 1, st.dep, after F k x st.dep st.fs⟩] m' (upd ls k (R.set (ls k) x (l' 0))))
+    (S : ∀ m' s', Ev D.P (D.P f) m (R.args (as.map (·.eval m (ls k)))) (.stop m') → End G A m' s' → G.X.Sf D.stop s') :
+    Owe G st s := by
   have hb := r0_bound hG hA
   have hlt := r0_lt hG hA
   have hsp := hr.sp
@@ -240,7 +242,7 @@ theorem call_ok (hA : A.Ok G) {k x t : Nat} {f : Fn} {as : List Exp} {F : FnI} (
     apply BitVec.eq_of_toNat_eq
     have : (s.get .rsp).toNat = V s .rsp := rfl
     rw [show (8 : BitVec 64) = 8#64 from rfl, push_range (by omega), num (by omega)]; omega
-  refine .of (s_call (hD.code _ _ hc) fun hn fl => ?_)
+  refine s_call (hD.code _ _ hc) fun hn fl => ?_
   have hbot : G.K.bot ≤ A.r0 - 8 * (st.dep / 8 + 1) := stack_ok hG hA (by have := hA.bot; omega) (by omega) (by rw [← e]; exact hn)
   have h1 := hr.slot hG hA (k := st.dep / 8 + 1) (fs' := []) ⟨by omega, by omega⟩ hbot (G.X.pc (st.i + 1)).isLt (fun _ h => by cases h)
   rw [← e] at h1
@@ -248,46 +250,43 @@ theorem call_ok (hA : A.Ok G) {k x t : Nat} {f : Fn} {as : List Exp} {F : FnI} (
   generalize hs1 : Ops.put _ _ _ _ = s1 at h1 ⊢
   have hra : Has s1.mem (.ofNat 64 (A.r0 - 8 * (st.dep / 8 + 1))) 8 (G.X.pc (st.i + 1)).toNat := by
     subst hs1; rw [← e]
-    exact .poke (fun i hi => hr.kn _ (by rw [e, toNat_plus (by rw [num (by omega)]; omega), num (by omega)]; omega)
+    exact .poke (fun i hi => hr.kn _ (.inl (by rw [e, toNat_plus (by rw [num (by omega)]; omega), num (by omega)]; omega))
       (by have := hA.top; rw [e, toNat_plus (by rw [num (by omega)]; omega), num (by omega)]; omega)) (by decide) (BitVec.isLt _)
   have hreg : ∀ r, r ≠ .rsp → s1.get r = s.get r := fun r hr => by
     subst hs1; simp only [get_put, ite_eq_right hr]; rfl
   have hsp1 := h1.sp
-  cases N with
-  | zero => trivial
-  | succ N =>
-    let A1 : Act := ⟨A.r0 - 8 * (st.dep / 8 + 1), s1.get, s1.mem, G.X.pc (st.i + 1)⟩
-    have hA1 : A1.Ok G := ⟨hbot, by have := hA.top; show A.r0 - _ ≤ _; omega, hra⟩
-    obtain ⟨q1, q2⟩ := argsAt_ok hp hr.fs
-    have hout : ∀ {m' s'}, End G A1 m' s' → End G A m' s' := fun h => ⟨h.mem, fun a x y => by
-      rw [h.out a (by show A.r0 - _ ≤ _; omega) y]; exact h1.out a x y, h.kn⟩
-    rw [ht]
-    refine hf N (Nat.lt_succ_self N) A1 m (as.map (·.eval m (ls k))) s1 hA1 (by show _ = A.r0 - _; omega) rfl rfl h1.mem h1.kn
-      q1 (fun p hp' => ?_) (fun m' l' s' hev hend hres hsp' hkeep _ => ?_)
-      fun m' s' hev hend => (S m' s' hev (hout hend)).mono (Nat.le_succ N)
-    · rw [show V s1 p.1 = V s p.1 by unfold V; rw [hreg _ (q2 p hp').1]]; exact (q2 p hp').2
-    · have hsp' : V s' .rsp = A.r0 - 8 * (st.dep / 8 + 1) + 8 := hsp'
-      refine ((K m' l' hev _ (.head _) s' ⟨by dsimp only; omega, after_ok hr.fs hres (fun a ha => ?_) (fun j y hj h => ?_), hend.mem, (hout hend).out, hend.kn⟩).sf rfl).mono (Nat.le_succ N)
-      · have ha := hkeep a ha
-        have : a ≠ .rsp := by
-          rintro rfl
-          have : V s' .rsp = V s1 .rsp := congrArg _ ha
-          omega
-        show V s' a = V s a
-        unfold V; rw [ha, hreg a this]
-      · have h2 : Fact.Ok A m ls s1 (.at (.s j) y) := by
-          obtain ⟨h3, h4⟩ := h
-          refine ⟨h3, ?_⟩
-          subst hs1
-          show Has (poke s.mem _ 8 _) _ _ _
-          rw [e]
-          have a1 : (BitVec.ofNat 64 (A.r0 - 8 * j)).toNat = A.r0 - 8 * j := num (by omega)
-          have a2 : (BitVec.ofNat 64 (A.r0 - 8 * (st.dep / 8 + 1))).toNat = A.r0 - 8 * (st.dep / 8 + 1) := num (by omega)
-          exact h4.other (by omega) (by omega) (by omega)
-        obtain ⟨h3, h4⟩ := h2
-        refine ⟨h3, h4.congr fun i hi => ?_⟩
-        have ha : (BitVec.ofNat 64 (A.r0 - 8 * j)).toNat = A.r0 - 8 * j := num (by omega)
-        have := toNat_plus (a := BitVec.ofNat 64 (A.r0 - 8 * j)) (i := i) (by omega)
-        exact hend.out _ (by show A.r0 - _ ≤ _; omega) (by omega)
+  let A1 : Act := ⟨A.r0 - 8 * (st.dep / 8 + 1), s1.get, s1.mem, G.X.pc (st.i + 1), A.fuel⟩
+  have hA1 : A1.Ok G := ⟨hbot, by have := hA.top; show A.r0 - _ ≤ _; omega, hra⟩
+  obtain ⟨q1, q2⟩ := argsAt_ok hp hr.fs
+  have hout : ∀ {m' s'}, End G A1 m' s' → End G A m' s' := fun h => ⟨h.mem, fun a x y => by
+    rw [h.out a (by show A.r0 - _ ≤ _; omega) y]; exact h1.out a x y, h.kn, h.left⟩
+  rw [ht]
+  refine hf A1 (by show A.r0 - _ < _; omega) m (as.map (·.eval m (ls k))) s1 hA1 (by show _ = A.r0 - _; omega) rfl rfl h1.mem h1.kn h1.left
+    q1 (fun p hp' => ?_) (fun m' l' s' hev hend hres hsp' hkeep _ => ?_)
+    fun m' s' hev hend => S m' s' hev (hout hend)
+  · rw [show V s1 p.1 = V s p.1 by unfold V; rw [hreg _ (q2 p hp').1]]; exact (q2 p hp').2
+  · have hsp' : V s' .rsp = A.r0 - 8 * (st.dep / 8 + 1) + 8 := hsp'
+    refine K m' l' (hres ▸ V_lt _) hev _ (.head _) s' ⟨by dsimp only; omega, after_ok hr.fs hres (fun a ha => ?_) (fun j y hj h => ?_), hend.mem, (hout hend).out, hend.kn, hend.left⟩
+    · have ha := hkeep a ha
+      have : a ≠ .rsp := by
+        rintro rfl
+        have : V s' .rsp = V s1 .rsp := congrArg _ ha
+        omega
+      show V s' a = V s a
+      unfold V; rw [ha, hreg a this]
+    · have h2 : Fact.Ok A m ls s1 (.at (.s j) y) := by
+        obtain ⟨h3, h4⟩ := h
+        refine ⟨h3, ?_⟩
+        subst hs1
+        show Has (poke s.mem _ 8 _) _ _ _
+        rw [e]
+        have a1 : (BitVec.ofNat 64 (A.r0 - 8 * j)).toNat = A.r0 - 8 * j := num (by omega)
+        have a2 : (BitVec.ofNat 64 (A.r0 - 8 * (st.dep / 8 + 1))).toNat = A.r0 - 8 * (st.dep / 8 + 1) := num (by omega)
+        exact h4.other (by omega) (by omega) (by omega)
+      obtain ⟨h3, h4⟩ := h2
+      refine ⟨h3, h4.congr fun i hi => ?_⟩
+      have ha : (BitVec.ofNat 64 (A.r0 - 8 * j)).toNat = A.r0 - 8 * j := num (by omega)
+      have := toNat_plus (a := BitVec.ofNat 64 (A.r0 - 8 * j)) (i := i) (by omega)
+      exact hend.out _ (by show A.r0 - _ ≤ _; omega) (by omega)
 
 end Soulgem.C

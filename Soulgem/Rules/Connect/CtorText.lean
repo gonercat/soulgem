@@ -50,13 +50,10 @@ theorem ctorText_own {s : Nat} (hs : s < r.types.length) {q : Soulgem.Ctor} (hq 
   rw [Port.tm_argsAt, Port.varsAt_vars (by omega)]
   simp [vars, h4]
 
-theorem ctorText_nest {g s : Nat} {J : DInst} (hJ : S.insts[g]? = some J) (q : Soulgem.Ctor) :
-    ctorText Φ r S (g + 1, s) q = (tm r.params (((recordOf Φ r J.head).rest q.type).instL q.params J.levels)).instMany (J.params.map fun t => (tm r.params t).instMany (selves r S)) := by
-  simp only [ctorText, DSkel.restIn, Port.grp, DSkel.groupAt, hJ, self_eq, Tree.instL_self, RawLevel.subst_self, List.map_id']
-  rw [tm_put0, tm_args, List.map_map]
-  congr 1
-  refine List.map_congr_left fun t ht => ?_
-  rw [Function.comp_apply, tm_put0, instMany]
+/-- The parameters of a container, read at the block's own types. -/
+theorem tm_base {g : Nat} {J : DInst} (hJ : S.insts[g]? = some J) {t : Tree} (ht : t ∈ J.params) :
+    tm r.params (t.put (S.baseAt r (selfLevels r.params) S.np) 0) = (tm r.params t).instMany (selves r S) := by
+  rw [tm_put0, instMany]
   refine tm_agree fun i hi => ?_
   have hi := ((H.facts.groups.insts g J hJ).2.1.has t ht).reads i hi
   rw [base_len H] at hi
@@ -70,8 +67,15 @@ theorem ctorText_nest {g s : Nat} {J : DInst} (hJ : S.insts[g]? = some J) (q : S
     rw [Port.varsAt_vars (by omega), show selfLevels r.params = r.params.map .param from rfl, Port.params_of_nodup H.facts.names]; simp
   · next h =>
     rw [List.getElem?_eq_none (by simp [hl]; omega), Port.tm_argsAt, Port.varsAt_vars (by omega), hl]
-    simp only [Option.getD_none]
-    simp [vars, show i - r.types.length < S.params.length by omega]
+    grind [vars]
+
+theorem ctorText_nest {g s : Nat} {J : DInst} (hJ : S.insts[g]? = some J) (q : Soulgem.Ctor) :
+    ctorText Φ r S (g + 1, s) q = (tm r.params (((recordOf Φ r J.head).rest q.type).instL q.params J.levels)).instMany (J.params.map fun t => (tm r.params t).instMany (selves r S)) := by
+  simp only [ctorText, DSkel.restIn, Port.grp, DSkel.groupAt, hJ, self_eq, Tree.instL_self, RawLevel.subst_self, List.map_id']
+  rw [tm_put0, tm_args, List.map_map]
+  congr 1
+  refine List.map_congr_left fun t ht => ?_
+  exact tm_base H hJ ht
 
 /-- **The constructor of the block of the rules is this text**, up to the spelling of levels. -/
 theorem ctorText_block {p i : Nat} {k : Nat × Nat} {f : Family} {q : Soulgem.Ctor} {C : LeanRules.Ctor} (hk : (S.classes Φ r)[p]? = some k) (hf : (blockOf Φ r S F).fams[p]? = some f)
@@ -152,18 +156,14 @@ theorem side_text (T : Built Φ E D) {g s i : Nat} {J : DInst} (hJ : S.insts[g]?
   · have hs' : b'.types.length - 1 - j < b'.types.length := by omega
     rw [ite_eq_left h13]
     have h14 : (List.map (tm r.params) (J.params.map (·.lift J.group.own.length 0) ++ (List.range J.group.own.length).map fun j => Tree.bvar (J.group.own.length - 1 - j))).reverse[j]? = some (.var j) := by
-      rw [List.map_append, List.reverse_append, List.getElem?_append_left (by simp; omega)]
-      rw [List.getElem?_reverse (by simp; omega)]
-      simp only [List.length_map, List.length_range, List.getElem?_map, List.getElem?_range (show J.group.own.length - 1 - j < J.group.own.length by omega), Option.map_some, tm]
-      congr 2; omega
+      grind [tm]
     rw [h14, Option.getD_some, Term.subst, closing, ite_eq_left (by omega), group_role H hJ, ite_eq_left (by omega)]
     simp only
     have hC : S.former Φ g (J.group.own.length - 1 - j) = some (.const b'.types[J.group.own.length - 1 - j].name J.levels) := by
       simp [DSkel.former, hJ, h1, List.getElem?_eq_getElem (show J.group.own.length - 1 - j < b'.types.length by omega)]
     have h15 : (Tree.const (b'.types.map (·.name) |>.getD ((b'.types.length) - 1 - j) .anonymous) (q.params.map .param)).instL q.params J.levels = .const b'.types[J.group.own.length - 1 - j].name J.levels := by
       rw [Tree.instL, map_param_subst hnd.1 hnd.2]
-      rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem hs']
-      simp only [Option.map_some, Option.getD_some, h3]
+      grind
     rw [former_at H hJ hC, Tree.ownApp, Tree.instL_applied, h15, tm_apps, subst_apps]
     congr 1
     · refine List.ext_getElem (by simp [hp]) fun a ha1 ha2 => ?_

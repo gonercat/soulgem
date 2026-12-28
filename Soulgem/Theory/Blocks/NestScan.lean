@@ -48,9 +48,7 @@ theorem lift_ownApp (S : Name) (ps : List Name) (np d : Nat) : (ownApp S ps np n
   simp only [ownApp, Tree.lift_apps, List.map_map, lift]
   congr 1
   refine List.map_congr_left fun i hi => ?_
-  have := List.mem_range.mp hi
-  simp only [Function.comp_apply, lift, Nat.not_lt_zero, ite_false, bvar.injEq]
-  omega
+  grind [lift]
 
 theorem names_ownApp {S n : Name} {ps : List Name} {np d : Nat} (h : n ∈ (ownApp S ps np d).names) : n = S := by
   rcases mem_names_apps.mp h with h | ⟨a, h1, h2⟩
@@ -106,14 +104,10 @@ theorem nestAt_eq {d : Nat} {t : Tree} {c us as} (h : t.spine [] = (.const c us,
     if k.nparams ≤ as.length ∧ ∃ a ∈ as.take k.nparams, ∃ n ∈ b.typeNames, n ∈ a.names then
       some (⟨k, us, (as.take k.nparams).map (·.put (fun i => .bvar (i - d)) 0)⟩, k.typeNames.idxOf c, as.drop k.nparams)
     else none := by
-  unfold nestAt
-  rw [h]
+  grind [nestAt]
 
 theorem nestAt_none {d : Nat} {t : Tree} (h : ∀ c us as, t.spine [] = (.const c us, as) → find c = none) : b.nestAt find d t = none := by
-  unfold nestAt
-  split
-  · next c us as e => rw [h c us as e]; rfl
-  · rfl
+  grind [nestAt]
 
 theorem unnest_leaf {t f : Tree} {as : List Tree} (ht : t = f.apps as) (hf : ∀ g a, f ≠ .app g a) (h : ∀ c us, f = .const c us → find c = none)
     (hm : f.isMark b.mark = false) (hl : ∀ {d L}, b.unnest find d f L = some (f, L)) (has : ∀ a ∈ as, ∃ j, a = .bvar j) :
@@ -128,11 +122,7 @@ theorem unnest_leaf {t f : Tree} {as : List Tree} (ht : t = f.apps as) (hf : ∀
   | append_singleton as a ih =>
     intro d L
     have e : f.apps (as ++ [a]) = .app (f.apps as) a := by
-      have : ∀ (l : List Tree) (f : Tree), f.apps (l ++ [a]) = .app (f.apps l) a := fun l => by
-        induction l with
-        | nil => exact fun _ => rfl
-        | cons x l ih => exact fun f => ih (.app f x)
-      exact this as f
+      grind [Tree.apps]
     have hsp : (f.apps (as ++ [a])).spine [] = (f, as ++ [a]) := by
       have : ∀ (l : List Tree), f.spine l = (f, l) := fun l => by
         cases f with
@@ -150,11 +140,7 @@ theorem unnest_leaf {t f : Tree} {as : List Tree} (ht : t = f.apps as) (hf : ∀
           | cons x l ih => exact fun f => ih (.app f x)
         rw [this]; rfl
     obtain ⟨j, rfl⟩ := has a (by simp)
-    rw [e] at hn ⊢
-    unfold unnest
-    simp only [hn, hk]
-    rw [ih fun a ha => has a (List.mem_append_left _ ha)]
-    simp [unnest, nestAt, Tree.spine]
+    simp_all [unnest, nestAt, Tree.spine]
 
 theorem unnest_bvar (j : Nat) {d L} : b.unnest find d (.bvar j) L = some (.bvar j, L) := by
   unfold unnest; simp only [nestAt, Tree.spine]
@@ -244,12 +230,7 @@ theorem take_findIdx (C : Closers find κ b Ks W V) {g n : Nat} {K : Nest} (hK :
     rcases Nat.lt_or_gt_of_ne hig with h8 | h8
     · exact List.pairwise_iff_getElem.mp C.apart _ _ (by omega) l2 h8
     · exact (List.pairwise_iff_getElem.mp C.apart _ _ l2 (by omega) h8).symm
-  by_cases hgn : g < n
-  · exact (List.findIdx_eq (by omega)).mpr ⟨by simp [h2], fun j hj => by simpa using hno j (by omega) (by omega)⟩
-  · obtain rfl : g = n := by omega
-    refine (List.findIdx_eq_length.mpr fun A hA => ?_).trans hl
-    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hA
-    simpa using hno i (by omega) (by omega)
+  grind
 
 theorem Heads.unnest (C : Closers find κ b Ks W V) {d n n' : Nat} {G : Tree} (h : Heads κ d G n n') (is : List Tree) {t t' : Tree}
     (ht : t = (G.put W d).apps is) (ht' : t' = (G.put V d).apps is) (hn : n ≤ Ks.length) :
@@ -270,10 +251,7 @@ theorem Heads.unnest (C : Closers find κ b Ks W V) {d n n' : Nat} {G : Tree} (h
     refine ⟨?_, by split <;> omega⟩
     rw [here, here, h3, h4]
     unfold RawBlock.unnest
-    simp only [nestAt_type C (List.mem_of_getElem? h1) h2, take_findIdx C h1 hg hn, hl, ite_true, h6]
-    refine congrArg some (Prod.ext ?_ rfl)
-    dsimp only
-    rw [Tree.lift_ownApp, List.take_take, Nat.min_eq_left (by split <;> omega)]
+    grind [nestAt_type, take_findIdx, Tree.lift_ownApp]
   induction h generalizing is t t' with
   | @old i g s n hi hg => subst ht ht'; have := key hi (Nat.le_of_lt hg) is; rwa [ite_eq_left hg] at this
   | @new i s n hi => subst ht ht'; have := key hi (Nat.le_refl _) is; rwa [ite_eq_right (Nat.lt_irrefl _)] at this
@@ -337,9 +315,7 @@ theorem Scans.unnest (C : Closers find κ b Ks W V) {d n n' : Nat} {G : Tree} (h
     rw [Tree.put, ite_eq_right (by omega), Nat.add_sub_cancel_left]
   induction h with
   | @bound d i n hi =>
-    intro _ _ hn
-    rw [Tree.put, ite_eq_left hi, Tree.put, ite_eq_left hi]
-    exact ⟨unnest_bvar i, hn⟩
+    grind [Tree.put, unnest_bvar]
   | @plain d i n hi =>
     intro _ _ hn
     obtain ⟨h1, j, h2⟩ := C.plain i hi
@@ -348,8 +324,7 @@ theorem Scans.unnest (C : Closers find κ b Ks W V) {d n n' : Nat} {G : Tree} (h
   | @own d i s n hi =>
     intro _ _ hn
     obtain ⟨S, h1, h2, h3⟩ := C.own i s hi
-    rw [here, here, h2, h3, Tree.lift_ownApp]
-    exact ⟨unnest_ownApp C h1 _ _, hn⟩
+    grind [Tree.lift_ownApp, unnest_ownApp]
   | nest h => exact fun _ _ hn => h.unnest C [] rfl rfl hn
   | sort => exact fun _ _ hn => ⟨by unfold RawBlock.unnest; simp only [Tree.put, nestAt, Tree.spine], hn⟩
   | lit => exact fun _ _ hn => ⟨by unfold RawBlock.unnest; simp only [Tree.put, nestAt, Tree.spine], hn⟩
@@ -357,9 +332,7 @@ theorem Scans.unnest (C : Closers find κ b Ks W V) {d n n' : Nat} {G : Tree} (h
     intro _ _ hn
     have e : b.nestAt find d (.const c us) = none := by
       rw [nestAt_eq rfl]
-      cases find c with
-      | none => rfl
-      | some k => rw [Option.bind_some, ite_eq_right]; rintro ⟨_, _, h, _⟩; simp at h
+      simp_all
     exact ⟨by unfold RawBlock.unnest; simp only [Tree.put, e], hn⟩
   | @app d f a _ _ _ hF _ _ i1 i2 =>
     intro hG hM hn
@@ -368,9 +341,7 @@ theorem Scans.unnest (C : Closers find κ b Ks W V) {d n n' : Nat} {G : Tree} (h
     obtain ⟨h6, h8⟩ := i2 (fun m hm hc => hG m hm (.inr hc)) hM.2.2 h5
     refine ⟨?_, h8⟩
     have hk := put_not_mark C (d := d) hM.1
-    simp only [Tree.put] at e ⊢
-    unfold RawBlock.unnest
-    simp [e, h3, h6, hk]
+    grind [Tree.put, RawBlock.unnest]
   | lam _ _ i1 i2 =>
     intro hG hM hn
     obtain ⟨h3, h5⟩ := i1 (fun m hm hc => hG m hm (.inl hc)) hM.1 hn
@@ -392,17 +363,11 @@ theorem Scans.unnest (C : Closers find κ b Ks W V) {d n n' : Nat} {G : Tree} (h
     obtain ⟨h4, h6⟩ := i1 (fun m hm hc => hG m hm (.inl (.inl hc))) hM.1 hn
     obtain ⟨h7, h9⟩ := i2 (fun m hm hc => hG m hm (.inl (.inr hc))) hM.2.1 h6
     obtain ⟨h10, h12⟩ := i3 (fun m hm hc => hG m hm (.inr hc)) hM.2.2 h9
-    refine ⟨?_, h12⟩
-    simp only [Tree.put]
-    unfold RawBlock.unnest
-    simp only [nestAt, Tree.spine, h4, h7, h10, Option.bind_some, Option.map_some]
+    grind [Tree.put, RawBlock.unnest, nestAt, Tree.spine]
   | @proj d S i _ _ _ _ i1 =>
     intro hG hM hn
     obtain ⟨h3, h5⟩ := i1 (fun m hm hc => hG m hm (.inr hc)) hM hn
-    refine ⟨?_, h5⟩
-    simp only [Tree.put]
-    unfold RawBlock.unnest
-    simp only [nestAt, Tree.spine, h3, Option.map_some]
+    grind [Tree.put, RawBlock.unnest, nestAt, Tree.spine]
 
 inductive Run {α : Type} (R : α → Nat → Nat → Prop) : List α → Nat → Nat → Prop
   | nil {n} : Run R [] n n
@@ -412,13 +377,7 @@ theorem Run.thread {α β γ : Type} {R : α → Nat → Nat → Prop} {P : α �
     (step : ∀ {a n n'}, P a → R a n n' → n ≤ Ks.length → f (w a) (Ks.take n) = some (v a, Ks.take n') ∧ n' ≤ Ks.length)
     {as : List α} {n n' : Nat} (h : Run R as n n') : (∀ a ∈ as, P a) → n ≤ Ks.length →
       RawBlock.thread f (as.map w) (Ks.take n) = some (as.map v, Ks.take n') ∧ n' ≤ Ks.length := by
-  induction h with
-  | nil => exact fun _ hn => ⟨rfl, hn⟩
-  | cons h1 _ ih =>
-    intro hP hn
-    obtain ⟨e1, h5⟩ := step (hP _ (.head _)) h1 hn
-    obtain ⟨e2, h7⟩ := ih (fun a ha => hP a (.tail _ ha)) h5
-    exact ⟨by simp only [List.map_cons, RawBlock.thread, e1, e2, Option.bind_some, Option.map_some], h7⟩
+  induction h <;> grind [RawBlock.thread]
 
 theorem unnests_of_scans (C : Closers find κ b Ks W V) {Gs : Nat → List (List Tree)} {N : Nat → Nat}
     (texts : ∀ i K, (b.self :: Ks)[i]? = some K → ctorTexts K = (Gs i).map (·.map (·.put W 0)))

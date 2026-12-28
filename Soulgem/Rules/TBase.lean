@@ -22,25 +22,11 @@ open OwnTheory (Within Fits key eval_of equiv_of)
 
 /-! ### Heights -/
 
-/-- The constant at the head of a term, under abstractions and projections. -/
-theorem fits_up {k m : Nat} {ls : List Level} : Fits (k + 2) (m + 2) ls ↔ Fits k m ls := by
-  have e : m + 2 + 1 - (k + 2) = m + 1 - k := by omega
-  simp only [Fits, e, Nat.add_le_add_iff_right]
-
 variable {E : Sig} {n : Nat}
 
 /-! ### Levels -/
 
-theorem scoped_params {u : Nat} : ∀ l ∈ Level.params u, l.Scoped u := Level.params_scoped
-
 theorem eqv_succ {l l' : Level} (h : LevelsEquiv [l] [l']) : LevelsEquiv [.succ l] [.succ l'] := equiv_of fun v => congrArg (· + 1) (eval_of h v)
-
-theorem scoped_mono {l : Level} {m : Nat} (h : l.Scoped m) (hm : m ≤ n) : l.Scoped n := by
-  induction l with
-  | zero => trivial
-  | param i => exact Nat.lt_of_lt_of_le h hm
-  | succ _ i => exact i h
-  | max _ _ i j | imax _ _ i j => exact ⟨i h.1, j h.2⟩
 
 section
 variable (hE : ClosedEnv E) (hL : EnvLev E) {m : Nat} {ls ls' : List Level} (hl : ls.length = m) (hs : ∀ l ∈ ls, l.Scoped n) (hs' : ∀ l ∈ ls', l.Scoped n) (hq : LevelsEquiv ls ls')
@@ -64,7 +50,7 @@ include hE hL hm hk
 
 /-- More level parameters and a larger budget. -/
 theorem _root_.Inj.J.lift {Γ : Ctx} (hΓ : CtxOK (E.at k) m Γ) {e e' A : Term} (h : J (E.at k) m Γ e e' A) : J E n Γ e e' A := by
-  have := h.lv (n := n) hE hL (ls := Level.params m) params_length (fun l h => scoped_mono (Level.params_scoped l h) hm) (fun l h => scoped_mono (Level.params_scoped l h) hm) .rfl (params_fit hk) hΓ
+  have := h.lv (n := n) hE hL (ls := Level.params m) params_length (fun l h => Level.Scoped.mono (Level.params_scoped l h) hm) (fun l h => Level.Scoped.mono (Level.params_scoped l h) hm) .rfl (params_fit hk) hΓ
   simpa only [instL_params, List.map_id'] using this
 
 theorem _root_.Inj.IsTel.lift {Δ : Tele} : ∀ {Γ : Ctx}, CtxOK (E.at k) m Γ → IsTel (E.at k) m Γ Δ → IsTel E n Γ Δ := by

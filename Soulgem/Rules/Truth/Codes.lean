@@ -157,11 +157,7 @@ def Rel (z z' : M.V) : Prop := ∀ xs, aps z xs = empty ↔ aps z' xs = empty
 
 theorem rel_code {A B : M.V} (hA : Raw.Top A) (hB : Raw.Top B) : Rel (code A) (code B) := by
   intro xs
-  cases xs with
-  | nil => exact ⟨fun h => (code_ne hA h).elim, fun h => (code_ne hB h).elim⟩
-  | cons x xs =>
-    show aps (Model.ap (code A) x) xs = _ ↔ aps (Model.ap (code B) x) xs = _
-    rw [ap_code hA, ap_code hB]
+  cases xs <;> grind [code_ne, aps, ap_code]
 
 /-- No function value: a type, a datum, a class or empty. -/
 def Flat (x : M.V) : Prop := x = empty ∨ ∃ A, Raw.Top A ∧ x = code A
@@ -306,9 +302,7 @@ theorem Pi_Ty (hA : Ty A) (hB : ∀ x ∈ A, Ty (B x)) : Ty (Pi A B) := by
     | cons x xs =>
       by_cases hx : x ∈ A
       · exact ((hB x hx).2.2 _ (ap_mem_Pi hz hx) _ (ap_mem_Pi hz' hx) xs).1 e
-      · have : ap z' x = empty := Classical.byContradiction fun hn => hx (ap_dom hz' hn)
-        show aps (ap z' x) xs = _
-        rw [this, aps_empty]
+      grind [ap_dom, aps]
   exact e ▸ code_Ty (Small.top (Nat.le_refl _) hs) (e ▸ fun z hz z' hz' xs => ⟨key hz hz' xs, key hz' hz xs⟩)
 end
 
@@ -351,9 +345,7 @@ theorem mem_U_succ {n : Nat} (hn : n < M.N) {A : M.V} : A ∈ (U (n + 1) : M.V) 
   (mem_code (rawU_top hn)).trans (Raw.Small.mem (small_U hn))
 
 theorem U_zero_sub {x y : M.V} (hx : x ∈ (U 0 : M.V)) (hy : y ∈ x) : y = empty := by
-  rcases mem_U_zero.1 hx with rfl | rfl
-  · exact (not_mem_zero hy).elim
-  · exact mem_one.1 hy
+  grind [mem_U_zero, not_mem_zero, mem_one]
 
 theorem mem_U_zero_of {A : M.V} (h : ∀ y, y ∈ᵣ A → y = empty) : code A ∈ (U 0 : M.V) := by
   by_cases e : empty ∈ᵣ A

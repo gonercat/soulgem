@@ -25,12 +25,13 @@ structure Blk (H : Name → Nat) (E : Env) (B : Block) (t : Nat) (Con : TyD → 
   ok : B.OK true E
   lvl : LevelD H (.induct B)
   bj : BlockJ E (bsg H E B) t B
+  fol : FollowsJ E (bsg H E B) B
   r₁ : Ready (E₁ (bsg H E B) B) Con
   nd : ((Env.consts (.induct B :: E)).map (·.name)).Nodup
 
 theorem Steps.blk {E : Env} {B : Block} (h : Steps H (.induct B :: E)) : ∃ t Con, Blk H E B t Con := by
   cases h with
-  | cons h h1 h2 h3 => obtain ⟨h4, h5, t, h6, Con, h7⟩ := h2; exact ⟨t, Con, h, h1, h4, h5, h6, h7, h3⟩
+  | cons h h1 h2 h3 => obtain ⟨h4, h5, t, h6, h7, Con, h8⟩ := h2; exact ⟨t, Con, h, h1, h4, h5, h6, h7, h8, h3⟩
 
 theorem Steps.mem {E : Env} (h : Steps H E) {B : Block} (hB : .induct B ∈ E) : ∃ E' t Con, Blk H E' B t Con ∧ ∀ M, (sg H M (.induct B :: E')).Le (sg H M E) := by
   induction h with
@@ -48,11 +49,6 @@ theorem Blk.n₁ : ((E₁ (bsg H E B) B).consts.map (·.name)).Nodup := types_no
 end
 
 /-! ### Telescopes -/
-
-theorem apps_pi {f : Term} (hf : ∀ A B, f ≠ .pi A B) {as : List Term} : ∀ A B, apps f as ≠ .pi A B := by
-  induction as generalizing f with
-  | nil => exact hf
-  | cons a as ih => exact ih nofun
 
 /-- Telescopes whose entries are equal up to their levels. -/
 def TelU : Tele → Tele → Prop
@@ -76,14 +72,6 @@ theorem pis_eqv {Δ : Tele} : ∀ {Δ' : Tele} {A A' : Term}, (∀ B C, A ≠ .p
     cases Δ' with
     | nil => exact ((no h').2 e).elim
     | cons B' Δ' => exact ⟨e.1, ih h h' e.2⟩
-
-theorem levels_pis {n : Nat} {Δ : Tele} {A : Term} : LScoped n (pis Δ A) ↔ (∀ C ∈ Δ, LScoped n C) ∧ LScoped n A := by
-  induction Δ with
-  | nil => exact ⟨fun h => ⟨nofun, h⟩, fun h => h.2⟩
-  | cons B Δ ih =>
-    show LScoped n B ∧ LScoped n (pis Δ A) ↔ _
-    rw [ih]
-    simp only [List.mem_cons, forall_eq_or_imp, and_assoc]
 
 /-- A typed telescope equals one that differs from it in levels only. -/
 theorem Good.telU {E : Sig} (hG : Good E) {n : Nat} {Δ : Tele} : ∀ {Δ' : Tele} {Γ : Ctx}, CtxOK E n Γ → IsTel E n Γ Δ → TelU Δ Δ' → (∀ C ∈ Δ', LScoped n C) → TelEq E n Γ Δ Δ' := by
@@ -154,7 +142,7 @@ structure Host (H : Name → Nat) (E : Env) (B : Block) (f : Family) (ls : List 
   sc : ∀ l ∈ ls, l.Scoped B.univs
   con : (⟨g.name, B₀.univs, pis B₀.params (B₀.famType g)⟩ : Const) ∈ (E₁ (bsg H E B) B).consts
   fit : Fits (H g.name + 2) (H (blockKey B) + 2) ls
-  cfit : ∀ c ∈ g.ctors, Fits (H (blockKey B₀) + 2) (H (blockKey B) + 2) ls
+  cfit : Fits (H (blockKey B₀) + 2) (H (blockKey B) + 2) ls
   args : Args (E₁ (bsg H E B) B) B.univs B.params.reverse .var (B₀.params.map (·.instL ls)) Ds Ds
   clen : f.ctors.length = g.ctors.length
   ctor : ∀ (i : Nat) (c c₀ : Ctor), f.ctors[i]? = some c → g.ctors[i]? = some c₀ → c.name = c₀.name ∧
@@ -170,10 +158,10 @@ theorem host_own {f : Family} (hf : f ∈ B.own) : Host H E B f (Level.params B.
   name := rfl
   hat _ := own_at (hB.bj.own f hf)
   len := params_length
-  sc := scoped_params
+  sc := Level.params_scoped
   con := List.mem_append_left _ (List.mem_map_of_mem hf)
   fit := params_fit (hB.bj.types f hf).2
-  cfit _ _ := params_fit (Nat.le_refl _)
+  cfit := params_fit (Nat.le_refl _)
   args := by
     have hE := hB.r₁.cl
     have hP := hB.bj.params.mono (hB.bj.up₁ (cs := B.typeConsts))
@@ -194,8 +182,7 @@ theorem host_own {f : Family} (hf : f ∈ B.own) : Host H E B f (Level.params B.
     rw [← this]
     exact pushes_base (by rw [lst_length]; exact hi)
 
-theorem host_nested {f : Family} (hf : f ∈ B.nested) : ∃ ls Ds B₀ g, Host H E B f ls Ds B₀ g := by
-  obtain ⟨ls, Ds, B₀, g, h⟩ := hB.bj.nested f hf
+theorem host_nested {f : Family} (hf : f ∈ B.nested) {ls : List Level} {Ds : List Term} {B₀ : Block} {g : Family} (h : NestedJ E (bsg H E B) B f ls Ds B₀ g) : Host H E B f ls Ds B₀ g := by
   have hG₁ := hB.g₁
   have hat (x : Name) : f.at B x = apps (.const x ls) Ds := by simp only [Family.at, h.outer]
   obtain ⟨hd, hg, hgn, hl⟩ := h.decl
@@ -212,36 +199,34 @@ theorem host_nested {f : Family} (hf : f ∈ B.nested) : ∃ ls Ds B₀ g, Host 
       exact ⟨h2, h3, h4⟩
   have h1 := J.cst (Γ := B.params.reverse) hG₁.ok cm (hG₁.typed _ cm) hl' hs hft
   rw [show (Const.mk g.name B₀.univs (pis B₀.params (B₀.famType g))).name = f.name from hgn] at h1
-  have h2 := hG₁.args_of hΓ (σ := .var) (Δ := B₀.params.map (·.instL ls)) (B := (B₀.famType g).instL ls) (by rw [LeanRules.Term.subst_var, ← pis_instL]; exact h1) ht (.inl <| by simpa using hl)
+  have h2 := hG₁.args_of hΓ (σ := .var) (Δ := B₀.params.map (·.instL ls)) (B := (B₀.famType g).instL ls) (by rw [LeanRules.Term.subst_var, ← LeanRules.Term.instL_pis]; exact h1) ht (.inl <| by simpa using hl)
   have hcl : f.ctors.length = g.ctors.length := by simpa using congrArg List.length h.inst.ctors.1
   obtain ⟨E', t', Con', hB₀, _⟩ := hB.steps.mem hd
-  refine ⟨ls, Ds, B₀, g, .inr ⟨hf, hd⟩, hg, hgn, hat, hl', hs, cm, hft, fun c hc => ?_, h2, hcl, fun i c c₀ hc hc₀ => ?_⟩
-  · have := h.fits c hc
-    rwa [show (bsg H E B).H.c c.name = H (blockKey B₀) + 2 from congrArg (· + 2) (hB₀.lvl.con hg hc)] at this
+  refine ⟨.inr ⟨hf, hd⟩, hg, hgn, hat, hl', hs, cm, hft, h.fits _ (.inl rfl), h2, hcl, fun i c c₀ hc hc₀ => ?_⟩
   have h3 := congrArg (·[i]?) h.inst.ctors.1
   simp only [List.getElem?_map, hc, hc₀, Option.map_some, Option.some.injEq] at h3
   refine ⟨h3, ?_⟩
   have h4 := h.inst.ctors.2 i c c₀ hc hc₀
-  rw [instMany_eq, Block.ctorType, Block.ctorType, pis_instL, pis_subst] at h4
+  rw [instMany_eq, Block.ctorType, Block.ctorType, LeanRules.Term.instL_pis, subst_pis] at h4
   obtain ⟨j, hj⟩ := List.getElem?_of_mem (List.mem_append_right B.own hf)
   refine hG₁.telU hΓ (ctorF hB.bj hG₁ hj (List.mem_of_getElem? hc)).tele (pis_eqv ?_ ?_ h4) fun C hC => ?_
-  · rw [hat, LeanRules.Term.shift_eq_subst, subst_apps, ← apps_append]; exact apps_pi (f := .const _ _) nofun
-  · rw [own_at (hB₀.bj.own g hg), LeanRules.Term.shift_eq_subst, subst_apps, ← apps_append, instL_apps, subst_apps]; exact apps_pi (f := .const _ _) nofun
+  · rw [hat, LeanRules.Term.shift_eq_subst, subst_apps, ← apps_append]; exact fun _ _ => apps_ne (by simp [Term.subst, Term.instL]) (by simp)
+  · rw [own_at (hB₀.bj.own g hg), LeanRules.Term.shift_eq_subst, subst_apps, ← apps_append, instL_apps, subst_apps]; exact fun _ _ => apps_ne (by simp [Term.subst, Term.instL]) (by simp)
   · have hx : LScoped B₀.univs (pis B₀.params (B₀.ctorType g c₀)) := by
       obtain ⟨_, h5⟩ := ctors_typed hB₀.bj hB₀.g₁ ⟨c₀.name, B₀.univs, pis B₀.params (B₀.ctorType g c₀)⟩ (List.mem_flatMap.2 ⟨g, hg, List.mem_map.2 ⟨c₀, List.mem_of_getElem? hc₀, rfl⟩⟩)
       exact h5.levels.1
-    have h6 := (levels_pis.1 hx).2.instL hl' hs
+    have h6 := LScoped.instL (all_pis.1 hx).2 hl' hs
     have hD : ∀ (as : List Term) (σ : Nat → Term), (∀ i, LScoped B.univs (σ i)) → (∀ a ∈ as, LScoped B.univs a) → ∀ i, LScoped B.univs (pushes σ as i) := by
       intro as
       induction as with
       | nil => exact fun _ h _ => h
       | cons a as ih => exact fun σ h h' => ih _ (fun i => by cases i with | zero => exact h' _ (.head _) | succ i => exact h i) fun b hb => h' b (.tail _ hb)
     have h7 := All.subst h6 (hD Ds .var (fun _ => trivial) (all_apps.1 ht.levels.1).2)
-    rw [Block.ctorType, pis_instL, pis_subst] at h7
-    exact (levels_pis.1 h7).1 C hC
+    rw [Block.ctorType, LeanRules.Term.instL_pis, subst_pis] at h7
+    exact (all_pis.1 h7).1 C hC
 
 theorem host {f : Family} (hf : f ∈ B.fams) : ∃ ls Ds B₀ g, Host H E B f ls Ds B₀ g :=
-  (List.mem_append.1 hf).elim (fun h => ⟨_, _, _, _, host_own hB h⟩) (host_nested hB)
+  (List.mem_append.1 hf).elim (fun h => ⟨_, _, _, _, host_own hB h⟩) fun h => let ⟨_, _, _, _, h'⟩ := hB.bj.nested f h; ⟨_, _, _, _, host_nested hB h h'⟩
 
 /-- The block of a host, and where its declarations are. -/
 theorem Host.blk {f : Family} {ls : List Level} {Ds : List Term} {B₀ : Block} {g : Family} (h : Host H E B f ls Ds B₀ g) :
@@ -285,43 +270,17 @@ theorem Host.level {E : Env} {B : Block} {t : Nat} {Con : TyD → Prop} (hB : Bl
   have hG₁ := hB.g₁
   have hΓ := params_ctx hB.bj hG₁
   have h1 := J.cst (Γ := B.params.reverse) hG₁.ok h.con (hG₁.typed _ h.con) h.len h.sc h.fit
-  have h2 := apps_ty hB.r₁.cl hΓ (σ := .var) (Δ := B₀.params.map (·.instL ls)) (B := (B₀.famType g).instL ls) (by rw [LeanRules.Term.subst_var, ← pis_instL]; exact h1) h.args
+  have h2 := apps_ty hB.r₁.cl hΓ (σ := .var) (Δ := B₀.params.map (·.instL ls)) (B := (B₀.famType g).instL ls) (by rw [LeanRules.Term.subst_var, ← LeanRules.Term.instL_pis]; exact h1) h.args
   have h3 := fam_ty hB.bj hG₁ hf
   rw [h.hat] at h3
   have e : (Const.mk g.name B₀.univs (pis B₀.params (B₀.famType g))).name = f.name := h.name
   rw [e] at h2
   have h4 := hG₁.uniq hΓ h2 h3
-  rw [Block.famType, pis_instL, pis_subst] at h4
+  rw [Block.famType, LeanRules.Term.instL_pis, subst_pis] at h4
   have h5 := sorts_eq hB.r₁ hΓ h4
   rwa [telS_length, List.length_map] at h5
 
 /-! ### Large elimination of a type that may be a proposition -/
-
-theorem mentions_shift {Ts : List Name} {t : Term} : ∀ {m k : Nat}, t.Mentions Ts → (t.shift m k).Mentions Ts := by
-  induction t with
-  | var | sort | lit => exact fun h => h.elim
-  | const => exact fun h => h
-  | app _ _ i1 i2 | lam _ _ i1 i2 | pi _ _ i1 i2 => exact fun h => h.imp i1 i2
-  | letE _ _ _ i1 i2 i3 => exact fun h => h.imp i1 (·.imp i2 i3)
-  | proj _ _ _ i => exact fun h => h.imp id i
-
-theorem mentions_subst {Ts : List Name} {t : Term} : ∀ {v : Nat} {σ : Nat → Term}, t.hasVar v → (σ v).Mentions Ts → (t.subst σ).Mentions Ts := by
-  induction t with
-  | var j => intro v σ h h'; cases (beq_iff_eq.1 h : v = j); exact h'
-  | sort | lit | const => intro v σ h; cases h
-  | app _ _ i1 i2 => intro v σ h h'; exact ((Bool.or_eq_true _ _).mp h).imp (i1 · h') (i2 · h')
-  | lam _ _ i1 i2 | pi _ _ i1 i2 => intro v σ h h'; exact ((Bool.or_eq_true _ _).mp h).imp (i1 · h') fun h => i2 (v := v + 1) h (mentions_shift h')
-  | letE _ _ _ i1 i2 i3 =>
-    intro v σ h h'
-    rcases (Bool.or_eq_true _ _).mp h with h | h
-    · exact ((Bool.or_eq_true _ _).mp h).elim (fun h => .inl (i1 h h')) fun h => .inr (.inl (i2 h h'))
-    · exact .inr (.inr (i3 (v := v + 1) h (mentions_shift h')))
-  | proj _ _ _ i => intro v σ h h'; exact .inr (i (v := v) h h')
-
-theorem mentions_apps {Ts : List Name} {as : List Term} : ∀ {f : Term}, (apps f as).Mentions Ts ↔ f.Mentions Ts ∨ ∃ a ∈ as, a.Mentions Ts := by
-  induction as with
-  | nil => intro f; simp [apps]
-  | cons a as ih => intro f; refine ih.trans ?_; simp [Term.Mentions, or_assoc]
 
 /-- A family at its parameters mentions a type of the block. -/
 theorem at_mentions {E : Env} {B : Block} (hB : B.OK true E) {f : Family} (hf : f ∈ B.fams) : (f.at B f.name).Mentions B.names := by
@@ -338,9 +297,9 @@ theorem occurs_rec {E : Env} {B : Block} (hB : B.OK true E) {f f' : Family} {k :
   have ha' : c.fields[p]? = some a := List.mem_zipIdx_iff_getElem?.1 ha
   refine ⟨⟨f, hf, c, hc, B.close p a.type, List.mem_of_getElem? (i := p) (by simp [Block.types, ha']), ?_⟩, c, hc, fun e => by simp [e] at ha'⟩
   rw [close_eq]
-  refine mentions_subst h2 ?_
+  refine mentions_subst.2 (.inr ⟨_, h2, ?_⟩)
   rw [Nat.add_comm, upn_ge, clo_lt hk]
-  exact mentions_shift (at_mentions hB (List.mem_of_getElem? hk))
+  exact mentions_shift.2 (at_mentions hB (List.mem_of_getElem? hk))
 
 /-- A proposition that goes into data is alone in its block, and its data stand in the indices. -/
 theorem single {E : Env} {B : Block} (hB : B.OK true E) (h : B.largeElim) (hn : ¬ B.level.NeverProp) : ∃ f, B.own = [f] ∧ B.nested = [] ∧ (f.hasEta ∨ Block.DataInIndices f) := by
@@ -362,7 +321,7 @@ theorem single {E : Env} {B : Block} (hB : B.OK true E) (h : B.largeElim) (hn : 
         obtain ⟨h8, c, hc, h9⟩ := occurs_rec hB (List.mem_append_left _ (h1 ▸ .head _)) hk' h7
         rcases h2 with h2 | h2 | ⟨_, c', h2, h10⟩
         · rw [h2] at hc; cases hc
-        · exact (LeanRules.Block.eta_wide (hB.eta f (h1 ▸ .head _) h2)).2 h8
+        · exact (hB.eta f (h1 ▸ .head _) h2).2 h8
         · rw [h2] at hc; cases List.mem_singleton.1 hc; exact h9 h10
     · rcases h2 with h2 | h2 | ⟨_, c', h2, h10⟩
       · exact .inr ⟨by simp [h2], fun c hc => by simp [h2] at hc⟩

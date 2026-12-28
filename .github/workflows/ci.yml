@@ -18,6 +18,42 @@ jobs:
           auto-config: false
           use-github-cache: false
       - run: python3 check.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: proof
+          path: .lake/build/main.ndjson
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+      - run: python3 tools/accepts.py cases/thmProof.ndjson
+
+  rebuild:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: leanprover/lean-action@v1
+        with:
+          auto-config: false
+          use-github-cache: false
       - run: python3 tools/rebuild.py
-      - if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
-        run: python3 tools/checkers.py
+
+  checkers:
+    needs: check
+    if: github.event_name == 'workflow_dispatch' || github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # checkers.py deals its runs to however many jobs there are.
+        job: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: leanprover/lean-action@v1
+        with:
+          auto-config: false
+          use-github-cache: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: proof
+          path: .lake/build
+      - run: python3 tools/checkers.py --shard ${{ strategy.job-index }} ${{ strategy.job-total }}

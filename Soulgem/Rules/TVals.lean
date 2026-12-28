@@ -75,8 +75,7 @@ theorem vals_one {E : Env} {d : Decl} {K : Itp} (hE : TE.Steps H E) (hT : TE.Typ
     ∃ K', Vals H M S v (d :: E) K' := by
   have hs := hT.at M
   have hcs : ∀ x, x ∈ d.consts ++ E.consts ↔ x ∈ E.consts ++ [c] := fun x => by rw [hc, List.mem_append, List.mem_append, or_comm]
-  have hnew : New (TE.sg H M E) [c] := new_of (by have : (TE.axs [c] (TE.sg H M E)).consts = Env.consts (d :: E) := (show c :: E.consts = d.consts ++ E.consts by rw [hc]; rfl)
-                                                  rw [this]; exact hN) fun c' h => by cases List.mem_singleton.1 h; exact hty
+  have hnew : New (TE.sg H M E) [c] := new_of (by grind [TE.axs, TE.sg, Env.consts]) fun c' h => by cases List.mem_singleton.1 h; exact hty
   have hle' : ((TE.sg H M E).add [c]).Le Ω := Sig.Le.trans (E' := TE.sg H M (d :: E))
     ⟨fun x h => (hcs x).2 h, fun _ h => List.mem_append_right _ h, fun _ h => List.mem_append_right _ h, fun _ h => List.mem_append_right _ h, rfl, Nat.le_refl _⟩ hle
   have hle₂ : (TE.sg H M (d :: E)).Le (((TE.sg H M E).add [c]).addEqns d.eqns) :=
@@ -84,13 +83,8 @@ theorem vals_one {E : Env} {d : Decl} {K : Itp} (hE : TE.Steps H E) (hT : TE.Typ
   obtain ⟨K', h1, h2, h3⟩ := defs_extend (ds := [⟨c.name, c.univs, [], c.type, g⟩]) hs hnew (by simp) (hS.mono hle') hV.ok (fun d hd => by cases List.mem_singleton.1 hd; exact hg)
   have hold := hV.old hE hT fun c hc => (h1 c hc).symm
   have hm (B : Block) (h : .induct B ∈ d :: E) : .induct B ∈ E := by
-    cases h with
-    | head => exact (hd B rfl).elim
-    | tail _ h => exact h
-  exact ⟨K', ⟨(h2.addEqns (hq K' h1 h2 (h3 _ (.head _)))).mono hle₂, fun B hB => hold.1 B (hm B hB), fun B hB => hold.2.1 B (hm B hB), fun o hq => hold.2.2 o (by
-    cases hq with
-    | head => exact (hd' _ rfl).elim
-    | tail _ h => exact h)⟩⟩
+    grind
+  exact ⟨K', ⟨(h2.addEqns (hq K' h1 h2 (h3 _ (.head _)))).mono hle₂, fun B hB => hold.1 B (hm B hB), fun B hB => hold.2.1 B (hm B hB), by grind⟩⟩
 
 /-- A constant without a value. -/
 theorem vals_none {E : Env} {d : Decl} {K : Itp} (hE : TE.Steps H E) (hT : TE.TypedEnv H E) (hle : (TE.sg H M (d :: E)).Le Ω) (hV : Vals H M S v E K) {c : Const}
@@ -167,9 +161,7 @@ theorem vals_quot {o : Bool} (hv : ∀ i, 0 < v i) {E : Env} {K : Itp} (hE : TE.
   have h5 := hV.old hE hT fun c hc => (h1 c hc).symm
   have hm (B : Block) (h : .induct B ∈ Decl.quot o :: E) : .induct B ∈ E := by cases h with | tail _ h => exact h
   refine ⟨K', h2.mono Q.sD_same.1, fun B hB => h5.1 B (hm B hB), fun B hB => h5.2.1 B (hm B hB), fun o' hq => ?_⟩
-  cases hq with
-  | head => exact h3
-  | tail _ hq => exact h5.2.2 o' hq
+  grind
 
 /-- The constants of an accepted environment have values. -/
 theorem vals_steps (hv : ∀ i, 0 < v i) {E : Env} (hE : TE.Steps H E) (hle : (TE.sg H M E).Le Ω) : ∃ K, Vals H M S v E K := by
@@ -178,7 +170,7 @@ theorem vals_steps (hv : ∀ i, 0 < v i) {E : Env} (hE : TE.Steps H E) (hle : (T
   | @cons E d h h1 h2 h3 ih =>
     obtain ⟨K, hV⟩ := ih (TE.le_cons.trans hle)
     cases d with
-    | «axiom» c m A | «opaque» c m A e | «theorem» c m A e => exact vals_none hΩ hM hS h h1 hle hV rfl rfl rfl rfl nofun nofun h2 h3
+    | «axiom» c m A | «opaque» c m A e | «theorem» c m A e => exact vals_none hΩ hM hS h h1 hle hV rfl rfl rfl rfl nofun nofun (by first | exact h2.1 | exact h2) h3
     | «def» c m A e => exact vals_def hΩ hM hS h h1 hle hV h2.1 h2.2 h3
     | proofProjs B =>
       have hm (B' : Block) (h : .induct B' ∈ Decl.proofProjs B :: E) : .induct B' ∈ E := by cases h with | tail _ h => exact h
@@ -242,12 +234,10 @@ theorem pj_uniq {p p' : Projection} (hp : p ∈ E.projections) (hp' : p' ∈ E.p
     rcases List.mem_append.1 hp with h1 | h1 <;> rcases List.mem_append.1 hp' with h2 | h2
     · cases d <;> first | cases h1; done | skip
       rename_i B
-      obtain ⟨f, hf, hh, c, hc, i, A, hA, rfl⟩ := TE.pj_mem h1
-      obtain ⟨f', hf', _, c', hc', i', A', hA', rfl⟩ := TE.pj_mem h2
+      obtain ⟨f, hf, hh, c, hc, i, A, hA, rfl⟩ := TE.mem_projections.1 h1
+      obtain ⟨f', hf', _, c', hc', i', A', hA', rfl⟩ := TE.mem_projections.1 h2
       have hO : (B.own.map (·.name)).Nodup := by
-        have := (List.nodup_append.1 hN').1
-        simp only [Decl.consts, List.map_append, Block.typeConsts, List.map_map, List.append_assoc] at this
-        exact (List.nodup_append.1 this).1
+        grind [Decl.consts, Block.typeConsts]
       obtain rfl := TE.name_inj' hO hf hf' e
       obtain ⟨hl, _⟩ := hd.1.proj f hf hh
       obtain ⟨c₀, hc₀⟩ := List.length_eq_one_iff.1 hl
@@ -294,16 +284,16 @@ theorem prf_ok {p : ProofProjection} (hp : p ∈ E.proofProjections) : PrfOK (TE
     List.mem_flatMap.2 ⟨_, hB, List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨f, hf, List.mem_map.2 ⟨c, hcc, rfl⟩⟩))⟩
   have ho := TE.own_at (B := B) (hb.bj.own f hf) (c := f.name)
   obtain ⟨_, h1⟩ := hT.const _ hm'
-  obtain ⟨h2, h3⟩ := TE.levels_pis.1 h1.levels.1
-  have h4 := (TE.levels_pis.1 h3).1 A (List.mem_of_getElem? hA)
+  obtain ⟨h2, h3⟩ := all_pis.1 h1.levels.1
+  have h4 := (all_pis.1 h3).1 A (List.mem_of_getElem? hA)
   have hv {k : Nat} : ∀ a ∈ lst Term.var k, LScoped B.univs a := fun a ha => by
     simp only [lst, List.mem_map] at ha; obtain ⟨_, _, rfl⟩ := ha; trivial
   have h5 : LScoped B.univs (f.at B f.name) := by rw [ho]; exact all_apps.2 ⟨Level.params_scoped, hv⟩
   have h6 : ∀ C ∈ B.params ++ [f.at B f.name], LScoped B.univs C := fun C hC => (List.mem_append.1 hC).elim (h2 C) fun h => List.mem_singleton.1 h ▸ h5
   have ht : (tyD H B f).const.type = pis B.params (.sort B.level) := by rw [tyD_const]; simp only [Block.famType, hi]; rfl
-  refine ⟨⟨hp, ⟨levels_lams h6 (All.subst h4 fun v => ?_), TE.levels_pis.2 ⟨h6, trivial⟩, fun l hl => ?_⟩, _, hm, rfl, rfl, B.params, B.level, ht, by rw [ho]; rfl⟩,
+  refine ⟨⟨hp, ⟨levels_lams h6 (All.subst h4 fun v => ?_), all_pis.2 ⟨h6, trivial⟩, fun l hl => ?_⟩, _, hm, rfl, rfl, B.params, B.level, ht, by rw [ho]; rfl⟩,
     _, .inl ⟨B, hB, f, hf, rfl⟩, rfl, hm, h0⟩
-  · rw [TE.prs_lst]; dsimp only; split <;> trivial
+  · rw [TE.prjs_lst]; dsimp only; split <;> trivial
   · obtain ⟨⟨a, q⟩, ha, hl⟩ := List.mem_filterMap.1 hl
     dsimp only at hl
     split at hl <;> cases hl
@@ -328,9 +318,7 @@ theorem fam_uniq {B B' : Block} (hB : .induct B ∈ E) (hB' : .induct B' ∈ E) 
     | head => cases hB' with
       | head =>
         have hO : (B.own.map (·.name)).Nodup := by
-          have := (List.nodup_append.1 hN').1
-          simp only [Decl.consts, List.map_append, Block.typeConsts, List.map_map, List.append_assoc] at this
-          exact (List.nodup_append.1 this).1
+          grind [Decl.consts, Block.typeConsts]
         exact ⟨rfl, TE.name_inj' hO hf hf' e⟩
       | tail _ hB' => exact (hd' _ (mem hf) _ (up hB' hf') e).elim
     | tail _ hB => cases hB' with
@@ -348,16 +336,14 @@ theorem ready : Ready (TE.sg H M E) (TyIn H E) where
   prjP p hp q hq e e' := by
     obtain ⟨B, _, hB, hp⟩ := prf_block hE hT hp; obtain ⟨B', _, hB', hq⟩ := prf_block hE hT hq
     obtain ⟨f, hf, _, _, c, hc, i, A, hA, rfl⟩ := TE.prf_mem hp; obtain ⟨f', hf', _, _, c', hc', i', A', hA', rfl⟩ := TE.prf_mem hq
-    obtain ⟨rfl, rfl⟩ := fam_uniq hE hT hB hB' hf hf' e
-    obtain rfl : i = i' := e'
-    cases hc.symm.trans hc'; cases hA.symm.trans hA'; rfl
+    grind [fam_uniq]
   disj p hp q hq e e' := by
     obtain ⟨B', _, hB', hq⟩ := prf_block hE hT hq
     obtain ⟨f', hf', hn, _, _, _, _, _, _, rfl⟩ := TE.prf_mem hq
     obtain ⟨d, hd, hp⟩ := List.mem_flatMap.1 hp
     cases d with
     | induct B =>
-      obtain ⟨f, hf, hh, _, _, _, _, _, rfl⟩ := TE.pj_mem hp
+      obtain ⟨f, hf, hh, _, _, _, _, _, rfl⟩ := TE.mem_projections.1 hp
       obtain ⟨rfl, rfl⟩ := fam_uniq hE hT hd hB' hf hf' e
       exact hn hh
     | _ => cases hp

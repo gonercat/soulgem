@@ -112,6 +112,9 @@ theorem Step.room (S : Step d n m l m' l' cs ws) (h : Room (n + n') l) : Room n'
 theorem Step.text_eq (S : Step d n m l m' l' cs ws) : rd m' .tx = rd m .tx :=
   funext fun i => S.mem _ _ (.inl (by decide))
 
+theorem Step.src_eq (S : Step d n m l m' l' cs ws) : src m' = src m := by
+  simp only [src, S.text_eq, S.mem .rc _ (.inl (by decide))]
+
 theorem Step.trans (h : Step d n m l m' l' cs ws) (h' : Step d' n' m' l' m'' l'' cs' ws') (hd : d ≤ d') :
     Step d (n + n') m l m'' l'' (cs ++ cs') (ws ++ ws') := by
   have s1 := h.size; have s2 := h'.size

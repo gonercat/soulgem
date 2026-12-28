@@ -177,10 +177,10 @@ def typeHere : Stmt := .ite (&16 ≐ #0 ⋎ .shr 62 (L .nd &7) ≐ #1) (typeAt 1
 /-- Locals: 0 term, 1 cell, 2 top, 3 argument base, 4 arguments left, 5 head, 6 node, 7 to 10 type of the head (term,
 frame, levels, mode), 11 proof arguments. -/
 def inferappP : Stmt :=
-  3 ≔ C 3 ;; 4 ≔ #0 ;; 5 ≔ &0 ;; 6 ≔ L .nd &0 ;; 8 ≔ &2 ;; 10 ≔ #2 ;; 11 ≔ #0 ;; 16 ≔ #0 ;;
-  .loop (&6 ≺ #(2 ^ 62)) (need (&3 ⊞ &4 ≺ #(2 ^ 31)) ;; .store .st (&3 ⊞ &4) (argE &6) ;; 4 ≔ &4 ⊞ #1 ;;
+  3 ≔ C 3 ;; 4 ≔ &3 ;; 5 ≔ &0 ;; 6 ≔ L .nd &0 ;; 8 ≔ &2 ;; 10 ≔ #2 ;; 11 ≔ #0 ;; 16 ≔ #0 ;;
+  .loop (&6 ≺ #(2 ^ 62)) (need (&4 ≺ #(2 ^ 31)) ;; .store .st &4 (argE &6) ;; 4 ≔ &4 ⊞ #1 ;;
     5 ≔ fnE &6 ;; 6 ≔ L .nd &5) ;;
-  need (&3 ⊞ &4 ≺ #(2 ^ 31)) ;; .store .gl #3 (&3 ⊞ &4) ;;
+  need (&4 ≺ #(2 ^ 31)) ;; .store .gl #3 &4 ;; 4 ≔ &4 ⊟ &3 ;;
   .ite (.shr 58 &6 ≐ #50)
     (.call 9 .see [&5] ;; .call 9 .levels [listE &6, me] ;; .call 9 .conty [idxE &6, &9] ;;
       7 ≔ L .ct (L .ci (idxE &6)) ;; .call 15 .instkey [&9] ;; need (&8 ≺ #(2 ^ 30)) ;; .store .cx &8 (cell &15 #0) ;;

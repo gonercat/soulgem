@@ -2,7 +2,7 @@ import Soulgem.Machine.Linux
 
 set_option autoImplicit true
 
-/-! Proof rules. `Safe n p`: runs of `≤ n` steps end in `R`, and `p` may be killed at any time, so a fault needs no care.
+/-! Proof rules. `Safe p`: every run of `p` ends, and in `R`. `p` may be killed at any time, so a fault needs no care.
 `Yields x W s Q`: `x` faults or its result has `Q`. -/
 
 namespace Soulgem.X86
@@ -27,50 +27,48 @@ variable (img : Bytes) (e : Elf) (R : Ends)
 def Goes (R : Run → Prop) (S : Proc → Prop) (q : Proc) : Prop :=
   ∀ k i p, Sees R k i p q → ¬ Cpu.Waits img e k i p ∧ ∀ a, Cpu.Acts img e k i p a → Then R S k i p q a
 
-def Safe : Nat → Proc → Prop
-  | 0, _ => True
-  | n + 1, q => R q.killed ∧ (R.hand q ∨ Goes img e R (Safe n) q)
+/-- `q` ends in `R`, whatever happens: the least set that holds what is handed over and what leads into the set. -/
+def Safe (q : Proc) : Prop := ∀ S : Proc → Prop, (∀ q, R q.killed → R.hand q ∨ Goes img e R S q → S q) → S q
 
 variable {img e R}
 
-theorem Safe.mono {m n : Nat} (hmn : m ≤ n) {p : Proc} (h : Safe img e R n p) : Safe img e R m p := by
-  induction n generalizing m p with
-  | zero => obtain rfl : m = 0 := by omega
-            trivial
-  | succ n ih =>
-    cases m with
-    | zero => trivial
-    | succ m => exact ⟨h.1, h.2.imp id fun h k i p hs => ⟨(h k i p hs).1, fun a ha => ((h k i p hs).2 a ha).mono (fun _ h => h) fun _ => ih (by omega)⟩⟩
+theorem Goes.mono {R R' : Run → Prop} {S S' : Proc → Prop} {q : Proc} (hR : ∀ x, R' x → R x) (hR' : ∀ x, R x → R' x) (hS : ∀ q, S q → S' q) (h : Goes img e R S q) : Goes img e R' S' q := fun k i p hs =>
+  have h := h k i p ⟨hs.as, fun h x hx => hs.place h x (hR' x hx), hs.low.imp (fun h x y hx hy => h x y (hR' x hx) (hR' y hy)) id, hs.failed, hs.file⟩
+  ⟨h.1, fun a ha => (h.2 a ha).mono hR' hS⟩
 
-theorem Safe.op {n l : Nat} {x : Cpu.Instr} {q : Proc} (hf : fetch img e q.pc = some (.op x l)) (hk : R q.killed)
-    (h : ∀ W, Fits e q.guards W → ∀ s, x.run W { q.cpu with pc := q.pc + .ofNat 64 l } = some ((), s) → Safe img e R (n - 1) { q with cpu := s }) : Safe img e R n q := by
-  cases n with
-  | zero => trivial
-  | succ n =>
-    refine ⟨hk, .inr fun k i p hs => ?_⟩
+theorem Safe.mk {q : Proc} (hk : R q.killed) (h : R.hand q ∨ Goes img e R (Safe img e R) q) : Safe img e R q := fun S hS =>
+  hS q hk (h.imp id (.mono (fun _ => id) (fun _ => id) fun _ h => h S hS))
+
+theorem Safe.out {q : Proc} (h : Safe img e R q) : R q.killed ∧ (R.hand q ∨ Goes img e R (Safe img e R) q) :=
+  h (fun q => R q.killed ∧ (R.hand q ∨ Goes img e R (Safe img e R) q)) fun _ hk h => ⟨hk, h.imp id (.mono (fun _ => id) (fun _ => id) fun _ h => .mk h.1 h.2)⟩
+
+theorem Safe.ind {S : Proc → Prop} {q : Proc} (h : Safe img e R q)
+    (hS : ∀ q, R q.killed → R.hand q ∨ Goes img e R (fun q => Safe img e R q ∧ S q) q → S q) : S q :=
+  (h (fun q => Safe img e R q ∧ S q) fun q hk h => ⟨.mk hk (h.imp id (.mono (fun _ => id) (fun _ => id) fun _ h => h.1)), hS q hk h⟩).2
+
+theorem Safe.op {l : Nat} {x : Cpu.Instr} {q : Proc} (hf : fetch img e q.pc = some (.op x l)) (hk : R q.killed)
+    (h : ∀ W, Fits e q.guards W → ∀ s, x.run W { q.cpu with pc := q.pc + .ofNat 64 l } = some ((), s) → Safe img e R { q with cpu := s }) : Safe img e R q := by
+    refine .mk hk (.inr fun k i p hs => ?_)
     have hf : fetch img e p.cpu.pc = _ := (congrArg (fetch img e ·.pc) hs.as.cpu).trans hf
     refine ⟨fun hw => (by cases hf.symm.trans hw.1), fun a ha => ?_⟩
     cases ha with
     | next h' hW hx =>
       cases hf.symm.trans h'
       rw [hs.as.cpu] at hx
-      exact .quiet hs hs.as.guards id (fun _ => rfl) (h _ (fun w x => (hW w x).trans (or_congr_left (by rw [hs.as.guards]; exact bare_has))) _ hx)
+      exact .quiet hs hs.as.guards id (fun _ => rfl) (.refl _) (h _ (fun w x => (hW w x).trans (or_congr_left (by rw [hs.as.guards]; exact bare_has))) _ hx)
     | fault => exact .stop hk
     | lost h' | call h' => cases hf.symm.trans h'
 
-theorem Safe.call {n c : Nat} {q : Proc} (hf : fetch img e q.pc = some .syscall) (hk : R q.killed) (h1 : q.cpu.rax.toNat = c) (hc : c ≠ 0 ∧ c ≠ 61 ∧ (c = 1 → q.cpu.rdi = 1 ∧ ¬ Mute R.run))
-    (h : ∀ k i p a, Sees R.run k i p q → p.cpu = q.cpu → Cpu.Calls e k i p a → Then R.run (Safe img e R (n - 1)) k i p q a) : Safe img e R n q := by
-  cases n with
-  | zero => trivial
-  | succ n =>
-    refine ⟨hk, .inr fun k i p hs => ?_⟩
+theorem Safe.call {c : Nat} {q : Proc} (hf : fetch img e q.pc = some .syscall) (hk : R q.killed) (h1 : q.cpu.rax.toNat = c) (hc : c ≠ 0 ∧ c ≠ 61 ∧ (c = 1 → q.cpu.rdi = 1 ∧ ¬ Mute R.run))
+    (h : ∀ k i p a, Sees R.run k i p q → p.cpu = q.cpu → Cpu.Calls e k i p a → Then R.run (Safe img e R) k i p q a) : Safe img e R q := by
+    refine .mk hk (.inr fun k i p hs => ?_)
     have hf : fetch img e p.cpu.pc = _ := (congrArg (fetch img e ·.pc) hs.as.cpu).trans hf
     refine ⟨fun ⟨_, hw⟩ => ?_, fun a ha => ?_⟩
     · rw [hs.as.cpu, h1] at hw
       split at hw
       · exact hc.1 rfl
       · obtain ⟨h2, h3⟩ := hc.2.2 rfl
-        have := (hs.low.resolve_left h3).2
+        have := (hs.low.resolve_left h3).2.2
         obtain ⟨_, h4, _⟩ := hw
         rw [h2] at h4
         rw [show k.ends 1 = _ from h4] at this; cases this
@@ -81,60 +79,93 @@ theorem Safe.call {n c : Nat} {q : Proc} (hf : fetch img e q.pc = some .syscall)
       | lost h' | next h' | fault h' => cases hf.symm.trans h'
 
 section
-variable {n : Nat} {q : Proc} (hf : fetch img e q.pc = some .syscall) (hk : R q.killed)
+variable {q : Proc} (hf : fetch img e q.pc = some .syscall) (hk : R q.killed)
 include hf hk
 
 theorem Safe.exit (h1 : q.cpu.rax.toNat = 231) (h : R ⟨q.reads, q.reported, .code (q.cpu.rdi.toNat % 256)⟩) (h0 : q.cpu.rdi.toNat % 256 = 0 → torn ∉ q.guards)
-    (err : ∀ a q', isError a → Resumes q q' a q.cpu.mem → Safe img e R (n - 1) q') : Safe img e R n q := .call hf hk h1 ⟨by decide, by decide, nofun⟩ fun k i p a hs hc ha => by
+    (err : ∀ a q', isError a → Resumes q q' a q.cpu.mem → Safe img e R q') : Safe img e R q := .call hf hk h1 ⟨by decide, by decide, nofun⟩ fun k i p a hs hc ha => by
   unfold Cpu.Calls Cpu.Leave at ha
   simp only [hc, h1] at ha
   rcases ha with rfl | ⟨h2, h3, h4, -⟩ | ⟨a, s, he, hr, rfl⟩
   · exact .stop h
   · exact absurd (hs.failed h2 h3) (h0 (Exit.code.inj h4))
-  · exact .quiet hs hs.as.guards id (fun _ => rfl) (err a _ he ⟨s, hr, rfl⟩)
+  · exact .quiet hs hs.as.guards id (fun _ => rfl) (.refl _) (err a _ he ⟨s, hr, rfl⟩)
 
 theorem Safe.pread (h1 : q.cpu.rax.toNat = 17) (h2 : q.cpu.rdi = 0) (h3 : Cpu.Writable e q.cpu.mem q.cpu.rsi q.cpu.rdx.toNat) (hR : ¬ Mute R.run)
     (good : ∀ got rest q', got.length + rest.length ≤ q.cpu.rdx.toNat → Resumes { q with reads := q.reads ++ [⟨q.cpu.r10.toNat, q.cpu.rdx.toNat, got⟩] } q' (.ofNat 64 got.length)
-      (Cpu.fill q.cpu.mem q.cpu.rsi (got ++ rest)) → Safe img e R (n - 1) q')
-    (bad : ∀ bs a q', bs.length ≤ q.cpu.rdx.toNat → isError a → Resumes q q' a (Cpu.fill q.cpu.mem q.cpu.rsi bs) → Safe img e R (n - 1) q') : Safe img e R n q := .call hf hk h1 ⟨by decide, by decide, nofun⟩ fun k i ⟨_, gp, en⟩ a hs hc ha => by
+      (Cpu.fill q.cpu.mem q.cpu.rsi (got ++ rest)) → Safe img e R q')
+    (bad : ∀ bs a q', bs.length ≤ q.cpu.rdx.toNat → isError a → Resumes q q' a (Cpu.fill q.cpu.mem q.cpu.rsi bs) → Safe img e R q') : Safe img e R q := .call hf hk h1 ⟨by decide, by decide, nofun⟩ fun k i ⟨_, gp, en⟩ a hs hc ha => by
   cases hc
   unfold Cpu.Calls Cpu.ReadInput at ha
   simp only [h1] at ha
-  rw [if_pos (hs.low.resolve_left hR).1, if_pos ⟨h2, h3⟩] at ha
+  rw [if_pos h2, if_pos (hs.low.resolve_left hR).2.1, if_pos ⟨(hs.low.resolve_left hR).1, h2, h3⟩] at ha
   obtain ⟨got, rest, a, s, hl, hr, ⟨rfl, rfl⟩ | ⟨he, rfl⟩⟩ := ha
-  · have := Then.on (R := R.run) (S := Safe img e R (n - 1)) (k := k) (i := i) (q := q) (q' := { q with cpu := s, reads := q.reads ++ [⟨q.cpu.r10.toNat, q.cpu.rdx.toNat, got⟩] }) (p := ⟨q.cpu, gp, en⟩) (p' := ⟨s, gp, en⟩) (new := [⟨q.cpu.r10.toNat, q.cpu.rdx.toNat, got⟩]) (out := []) (f := k.failed)
-      ⟨rfl, hs.as.guards⟩ rfl rfl (List.append_nil _).symm (fun _ => ⟨rfl, rfl⟩) hs.failed (fun _ _ => rfl) (good got rest _ hl ⟨s, hr, rfl⟩)
+  · have := Then.on (R := R.run) (S := Safe img e R) (k := k) (i := i) (q := q) (q' := { q with cpu := s, reads := q.reads ++ [⟨q.cpu.r10.toNat, q.cpu.rdx.toNat, got⟩] }) (p := ⟨q.cpu, gp, en⟩) (p' := ⟨s, gp, en⟩) (new := [⟨q.cpu.r10.toNat, q.cpu.rdx.toNat, got⟩]) (out := []) (f := k.failed)
+      ⟨rfl, hs.as.guards⟩ rfl rfl (List.append_nil _).symm (fun _ => ⟨rfl, rfl⟩) hs.failed (fun _ _ => rfl) (.refl _) (good got rest _ hl ⟨s, hr, rfl⟩)
     simpa using this
-  · exact .quiet hs hs.as.guards id (fun _ => rfl) (bad _ a _ (by rwa [List.length_append]) he ⟨s, hr, rfl⟩)
+  · exact .quiet hs hs.as.guards id (fun _ => rfl) (.refl _) (bad _ a _ (by rwa [List.length_append]) he ⟨s, hr, rfl⟩)
+
+/-- `close` and `pwrite64` on the memory file, whose number the process knows. -/
+theorem Safe.file (h1 : q.cpu.rax.toNat = 3 ∨ q.cpu.rax.toNat = 18) (h2 : fileOf q.guards = some q.cpu.rdi) (h : ∀ a q', Resumes q q' a q.cpu.mem → Safe img e R q') : Safe img e R q := by
+  have calls : ∀ c, q.cpu.rax.toNat = c → c = 3 ∨ c = 18 → Safe img e R q := fun c hq h1 => .call hf hk hq (by omega) fun k i p a hs hc ha => by
+    unfold Cpu.Calls at ha
+    simp only [hc, hq] at ha
+    have hf := hs.file _ h2
+    have hf' : k.file = some p.cpu.rdi.toNat := hc ▸ hf
+    replace ha : Cpu.FileCall e p a 0 fun _ => k := by
+      rcases h1 with rfl | rfl
+      · exact Eq.mp (if_pos (Or.inr hf')) ha
+      · exact Eq.mp (if_pos hf) ha
+    unfold Cpu.FileCall at ha
+    rw [hc] at ha
+    dsimp only at ha
+    rw [if_pos (show Cpu.Writable e _ _ 0 from ⟨fun i hi => absurd hi (Nat.not_lt_zero i), fun i hi => absurd hi (Nat.not_lt_zero i)⟩)] at ha
+    obtain ⟨bs, a, s, hl, hr, rfl⟩ := ha
+    obtain rfl := List.length_eq_zero_iff.1 hl
+    exact .quiet hs hs.as.guards id (fun _ => rfl) (.refl _) (h a _ ⟨s, by rwa [show Cpu.fill q.cpu.mem q.cpu.rsi [] = q.cpu.mem from funext fun _ => if_neg (Nat.not_lt_zero _)] at hr, rfl⟩)
+  exact calls _ rfl h1
+
+/-- `pread64` from the memory file. -/
+theorem Safe.fread (h1 : q.cpu.rax.toNat = 17) (h0 : q.cpu.rdi ≠ 0) (h2 : fileOf q.guards = some q.cpu.rdi) (h3 : Cpu.Writable e q.cpu.mem q.cpu.rsi q.cpu.rdx.toNat)
+    (h : ∀ bs a q', bs.length = q.cpu.rdx.toNat → Resumes q q' a (Cpu.fill q.cpu.mem q.cpu.rsi bs) → Safe img e R q') : Safe img e R q := .call hf hk h1 ⟨by decide, by decide, nofun⟩ fun k i p a hs hc ha => by
+  unfold Cpu.Calls at ha
+  simp only [hc, h1] at ha
+  rw [if_neg h0, if_pos (hs.file _ h2)] at ha
+  unfold Cpu.FileCall at ha
+  rw [hc] at ha
+  dsimp only at ha
+  rw [if_pos h3] at ha
+  obtain ⟨bs, a, s, hl, hr, rfl⟩ := ha
+  exact .quiet hs hs.as.guards id (fun _ => rfl) (.refl _) (h bs a _ hl ⟨s, hr, rfl⟩)
 
 theorem Safe.print (h1 : q.cpu.rax.toNat = 1) (h2 : q.cpu.rdi = 1) (h3 : 0 < q.cpu.rdx.toNat) (h4 : Known q.cpu.mem q.cpu.rsi q.cpu.rdx.toNat) (hR : ¬ Mute R.run) (hR' : ∃ x, R.run x ∧ x.reported ≠ [])
-    (good : ∀ bs q', bs.length ≤ q.cpu.rdx.toNat → Cpu.Has q.cpu.mem q.cpu.rsi bs → Resumes { q with reported := q.reported ++ bs } q' (.ofNat 64 bs.length) q.cpu.mem → Safe img e R (n - 1) q')
-    (bad : ∀ a q', isError a → Resumes { q with guards := torn :: q.guards } q' a q.cpu.mem → Safe img e R (n - 1) q') : Safe img e R n q := .call hf hk h1 ⟨by decide, by decide, fun _ => ⟨h2, hR⟩⟩ fun k i ⟨_, gp, en⟩ a hs hc ha => by
+    (good : ∀ bs q', bs.length ≤ q.cpu.rdx.toNat → Cpu.Has q.cpu.mem q.cpu.rsi bs → Resumes { q with reported := q.reported ++ bs } q' (.ofNat 64 bs.length) q.cpu.mem → Safe img e R q')
+    (bad : ∀ a q', isError a → Resumes { q with guards := torn :: q.guards } q' a q.cpu.mem → Safe img e R q') : Safe img e R q := .call hf hk h1 ⟨by decide, by decide, fun _ => ⟨h2, hR⟩⟩ fun k i ⟨_, gp, en⟩ a hs hc ha => by
   cases hc
   obtain rfl : i = 0 := Classical.byContradiction fun hi => hR'.elim fun x h => h.2 (hs.place hi x h.1)
   unfold Cpu.Calls Cpu.Write at ha
   simp only [h1] at ha
-  rw [if_pos h2, if_pos (hs.low.resolve_left hR).2, if_pos ⟨rfl, h3, h4⟩] at ha
+  rw [if_pos h2, if_pos (hs.low.resolve_left hR).2.2, if_pos ⟨rfl, h3, h4⟩] at ha
   obtain ⟨bs, a, s, hb, hl, hr, ⟨rfl, rfl⟩ | ⟨he, rfl⟩⟩ := ha
-  · have := Then.on (R := R.run) (S := Safe img e R (n - 1)) (k := k) (i := 0) (q := q) (q' := { q with cpu := s, reported := q.reported ++ bs }) (p := ⟨q.cpu, gp, en⟩) (p' := ⟨s, gp, en⟩) (new := []) (out := bs) (f := k.failed)
-      ⟨rfl, hs.as.guards⟩ rfl (List.append_nil _).symm rfl (fun h => absurd rfl h) hs.failed (fun _ _ => rfl) (good bs _ hl hb ⟨s, hr, rfl⟩)
+  · have := Then.on (R := R.run) (S := Safe img e R) (k := k) (i := 0) (q := q) (q' := { q with cpu := s, reported := q.reported ++ bs }) (p := ⟨q.cpu, gp, en⟩) (p' := ⟨s, gp, en⟩) (new := []) (out := bs) (f := k.failed)
+      ⟨rfl, hs.as.guards⟩ rfl (List.append_nil _).symm rfl (fun h => absurd rfl h) hs.failed (fun _ _ => rfl) (.refl _) (good bs _ hl hb ⟨s, hr, rfl⟩)
     simpa using this
-  · have := Then.on (R := R.run) (S := Safe img e R (n - 1)) (k := k) (i := 0) (q := q) (q' := { q with cpu := s, guards := torn :: q.guards }) (p := ⟨q.cpu, gp, en⟩) (p' := ⟨s, gp, en⟩) (new := []) (out := []) (f := true)
-      ⟨rfl, hs.as.guards.trans (bare_torn _).symm⟩ rfl (List.append_nil _).symm (List.append_nil _).symm (fun h => absurd rfl h) (fun _ _ => List.mem_cons_self ..) nofun (bad a _ he ⟨s, hr, rfl⟩)
+  · have := Then.on (R := R.run) (S := Safe img e R) (k := k) (i := 0) (q := q) (q' := { q with cpu := s, guards := torn :: q.guards }) (p := ⟨q.cpu, gp, en⟩) (p' := ⟨s, gp, en⟩) (new := []) (out := []) (f := true)
+      ⟨rfl, hs.as.guards.trans (bare_torn _).symm⟩ rfl (List.append_nil _).symm (List.append_nil _).symm (fun h => absurd rfl h) (fun _ _ => List.mem_cons_self ..) nofun (.torn _) (bad a _ he ⟨s, hr, rfl⟩)
     simpa using this
 
 theorem Safe.mmap (h1 : q.cpu.rax.toNat = 9) (h2 : q.cpu.r10 = 0x124022 ∧ q.cpu.r8 = 0xffffffffffffffff ∧ q.cpu.r9 = 0 ∧ 0 < q.cpu.rsi.toNat ∧ q.cpu.rsi.toNat % 4096 = 0 ∧
-      q.cpu.rdi.toNat + q.cpu.rsi.toNat ≤ 2 ^ 47 ∧ (q.cpu.rdx = 0 ∨ q.cpu.rdx = 3)) (bad : ∀ a q', isError a → Resumes q q' a q.cpu.mem → Safe img e R (n - 1) q')
+      q.cpu.rdi.toNat + q.cpu.rsi.toNat ≤ 2 ^ 47 ∧ (q.cpu.rdx = 0 ∨ q.cpu.rdx = 3)) (bad : ∀ a q', isError a → Resumes q q' a q.cpu.mem → Safe img e R q')
     (good : ∀ a q', (∀ i < q.cpu.rsi.toNat, q.cpu.mem (a.plus i) = none) → (if q.cpu.rdx = 0 then Resumes { q with guards := ⟨a, q.cpu.rsi.toNat⟩ :: q.guards } q' a q.cpu.mem
-      else Resumes q q' a (Cpu.fill q.cpu.mem a (List.replicate q.cpu.rsi.toNat 0))) → Safe img e R (n - 1) q') : Safe img e R n q := .call hf hk h1 ⟨by decide, by decide, nofun⟩ fun k i p a hs hc ha => by
+      else Resumes q q' a (Cpu.fill q.cpu.mem a (List.replicate q.cpu.rsi.toNat 0))) → Safe img e R q') : Safe img e R q := .call hf hk h1 ⟨by decide, by decide, nofun⟩ fun k i p a hs hc ha => by
   unfold Cpu.Calls Cpu.Mmap at ha
   simp only [hc, h1, if_pos h2] at ha
   obtain ⟨a, s, ⟨he, hr, rfl⟩ | ⟨free, ha⟩⟩ := ha
-  · exact .quiet hs hs.as.guards id (fun _ => rfl) (bad a _ he ⟨s, hr, rfl⟩)
+  · exact .quiet hs hs.as.guards id (fun _ => rfl) (.refl _) (bad a _ he ⟨s, hr, rfl⟩)
   · replace good := good a
     split at ha <;> next h0 => obtain ⟨hr, rfl⟩ := ha; first
-      | rw [hs.as.guards]; exact .quiet hs (bare_guard h2.2.2.2.1 _).symm (List.mem_cons_of_mem _) (fun h => absurd (congrArg List.length h) (by simp [hs.as.guards])) (good _ free (by rw [if_pos h0]; exact ⟨s, hr, rfl⟩))
-      | exact .quiet hs hs.as.guards id (fun _ => rfl) (good _ free (by rw [if_neg h0]; exact ⟨s, hr, rfl⟩))
+      | rw [hs.as.guards]; exact .quiet hs (bare_guard h2.2.2.2.1 _).symm (List.mem_cons_of_mem _) (fun h => absurd (congrArg List.length h) (by simp [hs.as.guards])) (.guard h2.2.2.2.1 _) (good _ free (by rw [if_pos h0]; exact ⟨s, hr, rfl⟩))
+      | exact .quiet hs hs.as.guards id (fun _ => rfl) (.refl _) (good _ free (by rw [if_neg h0]; exact ⟨s, hr, rfl⟩))
 end
 end
 
@@ -282,6 +313,15 @@ theorem Has.join {j x y : Nat} (h : Has m a k x) (h' : Has m (a.plus k) j y) : H
     · rw [h.2 i hk, ← byteOf_mod (x + _) hk, hm]
     · obtain ⟨t, rfl⟩ := Nat.exists_eq_add_of_le (Nat.le_of_not_lt hk)
       rw [← plus_plus, h'.2 t (by omega), byteOf_add, hd]
+
+theorem Known.has : ∀ {n : Nat}, Known m a n → ∃ v, Has m a n v
+  | 0, _ => ⟨0, Nat.one_pos, nofun⟩
+  | n + 1, h => by
+    obtain ⟨v, hv⟩ := Known.has (n := n) fun i hi => h i (Nat.lt_succ_of_lt hi)
+    obtain ⟨x, hx⟩ := Option.isSome_iff_exists.mp (h n (Nat.lt_succ_self n))
+    exact ⟨_, hv.join (k := n) (j := 1) (y := x.toNat) ⟨x.toNat_lt, fun i hi => by
+      obtain rfl : i = 0 := by omega
+      rw [show (a.plus n).plus 0 = a.plus n from BitVec.add_zero _, hx]; simp [byteOf]⟩⟩
 
 theorem Has.inj {u : Nat} (h : Has m a n u) (h' : Has m a n v) : u = v := by
   rw [← le_bytes h.1, ← le_bytes h'.1]

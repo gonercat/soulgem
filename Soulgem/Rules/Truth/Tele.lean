@@ -13,79 +13,42 @@ namespace OwnTheory
 open LeanRules
 open Lean (Name)
 open Model
+open Inj TE
 
 universe u
 variable {M : Model.{u}} {I : Itp M} {v : Nat → Nat}
 
-/-- `ρ` with the values `xs` put below it, the last one innermost. -/
-def ext (ρ : Nat → M.V) : List M.V → Nat → M.V
-  | [] => ρ
-  | x :: xs => ext (cons x ρ) xs
-
-theorem ext_append {ρ : Nat → M.V} {xs ys : List M.V} : ext ρ (xs ++ ys) = ext (ext ρ xs) ys := by
-  induction xs generalizing ρ with
-  | nil => rfl
-  | cons x xs ih => exact ih
-
-theorem ext_ge {ρ : Nat → M.V} {xs : List M.V} {i : Nat} : ext ρ xs (i + xs.length) = ρ i := by
-  induction xs generalizing ρ i with
-  | nil => rfl
-  | cons x xs ih =>
-    show ext (cons x ρ) xs (i + (xs.length + 1)) = ρ i
-    rw [show i + (xs.length + 1) = i + 1 + xs.length by omega, ih]; rfl
-
-theorem ext_get {ρ : Nat → M.V} {xs : List M.V} {i : Nat} (h : i < xs.length) :
-    ext ρ xs (xs.length - 1 - i) = xs[i] := by
-  induction xs generalizing ρ i with
-  | nil => cases h
-  | cons x xs ih =>
-    show ext (cons x ρ) xs (xs.length + 1 - 1 - i) = _
-    cases i with
-    | zero =>
-      have := ext_ge (ρ := cons x ρ) (xs := xs) (i := 0)
-      rw [Nat.zero_add] at this
-      exact this
-    | succ i =>
-      rw [show xs.length + 1 - 1 - (i + 1) = xs.length - 1 - i by omega]
-      exact ih (Nat.lt_of_succ_lt_succ h)
-
-theorem ext_lt {ρ ρ' : Nat → M.V} {xs : List M.V} {i : Nat} (h : i < xs.length) : ext ρ xs i = ext ρ' xs i := by
-  have := ext_get (ρ := ρ) (xs := xs) (i := xs.length - 1 - i) (by omega)
-  have h' := ext_get (ρ := ρ') (xs := xs) (i := xs.length - 1 - i) (by omega)
-  rw [show xs.length - 1 - (xs.length - 1 - i) = i by omega] at this h'
-  rw [this, h']
-
-theorem ext_drop {ρ : Nat → M.V} {xs ys : List M.V} :
-    (fun i => if i < ys.length then ext (ext ρ xs) ys i else ext (ext ρ xs) ys (i + xs.length)) = ext ρ ys := by
+theorem pushes_drop_mid {ρ : Nat → M.V} {xs ys : List M.V} :
+    (fun i => if i < ys.length then pushes (pushes ρ xs) ys i else pushes (pushes ρ xs) ys (i + xs.length)) = pushes ρ ys := by
   funext i
   split
-  · exact ext_lt ‹_›
+  · exact pushes_base ‹_›
   · obtain ⟨j, rfl⟩ : ∃ j, i = j + ys.length := ⟨i - ys.length, by omega⟩
-    rw [show j + ys.length + xs.length = (j + xs.length) + ys.length by omega, ext_ge, ext_ge, ext_ge]
+    rw [show j + ys.length + xs.length = (j + xs.length) + ys.length by omega, pushes_add, pushes_add, pushes_add]
 
 theorem val_shift_ext {t : Term} {ρ : Nat → M.V} {xs ys : List M.V} {m k : Nat} (hm : m = xs.length)
-    (hk : k = ys.length) : val I v (t.shift m k) (ext (ext ρ xs) ys) = val I v t (ext ρ ys) := by
-  subst hm hk; rw [val_shift, ext_drop]
+    (hk : k = ys.length) : val I v (t.shift m k) (pushes (pushes ρ xs) ys) = val I v t (pushes ρ ys) := by
+  subst hm hk; rw [val_shift, pushes_drop_mid]
 
 theorem val_shift_ext0 {t : Term} {ρ : Nat → M.V} {xs : List M.V} {m : Nat} (hm : m = xs.length) :
-    val I v (t.shift m 0) (ext ρ xs) = val I v t ρ := val_shift_ext (ys := []) hm rfl
+    val I v (t.shift m 0) (pushes ρ xs) = val I v t ρ := val_shift_ext (ys := []) hm rfl
 
 theorem val_vars {ρ : Nat → M.V} {xs ys : List M.V} {n m : Nat} (hn : n = xs.length) (hm : m = ys.length) :
-    (vars n m).map (val I v · (ext (ext ρ xs) ys)) = xs := by
+    (vars n m).map (val I v · (pushes (pushes ρ xs) ys)) = xs := by
   subst hn hm
   refine List.ext_getElem (by simp [vars]) fun i h1 h2 => ?_
   simp only [vars, List.map_map, List.getElem_map, List.getElem_reverse, List.getElem_range,
     Function.comp, val, List.length_range]
-  rw [ext_ge]; exact ext_get h2
+  rw [pushes_add]; exact pushes_getElem h2
 
 theorem val_vars0 {ρ : Nat → M.V} {xs : List M.V} {n : Nat} (hn : n = xs.length) :
-    (vars n 0).map (val I v · (ext ρ xs)) = xs := val_vars (ys := []) hn rfl
+    (vars n 0).map (val I v · (pushes ρ xs)) = xs := val_vars (ys := []) hn rfl
 
 theorem val_var_get {ρ : Nat → M.V} {xs ys : List M.V} {i k : Nat} {x : M.V} (hx : xs[i]? = some x)
-    (hk : k = ys.length + (xs.length - 1 - i)) : val I v (.var k) (ext (ext ρ xs) ys) = x := by
+    (hk : k = ys.length + (xs.length - 1 - i)) : val I v (.var k) (pushes (pushes ρ xs) ys) = x := by
   obtain ⟨h, rfl⟩ := List.getElem?_eq_some_iff.1 hx
   subst hk; rw [Nat.add_comm]
-  exact ext_ge.trans (ext_get h)
+  exact pushes_add.trans (pushes_getElem h)
 
 section
 variable (I v)
@@ -93,29 +56,29 @@ variable (I v)
 /-- `xs` are values for the telescope `Δ` over `ρ`. -/
 def TelSat (ρ : Nat → M.V) : Tele → List M.V → Prop
   | [], xs => xs = []
-  | A :: Δ, xs => ∃ x ys, xs = x :: ys ∧ x ∈ val I v A ρ ∧ TelSat (cons x ρ) Δ ys
+  | A :: Δ, xs => ∃ x ys, xs = x :: ys ∧ x ∈ val I v A ρ ∧ TelSat (push x ρ) Δ ys
 
 def TelTy (ρ : Nat → M.V) : Tele → Prop
   | [] => True
-  | A :: Δ => Ty (val I v A ρ) ∧ ∀ x ∈ val I v A ρ, TelTy (cons x ρ) Δ
+  | A :: Δ => Ty (val I v A ρ) ∧ ∀ x ∈ val I v A ρ, TelTy (push x ρ) Δ
 
 noncomputable def lamT (ρ : Nat → M.V) : Tele → (List M.V → M.V) → M.V
   | [], g => g []
-  | A :: Δ, g => Lam (val I v A ρ) fun x => lamT (cons x ρ) Δ fun xs => g (x :: xs)
+  | A :: Δ, g => Lam (val I v A ρ) fun x => lamT (push x ρ) Δ fun xs => g (x :: xs)
 
 noncomputable def piT (ρ : Nat → M.V) : Tele → (List M.V → M.V) → M.V
   | [], B => B []
-  | A :: Δ, B => Pi (val I v A ρ) fun x => piT (cons x ρ) Δ fun xs => B (x :: xs)
+  | A :: Δ, B => Pi (val I v A ρ) fun x => piT (push x ρ) Δ fun xs => B (x :: xs)
 end
 
 theorem val_lams {Δ : Tele} {b : Term} {ρ : Nat → M.V} :
-    val I v (b.lams Δ) ρ = lamT I v ρ Δ fun xs => val I v b (ext ρ xs) := by
+    val I v (b.lams Δ) ρ = lamT I v ρ Δ fun xs => val I v b (pushes ρ xs) := by
   induction Δ generalizing ρ with
   | nil => rfl
   | cons A Δ ih => exact Lam_congr rfl fun x _ => ih
 
 theorem val_pis {Δ : Tele} {b : Term} {ρ : Nat → M.V} :
-    val I v (b.pis Δ) ρ = piT I v ρ Δ fun xs => val I v b (ext ρ xs) := by
+    val I v (b.pis Δ) ρ = piT I v ρ Δ fun xs => val I v b (pushes ρ xs) := by
   induction Δ generalizing ρ with
   | nil => rfl
   | cons A Δ ih => exact Pi_congr rfl fun x _ => ih
@@ -127,7 +90,7 @@ theorem TelSat.length {Δ : Tele} {ρ : Nat → M.V} {xs : List M.V} (h : TelSat
   | cons A Δ ih => obtain ⟨x, ys, rfl, _, h⟩ := h; exact congrArg (· + 1) (ih h)
 
 theorem telSat_append {Δ Δ' : Tele} {ρ : Nat → M.V} {xs : List M.V} : TelSat I v ρ (Δ ++ Δ') xs ↔
-    ∃ ys zs, xs = ys ++ zs ∧ TelSat I v ρ Δ ys ∧ TelSat I v (ext ρ ys) Δ' zs := by
+    ∃ ys zs, xs = ys ++ zs ∧ TelSat I v ρ Δ ys ∧ TelSat I v (pushes ρ ys) Δ' zs := by
   induction Δ generalizing ρ xs with
   | nil => exact ⟨fun h => ⟨[], xs, rfl, rfl, h⟩, fun ⟨ys, zs, h, h1, h2⟩ => by cases h1; cases h; exact h2⟩
   | cons A Δ ih =>
@@ -139,7 +102,7 @@ theorem telSat_append {Δ Δ' : Tele} {ρ : Nat → M.V} {xs : List M.V} : TelSa
       exact ⟨x, ys ++ zs, rfl, hx, ih.2 ⟨ys, zs, rfl, h1, h2⟩⟩
 
 theorem TelSat.append {Δ Δ' : Tele} {ρ : Nat → M.V} {ys zs : List M.V} (h : TelSat I v ρ Δ ys)
-    (h' : TelSat I v (ext ρ ys) Δ' zs) : TelSat I v ρ (Δ ++ Δ') (ys ++ zs) :=
+    (h' : TelSat I v (pushes ρ ys) Δ' zs) : TelSat I v ρ (Δ ++ Δ') (ys ++ zs) :=
   telSat_append.2 ⟨ys, zs, rfl, h, h'⟩
 
 theorem telSat_single {A : Term} {ρ : Nat → M.V} {xs : List M.V} :
@@ -147,7 +110,7 @@ theorem telSat_single {A : Term} {ρ : Nat → M.V} {xs : List M.V} :
   ⟨fun ⟨x, _, h, hx, h'⟩ => ⟨x, h' ▸ h, hx⟩, fun ⟨x, h, hx⟩ => ⟨x, [], h, hx, rfl⟩⟩
 
 theorem telTy_append {Δ Δ' : Tele} {ρ : Nat → M.V} : TelTy I v ρ (Δ ++ Δ') ↔
-    TelTy I v ρ Δ ∧ ∀ xs, TelSat I v ρ Δ xs → TelTy I v (ext ρ xs) Δ' := by
+    TelTy I v ρ Δ ∧ ∀ xs, TelSat I v ρ Δ xs → TelTy I v (pushes ρ xs) Δ' := by
   induction Δ generalizing ρ with
   | nil => exact ⟨fun h => ⟨trivial, fun xs hx => by cases hx; exact h⟩, fun h => h.2 [] rfl⟩
   | cons A Δ ih =>
@@ -276,21 +239,21 @@ theorem mem_aps_lamT {Δ : Tele} {ρ : Nat → M.V} {g : List M.V → M.V} (ht :
         exact (not_mem_empty hy).elim
 
 theorem small_tel {n : Nat} (hn : n ≤ M.N) {Δ : Tele} {ρ : Nat → M.V} {G : List M.V → M.V → Prop}
-    (h : ∀ Δ₁ A Δ₂ xs, Δ = Δ₁ ++ A :: Δ₂ → TelSat I v ρ Δ₁ xs → val I v A (ext ρ xs) ∈ᵣ M.W n)
+    (h : ∀ Δ₁ A Δ₂ xs, Δ = Δ₁ ++ A :: Δ₂ → TelSat I v ρ Δ₁ xs → val I v A (pushes ρ xs) ∈ᵣ M.W n)
     (hG : ∀ xs, TelSat I v ρ Δ xs → Small n (G xs)) : Small n fun y => ∃ xs, TelSat I v ρ Δ xs ∧ G xs y := by
   induction Δ generalizing ρ G with
   | nil => exact (hG [] rfl).sub hn fun y ⟨xs, hx, h⟩ => by cases hx; exact h
   | cons A Δ ih =>
     refine Raw.small_bUnion hn (Raw.small_El hn (h [] A Δ [] rfl rfl)).coll_mem
-      (F := fun x y => ∃ xs, TelSat I v (cons x ρ) Δ xs ∧ G (x :: xs) y) (fun x hx => ?_) ?_
-    · refine ih (ρ := cons x ρ) (G := fun xs => G (x :: xs)) ?_ fun xs hxs => hG _ ⟨x, xs, rfl, hx, hxs⟩
+      (F := fun x y => ∃ xs, TelSat I v (push x ρ) Δ xs ∧ G (x :: xs) y) (fun x hx => ?_) ?_
+    · refine ih (ρ := push x ρ) (G := fun xs => G (x :: xs)) ?_ fun xs hxs => hG _ ⟨x, xs, rfl, hx, hxs⟩
       rintro Δ₁ A' Δ₂ xs rfl hxs
       exact h (A :: Δ₁) A' Δ₂ (x :: xs) rfl ⟨x, xs, rfl, hx, hxs⟩
     · rintro y ⟨_, ⟨x, xs, rfl, hx, hxs⟩, h⟩
       exact ⟨x, hx, xs, hxs, h⟩
 
 theorem Sat.ext {Γ : Ctx} {Δ : Tele} {ρ : Nat → M.V} {xs : List M.V} (h : Sat I v Γ ρ) (ht : TelTy I v ρ Δ)
-    (hx : TelSat I v ρ Δ xs) : Sat I v (Δ.reverse ++ Γ) (ext ρ xs) := by
+    (hx : TelSat I v ρ Δ xs) : Sat I v (Δ.reverse ++ Γ) (pushes ρ xs) := by
   induction Δ generalizing ρ Γ xs with
   | nil => cases hx; exact h
   | cons A Δ ih =>
@@ -313,7 +276,7 @@ theorem lamT_empty {Δ : Tele} {ρ : Nat → M.V} (ht : TelTy I v ρ Δ) : lamT 
 
 /-- Satisfaction position by position. -/
 theorem telSat_iff {Δ : Tele} {ρ : Nat → M.V} {xs : List M.V} : TelSat I v ρ Δ xs ↔ xs.length = Δ.length ∧
-    ∀ i A x, Δ[i]? = some A → xs[i]? = some x → x ∈ val I v A (ext ρ (xs.take i)) := by
+    ∀ i A x, Δ[i]? = some A → xs[i]? = some x → x ∈ val I v A (pushes ρ (xs.take i)) := by
   induction Δ generalizing ρ xs with
   | nil =>
     refine ⟨fun h => ?_, fun h => List.length_eq_zero_iff.1 h.1⟩
@@ -348,14 +311,28 @@ theorem TelSat.take {Δ : Tele} {ρ : Nat → M.V} {xs : List M.V} (h : TelSat I
 
 theorem sat_nil {ρ : Nat → M.V} : Sat I v [] ρ := fun _ _ h => by cases h
 
-theorem isTele_sound [Bd] {E : Env} {n m : Nat} {𝓘 : Itps.{u}} (h : Models E 𝓘) (v : Nat → Nat) (hv : Room m v) {Γ : Ctx} {Δ : Tele}
-    (hΔ : TeleB Bd.H m E n Γ Δ) : Ev fun M => ∀ ρ : Nat → M.V, Sat (𝓘 M) v Γ ρ → TelTy (𝓘 M) v ρ Δ := by
+section
+variable [Bd] {E : Env} {n m : Nat} {𝓘 : Itps.{u}} (h : Models E 𝓘) (v : Nat → Nat) (hv : Room m v) (hK : Keys Bd.base E)
+include h hv hK
+
+theorem isTele_sound {Γ : Ctx} {Δ : Tele} (hΔ : IsTel (bdS m E) n Γ Δ) : Ev fun M => ∀ ρ : Nat → M.V, Sat (𝓘 M) v Γ ρ → TelTy (𝓘 M) v ρ Δ := by
   induction Δ generalizing Γ with
   | nil => exact .of_all fun _ _ _ => trivial
+  | cons A Δ ih => exact ((sound_type h v hv hK hΔ.1.choose_spec).and (ih hΔ.2)).mono fun M hM ρ hρ => ⟨hM.1 ρ hρ, fun x hx => hM.2 _ (hρ.cons (hM.1 ρ hρ) hx)⟩
+
+/-- The values of the arguments of a telescope satisfy it. -/
+theorem args_sound {Γ : Ctx} {Δ : Tele} : ∀ {σ : Nat → Term} {as : List Term}, Args (bdS m E) n Γ σ Δ as as → Ev fun M => ∀ ρ : Nat → M.V, Sat (𝓘 M) v Γ ρ →
+    TelSat (𝓘 M) v (fun i => val (𝓘 M) v (σ i) ρ) Δ (as.map (val (𝓘 M) v · ρ)) := by
+  induction Δ with
+  | nil => intro σ as ha; cases as <;> first | exact .of_all fun _ _ _ => rfl | exact ha.elim
   | cons A Δ ih =>
-    obtain ⟨⟨l, hA, hl⟩, hΔ⟩ := hΔ
-    refine (((hasType_sound h v hv hA).and (ih hΔ)).and (Ev.height (n := l.eval v) (by have := hv.lvl0 hl; omega))).mono fun M hM ρ hρ => ?_
-    have h1 := U_Ty hM.2 (hM.1.1 ρ hρ).2
-    exact ⟨h1, fun x hx => hM.1.2 _ (hρ.cons h1 hx)⟩
+    intro σ as ha
+    cases as with
+    | nil => exact ha.elim
+    | cons a as =>
+      refine ((sound h v hv hK ha.1).and (ih ha.2)).mono fun M hM ρ hρ => ⟨_, _, rfl, val_subst ▸ (hM.1 ρ hρ).2.1, ?_⟩
+      have := hM.2 ρ hρ
+      rwa [show (fun i => val (𝓘 M) v (Term.push a σ i) ρ) = push (val (𝓘 M) v a ρ) fun i => val (𝓘 M) v (σ i) ρ from funext fun i => by cases i <;> rfl] at this
+end
 
 end OwnTheory

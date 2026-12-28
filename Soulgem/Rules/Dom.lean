@@ -350,13 +350,8 @@ theorem flds_iff {a x : D} {p : Nat → Lab} {c : Lab} {i : Nat} {t : Tok} : fld
   | zero => exact ⟨False.elim, fun ⟨_, _, h, _⟩ => absurd h (Nat.not_lt_zero _)⟩
   | succ i ih =>
     refine (or_congr_left ih).trans ⟨?_, ?_⟩
-    · rintro (⟨j, u, h, h1⟩ | ⟨u, h1⟩)
-      · exact ⟨j, u, Nat.lt_succ_of_lt h, h1⟩
-      · exact ⟨i, u, Nat.lt_succ_self _, h1⟩
-    · rintro ⟨j, u, h, h1⟩
-      rcases Nat.lt_succ_iff_lt_or_eq.1 h with h | rfl
-      · exact .inl ⟨j, u, h, h1⟩
-      · exact .inr ⟨u, h1⟩
+    · grind
+    grind
 
 theorem fldC_flds {a x : D} {p : Nat → Lab} {c : Lab} {i j : Nat} (h : j < i) :
     fldC j (flds r a x p c i) = r (scodC a j (flds r a x p c j) c) (fldC j x) (p j) := D.ext fun t => by
@@ -464,8 +459,7 @@ theorem flds_congr {a x x' : D} {p : Nat → Lab} {c : Lab} {i : Nat}
 theorem fldC_pieces {a x : D} {p : Nat → Lab} {c : Lab} {j : Nat} :
     fldC j (fun t => ∃ i, flds r a x p c i t) = r (scodC a j (flds r a x p c j) c) (fldC j x) (p j) := D.ext fun t => by
   refine ⟨fun ⟨i, h⟩ => ?_, fun h => ⟨j + 1, .inr ⟨t, rfl, h⟩⟩⟩
-  obtain ⟨_, _, _, h1, h2⟩ := flds_iff.1 h
-  cases h1; exact h2
+  grind [flds_iff]
 
 theorem step_idem (hc : Cont₂ r) (hr : CohR r) (hi : ∀ {a x c}, Coh a → Coh x → r a (r a x c) c = r a x c) {a x : D} {c : Lab} (ha : Coh a) (hx : Coh x) :
     step O r a (step O r a x c) c = step O r a x c := by
@@ -594,8 +588,7 @@ theorem R_piC {L : PairLab} {m : Nat → Prop} {a x : D} {g : D → Lab → D} {
     R O (piC L m a g) x c = Lam fun z d => R O (g (R O a z d) d) (app x (R O a z d) d) (O.ap L c d) := by
   have h : domC (piC L m a g) = a := rfl
   have h1 : R O (piC L m a g) x c = piR O (R O) L (piC L m a g) x c := by
-    rw [R_unfold]; refine D.ext fun t => ?_
-    simp [step, piC]
+    rw [R_unfold]; grind [step, piC]
   rw [h1]
   exact Lam_congr fun z d hz => by rw [h, codC_piC (coh_R ha hz) (hg _)]
 
@@ -662,30 +655,12 @@ theorem R_structC (hx : Coh x) (hg : ∀ i d, Cont fun X => g i X d) (hl : ∀ i
   constructor
   · intro h
     have h4 (i : Nat) : fldC i x = R O (g i (flds (R O) (indC .struct nm M m g) x p c i) c) (fldC i x) (p i) := by
-      have h5 := fldC_pieces (r := R O) (a := indC .struct nm M m g) (x := x) (p := p) (c := c) (j := i)
-      rw [← h1, h, h2 i (h3 i)] at h5
-      exact h5
-    constructor
-    · intro t ht
-      rw [← h, h1] at ht
-      obtain ⟨i, ht⟩ := ht
-      obtain ⟨j, u, _, h5, _⟩ := flds_iff.1 ht
-      exact ⟨j, u, h5⟩
-    · intro i
-      rw [hp', hl i x (flds (R O) (indC .struct nm M m g) x p c i) c fun j hj => ?_, ← h4]
-      rw [fldC_flds hj, h2 j (h3 j), ← h4]
+      grind [fldC_pieces]
+    grind [flds_iff, fldC_flds]
   · rintro ⟨h4, h5⟩
     have h6 : ∀ i j, j < i → fldC j (flds (R O) (indC .struct nm M m g) x p c i) = fldC j x := by
       intro i
-      induction i with
-      | zero => exact fun _ h => absurd h (Nat.not_lt_zero _)
-      | succ i ih =>
-        have key : R O (scodC (indC .struct nm M m g) i (flds (R O) (indC .struct nm M m g) x p c i) c) (fldC i x) (p i) = fldC i x := by
-          rw [h2 i (h3 i), hl i _ x c ih, ← hp', h5]
-        intro j hj
-        rcases Nat.lt_succ_iff_lt_or_eq.1 hj with h | rfl
-        · rw [← ih j h, fldC_flds hj, fldC_flds h]
-        · rw [fldC_flds hj, key]
+      induction i <;> grind [fldC_flds]
     rw [h1]
     refine D.ext fun t => ⟨fun ⟨i, h⟩ => ?_, fun h => ?_⟩
     · obtain ⟨j, u, hj, rfl, _⟩ := flds_iff.1 h

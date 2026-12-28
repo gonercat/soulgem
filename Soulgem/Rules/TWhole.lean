@@ -97,26 +97,19 @@ theorem struct₃ {f : Family} (hf : f ∈ B.own) (hp : f.hasProj) {c : Ctor} (h
   simp only [Block.ctorType, hci, shift_wk] at h2
   simp only [Block.famType, hi] at h1
   exact ⟨⟨wf₃ hB hG₁ hN, fun i A => ⟨S.M, Nat.le_refl _, hB.pkey f hf hp _ rfl⟩, hB.params.mono (hB.up₁.trans hs), hB.own f hf, h1, h.tele.mono hs,
-    fun p a ha => (h.lev p a ha).imp fun _ h' => ⟨h'.1, ((hB.ctors j f hj c hc).univ a (List.mem_of_getElem? ha)).2, h'.2.mono hs⟩⟩, h2⟩
+    fun p a ha => (h.lev p a ha).imp fun _ h' => ⟨h'.1, ((hB.ctor hj hc).univ a (List.mem_of_getElem? ha)).2, h'.2.mono hs⟩⟩, h2⟩
 
 abbrev F₀ (S : Sig) (B : Block) : Sig := addPj (E₃ S B) B.projections
 
 theorem pjs_le {f : Family} (hf : f ∈ B.own) (hp : f.hasProj) {c : Ctor} (hc : c ∈ f.ctors) : (addPj (E₃ S B) ((pjs B f c).take c.fields.length)).Le (F₀ S B) :=
-  ⟨fun _ h => h, fun _ h => h, fun p h => (List.mem_append.1 h).elim (fun h => List.mem_append_left _ (by
-    rw [projections_eq]
-    exact List.mem_flatMap.2 ⟨f, hf, by simp only [hp, Bool.not_true]; exact List.mem_flatMap.2 ⟨c, hc, List.mem_of_mem_take h⟩⟩)) (List.mem_append_right _), fun _ h => h, rfl, Nat.le_refl _⟩
+  ⟨fun _ h => h, fun _ h => h, fun p h => (List.mem_append.1 h).elim (fun h => List.mem_append_left _
+    (mem_projections.2 ⟨f, hf, hp, c, hc, mem_pjs.1 (List.mem_of_mem_take h)⟩)) (List.mem_append_right _), fun _ h => h, rfl, Nat.le_refl _⟩
 
 theorem wf_F₀ : SigOK (F₀ S B) := by
   refine ok_of_parts (wf₃ hB hG₁ hN) fun p hp => ?_
-  rw [projections_eq] at hp
-  obtain ⟨f, hf, hp⟩ := List.mem_flatMap.1 hp
-  split at hp
-  · cases hp
-  · rename_i hh
-    have hh : f.hasProj := by simpa using hh
-    obtain ⟨c, hc, hp⟩ := List.mem_flatMap.1 hp
-    have h1 := (stage_c (struct₃ hB hG₁ hN hf hh hc).1 _ (Nat.le_refl _)).1
-    exact ⟨_, h1, pjs_le hB hG₁ hN hf hh hc, List.mem_append_left _ (by rwa [List.take_of_length_le (by simp [pjs, types_length])])⟩
+  obtain ⟨f, hf, hh, c, hc, hp⟩ := mem_projections.1 hp
+  have h1 := (stage_c (struct₃ hB hG₁ hN hf hh hc).1 _ (Nat.le_refl _)).1
+  exact ⟨_, h1, pjs_le hB hG₁ hN hf hh hc, List.mem_append_left _ (by rw [List.take_of_length_le (by simp [pjs, types_length])]; exact mem_pjs.2 hp)⟩
 
 theorem full₀ {f : Family} (hf : f ∈ B.own) (hp : f.hasProj) {c : Ctor} (hc : c ∈ f.ctors) : Full (F₀ S B) B f c := by
   obtain ⟨h1, h2⟩ := struct₃ hB hG₁ hN hf hp hc
@@ -124,9 +117,7 @@ theorem full₀ {f : Family} (hf : f ∈ B.own) (hp : f.hasProj) {c : Ctor} (hc 
   · obtain ⟨h3, l, hl, h4⟩ := (stage_c h1 _ (Nat.le_refl _)).2 j hj A hA
     have hs := pjs_le hB hG₁ hN hf hp hc
     exact ⟨hs.proj _ h3, l, hl, h4.mono hs⟩
-  · refine List.mem_append_left _ (List.mem_append_right _ ?_)
-    rw [projEqns_eq]
-    exact List.mem_flatMap.2 ⟨f, hf, by simp only [hp, Bool.not_true]; exact List.mem_flatMap.2 ⟨c, hc, List.mem_map.2 ⟨i, List.mem_range.2 hi, rfl⟩⟩⟩
+  · exact List.mem_append_left _ (List.mem_append_right _ (mem_projEqns.2 ⟨f, hf, hp, c, hc, i, hi, rfl⟩))
 
 /-- The projection equations of one structure, by the number of them that are there. -/
 theorem pjEqns_wf {f : Family} (hf : f ∈ B.own) (hp : f.hasProj) {c : Ctor} (hc : c ∈ f.ctors) : ∀ i, i ≤ c.fields.length →
@@ -140,14 +131,9 @@ theorem pjEqns_wf {f : Family} (hf : f ∈ B.own) (hp : f.hasProj) {c : Ctor} (h
     have hF := (full₀ hB hG₁ hN hf hp hc).mono le_addEq hw
     have h1 : EqnTele _ (pjEqn B f c i) := pjEqn_tele hF hi fun j hj => List.mem_append_left _ (List.mem_map.2 ⟨j, List.mem_range.2 hj, rfl⟩)
     have hs : (addEq (F₀ S B) ((List.range i).map (pjEqn B f c))).Le (addEq (F₀ S B) ((List.range (i + 1)).map (pjEqn B f c))) := by
-      refine ⟨fun _ h => h, fun q h => ?_, fun _ h => h, fun _ h => h, rfl, Nat.le_refl _⟩
-      simp only [addEq, List.range_succ, List.map_append, List.mem_append] at h ⊢
-      exact h.imp_left .inl
+      grind [Sig.Le.mk, addEq]
     have hm {q : Eqn} (hq : q ∈ (List.range (i + 1)).map (pjEqn B f c)) : EqnTele (addEq (F₀ S B) ((List.range i).map (pjEqn B f c))) q := by
-      rw [List.range_succ, List.map_append] at hq
-      rcases List.mem_append.1 hq with hq | hq
-      · exact ht q hq
-      · rw [List.map_singleton] at hq; cases List.mem_singleton.1 hq; exact h1
+      grind
     exact ⟨ok_addEq (wf_F₀ hB hG₁ hN) fun q hq => ⟨_, hw, hs, hm hq⟩, fun q hq => (hm hq).mono hs⟩
 
 abbrev F₁ (S : Sig) (B : Block) : Sig := addEq (F₀ S B) (B.iotaEqns ++ B.projEqns ++ B.etaEqns)
@@ -157,26 +143,14 @@ theorem block_eqn {q : Eqn} (hq : q ∈ B.iotaEqns ++ B.projEqns ++ B.etaEqns) :
   rcases List.mem_append.1 hq with hq | hq
   · rcases List.mem_append.1 hq with hq | hq
     · exact ⟨_, wf₃ hB hG₁ hN, le_addPj.trans le_addEq, iota_typed hB hG₁ hN q hq⟩
-    · rw [projEqns_eq] at hq
-      obtain ⟨f, hf, hq⟩ := List.mem_flatMap.1 hq
-      split at hq
-      · cases hq
-      · rename_i hh
-        have hh : f.hasProj := by simpa using hh
-        obtain ⟨c, hc, hq⟩ := List.mem_flatMap.1 hq
-        obtain ⟨h1, h2⟩ := pjEqns_wf hB hG₁ hN hf hh hc _ (Nat.le_refl _)
-        refine ⟨_, h1, ⟨fun _ h => h, fun q h => ?_, fun _ h => h, fun _ h => h, rfl, Nat.le_refl _⟩, h2 q hq⟩
-        refine (List.mem_append.1 h).elim (fun h => List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _ ?_))) (List.mem_append_right _)
-        rw [projEqns_eq]
-        exact List.mem_flatMap.2 ⟨f, hf, by simp only [hh, Bool.not_true]; exact List.mem_flatMap.2 ⟨c, hc, h⟩⟩
-  · rw [etaEqns_eq] at hq
-    obtain ⟨f, hf, hq⟩ := List.mem_flatMap.1 hq
-    split at hq
-    · cases hq
-    · rename_i hh
-      have hh : f.hasEta := by simpa using hh
-      obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hq
-      exact ⟨_, wf_F₀ hB hG₁ hN, le_addEq, eta_typed (full₀ hB hG₁ hN hf (hB.eta f hf hh).1 hc)⟩
+    · obtain ⟨f, hf, hh, c, hc, i, hi, rfl⟩ := mem_projEqns.1 hq
+      obtain ⟨h1, h2⟩ := pjEqns_wf hB hG₁ hN hf hh hc _ (Nat.le_refl _)
+      refine ⟨_, h1, ⟨fun _ h => h, fun q h => ?_, fun _ h => h, fun _ h => h, rfl, Nat.le_refl _⟩, h2 _ (List.mem_map.2 ⟨i, List.mem_range.2 hi, rfl⟩)⟩
+      refine (List.mem_append.1 h).elim (fun h => List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _ ?_))) (List.mem_append_right _)
+      obtain ⟨j, hj, rfl⟩ := List.mem_map.1 h
+      exact mem_projEqns.2 ⟨f, hf, hh, c, hc, j, List.mem_range.1 hj, rfl⟩
+  · obtain ⟨f, hf, hh, c, hc, rfl⟩ := mem_etaEqns.1 hq
+    exact ⟨_, wf_F₀ hB hG₁ hN, le_addEq, eta_typed (full₀ hB hG₁ hN hf (hB.eta f hf hh).1 hc)⟩
 
 theorem wf_F₁ : SigOK (F₁ S B) := ok_addEq (wf_F₀ hB hG₁ hN) fun _ hq => block_eqn hB hG₁ hN hq
 
@@ -191,7 +165,7 @@ theorem same_F {H : Name → Nat} {M : Nat} : (F₁ (sg H M E) B).Same (sg H M (
 theorem fld_level {f : Family} (hf : f ∈ B.own) (hp : f.hasProj) {c : Ctor} (hc : c ∈ f.ctors) {a : Field} (ha : a ∈ c.fields) : a.level.LE B.level := by
   have hf' : f ∈ B.fams := List.mem_append_left _ hf
   obtain ⟨j, hj⟩ := mem_fams_get hf'
-  rcases ((hB.ctors j f hj c hc).univ a ha).1 with h | h
+  rcases ((hB.ctor hj hc).univ a ha).1 with h | h
   · intro v
     have h1 : a.level.AlwaysProp := Classical.byContradiction fun h2 => (hB.proj f hf hp).2.2 ⟨h, f, hf', c, hc, a, ha, h2⟩
     rw [h1 v]; exact Nat.zero_le _
@@ -223,23 +197,14 @@ theorem TypedEnv.block {H : Name → Nat} {E : Env} {B : Block} {t : Nat} (hT : 
   · cases hB' with
     | tail _ h => exact let ⟨f, C, l, h⟩ := hT.proj B' h p hp; ⟨f, C, l, h.mono le_cons⟩
     | head =>
-      rw [projections_eq] at hp
-      obtain ⟨f, hf, hp⟩ := List.mem_flatMap.1 hp
-      split at hp
-      · cases hp
-      · rename_i hh
-        have hh : f.hasProj := by simpa using hh
-        obtain ⟨c, hc, hp⟩ := List.mem_flatMap.1 hp
-        obtain ⟨i, hi⟩ := List.mem_iff_getElem?.1 hp
-        simp only [pjs, List.getElem?_mapIdx, Option.map_eq_some_iff] at hi
-        obtain ⟨A, hA, rfl⟩ := hi
-        have hl : i < c.fields.length := by have := (List.getElem?_eq_some_iff.1 hA).1; rwa [types_length] at this
-        have hF := full₀ hB hG₁ hN hf hh hc
-        obtain ⟨A', hA', hw, h⟩ := fam_typed hF.toStruct (List.getElem?_eq_getElem hl) fun j hj => hF.below j (by omega)
-        cases hA.symm.trans hA'
-        have h5 : H (blockKey B) + 2 = pjH H f.name := hB.pkey f hf hh (pj B f c i A) rfl
-        have h6 : ProjTyped (sg H (H (blockKey B) + 2) (.induct B :: E)) B (pj B f c i A) f (fam f c i A) _ :=
-          ProjTyped.mono (le_addEq.trans hs) ⟨⟨hf, hF.own, (hB.proj f hf hh).2.1⟩, rfl, rfl, rfl, hF.dom, by simpa [pj] using h, fld_level hB hG₁ hN hf hh hc (List.getElem_mem hl), hw⟩
-        rw [h5] at h6
-        exact ⟨f, _, _, h6⟩
+      obtain ⟨f, hf, hh, c, hc, i, A, hA, rfl⟩ := mem_projections.1 hp
+      have hl : i < c.fields.length := by have := (List.getElem?_eq_some_iff.1 hA).1; rwa [types_length] at this
+      have hF := full₀ hB hG₁ hN hf hh hc
+      obtain ⟨A', hA', hw, h⟩ := fam_typed hF.toStruct (List.getElem?_eq_getElem hl) fun j hj => hF.below j (by omega)
+      cases hA.symm.trans hA'
+      have h5 : H (blockKey B) + 2 = pjH H f.name := hB.pkey f hf hh (pj B f c i A) rfl
+      have h6 : ProjTyped (sg H (H (blockKey B) + 2) (.induct B :: E)) B (pj B f c i A) f (fam f c i A) _ :=
+        ProjTyped.mono (le_addEq.trans hs) ⟨⟨hf, hF.own, (hB.proj f hf hh).2.1⟩, rfl, rfl, rfl, hF.dom, by simpa [pj] using h, fld_level hB hG₁ hN hf hh hc (List.getElem_mem hl), hw⟩
+      rw [h5] at h6
+      exact ⟨f, _, _, h6⟩
 end TE

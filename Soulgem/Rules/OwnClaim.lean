@@ -24,7 +24,7 @@ theorem _root_.Soulgem.Own.Typed.same {f g : File} (h : g.Same f) : Own.Typed f 
     fun u hm => let ⟨d, hd, e⟩ := hu.only u hm; ⟨d, h.2.mem_iff.mpr hd, e⟩⟩, r⟩
 
 theorem claim_of_runs {R : Run → Prop} (h : Output.Runs (Kepts 1000000) R) : Claim R Own.Typed :=
-  Output.claim (fun _ h => ⟨h.sound OwnTheory.true_1000000, fun _ s => h.typed.same s⟩) h
+  Output.claim (fun _ h => ⟨h.sound (fun H m E s l a hm => OwnTheory.trueJ_1000002 H m E s l a (by omega)), fun _ s => h.typed.same s⟩) h
 
 /-- **The claim over the rules**, for each image of the real program. -/
 theorem own_claim {M : C.Im} {fs : List R.Fn} (hP : M.D.P = R.real) (hW : M.Whole R.fileOps fs R.notLoaded) :

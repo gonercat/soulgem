@@ -30,16 +30,7 @@ theorem tsize_shift {t : Term} : ∀ {m k : Nat}, tsize (t.shift m k) = tsize t 
   | _ => simp_all [Term.shift, tsize]
 
 theorem tsize_apps {as : List Term} : ∀ {f : Term}, tsize f ≤ tsize (apps f as) ∧ ∀ a ∈ as, tsize a < tsize (apps f as) := by
-  induction as with
-  | nil => exact ⟨Nat.le_refl _, nofun⟩
-  | cons b as ih =>
-    intro f
-    have h := (ih (f := .app f b)).1
-    have h1 : tsize (.app f b) = tsize f + tsize b + 1 := rfl
-    refine ⟨show _ ≤ tsize (apps (.app f b) as) by omega, fun a ha => ?_⟩
-    rcases List.mem_cons.1 ha with rfl | ha
-    · show _ < tsize (apps (.app f a) as); omega
-    · exact (ih (f := .app f b)).2 a ha
+  induction as <;> simp_all [tsize, apps] <;> grind [tsize, apps]
 
 theorem term_apps {S S' : Name} {ls ls' : List Level} {as as' : List Term} (h : apps (.const S ls) as = apps (.const S' ls') as') : S = S' ∧ ls = ls' ∧ as = as' := by
   have := congrArg Term.spine h
@@ -173,8 +164,7 @@ theorem selves_fresh : Fresh r.typeNames S.params.length fun i => (selves r S).r
   have small {i : Nat} (hi : i < r.types.length) : ∃ t, r.types[r.types.length - 1 - i]? = some t ∧ (selves r S).reverse[i]?.getD (.var (i - (selves r S).length)) =
       apps (.const t.name (Level.params r.params.length)) (vars S.params.length 0) := by
     refine ⟨_, List.getElem?_eq_getElem (by omega), ?_⟩
-    rw [List.getElem?_reverse (hl ▸ hi), hl]
-    simp [selves, show r.types.length - 1 - i < r.types.length by omega]
+    grind [selves]
   have large {i : Nat} (hi : ¬ i < r.types.length) : (selves r S).reverse[i]?.getD (.var (i - (selves r S).length)) = .var (i - r.types.length) := by
     rw [List.getElem?_eq_none (by simp [hl]; omega), hl]; rfl
   have no {n : Name} {ls : List Level} {as : List Term} {k : Nat} : apps (.const n ls) as ≠ .var k := fun e => by
@@ -195,16 +185,10 @@ theorem selves_fresh : Fresh r.typeNames S.params.length fun i => (selves r S).r
       have nd := typeNames_nodup hd
       have h6 : r.typeNames[r.types.length - 1 - i]? = some t.name := by simp [RawBlock.typeNames, h1]
       have h7 : r.typeNames[r.types.length - 1 - j]? = some t.name := by simp [RawBlock.typeNames, h3, h5]
-      obtain ⟨l6, h6⟩ := List.getElem?_eq_some_iff.1 h6
-      obtain ⟨l7, h7⟩ := List.getElem?_eq_some_iff.1 h7
-      have := (List.Nodup.getElem_inj nd (hi := l6) (hj := l7)).1 (h6.trans h7.symm)
-      omega
-    · obtain ⟨t, h1, h2⟩ := small hi
-      rw [h2, large hj] at e; exact (no e).elim
-    · obtain ⟨t, h1, h2⟩ := small hj
-      rw [h2, large hi] at e; exact (no e.symm).elim
-    · rw [large hi, large hj] at e
-      injection e with e; omega
+      grind
+    · grind
+    · grind
+    grind
 
 end
 

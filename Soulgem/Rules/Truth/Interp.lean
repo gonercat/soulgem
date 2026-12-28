@@ -1,7 +1,6 @@
 module
 
-public import Soulgem.Rules.LeanRules
-public import Soulgem.Rules.Heights
+public import Soulgem.Rules.TVals
 public import Soulgem.Rules.Truth.Codes
 
 /-! The meaning of raw terms in a model of sets, and soundness of the two judgements. -/
@@ -15,13 +14,10 @@ namespace OwnTheory
 open LeanRules
 open Lean (Name)
 open Model
+open Inj TE
 
 universe u
 variable {M : Model.{u}}
-
-def cons (x : M.V) (ρ : Nat → M.V) : Nat → M.V
-  | 0 => x
-  | i + 1 => ρ i
 
 /-- Values of the constants at values of their level parameters. -/
 abbrev Itp (M : Model.{u}) := Name → List Nat → M.V
@@ -46,9 +42,9 @@ noncomputable def val (v : Nat → Nat) : Term → (Nat → M.V) → M.V
   | .sort l, _ => U (l.eval v)
   | .const c ls, _ => I c (ls.map (·.eval v))
   | .app f a, ρ => ap (val v f ρ) (val v a ρ)
-  | .lam A b, ρ => Lam (val v A ρ) fun x => val v b (cons x ρ)
-  | .pi A B, ρ => Pi (val v A ρ) fun x => val v B (cons x ρ)
-  | .letE _ e b, ρ => val v b (cons (val v e ρ) ρ)
+  | .lam A b, ρ => Lam (val v A ρ) fun x => val v b (push x ρ)
+  | .pi A B, ρ => Pi (val v A ρ) fun x => val v B (push x ρ)
+  | .letE _ e b, ρ => val v b (push (val v e ρ) ρ)
   | .proj _ i s, ρ => field i (val v s ρ)
   | .lit l, _ => litVal I l
 end
@@ -77,20 +73,10 @@ theorem val_lit {l : Literal} {ρ : Nat → M.V} : litVal I l = val I v l.expand
 
 theorem val_shift {t : Term} {m k : Nat} {ρ : Nat → M.V} :
     val I v (t.shift m k) ρ = val I v t fun i => if i < k then ρ i else ρ (i + m) := by
-  have up {k ρ} {x : M.V} : (fun i => if i < k + 1 then cons x ρ i else cons x ρ (i + m)) =
-      cons x fun i => if i < k then ρ i else ρ (i + m) := by
-    funext i; cases i with
-    | zero => rfl
-    | succ i =>
-      simp only [cons, Nat.add_lt_add_iff_right]
-      rw [show i + 1 + m = (i + m) + 1 by omega]
-  induction t generalizing k ρ with
-  | var i => simp only [Term.shift]; split <;> simp only [val, *, ite_true, ite_false]
-  | sort | const | lit => rfl
-  | app f a ihf iha => simp only [Term.shift, val, ihf, iha]
-  | lam A b ihA ihb | pi A b ihA ihb => simp only [Term.shift, val, ihA, ihb, up]
-  | letE A e b _ ihe ihb => simp only [Term.shift, val, ihe, ihb, up]
-  | proj _ _ s ih => simp only [Term.shift, val, ih]
+  have up {k ρ} {x : M.V} : (fun i => if i < k + 1 then push x ρ i else push x ρ (i + m)) =
+      push x fun i => if i < k then ρ i else ρ (i + m) := by
+    funext i; cases i <;> grind [push]
+  induction t generalizing k ρ <;> simp_all [Term.shift, val] <;> grind [Term.shift, val]
 
 theorem val_shift0 {t : Term} {m : Nat} {ρ : Nat → M.V} :
     val I v (t.shift m 0) ρ = val I v t fun i => ρ (i + m) := by
@@ -98,30 +84,17 @@ theorem val_shift0 {t : Term} {m : Nat} {ρ : Nat → M.V} :
 
 theorem val_subst {t : Term} {σ : Nat → Term} {ρ : Nat → M.V} :
     val I v (t.subst σ) ρ = val I v t fun i => val I v (σ i) ρ := by
-  have up {σ ρ} {x : M.V} : (fun i => val I v (Term.up σ i) (cons x ρ)) =
-      cons x fun i => val I v (σ i) ρ := by
+  have up {σ ρ} {x : M.V} : (fun i => val I v (Term.up σ i) (push x ρ)) =
+      push x fun i => val I v (σ i) ρ := by
     funext i; cases i with
     | zero => rfl
     | succ i => simp only [Term.up, val_shift0]; rfl
-  induction t generalizing σ ρ with
-  | var i => rfl
-  | sort | const | lit => rfl
-  | app f a ihf iha => simp only [Term.subst, val, ihf, iha]
-  | lam A b ihA ihb | pi A b ihA ihb => simp only [Term.subst, val, ihA, ihb, up]
-  | letE A e b _ ihe ihb => simp only [Term.subst, val, ihe, ihb, up]
-  | proj _ _ s ih => simp only [Term.subst, val, ih]
+  induction t generalizing σ ρ <;> simp_all [Term.subst, val]
 
 theorem val_inst {t a : Term} {ρ : Nat → M.V} :
-    val I v (t.inst a) ρ = val I v t (cons (val I v a ρ) ρ) := by
+    val I v (t.inst a) ρ = val I v t (push (val I v a ρ) ρ) := by
   rw [Term.inst, Term.instMany, val_subst]
   congr 1; funext i; cases i <;> rfl
-
-theorem Level.eval_inst {ls : List Level} {l : Level} :
-    (l.inst ls).eval v = l.eval fun i => (ls[i]?.getD (.param i)).eval v := by
-  induction l with
-  | zero | param => rfl
-  | succ _ ih => simp only [Level.inst, Level.eval, ih]
-  | max _ _ ih ih' | imax _ _ ih ih' => simp only [Level.inst, Level.eval, ih, ih']
 
 theorem val_instL {t : Term} {ls : List Level} {ρ : Nat → M.V} :
     val I v (t.instL ls) ρ = val I (fun i => (ls[i]?.getD (.param i)).eval v) t ρ := by
@@ -174,7 +147,7 @@ def Sat (I : Itp M) (v : Nat → Nat) (Γ : Ctx) (ρ : Nat → M.V) : Prop :=
   ∀ i A, Γ[i]? = some A → Ty (val I v A fun j => ρ (j + (i + 1))) ∧ ρ i ∈ val I v A fun j => ρ (j + (i + 1))
 
 theorem Sat.cons {Γ : Ctx} {ρ : Nat → M.V} {A : Term} {x : M.V} (h : Sat I v Γ ρ)
-    (hA : Ty (val I v A ρ)) (hx : x ∈ val I v A ρ) : Sat I v (A :: Γ) (cons x ρ) := by
+    (hA : Ty (val I v A ρ)) (hx : x ∈ val I v A ρ) : Sat I v (A :: Γ) (push x ρ) := by
   intro i B hB
   cases i with
   | zero => cases hB; exact ⟨hA, hx⟩
@@ -215,8 +188,7 @@ theorem params_eval {n : Nat} {ls : List Level} (h : ls.length = n) :
     (Level.params n).map (·.eval fun i => (ls[i]?.getD (.param i)).eval v) = ls.map (·.eval v) := by
   subst h
   refine List.ext_getElem (by simp [Level.params]) fun i h1 h2 => ?_
-  have hi : i < ls.length := by simpa using h2
-  simp [Level.params, Level.eval, hi]
+  grind [Level.params, Level.eval]
 
 section
 variable {E : Env} {n : Nat} {𝓘 : Itps.{u}} {m : Nat} (h : Models E 𝓘) (v : Nat → Nat) (hv : Room m v)
@@ -228,92 +200,107 @@ theorem Models.proof {d : Decl} (hd : d ∈ E) {p : ProofProjection} (hp : p ∈
   | proofProjs B => exact h.proofs B hd p hp ls v m h0 hv hl
   | _ => cases hp
 
-mutual
+/-- The signature of `E` within the budget `m`. -/
+abbrev bdS (m : Nat) (E : Env) : Sig := sg Bd.base m E
 
-theorem hasType_sound {Γ : Ctx} {e A : Term} : HTb Bd.H m E n Γ e A →
-    Ev fun M => ∀ ρ : Nat → M.V, Sat (𝓘 M) v Γ ρ →
-      Ty (val (𝓘 M) v A ρ) ∧ val (𝓘 M) v e ρ ∈ val (𝓘 M) v A ρ
-  | .var hA => .of_all fun M ρ hρ => by rw [val_shift0]; exact hρ _ _ hA
-  | .sort (l := l) _ hl => (Ev.height (hv.lvl0 hl)).mono fun M hM ρ _ =>
-      ⟨U_Ty (k := l.eval v + 2) hM (U_mem_U (by omega)), U_mem_U (by omega)⟩
-  | .const hc hl _ hd => (h.const _ hc _ (hv.inst hd)).mono fun M hM ρ _ => by
-      rw [val_instL, val, ← params_eval hl]; exact hM ρ
-  | .app hf ha => ((hasType_sound hf).and (hasType_sound ha)).mono fun M hM ρ hρ => by
-      have h1 := (hM.1 ρ hρ).2
-      have h2 := (hM.2 ρ hρ).2
+variable (hK : Keys Bd.base E)
+include hK
+
+/-- Equal terms have one value, and it is an element of the value of their type. -/
+theorem sound {Γ : Ctx} {e e' A : Term} (h : J (bdS m E) n Γ e e' A) : Ev fun M => ∀ ρ : Nat → M.V, Sat (𝓘 M) v Γ ρ →
+    Ty (val (𝓘 M) v A ρ) ∧ val (𝓘 M) v e ρ ∈ val (𝓘 M) v A ρ ∧ val (𝓘 M) v e ρ = val (𝓘 M) v e' ρ := by
+  have top {Γ : Ctx} {A B : Term} {l : Level} (h : J (bdS m E) n Γ A B (.sort l)) : Ev fun M => l.eval v + 2 ≤ M.N := .height (hv.lvl0 h.bounds.2.2.2)
+  induction h with
+  | var hA => exact .of_all fun M ρ hρ => by rw [val_shift0]; exact ⟨(hρ _ _ hA).1, (hρ _ _ hA).2, rfl⟩
+  | @sort _ l _ _ _ hq hl =>
+    exact (Ev.height (hv.lvl0 (hl.mono (Nat.le_succ _)))).mono fun M hM ρ _ =>
+      ⟨U_Ty (k := l.eval v + 2) hM (U_mem_U (by omega)), U_mem_U (by omega), congrArg U (eval_of hq v)⟩
+  | const hc hl _ _ hq hf =>
+    exact (h.const _ hc _ (hv.inst hf)).mono fun M hM ρ _ => by
+      rw [val_instL, val, val, ← hq v, ← params_eval hl]; exact ⟨(hM ρ).1, (hM ρ).2, rfl⟩
+  | app _ _ _ _ _ _ hf ha =>
+    exact (hf.and ha).mono fun M hM ρ hρ => by
+      obtain ⟨h1, h2, h3⟩ := hM.2 ρ hρ
+      obtain ⟨-, h4, h5⟩ := hM.1 ρ hρ
       rw [val_inst]
-      exact ⟨(mem_Pi.1 h1).2.1 _ h2, ap_mem_Pi h1 h2⟩
-  | .lam (l := l) hA hl hb => (((hasType_sound hA).and (hasType_sound hb)).and (Ev.height (n := l.eval v) (by have := hv.lvl0 hl; omega))).mono
-      fun M hM ρ hρ => by
-        have h1 := U_Ty hM.2 (hM.1.1 ρ hρ).2
-        have h2 := fun x hx => hM.1.2 _ (hρ.cons h1 (x := x) hx)
-        exact ⟨Pi_Ty h1 fun x hx => (h2 x hx).1,
-          Lam_mem_Pi h1 (fun x hx => (h2 x hx).1) fun x hx => (h2 x hx).2⟩
-  | .pi (l := l) (l' := l') hA hl hB hl' => (((hasType_sound hA).and (hasType_sound hB)).and
-      ((Ev.height (hv.lvl0 hl)).and (Ev.height (hv.lvl0 hl')))).mono fun M hM ρ hρ => by
-        have h1 := (hM.1.1 ρ hρ).2
-        have h2 := fun x hx => (hM.1.2 _ (hρ.cons (U_Ty (by omega) h1) (x := x) hx)).2
-        refine ⟨U_Ty (k := (Level.imax l l').eval v + 1) ?_ (U_mem_U ?_), Pi_mem_U (by omega) (by omega) h1 h2⟩ <;>
-        · have := hM.2
-          simp only [Level.eval]; split
-          · omega
-          · have : Nat.max (l.eval v) (l'.eval v) ≤ M.N - 2 := Nat.max_le.2 ⟨by omega, by omega⟩
-            omega
-  | .letE _ _ hb => (hasType_sound hb).mono fun M hM ρ hρ => by
-      have := hM ρ hρ; rw [val_inst] at this; exact this
-  | .proj (ls := ls) hd' hp hd hs => ((h.proj _ hd' _ hp ls v m hv hd).and (hasType_sound hs)).mono fun M hM ρ hρ => by
-      have h1 := hM.2 ρ hρ
-      rw [val_apps] at h1
-      have h2 := hM.1 ρ _ _ h1.1 h1.2
-      rw [val_apps, List.map_append]
-      exact ⟨h2.1, h2.2.1⟩
-  | .proofProj hd' hp h0 hd _ hs => ((h.proof v hv hd' hp h0 hd).and (hasType_sound hs)).mono fun M hM ρ hρ => by
-      have h1 := hM.2 ρ hρ
-      rw [val_apps] at h1
-      have h2 := hM.1 ρ _ _ h1.1 h1.2
-      rw [val_apps, List.map_append]
-      exact ⟨h2.1, h2.2.1⟩
-  | .lit hl => (hasType_sound hl).mono fun M hM ρ hρ => by
-      have := hM ρ hρ; rw [← val_lit] at this; exact this
-  | .conv he hAB => ((hasType_sound he).and (defEq_sound hAB)).mono fun M hM ρ hρ => by
-      rw [← hM.2 ρ hρ]; exact hM.1 ρ hρ
+      exact ⟨(mem_Pi.1 h4).2.1 _ h2, ap_mem_Pi h4 h2, by simp only [val, h3, h5]⟩
+  | lam hA _ _ _ _ iA _ ib =>
+    exact ((iA.and ib).and (top hA)).mono fun M hM ρ hρ => by
+      obtain ⟨-, h1, h2⟩ := hM.1.1 ρ hρ
+      have h1 := U_Ty (by omega) h1
+      have h3 := fun x hx => hM.1.2 _ (hρ.cons h1 (x := x) hx)
+      exact ⟨Pi_Ty h1 fun x hx => (h3 x hx).1, Lam_mem_Pi h1 (fun x hx => (h3 x hx).1) fun x hx => (h3 x hx).2.1, Lam_congr h2 fun x hx => (h3 x hx).2.2⟩
+  | @pi _ _ _ _ _ l l' hA _ hB _ iA iB =>
+    exact ((iA.and iB).and ((top hA).and (top hB))).mono fun M hM ρ hρ => by
+      obtain ⟨-, h1, h2⟩ := hM.1.1 ρ hρ
+      have h3 := fun x hx => (hM.1.2 _ (hρ.cons (U_Ty (by omega) h1) (x := x) hx)).2
+      refine ⟨U_Ty (k := (Level.imax l l').eval v + 1) ?_ (U_mem_U ?_), Pi_mem_U (by omega) (by omega) h1 fun x hx => (h3 x hx).1, Pi_congr h2 fun x hx => (h3 x hx).2⟩ <;>
+      · have := hM.2
+        simp only [Level.eval]; split
+        · omega
+        · have : Nat.max (l.eval v) (l'.eval v) ≤ M.N - 2 := Nat.max_le.2 ⟨by omega, by omega⟩
+          omega
+  | proj hp _ hf _ _ _ _ is =>
+    obtain ⟨d, hd, hp⟩ := List.mem_flatMap.1 hp
+    obtain ⟨_, rfl, hf⟩ := hf
+    exact ((h.proj _ hd _ hp _ v m hv (show Fits (Bd.base _ + 2) m _ from hK.proj d hd _ hp ▸ hf)).and is).mono fun M hM ρ hρ => by
+      obtain ⟨h1, h2, h3⟩ := hM.2 ρ hρ
+      rw [val_apps] at h1 h2
+      have h4 := hM.1 ρ _ _ h1 h2
+      rw [Inj.Projection.at, val_apps, List.map_append]
+      exact ⟨h4.1, h4.2.1, congrArg (field _) h3⟩
+  | projP hu _ _ _ _ _ _ is =>
+    obtain ⟨d, hd, hp⟩ := List.mem_flatMap.1 hu.mem
+    obtain ⟨_, rfl, hf⟩ := hu.fits
+    exact ((h.proof v hv hd hp hu.zero (show Fits (Bd.base _ + 2) m _ from hK.prf d hd _ hp ▸ hf)).and is).mono fun M hM ρ hρ => by
+      obtain ⟨h1, h2, h3⟩ := hM.2 ρ hρ
+      rw [val_apps] at h1 h2
+      have h4 := hM.1 ρ _ _ h1 h2
+      rw [Inj.Projection.at, val_apps, List.map_append]
+      exact ⟨h4.1, h4.2.1, congrArg (field _) h3⟩
+  | symm _ _ _ i | symmS _ i => exact i.mono fun M hM ρ hρ => let ⟨h1, h2, h3⟩ := hM ρ hρ; ⟨h1, h3 ▸ h2, h3.symm⟩
+  | trans _ _ i i' => exact (i.and i').mono fun M hM ρ hρ => ⟨(hM.1 ρ hρ).1, (hM.1 ρ hρ).2.1, (hM.1 ρ hρ).2.2.trans (hM.2 ρ hρ).2.2⟩
+  | conv _ h' i i' =>
+    exact ((i.and i').and (top h')).mono fun M hM ρ hρ =>
+      let ⟨_, h2, h3⟩ := hM.1.1 ρ hρ; let ⟨_, h4, h5⟩ := hM.1.2 ρ hρ; ⟨h5 ▸ U_Ty (by omega) h4, h5 ▸ h2, h3⟩
+  | sortc _ _ hq i =>
+    exact i.mono fun M hM ρ hρ => by
+      have := hM ρ hρ; simp only [val] at this ⊢; rwa [← eval_of hq v]
+  | beta _ _ _ _ _ _ ib ia =>
+    exact (ib.and ia).mono fun M hM ρ hρ => by
+      obtain ⟨h1, h2, -⟩ := hM.2 ρ hρ
+      have h3 := fun x hx => hM.1 _ (hρ.cons h1 (x := x) hx)
+      rw [val_inst, val_inst]
+      have h4 := ap_Lam h1.1 (fun x hx => .of_mem (h3 x hx).2.1 (h3 x hx).1.1) h2
+      exact ⟨(h3 _ h2).1, by simp only [val]; rw [h4]; exact (h3 _ h2).2.1, h4⟩
+  | eta _ _ _ _ _ i =>
+    exact i.mono fun M hM ρ hρ => by
+      obtain ⟨h1, h2, -⟩ := hM ρ hρ
+      have h3 := Pi_eta h2
+      refine ⟨h1, ?_, ?_⟩ <;> simp only [val, val_shift0]
+      · exact h3.symm ▸ h2
+      · exact h3
+  | proofIrrel _ _ _ ip i i' =>
+    exact ((ip.and i).and i').mono fun M hM ρ hρ => by
+      obtain ⟨-, h0, -⟩ := hM.1.1 ρ hρ
+      obtain ⟨h1, h2, -⟩ := hM.1.2 ρ hρ
+      exact ⟨h1, h2, by rw [U_zero_sub h0 h2, U_zero_sub h0 (hM.2 ρ hρ).2.1]⟩
+  | zeta _ _ _ _ _ i =>
+    exact i.mono fun M hM ρ hρ => by
+      obtain ⟨h1, h2, -⟩ := hM ρ hρ; exact ⟨h1, by rwa [val_inst] at h2, by rw [val_inst]; rfl⟩
+  | lit _ i =>
+    exact i.mono fun M hM ρ hρ => by
+      obtain ⟨h1, h2, -⟩ := hM ρ hρ; exact ⟨h1, by rwa [← val_lit] at h2, val_lit⟩
+  | eqn hq _ _ hf _ _ i _ =>
+    obtain ⟨d, hd, hq⟩ := List.mem_flatMap.1 hq
+    obtain ⟨_, rfl, hf⟩ := hf
+    exact ((h.eqn _ hd _ hq _ (hv.inst (show Fits (Bd.base _ + 2) m _ from hK.eqn d hd _ hq ▸ hf))).and i).mono fun M hM ρ hρ =>
+      ⟨(hM.2 ρ hρ).1, (hM.2 ρ hρ).2.1, by rw [val_instL, val_instL]; exact hM.1 ρ⟩
 
-theorem defEq_sound {Γ : Ctx} {e e' : Term} : DEb Bd.H m E n Γ e e' →
-    Ev fun M => ∀ ρ : Nat → M.V, Sat (𝓘 M) v Γ ρ → val (𝓘 M) v e ρ = val (𝓘 M) v e' ρ
-  | .refl _ => .of_all fun M ρ _ => rfl
-  | .symm h1 => (defEq_sound h1).mono fun M hM ρ hρ => (hM ρ hρ).symm
-  | .trans h1 h2 => ((defEq_sound h1).and (defEq_sound h2)).mono fun M hM ρ hρ =>
-      (hM.1 ρ hρ).trans (hM.2 ρ hρ)
-  | .sort _ _ hl => .of_all fun M ρ _ => congrArg U (List.cons.inj (hl v)).1
-  | .const _ _ hl => .of_all fun M ρ _ => congrArg (𝓘 M _) (hl v)
-  | .app _ _ hf _ _ ha => ((defEq_sound hf).and (defEq_sound ha)).mono fun M hM ρ hρ => by
-      simp only [val, hM.1 ρ hρ, hM.2 ρ hρ]
-  | .lam (l := l) hA hl hAA hb => (((hasType_sound hA).and (defEq_sound hAA)).and
-      ((defEq_sound hb).and (Ev.height (n := l.eval v) (by have := hv.lvl0 hl; omega)))).mono fun M hM ρ hρ =>
-        Lam_congr (hM.1.2 ρ hρ) fun x hx =>
-          hM.2.1 _ (hρ.cons (U_Ty hM.2.2 (hM.1.1 ρ hρ).2) hx)
-  | .pi (l := l) hA hl hAA _ hb => (((hasType_sound hA).and (defEq_sound hAA)).and
-      ((defEq_sound hb).and (Ev.height (n := l.eval v) (by have := hv.lvl0 hl; omega)))).mono fun M hM ρ hρ =>
-        Pi_congr (hM.1.2 ρ hρ) fun x hx =>
-          hM.2.1 _ (hρ.cons (U_Ty hM.2.2 (hM.1.1 ρ hρ).2) hx)
-  | .proj _ _ hs => (defEq_sound hs).mono fun M hM ρ hρ => by simp only [val, hM ρ hρ]
-  | .beta hb ha => ((hasType_sound hb).and (hasType_sound ha)).mono fun M hM ρ hρ => by
-      have h1 := hM.2 ρ hρ
-      rw [val_inst]
-      exact ap_Lam h1.1.1 (fun x hx => have h2 := hM.1 _ (hρ.cons h1.1 hx); .of_mem h2.2 h2.1.1) h1.2
-  | .eta he => (hasType_sound he).mono fun M hM ρ hρ => by
-      simp only [val, val_shift0]
-      exact Pi_eta (hM ρ hρ).2
-  | .proofIrrel hp h1 h2 => ((hasType_sound hp).and ((hasType_sound h1).and (hasType_sound h2))).mono
-      fun M hM ρ hρ => by
-        have h0 := (hM.1 ρ hρ).2
-        rw [U_zero_sub h0 (hM.2.1 ρ hρ).2, U_zero_sub h0 (hM.2.2 ρ hρ).2]
-  | .zeta _ _ _ => .of_all fun M ρ _ => by rw [val_inst]; rfl
-  | .lit _ => .of_all fun M ρ _ => val_lit
-  | .eqn hd' hq _ _ hd => (h.eqn _ hd' _ hq _ (hv.inst hd)).mono fun M hM ρ _ => by
-      rw [val_instL, val_instL]; exact hM ρ
+/-- The value of a type is a type. -/
+theorem sound_type {Γ : Ctx} {A B : Term} {l : Level} (h' : J (bdS m E) n Γ A B (.sort l)) : Ev fun M => ∀ ρ : Nat → M.V, Sat (𝓘 M) v Γ ρ → Ty (val (𝓘 M) v A ρ) :=
+  ((sound h v hv hK h').and (Ev.height (hv.lvl0 h'.bounds.2.2.2))).mono fun _ hM ρ hρ => U_Ty (by omega) (hM.1 ρ hρ).2.1
 
-end
 end
 
 end OwnTheory

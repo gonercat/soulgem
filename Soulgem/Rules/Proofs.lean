@@ -14,7 +14,7 @@ open LeanRules (Term Level Ctx LevelsEquiv Tele vars)
 open OwnTheory
 open LeanRules.Term hiding expand_subst instL_shift instL_subst inst_eq inst_subst shift0_subst shift_eq_subst shift_subst shift_zero subst_congr subst_shift subst_subst subst_var
 open Inj
-open TE (Ready prs prs_lst)
+open TE (Ready prjs_lst)
 
 section
 variable {E : Sig} {n : Nat} {Con : TyD → Prop} (R : Ready E Con)
@@ -165,7 +165,7 @@ theorem fld_at {ls : List Level} (l : LvOK (TE.sg H M V) n (tyD H B f).const ls)
       have h := h.mono F
       rw [List.reverse_append]; exact h)
     rw [List.map_reverse] at this
-    obtain ⟨k, h2⟩ := TE.srt_ty (Γ := (B.params ++ (B.types c).take i).reverse) h.levels.2.2 ((hb.bj.ctors j f hj c hcc).univ a (List.mem_of_getElem? ha)).2
+    obtain ⟨k, h2⟩ := TE.srt_ty (Γ := (B.params ++ (B.types c).take i).reverse) h.levels.2.2 ((hb.bj.ctor hj hcc).univ a (List.mem_of_getElem? ha)).2
     have h3 := J.lv (n := n) R.cl L l.len l.sc l.sc .rfl l.fit (hct tl) ((h2.mono (TE.le_axs (cs := B.typeConsts))).mono F)
     rw [List.map_reverse] at h3
     exact ⟨this, _, h3⟩
@@ -184,7 +184,7 @@ theorem prf_in {B : LeanRules.Block} {f : LeanRules.Family} (hf : f ∈ B.own) (
   rw [hc, hi]
   simp only [hp, List.length_singleton, bne_self_eq_false, Bool.or_false, Bool.false_eq_true, if_false, List.flatMap_singleton]
   refine List.mem_iff_getElem?.2 ⟨i, ?_⟩
-  simp only [List.getElem?_mapIdx, hA, Option.map_some, prfOf, TE.fam, prs_lst, wk]
+  simp only [List.getElem?_mapIdx, hA, Option.map_some, prfOf, TE.fam, prjs_lst, wk]
 end
 
 section
@@ -218,7 +218,7 @@ theorem proj_flag (hS : TE.Steps H V) {p : LeanRules.Projection} (hp : p ∈ V.p
   obtain ⟨d, hd, hp⟩ := List.mem_flatMap.1 hp
   cases d with
   | induct B' =>
-    obtain ⟨f', hf', h, _, _, _, _, _, rfl⟩ := TE.pj_mem hp
+    obtain ⟨f', hf', h, _, _, _, _, _, rfl⟩ := TE.mem_projections.1 hp
     obtain ⟨-, rfl⟩ := own_uniq hS hd hB hf' hf e
     exact h
   | _ => cases hp
@@ -253,27 +253,19 @@ theorem mem_proofLevels {c : LeanRules.Ctor} {i : Nat} {l : Level} : l ∈ LeanR
 
 theorem pushes_low {k i : Nat} (h : i < k) {σ : Nat → Term} : pushes σ (vars k 1) i = .var (i + 1) := by
   have e := congrFun (pushes_lst (k := k) (τ := wk 1)) i
-  rw [← TE.vars_eq] at e
+  rw [← LeanRules.Term.vars_eq] at e
   exact (pushes_base (by simpa [vars] using h)).trans e
-
-theorem vars_shift {k : Nat} : (vars k 0).map (·.shift 1 0) = vars k 1 := by
-  simp only [vars, List.map_map]; rfl
 
 theorem fam_instL {f : LeanRules.Family} {c : LeanRules.Ctor} {i : Nat} {A : Term} {ls : List Level} :
     (TE.fam f c i A).instL ls = (A.instL ls).subst fun v => if v < i then .proj f.name (i - 1 - v) (.var 0) else .var (v - i + 1) := by
-  rw [TE.fam, LeanRules.Term.instL_subst, prs_lst]
+  rw [TE.fam, LeanRules.Term.instL_subst, prjs_lst]
   refine LeanRules.Term.subst_congr fun v => ?_
   by_cases h : v < i
   · simp only [h, ite_true]; rfl
   · simp only [h, ite_false]; rfl
 
 theorem at_pushes {as : List Term} {σ : Nat → Term} {v : Nat} (h : v < as.length) : as[as.length - 1 - v]? = some (pushes σ as v) := by
-  rw [Inj.pushes_get, List.getElem?_reverse h, List.getElem?_eq_getElem (by omega)]; rfl
-
-theorem apps_eqUp {as : List Term} : ∀ {f g : Term}, f.EqUpToLevels g → (apps f as).EqUpToLevels (apps g as) := by
-  induction as with
-  | nil => exact fun h => h
-  | cons a as ih => exact fun h => ih ⟨h, LeanRules.Term.eqUp_refl⟩
+  rw [pushes_get, List.getElem?_reverse h, List.getElem?_eq_getElem (by omega)]; rfl
 
 /-- The arguments of a typed application are typed. -/
 theorem arg_typed {E : Sig} {n : Nat} {Con : TyD → Prop} (R : Ready E Con) {Γ : Ctx} (hΓ : CtxOK E n Γ) {as : List Term} {a : Term} (ha : a ∈ as) :
@@ -308,7 +300,7 @@ theorem at_fld (hΓ : CtxOK (TE.sg H M V) n Γ) {i : Nat} {A : Term} {ls : List 
   have e : Projection.at (prfOf B f c i A).pj ls ps s = apps ((lams (Tele.instL (B.params ++ [f.at B f.name]) ls) ((TE.fam f c i A).instL ls)).subst .var) (ps ++ [s]) := by
     rw [LeanRules.Term.subst_var, ← lams_instL]; rfl
   have e2 : ((TE.fam f c i A).instL ls).subst (pushes .var (ps ++ [s])) = (A.instL ls).subst (pushes .var (ps ++ prjs f.name s i)) := by
-    rw [fam_instL, LeanRules.Term.subst_subst, pushes_append, pushes_append, show prjs f.name s i = prs f.name s i from rfl, prs_lst]
+    rw [fam_instL, LeanRules.Term.subst_subst, pushes_append, pushes_append, show prjs f.name s i = prjs f.name s i from rfl, prjs_lst]
     refine LeanRules.Term.subst_congr fun v => ?_
     by_cases h : v < i
     · simp only [h, ite_true]; rfl
@@ -329,7 +321,7 @@ theorem prf_ty (hΓ : CtxOK (TE.sg H M V) n Γ) {i : Nat} {A : Term} {ls : List 
 
 theorem former_zero (hΓ : CtxOK (TE.sg H M V) n Γ) {ls : List Level} {ps : List Term} {s : Term} (hp : ps.length = B.params.length) (hs : J (TE.sg H M V) n Γ s s (apps (.const f.name ls) ps)) :
     J (TE.sg H M V) n Γ (apps (.const f.name ls) ps) (apps (.const f.name ls) ps) (.sort .zero) := by
-  obtain ⟨_, t⟩ := (hs.regular (ready (M := M) hS hT).cl hΓ).1.ty fun _ => TE.apps_ne_sort fun _ => Term.noConfusion
+  obtain ⟨_, t⟩ := (hs.regular (ready (M := M) hS hT).cl hΓ).1.ty fun _ => apps_ne (by simp) (by simp)
   exact .sortc (former_sort hS hT hΓ hB hf (by simp [hi, hp]) t) trivial (level_zero fun v => by rw [Level.eval_inst]; exact h0 _)
 
 /-- The first projections of an element fit the constructor when their fields are proofs. -/
@@ -357,7 +349,7 @@ theorem prfs_args {ls : List Level} (l : LvOK (TE.sg H M V) n (tyD H B f).const 
       rw [fldTel, Tele.instL, List.map_append] at tl; exact (IsTel.append.1 tl).1
     have pc : CtxOK (TE.sg H M V) n (Tele.instL B.params ls).reverse := by have := ptl.ctx (Γ := []) trivial; rwa [List.append_nil] at this
     have hΓ₀ : CtxOK (TE.sg H M V) n (apps (.const f.name ls) (vars B.params.length 0) :: (Tele.instL B.params ls).reverse) := ⟨⟨_, ty⟩, pc⟩
-    have es : (apps (.const f.name ls) (vars B.params.length 0)).shift 1 0 = apps (.const f.name ls) (vars B.params.length 1) := by rw [shift_apps, vars_shift]; rfl
+    have es : (apps (.const f.name ls) (vars B.params.length 0)).shift 1 0 = apps (.const f.name ls) (vars B.params.length 1) := by rw [shift_apps, vars_shift (Nat.zero_le _)]; rfl
     have v0 : J (TE.sg H M V) n (apps (.const f.name ls) (vars B.params.length 0) :: (Tele.instL B.params ls).reverse) (.var 0) (.var 0) (apps (.const f.name ls) (vars B.params.length 1)) := by
       have := J.var (Γ := apps (.const f.name ls) (vars B.params.length 0) :: (Tele.instL B.params ls).reverse) (i := 0) rfl (ty.weaken hE)
       rwa [es] at this
@@ -366,7 +358,7 @@ theorem prfs_args {ls : List Level} (l : LvOK (TE.sg H M V) n (tyD H B f).const 
     have hlen : (fldTel B c ls i).reverse.length = B.params.length + i := by
       simp [fldTel, Tele.instL, TE.types_length]; omega
     have e : (A.instL ls).subst (pushes .var (vars B.params.length 1 ++ prjs f.name (.var 0) i)) = (TE.fam f c i A).instL ls := by
-      rw [fam_instL, pushes_append, show prjs f.name (.var 0) i = prs f.name (.var 0) i from rfl, prs_lst]
+      rw [fam_instL, pushes_append, show prjs f.name (.var 0) i = prjs f.name (.var 0) i from rfl, prjs_lst]
       refine Inj.Below.congr hb fun v hv => ?_
       rw [hlen] at hv
       by_cases h : v < i
@@ -381,7 +373,7 @@ theorem prfs_args {ls : List Level} (l : LvOK (TE.sg H M V) n (tyD H B f).const 
       simp only [Tele.instL, List.map_append, List.map_cons, List.map_nil, o]
     have f0 : J (TE.sg H M V) n [] ((prfOf B f c i A).type.instL ls) ((prfOf B f c i A).type.instL ls) ((prfOf B f c i A).family.instL ls) := by
       show J _ _ _ ((lams _ _).instL ls) ((lams _ _).instL ls) ((pis _ _).instL ls)
-      rw [lams_instL, pis_instL, eT]
+      rw [lams_instL, LeanRules.Term.instL_pis, eT, show List.map _ _ = _ from eT]
       refine lams_ty (Γ := []) (IsTel.append.2 ⟨ptl, ⟨_, by rw [List.append_nil]; exact ty⟩, trivial⟩) (TE.srt_ty (l := .zero) trivial fun _ _ _ => Nat.zero_le _) ?_
       rw [List.reverse_append, List.append_nil]; exact k
     have u : PUse (TE.sg H M V) (prfOf B f c i A) ls := ⟨R.prf _ (prf_mem' hS hT hB hf hc hi hH hno h0 hP hA), l.len, ⟨_, rfl, by
@@ -414,7 +406,7 @@ theorem prf_inv (hΓ : CtxOK (TE.sg H M V) n Γ) {i : Nat} (hl : i < c.fields.le
 theorem lv_at (hΓ : CtxOK (TE.sg H M V) n Γ) {ls ls' : List Level} {as bs : List Term} {s : Term} (h : J (TE.sg H M V) n Γ s s (apps (.const f.name ls) as))
     (h' : J (TE.sg H M V) n Γ s s (apps (.const f.name ls') bs)) : LevelsEquiv ls ls' := by
   have R := ready (M := M) hS hT
-  obtain ⟨_, t⟩ := (h.regular R.cl hΓ).1.ty fun _ => TE.apps_ne_sort fun _ => Term.noConfusion
+  obtain ⟨_, t⟩ := (h.regular R.cl hΓ).1.ty fun _ => apps_ne (by simp) (by simp)
   exact (former_eq R hΓ (T := tyD H B f) (.inl ⟨B, hB, f, hf, rfl⟩) h h' t).1
 
 /-- The level of a field is zero where its projection is typed. -/
@@ -429,7 +421,7 @@ theorem prf_zero (hΓ : CtxOK (TE.sg H M V) n Γ) {ls : List Level} {ps : List T
 theorem inst_ty (hΓ : CtxOK (TE.sg H M V) n Γ) {ls : List Level} {ps : List Term} {s : Term} (hs : J (TE.sg H M V) n Γ s s (apps (.const f.name ls) ps)) :
     LvOK (TE.sg H M V) n (tyD H B f).const ls := by
   have R := ready (M := M) hS hT
-  obtain ⟨_, t⟩ := (hs.regular R.cl hΓ).1.ty fun _ => TE.apps_ne_sort fun _ => Term.noConfusion
+  obtain ⟨_, t⟩ := (hs.regular R.cl hΓ).1.ty fun _ => apps_ne (by simp) (by simp)
   exact (head_const R hΓ (c := (tyD H B f).const) (tyD_mem (M := M) hS hT hB hf hc hi hH hno h0 hP) t).1
 
 theorem tele_split {i : Nat} {A : Term} (hA : (B.types c)[i]? = some A) {ls : List Level} :
@@ -452,7 +444,7 @@ theorem prf_field (hΓ : CtxOK (TE.sg H M V) n Γ) {ls : List Level} {ps : List 
   have hci := ctor_in (M := M) hS hT hB hf (hc ▸ .head _ : c ∈ f.ctors)
   have k := (head_const R hΓ (c := (ctD H B f c).const) hci.mem t).2
   have k : J (TE.sg H M V) n Γ (.const c.name ls) (.const c.name ls) ((pis (Tele.instL (ctD H B f c).tele ls) ((ctD H B f c).res.instL ls)).subst .var) := by
-    rw [LeanRules.Term.subst_var, ← pis_instL]; exact k
+    rw [LeanRules.Term.subst_var, ← LeanRules.Term.instL_pis]; exact k
   have hz (j : Nat) (a : LeanRules.Field) (hj : j < i) (ha : c.fields[j]? = some a) : (a.level.inst ls).AlwaysProp := by
     have hm : Term.proj f.name j x ∈ ps ++ prjs f.name x i := List.mem_append_right _ (List.mem_map.2 ⟨j, List.mem_range.2 hj, rfl⟩)
     obtain ⟨_, tj⟩ := arg_typed R hΓ hm t
@@ -488,7 +480,7 @@ theorem prf_field (hΓ : CtxOK (TE.sg H M V) n Γ) {ls : List Level} {ps : List 
       rw [← prjs_take (nm := f.name) (u := x) (Nat.le_of_not_lt hi'), List.take_append_drop]
     rw [e, ← List.append_assoc, apps_append] at t
     obtain ⟨_, _, t⟩ := head_pi R hΓ t
-    obtain ⟨_, p⟩ := (b.uniq R hΓ t).eq hE hΓ ((b.regular hE hΓ).1.ty fun _ => TE.apps_ne_sort fun _ => Term.noConfusion)
+    obtain ⟨_, p⟩ := (b.uniq R hΓ t).eq hE hΓ ((b.regular hE hΓ).1.ty fun _ => apps_ne (by simp [subst]) (by simp))
     exact (R.inj.tycon_pi hΓ (T := tyD H B f) (.inl ⟨B, hB, f, hf, rfl⟩) p).elim
 
 theorem idx_nil : c.indices = [] := by
@@ -568,11 +560,11 @@ theorem prf_step (hΓ : CtxOK (TE.sg H M V) n Γ) {lc : List Level} {ps fs : Lis
       rw [e5] at tv
       obtain ⟨A₂, ls₂, Ps₂, hA₂, u₂, f₂, -, h₂⟩ := prf_inv hS hT hB hf hc hi hH hno h0 hP hΔ (Nat.lt_trans hj hil) (s := s.shift Δ.length 0) tv
       have w := hsS.subst hE (SubEq.wk hE hΔ)
-      rw [← TE.shift_wk, subst_apps] at w
+      rw [← LeanRules.Term.shift_wk, subst_apps] at w
       have q := lv_at hS hT hB hf hc hi hH hno h0 hP hΔ w h₂
       have z0 := former_zero hS hT hB hf hc hi hH hno h0 hP hΓ hp hsS
       have hls := h₂.levels.2.2
-      have z1 := (z0.gen R hΓ).levels R hΓ (e' := apps (.const f.name ls₂) ps) (apps_eqUp ⟨rfl, q⟩) (all_apps.2 ⟨(all_apps.1 hls).1, (all_apps.1 z0.levels.1).2⟩)
+      have z1 := (z0.gen R hΓ).levels R hΓ (e' := apps (.const f.name ls₂) ps) (eqL_apps (.refl fun _ _ => eqUp_refl) ⟨rfl, q⟩) (all_apps.2 ⟨(all_apps.1 hls).1, (all_apps.1 z0.levels.1).2⟩)
       have tj := (prf_ty hS hT hB hf hc hi hH hno h0 hP hΓ u₂ f₂ hp (self_right R hΓ z1) (hsS.conv z1)).1
       exact ⟨_, swap R hΓ (ih j hj hx tj)⟩
     · exact typed hm⟩))

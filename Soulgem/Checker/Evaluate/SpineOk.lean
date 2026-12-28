@@ -135,15 +135,20 @@ theorem up_start (hI : Inv m G B) (hc : vsp m + c < 2 ^ 31) : Up m G B (wr m .gl
   exact ⟨q.1, q.2, fun i _ => by rw [rd_wr, ite_eq_right (by simp)], fun i _ => by rw [rd_wr, ite_eq_right (by simp)],
     v, g 4 (by decide)⟩
 
-theorem Up.end (U : Up m G B m' G' F c) (hI : Inv m G B) : Step m G B (wr m' .gl 3 (R.vsp m)) G' F ∧
-    Grow m' G' (wr m' .gl 3 (R.vsp m)) G' := by
-  have hv := hI.vsp
-  have g := fun i hi => gl3 (m := m') (s := R.vsp m) (i := i) (by omega) hi
-  have v : R.vsp (wr m' .gl 3 (R.vsp m)) = R.vsp m := g 3 (by decide)
-  have q := U.inv.quiet (m' := wr m' .gl 3 (R.vsp m)) (fun c _ _ h i => by rw [rd_wr, ite_eq_right (fun h' => h h'.1)])
-    (fun i h1 h2 => (g i h2).trans (ite_eq_right h1)) (by rw [v]; exact hv)
+/-- Any other height of the value stack above the first one. -/
+theorem Up.move {d : Nat} (U : Up m G B m' G' F c) (hd : R.vsp m + d ≤ 2 ^ 31) : Up m G B (wr m' .gl 3 (R.vsp m + d)) G' F d ∧
+    Grow m' G' (wr m' .gl 3 (R.vsp m + d)) G' := by
+  have g := fun i hi => gl3 (m := m') (s := R.vsp m + d) (i := i) (by omega) hi
+  have v : R.vsp (wr m' .gl 3 (R.vsp m + d)) = R.vsp m + d := g 3 (by decide)
+  have q := U.inv.quiet (m' := wr m' .gl 3 (R.vsp m + d)) (fun c _ _ h i => by rw [rd_wr, ite_eq_right (fun h' => h h'.1)])
+    (fun i h1 h2 => (g i h2).trans (ite_eq_right h1)) (by rw [v]; exact hd)
   exact ⟨⟨q.1, U.grow.trans q.2, fun i hi => by rw [rd_wr, ite_eq_right (by simp)]; exact U.cx i hi,
     fun i hi => by rw [rd_wr, ite_eq_right (by simp)]; exact U.st i hi, v, (g 4 (by decide)).trans U.epoch⟩, q.2⟩
+
+theorem Up.end (U : Up m G B m' G' F c) (hI : Inv m G B) : Step m G B (wr m' .gl 3 (R.vsp m)) G' F ∧
+    Grow m' G' (wr m' .gl 3 (R.vsp m)) G' :=
+  let ⟨V, K⟩ := U.move (d := 0) hI.vsp
+  ⟨⟨V.inv, V.grow, V.cx, V.st, V.vsp, V.epoch⟩, K⟩
 
 theorem Up.store (U : Up m G B m' G' F c) {j v : Nat} (h32 : R.vsp m + j < 2 ^ 32) :
     Up m G B (wr m' .st (R.vsp m + j) v) G' F c ∧ Grow m' G' (wr m' .st (R.vsp m + j) v) G' := by

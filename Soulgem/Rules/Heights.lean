@@ -20,17 +20,23 @@ theorem typesEnv_consts {E : Env} {B : Block} : (Block.typesEnv E B).consts = B.
   simp only [Block.typesEnv, Env.consts, List.flatMap_append, List.flatMap_map, Decl.consts]
   exact congrArg (· ++ _) (List.flatMap_singleton' B.typeConsts)
 
+theorem mem_typesEnv {E : Env} {B : Block} {d : Decl} (hd : d ∈ Block.typesEnv E B) : d ∈ E ∨ d.projections = [] ∧ d.eqns = [] ∧ d.proofProjections = [] :=
+  (List.mem_append.1 hd).elim (fun h => by obtain ⟨_, _, rfl⟩ := List.mem_map.1 h; exact .inr ⟨rfl, rfl, rfl⟩) .inl
+
+theorem typesEnv_rest {E : Env} {B : Block} :
+    (Block.typesEnv E B).eqns = E.eqns ∧ (Block.typesEnv E B).projections = E.projections ∧ (Block.typesEnv E B).proofProjections = E.proofProjections := by
+  unfold Block.typesEnv
+  induction B.typeConsts with
+  | nil => exact ⟨rfl, rfl, rfl⟩
+  | cons c cs ih => exact ih
+
 theorem typesEnv_old {E : Env} {B : Block} {d : Decl} (h : ∀ c n A, d ≠ .axiom c n A) (hd : d ∈ Block.typesEnv E B) : d ∈ E :=
   (List.mem_append.1 hd).resolve_left fun hd => by obtain ⟨c, _, e⟩ := List.mem_map.1 hd; exact h _ _ _ e.symm
 
 /-- The older rules admit every block that the newer ones admit. -/
 theorem _root_.LeanRules.Block.OK.older_true {o : Bool} {E : Env} {B : Block} (h : B.OK o E) : B.OK true E :=
   { h with
-    eta := fun f hf he => (h.eta f hf he).imp_right fun h => ⟨rfl, h.2⟩
     largeElim := fun hl => (h.largeElim hl).imp_right fun h => ⟨rfl, h.2⟩ }
-
-theorem _root_.LeanRules.Block.eta_wide {B : Block} {f : Family} {p : Prop} (h : B.CanEta f ∨ p ∧ B.OlderEta f) : B.OlderEta f :=
-  h.elim (fun h => ⟨h.1, h.2.2⟩) (·.2)
 
 /-- The derivations of the rule for blocks stay within the budget `m`. -/
 structure BlockCost (H : Name → Nat) (m : Nat) (E : Env) (B : Block) : Prop where
@@ -71,10 +77,7 @@ theorem Finite.all_mem {P : α → (Ctx → Term → Term → Prop) → Prop} : 
   | a :: l, h =>
     let ⟨L, h1, h2⟩ := h a (.head _)
     let ⟨L', h3, h4⟩ := all_mem fun b hb => h b (.tail _ hb)
-    ⟨L ++ L', fun x hx => (List.mem_append.1 hx).elim (h1 x) (h3 x), fun C hC b hb => by
-      cases hb with
-      | head => exact h2 C fun x hx => hC x (List.mem_append_left _ hx)
-      | tail _ hb => exact h4 C (fun x hx => hC x (List.mem_append_right _ hx)) b hb⟩
+    ⟨L ++ L', fun x hx => (List.mem_append.1 hx).elim (h1 x) (h3 x), by simp_all⟩
 
 theorem Finite.mono (h : Finite Conv P) (f : ∀ C, P C → Q C) : Finite Conv Q :=
   let ⟨L, h1, h2⟩ := h; ⟨L, h1, fun C hC => f C (h2 C hC)⟩
@@ -106,10 +109,6 @@ theorem FollowsBy.finite {B B₀ : Block} {ls : List Level} {Ds : List Term} (h 
 theorem FollowsBy.mono {C : Ctx → Term → Term → Prop} (hC : ∀ Γ t t', Conv Γ t t' → C Γ t t') {B B₀ : Block} {ls : List Level} {Ds : List Term}
     (h : FollowsBy Conv B B₀ ls Ds) : FollowsBy C B B₀ ls Ds :=
   let ⟨_, h1, h2⟩ := h.finite; h2 _ fun x hx => hC _ _ _ (h1 x hx)
-
-theorem FollowsBy.large {H : Name → Nat} {E : Env} {n : Nat} {B B₀ : Block} {ls : List Level} {Ds : List Term}
-    (h : FollowsBy (DefEq E n) B B₀ ls Ds) : Large fun m => FollowsBy (DEb H m E n) B B₀ ls Ds :=
-  let ⟨_, h1, h2⟩ := h.finite; (Large.all_mem fun x hx => DEb.large (h1 x hx)).mono fun _ h => h2 _ h
 end
 
 /-- The heights for a block: `t` for its types, that of `blockKey B` for its constructors and recursors. -/
@@ -135,6 +134,13 @@ def DeclCosts (H : Name → Nat) (E : Env) : Decl → Prop
   | .quot o => Below H E (H `Quot) ∧ ∀ c ∈ Quot.consts o, H `Quot ≤ H c.name
   | .induct B => ∃ t, BlockCosts H t E B
   | .proofProjs _ => True
+
+/-- The three blocks lie below every axiom and below the quotients. -/
+def Lows (H : Name → Nat) : Env → Prop
+  | [] => True
+  | .axiom c _ _ :: E => Below H E (H c) ∧ Lows H E
+  | .quot _ :: E => Below H E (H `Quot) ∧ Lows H E
+  | _ :: E => Lows H E
 
 def Costs (H : Name → Nat) : Env → Prop
   | [] => True

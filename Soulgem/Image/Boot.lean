@@ -25,13 +25,12 @@ def Area.Fresh (a : Area) (gs : List Range) (u : Cpu.Mem) : Prop :=
   if a.guard then ⟨.ofNat 64 a.at', a.len⟩ ∈ gs else ∀ j < a.len, u ((BitVec.ofNat 64 a.at').plus j) = some 0
 
 variable {M : Im} {E : Ends} [M.Away E] {gs : List Range} {rs : List ReadEv} {out : Bytes} {d : E.run ⟨rs, out, .killed⟩}
-variable {n i j : Nat} {m : Mem} {s : Cpu.State} {A : Cpu.Mem → Prop}
+variable {i j : Nat} {m : Mem} {s : Cpu.State} {A : Cpu.Mem → Prop}
 
 theorem area_ok (hM : M.Ok) {a : Area} (ha : a.Ok) (hc : M.Items i (a.items M.quit)) (quit : ∀ x, x ≠ .code 0 → E.run ⟨rs, out, x⟩)
     (k : ∀ gs' s', (∀ g ∈ gs, g ∈ gs') → (torn ∈ gs' → torn ∈ gs) → (∀ b : Addr, (s.mem b).isSome → s'.mem b = s.mem b) → a.Fresh gs' s'.mem →
-      (M.X E gs' rs out d).Sf n (i + 10) s') : (M.X E gs rs out d).Sf n i s := by
+      (M.X E gs' rs out d).Sf (i + 10) s') : (M.X E gs rs out d).Sf i s := by
   obtain ⟨hc, hc'⟩ := Im.Items.app hc
-  refine Ctx.Sf.mono (n := n + 7) ?_ (by omega)
   refine s_big (hc.to 0 rfl) fun _ => s_big (hc.to 1 rfl) fun _ => s_big (hc.to 2 rfl) fun _ => s_big (hc.to 3 rfl) fun _ =>
     s_big (hc.to 4 rfl) fun _ => s_big (hc.to 5 rfl) fun _ => s_big (hc.to 6 rfl) fun _ => ?_
   have h1 := ha.high
@@ -45,7 +44,7 @@ theorem area_ok (hM : M.Ok) {a : Area} (ha : a.Ok) (hc : M.Items i (a.items M.qu
   · simp only [V_put, reduceCtorEq, ↓reduceIte]; exact ofNat_nat (by decide)
   replace free : ∀ j < a.len, s.mem ((BitVec.ofNat 64 a.at').plus j) = none := free
   replace hd : s'.mem = (mapped gs s.mem a.at' a.len a.guard).2 := hd
-  show (M.X E (mapped gs s.mem a.at' a.len a.guard).1 rs out d).Sf n (i + 10) s'
+  show (M.X E (mapped gs s.mem a.at' a.len a.guard).1 rs out d).Sf (i + 10) s'
   cases hg : a.guard with
   | true =>
     rw [hg] at hd
@@ -80,7 +79,7 @@ theorem Area.Fresh.keep {a : Area} {gs' : List Range} {u u' : Cpu.Mem} (h : a.Fr
 theorem areas_ok (hM : M.Ok) (quit : ∀ x, x ≠ .code 0 → E.run ⟨rs, out, x⟩) : ∀ (l : List Area) {i : Nat} {gs : List Range} {s : Cpu.State},
     (∀ a ∈ l, a.Ok) → M.Items i (l.flatMap (Area.items M.quit)) →
     (∀ gs' s', (∀ g ∈ gs, g ∈ gs') → (torn ∈ gs' → torn ∈ gs) → (∀ b : Addr, (s.mem b).isSome → s'.mem b = s.mem b) → (∀ a ∈ l, a.Fresh gs' s'.mem) →
-      (M.X E gs' rs out d).Sf n (i + 10 * l.length) s') → (M.X E gs rs out d).Sf n i s
+      (M.X E gs' rs out d).Sf (i + 10 * l.length) s') → (M.X E gs rs out d).Sf i s
   | [], i, gs, s, _, _, k => k gs s (fun _ h => h) id (fun _ _ => rfl) nofun
   | a :: l, i, gs, s, h, hc, k => by
     rw [List.flatMap_cons] at hc
@@ -111,10 +110,10 @@ def Im.areas (M : Im) (low lowLen stackLen : Nat) (more : List Area) : List Area
   [⟨low, lowLen, false⟩, ⟨M.K.bot - guardLen, guardLen, true⟩, ⟨M.K.bot, stackLen, false⟩, ⟨M.L.lo, M.L.hi - M.L.lo, false⟩] ++ more
 
 theorem boot_ok (hM : M.Ok) (hA : M.Clear A) (hg : torn ∉ gs) (quit : ∀ x, x ≠ .code 0 → E.run ⟨rs, out, x⟩) {low lowLen stackLen : Nat} {more : List Area}
-    (ok : ∀ a ∈ M.areas low lowLen stackLen more, a.Ok) (hs : M.K.top + 8 ≤ M.K.bot + stackLen)
+    (ok : ∀ a ∈ M.areas low lowLen stackLen more, a.Ok) (hs : M.K.top + 8 ≤ M.K.bot + stackLen) (ht : low ≤ M.L.tick ∧ M.L.tick + 8 ≤ low + lowLen)
     (hc : M.Items i ((M.areas low lowLen stackLen more).flatMap (Area.items M.quit) ++ [some (.big .rsp M.sp)]))
     (hf : ∀ gs' u, (∀ a ∈ M.areas low lowLen stackLen more, a.Fresh gs' u) → A u)
-    (k : ∀ gs' s', M.Guards gs' → Stand M A empty s' → (M.X E gs' rs out d).Sf n (i + 10 * (4 + more.length) + 1) s') : (M.X E gs rs out d).Sf n i s := by
+    (k : ∀ gs' s', M.Guards gs' → Stand M A empty s' → (M.X E gs' rs out d).Sf (i + 10 * (4 + more.length) + 1) s') : (M.X E gs rs out d).Sf i s := by
   obtain ⟨c1, c2⟩ := Im.Items.app hc
   have hlen : (M.areas low lowLen stackLen more).length = 4 + more.length := by simp [Im.areas]; omega
   have hfl : ((M.areas low lowLen stackLen more).flatMap (Area.items M.quit)).length = 10 * (4 + more.length) := by
@@ -128,17 +127,18 @@ theorem boot_ok (hM : M.Ok) (hA : M.Clear A) (hg : torn ∉ gs) (quit : ∀ x, x
   rw [hlen]
   have h1 := hM.room; have h2 := hM.high; have h3 := hM.K.low
   have h4 := hM.L.bound .nd 0 (by decide)
-  refine (s_big (n := n) (c2.to 0 rfl) fun st => ?_).mono (Nat.le_succ n)
+  refine s_big (c2.to 0 rfl) fun st => ?_
   refine k gs' _ ?_ ⟨?_, ?_, fun a x y => ?_, hf gs' _ fr⟩
   · exact ⟨fr ⟨M.K.bot - guardLen, guardLen, true⟩ (by simp [Im.areas]), fun h => hg (t h)⟩
   · rw [V_put, ite_eq_left rfl]; exact ofNat_nat (by show M.K.top + 8 < _; omega)
   · exact holds_empty hM.L (fr ⟨M.L.lo, M.L.hi - M.L.lo, false⟩ (by simp [Im.areas]))
-  · have h := fr ⟨M.K.bot, stackLen, false⟩ (by simp [Im.areas]) (a.toNat - M.K.bot) (by show _ < stackLen; omega)
-    rw [show (BitVec.ofNat 64 M.K.bot).plus (a.toNat - M.K.bot) = a by
-      apply BitVec.eq_of_toNat_eq
-      have hn : (BitVec.ofNat 64 M.K.bot).toNat = M.K.bot := num (by omega)
-      rw [toNat_plus (by omega), hn]; omega] at h
-    show (s'.mem a).isSome
-    rw [h]; rfl
+  · have at' {b l : Nat} (h : ⟨b, l, false⟩ ∈ M.areas low lowLen stackLen more) (h1 : b ≤ a.toNat) (h2 : a.toNat < b + l) : (s'.mem a).isSome := by
+      have h := fr _ h (a.toNat - b) (show _ < l by omega)
+      rw [show (BitVec.ofNat 64 b).plus (a.toNat - b) = a by
+        apply BitVec.eq_of_toNat_eq
+        have hn : (BitVec.ofNat 64 b).toNat = b := num (by have := a.isLt; omega)
+        rw [toNat_plus (by have := a.isLt; omega), hn]; omega] at h
+      rw [h]; rfl
+    exact x.elim (fun x => at' (b := M.K.bot) (l := stackLen) (by simp [Im.areas]) x (by omega)) fun x => at' (b := low) (l := lowLen) (by simp [Im.areas]) (by omega) (by omega)
 
 end Soulgem.C

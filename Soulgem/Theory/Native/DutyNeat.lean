@@ -141,7 +141,4 @@ theorem duty_neat (hO : O.Ok) {once : Bool} : ∀ d ∈ duties O once, d.Neat :=
     | exact ⟨neatTele_fill hO.cut h.1.1.1, Tree.neat_fill hO.cut h.1.1.2, Tree.neat_fill hO.cut h.1.2⟩
     | exact ⟨neatTele_fill hO.cut h.1.1.1.1.1.1, Tree.neat_fill hO.cut h.1.1.1.1.1.2, Tree.neat_fill hO.cut h.1.1.1.1.2⟩
 
-theorem certs_of_found (hB : B.Facts) (hO : O.Ok) {once : Bool} {K : List Name → Prop} (H : ∀ d ∈ duties O once, K d.of → d.Found B) : Certs B K :=
-  ⟨O, once, hO, fun d hd h => (H d hd h).holds hB fun _ => duty_neat hO d hd⟩
-
 end Soulgem

@@ -29,19 +29,7 @@ theorem mem_envNames {E : Env} {d : Decl} {c : Name} (hd : d ∈ E) (hc : c ∈ 
 
 theorem decl_unique {E : Env} (hn : (envNames E).Nodup) {d d' : Decl} (hd : d ∈ E) (hd' : d' ∈ E) {c : Name}
     (hc : c ∈ declNames d) (hc' : c ∈ declNames d') : d = d' := by
-  induction E with
-  | nil => cases hd
-  | cons e E ih =>
-    rw [envNames_cons, List.nodup_append] at hn
-    cases hd with
-    | head =>
-      cases hd' with
-      | head => rfl
-      | tail _ hd' => exact (hn.2.2 c hc c (mem_envNames hd' hc') rfl).elim
-    | tail _ hd =>
-      cases hd' with
-      | head => exact (hn.2.2 c hc' c (mem_envNames hd hc) rfl).elim
-      | tail _ hd' => exact ih hn.2.1 hd hd'
+  induction E <;> grind [envNames_cons, mem_envNames]
 
 /-- The number of declarations up to the one that declares `c`. -/
 def ordN : Env → Name → Nat
@@ -54,14 +42,7 @@ theorem ordN_le {E : Env} {c : Name} : ordN E c ≤ E.length := by
   | cons d E ih => simp only [ordN, List.length_cons]; split <;> omega
 
 theorem ordN_append {E₁ E₀ : Env} (hn : (envNames (E₁ ++ E₀)).Nodup) {c : Name} (hc : c ∈ envNames E₀) : ordN (E₁ ++ E₀) c = ordN E₀ c := by
-  induction E₁ with
-  | nil => rfl
-  | cons d E₁ ih =>
-    rw [List.cons_append, envNames_cons, List.nodup_append] at hn
-    have h1 : c ∈ envNames (E₁ ++ E₀) := by
-      rw [envNames, Env.consts, List.flatMap_append, List.map_append]; exact List.mem_append_right _ hc
-    rw [List.cons_append, ordN, ite_eq_right fun h => hn.2.2 c h c h1 rfl]
-    exact ih hn.2.1
+  induction E₁ <;> grind [envNames_cons, envNames, Env.consts, ordN]
 
 theorem own_declNames {B : Block} {f : Family} (hf : f ∈ B.own) : f.name ∈ declNames (.induct B) := by
   simp only [declNames, Decl.consts, Block.typeConsts, List.map_append, List.map_map, List.mem_append]
@@ -91,42 +72,20 @@ end
 
 /-! ### Templates -/
 
-theorem argσ_ge {As : List Term} {i : Nat} (h : As.length ≤ i) : argSub As i = .var (i - As.length) := by
-  rw [argSub, List.getElem?_eq_none (by simpa using h)]; rfl
-
 theorem atσ_shift {X Y : List Term} {p m k : Nat} {A : Term} (hm : m = X.length) (hk : k = Y.length + p) :
     atσ (X ++ Y) p (A.shift m k) = atσ Y p A := by
   subst hm hk
-  rw [atσ, atσ, shift_subst]
-  refine subst_congr fun i => ?_
-  rw [upn_eq, upn_eq, upn_eq]
-  split
-  · split
-    · rfl
-    · rw [argσ_append, dite_eq_left (by omega)]
-      have h2 := argσ_append (As := []) (Bs := Y) (i := i - p)
-      rw [List.nil_append, dite_eq_left (by omega)] at h2
-      rw [h2]
-  · rw [ite_eq_right (by omega), ite_eq_right (by omega), argσ_append, dite_eq_right (by omega), argσ_ge (by omega), argσ_ge (by omega)]
-    congr 2; omega
+  rw [atσ, atσ, shift_upn, subst_cmp, ← upn_upn, cmp_upn, pushes_append, upn_pushes, wk_pushes]
 
 theorem instL_atσ {As : List Term} {p : Nat} {t : Term} {ls : List Level} : (atσ As p t).instL ls = atσ (As.map (·.instL ls)) p (t.instL ls) := by
-  rw [atσ, atσ, instL_subst]
-  refine subst_congr fun i => ?_
-  rw [upn_eq, upn_eq]
-  split
-  · rfl
-  · rw [instL_shift]
-    congr 1
-    rw [argSub, argSub, ← List.map_reverse, List.getElem?_map, List.length_map]
-    cases As.reverse[i - p]? <;> rfl
+  rw [atσ, atσ, instL_subst, instL_upn, pushes_map (f := Term.instL ls)]; rfl
 
 /-- The families of `B₀` over its parameters and own types: own types are variables, nested families are written out. -/
 structure Opened (E₀ : Env) (B₀ : Block) (O : List Term) : Prop where
   len : O.length = B₀.fams.length
   own : ∀ (k : Nat), k < B₀.own.length → O[k]? = some (.var (B₀.own.length - 1 - k))
   nested : ∀ (k : Nat) (f : Family) (ls : List Level) (Ds : List Term), B₀.own.length ≤ k → B₀.fams[k]? = some f → f.outer = some (ls, Ds) →
-    ∃ Ds', O[k]? = some (apps (const f.name ls) Ds') ∧ Ds = Ds'.map (·.subst (argSub B₀.ownTypes))
+    ∃ Ds', O[k]? = some (apps (const f.name ls) Ds') ∧ Ds = Ds'.map (·.subst (pushes .var B₀.ownTypes))
   consts : ∀ A ∈ O, Consts (· ∈ envNames E₀) A
 
 /-- A field type over the parameters, the own types and the earlier fields. -/
@@ -140,13 +99,7 @@ theorem exists_list {α : Type} {P : Nat → α → Prop} {n : Nat} (h : ∀ k, 
     obtain ⟨l, hl, h1⟩ := ih fun k hk => h k (by omega)
     obtain ⟨a, ha⟩ := h n (by omega)
     refine ⟨l ++ [a], by simp [hl], fun k b hb => ?_⟩
-    by_cases hk : k < n
-    · rw [List.getElem?_append_left (by omega)] at hb; exact h1 k b hb
-    · rw [List.getElem?_append_right (by omega)] at hb
-      have := (List.getElem?_eq_some_iff.1 hb).1
-      simp only [List.length_singleton] at this
-      obtain rfl : k = n := by omega
-      rw [hl, Nat.sub_self] at hb; cases hb; exact ha
+    grind
 
 theorem ownTypes_length {B : Block} : B.ownTypes.length = B.own.length := List.length_map _
 
@@ -163,10 +116,8 @@ theorem close_tmpl {E₀ : Env} {B₀ : Block} {O : List Term} (hO : Opened E₀
     by_cases hk' : k < B₀.own.length
     · rw [hO.own k hk']
       have hf' : B₀.own[k]? = some B₀.fams[k] := by rw [← hf, Block.fams, List.getElem?_append_left hk']
-      simp only [Option.map_some, Term.subst, argSub]
-      rw [List.getElem?_reverse (by rw [ownTypes_length]; omega), ownTypes_length,
-        show B₀.own.length - 1 - (B₀.own.length - 1 - k) = k by omega, Block.ownTypes, List.getElem?_map, hf']
-      rfl
+      simp only [Option.map_some, Term.subst]
+      rw [← ownTypes_length, pushes_at (by rw [Block.ownTypes, List.getElem?_map, hf']; rfl)]
     · obtain ⟨ls, Ds, h1⟩ := hn k _ (by omega) hf
       obtain ⟨Ds', h2, h3⟩ := hO.nested k _ ls Ds (by omega) hf h1
       rw [h2]

@@ -16,90 +16,6 @@ open LeanRules LeanRules.Term
 open Lean (Name)
 open Inj
 
-/-! ### Syntax -/
-
-/-- A telescope under a substitution. -/
-def telS (σ : Nat → Term) : Tele → Tele
-  | [] => []
-  | A :: Δ => A.subst σ :: telS (up σ) Δ
-
-/-- Composition: first `σ`, then `τ`. -/
-def cmp (σ τ : Nat → Term) : Nat → Term := fun i => (σ i).subst τ
-
-theorem vars_eq {k m : Nat} : vars k m = lst (wk m) k := rfl
-theorem shift_wk {t : Term} {k : Nat} : t.shift k 0 = t.subst (wk k) := by rw [shift_eq_subst]; rfl
-theorem subst_cmp {t : Term} {σ τ : Nat → Term} : (t.subst σ).subst τ = t.subst (cmp σ τ) := subst_subst
-
-/-- A substitution under `k` binders is determined by its values. -/
-theorem upn_ext {k : Nat} {σ τ : Nat → Term} (h : ∀ i, i < k → τ i = .var i) (h' : ∀ i, τ (i + k) = (σ i).shift k 0) : upn k σ = τ := by
-  funext i
-  by_cases hi : i < k
-  · rw [upn_lt hi, h i hi]
-  · obtain ⟨j, rfl⟩ : ∃ j, i = j + k := ⟨i - k, by omega⟩
-    rw [upn_ge, h']
-
-theorem telS_length {Δ : Tele} : ∀ {σ : Nat → Term}, (telS σ Δ).length = Δ.length := by
-  induction Δ with
-  | nil => exact rfl
-  | cons A Δ ih => exact congrArg (· + 1) ih
-
-theorem telS_get {Δ : Tele} : ∀ {σ : Nat → Term} {i : Nat}, (telS σ Δ)[i]? = Δ[i]?.map (·.subst (upn i σ)) := by
-  induction Δ with
-  | nil => intro σ i; rfl
-  | cons A Δ ih =>
-    intro σ i
-    cases i with
-    | zero => rfl
-    | succ i => simp only [telS, List.getElem?_cons_succ, ih, upn_succ]; rfl
-
-theorem telS_append {Δ Δ' : Tele} : ∀ {σ : Nat → Term}, telS σ (Δ ++ Δ') = telS σ Δ ++ telS (upn Δ.length σ) Δ' := by
-  induction Δ with
-  | nil => exact rfl
-  | cons A Δ ih => intro σ; simp only [List.cons_append, telS, ih, List.length_cons, upn, upn_succ]
-
-theorem telS_telS {Δ : Tele} : ∀ {σ τ : Nat → Term}, telS τ (telS σ Δ) = telS (cmp σ τ) Δ := by
-  induction Δ with
-  | nil => exact rfl
-  | cons A Δ ih =>
-    intro σ τ
-    simp only [telS, subst_cmp, ih]
-    congr 2; funext i; cases i with
-    | zero => rfl
-    | succ i => exact shift_up
-
-theorem telS_mapIdx {Δ : Tele} {f : Nat → Term → Term} : ∀ {σ : Nat → Term}, (∀ i (A : Term), Δ[i]? = some A → f i A = A.subst (upn i σ)) → Δ.mapIdx f = telS σ Δ := by
-  induction Δ generalizing f with
-  | nil => exact fun _ => rfl
-  | cons A Δ ih =>
-    intro σ h
-    rw [List.mapIdx_cons, h 0 A rfl]
-    exact congrArg _ (ih fun i B hB => by rw [upn_succ]; exact h (i + 1) B hB)
-
-theorem pis_subst {Δ : Tele} {B : Term} {σ : Nat → Term} : (pis Δ B).subst σ = pis (telS σ Δ) (B.subst (upn Δ.length σ)) := by
-  rw [subst_pis, telS_mapIdx fun _ _ _ => rfl]
-
-theorem shift_upn {t : Term} {m k : Nat} : t.shift m k = t.subst (upn k (wk m)) := by
-  rw [shift_eq_subst]
-  congr 1
-  refine (upn_ext (fun i hi => ite_eq_left hi) fun i => ?_).symm
-  simp only [wk, Term.shift, Nat.not_lt_zero, ite_false]
-  rw [ite_eq_right (by omega)]; congr 1; omega
-
-theorem tele_shift {Δ : Tele} {m : Nat} : Tele.shift Δ m 0 = telS (wk m) Δ :=
-  telS_mapIdx fun i A _ => by rw [Nat.zero_add, shift_upn]
-
-theorem lst_length {τ : Nat → Term} {k : Nat} : (lst τ k).length = k := by simp [lst]
-
-theorem lst_add {τ : Nat → Term} {k m : Nat} : lst τ (k + m) = lst (fun i => τ (i + m)) k ++ lst τ m := by
-  induction k with
-  | zero => simp [lst]
-  | succ k ih => rw [show k + 1 + m = (k + m) + 1 by omega, lst_succ, ih, lst_succ]; rfl
-
-theorem lst_subst {τ σ : Nat → Term} {k : Nat} : (lst τ k).map (·.subst σ) = lst (cmp τ σ) k := by simp only [lst, List.map_map]; rfl
-
-theorem lst_congr {τ σ : Nat → Term} {k : Nat} (h : ∀ i, i < k → τ i = σ i) : lst τ k = lst σ k :=
-  List.map_congr_left fun i hi => h i (by simpa using hi)
-
 /-! ### Typing -/
 
 section
@@ -144,8 +60,8 @@ theorem _root_.Inj.SubEq.drop {Γ : Ctx} {Δ Θ : Ctx} {τ : Nat → Term} (h : 
 
 theorem _root_.Inj.SubEq.wk {Δ Γ : Ctx} (h : CtxOK E n (Δ ++ Γ)) : SubEq E n (Δ ++ Γ) Γ (wk Δ.length) (wk Δ.length) := (SubEq.id hE h).drop
 
-theorem _root_.Inj.SubEq.cmp {Γ Δ Θ : Ctx} {σ τ : Nat → Term} (h : SubEq E n Δ Θ σ σ) (h' : SubEq E n Γ Δ τ τ) : SubEq E n Γ Θ (TE.cmp σ τ) (TE.cmp σ τ) := by
-  have h1 : ∀ i A, Θ[i]? = some A → J E n Γ ((σ i).subst τ) ((σ i).subst τ) ((A.shift (i + 1) 0).subst (TE.cmp σ τ)) := fun i A hA => by
+theorem _root_.Inj.SubEq.cmp {Γ Δ Θ : Ctx} {σ τ : Nat → Term} (h : SubEq E n Δ Θ σ σ) (h' : SubEq E n Γ Δ τ τ) : SubEq E n Γ Θ (LeanRules.Term.cmp σ τ) (LeanRules.Term.cmp σ τ) := by
+  have h1 : ∀ i A, Θ[i]? = some A → J E n Γ ((σ i).subst τ) ((σ i).subst τ) ((A.shift (i + 1) 0).subst (LeanRules.Term.cmp σ τ)) := fun i A hA => by
     have := (h.left i A hA).subst hE h'; rwa [subst_cmp] at this
   exact ⟨h'.1, h1, h1, h1⟩
 

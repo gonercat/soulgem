@@ -5,7 +5,7 @@ public import Soulgem.Rules.OwnKernel
 public import Soulgem.Rules.Connect.ArgsApart
 public import Soulgem.Theory.Gate.Derived
 public import Soulgem.Rules.OwnRelevels
-public import Soulgem.Rules.Within.Costs
+public import Soulgem.Rules.Within.Join
 public import Soulgem.Rules.Within.Reads
 public import Soulgem.Checker.Blocks.BlockRule
 
@@ -23,8 +23,8 @@ open Inj OwnTheory Conn
 variable {Φ : Table}
 
 theorem own_earlier {H : Heights} : (own Φ H).Earlier where
-  levels w a b h hb := by obtain ⟨d, hd, e, -⟩ := h; exact (w.at_.file.records d hd b (e ▸ hb)).1
-  record w a b h hb := by obtain ⟨d, hd, e, -⟩ := h; exact (w.at_.file.records d hd b (e ▸ hb)).2
+  levels w a b h hb := by obtain ⟨k, hk, rfl, -⟩ := h; have ⟨_, _, _, N⟩ := w.at_.file.of hk hb; exact (N.records b rfl).1
+  record w a b h hb := by obtain ⟨k, hk, rfl, -⟩ := h; have ⟨_, _, _, N⟩ := w.at_.file.of hk hb; exact (N.records b rfl).2
 
 /-- What the reader of the file ensures of every block. -/
 structure Read (Φ : Table) : Prop where
@@ -74,17 +74,16 @@ theorem own_block (hP : Φ.Proper) (hR : Read Φ) {D : Bounds} {c : Lean.Name} {
     · exact hv _
     · exact Nat.zero_le _) hD
   have Y := delivered_reads R hn X
-  have Q : Met Φ (D.height Φ) V c r S F Ms Gs := ⟨K, hP, hd, hn, Y, delivered_reads (R.le (within_le (Inj.ready K.steps K.typed).cl K.steps.keys)) hn X, beside_ok hR hd Y⟩
-  refine ⟨_, K.cons hP hd (Q.stands fun a ha ne => hu a ?_) hn ?_ Q.declJ Q.fits.1 ⟨_, Q.costs⟩ ?_, ?_⟩
+  have Q : Met Φ (D.height Φ) V c r S F Ms Gs := ⟨K, hP, hd, hn, below_of low, Y, delivered_reads (R.le (within_le (Inj.ready K.steps K.typed).cl)) hn X, beside_ok hR hd Y⟩
+  refine ⟨_, K.cons hd (Q.stands fun a ha ne => hu a ?_) hn hc Q.low ?_ Q.declJ Q.ok ?_, ?_⟩
   · simp only [ext, hd]; exact ⟨ha, ne⟩
   · have := Q.names
     rw [LeanRules.Env.consts, List.flatMap_cons, List.map_append] at this
     exact (List.nodup_append.1 this).1
-  · obtain ⟨k, hk⟩ := (Q.stands fun a ha ne => hu a (by simp only [ext, hd]; exact ⟨ha, ne⟩)).ne
-    exact K.blocks.block (fun k hk => Q.const_home hk) ⟨k, hk⟩ hd Q.fits.2.1 Q.fits.2.2
+  · rintro _ ⟨⟩; exact ⟨r, rfl, Q.body, blockLeads_ok Q.seen⟩
   · simp only [Is, hd]
     exact ⟨_, rfl, reads_block Q (hR.version _ _ (Φ.mem_of_decl hd)),
-      fun e => fixed_nat Q.rules Q.fits.2.1 e (Φ.home_of_declares hd (by subst e; simp [RawDecl.declares, RawBlock.names, natRaw])), fun e => fixed_false Q.rules Q.fits.2.1 e⟩
+      fun e => fixed_nat Q.rules Q.body e (Φ.home_of_declares hd (by subst e; simp [RawDecl.declares, RawBlock.names, natRaw])), fun e => fixed_false Q.rules Q.body e⟩
 
 /-- **The rules within the bounds `D` accept a block that a run shows.** -/
 theorem ownKernel_blocks (hP : Φ.Proper) (hR : Read Φ) (D : Bounds) : (ownKernel hP D).Blocks where

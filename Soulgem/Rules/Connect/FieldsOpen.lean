@@ -1,6 +1,7 @@
 module
 
 public import Soulgem.Rules.Connect.Sides
+public import Soulgem.Rules.Connect.Tele
 
 /-! The fields of the constructors of the first block, declared types and containers alike, closed and typed below the parameters. -/
 
@@ -24,11 +25,7 @@ theorem forall₂_get {α β : Type} {P : α → β → Prop} : ∀ {l : List α
   | _, _, .cons _ h, i + 1, a, b, ha, hb => forall₂_get h i a b ha hb
 
 theorem former_const {g s : Nat} {C : Tree} (h : S.former Φ g s = some C) : ∃ n us, C = .const n us := by
-  simp only [DSkel.former, Option.bind_eq_some_iff] at h
-  obtain ⟨J, -, h⟩ := h
-  split at h
-  · obtain ⟨t, -, rfl⟩ := Option.map_eq_some_iff.1 h; exact ⟨_, _, rfl⟩
-  · cases h
+  grind [DSkel.former]
 
 section
 variable (H : Delivered Y D c r S F Ms Gs)
@@ -47,9 +44,7 @@ theorem former_at {g s : Nat} {C : Tree} {J : DInst} (hJ : S.insts[g]? = some J)
   rw [atS_eq H hp hf]
   rcases fams_from H hf with ⟨_, _, h3, -⟩ | ⟨g', s', J', h3, -, h4, -, h5, -, rfl, -⟩
   · cases hp.symm.trans h3
-  · cases hp.symm.trans h3
-    cases hJ.symm.trans h4
-    simp [famOf, Family.at, DSkel.typeAt, h5, hr, h2, List.getD_eq_getElem?_getD, tm]
+  grind [famOf, Family.at, DSkel.typeAt, tm]
 
 omit H in
 /-- The arguments of an occurrence equal those that the container is listed with. -/
@@ -99,14 +94,14 @@ theorem group_open (le : X.Le X') (R : TE.Ready X' Con) {Δ₀ : Cxt} {m : Nat} 
     (ho : ∀ g s C Ds, S.former Φ g s = some C → o g Ds → ∃ Js, at_ (g + 1, s) = apps (tm r.params C) Js ∧ Pts (Eqv X' r.params.length P) (Ds.map fun t => (tm r.params t).subst σ) Js)
     {C : DCtor} {φ : List DForm} (hφ : φ.length = C.fields.length)
     (h : ∀ (f : Nat) t ψ, C.fields[f]? = some t → φ[f]? = some ψ → ψ.Holds (within Φ X) D r.params (selfLevels r.params) (S.former Φ) o f (Δ₀ ++ Cxt.fields C φ f) t) :
-    ∀ f ≤ C.fields.length, let Δc := Tele.sub (C.fields.map (tm r.params)) σ
+    ∀ f ≤ C.fields.length, let Δc := telS σ (C.fields.map (tm r.params))
       Inj.CtxOK X' r.params.length ((Δc.take f).reverse ++ P) ∧ SubEq X' r.params.length ((Δc.take f).reverse ++ P) (ctxOf r.params ((Δ₀ ++ Cxt.fields C φ f).map Prod.fst)) (upn f σ) (upn f σ) ∧
       Ext Δ₀ f (Δ₀ ++ Cxt.fields C φ f) ∧
       ∀ t ψ, C.fields[f]? = some t → φ[f]? = some ψ → (∃ l, J X' r.params.length ((Δc.take f).reverse ++ P) ((tm r.params t).subst (upn f σ)) ((tm r.params t).subst (upn f σ)) (.sort l)) ∧
         ∀ γ k is, formS r.params m f ψ = some (γ, k, is) →
           Eqv X' r.params.length ((Δc.take f).reverse ++ P) ((tm r.params t).subst (upn f σ)) (pis γ (apps ((at_ k).shift (f + γ.length) 0) is)) := by
   intro f hf Δc
-  have hl : Δc.length = C.fields.length := by simp [Δc, Tele.sub]
+  have hl : Δc.length = C.fields.length := by simp [Δc, telS_length]
   have fin {f : Nat} (hf : f ≤ C.fields.length) (h1 : Inj.CtxOK X' r.params.length ((Δc.take f).reverse ++ P)) (h2 : SubEq X' r.params.length ((Δc.take f).reverse ++ P) (ctxOf r.params ((Δ₀ ++ Cxt.fields C φ f).map Prod.fst)) (upn f σ) (upn f σ))
       (h3 : Ext Δ₀ f (Δ₀ ++ Cxt.fields C φ f)) : ∀ t ψ, C.fields[f]? = some t → φ[f]? = some ψ → (∃ l, J X' r.params.length ((Δc.take f).reverse ++ P) ((tm r.params t).subst (upn f σ)) ((tm r.params t).subst (upn f σ)) (.sort l)) ∧
         ∀ γ k is, formS r.params m f ψ = some (γ, k, is) →
@@ -134,7 +129,7 @@ theorem group_open (le : X.Le X') (R : TE.Ready X' Con) {Δ₀ : Cxt} {m : Nat} 
     have hψ := List.getElem?_eq_getElem (l := φ) (i := f) (by omega)
     obtain ⟨h4, -⟩ := fin (Nat.le_of_succ_le hf) h1 h2 h3 _ _ ht hψ
     obtain ⟨ρ, h5, h6⟩ := fields_snoc hφ ht
-    have h7 : Δc[f]? = some ((tm r.params C.fields[f]).subst (upn f σ)) := by simp [Δc, Tele.sub, ht]
+    have h7 : Δc[f]? = some ((tm r.params C.fields[f]).subst (upn f σ)) := by simp [Δc, telS_get, ht]
     rw [List.take_add_one, h7, h6, ← List.append_assoc]
     simp only [Option.toList_some, List.reverse_append, List.reverse_singleton, List.singleton_append, List.cons_append, List.map_append, List.map_cons, List.map_nil, ctxOf_snoc]
     obtain ⟨_, h4⟩ := h4

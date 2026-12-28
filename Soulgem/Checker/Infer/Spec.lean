@@ -2,6 +2,7 @@ module
 
 public import Soulgem.Checker.Infer.Redex
 public import Soulgem.Checker.Infer.Prog
+public import Soulgem.Checker.Evaluate.Names
 public import Soulgem.Checker.Infer.Frame
 public import Soulgem.Checker.Evaluate.EvalappOk
 public import Soulgem.Checker.Infer.ValTy
@@ -21,8 +22,6 @@ def inner : List Fn := [.infer, .typed, .inferapp, .check, .checkin, .lamok, .so
 
 def drivers : List Fn := [.record, .mark, .typing, .reset, .again, .owed, .bstep, .bform, .bgroup, .bplace, .bcont, .bblock,
   .native, .nall, .nshut, .cred, .gate, .top]
-
-def allFn : List Fn := (List.range 160).map Fn.ofNat
 
 def outer : List Fn := allFn.filter fun f => !(inner ++ drivers).contains f
 

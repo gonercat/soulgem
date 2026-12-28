@@ -24,13 +24,7 @@ theorem first_line {d : Decl} (hd : d ∈ f.decls) {i : Info} (hi : (true, i) �
     have h2 : i.name ∈ (RawDecl.block b).declares q := by
       obtain ⟨m, hm, hn⟩ := List.mem_map.mp h2
       have h3 := (hP.block h1).2.2.2
-      simp only [RawBlock.members, List.mem_append, List.mem_map] at hm
-      rw [← hn]
-      simp only [RawDecl.declares, RawBlock.names, List.mem_append, List.mem_map]
-      rcases hm with (⟨t, h, rfl⟩ | ⟨t, h, rfl⟩) | ⟨t, h, rfl⟩
-      · exact .inl (.inl ⟨t, h, rfl⟩)
-      · exact .inl (.inr ⟨t, h, rfl⟩)
-      · simpa only [RawBlock.names, List.mem_append, List.mem_map] using (h3 t h).2
+      grind [RawBlock.members, RawDecl.declares, RawBlock.names]
     refine ⟨q, _, h1, h2, .inr ⟨fun c k e => ?_, nofun, ?_⟩⟩
     · rw [e] at hb; cases hb
     obtain ⟨t, ht, h3, h4, -⟩ := hP.block_line h1
@@ -65,15 +59,12 @@ theorem first_line {d : Decl} (hd : d ∈ f.decls) {i : Info} (hi : (true, i) �
       have := (hP.quot _ hq).1
       unfold quotType at this
       show c.name ∈ quotNames
-      simp only [quotNames, List.mem_cons, List.not_mem_nil, or_false]
-      by_contra hn
-      simp_all
+      grind [quotNames]
     | _ => exact absurd rfl hb
 
 theorem home_line {i : Info} (hs : i ∈ f.safe) : ∃ x ∈ Φ.lines, i.name ∈ x.2.declares x.1 := by
   obtain ⟨d, hd, hi⟩ := List.mem_flatMap.mp (File.mem_safe.mp hs)
-  obtain ⟨q, r, h, h', _⟩ := hP.first_line hd hi
-  exact ⟨_, h, h'⟩
+  grind [first_line]
 
 theorem standard_of_present {c : Const} (hc : .axiom c false ∈ f.decls) (hs : c.name ∈ standardAxioms) (hu : ∀ a ∈ standardNeeds c.name, f.Usual a)
     (h : ∀ a ∈ standardNeeds c.name, a ≠ c.name → ∃ i ∈ f.safe, i.name = a) : IsStandard Φ c.name := by
@@ -83,8 +74,7 @@ theorem standard_of_present {c : Const} (hc : .axiom c false ∈ f.decls) (hs : 
   rw [Φ.home_eq hd rfl, hd] at h1
   refine hP.standard hs hu hd fun a ha => ?_
   have part {a : Name} (h1 : a ∈ standardNeeds c.name) (h2 : a ≠ c.name) : ∃ x ∈ Φ.lines, a ∈ x.2.declares x.1 := by
-    obtain ⟨i, hi, rfl⟩ := h a h1 h2
-    exact hP.home_line hi
+    grind [home_line]
   obtain ⟨n, ps, A⟩ := c
   simp only [standardAxioms, List.mem_cons, List.not_mem_nil, or_false] at hs
   rcases hs with rfl | rfl | rfl <;> simp [Table.fixed, fixedRecord] at h1 <;> obtain ⟨-, rfl⟩ := h1 <;>
@@ -109,8 +99,7 @@ theorem usual_quot {c : Const} {k : QuotKind} (h : fixedQuot Φ.version (c, k)) 
   have h := h.1
   refine (Decl.usual_iff _).mpr ⟨_, `u, Φ.version.quotSort (.param `u), ?_, rfl, ?_⟩
   · cases Φ.version <;> simp [Version.quotSort, Version.legacy]
-  · simp only at hc
-    rcases hc with rfl | rfl <;> simp [quotType] at h <;> obtain ⟨rfl, rfl⟩ := h <;> simp [File.usual]
+  grind [quotType, File.usual]
 
 /-- A block that the table holds as Lean's is stated as Lean's. -/
 theorem usual_of_fixed {c : Name} (hs : c ∈ [`Eq, `Iff, `Nonempty]) (h : Φ.decl c = Φ.fixed c) : f.Usual c := by
@@ -138,8 +127,7 @@ theorem usual_of_fixed {c : Name} (hs : c ∈ [`Eq, `Iff, `Nonempty]) (h : Φ.de
       simp at h
   have nd : ((Decl.inductive ts cs rs).infos.map (·.2.name)).Nodup := by
     have := hP.twice
-    rw [File.infos, List.map_flatMap] at this
-    exact (List.nodup_flatMap.mp this).1 _ hd
+    grind [File.infos]
   simp only [Decl.infos, List.map_append, List.map_map, List.nodup_append] at nd
   obtain rfl : ts = [τ] := only (g := (·.name)) nd.1.1 fun t => by rw [← h1 t]; simp
   obtain rfl : cs = [κ] := by
@@ -166,8 +154,7 @@ theorem usual_of_fixed {c : Name} (hs : c ∈ [`Eq, `Iff, `Nonempty]) (h : Φ.de
     · have := two (x := (!τ.isUnsafe, .type τ)) (by simp [Decl.infos]) (l2.trans e1.symm)
       simp at this
     · have := two (x := (!κ.isUnsafe, .ctor κ)) (by simp [Decl.infos, h2]) l2
-      simp only [Prod.mk.injEq, Info.ctor.injEq] at this
-      exact this.2
+      grind
     · obtain ⟨r₁, hr, hn⟩ := List.mem_map.mp (h4 k.name (by simp only [List.map_cons, List.map_nil, e1]; exact l2))
       have := two (x := (!r₁.isUnsafe, .recursor r₁)) (by simp [Decl.infos, hr]) hn.symm
       simp at this

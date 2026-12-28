@@ -105,7 +105,7 @@ theorem pl_val {o : Opd} {p : Pl} {x : Nat} (h : Rel G A dep fs m ls s) (hA : A.
   | i n =>
     simp only [Opd.pl] at hp
     split at hp
-    · next h => cases hp; cases hx; exact ⟨⟨h, rfl⟩, Nat.lt_trans h (by decide)⟩
+    · next h => cases hp; cases hx; have h : x < 2 ^ 64 := Nat.lt_trans h (by decide); exact ⟨⟨h, Nat.mod_eq_of_lt h⟩, h⟩
     · cases hp
   | m a => cases hp
   | sl d =>
@@ -216,7 +216,17 @@ theorem opH_ok {w : Nat} (hw : Big w) {o : Opd} {v : Nat} {e : Exp} (hA : A.r0 <
     · next p hp => exact pl_val hr hA hp (has_ok h hr.fs)
     · cases h
   | r a =>
-    simp only [opH, Opd.pl, Bool.and_eq_true, Bool.or_eq_true] at h
+    simp only [opH, Bool.or_eq_true] at h
+    rcases h with h | h
+    rotate_left
+    · split at h
+      · next x =>
+        obtain ⟨h1, h2⟩ := Bool.and_eq_true_iff.mp h
+        obtain rfl := of_decide_eq_true h1
+        have h2 : V s a = _ := has_ok h2 hr.fs
+        exact ⟨congrArg (· % 2 ^ 32) h2, Nat.mod_lt _ (by decide)⟩
+      · cases h
+    simp only [Bool.and_eq_true, Bool.or_eq_true] at h
     obtain ⟨h1, h⟩ := h
     have h1 : V s a = _ := has_ok h1 hr.fs
     have hl : V s a < 2 ^ w := by
@@ -227,15 +237,13 @@ theorem opH_ok {w : Nat} (hw : Big w) {o : Opd} {v : Nat} {e : Exp} (hA : A.r0 <
   | i n =>
     simp only [opH] at h
     split at h
-    · next p hp =>
-      rw [Bool.and_eq_true] at h
-      have := pl_val hr hA hp (has_ok h.1 hr.fs)
-      refine ⟨this.1, ?_⟩
-      have h1 := this.1.1; have h2 : n = e.eval m (ls v) := this.1.2
-      rcases Bool.or_eq_true _ _ |>.mp h.2 with h | h
-      · obtain rfl := of_decide_eq_true h; exact this.2
-      · exact Nat.lt_of_lt_of_le (bd_ok hr.fs h) hw.le
-    · cases h
+    · next k =>
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+      exact ⟨h, h.2 ▸ Nat.mod_lt _ (Nat.two_pow_pos _)⟩
+    · rw [Bool.and_eq_true, decide_eq_true_eq] at h
+      have h2 : n = _ := has_ok h.2 hr.fs
+      have h1 : n < 2 ^ w := Nat.lt_of_lt_of_le h.1 (by rcases hw with rfl | rfl <;> decide)
+      exact ⟨⟨Nat.lt_trans h.1 (by decide), (Nat.mod_eq_of_lt h1).trans h2⟩, Nat.lt_of_le_of_lt (Nat.le_of_eq h2.symm) h1⟩
 
 theorem ctz_spec {x : Nat} (h0 : x ≠ 0) (hx : x < 2 ^ 64) : ∃ q, x = 2 ^ R.ctz x * (2 * q + 1) ∧ R.ctz x < 64 := by
   cases h : (List.range 64).find? (x.testBit ·) with
@@ -348,8 +356,8 @@ theorem I.Val.inj {c : I} {u v : BitVec 64} (h : c.Val s u) (h' : c.Val s v) : u
   | tz => exact h.2.trans h'.2.symm
   | _ => exact h.elim
 
-theorem run_ok {X : Ctx} {n i : Nat} {c : I} {v : BitVec 64} {d : Gpr} {p : Option Pl} (h : At X i c) (hv : c.Val s v)
-    (hd : c.dst dep = some (d, p)) (k : ∀ st, X.Sf n (i + 1) (Ops.put s d v st)) : X.Sf (n + 1) i s := by
+theorem run_ok {X : Ctx} {i : Nat} {c : I} {v : BitVec 64} {d : Gpr} {p : Option Pl} (h : At X i c) (hv : c.Val s v)
+    (hd : c.dst dep = some (d, p)) (k : ∀ st, X.Sf (i + 1) (Ops.put s d v st)) : X.Sf i s := by
   cases c <;> cases hd
   case mov w o => obtain ⟨hw, u, h1, h2, rfl⟩ := hv; exact s_mov hw h h1 k h2
   case big n => cases hv; exact s_big h k

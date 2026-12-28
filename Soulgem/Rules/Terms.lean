@@ -25,19 +25,6 @@ structure TypedSig (E : Sig) : Prop where
   fam : ∀ p ∈ E.projections, ∃ c ∈ E.consts, ∃ D u a, c.name = p.typeName ∧ c.univs = p.univs ∧ c.type = pis D (.sort u) ∧
     ∀ k, E.H.p p k → J (E.at k) p.univs [] p.type p.type (pis (D ++ [apps (.const c.name (Level.params p.univs)) (vars D.length 0)]) (.sort a))
 
-theorem pis_sort_inj {D : Tele} {l : Level} : ∀ {D' : Tele} {l' : Level}, pis D (.sort l) = pis D' (.sort l') → D = D' ∧ l = l' := by
-  induction D with
-  | nil => intro D' l' h; cases D' with | nil => cases h; exact ⟨rfl, rfl⟩ | cons => cases h
-  | cons A D ih =>
-    intro D' l' h
-    cases D' with
-    | nil => cases h
-    | cons A' D' =>
-      have h' : Term.pi A (pis D (.sort l)) = .pi A' (pis D' (.sort l')) := h
-      injection h' with h1 h2
-      obtain ⟨rfl, rfl⟩ := ih h2
-      exact ⟨h1 ▸ rfl, rfl⟩
-
 section
 variable {E : Sig} {n : Nat}
 
@@ -148,7 +135,7 @@ theorem ArgEq.at {p : Projection} (hp : p ∈ E.projections) {ls ls' : List Leve
   obtain ⟨rfl, rfl⟩ := pis_sort_inj (h2.symm.trans h3')
   have e1 : ls.length = p.univs := h3.1.trans h2'
   have h7 := h4'.instL (n := n) hE hT.sig.lev e1 h3.2 h4.2 h5 hf (Θ := []) trivial nofun
-  rw [pis_instL] at h7
+  rw [LeanRules.Term.instL_pis] at h7
   obtain ⟨h9, hl, hw⟩ : IsTel E n [] (Tele.instL (D ++ [apps (.const d.name (Level.params p.univs)) (vars D.length 0)]) ls) ∧ (a.inst ls).Scoped n ∧ Within (a.inst ls) E.M := by
     rcases (h7.regular hE trivial).1 with ⟨_, h8⟩ | ⟨_, h8⟩
     · exact IsTel.of_pis hE trivial h8
@@ -160,8 +147,7 @@ theorem ArgEq.at {p : Projection} (hp : p ∈ E.projections) {ls ls' : List Leve
     have h12 : ((apps (.const d.name (Level.params p.univs)) (vars D.length 0)).instL ls).subst (pushes .var Ps) = apps (.const p.typeName ls) Ps := by
       rw [instL_apps, vars_instL, subst_apps, ← h11, vars_pushes, ← h1']
       exact congrArg (fun us => apps (.const d.name us) Ps) (params_inst e1)
-    show J E n Γ u u (((apps (.const d.name (Level.params p.univs)) (vars D.length 0)).instL ls).subst (pushes .var Ps))
-    rw [h12]; exact hu
+    grind
   exact ⟨_, apps_ty hE hΓ (B := .sort (a.inst ls)) (by rw [subst_var]; exact h7.anywhere hE) h10⟩
 
 /-- The labels are classes of equal terms over `Γ`. -/

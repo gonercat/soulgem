@@ -1,4 +1,5 @@
 import Soulgem.Compiler.State
+import Soulgem.Compiler.Measure
 
 /-! Checks a statement against its code, led by hints that need not be trusted. -/
 
@@ -48,9 +49,12 @@ def opH (L : Lay) (dep : Nat) (fs : Facts) (w : Nat) (o : Opd) (v : Nat) (e : Ex
     | .text k i => 8 * k = w && L.step .tx = 1 && cellH L fs a .tx v i
     | _ => false
   | .sl d => w = 64 && match Opd.pl dep (.sl d) with | some p => has fs p (.e v e) | none => false
-  | o => match o.pl dep with
-    | some p => has fs p (.e v e) && (w = 64 || bd fs v e 32)
-    | none => false
+  | .r a => has fs (.r a) (.e v e) && (w = 64 || bd fs v e 32) || match e with
+    | .low 32 x => w = 32 && has fs (.r a) (.e v x)
+    | _ => false
+  | .i n => match e with
+    | .lit k => n < 2 ^ 64 && n % 2 ^ w = k
+    | e => n < 2 ^ 31 && has fs (.n n) (.e v e)
 
 def sumH (fs : Facts) (v : Nat) (a : Ad) (e : Exp) : Bool :=
   let h (r : Gpr) (x : Exp) := has fs (.r r) (.e v x)
@@ -114,39 +118,39 @@ def cp (fs : Facts) (q : Pl) : Option Pl → Facts
 
 def step (L : Lay) (code : Nat → Option I) (hs : List Val) (st : St) : Option St :=
   match code st.i with
-  | some (.jmp t) => some { st with i := t, mv := true }
+  | some (.jmp t) => some { st with i := t }
   | some (.push a) =>
     if a ≠ .rsp ∧ st.dep % 8 = 0 ∧ st.dep + 8 ≤ maxDep then
       let k := st.dep / 8 + 1
-      some ⟨st.i + 1, true, st.dep + 8, kill (.r .rsp) ((copy (.r a) (.s k) st.fs).appK (kill (.s k) st.fs))⟩
+      some ⟨st.i + 1, st.dep + 8, kill (.r .rsp) ((copy (.r a) (.s k) st.fs).appK (kill (.s k) st.fs))⟩
     else none
   | some (.pop a) =>
     let new := copy (.s (st.dep / 8)) (.r a) st.fs
     if a ≠ .rsp ∧ st.dep % 8 = 0 ∧ new ≠ [] then
-      some ⟨st.i + 1, true, st.dep - 8, new.appK (kill (.r a) (kill (.r .rsp) st.fs))⟩
+      some ⟨st.i + 1, st.dep - 8, new.appK (kill (.r a) (kill (.r .rsp) st.fs))⟩
     else none
   | some (.st 64 (.sl d) (.r a)) =>
     if d < st.dep ∧ (st.dep - d) % 8 = 0 ∧ st.dep ≤ maxDep then
       let k := (st.dep - d) / 8
-      some ⟨st.i + 1, true, st.dep, (copy (.r a) (.s k) st.fs).appK (kill (.s k) st.fs)⟩
+      some ⟨st.i + 1, st.dep, (copy (.r a) (.s k) st.fs).appK (kill (.s k) st.fs)⟩
     else none
   | some (.bin .sub .rsp (.i n)) =>
-    if st.dep + n ≤ maxDep then some ⟨st.i + 1, true, st.dep + n, kill (.r .rsp) st.fs⟩ else none
+    if st.dep + n ≤ maxDep then some ⟨st.i + 1, st.dep + n, kill (.r .rsp) st.fs⟩ else none
   | some (.bin .add .rsp (.i n)) =>
-    if n ≤ st.dep ∧ n ≤ maxDep then some ⟨st.i + 1, true, st.dep - n, kill (.r .rsp) st.fs⟩ else none
+    if n ≤ st.dep ∧ n ≤ maxDep then some ⟨st.i + 1, st.dep - n, kill (.r .rsp) st.fs⟩ else none
   | some c =>
     match c.dst st.dep with
     | some (d, p) =>
       let new := (hs.mapK (Fact.at (.r d))).appK (cp st.fs (.r d) p)
       if d ≠ .rsp ∧ new ≠ [] ∧ hs.allK (just L st.dep st.fs c) = true then
-        some ⟨st.i + 1, true, st.dep, new.appK (kill (.r d) st.fs)⟩
+        some ⟨st.i + 1, st.dep, new.appK (kill (.r d) st.fs)⟩
       else none
     | none => none
   | none => none
 
 def St.land (code : Nat → Option I) (st : St) : St :=
   match code st.i with
-  | some (.jmp t) => { st with i := t, mv := true }
+  | some (.jmp t) => { st with i := t }
   | _ => st
 
 def stp (L : Lay) (code : Nat → Option I) (hs : List Val) (st : St) : Option St := (step L code hs st).map (St.land code)
@@ -191,7 +195,8 @@ inductive H
   | leaf
   | seq (a : H) (g : G)
   | ite (c : HC) (a b : G)
-  | loop (inv : List (St × HC × G))
+  /-- The states at the head, each with its test and whether a tick follows; the body for all of them. -/
+  | loop (inv : List (St × HC × Bool)) (g : G)
   | call
   | tail
   | inl (fs : Facts) (h : H)
@@ -202,7 +207,7 @@ inductive G
 end
 
 def St.le (a b : St) : Bool :=
-  a.i = b.i && (!b.mv || a.mv) && a.dep = b.dep && b.fs.allK fun | .at p x => has a.fs p x | f => a.fs.anyK (eqF f)
+  a.i = b.i && a.dep = b.dep && b.fs.allK fun | .at p x => has a.fs p x | f => a.fs.anyK (eqF f)
 
 def cover {α : Type} (l : List (St × α)) (a : St) : Bool := l.anyK fun b => a.le b.1
 
@@ -256,7 +261,7 @@ def branch (L : Lay) (code : Nat → Option I) (v : Nat) (c : Cnd) (st : St) : O
   match code (st.i + 1) with
   | some (.jcc cc t) =>
     let go (d : Bool) : Option Two := (leaves c d cc).map fun b =>
-      Two.of b ⟨t, true, st.dep, (gain v c b).appK st.fs⟩ ⟨st.i + 2, true, st.dep, (gain v c (!b)).appK st.fs⟩
+      Two.of b ⟨t, st.dep, (gain v c b).appK st.fs⟩ ⟨st.i + 2, st.dep, (gain v c (!b)).appK st.fs⟩
     let ab : Option (Exp × Exp) := match c with | .eq a b | .lt a b => some (a, b) | _ => none
     match code st.i, ab with
     | some (.cmp w p q), some (a, b) =>
@@ -306,6 +311,7 @@ structure FnI where
   res : Gpr
   zero : List Nat
   deep : Bool
+  rank : Nat
 
 structure Prg where
   L : Lay
@@ -338,43 +344,62 @@ def all (f : H → St → Option (List St)) (g : G) (l : List St) : Option (List
   | .each hs => zipM f hs l
   | .join j => if l.allK (cover j) then joinM f j else none
 
-def chk (D : Prg) : Nat → Nat → Stmt → H → St → Option (List St)
+/-- Behind a tick, which ends the run when no round is left. -/
+def tick (D : Prg) (st : St) : Option St :=
+  if D.code st.i = some (.tick D.L.tick) then
+    match D.code (st.i + 1) with
+    | some (.jcc .b t) => if t = D.quit then some (St.land D.code { st with i := st.i + 2 }) else none
+    | some (.jcc .ae t) => if D.code (st.i + 2) = some (.jmp D.quit) then some (St.land D.code { st with i := t }) else none
+    | _ => none
+  else none
+
+/-- The states where a round starts and where the loop is left. -/
+def tests (D : Prg) (k n : Nat) (c : Cnd) : List (St × HC × Bool) → Option Two
+  | [] => some ([], [])
+  | (st, h, b) :: l => (chkC D.L D.code k n c h st).bind fun r => (bif b then mapO (tick D) r.1 else some r.1).bind fun t =>
+    (tests D k n c l).map fun q => (t ++ q.1, r.2 ++ q.2)
+
+/-- The states that a round may end in: with a tick, if the text does not show that the loop ends. -/
+def back (c : Cnd) (s : Stmt) (inv : List (St × HC × Bool)) : List (St × HC × Bool) :=
+  bif R.ends c s then inv else inv.filterK fun b => b.2.2
+
+def chk (D : Prg) (q : Nat) : Nat → Nat → Stmt → H → St → Option (List St)
   | 0, _, _, _, _ => none
-  | n + 1, k, s, .i hs h, st => (stp D.L D.code hs st).bind (chk D n k s h)
-  | n + 1, k, s, .post h l, st => (chk D n k s h st).bind (mapO (stps D.L D.code l))
+  | n + 1, k, s, .i hs h, st => (stp D.L D.code hs st).bind (chk D q n k s h)
+  | n + 1, k, s, .post h l, st => (chk D q n k s h st).bind (mapO (stps D.L D.code l))
   | _ + 1, _, .skip, .leaf, st => some [st]
-  | _ + 1, _, .refuse, .leaf, st => if st.i = D.stop ∧ st.mv = true then some [] else none
-  | _ + 1, k, .set x e, .leaf, st => some [{ st with fs := setF k x k e st.fs }]
+  | _ + 1, _, .refuse, .leaf, st => if st.i = D.stop then some [] else none
+  | _ + 1, k, .set x e, .leaf, st => if e.lits then some [{ st with fs := setF k x k e st.fs }] else none
   | _ + 1, k, .store c i e, .leaf, st => match D.code st.i with
     | some (.st w (.m a) o) =>
       if w = wd c && cellH D.L st.fs a c k i && valH st.fs w o k e then
-        some [St.land D.code ⟨st.i + 1, true, st.dep, storeF c k i e st.fs⟩]
+        some [St.land D.code ⟨st.i + 1, st.dep, storeF c k i e st.fs⟩]
       else none
     | _ => none
-  | n + 1, k, .seq a b, .seq h g, st => (chk D n k a h st).bind (all (chk D n k b) g)
+  | n + 1, k, .seq a b, .seq h g, st => (chk D q n k a h st).bind (all (chk D q n k b) g)
   | n + 1, k, .ite c a b, .ite hc g g', st => (chkC D.L D.code k n c hc st).bind fun r =>
-    (all (chk D n k a) g r.1).bind fun x => (all (chk D n k b) g' r.2).map (x ++ ·)
-  | n + 1, k, .loop c s, .loop inv, st =>
-    if cover inv st && inv.allK (fun b => !b.1.mv) then
-      joinM (fun hg st => (chkC D.L D.code k n c hg.1 st).bind fun r => (all (chk D n k s) hg.2 r.1).bind fun x =>
-        if x.allK (fun a => a.mv && cover inv { a with mv := false }) then some r.2 else none) inv
+    (all (chk D q n k a) g r.1).bind fun x => (all (chk D q n k b) g' r.2).map (x ++ ·)
+  | n + 1, k, .loop c s, .loop inv g, st =>
+    if cover inv st then
+      (tests D k n c inv).bind fun r => (all (chk D q n k s) g r.1).bind fun x =>
+        if x.allK (cover (back c s inv)) then some r.2 else none
     else none
   | n + 1, k, .call x f as, .inl fs h, st =>
-    if fs.allK (parF k as st.fs) then
-      (chk D n (k + 1) (D.P f) h { st with fs := fs.appK <| st.fs.filterK (Fact.test fun v _ => v ≤ k) }).map
+    if as.allK Exp.lits && fs.allK (parF k as st.fs) then
+      (chk D q n (k + 1) (D.P f) h { st with fs := fs.appK <| st.fs.filterK (Fact.test fun v _ => v ≤ k) }).map
         (·.map fun a => { a with fs := setF k x (k + 1) (.var 0) a.fs })
     else none
   | _ + 1, k, .call x f as, .call, st => match D.fn f, D.code st.i with
     | some F, some (.call t) =>
       if t = F.entry ∧ st.dep % 8 = 0 ∧ st.dep + 8 ≤ maxDep ∧ argsAt F k as st.fs = true then
-        some [St.land D.code ⟨st.i + 1, true, st.dep, after F k x st.dep st.fs⟩]
+        some [St.land D.code ⟨st.i + 1, st.dep, after F k x st.dep st.fs⟩]
       else none
     | _, _ => none
   | _ + 1, k, .call x f as, .tail, st => match D.fn f with
     | some F =>
-      if (st.land D.code).i = F.entry ∧ (st.land D.code).mv = true ∧ st.dep = 0 ∧ F.res ≠ .rsp ∧ D.code D.back = some .ret ∧
+      if (st.land D.code).i = F.entry ∧ F.rank < q ∧ st.dep = 0 ∧ F.res ≠ .rsp ∧ D.code D.back = some .ret ∧
           argsAt F k as st.fs = true then
-        some [⟨D.back, true, 0, after F k x 0 st.fs⟩]
+        some [⟨D.back, 0, after F k x 0 st.fs⟩]
       else none
     | none => none
   | _, _, _, _, _ => none
@@ -390,11 +415,11 @@ def looks (D : Prg) (F : FnI) : Bool :=
   !F.deep || D.code F.entry = some (.cmp 32 (.r .rsp) (.i SPARE)) && D.code (F.entry + 1) = some (.jcc .b D.quit)
 
 def start (F : FnI) : St :=
-  ⟨F.body, false, 0, F.par.mapK (fun p => .at (.r p.1) (.e 0 (.var p.2))) ++ F.keep.mapK (fun a => .at (.r a) (.old a)) ++
+  ⟨F.body, 0, F.par.mapK (fun p => .at (.r p.1) (.e 0 (.var p.2))) ++ F.keep.mapK (fun a => .at (.r a) (.old a)) ++
     F.zero.mapK fun j => .at (.n 0) (.e 0 (.var j))⟩
 
 def fnOk (D : Prg) (f : Fn) (F : FnI) (n : Nat) (h : H) : Bool :=
-  looks D F && F.zero.allK (fun j => F.n ≤ j) && !F.keep.anyK (· = .rsp) && F.res ≠ .rsp && match chk D n 0 (D.P f) h (start F) with
+  looks D F && F.zero.allK (fun j => F.n ≤ j) && !F.keep.anyK (· = .rsp) && F.res ≠ .rsp && F.par.mapK (·.2) = List.range F.n && match chk D F.rank n 0 (D.P f) h (start F) with
   | some l => l.allK (fin D F)
   | none => false
 

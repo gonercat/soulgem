@@ -1,7 +1,7 @@
 module
 
 public import Soulgem.Rules.Connect.BlocksNear
-public import Soulgem.Rules.Connect.OwnReads
+public import Soulgem.Rules.Connect.Run
 
 /-! The forms of the first block, containers written out: a recursive field is `∀ γ, F is` at the closed families. -/
 
@@ -43,17 +43,7 @@ theorem Ext.snoc {Δ₀ Δ : Cxt} {e : Nat} (h : Ext Δ₀ e Δ) {A : Tree} {ρ 
   old i := by rw [show e + 1 + i = e + i + 1 by omega, role_snoc]; exact h.old i
   new i k hi := by
     rw [role_snoc]
-    cases i with
-    | zero => exact fun h => hρ k (Option.some.inj h)
-    | succ i => exact h.new i k (by omega)
-
-theorem apps_args (hE : Inj.ClosedEnv X) {Γ : Ctx} (hΓ : Inj.CtxOK X n Γ) : ∀ {as : List Term} {f T : Term}, J X n Γ (apps f as) (apps f as) T →
-    (∃ T, J X n Γ f f T) ∧ ∀ a ∈ as, ∃ T, J X n Γ a a T
-  | [], _, _, h => ⟨⟨_, h⟩, nofun⟩
-  | a :: as, f, _, h => by
-    obtain ⟨⟨_, h1⟩, h2⟩ := apps_args hE hΓ (as := as) (f := .app f a) h
-    obtain ⟨_, _, h3, h4⟩ := h1.app_inv hE hΓ
-    exact ⟨⟨_, h3⟩, fun b hb => (List.mem_cons.1 hb).elim (fun e => ⟨_, e ▸ h4⟩) (h2 b)⟩
+    grind [new]
 
 theorem eqv_sub (le : X.Le X') (R : TE.Ready X' Con) {Γ Δ : Ctx} {τ : Nat → Term} (hτ : SubEq X' n Γ Δ τ τ) {t u : Term} (h : Eqv X n Δ t u) : Eqv X' n Γ (t.subst τ) (u.subst τ) :=
   have ⟨_, h⟩ := h; ⟨_, (h.mono le).subst R.cl hτ⟩
@@ -71,23 +61,6 @@ theorem tel_take {Δ : Tele} : ∀ {Γ : Ctx}, Inj.CtxOK X n Γ → IsTel X n Γ
     cases i with
     | zero => simpa using h
     | succ i => simpa using ih (Γ := A :: Γ) ⟨h'.1, h⟩ h'.2 i
-
-/-- Arguments of one function are arguments of every function with the same parameters. -/
-theorem apps_retype (R : TE.Ready X Con) (hΓ : Inj.CtxOK X n Γ) {Q Q' : Term} : ∀ {P : Tele} {as : List Term} {ρ : Nat → Term} {f f' T : Term}, as.length = P.length →
-    J X n Γ f f ((pis P Q).subst ρ) → J X n Γ f' f' ((pis P Q').subst ρ) → J X n Γ (apps f as) (apps f as) T →
-    J X n Γ (apps f' as) (apps f' as) (Q'.subst (Inj.pushes ρ as))
-  | [], [], _, _, _, _, _, _, h, _ => h
-  | A :: P, a :: as, ρ, f, f', T, hl, hf, hf', h => by
-    obtain ⟨⟨_, h1⟩, -⟩ := apps_args R.cl hΓ (as := as) (f := .app f a) h
-    obtain ⟨A', B', h2, h3⟩ := h1.app_inv R.cl hΓ
-    have h4 : J X n Γ a a (A.subst ρ) := by
-      rcases h2.uniq R hΓ hf with ⟨_, e⟩ | ⟨_, _, e, -⟩
-      · obtain ⟨_, e⟩ := (R.inj.pi hΓ e).1; exact .conv h3 e
-      · cases e
-    have h5 := J.ap R.cl hΓ (B := (pis P Q).subst (up ρ)) hf h4
-    have h6 := J.ap R.cl hΓ (B := (pis P Q').subst (up ρ)) hf' h4
-    rw [Inj.up_inst] at h5 h6
-    exact apps_retype R hΓ (P := P) (as := as) (f := .app f a) (f' := .app f' a) (by simpa using hl) h5 h6 h
 
 /-- Types that all stand below one context, each closed by a typed term. -/
 theorem sub_types (hP : Inj.CtxOK X n Γ) {As : List Term} {Ξ : Ctx} {σ τ : Nat → Term} (h : SubEq X n Γ Ξ σ σ) (h1 : ∀ i, τ (i + As.length) = σ i)
@@ -111,8 +84,7 @@ theorem sub_types (hP : Inj.CtxOK X n Γ) {As : List Term} {Ξ : Ctx} {σ τ : N
       rw [← h1, show i - As.length + As.length = i by omega] at h3
       refine (congrArg (J X n Γ (τ i) (τ i)) ?_).mp h3
       rw [Term.shift0_subst, Term.shift0_subst]
-      refine Term.subst_congr fun v => ?_
-      rw [← h1]; congr 1; omega
+      grind
   exact ⟨hP, key, key, key⟩
 end
 
@@ -194,7 +166,7 @@ theorem form_open {P : Ctx} {F : Nat → Nat → Option Tree} {o : Nat → List 
       refine ⟨_, Near.eq R (near_apps (.conv ⟨_, h10⟩) (.append ?_ (.refl fun a ha => ?_))) hm.ctx h9⟩
       · refine h7.map fun a a' ⟨_, h⟩ => ?_
         have h13 := h.subst R.cl (SubEq.wk R.cl hm.ctx)
-        rw [← TE.shift_wk, ← TE.shift_wk, hl] at h13
+        rw [← LeanRules.Term.shift_wk, ← LeanRules.Term.shift_wk, hl] at h13
         exact .conv ⟨_, h13⟩
       · obtain ⟨_, h12⟩ := h11 a (List.mem_append_right _ ha)
         exact .conv ⟨_, h12⟩

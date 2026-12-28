@@ -18,22 +18,17 @@ open Model
 
 universe u
 
-theorem mem_typesEnv {E : Env} {B : Block} {d : Decl} (hd : d ∈ Block.typesEnv E B) : (d.eqns = [] ∧ d.projections = []) ∨ d ∈ E := by
-  rcases List.mem_append.1 hd with h | h
-  · obtain ⟨c, _, rfl⟩ := List.mem_map.1 h; exact .inl ⟨rfl, rfl⟩
-  · exact .inr h
-
 theorem typesEnv_eqns {E : Env} {B : Block} {d : Decl} {q : Eqn} (hd : d ∈ Block.typesEnv E B) (hq : q ∈ d.eqns) : d ∈ E :=
-  (mem_typesEnv hd).resolve_left fun h => by rw [h.1] at hq; cases hq
+  (mem_typesEnv hd).resolve_right fun h => by rw [h.2.1] at hq; cases hq
 theorem typesEnv_projs {E : Env} {B : Block} {d : Decl} {p : Projection} (hd : d ∈ Block.typesEnv E B) (hp : p ∈ d.projections) : d ∈ E :=
-  (mem_typesEnv hd).resolve_left fun h => by rw [h.2] at hp; cases hp
+  (mem_typesEnv hd).resolve_right fun h => by rw [h.1] at hp; cases hp
 
 variable [Bd]
 
 /-- The block `B` has its meaning at the valuations with room for its height. -/
 def BlockAt (𝓘 : Itps.{u}) (B : Block) : Prop := ∀ v : Nat → Nat, Room (Bd.H (blockKey B)) v → Ev fun M => ∀ ρ : Nat → M.V,
   TelTy (𝓘 M) v ρ B.params ∧ ∀ ps, TelSat (𝓘 M) v ρ B.params ps →
-    BlockSem (𝓘 M) v B (ext ρ ps) ∧ AtOK (𝓘 M) v B (ext ρ ps)
+    BlockSem (𝓘 M) v B (pushes ρ ps) ∧ AtOK (𝓘 M) v B (pushes ρ ps)
 
 section
 variable {E : Env} {𝓘 : Itps.{u}} (hm : Models E 𝓘)
@@ -55,11 +50,11 @@ include hB hI
 omit [Bd] hm hB in
 /-- The declared types, applied to the parameters. -/
 theorem own_fam {M : Model.{u}} {v : Nat → Nat} {ρ : Nat → M.V} (h1 : TelTy (𝓘 M) v ρ B.params)
-    (h2 : ∀ ps, TelSat (𝓘 M) v ρ B.params ps → BlockSem (𝓘 M) v B (ext ρ ps)) {j : Nat} {f : Family} (hf : B.own[j]? = some f) :
-    (𝓘 M f.name ((Level.params B.univs).map (·.eval v)) ∈ piT (𝓘 M) v ρ B.params (fun ps => val (𝓘 M) v (B.famType f) (ext ρ ps)) ∧
-      Ty (piT (𝓘 M) v ρ B.params (fun ps => val (𝓘 M) v (B.famType f) (ext ρ ps)))) ∧
+    (h2 : ∀ ps, TelSat (𝓘 M) v ρ B.params ps → BlockSem (𝓘 M) v B (pushes ρ ps)) {j : Nat} {f : Family} (hf : B.own[j]? = some f) :
+    (𝓘 M f.name ((Level.params B.univs).map (·.eval v)) ∈ piT (𝓘 M) v ρ B.params (fun ps => val (𝓘 M) v (B.famType f) (pushes ρ ps)) ∧
+      Ty (piT (𝓘 M) v ρ B.params (fun ps => val (𝓘 M) v (B.famType f) (pushes ρ ps)))) ∧
     ∀ ps, TelSat (𝓘 M) v ρ B.params ps → aps (𝓘 M f.name ((Level.params B.univs).map (·.eval v))) ps =
-      famVal (𝓘 M) v B (ext ρ ps) j f := by
+      famVal (𝓘 M) v B (pushes ρ ps) j f := by
   have h3 := fun ps hp => famVal_mem (h2 ps hp) (own_get hf)
   rw [(hI M).type j f hf v ρ]
   exact ⟨⟨lamT_mem h1 (fun ps hp => (h3 ps hp).2) fun ps hp => (h3 ps hp).1, piT_Ty h1 fun ps hp => (h3 ps hp).2⟩,
@@ -73,7 +68,7 @@ theorem own_top {M : Model.{u}} {j : Nat} {f : Family} (hf : B.own[j]? = some f)
 
 omit hB in
 theorem models_types {t : Nat} (ht : ∀ f ∈ B.own, t ≤ Bd.H f.name) (hsem : ∀ v : Nat → Nat, Room t v → Ev fun M => ∀ ρ : Nat → M.V, TelTy (𝓘 M) v ρ B.params ∧
-    ∀ ps, TelSat (𝓘 M) v ρ B.params ps → BlockSem (𝓘 M) v B (ext ρ ps)) : Models (Block.typesEnv E B) 𝓘 := by
+    ∀ ps, TelSat (𝓘 M) v ρ B.params ps → BlockSem (𝓘 M) v B (pushes ρ ps)) : Models (Block.typesEnv E B) 𝓘 := by
   have hc : (Block.typesEnv E B).consts = B.typeConsts ++ E.consts := by
     simp only [Block.typesEnv, Env.consts, List.flatMap_append, List.flatMap_map, Decl.consts]
     exact congrArg (· ++ _) (List.flatMap_singleton' B.typeConsts)

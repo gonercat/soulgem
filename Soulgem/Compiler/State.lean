@@ -1,7 +1,7 @@
 import Soulgem.Compiler.Ins
 import Soulgem.Compiler.Ev
 import Soulgem.Compiler.Quick
-import Soulgem.Machine.Iso
+import Soulgem.Machine.Stack
 
 namespace Soulgem.C
 
@@ -10,12 +10,13 @@ open R (Exp Col Mem Loc rd wr)
 
 deriving instance DecidableEq for R.Cnd
 
-/-- Cell `i` of column `c` is at `base c + step c * i`, all in `[lo, hi)`. -/
+/-- Cell `i` of column `c` is at `base c + step c * i`, all in `[lo, hi)`. `tick`: place of the count of rounds that are left. -/
 structure Lay where
   base : Col → Nat
   step : Col → Nat
   lo : Nat
   hi : Nat
+  tick : Nat
 
 /-- Cells in memory. The text is followed by 8 more bytes, which no store changes. -/
 def cells (c : Col) : Nat := if c = .tx then 2 ^ 32 + 8 else 2 ^ 32
@@ -90,11 +91,13 @@ theorem anyF {f : Fact} {fs : List Fact} : fs.anyK (eqF f) = true ↔ f ∈ fs :
 instance : DecidableEq Pl := decBy eqP eqP_eq
 instance : DecidableEq Fact := decBy eqF eqF_eq
 
+/-- A frame. `fuel`: at least the count of rounds that are left. -/
 structure Act where
   r0 : Nat
   old : Gpr → BitVec 64
   d0 : Cpu.Mem
   ra : Cpu.Word
+  fuel : Nat
 
 section
 variable (A : Act) (m : Mem) (ls : Nat → Loc) (s : Cpu.State)
@@ -115,10 +118,9 @@ def Fact.Ok : Fact → Prop
   | .nz v e => e.eval m (ls v) ≠ 0
 end
 
-/-- Instruction, whether one was executed since the head of the innermost loop, bytes on the stack, facts. -/
+/-- Instruction, bytes on the stack, facts. -/
 structure St where
   i : Nat
-  mv : Bool
   dep : Nat
   fs : List Fact
 
@@ -131,6 +133,7 @@ structure Glob.Ok (G : Glob) : Prop where
   L : G.L.Ok
   K : G.K.Ok
   top : G.K.top + 8 ≤ G.L.lo
+  tick : G.L.tick < 2 ^ 31
   guard : ⟨.ofNat 64 (G.K.bot - guardLen), guardLen⟩ ∈ G.X.gs
 
 structure Act.Ok (A : Act) (G : Glob) : Prop where
@@ -141,7 +144,10 @@ structure Act.Ok (A : Act) (G : Glob) : Prop where
 def Out (G : Glob) (A : Act) (d : Cpu.Mem) : Prop :=
   ∀ a : Addr, A.r0 ≤ a.toNat → ¬ (G.L.lo ≤ a.toNat ∧ a.toNat < G.L.hi) → d a = A.d0 a
 
-def Kn (G : Glob) (d : Cpu.Mem) : Prop := ∀ a : Addr, G.K.bot ≤ a.toNat → a.toNat < G.K.top → (d a).isSome
+def Kn (G : Glob) (d : Cpu.Mem) : Prop :=
+  ∀ a : Addr, G.K.bot ≤ a.toNat ∨ G.L.tick ≤ a.toNat ∧ a.toNat < G.L.tick + 8 → a.toNat < G.K.top → (d a).isSome
+
+def Left (G : Glob) (n : Nat) (d : Cpu.Mem) : Prop := ∀ v, Has d (.ofNat 64 G.L.tick) 8 v → v ≤ n
 
 structure Rel (G : Glob) (A : Act) (dep : Nat) (fs : List Fact) (m : Mem) (ls : Nat → Loc) (s : Cpu.State) : Prop where
   sp : V s .rsp + dep = A.r0
@@ -149,6 +155,7 @@ structure Rel (G : Glob) (A : Act) (dep : Nat) (fs : List Fact) (m : Mem) (ls : 
   mem : Holds G.L m s.mem
   out : Out G A s.mem
   kn : Kn G s.mem
+  left : Left G A.fuel s.mem
 
 section
 variable {G : Glob} {A : Act} {dep : Nat} {fs fs' : List Fact} {m : Mem} {ls : Nat → Loc} {s : Cpu.State}
@@ -173,7 +180,7 @@ theorem Rel.put (h : Rel G A dep fs m ls s) {d : Gpr} {v : BitVec 64} {st : Cpu.
     (hn : ∀ f ∈ fs', ∃ x, f = .at (.r d) x ∧ x.num A m ls = v.toNat) :
     Rel G A dep (fs'.appK <| kill (.r d) fs) m ls (Ops.put s d v st) := by
   have ne {r} (hr : r ≠ d) : V (Ops.put s d v st) r = V s r := by simp only [V, get_put, ite_eq_right hr]
-  refine ⟨by rw [ne (Ne.symm hd)]; exact h.sp, fun f hf => ?_, h.mem, h.out, h.kn⟩
+  refine ⟨by rw [ne (Ne.symm hd)]; exact h.sp, fun f hf => ?_, h.mem, h.out, h.kn, h.left⟩
   rcases List.mem_appK.mp hf with hf | hf
   · obtain ⟨x, rfl, hx⟩ := hn f hf
     simp [Fact.Ok, Pl.Is, V, get_put, hx]
@@ -193,11 +200,11 @@ theorem Rel.flags (h : Rel G A dep fs m ls s) {st : Cpu.Flags} : Rel G A dep fs 
   have := h.fs f hf
   cases f with
   | «at» p x => cases p <;> exact this
-  | lt | nz => exact this, h.mem, h.out, h.kn⟩
+  | lt | nz => exact this, h.mem, h.out, h.kn, h.left⟩
 
 theorem Rel.move (h : Rel G A dep fs m ls s) {v : BitVec 64} {st : Cpu.Flags} {dep' : Nat} (hv : v.toNat + dep' = A.r0) :
     Rel G A dep' (kill (.r .rsp) fs) m ls (Ops.put s .rsp v st) := by
-  refine ⟨by simp only [V, get_put, ite_true]; exact hv, fun f hf => ?_, h.mem, h.out, h.kn⟩
+  refine ⟨by simp only [V, get_put, ite_true]; exact hv, fun f hf => ?_, h.mem, h.out, h.kn, h.left⟩
   obtain ⟨hf, hp⟩ := List.mem_filterK.mp hf
   have := h.fs f hf
   cases f with
@@ -217,6 +224,16 @@ theorem r0_bound : A.r0 + 8 ≤ G.L.lo ∧ G.L.hi ≤ 2 ^ 47 ∧ 2 ^ 32 + 8 + 65
   have := hG.top; have := hG.L.hi; have := hG.K.low; have := hA.bot; have := hA.top
   simp only [lowEnd, guardLen] at *; omega
 
+theorem Left.other (h : Left G A.fuel s.mem) {a w v : Nat} (h1 : G.K.bot ≤ a) (h2 : a + w < 2 ^ 63) :
+    Left G A.fuel (poke s.mem (.ofNat 64 a) w v) := fun u hu => h u <| by
+  have := r0_bound hG hA; have := hG.tick; have hK := hG.K.low
+  have ha : (BitVec.ofNat 64 a).toNat = a := num (by omega)
+  have ht : (BitVec.ofNat 64 G.L.tick).toNat = G.L.tick := num (by omega)
+  simp only [lowEnd, guardLen] at hK
+  exact hu.congr fun i hi => by
+    have := toNat_plus (a := BitVec.ofNat 64 G.L.tick) (i := i) (by omega)
+    exact (poke_other (by omega) (by omega)).symm
+
 theorem slot_num {k : Nat} : (BitVec.ofNat 64 (A.r0 - 8 * k)).toNat = A.r0 - 8 * k := num (by have := r0_bound hG hA; have := hG.L.bound .nd 0 (by decide); omega)
 
 theorem Rel.slot (h : Rel G A dep fs m ls s) {k v : Nat} (hk : 0 < k ∧ 8 * k ≤ 65536) (hb : G.K.bot ≤ A.r0 - 8 * k) (hv : v < 2 ^ 64)
@@ -226,12 +243,12 @@ theorem Rel.slot (h : Rel G A dep fs m ls s) {k v : Nat} (hk : 0 < k ∧ 8 * k �
   have hlo := hG.L.bound .nd 0 (by decide)
   have ht := hA.top
   have ha := slot_num hG hA (k := k)
-  refine ⟨h.sp, fun f hf => ?_, fun c i hi => ?_, fun a h1 h2 => ?_, fun a h1 h2 => isSome_poke.trans (h.kn a h1 h2)⟩
+  refine ⟨h.sp, fun f hf => ?_, fun c i hi => ?_, fun a h1 h2 => ?_, fun a h1 h2 => isSome_poke.trans (h.kn a h1 h2), h.left.other hG hA hb (by omega)⟩
   · rcases List.mem_appK.mp hf with hf | hf
     · obtain ⟨x, rfl, hx⟩ := hn f hf
       refine ⟨hk, ?_⟩
       rw [hx]
-      exact .poke (fun i hi => h.kn _ (by rw [toNat_plus (by omega)]; omega) (by rw [toNat_plus (by omega)]; omega)) (by decide) hv
+      exact .poke (fun i hi => h.kn _ (.inl (by rw [toNat_plus (by omega)]; omega)) (by rw [toNat_plus (by omega)]; omega)) (by decide) hv
     · obtain ⟨hf, hp⟩ := List.mem_filterK.mp hf
       have := h.fs f hf
       cases f with
@@ -265,7 +282,7 @@ theorem Rel.cell (h : Rel G A dep fs m ls s) {c : Col} {i v : Nat} (hf : ∀ f �
   obtain ⟨c1, c2⟩ := hG.L.bound c _ hi
   have hw : wd c / 8 ≤ 8 := by cases c <;> decide
   have ha : (BitVec.ofNat 64 (G.L.pl c (i % 2 ^ 32))).toNat = G.L.pl c (i % 2 ^ 32) := num (by omega)
-  refine ⟨h.sp, fun f hf' => ?_, fun c' i' hi' => ?_, fun a h1 h2 => ?_, fun a h1 h2 => isSome_poke.trans (h.kn a h1 h2)⟩
+  refine ⟨h.sp, fun f hf' => ?_, fun c' i' hi' => ?_, fun a h1 h2 => ?_, fun a h1 h2 => isSome_poke.trans (h.kn a h1 h2), h.left.other hG hA (by have := hA.bot; omega) (by omega)⟩
   · have := hf f hf'
     cases f with
     | «at» p x =>
@@ -290,6 +307,12 @@ theorem Rel.cell (h : Rel G A dep fs m ls s) {c : Col} {i v : Nat} (hf : ∀ f �
       have := hG.L.apart _ _ _ _ hi hi'
       refine Classical.byContradiction fun x => e (this (by omega) (by omega))
   · exact (poke_other (by omega) (by omega)).trans (h.out a h1 h2)
+
+omit hG hA in
+theorem Rel.fuel {f : Nat} (hf : f ≤ A.fuel) (h : Rel G { A with fuel := f } dep fs m ls s) : Rel G A dep fs m ls s :=
+  ⟨h.sp, fun g hg => by have := h.fs g hg; cases g with | «at» p x => cases p <;> cases x <;> exact this | lt | nz => exact this,
+    h.mem, h.out, h.kn, fun v hv => Nat.le_trans (h.left v hv) hf⟩
+
 end
 
 end Soulgem.C

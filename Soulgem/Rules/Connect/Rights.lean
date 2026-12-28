@@ -30,8 +30,8 @@ def Sorted (E : LeanRules.Env) (B : Block) : Prop := ∀ (j : Nat) f, B.fams[j]?
 
 theorem sorted_of {E : LeanRules.Env} {B : Block} (h : Block.OK o E B) : Sorted E B := fun j f hf c hc p a ha => ((h.ctors j f hf c hc).fields p a ha).typed
 
-theorem Sorted.swap {S E : LeanRules.Env} (K : ClosedEnv E) (hE : ScopedEnv E) (s : Swaps S E) {B : Block} (h : Sorted S B) : Sorted E B := fun j f hf c hc p a ha =>
-  hasType_swap K hE s (h j f hf c hc p a ha)
+theorem Sorted.swap {S E : LeanRules.Env} (hE : Env.WF o E) (s : Swaps S E) {B : Block} (h : Sorted S B) : Sorted E B := fun j f hf c hc p a ha =>
+  hasType_into (s.into hE) (h j f hf c hc p a ha)
 
 /-- The blocks have equal levels and as many indices. -/
 structure SameLevels (B B' : Block) : Prop where
@@ -39,7 +39,6 @@ structure SameLevels (B B' : Block) : Prop where
   fams : Pts (fun f f' => f.indices.length = f'.indices.length ∧ Pts (fun c c' => Pts (fun a a' => LevelsEquiv [a.level] [a'.level]) c.fields c'.fields) f.ctors f'.ctors) B.fams B'.fams
 
 theorem AlikeFams.sameLevels {E : LeanRules.Env} {B B' : Block} (A : AlikeFams E B B') (hE : Env.WF o E) (hB : Block.OK o E B) (s : Sorted E B') : SameLevels B B' := by
-  obtain ⟨K, R, I⟩ := whole _ hE
   have base : CtxOK E B.univs B.params.reverse := by have := isTele_ctx .nil hB.params; rwa [List.append_nil] at this
   have sorts {j : Nat} {f f' : Family} (hf : B.fams[j]? = some f) (hf' : B'.fams[j]? = some f') :=
     sorts_alike hE base (A.fams.2 j f f' hf hf').type (isType_pis (hB.indices f (List.mem_of_getElem? hf)) ⟨_, .sort hB.level⟩)
@@ -56,10 +55,10 @@ theorem AlikeFams.sameLevels {E : LeanRules.Env} {B B' : Block} (A : AlikeFams E
   have y₁ := sorted_of hB j f hj c hc q a hq
   have y₂ := s j f' hj' c' (List.mem_of_getElem? hx') q a' hq'
   rw [A.univs, et] at y₂
-  have y₂ := hasType_subst K.closed.sig (ctx_alike A hE hB hj hj' hc C q) y₂
+  have y₂ := hasType_subst hE.closed.sig (ctx_alike A hE hB hj hj' hc C q) y₂
   rw [subst_var] at y₂
-  have hΓ : CtxOK E B.univs (B.ctorCtx c q) := ctorCtx_ok K.closed hB.level hB.params hB.indices (sorted_of hB j f hj c hc) q
-  exact I.sort hΓ (K.uniq hΓ y₁ y₂)
+  have hΓ : CtxOK E B.univs (B.ctorCtx c q) := ctorCtx_ok hE.closed hB.level hB.params hB.indices (sorted_of hB j f hj c hc) q
+  exact hE.sort hΓ (hE.uniq hΓ y₁ y₂)
 
 section
 variable {B B' : Block} (S : SameLevels B B')
@@ -83,8 +82,7 @@ theorem SameLevels.fields (h : B'.AllFields (·.level.AlwaysProp)) : B.AllFields
 theorem SameLevels.impredicative : B.Impredicative ↔ B'.Impredicative := by
   have key {B : Block} : B.Impredicative ↔ B.level.AlwaysProp ∧ ¬ B.AllFields (·.level.AlwaysProp) := by
     simp only [Block.Impredicative, Block.HasField, Block.AllFields, Classical.not_forall, exists_prop]
-  rw [key, key, alwaysProp_iff S.level]
-  exact and_congr_right fun _ => not_congr ⟨S.symm.fields, S.fields⟩
+  grind [alwaysProp_iff, level, symm, fields]
 
 theorem SameLevels.canProj {j : Nat} {f f' : Family} (hf : B.fams[j]? = some f) (hf' : B'.fams[j]? = some f') : B.CanProj f ↔ B'.CanProj f' := by
   obtain ⟨h1, h2⟩ := S.fams.2 j f f' hf hf'
@@ -109,8 +107,7 @@ theorem proofLevels_alike {c c' : LeanRules.Ctor} (C : AlikeCtor c c') (h : Pts 
     obtain ⟨b', hb', -⟩ := Pts.at_ (Pts.flip h) hb
     have et : b'.type = b.type := by
       have := congrArg (·[q]?) C.types
-      dsimp only at hb hb'
-      simpa [hb, hb'] using this
+      grind
     exact List.any_eq_true.2 ⟨(b', q), List.mem_zipIdx_iff_getElem?.2 hb', by dsimp only at hv ⊢; rw [et]; exact hv⟩
   · cases e
 
@@ -133,19 +130,18 @@ theorem proofs_alike {E : LeanRules.Env} {B B' : Block} (A : Alike E B B') (S : 
     rw [h1, e, ← F.ctors.1] at hn
     refine ⟨⟨f.name, i, B.univs, lams (B.params ++ [f.at B f.name]) (((B.types c)[i]'(ht ▸ hi')).subst fun v => if v < i then proj f.name (i - 1 - v) (var 0) else var (v - i + 1)),
       pis (B.params ++ [f.at B f.name]) (sort .zero), proofLevels c i⟩, List.mem_flatMap.2 ⟨f, List.mem_of_getElem? hj, ?_⟩, ?_⟩
-    · rw [if_neg hn]
-      exact List.mem_flatMap.2 ⟨c, List.mem_of_getElem? hx, List.mem_mapIdx.2 ⟨i, ht ▸ hi', rfl⟩⟩
+    · grind
     refine ⟨by simp only [ht, F.name, A.univs, A.params, A.at_ F], fun ls h l hl => ?_⟩
     obtain ⟨l', hl', e⟩ := proofLevels_alike C (hc.2 x c c' hx hx') hl
-    have := LevelsEquiv.map_inst (us := ls) e
+    have := LevelsEquiv.inst (ls := ls) e .rfl
     exact Conn.always_equiv this (h l' hl')
 
 /-- Of two alike blocks that are always propositions, the projections to proofs are the same. -/
 theorem swaps_proofs {E V V' : LeanRules.Env} {B B' : Block} (A : Alike E B B') (S : SameLevels B B') (s : Swaps V' V) : Swaps (.proofProjs B' :: V') (.proofProjs B :: V) := by
-  have t : Sub V (.proofProjs B :: V) := Sub.of fun d hd => .tail _ hd
-  refine ⟨fun c hc => ?_, fun q hq => defEq_mono t (s.eqns q hq), s.projections, fun p hp => ?_⟩
+  have t : Into V (.proofProjs B :: V) := Into.of fun d hd => .tail _ hd
+  refine ⟨fun c hc => ?_, fun q hq => defEq_into t (s.eqns q hq), s.projections, fun p hp => ?_⟩
   · obtain ⟨c', h1, h2, h3, h4⟩ := s.consts c hc
-    exact ⟨c', t.consts _ h1, h2, h3, defEq_mono t h4⟩
+    exact ⟨c', List.mem_append_right _ h1, h2, h3, defEq_into t h4⟩
   · rw [Env.proofProjections, List.flatMap_cons] at hp ⊢
     rcases List.mem_append.1 hp with h | h
     · obtain ⟨p', h1, h2⟩ := proofs_alike A S p h

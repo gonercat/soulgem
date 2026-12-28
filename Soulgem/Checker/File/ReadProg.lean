@@ -474,7 +474,7 @@ def saved (p : Point) (m : Mem) : Loc := fun y => if y = 30 then p.node else if 
 
 structure Midway (M m : Mem) (a o : Nat) (s : List Char) (σ τ : State) (m' : Mem) : Prop where
   cut : ∀ t, lines (s ++ t) = lines s ++ lines t
-  read : Short.Reads σ (lines s) τ
+  read : ReadsBy (cells M) σ (lines s) τ
   good : ∃ m0, Good M m0 (pointAt M a).node (pointAt M a).frozen τ m' (saved (pointAt M a) m')
   place : rd m' .wm 5 = o
   count : rd m' .gl 37 = 2 ^ 30 + ((pointAt M (a + 1)).node - (pointAt M a).node)
@@ -545,8 +545,8 @@ theorem partP_ok [Procs Pr] {S : List Fn} {o : Nat} (hS : Spares Pr S [.cp, .ci,
     (hT : ∀ c, c ≠ .tx → ∀ i, rd m' c i = rd m₁ c i) (hp : ∀ i, rd m .pt i = rd M .pt i) (h0 : l 0 = a) (ha : a < 2 ^ 32) :
     Ends Pr n partP (fun m₂ _ => l 1 ≤ high ∧ ∃ s' υ, Has m' o s' ∧ o + (bytes s').length = l 1 ∧ Midway M m a 0 (s ++ s') σ υ m₂) m' l := by
   refine H.enter hT hp h0 ha fun m2 l2 m0 G E a1 a2 a3 _ _ => ?_
-  have U : Upto M m0 (l2 40) (pointAt M a).node (pointAt M a).frozen τ [] τ m2 l2 := ⟨trivial, rfl, fun t => by simp [lines], rfl, G⟩
-  refine wp_seq (wp_mono (wp_apart (cs := [.cp, .ci, .pr]) (gs := []) (runLines_ok (oneLine_ok declLines_ok) freeLine_ok U (a2 ▸ a3)) hS (by decide +kernel) hc) ?_)
+  have U : Upto M m0 (l2 40) (pointAt M a).node (pointAt M a).frozen τ [] τ m2 l2 := ⟨trivial, rfl, fun t => by simp [lines], .nil, G⟩
+  refine wp_seq (wp_mono (wp_apart (cs := [.cp, .ci, .pr]) (gs := []) (runLines_ok (fun hM => oneLine_ok hM (declLines_ok hM)) freeLine_ok U (a2 ▸ a3)) hS (by decide +kernel) hc) ?_)
   rintro m3 l3 ⟨⟨⟨s', υ, U'⟩, h1, -⟩, ap⟩
   have N := U'.good.nodes
   refine wp_seq (wp_set (wp_mono (save_ok (p := pointAt M a) ((set_ne (by decide)).trans N.first)) ?_))
@@ -597,7 +597,7 @@ theorem readP_ok [Procs Pr] {S : List Fn} (hput : Pr .put = partP) (hS : Spares 
   have E3 : ∀ c, c ∉ partCols → ∀ i, rd m3 c i = rd m c i := fun c h i =>
     (b3 c (by rintro rfl; exact h (by decide)) i).trans (E' c (by rintro rfl; exact h (by decide)) (by rintro rfl; exact h (by decide)) i)
   have g : ∀ i < 2 ^ 32, i ≠ 37 → rd m3 .gl i = rd m0 .gl i := fun i h1 h2 => (b3 _ (by decide) i).trans ((mm _ _ (by decide)).trans (E _ _ (.inr ⟨h1, h2⟩)))
-  have H : Midway M m a (l2 40) [] σ σ m3 := ⟨fun t => by simp [lines], rfl, ⟨_, (S2.upto A).good.turn (fun c _ h => b3 c h) b1⟩, b2, (b3 _ (by decide) 37).trans S2.count, E3,
+  have H : Midway M m a (l2 40) [] σ σ m3 := ⟨fun t => by simp [lines], .nil, ⟨_, (S2.upto A).good.turn (fun c _ h => b3 c h) b1⟩, b2, (b3 _ (by decide) 37).trans S2.count, E3,
     fun i h1 h2 => (g i h1 (by rintro rfl; exact h2 (by decide))).trans (o _ _ (.inr ⟨h1, by rintro rfl; exact h2 (by decide), by rintro rfl; exact h2 (by decide)⟩)),
     (g 160 (by decide) (by decide)).trans z.1, (g 161 (by decide) (by decide)).trans z.2⟩
   refine wp_call fun k _ => ?_

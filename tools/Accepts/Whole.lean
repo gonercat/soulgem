@@ -9,10 +9,12 @@ open Cpu
 open C.Fin (M len pieces)
 
 def text (t : Trie) (L : Nat) : Mem := .region false 0x400000 L t
-/-- The registers at the start, which are open. `rsp`, register 4, is the address of 8 bytes 0 in the ELF header: the program reads there
-that it has no arguments. -/
-def regs : Nat := 0x400028 <<< (64 * 4)
-def first (t : Trie) (L entry F K : Nat) : Sys := { procs := [{ s := ⟨regs, none4, entry, text t L⟩ }], file := F, size := K }
+/-- What the kernel leaves at `rsp`: one word on the command line, its address, and the word, which is empty. -/
+def stack : Mem := .region false 0x200000 17 (.node (1 + 0x200010 * 2 ^ 64) .nil .nil)
+def memory (t : Trie) (L : Nat) : Mem := .split 0x400000 stack (text t L)
+/-- The registers at the start, which are open but for `rsp`, register 4. -/
+def regs : Nat := 0x200000 <<< (64 * 4)
+def first (t : Trie) (L entry F K : Nat) : Sys := { procs := [{ s := ⟨regs, none4, entry, memory t L⟩ }], file := F, size := K }
 
 def equals (v w : Nat) : Option Unit := yes (Nat.beq v w) (some ()) none
 noncomputable def textOk (t : Trie) (L entry : Nat) : Bool :=
@@ -56,24 +58,31 @@ theorem text_ok (h : textOk t L entry = true) : M.img.length = L ∧ M.e = ⟨.o
 theorem text_byte {a : Nat} : (text t L).byte a = if 0x400000 ≤ a ∧ a - 0x400000 < L then (text t L).byte a else none := by
   unfold text; rw [Mem.byte_region]; split <;> rfl
 
+theorem high_byte {a : Nat} (h : 0x400000 ≤ a) : (memory t L).byte a = (text t L).byte a := Mem.byte_split.trans (ite_eq_left h)
+
+theorem stack_byte {a : Cpu.Word} {bs : Bytes} (h : ∀ i < bs.length, (a.plus i).toNat < 0x400000 ∧ stack.byte (a.plus i).toNat = bs[i]?) :
+    Has (fun x => (memory t L).byte x.toNat) a bs := fun i hi =>
+  (Mem.byte_split.trans (ite_eq_right (Nat.not_le_of_lt (h i hi).1))).trans (h i hi).2
+
+theorem rsp {pc : Nat} : (⟨regs, none4, pc, memory t L⟩ : St).view.reg 4 = 0x200000 := congrArg (BitVec.ofNat 64) (show bits regs 256 64 = 0x200000 by decide +kernel)
+
 theorem first_ok {F K : Nat} (h : textOk t L entry = true) : (first t L entry F K).Ok M.e ∧ Leads M.img (.live (first t L entry F K).kernel) := by
-  obtain ⟨h1, h2, h3, h4, h5⟩ := text_ok h
-  refine ⟨fun p hp => ?_, .start C.Fin.elf_all ⟨funext fun x => ?_, by rw [h2]; rfl⟩⟩
+  obtain ⟨h1, h2, -, h4, h5⟩ := text_ok h
+  refine ⟨fun p hp => ?_, .start (args := [[]]) C.Fin.elf_all ⟨fun i hi => ?_, ⟨X86.bytesOf 1 8, rfl, by decide, rsp (t := t) (L := L) (pc := entry) ▸ stack_byte (a := 0x200000) (by decide)⟩, fun i a ha => ?_, by rw [h2]; rfl⟩⟩
   · obtain rfl := List.mem_singleton.mp hp
-    refine ⟨h3, fun a ha => ?_, by simp⟩
+    refine ⟨⟨Nat.zero_le _, by decide, ⟨Nat.zero_le _, by decide⟩, Nat.le_refl _, by omega⟩, fun a ha => ?_, by simp⟩
     obtain ⟨j, hj, rfl⟩ := ha
     have hj : j < L := by rw [h2] at hj; exact hj
-    show ((text t L).byte _).isSome ∧ (text t L).writes _ = _
-    rw [show (M.e.text.start.plus j).toNat = 0x400000 + j by rw [h2]; exact plus_nat (by omega), h5 j hj, List.getElem?_eq_getElem (by omega)]
-    exact ⟨rfl, by unfold text; rw [Mem.writes_region]; rfl⟩
-  · show (text t L).byte x.toNat = fill _ M.e.base M.img x
-    have hx := x.isLt
-    have e1 : (x - M.e.base).toNat = (2 ^ 64 - 0x400000 + x.toNat) % 2 ^ 64 := by rw [h2, BitVec.toNat_sub, BitVec.toNat_ofNat]
-    unfold fill
-    rw [text_byte, h1, e1]
-    split
-    · rw [ite_eq_left (by omega), ← h5 _ (by omega)]; congr 1; omega
-    · rw [ite_eq_right (by omega)]
+    show ((memory t L).byte _).isSome ∧ (memory t L).writes _ = _
+    rw [show (M.e.text.start.plus j).toNat = 0x400000 + j by rw [h2]; exact plus_nat (by omega), high_byte (Nat.le_add_right ..), h5 j hj, List.getElem?_eq_getElem (by omega)]
+    exact ⟨rfl, Mem.writes_split.trans ((ite_eq_left (Nat.le_add_right ..)).trans (by unfold text; rw [Mem.writes_region]; rfl))⟩
+  · show (memory t L).byte (M.e.base.plus i).toNat = _
+    rw [h1] at hi
+    rw [show (M.e.base.plus i).toNat = 0x400000 + i by rw [h2]; exact plus_nat (by omega), high_byte (Nat.le_add_right ..), h5 i hi]
+  · match i, ha with
+    | 0, ha =>
+      cases ha
+      exact ⟨nofun, X86.bytesOf 0x200010 8, rfl, rsp (t := t) (L := L) (pc := entry) ▸ stack_byte (a := 0x200008) (by decide), stack_byte (by decide)⟩
 
 /-- The decoder reads `f` at `a`. -/
 def reads (t : Trie) (L a : Nat) (f : Fetched) : Bool :=

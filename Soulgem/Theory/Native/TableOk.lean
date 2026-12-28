@@ -37,8 +37,7 @@ theorem name_str {c p : Nat} {x : Name} {s : String} (h1 : rd m .nm (4 * c) = 1)
     rw [Array.toArray_toList]
     show (String.fromUTF8? s.toByteArray).getD "" = s
     rw [String.fromUTF8?, dite_eq_left s.isValidUTF8]; rfl
-  rw [nameOf]
-  simp only [h1, h2, ite_true, ite_eq_left hp, hx, textOf, h3, e]
+  grind [nameOf, textOf]
 
 theorem replicate_items {c k u : Nat} (hk : k ≤ 2) (h : rd m .dw c = k) (h1 : k = 0 ∨ rd m .dw (c + 1) = u) (h2 : k < 2 ∨ rd m .dw (c + 2) = u) :
     items m c = List.replicate k u := by
@@ -102,10 +101,7 @@ theorem str_match {B : List Nat} {s : String} {x : Name} {k o a p : Nat} (hN : N
   have up := hN.up a ha (by rw [h]; exact nofun)
   have ne : s ≠ "" := by
     rintro rfl
-    have := congrArg List.length hs
-    rw [List.length_map, List.length_map, List.length_range] at this
-    have e : ("" : String).toByteArray.data.toList.length = 0 := rfl
-    omega
+    simp_all
   rw [nameOf] at h
   simp only [up, ite_true] at h
   split at h
@@ -119,11 +115,7 @@ theorem str_match {B : List Nat} {s : String} {x : Name} {k o a p : Nat} (hN : N
 theorem no_child {x : Name} {s : String} (hN : NamesOk Φ V m) (h : ∀ a ≤ rd m .gl 144, nameOf m a ≠ x) : ∀ a ≤ rd m .gl 144, nameOf m a ≠ .str x s := by
   intro a ha e
   have up := hN.up a ha (by rw [e]; exact nofun)
-  rw [nameOf] at e
-  simp only [up, ite_true] at e
-  split at e
-  · injection e with e1; exact h _ (by omega) e1
-  · split at e <;> cases e
+  grind [nameOf]
 
 theorem scan_ok {B : List Nat} {k o p : Nat} (hB : TabAt m byteBase B) (hk : k < 32) (ho : o < 2 ^ 9) (hl : o + (k + 3) / 4 ≤ B.length)
     (l6 : l 6 = o * 32 + k) (l7 : l 7 = p) {Q : Mem → Loc → Prop}
@@ -145,9 +137,7 @@ theorem scan_ok {B : List Nat} {k o p : Nat} (hB : TabAt m byteBase B) (hk : k <
       obtain ⟨h3, h4⟩ := hx h1
       refine ⟨h3, fun a ha => ?_⟩
       have ha : a < (v 10 + 1) % 2 ^ 64 := ha
-      by_cases e : a = x 10
-      · exact e ▸ h2
-      · exact h4 a (by omega)
+      grind
     refine wp_seq (wp_ite (fun hc => ?_) fun hc => wp_skip (next x x0 rfl fun h => ⟨h, fun M => hc ?_⟩))
     · simp only [Cnd.holds, Exp.eval, cell, x6, x7, len, Nat.add_zero] at hc
       obtain ⟨c1, c2, c3⟩ := hc
@@ -173,8 +163,7 @@ theorem scan_ok {B : List Nat} {k o p : Nat} (hB : TabAt m byteBase B) (hk : k <
         simp only [Cnd.holds, byteE, Exp.eval, v0 10 (by decide), v6, rd_wrap, cell, hs]
         rw [this, show (byteBase + (o * 32 + k) / 2 ^ 5) % 2 ^ 64 + v 11 / 2 ^ 2 = byteBase + (o + v 11 / 4) by unfold byteBase; omega,
           hB _ (by omega), show v 11 % 2 ^ 2 * 2 ^ 3 % 2 ^ 64 % 64 = 8 * (v 11 % 4) by omega]
-        unfold byteAt
-        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega)]; rfl
+        grind [byteAt]
     · simp only [Cnd.holds, Exp.eval, cell, x6, x7, len, Nat.add_zero]
       exact ⟨by rw [rd_wrap, rd_wrap, Nat.mul_comm]; exact M.1, M.2.1, M.2.2.1⟩
   · rintro m x ⟨rfl, x0, hx⟩ hc
@@ -197,13 +186,10 @@ theorem owner_ok {a : Nat} (hs : rd m .gl 145 < 2 ^ 28) (l7 : l 7 = a) {Q : Mem 
       obtain ⟨h3, h4⟩ := hx h1
       refine ⟨h3, fun j hj => ?_⟩
       have hj : j < (v 10 + 1) % 2 ^ 64 := hj
-      by_cases e : j = x 10
-      · exact e ▸ h2
-      · exact h4 j (by omega)
+      grind
     refine wp_seq (wp_ite (fun _ => wp_set (next _ (fun y h1 h2 => by simp only [set, h1, ite_false]; exact x0 y h1 h2) rfl fun h => absurd rfl h))
       fun hc => wp_skip (next x x0 rfl fun h => ⟨h, fun e => hc ?_⟩))
-    simp only [Cnd.holds, Exp.eval, cell]
-    rw [e, x0 7 (by decide) (by decide), l7]
+    grind [Cnd.holds, Exp.eval]
   · rintro m x ⟨rfl, x0, hx⟩ hc
     have hc : rd m .gl 145 ≤ x 10 := Nat.le_of_not_lt hc
     exact hQ x x0 fun h => ⟨(hx h).1, fun j hj => (hx h).2 j (Nat.lt_of_lt_of_le hj hc)⟩
@@ -229,24 +215,8 @@ theorem absent_ok {B : List Nat} {env : List Mean} {i : Nat} {e : Ent} {v : Loc}
       simp only [Cnd.holds, Exp.eval, f4, f7, f8, Nat.not_lt] at this
       exact this
     refine wp_ite (fun _ => owner_ok hN.count v7 fun u u0 hu => ?_) fun c => wp_skip ?_
-    · refine hQ u ((u0 1 (by decide) (by decide)).trans ((h1 1 (by decide)).trans f1)) (fun x hx => (u0 x (by omega) (by omega)).trans ((h1 x (by omega)).trans (f12 x hx))) fun h' => ?_
-      obtain ⟨z, g⟩ := hu h'
-      refine ⟨f0 ▸ (h0 z).1, h (f0 ▸ (h0 z).1) ?_⟩
-      rcases t0 z with t | t | ⟨t, t' | t'⟩ | t
-      · exact .inl t
-      · exact .inr (.inl t)
-      · exact .inr (.inr (.inl ⟨t, .inl t'⟩))
-      · exact .inr (.inr (.inl ⟨t, .inr ⟨t', g⟩⟩))
-      · exact .inr (.inr (.inr t))
-    · refine hQ v' ((h1 1 (by decide)).trans f1) (fun x hx => (h1 x (by omega)).trans (f12 x hx)) fun h' => ?_
-      refine ⟨f0 ▸ (h0 h').1, h (f0 ▸ (h0 h').1) ?_⟩
-      simp only [Cnd.holds, Exp.eval, v4, v7] at c
-      rcases t0 h' with t | t | ⟨t, t' | t'⟩ | t
-      · exact .inl t
-      · exact .inr (.inl t)
-      · exact .inr (.inr (.inl ⟨t, .inl t'⟩))
-      · exact absurd ⟨t, by have := hN.small; unfold absent; omega⟩ c
-      · exact .inr (.inr (.inr t))
+    · grind
+    grind [Cnd.holds, Exp.eval]
   have pair : ∀ {k a b : Nat} {f : Tree → Tree → Tree}, k < 3 → e.code = pack k a b → a < i → b < i →
       e.mean env i = (match env.getD (i - 1 - a) .none, env.getD (i - 1 - b) .none with
         | .tree x, .tree y => .tree (f x y)
@@ -279,11 +249,9 @@ theorem absent_ok {B : List Nat} {env : List Mean} {i : Nat} {e : Ent} {v : Loc}
     simp only [Ent.fits, decide_eq_true_eq] at hf
     exact pair (f := .pi) (by decide) rfl hf.1 hf.2 rfl fun _ _ => rfl
   | bvar j =>
-    simp only [Ent.fits, decide_eq_true_eq] at hf
-    exact no (k := 3) (by simp only [Ent.code, pack]; omega) (by decide) (by decide) (by decide) (by decide) (by decide)
+    grind [Ent.fits, Ent.code, pack]
   | sort a =>
-    simp only [Ent.fits, decide_eq_true_eq] at hf
-    exact no (k := 4) (by simp only [Ent.code, pack]; omega) (by decide) (by decide) (by decide) (by decide) (by decide)
+    grind [Ent.fits, Ent.code, pack]
   | const a b =>
     simp only [Ent.fits, decide_eq_true_eq] at hf
     obtain ⟨p1, p2, p3⟩ := pack_fields (k := 5) (a := a) (b := b) (by omega) (by omega)
@@ -303,8 +271,7 @@ theorem absent_ok {B : List Nat} {env : List Mean} {i : Nat} {e : Ent} {v : Loc}
       · omega
     · trivial
   | nat k =>
-    simp only [Ent.fits, decide_eq_true_eq] at hf
-    exact no (k := 6) (by simp only [Ent.code]; omega) (by decide) (by decide) (by decide) (by decide) (by decide)
+    grind [Ent.fits, Ent.code]
   | proj a b =>
     simp only [Ent.fits, decide_eq_true_eq] at hf
     obtain ⟨p1, p2, p3⟩ := pack_fields (k := 7) (a := a) (b := b) (by omega) (by omega)
@@ -325,11 +292,9 @@ theorem absent_ok {B : List Nat} {env : List Mean} {i : Nat} {e : Ent} {v : Loc}
     exact hσ (i - 1) (by rw [show 1 + (i - 1) = i by omega]; exact hc)
   | zero => exact no (k := 9) rfl (by decide) (by decide) (by decide) (by decide) (by decide)
   | succ a =>
-    simp only [Ent.fits, decide_eq_true_eq] at hf
-    exact no (k := 10) (by simp only [Ent.code, pack]; omega) (by decide) (by decide) (by decide) (by decide) (by decide)
+    grind [Ent.fits, Ent.code, pack]
   | reps a k =>
-    simp only [Ent.fits, decide_eq_true_eq] at hf
-    exact no (k := 11) (by simp only [Ent.code, pack]; omega) (by decide) (by decide) (by decide) (by decide) (by decide)
+    grind [Ent.fits, Ent.code, pack]
   | anon => exact no (k := 12) rfl (by decide) (by decide) (by decide) (by decide) (by decide)
   | str a s k o =>
     simp only [Ent.fits, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hf
@@ -373,9 +338,7 @@ theorem ent_ok {B : List Nat} {env : List Mean} {i : Nat} {e : Ent} (hW : l 0 �
     refine wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_set (h _ ?_))))))))))))))))
     constructor
     case last =>
-      intro x hx
-      simp only [set, show ¬ x = 2 by omega, show ¬ x = 3 by omega, show ¬ x = 4 by omega, show ¬ x = 5 by omega, show ¬ x = 6 by omega,
-        show ¬ x = 7 by omega, show ¬ x = 8 by omega, show ¬ x = 9 by omega, ite_false]
+      grind [set]
     all_goals simp only [set, Exp.eval, Nat.reduceEqDiff, ite_true, ite_false, l1, rd_wrap, hw]
   refine start fun v F => wp_ite (fun ha => ?_) fun ha => ?_
   · have ha : hintOf m i = absent := F.hint.symm.trans ha
@@ -510,10 +473,7 @@ theorem ent_ok {B : List Nat} {env : List Mean} {i : Nat} {e : Ent} (hW : l 0 �
         have hj := List.mem_range.mp hj
         simp only [rd_wrap] at t6 t7
         have : (rd m .dw (hintOf m b) + 1) % 2 ^ 64 = rd m .dw (hintOf m b) + 1 := by omega
-        rw [this] at t6 t7
-        obtain rfl | rfl : j = 0 ∨ j = 1 := by omega
-        · exact t6.resolve_left (by omega)
-        · exact t7.resolve_left (by omega)
+        grind
     · trivial
   | nat k =>
     simp only [Ent.fits, decide_eq_true_eq] at hf
@@ -522,8 +482,7 @@ theorem ent_ok {B : List Nat} {env : List Mean} {i : Nat} {e : Ent} (hW : l 0 �
     obtain ⟨⟨t1, t2⟩, t3⟩ := ht
     obtain ⟨q1, q2, q3, q4⟩ := leaf (K := 53) (x := k * 2 ^ 27) (by rw [t3]; omega) (by omega) (by decide) (by decide) (by decide) (by decide) rfl
     have L : leafOf m (rd m .nd (hintOf m i)) = .lit (.nat k) := by
-      rw [leafOf, ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left q2, ite_eq_left (by omega),
-        show row _ = k by unfold row; omega]
+      grind [leafOf, row]
     exact ⟨t1, q4 _ L (t2 ▸ noted_closed (fun _ => id) fun _ _ => rfl) ⟨by omega, by omega, by omega, by omega⟩, q1.trans L⟩
   | proj a b =>
     simp only [Ent.fits, decide_eq_true_eq] at hf
@@ -653,8 +612,7 @@ theorem ent_ok {B : List Nat} {env : List Mean} {i : Nat} {e : Ent} (hW : l 0 �
           simp only [Cnd.holds, byteE, Exp.eval, x10, x6, rd_wrap] at h3
           rw [h3, show (byteBase + (o * 32 + k) / 2 ^ 5) % 2 ^ 64 + x 11 / 2 ^ 2 = byteBase + (o + x 11 / 4) by unfold byteBase; omega,
             hB _ (by omega), show x 11 % 2 ^ 2 * 2 ^ 3 % 2 ^ 64 % 64 = 8 * (x 11 % 4) by omega]
-          unfold byteAt
-          rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega)]; rfl
+          grind [byteAt]
     · rintro _ x ⟨rfl, x1, x12, x6, x10, x11, hx⟩ hj
       have hj : ¬ x 11 < x 6 % 2 ^ 5 := hj
       rw [x6, len] at hj
@@ -761,14 +719,10 @@ theorem made_node {c : Nat} (hW : l 0 ≠ 0 → TermsTo m c) (h1 : l 1 = c) (hc 
         rd m .rl (rd m .dw ((rd m .nd c % 2 ^ 27 + 2) % 2 ^ 64)) / 2 ^ 31 = 0 := t5
       generalize ho : rd m .nd c % 2 ^ 27 = o at *
       rw [rd_wrap] at t4 t5
-      have small : ∀ j < rd m .dw o, rd m .dw (o + 1 + j) < rd m .gl 35 ∧ rd m .rl (rd m .dw (o + 1 + j)) / 2 ^ 31 = 0 := fun j hj => by
-        obtain rfl | rfl : j = 0 ∨ j = 1 := by omega
-        · exact t4.resolve_left (by omega)
-        · exact t5.resolve_left (by omega)
+      have small : ∀ j < rd m .dw o, rd m .dw (o + 1 + j) < rd m .gl 35 ∧ rd m .rl (rd m .dw (o + 1 + j)) / 2 ^ 31 = 0 := by grind
       have np : ∀ x ∈ items m o, x < rd m .gl 35 ∧ NoParam (levelOf m x) := fun x hx => by
         obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hx
-        have := small j (List.mem_range.mp hj)
-        exact ⟨this.1, small_level this.2⟩
+        grind [small_level]
       have T : treeOf m c = .const (nameOf m (row (rd m .nd c))) ((items m o).map (levelOf m)) := by
         rw [tree_leaf (by omega) (by omega) (by omega), leafOf, ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left t0, ho]
       refine .leaf (by

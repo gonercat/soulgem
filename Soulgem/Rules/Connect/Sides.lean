@@ -21,9 +21,7 @@ open Inj (J SubEq IsTel)
 variable {Φ : Table} {D : Set Name} {c : Name} {r : RawBlock} {S F : DSkel} {Ms : List Nest} {Gs : Nat → List Tree} {E : LeanRules.Env} {X X' : Inj.Sig} {Con : Inj.TyD → Prop} {Y : Judgements Φ}
 
 theorem types_role {g : Nat} {own : List Tree} {i : Nat} (hi : i < own.length) : Cxt.role (Cxt.types g own) i = some (.type (g, own.length - 1 - i)) := by
-  have ho : (Cxt.types g own).length = own.length := by simp [Cxt.types]
-  rw [Cxt.role, List.getElem?_reverse (by simpa [ho] using hi), ho]
-  simp [Cxt.types, List.getElem?_zipIdx, show own.length - 1 - i < own.length by omega]
+  simp_all [Cxt.types, Cxt.role]
 
 theorem ctxOf_types {ps : List Name} {g : Nat} {own : List Tree} : ctxOf ps ((Cxt.types g own).map Prod.fst) = ((own.map (tm ps)).mapIdx fun j A => A.shift j 0).reverse := by
   rw [ctxOf]; congr 1
@@ -67,11 +65,7 @@ theorem atS_eq {p : Nat} {k : Nat × Nat} {f : Family} (hk : (S.classes Φ r)[p]
     atS Φ r S F k = f.at (blockOf Φ r S F) f.name := by
   rw [atS, Port.idxOf_get DSkel.classes_nodup hk, hf]
 
-theorem param_role {i : Nat} {k : Nat × Nat} : S.paramCxt.role i ≠ some (.type k) := fun h => by
-  simp only [Cxt.role, Option.map_eq_some_iff, DSkel.paramCxt] at h
-  obtain ⟨x, h1, h2⟩ := h
-  obtain ⟨y, -, rfl⟩ := List.mem_map.1 (List.mem_reverse.1 (List.mem_of_getElem? h1))
-  cases h2
+theorem param_role {i : Nat} {k : Nat × Nat} : S.paramCxt.role i ≠ some (.type k) := by grind [Cxt.role, DSkel.paramCxt]
 
 theorem base_len : S.base.length = r.types.length + S.params.length := by
   simp [DSkel.base, DSkel.paramCxt, Cxt.types, H.facts.record.ntypes]; omega
@@ -79,9 +73,7 @@ theorem base_len : S.base.length = r.types.length + S.params.length := by
 theorem base_role {i : Nat} : S.base.role i = if i < r.types.length then some (.type (0, r.types.length - 1 - i)) else S.paramCxt.role (i - r.types.length) := by
   have hl : S.own.length = r.types.length := H.facts.record.ntypes.symm
   rw [DSkel.base, role_append, show (Cxt.types 0 S.own).length = r.types.length by simp [Cxt.types, hl]]
-  split
-  · next h => rw [types_role (hl ▸ h), hl]
-  · rfl
+  grind [types_role]
 
 theorem base_closes : Closes (atS Φ r S F) S.base r.types.length (closing Φ r S F S.base r.types.length) :=
   closing_closes (fun i hi => ⟨_, by rw [base_role H, ite_eq_left hi]⟩) fun i k h => by
@@ -128,9 +120,7 @@ omit Q in
 theorem group_role {g : Nat} {J : DInst} (hJ : S.insts[g]? = some J) {i : Nat} : (S.base ++ Cxt.types (g + 1) J.group.own).role i =
     if i < J.group.own.length then some (.type (g + 1, J.group.own.length - 1 - i)) else S.base.role (i - J.group.own.length) := by
   rw [role_append, show (Cxt.types (g + 1) J.group.own).length = J.group.own.length by simp [Cxt.types]]
-  split
-  · next h => rw [types_role h]
-  · rfl
+  grind [types_role]
 
 omit Q in
 theorem group_closes {g : Nat} {J : DInst} (hJ : S.insts[g]? = some J) : Closes (atS Φ r S F) (S.base ++ Cxt.types (g + 1) J.group.own) (J.group.own.length + r.types.length)
@@ -147,10 +137,7 @@ theorem group_closes {g : Nat} {J : DInst} (hJ : S.insts[g]? = some J) : Closes 
 omit Q in
 theorem group_sub {g : Nat} {J : DInst} (hJ : S.insts[g]? = some J) (i : Nat) : closing Φ r S F (S.base ++ Cxt.types (g + 1) J.group.own) (J.group.own.length + r.types.length) (i + J.group.own.length) =
     closing Φ r S F S.base r.types.length i := by
-  simp only [closing, group_role H hJ, show ¬ i + J.group.own.length < J.group.own.length by omega, ite_false, Nat.add_sub_cancel]
-  by_cases hi : i < r.types.length
-  · simp only [hi, show i + J.group.own.length < J.group.own.length + r.types.length by omega, ite_true]
-  · simp only [hi, show ¬ i + J.group.own.length < J.group.own.length + r.types.length by omega, ite_false]; congr 1; omega
+  grind [closing, group_role]
 
 theorem group_maps (T : Built Φ E D) (H' : Delivered (rules Φ E) D c r S F Ms Gs) {g : Nat} {J : DInst} (hJ : S.insts[g]? = some J) :
     SubEq X' r.params.length (blockOf Φ r S F).params.reverse (ctxOf r.params ((S.base ++ Cxt.types (g + 1) J.group.own).map Prod.fst))

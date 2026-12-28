@@ -33,14 +33,6 @@ theorem mapM_filterMap {α β : Type} {g : α → Option β} {l : List α} {r : 
     obtain ⟨b, h1, r', h2, rfl⟩ := h
     rw [List.filterMap_cons, h1, ih h2]
 
-theorem filterMap_names {α : Type} {g : Name → Option α} {nm : α → Name} {l : List Name}
-    (h : ∀ c ∈ l, ∃ a, g c = some a ∧ nm a = c) : (l.filterMap g).map nm = l := by
-  induction l with
-  | nil => rfl
-  | cons c l ih =>
-    obtain ⟨a, h1, h2⟩ := h c (.head _)
-    rw [List.filterMap_cons, h1, List.map_cons, h2, ih fun c hc => h c (.tail _ hc)]
-
 theorem filter_flatMap {τ α : Type} {id : τ → Name} {own : α → Name} {g : τ → List α} {ts : List τ}
     (hn : (ts.map id).Nodup) (ho : ∀ t ∈ ts, ∀ a ∈ g t, own a = id t) {t : τ} (ht : t ∈ ts) :
     (ts.flatMap g).filter (fun a => decide (own a = id t)) = g t := by
@@ -75,39 +67,18 @@ def Info.unsafe? : Info → Option Bool
 theorem File.safe_checked {f : File} {i : Info} (h : i ∈ f.safe) : i.unsafe? ≠ some true := by
   obtain ⟨d, _, h'⟩ := List.mem_flatMap.mp (File.mem_safe.mp h)
   clear h
-  cases d with
-  | «inductive» ts cs rs =>
-    simp only [Decl.infos, List.mem_append, List.mem_map, Prod.mk.injEq, Bool.not_eq_true', eq_comm (a := true)] at h'
-    rcases h' with (⟨t, _, h, rfl⟩ | ⟨t, _, h, rfl⟩) | ⟨t, _, h, rfl⟩ <;> simp [Info.unsafe?, h]
-  | _ => simp only [Decl.infos, List.mem_singleton, Prod.mk.injEq] at h'; rw [h'.2]; simp [Info.unsafe?]
+  cases d <;> simp_all [Decl.infos, Info.unsafe?] <;> grind [Decl.infos, Info.unsafe?]
 
 theorem File.IsTable.filled {f : File} {Φ : Table} (hP : f.IsTable Φ)
     (hF : ∀ t ∈ f.infos.filterMap (·.2.type?), t.flags.version = Φ.version) (hR : Repeats f.safe) {q : Name}
     {b : RawBlock} (h : (q, .block b) ∈ Φ.lines) : b.filled = b := by
-  obtain ⟨t, ht, hh, rfl, hb⟩ := hP.block_line h
-  simp only [blockOf, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hb
-  obtain ⟨types, h1, ctors, h2, rfl⟩ := hb
-  split at h2
-  rotate_left; · cases h2
-  next hall =>
-  obtain ⟨hnd, hall⟩ := hall
-  have type {c : Name} {u : IndType} (h : (f.look c).bind Info.type? = some u) : .type u ∈ f.safe ∧ u.name = c := by
-    obtain ⟨j, hj, hk⟩ := Option.bind_eq_some_iff.mp h
-    cases j <;> cases hk
-    exact hP.of_look hj
-  have ctor {c : Name} {u : Ctor} (h : (f.look c).bind Info.ctor? = some u) : .ctor u ∈ f.safe ∧ u.name = c := by
-    obtain ⟨j, hj, hk⟩ := Option.bind_eq_some_iff.mp h
-    cases j <;> cases hk
-    exact hP.of_look hj
-  have names : types.map (·.name) = t.all := mapM_map (fun c u h => (type h).2) h1
-  have safe : ∀ u ∈ types, .type u ∈ f.safe ∧ u.name ∈ t.all := fun u hu =>
-    ⟨by obtain ⟨c, _, h⟩ := (mapM_some h1).2 u hu; exact (type h).1, names ▸ List.mem_map_of_mem hu⟩
-  have head : types.head? = some t := by
-    cases types with
-    | nil => rw [← names] at hh; cases hh
-    | cons u ts =>
-      rw [← names] at hh
-      rw [List.head?_cons, Info.type.inj (hP.unique (safe u (.head _)).1 ht (Option.some.inj hh))]
+  obtain ⟨t, ht, rfl, H⟩ := hP.holding h
+  obtain ⟨types, ctors, recs⟩ := b
+  obtain ⟨head, names, hnd, hall, htype, h2, rfl⟩ := H
+  dsimp only at head names hall htype h2
+  have hh : t.all.head? = some t.name := by rw [← names, List.head?_map, head]; rfl
+  have ctor {c : Name} {u : Ctor} (h : (f.look c).bind Info.ctor? = some u) : .ctor u ∈ f.safe ∧ u.name = c := hP.of_look (Info.ctor?_eq.mp h)
+  have safe : ∀ u ∈ types, .type u ∈ f.safe ∧ u.name ∈ t.all := fun u hu => ⟨htype u hu, names ▸ List.mem_map_of_mem hu⟩
   let g : IndType → List Ctor := fun u => u.ctors.filterMap fun c => (f.look c).bind Info.ctor?
   have hc : ctors = types.flatMap g := by rw [mapM_filterMap h2, List.filterMap_flatMap]
   have part : ∀ u ∈ types, (g u).map (·.name) = u.ctors := fun u hu => filterMap_names fun c hc => by
@@ -162,9 +133,7 @@ theorem File.IsTable.filled {f : File} {Φ : Table} (hP : f.IsTable Φ)
     have s : k.isUnsafe = false := by simpa [Info.unsafe?] using File.safe_checked (ctor hc).1
     rw [← e1, ← e2, ← e3, ← e4, ← s]
   · obtain ⟨c, hc, h⟩ := List.mem_filterMap.mp hr
-    obtain ⟨j, hj, hk⟩ := Option.bind_eq_some_iff.mp h
-    cases j <;> cases hk
-    obtain ⟨h1, h2⟩ := hP.of_look hj
+    obtain ⟨h1, h2⟩ := hP.of_look (Info.recursor?_eq.mp h)
     have ⟨e1, e2, e3⟩ := hR.recr t r ht h1 hh (by rw [show r.name = c from h2]; exact hc)
     have s : r.isUnsafe = false := by simpa [Info.unsafe?] using File.safe_checked h1
     have rl : (r.rules.map fun x => ({ ctor := x.ctor, nfields := x.nfields, rhs := x.rhs } : Rule)) = r.rules := List.map_id' _

@@ -12,28 +12,9 @@ namespace OwnTheory
 
 open LeanRules LeanRules.Term
 open Lean (Name)
+open Inj TE
 
 universe u
-
-theorem unique_of_nodup {E : Env} (hn : (envNames E).Nodup) : UniqueNames E := by
-  intro k hk k' hk' e
-  obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hk
-  obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hk'
-  have h2 := List.pairwise_iff_getElem.1 hn
-  simp only [envNames, List.length_map, List.getElem_map] at h2
-  rcases Nat.lt_trichotomy i j with h | h | h
-  · exact (h2 i j hi hj h e).elim
-  · subst h; rfl
-  · exact (h2 j i hj hi h e.symm).elim
-
-theorem unique_types {E : Env} {B : Block} (hn : (envNames (.induct B :: E)).Nodup) : UniqueNames (Block.typesEnv E B) := by
-  refine unique_of_nodup ?_
-  rw [envNames_cons, List.nodup_append] at hn
-  rw [envNames, typesEnv_consts, List.map_append, List.nodup_append]
-  have h1 : declNames (.induct B) = B.typeConsts.map (·.name) ++ ((B.ctorConsts ++ B.recConsts).map (·.name)) := by
-    simp only [declNames, Decl.consts, List.map_append, List.append_assoc]
-  rw [h1, List.nodup_append] at hn
-  exact ⟨hn.1.1, hn.2.1, fun a ha b hb => hn.2.2 a (List.mem_append_left _ ha) b hb⟩
 
 /-- Family `i` of `B` is `g.{ls} Ds` for a type `g` of the block `B₀`. -/
 structure NestedAt (E : Env) (B : Block) (i : Nat) (f : Family) (ls : List Level) (Ds : List Term) (B₀ : Block) (g : Family) : Prop where
@@ -62,8 +43,9 @@ variable {E : Env} {B : Block}
 theorem names_mem {c : Name} {m : Nat} (h : Names E c m) : c ∈ envNames E :=
   let ⟨_, hk, e, _⟩ := h; e ▸ List.mem_map_of_mem hk
 
-theorem exists_frame (hE : LocEnv.{u} E) {o : Bool} (hB : B.OK o E) (hn : (envNames (.induct B :: E)).Nodup) : ∃ O, Frame E B O := by
-  have hL := block_loc hE hB hn
+theorem exists_frame {H : Name → Nat} {t : Nat} {Con : TyD → Prop} (hb : Blk H E B t Con) : ∃ O, Frame E B O := by
+  have hB := hb.ok
+  have hL := block_loc.{u} hb
   have hnest : ∀ (k : Nat) (f : Family), B.own.length ≤ k → B.fams[k]? = some f → ∃ ls Ds B₀ g, f.outer = some (ls, Ds) ∧ f ∈ B.nested ∧
       Block.NestedOK E B (B.own.length + (k - B.own.length)) f ls Ds B₀ g := fun k f hk hf => by
     rw [Block.fams, List.getElem?_append_right hk] at hf
@@ -71,7 +53,7 @@ theorem exists_frame (hE : LocEnv.{u} E) {o : Bool} (hB : B.OK o E) (hn : (envNa
     exact ⟨ls, Ds, B₀, g, h1, List.mem_of_getElem? hf, h2⟩
   let P : Nat → Term → Prop := fun k A => (k < B.own.length → A = .var (B.own.length - 1 - k)) ∧
     (∀ (f : Family) ls Ds, B.own.length ≤ k → B.fams[k]? = some f → f.outer = some (ls, Ds) →
-      ∃ Ds', A = apps (const f.name ls) Ds' ∧ Ds = Ds'.map (·.subst (argSub B.ownTypes))) ∧
+      ∃ Ds', A = apps (const f.name ls) Ds' ∧ Ds = Ds'.map (·.subst (pushes .var B.ownTypes))) ∧
     Consts (· ∈ envNames E) A
   obtain ⟨O, h1, h2⟩ : ∃ O : List Term, O.length = B.fams.length ∧ ∀ k A, O[k]? = some A → P k A := by
     refine exists_list fun k hk => ?_
@@ -81,14 +63,17 @@ theorem exists_frame (hE : LocEnv.{u} E) {o : Bool} (hB : B.OK o E) (hn : (envNa
       obtain ⟨ls, Ds, B₀, g, h1, hm, h2⟩ := hnest k _ h hf
       obtain ⟨Ds', h3, h4⟩ := h2.uniform
       refine ⟨apps (const B.fams[k].name ls) Ds', fun h' => by omega, fun f ls' Ds₁ _ hf' h1' => ?_, all_apps.2 ⟨?_, fun D hD => ?_⟩⟩
-      · cases hf.symm.trans hf'; cases h1.symm.trans h1'; exact ⟨Ds', rfl, h4⟩
+      · cases hf.symm.trans hf'; cases h1.symm.trans h1'; exact ⟨Ds', rfl, by simpa only [LeanRules.Term.instMany_eq] using h4⟩
       · exact mem_envNames h2.outer.1 (h2.inst.name.symm ▸ own_declNames h2.outer.2)
-      · obtain ⟨ls', Ds₁, h5, _, _, h6, _⟩ := hL.nested _ hm
-        cases h1.symm.trans h5
-        have h7 := h6 (D.instMany B.ownTypes) (h4 ▸ List.mem_map_of_mem hD)
+      · obtain ⟨ls', Ds₁, _, _, h5⟩ := hb.bj.nested _ hm
+        have h6 := (loc_typed.{u} (C := Names (Block.typesEnv E B)) (fun c h => ⟨c, typesEnv_consts ▸ h, rfl, rfl⟩) hb.r₁.cl h5.typed).1
+        cases h1.symm.trans h5.outer
+        rw [Family.at, h1] at h6
+        have h7 := (loc_apps.1 h6).2 (D.instMany B.ownTypes) (h4 ▸ List.mem_map_of_mem hD)
         refine All.mono (consts_not_mentions (All.of_subst (loc_consts h7)) (h3 D hD).1) (hc := fun c _ hc => ?_)
         obtain ⟨⟨m, hm⟩, h8⟩ := hc
-        obtain ⟨k', hk', rfl, _⟩ := typesEnv_names hm
+        obtain ⟨k', hk', rfl, _⟩ := hm
+        rw [typesEnv_consts] at hk'
         rcases List.mem_append.1 hk' with h | h
         · obtain ⟨f, hf, rfl⟩ := List.mem_map.1 h
           exact (h8 (List.mem_map_of_mem hf)).elim
@@ -170,7 +155,7 @@ noncomputable def groupNf (B₀ : Block) (ls : List Level) (Ds : List Term) : Li
 /-- The families of `B₀` at `ls`, `Ds` have a field whose type contains the nested family `i` of `B`, not only through `Ds`. -/
 def Creates (E : Env) (B : Block) (B₀ : Block) (ls : List Level) (Ds : List Term) (i : Nat) : Prop :=
   ∃ E₁ E₀ O, E = E₁ ++ .induct B₀ :: E₀ ∧ Frame E₀ B₀ O ∧ ∃ p a, FieldOf B₀ p a ∧
-    ¬ TLits (Atom B) (· ≠ i) p (upn p (argSub (groupNf B₀ ls Ds))) ((tmpl B₀ O p a.type).instL ls).nf
+    ¬ TLits (Atom B) (· ≠ i) p (upn p (pushes .var (groupNf B₀ ls Ds))) ((tmpl B₀ O p a.type).instL ls).nf
 
 def Created (E : Env) (B : Block) (Live : Nat → Prop) (j i : Nat) : Prop :=
   Live i ∧ ∃ f ls Ds B₀ g, NestedAt E B j f ls Ds B₀ g ∧ Creates E B B₀ ls Ds i

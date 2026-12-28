@@ -194,7 +194,8 @@ theorem exact_ok (hI : Inv m G B) (hme : rd m .gl 9 = I) (ht : G.term t = some t
       have S₃ : ∀ F sp, SI m₂ G₁ B m₃ G₁ F sp := fun F sp => .all (fun F => Q₃.step I₂ I₃ F) ap
       have emk₃ : rd m₃ .mk t = rd m .mk t := (Q₃.same .mk (by decide) _).trans emk
       have v₃ : vsp m₃ = vsp m := (S₃ 0 0).step.vsp.trans v₂
-      obtain ⟨hs, hfr⟩ := hp (by rw [emk₃]; exact hw)
+      have hs := fun j (hj : j < setLen m₃ t) => (hp (by rw [emk₃]; exact hw)).word hj
+      have hfr := (hp (by rw [emk₃]; exact hw)).1
       have ff := setEnd_lt m₃
       refine wp_seq (wp_set ?_)
       generalize hl₁ : set (set l 8 a) 9 _ = l₁
@@ -206,7 +207,7 @@ theorem exact_ok (hI : Inv m G B) (hme : rd m .gl 9 = I) (ht : G.term t = some t
       refine wp_words (tt := tt) (X := inferX X) (J := NodeLaid B m₃ G₁ tt E τ K c₀ l₁) (A := a) (N := setLen m₃ t) (by decide) (by omega)
         (setLen_le t) (fun p m' l' c => ⟨(c.2.2.1 8 (by decide) (by decide) (by decide) (by decide) (by decide)).trans h8,
           (c.2.2.1 9 (by decide) (by decide) (by decide) (by decide) (by decide)).trans h9, fun i hi => by
-            rw [c.2.1 .xw (by decide)]; exact hs i hi⟩) NodeLaid.gap
+            rw [wordAt_congr (c.2.1 .xw (by decide))]; exact hs i hi⟩) NodeLaid.gap
         (fun p m' l' v c => ⟨c.free _ _ _ _ _ (.inl rfl), c.free _ _ _ _ _ (.inr (.inr rfl)), c.free _ _ _ _ _ (.inr (.inl rfl))⟩)
         (fun k _ y c m' l' h1 h2 h3 h4 h5 h6 h7 => ?_) ?_ fun m' l' c => ?_
       · have := setLen_le (m := m₃) t

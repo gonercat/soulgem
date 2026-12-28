@@ -31,10 +31,7 @@ theorem own_unique {E : Env} (hn : (envNames E).Nodup) {B₀ : Block} (h : .indu
   simp only [Block.names, List.length_map, List.getElem_map] at h1
   obtain ⟨a, ha, rfl⟩ := List.getElem_of_mem hg
   obtain ⟨b, hb, rfl⟩ := List.getElem_of_mem hg'
-  rcases Nat.lt_trichotomy a b with h | h | h
-  · exact (h1 a b ha hb h e).elim
-  · subst h; rfl
-  · exact (h1 b a hb ha h e.symm).elim
+  grind
 
 theorem groupArgs_nf {B₀ : Block} {ls : List Level} {Ds : List Term} : (groupArgs B₀ ls Ds).map Term.nf = groupNf B₀ ls Ds := by
   rw [groupNf, groupArgs, groupArgs, List.map_append, List.map_map]
@@ -65,7 +62,7 @@ variable {M : Model.{u}}
 
 theorem tele_congr {I I' : Itp M} {v v' : Nat → Nat} {Δ Δ' : Tele} (hl : Δ.length = Δ'.length) {ρ ρ' : Nat → M.V}
     (h : ∀ (i : Nat) (A A' : Term) (ys : List M.V), Δ[i]? = some A → Δ'[i]? = some A' → ys.length = i →
-      val I v A (ext ρ ys) = val I' v' A' (ext ρ' ys)) :
+      val I v A (pushes ρ ys) = val I' v' A' (pushes ρ' ys)) :
     (∀ C, piT I v ρ Δ C = piT I' v' ρ' Δ' C) ∧ (∀ g, lamT I v ρ Δ g = lamT I' v' ρ' Δ' g) ∧ ∀ xs, TelSat I v ρ Δ xs ↔ TelSat I' v' ρ' Δ' xs := by
   induction Δ generalizing Δ' ρ ρ' with
   | nil => cases Δ' with
@@ -75,7 +72,7 @@ theorem tele_congr {I I' : Itp M} {v v' : Nat → Nat} {Δ Δ' : Tele} (hl : Δ.
     | nil => cases hl
     | cons A' Δ' =>
       have h0 := h 0 A A' [] rfl rfl rfl
-      have ih' x := ih (Nat.succ.inj hl) (ρ := cons x ρ) (ρ' := cons x ρ') fun i B B' ys h1 h2 h3 =>
+      have ih' x := ih (Nat.succ.inj hl) (ρ := push x ρ) (ρ' := push x ρ') fun i B B' ys h1 h2 h3 =>
         h (i + 1) B B' (x :: ys) h1 h2 (congrArg _ h3)
       refine ⟨fun C => Pi_congr h0 fun x _ => (ih' x).1 _, fun g => Lam_congr h0 fun x _ => (ih' x).2.1 _, fun xs => ?_⟩
       refine exists_congr fun x => exists_congr fun ys => and_congr_right fun _ => and_congr ?_ ((ih' x).2.2 ys)
@@ -172,10 +169,10 @@ theorem reals_ok : FamOK I v B ρ (reals B I v ρ) := by
 
 theorem reals_ctor {j k : Nat} {f : Family} {c : Ctor} {fs : List M.V} (hj : B.own.length ≤ j) (hf : B.fams[j]? = some f) (hc : f.ctors[k]? = some c)
     (hfs : FieldsSat I v ρ (reals B I v ρ) c c.fields.length fs) :
-    ctorVal v B k fs ∈ aps (val I v (f.at B f.name) ρ) (c.indices.map (val I v · (ext ρ fs))) ∧
+    ctorVal v B k fs ∈ aps (val I v (f.at B f.name) ρ) (c.indices.map (val I v · (pushes ρ fs))) ∧
       aps (val I v (f.at B c.name) ρ) fs = ctorVal v B k fs := by
   obtain ⟨ls, Ds, B₀, g, hN⟩ := nestedAt hs.ok hs.nodup hs.own hj hf
-  obtain ⟨h1, h2, h3⟩ := (hs.cont hN).real.live ⟨_, hs.sem.target hf hc (reals_ok hs) hfs⟩
+  obtain ⟨h1, h2, h3⟩ := (hs.cont hN).real.live
   obtain ⟨c₁, hc₁⟩ := famAt_ctor (Setup.famAt hN) hc
   obtain ⟨k₁, hk₁⟩ := List.getElem?_of_mem hN.ok.outer.2
   exact real_ctor reals_vals (Setup.famAt hN) (own_get hk₁) h2 h3 hc hc₁ h1 hfs

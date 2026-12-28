@@ -1,6 +1,6 @@
 module
 
-public import Soulgem.Rules.Truth.ConstLoc
+public import Soulgem.Rules.Truth.BlockLoc
 
 /-! Types of the generated constants and the computation rules, in the model. -/
 
@@ -20,7 +20,7 @@ variable {M : Model.{u}} {I : Itp M} {v : Nat → Nat}
 theorem aps_append {f : M.V} {xs ys : List M.V} : aps f (xs ++ ys) = aps (aps f xs) ys := List.foldl_append
 
 theorem piT_append {Δ Δ' : Tele} {ρ : Nat → M.V} {B : List M.V → M.V} : piT I v ρ (Δ ++ Δ') B =
-    piT I v ρ Δ fun xs => piT I v (ext ρ xs) Δ' fun ys => B (xs ++ ys) := by
+    piT I v ρ Δ fun xs => piT I v (pushes ρ xs) Δ' fun ys => B (xs ++ ys) := by
   induction Δ generalizing ρ B with
   | nil => rfl
   | cons A Δ ih => exact Pi_congr rfl fun x _ => ih
@@ -37,17 +37,17 @@ variable {ρ : Nat → M.V} {Xs fs hs : List M.V} {X K p s : Nat} (hX : X = Xs.l
 include hX hK hp hs'
 
 theorem val_move {t : Term} {e : Nat} {ys : List M.V} (he : e = ys.length) :
-    val I v (Block.move X K p s e t) (ext (ext (ext (ext ρ Xs) fs) hs) ys) = val I v t (ext (ext ρ (fs.take p)) ys) := by
-  have h1 : ext (ext (ext ρ Xs) fs) hs = ext (ext (ext ρ Xs) (fs.take p)) (fs.drop p ++ hs) := by
-    rw [← ext_append, ← ext_append (xs := fs.take p), ← List.append_assoc, List.take_append_drop]
+    val I v (Block.move X K p s e t) (pushes (pushes (pushes (pushes ρ Xs) fs) hs) ys) = val I v t (pushes (pushes ρ (fs.take p)) ys) := by
+  have h1 : pushes (pushes (pushes ρ Xs) fs) hs = pushes (pushes (pushes ρ Xs) (fs.take p)) (fs.drop p ++ hs) := by
+    rw [← pushes_append, ← pushes_append (as := fs.take p), ← List.append_assoc, List.take_append_drop]
   rw [Block.move, h1, val_shift_ext (by simp only [List.length_append, List.length_drop]; omega) he,
-    ← ext_append, val_shift_ext hX (by simp only [List.length_append, List.length_take]; omega), ext_append]
+    ← pushes_append, val_shift_ext hX (by simp only [List.length_append, List.length_take]; omega), pushes_append]
 
 theorem moveT_aux {γ : Tele} : ∀ {ys : List M.V} {B : List M.V → M.V},
-    piT I v (ext (ext (ext (ext ρ Xs) fs) hs) ys) (γ.mapIdx fun e t => Block.move X K p s (ys.length + e) t) B =
-      piT I v (ext (ext ρ (fs.take p)) ys) γ B ∧
-    lamT I v (ext (ext (ext (ext ρ Xs) fs) hs) ys) (γ.mapIdx fun e t => Block.move X K p s (ys.length + e) t) B =
-      lamT I v (ext (ext ρ (fs.take p)) ys) γ B := by
+    piT I v (pushes (pushes (pushes (pushes ρ Xs) fs) hs) ys) (γ.mapIdx fun e t => Block.move X K p s (ys.length + e) t) B =
+      piT I v (pushes (pushes ρ (fs.take p)) ys) γ B ∧
+    lamT I v (pushes (pushes (pushes (pushes ρ Xs) fs) hs) ys) (γ.mapIdx fun e t => Block.move X K p s (ys.length + e) t) B =
+      lamT I v (pushes (pushes ρ (fs.take p)) ys) γ B := by
   induction γ with
   | nil => exact ⟨rfl, rfl⟩
   | cons A γ ih =>
@@ -60,22 +60,22 @@ theorem moveT_aux {γ : Tele} : ∀ {ys : List M.V} {B : List M.V → M.V},
     have hA := val_move (I := I) (v := v) (ρ := ρ) (t := A) hX hK hp hs' (ys := ys) rfl
     refine ⟨Pi_congr hA fun x _ => ?_, Lam_congr hA fun x _ => ?_⟩
     · have := (ih (ys := ys ++ [x]) (B := fun xs => B (x :: xs))).1
-      rw [← ext_snoc, ← ext_snoc] at this
+      rw [pushes_concat, pushes_concat] at this
       simp only [List.length_append, List.length_singleton] at this e
       rw [e]; exact this
     · have := (ih (ys := ys ++ [x]) (B := fun xs => B (x :: xs))).2
-      rw [← ext_snoc, ← ext_snoc] at this
+      rw [pushes_concat, pushes_concat] at this
       simp only [List.length_append, List.length_singleton] at this e
       rw [e]; exact this
 
-theorem piT_move {γ : Tele} {B : List M.V → M.V} : piT I v (ext (ext (ext ρ Xs) fs) hs) (γ.mapIdx (Block.move X K p s)) B =
-    piT I v (ext ρ (fs.take p)) γ B := by
+theorem piT_move {γ : Tele} {B : List M.V → M.V} : piT I v (pushes (pushes (pushes ρ Xs) fs) hs) (γ.mapIdx (Block.move X K p s)) B =
+    piT I v (pushes ρ (fs.take p)) γ B := by
   have := (moveT_aux (I := I) (v := v) (ρ := ρ) hX hK hp hs' (γ := γ) (ys := []) (B := B)).1
   simp only [List.length_nil, Nat.zero_add] at this
   exact this
 
-theorem lamT_move {γ : Tele} {B : List M.V → M.V} : lamT I v (ext (ext (ext ρ Xs) fs) hs) (γ.mapIdx (Block.move X K p s)) B =
-    lamT I v (ext ρ (fs.take p)) γ B := by
+theorem lamT_move {γ : Tele} {B : List M.V → M.V} : lamT I v (pushes (pushes (pushes ρ Xs) fs) hs) (γ.mapIdx (Block.move X K p s)) B =
+    lamT I v (pushes ρ (fs.take p)) γ B := by
   have := (moveT_aux (I := I) (v := v) (ρ := ρ) hX hK hp hs' (γ := γ) (ys := []) (B := B)).2
   simp only [List.length_nil, Nat.zero_add] at this
   exact this
@@ -89,14 +89,14 @@ noncomputable def famVal (I : Itp M) (v : Nat → Nat) (B : Block) (ρ : Nat →
 theorem val_close_of {B : Block} {ρ : Nat → M.V} {Fs : List M.V} (hF : Fs.length = B.fams.length)
     (hf : ∀ (j : Nat) (f : Family), B.fams[j]? = some f → Fs[j]? = some (val I v (f.at B f.name) ρ))
     {A : Term} {fs : List M.V} {p : Nat} (hp : p = fs.length) :
-    val I v (B.close p A) (ext ρ fs) = val I v A (ext (ext ρ Fs) fs) := by
+    val I v (B.close p A) (pushes ρ fs) = val I v A (pushes (pushes ρ Fs) fs) := by
   subst hp
   rw [Block.close, val_subst]
   congr 1; funext i
   split
-  · exact ext_lt ‹_›
+  · exact pushes_base ‹_›
   · obtain ⟨m, rfl⟩ : ∃ m, i = m + fs.length := ⟨i - fs.length, by omega⟩
-    rw [ext_ge, Nat.add_sub_cancel]
+    rw [pushes_add, Nat.add_sub_cancel]
     by_cases hm : m < B.fams.length
     · have hj : B.fams.length - 1 - m < B.fams.length := by omega
       rw [List.getElem?_eq_getElem hj]
@@ -105,13 +105,10 @@ theorem val_close_of {B : Block} {ρ : Nat → M.V} {Fs : List M.V} (hF : Fs.len
       exact (val_var_get (I := I) (v := v) (ys := []) (hf _ _ (List.getElem?_eq_getElem hj))
         (by simp only [List.length_nil]; omega)).symm
     · obtain ⟨m, rfl⟩ : ∃ m', m = m' + B.fams.length := ⟨m - B.fams.length, by omega⟩
-      have hr : ext ρ Fs (m + B.fams.length) = ρ m := by rw [← hF, ext_ge]
-      have hl : val I v (.var (m + B.fams.length + fs.length - B.fams.length)) (ext ρ fs) = ρ m := by
-        rw [show m + B.fams.length + fs.length - B.fams.length = m + fs.length by omega]; exact ext_ge
-      rw [hr]
-      split
-      · rw [ite_eq_right (by omega)]; exact hl
-      · exact hl
+      have hr : pushes ρ Fs (m + B.fams.length) = ρ m := by rw [← hF, pushes_add]
+      have hl : val I v (.var (m + B.fams.length + fs.length - B.fams.length)) (pushes ρ fs) = ρ m := by
+        rw [show m + B.fams.length + fs.length - B.fams.length = m + fs.length by omega]; exact pushes_add
+      grind
 
 /-- The constants of the block and of its nested occurrences have the intended values at the parameters `ρ`. -/
 structure AtOK (I : Itp M) (v : Nat → Nat) (B : Block) (ρ : Nat → M.V) : Prop where
@@ -123,7 +120,7 @@ variable {B : Block} {ρ : Nat → M.V} (h : BlockSem I v B ρ)
 
 theorem val_close (hf : ∀ (j : Nat) (f : Family), B.fams[j]? = some f → val I v (f.at B f.name) ρ = famVal I v B ρ j f)
     {A : Term} {fs : List M.V} {p : Nat} (hp : p = fs.length) :
-    val I v (B.close p A) (ext ρ fs) = val I v A (ext (ext ρ (famVals I v B ρ (Ind I v B ρ))) fs) :=
+    val I v (B.close p A) (pushes ρ fs) = val I v A (pushes (pushes ρ (famVals I v B ρ (Ind I v B ρ))) fs) :=
   val_close_of (by simp only [famVals, List.length_mapIdx]) (fun j f hj => (famVals_get hj).trans (congrArg some (hf j f hj).symm)) hp
 
 section
@@ -137,11 +134,7 @@ theorem types_sat {c : Ctor} {fs : List M.V} : TelSat I v ρ (B.types c) fs ↔
   refine and_congr_right fun hl => forall_congr' fun p => ⟨fun h1 a x hp ha hx => ?_, fun h1 A x hA' hx => ?_⟩
   · rw [← val_close hA (p := p) (by rw [List.length_take]; omega)]
     exact h1 _ x (by simp only [Block.types, List.getElem?_mapIdx, ha, Option.map_some]) hx
-  · simp only [Block.types, List.getElem?_mapIdx, Option.map_eq_some_iff] at hA'
-    obtain ⟨a, ha, rfl⟩ := hA'
-    have hp := (List.getElem?_eq_some_iff.1 ha).1
-    rw [val_close hA (by rw [List.length_take]; omega)]
-    exact h1 a x hp ha hx
+  grind [Block.types, val_close]
 
 theorem types_ty {j k : Nat} {f : Family} {c : Ctor} (hf : B.fams[j]? = some f) (hc : f.ctors[k]? = some c) :
     TelTy I v ρ (B.types c) := by
@@ -167,7 +160,7 @@ theorem fam_app {j : Nat} {f : Family} (hf : B.fams[j]? = some f) {xs : List M.V
   rw [hA.fam j f hf]; exact aps_fam h (good_ind h) hf hx
 
 theorem ctor_type {j k : Nat} {f : Family} {c : Ctor} (hf : B.fams[j]? = some f) (hc : f.ctors[k]? = some c) :
-    val I v (B.ctorType f c) ρ = piT I v ρ (B.types c) fun fs => coll (Ind I v B ρ j (c.indices.map (val I v · (ext ρ fs)))) := by
+    val I v (B.ctorType f c) ρ = piT I v ρ (B.types c) fun fs => coll (Ind I v B ρ j (c.indices.map (val I v · (pushes ρ fs)))) := by
   rw [Block.ctorType, val_pis]
   refine piT_congr fun fs hs => ?_
   rw [val_apps, val_shift_ext0 (by rw [hs.length, types_length])]
@@ -184,8 +177,8 @@ theorem mem_coll_ind {j : Nat} {f : Family} (hf : B.fams[j]? = some f) {xs : Lis
 omit hA in
 theorem mk_rule {j k : Nat} {f : Family} {c : Ctor} (hf : B.fams[j]? = some f) (hc : f.ctors[k]? = some c)
     {fs : List M.V} (hs : FieldsSat I v ρ (famVals I v B ρ (Ind I v B ρ)) c c.fields.length fs) :
-    Rule I v B ρ (Ind I v B ρ) j k f c fs (c.indices.map (val I v · (ext ρ fs))) (ctorVal v B k fs) ∧
-      TelSat I v ρ f.indices (c.indices.map (val I v · (ext ρ fs))) :=
+    Rule I v B ρ (Ind I v B ρ) j k f c fs (c.indices.map (val I v · (pushes ρ fs))) (ctorVal v B k fs) ∧
+      TelSat I v ρ f.indices (c.indices.map (val I v · (pushes ρ fs))) :=
   ⟨⟨hf, hc, hs, rfl, rfl⟩, h.target hf hc (famOK_famVals h (good_ind h)) hs⟩
 
 theorem ctor_mem {j k : Nat} {f : Family} {c : Ctor} (hf : B.fams[j]? = some f) (hc : f.ctors[k]? = some c) :
@@ -199,7 +192,7 @@ theorem ctor_mem {j k : Nat} {f : Family} {c : Ctor} (hf : B.fams[j]? = some f) 
 /-! ### Motives and minor premises -/
 
 theorem motive_val {j : Nat} {f : Family} (hf : B.fams[j]? = some f) {A : Term} (hA' : B.motives[j]? = some A)
-    {Cs : List M.V} (hl : Cs.length = j) : val I v A (ext ρ Cs) =
+    {Cs : List M.V} (hl : Cs.length = j) : val I v A (pushes ρ Cs) =
       piT I v ρ f.indices fun xs => Pi (coll (Ind I v B ρ j xs)) fun _ => U (B.motiveLevel.eval v) := by
   simp only [Block.motives, List.getElem?_mapIdx, hf, Option.map_some, Option.some.injEq] at hA'
   subst hA'
@@ -207,7 +200,7 @@ theorem motive_val {j : Nat} {f : Family} (hf : B.fams[j]? = some f) {A : Term} 
   rw [hl] at e
   rw [val_pis, piT_append]
   refine (e _).trans (piT_congr fun xs hx => Pi_congr ?_ fun _ _ => rfl)
-  rw [val_apps, val_vars0 hx.length.symm, ← ext_append, val_shift_ext0 (by simp only [List.length_append]; have := hx.length; omega)]
+  rw [val_apps, val_vars0 hx.length.symm, ← pushes_append, val_shift_ext0 (by simp only [List.length_append]; have := hx.length; omega)]
   exact fam_app h hA hf hx
 
 variable (hN : B.motiveLevel.eval v + 2 ≤ M.N)
@@ -243,8 +236,8 @@ variable {Cs : List M.V} (hC : TelSat I v ρ B.motives Cs)
 
 /-- The type of the induction hypothesis for field `p`. -/
 noncomputable def ihType (I : Itp M) (v : Nat → Nat) (ρ : Nat → M.V) (Cs fs : List M.V) (r : Nat × Tele × Nat × List Term) : M.V :=
-  piT I v (ext ρ (fs.take r.1)) r.2.1 fun ys =>
-    aps (Cs[r.2.2.1]?.getD empty) (r.2.2.2.map (val I v · (ext (ext ρ (fs.take r.1)) ys)) ++ [aps (fs[r.1]?.getD empty) ys])
+  piT I v (pushes ρ (fs.take r.1)) r.2.1 fun ys =>
+    aps (Cs[r.2.2.1]?.getD empty) (r.2.2.2.map (val I v · (pushes (pushes ρ (fs.take r.1)) ys)) ++ [aps (fs[r.1]?.getD empty) ys])
 
 def ihTele (B : Block) (q : Nat) (c : Ctor) : Tele :=
   let n := B.fams.length
@@ -262,7 +255,7 @@ omit hN
 theorem ih_val {j k q : Nat} {f : Family} {c : Ctor} (hf : B.fams[j]? = some f) (hc : f.ctors[k]? = some c)
     {ms fs hs : List M.V} (hq : ms.length = q) (hl : fs.length = c.fields.length) {A : Term}
     {r : Nat × Tele × Nat × List Term} (hr : c.recs[hs.length]? = some r) (hA' : (ihTele B q c)[hs.length]? = some A) :
-    val I v A (ext (ext (ext ρ (Cs ++ ms)) fs) hs) = ihType I v ρ Cs fs r := by
+    val I v A (pushes (pushes (pushes ρ (Cs ++ ms)) fs) hs) = ihType I v ρ Cs fs r := by
   obtain ⟨p, γ, j', is⟩ := r
   simp only [ihTele, List.getElem?_mapIdx, hr, Option.map_some, Option.some.injEq] at hA'
   subst hA'
@@ -276,14 +269,14 @@ theorem ih_val {j k q : Nat} {f : Family} {c : Ctor} (hf : B.fams[j]? = some f) 
   rw [val_apps, List.map_append, List.map_map]
   have hyl := hy.length
   have e1 : val I v (.var (γ.length + hs.length + c.fields.length + q + (B.fams.length - 1 - j')))
-      (ext (ext (ext (ext ρ (Cs ++ ms)) fs) hs) ys) = Cs[j']?.getD empty := by
-    rw [ext_append, ← ext_append (xs := fs), ← ext_append (xs := fs ++ hs), ← ext_append (xs := ms)]
+      (pushes (pushes (pushes (pushes ρ (Cs ++ ms)) fs) hs) ys) = Cs[j']?.getD empty := by
+    rw [pushes_append, ← pushes_append (as := fs), ← pushes_append (as := fs ++ hs), ← pushes_append (as := ms)]
     refine val_var_get (i := j') ?_ ?_
     · rw [List.getElem?_eq_getElem (by omega)]; rfl
     · simp only [List.length_append]; omega
   have e2 : val I v (.var (γ.length + hs.length + (c.fields.length - 1 - p)))
-      (ext (ext (ext (ext ρ (Cs ++ ms)) fs) hs) ys) = fs[p]?.getD empty := by
-    rw [← ext_append (xs := hs)]
+      (pushes (pushes (pushes (pushes ρ (Cs ++ ms)) fs) hs) ys) = fs[p]?.getD empty := by
+    rw [← pushes_append (as := hs)]
     refine val_var_get (i := p) ?_ ?_
     · rw [List.getElem?_eq_getElem (by omega)]; rfl
     · simp only [List.length_append]; omega
@@ -294,22 +287,22 @@ theorem ih_val {j k q : Nat} {f : Family} {c : Ctor} (hf : B.fams[j]? = some f) 
     rw [val_apps, e2, val_vars0 hyl.symm]
 
 theorem minor_val {j k q : Nat} {f : Family} {c : Ctor} (hf : B.fams[j]? = some f) (hc : f.ctors[k]? = some c)
-    {ms : List M.V} (hq : ms.length = q) : val I v (B.minor q j f c) (ext (ext ρ Cs) ms) =
-      piT I v ρ (B.types c) fun fs => piT I v (ext (ext ρ (Cs ++ ms)) fs) (ihTele B q c) fun _ =>
-        aps (Cs[j]?.getD empty) (c.indices.map (val I v · (ext ρ fs)) ++ [ctorVal v B k fs]) := by
+    {ms : List M.V} (hq : ms.length = q) : val I v (B.minor q j f c) (pushes (pushes ρ Cs) ms) =
+      piT I v ρ (B.types c) fun fs => piT I v (pushes (pushes ρ (Cs ++ ms)) fs) (ihTele B q c) fun _ =>
+        aps (Cs[j]?.getD empty) (c.indices.map (val I v · (pushes ρ fs)) ++ [ctorVal v B k fs]) := by
   have hCl := (motives_sat h hA hC).1
   have hj := (List.getElem?_eq_some_iff.1 hf).1
   have hX : B.fams.length + q = (Cs ++ ms).length := by rw [List.length_append]; omega
   have e B' := piT_shift (I := I) (v := v) (ρ := ρ) (xs := Cs ++ ms) (ys := []) (Δ := B.types c) (B := B')
   rw [← hX] at e
-  rw [← ext_append, Block.minor, val_pis, piT_append]
+  rw [← pushes_append, Block.minor, val_pis, piT_append]
   refine (e _).trans (piT_congr fun fs hs => piT_congr fun hs' hs'' => ?_)
   have hl : fs.length = c.fields.length := hs.length.trans types_length
   have hR : hs'.length = c.recs.length := hs''.length.trans (by simp only [List.length_mapIdx])
-  rw [val_apps, List.map_append, List.map_map, ext_append]
+  rw [val_apps, List.map_append, List.map_map, pushes_append]
   have e1 : val I v (.var (c.recs.length + c.fields.length + q + (B.fams.length - 1 - j)))
-      (ext (ext (ext ρ (Cs ++ ms)) fs) hs') = Cs[j]?.getD empty := by
-    rw [ext_append, ← ext_append (xs := fs), ← ext_append (xs := ms)]
+      (pushes (pushes (pushes ρ (Cs ++ ms)) fs) hs') = Cs[j]?.getD empty := by
+    rw [pushes_append, ← pushes_append (as := fs), ← pushes_append (as := ms)]
     refine val_var_get (i := j) ?_ ?_
     · rw [List.getElem?_eq_getElem (by omega)]; rfl
     · simp only [List.length_append]; omega
@@ -319,7 +312,7 @@ theorem minor_val {j k q : Nat} {f : Family} {c : Ctor} (hf : B.fams[j]? = some 
     rw [← hl, List.take_length] at this
     rw [← hl]; exact this
   · simp only [List.map_cons, List.map_nil]
-    rw [val_apps, val_vars hl.symm hR.symm, ← ext_append, ← ext_append,
+    rw [val_apps, val_vars hl.symm hR.symm, ← pushes_append, ← pushes_append,
       val_shift_ext0 (by simp only [List.length_append]; omega)]
     exact congrArg (· :: []) (hA.ctor (mk_rule h hf hc ((types_sat hA.fam).1 hs)).1)
 end

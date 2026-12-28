@@ -26,18 +26,9 @@ theorem mL_rec {B : Block} : B.recLevels.map (·.inst (mL B)) = Level.params B.r
   unfold Block.recLevels mL Block.recUnivs
   split
   · refine List.ext_getElem (by simp [Level.params]) fun i h h' => ?_
-    cases i with
-    | zero => simp [mfl, Level.params, Level.inst]
-    | succ i =>
-      have hi : i < B.univs := by simpa [Level.params] using h
-      have : (mfl B.univs)[i]? = some (.param (i + 1)) := by
-        rw [mfl, List.getElem?_append_left (by simpa using hi)]; simp [hi]
-      simp [Level.params, Level.inst, this]
+    cases i <;> grind [mfl, Level.params, Level.inst]
   · refine List.ext_getElem (by simp [Level.params]) fun i h h' => ?_
     simp only [List.getElem_map]; exact inst_params
-
-theorem instL_wk {t : Term} {k : Nat} {ls : List Level} : (t.subst (wk k)).instL ls = (t.instL ls).subst (wk k) := by rw [LeanRules.Term.instL_subst]; rfl
-theorem lst_instL {k : Nat} {ls : List Level} : (lst .var k).map (·.instL ls) = lst .var k := by simp only [lst, List.map_map]; rfl
 
 theorem mL_len {B : Block} : (mL B).length = B.recUnivs := by
   unfold mL Block.recUnivs; split
@@ -46,7 +37,7 @@ theorem mL_len {B : Block} : (mL B).length = B.recUnivs := by
 theorem mL_sc {B : Block} : ∀ l ∈ mL B, l.Scoped B.recUnivs := by
   unfold mL Block.recUnivs; split
   · exact mf_scoped
-  · exact scoped_params
+  · exact Level.params_scoped
 theorem mL_fits {B : Block} {M : Nat} : Fits M M (mL B) := fits_param (Nat.le_refl _) fun l hl => by
   unfold mL at hl; split at hl
   · rcases List.mem_append.1 hl with h | h
@@ -79,7 +70,7 @@ end
 section
 variable {E : Sig} {n : Nat}
 
-theorem _root_.Inj.Args.telS' {Γ : Ctx} {Δ : Tele} {as as' : List Term} : ∀ {ρ σ : Nat → Term}, Args E n Γ σ (TE.telS ρ Δ) as as' → Args E n Γ (cmp ρ σ) Δ as as' := by
+theorem _root_.Inj.Args.telS' {Γ : Ctx} {Δ : Tele} {as as' : List Term} : ∀ {ρ σ : Nat → Term}, Args E n Γ σ (LeanRules.Term.telS ρ Δ) as as' → Args E n Γ (cmp ρ σ) Δ as as' := by
   induction Δ generalizing as as' with
   | nil => intro _ _ h; cases as <;> cases as' <;> first | trivial | exact h.elim
   | cons A Δ ih =>

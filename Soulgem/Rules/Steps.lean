@@ -85,7 +85,7 @@ theorem const_args {c : LeanRules.Const} (hc : c ∈ E.consts) {Δ : Tele} {C : 
     (h : J E n Γ (apps (.const c.name ls) as) (apps (.const c.name ls) as) T) :
     LvOK E n c ls ∧ J E n Γ (.const c.name ls) (.const c.name ls) ((pis (Tele.instL Δ ls) (C.instL ls)).subst .var) ∧ Args E n Γ .var (Tele.instL Δ ls) as as := by
   obtain ⟨h1, h2⟩ := head_const R hΓ hc h
-  rw [e, pis_instL, ← subst_var (t := pis _ _)] at h2
+  rw [e, LeanRules.Term.instL_pis, ← subst_var (t := pis _ _)] at h2
   exact ⟨h1, h2, R.good.args_of hΓ h2 h (.inl <| by simpa [Tele.instL] using hl)⟩
 
 theorem head_pi {f A C : Term} : ∀ {as : List Term}, J E n Γ (apps f as) (apps f as) (.pi A C) → ∃ A' C', J E n Γ f f (.pi A' C')
@@ -187,7 +187,7 @@ theorem iota_step {ls lc : List Level} {v : Nat → Nat} {M₀ : Nat} (h : RuleA
     · exact vars_last (σ := pushes .var xs) (as := []) (fun i => by rfl) hj
   have m1 : J E n Γ m m (apps (.const Q.T.name (Q.lv ls)) (Ds ++ is)) := by
     have := am.1; rwa [maj is hi] at this
-  obtain ⟨_, tm⟩ := ((m1.regular hE hΓ).1).ty fun _ => TE.apps_ne_sort fun _ => Term.noConfusion
+  obtain ⟨_, tm⟩ := ((m1.regular hE hΓ).1).ty fun _ => apps_ne (by simp) (by simp)
   have m2 := at_type R hΓ hm m1
   -- the constructor at its own levels and parameters
   have hqb : (qs ++ bs).length = r.C.tele.length := (ctor_arity R hΓ (hCT ▸ hT) hc hT (self_right R hΓ m2)).trans List.length_append.symm
@@ -344,13 +344,13 @@ theorem ctor_elem (hc : C.const ∈ E.consts) (hT : C.T.const ∈ E.consts) {ls 
   have h1 := (J.lv (n := n) hE R.typed.sig.lev hf.len hf.sc hf.sc .rfl hf.fit (Γ := []) trivial h).anywhere hE (Γ := Γ)
   have h2 : J E n Γ (.const C.name ls) (.const C.name ls) (C.const.type.instL ls) := .const hc hf.len hf.sc hf.sc .rfl hf.fit h1
   have e : C.const.type.instL ls = (pis (C.T.params.map (·.instL ls)) ((pis C.fields C.res).instL ls)).subst .var := by
-    rw [subst_var, ← pis_instL]; exact congrArg (Term.instL ls) List.foldr_append
+    rw [subst_var, ← LeanRules.Term.instL_pis]; exact congrArg (Term.instL ls) List.foldr_append
   rw [e] at h2
   have h3 := apps_ty hE hΓ h2 a1
   refine ⟨_, h3, (h3.regular hE hΓ).1.ty fun l => ?_⟩
-  rw [pis_instL, TE.pis_subst, res_levels hf.len, subst_apps]
+  rw [LeanRules.Term.instL_pis, subst_pis, res_levels hf.len, subst_apps]
   cases C.fields with
-  | nil => exact TE.apps_ne_sort (fun _ => Term.noConfusion)
+  | nil => exact apps_ne (by simp [subst]) (by simp)
   | cons => exact Term.noConfusion
 end
 
@@ -406,11 +406,11 @@ theorem block_iota {B : LeanRules.Block} (hB : .induct B ∈ V) {q j : Nat} {f :
   have hn : c₀.name = c.name := ((h.ctor i c c₀ hi h3).1).symm
   have hl : c₀.fields.length = c.fields.length := by
     have := (h.ctor i c c₀ hi h3).2.length
-    simpa [TE.types_length, TE.telS_length] using this.symm
+    simpa [TE.types_length, LeanRules.Term.telS_length] using this.symm
   have hrec : (⟨B.recName j, B.recUnivs, pis (recD H B j f vs As B₀ g).tele (recD H B j f vs As B₀ g).res⟩ : LeanRules.Const) ∈ (TE.sg H M V).consts := by
     rw [recD_tele h]
     have := TE.recConst_eq hf
-    rw [TE.recTy_eq, TE.mL_first, pis_instL] at this
+    rw [TE.recTy_eq, TE.mL_first, LeanRules.Term.instL_pis] at this
     exact (hle M).consts _ (List.mem_append_left _ (List.mem_append_right _ this))
   have l := (head_const R hΓ hrec t).1
   have w₂ : SigOK (TE.E₂ (TE.sg H M E) B) := (data₂ hb).ok.at (M := M)
@@ -420,7 +420,7 @@ theorem block_iota {B : LeanRules.Block} (hB : .induct B ∈ V) {q j : Nat} {f :
   have hA := hK.at hR hC o1 w₂ w₃ hΩ TE.le_axs l₃ (closed_all (typedSig hS hT)) o2.ht o3.symm (ls := ls) ⟨l.len, l.sc, l.fit⟩
   rw [← hn] at hm
   have := iota_step R hΓ hA l₂ rfl hK.len hK.Dlen (.inl ⟨B₀, hB₀, g, h.mem, rfl⟩) hK.clen hci.mem hrec rfl (xs := xs) (is := is) (qs := qs) (bs := bs) (by simpa [recD] using hx)
-    (by simpa [recD, TE.idxT, TE.telS_length] using hj) (by simpa [ruleD, ctD, TE.types_length, hl] using hb') t hm
+    (by simpa [recD, TE.idxT, LeanRules.Term.telS_length] using hj) (by simpa [ruleD, ctD, TE.types_length, hl] using hb') t hm
   refine ⟨?_, this.2⟩
   have := this.1
   rw [Tele.instL, Tele.instL, List.map_append, List.map_append]
@@ -457,34 +457,10 @@ end
 section
 variable {E : Sig} {n : Nat} {Γ : Ctx} {Con : TyD → Prop} (R : Ready E Con) (hΓ : CtxOK E n Γ)
 
-theorem lams_inj {Θ Θ' : Tele} {l l' : Term} (h : lams Θ l = lams Θ' l') (h1 : ∀ A b, l ≠ .lam A b) (h2 : ∀ A b, l' ≠ .lam A b) : Θ = Θ' ∧ l = l' := by
-  induction Θ generalizing Θ' with
-  | nil => cases Θ' with
-    | nil => exact ⟨rfl, h⟩
-    | cons A Θ' => exact (h1 _ _ h).elim
-  | cons A Θ ih => cases Θ' with
-    | nil => exact (h2 _ _ h.symm).elim
-    | cons A' Θ' =>
-      have h : Term.lam A (lams Θ l) = .lam A' (lams Θ' l') := h
-      injection h with e1 e2
-      have := ih e2
-      exact ⟨by rw [e1, this.1], this.2⟩
-
-theorem lams_same {Θ : Tele} {l l' : Term} (h : lams Θ l = lams Θ l') : l = l' := by
-  induction Θ with
-  | nil => exact h
-  | cons A Θ ih => exact ih (Term.lam.inj h).2
-
-theorem apps_ne_lam {c : Lean.Name} {ls : List Level} {as : List Term} : ∀ A b, apps (.const c ls) as ≠ .lam A b := by
-  intro A b
-  rcases List.eq_nil_or_concat as with rfl | ⟨as, a, rfl⟩
-  · exact Term.noConfusion
-  · rw [List.concat_eq_append, show apps (.const c ls) (as ++ [a]) = .app (apps (.const c ls) as) a by simp [apps]]; exact Term.noConfusion
-
 theorem shape_ne_lam {cs : List LeanRules.Const} {l : Term} (h : TE.Shape cs l) : ∀ A b, l ≠ .lam A b := by
   cases h with
   | var _ e | proj _ _ _ e => rw [e]; exact fun _ _ => Term.noConfusion
-  | const _ _ _ _ _ _ e => rw [e]; exact apps_ne_lam
+  | const _ _ _ _ _ _ e => rw [e]; exact fun _ _ => apps_ne (by simp) (by simp)
 
 include R hΓ
 
@@ -495,8 +471,8 @@ theorem eqn_step {q : LeanRules.Eqn} (hq : q ∈ E.eqns) {k : Nat} (hk : E.H.q q
       ∀ {f X : Term}, J E n Γ f (q.rhs.instL ls) X → J E n Γ (apps f as) ((r.instL ls).subst (pushes .var as)) U := by
   have hE := R.cl
   obtain ⟨Θ', l', r', T, h⟩ := ht
-  obtain ⟨rfl, rfl⟩ := lams_inj (h.lhs.symm.trans e) (shape_ne_lam h.shape) hl
-  obtain rfl := lams_same (h.rhs.symm.trans e')
+  obtain ⟨rfl, rfl⟩ := lams_inj_of_ne (shape_ne_lam h.shape) hl (h.lhs.symm.trans e)
+  obtain rfl := (lams_inj rfl (h.rhs.symm.trans e')).2
   have hx : CtxOK (E.at k) q.univs Θ'.reverse := by
     have := h.tele.ctx (Γ := []) trivial
     rwa [List.append_nil] at this
@@ -526,7 +502,7 @@ theorem eqn_step {q : LeanRules.Eqn} (hq : q ∈ E.eqns) {k : Nat} (hk : E.H.q q
 /-- The parameters of a structure and an element of it. -/
 theorem struct_args {T : TyD} (hT : T.const ∈ E.consts) (hi : T.indices = []) {ls : List Level} {ps : List Term} (hp : ps.length = T.params.length) {x : Term} (hx : J E n Γ x x (apps (.const T.name ls) ps)) :
     LvOK E n T.const ls ∧ Args E n Γ .var (Tele.instL (T.params ++ [T.over (Level.params T.univs)]) ls) (ps ++ [x]) (ps ++ [x]) := by
-  obtain ⟨_, t⟩ := (hx.regular R.cl hΓ).1.ty (fun _ => TE.apps_ne_sort fun _ => Term.noConfusion)
+  obtain ⟨_, t⟩ := (hx.regular R.cl hΓ).1.ty (fun _ => apps_ne (by simp) (by simp))
   obtain ⟨l, -, a⟩ := const_args R hΓ (c := T.const) hT rfl (by simp [TyD.tele, hi, hp]) t
   rw [TyD.tele, hi, List.append_nil] at a
   have o : ((T.over (Level.params T.univs)).instL ls).subst (pushes .var ps) = apps (.const T.name ls) ps := by
@@ -568,9 +544,7 @@ theorem next_field {C : CtD} {ls : List Level} {ps : List Term} (hp : ps.length 
   have eC (u : Term) : prjs C.T.name u C.fields.length = prjs C.T.name u m ++ (prjs C.T.name u C.fields.length).drop m := by
     rw [← prjs_take (nm := C.T.name) (u := u) (Nat.le_of_succ_le hm), List.take_append_drop]
   have eT : Tele.instL C.tele ls = Tele.instL (C.T.params ++ C.fields.take m) ls ++ (B.instL ls :: Tele.instL (C.fields.drop (m + 1)) ls) := by
-    rw [CtD.tele]
-    conv => lhs; rw [eF]
-    simp [Tele.instL]
+    grind [CtD.tele]
   have lm : (ps ++ prjs C.T.name u m).length = (Tele.instL (C.T.params ++ C.fields.take m) ls).length := by simp [prjs, Tele.instL, hp]; omega
   have a0 := a
   rw [eT, eC, ← List.append_assoc] at a
@@ -623,7 +597,7 @@ theorem struct_ext {C : CtD} (hq : C.etaEqn ∈ E.eqns) {k : Nat} (hk : E.H.q C.
 
 /-- A type of a block is no element of a type of a block. -/
 theorem former_not_type {T : TyD} (hC : Con T) {ls : List Level} {ps : List Term} {x : Term} (hx : J E n Γ x x (apps (.const T.name ls) ps)) {l : Level} (h : J E n Γ x x (.sort l)) : False := by
-  obtain ⟨_, t⟩ := (hx.regular R.cl hΓ).1.ty (fun _ => TE.apps_ne_sort fun _ => Term.noConfusion)
+  obtain ⟨_, t⟩ := (hx.regular R.cl hΓ).1.ty (fun _ => apps_ne (by simp) (by simp))
   obtain ⟨_, e⟩ := (hx.uniq R hΓ h).eq R.cl hΓ ⟨_, t⟩
   exact R.inj.tycon_sort hΓ hC e
 end
@@ -658,7 +632,7 @@ theorem prjs_args {ls : List Level} {ps : List Term} (hl : ps.length = B.params.
   have a3 := a2.instL (n := n) R.typed.sig l.len l.sc ft (TE.lvCtx R.typed.sig.closed R.typed.sig.lev l.len l.sc l.sc .rfl ft cx)
   have s := SubEq.pushes (Θ := []) (σ := .var) ⟨hΓ, nofun, nofun, nofun⟩ a
   have a4 := Args.subst hE (Γ' := Γ) (τ := pushes .var (ps ++ [x])) (by simpa [Tele.instL, tyD] using s) a3
-  have e : TE.cmp (fun i => (Term.var (i + ((ctD H B f c).T.params.length + 1))).instL ls) (pushes .var (ps ++ [x])) = .var := funext fun i => by
+  have e : LeanRules.Term.cmp (fun i => (Term.var (i + ((ctD H B f c).T.params.length + 1))).instL ls) (pushes .var (ps ++ [x])) = .var := funext fun i => by
     have := pushes_add (as := ps ++ [x]) (σ := .var) (i := i)
     rw [List.length_append, hl] at this
     exact this
@@ -685,7 +659,7 @@ theorem proj_field {ls : List Level} {ps : List Term} (hl : ps.length = B.params
   obtain ⟨l, a⟩ := prjs_args hS hT hΓ hB hf hH hp hc hl hx
   have k := (head_const R hΓ (c := (ctD H B f c).const) hci.mem t).2
   have k : J (TE.sg H M V) n Γ (.const c.name ls) (.const c.name ls) ((pis (Tele.instL (ctD H B f c).tele ls) ((ctD H B f c).res.instL ls)).subst .var) := by
-    rw [subst_var, ← pis_instL]; exact k
+    rw [subst_var, ← LeanRules.Term.instL_pis]; exact k
   by_cases hi : i < (ctD H B f c).fields.length
   · obtain ⟨A, hA⟩ : ∃ A, (ctD H B f c).fields[i]? = some A := ⟨_, List.getElem?_eq_getElem hi⟩
     obtain ⟨T₁, b1, -, b2⟩ := next_field R hΓ (C := ctD H B f c) hl hA k a
@@ -698,7 +672,7 @@ theorem proj_field {ls : List Level} {ps : List Term} (hl : ps.length = B.params
       rw [← prjs_take (nm := f.name) (u := x) (Nat.le_of_not_lt hi), List.take_append_drop]
     rw [e, ← List.append_assoc, apps_append] at t
     obtain ⟨_, _, t⟩ := head_pi R hΓ t
-    obtain ⟨_, p⟩ := (b.uniq R hΓ t).eq R.cl hΓ ((b.regular R.cl hΓ).1.ty fun _ => TE.apps_ne_sort fun _ => Term.noConfusion)
+    obtain ⟨_, p⟩ := (b.uniq R hΓ t).eq R.cl hΓ ((b.regular R.cl hΓ).1.ty fun _ => apps_ne (by simp [subst]) (by simp))
     exact (R.inj.tycon_pi hΓ (T := tyD H B f) (.inl ⟨B, hB, f, hf, rfl⟩) p).elim
 end
 
@@ -712,7 +686,7 @@ section
 variable {B : LeanRules.Block} (hB : .induct B ∈ V) {f : LeanRules.Family} (hf : f ∈ B.own) (hH : H f.name = H (blockKey B)) {c : LeanRules.Ctor} (hc : c ∈ f.ctors)
 include hB hf hH hc
 
-theorem block_etaEqn (he : f.hasEta) : B.OlderEta f ∧ (ctD H B f c).etaEqn ∈ V.eqns ∧ H (TE.eqnName (ctD H B f c).etaEqn) = H (blockKey B) := by
+theorem block_etaEqn (he : f.hasEta) : B.CanEta f ∧ (ctD H B f c).etaEqn ∈ V.eqns ∧ H (TE.eqnName (ctD H B f c).etaEqn) = H (blockKey B) := by
   obtain ⟨E, hE', hle, hsub⟩ := decl_at hS hB
   obtain ⟨t, Con, hb⟩ := hE'.blk
   have h0 := hb.bj.own f hf
@@ -724,7 +698,7 @@ theorem block_etaEqn (he : f.hasEta) : B.OlderEta f ∧ (ctD H B f c).etaEqn ∈
     rw [CtD.etaEqn, CtD.etaR, hl]
     show LeanRules.Eqn.mk _ (lams (B.params ++ [f.at B f.name]) _) (lams (B.params ++ [f.at B f.name]) _) =
       LeanRules.Eqn.mk _ (lams (B.params ++ [(tyD H B f).over (Level.params B.univs)]) _) (lams (B.params ++ [(tyD H B f).over (Level.params B.univs)]) _)
-    rw [over_at h0, TE.own_at h0 (c := c.name), TE.shift_wk, subst_apps, TE.lst_subst, ← apps_append]
+    rw [over_at h0, TE.own_at h0 (c := c.name), LeanRules.Term.shift_wk, subst_apps, LeanRules.Term.lst_subst, ← apps_append]
     rfl
   exact ⟨hb.bj.eta f hf he, List.mem_flatMap.2 ⟨_, hB, List.mem_append_right _ hm⟩, hb.lvl.eqn (List.mem_append_right _ hm)⟩
 
@@ -787,7 +761,7 @@ theorem quot_ind {o : Bool} (hQ : .quot o ∈ V) {ls lc : List Level} {α r β f
   match lc, hlc with
   | [w], _ =>
   have tm := apps_ty hE hΓ km am
-  obtain ⟨_, tq⟩ := (bm.regular hE hΓ).1.ty (fun _ => TE.apps_ne_sort fun _ => Term.noConfusion)
+  obtain ⟨_, tq⟩ := (bm.regular hE hΓ).1.ty (fun _ => apps_ne (by simp) (by simp))
   obtain ⟨e1, e2⟩ := former_eq R hΓ (T := Q.quotT o (qk H)) (.inr ⟨o, hQ, rfl⟩) bm (as := [α, r]) (bs := [α', r']) tm tq
   obtain ⟨-, -, aa, -⟩ := id am
   have aa : J (TE.sg H M V) n Γ a a α' := aa

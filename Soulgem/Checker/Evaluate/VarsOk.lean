@@ -47,8 +47,8 @@ theorem wp_bits {V : Nat → Prop} {J : Nat → Mem → Loc → Prop} {x b W : N
 
 theorem wp_words {tt : Tree} {J : Nat → Mem → Loc → Prop} {a n' j b x A N : Nat} {s : Stmt} {l : Loc}
     {Q : Mem → Loc → Prop} (hd : a ≠ j ∧ a ≠ x ∧ a ≠ b ∧ n' ≠ j ∧ n' ≠ x ∧ n' ≠ b ∧ j ≠ x ∧ j ≠ b ∧ b ≠ x)
-    (hA : A + N < 2 ^ 32) (hN : N ≤ 1024)
-    (hJ : ∀ p m l, J p m l → l a = A ∧ l n' = N ∧ ∀ i < N, SetWord tt.reads i (rd m .xw (A + i)))
+    (hA : A < 2 ^ 32) (hN : N ≤ 1024)
+    (hJ : ∀ p m l, J p m l → l a = A ∧ l n' = N ∧ ∀ i < N, SetWord tt.reads i (wordAt m A i))
     (gap : ∀ p q m l, p ≤ q → (∀ i, p ≤ i → i < q → ¬ tt.reads i) → J p m l → J q m l)
     (free : ∀ p m l v, J p m l → J p m (set l x v) ∧ J p m (set l b v) ∧ J p m (set l j v))
     (body : ∀ k ≤ n, ∀ y c m l, y < N → l b = 64 * y → l x < 2 ^ 64 → ctz (l x) = c → c < 64 → tt.reads (64 * y + c) →
@@ -62,19 +62,19 @@ theorem wp_words {tt : Tree} {J : Nat → Mem → Loc → Prop} {a n' j b x A N 
   · rintro k hk m' l' ⟨h1, h2⟩ hc
     obtain ⟨e1, e2, hs⟩ := hJ _ _ _ h2
     have hc : l' j < N := by simpa only [Cnd.holds, Exp.eval, e2] using hc
-    have ea : (A + l' j) % 2 ^ 64 = A + l' j := by omega
     have eb : l' j * 2 ^ 6 % 2 ^ 64 = 64 * l' j := by omega
     have ej : (l' j + 1) % 2 ^ 64 = l' j + 1 := by omega
-    refine wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_bits (V := tt.reads) (b := 64 * l' j) (W := rd m' .xw (A + l' j))
+    refine wp_seq (readWord_ok (j := l' j) e1 rfl (fun _ => by simp only [Exp.eval, set, d7, ite_false]) hA (by omega)
+      (wp_seq (wp_set (wp_seq (wp_bits (V := tt.reads) (b := 64 * l' j) (W := wordAt m' A (l' j))
       (J := fun p m₂ l₂ => J p m₂ l₂ ∧ l₂ b = 64 * l' j ∧ l₂ j = l' j) (hs _ hc)
       (fun p q m l h3 h4 h5 => ⟨gap p q m l h3 h4 h5.1, h5.2⟩)
       (fun p m l v h => ⟨(free p m l v h.1).1, by simp only [set, d9, d7, ite_false]; exact h.2⟩)
       (fun k' hk' c m₂ l₂ x1 x2 x3 x4 h => ?_) ?_ ?_ fun m₂ l₂ h => wp_set ?_)))))
     · refine wp_mono (body k' (by omega) (l' j) c m₂ l₂ hc h.2.1 x1 x2 x3 x4 h.1) fun m₃ l₃ ⟨h3, h4, h5, h6⟩ =>
         ⟨⟨h3, h5.trans h.2.1, h6.trans h.2.2⟩, h4⟩
-    · evloc [d7, d8, e1, ea, eb]
+    · evloc [d7, d8, eb]
       exact ⟨(free _ _ _ _ (free _ _ _ _ h2).1).2.1, trivial, trivial⟩
-    · evloc [Ne.symm d9, e1, ea]
+    · evloc [Ne.symm d9]
     · evloc [h.2.2, ej]
       exact ⟨hc, by rw [Nat.mul_succ]; exact (free _ _ _ _ h.1).2.2⟩
   · rintro m' l' ⟨h1, h2⟩ hc

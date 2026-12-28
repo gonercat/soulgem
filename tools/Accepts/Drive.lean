@@ -157,7 +157,7 @@ def trieE : Trie → Terms Expr
   | .node v l r => do share (mkApp3 (mkConst ``Trie.node) (natE v) (← trieE l) (← trieE r))
 def memE (trie : Expr) : Mem → Terms Expr
   | .none => return mkConst ``Mem.none
-  | .region w lo len t => return mkApp4 (mkConst ``Mem.region) (toExpr w) (natE lo) (natE len) (← if w then trieE t else pure trie)
+  | .region w lo len t => return mkApp4 (mkConst ``Mem.region) (toExpr w) (natE lo) (natE len) (← if !w && lo == 0x400000 then pure trie else trieE t)
   | .split s l r => return mkApp3 (mkConst ``Mem.split) (natE s) (← memE trie l) (← memE trie r)
 def sysE (trie file : Expr) (S : Sys) : Terms Expr := do
   let procs ← S.procs.mapM fun (p : Proc) => do

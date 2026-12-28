@@ -90,18 +90,16 @@ theorem SubE.snoc (h : SubE S Δ σ σ') {A a a' : Term} (ha : S.Eq a a (A.subst
   | zero => cases hB; rw [shift_zero]; assumption
   | succ i => first | exact h.left i B hB | exact h.right i B hB | exact h.eq i B hB
 
-theorem shift_push {B : Term} {σ : Nat → Term} {a : Term} : (B.shift 1 0).subst (push a σ) = B.subst σ := by rw [shift0_subst]; rfl
-
 theorem EnvOK.snoc (h : EnvOK S I L v Δ ρ σ σ') {A a a' : Term} {x : D} (hs : SubE S (A :: Δ) (push a σ) (push a' σ')) (hc : Coh x)
     (hx : R S.ops (val S I L v A ρ σ) x (S.cls (A.subst σ) a) = x) (hA : val S I L v A ρ σ = val S I L v A ρ σ')
     (hl : S.cls (A.subst σ) a = S.cls (A.subst σ') a') : EnvOK S I L v (A :: Δ) (push x ρ) (push a σ) (push a' σ') := by
   have e {B : Term} {i : Nat} : B.shift (i + 1 + 1) 0 = (B.shift (i + 1) 0).shift 1 0 := (shift_shift (Nat.le_refl _) (Nat.zero_le _)).symm
   refine ⟨hs, fun i B hB => ?_, fun i B hB => ?_, fun i B hB => ?_, fun i B hB => ?_⟩ <;> cases i with
-  | zero => cases hB; try simp only [Nat.zero_add, val_shift1, shift_push]
+  | zero => cases hB; try simp only [Nat.zero_add, val_shift1, shift1_push]
             assumption
   | succ i =>
     try rw [e]
-    try simp only [val_shift1, shift_push]
+    try simp only [val_shift1, shift1_push]
     first | exact h.ok i B hB | exact h.ty i B hB | exact h.lab i B hB | exact h.coh i B hB
 
 /-- One representative is enough. -/
@@ -275,10 +273,8 @@ theorem V.lam {A A' b b' B : Term} {l l' : Level} (hA : J E n Δ A A (.sort l)) 
       have h3 : S.Eq ((Term.lam A b).subst σ) ((Term.lam A b).subst σ) (.pi (A.subst σ) (B.subst (up σ))) := hS.sub (.lam hA hA hB hb) h.refl_left.1
       have h4 := Sys.ap_cls (hS.pair hA hA hB h.refl_left.1) h3 hu.1
       rw [← hu.2, Sys.cls_eq h2] at h4
-      have h5 {t : Term} : (t.subst (up σ)).inst u = t.subst (push u σ) := by rw [Inj.inst_up]; exact subst_congr fun i => by cases i <;> rfl
-      rw [h5, h5] at h4
-      rw [show S.cls ((pi A B).subst σ) ((Term.lam A b).subst σ) = S.cls (.pi (A.subst σ) (B.subst (up σ))) ((Term.lam A b).subst σ) from rfl, h4]
-      exact h1
+      have h5 {t : Term} : (t.subst (up σ)).inst u = t.subst (push u σ) := up_inst
+      grind [subst]
     · rw [no_rep hd, no_rep hd, R_bot]
   · exact coh_Lam (fun h => ((cont_under _).mono h)) fun z d hz => V.under_coh hS hA i0 ib1 h.refl_left hz
 
@@ -311,8 +307,7 @@ theorem V.pi {A A' B B' : Term} {l l' : Level} (hA : J E n Δ A A (.sort l)) (hA
       · rintro rfl
         obtain ⟨u, hu⟩ := S.inhab hv (A.subst σ)
         exact ⟨_, l'.eval v, (lev_tok hA').2 (hθ hv _).symm, ⟨_, u, ⟨hu, rfl⟩, (lev_tok (hB' coh_bot ⟨hu, rfl⟩)).2 (hθ hv _).symm⟩, rfl⟩
-    · rename_i hv
-      simp only [Sys.ops, Sys.θ, hv]; exact .rfl
+    simp_all [Sys.ops, Sys.θ]
   refine ⟨?_, ?_, ?_, trivial, trivial⟩
   · simp only [val]
     refine D.ext fun t => ?_
@@ -340,10 +335,7 @@ theorem V.pi {A A' B B' : Term} {l l' : Level} (hA : J E n Δ A A (.sort l)) (hA
       refine ⟨fun h => h.1, fun h => ⟨h, by simp [head], fun h0 => ?_⟩⟩
       obtain ⟨hz, u, hu, h1⟩ := h
       have hl : l'.eval v = 0 := by
-        simp only [Level.eval] at h0
-        split at h0
-        · assumption
-        · exact Nat.le_zero.1 (Nat.le_trans (Nat.le_max_right _ _) (Nat.le_of_eq h0))
+        grind [Level.eval]
       have h2 := hB' hz hu
       rw [hl] at h2
       exact lev_ok h2 t h1

@@ -95,11 +95,7 @@ theorem Ok.append (h : Ok R Δ) : ∀ {Ε : Cxt}, (∀ (f : Nat) x, Ε[f]? = som
     intro H
     rw [← List.append_assoc]
     obtain ⟨h1, _, h2⟩ := H Ε.length x (by simp)
-    rw [List.take_left' rfl] at h1 h2
-    refine (ih fun f y hy => ?_).snoc h1 h2
-    have hf := (List.getElem?_eq_some_iff.1 hy).1
-    have := H f y (by rw [List.getElem?_append_left hf]; exact hy)
-    rwa [List.take_append_of_le_length (Nat.le_of_lt hf)] at this
+    grind [snoc]
 
 section
 variable {g : Nat} {own : List Tree} (h : Ok R Δ) (h1 : ∀ A ∈ own, Δ.Has Φ D A)
@@ -118,9 +114,7 @@ theorem ok_types (n : Nat) : Ok R (Δ ++ (Cxt.types g own).take n) := h.append f
   split at hx
   · next hf =>
     rw [Cxt.types_get] at hx
-    obtain ⟨A, hA, rfl⟩ := Option.map_eq_some_iff.1 hx
-    rw [List.take_take, Nat.min_eq_left (Nat.le_of_lt hf)]
-    exact ⟨type_has h h1 hA, h2 f A hA⟩
+    grind [type_has]
   · cases hx
 
 theorem Ok.types : Ok R (Δ ++ Cxt.types g own) := by
@@ -298,10 +292,7 @@ theorem typing_reads (G : S.Groups Y.says D ps (selfLevels ps)) (T : S.Typing Y.
     refine congrArg (S.base.trees ++ ·) ?_
     rw [Cxt.fields, List.map_take, List.map_map]
     refine congrArg (List.take f) (List.ext_getElem? fun i => ?_)
-    rw [List.getElem?_map]
-    by_cases hi : i < C.fields.length
-    · simp [List.getElem?_zip_eq_some, List.getElem?_eq_getElem, hi, hl]
-    · rw [List.getElem?_eq_none (by simp; omega), List.getElem?_eq_none (by omega)]; rfl
+    grind
   refine ⟨fun p A l hp => ?_, T.lengths, T.own, fun s ix' i A l hx hi => ?_, fun s c C f t hC hf => ?_, fun s c C ix' hC hx => ?_, T.eta⟩
   · have h1 : Ok R (S.paramCxt.take p) := ok_take_params G T p
     have e : Cxt.trees (S.paramCxt.take p) = (S.params.map Prod.fst).take p := by rw [Cxt.trees, List.map_take]; exact congrArg _ eP
@@ -312,12 +303,9 @@ theorem typing_reads (G : S.Groups Y.says D ps (selfLevels ps)) (T : S.Typing Y.
     have e : Cxt.trees (S.paramCxt ++ (ix'.map fun x => (x.1, RRole.plain)).take i) = S.params.map Prod.fst ++ (ix'.map Prod.fst).take i := by
       rw [Cxt.trees, List.map_append, List.map_take, List.map_map]; exact congrArg (· ++ _) eP
     refine ⟨?_, has_mono R.sub h2⟩
-    rw [← e] at h1 ⊢
-    exact (ix hx i).sort h2 h1
+    grind [Ok.sort]
   · obtain ⟨l, h1, h2, h3⟩ := T.fields s c C f t hC hf
-    obtain ⟨φ, a1, a2, a3, -⟩ := fl hC
-    rw [← et a1 f] at h3 ⊢
-    exact ⟨l, h1, h2, (a2 f (Nat.le_of_lt (List.getElem?_eq_some_iff.1 hf).1)).sort (a3 f t hf) h3⟩
+    grind [Ok.sort]
   · obtain ⟨h1, h2⟩ := T.targets s c C ix' hC hx
     obtain ⟨φ, a1, a2, -, a4⟩ := fl hC
     refine ⟨h1, ?_⟩

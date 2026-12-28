@@ -33,6 +33,7 @@ inductive Calls (P : Fn → Stmt) (ops : List Fn) (m : Mem) : Mem → Prop
       (P f).exec P n m₁ (args as) = .go m₂ l → Calls P ops m m₂
   | again {m₁ m₂ m₃ l} (f : Fn) (as : List Nat) (n k : Nat) : Calls P ops m m₁ → f ∈ ops →
       (P f).exec P n m₁ (args as) = .stop m₂ → (P .again).exec P k m₂ (args []) = .go m₃ l → Calls P ops m m₃
+  | own {m₁ m₂} : Calls P ops m m₁ → (∀ c, c ∉ scratch → m₂ c = m₁ c) → Calls P ops m m₂
 
 def OpOk (P : Fn → Stmt) (C : Fixed Φ) [Tabs C.B] (f : Fn) : Prop :=
   ∀ m G as n, Inv m G C.B → Runs P n f as m fun m' _ => ∃ G', Inv m' G' C.B
@@ -40,11 +41,13 @@ def OpOk (P : Fn → Stmt) (C : Fixed Φ) [Tabs C.B] (f : Fn) : Prop :=
 theorem calls_ok {ops : List Fn} {I : Mem → Prop}
     (h : ∀ f ∈ ops, ∀ {m m' as n l}, I m → (P f).exec P n m (args as) = .go m' l → I m')
     (h' : ∀ f ∈ ops, ∀ {m m₁ m' as n k l}, I m → (P f).exec P n m (args as) = .stop m₁ → (P .again).exec P k m₁ (args []) = .go m' l → I m')
+    (h₀ : ∀ {m m'}, I m → (∀ c, c ∉ scratch → m' c = m c) → I m')
     (hr : Calls P ops m m') (hI : I m) : I m' := by
   induction hr with
   | refl => exact hI
   | call f as n _ hf e ih => exact h f hf ih e
   | again f as n k _ hf e e' ih => exact h' f hf ih e e'
+  | own _ e ih => exact h₀ ih e
 
 theorem reset_op {X : Fn → Stmt} : OpOk (prog X) C .reset := fun _ _ as _ h =>
   wp_mono (reset_ok as h) fun _ _ ⟨G', _, hI⟩ => ⟨G', hI⟩

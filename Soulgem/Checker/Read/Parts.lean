@@ -39,6 +39,10 @@ theorem Like.frozen {M m : Mem} (h : Like M m) (v : Nat) : (Frozen m v ↔ Froze
   simp only [Frozen, placeOf, Reader.frozen, place, c, Cnd.holds, Exp.eval, h.kept .rb (by decide),
     h.kept .rc (by decide), and_self]
 
+def cells (m : Mem) : Nat → Nat := (src m).cell
+
+theorem Like.cells {M m : Mem} (h : Like M m) : cells m = cells M := funext fun _ => h.kept .rc (by decide) _
+
 theorem Like.trans {M m m' : Mem} (h' : Like m m') (h : Like M m) : Like M m' :=
   ⟨fun c hc i => (h'.kept c hc i).trans (h.kept c hc i), fun i hi => (h'.rl i (by rw [levelCount, h.gl 35 (by decide)]; exact hi)).trans (h.rl i hi), fun i hi => (h'.dp i (by rw [levelCount, h.gl 35 (by decide)]; exact hi)).trans (h.dp i hi), fun i hi => (h'.gl i hi).trans (h.gl i hi),
     fun i hi => ⟨(h'.low i hi).1.trans (h.low i hi).1, (h'.low i hi).2.trans (h.low i hi).2⟩⟩
@@ -135,11 +139,11 @@ structure Good (M m0 : Mem) (F n0 : Nat) (τ : State) (m : Mem) (l : Loc) : Prop
   decls : Declared M τ (l 25)
   like : Like M m0
 
-def Body (t : Tm) (s : Stmt) : Prop := ∀ {Pr k M m0 F n0 τ m l ws j}, Enc (rd m .tx) t ws j → At (rd m .dg) 0 ws →
+def Body (t : Tm) (s : Stmt) : Prop := ∀ {Pr k M m0 F n0 τ m l ws j}, Enc (src m) t ws j → At (rd m .dg) 0 ws →
   Good M m0 F n0 τ m l → Ends Pr k s (fun m' l' => ∃ τ', Short.readLine τ j = some τ' ∧ Good M m0 F n0 τ' m' l' ∧
     ∀ y, y < 26 ∨ 26 < y ∧ y < 30 ∨ y = 34 ∨ y = 35 ∨ y = 40 → l' y = l y) m l
 
-variable {Pr : Fn → Stmt} {k : Nat} {m m0 m' : Mem} {l l' : Loc} {F n0 : Nat} {τ : State} {f : Nat → Nat} {ws : List Nat} {M : Mem}
+variable {Pr : Fn → Stmt} {k : Nat} {m m0 m' : Mem} {l l' : Loc} {F n0 : Nat} {τ : State} {f : Src} {ws : List Nat} {M : Mem}
 
 theorem Enc.num_iff {j} (h : Enc f .num ws j) : ∃ w : Nat, ws = [w] ∧ j = .num w ∧ w < 2 ^ 32 := by
   cases h with | num h => exact ⟨_, rfl, rfl, h⟩

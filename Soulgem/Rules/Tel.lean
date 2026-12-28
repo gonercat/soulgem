@@ -120,7 +120,7 @@ theorem app_R {Γ : Ctx} {A B g a : Term} {l l' : Level} {f : Bdy} {ρ : Nat →
     exact hf.rep hS hA iA h ⟨ha, rfl⟩ hx' hxx
   rw [h3, h4, hxx, V.rep hS hA iA iB h ⟨ha, rfl⟩ hx' hxx]
   have h5 := Sys.ap_cls (hS.pair hA hA hB h.1) hg ha
-  have h6 : (B.subst (up σ)).inst a = B.subst (push a σ) := by rw [Inj.inst_up]; exact subst_congr fun i => by cases i <;> rfl
+  have h6 : (B.subst (up σ)).inst a = B.subst (push a σ) := up_inst
   rw [h6] at h5
   exact congrArg _ h5
 
@@ -192,7 +192,7 @@ theorem appD_R {Δ : Tele} {C : Term} {l : Level} {f : Bdy} : ∀ {Γ : Ctx} {ρ
       · have h1 := app_R hS hA hB iA iB (sound hS hI hE (.pi hA hA hB)) h (Body.lams hS hI hE hΔ hf) hg ha hx
         have hx' := coh_R (O := S.ops) (c := S.cls (A.subst σ) a) (iA h).coh hx
         have h2 := V.under hS hA iA h ha ha ha hx' (R_idem (iA h).coh hx)
-        have h6 : (Term.subst (up σ) (pis Δ C)).inst a = (pis Δ C).subst (push a σ) := by rw [Inj.inst_up]; exact subst_congr fun i => by cases i <;> rfl
+        have h6 : (Term.subst (up σ) (pis Δ C)).inst a = (pis Δ C).subst (push a σ) := up_inst
         have h3 : S.Eq (.app g a) (.app g a) ((pis Δ C).subst (push a σ)) := h6 ▸ (S.app (A := A.subst σ) (B := (pis Δ C).subst (up σ)) hg ha).1
         have h4 := ih hΔ hC hf h2 h3 (Nat.succ.inj hl) fun b hb => hc b (.tail _ hb)
         refine ⟨fun hn => ?_, fun hg => ?_⟩

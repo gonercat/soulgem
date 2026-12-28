@@ -31,6 +31,7 @@ structure CtorJ (E : Sig) (B : Block) (j : Nat) (c : Ctor) : Prop where
   univ : ∀ a ∈ c.fields, (B.level.AlwaysProp ∨ a.level.LE B.level) ∧ Within a.level E.M
   recur : ∀ (p : Nat) (a : Field) (γ : Tele) (j' : Nat) (is : List Term), c.fields[p]? = some a → a.recur = some (γ, j', is) → j' < B.fams.length ∧
     ∃ T, J E B.univs (B.ctorCtx c p) a.type (B.occurrence p γ j' is) T
+  free : ∀ (p : Nat) (a : Field), c.fields[p]? = some a → a.recur = none → ∃ (A : Term) (T : Term), J E B.univs (B.ctorCtx c p) a.type (A.shift B.fams.length p) T
   target : J E B.univs (B.ctorCtx c c.fields.length) (B.occurrence c.fields.length [] j c.indices) (B.occurrence c.fields.length [] j c.indices) (.sort B.level)
 
 /-- The family `f` is the type `g` of the declared block `B₀` at the levels `ls` and the parameters `Ds`. -/
@@ -38,7 +39,7 @@ structure NestedJ (E : Env) (S : Sig) (B : Block) (f : Family) (ls : List Level)
   outer : f.outer = some (ls, Ds)
   decl : .induct B₀ ∈ E ∧ g ∈ B₀.own ∧ g.name = f.name ∧ Ds.length = B₀.params.length
   inst : B.Instance B₀ ls Ds f g
-  fits : ∀ c ∈ g.ctors, Fits (S.H.c c.name) S.M ls
+  fits : ∀ c, c = OwnTheory.blockKey B₀ ∨ c ∈ g.ctors.map (·.name) → Fits (S.H.c c) S.M ls
   typed : J (axs B.typeConsts S) B.univs B.params.reverse (f.at B f.name) (f.at B f.name) (B.famType f)
 
 /-- The premises of `Block.OK` with typed equality in place of typing and conversion. -/
@@ -54,11 +55,11 @@ structure BlockJ (E : Env) (S : Sig) (t : Nat) (B : Block) : Prop where
   bound : Within B.level t
   params : IsTel (S.at t) B.univs [] B.params
   indices : ∀ f ∈ B.fams, IsTel (S.at t) B.univs B.params.reverse f.indices
-  ctors : ∀ (j : Nat) f, B.fams[j]? = some f → ∀ c ∈ f.ctors, CtorJ S B j c
+  ctors : ∀ (j : Nat) f, B.fams[j]? = some f → ∀ c ∈ f.ctors, CtorJ (S.at t) B j c
   own : ∀ f ∈ B.own, f.outer = none
   nested : ∀ f ∈ B.nested, ∃ ls Ds B₀ g, NestedJ E S B f ls Ds B₀ g
   proj : ∀ f ∈ B.own, f.hasProj → B.CanProj f
-  eta : ∀ f ∈ B.own, f.hasEta → B.OlderEta f
+  eta : ∀ f ∈ B.own, f.hasEta → B.CanEta f
 
 /-! ### Syntax -/
 
@@ -71,30 +72,15 @@ def clo (B : Block) (v : Nat) : Term :=
   | none => .var (v - B.fams.length)
 
 theorem clo_ge {v : Nat} : clo B (v + B.fams.length) = .var v := by
-  unfold clo; split
-  · rw [ite_eq_right (by omega), Nat.add_sub_cancel]
-  · rw [Nat.add_sub_cancel]
+  grind [clo]
 
 theorem clo_lt {j : Nat} {f : Family} (h : B.fams[j]? = some f) : clo B (B.fams.length - 1 - j) = f.at B f.name := by
-  have := (List.getElem?_eq_some_iff.1 h).1
-  unfold clo
-  rw [show B.fams.length - 1 - (B.fams.length - 1 - j) = j by omega, h]
-  exact ite_eq_left (by omega)
+  grind [clo]
 
 theorem close_eq {p : Nat} {A : Term} : B.close p A = A.subst (upn p (clo B)) := by
   unfold Block.close
   refine (congrArg (A.subst ·) (upn_ext (fun i hi => ite_eq_left hi) fun i => ?_)).symm
-  rw [ite_eq_right (by omega), Nat.add_sub_cancel]
-  unfold clo
-  cases h : B.fams[B.fams.length - 1 - i]? with
-  | some f =>
-    by_cases hi : i < B.fams.length
-    · simp only [hi, ite_true, show i + p < p + B.fams.length by omega]
-    · simp only [hi, ite_false, show ¬ i + p < p + B.fams.length by omega, Term.shift, Nat.not_lt_zero]
-      congr 1; omega
-  | none =>
-    have h := List.getElem?_eq_none_iff.1 h
-    simp only [Term.shift, Nat.not_lt_zero, ite_false]; congr 1; omega
+  grind [clo, shift]
 
 theorem types_eq {c : Ctor} : B.types c = telS (clo B) (c.fields.map (·.type)) := by
   rw [← telS_mapIdx (f := B.close) fun i A _ => close_eq]
@@ -112,8 +98,11 @@ theorem CtorJ.tele {E : Sig} {j : Nat} {c : Ctor} (h : CtorJ E B j c) : IsTel E 
   simp only [List.getElem?_map, Option.map_eq_some_iff] at hA
   obtain ⟨a, ha, rfl⟩ := hA
   have := h.fields q a ha
-  rw [ctorCtx_eq] at this
-  exact ⟨_, this⟩
+  grind [ctorCtx_eq]
+
+theorem CtorJ.mono {E E' : Sig} (hs : E.Le E') {j : Nat} {c : Ctor} (h : CtorJ E B j c) : CtorJ E' B j c :=
+  ⟨fun p a ha => (h.fields p a ha).mono hs, fun a ha => ⟨(h.univ a ha).1, (h.univ a ha).2.mono hs.bud⟩, fun p a γ j is ha hr => (h.recur p a γ j is ha hr).imp id fun ⟨T, h⟩ => ⟨T, h.mono hs⟩,
+    fun p a ha hr => let ⟨A, T, h⟩ := h.free p a ha hr; ⟨A, T, h.mono hs⟩, h.target.mono hs⟩
 
 /-- `∀ γ, Fⱼ is` below `p` fields with the family for its variable. -/
 theorem occ_close {p j : Nat} {γ : Tele} {is : List Term} {f : Family} (h : B.fams[j]? = some f) :
@@ -139,15 +128,13 @@ theorem occ_close {p j : Nat} {γ : Tele} {is : List Term} {f : Family} (h : B.f
   have hu : upn γ.length (upn p (clo B)) = upn (p + γ.length) (clo B) := hs.symm
   have hj := (List.getElem?_eq_some_iff.1 h).1
   unfold Block.occurrence
-  rw [pis_subst, hγ, subst_apps, show (Tele.shift γ B.fams.length p).length = γ.length by simp [Tele.shift], hu]
+  rw [subst_pis, hγ, subst_apps, show (Tele.shift γ B.fams.length p).length = γ.length by simp [Tele.shift], hu]
   congr 2
   · show upn _ _ _ = _
     rw [show γ.length + p + (B.fams.length - 1 - j) = (B.fams.length - 1 - j) + (p + γ.length) by omega, upn_ge, clo_lt h]
   · rw [List.map_map]
     refine (List.map_congr_left fun a _ => ?_).trans (List.map_id _)
     rw [Function.comp, shift_upn, subst_cmp, e1, subst_var]; rfl
-
-theorem instMany_eq {b : Term} {as : List Term} : b.instMany as = b.subst (pushes .var as) := subst_congr fun _ => pushes_get.symm
 
 theorem own_at {f : Family} (h : f.outer = none) {c : Name} : f.at B c = apps (.const c (Level.params B.univs)) (lst .var B.params.length) := by
   simp only [Family.at, h]; rfl
@@ -158,7 +145,7 @@ theorem own_at {f : Family} (h : f.outer = none) {c : Name} : f.at B c = apps (.
 theorem _root_.Inj.J.cst_vars {E : Sig} (hE : SigOK E) {c : Name} {u : Nat} {P : Tele} {A : Term} (hc : ⟨c, u, pis P A⟩ ∈ E.consts) (hT : ConstTyped E ⟨c, u, pis P A⟩)
     (hh : E.H.c c ≤ E.M) (hP : IsTel E u [] P) : J E u P.reverse (apps (.const c (Level.params u)) (lst .var P.length)) (apps (.const c (Level.params u)) (lst .var P.length)) A := by
   have hΓ : CtxOK E u (P.reverse ++ []) := hP.ctx trivial
-  have h1 := J.cst hE hc hT (ls := Level.params u) (by simp [Level.params]) scoped_params (params_fit hh) (Γ := P.reverse)
+  have h1 := J.cst hE hc hT (ls := Level.params u) (by simp [Level.params]) Level.params_scoped (params_fit hh) (Γ := P.reverse)
   rw [instL_params] at h1
   have h2 := apps_lst hE.closed (Θ := []) (B := A) (SubEq.id hE.closed hΓ) (by rw [(show (pis P A).subst _ = pis P A by simpa only [instL_params] using hE.closed.const _ hc (Level.params u) _)]; simpa using h1)
   simpa [subst_var] using h2
@@ -171,6 +158,8 @@ theorem types_typed {E : Env} {S : Sig} {t : Nat} (hB : BlockJ E S t B) : ∀ c 
   exact IsTel.pis (hB.params.mono (Sig.at_mono ht)) (by simpa [Block.famType] using h)
 
 theorem BlockJ.up {E : Env} {S : Sig} {t : Nat} (hB : BlockJ E S t B) : (S.at t).Le S := ⟨fun _ h => h, fun _ h => h, fun _ h => h, fun _ h => h, rfl, hB.le⟩
+theorem BlockJ.ctor {E : Env} {S : Sig} {t j : Nat} (h : BlockJ E S t B) {f : Family} (hf : B.fams[j]? = some f) {c : Ctor} (hc : c ∈ f.ctors) : CtorJ S B j c :=
+  (h.ctors j f hf c hc).mono (h.up)
 theorem BlockJ.up₁ {E : Env} {S : Sig} {t : Nat} (hB : BlockJ E S t B) {cs : List Const} : (S.at t).Le (axs cs S) := hB.up.trans le_axs
 
 /-- The signature with the types of the block. -/
@@ -235,7 +224,7 @@ structure CtorF (E : Sig) (B : Block) (n : Nat) (f : Family) (c : Ctor) : Prop w
 theorem ctorF {j : Nat} {f : Family} (hf : B.fams[j]? = some f) {c : Ctor} (hc : c ∈ f.ctors) : CtorF (E₁ S B) B B.univs f c := by
   have hE := hG₁.ok.closed
   have hs := clo_sub hB hG₁
-  have hC := hB.ctors j f hf c hc
+  have hC := hB.ctor hf hc
   have hF := hC.tele.mono (le_axs (cs := B.typeConsts))
   have h1 := hs.upn hE hF
   rw [← types_eq] at h1
@@ -253,8 +242,7 @@ theorem ctorF {j : Nat} {f : Family} (hf : B.fams[j]? = some f) {c : Ctor} (hc :
       have := telS_append (Δ := (c.fields.map (·.type)).take p) (Δ' := (c.fields.map (·.type)).drop p) (σ := clo B)
       rw [List.take_append_drop, ← types_eq] at this
       rw [this, List.take_left' (by rw [telS_length, hl])]
-    rw [ht] at h3
-    rw [ctorCtx_eq]; exact h3.2
+    grind [ctorCtx_eq]
   have hlev : ∀ (p : Nat) (a : Field), c.fields[p]? = some a → ∃ A, (B.types c)[p]? = some A ∧ J (E₁ S B) B.univs (((B.types c).take p).reverse ++ B.params.reverse) A A (.sort a.level) := fun p a ha => by
     refine ⟨B.close p a.type, by simp [Block.types, ha], ?_⟩
     have := ((hC.fields p a ha).mono (le_axs (cs := B.typeConsts))).subst hE (cut (List.getElem?_eq_some_iff.1 ha).1)

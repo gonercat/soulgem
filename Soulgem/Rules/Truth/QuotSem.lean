@@ -13,6 +13,7 @@ namespace OwnTheory
 open LeanRules LeanRules.Term
 open Lean (Name)
 open Model
+open Inj TE
 
 universe u
 
@@ -42,8 +43,7 @@ theorem cls_mem {α r a : M.V} (ha : a ∈ α) : cls α r a ∈ α ∧ Conn (Rel
 
 theorem cls_eq {α r a b : M.V} (ha : a ∈ α) (hb : b ∈ α) : cls α r a = cls α r b ↔ Conn (RelOf α r) a b := by
   constructor
-  · intro h
-    exact .trans (cls_mem ha).2 (h ▸ (cls_mem hb).2.symm)
+  · grind [Conn.trans, cls_mem, Conn.symm]
   · intro h
     exact congrArg Classical.epsilon (funext fun c => propext (and_congr_right fun _ => ⟨fun h' => h.symm.trans h', fun h' => h.trans h'⟩))
 
@@ -95,13 +95,14 @@ theorem quot_level {o : Bool} {v : Nat → Nat} : v 0 ≤ (if o then Level.param
   · exact ⟨Nat.le_max_right .., Nat.le_refl _⟩
   · exact ⟨Nat.le_refl _, Nat.le_max_right ..⟩
 
-theorem holds_sound [Bd] {c : Name} {o : Bool} {E : Env} {𝓘 : Itps.{u}} (h : Holds (fun M I => QuotSem (M := M) I) E 𝓘) (hA : ∃ l, HTb Bd.H (Bd.H c) E 1 [] (soundType o) (.sort l) ∧ Within l (Bd.H c + 1)) (hb : Below Bd.H E (Bd.H c)) 
+theorem holds_sound [Bd] {o : Bool} {E : Env} {𝓘 : Itps.{u}} (h : Holds (fun M I => QuotSem (M := M) I) E 𝓘) (hT : TypedEnv Bd.base E) (hK : Keys Bd.base E) {c : Name} (hb : Below Bd.base E (Bd.base c))
+    (hA : ConstTyped (bdS 0 E) ⟨c, 1, soundType o⟩)
     (he : .induct eqBlock ∈ E) (hq : .quot o ∈ E)
     (hn : ((Env.consts (.axiom c 1 (soundType o) :: E)).map (·.name)).Nodup) :
     ∃ 𝓘' : Itps.{u}, Holds (fun M I => QuotSem (M := M) I) (.axiom c 1 (soundType o) :: E) 𝓘' := by
-  refine ⟨_, holds_axiom h hA (fun _ _ => empty) (fun 𝓘' hE v hf => ?_) (fun _ _ => .empty) hn⟩
+  refine ⟨_, holds_axiom h hT hK hA (fun _ _ => empty) (fun 𝓘' hE v hf => ?_) (fun _ _ => .empty) hn⟩
   obtain ⟨hl, hl'⟩ := quot_level (o := o) (v := v)
-  refine ((eq_sem (hE.blocks _ he) _ ((hf.mono (hb.eq he)).const 0 hl')).and
+  refine ((eq_sem (hE.blocks _ he) _ ((hf.mono (Nat.add_le_add_right (hb.eq he) 2)).const 0 hl')).and
     (Ev.height (n := v 0 + 1) (by have := hf.var 0; omega))).mono fun M hM ρ v' _ => ?_
   have hQ := hE.quot hq M
   have h1 : 1 ≤ M.N := by have := hM.2; omega

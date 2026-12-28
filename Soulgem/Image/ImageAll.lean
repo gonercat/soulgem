@@ -2,6 +2,7 @@ import Soulgem.Image.Image
 import Soulgem.Image.Procs0
 import Soulgem.Image.Procs1
 import Soulgem.Image.Procs2
+import Soulgem.Image.Procs3
 import Soulgem.Image.Groups0
 import Soulgem.Image.Groups1
 import Soulgem.Image.Groups2
@@ -23,7 +24,8 @@ elab "gather" : command => do
   let some (_, l) := t.value.listLit? | throwError "tbl is not a list"
   let ps ← liftTermElabM do l.foldrM (fun e pf => do
     let #[_, _, f, _] := e.getAppArgs | throwError "pair"
-    Meta.mkAppM ``procs_cons #[mkConst (name (short f.constName!.toString) ++ `ok), pf]) (mkConst ``procs_nil)
+    let n := match f with | .app _ n => s!"own{n.rawNatLit?.getD 0}" | _ => short f.constName!.toString
+    Meta.mkAppM ``procs_cons #[mkConst (name n ++ `ok), pf]) (mkConst ``procs_nil)
   let ty (s : TSyntax `term) := liftTermElabM do let e ← Term.elabType s; Term.synthesizeSyntheticMVarsNoPostponing; instantiateMVars e
   let t1 ← ty (← `(term| ∀ s ∈ $(mkIdent `sheets), Sheets $(mkIdent `off) $(mkIdent `len) s))
   let t2 ← ty (← `(term| ∀ x ∈ $(mkIdent `tbl), ∃ n h, fnOk $(mkIdent `D) x.1 x.2 n h = true))

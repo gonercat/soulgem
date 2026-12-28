@@ -37,10 +37,10 @@ abbrev Has (m : Term) (k : Nat) (t : Term) : Prop := t.Part (fun k s => s = m.sh
 theorem part_self {P : Nat → Term → Prop} {k : Nat} {t : Term} (h : P k t) : t.Part P k := by
   cases t <;> first | exact h | exact .inl h
 
-theorem has_inst {m : Term} {k : Nat} {t : Term} (h : Has m k t) : ∃ s : Term, s.hasVar k ∧ t = s.subst (upn k (inst1 m)) := by
-  have self {k : Nat} {t : Term} (h : t = m.shift k 0) : ∃ s : Term, s.hasVar k ∧ t = s.subst (upn k (inst1 m)) :=
+theorem has_inst {m : Term} {k : Nat} {t : Term} (h : Has m k t) : ∃ s : Term, s.hasVar k ∧ t = s.subst (upn k (push m .var)) := by
+  have self {k : Nat} {t : Term} (h : t = m.shift k 0) : ∃ s : Term, s.hasVar k ∧ t = s.subst (upn k (push m .var)) :=
     ⟨var k, by simp [hasVar], h.trans (by rw [Term.subst, upn_eq, ite_eq_right (Nat.lt_irrefl _), Nat.sub_self]; rfl)⟩
-  have other (k : Nat) (t : Term) : (t.shift 1 k).subst (upn k (inst1 m)) = t := by
+  have other (k : Nat) (t : Term) : (t.shift 1 k).subst (upn k (push m .var)) = t := by
     rw [shift_subst]
     refine (subst_congr fun i => ?_).trans subst_var
     rw [upn_eq, upn_eq]
@@ -100,8 +100,7 @@ theorem lits_without (hA : ∀ i a a', At i a → At i a' → a = a') {k : Nat} 
     fun i a ha e => (h i a ha e).resolve_right fun ⟨a', m, ha', hm, hp⟩ => by
       cases hA _ _ _ ha ha'
       have := has_shift (n := k) (k := 0) (c := 0) hp
-      simp only [Nat.zero_add, Nat.add_zero] at this
-      exact hn m hm (e ▸ this)
+      grind
   induction t generalizing k with
   | var | sort | const | lit => exact here h hn
   | app _ _ ih1 ih2 | lam _ _ ih1 ih2 | pi _ _ ih1 ih2 =>
@@ -194,12 +193,12 @@ variable {m : Nat} {f : Family} {ls : List Level} {Ds : List Term} {B₀ : Block
   (hD : ∀ D ∈ Ds, Lits (Atom B) (Good₁ B I v ρ) 0 D.nf)
 include hN hD
 
-theorem mates_lits {p i : Nat} : Lits (Atom B) (fun i => Good₁ B I v ρ i ∨ Contains (Atom B) (Mates B₀ ls Ds) i) p (upn p (argSub (groupNf B₀ ls Ds)) i) := by
+theorem mates_lits {p i : Nat} : Lits (Atom B) (fun i => Good₁ B I v ρ i ∨ Contains (Atom B) (Mates B₀ ls Ds) i) p (upn p (pushes .var (groupNf B₀ ls Ds)) i) := by
   rw [upn_eq]
   split
   · exact lits_var hs.atoms
   have h1 := (lits_shift0 (At := Atom B) (P := fun i => Good₁ B I v ρ i ∨ Contains (Atom B) (Mates B₀ ls Ds) i)
-    (k := 0) (m := p) (t := argSub (groupNf B₀ ls Ds) (i - p))).2
+    (k := 0) (m := p) (t := pushes .var (groupNf B₀ ls Ds) (i - p))).2
   rw [Nat.zero_add] at h1
   refine h1 ?_
   have hD' : ∀ D ∈ Ds.map Term.nf, Lits (Atom B) (fun i => Good₁ B I v ρ i ∨ Contains (Atom B) (Mates B₀ ls Ds) i) 0 D := fun _ h => by
@@ -229,7 +228,7 @@ theorem field_lits (ih : ∀ i, Under' E B I v ρ i m → Claimed E B I v ρ i) 
     Lits (Atom B) (fun i => Good₁ B I v ρ i ∨ Contains (Atom B) (Mates B₀ ls Ds) i) p (instAt ls Ds p (B₀.close p a₀.type)).nf := by
   obtain ⟨E₁, E₀, O, hE, hF⟩ := (hs.cont hN).frame
   rw [instAt_tmpl hF.opened hF.own hF.nested hN.univs hN.args, atσ, nf_subst, nf_upn, groupArgs_nf]
-  have hQ : TLits (Atom B) (fun i => ¬ HasIdx B I v ρ i ∨ Under' E B I v ρ i m) p (upn p (argSub (groupNf B₀ ls Ds)))
+  have hQ : TLits (Atom B) (fun i => ¬ HasIdx B I v ρ i ∨ Under' E B I v ρ i m) p (upn p (pushes .var (groupNf B₀ ls Ds)))
       ((tmpl B₀ O p a₀.type).instL ls).nf := by
     refine tlits_of_ne fun i hi => Classical.byContradiction fun h => ?_
     have h1 := not_or.1 hi
@@ -249,7 +248,7 @@ include hs
 theorem field_real {j k p : Nat} {f : Family} {c : Ctor} {a : Field} {γ : Tele} {j' : Nat} {is : List Term} (hf : B.fams[j]? = some f)
     (hc : f.ctors[k]? = some c) (ha : c.fields[p]? = some a) (hr : a.recur = some (γ, j', is)) (h : Real B I v ρ j') {fs : List M.V}
     (h1 : FieldsSat I v ρ (reals B I v ρ) c p fs) (h2 : FieldsSat I v ρ (famVals I v B ρ (Ind I v B ρ)) c p fs) :
-    val I v a.type (ext (ext ρ (reals B I v ρ)) fs) = val I v a.type (ext (ext ρ (famVals I v B ρ (Ind I v B ρ))) fs) := by
+    val I v a.type (pushes (pushes ρ (reals B I v ρ)) fs) = val I v a.type (pushes (pushes ρ (famVals I v B ρ (Ind I v B ρ))) fs) := by
   obtain ⟨hj, h3⟩ := hs.sem.fieldSome hf hc ha hr
   have hf' := List.getElem?_eq_getElem hj
   rw [h3 (reals_ok hs) h1 (reals_vals.2 _ _ hf') (.inl rfl), h3 (famOK_famVals hs.sem (good_ind hs.sem)) h2 (famVals_get hf') (.inl rfl), h _ hf']
@@ -286,7 +285,7 @@ theorem field_unused {j k p : Nat} {f : Family} {c : Ctor} {a : Field} {γ : Tel
     (hc : f.ctors[k]? = some c) (ha : c.fields[p]? = some a) (hr : a.recur = some (γ, j', is))
     (hu : ¬ Uses (p + (B.fams.length - 1 - j')) a.type.nf) {fs : List M.V}
     (h1 : FieldsSat I v ρ (reals B I v ρ) c p fs) (h2 : FieldsSat I v ρ (famVals I v B ρ (Ind I v B ρ)) c p fs) :
-    val I v a.type (ext (ext ρ (reals B I v ρ)) fs) = val I v a.type (ext (ext ρ (famVals I v B ρ (Ind I v B ρ))) fs) := by
+    val I v a.type (pushes (pushes ρ (reals B I v ρ)) fs) = val I v a.type (pushes (pushes ρ (famVals I v B ρ (Ind I v B ρ))) fs) := by
   obtain ⟨hj, h3⟩ := hs.sem.fieldSome hf hc ha hr
   have hf' := List.getElem?_eq_getElem hj
   have hR := reals_ok hs
@@ -311,9 +310,9 @@ theorem field_unused {j k p : Nat} {f : Family} {c : Ctor} {a : Field} {γ : Tel
   refine val_uses fun i hi => ?_
   have hl := ((fieldsSat_iff hp).1 h1).1
   by_cases hi1 : i < fs.length
-  · exact ext_lt hi1
+  · exact pushes_base hi1
   obtain ⟨q, rfl⟩ : ∃ q, i = q + fs.length := ⟨i - fs.length, by omega⟩
-  rw [ext_ge, ext_ge]
+  rw [pushes_add, pushes_add]
   by_cases hi2 : q < F₁.length
   · obtain ⟨m, rfl⟩ : ∃ m, q = F₁.length - 1 - m := ⟨F₁.length - 1 - q, by omega⟩
     have hlt := hR.1
@@ -321,20 +320,17 @@ theorem field_unused {j k p : Nat} {f : Family} {c : Ctor} {a : Field} {γ : Tel
     have hm : m' < F₁.length := by omega
     have hm2 : m' < (F₁.set j' F).length := by rw [List.length_set]; exact hm
     have hne : j' ≠ m' := fun h => hu (by rw [show p + (B.fams.length - 1 - j') = F₁.length - 1 - m + fs.length by omega]; exact hi)
-    have g1 := ext_get (ρ := ρ) hm
-    have g2 := ext_get (ρ := ρ) hm2
-    rw [List.length_set] at g2
-    rw [show F₁.length - 1 - m = F₁.length - 1 - m' by omega, g1, g2, List.getElem_set_ne hne]
-  · have g1 := ext_ge (ρ := ρ) (xs := F₁) (i := q - F₁.length)
-    have g2 := ext_ge (ρ := ρ) (xs := F₁.set j' F) (i := q - F₁.length)
-    rw [List.length_set] at g2
-    rw [Nat.sub_add_cancel (by omega)] at g1 g2
-    rw [g1, g2]
+    have g1 := pushes_getElem (σ := ρ) hm
+    have g2 := pushes_getElem (σ := ρ) hm2
+    grind
+  · have g1 := pushes_add (σ := ρ) (as := F₁) (i := q - F₁.length)
+    have g2 := pushes_add (σ := ρ) (as := F₁.set j' F) (i := q - F₁.length)
+    grind
 
 omit hs in
 theorem inst_tele {f g : Family} {B₀ : Block} {ls : List Level} {Ds : List Term} (hI : B.Instance B₀ ls Ds f g) :
-    (∀ C, lamT I v ρ f.indices C = lamT I (levelVal v ls) (ext ρ (Ds.map (val I v · ρ))) g.indices C) ∧
-    ∀ xs, TelSat I v ρ f.indices xs ↔ TelSat I (levelVal v ls) (ext ρ (Ds.map (val I v · ρ))) g.indices xs := by
+    (∀ C, lamT I v ρ f.indices C = lamT I (levelVal v ls) (pushes ρ (Ds.map (val I v · ρ))) g.indices C) ∧
+    ∀ xs, TelSat I v ρ f.indices xs ↔ TelSat I (levelVal v ls) (pushes ρ (Ds.map (val I v · ρ))) g.indices xs := by
   have h1 := (famAt hI).indices
   refine (tele_congr (by simpa using congrArg List.length h1) fun i A A' ys hA hA' hy => ?_).2
   have h4 := congrArg (·[i]?) h1
@@ -346,11 +342,11 @@ theorem claim {m : Nat} (hacc : Acc (Under' E B I v ρ) m) : Claimed E B I v ρ 
   induction hacc with
   | intro m _ ih =>
   intro f ls Ds B₀ g hN hl hD g₁ hg₁ j₁ f₁ hj₁ hf₁ hI₁
-  obtain ⟨hlv, hBS, hAO⟩ := (hs.cont hN).real.live (by obtain ⟨f', hf', h⟩ := hl; cases hN.get.symm.trans hf'; exact h)
+  obtain ⟨hlv, hBS, hAO⟩ := (hs.cont hN).real.live
   have hGB := good_ind hs.sem
   have hG₀ := good_ind hBS
   have hat {k j : Nat} {g' f' : Family} (hg' : B₀.fams[k]? = some g') (hf' : B.fams[j]? = some f') (hI : B.Instance B₀ ls Ds f' g') :
-      val I v (f'.at B f'.name) ρ = famVal I (levelVal v ls) B₀ (ext ρ (Ds.map (val I v · ρ))) k g' := by
+      val I v (f'.at B f'.name) ρ = famVal I (levelVal v ls) B₀ (pushes ρ (Ds.map (val I v · ρ))) k g' := by
     have h1 := (famAt hI).inst f'.name
     rw [← hAO.fam k g' hg', val_of_nf h1, (famAt hI).name]
     exact val_instAt (ys := []) rfl
@@ -399,7 +395,7 @@ theorem claim {m : Nat} (hacc : Acc (Under' E B I v ρ) m) : Claimed E B I v ρ 
           have h10 := field_lits hs hN hD ih (p := q') ⟨g', List.mem_of_getElem? hr.1, c₀, List.mem_of_getElem? hr.2, ha₀⟩
           rw [← h5 q' a _ ha ha₀, close_atσ, atσ, nf_subst, nf_upn] at h10
           have h11 := h10.var h7
-          rw [upn_eq, ite_eq_right (by omega), Nat.add_sub_cancel_left, argSub, List.getElem?_reverse (by simp only [List.length_map]; omega),
+          rw [upn_eq, ite_eq_right (by omega), Nat.add_sub_cancel_left, pushes_get, List.getElem?_reverse (by simp only [List.length_map]; omega),
             List.length_map, List.length_map, show B.fams.length - 1 - (B.fams.length - 1 - j') = j' by omega, List.getElem?_map, List.getElem?_map, hh] at h11
           have h12 := (lits_shift0 (k := 0) (m := q')).1 (by rw [Nat.zero_add]; exact h11)
           exact good_real ho hh (lits_without (At := Atom B) (fun _ _ _ => atom_eq) h12 (not_has h9))
@@ -412,14 +408,14 @@ theorem claim {m : Nat} (hacc : Acc (Under' E B I v ρ) m) : Claimed E B I v ρ 
         obtain ⟨h11, h12, h13⟩ := h10 hG₀ hS₀ (.inl rfl) (((fieldsSat_iff (Nat.le_refl _)).1 hr.3).2 q' _ x (h4 ▸ hp) ha₀ hx)
         have hfB := famOK_famVals hs.sem hGB
         have hq : (fs.take q').length = q' := by rw [List.length_take]; omega
-        rw [h9 _ (ctorCtx_sat hs.sem hs.sat hf' hc hfB (Nat.le_of_lt hp) ihp), occ_val hfB.1 hq (famVals_get hh), (tele_congr (I' := I) (v' := levelVal v ls) (Δ' := γ₀) (ρ' := ext (ext ρ (Ds.map (val I v · ρ))) (fs.take q')) (by simp) ?_).1, ← h12]
+        rw [h9 _ (ctorCtx_sat hs.sem hs.sat hf' hc hfB (Nat.le_of_lt hp) ihp), occ_val hfB.1 hq (famVals_get hh), (tele_congr (I' := I) (v' := levelVal v ls) (Δ' := γ₀) (ρ' := pushes (pushes ρ (Ds.map (val I v · ρ))) (fs.take q')) (by simp) ?_).1, ← h12]
         · refine lamT_mem h11 (fun ys hy => ?_) fun ys hy => ?_ <;>
-            (have e : (is₀.map (instAt ls Ds (q' + γ₀.length))).map (val I v · (ext (ext ρ (fs.take q')) ys)) =
-                is₀.map (val I (levelVal v ls) · (ext (ext (ext ρ (Ds.map (val I v · ρ))) (fs.take q')) ys)) := by
+            (have e : (is₀.map (instAt ls Ds (q' + γ₀.length))).map (val I v · (pushes (pushes ρ (fs.take q')) ys)) =
+                is₀.map (val I (levelVal v ls) · (pushes (pushes (pushes ρ (Ds.map (val I v · ρ))) (fs.take q')) ys)) := by
               rw [List.map_map]
               refine List.map_congr_left fun i _ => ?_
               show val I v (instAt _ _ _ i) _ = _
-              rw [← ext_append, val_instAt (by rw [List.length_append, hq, hy.length]), ext_append]
+              rw [← pushes_append, val_instAt (by rw [List.length_append, hq, hy.length]), pushes_append]
              have hT := ((inst_tele hI₂).2 _).2 (h13 ys hy).1
              rw [e, aps_fam hs.sem hGB hh hT])
           · exact U_Ty hs.sem.lvl_le (hGB _ _ hh _ hT).1
@@ -427,7 +423,7 @@ theorem claim {m : Nat} (hacc : Acc (Under' E B I v ρ) m) : Claimed E B I v ρ 
         · intro i A A' ys hA hA' hi
           rw [List.getElem?_mapIdx, hA'] at hA
           cases hA
-          rw [← ext_append, val_instAt (by rw [List.length_append, hq, hi]), ext_append]
+          rw [← pushes_append, val_instAt (by rw [List.length_append, hq, hi]), pushes_append]
   have hsB := hsB _ (Nat.le_refl _)
   rw [List.take_of_length_le (Nat.le_of_eq hlen)] at hsB
   have h9 := ind_intro hs.sem (mk_rule hs.sem hf' hc hsB).1

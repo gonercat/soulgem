@@ -58,10 +58,7 @@ theorem sub_instL {T : TyD} {A : Term} {i : Nat} {ls : List Level} : (A.subst (T
 theorem over_instL {T : TyD} {ls : List Level} (hl : ls.length = T.univs) : (T.over (Level.params T.univs)).instL ls = T.over ls := by
   have h1 : (Level.params T.univs).map (·.inst ls) = ls := by
     refine List.ext_getElem? fun i => ?_
-    simp only [Level.params, List.getElem?_map]
-    by_cases h : i < T.univs
-    · rw [List.getElem?_range h, List.getElem?_eq_getElem (hl ▸ h)]; simp [Level.inst, List.getElem?_eq_getElem (hl ▸ h : i < ls.length)]
-    · rw [List.getElem?_eq_none (by simpa using h), List.getElem?_eq_none (by omega)]; rfl
+    grind [Level.params, Level.inst]
   have h2 {n m : Nat} : (vars n m).map (·.instL ls) = vars n m := by simp only [vars, List.map_map]; rfl
   simp only [TyD.over, instL_apps, instL, h1, h2]
 
@@ -154,8 +151,7 @@ theorem TyS.scodB_at {u : Term} (hu : S.Eq u u ((T.over ls).subst σ)) {i : Nat}
   · exact ⟨fun ⟨B, hB, h⟩ => by cases hA.symm.trans hB; exact h, fun h => ⟨A, hA, h⟩⟩
   · have h2 := hT.ret_ok hl hl .rfl hF hf hI hρ.refl_left hh hi hz
     have h3 := (sound hT.cl' hI hT.sig.closed h1 h2.2).eq
-    dsimp only at h2 h3 ⊢
-    rw [h3, h2.1]
+    grind
 
 theorem TyS.scodB_eq {i : Nat} {z : D} (hz : Coh z) (d : Lab) : scodB S v K T ls Fs i ρ σ z d = scodB S v K T ls' Fs i ρ σ' z d := by
   refine D.ext fun t => exists_congr fun u => ?_
@@ -165,8 +161,7 @@ theorem TyS.scodB_eq {i : Nat} {z : D} (hz : Coh z) (d : Lab) : scodB S v K T ls
   obtain ⟨l, h2, _⟩ := hT.fld_ty hl hl' hq hF hf (v := v) hA
   have h3 := hT.ret_ok hl hl' hq hF hf hI hρ hu.1 (Nat.le_of_lt (List.getElem?_eq_some_iff.1 hA).1) hz
   have h4 := (sound hT.cl' hI hT.sig.closed h2 h3.2).eq
-  dsimp only at h3 h4 ⊢
-  rw [h4, h3.1]
+  simp_all
 
 theorem TyS.scodB_coh {i : Nat} {z : D} (hz : Coh z) (d : Lab) : Coh (scodB S v K T ls Fs i ρ σ z d) := by
   by_cases hd : ∃ u, S.At ((T.over ls).subst σ) d u

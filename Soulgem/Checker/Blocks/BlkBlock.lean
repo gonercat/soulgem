@@ -24,8 +24,7 @@ def instsP : Stmt := upto 7 (at' (&0) 6) (9 ≔ nth (at' (&0) 7) (&7) ;; need (&
 
 def etaCtorP : Stmt :=
   need (L .bs (&10) ≺ #(2 ^ 31)) ;; upto 11 (L .bs (&10)) (12 ≔ L .bs (at' (&10) 2 ⊞ &11) ;; need (L .bs (&12) ≐ #0 ⋏ at' (&12) 4 ≐ #0) ;;
-    12 ≔ at' (&10) 1 ⊞ .shl 1 (&11) ;; termP (L .bs (&12)) ;;
-    onlyP 15 (L .bs (&12)) (&2 ⊞ #1 ⊞ &11) (&2 ⊞ #1 ⊞ &11) (at' (&10) 4) (L .bs (at' (&10) 15 ⊞ &11)) 1 ;; leP 16 (at' (&12) 1) (at' (&0) 5))
+    12 ≔ at' (&10) 1 ⊞ .shl 1 (&11) ;; leP 16 (at' (&12) 1) (at' (&0) 5))
 
 def etaP : Stmt :=
   upto 7 (at' (&0) 3) (9 ≔ nth (at' (&0) 4) (&7) ;; when (.not (at' (&9) 5 ≐ #0)) (need (at' (&9) 3 ≐ #1 ⋏ at' (&9) 1 ≐ #0) ;; 10 ≔ at' (&9) 4 ;; etaCtorP))
@@ -222,14 +221,14 @@ theorem wp_insts {Γ : List Tree} (h : In B ps us I b Γ.reverse m G) (D : ∀ k
     refine wp_set ⟨E, low (Nat.le_refl _) (low (by decide) V₁), ?_⟩
     simp only [set, Exp.eval, Nat.reduceEqDiff, ite_true, ite_false, hi]; omega
 
-def FieldOk (ps : List Name) (us : List RawLevel) (T : Nat → Option Tree) (b : Nat → Nat) (q k c i : Nat) : Prop :=
-  b (b (b (c + 2) + i)) = 0 ∧ b (b (b (c + 2) + i) + 4) = 0 ∧ OnlyAt b (k + 1 + i) (b (c + 4)) 1 (k + 1 + i) (tmAt T (b (b (c + 1) + 2 * i))) ∧
+def FieldOk (ps : List Name) (us : List RawLevel) (T : Nat → Option Tree) (b : Nat → Nat) (q c i : Nat) : Prop :=
+  b (b (b (c + 2) + i)) = 0 ∧ b (b (b (c + 2) + i) + 4) = 0 ∧
     LevelLe ((lvAt T (b (b (c + 1) + 2 * i + 1))).subst ps us) ((lvAt T (b (q + 5))).subst ps us)
 
 include N T C hO hb in
-theorem wp_etaCtor (hS : Fn.linst ∈ S) {As : List Tree} (h : In B ps us I b As m G) {c k : Nat} (hq : q < 2 ^ 32) (hc : c < 2 ^ 32) (hk : k < 2 ^ 24)
-    (h0 : l 0 = q) (h2 : l 2 = k) (h10 : l 10 = c)
-    (hQ : ∀ m' l', Ends B ps us I b m G As (fun _ _ => ∀ i < b c, FieldOk ps us G.term b q k c i) m' → (∀ y < 11, l' y = l y) → Q m' l') :
+theorem wp_etaCtor (hS : Fn.linst ∈ S) {As : List Tree} (h : In B ps us I b As m G) {c : Nat} (hq : q < 2 ^ 32) (hc : c < 2 ^ 32)
+    (h0 : l 0 = q) (h10 : l 10 = c)
+    (hQ : ∀ m' l', Ends B ps us I b m G As (fun _ _ => ∀ i < b c, FieldOk ps us G.term b q c i) m' → (∀ y < 11, l' y = l y) → Q m' l') :
     wp P (fun _ => True) n etaCtorP Q m l := by
   have b32 : ∀ i, b i < 2 ^ 32 := fun i => h.bs i ▸ rd_lt m .bs i
   have low : ∀ {l' : Loc} {y v : Nat}, 11 ≤ y → (∀ y < 11, l' y = l y) → ∀ z < 11, set l' y v z = l z := fun {l' y v} hy h z hz => by
@@ -238,7 +237,7 @@ theorem wp_etaCtor (hS : Fn.linst ∈ S) {As : List Tree} (h : In B ps us I b As
   refine wp_seq (wp_need fun hf => ?_)
   have hf : b c < 2 ^ 31 := ev_cell h.bs (ev_loc h10) ▸ (show (L .bs (&10)).eval m l < 2 ^ 31 from hf)
   refine wp_seq (wp_set (wp_rounds (b := b) (ps := ps) (us := us) (I := I) (G := G) (i := 11) (N := b c) (As := fun _ => As)
-    (V := fun l' => ∀ y < 11, l' y = l y) (C := fun i _ _ => FieldOk ps us G.term b q k c i) (fun i => Stays.pure _) h (by simp [set, Exp.eval])
+    (V := fun l' => ∀ y < 11, l' y = l y) (C := fun i _ _ => FieldOk ps us G.term b q c i) (fun i => Stays.pure _) h (by simp [set, Exp.eval])
     (low (Nat.le_refl _) fun _ _ => rfl) ?_ ?_ fun m' l' E V _ => hQ m' l' E V))
   · intro m' G' l' s h' V hi _
     simp only [Cnd.holds, ev_cell h'.bs (ev_loc ((V 10 (by decide)).trans h10)), ev_loc hi]
@@ -246,8 +245,8 @@ theorem wp_etaCtor (hS : Fn.linst ∈ S) {As : List Tree} (h : In B ps us I b As
     have bc := b32 c; have b1 := b32 (c + 1); have b2 := b32 (c + 2); have b4 := b32 (c + 4)
     have at10 : ∀ {l' : Loc}, l' 10 = c → ∀ j < 16, (at' (&10) j).eval m₁ l' = b (c + j) := fun h j hj => ev_at i₁.bs (ev_loc h) (by omega) hj
     have z10 := (V 10 (by decide)).trans h10
-    refine wp_seq (wp_seq (wp_set (wp_seq (wp_need fun ⟨f1, f2⟩ => wp_seq (wp_set (wp_seq (wp_need fun ⟨g1, g2, g3⟩ => wp_seq ?_)))))))
-    rw [ev_add i₁.bs (at10 z10 2 (by decide)) (ev_loc e11) (by omega) (by omega)] at f1 f2 g1 g2 g3 ⊢
+    refine wp_seq (wp_seq (wp_set (wp_seq (wp_need fun ⟨f1, f2⟩ => wp_seq (wp_set ?_)))))
+    rw [ev_add i₁.bs (at10 z10 2 (by decide)) (ev_loc e11) (by omega) (by omega)] at f1 f2 ⊢
     have w12 : ∀ v, set l₁ 12 v 12 = v := fun v => by simp [set]
     have f1 : b (b (b (c + 2) + i)) = 0 := by rw [← ev_cell i₁.bs (ev_loc (w12 _))]; exact f1
     have f2 : b (b (b (c + 2) + i) + 4) = 0 := by rw [← ev_at i₁.bs (ev_loc (w12 _)) (by have := b32 (b (c + 2) + i); omega) (by decide)]; exact f2
@@ -257,44 +256,35 @@ theorem wp_etaCtor (hS : Fn.linst ∈ S) {As : List Tree} (h : In B ps us I b As
       simp only [Exp.eval] at this ⊢
       rw [this]
       simp only [set, Nat.reduceEqDiff, ite_false, e11]; omega
-    rw [e12] at g1 g2 g3 ⊢
+    rw [e12]
     have V₂ : ∀ y < 12, set (set l₁ 12 (b (b (c + 2) + i))) 12 x y = l₁ y := fun y hy => by simp [set, show y ≠ 12 by omega]
     have z12 : set (set l₁ 12 (b (b (c + 2) + i))) 12 x 12 = x := by simp [set]
-    generalize set (set l₁ 12 (b (b (c + 2) + i))) 12 x = l₂ at V₂ z12 g1 g2 g3
+    generalize set (set l₁ 12 (b (b (c + 2) + i))) 12 x = l₂ at V₂ z12
     have x40 : x < 2 ^ 40 := by omega
-    have ex : ∀ {l' : Loc}, l' 12 = x → (L .bs (&12)).eval m₁ l' = b x := fun h => ev_cell i₁.bs (ev_loc h)
-    obtain ⟨u, hu⟩ := CmpHost.used N i₁.inv.tabs g1 (keptE_ok g2) g3
-    rw [ex z12] at hu
-    have ed : ∀ a, (&2 ⊞ #1 ⊞ &11 : Exp).eval m₁ (set l₂ 15 a) = k + 1 + i := fun a => by
-      simp only [Exp.eval, set, Nat.reduceEqDiff, ite_false, V₂ 2 (by decide), V 2 (by decide), h2, V₂ 11 (by decide), e11]; omega
-    refine wp_only N i₁.inv (t := b x) (d := k + 1 + i) (k := k + 1 + i) (r := b (c + 4)) hu (fun a => ex (by simp [set, z12])) ed ed
-      (fun a => at10 (by simp [set, V₂, z10]) 4 (by decide)) (Nat.le_refl _) (by omega) (by omega) (by decide) fun a honly => ?_
     refine wp_le (t := b (x + 1)) (u := b (q + 5)) T (fun i hi => C i (by omega)) hO hb hS i₁ (ev_at i₁.bs (ev_loc (by simp [set, z12])) (by omega) (by decide))
       (fun m' r hm => ev_at hm (ev_loc (by simp [set, V₂, V, h0])) (by omega) (by decide))
       (ev_at i₁.bs (ev_loc (by simp [set, V₂, V, h0])) (by omega) (by decide)) fun m₃ l₃ v w E V₃ t1 t2 _ hle => ?_
-    rw [T₁] at hu t1 t2
+    rw [T₁] at t1 t2
     obtain ⟨G₃, S₃, i₃, -⟩ := E
     have V₃ : ∀ y < 12, l₃ y = l₁ y := fun y hy => by
-      rw [V₃ y (by simp; omega)]; simp only [set, show y ≠ 15 by omega, ite_false]; exact V₂ y hy
-    refine wp_set ⟨⟨G₃, S₃, i₃, f1, f2, ?_, ?_⟩, low (Nat.le_refl _) fun y hy => (V₃ y (by omega)).trans (V y hy), ?_⟩
-    · rw [← hx]; simp only [tmAt, hu, Option.getD_some]
-      exact fun j hj hc => honly j hj (by rwa [i₁.bs])
+      rw [V₃ y (by simp; omega)]; exact V₂ y hy
+    refine wp_set ⟨⟨G₃, S₃, i₃, f1, f2, ?_⟩, low (Nat.le_refl _) fun y hy => (V₃ y (by omega)).trans (V y hy), ?_⟩
     · rw [← hx]; simp only [lvAt, t1, t2]; exact @hle
     · simp only [set, Exp.eval, ite_true, V₃ 11 (by decide), e11]; omega
 
-def EtaOk (ps : List Name) (us : List RawLevel) (T : Nat → Option Tree) (b : Nat → Nat) (q k s : Nat) : Prop :=
+def EtaOk (ps : List Name) (us : List RawLevel) (T : Nat → Option Tree) (b : Nat → Nat) (q s : Nat) : Prop :=
   let p := b (q + 4) + 16 * s
-  b (p + 5) ≠ 0 → b (p + 3) = 1 ∧ b (p + 1) = 0 ∧ ∀ i < b (b (p + 4)), FieldOk ps us T b q k (b (p + 4)) i
+  b (p + 5) ≠ 0 → b (p + 3) = 1 ∧ b (p + 1) = 0 ∧ ∀ i < b (b (p + 4)), FieldOk ps us T b q (b (p + 4)) i
 
 include N T C hO hb in
-theorem wp_eta (hS : Fn.linst ∈ S) {As : List Tree} (h : In B ps us I b As m G) {k : Nat} (hq : q < 2 ^ 32) (hk : k < 2 ^ 24)
-    (h0 : l 0 = q) (h2 : l 2 = k)
-    (hQ : ∀ m' l', Ends B ps us I b m G As (fun _ _ => ∀ s < b (q + 3), EtaOk ps us G.term b q k s) m' → (∀ y < 7, l' y = l y) → Q m' l') :
+theorem wp_eta (hS : Fn.linst ∈ S) {As : List Tree} (h : In B ps us I b As m G) (hq : q < 2 ^ 32)
+    (h0 : l 0 = q)
+    (hQ : ∀ m' l', Ends B ps us I b m G As (fun _ _ => ∀ s < b (q + 3), EtaOk ps us G.term b q s) m' → (∀ y < 7, l' y = l y) → Q m' l') :
     wp P (fun _ => True) n etaP Q m l := by
   have b32 : ∀ i, b i < 2 ^ 32 := fun i => h.bs i ▸ rd_lt m .bs i
   have low := @low7 l
   refine wp_seq (wp_set (wp_rounds (b := b) (ps := ps) (us := us) (I := I) (G := G) (i := 7) (N := b (q + 3)) (As := fun _ => As)
-    (V := fun l' => ∀ y < 7, l' y = l y) (C := fun s _ _ => EtaOk ps us G.term b q k s) (fun i => Stays.pure _) h (by simp [set, Exp.eval])
+    (V := fun l' => ∀ y < 7, l' y = l y) (C := fun s _ _ => EtaOk ps us G.term b q s) (fun i => Stays.pure _) h (by simp [set, Exp.eval])
     (low (Nat.le_refl _) fun _ _ => rfl) ?_ ?_ fun m' l' E V _ => hQ m' l' E V))
   · intro m' G' l' s h' V hi _
     have : (at' (&0) 3).eval m' l' = b (q + 3) := ev_at h'.bs (ev_loc ((V 0 (by decide)).trans h0)) (by omega) (by decide)
@@ -310,17 +300,16 @@ theorem wp_eta (hS : Fn.linst ∈ S) {As : List Tree} (h : In B ps us I b As m G
     have V₁ : ∀ y < 9, set l₁ 9 p y = l₁ y := fun y hy => by simp [set, show y ≠ 9 by omega]
     generalize set l₁ 9 p = l₂ at V₁ c9
     have ap : ∀ j < 16, (at' (&9) j).eval m₁ l₂ = b (p + j) := fun j hj => ev_at i₁.bs (ev_loc c9) (by omega) hj
-    have fin : ∀ {m₂ : Mem} {l₃ : Loc}, Ends B ps us I b m₁ G₁ As (fun _ _ => EtaOk ps us G.term b q k s) m₂ → (∀ y < 9, l₃ y = l₂ y) →
-        wp P (fun _ => True) k' (7 ≔ &7 ⊞ #1) (fun m' l' => Ends B ps us I b m₁ G₁ As (fun _ _ => EtaOk ps us G.term b q k s) m' ∧
+    have fin : ∀ {m₂ : Mem} {l₃ : Loc}, Ends B ps us I b m₁ G₁ As (fun _ _ => EtaOk ps us G.term b q s) m₂ → (∀ y < 9, l₃ y = l₂ y) →
+        wp P (fun _ => True) k' (7 ≔ &7 ⊞ #1) (fun m' l' => Ends B ps us I b m₁ G₁ As (fun _ _ => EtaOk ps us G.term b q s) m' ∧
           (∀ y < 7, l' y = l y) ∧ l' 7 = s + 1) m₂ l₃ := fun E L => by
       refine wp_set ⟨E, low (Nat.le_refl _) fun y hy => (L y (by omega)).trans ((V₁ y (by omega)).trans (V y hy)), ?_⟩
       simp only [set, Exp.eval, ite_true, L 7 (by decide), V₁ 7 (by decide), hi]; omega
     refine wp_when (fun h5 => wp_seq (wp_need fun ⟨g3, g1⟩ => wp_seq (wp_set ?_))) fun h5 => fin ⟨G₁, SI.refl i₁.inv _ _, i₁, ?_⟩ fun _ _ => rfl
     · simp only [Cnd.holds, ap 3 (by decide), ap 1 (by decide)] at g3 g1
       rw [ap 4 (by decide)]
-      refine wp_etaCtor N T (fun i hi => C i (by omega)) hO hb hS (k := k) (c := b (p + 4)) i₁ hq (b32 _) hk ?_ ?_ (by simp [set]) fun m₂ l₃ ⟨G₂, S₂, i₂, hf⟩ L => ?_
+      refine wp_etaCtor N T (fun i hi => C i (by omega)) hO hb hS (c := b (p + 4)) i₁ hq (b32 _) ?_ (by simp [set]) fun m₂ l₃ ⟨G₂, S₂, i₂, hf⟩ L => ?_
       · simp [set, V₁, V, h0]
-      · simp [set, V₁, V, h2]
       rw [T₁] at hf
       exact fin ⟨G₂, S₂, i₂, by simp only [EtaOk, ← hp]; exact fun _ => ⟨g3, g1, hf⟩⟩ fun y hy => by rw [L y (by omega)]; simp [set, show y ≠ 10 by omega]
     · subst hp
@@ -343,21 +332,20 @@ theorem codesP_ok (hbs : ∀ i, rd m .bs i = b i) {k nt : Nat} (hk : k < 2 ^ 24)
     simp only [Cnd.holds, ev_add hbs e2 (ev_loc e) (by omega) (by omega)] at h
     rw [h, codeOf]; simp only [Exp.eval, e]; omega
 
-theorem EtaOk.says {k s : Nat} {T : Nat → Option Tree} (h : EtaOk ps us T b q k s) : let p := b (q + 4) + 16 * s
-    b (p + 5) ≠ 0 → b (p + 3) = 1 ∧ b (p + 1) = 0 ∧ (∀ i < b (b (p + 4)),
-        OnlyAt b (k + 1 + i) (b (b (p + 4) + 4)) 1 (k + 1 + i) (tmAt T (b (b (b (p + 4) + 1) + 2 * i)))) ∧ (∀ φ ∈ ctorForms T b (b (p + 4)), φ = .const) ∧
+theorem EtaOk.says {s : Nat} {T : Nat → Option Tree} (h : EtaOk ps us T b q s) : let p := b (q + 4) + 16 * s
+    b (p + 5) ≠ 0 → b (p + 3) = 1 ∧ b (p + 1) = 0 ∧ (∀ φ ∈ ctorForms T b (b (p + 4)), φ = .const) ∧
       ∀ l ∈ levelsAt T b (b (p + 4)), LevelLe (l.subst ps us) ((lvAt T (b (q + 5))).subst ps us) := by
   intro p hp
-  have h : b (p + 3) = 1 ∧ b (p + 1) = 0 ∧ ∀ i < b (b (p + 4)), FieldOk ps us T b q k (b (p + 4)) i := h hp
+  have h : b (p + 3) = 1 ∧ b (p + 1) = 0 ∧ ∀ i < b (b (p + 4)), FieldOk ps us T b q (b (p + 4)) i := h hp
   clear_value p
   obtain ⟨h1, h2, h3⟩ := h
-  refine ⟨h1, h2, fun i hi => (h3 i hi).2.2.1, fun φ hφ => ?_, fun l hl => ?_⟩
+  refine ⟨h1, h2, fun φ hφ => ?_, fun l hl => ?_⟩
   · obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hφ
     obtain ⟨f1, f2, -⟩ := h3 i (List.mem_range.mp hi)
     simp only [formAt, f1, f2, List.range_zero, List.foldr_nil]
   · obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hl
     obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hx
-    exact (h3 i (List.mem_range.mp hi)).2.2.2
+    exact (h3 i (List.mem_range.mp hi)).2.2
 
 include N T C hO hP hb hbS in
 theorem wp_bblock [NameHost N B] {cont ow : Stmt} {F : Prop} {W : Mem → Ghost → Prop} (hWs : Stays B W) (hF : P .bform = bformP) (hG : P .bgroup = bgroupP) (hL : P .bplace = bplaceP) (hK : P .bcont = bcontP) (hS : Fn.linst ∈ S)
@@ -451,12 +439,12 @@ theorem wp_bblock [NameHost N B] {cont ow : Stmt} {F : Prop} {W : Mem → Ghost 
   have hC₈ : Stays B _ := Stays.and hC₆ (Stays.upto (k := b (q + 6)) fun g => PlaceSays.stays (B := B) (ps := ps) (us := us) (I := I) (T := G.term) (b := b) (q := q) (b (q + 8)) Δ (b (q + 7) + 16 * g) g)
   obtain ⟨G₉, S₉, i₉, c₈, grp⟩ := Ends.trans hC₈ S₈ i₈.inv ⟨c₆, ins⟩ E
   have T₉ := S₉.step.grow.ghost.term
-  refine wp_seq (wp_eta N T C hO hb hS (k := Γ.length) i₉ hq (hlt i₃) (by simp [set, z₈]) (by simp [set, z₈]) fun m₁₀ l₁₀ E V₁₀ => ?_)
+  refine wp_seq (wp_eta N T C hO hb hS i₉ hq (by simp [set, z₈]) fun m₁₀ l₁₀ E V₁₀ => ?_)
   rw [T₉] at E
   have hC₉ : Stays B _ := Stays.and hC₈ (GroupSays.stays (B := B) (ps := ps) (us := us) (I := I) (T := G.term) (b := b) (q := q) (b (q + 3)) (b (q + 4)) (b (q + 8)) (b (q + 5)) Δ)
   obtain ⟨G₁₀, S₁₀, i₁₀, c₉, eta⟩ := Ends.trans hC₉ S₉ i₉.inv ⟨c₈, grp⟩ E
   refine wp_back (Γ := ([])) (Δ := Δ) T C hO hP hb hbS i₁₀ (by simp [Exp.eval, V₁₀, set, z₈]) (by simp [Exp.eval]) fun m₁₁ E => ⟨by simp [set], ?_⟩
-  have hC₁₀ : Stays B _ := Stays.and hC₉ (Stays.pure (∀ s < b (q + 3), EtaOk ps us G.term b q Γ.length s))
+  have hC₁₀ : Stays B _ := Stays.and hC₉ (Stays.pure (∀ s < b (q + 3), EtaOk ps us G.term b q s))
   obtain ⟨G', S', i', ⟨⟨⟨⟨⟨⟨par, hw⟩, idx⟩, kinds⟩, ins⟩, grp⟩, eta⟩, -⟩ := Ends.trans hC₁₀ S₁₀ i₁₀.inv ⟨c₉, eta⟩ E
   exact ⟨G', S', i', hw, {
     level := ⟨v, hv, lv⟩
@@ -468,7 +456,7 @@ theorem wp_bblock [NameHost N B] {cont ow : Stmt} {F : Prop} {W : Mem → Ghost 
     inner := fun s hs => nΓ ▸ inner s hs
     own := hΔ ▸ grp
     insts := fun g hg => hΔ ▸ ins g hg
-    eta := fun s hs => nΓ ▸ (eta s hs).says }⟩
+    eta := fun s hs => (eta s hs).says }⟩
 
 end
 

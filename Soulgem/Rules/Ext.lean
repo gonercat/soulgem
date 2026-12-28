@@ -248,9 +248,7 @@ theorem ContI.chain {F : Itp → D} (h : ContI F) {J : Nat → Itp} (hJ : ∀ {i
   have h2 : Inj.dec (fun s => ∃ k, enc (J k) s) = fun c ls t => ∃ k, J k c ls t := by
     funext c ls; refine D.ext fun t => exists_congr fun k => ?_
     exact iff_of_eq (congrFun (congrFun (congrFun (dec_enc (J := J k)) c) ls) t)
-  rw [h2] at h1
-  rw [h1]
-  exact D.ext fun t => exists_congr fun k => by rw [dec_enc]
+  grind [dec_enc]
 
 /-- New constants get the least values with raw values `F`. -/
 theorem extend (hE : SigOK E) (hc : New E cs) (hS : Closed (E.add cs) S) (hI : IOK E S I (litV S I v) v) {F : Itp → Itp} (hF : ∀ c ls, ContI fun J => F J c ls)

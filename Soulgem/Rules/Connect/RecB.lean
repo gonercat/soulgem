@@ -44,27 +44,19 @@ end
 variable {Φ : Table} {D : Set Name} {c : Name} {r : RawBlock} {S F : DSkel} {Ms : List Nest} {Gs : Nat → List Tree} {E E' : LeanRules.Env}
 
 theorem recB_fams {p : Nat} : (recB Φ r S F).fams[p]? = ((blockOf Φ r S F).fams[p]?).map fun f => famB Φ r S f ((S.classes Φ r).getD p (0, 0)) := by
-  simp only [Block.fams, recB]
-  by_cases h : p < (blockOf Φ r S F).own.length
-  · rw [List.getElem?_append_left (by simpa using h), List.getElem?_append_left h, List.getElem?_mapIdx]
-  · rw [List.getElem?_append_right (by simpa using h), List.getElem?_append_right (by omega), List.getElem?_mapIdx, List.length_mapIdx]
-    rw [show (blockOf Φ r S F).own.length + (p - (blockOf Φ r S F).own.length) = p by omega]
+  grind [fams, recB]
 
 theorem recB_length : (recB Φ r S F).fams.length = (blockOf Φ r S F).fams.length := by simp [Block.fams, recB]
 
 theorem recB_at {f : Family} {k : Nat × Nat} {n : Name} : (famB Φ r S f k).at (recB Φ r S F) n = f.at (blockOf Φ r S F) n := rfl
 
 theorem close_shift {B : Block} {p : Nat} {t : Term} : B.close p (t.shift B.fams.length p) = t := by
-  rw [close_ups, shift_eq_subst, subst_subst]
+  rw [TE.close_eq, shift_eq_subst, subst_subst]
   refine (subst_congr fun v => ?_).trans subst_var
   by_cases h2 : v < p
   · simp only [h2, ite_true, Term.subst, upn_eq]
   · simp only [h2, ite_false, Term.subst, upn_eq, show ¬ v + B.fams.length < p by omega]
-    have : TE.clo B (v + B.fams.length - p) = .var (v - p) := by
-      simp only [TE.clo, show ¬ v + B.fams.length - p < B.fams.length by omega, ite_false]
-      split <;> (congr 1; omega)
-    rw [this]
-    simp only [Term.shift, Nat.not_lt_zero, ite_false]; congr 1; omega
+    grind [TE.clo, shift]
 
 theorem lower_vars {ps : List Name} {m p e np : Nat} {t : Tree} (h : ∀ i, t.reads i → i < e ∨ FormReads S m p (i - e)) (hn : S.np = np) :
     (lower m (p + e) (tm ps t)).shift m (p + e) = tm ps t ∧ (lower m (p + e) (tm ps t)).Below (np + p + e) := by
@@ -115,10 +107,7 @@ theorem ctorB_read {p i : Nat} {k : Nat × Nat} {f : Family} {q : Soulgem.Ctor} 
   have ht : (recB Φ r S F).types (ctorB Φ r S k i q) = Δ := by
     rw [e]
     refine List.ext_getElem? fun j => ?_
-    simp only [Block.types, List.getElem?_mapIdx, Option.map_map]
-    cases Δ[j]? with
-    | none => rfl
-    | some A => simp only [Option.map_some, Function.comp_apply]; rw [hl, close_shift]
+    grind [types, close_shift]
   refine ⟨?_, by rw [e]; simpa using h2, by rw [e]; exact h3, h4⟩
   rw [Block.ctorType, ht, h1, recB_at]
   rw [e]; simp only [List.length_mapIdx]; rfl
@@ -157,9 +146,7 @@ theorem fits : Port.Fits S Φ r (recB Φ r S F) := by
     refine ⟨rfl, g2.symm, by rw [g3, hi, h2], g4, g5, g6, g1, g7.trans g2.symm, fun j φ a hφ ha => ?_⟩
     obtain ⟨-, k1, k2, k3⟩ := g8 j φ hφ
     have : a.recur = (formS r.params (Port.ntypes S Φ r k.1) j φ).map fun (γ, k', is) => (γ, (S.classes Φ r).idxOf k', is) := by
-      simp only [ctorB, List.getElem?_mapIdx, Option.map_eq_some_iff] at ha
-      obtain ⟨_, -, rfl⟩ := ha
-      simp [hφ]
+      grind [ctorB]
     rw [this]
     have c1 := formS_cls (ps := r.params) (m := Port.ntypes S Φ r k.1) (φ := φ) (k := j)
     cases h7 : formS r.params (Port.ntypes S Φ r k.1) j φ with

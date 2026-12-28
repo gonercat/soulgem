@@ -84,9 +84,7 @@ variable {Φ : Table} {D : Set Name} {c : Name} {r : RawBlock} {S F : DSkel} {Ms
 theorem first_mono {g : Nat} : ∀ {n : Nat}, S.first Φ r g ≤ S.first Φ r (g + n)
   | 0 => Nat.le_refl _
   | n + 1 => by
-    refine Nat.le_trans (first_mono (n := n)) ?_
-    rw [← Nat.add_assoc, DSkel.first, DSkel.first, List.take_add_one, List.map_append, List.sum_append]
-    exact Nat.le_add_right _ _
+    grind [DSkel.first]
 
 theorem class_lt {p p' g g' s s' : Nat} (h : (S.classes Φ r)[p]? = some (g, s)) (h' : (S.classes Φ r)[p']? = some (g', s')) (hg : g < g') : p < p' := by
   obtain ⟨h1, h2, rfl⟩ := DSkel.class_pos h
@@ -110,8 +108,7 @@ theorem class_famOf {p g s : Nat} (hk : (S.classes Φ r)[p]? = some (g + 1, s)) 
   have hf := List.getElem?_eq_getElem hp
   rcases fams_from H hf with ⟨a, e, h1, -⟩ | ⟨g', s', J, h1, h2, h3, h4, h5, h6, h7, h8⟩
   · cases h1.symm.trans hk
-  · cases h1.symm.trans hk
-    exact ⟨J, h3, h5.symm, h7 ▸ hf, h7 ▸ List.mem_of_getElem? h8⟩
+  grind
 
 /-- A field of family `p` that reads the variable for family `k`. -/
 theorem occurs_of {p k i j : Nat} {f : Family} {G : DCtor} {t : Tree} (hf : (blockOf Φ r S F).fams[p]? = some f) (hG : DGroup.ctor ⟨F.own, F.ctors⟩ p i = some G)
@@ -146,8 +143,7 @@ theorem reached_ok {p g s : Nat} (hk : (S.classes Φ r)[p]? = some (g + 1, s)) :
   obtain ⟨G, h22, rfl⟩ := h13
   have hG : DGroup.ctor ⟨F.own, F.ctors⟩ (S.first Φ r g' + s₁) i = some G := by simp [DGroup.ctor, h20, h22]
   have hv : v < F.own.length := by
-    by_contra hv
-    rw [DSkel.flatClass, ite_eq_right hv] at h18; cases h18
+    grind [DSkel.flatClass]
   rw [DSkel.flatClass, ite_eq_left hv] at h18
   have hlt := class_lt hp hk (by omega)
   have hlt' := class_lt hp h18 (by omega)

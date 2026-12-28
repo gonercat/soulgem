@@ -15,16 +15,7 @@ theorem Ty.words_inj (a b : Ty) {r s : List Word} (h : a.words ++ r = b.words ++
   induction a generalizing b r s with
   | prop | nat => cases b <;> simp_all [words, word]
   | fn a₁ a₂ h1 h2 =>
-    cases b with
-    | prop | nat => simp [words, word] at h
-    | fn b₁ b₂ =>
-      simp only [words, List.cons_append, List.append_assoc, List.cons.injEq, true_and] at h
-      replace h := h1 _ h
-      obtain ⟨rfl, h⟩ := h
-      simp only [List.cons.injEq, true_and] at h
-      replace h := h2 _ h
-      obtain ⟨rfl, h⟩ := h
-      simpa using h
+    cases b <;> grind [words, word]
 
 theorem varWord_inj {i j : Nat} (h : varWord i = varWord j) : i = j := by
   simp only [varWord, List.cons.injEq, true_and] at h
@@ -38,12 +29,7 @@ theorem Var.index_inj {Γ : List Ty} {a b : Ty} (v : Var Γ a) (w : Var Γ b)
   induction v with
   | here => cases w <;> simp_all [Var.index]
   | there v ih =>
-    cases w with
-    | here => simp [Var.index] at h
-    | there w =>
-      have := ih w (by simpa [Var.index] using h)
-      cases this
-      rfl
+    cases w <;> grind [index]
 
 theorem digit_of_repr {n : Nat} {c : Char} (hc : c ∈ n.repr.toList) : c.isDigit := by
   rw [Nat.toList_repr] at hc
@@ -67,9 +53,7 @@ theorem numeral_words (i : Bool) {k : Nat} : ∀ {a : Ty} (t : Tm Op Γ a), t.nu
     a = .nat ∧ t.words i = [k.repr.toList]
   | _, .zero, h => by cases h; exact ⟨rfl, by simp [words, word, Nat.toList_repr]⟩
   | _, .succ n, h => by
-    simp only [numeral, Option.map_eq_some_iff] at h
-    obtain ⟨m, h, rfl⟩ := h
-    exact ⟨rfl, by simp only [words, h]⟩
+    grind [numeral, words]
 
 theorem numeral_inj {k : Nat} : ∀ {a b : Ty} (t : Tm Op Γ a) (u : Tm Op Γ b), t.numeral = some k →
     u.numeral = some k → (⟨a, t⟩ : Σ a, Tm Op Γ a) = ⟨b, u⟩
@@ -88,8 +72,7 @@ theorem no_number {w : Word} (h : (w.head?.any Char.isDigit) = Bool.false) (k : 
   cases e : k.repr.toList with
   | nil => simp [Nat.toList_repr] at e
   | cons c l =>
-    have := digit_of_repr (n := k) (c := c) (e ▸ .head _)
-    simp [e, this] at h
+    grind [digit_of_repr]
 
 theorem words_head (t : Tm Op Γ a) (i : Bool) (h : t.numeral = none) :
     ∃ w l, t.words i = w :: l ∧ (∀ k : Nat, w ≠ k.repr.toList) ∧ (i = true →
@@ -118,15 +101,13 @@ theorem numeral_or {i j : Bool} {t : Tm Op Γ a} {u : Tm Op Γ b} {r s : List Wo
       exact .inl ⟨numeral_inj t u ht hu, h.2⟩
     | none =>
       obtain ⟨w, l, h2, h3, -⟩ := words_head u j hu
-      simp only [h1, h2, List.cons_append, List.nil_append, List.cons.injEq] at h
-      exact absurd h.1.symm (h3 _)
+      grind
   | none =>
     cases hu : u.numeral with
     | some m =>
       obtain ⟨-, h2⟩ := numeral_words j u hu
       obtain ⟨w, l, h1, h3, -⟩ := words_head t i ht
-      simp only [h1, h2, List.cons_append, List.nil_append, List.cons.injEq] at h
-      exact absurd h.1 (h3 _)
+      grind
     | none => exact .inr ⟨rfl, rfl⟩
 
 theorem words_operand (t : Tm Op Γ a) {w : Word} {l r : List Word}
@@ -135,11 +116,7 @@ theorem words_operand (t : Tm Op Γ a) {w : Word} {l r : List Word}
   cases h : t.numeral with
   | none =>
     obtain ⟨v, m, h1, -, h2⟩ := words_head t true h
-    obtain ⟨h2, h3, h4, h5, h6⟩ := h2 rfl
-    rw [h1, List.cons_append]
-    intro e
-    cases (List.cons.inj e).1
-    rcases hw with h | h | h | h | h <;> contradiction
+    grind
   | some k =>
     rw [(numeral_words true t h).2]
     intro e
@@ -163,8 +140,7 @@ theorem words_inj {Γ : List Ty} {a : Ty} (t : Tm Op Γ a) : ∀ (i : Bool) {b :
       exact ⟨rfl, h.2⟩
     | zero => cases hu
     | succ n =>
-      have hu : n.numeral = none := by simpa [numeral] using hu
-      simp [words, word, varWord, hu] at h
+      grind [numeral, words, word, varWord]
     | un o x => cases o <;> simp [words, word, varWord, Op.word] at h
     | _ => cases i <;> simp [words, word, varWord, bracket] at h
   | app f x hf hx | eq f x hf hx | imp f x hf hx | bin o f x hf hx =>
@@ -205,18 +181,11 @@ theorem words_inj {Γ : List Ty} {a : Ty} (t : Tm Op Γ a) : ∀ (i : Bool) {b :
           | exact absurd h0.symm ((Op.word_ne _).2.2 _)
     | zero => cases hu
     | succ n =>
-      have hu : n.numeral = none := by simpa [numeral] using hu
-      simp only [words, hu, List.cons_append, List.append_assoc, List.cons.injEq, true_and] at h
-      exact absurd h (words_operand _ (by simp))
+      grind [numeral, words, words_operand]
     | natRec =>
-      simp only [words, List.cons_append, List.append_assoc, List.cons.injEq, true_and] at h
-      exact absurd h (words_operand _ (by simp))
+      grind [words, words_operand]
     | lam | all | ex =>
-      cases i with
-      | false => simp [words, word, bracket] at h
-      | true =>
-        simp only [words, bracket, ite_true, List.cons_append, List.append_assoc, List.cons.injEq, true_and] at h
-        exact absurd h (words_operand _ (by simp))
+      cases i <;> grind [words, word, bracket, words_operand]
     | un o x => cases o <;> simp [words, word, Op.word] at h
     | _ => simp [words, word, varWord] at h
   | zero => intro i b u r s h; exact (numeral_or h).resolve_right fun h => by cases h.1
@@ -224,25 +193,14 @@ theorem words_inj {Γ : List Ty} {a : Ty} (t : Tm Op Γ a) : ∀ (i : Bool) {b :
     intro i b u r s h
     rcases numeral_or h with h' | ⟨-, hu⟩
     · exact h'
-    cases u with
-    | false => simp_all [words]
-    | zero => cases hu
-    | succ n =>
-      have hu : n.numeral = none := by simpa [numeral] using hu
-      simp [words, word, hu] at h
-    | un o x => cases o <;> simp [words, word, Op.word] at h
-    | _ => cases i <;> simp [words, word, varWord, bracket] at h
+    cases u <;> simp_all [words, numeral, word, Op.word, varWord, bracket] <;> grind [words, numeral, word, Op.word, varWord, bracket]
   | not t ih =>
     intro i b u r s h
     rcases numeral_or h with h' | ⟨-, hu⟩
     · exact h'
     cases u with
     | not u =>
-      simp only [words, List.cons_append, List.cons.injEq, true_and] at h
-      replace h := ih true u h
-      obtain ⟨h1, h⟩ := h
-      cases h1
-      exact ⟨rfl, h⟩
+      grind [words]
     | zero => cases hu
     | succ n =>
       have hu : n.numeral = none := by simpa [numeral] using hu
@@ -255,14 +213,7 @@ theorem words_inj {Γ : List Ty} {a : Ty} (t : Tm Op Γ a) : ∀ (i : Bool) {b :
     · exact h'
     cases u with
     | un o' u =>
-      simp only [words, List.cons_append, List.cons.injEq] at h
-      obtain ⟨h1, h2⟩ := Op.word_inj _ _ h.1
-      cases h1
-      cases h2
-      replace h := ih true u h.2
-      obtain ⟨h1, h⟩ := h
-      cases h1
-      exact ⟨rfl, h⟩
+      grind [words, Op.word_inj]
     | zero => cases hu
     | succ n =>
       have hu : n.numeral = none := by simpa [numeral] using hu
@@ -273,20 +224,7 @@ theorem words_inj {Γ : List Ty} {a : Ty} (t : Tm Op Γ a) : ∀ (i : Bool) {b :
     rcases numeral_or h with h' | ⟨ht, hu⟩
     · exact h'
     have ht : t.numeral = none := by simpa [numeral] using ht
-    cases u with
-    | succ n =>
-      have hu : n.numeral = none := by simpa [numeral] using hu
-      simp only [words, ht, hu, List.cons_append, List.append_assoc, List.cons.injEq, true_and] at h
-      replace h := ih true n h
-      obtain ⟨h1, h⟩ := h
-      cases h1
-      exact ⟨rfl, by simpa using h⟩
-    | zero => cases hu
-    | app | eq | imp | bin =>
-      simp only [words, ht, List.cons_append, List.append_assoc, List.cons.injEq, true_and] at h
-      exact absurd h.symm (words_operand _ (by simp))
-    | un o x => cases o <;> simp [words, word, Op.word, ht] at h
-    | _ => cases i <;> simp [words, word, varWord, bracket, ht] at h
+    cases u <;> grind [numeral, words, words_operand, word, varWord, bracket]
   | natRec z k n hz hk hn =>
     intro i b u r s h
     rcases numeral_or h with h' | ⟨-, hu⟩
@@ -309,8 +247,7 @@ theorem words_inj {Γ : List Ty} {a : Ty} (t : Tm Op Γ a) : ∀ (i : Bool) {b :
       simp [words, word, hu] at h
     | zero => cases hu
     | app | eq | imp | bin =>
-      simp only [words, List.cons_append, List.append_assoc, List.cons.injEq, true_and] at h
-      exact absurd h.symm (words_operand _ (by simp))
+      grind [words, words_operand]
     | un o x => cases o <;> simp [words, word, Op.word] at h
     | _ => cases i <;> simp [words, word, varWord, bracket] at h
   | lam t ih | all a t ih | ex a t ih =>
@@ -356,25 +293,14 @@ theorem space_split : ∀ (a b r s : Word), ' ' ∉ a → ' ' ∉ b → a ++ ' '
     | cons c b => simp at h hb; exact absurd h.1 hb.1
   | cons c a ih =>
     intro b r s ha hb h
-    cases b with
-    | nil => simp at h ha; exact absurd h.1.symm ha.1
-    | cons d b =>
-      simp only [List.cons_append, List.cons.injEq] at h
-      have := ih b r s (fun h' => ha (.tail _ h')) (fun h' => hb (.tail _ h')) h.2
-      simp [h.1, this]
+    cases b <;> grind
 
 theorem spaced_inj {l m : List Word} (hl : ∀ w ∈ l, ' ' ∉ w) (hm : ∀ w ∈ m, ' ' ∉ w)
     (h : spaced l = spaced m) : l = m := by
   induction l generalizing m with
   | nil => cases m <;> simp_all [spaced]
   | cons a l ih =>
-    cases m with
-    | nil => simp [spaced] at h
-    | cons b m =>
-      simp only [spaced, List.flatMap_cons, List.append_assoc, List.singleton_append] at h
-      replace h := space_split a b _ _ (hl a (.head _)) (hm b (.head _)) h
-      obtain ⟨rfl, h⟩ := h
-      rw [ih (fun w hw => hl w (.tail _ hw)) (fun w hw => hm w (.tail _ hw)) h]
+    cases m <;> simp_all [spaced] <;> grind [spaced, space_split]
 
 def plain (c : Char) : Bool := 33 ≤ c.toNat && c.toNat < 127 && c.toNat != 59
 
@@ -384,36 +310,17 @@ theorem plain_word {s : String} (h : (word s).all plain = true) : ∀ c ∈ word
 theorem digits_plain (n : Nat) : ∀ c ∈ n.repr.toList, plain c := by
   intro c hc
   have h := digit_of_repr hc
-  simp only [Char.isDigit, Bool.and_eq_true, decide_eq_true_eq] at h
-  have h1 : 48 ≤ c.toNat := h.1
-  have h2 : c.toNat ≤ 57 := h.2
-  simp [plain]; omega
+  grind [Char.isDigit, Char.toNat, plain]
 
 theorem Op.word_plain {a : Ty} (o : Op a) : ∀ x ∈ o.word, plain x := by
   cases o <;> exact plain_word (by simp [Soulgem.word, plain])
 
 theorem bracket_plain (i : Bool) {ws : List Word} (h : ∀ w ∈ ws, ∀ c ∈ w, plain c) :
     ∀ w ∈ bracket i ws, ∀ c ∈ w, plain c := by
-  cases i with
-  | false => exact h
-  | true =>
-    simp only [bracket, ite_true, List.mem_cons, List.mem_append, List.not_mem_nil, or_false]
-    rintro w (rfl | h' | rfl)
-    · exact plain_word (by simp [word, plain])
-    · exact h w h'
-    · exact plain_word (by simp [word, plain])
+  cases i <;> grind [bracket, word, plain]
 
 theorem Ty.words_plain (a : Ty) : ∀ w ∈ a.words, ∀ c ∈ w, plain c := by
-  induction a with
-  | prop | nat => simp only [words, List.mem_singleton, forall_eq]; exact plain_word (by simp [word, plain])
-  | fn a b ha hb =>
-    simp only [words, List.mem_cons, List.mem_append, List.not_mem_nil, or_false]
-    rintro w (rfl | h | rfl | h | rfl)
-    · exact plain_word (by simp [word, plain])
-    · exact ha w h
-    · exact plain_word (by simp [word, plain])
-    · exact hb w h
-    · exact plain_word (by simp [word, plain])
+  induction a <;> grind [words, word, plain]
 
 theorem varWord_plain (n : Nat) : ∀ c ∈ varWord n, plain c := by
   intro c hc
@@ -478,10 +385,7 @@ theorem bytes_inj : ∀ {l m : Word}, (∀ c ∈ l, c.toNat < 256) → (∀ c �
       Char.ext (UInt32.toNat_inj.mp h1)]
 
 theorem trueWords_plain (φ : Sentence) : ∀ w ∈ word "TRUE" :: φ.words false, ∀ c ∈ w, plain c := by
-  intro w hw
-  rcases List.mem_cons.mp hw with rfl | h
-  · exact plain_word (by simp [word, plain])
-  · exact Tm.words_plain φ _ w h
+  grind [word, plain, Tm.words_plain]
 
 theorem trueText_ascii (φ : Sentence) : ∀ c ∈ trueText φ, 32 ≤ c.toNat ∧ c.toNat < 127 := by
   intro c hc
@@ -490,10 +394,8 @@ theorem trueText_ascii (φ : Sentence) : ∀ c ∈ trueText φ, 32 ≤ c.toNat �
     rcases List.mem_append.mp h with h | h
     · have := trueWords_plain φ w hw c h
       simp [plain] at this; omega
-    · obtain rfl : c = ' ' := by simpa using h
-      decide
-  · obtain rfl : c = ';' := by simpa using hc
-    decide
+    grind
+  grind
 
 theorem trueText_whole {φ : Sentence} {p t : Word} (h : p ++ ';' :: t = trueText φ) : t = [] := by
   have hn : ';' ∉ spaced (word "TRUE" :: φ.words false) := fun h => by
@@ -503,11 +405,7 @@ theorem trueText_whole {φ : Sentence} {p t : Word} (h : p ++ ';' :: t = trueTex
       revert this; decide
     · revert h; decide
   rcases List.append_eq_append_iff.mp h with ⟨w, h1, h2⟩ | ⟨w, h1, h2⟩
-  · cases w with
-    | nil => simpa using h2
-    | cons c w =>
-      obtain ⟨rfl, -⟩ := List.cons.inj h2
-      exact absurd (h1 ▸ by simp) hn
+  · cases w <;> grind
   · cases w with
     | nil => simpa using h2.symm
     | cons c w => simp at h2
@@ -535,11 +433,7 @@ def printLines (ls : List (List UInt8)) : List UInt8 := ls.flatMap fun l => l ++
 
 theorem completeLines_go (l acc out : List UInt8) (h : lineEnd ∉ l) :
     completeLines.go acc (l ++ lineEnd :: out) = (acc.reverse ++ l) :: completeLines out := by
-  induction l generalizing acc with
-  | nil => simp [completeLines.go, completeLines]
-  | cons b l ih =>
-    have hb : b ≠ lineEnd := fun e => h (e ▸ .head _)
-    simp [completeLines.go, hb, ih (b :: acc) fun h' => h (.tail _ h')]
+  induction l generalizing acc <;> simp_all [completeLines.go, completeLines] <;> grind [completeLines.go, completeLines]
 
 theorem completeLines_tail : ∀ (tail acc : List UInt8), lineEnd ∉ tail →
     completeLines.go acc tail = .nil
@@ -550,11 +444,6 @@ theorem completeLines_tail : ∀ (tail acc : List UInt8), lineEnd ∉ tail →
 
 theorem completeLines_printLines (ls : List (List UInt8)) (h : ∀ l ∈ ls, lineEnd ∉ l)
     (tail : List UInt8) (ht : lineEnd ∉ tail) : completeLines (printLines ls ++ tail) = ls := by
-  induction ls with
-  | nil => exact completeLines_tail tail .nil ht
-  | cons l ls ih =>
-    have h1 := completeLines_go l .nil (printLines ls ++ tail) (h l (.head _))
-    rw [ih fun l hl => h l (.tail _ hl)] at h1
-    simpa [completeLines, printLines] using h1
+  induction ls <;> grind [completeLines_tail, completeLines_go, printLines, completeLines]
 
 end Soulgem

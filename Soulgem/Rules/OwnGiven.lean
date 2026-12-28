@@ -21,20 +21,12 @@ open Port (tm lv)
 
 /-! ### New names -/
 
-theorem mentions_substs {Ts : List Name} {t : Term} : ∀ {σ : Nat → Term}, t.Mentions Ts → (t.subst σ).Mentions Ts := by
-  induction t with
-  | var | sort | lit => exact fun h => h.elim
-  | const => exact id
-  | app _ _ h1 h2 | lam _ _ h1 h2 | pi _ _ h1 h2 => exact fun h => h.imp h1 h2
-  | letE _ _ _ h1 h2 h3 => exact fun h => h.imp h1 (Or.imp h2 h3)
-  | proj _ _ _ h1 => exact fun h => h.imp id h1
-
 /-- A typed term mentions what is declared. -/
 theorem typed_clean {E : LeanRules.Env} (hE : Env.WF o E) {n : Nat} {Ts : List Name} (hT : ∀ c ∈ E.consts, c.name ∉ Ts) {Γ : Ctx} {t A : Term} : HasType E n Γ t A → ¬ t.Mentions Ts
   | .var _ | .sort _ | .lit _ => id
   | .const h _ _ => hT _ h
   | .app h h' | .lam h h' | .pi h h' => not_or.2 ⟨typed_clean hE hT h, typed_clean hE hT h'⟩
-  | .letE h h1 h2 => not_or.2 ⟨typed_clean hE hT h, not_or.2 ⟨typed_clean hE hT h1, fun h => typed_clean hE hT h2 (mentions_substs h)⟩⟩
+  | .letE h h1 h2 => not_or.2 ⟨typed_clean hE hT h, not_or.2 ⟨typed_clean hE hT h1, fun h => typed_clean hE hT h2 (LeanRules.Term.mentions_subst.2 (.inl h))⟩⟩
   | .proj hp h => not_or.2 ⟨by obtain ⟨-, c, hc, e⟩ := projection_type hp; exact e ▸ hT c hc, typed_clean hE hT h⟩
   | .proofProj hp _ _ h => not_or.2 ⟨by obtain ⟨-, c, hc, e⟩ := proof_type hE hp; exact e ▸ hT c hc, typed_clean hE hT h⟩
   | .conv h _ => typed_clean hE hT h
@@ -60,23 +52,6 @@ theorem unmark_record {k : RawBlock} {r : Name} (h : ∀ c ∈ k.ctors, ¬ (tm c
   exact (List.map_congr_left fun c hc => by rw [unmarkRest_clean (h c hc)]; rfl).trans (List.map_id _)
 
 /-! ### Equal texts -/
-
-theorem pis_literal {X Y : Term} (hX : ∀ A b, X ≠ .pi A b) (hY : ∀ A b, Y ≠ .pi A b) : ∀ {Δ Δ' : Tele}, pis Δ X = pis Δ' Y → Δ = Δ' ∧ X = Y
-  | [], [], h => ⟨rfl, h⟩
-  | [], _ :: _, h => absurd h (hX _ _)
-  | _ :: _, [], h => absurd h.symm (hY _ _)
-  | A :: Δ, B :: Δ', h => by
-    injection h with h1 h2
-    obtain ⟨h3, h4⟩ := pis_literal hX hY (Δ := Δ) (Δ' := Δ') h2
-    exact ⟨by rw [h1, h3], h4⟩
-
-theorem pis_prefix {X Y : Term} : ∀ {Δ Δ' : Tele}, Δ.length = Δ'.length → pis Δ X = pis Δ' Y → Δ = Δ'
-  | [], [], _, _ => rfl
-  | [], _ :: _, h, _ => by cases h
-  | _ :: _, [], h, _ => by cases h
-  | A :: Δ, B :: Δ', h, e => by
-    injection e with h1 h2
-    rw [h1, pis_prefix (Δ := Δ) (Δ' := Δ') (Nat.succ.inj h) h2]
 
 theorem fresh_ups {Ts : List Name} {k : Nat} {σ : Nat → Term} (h : Fresh Ts k σ) : ∀ p, Fresh Ts k (upn p σ)
   | 0 => by rw [upn_zero]; exact h
@@ -131,7 +106,7 @@ theorem flat_ctor {B B' : Block} {names : List Name} (hl : names.length = B.fams
     · rw [flat_get hi, flat_get (hl'.symm ▸ hi)]
       simp only [Family.at, Block.flat, hu, hp]
     · rw [List.getElem?_eq_none (by rw [h1]; omega), List.getElem?_eq_none (by rw [h1]; omega)]
-  obtain ⟨h1, h2⟩ := pis_literal at_ne at_ne e
+  obtain ⟨h1, h2⟩ := pis_inj_of_ne at_ne at_ne e
   have hlen : c'.fields.length = c.fields.length := by
     have := congrArg List.length h1
     simpa [Block.types] using this.symm
@@ -139,7 +114,7 @@ theorem flat_ctor {B B' : Block} {names : List Name} (hl : names.length = B.fams
   · refine List.ext_getElem (by simpa using hlen) fun i h3 h4 => ?_
     simp only [List.length_map] at h3 h4
     have h5 := congrArg (·[i]?) h1
-    simp only [Block.types, List.getElem?_mapIdx, List.getElem?_eq_getElem h3, List.getElem?_eq_getElem h4, Option.map_some, Option.some.injEq, close_ups, hs] at h5
+    simp only [Block.types, List.getElem?_mapIdx, List.getElem?_eq_getElem h3, List.getElem?_eq_getElem h4, Option.map_some, Option.some.injEq, TE.close_eq, hs] at h5
     simp only [List.getElem_map]
     exact ((fresh_ups (fresh_flat hl hn) i).cancel (hc _ (List.getElem_mem h4)) (hc' _ (List.getElem_mem h3)) h5).symm
   · simp only [Family.at, hf, hf', Block.flat, hu, hp, en, hlen, shift_apps, ← apps_append] at h2
@@ -312,6 +287,83 @@ theorem fam_at_name {f f' : Family} {B B' : Block} (e : f.at B f.name = f'.at B'
       obtain ⟨e1, e2, e3⟩ := term_apps e
       exact ⟨e1, congrArg some (Prod.ext e2.symm e3.symm)⟩
 
+/-! ### Any containers -/
+
+theorem same_params {find₁ find₂ : Name → Option RawBlock} {E₁ E₂ : LeanRules.Env} {b₁ b₂ : RawBlock} {B₁ B₂ : Block}
+    (h₁ : ReadsBlock find₁ E₁ b₁ B₁) (h₂ : ReadsBlock find₂ E₂ b₂ B₂) (a₁ : b₁.Agrees) (a₂ : b₂.Agrees) (hne : b₁.types ≠ []) (hg : b₁.given = b₂.given) :
+    B₂.params = B₁.params := by
+  have ht := List.getElem?_eq_getElem (List.length_pos_iff.2 hne)
+  obtain ⟨t', ht', -, ety, -, -⟩ := OneRecord.given_at hg ht
+  obtain ⟨X, h3⟩ := h₁.params _ ht
+  obtain ⟨X', h4⟩ := h₂.params t' ht'
+  rw [OneRecord.type_own a₁.filled (List.mem_of_getElem? ht), ety] at h3
+  rw [OneRecord.type_own a₂.filled (List.mem_of_getElem? ht')] at h4
+  exact (LeanRules.Term.pis_inj (by rw [← h₁.nparams, ← h₂.nparams]; exact (OneRecord.given_nparams hg).symm)
+    (h4.symm.trans (OneRecord.given_params hg ▸ h3))).1
+
+/-- Without `Once`, the constructors are the same, and the types but for `numNested` and `isImpredicative`. -/
+theorem sameOwn {find₁ find₂ : Name → Option RawBlock} {E₁ E₂ : LeanRules.Env} {b₁ b₂ : RawBlock} {B₁ B₂ : Block}
+    (hV₁ : Env.WF o (.induct B₁ :: E₁)) (hV₂ : Env.WF o (.induct B₂ :: E₂)) (sw : Swaps E₂ E₁)
+    (h₁ : ReadsBlock find₁ E₁ b₁ B₁) (h₂ : ReadsBlock find₂ E₂ b₂ B₂) (a₁ : b₁.Agrees) (a₂ : b₂.Agrees) (hne : b₁.types ≠ []) (hg : b₁.given = b₂.given) :
+    b₁.ctors = b₂.ctors ∧ (b₁.types.map fun t => { t with nnested := 0, flags := t.flags.chosen }) = b₂.types.map fun t => { t with nnested := 0, flags := t.flags.chosen } := by
+  have hp := OneRecord.given_params hg
+  obtain ⟨hE₁, hB₁⟩ : Env.WF o E₁ ∧ Block.OK o E₁ B₁ := by cases hV₁ with | cons h h' _ => exact ⟨h, h'⟩
+  obtain ⟨hE₂, hB₂⟩ : Env.WF o E₂ ∧ Block.OK o E₂ B₂ := by cases hV₂ with | cons h h' _ => exact ⟨h, h'⟩
+  have own₁ {u : IndType} (h : u ∈ b₁.types) : u.params = b₁.params := congrArg (fun t : IndType => t.params) (OneRecord.type_own a₁.filled h)
+  have own₂ {u : IndType} (h : u ∈ b₂.types) : u.params = b₂.params := congrArg (fun t : IndType => t.params) (OneRecord.type_own a₂.filled h)
+  have hu : B₂.univs = B₁.univs := by rw [← h₂.univs, ← h₁.univs, hp]
+  have hP := same_params h₁ h₂ a₁ a₂ hne hg
+  have rest (t : Tree) : b₁.rest t = b₂.rest t := by unfold RawBlock.rest; rw [OneRecord.given_nparams hg]
+  have types : ∀ (s : Nat) u₁, b₁.types[s]? = some u₁ → ∃ u₂ f f', b₂.types[s]? = some u₂ ∧ B₁.own[s]? = some f ∧ B₂.own[s]? = some f' ∧ u₁.name = u₂.name ∧ u₁.type = u₂.type ∧
+      u₁.flags.chosen = u₂.flags.chosen ∧ (b₁.ctorsOf u₁.name).map (fun k => (k.name, k.type)) = (b₂.ctorsOf u₂.name).map fun k => (k.name, k.type) := fun s t₁ ht => by
+    obtain ⟨t₂, h3, h4, h5, h6, h7⟩ := OneRecord.given_at hg ht
+    exact ⟨t₂, _, _, h3, List.getElem?_eq_getElem (h₁.ntypes ▸ (List.getElem?_eq_some_iff.1 ht).1), List.getElem?_eq_getElem (h₂.ntypes ▸ (List.getElem?_eq_some_iff.1 h3).1), h4, h5, h6, h7⟩
+  have hc : b₁.ctors = b₂.ctors := OneRecord.ctors_eq a₁.filled a₂.filled hg fun s t t' ht ht' i k k' hk hk' => by
+    obtain ⟨t'', f, f', h3, hf, hf', en, -, -, ek⟩ := types s t ht
+    cases ht'.symm.trans h3
+    obtain ⟨-, p2, p3⟩ := h₁.types s t f ht hf
+    obtain ⟨-, q2, q3⟩ := h₂.types s t' f' ht' hf'
+    obtain ⟨c, hc⟩ : ∃ c, f.ctors[i]? = some c := ⟨_, List.getElem?_eq_getElem (p2 ▸ (List.getElem?_eq_some_iff.1 hk).1)⟩
+    obtain ⟨c', hc'⟩ : ∃ c', f'.ctors[i]? = some c' := ⟨_, List.getElem?_eq_getElem (q2 ▸ (List.getElem?_eq_some_iff.1 hk').1)⟩
+    obtain ⟨g, as, r₁⟩ := (p3 i k c hk hc).result
+    obtain ⟨g', as', r₂⟩ := (q3 i k' c' hk' hc').result
+    rw [(OneRecord.pair_at ek hk hk').2] at r₁
+    have := OneRecord.cut_unique r₁ r₂
+    rw [OneRecord.given_nparams hg] at this
+    omega
+  refine ⟨hc, List.ext_getElem? fun s => ?_⟩
+  rw [List.getElem?_map, List.getElem?_map]
+  cases h3 : b₁.types[s]? with
+  | none =>
+    have h4 : b₂.types[s]? = none := by
+      rw [List.getElem?_eq_none_iff] at h3 ⊢
+      rw [← OneRecord.given_length hg]; exact h3
+    rw [h4]
+  | some u₁ =>
+    obtain ⟨u₂, f, f', h4, hf, hf', e1, e2, e3, e4⟩ := types s u₁ h3
+    have o₁ := OneRecord.type_own a₁.filled (List.mem_of_getElem? h3)
+    have o₂ := OneRecord.type_own a₂.filled (List.mem_of_getElem? h4)
+    have r₁ := (h₁.types s u₁ f h3 hf).1
+    have r₂ := (h₂.types s u₂ f' h4 hf').1
+    have hi : u₁.nindices = u₂.nindices := by
+      obtain ⟨_, -, -, d₁⟩ := r₁.type
+      obtain ⟨_, -, -, d₂⟩ := r₂.type
+      have d₂ := defEq_into (sw.into hE₁) d₂
+      rw [own₂ (List.mem_of_getElem? h4), ← hp, ← own₁ (List.mem_of_getElem? h3), ← e2, ← rest, hu, hP] at d₂
+      have base : CtxOK E₁ B₁.univs B₁.params.reverse := by have := isTele_ctx .nil hB₁.params; rwa [List.append_nil] at this
+      rw [r₁.nindices, r₂.nindices]
+      exact (sorts_alike hE₁ base (.trans (.symm d₁) d₂) (isType_pis (hB₁.indices f (List.mem_append_left _ (List.mem_of_getElem? hf))) ⟨_, .sort hB₁.level⟩)).1
+    have hr : u₁.isRec = u₂.isRec := Bool.eq_iff_iff.mpr ((h₁.isRec u₁ (List.mem_of_getElem? h3)).trans ((OneRecord.recursive_iff hg hc).trans (h₂.isRec u₂ (List.mem_of_getElem? h4)).symm))
+    have hk : (b₁.ctorsOf u₁.name).map (·.name) = (b₂.ctorsOf u₂.name).map (·.name) := by
+      simpa [Function.comp_def] using congrArg (List.map (·.1)) e4
+    rw [h4]
+    exact congrArg some ((IndType.mk.injEq ..).mpr ⟨OneRecord.const_ext e1
+      ((congrArg (·.toConst.params) o₁).trans (hp.trans (congrArg (·.toConst.params) o₂).symm)) e2,
+      (congrArg IndType.nparams o₁).trans ((OneRecord.given_nparams hg).trans (congrArg IndType.nparams o₂).symm), hi,
+      (congrArg IndType.all o₁).trans ((OneRecord.given_names hg).trans (congrArg IndType.all o₂).symm),
+      (congrArg IndType.ctors o₁).trans (hk.trans (congrArg IndType.ctors o₂).symm), rfl, hr,
+      (congrArg IndType.isUnsafe o₁).trans (congrArg IndType.isUnsafe o₂).symm, e3⟩)
+
 section
 variable {find₁ find₂ : Name → Option RawBlock} {E₁ E₂ : LeanRules.Env} {b₁ b₂ : RawBlock} {B₁ B₂ : Block}
   (hV₁ : Env.WF o (.induct B₁ :: E₁)) (hV₂ : Env.WF o (.induct B₂ :: E₂)) (T : Twins E₁ E₂)
@@ -330,7 +382,6 @@ theorem alike_of : Alike E₁ B₁ B₂ := by
   have nn₁ := split_names h₁ s₁ t₁.types
   obtain ⟨hE₁, hB₁⟩ : Env.WF o E₁ ∧ Block.OK o E₁ B₁ := by cases hV₁ with | cons h h' _ => exact ⟨h, h'⟩
   obtain ⟨hE₂, hB₂⟩ : Env.WF o E₂ ∧ Block.OK o E₂ B₂ := by cases hV₂ with | cons h h' _ => exact ⟨h, h'⟩
-  obtain ⟨K, -, -⟩ := whole _ hE₁
   have hu : B₂.univs = B₁.univs := by rw [← h₂.univs, ← h₁.univs, hp]
   have eat : B₁.nested.map (fun f => f.at B₁ f.name) = B₂.nested.map fun f => f.at B₂ f.name := by
     rw [s₁.nests, s₂.nests, RawBlock.nestTypes_find eL, hp]
@@ -343,16 +394,7 @@ theorem alike_of : Alike E₁ B₁ B₂ := by
   obtain ⟨f₁, c₁⟩ := reads_fresh h₁ hV₁ t₁.types
   obtain ⟨-, c₂⟩ := reads_fresh h₂ hV₂ t₂.types
   rw [eN] at c₂
-  have zero {b : RawBlock} (hb : b.types ≠ []) : ∃ t, b.types[0]? = some t := ⟨_, List.getElem?_eq_getElem (List.length_pos_iff.2 hb)⟩
-  obtain ⟨t, ht⟩ := zero t₁.types
-  obtain ⟨t', ht', -, ety, efl, -⟩ := OneRecord.given_at hg ht
-  have tp : t.params = b₁.params := congrArg (fun t : IndType => t.params) (OneRecord.type_own t₁.agrees.filled (List.mem_of_getElem? ht))
-  have tp' : t'.params = b₂.params := congrArg (fun t : IndType => t.params) (OneRecord.type_own t₂.agrees.filled (List.mem_of_getElem? ht'))
-  have hP : B₂.params = B₁.params := by
-    obtain ⟨X, h3⟩ := h₁.params t ht
-    obtain ⟨X', h4⟩ := h₂.params t' ht'
-    rw [tp, ety, hp, ← tp', h4] at h3
-    exact pis_prefix (by rw [← h₁.nparams, ← h₂.nparams]; exact (OneRecord.given_nparams hg).symm) h3
+  have hP := same_params h₁ h₂ t₁.agrees t₂.agrees t₁.types hg
   -- the constructors, with the containers as types of their own
   have flat : ∀ (j : Nat) f f', B₁.fams[j]? = some f → B₂.fams[j]? = some f' → f.ctors.map ((B₁.flat (allNames b₁)).ctorType { f with name := (allNames b₁).getD j .anonymous, outer := none }) =
       f'.ctors.map ((B₂.flat (allNames b₁)).ctorType { f' with name := (allNames b₁).getD j .anonymous, outer := none }) := fun j f f' hf hf' => by
@@ -376,17 +418,7 @@ theorem alike_of : Alike E₁ B₁ B₂ := by
       obtain ⟨p, hp⟩ := List.getElem?_of_mem ha
       exact typed_clean hE hc₀ ((hB.ctors j f hf c hc).fields p a hp).typed
     exact flat_ctor hN hl f₁ hu hP rfl rfl rfl (clean hE₁ hB₁ c₁ hf (List.mem_of_getElem? hc)) (clean hE₂ hB₂ c₂ hf' (List.mem_of_getElem? hc')) e
-  have hctors : b₁.ctors = b₂.ctors := OneRecord.ctors_eq t₁.agrees.filled t₂.agrees.filled hg fun s t t' ht ht' i k k' hk hk' => by
-    obtain ⟨f, hf⟩ : ∃ f, B₁.own[s]? = some f := ⟨_, List.getElem?_eq_getElem (h₁.ntypes ▸ (List.getElem?_eq_some_iff.1 ht).1)⟩
-    obtain ⟨f', hf'⟩ : ∃ f', B₂.own[s]? = some f' := ⟨_, List.getElem?_eq_getElem (h₂.ntypes ▸ (List.getElem?_eq_some_iff.1 ht').1)⟩
-    have hF : B₁.fams[s]? = some f := by rw [Block.fams, List.getElem?_append_left (List.getElem?_eq_some_iff.1 hf).1, hf]
-    have hF' : B₂.fams[s]? = some f' := by rw [Block.fams, List.getElem?_append_left (List.getElem?_eq_some_iff.1 hf').1, hf']
-    obtain ⟨-, p2, p3⟩ := h₁.types s t f ht hf
-    obtain ⟨-, q2, q3⟩ := h₂.types s t' f' ht' hf'
-    obtain ⟨c, hc⟩ : ∃ c, f.ctors[i]? = some c := ⟨_, List.getElem?_eq_getElem (p2 ▸ (List.getElem?_eq_some_iff.1 hk).1)⟩
-    obtain ⟨c', hc'⟩ : ∃ c', f'.ctors[i]? = some c' := ⟨_, List.getElem?_eq_getElem (q2 ▸ (List.getElem?_eq_some_iff.1 hk').1)⟩
-    rw [(p3 i k c hk hc).nfields, (q3 i k' c' hk' hc').nfields]
-    simpa using (congrArg List.length ((texts s f f' hF hF').2 i c c' hc hc').1).symm
+  have hctors := (sameOwn hV₁ hV₂ T.back h₁ h₂ t₁.agrees t₂.agrees t₁.types hg).1
   have cnames : (B₁.own.flatMap fun f => f.ctors.map (·.name)) = B₂.own.flatMap fun f => f.ctors.map (·.name) := by
     rw [(reads_names h₁).2, (reads_names h₂).2, hctors]
   have heads : ∀ (j : Nat) f f', B₁.fams[j]? = some f → B₂.fams[j]? = some f' → f.name = f'.name ∧ f'.outer = f.outer ∧ f.ctors.map (·.name) = f'.ctors.map (·.name) := fun j f f' hf hf' => by
@@ -421,12 +453,12 @@ theorem alike_of : Alike E₁ B₁ B₂ := by
       rw [eT] at hx'
       cases hx.symm.trans hx'
       rw [← hp, hu, hP] at d2
-      exact .trans (.symm d1) (defEq_swap K.closed K.levels T.back d2)
+      exact .trans (.symm d1) (defEq_into (T.back.into hE₁) d2)
     · obtain ⟨g1, g2⟩ := (texts j f f' hf hf').2 i c c' hc hc'
       refine ⟨?_, g1, g2⟩
       have := congrArg (·[i]?) e3
       simpa only [List.getElem?_map, hc, hc', Option.map_some, Option.some.injEq, eq_comm] using this
-  have S := F.sameLevels hE₁ hB₁ ((sorted_of hB₂).swap K.closed K.levels T.back)
+  have S := F.sameLevels hE₁ hB₁ ((sorted_of hB₂).swap hE₁ T.back)
   have flags {s : Nat} {f f' : Family} (hf : B₁.own[s]? = some f) (hf' : B₂.own[s]? = some f') : B₂.largeElim = B₁.largeElim ∧ f'.hasProj = f.hasProj ∧ f'.hasEta = f.hasEta := by
     obtain ⟨t, ht⟩ : ∃ t, b₁.types[s]? = some t := ⟨_, List.getElem?_eq_getElem (h₁.ntypes.symm ▸ (List.getElem?_eq_some_iff.1 hf).1)⟩
     obtain ⟨t', ht', -, -, efl, -⟩ := OneRecord.given_at hg ht
@@ -492,12 +524,10 @@ theorem sameUnit : SameUnit (.induct B₁ :: E₁) b₁ b₂ := by
   have hp := OneRecord.given_params hg
   obtain ⟨hE₁, hB₁⟩ : Env.WF o E₁ ∧ Block.OK o E₁ B₁ := by cases hV₁ with | cons h h' _ => exact ⟨h, h'⟩
   obtain ⟨hE₂, hB₂⟩ : Env.WF o E₂ ∧ Block.OK o E₂ B₂ := by cases hV₂ with | cons h h' _ => exact ⟨h, h'⟩
-  obtain ⟨K₁, R₁, I₁⟩ := whole _ hE₁
-  obtain ⟨K, R, I⟩ := whole _ hV₁
-  have hF : Forms E₁ B₂ := (forms_of hB₂).swap K₁.closed K₁.levels sw
+  have hF : Forms E₁ B₂ := (forms_of hB₂).swap hE₁ sw
   have S := swaps A hV₁ hF sw
   obtain ⟨minors, recName, ctorsAt⟩ := counts_alike A hV₁ hF
-  have L := A.toAlikeFams.sameLevels hE₁ hB₁ ((sorted_of hB₂).swap K₁.closed K₁.levels sw)
+  have L := A.toAlikeFams.sameLevels hE₁ hB₁ ((sorted_of hB₂).swap hE₁ sw)
   have fam₁ {i : Nat} {f : Family} (h : B₁.own[i]? = some f) : B₁.fams[i]? = some f := by rw [Block.fams, List.getElem?_append_left (List.getElem?_eq_some_iff.1 h).1, h]
   have fam₂ {i : Nat} {f : Family} (h : B₂.own[i]? = some f) : B₂.fams[i]? = some f := by rw [Block.fams, List.getElem?_append_left (List.getElem?_eq_some_iff.1 h).1, h]
   have hnn : b₁.nnested = b₂.nnested := by
@@ -510,42 +540,13 @@ theorem sameUnit : SameUnit (.induct B₁ :: E₁) b₁ b₂ := by
       t₁.flags.chosen = t₂.flags.chosen ∧ (b₁.ctorsOf t₁.name).map (fun k => (k.name, k.type)) = (b₂.ctorsOf t₂.name).map fun k => (k.name, k.type) := fun s t₁ ht => by
     obtain ⟨t₂, h3, h4, h5, h6, h7⟩ := OneRecord.given_at hg ht
     exact ⟨t₂, _, _, h3, List.getElem?_eq_getElem (h₁.ntypes ▸ (List.getElem?_eq_some_iff.1 ht).1), List.getElem?_eq_getElem (h₂.ntypes ▸ (List.getElem?_eq_some_iff.1 h3).1), h4, h5, h6, h7⟩
-  have hc : b₁.ctors = b₂.ctors := OneRecord.ctors_eq t₁.agrees.filled t₂.agrees.filled hg fun s t t' ht ht' i k k' hk hk' => by
-    obtain ⟨t'', f, f', h3, hf, hf', -⟩ := types s t ht
-    cases ht'.symm.trans h3
-    obtain ⟨-, p2, p3⟩ := h₁.types s t f ht hf
-    obtain ⟨-, q2, q3⟩ := h₂.types s t' f' ht' hf'
-    obtain ⟨c, hc⟩ : ∃ c, f.ctors[i]? = some c := ⟨_, List.getElem?_eq_getElem (p2 ▸ (List.getElem?_eq_some_iff.1 hk).1)⟩
-    obtain ⟨c', hc'⟩ : ∃ c', f'.ctors[i]? = some c' := ⟨_, List.getElem?_eq_getElem (q2 ▸ (List.getElem?_eq_some_iff.1 hk').1)⟩
-    rw [(p3 i k c hk hc).nfields, (q3 i k' c' hk' hc').nfields]
-    exact (((A.fams.2 s f f' (fam₁ hf) (fam₂ hf')).ctors.2 i c c' hc hc').length).symm
+  obtain ⟨hc, ht⟩ := sameOwn hV₁ hV₂ sw h₁ h₂ t₁.agrees t₂.agrees t₁.types hg
   refine ⟨?_, ?_, hc, ?_⟩
-  · refine List.ext_getElem? fun s => ?_
-    rw [List.getElem?_map, List.getElem?_map]
-    cases h3 : b₁.types[s]? with
-    | none =>
-      have h4 : b₂.types[s]? = none := by
-        rw [List.getElem?_eq_none_iff] at h3 ⊢
-        rw [← OneRecord.given_length hg]; exact h3
-      rw [h4]
-    | some u₁ =>
-      obtain ⟨u₂, f, f', h4, hf, hf', e1, e2, e3, e4⟩ := types s u₁ h3
-      have o₁ := OneRecord.type_own t₁.agrees.filled (List.mem_of_getElem? h3)
-      have o₂ := OneRecord.type_own t₂.agrees.filled (List.mem_of_getElem? h4)
-      have hi : u₁.nindices = u₂.nindices := by
-        rw [(h₁.types s u₁ f h3 hf).1.nindices, (h₂.types s u₂ f' h4 hf').1.nindices]
-        exact (L.fams.2 s f f' (fam₁ hf) (fam₂ hf')).1
-      have hr : u₁.isRec = u₂.isRec := Bool.eq_iff_iff.mpr ((h₁.isRec u₁ (List.mem_of_getElem? h3)).trans ((OneRecord.recursive_iff hg hc).trans (h₂.isRec u₂ (List.mem_of_getElem? h4)).symm))
-      have hk : (b₁.ctorsOf u₁.name).map (·.name) = (b₂.ctorsOf u₂.name).map (·.name) := by
-        simpa [Function.comp_def] using congrArg (List.map (·.1)) e4
-      rw [h4]
-      exact congrArg some ((IndType.mk.injEq ..).mpr ⟨OneRecord.const_ext e1
-        ((congrArg (·.toConst.params) o₁).trans (hp.trans (congrArg (·.toConst.params) o₂).symm)) e2,
-        (congrArg IndType.nparams o₁).trans ((OneRecord.given_nparams hg).trans (congrArg IndType.nparams o₂).symm), hi,
-        (congrArg IndType.all o₁).trans ((OneRecord.given_names hg).trans (congrArg IndType.all o₂).symm),
-        (congrArg IndType.ctors o₁).trans (hk.trans (congrArg IndType.ctors o₂).symm),
-        (congrArg IndType.nnested o₁).trans (hnn.trans (congrArg IndType.nnested o₂).symm), hr,
-        (congrArg IndType.isUnsafe o₁).trans (congrArg IndType.isUnsafe o₂).symm, e3⟩)
+  · have own {find : Name → Option RawBlock} {b : RawBlock} {B : Block} (t : Tidy find b B) : (b.types.map fun t => { t with flags := t.flags.chosen }) =
+        (b.types.map fun t => { t with nnested := 0, flags := t.flags.chosen }).map fun t => { t with nnested := b.nnested } := by
+      rw [List.map_map]
+      exact List.map_congr_left fun u hu => by rw [Function.comp, ← show u.nnested = b.nnested from congrArg IndType.nnested (OneRecord.type_own t.agrees.filled hu)]
+    rw [own t₁, own t₂, ht, hnn]
   · intro s u₁ u₂ h3 h4 hne
     obtain ⟨u, f, f', h4', hf, hf', -, -, e3, -⟩ := types s u₁ h3
     cases h4.symm.trans h4'
@@ -631,7 +632,7 @@ theorem sameUnit : SameUnit (.induct B₁ :: E₁) b₁ b₂ := by
       obtain ⟨c'', hc'', n₃, u₃, d₃⟩ := S.consts c' (up hc')
       have hnV : ((Env.consts (.induct B₁ :: E₁)).map (·.name)).Nodup := by cases hV₁ with | cons _ _ h => exact h
       cases TE.name_inj hnV hc'' (up hc) (n₃.trans (n₂.trans (en.symm.trans n₁.symm)))
-      have d₂ := defEq_swap K.closed K.levels S d₂
+      have d₂ := defEq_into (S.into hV₁) d₂
       rw [← u₃] at d₂ d₃
       have e : c.univs = r.params.length := u₁
       rw [e] at d₁ d₂ d₃
@@ -656,7 +657,7 @@ theorem sameUnit : SameUnit (.induct B₁ :: E₁) b₁ b₂ := by
         refine ⟨a4.trans (C.name.symm.trans b4.symm), a5.trans (C.length.symm.trans b5.symm), ?_⟩
         obtain ⟨_, _, _, d₁⟩ := a6
         obtain ⟨_, _, _, d₂⟩ := b6
-        have d₂ := defEq_swap K.closed K.levels S d₂
+        have d₂ := defEq_into (S.into hV₁) d₂
         rw [w1] at d₂
         rw [← hu]
         exact .trans d₁ (.trans w2 (.symm d₂))
@@ -682,78 +683,6 @@ theorem sameUnit : SameUnit (.induct B₁ :: E₁) b₁ b₂ := by
 
 end
 
-/-! ### Any containers -/
-
-/-- Without `Once`, the constructors are the same, and the types but for `numNested` and `isImpredicative`. -/
-theorem sameOwn {find₁ find₂ : Name → Option RawBlock} {E₁ E₂ : LeanRules.Env} {b₁ b₂ : RawBlock} {B₁ B₂ : Block}
-    (hV₁ : Env.WF o (.induct B₁ :: E₁)) (hV₂ : Env.WF o (.induct B₂ :: E₂)) (sw : Swaps E₂ E₁)
-    (h₁ : ReadsBlock find₁ E₁ b₁ B₁) (h₂ : ReadsBlock find₂ E₂ b₂ B₂) (a₁ : b₁.Agrees) (a₂ : b₂.Agrees) (hne : b₁.types ≠ []) (hg : b₁.given = b₂.given) :
-    b₁.ctors = b₂.ctors ∧ (b₁.types.map fun t => { t with nnested := 0, flags := t.flags.chosen }) = b₂.types.map fun t => { t with nnested := 0, flags := t.flags.chosen } := by
-  have hp := OneRecord.given_params hg
-  obtain ⟨hE₁, hB₁⟩ : Env.WF o E₁ ∧ Block.OK o E₁ B₁ := by cases hV₁ with | cons h h' _ => exact ⟨h, h'⟩
-  obtain ⟨hE₂, hB₂⟩ : Env.WF o E₂ ∧ Block.OK o E₂ B₂ := by cases hV₂ with | cons h h' _ => exact ⟨h, h'⟩
-  obtain ⟨K₁, R₁, I₁⟩ := whole _ hE₁
-  have own₁ {u : IndType} (h : u ∈ b₁.types) : u.params = b₁.params := congrArg (fun t : IndType => t.params) (OneRecord.type_own a₁.filled h)
-  have own₂ {u : IndType} (h : u ∈ b₂.types) : u.params = b₂.params := congrArg (fun t : IndType => t.params) (OneRecord.type_own a₂.filled h)
-  have hu : B₂.univs = B₁.univs := by rw [← h₂.univs, ← h₁.univs, hp]
-  have hP : B₂.params = B₁.params := by
-    have ht := List.getElem?_eq_getElem (List.length_pos_iff.2 hne)
-    obtain ⟨t', ht', -, ety, -, -⟩ := OneRecord.given_at hg ht
-    obtain ⟨X, h3⟩ := h₁.params _ ht
-    obtain ⟨X', h4⟩ := h₂.params t' ht'
-    rw [own₁ (List.mem_of_getElem? ht), ety, hp, ← own₂ (List.mem_of_getElem? ht'), h4] at h3
-    exact pis_prefix (by rw [← h₁.nparams, ← h₂.nparams]; exact (OneRecord.given_nparams hg).symm) h3
-  have rest (t : Tree) : b₁.rest t = b₂.rest t := by unfold RawBlock.rest; rw [OneRecord.given_nparams hg]
-  have types : ∀ (s : Nat) u₁, b₁.types[s]? = some u₁ → ∃ u₂ f f', b₂.types[s]? = some u₂ ∧ B₁.own[s]? = some f ∧ B₂.own[s]? = some f' ∧ u₁.name = u₂.name ∧ u₁.type = u₂.type ∧
-      u₁.flags.chosen = u₂.flags.chosen ∧ (b₁.ctorsOf u₁.name).map (fun k => (k.name, k.type)) = (b₂.ctorsOf u₂.name).map fun k => (k.name, k.type) := fun s t₁ ht => by
-    obtain ⟨t₂, h3, h4, h5, h6, h7⟩ := OneRecord.given_at hg ht
-    exact ⟨t₂, _, _, h3, List.getElem?_eq_getElem (h₁.ntypes ▸ (List.getElem?_eq_some_iff.1 ht).1), List.getElem?_eq_getElem (h₂.ntypes ▸ (List.getElem?_eq_some_iff.1 h3).1), h4, h5, h6, h7⟩
-  have hc : b₁.ctors = b₂.ctors := OneRecord.ctors_eq a₁.filled a₂.filled hg fun s t t' ht ht' i k k' hk hk' => by
-    obtain ⟨t'', f, f', h3, hf, hf', en, -, -, ek⟩ := types s t ht
-    cases ht'.symm.trans h3
-    obtain ⟨-, p2, p3⟩ := h₁.types s t f ht hf
-    obtain ⟨-, q2, q3⟩ := h₂.types s t' f' ht' hf'
-    obtain ⟨c, hc⟩ : ∃ c, f.ctors[i]? = some c := ⟨_, List.getElem?_eq_getElem (p2 ▸ (List.getElem?_eq_some_iff.1 hk).1)⟩
-    obtain ⟨c', hc'⟩ : ∃ c', f'.ctors[i]? = some c' := ⟨_, List.getElem?_eq_getElem (q2 ▸ (List.getElem?_eq_some_iff.1 hk').1)⟩
-    obtain ⟨g, as, r₁⟩ := (p3 i k c hk hc).result
-    obtain ⟨g', as', r₂⟩ := (q3 i k' c' hk' hc').result
-    rw [(OneRecord.pair_at ek hk hk').2] at r₁
-    have := OneRecord.cut_unique r₁ r₂
-    rw [OneRecord.given_nparams hg] at this
-    omega
-  refine ⟨hc, List.ext_getElem? fun s => ?_⟩
-  rw [List.getElem?_map, List.getElem?_map]
-  cases h3 : b₁.types[s]? with
-  | none =>
-    have h4 : b₂.types[s]? = none := by
-      rw [List.getElem?_eq_none_iff] at h3 ⊢
-      rw [← OneRecord.given_length hg]; exact h3
-    rw [h4]
-  | some u₁ =>
-    obtain ⟨u₂, f, f', h4, hf, hf', e1, e2, e3, e4⟩ := types s u₁ h3
-    have o₁ := OneRecord.type_own a₁.filled (List.mem_of_getElem? h3)
-    have o₂ := OneRecord.type_own a₂.filled (List.mem_of_getElem? h4)
-    have r₁ := (h₁.types s u₁ f h3 hf).1
-    have r₂ := (h₂.types s u₂ f' h4 hf').1
-    have hi : u₁.nindices = u₂.nindices := by
-      obtain ⟨_, -, -, d₁⟩ := r₁.type
-      obtain ⟨_, -, -, d₂⟩ := r₂.type
-      have d₂ := defEq_swap K₁.closed K₁.levels sw d₂
-      rw [own₂ (List.mem_of_getElem? h4), ← hp, ← own₁ (List.mem_of_getElem? h3), ← e2, ← rest, hu, hP] at d₂
-      have base : CtxOK E₁ B₁.univs B₁.params.reverse := by have := isTele_ctx .nil hB₁.params; rwa [List.append_nil] at this
-      rw [r₁.nindices, r₂.nindices]
-      exact (sorts_alike hE₁ base (.trans (.symm d₁) d₂) (isType_pis (hB₁.indices f (List.mem_append_left _ (List.mem_of_getElem? hf))) ⟨_, .sort hB₁.level⟩)).1
-    have hr : u₁.isRec = u₂.isRec := Bool.eq_iff_iff.mpr ((h₁.isRec u₁ (List.mem_of_getElem? h3)).trans ((OneRecord.recursive_iff hg hc).trans (h₂.isRec u₂ (List.mem_of_getElem? h4)).symm))
-    have hk : (b₁.ctorsOf u₁.name).map (·.name) = (b₂.ctorsOf u₂.name).map (·.name) := by
-      simpa [Function.comp_def] using congrArg (List.map (·.1)) e4
-    rw [h4]
-    exact congrArg some ((IndType.mk.injEq ..).mpr ⟨OneRecord.const_ext e1
-      ((congrArg (·.toConst.params) o₁).trans (hp.trans (congrArg (·.toConst.params) o₂).symm)) e2,
-      (congrArg IndType.nparams o₁).trans ((OneRecord.given_nparams hg).trans (congrArg IndType.nparams o₂).symm), hi,
-      (congrArg IndType.all o₁).trans ((OneRecord.given_names hg).trans (congrArg IndType.all o₂).symm),
-      (congrArg IndType.ctors o₁).trans (hk.trans (congrArg IndType.ctors o₂).symm), rfl, hr,
-      (congrArg IndType.isUnsafe o₁).trans (congrArg IndType.isUnsafe o₂).symm, e3⟩)
-
 /-! ### Two files -/
 
 /-- The declarations give Lean the same. -/
@@ -774,9 +703,9 @@ theorem Grown.members {E : LeanRules.Env} {us : List Decl} (h : Grown o E us) : 
     · cases hs with
       | block r =>
         obtain ⟨k, _, _, e, _, t, _⟩ := r.typed m hm
-        exact ⟨_, hasType_mono (Sub.of fun _ => grow_up) (e ▸ t)⟩
+        exact ⟨_, hasType_into (Into.of fun _ => grow_up) (e ▸ t)⟩
     · obtain ⟨T, h⟩ := ih h m hm
-      exact ⟨T, hasType_mono (Sub.of fun d hd => grow_up (.tail _ hd)) h⟩
+      exact ⟨T, hasType_into (Into.of fun d hd => grow_up (.tail _ hd)) h⟩
 
 theorem recordIn_mem {us : List Decl} {a : Name} {k : RawBlock} (h : recordIn us a = some k) : Decl.inductive k.types k.ctors k.recs ∈ us := by
   obtain ⟨u, hu, e⟩ := List.exists_of_findSome?_eq_some h
@@ -825,11 +754,11 @@ theorem tidy_of {E : LeanRules.Env} {us : List Decl} {ts cs rs} {B : Block} (hb 
   subst ht
   exact List.mem_append_right _ (List.mem_append_left _ (.head _))
 
-theorem SameRec.mono {E V : LeanRules.Env} (s : Sub E V) {R R' : Recursor} {old : Prop} (h : SameRec E old R R') : SameRec V old R R' :=
-  ⟨h.fields, h.k, h.levels, defEq_mono s h.type, h.rules.imp (fun h => ⟨h.1, fun i r r' e e' => have h := h.2 i r r' e e'; ⟨h.1, h.2.1, defEq_mono s h.2.2⟩⟩) id⟩
+theorem SameRec.mono {E V : LeanRules.Env} (s : Into E V) {R R' : Recursor} {old : Prop} (h : SameRec E old R R') : SameRec V old R R' :=
+  ⟨h.fields, h.k, h.levels, defEq_into s h.type, h.rules.imp (fun h => ⟨h.1, fun i r r' e e' => have h := h.2 i r r' e e'; ⟨h.1, h.2.1, defEq_into s h.2.2⟩⟩) id⟩
 
 theorem SameUnit.mono {E V : LeanRules.Env} (s : ∀ d ∈ E, d ∈ V) {b b' : RawBlock} (h : SameUnit E b b') : SameUnit V b b' :=
-  ⟨h.types, fun i t t' e e' n => (h.flags i t t' e e' n).imp id fun ⟨B, h⟩ => ⟨B, s _ h.1, h.2⟩, h.ctors, h.recs.1, fun i r r' e e' => (h.recs.2 i r r' e e').mono (Sub.of s)⟩
+  ⟨h.types, fun i t t' e e' n => (h.flags i t t' e e' n).imp id fun ⟨B, h⟩ => ⟨B, s _ h.1, h.2⟩, h.ctors, h.recs.1, fun i r r' e e' => (h.recs.2 i r r' e e').mono (Into.of s)⟩
 
 /-- Declarations that are the same, or records with the same given part that agree in all else that matters. -/
 def SameDecl (E : LeanRules.Env) : Decl → Decl → Prop
@@ -868,10 +797,8 @@ theorem twins_block {find₁ find₂ : Name → Option RawBlock} {E₁ E₂ : Le
   have A' := alike_of hV₂ hV₁ T.symm h₂ h₁ t₂ t₁ (fun c => (hf c).symm) hG.symm
   obtain ⟨hE₁, hB₁⟩ : Env.WF o E₁ ∧ Block.OK o E₁ B₁ := by cases hV₁ with | cons h h' _ => exact ⟨h, h'⟩
   obtain ⟨hE₂, hB₂⟩ : Env.WF o E₂ ∧ Block.OK o E₂ B₂ := by cases hV₂ with | cons h h' _ => exact ⟨h, h'⟩
-  obtain ⟨K₁, -, -⟩ := whole _ hE₁
-  obtain ⟨K₂, -, -⟩ := whole _ hE₂
-  refine ⟨⟨swaps A' hV₂ ((forms_of hB₁).swap K₂.closed K₂.levels T.to) T.to, swaps A hV₁ ((forms_of hB₂).swap K₁.closed K₁.levels T.back) T.back, fun X h X' h' f hf f' hf' e => ?_⟩,
-    sameUnit hV₁ hV₂ T.back A h₁ h₂ t₁ t₂ hg, A, A', A.toAlikeFams.sameLevels hE₁ hB₁ ((sorted_of hB₂).swap K₁.closed K₁.levels T.back)⟩
+  refine ⟨⟨swaps A' hV₂ ((forms_of hB₁).swap hE₂ T.to) T.to, swaps A hV₁ ((forms_of hB₂).swap hE₁ T.back) T.back, fun X h X' h' f hf f' hf' e => ?_⟩,
+    sameUnit hV₁ hV₂ T.back A h₁ h₂ t₁ t₂ hg, A, A', A.toAlikeFams.sameLevels hE₁ hB₁ ((sorted_of hB₂).swap hE₁ T.back)⟩
   have name {b : RawBlock} {B : Block} {find : Name → Option RawBlock} {E : LeanRules.Env} (h : ReadsBlock find E b B) {f : Family} (hf : f ∈ B.own) : f.name ∈ b.typeNames := by
     rw [← (reads_names h).1]; exact List.mem_map_of_mem hf
   have en : b₁.typeNames = b₂.typeNames := OneRecord.given_names hg
@@ -958,9 +885,7 @@ theorem full_same : ∀ {E : LeanRules.Env}, E.WF false → full false E = E
 /-- The two environments prove the same. -/
 theorem Twins.judge {E₁ E₂ : LeanRules.Env} (h : Twins E₁ E₂) (w₁ : E₁.WF o) (w₂ : E₂.WF o) {n : Nat} {Γ : Ctx} {e e' A : Term} :
     (HasType E₁ n Γ e A ↔ HasType E₂ n Γ e A) ∧ (DefEq E₁ n Γ e e' ↔ DefEq E₂ n Γ e e') := by
-  obtain ⟨K₁, -, -⟩ := whole _ w₁
-  obtain ⟨K₂, -, -⟩ := whole _ w₂
-  exact ⟨⟨hasType_swap K₂.closed K₂.levels h.to, hasType_swap K₁.closed K₁.levels h.back⟩, defEq_swap K₂.closed K₂.levels h.to, defEq_swap K₁.closed K₁.levels h.back⟩
+  exact ⟨⟨hasType_into (h.to.into w₂), hasType_into (h.back.into w₁)⟩, defEq_into (h.to.into w₂), defEq_into (h.back.into w₁)⟩
 
 end Soulgem.Own
 

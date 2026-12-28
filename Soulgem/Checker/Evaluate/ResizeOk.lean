@@ -13,12 +13,12 @@ variable {Φ : Table} {B : Judge Φ} [B.Lawful] [Tabs B] {X P : Fn → Stmt} {n 
 theorem resize_ok : ResizeSpec B (prog X) n := by
   intro m G hI
   unfold Runs; show wp _ _ n resizeP _ _ _
-  unfold resizeP
-  refine wp_seq (wp_set (wp_seq (wp_need fun h => wp_seq (wp_store ?_))))
-  evloc at *
-  obtain ⟨h1, h2⟩ := h
-  generalize (rd m .gl 5 + rd m .gl 5) % 2 ^ 64 = a at *
-  generalize e1 : (a + 1) % 2 ^ 64 = b at *
+  refine wp_resize fun l hl _ => wp_seq (wp_must fun h1 => wp_seq (wp_need fun h2 => wp_seq (wp_store ?_)))
+  replace h1 : l 0 < l 1 := h1
+  replace h2 : ¬ l 0 / 2 < rd m .gl 0 := h2
+  replace h1 := Nat.lt_of_lt_of_le h1 hl
+  show wp _ _ n resizeP.fill _ (wr m .gl 5 (l 0)) l
+  generalize l 0 = b at *
   have g : ∀ c i, c ≠ .gl ∨ i % 2 ^ 32 ≠ 5 → rd (wr m .gl 5 b) c i = rd m c i := fun c i h => by
     rw [rd_wr, ite_eq_right]; rintro ⟨h3, h4⟩; exact h.elim (· h3) (· h4)
   have g5 : rd (wr m .gl 5 b) .gl 5 = b := by

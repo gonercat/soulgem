@@ -18,33 +18,6 @@ open LeanRules.Term hiding expand_subst instL_shift instL_subst inst_eq inst_sub
 
 variable {Φ : Table} {H : Heights} {ps : List Name} {us : List RawLevel} {Γ : List Tree}
 
-/-- Levels for the names behind `us` that give `ps` what `lv` gives. -/
-theorem names_to (h : Params ps us) (lv : Lean.Name → Level) : ∃ lv' : Lean.Name → Level, (∀ u, lv' u = .zero ∨ ∃ p, lv' u = lv p) ∧
-    ∀ l : RawLevel, l.levelsIn ps = true → LevelsEquiv ([lev lv' (l.subst ps us)]) ([lev lv l]) := by
-  classical
-  obtain ⟨pn, inj, e⟩ := h.each
-  let lv' : Lean.Name → Level := fun u => if h : ∃ j : Fin ps.length, pn j = u then lv ps[h.choose] else .zero
-  have hp (j : Nat) (hj : j < ps.length) : lv' (pn j) = lv ps[j] := by
-    have h : ∃ i : Fin ps.length, pn i = pn j := ⟨⟨j, hj⟩, rfl⟩
-    have h1 : h.choose = ⟨j, hj⟩ := Fin.ext (inj h.choose_spec)
-    simp only [lv', dite_eq_left h, h1]; rfl
-  refine ⟨lv', fun u => ?_, fun l hl => equiv_of fun v => ?_⟩
-  · dsimp only [lv']; split
-    · exact .inr ⟨_, rfl⟩
-    · exact .inl rfl
-  · rw [lev_eval, lev_eval, at_subst]
-    induction l with
-    | zero => rfl
-    | succ a ih => exact congrArg (· + 1) (ih hl)
-    | max a b h1 h2 | imax a b h1 h2 =>
-      simp only [RawLevel.levelsIn, Bool.and_eq_true] at hl
-      simp only [RawLevel.at] at h1 h2 ⊢; rw [h1 hl.1, h2 hl.2]
-    | param u =>
-      have h1 : ps.idxOf u < ps.length := List.idxOf_lt_length_iff.2 (by simpa [RawLevel.levelsIn] using hl)
-      have h2 : ps.idxOf u < us.length := h.length ▸ h1
-      simp only [RawLevel.at, RawLevel.subst, List.getD, List.getElem?_eq_getElem h2, Option.getD_some]
-      rw [e _ h2 _]; simp only [RawLevel.at, hp _ h1, List.getElem_idxOf]
-
 /-- Equal up to levels, and both with levels in range. -/
 structure Twin (n : Nat) (t u : Term) : Prop where
   eq : t.EqUpToLevels u
@@ -166,13 +139,13 @@ theorem twin_sat (hΓ : ∀ A ∈ Γ, A.Fine ps) {k : Nat} (hk : k ≤ Γ.length
     simp [twin, entryAt, h2]
   show In w.at_.E w.at_.n w.at_.Γ _ _
   rw [e]
-  exact In.twin w.at_.ready w.at_.ctx h4 LeanRules.Term.eqUp_refl ((Conn.eqL_symm T.eq)) h4.1.levels.1 T.left
+  exact In.twin w.at_.ready w.at_.ctx h4 LeanRules.Term.eqUp_refl ((LeanRules.Term.eqL_symm T.eq)) h4.1.levels.1 T.left
 end
 
-theorem within_twin (D : Bounds) {c : Lean.Name} {w : World (own Φ (D.heights Φ))} (hw : D.At Φ c w) {lv' : Lean.Name → Level} {hs'} (h : ∀ u, lv' u = .zero ∨ ∃ p, lv' u = w.at_.lv p) : D.At Φ c (twin w lv' hs' ps Γ) :=
+theorem within_twin (D : Bounds) {c : Lean.Name} {w : World (own Φ (D.heights Φ))} (hw : D.At Φ c w) {lv' : Lean.Name → Level} {hs'} (h : ∀ u, lv' u = .zero ∨ ∃ p ∈ ps, lv' u = w.at_.lv p) : D.At Φ c (twin w lv' hs' ps Γ) :=
   ⟨hw.1, fun u => by
     show Within (lv' u) _
-    rcases h u with h | ⟨p, h⟩ <;> rw [h]
+    rcases h u with h | ⟨p, -, h⟩ <;> rw [h]
     · exact fun _ _ _ => Nat.zero_le _
     · exact hw.2 p⟩
 
@@ -183,14 +156,12 @@ theorem own_relevels (D : Bounds) (c : Lean.Name) : Relevels (⟨own Φ (D.heigh
         Twin w.at_.n (w'.tm (t.within ps us (binders ps us ([]) Γ))) (w.tm (t.within ps (selfLevels ps) (binders ps (selfLevels ps) ([]) Γ))) := by
     obtain ⟨lv', h1, h2⟩ := names_to W w.at_.lv
     have hs' : ∀ u, (lv' u).Scoped w.at_.n := fun u => by
-      rcases h1 u with h | ⟨p, h⟩ <;> rw [h]
+      rcases h1 u with h | ⟨p, -, h⟩ <;> rw [h]
       · trivial
       · exact w.at_.lvs p
     refine ⟨twin w lv' hs' ps Γ, within_twin D hw h1, rfl, rfl, rfl, h2, fun t ht hS => ?_⟩
     have a := twin_sat w lv' hs' h2 hΓ (Nat.le_refl _) ht (by rwa [List.take_length])
-    have b := twin_tm (Γ := Γ) w lv' hs' h2 (Nat.le_refl _) ht (by rwa [List.take_length])
-    rw [List.take_length] at a b
-    exact ⟨a, b⟩
+    grind [twin_tm]
   constructor
   · intro ps us Γ t l W hΓ ht hl h
     refine ⟨⟨ht.2, hl⟩, fun w hw hS => ?_⟩
@@ -206,7 +177,7 @@ theorem own_relevels (D : Bounds) (c : Lean.Name) : Relevels (⟨own Φ (D.heigh
     obtain ⟨a', b'⟩ := h3 u hu s2
     have ty {x y : Term} (hx : Twin w.at_.n x y) (h : w.Typed y) : w'.Typed x := by
       obtain ⟨T, h⟩ := of_typed w.at_.ready w.at_.ctx h
-      have := typed_of w.at_.ready w.at_.ctx (self_right w.at_.ready w.at_.ctx ((h.gen w.at_.ready w.at_.ctx).levels w.at_.ready w.at_.ctx (Conn.eqL_symm hx.eq) hx.left))
+      have := typed_of w.at_.ready w.at_.ctx (self_right w.at_.ready w.at_.ctx ((h.gen w.at_.ready w.at_.ctx).levels w.at_.ready w.at_.ctx (LeanRules.Term.eqL_symm hx.eq) hx.left))
       show (∃ T, In w'.at_.E w'.at_.n w'.at_.Γ _ T) ∨ IsTy w'.at_.E w'.at_.n w'.at_.Γ _
       rw [e1, e2, e3]; exact this
     obtain ⟨A, h4⟩ : ∃ A, J w'.at_.E w'.at_.n w'.at_.Γ _ _ A := h w' hw' ⟨a, ty b t1⟩ ⟨a', ty b' t2⟩

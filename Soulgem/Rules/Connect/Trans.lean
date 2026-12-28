@@ -3,7 +3,7 @@ module
 public import Soulgem.Rules.Connect.TermSub
 public import Soulgem.Rules.Literals
 public import Soulgem.Checker.Blocks.FlatNest
-public import Soulgem.Rules.Connect.Adds
+public import Soulgem.Rules.Connect.Generated
 
 /-! The terms of a file as terms of the rules. -/
 
@@ -38,15 +38,6 @@ def tm (ps : List Name) : Tree → Term
   | .lit l => .lit l.term
 
 variable {ps qs : List Name}
-
-theorem LScoped_mono {t : Term} {k n : Nat} (h : t.LScoped k) (hk : k ≤ n) : t.LScoped n := by
-  have lev {l : Level} (h : l.Scoped k) : l.Scoped n := by
-    induction l with
-    | zero => trivial
-    | succ l ih => exact ih h
-    | max a b iha ihb | imax a b iha ihb => exact ⟨iha h.1, ihb h.2⟩
-    | param i => exact Nat.lt_of_lt_of_le h hk
-  exact h.mono (fun _ => lev) fun _ _ h l hl => lev (h l hl)
 
 /-! ### Variables -/
 
@@ -102,8 +93,7 @@ theorem lv_subst {us : List RawLevel} {rest : List Level} (hl : us.length = qs.l
     simp only [RawLevel.levelsIn, decide_eq_true_eq] at h
     have h1 : qs.idxOf u < us.length := hl ▸ List.idxOf_lt_length_iff.2 h
     simp only [RawLevel.subst, lv, Level.inst]
-    rw [List.getElem?_append_left (by simpa using h1)]
-    simp [h1]
+    grind
 
 theorem tm_instL {us : List RawLevel} {rest : List Level} (hl : us.length = qs.length) : ∀ {t : Tree}, t.levelsIn qs →
     tm ps (t.instL qs us) = (tm qs t).instL (us.map (lv ps) ++ rest)
@@ -128,8 +118,7 @@ theorem tm_lscoped : ∀ {t : Tree}, t.levelsIn ps → (tm ps t).LScoped ps.leng
   | const c ls =>
     simp only [Tree.levelsIn, List.all_eq_true] at h
     intro l hl
-    obtain ⟨l', h1, rfl⟩ := List.mem_map.1 hl
-    exact lv_scoped (h l' h1)
+    grind [lv_scoped]
   | _ => first | trivial | simp_all [Tree.levelsIn, tm, All]
 
 /-! ### Binders -/

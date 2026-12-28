@@ -19,8 +19,8 @@ def pairKey : Stmt := .ite (&0 ≺ &1) (2 ≔ cell &0 &1) (2 ≔ cell &1 &0)
 
 /-- Probes the table of size 5 + 1 for key 2: 3 is the place found or a free one, 4 its content. -/
 def probe : Stmt :=
-  3 ≔ .and (.shr 36 (.mul &2 #k1)) &5 ;; 4 ≔ L .eq (&5 ⊞ #1 ⊞ &3) ;;
-  .loop (.not (&4 ≐ #0) ⋏ .not (&4 ≐ &2)) (3 ≔ .and (&3 ⊞ #1) &5 ;; 4 ≔ L .eq (&5 ⊞ #1 ⊞ &3))
+  3 ≔ .shr 36 (.mul &2 #k1) ;; 4 ≔ L .eq (&5 ⊞ #1 ⊞ .and &3 &5) ;;
+  .loop (.not (&4 ≐ #0) ⋏ .not (&4 ≐ &2)) (nextSlot 3 ;; 4 ≔ L .eq (&5 ⊞ #1 ⊞ .and &3 &5)) ;; 3 ≔ .and &3 &5
 
 def eqstartP : Stmt :=
   .store .gl #64 #0 ;; 0 ≔ #0 ;; .loop (&0 ≺ #16384) (.store .eq (#16384 ⊞ &0) #0 ;; 0 ≔ &0 ⊞ #1) ;;

@@ -75,7 +75,8 @@ theorem calls_stand (hT : ts.Back) (h : ∀ {Φ : Table} (C : R.Fixed Φ), ∀ f
     Stands ts C m' ∧ Grown m m' := by
   have sure : ∀ f ∈ S, ∀ {m m' as n}, m' ∈ ((P f).exec P n m (args as)).mem → Sure m → Sure m' := fun f hf m m' as n h hs =>
     sure_exec hP.sure givers_sure n _ (hP.sure f hf).1 (hP.sure f hf).2 m _ hs m' h
-  refine calls_ok (I := fun m' => Stands ts C m' ∧ Grown m m') (fun f hf {m m' as n l} hI e => ?_) (fun f hf {m m₁ m' as n k l} hI e e' => ?_) hr ⟨hI, .refl _⟩
+  refine calls_ok (I := fun m' => Stands ts C m' ∧ Grown m m') (fun f hf {m m' as n l} hI e => ?_) (fun f hf {m m₁ m' as n k l} hI e e' => ?_)
+    (fun {m m'} hI e => ?_) hr ⟨hI, .refl _⟩
   · obtain ⟨⟨⟨G, h1⟩, h2, h3⟩, g⟩ := hI
     have a := @h Φ C f hf m G as n h1
     unfold Runs wp at a; rw [e] at a
@@ -95,6 +96,13 @@ theorem calls_stand (hT : ts.Back) (h : ∀ {Φ : Table} (C : R.Fixed Φ), ∀ f
     unfold wp at a; rw [e'] at a
     have f' := hT.grown f₁ c'
     exact ⟨⟨hT.inv f' a.1 a.2, b', f'⟩, (g.trans c).trans c'⟩
+  · obtain ⟨⟨⟨G, h1⟩, h2, h3⟩, g⟩ := hI
+    have q : ∀ c, c ∉ scratch → ∀ i, rd m' c i = rd m c i := fun c hc i => by simp only [rd, e c hc]
+    have c : Grown m m' := SameFile.grown ⟨fun c hc _ => q c (by revert c; decide), fun i _ _ => q .gl (by decide) i⟩
+    refine ⟨⟨⟨G, let _ := allTabs ts C; Inv.other h1 q⟩, h2.congr fun d hd => q d ?_, hT.grown h3 c⟩, g.trans c⟩
+    clear c; rcases hd with rfl | hd | hd
+    · decide
+    all_goals revert d; decide
 
 theorem rStore_ok (hT : ts.Back) (h : ∀ {Φ : Table} (C : R.Fixed Φ), ∀ f ∈ ops, Owes P ts C f) : (rStore P ops ts).Ok where
   keeps _ _ _ hI hr := (calls_stand hP hT h hr hI).1

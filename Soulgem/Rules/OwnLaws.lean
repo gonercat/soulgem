@@ -1,7 +1,6 @@
 module
 
 public import Soulgem.Rules.Own
-public import Soulgem.Rules.THts
 
 /-! The rules within a budget meet the laws, for every budget from 1 on. -/
 

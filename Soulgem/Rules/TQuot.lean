@@ -39,20 +39,7 @@ def eqConst : Const := ⟨`Eq, 1, pis [.sort (.param 0), .var 0] (.pi (.var 1) (
 def ck (o : Bool) (i : Nat) : Const := (Quot.consts o)[i]?.getD eqConst
 
 theorem level_zero {v : Nat → Nat} (hv : ∀ i, 0 < v i) {l : Level} (h : l.eval v = 0) : ∀ v', l.eval v' = 0 := by
-  induction l with
-  | zero => exact fun _ => rfl
-  | succ l _ => cases h
-  | param i => exact absurd h (Nat.ne_of_gt (hv i))
-  | max a b i j =>
-    have h1 : a.eval v = 0 ∧ b.eval v = 0 := Nat.max_eq_zero_iff.1 h
-    intro v'; show Nat.max _ _ = 0; rw [i h1.1, j h1.2]; rfl
-  | imax a b i j =>
-    simp only [Level.eval] at h ⊢
-    have hb : b.eval v = 0 := by
-      split at h
-      · assumption
-      · exact (Nat.max_eq_zero_iff.1 h).2
-    intro v'; simp [j hb v']
+  induction l <;> grind [Level.eval]
 
 variable {o : Bool}
 
@@ -88,13 +75,11 @@ variable {o} {E : Sig} {k : Nat} (hQ : Hq o E.H k) (hE : Knows E [eqConst]) (hne
 include hQ hE hnew
 
 theorem fresh {i : Nat} (hi : i < 4) : ¬ E.Has (ck o i).name := by
-  have : ∀ i, i < 4 → ck o i ∈ Quot.consts o := by dec
-  exact hnew _ (this i hi)
+  grind [Quot.consts, ck]
 
 omit hE hnew in
 theorem hk {i : Nat} (hi : i < 4) : E.H.c (ck o i).name = k := by
-  have : ∀ i, i < 4 → ck o i ∈ Quot.consts o := by dec
-  exact hQ.all _ (this i hi)
+  grind [Quot.consts, ck, Hq.all]
 
 omit hE hnew in
 theorem hle {c : Const} (h : c ∈ [ck o 2, ck o 3, ck o 1, ck o 0, eqConst]) : E.H.c c.name ≤ k := by

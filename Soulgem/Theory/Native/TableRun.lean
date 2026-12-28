@@ -51,9 +51,7 @@ def Plain : Lean.Name → Prop
   | _ => True
 
 theorem Plain.not_quot {x : Lean.Name} (h : Plain x) : x ∉ quotNames := by
-  intro hx
-  simp only [quotNames, List.mem_cons, List.not_mem_nil, or_false] at hx
-  rcases hx with rfl | rfl | rfl | rfl <;> simp [Plain] at h
+  grind [quotNames, Plain]
 
 def PlainM : Mean → Prop
   | .name x => Plain x
@@ -136,8 +134,7 @@ theorem table_ok {B : List Nat} {es : List Ent} (hW : TermsAt m) (hN : NamesOk �
       exact ⟨(hx h1).1, (hx h1).2.snoc (by rw [hlen]; exact h2) (by rw [hlen]; exact h3)⟩
   · rintro m x ⟨rfl, x12, x1, hx⟩ hi
     have hi : ¬ x 1 < x 12 := hi
-    rw [x12 12 (Nat.le_refl _), l12] at hi
-    exact hQ x x12 fun h => by have := (hx h).2; rwa [List.take_of_length_le (by omega)] at this
+    grind
 
 def putTab : Nat → List Nat → Stmt → Stmt
   | _, [], s => s

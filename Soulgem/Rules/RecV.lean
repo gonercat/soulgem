@@ -377,8 +377,7 @@ theorem RecOK.sel_move {r : RuleD} (hr : r ∈ R.rules) : (∃ us, R.Sel S v r l
         obtain ⟨h6, h7⟩ := hR.arg_eq hE₂ hE₃ hE₁ h₂₃ h₃₁ hS hl hl' hq hρ.1 hB
         have h8 := (Same.of h2).trans (h5.trans h7.symm)
         exact ⟨S.trans (S.conv h4 (S.symm h2)) (S.symm ((h8 _ _).2 h6)), h8⟩
-    · simp only [hd, hf, ite_false]
-      exact ⟨fun _ => ⟨_, rfl⟩, fun _ => ⟨_, rfl⟩⟩
+    simp_all
 
 /-- The value of the right side does not depend on the choice of closing terms. -/
 theorem RecOK.rhs_eq {r : RuleD} (hr : r ∈ R.rules) {us us' : List Term} (h : Good2 S (Tele.instL r.F ls) (R.out σ) (R.out σ') us us') :
@@ -431,8 +430,7 @@ theorem RecOK.body_at (h0 : (R.ml.inst ls).eval v ≠ 0) {r : RuleD} (hr : r ∈
     · unfold RecD.Sel at hs hs'
       rw [ite_eq_left hd] at hs hs'
       have := hR.maj_coh hE₂ hE₃ hE₁ h₂₃ h₃₁ hS hl hl .rfl hI hρ hs'.1 hs.1
-      simp only [Co] at this
-      exact hR.uniq _ hr' _ hr this
+      grind [Co, uniq]
     · exact hR.one ls h0 hd _ hr' _ hr
   have := (hR.rhs_eq hE₂ hE₃ hE₁ h₂₃ h₃₁ hS hl hl .rfl hI hρ hr (hR.sel_good hE₂ hE₃ hE₁ h₂₃ h₃₁ hS hl hl .rfl hI hρ h0 hr hs' hs)).1
   exact (congrFun this t).mp ht

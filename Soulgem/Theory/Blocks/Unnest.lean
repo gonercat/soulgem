@@ -171,8 +171,7 @@ theorem Unnests.unique {L L' : List Nest} {cs cs'} (h : b.Unnests find L cs) (h'
     | zero => exact h
     | succ k ih => exact unnestFrom_mono find b ih
   have e := (up m h).symm.trans (Nat.add_comm n m ▸ up n h')
-  cases e
-  exact ⟨rfl, rfl⟩
+  grind
 
 end RawBlock
 

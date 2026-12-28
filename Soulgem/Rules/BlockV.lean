@@ -281,9 +281,7 @@ theorem block_step₀ {B : Parts} {Old : CtD → Prop} (hB : B.OK E (B.s₁ E) (
   · obtain ⟨Fs, hF⟩ := Option.isSome_iff_exists.1 hF
     obtain ⟨E', h2⟩ := ((hin C hC).mono (l₃.trans l₄)).cts (hc C hC) hB.sig₄ hB.sig₁ m₄ hB.bud hS hp
     have hk' : ∀ j, (B.s₄ E).H.q q j → j = (B.s₄ E).H.c C.name := by rw [m₄.ht]; exact hk
-    rcases h with ⟨i, hi, rfl⟩ | ⟨rfl, h3, h4⟩
-    · exact h2.prj_eqnC hF hi hk'
-    · exact h2.eta_eqnC hF hk' h3 h4
+    grind [CtS.prj_eqnC, CtS.eta_eqnC]
 
 /-- The constants of a block have values, given values for the constants before it. The signatures are given up to their members. -/
 theorem block_step {B : Parts} {F₁ F₂ F₃ F₄ F₅ : Sig} {Old : CtD → Prop} (hB : B.OK E F₁ F₂ F₃ F₄ E₁ Old) (h₁ : F₁.Same (B.s₁ E)) (h₂ : F₂.Same (B.s₂ E)) (h₃ : F₃.Same (B.s₃ E)) (h₄ : F₄.Same (B.s₄ E))

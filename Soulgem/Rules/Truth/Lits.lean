@@ -122,10 +122,7 @@ theorem inner_shift0 {m : Nat} {t : Term} : Inner At P m (t.shift m 0) ↔ Inner
     have := lits_shift0 (At := At) (P := P) (k := 0) (m := m) (t := t); rwa [Nat.zero_add] at this
   have h2 {t : Term} : Lits At P (m + 1) (t.shift m 1) ↔ Lits At P 1 t := by
     have := lits_shift (At := At) (P := P) (k := 0) (m := m) (c := 1) (t := t); rwa [Nat.zero_add] at this
-  cases t with
-  | var i => simp only [Term.shift, Nat.not_lt_zero, ite_false, Inner]
-  | sort | const | lit => exact .rfl
-  | app | lam | pi | letE | proj => simp only [Term.shift, Inner, h1, h2, Nat.zero_add]
+  cases t <;> grind [shift, Inner]
 
 theorem lits_up {k : Nat} {σ : Nat → Term} (hA : Atoms At) (h : ∀ i, Lits At P k (σ i)) : ∀ i, Lits At P (k + 1) (up σ i)
   | 0 => fun i a ha e => by
@@ -236,7 +233,7 @@ variable {I : Itp M} {v : Nat → Nat}
 
 /-- A value depends on the variables of the term. -/
 theorem val_uses {t : Term} {ρ ρ' : Nat → M.V} (h : ∀ i, Uses i t → ρ i = ρ' i) : val I v t ρ = val I v t ρ' := by
-  have up {b : Term} {ρ ρ' : Nat → M.V} (h : ∀ i, Uses (i + 1) b → ρ i = ρ' i) (x : M.V) : ∀ i, Uses i b → cons x ρ i = cons x ρ' i
+  have up {b : Term} {ρ ρ' : Nat → M.V} (h : ∀ i, Uses (i + 1) b → ρ i = ρ' i) (x : M.V) : ∀ i, Uses i b → push x ρ i = push x ρ' i
     | 0, _ => rfl
     | i + 1, hi => h i hi
   induction t generalizing ρ ρ' with

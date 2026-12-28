@@ -26,11 +26,7 @@ def scopedB (n : Nat) : Level → Bool
   | .param i => i < n
 
 theorem scopedB_ok {n : Nat} {l : Level} (h : scopedB n l) : l.Scoped n := by
-  induction l with
-  | zero => trivial
-  | succ _ i => exact i h
-  | max _ _ i j | imax _ _ i j => simp only [scopedB, Bool.and_eq_true] at h; exact ⟨i h.1, j h.2⟩
-  | param i => simpa [scopedB, Level.Scoped] using h
+  induction l <;> grind [scopedB, Level.Scoped]
 
 /-- Known constants, heights and a budget. -/
 structure Ks where
@@ -120,9 +116,7 @@ theorem infer_ok {t : Term} : ∀ {Γ : Ctx} {A : Term}, CtxOK E n Γ → infer 
     obtain ⟨⟨⟨rfl, hl⟩, hs⟩, hf⟩ := h1
     have hm := List.mem_of_find?_eq_some hk
     have hf : Fits (E.H.c k.name) E.M ls := FitsD.fits (by
-      have h0 := hK.ht k hm; have hb := hK.bud
-      have ⟨h1, h2⟩ : FitsD (K.h k.name) K.M ls := of_decide_eq_true hf
-      exact ⟨by omega, fun l hl => by have := h2 l hl; omega⟩)
+      have h0 := hK.ht k hm; grind [FitsD])
     obtain ⟨h2, _, h3⟩ := hK.mem k (List.mem_of_find?_eq_some hk)
     have hs' := fun l hl => scopedB_ok (hs l hl)
     have h4 := (h3.instL (n := n) hE hK.lev hl hs' hs' .rfl hf (Θ := []) trivial nofun).anywhere hE (Γ := Γ)
@@ -158,8 +152,7 @@ theorem infer_ok {t : Term} : ∀ {Γ : Ctx} {A : Term}, CtxOK E n Γ → infer 
         · exact h5
         · simp only [okS, Bool.and_eq_true, decide_eq_true_eq] at hB
           exact ⟨_, .sort (scopedB_ok hB.1) (scopedB_ok hB.1) (fun _ => rfl) ((Within.of_depth hB.2).mono hK.bud)⟩
-      obtain ⟨_, h5⟩ := h5
-      exact .lam h3 h3 h5 h4
+      grind [J.lam]
     · cases h
   | pi A b i1 i2 =>
     intro Γ C hΓ h
@@ -173,10 +166,7 @@ theorem infer_ok {t : Term} : ∀ {Γ : Ctx} {A : Term}, CtxOK E n Γ → infer 
   | letE | proj | lit => intro _ _ _ h; cases h
 
 theorem isType_ok {Γ : Ctx} {A : Term} (hΓ : CtxOK E n Γ) (h : isType K n Γ A) : ∃ l, J E n Γ A A (.sort l) := by
-  unfold isType at h
-  split at h
-  · exact ⟨_, infer_ok hK hΓ ‹_›⟩
-  · cases h
+  grind [isType, infer_ok]
 
 theorem isTel_ok {Δ : Tele} : ∀ {Γ : Ctx}, CtxOK E n Γ → isTel K n Γ Δ → IsTel E n Γ Δ := by
   induction Δ with

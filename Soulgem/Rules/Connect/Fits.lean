@@ -89,31 +89,14 @@ end
 
 /-! ### Terms -/
 
-theorem pis_shift {m : Nat} {B : Term} : ∀ {Δ : Tele} {k : Nat}, (pis Δ B).shift m k = pis (Tele.shift Δ m k) (B.shift m (k + Δ.length))
-  | [], k => rfl
-  | A :: Δ, k => by
-    simp only [Tele.shift, List.mapIdx_cons, List.length_cons]
-    refine (congrArg (Term.pi _) (pis_shift (Δ := Δ) (k := k + 1))).trans ?_
-    simp only [Tele.shift, pis, List.foldr, Nat.add_assoc, Nat.add_comm 1]
-    rfl
-
 theorem tele_shift_instL {Δ : Tele} {m k : Nat} {L : List Level} : (Tele.shift Δ m k).map (·.instL L) = Tele.shift (Δ.map (·.instL L)) m k := by
   refine List.ext_getElem? fun i => ?_
   simp [Tele.shift, instL_shift, Option.map_map, Function.comp_def]
 
-theorem tele_shift_length {Δ : Tele} {m k : Nat} : (Tele.shift Δ m k).length = Δ.length := by simp [Tele.shift]
-
-theorem vars_shift {n m s k : Nat} (h : k ≤ m) : (vars n m).map (·.shift s k) = vars n (m + s) := by
-  simp only [vars, List.map_map]
-  refine List.map_congr_left fun i _ => ?_
-  simp only [Function.comp_apply, Term.shift, ite_eq_right (show ¬ i + m < k by omega), Nat.add_assoc]
-
 theorem varsAt_vars {ps : List Name} {D a k : Nat} (h : a + k ≤ D) : (varsAt D a k).map (tm ps) = vars k (D - a - k) := by
   rw [tm_varsAt]
   refine List.ext_getElem (by simp [vars]) fun i h1 _ => ?_
-  simp only [List.length_map, List.length_range] at h1
-  simp only [vars, List.getElem_map, List.getElem_range, List.getElem_reverse, List.length_range]
-  congr 1; omega
+  grind [vars]
 
 theorem varsAt_length {D a k : Nat} : (varsAt D a k).length = k := by simp [varsAt]
 
@@ -163,7 +146,7 @@ theorem raw_mv {ps qs ps' : List Name} {us us₀ : List RawLevel} {as as₀ : Li
   have e1 := tm_instL (ps := ps') (rest := []) hl hx.1
   have e2 := tm_instL (ps := ps) (rest := []) hq.symm hx.1
   simp only [List.append_nil] at e1 e2
-  rw [tm_put0, tm_put0, e1, e2, hu, mv, instL_subst, subst_shift, instL_instL hs]
+  rw [tm_put0, tm_put0, e1, e2, hu, mv, instL_subst, subst_shift, instL_instL (.inl hs)]
   refine Below.congr (k := as₀.length) (below_instL.2 (hx.2)) fun i hi => ?_
   have hi' : i < (as₀.map (tm ps)).reverse.length := by simpa
   rw [tm_argsAt, tm_argsAt, ha, ← List.map_reverse, List.getElem?_map, List.getElem?_eq_getElem hi']
@@ -178,16 +161,14 @@ theorem self_levels (hn : b.params.Nodup) (hl : ls.length = b.params.length) :
   refine List.ext_getElem (by simp [self, hl]) fun i h1 h2 => ?_
   have hi : i < b.params.length := by simpa [hl] using h1
   simp only [self, List.getElem_map, lv, hn.idxOf_getElem, Level.inst]
-  rw [List.getElem?_append_left (by simpa using h1), List.getElem?_eq_getElem h1]
-  simp
+  grind
 
 variable (F : Fits S Φ b B) (hl : ls.length = b.params.length) {D : Nat} (hD : S.np ≤ D)
 
 omit F hl in
 include hD in
 theorem args_mv {L : List Level} : (varsAt D 0 S.np).map (tm ps') = ((varsAt S.np 0 S.np).map (tm b.params)).map (mv L (D - S.np) 0) := by
-  rw [varsAt_vars (by omega), varsAt_vars (by omega), mv_vars (Nat.zero_le _)]
-  congr 1; omega
+  grind [varsAt_vars, mv_vars]
 
 include F hl hD
 
@@ -222,7 +203,7 @@ theorem group_mv (g : Nat) : ((S.groupAt Φ b ls D g).levels.map (lv ps') = ((gr
         have e2 := lv_subst (ps := b.params) (us := self b) (rest := []) (by simp [self]) (h2 l hl')
         simp only [List.append_nil] at e1 e2
         simp only [Function.comp_apply]
-        rw [e1, e2, Level.inst_inst (by simpa [self] using lv_scoped (h2 l hl')), ← h0]
+        rw [e1, e2, Level.inst_inst (.inl (by simpa [self] using lv_scoped (h2 l hl'))), ← h0]
       · simp only [List.map_map]
         refine List.map_congr_left fun t ht => ?_
         obtain ⟨h3, h4⟩ := h1 t ht
@@ -230,7 +211,7 @@ theorem group_mv (g : Nat) : ((S.groupAt Φ b ls D g).levels.map (lv ps') = ((gr
         have e2 := tm_instL (ps := b.params) (us := self b) (rest := []) (by simp [self]) h3
         simp only [List.append_nil] at e1 e2
         simp only [Function.comp_apply]
-        rw [tm_put0, tm_put0, e1, e2, mv, instL_subst, subst_shift, instL_instL (by simpa [self] using tm_lscoped h3), ← h0]
+        rw [tm_put0, tm_put0, e1, e2, mv, instL_subst, subst_shift, instL_instL (.inl (by simpa [self] using tm_lscoped h3)), ← h0]
         exact Below.congr (below_instL.2 (h4)) fun i hi => base_mv F hl hD hi
     · exact own
 
@@ -274,8 +255,7 @@ theorem ctor_mv {q φs C} (hC : CtorFits S Φ b B k f q φs C) : tm ps' (DSkel.r
   obtain ⟨⟨h1, h2⟩, h3⟩ := group_mv (ps' := ps') (rest := rest) F hl hD k.1
   rw [DSkel.restIn, h3, raw_mv h1 h2 hC.levels hC.fine]
   refine (congrArg _ hC.type).trans ?_
-  rw [Block.ctorType, mv_pis, mv_apps]
-  simp [Block.types]
+  grind [Block.ctorType, mv_pis, mv_apps, Block.types]
 
 end
 

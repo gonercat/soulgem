@@ -19,7 +19,7 @@ def isEmpty (c : Col) : Bool := c.isInst || c ∈ [Col.sp, .fk, .xk, .pr, .gt, .
 
 structure Counters (m : Mem) : Prop where
   eval : rd m .gl 0 = 2 ∧ rd m .gl 1 = 0 ∧ rd m .gl 2 = 1 ∧ rd m .gl 3 = 0 ∧ rd m .gl 4 = 1
-  slots : 2 ≤ rd m .gl 5 / 2 ∧ rd m .gl 5 < 2 ^ 32
+  slots : 2 ≤ rd m .gl 5 * 7 / 8 ∧ rd m .gl 5 < 2 ^ 31
   levels : rd m .gl 32 = 1 ∧ rd m .gl 33 = 1 ∧ rd m .gl 34 = 2
   rows : rd m .gl 64 = 0 ∧ rd m .gl 99 = 0
   list : rd m .dw 0 = 0
@@ -53,7 +53,7 @@ theorem Counters.sure (K : Counters m) (E : ∀ c, isEmpty c → ∀ i, rd m c i
   exact ⟨by rw [s]; decide, by rw [e, s], fun c hc i => by rw [E c ((by decide : ∀ c ∈ numCols, isEmpty c) c hc)]; exact Nat.zero_le _,
     ⟨by rw [K.rows.1]; exact Nat.zero_le _, by rw [K.rows.2]; exact Nat.zero_le _⟩, K.slots, fun p hp i h => absurd (E p.1 ((by decide : ∀ p ∈ levTables, isEmpty p.1) p hp) i) h⟩
 
-def runCols : List Col := [.nd, .mk, .wt, .jw, .rn, .dg, .tx, .cp, .ci, .pr, .wm]
+def runCols : List Col := [.nd, .mk, .wt, .jw, .rn, .dg, .tx, .cp, .ci, .pr, .wm, .z4, .z8]
 
 theorem sameName {m' : Mem} (h1 : ∀ i, rd m' .nm i = rd m .nm i) (h2 : ∀ i, rd m' .nb i = rd m .nb i) (i : Nat) :
     nameOf m' i = nameOf m i := by
@@ -108,7 +108,7 @@ theorem Rest.of_reset [Stat C.B] {m' : Mem} {G G' : Ghost} (c : Core m G C.B) (D
   have d1 : R.ser m < R.ser m' := D.next
   have d2 : epoch m' = R.ser m' := D.start
   have q : ∀ c, c ≠ .sl → c ≠ .gl → ∀ i, rd m' c i = rd m c i := D.same
-  have g : ∀ i, 5 ≤ i → i < 2 ^ 32 → i ≠ 8 → rd m' .gl i = rd m .gl i := D.gl
+  have g : ∀ i, 6 ≤ i → i < 2 ^ 32 → i ≠ 8 → rd m' .gl i = rd m .gl i := D.gl
   have two : nv m' = 2 := D.two
   exact {
     two := ⟨two, c'.nav, D.empty⟩

@@ -1,5 +1,5 @@
 name = "soulgem"
-version = "0.2.5"
+version = "0.2.6"
 defaultTargets = ["Program"]
 
 [leanOptions]
@@ -15,13 +15,39 @@ globs = ["Soulgem.+"]
 name = "image"
 path = "bin/soulgem"
 
-[[input_dir]]
-name = "tables"
-path = "Soulgem/Image/tables"
-text = true
+[[lean_lib]]
+name = "Native"
+precompileModules = true
+roots = [
+  "Soulgem.Checker.Evaluate.R",
+  "Soulgem.Compiler.Chk",
+  "Soulgem.Compiler.Ev",
+  "Soulgem.Compiler.Gen",
+  "Soulgem.Compiler.Ins",
+  "Soulgem.Compiler.Isa",
+  "Soulgem.Compiler.Lit",
+  "Soulgem.Compiler.Lower",
+  "Soulgem.Compiler.Measure",
+  "Soulgem.Compiler.Parse",
+  "Soulgem.Compiler.Quick",
+  "Soulgem.Compiler.State",
+  "Soulgem.Compiler.Tidy",
+  "Soulgem.Image.Asm",
+  "Soulgem.Machine.Cpu",
+  "Soulgem.Machine.CpuDecode",
+  "Soulgem.Machine.CpuLinux",
+  "Soulgem.Machine.Linux",
+  "Soulgem.Machine.OneLinux",
+  "Soulgem.Machine.Stack",
+  "Soulgem.Machine.Wp",
+  "Soulgem.Statement.Run",
+  "Soulgem.Statement.Term",
+  "Soulgem.Theory.Typing.Basics",
+  "Soulgem.Theory.Typing.Relations",
+]
 
-# `Loaded` reads the image and its tables. Lake takes a module from the last library that has it, so this one stays last.
+# `Loaded` reads the image. Lake takes a module from the last library that has it, so this one stays last.
 [[lean_lib]]
 name = "Program"
 roots = ["Soulgem.Image.Loaded", "Soulgem.Main"]
-needs = ["image", "tables"]
+needs = ["image"]

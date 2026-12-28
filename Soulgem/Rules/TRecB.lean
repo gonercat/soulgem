@@ -74,8 +74,8 @@ theorem Host.fields_iff {i : Nat} {c c₀ : Ctor} (hc : f.ctors[i]? = some c) (h
 
 omit hle in
 /-- The projections of an element. -/
-theorem Host.prjs (hle' : (bsg H (.induct B :: E) B).Le Ω) (hp : g.hasProj) {i : Nat} {c c₀ : Ctor} (hc : f.ctors[i]? = some c) (hc₀ : g.ctors[i]? = some c₀) {s : Term}
-    (hs : J Ω n Γ s s ((f.at B f.name).subst ρ)) : Args Ω n Γ ρ (B.types c) (prs f.name s c.fields.length) (prs f.name s c.fields.length) := by
+theorem Host.recArgs (hle' : (bsg H (.induct B :: E) B).Le Ω) (hp : g.hasProj) {i : Nat} {c c₀ : Ctor} (hc : f.ctors[i]? = some c) (hc₀ : g.ctors[i]? = some c₀) {s : Term}
+    (hs : J Ω n Γ s s ((f.at B f.name).subst ρ)) : Args Ω n Γ ρ (B.types c) (prjs f.name s c.fields.length) (prjs f.name s c.fields.length) := by
   have hle := (le_E₁ hB).trans hle'
   have hcl := hΩ.closed
   obtain ⟨E', t', Con', hB₀, h0⟩ := h.blk hB
@@ -89,10 +89,10 @@ theorem Host.prjs (hle' : (bsg H (.induct B :: E) B).Le Ω) (hp : g.hasProj) {i 
   have hw := SubEq.wk hkl (Δ := [g.at B₀ g.name]) (Γ := B₀.params.reverse) hΓ₀
   have hv := (SubEq.id hkl hΓ₀).left 0 _ rfl
   rw [LeanRules.Term.subst_var, shift_wk] at hv
-  have h1 := prs_args hS (Nat.le_refl _) hF.below hw hv
+  have h1 := prjs_args hS (Nat.le_refl _) hF.below hw hv
   rw [List.take_of_length_le (by rw [types_length]; exact Nat.le_refl _)] at h1
-  have hsc : ∀ l ∈ ls, l.Scoped n := fun l hl => scoped_mono (h.sc l hl) hn
-  have hft := (h.cfit c₀ hc₀m).mono hle'.bud
+  have hsc : ∀ l ∈ ls, l.Scoped n := fun l hl => Level.Scoped.mono (h.sc l hl) hn
+  have hft := h.cfit.mono hle'.bud
   have h2 := h1.instL (E := Ω) (n := n) hΩ h.len hsc hft (lvCtx hΩ.closed hΩ.lev h.len hsc hsc .rfl hft hΓ₀)
   have hD := h.par hB hΩ hle hn hρ (σ := .var)
   have hl := h.dlen hB
@@ -114,11 +114,11 @@ theorem Host.prjs (hle' : (bsg H (.induct B :: E) B).Le Ω) (hp : g.hasProj) {i 
     exact h6
   have h7 := h2.subst hcl h3
   have e1 : cmp (fun i => (wk [g.at B₀ g.name].length i).instL ls) (push s (pushes .var (Ds.map (·.subst ρ)))) = pushes .var (Ds.map (·.subst ρ)) := rfl
-  have e2 : (((prs g.name (.var 0) c₀.fields.length).map (·.instL ls)).map (·.subst (push s (pushes .var (Ds.map (·.subst ρ)))))) = prs f.name s c.fields.length := by
+  have e2 : (((prjs g.name (.var 0) c₀.fields.length).map (·.instL ls)).map (·.subst (push s (pushes .var (Ds.map (·.subst ρ)))))) = prjs f.name s c.fields.length := by
     have hcn : c.fields.length = c₀.fields.length := by
       have := (h.ctor i c c₀ hc hc₀).2.length
       simpa [types_length, telS_length] using this
-    rw [hcn, ← h.name]; simp only [prs, List.map_map]; rfl
+    rw [hcn, ← h.name]; simp only [prjs, List.map_map]; rfl
   rw [e1, e2] at h7
   refine (h.fields_iff hB hΩ hle hn hρ hc hc₀).2 ?_
   -- the fields do not see beyond the parameters

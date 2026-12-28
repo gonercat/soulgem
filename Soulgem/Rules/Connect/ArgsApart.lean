@@ -42,16 +42,13 @@ theorem at_in {f g : Lean.Name → Nat} : ∀ {l : RawLevel}, l.levelsIn ps → 
 theorem level_eq_of {u v : RawLevel} (hu : u.levelsIn ps) (hv : v.levelsIn ps) (e : LevelsEquiv ([lv ps u]) ([lv ps v])) : LevelEq u v := fun f => by
   have h := e fun i => f (ps[i]?.getD .anonymous)
   simp only [List.map_cons, List.map_nil, List.cons.injEq, and_true, lv_at] at h
-  have k : ∀ x ∈ ps, f x = f (ps[ps.idxOf x]?.getD .anonymous) := fun x hx => by
-    rw [List.getElem?_eq_getElem (List.idxOf_lt_length_iff.2 hx), Option.getD_some, List.getElem_idxOf]
-  rw [at_in hu k, at_in hv k]; exact h
+  grind [at_in]
 
 theorem levelsIn_apps_inv : ∀ {as : List Tree} {f : Tree}, (f.apps as).levelsIn ps → f.levelsIn ps ∧ ∀ a ∈ as, a.levelsIn ps
   | [], _, h => ⟨h, nofun⟩
   | a :: as, f, h => by
     obtain ⟨h1, h2⟩ := levelsIn_apps_inv (as := as) (f := .app f a) h
-    simp only [Tree.levelsIn, Bool.and_eq_true] at h1
-    exact ⟨h1.1, List.forall_mem_cons.2 ⟨h1.2, h2⟩⟩
+    grind [Tree.levelsIn]
 
 theorem level_ne {u v : RawLevel} (hu : u.levelsIn ps) (hv : v.levelsIn ps) (h : ¬ LevelEq u v) : ¬ LevelsEquiv ([lv ps u]) ([lv ps v]) := fun e => h (level_eq_of hu hv e)
 
@@ -59,10 +56,7 @@ theorem _root_.Soulgem.Tree.partAt_levels {t p : Tree} {i d : Nat} (h : t.partAt
   cases t <;> simp only [Tree.partAt, Option.some.injEq, reduceCtorEq] at h
   case app | lam | pi => simp only [Tree.levelsIn, Bool.and_eq_true] at ht; split at h <;> cases h; exacts [ht.1, ht.2]
   case letE =>
-    simp only [Tree.levelsIn, Bool.and_eq_true] at ht
-    split at h
-    · cases h; exact ht.1.1
-    · split at h <;> cases h; exacts [ht.1.2, ht.2]
+    grind [Tree.levelsIn]
   case proj => cases h; exact ht
 
 theorem _root_.Soulgem.Tree.Apart.not_eqL {t u : Tree} (h : t.Other u) : t.levelsIn ps → u.levelsIn ps → ¬ tm ps t ≈L tm ps u := by
@@ -145,8 +139,7 @@ theorem notSelf_ok (H : Delivered Y D c r S F Ms Gs) : NotSelfArgs Φ r S := by
   have hlt := (List.getElem?_eq_some_iff.1 hU).1
   have hlen : bs.length = l := by
     have := h2.1
-    simp only [List.length_take, List.length_map] at this
-    omega
+    grind
   obtain ⟨h7, h8⟩ := H.facts.instLevels J hJ
   have put : ∀ {t : Tree}, t ∈ J.params → (t.put (ownPut r.typeNames r.params r.nparams) 0).levelsIn r.params := fun ht => ownPut_levels (h7 _ ht)
   have hU' := put (List.mem_of_getElem? hU)
@@ -156,12 +149,8 @@ theorem notSelf_ok (H : Delivered Y D c r S F Ms Gs) : NotSelfArgs Φ r S := by
   · have hi : i < l := hlen ▸ (List.getElem?_eq_some_iff.1 h4).1
     have hJi : i < J.params.length := by omega
     refine h5.not_eqL (ps := r.params) (hU2 a (List.mem_of_getElem? h4)) ?_ (eqL_symm (h2.2 i _ _ ?_ (by rw [List.getElem?_map, h4]; rfl)))
-    · dsimp only
-      rw [List.getElem?_eq_getElem hJi, Option.getD_some]; exact put (List.getElem_mem _)
-    · have := get i
-      rw [List.getElem?_eq_getElem (l := J.params) hJi, Option.map_some] at this
-      dsimp only
-      rw [List.getElem?_take_of_lt hi, this, List.getElem?_eq_getElem (l := J.params) hJi, Option.getD_some]
+    · grind
+    grind
   · exact h5.not_eqL (ps := r.params) hU1 (by rw [Tree.levelsIn, List.all_eq_true]; exact h8) (eqL_symm ⟨rfl, lvE⟩)
 
 end Soulgem.Conn

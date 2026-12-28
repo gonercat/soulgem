@@ -8,7 +8,7 @@ namespace Soulgem.Reader
 
 open R Json
 
-variable {Pr : Fn → Stmt} {k : Nat} {m m0 m' : Mem} {l l' : Loc} {F n0 : Nat} {τ : State} {f : Nat → Nat} {ws : List Nat} {M : Mem}
+variable {Pr : Fn → Stmt} {k : Nat} {m m0 m' : Mem} {l l' : Loc} {F n0 : Nat} {τ : State} {f : Src} {ws : List Nat} {M : Mem}
   {Q : Mem → Loc → Prop}
 
 def nmCell (j : Nat) : Exp := .load .nm (.add (.shl 2 (nameRow (x 33))) (c j))
@@ -132,7 +132,7 @@ theorem numName_body : Body numNameT numNameB := by
   · exact ⟨.num U v, by simp [Short.readName, List.lookup, State.name, Json.nat?, hU], fun _ h _ => by rw [h]⟩
 
 theorem Enc.str_iff {j} (h : Enc f .str ws j) :
-    ∃ (a n : Nat) (s : String), ws = [a, n] ∧ j = .str s ∧ IsStr f a n s := by
+    ∃ (a n : Nat) (s : String), ws = [a, n] ∧ j = .str s ∧ IsStr f.text a n s := by
   cases h with | str h => exact ⟨_, _, _, rfl, rfl, h⟩
 
 theorem bytesOf_eq : ∀ (R : List Nat) b, At (rd m .nb) b R → bytesOf m b R.length = R.map UInt8.ofNat

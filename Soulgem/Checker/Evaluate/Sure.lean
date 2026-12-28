@@ -25,7 +25,7 @@ structure Sure (m : Mem) : Prop where
   first : epoch m ≤ ser m
   old : ∀ c ∈ numCols, ∀ i, rd m c i ≤ ser m
   rows : rd m .gl 64 ≤ ser m ∧ rd m .gl 99 ≤ ser m
-  slots : 2 ≤ rd m .gl 5 / 2 ∧ rd m .gl 5 < 2 ^ 32
+  slots : 2 ≤ rd m .gl 5 * 7 / 8 ∧ rd m .gl 5 < 2 ^ 31
   tables : Marked m
 
 theorem Marked.congr {m m' : Mem} (h : Marked m) (e : ∀ c ∈ markCols, ∀ i, rd m' c i = rd m c i) : Marked m' := fun p hp i => by
@@ -153,7 +153,7 @@ theorem Sure.num (h : Sure m) {c : Col} {i v : Nat} (hv : v ≤ ser m) (hc : c �
   · exact .inl rfl
 
 theorem Sure.gl (h : Sure m) {k v : Nat} (hk : k < 2 ^ 32) (h2 : k = 2 → ser m ≤ v ∧ v < 2 ^ 32 := by omega) (h4 : k = 4 ∨ k = 64 ∨ k = 99 → v ≤ ser m := by omega)
-    (h5 : k = 5 → 2 ≤ v / 2 ∧ v < 2 ^ 32 := by omega) : Sure (wr m .gl k v) := by
+    (h5 : k = 5 → 2 ≤ v * 7 / 8 ∧ v < 2 ^ 31 := by omega) : Sure (wr m .gl k v) := by
   have q : ∀ j < 2 ^ 32, rd (wr m .gl k v) .gl j = if j = k then v % 2 ^ 64 else rd m .gl j := fun j hj => by
     rw [rd_wr, Nat.mod_eq_of_lt hj, Nat.mod_eq_of_lt hk]; simp [Col.size]
   have c : ∀ c, c ≠ .gl → ∀ j, rd (wr m .gl k v) c j = rd m c j := fun c hc j => rd_wr_col hc ..
@@ -253,14 +253,16 @@ theorem keeps_anew : KeepsSure P resetP.anew := fun n m l hm => by
     (fun _ => by rw [ser_gl_ne (by decide) (by decide), ser_gl h1])
   exact a4.gl (k := 8) (v := 0) (by decide)
 
+theorem keeps_fewer : KeepsSure P resetP.fewer := fun n m l hm =>
+  wp_ite (fun _ => wp_store (hm.gl (k := 5) (by decide) (by omega) (by omega) fun _ => ⟨(by decide : 2 ≤ (2 ^ 16 - 1) * 7 / 8), (by decide : 2 ^ 16 - 1 < 2 ^ 31)⟩)) fun _ => wp_skip hm
+
 theorem keeps_resize : KeepsSure P resizeP := fun n m l hm => by
-  refine wp_seq (wp_set (wp_seq (wp_needSure hm fun h => wp_seq (wp_store (keeps_seen (by decide) rfl _ _ _ ?_)))))
   have hs := hm.slots
-  have e : (C 5 ⊞ C 5 ⊞ #1).eval m l = 2 * rd m .gl 5 + 1 := by
-    show ((rd m .gl 5 + rd m .gl 5) % 2 ^ 64 + 1) % 2 ^ 64 = _; omega
-  have h1 : (C 5 ⊞ C 5 ⊞ #1).eval m l < 2 ^ 27 := h.1
-  rw [e] at h1 ⊢
-  exact hm.gl (k := 5) (by decide) (by omega) (by omega) fun _ => ⟨by show _ ≤ (2 * _ + 1) / 2; omega, by show 2 * _ + 1 < _; omega⟩
+  refine wp_resize fun l hl hb => wp_seq (wp_ite (fun h => wp_skip ?_) fun _ => wp_seq (wp_store (wp_refuse (hm.gl (k := 256) (v := 2) (by decide)))))
+  refine wp_seq (wp_needSure hm fun _ => wp_seq (wp_store (keeps_seen (by decide) rfl _ _ _ ?_)))
+  have h1 : l 0 < l 1 := h
+  have h2 := hb hs.2
+  exact hm.gl (k := 5) (by decide) (by omega) (by omega) fun _ => ⟨by show _ ≤ l 0 * 7 / 8; omega, by show l 0 < _; omega⟩
 
 theorem Sure.slot (h : Sure m) {c : Col} {i k v : Nat} (hi : i < 2 ^ k) (hc : (c, k) ∈ levTables) : Sure (wr (wr m .lz (i / 2 ^ 7) 1) c i v) := by
   have hk : k < 32 ∧ c ≠ .lz ∧ ∀ q ∈ levTables, q.1 = c → q.2 = k :=
@@ -401,13 +403,13 @@ theorem keeps_empty : KeepsSure P emptyP := fun n m l hm => wp_empty hm.tables f
 
 theorem keeps_first : KeepsSure P firstList := fun n m l hm => wp_seq (wp_store (wp_store (hm.slot (i := slotOne) (k := 19) (by decide) (by decide))))
 
-def givers : List Stmt := [remember 7, remember 15, scopeP.add, enterP.numbers, resetP.anew, resizeP, keepRow 4 0 3 9, keepRow 8 7 6 9, keepRow 10 13 5 12, Levels.instkeyP.add,
+def givers : List Stmt := [remember 7, remember 15, scopeP.add, enterP.numbers, resetP.fewer, resetP.anew, resizeP, keepRow 4 0 3 9, keepRow 8 7 6 9, keepRow 10 13 5 12, Levels.instkeyP.add,
   Levels.stow .lo 16 10 &9, Levels.stow .lm 14 4 &3, Levels.stow .lx 19 9 &5, Levels.stow .lk 12 3 &2, Levels.stow .lj 18 2 &3, emptyP, firstList]
 
 theorem givers_sure : ∀ s ∈ givers, KeepsSure P s := by
   simp only [givers, List.mem_cons, List.not_mem_nil, or_false]
-  rintro s (rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl)
-  exacts [keeps_remember 7, keeps_remember 15, keeps_scope, keeps_enter, keeps_anew, keeps_resize, keeps_row _ _ _ _, keeps_row _ _ _ _, keeps_row _ _ _ _, keeps_instkey,
+  rintro s (rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl)
+  exacts [keeps_remember 7, keeps_remember 15, keeps_scope, keeps_enter, keeps_fewer, keeps_anew, keeps_resize, keeps_row _ _ _ _, keeps_row _ _ _ _, keeps_row _ _ _ _, keeps_instkey,
     keeps_stow, keeps_stow, keeps_stow, keeps_stow, keeps_stow, keeps_empty, keeps_first]
 
 end Soulgem.R

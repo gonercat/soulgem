@@ -74,9 +74,7 @@ theorem body_ok (hd : Φ.decl c = some (.block r)) (hc : c ∉ D) (H : Delivered
       rw [Block.fams, List.getElem?_append_left (List.getElem?_eq_some_iff.1 hg).1]; exact hg
     simp only [blockOf, ownFams, List.getElem?_mapIdx, ht, Option.map_some, Option.some.injEq] at hg
     have e : C = ctorOf r F s i q G := by
-      rw [← hg] at hC
-      simp only [famOf, List.getElem?_mapIdx, h3, Option.map_some, h1, Option.getD_some, Option.some.injEq] at hC
-      exact hC.symm
+      grind [famOf]
     refine ⟨by rw [e]; rfl, ?_⟩
     rw [e, ctorType_eq H hf h1, h2, (H.facts.record.ctor s t i q ht hq).1]
     exact LeanRules.Term.eqUp_refl

@@ -53,6 +53,26 @@ theorem has_append {m : Mem} {p : Nat} {a b : List Char} :
     Has m p (a ++ b) ↔ Has m p a ∧ Has m (p + (bytes a).length) b := by
   simp [Has, bytes_append, at_append]
 
+/-- What a number stands for. -/
+inductive Kind
+  | plain | name | level | term
+  deriving DecidableEq
+
+/-- The text, and the cells from `2 ^ 31` on of column `rc`, which hold the numbers of a file that does not number in order. -/
+structure Src where
+  text : Nat → Nat
+  cell : Nat → Nat
+
+def src (m : Mem) : Src := ⟨rd m .tx, fun i => rd m .rc (2 ^ 31 + i)⟩
+
+/-- Numbers of names, levels and terms are below this in a file that does not number in order. -/
+def IDS : Nat := 2 ^ 24
+def Kind.at_ (k : Kind) (back : Nat) : Nat := (2 * k.ctorIdx + back) * IDS
+
+/-- The number `v` of the file is number `w` in order. -/
+def Kind.Same (k : Kind) (g : Nat → Nat) (v w : Nat) : Prop :=
+  if g 0 = 2 then v < IDS ∧ w < IDS ∧ g (k.at_ 0 + v) = w ∧ g (k.at_ 1 + w) = v ∧ (k = .term ∨ (v = 0 ↔ w = 0)) else v = w
+
 inductive Fixed
   | str (s : List Char)
   | bool (b : Bool)
@@ -70,6 +90,7 @@ mutual
 
 inductive Tm
   | num                                     -- below 2 ^ 32
+  | ref (k : Kind)                          -- one of the file's numbers; its place in order is written
   | one (cs : List Fixed)                   -- one of these; its place is written
   | str
   | text                                    -- a string with any escapes; its canonical spelling is written
@@ -101,10 +122,11 @@ def IsStr (f : Nat → Nat) (a n : Nat) (s : String) : Prop :=
 
 mutual
 
-inductive Enc (f : Nat → Nat) : Tm → List Nat → Json → Prop
+inductive Enc (f : Src) : Tm → List Nat → Json → Prop
   | num {w : Nat} : w < 2 ^ 32 → Enc f .num [w] (.num w)
+  | ref {k} {v w : Nat} : w < 2 ^ 32 → k.Same f.cell v w → Enc f (.ref k) [w] (.num v)
   | one {cs i c} : cs[i]? = some c → Enc f (.one cs) [i] c.json
-  | str {a n s} : IsStr f a n s → Enc f .str [a, n] (.str s)
+  | str {a n s} : IsStr f.text a n s → Enc f .str [a, n] (.str s)
   | text {ds} : Enc f .text ((bytes (spell ds)).length :: bytes (spell ds)) (.str (.ofList ds))
   | list {t ws js} : Encs f t ws js → Enc f (.list t) (js.length :: ws) (.arr js)
   | many {t ws js} : Encs f t ws js → Enc f (.many t) (js.length :: ws) (.arr js)
@@ -113,11 +135,11 @@ inductive Enc (f : Nat → Nat) : Tm → List Nat → Json → Prop
   | left {c a b ws j} : Enc f a ws j → Enc f (.either c a b) (1 :: ws) j
   | right {c a b ws j} : Enc f b ws j → Enc f (.either c a b) (0 :: ws) j
 
-inductive Encs (f : Nat → Nat) : Tm → List Nat → List Json → Prop
+inductive Encs (f : Src) : Tm → List Nat → List Json → Prop
   | nil {t} : Encs f t [] []
   | snoc {t ws js us j} : Encs f t ws js → Enc f t us j → Encs f t (ws ++ us) (js ++ [j])
 
-inductive EncM (f : Nat → Nat) : Ms → List Nat → List (String × Json) → Prop
+inductive EncM (f : Src) : Ms → List Nat → List (String × Json) → Prop
   | last {k t ws j} : Enc f t ws j → EncM f (.last k t) ws [(.ofList k, j)]
   | more {k t ms ws j us kvs} : Enc f t ws j → EncM f ms us kvs →
       EncM f (.more k t ms) (ws ++ us) ((.ofList k, j) :: kvs)
@@ -134,7 +156,7 @@ def high : Nat := 2 ^ 31
 mutual
 
 def Tm.size : Tm → Nat
-  | .num => 11
+  | .num | .ref _ => 11
   | .one _ => 31
   | .str => 10
   | .text => 20
@@ -152,7 +174,7 @@ end
 mutual
 
 def Tm.ok : Tm → Bool
-  | .num | .str | .text => true
+  | .num | .ref _ | .str | .text => true
   | .one cs => cs.length < 2 ^ 32 && cs.all Fixed.ok
   | .list t | .many t => t.ok
   | .obj ms | .any ms => ms.ok
@@ -200,6 +222,14 @@ def number : Stmt :=
       .set 42 (.shlv (.var 42) (.sub (.lit 64) (.shl 3 (.var 43)))) ;; value ;;
       .set 40 (.add P (.var 43))) ;;
   push (.var 42)
+
+/-- Puts the place in order of the number just read in its place. -/
+def order (k : Kind) : Stmt :=
+  .ite (.eq (.load .rc (.lit (2 ^ 31))) (.lit 2))
+    (.set 42 (.load .dg (.sub O (.lit 1))) ;; .set 43 (.load .rc (.add (.lit (2 ^ 31 + k.at_ 0)) (.var 42))) ;;
+      need (.and (.lt (.var 42) (.lit IDS)) (.and (.lt (.var 43) (.lit IDS)) (.and (.eq (.load .rc (.add (.lit (2 ^ 31 + k.at_ 1)) (.var 43))) (.var 42))
+        (.or (.eq (.lit k.ctorIdx) (.lit 3)) (.or (.eq (.var 42) (.var 43)) (.and (.lt (.lit 0) (.var 42)) (.lt (.lit 0) (.var 43)))))))) ;;
+      .store .dg (.sub O (.lit 1)) (.var 43)) .skip
 
 def choice (i : Nat) : List Fixed → Stmt
   | [] => .refuse
@@ -361,6 +391,9 @@ def Tm.fn? : Tm → Option Fn
   | .list .num => some .readnums
   | .many .num => some .readmany
   | .text => some .readtext
+  | .ref .name => some .readname
+  | .ref .level => some .readlevel
+  | .ref .term => some .readterm
   | _ => none
 
 def inline (_ : Tm) : Option Fn := none
@@ -373,6 +406,7 @@ mutual
 
 def Tm.gen (q : Tm → Option Fn) (d : Nat) : Tm → Stmt
   | .num => number
+  | .ref k => number ;; order k
   | .one cs => choice 0 cs
   | .str => string
   | .text => text d
@@ -398,6 +432,9 @@ def procOf : Fn → Stmt
   | .readnums => proc ((Tm.list .num).gen inline 50)
   | .readmany => proc ((Tm.many .num).gen inline 50)
   | .readtext => proc (Tm.text.gen inline 50)
+  | .readname => proc ((Tm.ref .name).gen inline 50)
+  | .readlevel => proc ((Tm.ref .level).gen inline 50)
+  | .readterm => proc ((Tm.ref .term).gen inline 50)
   | .readgap => gapProc
   | .readpass => passProc
   | _ => .refuse

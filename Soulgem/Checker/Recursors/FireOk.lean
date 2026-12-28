@@ -18,8 +18,6 @@ theorem cl_closed {m : Mem} {G : Ghost} {w : Named B} {ps us} {tt : Tree} {E I} 
 theorem StVals.step {m m' : Mem} {G G' : Ghost} {F p c : Nat} (S : Step m G B m' G' F) (h : p + c ≤ vsp m)
     (hc : StVals m p c) : StVals m' p c := fun j hj => Is.step S (by omega) (hc j hj)
 
-theorem set_set {l : Loc} {x a b : Nat} : set (set l x a) x b = set l x b := by funext y; simp only [set]; split <;> rfl
-
 theorem one_lt {m : Mem} {G : Ghost} {v : Nat} (hI : Inv m G B) (hv : Is m v) (h : kind m v < 11) : 1 < v := by
   refine Nat.lt_of_le_of_ne hv.1 fun e => ?_
   rw [← e, hI.blank.2.1] at h; exact absurd h (by decide)

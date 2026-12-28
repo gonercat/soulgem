@@ -25,8 +25,7 @@ theorem posLevels_eval {n : Nat} {v : Nat → Nat} {l : Level} (hl : l.Scoped n)
   | max a b i j | imax a b i j => simp only [Level.inst, Level.eval, i hl.1, j hl.2]
   | param i =>
     have hi : i < n := hl
-    simp only [Level.inst, posLevels, List.getElem?_map, List.getElem?_range hi, Option.map_some, Option.getD_some, Level.eval]
-    by_cases h : v i = 0 <;> simp [h, Level.eval]
+    grind [Level.inst, posLevels, Level.eval]
 
 theorem posLevels_length {n : Nat} {v : Nat → Nat} : (posLevels n v).length = n := by simp [posLevels]
 theorem posVal_pos {v : Nat → Nat} : ∀ i, 0 < (fun i => if v i = 0 then 1 else v i) i := fun i => by show 0 < ite _ _ _; split <;> omega

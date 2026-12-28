@@ -8,39 +8,39 @@ open Lean Meta
 open R (Stmt Cnd Exp Fn)
 
 section
-variable {D : Prg} {n k : Nat} {s a b : Stmt} {c : Cnd} {h : H} {g g' : G} {st st' : St} {l r x y : List St} {hs : List Val}
+variable {D : Prg} {q n k : Nat} {s a b : Stmt} {c : Cnd} {h : H} {g g' : G} {st st' : St} {l r x y : List St} {hs : List Val}
 
-theorem chk_i (h1 : stp D.L D.code hs st = some st') (h2 : chk D n k s h st' = some r) : chk D (n + 1) k s (.i hs h) st = some r := by
+theorem chk_i (h1 : stp D.L D.code hs st = some st') (h2 : chk D q n k s h st' = some r) : chk D q (n + 1) k s (.i hs h) st = some r := by
   rw [chk, h1]; exact h2
 
-theorem chk_post {p : List (List Val)} (h1 : chk D n k s h st = some l) (h2 : mapO (stps D.L D.code p) l = some r) :
-    chk D (n + 1) k s (.post h p) st = some r := by
+theorem chk_post {p : List (List Val)} (h1 : chk D q n k s h st = some l) (h2 : mapO (stps D.L D.code p) l = some r) :
+    chk D q (n + 1) k s (.post h p) st = some r := by
   rw [chk, h1]; exact h2
 
-theorem chk_seq (h1 : chk D n k a h st = some l) (h2 : all (chk D n k b) g l = some r) :
-    chk D (n + 1) k (.seq a b) (.seq h g) st = some r := by
+theorem chk_seq (h1 : chk D q n k a h st = some l) (h2 : all (chk D q n k b) g l = some r) :
+    chk D q (n + 1) k (.seq a b) (.seq h g) st = some r := by
   rw [chk, h1]; exact h2
 
-theorem chk_ite {hc : HC} (h1 : chkC D.L D.code k n c hc st = some (l, r)) (h2 : all (chk D n k a) g l = some x)
-    (h3 : all (chk D n k b) g' r = some y) : chk D (n + 1) k (.ite c a b) (.ite hc g g') st = some (x ++ y) := by
-  rw [chk, h1]; show (all (chk D n k a) g l).bind _ = _
-  rw [h2]; show (all (chk D n k b) g' r).map _ = _
+theorem chk_ite {hc : HC} (h1 : chkC D.L D.code k n c hc st = some (l, r)) (h2 : all (chk D q n k a) g l = some x)
+    (h3 : all (chk D q n k b) g' r = some y) : chk D q (n + 1) k (.ite c a b) (.ite hc g g') st = some (x ++ y) := by
+  rw [chk, h1]; show (all (chk D q n k a) g l).bind _ = _
+  rw [h2]; show (all (chk D q n k b) g' r).map _ = _
   rw [h3]; rfl
 
-def round (D : Prg) (n k : Nat) (c : Cnd) (s : Stmt) (inv : List (St × HC × G)) (hg : HC × G) (st : St) : Option (List St) :=
-  (chkC D.L D.code k n c hg.1 st).bind fun r => (all (chk D n k s) hg.2 r.1).bind fun x =>
-    if x.allK (fun a => a.mv && cover inv { a with mv := false }) then some r.2 else none
-
-theorem round_ok {inv : List (St × HC × G)} {hc : HC} (h1 : chkC D.L D.code k n c hc st = some (l, r)) (h2 : all (chk D n k s) g l = some x)
-    (h3 : (x.allK fun a => a.mv && cover inv { a with mv := false }) = true) : round D n k c s inv (hc, g) st = some r := by
-  unfold round
-  rw [h1]; show (all (chk D n k s) g l).bind _ = _
-  rw [h2]; show (if _ then _ else _) = _
+theorem tests_nil : tests D k n c [] = some ([], []) := rfl
+theorem tests_cons {inv : List (St × HC × Bool)} {hc : HC} {b : Bool} {t u v : List St} (h1 : chkC D.L D.code k n c hc st = some (l, r))
+    (h2 : (bif b then mapO (tick D) l else some l) = some t) (h3 : tests D k n c inv = some (u, v)) :
+    tests D k n c ((st, hc, b) :: inv) = some (t ++ u, r ++ v) := by
+  rw [tests, h1]; show (bif b then _ else _ : Option _).bind _ = _
+  rw [h2]; show (tests D k n c inv).map _ = _
   rw [h3]; rfl
 
-theorem chk_loop {inv : List (St × HC × G)} (h1 : (cover inv st && inv.allK (fun b => !b.1.mv)) = true) (h2 : joinM (round D n k c s inv) inv = some r) :
-    chk D (n + 1) k (.loop c s) (.loop inv) st = some r := by
-  rw [chk, h1]; exact h2
+theorem chk_loop {inv : List (St × HC × Bool)} (h1 : cover inv st = true) (h2 : tests D k n c inv = some (l, r)) (h3 : all (chk D q n k s) g l = some x)
+    (h4 : x.allK (cover (back c s inv)) = true) : chk D q (n + 1) k (.loop c s) (.loop inv g) st = some r := by
+  rw [chk, h1]; show (tests D k n c inv).bind _ = _
+  rw [h2]; show (all (chk D q n k s) g l).bind _ = _
+  rw [h3]; show (if _ then _ else _) = _
+  rw [h4]; rfl
 
 theorem each_nil {f : H → St → Option (List St)} : all f (.each []) [] = some [] := rfl
 theorem each_cons {f : H → St → Option (List St)} {q : List H} (h1 : f h st = some x) (h2 : all f (.each q) l = some y) :
@@ -96,9 +96,9 @@ theorem joinC_cons (h1 : f p st = some t) (h2 : joinM (one f) j = some ts) : joi
   show (one f p st).bind _ = _; unfold one; rw [h1]; show (joinM (one f) j).map _ = _; rw [h2]; rfl
 end
 
-theorem fnOk_of {f : Fn} {F : FnI} (h1 : D.P f = s) (h2 : start F = st) (h3 : chk D n 0 s h st = some r)
-    (h4 : (looks D F && F.zero.allK (fun j => F.n ≤ j) && !F.keep.anyK (· = .rsp) && F.res ≠ .rsp && r.allK (fin D F)) = true) : fnOk D f F n h = true := by
-  subst h1 h2
+theorem fnOk_of {f : Fn} {F : FnI} (h1 : D.P f = s) (h2 : start F = st) (h0 : F.rank = q) (h3 : chk D q n 0 s h st = some r)
+    (h4 : (looks D F && F.zero.allK (fun j => F.n ≤ j) && !F.keep.anyK (· = .rsp) && F.res ≠ .rsp && F.par.mapK (·.2) = List.range F.n && r.allK (fin D F)) = true) : fnOk D f F n h = true := by
+  subst h1 h2 h0
   unfold fnOk
   rw [h3]; exact h4
 end
@@ -109,7 +109,7 @@ partial def H.left (n : Nat) (h : H) : Nat := if n = 0 then 0 else match h with
   | .leaf | .call | .tail => n - 1
   | .seq h g => g.left (h.left n)
   | .ite c g g' => g'.left (g.left (c.left n))
-  | .loop inv => inv.foldl (fun n (_, c, g) => g.left (c.left n)) n
+  | .loop inv g => g.left (inv.foldl (fun n (_, c, _) => c.left n) n)
   | .inl _ h => h.left n
   | .post h l => h.left (n - l.length)
 partial def G.left (n : Nat) (g : G) : Nat := if n = 0 then 0 else match g with
@@ -128,6 +128,7 @@ namespace Split
 structure Cx where
   D : Prg
   DE : Expr
+  rank : Nat
   base : Name
   limit : Nat
 
@@ -184,7 +185,7 @@ partial def text (p : List Nat) (s : Stmt) : M Expr := do
 abbrev R := List (St × Expr)
 def R.e (r : R) : Expr := sts (r.map (·.2))
 
-def chkE (n k : Nat) (s h st : Expr) : M Expr := return mkAppN (mkConst ``chk) #[(← read).DE, toExpr n, toExpr k, s, h, st]
+def chkE (n k : Nat) (s h st : Expr) : M Expr := return mkAppN (mkConst ``chk) #[(← read).DE, toExpr (← read).rank, toExpr n, toExpr k, s, h, st]
 
 inductive Parts
   | leaf (e : Expr)
@@ -282,7 +283,7 @@ partial def go (n k : Nat) (p : List Nat) (s : Stmt) (h : H) (st : St × Expr) :
   let bad {α : Type} : M α := throwError "refused at {repr p}"
   let n' := n - 1
   let whole : M (R × Expr × Expr) := do
-    let some r := chk D n k s h st.1 | bad
+    let some r := chk D cx.rank n k s h st.1 | bad
     let r ← quoteL r
     let hE ← defn "h" Hc (toExpr h)
     return (r, hE, ← same (← chkE n k (← text p s) hE st.2) (someL (R.e r)))
@@ -318,38 +319,37 @@ partial def go (n k : Nat) (p : List Nat) (s : Stmt) (h : H) (st : St × Expr) :
     let (x, gE, p2) ← goG n' k (0 :: p) a g t
     let (y, gE', p3) ← goG n' k (1 :: p) b g' f
     out (x ++ y) (mkApp3 (mkConst ``H.ite) hcE gE gE') (← mkAppM ``chk_ite #[p1, p2, p3])
-  | .loop c b, .loop inv =>
-    unless cover inv st.1 && inv.all (fun b => !b.1.mv) do bad
-    let its ← inv.mapM fun (s, hc, g) => return ((s, ← stE s), hc, g)
+  | .loop c b, .loop inv g =>
+    unless cover inv st.1 do bad
+    let its ← inv.mapM fun (s, hc, t) => return ((s, ← stE s), hc, t)
     let cs := (← parts c).1
-    let mut walks := #[]
-    for (s, hc, g) in its do
-      let (t, f, hcE, p1) ← cond n' k c cs hc s
-      let (x, gE, p2) ← goG n' k (0 :: p) b g t
-      unless x.all (fun a => a.1.mv && cover inv { a.1 with mv := false }) do bad
-      walks := walks.push (s, f, hcE, gE, p1, x, p2)
-    let ty ← mkAppM ``Prod #[mkConst ``St, ← mkAppM ``Prod #[mkConst ``HC, Gc]]
-    let invE ← defn "i" (mkApp (mkConst ``List [0]) ty) (lst ty (← walks.toList.mapM fun (s, _, hcE, gE, _) => do mkAppM ``Prod.mk #[s.2, ← mkAppM ``Prod.mk #[hcE, gE]]))
-    let p0 ← truth (← withLocalDeclD `b ty fun x => do
-      let neg ← mkAppM ``Bool.not #[← mkAppM ``St.mv #[← mkAppM ``Prod.fst #[x]]]
-      mkAppM ``Bool.and #[← mkAppM ``cover #[invE, st.2], ← mkAppM ``List.allK #[invE, ← mkLambdaFVars #[x] neg]])
-    let fE ← mkAppM ``round #[cx.DE, toExpr n', toExpr k, cs.e, ← text (0 :: p) b, invE]
-    let ht ← mkAppM ``Prod #[mkConst ``HC, Gc]
-    let mut pf ← mkAppOptM ``join_nil #[ht, fE]
+    let ty ← mkAppM ``Prod #[mkConst ``St, ← mkAppM ``Prod #[mkConst ``HC, mkConst ``Bool]]
+    let mut l : R := []
     let mut r : R := []
-    for (_, f, _, _, p1, x, p2) in walks.toList.reverse do
-      let p3 ← truth (← withLocalDeclD `a (mkConst ``St) fun a => do
-        let a' ← mkAppM ``St.mk #[← mkAppM ``St.i #[a], mkConst ``Bool.false, ← mkAppM ``St.dep #[a], ← mkAppM ``St.fs #[a]]
-        mkAppM ``List.allK #[R.e x, ← mkLambdaFVars #[a] (← mkAppM ``Bool.and #[← mkAppM ``St.mv #[a], ← mkAppM ``cover #[invE, a']])])
-      let q ← mkAppOptM ``round_ok #[none, none, none, none, none, none, none, none, none, none, some invE, none, some p1, some p2, some p3]
-      pf ← mkAppM ``join_cons #[q, pf]
+    let mut invL := []
+    let mut pf ← mkAppOptM ``tests_nil #[cx.DE, toExpr n', toExpr k, cs.e]
+    for (s, hc, t) in its.reverse do
+      let (x, f, hcE, p1) ← cond n' k c cs hc s
+      let some y := if t then mapO (tick D) (x.map (·.1)) else some (x.map (·.1)) | bad
+      let y ← if t then quoteL y else pure x
+      let tE := toExpr t
+      let p2 ← same (← mkAppM `cond #[tE, ← mkAppM ``mapO #[mkApp (mkConst ``tick) cx.DE, R.e x], someL (R.e x)]) (someL (R.e y))
+      pf ← mkAppM ``tests_cons #[p1, p2, pf]
+      l := y ++ l
       r := f ++ r
-    out r (mkApp (mkConst ``H.loop) invE) (← mkAppM ``chk_loop #[p0, pf])
+      invL := (← mkAppM ``Prod.mk #[s.2, ← mkAppM ``Prod.mk #[hcE, tE]]) :: invL
+    let invE ← defn "i" (mkApp (mkConst ``List [0]) ty) (lst ty invL)
+    let bE ← text (0 :: p) b
+    let (x, gE, p3) ← goG n' k (0 :: p) b g l
+    unless x.all (fun a => cover (back c b inv) a.1) do bad
+    let p1 ← truth (← mkAppM ``cover #[invE, st.2])
+    let p4 ← truth (← mkAppM ``List.allK #[R.e x, ← mkAppM ``cover #[← mkAppM ``back #[cs.e, bE, invE]]])
+    out r (mkApp2 (mkConst ``H.loop) invE gE) (← mkAppM ``chk_loop #[p1, pf, p3, p4])
   | _, _ => whole
 partial def goG (n k : Nat) (p : List Nat) (s : Stmt) (g : G) (l : R) : M (R × Expr × Expr) := do
   let cx ← read
   let sE ← text p s
-  let fE := mkAppN (mkConst ``chk) #[cx.DE, toExpr n, toExpr k, sE]
+  let fE := mkAppN (mkConst ``chk) #[cx.DE, toExpr cx.rank, toExpr n, toExpr k, sE]
   match g with
   | .each hs =>
     unless hs.length = l.length do throwError "states"
@@ -383,13 +383,14 @@ def run (D : Prg) (DE : Expr) (f : Fn) (F : FnI) (n : Nat) (h : H) (base : Name)
     let sE ← text [] (D.P f)
     let p1 ← same (← mkAppM ``Prg.P #[DE, toExpr f]) sE
     let p2 ← same (← mkAppM ``start #[FE]) st.2
-    let v ← mkAppM ``fnOk_of #[p1, p2, p3]
+    let p0 ← same (← mkAppM ``FnI.rank #[FE]) (toExpr F.rank)
+    let v ← mkAppM ``fnOk_of #[p1, p2, p0, p3]
     let .forallE _ t _ _ ← instantiateMVars (← whnfR (← inferType v)) | throwError "no last condition"
     let p4 ← thm t (← mkAppM ``Eq.refl #[mkConst ``Bool.true])
     add (.defnDecl { name := base ++ `hint, levelParams := [], type := Hc, value := hE, hints := .abbrev, safety := .safe })
     let ty ← mkEq (mkAppN (mkConst ``fnOk) #[DE, toExpr f, FE, toExpr n, mkConst (base ++ `hint)]) (mkConst ``Bool.true)
     add (.thmDecl { name := base ++ `ok, levelParams := [], type := ty, value := mkApp v p4 })
-  let ((), s) ← (act.run { D, DE, base, limit }).run {}
+  let ((), s) ← (act.run { D, DE, rank := F.rank, base, limit }).run {}
   return (s.next, s.kernel / 1000000)
 
 end Split

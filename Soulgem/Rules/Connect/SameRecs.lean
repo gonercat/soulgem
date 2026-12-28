@@ -20,32 +20,9 @@ def rules (B : Block) : List ((Nat × Family × Ctor) × Eqn) := B.allCtors.zip 
 
 /-! ### The levels of a recursor -/
 
-theorem Level.inst_id {n : Nat} : ∀ {l : Level}, l.inst (Level.params n) = l
-  | .zero => rfl
-  | .succ a => congrArg Level.succ (Level.inst_id (l := a))
-  | .max a b => by rw [Level.inst, Level.inst_id, Level.inst_id]
-  | .imax a b => by rw [Level.inst, Level.inst_id, Level.inst_id]
-  | .param i => by
-    simp only [Level.inst, Level.params, List.getElem?_map]
-    by_cases h : i < n
-    · rw [List.getElem?_range h]; rfl
-    · rw [List.getElem?_eq_none (by simpa using h)]; rfl
-
-theorem Level.insts_id {n : Nat} {ls : List Level} : ls.map (·.inst (Level.params n)) = ls :=
-  (List.map_congr_left (g := id) fun _ _ => Level.inst_id).trans (List.map_id _)
-
-theorem instL_id {n : Nat} : ∀ {t : Term}, t.instL (Level.params n) = t
-  | .var _ | .lit _ => rfl
-  | .sort _ => congrArg Term.sort Level.inst_id
-  | .const c ls => by rw [Term.instL, Level.insts_id]
-  | .app a b | .lam a b | .pi a b => by rw [Term.instL, instL_id, instL_id]
-  | .letE a b c => by rw [Term.instL, instL_id, instL_id, instL_id]
-  | .proj _ _ a => by rw [Term.instL, instL_id]
-
 theorem params_of_nodup {ps : List Name} (h : ps.Nodup) : (ps.map .param).map (lv ps) = Level.params ps.length := by
   refine List.ext_getElem (by simp [Level.params]) fun i h1 h2 => ?_
-  simp only [List.length_map] at h1
-  simp [Level.params, lv, h.idxOf_getElem i h1]
+  grind [Level.params, lv]
 
 /-- The level parameters `ps` of a recursor of `B`. -/
 structure RecLevels (B : Block) (n : Nat) (ps : List Name) (ls : List RawLevel) (u : RawLevel) : Prop where
@@ -71,18 +48,11 @@ theorem RecLevels.spec {B : Block} {n : Nat} {ps : List Name} {ls : List RawLeve
       rw [List.map_map, h5.2, h7]; rfl
     have h9 : lv (p :: ps) (.param p) = .param 0 := by simp [lv]
     refine ⟨[.param 0], by simpa using h7, ?_, fun t => ?_, ?_, ?_⟩
-    · rw [List.tail_cons, h8, Block.motiveLevel, hB, ite_eq_left rfl, h1]
-      simp [lv, Level.inst]
+    · grind [Block.motiveLevel, Level.inst]
     · rw [List.tail_cons, h8, Block.motiveFirst, hB, ite_eq_left rfl, h1]
     · rw [h5, List.tail_cons, h8, Block.recLevels, hB, ite_eq_left rfl, h1]
       refine List.ext_getElem (by simp [Level.params, h7]) fun i h10 h11 => ?_
-      cases i with
-      | zero => simp [Level.params, Level.inst]
-      | succ i =>
-        have : i < n := by simpa [Level.params, h7] using h10
-        simp only [Level.params, List.getElem_map, List.getElem_range, List.getElem_cons_succ, Level.inst]
-        rw [List.getElem?_append_left (by simpa using this)]
-        simp [this]
+      cases i <;> grind [Level.params, Level.inst]
     · rw [Block.recUnivs, hB, ite_eq_left rfl, h1, h6]
   · next h6 =>
     split at h3
@@ -91,8 +61,8 @@ theorem RecLevels.spec {B : Block} {n : Nat} {ps : List Name} {ls : List RawLeve
       have hB : B.largeElim = false := by cases h8 : B.largeElim with | false => rfl | true => exact absurd (h4.1 h8) h6
       refine ⟨[], by simpa using h7, ?_, fun t => ?_, ?_, ?_⟩
       · simp [Block.motiveLevel, hB, lv, Level.inst]
-      · rw [List.append_nil, h5, instL_id]; simp [Block.motiveFirst, hB]
-      · rw [List.append_nil, h5, Block.recLevels, hB, h1, h7, Level.insts_id]; rfl
+      · rw [List.append_nil, h5, instL_params]; simp [Block.motiveFirst, hB]
+      · rw [List.append_nil, h5, Block.recLevels, hB, h1, h7, Level.insts_params]; rfl
       · rw [Block.recUnivs, hB, h1, h7]; rfl
     · cases h3
 
@@ -130,8 +100,7 @@ theorem ruleTerm_same (F : Fits S Φ b B) (h : RecLevels B b.params.length ps ls
   refine ⟨k, c, h0, e1, e2, e3, ?_, ?_⟩
   · cases hq'; exact h5.symm
   · rw [rule_eq F h1 h2 h0 e1 e2 e3 hi hrn h4, h3]
-    cases hq'
-    rfl
+    grind
 
 end
 

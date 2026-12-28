@@ -123,7 +123,8 @@ theorem closure_ok (hi : ∀ j < n, InternSpec B (prog X) j) :
       rintro m₁ a ⟨I₁, S₁, hp⟩
       have K₁ := S₁.step hI I₁
       have emk : ∀ {i}, rd m₁ .mk i = rd m .mk i := S₁.same .mk (by decide) _
-      obtain ⟨hs, hfr⟩ := hp (by rw [emk]; exact hw)
+      have hs := fun j (hj : j < setLen m₁ t) => (hp (by rw [emk]; exact hw)).word hj
+      have hfr := (hp (by rw [emk]; exact hw)).1
       have ff := setEnd_lt m₁
       refine wp_seq (wp_set ?_)
       generalize hl₁ : set (set l 8 a) 9 _ = l₁
@@ -135,7 +136,7 @@ theorem closure_ok (hi : ∀ j < n, InternSpec B (prog X) j) :
       refine wp_seq (wp_words (tt := tt) (J := Collected B m₁ G tt E l₁) (A := a) (N := setLen m₁ t) (by decide) (by omega)
         (setLen_le t) (fun p m' l' c => ⟨(c.2.2.1 8 (by decide) (by decide) (by decide) (by decide)).trans h8,
           (c.2.2.1 9 (by decide) (by decide) (by decide) (by decide)).trans h9, fun i hi => by
-            rw [c.2.1 .xw (by decide)]; exact hs i hi⟩) Collected.gap
+            rw [wordAt_congr (c.2.1 .xw (by decide))]; exact hs i hi⟩) Collected.gap
         (fun p m' l' v c => ⟨c.free _ _ _ _ _ (.inl rfl), c.free _ _ _ _ _ (.inr (.inr rfl)), c.free _ _ _ _ _ (.inr (.inl rfl))⟩)
         (fun k _ y c m' l' h1 h2 h3 h4 h5 h6 h7 => ?_) ?_ fun m' l' c => ?_)
       · have := setLen_le (m := m₁) t
@@ -462,7 +463,8 @@ theorem enter_ok : EnterSpec B (prog X) n := by
     rintro m₂ a ⟨I₂, S₂, hp⟩
     have St := S₂.step (S₁ 0).inv I₂
     have emk₂ : ∀ {i}, rd m₂ .mk i = rd m .mk i := (S₂.same .mk (by decide) _).trans emk
-    obtain ⟨hs, hfr⟩ := hp (by rw [emk₂]; exact hw)
+    have hs := fun j (hj : j < setLen m₂ (rd m .va v)) => (hp (by rw [emk₂]; exact hw)).word hj
+    have hfr := (hp (by rw [emk₂]; exact hw)).1
     have ff := setEnd_lt m₂
     have eln : setLen m₂ (rd m .va v) = rng m (rd m .va v) / 64 + 1 := by unfold setLen rng; rw [emk₂]
     refine wp_seq (wp_set (wp_seq (wp_set ?_)))
@@ -485,7 +487,7 @@ theorem enter_ok : EnterSpec B (prog X) n := by
       · have g := fun y (h : 11 < y) (h' : y < 14) =>
           (c.2.2.1 y (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)).trans (hy y (by omega))
         exact ⟨(g 12 (by decide) (by decide)).trans h12, (g 13 (by decide) (by decide)).trans h13,
-          fun i hi => by rw [c.2.1]; exact hs i hi⟩
+          fun i hi => by rw [wordAt_congr c.2.1]; exact hs i hi⟩
       · have := setLen_le (m := m₂) (rd m .va v)
         exact put (by evloc [h2, h4]; omega) h6 h7
       · have := (T.wide hw i hi).1; omega

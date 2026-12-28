@@ -19,7 +19,7 @@ inductive Went (P : Fn → Stmt) (ops : List Fn) (m₀ : Mem) : Mem → Prop
   | refl : Went P ops m₀ m₀
   | call {m m' l} (f : Fn) (as : List Nat) : f ∈ ofRun ∨ f ∈ ops → Went P ops m₀ m → Ev P (P f) m (R.args as) (.go m' l) → Went P ops m₀ m'
   | again {m m₁ m' l} (f : Fn) (as : List Nat) : f ∈ ops → Went P ops m₀ m → Ev P (P f) m (R.args as) (.stop m₁) → Ev P (P .again) m₁ (R.args []) (.go m' l) → Went P ops m₀ m'
-  | text {m m'} : Went P ops m₀ m → (∀ c, c ≠ .tx → m' c = m c) → Went P ops m₀ m'
+  | own {m m'} : Went P ops m₀ m → (∀ c, c ∉ R.scratch → m' c = m c) → Went P ops m₀ m'
 
 section
 variable {P : Fn → Stmt} {ops : List Fn} {m₀ m m' : Mem} {ks : List Nat} {l : List ReadEv}
@@ -29,6 +29,10 @@ theorem Went.reach (h : Went P ops m₀ m) (hr : Reach P ops m m') : Went P ops 
   | refl => exact h
   | call f as n _ hf he ih => exact .call f as (.inr hf) ih ⟨nofun, n, he⟩
   | again f as _ hf hv he ih => exact .again f as hf ih hv he
+  | own _ e ih => exact .own ih e
+
+theorem Went.text (h : Went P ops m₀ m) (e : ∀ c, c ≠ .tx → m' c = m c) : Went P ops m₀ m' :=
+  .own h fun c hc => e c (by rintro rfl; exact hc (.head _))
 
 theorem Fed.went {a : Nat} {t : Bytes} (h : Went P ops m₀ m) (hf : Fed P a m t m') : Went P ops m₀ m' := by
   induction hf with
@@ -68,7 +72,7 @@ theorem Did.text (e : ∀ c, c ≠ .tx → m c = m₀ c) (hd : Did P ops m ks l 
 end
 
 variable {M : Im} {E : X86.Ends} [M.Away E] {gs : List Range} {rs : List ReadEv} {out : Bytes} {d : E.run ⟨rs, out, .killed⟩}
-variable {n i j : Nat} {m m₀ : Mem} {s : Cpu.State} {u u' : Cpu.Mem}
+variable {i j : Nat} {m m₀ : Mem} {s : Cpu.State} {u u' : Cpu.Mem}
 
 def pageAt (d : Nat) : Opd := .m ⟨.rbx, none, d⟩
 
@@ -150,19 +154,17 @@ theorem page_val {c w v W : Nat} (hb : V s .rbx = 2 ^ 46) (h : Has s.mem (AREA.p
   simp only [Ad.at, page_reg hb]
   rwa [show AREA + 0 + BitVec.ofNat 64 c = AREA.plus c by rw [show AREA + 0 = AREA from BitVec.add_zero _]; rfl]
 
-theorem hand_ok {img : Bytes} {e : Elf} {E : X86.Ends} {p : Proc} (d : E.run p.killed) (h : E.hand p) : Safe img e E n p := by
-  cases n with
-  | zero => trivial
-  | succ n => exact ⟨d, .inl h⟩
+theorem hand_ok {img : Bytes} {e : Elf} {E : X86.Ends} {p : Proc} (d : E.run p.killed) (h : E.hand p) : Safe img e E p := .mk d (.inl h)
+
+theorem page_ad {c : Nat} (hb : V s .rbx = 2 ^ 46) : (⟨.rbx, none, c⟩ : Ad).at s = AREA.plus c := by
+  simp only [Ad.at, page_reg hb]; show AREA + 0#64 + _ = _; rw [BitVec.add_zero]; rfl
 
 omit [M.Away E] in
-theorem poke_ok (hM : M.Ok) {A : Cpu.Mem → Prop} (hP : M.Paged A) (hs : Stand M A m s) {c : Nat} {r : Gpr} (hc : At (M.X E gs rs out d) i (.st 64 (pageAt c) (.r r))) (hc8 : c + 8 ≤ 4096)
-    (hb : V s .rbx = 2 ^ 46)
+theorem poke_ok (hM : M.Ok) {A : Cpu.Mem → Prop} (hP : M.Paged A) (hs : Stand M A m s) {c : Nat} {r : Gpr} {ad : Ad} (hc : At (M.X E gs rs out d) i (.st 64 (.m ad) (.r r))) (hc8 : c + 8 ≤ 4096)
+    (ha : ad.at s = AREA.plus c)
     (k : ∀ s', (∀ r, V s' r = V s r) → Stand M A m s' → Has s'.mem (AREA.plus c) 8 (V s r) →
       (∀ c' w v : Nat, c' + w ≤ 4096 → c' + w ≤ c ∨ c + 8 ≤ c' → Has s.mem (AREA.plus c') w v → Has s'.mem (AREA.plus c') w v) →
-      (M.X E gs rs out d).Sf n (i + 1) s') : (M.X E gs rs out d).Sf (n + 1) i s := by
-  have ha : (⟨.rbx, none, c⟩ : Ad).at s = AREA.plus c := by
-    simp only [Ad.at, page_reg hb]; show AREA + 0#64 + _ = _; rw [BitVec.add_zero]; rfl
+      (M.X E gs rs out d).Sf (i + 1) s') : (M.X E gs rs out d).Sf i s := by
   refine s_st (.inr (.inr rfl)) hc (congrArg some ha) (reg_val s r) fun _ => ?_
   rw [Nat.mod_eq_of_lt (show V s r < 2 ^ 64 from BitVec.isLt _)]
   have so : SameOut s.mem (poke s.mem (AREA.plus c) 8 (V s r)) := .poke hc8
@@ -188,24 +190,20 @@ theorem upTo_succ (a k : Nat) : upTo a (k + 1) = (a + k) :: upTo a k := by
 
 def PageFixed (u u' : Cpu.Mem) : Prop := ∀ c w v : Nat, c + w ≤ 16 ∨ 32 ≤ c → c + w ≤ 4096 → Has u (AREA.plus c) w v → Has u' (AREA.plus c) w v
 
-variable {W : WorkAt} {ops : List Fn} {T : Region} {S : SpanAt}
+variable {W : WorkAt} {ops : List Fn} {S : SpanAt}
 
-theorem span_ok (hM : M.Ok) (h1 : M.L.step .tx = 1) (hg : M.Guards gs) (hW : M.Works W ops T) (hS : M.Items S.j (S.items W.b)) (ht : W.take = S.j)
+theorem span_ok (hM : M.Ok) (h1 : M.L.step .tx = 1) (hg : M.Guards gs) (hW : M.Works W ops) (hS : M.Items S.j (S.items W.b)) (ht : W.take = S.j)
     (quit : ∀ rs x, x ≠ .code 0 → E.run ⟨rs, [], x⟩) {base : List ReadEv} {a z : Nat} (hz : z ≤ Glue.ROW) {m₁ : Mem} {pg : Cpu.Mem}
-    (no : ∀ n rs s m, Stand M M.Plain m s → PageFixed pg s.mem → (M.X E gs rs [] (quit _ _ nofun)).Sf n (W.no + 1) s)
-    (fin : ∀ n l s m, a ≤ z → Did M.D.P ops m₁ (upTo a (z - a)) l m → Stand M M.Idle m s → PageFixed pg s.mem → V s .rbx = 2 ^ 46 →
-      (M.X E gs (base ++ l) [] (quit _ _ nofun)).Sf n S.fin s) (haz : a ≤ z) :
-    ∀ n k l m s, a + k ≤ z → Did M.D.P ops m₁ (upTo a k) l m → Stand M M.Idle m s → PageFixed pg s.mem → Has s.mem (AREA.plus 16) 8 (a + k) → Has s.mem (AREA.plus 24) 8 z →
-      (M.X E gs (base ++ l) [] (quit _ _ nofun)).Sf n S.j s := by
+    (no : ∀ rs s m, Stand M M.Plain m s → PageFixed pg s.mem → (M.X E gs rs [] (quit _ _ nofun)).Sf (W.no) s)
+    (fin : ∀ l s m, a ≤ z → Did M.D.P ops m₁ (upTo a (z - a)) l m → Stand M M.Idle m s → PageFixed pg s.mem → V s .rbx = 2 ^ 46 →
+      (M.X E gs (base ++ l) [] (quit _ _ nofun)).Sf S.fin s) (haz : a ≤ z) :
+    ∀ v k l m s, z - (a + k) = v → a + k ≤ z → Did M.D.P ops m₁ (upTo a k) l m → Stand M M.Idle m s → PageFixed pg s.mem → Has s.mem (AREA.plus 16) 8 (a + k) → Has s.mem (AREA.plus 24) 8 z →
+      (M.X E gs (base ++ l) [] (quit _ _ nofun)).Sf S.j s := by
   have e512 : Glue.ROW = 16382 := rfl
-  intro n
-  induction n using Nat.strongRecOn with
-  | ind n ih =>
-  intro k l m s hk hd hs hf r16 r24
-  cases n with
-  | zero => trivial
-  | succ n =>
-  refine Ctx.Sf.mono (n := n + 1 + 1 + 1 + 1 + 1) ?_ (by omega)
+  intro v
+  induction v using Nat.strongRecOn with
+  | ind v ih =>
+  intro k l m s hv hk hd hs hf r16 r24
   refine s_big (hS.to 0 rfl) fun _ => ?_
   refine s_mov (.inr rfl) (hS.to 1 rfl) (v := a + k) (page_val (by simp only [V_nat, ↓reduceIte]) r16 rfl) (fun _ => ?_) (by show _ < 2 ^ 64; omega)
   refine s_mov (.inr rfl) (hS.to 2 rfl) (v := z) (page_val (by simp only [V_nat, reduceCtorEq, ↓reduceIte]) r24 rfl) (fun _ => ?_) (by show _ < 2 ^ 64; omega)
@@ -216,28 +214,24 @@ theorem span_ok (hM : M.Ok) (h1 : M.L.step .tx = 1) (hg : M.Guards gs) (hW : M.W
   · have hj : (!st.cf) = true := hj
     rw [hcf] at hj
     obtain rfl : z = a + k := by simp only [Bool.not_eq_true', decide_eq_false_iff_not] at hj; omega
-    refine fin n l _ m haz (by rwa [Nat.add_sub_cancel_left]) ((((hs.put (by decide)).put (by decide)).put (by decide)).flags) hf ?_
+    refine fin l _ m haz (by rwa [Nat.add_sub_cancel_left]) ((((hs.put (by decide)).put (by decide)).put (by decide)).flags) hf ?_
     simp only [V_flags, V_nat, reduceCtorEq, ↓reduceIte]
   · have hj : (!st.cf) = false := hj
     rw [hcf] at hj
     have hlt : a + k < z := by simpa using hj
-    cases n with
-    | zero => trivial
-    | succ n =>
-    refine Ctx.Sf.mono (n := n + 1 + 1 + 1 + 1) ?_ (by omega)
     refine s_mov (.inr rfl) (hS.to 5 rfl) (reg_val _ .rax) (fun _ => ?_) (BitVec.isLt _)
     refine s_bin (hS.to 6 rfl) (o := .i 1) (v := 1) ⟨by decide, rfl⟩ fun _ => ?_
-    refine poke_ok hM (idle_paged hM) (((((((hs.put (by decide)).put (by decide)).put (by decide)).flags).put (by decide)).put (by decide))) (hS.to 7 rfl) (by decide) ?_ fun s₂ q₂ hs₂ v₂ o₂ => ?_
+    refine poke_ok hM (idle_paged hM) (((((((hs.put (by decide)).put (by decide)).put (by decide)).flags).put (by decide)).put (by decide))) (hS.to 7 rfl) (by decide) (page_ad ?_) fun s₂ q₂ hs₂ v₂ o₂ => ?_
     · simp only [V_flags, V_add, V_nat, reduceCtorEq, ↓reduceIte]
     simp only [V_flags, V_add, V_nat, reduceCtorEq, ↓reduceIte] at v₂
     refine s_jmp (hS.to 8 rfl) ?_
-    refine work_ok (a := a + k) hM h1 (side_clear hM) (side_cell hM) hg hW hs₂.side (by omega) ?_ quit (fun n' rs' m₄ s' hs' => ?_)
-      fun n' hn rs' l' t m' s' hr hd' hs' => ?_
+    refine work_ok (a := a + k) hM h1 (side_clear hM) (side_cell hM) hg hW hs₂.side (by omega) ?_ quit (fun rs' m₄ s' hs' => ?_)
+      fun rs' l' t m' s' hr hd' hs' => ?_
     · rw [q₂]; simp only [V_flags, V_add, V_nat, reduceCtorEq, ↓reduceIte]; omega
-    · exact no n' rs' s' m₄ ⟨hs'.sp, hs'.mem, hs'.kn, side_plain hs₂.far.1.2 hs'.far⟩ fun c w v h1 h2 h => (o₂ c w v h2 (by omega) (hf c w v h1 h2 h)).page h2 hs'.far.2
+    · exact no rs' s' m₄ ⟨hs'.sp, hs'.mem, hs'.kn, side_plain hs₂.far.1.2 hs'.far⟩ fun c w v h1 h2 h => (o₂ c w v h2 (by omega) (hf c w v h1 h2 h)).page h2 hs'.far.2
     · rw [ht]
       subst hr
-      have := ih n' (by omega) (k + 1) (l ++ l') m' s' (by omega) (upTo_succ a k ▸ hd.run hd') (hs'.plain hs₂.far.1.2)
+      have := ih _ (by omega) (k + 1) (l ++ l') m' s' rfl (by omega) (upTo_succ a k ▸ hd.run hd') (hs'.plain hs₂.far.1.2)
         (fun c w v h1 h2 h => (o₂ c w v h2 (by omega) (hf c w v h1 h2 h)).page h2 hs'.far.1.2)
         (by
           refine Has.page (c := 16) ?_ (by decide) hs'.far.1.2

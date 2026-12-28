@@ -107,15 +107,13 @@ theorem Small.words (h : T.Small) : T.Words :=
 theorem Words.left {V : Tab} (h : (U.append V).Words) : (empty.append U).Words := by
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11⟩ := h
   simp only [Tab.append, List.length_append, List.map_append, List.forall_mem_append] at *
-  exact ⟨by simp only [empty, List.nil_append]; omega, by simp only [empty, List.nil_append]; omega, by simp only [empty, List.nil_append]; omega,
-    by simp only [empty, List.nil_append]; omega, by simp only [empty, List.nil_append]; omega, h6.1, h7.1, h8.1, h9.1, h10.1, h11.1⟩
+  grind [mk, empty]
 
 theorem rising {V : Tab} (h : (U.append V).Words) : Rising entBase (V.cells U) := by
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11⟩ := h
   simp only [Tab.append, List.length_append, List.map_append, List.forall_mem_append] at *
   simp only [Rising, cells, List.length_map, entBase, byteBase, pairBase, itemBase, rowBase, condBase]
-  exact ⟨by omega, by omega, h6.2, by omega, by omega, h7.2, by omega, by omega, h8.2, by omega, by omega, h9.2, by omega, by omega, h10.2,
-    by omega, by omega, h11.2, trivial⟩
+  grind
 
 theorem lies_append {V : Tab} (h : (U.append V).Small) (h1 : ∀ r ∈ U.cells empty, TabAt m r.1 r.2)
     (h2 : ∀ i < 2 ^ 32, i < entBase ∨ (∀ r ∈ V.cells U, i < r.1 ∨ r.1 + r.2.length ≤ i) → rd m' .st i = rd m .st i)

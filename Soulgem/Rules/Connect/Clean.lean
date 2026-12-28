@@ -1,6 +1,6 @@
 module
 
-public import Soulgem.Rules.Connect.NestTy
+public import Soulgem.Rules.Connect.Run
 
 /-! The arguments of an occurrence do not name the block. -/
 
@@ -99,25 +99,8 @@ theorem tm_names {t : Tree} : (tm ps t).Mentions Ts ∨ (tm ps t).LitMentions Ts
     | nat n => exact (nat_names (h.resolve_left id)).imp fun _ h => ⟨h.1, .inr ⟨_, rfl, h.2⟩⟩
     | bytes b => exact (bytes_names (h.resolve_left id)).imp fun _ h => ⟨h.1, .inr ⟨_, rfl, h.2⟩⟩
     | str s => exact (str_names (h.resolve_left id)).imp fun _ h => ⟨h.1, .inr ⟨_, rfl, h.2⟩⟩
-  | app a b h1 h2 | lam a b h1 h2 | pi a b h1 h2 =>
-    rintro ((h | h) | (h | h))
-    · exact (h1 (.inl h)).imp fun _ h => ⟨h.1, h.2.imp .inl fun ⟨l, h, h'⟩ => ⟨l, .inl h, h'⟩⟩
-    · exact (h2 (.inl h)).imp fun _ h => ⟨h.1, h.2.imp .inr fun ⟨l, h, h'⟩ => ⟨l, .inr h, h'⟩⟩
-    · exact (h1 (.inr h)).imp fun _ h => ⟨h.1, h.2.imp .inl fun ⟨l, h, h'⟩ => ⟨l, .inl h, h'⟩⟩
-    · exact (h2 (.inr h)).imp fun _ h => ⟨h.1, h.2.imp .inr fun ⟨l, h, h'⟩ => ⟨l, .inr h, h'⟩⟩
-  | letE a v b h1 h2 h3 =>
-    rintro ((h | h | h) | (h | h | h))
-    · exact (h1 (.inl h)).imp fun _ h => ⟨h.1, h.2.imp (.inl ∘ .inl) fun ⟨l, h, h'⟩ => ⟨l, .inl (.inl h), h'⟩⟩
-    · exact (h2 (.inl h)).imp fun _ h => ⟨h.1, h.2.imp (.inl ∘ .inr) fun ⟨l, h, h'⟩ => ⟨l, .inl (.inr h), h'⟩⟩
-    · exact (h3 (.inl h)).imp fun _ h => ⟨h.1, h.2.imp .inr fun ⟨l, h, h'⟩ => ⟨l, .inr h, h'⟩⟩
-    · exact (h1 (.inr h)).imp fun _ h => ⟨h.1, h.2.imp (.inl ∘ .inl) fun ⟨l, h, h'⟩ => ⟨l, .inl (.inl h), h'⟩⟩
-    · exact (h2 (.inr h)).imp fun _ h => ⟨h.1, h.2.imp (.inl ∘ .inr) fun ⟨l, h, h'⟩ => ⟨l, .inl (.inr h), h'⟩⟩
-    · exact (h3 (.inr h)).imp fun _ h => ⟨h.1, h.2.imp .inr fun ⟨l, h, h'⟩ => ⟨l, .inr h, h'⟩⟩
-  | proj T i e h1 =>
-    rintro ((h | h) | h)
-    · exact ⟨T, h, .inl (.inl rfl)⟩
-    · exact (h1 (.inl h)).imp fun _ h => ⟨h.1, h.2.imp .inr id⟩
-    · exact (h1 (.inr h)).imp fun _ h => ⟨h.1, h.2.imp .inr id⟩
+  | app | lam | pi | letE => intro h; simp only [tm, Term.Mentions, Term.LitMentions, Tree.names, Tree.lits, Set.mem, List.mem_append] at *; grind
+  | proj => intro h; simp only [tm, Term.Mentions, Term.LitMentions, Tree.names, Tree.lits, Set.mem, List.mem_append, List.mem_cons] at *; grind
 
 theorem names_consts' {t : Tree} {a : Name} (h : a ∈ t.names ∨ ∃ l ∈ t.lits, a ∈ (Φ.expand l).names) : Φ.home a ∈ t.consts Φ := by
   rcases h with h | ⟨l, h, h'⟩

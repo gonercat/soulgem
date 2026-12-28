@@ -96,7 +96,7 @@ def InstSpec : Prop := ∀ m G I, Inv m G B → (G.inst I).isSome →
   Runs P n .instkey [I] m fun m' r => ∃ G' E, (∀ F, Step m G B m' G' F) ∧ G'.hist r = some (E, I)
 
 def ResizeSpec : Prop := ∀ m G, (∀ m₁, (∀ c i, c ≠ .gl ∨ i % 2 ^ 32 ≠ 5 → rd m₁ c i = rd m c i) →
-    R.nv m ≤ rd m₁ .gl 5 / 2 ∧ rd m₁ .gl 5 < 2 ^ 32 → Inv m₁ G B) →
+    R.nv m ≤ rd m₁ .gl 5 * 7 / 8 ∧ rd m₁ .gl 5 < 2 ^ 31 → Inv m₁ G B) →
   Runs P n .resize [] m fun m' _ => (∀ F, Step m G B m' G F) ∧ Tops m m'
 
 structure Outside : Prop where

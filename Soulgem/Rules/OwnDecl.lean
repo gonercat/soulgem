@@ -90,8 +90,7 @@ variable {Φ : Table} {c : Name} {d : RawDecl} {ps : List Name} {A : Tree}
 theorem bare (h : Φ.Proper) (hd : Φ.decl c = some d) : ∀ t ∈ d.trees, t.atoms = ∅ := h.atoms _ (Φ.mem_of_decl hd)
 
 theorem typeOf_decl (h : (Φ.typeOf c).isSome) : ∃ d, Φ.decl (Φ.home c) = some d := by
-  unfold Table.typeOf at h
-  split at h <;> first | exact ⟨_, ‹_›⟩ | cases h
+  grind [Table.typeOf]
 
 /-- The type of a constant is a tree of its declaration, or that of `Quot` and its operations. -/
 theorem typeOf_trees (h : Φ.typeOf c = some (ps, A)) (hd : Φ.decl (Φ.home c) = some d) : A ∈ d.trees ∨ d = .quot ∧ quotType Φ.version c = some (ps, A) := by
@@ -135,13 +134,7 @@ theorem typeOf_plain (hA : Φ.Proper) (h : Φ.typeOf c = some (ps, A)) (hd : Φ.
   rcases typeOf_trees h hd with h1 | ⟨rfl, h1⟩
   · exact ⟨bare hA hd _ h1, fun c hc => .inl (trees_consts _ h1 hc)⟩
   · have hc : c ∈ quotNames := by
-      unfold quotType at h1; dsimp only at h1
-      simp only [quotNames, List.mem_cons, List.not_mem_nil, or_false]
-      split at h1; · exact .inl ‹_›
-      split at h1; · exact .inr (.inl ‹_›)
-      split at h1; · exact .inr (.inr (.inl ‹_›))
-      split at h1; · exact .inr (.inr (.inr ‹_›))
-      cases h1
+      grind [quotType, quotNames]
     exact quotType_plain h1 fun a ha => Φ.home_of_declares hd (c := a) ha
 end
 
@@ -153,18 +146,20 @@ theorem declares_has (h : Has H w.at_.V w.at_.M c) : (own Φ H).Declared w.at_ (
 
 theorem has_declared (h : (own Φ H).Declared w.at_ (Φ.home c)) (ht : (Φ.typeOf c).isSome) : Has H w.at_.V w.at_.M c :=
   have ⟨k, h1, e, h2⟩ := h
-  have ⟨k', h3, e'⟩ := w.at_.file.whole k h1 c e.symm ht
-  ⟨k', h3, e', by rw [w.at_.file.height e.symm]; exact h2⟩
+  have ⟨_, hd⟩ := typeOf_decl ht
+  have ⟨_, hV, _, N⟩ := w.at_.file.of h1 (e ▸ hd)
+  have ⟨k', h3, e'⟩ := N.whole c e.symm ht
+  ⟨k', List.mem_flatMap.2 ⟨_, hV, h3⟩, e', by rw [w.at_.file.height e.symm]; exact h2⟩
 
 theorem own_decl (w : World (own Φ H)) (c : Name) (h : (own Φ H).Declared w.at_ c) : (Φ.decl c).isSome := by
   obtain ⟨k, h1, rfl, -⟩ := h
   obtain ⟨_, _, h2, -⟩ := w.at_.file.const k h1
-  obtain ⟨d, hd⟩ := typeOf_decl (by rw [h2]; rfl)
-  rw [hd]; rfl
+  grind [typeOf_decl]
 
 theorem own_uses (w : World (own Φ H)) (c : Name) (d : RawDecl) (h : (own Φ H).Declared w.at_ c) (hd : Φ.decl c = some d) : w.Declares (d.consts Φ) := fun a ha => by
   obtain ⟨k, h1, rfl, h2⟩ := h
-  obtain ⟨k', h3, e, h4⟩ := w.at_.file.uses k h1 d hd a ha
+  obtain ⟨_, _, hk, N⟩ := w.at_.file.of h1 hd
+  obtain ⟨k', h3, e, h4⟩ := N.uses k hk a ha
   exact ⟨k', h3, e, by omega⟩
 
 theorem own_declared (w : World (own Φ H)) (t : Tree) (ha : t.atoms = ∅) (h : w.IsTyped t) : w.Declares (t.consts Φ) := fun c hc => by
@@ -217,7 +212,9 @@ theorem own_delta (hA : Φ.Proper) (c : Name) (ps : List Name) (A v : Tree) (ls 
   · rw [Tree.consts_instL_eq] at ha
     exact own_uses w _ (.def ps A v) (h _ rfl) (by rw [eh]; exact hd) a (.inr ha)
   · obtain ⟨k, h1, rfl, l⟩ := const_typed h
-    obtain ⟨T, h2⟩ := w.at_.file.defs k h1 ps A v hd
+    obtain ⟨_, h2, _, N⟩ := w.at_.file.of h1 (by rw [eh]; exact hd)
+    obtain ⟨T, rfl⟩ := N.defs ps A v rfl
+    rw [eh] at h2
     have R := w.at_.ready
     let q : LeanRules.Eqn := ⟨ps.length, .const k.name (Level.params ps.length), named ps v⟩
     have hq : q ∈ w.at_.V.eqns := List.mem_flatMap.2 ⟨_, h2, .head _⟩
@@ -236,7 +233,8 @@ theorem own_delta (hA : Φ.Proper) (c : Name) (ps : List Name) (A v : Tree) (ls 
 
 theorem quot_of {q c : Name} (hd : Φ.decl q = some .quot) (hc : c ∈ quotNames) {us : List Level} {T : Term} (h : J w.at_.E w.at_.n w.at_.Γ (.const c us) (.const c us) T) : .quot Φ.version.legacy ∈ w.at_.V := by
   obtain ⟨k, h1, rfl, -⟩ := const_of h
-  exact w.at_.file.quot k h1 (by rw [Φ.home_of_declares hd (c := k.name) hc]; exact hd)
+  obtain ⟨_, h2, _, N⟩ := w.at_.file.of h1 (by rw [Φ.home_of_declares hd (c := k.name) hc]; exact hd)
+  exact N.quot rfl ▸ h2
 
 theorem own_quotLift {q : Name} (hd : Φ.decl q = some .quot) (ls ls' : List RawLevel) (α r β f h α' r' a : Tree) :
     Red (own Φ H) (.apps (.const `Quot.lift ls) [α, r, β, f, h, .apps (.const `Quot.mk ls') [α', r', a]]) (.app f a) := by

@@ -55,13 +55,7 @@ end Soulgem.Tree
 namespace Soulgem.Rules
 
 open LeanRules (Term Level)
-
-/-- Puts `a` for the innermost variable. -/
-def inst1 (a : Term) : Nat → Term
-  | 0 => a
-  | i + 1 => .var i
-
-theorem inst_eq1 {b a : Term} : b.inst a = b.subst (inst1 a) := Inj.inst_eq.trans (LeanRules.Term.subst_congr fun i => by cases i <;> rfl)
+open LeanRules.Term (push inst_eq upn upn_eq upn_lt upn_ge)
 
 variable {Φ : Table} {n d : Nat} {lv : Lean.Name → Level} {v v' : Nat × Tree → Term} {a b t P : Tree} {k : Nat}
 
@@ -86,10 +80,7 @@ def tr (n : Nat) (lv : Lean.Name → Level) (v : Nat × Tree → Term) : Nat →
   | _, .lit l => .lit l.term
 
 theorem lev_eval (l : RawLevel) (ρ : Nat → Nat) : (lev lv l).eval ρ = l.at fun u => (lv u).eval ρ := by
-  induction l with
-  | zero | param => rfl
-  | succ a ih => simp only [lev, Level.eval, RawLevel.at, ih]
-  | max a b iha ihb | imax a b iha ihb => simp only [lev, Level.eval, RawLevel.at, iha, ihb]
+  induction l <;> grind [lev, Level.eval, RawLevel.at]
 
 theorem lev_scoped (h : ∀ u, (lv u).Scoped n) (l : RawLevel) : (lev lv l).Scoped n := by
   induction l with
@@ -110,9 +101,7 @@ theorem tr_congr (h : ∀ x ∈ t.atoms, v x = v' x) : tr n lv v d t = tr n lv v
 
 theorem shift_shift {t : Term} {j d m : Nat} : (t.shift (j + d) 0).shift m j = t.shift (j + m + d) 0 := by
   rw [LeanRules.Term.shift_eq_subst (m := m), LeanRules.Term.shift0_subst, LeanRules.Term.shift_eq_subst (m := j + m + d)]
-  refine LeanRules.Term.subst_congr fun i => ?_
-  simp only [Nat.not_lt_zero, ite_false]
-  rw [ite_eq_right (by omega)]; congr 1; omega
+  grind
 
 theorem tr_wk : tr n lv (fun x => (v x).shift 1 0) d t = (tr n lv v d t).shift 1 d := by
   induction t generalizing d with
@@ -120,8 +109,7 @@ theorem tr_wk : tr n lv (fun x => (v x).shift 1 0) d t = (tr n lv v d t).shift 1
     simp only [tr]
     have h := shift_shift (t := v (k, A)) (j := d) (d := 0) (m := 1)
     have h' := shift_shift (t := v (k, A)) (j := 0) (d := 1) (m := d)
-    simp only [Nat.zero_add, Nat.add_zero] at h h'
-    rw [h, h', Nat.add_comm]
+    grind
   | bvar i => simp only [tr]; split <;> simp_all [Term.shift]
   | sort | const | lit => rfl
   | app f a hf ha => simp only [tr, Term.shift, hf, ha]
@@ -141,56 +129,32 @@ theorem tr_deep {j : Nat} (h : a.ClosedAt j) : tr n lv v (j + d) a = (tr n lv v 
   | letE A e b hA he hb => simp only [tr, Term.shift, hA h.1, he h.2.1, ← hb h.2.2, Nat.add_right_comm]
   | proj S i e he => simp only [tr, Term.shift, he h]
 
-/-- Puts `a` for variable `d`. -/
-def put (d : Nat) (a : Term) (i : Nat) : Term := if i < d then .var i else if i = d then a.shift d 0 else .var (i - 1)
-
-theorem put_up {a : Term} (i : Nat) : Term.up (put d a) i = put (d + 1) a i := by
-  cases i with
-  | zero => rfl
-  | succ i =>
-    by_cases h : i < d
-    · simp [Term.up, put, h, Term.shift]
-    by_cases h' : i = d
-    · subst h'
-      simp only [Term.up, put, Nat.lt_irrefl, ite_false, ite_true]
-      have := shift_shift (t := a) (j := 0) (d := i) (m := 1)
-      rwa [Nat.zero_add, Nat.zero_add, Nat.add_comm 1 i] at this
-    · have h1 : ¬ i + 1 < d + 1 := by omega
-      have h2 : ¬ i + 1 = d + 1 := by omega
-      simp only [Term.up, put, h, h', h1, h2, ite_false, Term.shift, Nat.not_lt_zero]
-      congr 1; omega
-
-theorem put_zero {a : Term} (i : Nat) : put 0 a i = inst1 a i := by
-  cases i <;> simp [put, inst1, LeanRules.Term.shift_zero]
-
-theorem tr_instAt (h : a.ClosedAt 0) : tr n lv v d (Tree.instAt a d b) = (tr n lv v (d + 1) b).subst (put d (tr n lv v 0 a)) := by
-  have up {t : Term} {d} : t.subst (Term.up (put d (tr n lv v 0 a))) = t.subst (put (d + 1) (tr n lv v 0 a)) := LeanRules.Term.subst_congr put_up
+theorem tr_instAt (h : a.ClosedAt 0) : tr n lv v d (Tree.instAt a d b) = (tr n lv v (d + 1) b).subst (upn d (push (tr n lv v 0 a) .var)) := by
   induction b generalizing d with
   | atom k A =>
     simp only [tr, Tree.instAt]
     rw [LeanRules.Term.shift0_subst, LeanRules.Term.shift_eq_subst]
     refine LeanRules.Term.subst_congr fun i => ?_
-    simp only [put, Nat.not_lt_zero, ite_false]
-    rw [ite_eq_right (by omega), ite_eq_right (by omega)]; congr 1
+    rw [show i + (d + 1) = i + 1 + d by omega, upn_ge]; simp [push, Term.shift]
   | bvar i =>
     simp only [tr, Tree.instAt]
     by_cases h1 : i = d
     · subst h1; rw [ite_eq_left rfl, ite_eq_left (Nat.lt_succ_self i)]
-      simp only [Term.subst, put, Nat.lt_irrefl, ite_false, ite_true]
+      simp only [Term.subst, upn_eq, Nat.lt_irrefl, ite_false, Nat.sub_self, push]
       have := tr_deep (n := n) (lv := lv) (v := v) (d := i) h
       rwa [Nat.zero_add] at this
     · rw [ite_eq_right h1]
       by_cases h2 : d < i
       · rw [ite_eq_left h2, ite_eq_right (by omega : ¬ i < d + 1)]; simp only [tr]; rw [ite_eq_right (by omega)]; rfl
-      · rw [ite_eq_right h2, ite_eq_left (by omega : i < d + 1)]; simp only [tr, Term.subst, put]; rw [ite_eq_left (by omega : i < d), ite_eq_left (by omega : i < d)]
+      · rw [ite_eq_right h2, ite_eq_left (by omega : i < d + 1)]; simp only [tr, Term.subst]; rw [ite_eq_left (by omega : i < d), upn_lt (by omega)]
   | sort | const | lit => rfl
   | app f a hf ha => simp only [tr, Tree.instAt, Term.subst, hf, ha]
-  | lam A b hf ha | pi A b hf ha => simp only [tr, Tree.instAt, Term.subst, hf, ha, up]
-  | letE A e b hA he hb => simp only [tr, Tree.instAt, Term.subst, hA, he, hb, up]
+  | lam A b hf ha | pi A b hf ha => simp only [tr, Tree.instAt, Term.subst, hf, ha]; rfl
+  | letE A e b hA he hb => simp only [tr, Tree.instAt, Term.subst, hA, he, hb]; rfl
   | proj S i e he => simp only [tr, Tree.instAt, Term.subst, he]
 
 theorem tr_inst (h : a.ClosedAt 0) : tr n lv v 0 (b.inst a) = (tr n lv v 1 b).inst (tr n lv v 0 a) :=
-  (tr_instAt h).trans ((LeanRules.Term.subst_congr put_zero).trans inst_eq1.symm)
+  (tr_instAt h).trans inst_eq.symm
 
 /-- A tree whose term has only levels that exist is closed. -/
 theorem closed_of (h : (tr n lv v d t).LScoped n) : t.ClosedAt d := by
@@ -218,13 +182,7 @@ theorem tr_sub {s : Nat × Tree → Tree} (h : ∀ x ∈ t.atoms, (s x).ClosedAt
   | proj S i e he => simp only [tr, Tree.sub, he h]
 
 theorem tr_below (h : Inj.Below d (tr n lv (fun _ => .var 0) d t)) : t.atoms = ∅ := by
-  induction t generalizing d with
-  | atom k A => simp [tr, Term.shift, Inj.Below] at h
-  | bvar | sort | const | lit => rfl
-  | app f a hf ha => simp only [Tree.atoms, hf h.1, ha h.2, Set.union_empty]
-  | lam A b hf ha | pi A b hf ha => simp only [Tree.atoms, hf h.1, ha h.2, Set.union_empty]
-  | letE A e b hA he hb => simp only [Tree.atoms, hA h.1, he h.2.1, hb h.2.2, Set.union_empty]
-  | proj S i e he => exact he h
+  induction t generalizing d <;> simp_all [tr, Term.shift, Term.Below, Tree.atoms] <;> grind [tr, Term.shift, Term.Below, Tree.atoms]
 
 open Classical in
 /-- One more variable. -/
@@ -235,10 +193,8 @@ theorem tr_put1 (h : (k, P) ∉ t.atoms) : tr n lv (put1 k P v) d t = (tr n lv v
   (tr_congr fun x hx => ite_eq_right (fun e => h (by rw [← e]; exact hx))).trans tr_wk
 
 theorem tr_open (h : (k, P) ∉ b.atoms) : tr n lv (put1 k P v) 0 (b.inst (.atom k P)) = tr n lv v 1 b := by
-  rw [tr_inst (show Tree.ClosedAt 0 (.atom k P) from trivial), tr_put1 h, inst_eq1, LeanRules.Term.shift_eq_subst, LeanRules.Term.subst_subst]
+  rw [tr_inst (show Tree.ClosedAt 0 (.atom k P) from trivial), tr_put1 h, inst_eq, LeanRules.Term.shift_eq_subst, LeanRules.Term.subst_subst]
   refine (LeanRules.Term.subst_congr fun i => ?_).trans LeanRules.Term.subst_var
-  cases i with
-  | zero => simp [tr, put1, Term.subst, inst1, Term.shift]
-  | succ i => simp [Term.subst, inst1]
+  grind [tr, put1, Term.subst, push, Term.shift]
 
 end Soulgem.Rules

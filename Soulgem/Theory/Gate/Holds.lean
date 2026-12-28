@@ -14,16 +14,7 @@ abbrev File.proofs (f : File) (c : Name) : Option Tree := f.decls.findSome? (Dec
 
 theorem one_of_nodup {α β : Type} {g : α → List β} {l : List α} (h : (l.flatMap g).Nodup) {x y : α} {c : β}
     (hx : x ∈ l) (hy : y ∈ l) (h1 : c ∈ g x) (h2 : c ∈ g y) : x = y := by
-  induction l with
-  | nil => cases hx
-  | cons z l ih =>
-    rw [List.flatMap_cons, List.nodup_append] at h
-    obtain ⟨-, h3, h4⟩ := h
-    rcases List.mem_cons.mp hx with rfl | hx' <;> rcases List.mem_cons.mp hy with rfl | hy'
-    · rfl
-    · exact absurd rfl (h4 c h1 c (List.mem_flatMap.mpr ⟨y, hy', h2⟩))
-    · exact absurd rfl (h4 c h2 c (List.mem_flatMap.mpr ⟨_, hx', h1⟩))
-    · exact ih h3 hx' hy'
+  induction l <;> grind
 
 namespace File.Holds
 

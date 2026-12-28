@@ -9,6 +9,14 @@ public import Std.Data.String.ToNat
 
 namespace Soulgem
 
+theorem filterMap_names {α : Type} {g : Name → Option α} {nm : α → Name} {l : List Name}
+    (h : ∀ c ∈ l, ∃ a, g c = some a ∧ nm a = c) : (l.filterMap g).map nm = l := by
+  induction l with
+  | nil => rfl
+  | cons c l ih =>
+    obtain ⟨a, h1, h2⟩ := h c (.head _)
+    rw [List.filterMap_cons, h1, List.map_cons, h2, ih fun c hc => h c (.tail _ hc)]
+
 open File (standardAxioms)
 
 theorem mapM_some {α β : Type} {g : α → Option β} {l : List α} {r : List β}
@@ -19,17 +27,7 @@ theorem mapM_some {α β : Type} {g : α → Option β} {l : List α} {r : List 
   | cons a l ih =>
     simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at h
-    obtain ⟨b, h1, r', h2, rfl⟩ := h
-    have ⟨h3, h4⟩ := ih h2
-    constructor
-    · intro x hx
-      rcases List.mem_cons.mp hx with rfl | hx
-      · exact ⟨b, .head _, h1⟩
-      · obtain ⟨y, hy, hg⟩ := h3 x hx; exact ⟨y, .tail _ hy, hg⟩
-    · intro y hy
-      rcases List.mem_cons.mp hy with rfl | hy
-      · exact ⟨a, .head _, h1⟩
-      · obtain ⟨x, hx, hg⟩ := h4 y hy; exact ⟨x, .tail _ hx, hg⟩
+    grind
 
 theorem mapM_map {α β : Type} {g : α → Option β} {k : β → α} (hk : ∀ a b, g a = some b → k b = a)
     {l : List α} {r : List β} (h : l.mapM g = some r) : r.map k = l := by
@@ -38,8 +36,32 @@ theorem mapM_map {α β : Type} {g : α → Option β} {k : β → α} (hk : ∀
   | cons a l ih =>
     simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at h
-    obtain ⟨b, h1, r', h2, rfl⟩ := h
-    rw [List.map_cons, hk _ _ h1, ih h2]
+    grind
+
+@[simp] theorem Info.type?_eq {i : Option Info} {t : IndType} : i.bind Info.type? = some t ↔ i = some (.type t) := by
+  rcases i with _ | i <;> [simp; cases i <;> simp [Info.type?]]
+
+@[simp] theorem Info.ctor?_eq {i : Option Info} {t : Ctor} : i.bind Info.ctor? = some t ↔ i = some (.ctor t) := by
+  rcases i with _ | i <;> [simp; cases i <;> simp [Info.ctor?]]
+
+@[simp] theorem Info.recursor?_eq {i : Option Info} {t : Recursor} : i.bind Info.recursor? = some t ↔ i = some (.recursor t) := by
+  rcases i with _ | i <;> [simp; cases i <;> simp [Info.recursor?]]
+
+/-- Where a line of the table comes from. -/
+inductive File.Source (f : File) : Name → RawDecl → Prop
+  | plain {d : Decl} {c : Const} {r : RawDecl} {p : Option Tree} : d ∈ f.decls → (true, .plain c r p) ∈ d.infos → Source f c.name r
+  | block {t : IndType} {b : RawBlock} : .type t ∈ f.safe → t.all.head? = some t.name → blockOf f.look t = some b → Source f t.name (.block b)
+  | quot : f.quots ≠ [] → Source f `Quot .quot
+
+/-- What the block of a line holds, whose first type is `t`. -/
+structure File.Holding (f : File) (t : IndType) (b : RawBlock) : Prop where
+  head : b.types.head? = some t
+  names : b.types.map (·.name) = t.all
+  once : t.all.Nodup
+  all : ∀ u ∈ b.types, u.all = t.all
+  type : ∀ u ∈ b.types, .type u ∈ f.safe
+  ctors : (b.types.flatMap (·.ctors)).mapM (fun c => (f.look c).bind Info.ctor?) = some b.ctors
+  recs : b.recs = (recNames t.all t.nnested).filterMap fun c => (f.look c).bind Info.recursor?
 
 structure Passed (f : File) (Φ : Table) : Prop extends f.IsTable Φ where
   flags : ∀ t ∈ f.infos.filterMap (·.2.type?), t.flags.version = Φ.version
@@ -55,8 +77,7 @@ variable {f : File} {Φ : Table}
 theorem File.IsTable.unique_table {Φ' : Table} (h : f.IsTable Φ) (h' : f.IsTable Φ') : Φ = Φ' := by
   have h1 := h.version.symm.trans h'.version
   have h2 := h.lines.symm.trans h'.lines
-  cases Φ; cases Φ'
-  cases h1; cases h2; rfl
+  cases Φ; simp_all
 
 theorem Decl.head_stated {d : Decl} {s : File.Stated} (h : File.stated d = some s) :
     match s with
@@ -76,15 +97,7 @@ theorem Decl.usual_iff (d : Decl) : d.usual ↔ ∃ s v q,
     (q = .param v ∨ q = .max (.succ .zero) (.param v)) ∧ File.stated d = some s ∧
       s ∈ File.usual v q := by
   constructor
-  · intro h
-    unfold usual at h
-    split at h
-    · next s hs =>
-      simp only [decide_eq_true_eq, List.mem_append] at h
-      rcases h with h | h
-      · exact ⟨s, _, _, .inl rfl, hs, h⟩
-      · exact ⟨s, _, _, .inr rfl, hs, h⟩
-    · cases h
+  · grind [usual]
   · rintro ⟨s, v, q, hq, hs, h⟩
     unfold usual
     rw [hs]
@@ -103,73 +116,40 @@ theorem File.decl_unique (ht : (f.infos.map (·.2.name)).Nodup) {d d' : Decl} (h
   unfold File.infos at ht
   revert ht hd hd'
   generalize f.decls = l
-  induction l with
-  | nil => exact fun _ h => nomatch h
-  | cons e l ih =>
-    intro ht hd hd'
-    rw [List.flatMap_cons, List.map_append, List.nodup_append] at ht
-    have mem {d : Decl} {x : Bool × Info} (hd : d ∈ l) (hx : x ∈ d.infos) :
-        x.2.name ∈ (l.flatMap Decl.infos).map (·.2.name) :=
-      List.mem_map_of_mem (f := (·.2.name)) (List.mem_flatMap.mpr ⟨d, hd, hx⟩)
-    have at' {x : Bool × Info} (hx : x ∈ e.infos) : x.2.name ∈ e.infos.map (·.2.name) :=
-      List.mem_map_of_mem (f := (·.2.name)) hx
-    rcases List.mem_cons.mp hd with rfl | h1 <;> rcases List.mem_cons.mp hd' with rfl | h2
-    · rfl
-    · exact absurd h (ht.2.2 _ (at' hx) _ (mem h2 hy))
-    · exact absurd h.symm (ht.2.2 _ (at' hy) _ (mem h1 hx))
-    · exact ih ht.2.1 h1 h2
+  induction l <;> grind
 
 theorem Decl.infos_statement {d : Decl} {s : Bool} {c : Const} {r : RawDecl} {p : Option Tree}
     (h : (s, .plain c r p) ∈ d.infos) : r.statement = some (c.params, c.type) := by
   cases d <;> simp [infos] at h <;> obtain ⟨_, rfl, rfl, _⟩ := h <;> rfl
 
 theorem File.mem_safe {i : Info} : i ∈ f.safe ↔ (true, i) ∈ f.infos := by
-  simp only [safe, List.mem_filterMap]
-  constructor
-  · rintro ⟨⟨s, j⟩, h1, h2⟩
-    cases s <;> simp at h2
-    exact h2 ▸ h1
-  · exact fun h => ⟨_, h, rfl⟩
+  grind [safe]
 
 theorem safe_sublist (l : List (Bool × Info)) :
     ((l.filterMap fun x => if x.1 then some x.2 else none).map Info.name).Sublist
       (l.map (·.2.name)) := by
-  induction l with
-  | nil => exact .slnil
-  | cons x l ih =>
-    obtain ⟨s, i⟩ := x
-    cases s
-    · exact .cons _ ih
-    · exact .cons_cons _ ih
+  induction l <;> grind
 
 theorem File.look_of_mem (ht : (f.infos.map (·.2.name)).Nodup) {i : Info} (h : i ∈ f.safe) :
     f.look i.name = some i := by
   have hn : (f.safe.map Info.name).Nodup := (safe_sublist f.infos).nodup ht
   refine Std.HashMap.getElem?_ofList_of_mem (k := i.name) (by simp) ?_
     (List.mem_map.mpr ⟨i, h, rfl⟩)
-  rw [List.pairwise_map]
-  have := List.pairwise_map.mp hn
-  exact this.imp fun h => by simpa using h
+  grind
 
 theorem File.of_look (ht : (f.infos.map (·.2.name)).Nodup) {c : Name} {i : Info}
     (h : f.look c = some i) : i ∈ f.safe ∧ i.name = c := by
   by_cases hc : ∃ j ∈ f.safe, j.name = c
-  · obtain ⟨j, hj, rfl⟩ := hc
-    rw [f.look_of_mem ht hj] at h
-    cases h
-    exact ⟨hj, rfl⟩
+  · grind [look_of_mem]
   · have : f.look c = none := by
       refine Std.HashMap.getElem?_ofList_of_contains_eq_false ?_
-      simp only [List.map_map, List.contains_eq_mem, decide_eq_false_iff_not, List.mem_map]
-      exact fun ⟨j, h1, h2⟩ => hc ⟨j, h1, h2⟩
-    rw [this] at h
-    cases h
+      grind
+    grind
 
 theorem File.unique (ht : (f.infos.map (·.2.name)).Nodup) {i j : Info} (hi : i ∈ f.safe)
     (hj : j ∈ f.safe) (h : i.name = j.name) : i = j := by
   have h1 := f.look_of_mem ht hi
-  rw [h, f.look_of_mem ht hj] at h1
-  exact (Option.some.inj h1).symm
+  grind [look_of_mem]
 
 namespace Table
 
@@ -189,16 +169,12 @@ theorem mem_declares_of (own : ∀ {x}, x ∈ Φ.lines → x.1 ∈ x.2.declares 
   have hl := (decl_iff_of own).mp h
   cases h1 : Φ.lines.find? fun x => decide (n ∈ x.2.declares x.1) with
   | none =>
-    have : Φ.home n = n := by simp [Table.home, h1]
-    rw [← hn, this] at hl ⊢
-    exact own hl
+    grind [home]
   | some x =>
     have h2 : Φ.home n = x.1 := by simp [Table.home, h1]
     have h4 : n ∈ x.2.declares x.1 := by simpa using List.find?_some h1
     have h5 := (decl_iff_of own (c := x.1) (d := x.2)).mpr (List.mem_of_find?_eq_some h1)
-    rw [← h2, hn, h] at h5
-    cases h5
-    rwa [← h2, hn] at h4
+    grind
 
 end Table
 
@@ -227,124 +203,61 @@ theorem mem_lines {x : Name × RawDecl} : x ∈ Φ.lines ↔
   have ⟨h3, h4⟩ := mapM_some h1
   rw [← h2]
   simp only [List.mem_append, List.mem_flatten]
-  refine or_congr ⟨fun ⟨l, hl, hx⟩ => ?_, fun ⟨i, hi, l, hl, hx⟩ => ?_⟩ ?_
-  · obtain ⟨i, hi, hg⟩ := h4 l hl
-    exact ⟨i, hi, l, hg, hx⟩
-  · obtain ⟨l', h5, h6⟩ := h3 i hi
-    rw [hl] at h6
-    exact ⟨l, Option.some.inj h6 ▸ h5, hx⟩
-  · split <;> simp_all
+  grind
 
-theorem block_line {q : Name} {b : RawBlock} (h : (q, .block b) ∈ Φ.lines) :
-    ∃ t, .type t ∈ f.safe ∧ t.all.head? = some q ∧ t.name = q ∧ blockOf f.look t = some b := by
-  rcases (hP.mem_lines).mp h with ⟨i, hi, ls, h1, h2⟩ | ⟨_, h⟩
+theorem source {q : Name} {r : RawDecl} (h : (q, r) ∈ Φ.lines) : f.Source q r := by
+  rcases hP.mem_lines.mp h with ⟨i, hi, ls, h1, h2⟩ | ⟨h1, h2⟩
   · cases i with
     | plain c d p =>
-      cases h1
-      simp only [List.mem_singleton, Prod.mk.injEq] at h2
+      cases h1; cases List.mem_singleton.mp h2
       obtain ⟨d', hd, h3⟩ := List.mem_flatMap.mp (File.mem_safe.mp hi)
-      have := Decl.infos_statement h3
-      rw [← h2.2] at this
-      cases this
+      exact .plain hd h3
     | type t =>
       simp only [Info.lines] at h1
       split at h1
-      · next hh =>
-        obtain ⟨b', h3, rfl⟩ := Option.map_eq_some_iff.mp h1
-        simp only [List.mem_singleton, Prod.mk.injEq, RawDecl.block.injEq] at h2
-        obtain ⟨rfl, rfl⟩ := h2
-        exact ⟨t, hi, hh, rfl, h3⟩
+      · next hh => obtain ⟨b, h3, rfl⟩ := Option.map_eq_some_iff.mp h1; cases List.mem_singleton.mp h2; exact .block hi hh h3
       · cases h1; cases h2
     | _ => cases h1; cases h2
-  · cases h
+  · cases h2; exact .quot h1
+
+theorem block_line {q : Name} {b : RawBlock} (h : (q, .block b) ∈ Φ.lines) :
+    ∃ t, .type t ∈ f.safe ∧ t.all.head? = some q ∧ t.name = q ∧ blockOf f.look t = some b := by
+  cases hP.source h with
+  | plain _ h => cases Decl.infos_statement h
+  | block h1 h2 h3 => exact ⟨_, h1, h2, rfl, h3⟩
+
+theorem holding {q : Name} {b : RawBlock} (h : (q, .block b) ∈ Φ.lines) : ∃ t, .type t ∈ f.safe ∧ t.name = q ∧ f.Holding t b := by
+  obtain ⟨t, ht, hh, rfl, hb⟩ := hP.block_line h
+  simp only [blockOf, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hb
+  obtain ⟨types, h1, ctors, h2, rfl⟩ := hb
+  split at h2
+  rotate_left; · cases h2
+  next hall =>
+  have names := mapM_map (k := (·.name)) (fun c u h => (hP.of_look (Info.type?_eq.mp h)).2) h1
+  have type : ∀ u ∈ types, .type u ∈ f.safe := fun u hu => by
+    obtain ⟨c, _, h⟩ := (mapM_some h1).2 u hu; exact (hP.of_look (Info.type?_eq.mp h)).1
+  refine ⟨t, ht, rfl, ?_, names, hall.1, hall.2, type, h2, rfl⟩
+  rw [← names, List.head?_map, Option.map_eq_some_iff] at hh
+  obtain ⟨u, h3, h4⟩ := hh
+  exact h3.trans (congrArg some (Info.type.inj (hP.unique (type u (List.mem_of_head? h3)) ht h4)))
 
 theorem block {q : Name} {b : RawBlock} (h : (q, .block b) ∈ Φ.lines) :
     q ∈ b.names ∧ (∀ t ∈ b.types, .type t ∈ f.safe) ∧ (∀ t ∈ b.ctors, .ctor t ∈ f.safe) ∧
       ∀ t ∈ b.recs, .recursor t ∈ f.safe ∧ t.name ∈ b.names := by
-  rcases (hP.mem_lines).mp h with ⟨i, hi, ls, h1, h2⟩ | ⟨_, h⟩
-  · cases i with
-    | plain c d p =>
-      cases h1
-      simp only [List.mem_singleton, Prod.mk.injEq] at h2
-      obtain ⟨d', hd, h3⟩ := List.mem_flatMap.mp (File.mem_safe.mp hi)
-      have := Decl.infos_statement h3
-      rw [← h2.2] at this
-      cases this
-    | type t =>
-      simp only [Info.lines] at h1
-      split at h1
-      · next hh =>
-        obtain ⟨b', h3, rfl⟩ := Option.map_eq_some_iff.mp h1
-        simp only [List.mem_singleton, Prod.mk.injEq, RawDecl.block.injEq] at h2
-        obtain ⟨rfl, rfl⟩ := h2
-        simp only [blockOf, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-          Option.some.injEq] at h3
-        obtain ⟨types, h4, ctors, h5, rfl⟩ := h3
-        have ht : ∀ c t, (f.look c).bind Info.type? = some t → .type t ∈ f.safe ∧ t.name = c := by
-          intro c t h
-          obtain ⟨j, hj, hk⟩ := Option.bind_eq_some_iff.mp h
-          cases j <;> cases hk
-          exact hP.of_look hj
-        have hn := mapM_map (fun c t h => (ht c t h).2) h4
-        have hh' : t.name ∈ t.all := List.mem_of_head? hh
-        have hnn : (types.head?.map (·.nnested)).getD 0 = t.nnested := by
-          cases types with
-          | nil => rw [← hn] at hh; cases hh
-          | cons t' ts =>
-            rw [← hn] at hh
-            obtain ⟨c, _, hc⟩ := (mapM_some h4).2 t' (.head _)
-            have := hP.unique (ht c t' hc).1 hi (Option.some.inj hh)
-            cases this
-            rfl
-        refine ⟨?_, ?_, ?_, ?_⟩
-        · simp only [RawBlock.names, hn, List.mem_append]
-          exact .inl (.inl hh')
-        · intro t' h6
-          obtain ⟨c, _, hc⟩ := (mapM_some h4).2 t' h6
-          exact (ht c t' hc).1
-        · intro t' h6
-          rw [if_pos (Classical.byContradiction fun hg => by rw [if_neg hg] at h5; cases h5)] at h5
-          obtain ⟨c, _, hc⟩ := (mapM_some h5).2 t' h6
-          obtain ⟨j, hj, hk⟩ := Option.bind_eq_some_iff.mp hc
-          cases j <;> cases hk
-          exact (hP.of_look hj).1
-        · intro t' h6
-          obtain ⟨c, h7, hc⟩ := List.mem_filterMap.mp h6
-          obtain ⟨j, hj, hk⟩ := Option.bind_eq_some_iff.mp hc
-          cases j <;> cases hk
-          have ⟨h8, h9⟩ := hP.of_look hj
-          have h9 : t'.name = c := h9
-          refine ⟨h8, ?_⟩
-          simp only [RawBlock.names, RawBlock.nnested, hn, hnn, List.mem_append]
-          exact .inr (h9 ▸ h7)
-      · cases h1; cases h2
-    | _ => cases h1; cases h2
-  · cases h
+  obtain ⟨t, _, rfl, H⟩ := hP.holding h
+  refine ⟨?_, H.type, fun k hk => ?_, fun r hr => ?_⟩
+  · exact List.mem_append_left _ (List.mem_append_left _ (List.mem_map_of_mem (List.mem_of_head? H.head)))
+  · obtain ⟨c, _, h⟩ := (mapM_some H.ctors).2 k hk; exact (hP.of_look (Info.ctor?_eq.mp h)).1
+  · obtain ⟨c, h1, h⟩ := List.mem_filterMap.mp (H.recs ▸ hr)
+    obtain ⟨h2, rfl⟩ := hP.of_look (Info.recursor?_eq.mp h)
+    exact ⟨h2, List.mem_append_right _ (by rw [H.names, RawBlock.nnested, H.head]; exact h1)⟩
 
 theorem own_name {x : Name × RawDecl} (h : x ∈ Φ.lines) : x.1 ∈ x.2.declares x.1 := by
   obtain ⟨c, d⟩ := x
-  cases d with
-  | block b => exact (hP.block h).1
-  | quot =>
-    rcases (hP.mem_lines).mp h with ⟨i, hi, ls, h1, h2⟩ | ⟨_, h⟩
-    · cases i with
-      | plain c' d p =>
-        cases h1
-        simp only [List.mem_singleton, Prod.mk.injEq] at h2
-        obtain ⟨d', hd, h3⟩ := List.mem_flatMap.mp (File.mem_safe.mp hi)
-        have := Decl.infos_statement h3
-        rw [← h2.2] at this
-        cases this
-      | type t =>
-        simp only [Info.lines] at h1
-        split at h1
-        · obtain ⟨b', h3, rfl⟩ := Option.map_eq_some_iff.mp h1
-          simp at h2
-        · cases h1; cases h2
-      | _ => cases h1; cases h2
-    · cases h
-      simp [RawDecl.declares, quotNames]
-  | _ => simp [RawDecl.declares]
+  cases hP.source h with
+  | plain _ h => have := Decl.infos_statement h; cases d <;> first | exact .head _ | cases this
+  | block => exact (hP.block h).1
+  | quot => exact .head _
 
 theorem decl_iff {c : Name} {d : RawDecl} : Φ.decl c = some d ↔ (c, d) ∈ Φ.lines := Table.decl_iff_of hP.own_name
 
@@ -352,8 +265,7 @@ theorem plain {c : Const} {d : RawDecl} {p : Option Tree} (h : .plain c d p ∈ 
     Φ.decl c.name = some d ∧ f.proof c.name = p := by
   refine ⟨hP.decl_iff.mpr (hP.mem_lines.mpr (.inl ⟨_, h, _, rfl, .head _⟩)), ?_⟩
   have := hP.look_of_mem h
-  simp only [Info.name, Info.const] at this
-  simp [File.proof, this]
+  grind [Info.const, proof]
 
 end File.IsTable
 
@@ -375,23 +287,17 @@ theorem typeOf {i : Info} (h : i ∈ f.safe) :
         rcases hm with (⟨t, h3, rfl⟩ | ⟨t, h3, rfl⟩) | ⟨t, h3, rfl⟩
         · rw [← hP.unique (ht t h3) h hn]
           refine ⟨rfl, ?_⟩
-          simp only [RawBlock.names, List.mem_append, List.mem_map]
-          exact .inl (.inl ⟨t, h3, rfl⟩)
+          grind [RawBlock.names]
         · rw [← hP.unique (hc t h3) h hn]
           refine ⟨rfl, ?_⟩
-          simp only [RawBlock.names, List.mem_append, List.mem_map]
-          exact .inl (.inr ⟨t, h3, rfl⟩)
+          grind [RawBlock.names]
         · rw [← hP.unique (hr t h3).1 h hn]
           exact ⟨rfl, (hr t h3).2⟩
       obtain ⟨m, hm, hn⟩ := List.mem_map.mp h2
       have hh : Φ.home i.name = q := Φ.home_of_mem h1 (hn ▸ (key m hm hn).2)
       unfold Table.typeOf
       rw [hh, hP.decl_iff.mpr h1]
-      cases h3 : b.members.find? fun x => decide (x.name = i.name) with
-      | none => exact absurd hn (by simpa using List.find?_eq_none.mp h3 m hm)
-      | some y =>
-        rw [← (key y (List.mem_of_find?_eq_some h3) (by simpa using List.find?_some h3)).1]
-        simp [h3]
+      cases h3 : b.members.find? fun x => decide (x.name = i.name) <;> grind
     | _ => cases h2
   cases i with
   | plain c d p =>
@@ -408,10 +314,7 @@ theorem typeOf {i : Info} (h : i ∈ f.safe) :
     have h2 : (`Quot, .quot) ∈ Φ.lines :=
       hP.mem_lines.mpr (.inr ⟨List.ne_nil_of_mem hq, rfl⟩)
     have h3 : c.name ∈ quotNames := by
-      simp only [quotType] at h1
-      simp only [quotNames]
-      repeat' split at h1
-      all_goals simp_all
+      grind [quotType, quotNames]
     show Φ.typeOf c.name = _
     unfold Table.typeOf
     rw [Φ.home_of_mem h2 h3, hP.decl_iff.mpr h2]
@@ -420,24 +323,8 @@ theorem typeOf {i : Info} (h : i ∈ f.safe) :
 
 theorem of_axiom {c : Name} {ps : List Name} {A : Tree} (h : Φ.decl c = some (.axiom ps A)) :
     .axiom ⟨c, ps, A⟩ false ∈ f.decls := by
-  rcases hP.mem_lines.mp (hP.decl_iff.mp h) with ⟨i, hi, ls, h1, h2⟩ | ⟨_, h⟩
-  · cases i with
-    | plain c' d p =>
-      cases h1
-      simp only [List.mem_singleton, Prod.mk.injEq] at h2
-      obtain ⟨rfl, rfl⟩ := h2
-      obtain ⟨d', hd, h3⟩ := List.mem_flatMap.mp (File.mem_safe.mp hi)
-      cases d' <;> simp [Decl.infos] at h3
-      obtain ⟨rfl, rfl, ⟨rfl, rfl⟩, _⟩ := h3
-      exact hd
-    | type t =>
-      simp only [Info.lines] at h1
-      split at h1
-      · obtain ⟨b', h3, rfl⟩ := Option.map_eq_some_iff.mp h1
-        simp at h2
-      · cases h1; cases h2
-    | _ => cases h1; cases h2
-  · cases h
+  cases hP.source (hP.decl_iff.mp h) with
+  | @plain d _ _ _ hd h => cases d <;> simp [Decl.infos] at h; simp_all
 
 end Passed
 

@@ -36,9 +36,7 @@ theorem decl_home {a : Name} {ps : List Name} {T v : Tree} (h : Φ.decl a = some
 
 theorem noDef_type {n : Name} {b : RawBlock} (hd : Φ.decl c = some (.block b)) (hn : n ∈ b.typeNames) : NoDef Φ n := fun ps T v h => by
   have h1 := home_type hd hn
-  rw [decl_home h] at h1
-  subst h1
-  cases hd.symm.trans h
+  grind [decl_home]
 
 /-- Every constant of the term is one of `E`, with as many levels as it takes. -/
 abbrev Kn (E : LeanRules.Env) (t : Term) : Prop := t.All { const := fun c ls => ∃ d ∈ E.consts, d.name = c ∧ ls.length = d.univs }
@@ -63,14 +61,13 @@ theorem def_value {a : Name} {ls : List Level} (h : Kn E (.const a ls)) {qs : Li
   obtain ⟨X, h4⟩ := T.defs a hD qs A v hd
   have h5 : (⟨a, qs.length, X⟩ : LeanRules.Const) ∈ E.consts := List.mem_flatMap.2 ⟨_, h4, .head _⟩
   have h6 : d = ⟨a, qs.length, X⟩ := by
-    have nd : (E.consts.map (·.name)).Nodup := match T.books.wf.choose_spec with | .nil => .nil | .cons _ _ h => h
+    have nd := T.ok.nodup
     obtain ⟨i, hi⟩ := List.getElem?_of_mem h1
     obtain ⟨j, hj⟩ := List.getElem?_of_mem h5
     have := (List.Nodup.getElem?_inj (i := i) (j := j) (by simpa using (List.getElem?_eq_some_iff.1 hi).1) nd).1 (by simp [hi, hj, h2])
-    subst this
-    exact Option.some.inj (hi.symm.trans hj)
+    grind
   have h7 : (⟨qs.length, .const a (Level.params qs.length), tm qs v⟩ : LeanRules.Eqn) ∈ E.eqns := List.mem_flatMap.2 ⟨_, h4, .head _⟩
-  exact ⟨h3.trans (by rw [h6]), (T.books.closed.eqn _ h7).2, (T.books.levels.eqn _ h7).2⟩
+  exact ⟨h3.trans (by rw [h6]), (T.ok.closed.eqn _ h7).2, (T.ok.eqn_cnt h7).2⟩
 
 theorem step_tm {t u : Tree} (h : t.HeadStep Φ u) : Kn E (tm ps t) → HStep Φ (tm ps t) (tm ps u) ∧ Kn E (tm ps u) := by
   have put {b a : Tree} : tm ps (b.put (argsAt [a]) 0) = (tm ps b).inst (tm ps a) := by rw [tm_put0, tm_args]; rfl
@@ -96,8 +93,7 @@ theorem noConst_of {t : Term} (h : Kn E t) : NoConst r.typeNames t :=
 theorem goes_leads {m k : Nat} {t : Tree} {φ : DForm} (h : t.Goes Φ m k φ) : Kn E (tm ps t) → Leads Φ r.typeNames m k (tm ps t) (formOf ps m k φ) := by
   have low {k : Nat} {A : Tree} (h : A.Free (nUp k (· < m))) : (lower m k (tm ps A)).shift m k = tm ps A := lower_shift fun i hi => by
     have := h i hi
-    simp only [nUp, not_and] at this
-    omega
+    grind [nUp]
   induction h with
   | free h =>
     intro hc'
@@ -133,53 +129,10 @@ structure BlockLeads (Φ : Table) (B : Block) : Prop where
   closes : Shuts Φ (arity Φ) B.fams.length (TE.clo B)
   field : ∀ f ∈ B.fams, ∀ C ∈ f.ctors, ∀ (j : Nat) a, C.fields[j]? = some a → Leads Φ B.names B.fams.length j a.type a.recur
 
-variable (Φ) in
-/-- The blocks of `V` are those that the file has for its constants, spelled as there. -/
-structure BlocksOf (V : LeanRules.Env) : Prop where
-  body : ∀ a b, (∃ k ∈ V.consts, Φ.home k.name = a) → Φ.decl a = some (.block b) → ∃ B : Block, .induct B ∈ V ∧ Body b B
-  back : ∀ B : Block, .induct B ∈ V → ∃ a b, (∃ k ∈ V.consts, Φ.home k.name = a) ∧ Φ.decl a = some (.block b) ∧ Body b B
-  leads : ∀ B : Block, .induct B ∈ V → BlockLeads Φ B
-  one : ∀ B : Block, .induct B ∈ V → ∀ k ∈ (Decl.induct B).consts, ∀ k' ∈ (Decl.induct B).consts, Φ.home k.name = Φ.home k'.name
-
-theorem BlocksOf.nil : BlocksOf Φ ([]) := ⟨fun _ _ h => (nomatch h.choose_spec.1), nofun, nofun, nofun⟩
-
-section
-variable {V : LeanRules.Env} (K : BlocksOf Φ V) {d : LeanRules.Decl} {q : Name}
-include K
-
-/-- A declaration that is no block. -/
-theorem BlocksOf.skip (hq : ∀ k ∈ d.consts, Φ.home k.name = q) (hn : ∀ b, Φ.decl q ≠ some (.block b)) (hd : ∀ B, d ≠ .induct B) : BlocksOf Φ (d :: V) where
-  body a b h hb := by
-    obtain ⟨k, hk, rfl⟩ := h
-    rcases List.mem_append.1 hk with h | h
-    · exact absurd (hq k h ▸ hb) (hn b)
-    · exact (K.body _ b ⟨k, h, rfl⟩ hb).imp fun _ h => ⟨.tail _ h.1, h.2⟩
-  back B h := by
-    rcases List.mem_cons.1 h with h | h
-    · exact absurd h.symm (hd B)
-    · exact (K.back B h).imp fun _ => .imp fun _ h => ⟨h.1.imp fun _ h => ⟨List.mem_append_right _ h.1, h.2⟩, h.2⟩
-  leads B h := (List.mem_cons.1 h).elim (fun h => absurd h.symm (hd B)) (K.leads B)
-  one B h := (List.mem_cons.1 h).elim (fun h => absurd h.symm (hd B)) (K.one B)
-
-theorem BlocksOf.block {B : Block} {b : RawBlock} (hq : ∀ k ∈ (Decl.induct B).consts, Φ.home k.name = q) (ne : ∃ k, k ∈ (Decl.induct B).consts) (hd : Φ.decl q = some (.block b))
-    (h : Body b B) (l : BlockLeads Φ B) : BlocksOf Φ (.induct B :: V) where
-  body a b' h' hb := by
-    obtain ⟨k, hk, rfl⟩ := h'
-    rcases List.mem_append.1 hk with h1 | h1
-    · rw [hq k h1, hd] at hb; cases hb; exact ⟨B, .head _, h⟩
-    · exact (K.body _ b' ⟨k, h1, rfl⟩ hb).imp fun _ h => ⟨.tail _ h.1, h.2⟩
-  back B' h' := by
-    rcases List.mem_cons.1 h' with e | h'
-    · cases e; exact ⟨q, b, ne.imp fun k h => ⟨List.mem_append_left _ h, hq k h⟩, hd, h⟩
-    · exact (K.back B' h').imp fun _ => .imp fun _ h => ⟨h.1.imp fun _ h => ⟨List.mem_append_right _ h.1, h.2⟩, h.2⟩
-  leads B' h' := (List.mem_cons.1 h').elim (fun e => by cases e; exact l) (K.leads B')
-  one B' h' := (List.mem_cons.1 h').elim (fun e => by cases e; exact fun k hk k' hk' => (hq k hk).trans (hq k' hk').symm) (K.one B')
-end
-
 theorem arity_type {n : Name} {b : RawBlock} (hd : Φ.decl c = some (.block b)) (hn : n ∈ b.typeNames) : arity Φ n = b.nparams := by
   simp [arity, Table.typeRecord, home_type hd hn, hd, hn]
 
-theorem blockLeads_ok (T : Built Φ E D) (hd : Φ.decl c = some (.block r)) (hc : c ∉ D) (H : Delivered (rules Φ E) D c r S F Ms Gs) :
+theorem blockLeads_ok {Ht : Name → Nat} {M : Nat} (Q : Seen Φ Ht M E D c r S F Ms Gs) :
     BlockLeads Φ (blockOf Φ r S F) where
   closes := by
     constructor
@@ -187,48 +140,38 @@ theorem blockLeads_ok (T : Built Φ E D) (hd : Φ.decl c = some (.block r)) (hc 
       have h1 := List.getElem?_eq_getElem (l := (blockOf Φ r S F).fams) (i := (blockOf Φ r S F).fams.length - 1 - i) (by omega)
       generalize (blockOf Φ r S F).fams[(blockOf Φ r S F).fams.length - 1 - i]'_ = f at h1
       simp only [TE.clo, h1, hi, ite_true]
-      rcases fams_from H h1 with ⟨_, _, h2, h3, h4, -⟩ | ⟨g, s, J, h2, h3, hJ, -, h6, hs, h8, -⟩
+      rcases fams_from Q.rules h1 with ⟨_, _, h2, h3, h4, -⟩ | ⟨g, s, J, h2, h3, hJ, -, h6, hs, h8, -⟩
       · have ht := List.getElem?_eq_getElem h3
         have hn : f.name ∈ r.typeNames := by
           rw [h4]; simp only [famOf, DSkel.typeAt, DSkel.record, List.getD_eq_getElem?_getD, ht, Option.getD_some]
           exact List.mem_map_of_mem (List.getElem_mem _)
         have ho : f.outer = none := by rw [h4]; rfl
-        refine ⟨f.name, _, _, by rw [Family.at, ho], ?_, noDef_type hd hn⟩
-        rw [arity_type hd hn, H.facts.record.nparams]
+        refine ⟨f.name, _, _, by rw [Family.at, ho], ?_, noDef_type Q.decl hn⟩
+        rw [arity_type Q.decl hn, Q.rules.facts.record.nparams]
         simp [vars, blockOf]
-      · obtain ⟨b', B₀, gF, t, A, P⟩ := place T H hJ hs
+      · obtain ⟨b', B₀, gF, t, A, P⟩ := place Q.built Q.rules hJ hs
         have hn : f.name ∈ b'.typeNames := by
           rw [h8]; simp only [famOf, DSkel.typeAt, h6, P.record, List.getD_eq_getElem?_getD, P.type, Option.getD_some]
           exact List.mem_map_of_mem (List.mem_of_getElem? P.type)
         have ho : f.outer = some (J.levels.map (lv r.params), J.params.map fun t => (tm r.params t).instMany (selves r S)) := by rw [h8]; rfl
         refine ⟨f.name, _, _, by rw [Family.at, ho], ?_, noDef_type P.decl hn⟩
         rw [arity_type P.decl hn, List.length_map, P.nparams, P.body.nparams]
-    · intro i
-      simp only [TE.clo, show ¬ (blockOf Φ r S F).fams.length + i < (blockOf Φ r S F).fams.length by omega, ite_false, Nat.add_sub_cancel_left]
-      split <;> rfl
+    grind [TE.clo]
   field f hf C hC j a hj := by
     obtain ⟨p, hf⟩ := List.getElem?_of_mem hf
-    have K := T.books
-    obtain ⟨k, o, a', e, h1, rfl⟩ := fams_get H hf
-    obtain ⟨i, q, G, h2, h3, rfl⟩ := ctor_get H h1 hC
-    have h4 := H.flatGroups.own
+    have K := Q.built.ok
+    have h9 := ((Q.ctor hf hC).fields j a hj).typed
+    have hΓ := Q.ctorCtx hf hC (Nat.le_of_lt (List.getElem?_eq_some_iff.1 hj).1)
+    obtain ⟨k, o, a', e, h1, rfl⟩ := fams_get Q.rules hf
+    obtain ⟨i, q, G, h2, h3, rfl⟩ := ctor_get Q.rules h1 hC
+    have h4 := Q.rules.flatGroups.own
     obtain ⟨φ, h5, h6, h7, h7'⟩ := h4 p i G h3
     have h5 : formsAt F.forms p i = some φ := h5
     simp only [ctorOf, List.getElem?_mapIdx, Option.map_eq_some_iff] at hj
     obtain ⟨t, ht, rfl⟩ := hj
     have hφ := List.getElem?_eq_getElem (h6 ▸ (List.getElem?_eq_some_iff.1 ht).1)
-    obtain ⟨l, -, -, l3⟩ := H.flatTyping.fields p i G j t h3 ht
-    have h8 := ctxCnt_append K.levels (As := G.fields.take j) (base_cnt K H) fun i' A hA => by
-      have h5 := List.getElem?_take ▸ hA
-      split at h5
-      · next h6 =>
-        obtain ⟨l, -, -, h7⟩ := H.flatTyping.fields p i G i' A h3 h5
-        rw [List.take_take, Nat.min_eq_left (Nat.le_of_lt h6)]
-        exact ⟨_, h7⟩
-      · cases h5
-    rw [own_names H, fams_length H]
-    have := goes_leads (ps := r.params) T hd hc (H.goes p i G φ j t _ h3 h5 ht hφ) (kn_of_cnt (hasType_cnt K.levels h8 l3).1)
-    simp only [h5, Option.getD_some, hφ, Option.bind_some]
-    exact this
+    rw [own_names Q.rules, fams_length Q.rules]
+    have := goes_leads (ps := r.params) Q.built Q.decl Q.new (Q.rules.goes p i G φ j t _ h3 h5 ht hφ) (kn_of_cnt (K.cnt hΓ h9).1)
+    grind
 
 end Soulgem.Conn

@@ -76,49 +76,29 @@ include H
 /-- The type of a constructor of the block, over a variable for each family, is the text of the second block. -/
 theorem openCtor_eq {p i : Nat} {q : Soulgem.Ctor} {G : DCtor} (hG : DGroup.ctor ⟨F.own, F.ctors⟩ p i = some G) :
     (blockOf Φ r S F).openCtor p (ctorOf r F p i q G) = tm r.params (F.ctorTree p G) := by
-  have h4 := H.flatGroups.own
-  obtain ⟨φ, -, h6, -, h7⟩ := h4 p i G hG
-  have hR := base_roles (F := F) (C := G) h6 (Nat.le_refl _)
-  have h10 : ∀ t ∈ G.targets, (lower F.own.length G.fields.length (tm r.params t)).shift F.own.length G.fields.length = tm r.params t := fun t ht =>
-    lower_shift (hR.free (fun _ h => h) (h7 t ht).2)
-  have e : (blockOf Φ r S F).occurrence G.fields.length ([]) p (ctorOf r F p i q G).indices =
-      tm r.params ((Tree.bvar (G.fields.length + (F.own.length - 1 - p))).apps G.targets) := by
-    rw [Block.occurrence, fams_length H, tm_apps]
-    simp only [Tele.shift, List.mapIdx_nil, pis, List.foldr_nil, List.length_nil, Nat.zero_add, Nat.add_zero, ctorOf, List.map_map, tm]
-    exact congrArg _ (List.map_congr_left h10)
   have h1 : (ctorOf r F p i q G).fields.map (·.type) = G.fields.map (tm r.params) := by
     refine List.ext_getElem? fun j => ?_
     simp only [ctorOf, List.getElem?_map, List.getElem?_mapIdx, Option.map_map]; rfl
-  rw [Block.openCtor, h1, show (ctorOf r F p i q G).fields.length = G.fields.length by simp [ctorOf], e, DSkel.ctorTree, Port.tm_foldr .pi]
+  rw [Block.openCtor, h1, show (ctorOf r F p i q G).fields.length = G.fields.length by simp [ctorOf], target_eq H hG, DSkel.ctorTree, Port.tm_foldr .pi]
   rfl
 
-theorem openCtor_shown (T : Built Φ E D) {p : Nat} {f : Family} (hf : (blockOf Φ r S F).fams[p]? = some f) {C : LeanRules.Ctor} (hC : C ∈ f.ctors) :
+omit H in
+theorem openCtor_shown {Ht : Name → Nat} {M : Nat} (Q : Seen Φ Ht M E D c r S F Ms Gs) {p : Nat} {f : Family} (hf : (blockOf Φ r S F).fams[p]? = some f) {C : LeanRules.Ctor} (hC : C ∈ f.ctors) :
     LeanRules.ShownCtor E (· < (blockOf Φ r S F).fams.length) ((blockOf Φ r S F).openCtor p C) := by
-  have K := T.books
-  have w := ctor_walk T H hf hC
-  obtain ⟨k, o, a, e, h1, rfl⟩ := fams_get H hf
-  obtain ⟨i, q, G, h2, h3, rfl⟩ := ctor_get H h1 hC
-  have cx : ∀ j, CtxCnt E r.params.length (ctxOf r.params (F.base.trees ++ G.fields.take j)) := fun j => ctxCnt_append K.levels (base_cnt K H) fun i' A hA => by
-    have h5 := List.getElem?_take ▸ hA
-    split at h5
-    · next h6 =>
-      obtain ⟨l, -, -, h7⟩ := H.flatTyping.fields p i G i' A h3 h5
-      rw [List.take_take, Nat.min_eq_left (Nat.le_of_lt h6)]
-      exact ⟨_, h7⟩
-    · cases h5
-  have key : Kn E ((blockOf Φ r S F).openCtor p (ctorOf r F p i q G)) := by
-    refine all_pis.2 ⟨fun A hA => ?_, ?_⟩
-    · obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hA
-      obtain ⟨j, hj⟩ := List.getElem?_of_mem ha
-      have := w.typed j a hj
-      rw [ctorCtx_eq H] at this
-      exact kn_of_cnt (hasType_cnt K.levels (cx j) this).1
-    · have := w.target
-      rw [ctorCtx_eq H] at this
-      exact kn_of_cnt (hasType_cnt K.levels (cx _) this).1
-  rw [openCtor_eq H h3] at key ⊢
-  rw [fams_length H]
-  exact shownCtor_tm T (H.flatCtors p i G h3).2 key
+  have w := Q.ctor hf hC
+  have kn {j : Nat} {t T : Term} (hj : j ≤ C.fields.length) (h : HasType E r.params.length ((blockOf Φ r S F).ctorCtx C j) t T) : Kn E t :=
+    kn_of_cnt (Q.built.ok.cnt ((Q.ctorCtx hf hC hj)) h).1
+  have key : Kn E ((blockOf Φ r S F).openCtor p C) := by
+    refine all_pis.2 ⟨fun A hA => ?_, kn (Nat.le_refl _) w.target⟩
+    obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hA
+    obtain ⟨j, hj⟩ := List.getElem?_of_mem ha
+    exact kn (Nat.le_of_lt (List.getElem?_eq_some_iff.1 hj).1) (w.fields j a hj).typed
+  obtain ⟨k, o, a, e, h1, rfl⟩ := fams_get Q.rules hf
+  obtain ⟨i, q, G, h2, h3, rfl⟩ := ctor_get Q.rules h1 hC
+  rw [openCtor_eq Q.rules h3] at key ⊢
+  rw [fams_length Q.rules]
+  exact shownCtor_tm Q.built (Q.rules.flatCtors p i G h3).2 key
+
 end
 
 end Soulgem.Conn

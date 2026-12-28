@@ -32,59 +32,47 @@ def runOk (pl : List (List Name × Nat)) (gs : List (Nat × Nat × Nat)) (d : Du
       ([`Nat.zero] :: [`Nat.succ] :: d.items.map Item.names).all fun ns => rests.testBit (dutyBit pl ns)
   | none => false
 
-theorem Tab.tells {T : Tab} {once : Bool} {pl : List (List Name × Nat)} {gs : List (Nat × Nat × Nat)} {ji jr : List Nat} (hf : T.fits = true)
-    (hi : decide ((T.itemsFrom none T.items).map (fun is => ji.filterMap (is[·]?)) = some (allItems markers once)) = true)
-    (hr : decide (T.rowsFrom T.rows = some (((jr.filterMap ((ownRows once)[·]?)).map (·.2)).map rawRow)) = true)
-    (hj : ((List.range (ownRows once).length).all fun i => jr.any (Nat.beq i)) = true)
-    (hp : decide ((T.itemsFrom none T.items).map (fun is => is.map fun i => dutyBit pl i.names) = some (places 0 T.items)) = true)
-    (hs : ((places 0 T.items).all fun p => Nat.blt p 64) = true) (hd : ((duties markers once).all fun d => Nat.blt (dutyBit pl d.of) 64) = true)
-    (hg : ((jr.filterMap ((ownRows once)[·]?)).zipIdx.all fun x => runOk pl gs x.1.1 x.2) = true)
-    (hh : decide ((T.ents.drop 1).take 9 = holeEnts) = true) : ∃ is own, T.Tells pl gs once is own := by
-  obtain ⟨is, e, h⟩ := Option.map_eq_some_iff.mp (of_decide_eq_true hi)
-  have hp := of_decide_eq_true hp
-  rw [e] at hp
-  have hp : is.map (fun i => dutyBit pl i.names) = places 0 T.items := Option.some.inj hp
-  have mem : ∀ x ∈ jr.filterMap ((ownRows once)[·]?), x ∈ ownRows once := fun x hm => by
-    obtain ⟨k, -, h⟩ := List.mem_filterMap.mp hm
-    exact List.mem_of_getElem? h
-  refine ⟨is, _, hf, e, of_decide_eq_true hr, fun i hm => ?_, hp.symm, ⟨fun i hm => ?_, fun d hm => Nat.blt_eq.mp (List.all_eq_true.mp hd d hm)⟩,
-    fun x hm => mem_ownRows.mp (mem x hm), fun d h1 r h2 => ?_, fun k hk => ?_, of_decide_eq_true hh⟩
-  · rw [← h] at hm
-    obtain ⟨k, -, h⟩ := List.mem_filterMap.mp hm
-    exact List.mem_of_getElem? h
-  · exact Nat.blt_eq.mp (List.all_eq_true.mp hs _ (hp ▸ List.mem_map_of_mem (f := fun i => dutyBit pl i.names) hm))
-  · obtain ⟨k, hk, e⟩ := List.getElem_of_mem ((mem_ownRows (x := (d, r))).mpr ⟨h1, h2⟩)
-    obtain ⟨j, h1, h2⟩ := List.any_eq_true.mp (List.all_eq_true.mp hj k (List.mem_range.mpr hk))
-    exact List.mem_filterMap.mpr ⟨k, Nat.eq_of_beq_eq_true h2 ▸ h1, e ▸ List.getElem?_eq_getElem hk⟩
-  · have := List.all_eq_true.mp hg _ (List.mk_mem_zipIdx_iff_getElem?.mpr (List.getElem?_eq_getElem hk))
-    unfold runOk at this
-    split at this
-    · next rests own e =>
-      obtain ⟨h1, h2⟩ := Bool.and_eq_true _ _ ▸ this
-      exact ⟨rests, e.trans (by rw [Nat.eq_of_beq_eq_true h1]), List.all_eq_true.mp h2⟩
-    · cases this
+theorem runOk.spec {pl : List (List Name × Nat)} {gs : List (Nat × Nat × Nat)} {d : Duty} {k : Nat} (h : runOk pl gs d k = true) :
+    ∃ rests, pickAt gs k = some (rests, dutyBit pl d.of) ∧ ∀ ns ∈ [`Nat.zero] :: [`Nat.succ] :: d.items.map Item.names, rests.testBit (dutyBit pl ns) = true := by
+  unfold runOk at h
+  split at h
+  · next rests own e =>
+    rw [Bool.and_eq_true] at h
+    exact ⟨rests, e.trans (by rw [Nat.eq_of_beq_eq_true h.1]), List.all_eq_true.mp h.2⟩
+  · cases h
 
-theorem fitsA : (tabU.append tabA).fits = true := by kernel_rfl
-theorem itemsA_eq : decide (((tabU.append tabA).itemsFrom none (tabU.append tabA).items).map (fun is => itemsA.filterMap (is[·]?)) = some (allItems markers true)) = true := by
-  kernel_rfl
-theorem rowsA_eq : decide ((tabU.append tabA).rowsFrom (tabU.append tabA).rows = some (((rowsA.filterMap ((ownRows true)[·]?)).map (·.2)).map rawRow)) = true := by kernel_rfl
-theorem placesA_eq : decide (((tabU.append tabA).itemsFrom none (tabU.append tabA).items).map (fun is => is.map fun i => dutyBit dutyPlaces i.names) =
-    some (Tab.places 0 (tabU.append tabA).items)) = true := by kernel_rfl
-theorem runsA_eq : ((rowsA.filterMap ((ownRows true)[·]?)).zipIdx.all fun x => runOk dutyPlaces rowRests x.1.1 x.2) = true := by kernel_rfl
+/-- The table has every item and every row, each with the place of its duty. -/
+def Tab.says (T : Tab) (pl : List (List Name × Nat)) (gs : List (Nat × Nat × Nat)) (once : Bool) : Bool :=
+  match T.itemsFrom none T.items, T.rowsFrom T.rows with
+  | some is, some rs =>
+    let own := (rowsIn once).filterMap ((ownRows once)[·]?)
+    T.fits && decide ((itemsIn once).filterMap (is[·]?) = allItems markers once) && decide (places 0 T.items = is.map fun i => dutyBit pl i.names) &&
+      is.all (fun i => Nat.blt (dutyBit pl i.names) 64) && (duties markers once).all (fun d => Nat.blt (dutyBit pl d.of) 64) &&
+      decide (rs = (own.map (·.2)).map rawRow) && (List.range (ownRows once).length).all (fun i => (rowsIn once).any (Nat.beq i)) &&
+      own.zipIdx.all (fun x => runOk pl gs x.1.1 x.2) && decide ((T.ents.drop 1).take 9 = holeEnts)
+  | _, _ => false
 
-theorem tellsA : ∃ is own, (tabU.append tabA).Tells dutyPlaces rowRests true is own :=
-  Tab.tells fitsA itemsA_eq rowsA_eq (by kernel_rfl) placesA_eq (by kernel_rfl) (by kernel_rfl) runsA_eq (by kernel_rfl)
+theorem Tab.tells {T : Tab} {once : Bool} {pl : List (List Name × Nat)} {gs : List (Nat × Nat × Nat)} (h : T.says pl gs once = true) :
+    ∃ is own, T.Tells pl gs once is own := by
+  unfold Tab.says at h
+  split at h
+  · next is rs hi hr =>
+    simp only [Bool.and_eq_true, List.all_eq_true, List.any_eq_true, decide_eq_true_eq, Nat.blt_eq] at h
+    obtain ⟨⟨⟨⟨⟨⟨⟨⟨hf, ha⟩, hp⟩, hs⟩, hd⟩, hw⟩, ho⟩, hg⟩, hh⟩ := h
+    refine ⟨is, _, hf, hi, hr.trans (congrArg some hw), fun i hm => ?_, hp, ⟨hs, hd⟩, fun x hm => ?_, fun d h1 r h2 => ?_, fun k hk => ?_, hh⟩
+    · obtain ⟨k, -, h⟩ := List.mem_filterMap.mp (ha ▸ hm)
+      exact List.mem_of_getElem? h
+    · obtain ⟨_, -, h⟩ := List.mem_filterMap.mp hm
+      exact mem_ownRows.mp (List.mem_of_getElem? h)
+    · obtain ⟨k, hk, e⟩ := List.getElem_of_mem (mem_ownRows (x := (d, r)) |>.mpr ⟨h1, h2⟩)
+      obtain ⟨j, hj, h⟩ := ho k (List.mem_range.mpr hk)
+      exact List.mem_filterMap.mpr ⟨k, Nat.eq_of_beq_eq_true h ▸ hj, e ▸ List.getElem?_eq_getElem hk⟩
+    · exact runOk.spec (hg _ (List.mk_mem_zipIdx_iff_getElem?.mpr (List.getElem?_eq_getElem hk)))
+  · cases h
 
-theorem fitsB : (tabU.append tabB).fits = true := by kernel_rfl
-theorem itemsB_eq : decide (((tabU.append tabB).itemsFrom none (tabU.append tabB).items).map (fun is => itemsB.filterMap (is[·]?)) = some (allItems markers false)) = true := by
-  kernel_rfl
-theorem rowsB_eq : decide ((tabU.append tabB).rowsFrom (tabU.append tabB).rows = some (((rowsB.filterMap ((ownRows false)[·]?)).map (·.2)).map rawRow)) = true := by kernel_rfl
-theorem placesB_eq : decide (((tabU.append tabB).itemsFrom none (tabU.append tabB).items).map (fun is => is.map fun i => dutyBit dutyPlaces i.names) =
-    some (Tab.places 0 (tabU.append tabB).items)) = true := by kernel_rfl
-theorem runsB_eq : ((rowsB.filterMap ((ownRows false)[·]?)).zipIdx.all fun x => runOk dutyPlaces rowRests x.1.1 x.2) = true := by kernel_rfl
+theorem tellsA : ∃ is own, (tabU.append tabA).Tells dutyPlaces rowRests true is own := Tab.tells (by kernel_rfl)
 
-theorem tellsB : ∃ is own, (tabU.append tabB).Tells dutyPlaces rowRests false is own :=
-  Tab.tells fitsB itemsB_eq rowsB_eq (by kernel_rfl) placesB_eq (by kernel_rfl) (by kernel_rfl) runsB_eq (by kernel_rfl)
+theorem tellsB : ∃ is own, (tabU.append tabB).Tells dutyPlaces rowRests false is own := Tab.tells (by kernel_rfl)
 
 theorem tabs_like : (tabU.append tabA).Like (tabU.append tabB) := ⟨by kernel_rfl, by kernel_rfl, by kernel_rfl, by kernel_rfl⟩
 

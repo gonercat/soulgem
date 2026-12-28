@@ -19,12 +19,7 @@ open Port (tm lv)
 variable {ps : List Name}
 
 theorem hasVar_reads {t : Tree} : ∀ {i : Nat}, (tm ps t).hasVar i = true ↔ t.reads i := by
-  induction t with
-  | atom | sort | const | lit => intro i; simp [tm, hasVar, Tree.reads]
-  | bvar j => intro i; simp only [tm, hasVar, Tree.reads, beq_iff_eq]; exact eq_comm
-  | app a b ha hb | lam a b ha hb | pi a b ha hb => intro i; simp only [tm, hasVar, Bool.or_eq_true, ha, hb, Tree.reads]
-  | letE a v b ha hv hb => intro i; simp only [tm, hasVar, Bool.or_eq_true, ha, hv, hb, Tree.reads, or_assoc]
-  | proj _ _ s ih => intro i; simp only [tm, hasVar, ih, Tree.reads]
+  induction t <;> grind [tm, hasVar, Tree.reads]
 
 theorem hasVars_iff {t : Tree} {n p : Nat} : (tm ps t).hasVars n p = true ↔ ∃ i < n, t.reads (p + i) := by
   simp [hasVars, hasVar_reads]
@@ -56,16 +51,7 @@ theorem heads_replaced {d m m' : Nat} {t : Tree} (h : RawBlock.Heads κ d t m m'
   | @old i g s _ h _ => exact ⟨rfl, i, (K.nested i).2 ⟨g, s, h⟩, rfl⟩
   | @new i s _ h => exact ⟨rfl, i, (K.nested i).2 ⟨_, s, h⟩, rfl⟩
   | @arg f a _ _ _ h2 ih =>
-    obtain ⟨h3, i, h4, h5⟩ := ih
-    refine ⟨?_, i, h4, h5⟩
-    have e : (Term.app (tm ps f) (tm ps a)).spine.1 = .var (d + i) := h5
-    have h6 : (tm ps a).hasVars r d = false := by
-      rw [Bool.eq_false_iff, ne_eq, hasVars_iff]
-      rintro ⟨j, hj, h7⟩
-      obtain ⟨g, s, h8⟩ := (K.nested j).1 hj
-      exact h2 j g s h7 h8
-    simp only [tm, Term.replaced, e, h3, h6]
-    simp [h4]
+    grind [tm, spine, hasVars_iff, Known.nested, replaced]
 
 /-- **What the scan accepts leaves no nested occurrence unreplaced.** -/
 theorem scans_replaced {d m m' : Nat} {t : Tree} (h : RawBlock.Scans find κ d t m m') : (tm ps t).replaced C n r d = true := by
@@ -84,16 +70,7 @@ theorem scans_replaced {d m m' : Nat} {t : Tree} (h : RawBlock.Scans find κ d t
     simp only [headed (ps := ps) g hh, List.nil_append]
     cases g with
     | const c us =>
-      simp only [tm]
-      have : (C.contains (c, (as.map (tm ps)).length) && (as.map (tm ps)).any (·.hasVars n d)) = false := by
-        rw [Bool.eq_false_iff, ne_eq, Bool.and_eq_true, List.contains_iff_mem, List.any_eq_true]
-        rintro ⟨h4, x, hx, h5⟩
-        obtain ⟨b, h6, h7⟩ := K.known _ _ h4
-        obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hx
-        obtain ⟨i, hi, h8⟩ := hasVars_iff.1 h5
-        rw [List.length_map] at h7
-        exact (K.family i).1 hi (F2 c us as b rfl h6 (Nat.le_of_eq h7) a (by rw [h7, List.take_length]; exact ha) i h8)
-      simp only [this]; rfl
+      grind [tm, Known.known, hasVars_iff, Known.family]
     | bvar j =>
       simp only [tm]
       have : ¬ (d ≤ j ∧ j < d + r) := fun ⟨h4, h5⟩ => by

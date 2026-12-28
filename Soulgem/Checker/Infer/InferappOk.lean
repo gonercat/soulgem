@@ -571,28 +571,27 @@ theorem inferapp_ok (ih : ∀ j < k, Infers B (IP X) j) : InferappSpec B (IP X) 
   have hv := hI.vsp
   have hat : ∀ t tt, G.term t = some tt → tt.atoms = ∅ := fun t tt h => ((O.hosts.get hI.tabs).term t tt h).1
   refine wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_set (wp_seq ?_))))))))))))))))
-  refine wp_loop (fun m₀ l => SI m G B m₀ G (n + 1) sp ∧ Chain m t (l 4) ∧ l 5 = spine m t (l 4) ∧ l 6 = rd m .nd (l 5) ∧
-    l 0 = t ∧ l 1 = n + 1 ∧ l 2 = sp ∧ l 3 = vsp m ∧ l 8 = sp ∧ l 10 = 2 ∧ l 11 = 0 ∧ l 16 = 0 ∧ vsp m + l 4 ≤ 2 ^ 31 ∧
-    ∀ j < l 4, rd m₀ .st (vsp m + j) = argOf (rd m .nd (spine m t j))) ?_ ?_ ?_
-  · refine ⟨.refl hI _ _, fun d hd => absurd hd (Nat.not_lt_zero d), ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, fun j hd => absurd hd (Nat.not_lt_zero j)⟩ <;>
+  refine wp_loop (fun m₀ l => ∃ d, SI m G B m₀ G (n + 1) sp ∧ Chain m t d ∧ l 5 = spine m t d ∧ l 6 = rd m .nd (l 5) ∧
+    l 0 = t ∧ l 1 = n + 1 ∧ l 2 = sp ∧ l 3 = vsp m ∧ l 8 = sp ∧ l 10 = 2 ∧ l 11 = 0 ∧ l 16 = 0 ∧ (l 4 = vsp m + d ∧ vsp m + d ≤ 2 ^ 31) ∧
+    ∀ j < d, rd m₀ .st (vsp m + j) = argOf (rd m .nd (spine m t j))) ?_ ?_ ?_
+  · refine ⟨0, .refl hI _ _, fun d hd => absurd hd (Nat.not_lt_zero d), ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ⟨?_, ?_⟩, fun j hd => absurd hd (Nat.not_lt_zero j)⟩ <;>
       first | rfl | exact hv
-  · rintro j - m₀ l ⟨S, hc, l5, l6, l0, l1, l2, l3, l8, l10, l11, l16, l4, cells⟩ h6
+  · rintro j - m₀ l ⟨d, S, hc, l5, l6, l0, l1, l2, l3, l8, l10, l11, l16, ⟨e4, l4⟩, cells⟩ h6
     evloc at h6
     refine wp_seq (wp_need fun h => ?_)
     evloc at h
-    have e1 : (vsp m + l 4) % 2 ^ 64 = vsp m + l 4 := by omega
-    have e2 : (l 4 + 1) % 2 ^ 64 = l 4 + 1 := by omega
-    rw [l3, e1] at h
-    have S₁ : SI m₀ G B (wr m₀ .st (vsp m + l 4) (argOf (rd m .nd (l 5)))) G (n + 1) sp :=
+    rw [e4] at h
+    have e2 : (vsp m + d + 1) % 2 ^ 64 = vsp m + (d + 1) := by omega
+    have S₁ : SI m₀ G B (wr m₀ .st (vsp m + d) (argOf (rd m .nd (l 5)))) G (n + 1) sp :=
       .of (st_step S.step.inv (by rw [S.step.vsp]; omega) (by omega)) (apart_wr (fun _ => by decide) fun h => by cases h) fun i _ _ => by
         rw [rd_wr_col (by decide)]
-    have hnd : ∀ a, rd (wr m₀ .st (vsp m + l 4) (argOf (rd m .nd (l 5)))) .nd a = rd m .nd a := fun a =>
+    have hnd : ∀ a, rd (wr m₀ .st (vsp m + d) (argOf (rd m .nd (l 5)))) .nd a = rd m .nd a := fun a =>
       (S.trans S₁ le rf).step.grow.fixed _ (by simp) a
     refine wp_seq (wp_store (wp_seq (wp_set (wp_seq (wp_set (wp_set ?_))))))
     simp only [argE, fnE]
     evloc
-    rw [l3, e1, e2, l6]
-    refine ⟨S.trans S₁ le rf, fun d hd => ?_, by rw [l5]; rfl, hnd _, l0, l1, l2, rfl, l8, l10, l11, l16, by omega, fun j hj => ?_⟩
+    rw [e4, e2, l6]
+    refine ⟨d + 1, S.trans S₁ le rf, fun d hd => ?_, by rw [l5]; rfl, hnd _, l0, l1, l2, l3, l8, l10, l11, l16, ⟨rfl, by omega⟩, fun j hj => ?_⟩
     · rcases Nat.lt_succ_iff_lt_or_eq.mp hd with hd | rfl
       · exact hc d hd
       · rw [← l5, ← l6]; exact h6
@@ -602,13 +601,17 @@ theorem inferapp_ok (ih : ∀ j < k, Infers B (IP X) j) : InferappSpec B (IP X) 
       · refine Eq.trans (?_ : _ = argOf (rd m .nd (l 5)) % 2 ^ 32) ?_
         · exact rd_wr_same ..
         · rw [l5]; exact Nat.mod_eq_of_lt (Nat.lt_trans (Nat.mod_lt _ (by decide)) (by decide))
-  rintro m₀ l ⟨S, hc, l5, l6, l0, l1, l2, l3, l8, l10, l11, l16, l4, cells⟩ h6
-  generalize hc' : l 4 = d at *
-  have e1 : (vsp m + d) % 2 ^ 64 = vsp m + d := by omega
-  refine wp_seq (wp_need fun h => wp_seq (wp_store (wp_seq ?_)))
+  rintro m₀ l' ⟨d, S, hc, l5, l6, l0, l1, l2, l3, l8, l10, l11, l16, ⟨e4, l4⟩, cells⟩ h6
+  refine wp_seq (wp_need fun h => wp_seq (wp_store (wp_seq (wp_set (wp_seq ?_)))))
   evloc at h
   evloc
-  rw [l3, hc', e1] at h ⊢
+  rw [e4] at h ⊢
+  rw [l3, show (vsp m + d + 2 ^ 64 - vsp m) % 2 ^ 64 = d by omega]
+  generalize hl : set l' 4 d = l
+  have hc' : l 4 = d := by subst hl; rfl
+  have el : ∀ y, y ≠ 4 → l y = l' y := fun y h => by subst hl; exact if_neg h
+  rw [← el _ (by decide)] at l5 l6 l0 l1 l2 l3 l8 l10 l11 l16
+  rw [← el 5 (by decide)] at l6
   have I₀ := S.step.inv
   have ev : vsp m₀ = vsp m := S.step.vsp
   have U := up_start (F := n + 1) I₀ (c := d) (by rw [ev]; exact h)

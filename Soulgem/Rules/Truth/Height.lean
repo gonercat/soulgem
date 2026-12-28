@@ -112,77 +112,55 @@ theorem sub_some {x : Option ZSet.{u}} {a : ZSet.{u}} (h : ∀ z, MemT z x → M
   | some x => exact ⟨x, rfl⟩
   | none => exact (not_all a fun z => h (some z) trivial).elim
 
-theorem isUniv_top : IsUniv MemT.{u} none where
-  trans {x y} h h' := by obtain ⟨y, rfl⟩ := memT_none.1 h'; obtain ⟨x, rfl, _⟩ := memT_some.1 h; trivial
-  power {a} ha := by
-    obtain ⟨a, rfl⟩ := memT_none.1 ha
-    obtain ⟨p, hp⟩ := all_power a
-    refine ⟨some p, trivial, fun x => ⟨fun h z hz => ?_, fun h => ?_⟩⟩
-    · obtain ⟨x, rfl, hx⟩ := memT_some.1 h
-      obtain ⟨z, rfl, hz⟩ := memT_some.1 hz
-      exact (hp x).1 hx z hz
-    · obtain ⟨x, rfl⟩ := sub_some h
-      exact (hp x).2 fun z hz => h (some z) hz
-  repl {a} f C ha hf hC := by
-    obtain ⟨a, rfl⟩ := memT_none.1 ha
-    obtain ⟨b, hb⟩ := all_repl a (fun x => (f (some x)).getD x) (fun y => C (some y)) fun y hy => by
-      obtain ⟨x, hx, h⟩ := hC _ hy
-      obtain ⟨x, rfl, hx'⟩ := memT_some.1 hx
-      obtain ⟨w, hw⟩ := memT_none.1 (hf _ hx)
-      rw [hw] at h
-      exact ⟨x, hx', by rw [hw]; exact h⟩
-    refine ⟨some b, trivial, fun y => ?_⟩
-    cases y with
-    | some y => exact hb y
-    | none => exact ⟨False.elim, fun h => by obtain ⟨_, _, h⟩ := hC _ h; exact h⟩
-  count f hf := by
-    have h k := memT_none.1 (hf k)
-    obtain ⟨b, hb⟩ := exists_range fun k : ULift.{u} Nat => (h k.down).choose
-    refine ⟨some b, trivial, fun y => memT_some.trans ⟨?_, ?_⟩⟩
-    · rintro ⟨x, rfl, hx⟩
-      obtain ⟨k, rfl⟩ := (hb x).1 hx
-      exact ⟨k.down, (h k.down).choose_spec.symm⟩
-    · rintro ⟨k, rfl⟩
-      exact ⟨_, (h k).choose_spec, (hb _).2 ⟨⟨k⟩, rfl⟩⟩
-
-/-- A universe of sets stays one below the new point. -/
-theorem isUniv_some {w : ZSet.{u}} (h : IsUniv Mem w) : IsUniv MemT (some w) where
+/-- A closed class of sets is a universe of the extended ones, if it has a member there or is all of them. -/
+theorem isUniv_lift {w : Option ZSet.{u}} {P : ZSet.{u} → Prop} (hw : ∀ {x}, MemT x w ↔ ∃ a, x = some a ∧ P a) (htrans : ∀ {x y}, Mem x y → P y → P x)
+    (hpower : ∀ {a}, P a → ∃ p, P p ∧ ∀ x, Mem x p ↔ ∀ z, Mem z x → Mem z a)
+    (hrepl : ∀ {a} (f : ZSet.{u} → ZSet.{u}) (C : ZSet.{u} → Prop), P a → (∀ x, Mem x a → P (f x)) → (∀ y, C y → ∃ x, Mem x a ∧ Mem y (f x)) → ∃ b, P b ∧ ∀ y, Mem y b ↔ C y)
+    (hcount : ∀ f : Nat → ZSet.{u}, (∀ k, P (f k)) → ∃ b, P b ∧ ∀ y, Mem y b ↔ ∃ k, y = f k) : IsUniv MemT.{u} w where
   trans {x y} hx hy := by
-    obtain ⟨y, rfl, hy⟩ := memT_some.1 hy
-    obtain ⟨x, rfl, hx⟩ := memT_some.1 hx
-    exact h.trans hx hy
+    obtain ⟨y, rfl, h1⟩ := hw.1 hy
+    obtain ⟨x, rfl, h2⟩ := memT_some.1 hx
+    exact hw.2 ⟨x, rfl, htrans h2 h1⟩
   power {a} ha := by
-    obtain ⟨a, rfl, ha⟩ := memT_some.1 ha
-    obtain ⟨p, hpw, hp⟩ := h.power ha
-    refine ⟨some p, hpw, fun x => ⟨fun h z hz => ?_, fun h => ?_⟩⟩
+    obtain ⟨a, rfl, h1⟩ := hw.1 ha
+    obtain ⟨p, hpw, hp⟩ := hpower h1
+    refine ⟨some p, hw.2 ⟨p, rfl, hpw⟩, fun x => ⟨fun h z hz => ?_, fun h => ?_⟩⟩
     · obtain ⟨x, rfl, hx⟩ := memT_some.1 h
       obtain ⟨z, rfl, hz⟩ := memT_some.1 hz
       exact (hp x).1 hx z hz
     · obtain ⟨x, rfl⟩ := sub_some h
       exact (hp x).2 fun z hz => h (some z) hz
   repl {a} f C ha hf hC := by
-    obtain ⟨a, rfl, ha⟩ := memT_some.1 ha
-    obtain ⟨b, hbw, hb⟩ := h.repl (fun x => (f (some x)).getD x) (fun y => C (some y)) ha
-      (fun x hx => by obtain ⟨w, hw, h⟩ := memT_some.1 (hf (some x) hx); rw [hw]; exact h)
+    obtain ⟨a, rfl, h1⟩ := hw.1 ha
+    obtain ⟨b, hbw, hb⟩ := hrepl (fun x => (f (some x)).getD x) (fun y => C (some y)) h1
+      (fun x hx => by obtain ⟨w, e, h⟩ := hw.1 (hf (some x) hx); rw [e]; exact h)
       fun y hy => by
         obtain ⟨x, hx, h⟩ := hC _ hy
         obtain ⟨x, rfl, hx'⟩ := memT_some.1 hx
-        obtain ⟨w, hw, _⟩ := memT_some.1 (hf _ hx)
-        rw [hw] at h
-        exact ⟨x, hx', by rw [hw]; exact h⟩
-    refine ⟨some b, hbw, fun y => ?_⟩
+        obtain ⟨w, e, _⟩ := hw.1 (hf _ hx)
+        rw [e] at h
+        exact ⟨x, hx', by rw [e]; exact h⟩
+    refine ⟨some b, hw.2 ⟨b, rfl, hbw⟩, fun y => ?_⟩
     cases y with
     | some y => exact hb y
     | none => exact ⟨False.elim, fun h => by obtain ⟨_, _, h⟩ := hC _ h; exact h⟩
   count f hf := by
-    have h1 k := memT_some.1 (hf k)
-    obtain ⟨b, hbw, hb⟩ := h.count (fun k => (h1 k).choose) fun k => (h1 k).choose_spec.2
-    refine ⟨some b, hbw, fun y => memT_some.trans ⟨?_, ?_⟩⟩
+    have h1 k := hw.1 (hf k)
+    obtain ⟨b, hbw, hb⟩ := hcount (fun k => (h1 k).choose) fun k => (h1 k).choose_spec.2
+    refine ⟨some b, hw.2 ⟨b, rfl, hbw⟩, fun y => memT_some.trans ⟨?_, ?_⟩⟩
     · rintro ⟨x, rfl, hx⟩
       obtain ⟨k, rfl⟩ := (hb x).1 hx
       exact ⟨k, (h1 k).choose_spec.1.symm⟩
     · rintro ⟨k, rfl⟩
       exact ⟨_, (h1 k).choose_spec.1, (hb _).2 ⟨k, rfl⟩⟩
+
+theorem isUniv_top : IsUniv MemT.{u} none :=
+  isUniv_lift (P := fun _ => True) (memT_none.trans (by simp)) (fun _ _ => trivial) (fun {a} _ => (all_power a).imp fun _ h => ⟨trivial, h⟩)
+    (fun {a} f C _ _ hC => (all_repl a f C hC).imp fun _ h => ⟨trivial, h⟩)
+    fun f _ => (exists_range fun k : ULift.{u} Nat => f k.down).imp fun _ h => ⟨trivial, fun y => (h y).trans ⟨fun ⟨k, e⟩ => ⟨k.down, e⟩, fun ⟨k, e⟩ => ⟨⟨k⟩, e⟩⟩⟩
+
+/-- A universe of sets stays one below the new point. -/
+theorem isUniv_some {w : ZSet.{u}} (h : IsUniv Mem w) : IsUniv MemT (some w) := isUniv_lift (P := (Mem · w)) memT_some h.trans h.power h.repl h.count
 
 end ZSet
 
@@ -197,9 +175,7 @@ open ZSet in
 /-- The point on top is one more universe, and it needs one more level of Lean. -/
 def Chain.model {k : Nat} (c : Chain.{u} k) : Model.{u + 1} :=
   have hW {n : Nat} (_ : n ≤ k) : IsUniv MemT (if n < k then some (c.W n) else none) := by
-    split
-    · exact isUniv_some (c.univ ‹_›)
-    · exact isUniv_top
+    grind [isUniv_some, univ, isUniv_top]
   { V := Option ZSet.{u}
     mem := MemT
     N := k

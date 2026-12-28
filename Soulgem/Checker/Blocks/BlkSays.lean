@@ -128,8 +128,7 @@ structure BlockSays (m : Mem) (G : Ghost) : Prop where
   insts : ∀ g < b (q + 6), PlaceSays B ps us I T b q (b (q + 8)) (baseAt T b q) m G
     (b (q + 7) + 16 * g) g
   eta : ∀ s < b (q + 3), let p := b (q + 4) + 16 * s
-    b (p + 5) ≠ 0 → b (p + 3) = 1 ∧ b (p + 1) = 0 ∧ (∀ i < b (b (p + 4)),
-        OnlyAt b (b (q + 1) + 1 + i) (b (b (p + 4) + 4)) 1 (b (q + 1) + 1 + i) (tmAt T (b (b (b (p + 4) + 1) + 2 * i)))) ∧ (∀ φ ∈ ctorForms T b (b (p + 4)), φ = .const) ∧
+    b (p + 5) ≠ 0 → b (p + 3) = 1 ∧ b (p + 1) = 0 ∧ (∀ φ ∈ ctorForms T b (b (p + 4)), φ = .const) ∧
       ∀ l ∈ levelsAt T b (b (p + 4)), LevelLe (l.subst ps us) ((lvAt T (b (q + 5))).subst ps us)
 
 end

@@ -19,15 +19,6 @@ open OwnTheory (Within Fits eval_of equiv_of)
 
 variable {E : Sig} {n : Nat}
 
-theorem eqUp_instL {ls ls' : List Level} (hq : LevelsEquiv ls ls') {t : Term} : (t.instL ls).EqUpToLevels (t.instL ls') := by
-  induction t with
-  | var | lit => rfl
-  | sort l => exact LevelsEquiv.inst (us := [l]) .rfl hq
-  | const c us => exact ⟨rfl, LevelsEquiv.inst .rfl hq⟩
-  | app _ _ i1 i2 | lam _ _ i1 i2 | pi _ _ i1 i2 => exact ⟨i1, i2⟩
-  | letE _ _ _ i1 i2 i3 => exact ⟨i1, i2, i3⟩
-  | proj _ _ _ i1 => exact ⟨rfl, rfl, i1⟩
-
 /-- Typing by the shape of the term. -/
 inductive Gen (E : Sig) (n : Nat) : Ctx → Term → Term → Prop
   | var {Γ i A T} : Γ[i]? = some A → TyEq E n Γ (A.shift (i + 1) 0) T → J E n Γ (.var i) (.var i) T → Gen E n Γ (.var i) T
@@ -74,7 +65,7 @@ theorem Ready.proj_cong {p : Projection} (hp : p ∈ E.projections) {Γ : Ctx} (
   have hs := all_apps.1 h.levels.1
   have hs' := all_apps.1 h.levels.2.1
   have h2 := (J.lv (n := n) hE hR.typed.sig.lev hl hs.1 hs'.1 hq hf (Γ := []) trivial (h1 k hk)).anywhere hE (Γ := Γ)
-  rw [pis_instL] at h2
+  rw [LeanRules.Term.instL_pis] at h2
   have hk := ha.length.1
   have e4 : Tele.instL (D ++ [apps (.const c.name (Level.params p.univs)) (vars D.length 0)]) ls = Tele.instL D ls ++ [apps (.const c.name ls) (vars D.length 0)] := by
     simp only [Tele.instL, List.map_append, List.map_cons, List.map_nil, instL_apps, vars_instL, Term.instL, params_inst hl]
@@ -97,12 +88,6 @@ theorem Ready.proj_over {p : Projection} (hp : p ∈ E.projections) {Γ : Ctx} (
   rw [hsh] at v w
   exact hR.proj_cong hp hΓ' hl hf w v
 
-omit hR in
-theorem apps_ne_sort {as : List Term} : ∀ {f : Term} {l : Level}, (∀ l, f ≠ .sort l) → apps f as ≠ .sort l := by
-  induction as with
-  | nil => exact fun h => h _
-  | cons a as ih => exact fun _ => ih nofun
-
 theorem TyEq.ren {Γ Δ : Ctx} {A A' : Term} {σ : Nat → Term} (h : TyEq E n Δ A A') (hs : Ren Γ Δ σ) : TyEq E n Γ (A.subst σ) (A'.subst σ) := by
   rcases h with ⟨_, h⟩ | ⟨_, _, rfl, rfl, h⟩
   · exact .inl ⟨_, h.ren hR.cl hs⟩
@@ -116,8 +101,7 @@ theorem Gen.ren {Δ : Ctx} {e A : Term} (h : Gen E n Δ e A) : ∀ {Γ : Ctx} {�
     obtain ⟨j, A', h2, h3, h4⟩ := hs _ _ h
     have := h1.ren hR hs
     have h0 := h0.ren hE hs
-    rw [← h4] at this
-    simp only [Term.subst, h2] at h0 ⊢; exact .var h3 this h0
+    grind [subst, var]
   | sort h h' h1 => exact fun hs => .sort h h' (h1.ren hR hs)
   | const h h2 h3 h4 h5 h1 => intro Γ σ hs; have := h1.ren hR hs; rw [hE.const _ h] at this; exact .const h h2 h3 h4 h5 this
   | app _ h _ h2 h1 i1 i2 => intro Γ σ hs; have := h1.ren hR hs; rw [inst_subst] at this; exact .app (i1 hs) (h.ren hE hs) (i2 hs) (h2.ren hE hs) this
@@ -377,13 +361,13 @@ theorem Ready.projP_cong {p : ProofProjection} {ls : List Level} (hp : PUse E p 
   have e4 : pis T.tele (.sort T.level) = pis Θ (.sort w) := e3
   obtain ⟨rfl, _⟩ := pis_sort_inj e4
   have h0 : J E n [] (p.type.instL ls) (p.type.instL ls) (pis (Tele.instL T.tele ls ++ [apps (.const p.typeName ls) (vars (Tele.instL T.tele ls).length 0)]) (.sort .zero)) := by
-    have e6 := pis_instL (Δ := T.tele ++ [apps (.const p.typeName (Level.params p.univs)) (vars T.tele.length 0)]) (C := .sort .zero) (ls := ls)
+    have e6 := LeanRules.Term.instL_pis (Δ := T.tele ++ [apps (.const p.typeName (Level.params p.univs)) (vars T.tele.length 0)]) (b := .sort .zero) (ls := ls)
     rw [← e5] at e6
     have ev : (vars T.tele.length 0).map (·.instL ls) = vars (Tele.instL T.tele ls).length 0 := by rw [Tele.instL, List.length_map]; simp only [vars, List.map_map]; rfl
     simp only [Tele.instL, List.map_append, List.map_cons, List.map_nil, instL_apps, instL, params_inst hl] at e6 ev ⊢
     rw [e6, ev] at h0; exact h0
   have hs' := (all_apps.1 h.levels.2.1).1
-  have hq' : (p.type.instL ls).EqUpToLevels (p.type.instL ls') := eqUp_instL hq
+  have hq' : (p.type.instL ls).EqUpToLevels (p.type.instL ls') := eqL_instL eqUp_refl hq
   have h2 := ((h0.gen hR (Γ := []) trivial).levels hR trivial hq' (hp.lev.1.instL (hq.len ▸ hl) hs')).anywhere hE (Γ := Γ)
   have hk := ha.length.1
   have h7 : Args E n Γ .var (Tele.instL T.tele ls ++ [apps (.const p.typeName ls) (vars (Tele.instL T.tele ls).length 0)]) (Ps ++ [u]) (Ps' ++ [u']) := by
@@ -435,7 +419,7 @@ theorem Gen.uniq {Γ : Ctx} {e A : Term} (h : Gen E n Γ e A) : ∀ {C : Term}, 
       obtain rfl := hR.typed.prj _ hp _ hp' (e1.trans e1'.symm) (e2.trans e2'.symm)
       rcases ih hΓ h4' with ⟨_, h3⟩ | ⟨_, _, h3, _⟩
       · exact join hΓ h1 h2 (.inl (hR.proj_cong hp hΓ hl hf h3 h6))
-      · exact (apps_ne_sort (f := .const _ _) (by intro _ h; cases h) h3).elim
+      · exact (apps_ne (by simp) (by simp) h3).elim
   | projP hp h0 e1 e2 _ h5 h6 ho h1 ih =>
     intro B hΓ h'
     cases h' with
@@ -444,7 +428,7 @@ theorem Gen.uniq {Γ : Ctx} {e A : Term} (h : Gen E n Γ e A) : ∀ {C : Term}, 
       obtain rfl := hR.prjP _ hp.mem _ hp'.mem (e1.trans e1'.symm) (e2.trans e2'.symm)
       rcases ih hΓ h4' with ⟨_, h3⟩ | ⟨_, _, h3, _⟩
       · exact join hΓ h1 h2 (.inl ⟨_, hR.projP_cong hp hΓ h0 h3 h6⟩)
-      · exact (apps_ne_sort (f := .const _ _) (by intro _ h; cases h) h3).elim
+      · exact (apps_ne (by simp) (by simp) h3).elim
   | lit _ _ ih => intro C hΓ h'; cases h' with | lit h' => exact ih hΓ h'
 
 /-- Two types of a term are equal within the budget, or sorts of equal level. -/

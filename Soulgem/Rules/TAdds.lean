@@ -1,9 +1,8 @@
 module
 
 public import Soulgem.Rules.TMain
-public import Soulgem.Rules.Statement
 
-/-! What a well-formed environment adds is typed, closed, and refers to what the environment has, in the terms of the rules. -/
+/-! What an accepted environment gives, in the terms of the rules. Each fact holds within a budget for typed equality, and comes back. -/
 
 @[expose] public section
 
@@ -12,137 +11,125 @@ set_option autoImplicit false
 namespace Main
 
 open LeanRules LeanRules.Term
-open Lean (Name)
 open Inj OwnTheory
 
-section
 variable {E : Env} {n : Nat}
 
 /-- A typed term, what it equals and its type refer to what the environment has. -/
-theorem refs {H : Name → Nat} {M : Nat} {Γ : Ctx} {e e' A : Term} (h : J (TE.sg H M E) n Γ e e' A) : e.Cnt E n ∧ e'.Cnt E n ∧ A.Cnt E n :=
+theorem refs {H : Lean.Name → Nat} {M : Nat} {Γ : Ctx} {e e' A : Term} (h : J (TE.sg H M E) n Γ e e' A) : e.Cnt E n ∧ e'.Cnt E n ∧ A.Cnt E n :=
   h.all (Q := cntLeaf E n) {
     sort := fun h h' _ _ => ⟨h, h', h⟩
     const := fun hc hl h h' hq _ => ⟨⟨⟨_, hc, rfl, hl⟩, h⟩, ⟨_, hc, rfl, hq.len.symm.trans hl⟩, h'⟩
     imax := fun h h' => ⟨h, h'⟩
     equiv := fun _ h _ => h }
 
-/-- `t` has no free variables and refers to what the environment has. -/
-def ClosedIn (E : Env) (n : Nat) (t : Term) : Prop := Below 0 t ∧ t.Cnt E n
-
-theorem closedIn {H : Name → Nat} {M : Nat} (hE : SigOK (TE.sg H M E)) {e A : Term} (h : J (TE.sg H M E) n [] e e A) : ClosedIn E n e := ⟨(h.free hE.closed).1, (refs h).1⟩
-
-theorem data {o : Bool} {E : Env} (hE : Env.WF o E) : ∃ H, TE.Steps H E ∧ TE.TypedEnv H E ∧ TE.Keys H E :=
-  let ⟨H, h, h'⟩ := Costs.exists hE
-  have ⟨h1, h2⟩ := TE.typed_of_wf Inj.model hE h h'
-  ⟨H, h1, h2, h1.keys⟩
-
-/-- The types of constants, both sides of equations and the types of projections are closed in an accepted environment, at their own number of level parameters. -/
-theorem adds_closed {o : Bool} (hE : Env.WF o E) : (∀ c ∈ E.consts, ClosedIn E c.univs c.type) ∧ (∀ q ∈ E.eqns, ClosedIn E q.univs q.lhs ∧ ClosedIn E q.univs q.rhs) ∧
-    ∀ p ∈ E.projections, ClosedIn E p.univs p.type := by
-  obtain ⟨H, hS, hT, _⟩ := data hE
-  refine ⟨fun c hc => ?_, fun q hq => ?_, fun p hp => ?_⟩
-  · obtain ⟨_, h⟩ := hT.const c hc; exact closedIn (H := H) (hT.at _) h
-  · obtain ⟨_, _, _, h1, h2⟩ := (hT.eqn q hq).typed (hT.at _).closed
-    exact ⟨closedIn (hT.at _) h1, closedIn (hT.at _) h2⟩
-  · obtain ⟨_, _, _, _, _, _, _, _, _, h⟩ := proj_type hS hT hp; exact closedIn (hT.at _) h
-
-/-! ### Types of constants, equations and projections -/
-
-theorem spine_apps {f : Term} (hf : f.spine = (f, [])) {ts : List Term} : (apps f ts).spine = (f, ts) := by
-  rw [LeanRules.Term.spine_apps, hf]; rfl
-
-section
-variable {H : Name → Nat} {m : Nat} (hE : ClosedEnv (TE.sg H m E)) (hK : TE.Keys H E)
-include hE hK
-
-theorem back {Γ : Ctx} {e e' A : Term} (h : J (TE.sg H m E) n Γ e e' A) : HasType E n Γ e A ∧ DefEq E n Γ e e' :=
-  have h := h.back hE hK; ⟨h.1.toHasType, h.2.2.toDefEq⟩
-
-theorem tele_back {Δ : Tele} : ∀ {Γ : Ctx}, IsTel (TE.sg H m E) n Γ Δ → IsTele E n Γ Δ := by
+theorem tele_back {H : Lean.Name → Nat} {m : Nat} (hE : ClosedEnv (TE.sg H m E)) {Δ : Tele} : ∀ {Γ : Ctx}, IsTel (TE.sg H m E) n Γ Δ → IsTele E n Γ Δ := by
   induction Δ with
   | nil => exact fun _ => trivial
-  | cons A Δ ih => exact fun h => ⟨h.1.imp fun _ h => (back hE hK h).1, ih h.2⟩
-
-theorem args_back {Γ : Ctx} {Δ : Tele} {B : Term} {as : List Term} : ∀ {σ : Nat → Term}, Args (TE.sg H m E) n Γ σ Δ as as →
-    LeanRules.Args E n Γ ((pis Δ B).subst σ) as (B.subst (pushes σ as)) := by
-  induction Δ generalizing as with
-  | nil => intro σ h; cases as <;> first | exact .nil | exact h.elim
-  | cons A Δ ih =>
-    intro σ h
-    cases as with
-    | nil => exact h.elim
-    | cons a as =>
-      refine .cons (back hE hK h.1).1 ?_
-      have := ih h.2
-      rwa [← up_inst] at this
-end
-
-/-- A typed term keeps its types, and stays equal, when its levels are spelled differently. -/
-theorem levels_typed {o : Bool} (hE : Env.WF o E) {Γ : Ctx} (hΓ : Needs.CtxOK E n Γ) {t u T : Term} (h : HasType E n Γ t T) (e : t.EqUpToLevels u) (hu : u.LScoped n) :
-    HasType E n Γ u T ∧ DefEq E n Γ t u := by
-  obtain ⟨H, hS, hT, hK⟩ := data hE
-  obtain ⟨m, hm⟩ := eqv_large hS hT hΓ (.refl h) h
-  obtain ⟨h1, h2⟩ := hm m (Nat.le_refl _)
-  have R := ready (M := m + 2) hS hT
-  have h3 := (h2.gen R h1).levels R h1 e hu
-  have cl := (hT.at (m + 2)).closed
-  exact ⟨(back cl hK (h3.regular R.cl h1).2.2).1, (back cl hK h3).2⟩
-
-/-- Every declaration that the rules accept adds typed constants, equations and projections. -/
-theorem addsTyped : AddsTyped := fun _ E hE => by
-  obtain ⟨H, hS, hT, hK⟩ := data hE
-  have hG (m : Nat) : TE.Good (TE.sg H (m + 2) E) := (ready hS hT).good
-  have hc (m : Nat) := (hT.at m).closed
-  refine ⟨fun c h => (hT.const c h).imp fun _ h => (back (hc _) hK h).1, fun c h n ls ls' h1 _ h3 h4 h5 => ?_, fun q hq => ?_, fun B hB p hp => ?_⟩
-  · obtain ⟨_, h⟩ := hT.const c h
-    obtain ⟨M, hM⟩ := Large.fits (H c.name + 2) ls
-    exact (back (hc M) hK (J.lv (E := TE.sg H M E) (hc M) (hT.at M).lev h1 h3 h4 h5 (hM M (Nat.le_refl _)) (Γ := []) trivial h)).2
-  · obtain ⟨Θ, l, r, R, h⟩ := hT.eqn q hq
-    have plain (h1 : ∀ A b, l ≠ .lam A b) (h2 : ∀ c ls ts, l ≠ apps (.const c ls) ts) : LeanRules.EqnTyped E q :=
-      ⟨Θ, l, r, R, h.lhs, h.rhs, h1, tele_back (hc _) hK h.tele, h.ty.imp fun _ h => (back (hc _) hK h).1, (back (hc _) hK h.left).1, (back (hc _) hK h.right).1, fun c _ ls ts e => absurd e (h2 _ _ _)⟩
-    cases h.shape with
-    | var i e => subst e; exact plain nofun fun c ls ts e => by have := congrArg (·.spine.1) e; rw [spine_apps rfl] at this; cases this
-    | proj S i s e => subst e; exact plain nofun fun c ls ts e => by have := congrArg (·.spine.1) e; rw [spine_apps rfl] at this; cases this
-    | const c ls ts Ξ S hcE e e1 e2 =>
-      subst e
-      obtain ⟨M, hM⟩ := (Large.fits (H c.name + 2) ls).and (.ge (H (TE.eqnName q)))
-      obtain ⟨hf, hM⟩ := hM M (Nat.le_refl _)
-      have hf : Fits (H c.name + 2) (M + 2) ls := hf.mono (Nat.le_add_right _ _)
-      have h := TE.Sides.mono (E := TE.sg H (H (TE.eqnName q) + 2) E) (E' := TE.sg H (M + 2) E) ⟨fun _ h => h, fun _ h => h, fun _ h => h, fun _ h => h, rfl, Nat.add_le_add_right hM 2⟩ h
-      have hE' := hc (M + 2)
-      have hΓ : CtxOK (TE.sg H (M + 2) E) q.univs Θ.reverse := by simpa using h.tele.ctx (Γ := []) trivial
-      have b {e e' A : Term} (h : J (TE.sg H (M + 2) E) q.univs Θ.reverse e e' A) := back hE' hK h
-      obtain ⟨_, h0⟩ := apps_head hE' hΓ h.left
-      obtain ⟨hls, hl⟩ : (∀ l ∈ ls, l.Scoped q.univs) ∧ ls.length = c.univs := by
-        obtain ⟨⟨_, h1, e, h2⟩, h3⟩ := (refs h0).1
-        exact ⟨h3, TE.name_inj' hS.names h1 hcE e ▸ h2⟩
-      have h1 := J.cst (Γ := Θ.reverse) (hG M).ok hcE ((hG M).typed _ hcE) hl hls hf
-      rw [e1, Inj.pis_instL] at h1
-      have h2 := (hG M).args_of hΓ (σ := .var) (Δ := Ξ.map (·.instL ls)) (B := S.instL ls) (by rw [LeanRules.Term.subst_var]; exact h1) h.left (.inl <| by simpa using e2.symm)
-      have h3 := apps_ty hE' hΓ (σ := .var) (Δ := Ξ.map (·.instL ls)) (B := S.instL ls) (by rw [LeanRules.Term.subst_var]; exact h1) h2
-      have h4 := (hG M).uniq hΓ h.left h3
-      refine ⟨Θ, _, r, (S.instL ls).subst (pushes .var ts), h.lhs, h.rhs, fun A b e => ?_, tele_back hE' hK h.tele, ?_, (b h3).1, (b (h.right.convT h4)).1, ?_⟩
-      · have := congrArg (·.spine.1) e; rw [spine_apps rfl] at this; cases this
-      · rcases (h3.regular hE' hΓ).1 with ⟨_, h5⟩ | ⟨l, h5⟩
-        · exact ⟨_, (b h5).1⟩
-        · rw [h5]; have := h3.levels.2.2; rw [h5] at this; exact ⟨_, .sort this⟩
-      · intro d hd ls' ts' e
-        have e := congrArg Term.spine e
-        rw [spine_apps rfl, spine_apps rfl] at e
-        simp only [Prod.mk.injEq, Term.const.injEq] at e
-        obtain ⟨⟨en, rfl⟩, rfl⟩ := e
-        obtain rfl := TE.name_inj' hS.names hcE hd en
-        refine ⟨hl, hls, ⟨Ξ, S, e1, e2⟩, ?_⟩
-        have := args_back hE' hK (B := S.instL ls) h2
-        rwa [LeanRules.Term.subst_var, ← Inj.pis_instL, ← e1] at this
-  · obtain ⟨f, C, l, hp⟩ := hT.proj B hB p hp
-    refine ⟨_, C, l, hp.type, by simp, tele_back (hc _) hK hp.tele, (back (hc _) hK hp.typed).1, hp.level.1, fun n ls ls' l1 _ s1 s2 he => ?_⟩
-    have hΓ := hp.tele.ctx (Γ := []) trivial
-    rw [List.append_nil] at hΓ
-    obtain ⟨M, hM⟩ := Large.fits (TE.pjH H p.typeName) ls
-    have := (back (hc M) hK (J.lv (E := TE.sg H M E) (hc M) (hT.at M).lev l1 s1 s2 he (hM M (Nat.le_refl _)) hΓ hp.typed)).2
-    rwa [List.map_reverse] at this
-end
+  | cons A Δ ih => exact fun h => ⟨h.1.imp fun _ h => (h.back hE).1, ih h.2⟩
 
 end Main
 
+namespace LeanRules.Env.WF
+
+open LeanRules.Term
+open Inj Main
+
+variable {o : Bool} {E : Env} (hE : Env.WF o E)
+include hE
+
+/-- The types of constants, both sides of equations and the types of projections have no free variables. -/
+theorem closed : OwnTheory.ClosedEnv E := by
+  obtain ⟨H, hS, hT, _⟩ := data hE
+  refine ⟨fun c hc => ?_, fun q hq => ?_, fun p hp => ?_, fun p hp => ?_⟩
+  · obtain ⟨_, h⟩ := hT.const c hc; exact (h.free (hT.at _).closed).1
+  · obtain ⟨_, _, _, h1, h2⟩ := (hT.eqn q hq).typed (hT.at _).closed
+    exact ⟨(h1.free (hT.at _).closed).1, (h2.free (hT.at _).closed).1⟩
+  · obtain ⟨_, _, _, _, _, _, _, _, _, h⟩ := proj_type hS hT hp; exact (h.free (hT.at _).closed).1
+  · obtain ⟨B, -, hB, hp⟩ := Inj.prf_block hS hT hp
+    obtain ⟨_, _, _, hb, _⟩ := hS.mem hB
+    exact TE.prf_closed hT hB hb.bj.own hp
+
+section
+variable {n : Nat} {Γ : Ctx} (hΓ : Needs.CtxOK E n Γ)
+include hΓ
+
+theorem unique {e e' A A' : Term} (h : HasType E n Γ e A) (h' : HasType E n Γ e' A') (e0 : DefEq E n Γ e e') : DefEq E n Γ A A' :=
+  have ⟨_, h1, h2, _⟩ := hE.common hΓ e0
+  .trans (hE.uniq hΓ h h1) (hE.uniq hΓ h2 h')
+
+theorem domain {g D C D' C' : Term} (h : HasType E n Γ g (.pi D C)) (h' : HasType E n Γ g (.pi D' C')) : DefEq E n Γ D D' :=
+  (hE.pi hΓ (hE.uniq hΓ h h')).1
+
+/-- A typed term and its type refer to what the environment has. -/
+theorem cnt {t T : Term} (h : HasType E n Γ t T) : t.Cnt E n ∧ T.Cnt E n := by
+  obtain ⟨H, _, _, F⟩ := data hE
+  obtain ⟨m, hm⟩ := eqv_large F hΓ (.refl h) h
+  exact (refs (hm m (Nat.le_refl _)).2).2
+
+/-- A typed term keeps its types, and stays equal, when its levels are spelled differently. -/
+theorem levels {t u T : Term} (h : HasType E n Γ t T) (e : t.EqUpToLevels u) (hu : u.LScoped n) : HasType E n Γ u T ∧ DefEq E n Γ t u := by
+  obtain ⟨H, hS, hT, F⟩ := data hE
+  obtain ⟨m, hm⟩ := eqv_large F hΓ (.refl h) h
+  obtain ⟨h1, h2⟩ := hm m (Nat.le_refl _)
+  have R := ready (M := m) hS hT
+  exact (((h2.gen R h1).levels R h1 e hu).back R.cl).2
+
+section
+variable {m : Nat} {us : List Level} (hn : us.length = n) (hs : ∀ u ∈ us, u.Scoped m)
+include hn hs
+
+/-- Typing at an instance of the level parameters. -/
+theorem instL {t T : Term} (h : HasType E n Γ t T) : HasType E m (Γ.map (·.instL us)) (t.instL us) (T.instL us) := by
+  obtain ⟨H, _, hT, F⟩ := data hE
+  obtain ⟨k, hk⟩ := eqv_large F hΓ (.refl h) h
+  obtain ⟨M, hM⟩ := OwnTheory.Large.fits k us
+  obtain ⟨h1, h2⟩ := hk k (Nat.le_refl _)
+  exact ((J.lv (E := TE.sg H M E) (hT.at M).closed (hT.at M).lev hn hs hs .rfl (hM M (Nat.le_refl _)) h1 h2).back (hT.at M).closed).1
+
+theorem eq_instL {t u : Term} (h : DefEq E n Γ t u) : DefEq E m (Γ.map (·.instL us)) (t.instL us) (u.instL us) := by
+  obtain ⟨H, k, hT, -, h1, _, h2, -⟩ := in_budget hE hΓ h
+  obtain ⟨M, hM⟩ := OwnTheory.Large.fits k us
+  exact ((J.lv (E := TE.sg H M E) (hT.at M).closed (hT.at M).lev hn hs hs .rfl (hM M (Nat.le_refl _)) h1 h2).back (hT.at M).closed).2.2
+end
+
+end
+
+/-! ### What the declarations of an accepted environment say -/
+
+/-- The type of a constant is a type. -/
+theorem const_typed {c : Const} (hc : c ∈ E.consts) : IsType E c.univs [] c.type := by
+  have h := hE.isType .nil (HasType.const (Γ := []) hc (ls := Level.params c.univs) (by simp [Level.params]) Level.params_scoped)
+  rwa [instL_params] at h
+
+/-- The type of a constant stays equal when its levels are replaced by equal ones. -/
+theorem const_levels {c : Const} (hc : c ∈ E.consts) {n : Nat} {ls ls' : List Level} (h1 : ls.length = c.univs) (h2 : ∀ l ∈ ls, l.Scoped n) (h3 : ∀ l ∈ ls', l.Scoped n)
+    (h : LevelsEquiv ls ls') : DefEq E n [] (c.type.instL ls) (c.type.instL ls') :=
+  have a := HasType.const (Γ := []) hc h1 h2
+  have b := HasType.const (Γ := []) hc (h.len.symm.trans h1) h3
+  hE.unique .nil a b (.const a b h)
+
+/-- Both sides of an equation have one type. -/
+theorem eqn_typed {q : Eqn} (hq : q ∈ E.eqns) : ∃ T, HasType E q.univs [] q.lhs T ∧ HasType E q.univs [] q.rhs T ∧ IsType E q.univs [] T := by
+  have h := hE.common .nil (DefEq.eqn (Γ := []) hq (ls := Level.params q.univs) (by simp [Level.params]) Level.params_scoped)
+  rwa [instL_params, instL_params] at h
+
+/-- The type of a projection is a typed family over the parameters and the structure, at a level not above that of the block. -/
+theorem proj_typed {B : Block} (hB : .induct B ∈ E) {p : Projection} (hp : p ∈ B.projections) : ∃ Θ C l, p.type = lams Θ C ∧ Θ.length = B.params.length + 1 ∧
+    IsTele E B.univs [] Θ ∧ HasType E B.univs Θ.reverse C (.sort l) ∧ l.LE B.level := by
+  obtain ⟨H, _, hT, _⟩ := data hE
+  obtain ⟨f, C, l, h⟩ := hT.proj B hB p hp
+  exact ⟨_, C, l, h.type, by simp, tele_back (hT.at _).closed h.tele, (h.typed.back (hT.at _).closed).1, h.level.1⟩
+
+/-- The type of a constant refers only to what the environment has. -/
+theorem const_cnt {c : Const} (hc : c ∈ E.consts) : c.type.Cnt E c.univs := have ⟨_, h⟩ := hE.const_typed hc; (hE.cnt .nil h).1
+
+/-- Both sides of an equation refer only to what the environment has. -/
+theorem eqn_cnt {q : Eqn} (hq : q ∈ E.eqns) : q.lhs.Cnt E q.univs ∧ q.rhs.Cnt E q.univs := have ⟨_, h, h', _⟩ := hE.eqn_typed hq; ⟨(hE.cnt .nil h).1, (hE.cnt .nil h').1⟩
+
+/-- The type of a projection refers only to what the environment has. -/
+theorem proj_cnt {p : Projection} (hp : p ∈ E.projections) : p.type.Cnt E p.univs := by
+  obtain ⟨H, hS, hT, _⟩ := data hE
+  obtain ⟨_, _, _, _, _, _, _, _, _, h⟩ := proj_type hS hT hp; exact (refs h).1
+
+end LeanRules.Env.WF

@@ -22,9 +22,7 @@ variable {Φ : Table} {D : Set Name} {c : Name} {r : RawBlock} {S F : DSkel} {Ms
 /-- The names of the levels of a recursor. All recursors of a block have equally many. -/
 theorem rec_levels {B : Block} (hB : B.univs = r.params.length) (hl : B.largeElim = largeOf r) (hp : ∀ R ∈ r.recs, ∀ R' ∈ r.recs, R.params.length = R'.params.length) {Q : Soulgem.Recursor} (hQ : Q ∈ r.recs)
     (hn : Q.params.Nodup) {ls : List RawLevel} {u : RawLevel} (h : recRaw r.params.length Q.params = some (ls, u)) : RecLevels B r.params.length Q.params ls u := by
-  refine ⟨hB, hn, h, ?_⟩
-  rw [hl, largeOf, List.any_eq_true]
-  exact ⟨fun ⟨R, hR, h1⟩ => (hp Q hQ R hR).trans (by simpa using h1), fun h1 => ⟨Q, hQ, by simpa using h1⟩⟩
+  grind [RecLevels.mk, largeOf]
 
 /-- The term `t` equals the stored tree `s` in the signature `X`. -/
 def SameIn (X : Inj.Sig) (ps : List Name) (s : Tree) (t : Term) : Prop := Eqv X ps.length ([]) t (tm ps s)
@@ -72,8 +70,7 @@ theorem RecOf.const {X : Inj.Sig} {B : Block} {Q : Soulgem.Recursor} {j : Nat} {
 theorem RecOf.rule {X : Inj.Sig} {B : Block} {Q : Soulgem.Recursor} {j : Nat} {f : Family} (h : RecOf Φ X B Q j f) {u : Soulgem.Rule} (hu : u ∈ Q.rules) :
     ∃ q j f C e, RuleOf X B Q u q j f C e := by
   obtain ⟨i, hi⟩ := List.getElem?_of_mem hu
-  obtain ⟨q, C, e, -, h⟩ := h.rules i u hi
-  exact ⟨q, j, f, C, e, h⟩
+  grind [rules]
 
 /-! ### The major premise -/
 
@@ -166,10 +163,7 @@ theorem sim_args {A : Name → Nat → Prop} {n : Name} (hA : ∀ m, ¬ A n m) {
     obtain ⟨g, b, rfl, h', h2⟩ := sim_app hA (head_apps rfl) h
     obtain ⟨us', as', rfl, h3, h4, h5⟩ := ih h'
     refine ⟨us', as' ++ [b], by rw [tree_apps_append]; rfl, h3, by simp [h4], fun i x y hx hy => ?_⟩
-    rcases Nat.lt_trichotomy i as.length with hi | rfl | hi
-    · rw [List.getElem?_append_left hi] at hx; rw [List.getElem?_append_left (h4 ▸ hi)] at hy; exact h5 i x y hx hy
-    · rw [List.getElem?_concat_length] at hx; rw [h4, List.getElem?_concat_length] at hy; cases hx; cases hy; exact h2
-    · rw [List.getElem?_eq_none (by simp; omega)] at hx; cases hx
+    grind
 
 theorem at_form (B : Block) (f : Family) (n : Name) (m k : Nat) : ∃ ls Ds, B.motiveFirst ((f.at B n).shift m k) = apps (.const n ls) Ds := by
   rw [TE.mL_first]
@@ -222,9 +216,7 @@ theorem major_of {B B' : Block} {f f' : Family} {j : Nat} (hf : B'.fams[j]? = so
   have h18 : ts.length ≤ zs.length := by rw [← h14, List.length_append]; omega
   refine ⟨g', us', _, _, b', us, ts, ls, Ds, h7, by rw [List.length_drop, ← h14, List.length_append, hj, nums.2.2.2]; omega, e1, h10, h11, h13,
     ⟨by rw [List.length_take]; omega, fun i x y hx hy => ?_⟩, (Tree.levelsIn_args h17.1).1⟩
-  have hi := (List.getElem?_eq_some_iff.1 hx).1
-  rw [List.getElem?_take_of_lt hi] at hy
-  exact h15 i x y (by rw [List.getElem?_append_left hi]; exact hx) hy
+  grind
 
 /-- The constants and the rules of `B` are typed in `X`. -/
 structure Stood (X : Inj.Sig) (B : Block) : Prop where
@@ -243,14 +235,7 @@ theorem ctorsAt_names {k : Nat × Nat} (hk : k ∈ S.classes Φ r) : ((S.ctorsAt
   obtain ⟨p, hp⟩ := List.getElem?_of_mem hk
   obtain ⟨g, s⟩ := k
   have h1 := (DSkel.class_pos hp).1
-  cases g with
-  | zero => exact key hd
-  | succ g =>
-    have hJ := List.getElem?_eq_getElem (l := S.insts) (i := g) h1
-    obtain ⟨b', h2, -⟩ := (H'.facts.groups.insts g _ hJ).2.1.block
-    have : S.record Φ r (g + 1) = b' := by simp [DSkel.record, hJ, recordOf, h2]
-    simp only [DSkel.ctorsAt, this]
-    exact key h2
+  cases g <;> grind [DSkel.record, recordOf, DSkel.ctorsAt]
 
 theorem rec_reads {Q : Soulgem.Recursor} (hQ : Q ∈ r.recs) : ∃ j f, RecOf Φ X' (blockOf Φ r S F) Q j f := by
   have R := Z.ready
@@ -267,8 +252,7 @@ theorem rec_reads {Q : Soulgem.Recursor} (hQ : Q ∈ r.recs) : ∃ j f, RecOf Φ
     refine ⟨?_, ?_⟩
     · rw [N.names, own_names H']; rfl
     · have := nested_length H'
-      rw [show (recB Φ r S F).nested.length = (blockOf Φ r S F).nested.length by simp [recB]]
-      exact this.symm
+      grind [recB]
   have hrn : ∀ (j : Nat) k, (S.classes Φ r)[j]? = some k → S.recNameAt Φ r k = (recB Φ r S F).recName j := fun j k h => Port.recName_same Fi Hd h
   obtain ⟨j, hj⟩ := List.getElem?_of_mem h1
   have hjl : j < (blockOf Φ r S F).fams.length := by rw [fams_length H', H.flat.count]; exact (List.getElem?_eq_some_iff.1 hj).1
@@ -293,7 +277,7 @@ theorem rec_reads {Q : Soulgem.Recursor} (hQ : Q ∈ r.recs) : ∃ j f, RecOf Φ
   · obtain ⟨k1, k2, q, k3, k4⟩ := h6 hk
     refine ⟨recB_length.symm.trans (Fi.nclasses.symm.trans k2), ?_, ?_⟩
     · rw [show (S.open_ (b := r)).level = S.level from RawLevel.subst_self _ _] at k1
-      exact (lv_zero (level_in T.books H')).1 k1
+      exact (lv_zero (level_in H')).1 k1
     · rw [k3] at hct
       obtain ⟨C, k5⟩ := List.length_eq_one_iff.1 hct.symm
       refine ⟨C, k5, ?_⟩
@@ -301,8 +285,7 @@ theorem rec_reads {Q : Soulgem.Recursor} (hQ : Q ∈ r.recs) : ∃ j f, RecOf Φ
       have k7 := List.getElem?_eq_getElem (l := (famB Φ r S (blockOf Φ r S F).fams[j] k).ctors) (i := 0) (by omega)
       have k8 := (Fc.ctors 0 q _ (by rw [k3]; rfl) k7).nfields
       have k9 := (Fn.ctors.2 0 C _ (by rw [k5]; rfl) k7).types.1
-      simp only [Block.types, List.length_mapIdx] at k9
-      exact List.eq_nil_of_length_eq_zero (by omega)
+      grind [types]
   rotate_left
   · have hT := Port.recType_same Fi L hj hc₂
     rw [Fc.name.trans Fn.name] at hA
@@ -367,10 +350,7 @@ theorem rec_reads {Q : Soulgem.Recursor} (hQ : Q ∈ r.recs) : ∃ j f, RecOf Φ
     have near := recType_near N R.cl hf hf'
     simp only [Block.recConsts, List.getElem_mapIdx] at ht ⊢
     have := first_eq R near ht
-    refine (congrArg (Eqv _ _ _ _) ?_).mp this
-    rw [eF]
-    have : (recB Φ r S F).fams[j]'(by rw [recB_length]; exact hjl) = famB Φ r S (blockOf Φ r S F).fams[j] k := Option.some.inj ((List.getElem?_eq_getElem _).symm.trans hf')
-    rw [this]
+    grind
 
 end
 

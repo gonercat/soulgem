@@ -279,8 +279,7 @@ theorem SameE.of_eq (h : w.Eqv x y) : w.SameE x y := .inr fun _ _ => h
 
 theorem push_has (h : w.IsType A) (h1 : (k, A) ∉ t.atoms) (h2 : (k, A) ∉ s.atoms) (ht : w.HasType t s) :
     (w.push k A h).HasType t s := by
-  have := wk_has (k := k) h ht
-  rwa [← tm_push h h1, ← tm_push h h2] at this
+  grind [wk_has, tm_push]
 
 theorem push_elem (h : w.IsType A) (h1 : (k, A) ∉ t.atoms) (ht : w.IsElem t) : (w.push k A h).IsElem t := by
   obtain ⟨T, ht⟩ := ht
@@ -296,8 +295,7 @@ theorem push_isProof (h : w.IsType A) (h1 : (k, A) ∉ t.atoms) (ht : w.IsProof 
 
 theorem push_eq (h : w.IsType A) (h1 : (k, A) ∉ t.atoms) (h2 : (k, A) ∉ s.atoms) (ht : w.DefEq t s) :
     (w.push k A h).DefEq t s := by
-  have := wk_eq (k := k) h ht
-  rwa [← tm_push h h1, ← tm_push h h2] at this
+  grind [wk_eq, tm_push]
 
 theorem push_declares (h : w.IsType A) {S : Set Name} : (w.push k A h).Declares S ↔ w.Declares S :=
   forall_congr' fun _ => imp_congr_right fun _ => declared_push h
@@ -335,8 +333,7 @@ theorem Fits.push (h : w.IsType A) (ht : w.Fits t) : (w.push k A h).Fits t :=
 theorem Fits.base (ht : w.Fits t) : w.base.Fits t := ht.imp (fun _ => base_room) fun _ => by rw [base_base]; exact id
 
 theorem base_hasType (ht : t.atoms = ∅) (hs : s.atoms = ∅) (h : w.base.HasType t s) : w.HasType t s := by
-  have := base_has h
-  rwa [tm_base ht, tm_base hs] at this
+  grind [base_has, tm_base]
 
 theorem base_elem (ht : t.atoms = ∅) (h : w.base.IsElem t) : w.IsElem t := by
   obtain ⟨T, h⟩ := h
@@ -362,24 +359,19 @@ theorem sat_base (h : w.Sat t) (ht : t.atoms = ∅) : w.base.Sat t := ⟨fun c h
 /-! ### One universe more -/
 
 theorem up_hasType (h : w.HasType t s) : w.up.HasType t s := by
-  have := up_has h
-  rwa [← tm_up, ← tm_up] at this
+  grind [up_has, tm_up]
 
 theorem HasType.down {l : RawLevel} (h : w.up.HasType t (.sort l)) (ht : w.IsType t) (he : w.IsElem t) : w.HasType t (.sort l) := by
-  rw [HasType, tm_up] at h
-  exact sort_down ht he h
+  grind [tm_up, sort_down]
 
 theorem HasType.up_push (h : w.IsType A) (h' : w.up.IsType A) (ht : (w.push k A h).up.HasType t s) : (w.up.push k A h').HasType t s := by
-  have e := Judge.Lawful.up_push (k := k) h h'
-  exact e ▸ ht
+  grind [Judge.Lawful.up_push]
 
 theorem HasType.prop_down (h : w.up.HasType t (.sort .zero)) (ht : w.IsType t) : w.HasType t (.sort .zero) := by
-  rw [HasType, tm_up] at h
-  exact Judge.Lawful.prop_down ht h
+  grind [tm_up, Judge.Lawful.prop_down]
 
 theorem up_defEq (h : w.DefEq t s) : w.up.DefEq t s := by
-  have := up_eq h
-  rwa [← tm_up, ← tm_up] at this
+  grind [up_eq, tm_up]
 
 theorem up_isProof (h : w.IsProof t) : w.up.IsProof t := by
   obtain ⟨P, hP, h⟩ := h
@@ -395,14 +387,12 @@ theorem IsTyped.up (h : w.IsTyped t) : w.up.IsElem t := by
   rcases h with ⟨T, h⟩ | h
   · have := up_has h
     rw [← tm_up] at this; exact ⟨_, this⟩
-  · have := (up_ty h).1
-    rwa [← tm_up] at this
+  grind [up_ty, tm_up]
 
 theorem Good.up (h : w.Good t) : w.up.GoodE t := ⟨up_sat h.1, IsTyped.up h.2⟩
 
 theorem up_isType (h : w.IsType t) : w.up.IsType t := by
-  have := (up_ty h).2
-  rwa [← tm_up] at this
+  grind [up_ty, tm_up]
 
 end World
 

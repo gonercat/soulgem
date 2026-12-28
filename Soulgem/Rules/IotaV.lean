@@ -29,9 +29,6 @@ theorem pushes_mid {α : Type} {d : Nat → α} {as bs : List α} {c a : α} {j 
   have := pushes_at (σ := d) (as := as ++ (bs ++ [c])) (j := as.length + j) (a := a) (by rw [List.getElem?_append_right (by omega), Nat.add_sub_cancel_left, List.getElem?_append_left hj]; exact h)
   rwa [show (as ++ (bs ++ [c])).length - 1 - (as.length + j) = k - j by simp; omega] at this
 
-theorem inst_sub {t a : Term} {σ : Nat → Term} : (t.inst a).subst σ = t.subst (push (a.subst σ) σ) := by
-  rw [inst_push, subst_subst]; exact subst_congr fun i => by cases i <;> rfl
-
 theorem push_sub {E₀ : Sig} {n : Nat} {S : Sys E₀ n} {Γ : Ctx} {A u : Term} {σ : Nat → Term} (hσ : SubE S Γ σ σ) (hu : S.Eq u u (A.subst σ)) : SubE S (A :: Γ) (push u σ) (push u σ) := by
   have h : ∀ (i : Nat) (B : Term), (A :: Γ)[i]? = some B → S.Eq (push u σ i) (push u σ i) ((B.shift (i + 1) 0).subst (push u σ)) := fun i B hB => by
     rw [shift0_subst]
@@ -74,16 +71,14 @@ theorem var_same {E₀ E : Sig} {n : Nat} {S : Sys E₀ n} (hS : Closed E S) {Γ
       cases j with
       | zero =>
         cases hC
-        obtain ⟨D, hD, h6⟩ := (i4 hσ).1 k (by rw [inst_push] at e; exact e)
+        obtain ⟨D, hD, h6⟩ := (i4 hσ).1 k (by rw [inst_eq] at e; exact e)
         have e0 : (A.shift (0 + 1) 0).subst (push (a.subst σ) σ) = A.subst σ := by rw [shift0_subst]; rfl
         rw [e0] at h5
         exact ⟨D, hD, h6.trans h5⟩
       | succ j =>
-        have : j = k := by rw [inst_push] at e; exact Term.var.inj e
-        subst this
-        rw [eT] at h5
-        exact ⟨C, hC, h5⟩
-    | _ => simp [inst_push, Term.subst] at e
+        have : j = k := by rw [inst_eq] at e; exact Term.var.inj e
+        grind
+    | _ => simp [inst_eq, Term.subst] at e
   | eta _ _ _ _ _ i3 => exact fun hσ => ⟨nofun, (i3 hσ).2⟩
   | proofIrrel _ _ _ _ i2 i3 => exact fun hσ => ⟨(i2 hσ).1, (i3 hσ).2⟩
   | zeta _ _ _ _ _ i3 => exact fun hσ => ⟨nofun, (i3 hσ).2⟩
@@ -115,9 +110,7 @@ theorem CtS.env (h : CtS E E₁ E₃ S v K C) {ls : List Level} (hl : LvOK E n C
   obtain ⟨h1, h2, h3, h4⟩ := hA.good₀ hS h.ok h.sig.closed h0.1.tel hρ
   have hd := h.ct.dcok h.ty.sig h.ty.cl' (v := v) (fun _ => True)
   have h5 := (h.cval.app hd trivial h.sig hS h.ok h.mem h.le hl h2 (by show _ = C.tele.length; simpa using h1) h3).1
-  have h4' : ret S K (litV S K v) v (Tele.instL (C.dc S v).tele ls) (fun _ => bot) .var (bs.map fun b => (Inj.val S K (litV S K v) v b ρ σ, b.subst σ)) = _ := h4
-  rw [h4'] at h5
-  exact h5
+  grind [CtD.dc]
 
 /-- The projections of a constructor application are its fields. -/
 theorem CtS.prj_arg (h : CtS E E₁ E₃ S v K C) {ls : List Level} (hl : LvOK E n C.const ls) {Fs : Tele} (hF : C.T.fields = some Fs) {Ds U : List Term} (hU : U.length = C.fields.length)

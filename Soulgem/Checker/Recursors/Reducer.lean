@@ -74,7 +74,43 @@ def fieldP : Stmt :=
   .ite (rkindE &2 ≐ #8 ⋏ L .rr &3 ≐ #0 ⋏ L .rr (&3 ⊞ #1) ≐ L .va &2 ⊞ #1 ⋏ &5 ≺ &4)
     (ifArg &4 &6 &5 0) (0 ≔ #0))
 
+def moves (v : Exp) : Cnd := .not (rkindE v ≺ #8) ⋏ rkindE v ≺ #11
+
+def noted : Nat := gap + 2 ^ 13
+
+def keepAt (d : Col) (v r : Nat) : Stmt :=
+  .ite (L .st #gap ≐ #0) (.store d &v &r) (when (L .st #noted ≺ #(2 ^ 15)) (
+    .store .st (#(noted + 1) ⊞ L .st #noted) &v ;; .store .st #noted (L .st #noted ⊞ #1) ;; .store d &v &r))
+
+def undo (i v : Nat) : Stmt :=
+  i ≔ L .st #noted ;; .loop (.not (&i ≐ #0)) (i ≔ &i ⊟ #1 ;; v ≔ L .st (#(noted + 1) ⊞ &i) ;; .store .m2 &v #0 ;; .store .m3 &v #0 ;;
+    .store .st #noted &i)
+
+def kept (how : Exp) (x v top : Nat) : Stmt :=
+  x ≔ L .m3 &v ;; when (&x ≐ #0) (.call x .core [&v, how, &top] ;; when (.not (&x ≐ #0)) (keepAt .m3 v x))
+
+def tick (x : Nat) : Stmt := x ≔ &x ⊞ #1 ;; need (&x ≺ C 0)
+
+def undone (v : Exp) : Cnd := moves v ⋏ L .m2 v ≐ #0 ⋏ L .st #gap ≐ #0
+def binary (v : Exp) : Cnd :=
+  rkindE v ≐ #8 ⋏ .not (L .na (L .va v) ≐ #0) ⋏ L .na (L .va v) ≺ #15 ⋏ rcntE v ≐ #2 ⋏ L .vb v ≐ #0
+
+/-- `whnf` of the first operands below `&0`, the lowest first, so that none is reached by recursion: only the memos change. -/
+def deep : Stmt :=
+  7 ≔ C 3 ;; 8 ≔ &7 ;; 9 ≔ #0 ;; 11 ≔ &0 ;; push ;;
+  .loop (.not (&8 ≐ &7) ⋏ &9 ≺ #(2 ^ 32)) (
+    2 ≔ L .st (&8 ⊟ #1) ;; need (#0 ≺ &2 ⋏ &2 ≺ C 0) ;; 10 ≔ &2 ;; 5 ≔ #1 ;; 11 ≔ #0 ;; 9 ≔ &9 ⊞ #1 ;;
+    .loop (.not (&5 ≐ #0) ⋏ undone &10 ⋏ .not (binary &10)) (9 ≔ &9 ⊞ #1 ;; kept #2 5 10 1 ;; when (.not (&5 ≐ #0)) (10 ≔ &5)) ;;
+    when (undone &10 ⋏ binary &10) (
+      11 ≔ L .av (L .vc &10) ;; 12 ≔ &11 ;; when (moves &11) (12 ≔ L .m2 &11) ;;
+      when (rkindE &12 ≐ #2) (11 ≔ L .av (L .vc &10 ⊞ #1))) ;;
+    .ite (undone &11) push (.call 2 .whnf [&2, &1] ;; 8 ≔ &8 ⊟ #1 ;; .store .gl #3 &8 ;; when (.not (L .st #gap ≐ #0)) (8 ≔ &7))) ;;
+  .store .gl #3 &7
+where
+  push : Stmt := need (&8 ⊞ #1 ≺ #(2 ^ 31)) ;; .store .gl #3 (&8 ⊞ #1) ;; .store .st &8 &11 ;; 8 ≔ &8 ⊞ #1
+
 def numofP : Stmt :=
+  when (undone &0) deep ;;
   .call 2 .whnf [&0, &1] ;; 3 ≔ #0 ;;
   .loop (rkindE &2 ≐ #8 ⋏ L .va &2 ≐ C 7 ⋏ L .vb &2 ≐ #0 ⋏ rcntE &2 ≐ #1)
     (need (&3 ≺ #(2 ^ 30) ⋏ &3 ≺ C 0) ;; 6 ≔ L .va &2 ;; .call 2 .whnf [L .vc &2, &1] ;; 3 ≔ &3 ⊞ #1) ;;
@@ -105,8 +141,6 @@ where
     when (&6 ≐ #0 ⋏ (&1 ≐ #2 ⋎ &1 ≐ #3)) (.call 6 .unfold [&9, &10, &5, &4, &2])
   happ : Stmt :=
     .call 7 .field [L .va &9, L .vb &9, L .vc &9, &2, &1] ;; when (.not (&7 ≐ #0)) (.call 6 .apply [&7, &5, &4, &2])
-
-def moves (v : Exp) : Cnd := .not (rkindE v ≺ #8) ⋏ rkindE v ≺ #11
 
 def plugP : Stmt :=
   need (&3 ≺ #(2 ^ 30) ⋏ &4 ≺ #(2 ^ 30)) ;; .call 5 .instkey [&1] ;; .store .cx &4 (cell &5 #0) ;; 6 ≔ &4 ⊞ #1 ;;
@@ -142,21 +176,6 @@ def kruleP : Stmt :=
       .call 0 .near [&8, &14, #nearDepth, &6] ;; when (&0 ≐ #0) (
           .ite (final &8 &14) (.store .st #(gap + 2) &8 ;; .store .st #(gap + 3) &14) (.store .st #gap &8 ;; .store .st #(gap + 1) &14)))
     (0 ≔ #0)) (0 ≔ #0)
-
-def noted : Nat := gap + 2 ^ 13
-
-def keepAt (d : Col) (v r : Nat) : Stmt :=
-  .ite (L .st #gap ≐ #0) (.store d &v &r) (when (L .st #noted ≺ #(2 ^ 15)) (
-    .store .st (#(noted + 1) ⊞ L .st #noted) &v ;; .store .st #noted (L .st #noted ⊞ #1) ;; .store d &v &r))
-
-def undo (i v : Nat) : Stmt :=
-  i ≔ L .st #noted ;; .loop (.not (&i ≐ #0)) (i ≔ &i ⊟ #1 ;; v ≔ L .st (#(noted + 1) ⊞ &i) ;; .store .m2 &v #0 ;; .store .m3 &v #0 ;;
-    .store .st #noted &i)
-
-def kept (how : Exp) (x v top : Nat) : Stmt :=
-  x ≔ L .m3 &v ;; when (&x ≐ #0) (.call x .core [&v, how, &top] ;; when (.not (&x ≐ #0)) (keepAt .m3 v x))
-
-def tick (x : Nat) : Stmt := x ≔ &x ⊞ #1 ;; need (&x ≺ C 0)
 
 def whnfP : Stmt :=
   when (moves &0) (

@@ -123,7 +123,7 @@ theorem RuleOK.at (h : RuleOK E₂ E₃ E₁ E₀.M v R r) (hR : RecOK E₂ E₃
   have hf₃ := hl.3.mono h₂₃.bud
   have hf₁ := hl.3.mono h₂₁.bud
   have hct := hC.tel.levels
-  have hee {m : Nat} {T : Term} (hT : LScoped r.C.T.univs T) : (T.instL R.lsT).instL ls = T.instL (R.lv ls) := instL_instL (hu ▸ hT)
+  have hee {m : Nat} {T : Term} (hT : LScoped r.C.T.univs T) : (T.instL R.lsT).instL ls = T.instL (R.lv ls) := instL_instL (.inl (hu ▸ hT))
   have hre : ((R.res.subst (pushes .var (r.rargs R))).instL ls) = (R.res.instL ls).subst (pushes .var (r.rargsL R ls)) := by
     rw [instL_subst, pushes_instL, rargs_instL]
   refine ⟨hlT, IsTel.append.2 ⟨hp.1.tel, by simpa using hF.1.tel⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -144,8 +144,7 @@ theorem RuleOK.at (h : RuleOK E₂ E₃ E₁ E₀.M v R r) (hR : RecOK E₂ E₃
     exact ⟨_, h3⟩
   · obtain ⟨τ, h1⟩ := h.args
     have h2 := h1.instL hE₃ hl.1 hl.2 hf₃ (hup h₂₃ hF.2)
-    rw [rargs_instL] at h2
-    exact ⟨_, h2⟩
+    grind [rargs_instL]
   · have := h.res.instL hE₃.closed hE₃.lev hl.1 hl.2 hl.2 .rfl hf₃ (hup h₂₃ hF.2).ctx (hup h₂₃ hF.2).var
     rwa [hre] at this
   · have := h.b.instL hE₃.closed hE₃.lev hl.1 hl.2 hl.2 .rfl hf₃ (hup h₂₃ hF.2).ctx (hup h₂₃ hF.2).var

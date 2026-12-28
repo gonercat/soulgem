@@ -50,7 +50,7 @@ structure Own (M : Mem) (F : Nat) (m : Mem) (v : Nat) (t : Tree) : Prop where
 
 structure RunRead (M : Mem) (p q : Point) (s : List Char) (σ τ : State) (m : Mem) : Prop where
   cut : ∀ t, lines (s ++ t) = lines s ++ lines t
-  read : Short.Reads σ (lines s) τ
+  read : ReadsBy (cells M) σ (lines s) τ
   agree : Agree M q τ
   like : Like M m
   rest : ∀ e < rd m .gl 37, 2 ^ 30 ≤ e → rd m .nd e ≠ 0 → ∃ t, Held m e t
@@ -111,7 +111,7 @@ theorem Start.upto {p q : Point} (S : Start M p q m l) (A : Agree M p σ) :
   have few := A.few
   have g1 : lastName m = lastName M := S.like.gl 144 (by decide)
   have g2 : levelCount m = levelCount M := S.like.gl 35 (by decide)
-  refine ⟨trivial, rfl, fun t => by simp [lines], rfl, ⟨⟨b1, by omega, fun v => ?_, fun _ _ _ => rfl, fun _ _ => ⟨rfl, rfl⟩,
+  refine ⟨trivial, rfl, fun t => by simp [lines], .nil, ⟨⟨b1, by omega, fun v => ?_, fun _ _ _ => rfl, fun _ _ => ⟨rfl, rfl⟩,
     fun j hj => by omega, fun j hj => by omega, fun j hj => by omega, fun v hv hf hp => ?_, ⟨by omega, by omega, fun e h1 h2 => by omega⟩⟩,
     ?_, fun v => ?_, ?_, fun i hi h0 => ?_, ?_, ?_⟩⟩
   · rw [A.dense, b2]; rfl
@@ -133,7 +133,7 @@ def counts : Stmt :=
   need (.and (.eq (.add (x 30) (x 31)) (x 28)) (.and (.eq (x 32) (x 29)) (.and (.eq (x 33) (x 27)) (.and (.eq (x 26) (x 24)) (.eq (x 25) (x 23))))))
 
 theorem counts_ok {p q : Point} {s : List Char} (G : Good M m p.node p.frozen τ m' l') (A : Agree M p σ) (cut : ∀ t, lines (s ++ t) = lines s ++ lines t)
-    (read : Short.Reads σ (lines s) τ) (count' : rd m' .gl 37 = 2 ^ 30 + (q.node - p.node))
+    (read : ReadsBy (cells M) σ (lines s) τ) (count' : rd m' .gl 37 = 2 ^ 30 + (q.node - p.node))
     (last : l' 28 = q.node ∧ l' 29 = q.frozen ∧ l' 27 = q.name ∧ l' 24 = q.level ∧ l' 23 = q.decl) :
     Ends Pr k counts (fun m₁ l₁ => m' = m₁ ∧ l' = l₁ ∧ RunRead M p q s σ τ m' ∧ rd m' .gl 37 = 2 ^ 30 + l' 31 ∧ l' 25 = q.decl) m' l' := by
   refine wp_need ?_
@@ -198,22 +198,28 @@ theorem lines_terms {v : Nat} {t : Tree} {ls : List (List Char)} (h : Short.Read
 
 def _root_.Soulgem.State.Le (σ τ : State) : Prop := ∀ (v : Nat) (t : Tree), σ.terms[v]? = some t → τ.terms[v]? = some t
 
-theorem runs_ok {p : Nat → Point} {s : Nat → List Char} {X : Nat → State → Prop} {m : Nat → Mem} {r : Nat}
-    (h : ∀ k < r, ∀ σ, Agree M (p k) σ → ∃ τ, RunRead M (p k) (p (k + 1)) (s k) σ τ (m k) ∧ X k τ) (A : Agree M (p 0) σ) :
-    ∃ τ, (∀ t, lines ((List.range r).flatMap s ++ t) = lines ((List.range r).flatMap s) ++ lines t) ∧
-      Short.Reads σ (lines ((List.range r).flatMap s)) τ ∧ Agree M (p r) τ ∧
-      ∀ k < r, ∃ σ υ, Agree M (p k) σ ∧ RunRead M (p k) (p (k + 1)) (s k) σ υ (m k) ∧ X k υ ∧ υ.Le τ := by
+theorem ReadsBy.le {g : Nat → Nat} {σ₀ : State} {ls : List (List Char)} (h : ReadsBy g σ ls τ) (R : Ren g σ₀ σ) : σ.Le τ := fun w t e => by
+  obtain ⟨τ₀, h1, R'⟩ := h σ₀ R
+  obtain ⟨v, S⟩ := R.all w (by rw [e]; rfl)
+  exact (R'.term S).symm.trans (lines_terms h1 ((R.term S).trans e))
+
+theorem runs_ok {σ₀ : State} {p : Nat → Point} {s : Nat → List Char} {X : Nat → State → Prop} {m : Nat → Mem} {r : Nat}
+    (h : ∀ k < r, ∀ σ, Agree M (p k) σ → ∃ τ, RunRead M (p k) (p (k + 1)) (s k) σ τ (m k) ∧ X k τ) (A : Agree M (p 0) σ) (R₀ : Ren (cells M) σ₀ σ) :
+    ∃ τ τ₀, (∀ t, lines ((List.range r).flatMap s ++ t) = lines ((List.range r).flatMap s) ++ lines t) ∧
+      Short.Reads σ₀ (lines ((List.range r).flatMap s)) τ₀ ∧ Ren (cells M) τ₀ τ ∧ Agree M (p r) τ ∧
+      ∀ k < r, ∃ σ υ σ₀, Ren (cells M) σ₀ σ ∧ Agree M (p k) σ ∧ RunRead M (p k) (p (k + 1)) (s k) σ υ (m k) ∧ X k υ ∧ υ.Le τ := by
   induction r with
-  | zero => exact ⟨σ, by simp [lines], rfl, A, fun k hk => absurd hk (Nat.not_lt_zero k)⟩
+  | zero => exact ⟨σ, σ₀, by simp [lines], rfl, R₀, A, fun k hk => absurd hk (Nat.not_lt_zero k)⟩
   | succ r ih =>
-    obtain ⟨τ, cut, h1, h2, h3⟩ := ih fun k hk => h k (by omega)
+    obtain ⟨τ, τ₀, cut, h1, h0, h2, h3⟩ := ih fun k hk => h k (by omega)
     obtain ⟨υ, R, x⟩ := h r (by omega) τ h2
-    refine ⟨υ, fun t => ?_, ?_, R.agree, fun k hk => ?_⟩
+    obtain ⟨υ₀, h4, h5⟩ := R.read τ₀ h0
+    refine ⟨υ, υ₀, fun t => ?_, ?_, h5, R.agree, fun k hk => ?_⟩
     · rw [List.range_succ, List.flatMap_append, List.append_assoc, cut, cut]; simp [R.cut]
-    · rw [List.range_succ, List.flatMap_append, cut]; exact .append (by simpa using R.read) h1
+    · rw [List.range_succ, List.flatMap_append, cut]; exact .append (by simpa using h4) h1
     · by_cases hk' : k = r
-      · subst hk'; exact ⟨τ, υ, h2, R, x, fun _ _ h => h⟩
-      · obtain ⟨σ', υ', a0, a1, a2, a3⟩ := h3 k (by omega)
-        exact ⟨σ', υ', a0, a1, a2, fun v t h => lines_terms R.read (a3 v t h)⟩
+      · subst hk'; exact ⟨τ, υ, τ₀, h0, h2, R, x, fun _ _ h => h⟩
+      · obtain ⟨σ', υ', σ₀', b0, a0, a1, a2, a3⟩ := h3 k (by omega)
+        exact ⟨σ', υ', σ₀', b0, a0, a1, a2, fun v t h => R.read.le h0 v t (a3 v t h)⟩
 
 end Soulgem.Reader

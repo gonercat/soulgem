@@ -19,10 +19,7 @@ open Port (tm lv)
 theorem named_tm {ps : List Name} {n : Nat} {v : Nat × Tree → Term} : ∀ {t : Tree} {d : Nat}, t.atoms = ∅ → Inj.Below d (tm ps t) →
     tr n (fun u => .param (ps.idxOf u)) v d t = tm ps t := by
   have lev_lv : ∀ l : RawLevel, lev (fun u => .param (ps.idxOf u)) l = lv ps l := fun l => by
-    induction l with
-    | zero | param => rfl
-    | succ a h => simp only [lev, lv, h]
-    | max a b h h' | imax a b h h' => simp only [lev, lv, h, h']
+    induction l <;> grind [lev, lv]
   intro t
   induction t with
   | atom k A => intro d h; exact absurd (show (k, A) ∈ (Tree.atom k A).atoms from .inl rfl) (by rw [h]; exact id)

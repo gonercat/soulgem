@@ -15,6 +15,7 @@ theorem Reach.calls (h : Reach P ops m m') : R.Calls P ops m m' := by
   | refl => exact .refl
   | call f as n _ h1 h2 ih => exact .call f as n ih h1 h2
   | again f as _ h1 h2 h3 ih => obtain ⟨-, n, h2⟩ := h2; obtain ⟨-, k, h3⟩ := h3; exact .again f as n k ih h1 h2 h3
+  | own _ e ih => exact .own ih e
 
 inductive Chain (P : Fn → Stmt) (ops : List Fn) (n : Nat) (s : Nat → Bytes) (m₀ : Mem) : List Nat → Mem → Prop
   | nil : Chain P ops n s m₀ .nil m₀
@@ -35,28 +36,32 @@ structure Stays (P : Fn → Stmt) (ops : List Fn) (es : List Col) (K : Mem → M
   start : ∀ {m}, Began P es m → K m m
   step : ∀ {m₀ m m'} {f : Fn} {as : List Nat} {l}, f ∈ ofRun ∨ f = .again ∨ f ∈ ops → K m₀ m → Ev P (P f) m (args as) (.go m' l) → K m₀ m'
   halt : ∀ {m₀ m m'} {f : Fn} {as : List Nat}, f ∈ ops → K m₀ m → Ev P (P f) m (args as) (.stop m') → K m₀ m'
-  other : ∀ {m₀ m m'}, (∀ d, d ≠ .tx → m' d = m d) → K m₀ m → K m₀ m'
+  other : ∀ {m₀ m m'}, (∀ d, d ∉ R.scratch → m' d = m d) → K m₀ m → K m₀ m'
+
+theorem Stays.text (hs : Stays P ops es K) (h : ∀ c, c ≠ .tx → m' c = m c) (hk : K m₀ m) : K m₀ m' :=
+  hs.other (fun c hc => h c (by rintro rfl; exact hc (.head _))) hk
 
 theorem Reach.stays {fs : List Fn} (hs : Stays P ops es K) (h : ∀ f ∈ fs, f ∈ ops) (hr : Reach P fs m m') (hk : K m₀ m) : K m₀ m' := by
   induction hr with
   | refl => exact hk
   | call f as n _ hf he ih => exact hs.step (.inr (.inr (h f hf))) ih ⟨nofun, n, he⟩
   | again f as _ hf hv he ih => exact hs.step (.inr (.inl rfl)) (hs.halt (h f hf) ih hv) he
+  | own _ e ih => exact hs.other e ih
 
 theorem Fed.stays (hs : Stays P ops es K) {a : Nat} {t : Bytes} (h : Fed P a m t m') (hk : K m₀ m) : K m₀ m' := by
   induction h with
-  | first h1 h2 => exact hs.step (.inl (by decide)) (hs.other h1.other hk) h2
-  | more _ h1 h2 ih => exact hs.step (.inl (by decide)) (hs.other h1.other ih) h2
+  | first h1 h2 => exact hs.step (.inl (by decide)) (hs.text h1.other hk) h2
+  | more _ h1 h2 ih => exact hs.step (.inl (by decide)) (hs.text h1.other ih) h2
 
 theorem Took.stays (hs : Stays P ops es K) {a : Nat} {t : Bytes} (hk : K m₀ m) : Took P a m t m' → K m₀ m' :=
-  fun ⟨_, _, _, h1, h2, h3⟩ => hs.step (.inl (by decide)) (hs.other h2 (h1.stays hs hk)) h3
+  fun ⟨_, _, _, h1, h2, h3⟩ => hs.step (.inl (by decide)) (hs.text h2 (h1.stays hs hk)) h3
 
 theorem Went.stays (hs : Stays P ops es K) (hw : Went P ops m₀ m) (hk : K m₀ m₀) : K m₀ m := by
   induction hw with
   | refl => exact hk
   | call f as hf _ he ih => exact hs.step (by rcases hf with h | h <;> simp [h]) ih he
   | again f as hf _ hv he ih => exact hs.step (.inr (.inl rfl)) (hs.halt hf ih hv) he
-  | text _ e ih => exact hs.other e ih
+  | own _ e ih => exact hs.other e ih
 
 variable {tied : Frozen (rStore P ops ts) → Bytes → File → Prop} {about : ∀ {Φ : Table}, R.Fixed Φ → Frozen (rStore P ops ts) → Prop} {F : Frozen (rStore P ops ts)}
 

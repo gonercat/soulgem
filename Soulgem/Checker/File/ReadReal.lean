@@ -45,8 +45,8 @@ structure Reading (P : R.Fn → Stmt) : Prop where
   procs : Procs P
   quiet : ∃ S, Spares P S (.cons .cp (.cons .ci (.cons .pr .nil))) .nil ∧ ∀ g ∈ readRun.calls, g ∈ S
 
-def RunIs (M : Mem) (k : Nat) (b : Bytes) (τ : State) (c : List Char) : Prop := ∃ t σ υ, b = enc (t ++ c) ∧ Front M k t ∧
-  Agree M (pointAt M k) σ ∧ Short.Reads σ (lines c) υ ∧ υ.Le τ
+def RunIs (M : Mem) (k : Nat) (b : Bytes) (τ : State) (c : List Char) : Prop := ∃ t σ υ σ₀, b = enc (t ++ c) ∧ Front M k t ∧
+  Reader.Ren (Reader.cells M) σ₀ σ ∧ Agree M (pointAt M k) σ ∧ Reader.ReadsBy (Reader.cells M) σ (lines c) υ ∧ υ.Le τ
 
 theorem fed_half (hP : Reading P) (hS : SharedBut M m) (h : Fed P k m b m') (hk : k < 2 ^ 32) (hr : rd M .cu 0 ≤ 16382) (h0 : rd M .gl 157 = levelCount M) :
     ∃ t, Front M k t ∧ ∀ σ, Agree M (pointAt M k) σ → ∃ c υ, b = enc (t ++ c) ∧ Midway M m k 0 c σ υ m' := by
@@ -82,14 +82,20 @@ theorem read_step (hP : Reading P) (hS : SharedBut M m) (he : Took P k m b m') (
   rw [hP.fin] at h3
   exact ⟨c, υ, e, Glue.of_wp (fun n => finP_ok H A (fun c hc i => by simp only [rd, h2 c hc]) (hS.col .pt (by decide)) (hS.col .ck (by decide)) rfl hk) h3⟩
 
+theorem _root_.Soulgem.Reader.ReadsBy.one {g : Nat → Nat} {σ σ₀ τ υ : State} {ls : List (List Char)} (h : Reader.ReadsBy g σ ls τ) (h' : Reader.ReadsBy g σ ls υ) (R : Reader.Ren g σ₀ σ) : τ.Le υ := fun w t e => by
+  obtain ⟨τ₀, h1, R1⟩ := h σ₀ R
+  obtain ⟨υ₀, h2, R2⟩ := h' σ₀ R
+  cases h1.one h2
+  obtain ⟨v, S⟩ := R1.all w (by rw [e]; rfl)
+  exact (R2.term S).symm.trans ((R1.term S).trans e)
+
 theorem run_again (hP : Reading P) (I : RunIs M k b τ c) (hS : SharedBut M m) (he : Took P k m b m') (hk : k < 2 ^ 32) (hr : rd M .cu 0 ≤ 16382) (h0 : rd M .gl 157 = levelCount M) :
     ∃ σ υ, RunRead M (pointAt M k) (pointAt M (k + 1)) c σ υ m' ∧ RunLeft M m k m' υ ∧ υ.Le τ := by
-  obtain ⟨t, σ, υ, rfl, F, A, e, le⟩ := I
+  obtain ⟨t, σ, υ, σ₀, rfl, F, R₀, A, e, le⟩ := I
   obtain ⟨t', F', h⟩ := read_step hP hS he hk hr h0
   obtain ⟨c', υ', e', R, X⟩ := h σ A
   obtain ⟨rfl, rfl⟩ := front_split F F' (enc_inj e')
-  cases R.read.one e
-  exact ⟨σ, _, R, X, le⟩
+  exact ⟨σ, _, R, X, fun v t h => le v t (R.read.one e R₀ v t h)⟩
 
 theorem took_sure {S : List R.Fn} (hS : AllSure P S givers) (h : ∀ f ∈ ofRun, f ∈ S) (s : Sure m) (ht : Took P k m b m') : Sure m' := by
   obtain ⟨m₁, m₂, r, h1, h2, h3⟩ := ht
@@ -230,7 +236,7 @@ theorem chain_rest (hs : Stays P ops es Shared) (h : Chain P ops n s T ks m) : S
         exact (Q.other c i h.1 h.2.1 h.2.2.1).trans (D.same c h.2.2.2.1 h.2.2.2.2 i)
       exact ⟨fun c hc => o c (by revert c; decide),
         fun i hi => by
-          obtain ⟨h1, h2, h3⟩ := (by decide : ∀ i ∈ sharedGl, 5 ≤ i ∧ i < 2 ^ 32 ∧ i ≠ 8) i hi
+          obtain ⟨h1, h2, h3⟩ := (by decide : ∀ i ∈ sharedGl, 6 ≤ i ∧ i < 2 ^ 32 ∧ i ≠ 8) i hi
           exact (Q.other _ i (by decide) (by decide) (by decide)).trans (D.gl i h1 h2 h3),
         fun c hc i _ => o c (by rcases hc with rfl | rfl <;> decide) i,
         fun c hc i _ => o c (by rcases hc with rfl | rfl <;> decide) i⟩
@@ -268,7 +274,7 @@ theorem Stays.shared {S : List R.Fn} (h : Shares P S) (hf : ∀ f, f ∈ ofRun �
   halt hx hk he := by
     obtain ⟨-, n, he⟩ := he
     exact hk.trans (shared_fn h (hf _ (.inr (.inr hx))) _ (by rw [he]; rfl))
-  other h hk := hk.other (fun d hd i => by simp only [rd, h d (by rintro rfl; exact hd (by decide))])
+  other h hk := hk.other (fun d hd i => by simp only [rd, h d fun hs => hd ((by decide : ∀ c ∈ R.scratch, c ∈ runCols) d hs)])
     fun d hd i _ => by simp only [rd, h d (by rcases hd with rfl | rfl <;> decide)]
 
 theorem wp_any {s : Stmt} {m : Mem} {l : Loc} : wp P (fun _ => True) n s (fun _ _ => True) m l := by unfold wp; split <;> trivial
@@ -361,15 +367,15 @@ theorem file_read {Kern : ∀ {Φ : Table}, Fixed Φ → Prop} (hK : Offers Kern
   obtain ⟨f, w, τ, FR⟩ := file_ok (X := fun k υ => RunLeft M₀ (m₂ k) k (m k) υ) (s := sc) (m := m) hh T p0
     (fun k hk σ A => (texts k hk σ A).2) pn' fun _ _ _ X => X.placed
   have is : ∀ k < F.runs, RunIs M₀ k (s k) τ (sc k) := fun k hk => by
-    obtain ⟨σ, υ, A, R, -, le⟩ := FR.own k hk
-    exact ⟨t k, σ, υ, (texts k hk σ A).1, (each k hk).1, A, R.read, le⟩
+    obtain ⟨σ, υ, σ₀, R₀, A, R, -, le⟩ := FR.own k hk
+    exact ⟨t k, σ, υ, σ₀, (texts k hk σ A).1, (each k hk).1, R₀, A, R.read, le⟩
   obtain ⟨g, read, same⟩ := FR.read
   have den : Short.Denotes (F.text s) g := by
     have e : F.text s = enc (h ++ '\n' :: (List.range F.runs).flatMap sc) := by
       obtain ⟨j, e⟩ : ∃ j, F.runs = j + 1 := ⟨F.runs - 1, by omega⟩
-      have := texts_enc (s := s) (sc := sc) (t := t 0) (n := F.runs) (by obtain ⟨_, _, _, _, _, A, _⟩ := is 0 hpos; exact (texts 0 hpos _ A).1)
+      have := texts_enc (s := s) (sc := sc) (t := t 0) (n := F.runs) (by obtain ⟨_, _, _, _, _, _, _, A, _⟩ := is 0 hpos; exact (texts 0 hpos _ A).1)
         (fun k hk h0 => by
-          obtain ⟨_, σ, _, -, -, A, -⟩ := is k hk
+          obtain ⟨_, σ, _, _, -, -, -, A, -⟩ := is k hk
           have := (texts k hk σ A).1
           rwa [(each k hk).1.later h0] at this) j (by omega)
       rw [Frozen.text, e, this, ht]; simp

@@ -67,13 +67,7 @@ theorem natTree_names (n : Nat) : ∀ a ∈ (natTree n).names, a ∈ natUses := 
 
 theorem list_names {A : Tree} {l : List Tree} {S : List Name} (hA : ∀ a ∈ A.names, a ∈ S) (hl : ∀ t ∈ l, ∀ a ∈ t.names, a ∈ S) (h1 : `List.nil ∈ S) (h2 : `List.cons ∈ S) :
     ∀ a ∈ (Tree.list A l).names, a ∈ S := by
-  induction l with
-  | nil => intro a ha; simp only [Tree.list, Tree.names, Set.mem] at ha; rcases ha with rfl | ha; exacts [h1, hA a ha]
-  | cons t l ih =>
-    intro a ha
-    simp only [Tree.list, Tree.names, Set.mem] at ha
-    rcases ha with ((rfl | ha) | ha) | ha
-    exacts [h2, hA a ha, hl t (.head _) a ha, ih (fun t h => hl t (.tail _ h)) a ha]
+  induction l <;> simp_all [list, names] <;> grind [list, names]
 
 theorem bytes_names (bs : List UInt8) : ∀ a ∈ (Tree.bytesTree bs).names, a ∈ byteUses := by
   intro a ha

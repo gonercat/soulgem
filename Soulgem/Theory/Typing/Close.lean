@@ -187,9 +187,7 @@ theorem Part.mem {α : Type} {F : Nat → Tree → Set α} {L : Tree → Set α}
     by_cases hi : i < k
     · exact ⟨fun h => absurd h (low k i hi), fun h => h.elim (fun h => h.elim) fun ⟨v, h1, _⟩ => by simp only [reads] at h1; omega⟩
     · obtain ⟨v, rfl⟩ := Nat.exists_eq_add_of_le (Nat.not_lt.mp hi)
-      exact (hb k v).trans ⟨fun h => .inr ⟨v, rfl, h⟩, fun h => h.elim (fun h => h.elim) fun ⟨w, h1, h2⟩ => by
-        obtain rfl : v = w := by simp only [reads] at h1; omega
-        exact h2⟩
+      simp_all [reads]
   | atom => simp [ha, reads]
   | sort => simp [h.sort, hF.sort, reads]
   | const => simp [h.const, hF.const, reads]

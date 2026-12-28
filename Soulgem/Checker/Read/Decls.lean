@@ -375,8 +375,8 @@ def declLines : Stmt :=
   .ite (starts "{\"thm") (declLine "thm" thmF (declB 4 one [isKind 51 1, ⟨G 51 10, 0, 1, 0⟩] thmF))
   (.ite (starts "{\"def") (declLine "def" defF (declB 5 one [isKind 51 1] defF)) leave)
 
-theorem declLines_ok : Line M m0 declLines := by
-  refine .ite (thm_line.line ?_ ?_) (.ite (def_line.line ?_ ?_) .leave) <;> decide
+theorem declLines_ok (hM : cells M 0 ≠ 2) : Line M m0 declLines := by
+  refine .ite (thm_line.line hM ?_ ?_) (.ite (def_line.line hM ?_ ?_) .leave) <;> decide
 
 def lineShapes : List (String × Tm × Stmt) :=
   [("app", appT, pair 0 2 1 0 (.eq P P)), ("forallE", piT, pair 2 4 3 1 (known 2)), ("lam", lamT, pair 1 0 4 2 (known 3)),

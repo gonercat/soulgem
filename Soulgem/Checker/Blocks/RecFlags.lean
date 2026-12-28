@@ -246,13 +246,13 @@ theorem recurP_ok (N : Naming) [CmpHost N B] (hI : Inv m G B) (hM : ∀ c ∈ fi
     exact ⟨fun s hs => (h1 s hs).1, fun hr s hs => (h1 s hs).2 hr, h2⟩
 
 def FlagsFit (f : Nat → Nat) (nt ni nc nx nf eta w z p a : Nat) : Prop :=
-  f 2 = 1 ∧ (¬ eta = 0 ∧ f 6 = 1 ∧ f 5 = 1 ∧ f 1 = 0 ∧ nt = 1 ∨ eta = 0 ∧ f 6 = 0) ∧ (f 5 = 0 ∨ nc = 1 ∧ nx = 0 ∧ (¬ z = 1 ∨ w = 0)) ∧
+  f 2 = 1 ∧ (¬ eta = 0 ∧ f 6 = 1 ∧ f 5 = 1 ∧ f 1 = 0 ∨ eta = 0 ∧ f 6 = 0) ∧ (f 5 = 0 ∨ nc = 1 ∧ nx = 0 ∧ (¬ z = 1 ∨ w = 0)) ∧
     (f 4 = 0 ∨ z = 1 ∧ nc = 1 ∧ nf = 0) ∧
     (f 7 = 0 ∨ ¬ p = 0 ∨ ni = 0 ∧ nt = 1 ∧ (nc = 0 ∨ nc = 1 ∧ (f 6 = 1 ∨ f 4 = 1))) ∧ (z = 1 ∧ f 3 = 1 ∧ f 5 = 0 ∧ f 7 = 0 ∨ f 3 = 0 ∧ (a = 1 ∨ ¬ z = 1)) ∨
   f 2 = 0 ∧ (¬ eta = 0 ∧ f 1 = 0 ∨ eta = 0 ∧ (f 1 = 1 ∨ ¬ nc = 1 ∨ ¬ nx = 0 ∨ z = 1 ∧ ¬ w = 0))
 
 def flagsC (f : Nat → Exp) (nt ni nc nx nf eta w z p a : Exp) : Cnd :=
-  f 2 ≐ #1 ⋏ (.not (eta ≐ #0) ⋏ f 6 ≐ #1 ⋏ f 5 ≐ #1 ⋏ f 1 ≐ #0 ⋏ nt ≐ #1 ⋎ eta ≐ #0 ⋏ f 6 ≐ #0) ⋏
+  f 2 ≐ #1 ⋏ (.not (eta ≐ #0) ⋏ f 6 ≐ #1 ⋏ f 5 ≐ #1 ⋏ f 1 ≐ #0 ⋎ eta ≐ #0 ⋏ f 6 ≐ #0) ⋏
     (f 5 ≐ #0 ⋎ nc ≐ #1 ⋏ nx ≐ #0 ⋏ (.not (z ≐ #1) ⋎ w ≐ #0)) ⋏ (f 4 ≐ #0 ⋎ z ≐ #1 ⋏ nc ≐ #1 ⋏ nf ≐ #0) ⋏
     (f 7 ≐ #0 ⋎ .not (p ≐ #0) ⋎ ni ≐ #0 ⋏ nt ≐ #1 ⋏ (nc ≐ #0 ⋎ nc ≐ #1 ⋏ (f 6 ≐ #1 ⋎ f 4 ≐ #1))) ⋏
     (z ≐ #1 ⋏ f 3 ≐ #1 ⋏ f 5 ≐ #0 ⋏ f 7 ≐ #0 ⋎ f 3 ≐ #0 ⋏ (a ≐ #1 ⋎ .not (z ≐ #1))) ⋎

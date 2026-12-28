@@ -37,7 +37,7 @@ end
 theorem quotEntries_names {o : Bool} {M : Model.{u}} {I : Itp M} : (quotEntries I).map (·.name) = (Quot.consts o).map (·.name) := rfl
 
 section
-variable {E : Env} (hE : LocEnv.{u} E) (he : .induct eqBlock ∈ E)
+variable {E : Env} (he : .induct eqBlock ∈ E)
 include he
 
 theorem eq_name : Names E `Eq 1 :=
@@ -78,9 +78,7 @@ theorem quot_values : AgreeOn (Names E) I I' ∧ QuotSem I' ∧
   · refine (get (g := liftVal I base) (by simp [quotEntries]) (nm (.tail _ (.tail _ (.head _)))) [v 0, v 1] rfl).trans ?_
     rw [liftVal, liftVal]
     refine Agr.lamT (C := Names E) (n := 2) (k := 0) ⟨h0, fun i hi => ?_, fun _ h => absurd h (Nat.not_lt_zero _)⟩ (liftArgs_loc he) fun _ _ => rfl
-    match i, hi with
-    | 0, _ => rfl
-    | 1, _ => rfl
+    grind
   · exact get (g := fun _ => empty) (by simp [quotEntries]) (nm (.tail _ (.tail _ (.tail _ (.head _))))) [k] rfl
 end
 
@@ -139,30 +137,19 @@ theorem liftArgs_ty {M : Model.{u}} {I : Itp M} {v : Nat → Nat} {ρ : Nat → 
       ⟨resp_Ty hE hk hα hr hβ hf, fun _ _ => trivial⟩⟩⟩⟩⟩
 
 theorem tele_const {M : Model.{u}} {I : Itp M} {v : Nat → Nat} {ρ : Nat → M.V} {Δ : Tele} {B : Term} {g : List M.V → M.V}
-    (ht : TelTy I v ρ Δ) (hg : ∀ xs, TelSat I v ρ Δ xs → Ty (val I v B (ext ρ xs)) ∧ g xs ∈ val I v B (ext ρ xs)) :
+    (ht : TelTy I v ρ Δ) (hg : ∀ xs, TelSat I v ρ Δ xs → Ty (val I v B (pushes ρ xs)) ∧ g xs ∈ val I v B (pushes ρ xs)) :
     Ty (val I v (B.pis Δ) ρ) ∧ lamT I v ρ Δ g ∈ val I v (B.pis Δ) ρ := by
   rw [val_pis]
   exact ⟨piT_Ty ht fun xs hx => (hg xs hx).1, lamT_mem ht (fun xs hx => (hg xs hx).1) fun xs hx => (hg xs hx).2⟩
 
-theorem holds_quot [Bd] {o : Bool} {E : Env} {𝓘 : Itps.{u}} (h : Holds (fun M I => QuotSem (M := M) I) E 𝓘) (hb : Below Bd.H E (Bd.H `Quot)) (hr : ∀ c ∈ Quot.consts o, Bd.H `Quot ≤ Bd.H c.name)
+theorem holds_quot [Bd] {o : Bool} {E : Env} {𝓘 : Itps.{u}} (h : Holds (fun M I => QuotSem (M := M) I) E 𝓘) (hb : Below Bd.base E (Bd.base `Quot)) (hr : ∀ c ∈ Quot.consts o, Bd.H `Quot ≤ Bd.H c.name)
     (he : .induct eqBlock ∈ E) (hn : ((Env.consts (.quot o :: E)).map (·.name)).Nodup) :
     Holds (fun M I => QuotSem (M := M) I) (.quot o :: E) fun M => extend (𝓘 M) (quotEntries (𝓘 M)) := by
-  have nm {c : Const} (hc : c ∈ Quot.consts o) : Names (.quot o :: E) c.name c.univs := ⟨c, List.mem_append_left _ hc, rfl, rfl⟩
-  have n0 := names_up (d := .quot o) _ _ (eq_name he)
-  have n1 : Names (.quot o :: E) `Quot 1 := nm (.head _)
-  have n2 : Names (.quot o :: E) `Quot.mk 1 := nm (.tail _ (.head _))
-  have n3 : Names (.quot o :: E) `Quot.lift 2 := nm (.tail _ (.tail _ (.head _)))
-  refine ⟨locEnv_cons h.1 hn (fun c hc => ?_) (fun q hq => ?_) nofun nofun nofun, fun 𝓘' ha => ?_⟩
-  · simp only [Decl.consts, Quot.consts, List.mem_cons, List.not_mem_nil, or_false] at hc
-    rcases hc with rfl | rfl | rfl | rfl <;> cases o <;>
-      simp [Quot.liftArgs, Quot.respects, Quot.eq, Loc, Quot.rel, Term.shift, Level.Scoped, apps, pis, n0, n1, n2]
-  · cases List.mem_singleton.1 hq
-    simp [Quot.eqn, vars, lams, List.range, List.range.loop, Quot.liftArgs, Quot.respects, Quot.eq, Loc, Quot.rel, Term.shift,
-      Level.Scoped, apps, pis, n0, n2, n3]
+  intro 𝓘' ha
   have hV := fun M => quot_values he hn (𝓘 M) (ha M)
-  have hE := h.2 𝓘' fun M => (hV M).1
+  have hE := h 𝓘' fun M => (hV M).1
   have hev (v : Nat → Nat) (hf : Room (Bd.H `Quot) v) :=
-    (eq_sem (hE.blocks _ he) (v 1) ((hf.mono (hb.eq he)).const 1 (Nat.le_max_right ..))).and
+    (eq_sem (hE.blocks _ he) (v 1) ((hf.mono (Nat.add_le_add_right (hb.eq he) 2)).const 1 (Nat.le_max_right ..))).and
       (Ev.height (n := Nat.max (v 0) (v 1) + 2) (by
         have : Nat.max (v 0) (v 1) ≤ Bd.N - 2 := Nat.max_le.2 ⟨by have := hf.var 0; omega, by have := hf.var 1; omega⟩
         have := hf.var 0; omega))

@@ -16,29 +16,13 @@ open LeanRules LeanRules.Term
 
 /-! ### Names behind variables -/
 
-theorem mentions_shift {Ts : List Name} {m : Nat} : ∀ {t : Term} {k : Nat}, (t.shift m k).Mentions Ts ↔ t.Mentions Ts
-  | .var i, k => by simp only [Term.shift]; split <;> exact .rfl
-  | .sort _, _ | .const .., _ | .lit _, _ => .rfl
-  | .app a b, _ | .lam a b, _ | .pi a b, _ => or_congr (mentions_shift (t := a)) (mentions_shift (t := b))
-  | .letE a b c, _ => or_congr (mentions_shift (t := a)) (or_congr (mentions_shift (t := b)) (mentions_shift (t := c)))
-  | .proj _ _ s, _ => or_congr .rfl (mentions_shift (t := s))
-
-theorem mentions_apps {Ts : List Name} : ∀ {as : List Term} {f : Term}, (f.Mentions Ts ∨ ∃ a ∈ as, a.Mentions Ts) → (apps f as).Mentions Ts
-  | [], _, h => h.resolve_right fun ⟨_, h, _⟩ => nomatch h
-  | a :: as, f, h => mentions_apps (as := as) (f := .app f a) <| by
-    rcases h with h | ⟨x, h, h1⟩
-    · exact .inl (.inl h)
-    · rcases List.mem_cons.mp h with rfl | h
-      · exact .inl (.inr h1)
-      · exact .inr ⟨x, h, h1⟩
-
 variable {E : Env} {B : Block}
 
 /-- A type of the block that mentions the block is a field that reads one of its families. -/
 theorem mentions_close {p j : Nat} {t : Term} {f : Family} (hf : B.fams[j]? = some f) (h : t.hasVar (p + (B.fams.length - 1 - j)) = true)
     (h1 : (f.at B f.name).Mentions B.names) : (B.close p t).Mentions B.names := by
   have hj : j < B.fams.length := (List.getElem?_eq_some_iff.mp hf).1
-  refine TE.mentions_subst h ?_
+  refine mentions_subst.2 (.inr ⟨_, h, ?_⟩)
   have e : B.fams.length - 1 - (p + (B.fams.length - 1 - j) - p) = j := by omega
   simp only [e, hf, ite_eq_right (show ¬ p + (B.fams.length - 1 - j) < p by omega), ite_eq_left (show p + (B.fams.length - 1 - j) < p + B.fams.length by omega)]
   exact mentions_shift.mpr h1
@@ -52,11 +36,6 @@ def OwnReads (B : Block) : Prop := ∃ f ∈ B.own, ∃ c ∈ f.ctors, ∃ A ∈
 def FirstReached (B : Block) : Prop := ∀ f, B.nested[0]? = some f →
   ∃ ls Ds B₀, f.outer = some (ls, Ds) ∧ (∃ D ∈ Ds, D.Mentions B.names) ∧ B.reached B₀ B.own.length f = true
 
-theorem firstReached (h : ∀ i f, B.nested[i]? = some f → ∃ ls Ds B₀ g, f.outer = some (ls, Ds) ∧ Block.NestedOK E B (B.own.length + i) f ls Ds B₀ g) :
-    FirstReached B := fun f hf => by
-  obtain ⟨ls, Ds, B₀, g, h1, h2⟩ := h 0 f hf
-  exact ⟨ls, Ds, B₀, h1, h2.mentions, h2.reached⟩
-
 /-- **A block with a nested family is recursive through a field of a declared type.** -/
 theorem ownReads_of_nested (h : FirstReached B) (hn : B.nested ≠ []) : OwnReads B := by
   obtain ⟨f, fs, e⟩ := List.exists_cons_of_ne_nil hn
@@ -67,10 +46,9 @@ theorem ownReads_of_nested (h : FirstReached B) (hn : B.nested ≠ []) : OwnRead
   simp only [Block.occursIn, List.any_eq_true, Prod.exists] at h7
   obtain ⟨c, hc, a, p, h8, h9⟩ := h7
   refine ⟨g, h6, c, hc, B.close p a.type, ?_, mentions_close (List.mem_zipIdx_iff_getElem?.mp h4) h9 ?_⟩
-  · refine List.mem_of_getElem? (i := p) ?_
-    rw [Block.types, List.getElem?_mapIdx, List.mem_zipIdx_iff_getElem?.mp h8]; rfl
+  · grind [Block.types]
   · rw [Family.at, h5, h1]
-    exact mentions_apps (.inr h2)
+    exact mentions_apps.2 (.inr h2)
 
 theorem recursive_iff (h : FirstReached B) : B.Recursive ↔ OwnReads B := by
   refine ⟨fun ⟨f, hf, h1⟩ => ?_, fun ⟨f, hf, h1⟩ => ⟨f, List.mem_append_left _ hf, h1⟩⟩
@@ -87,7 +65,7 @@ def AllFields (B : Block) (P : Field → Prop) : Prop := ∀ f ∈ B.fams, ∀ c
 structure FlagsOK (o : Bool) (B : Block) (i : Bool) : Prop where
   proofs : i = false → B.level.AlwaysProp → AllFields B (·.level.AlwaysProp)
   proj : ∀ f ∈ B.own, f.hasProj = true → i = false ∧ f.ctors.length = 1 ∧ f.indices = []
-  eta : ∀ f ∈ B.own, f.hasEta = true → f.hasProj = true ∧ (B.own.length = 1 ∨ o = true) ∧ ¬ OwnReads B
+  eta : ∀ f ∈ B.own, f.hasEta = true → f.hasProj = true ∧ ¬ OwnReads B
   large : B.largeElim = true → (B.level.NeverProp ∨ B.own.length = 1 ∧ ∀ f ∈ B.own, f.ctors = [] ∨ f.hasEta = true ∨ B.KLike f) ∨ o = true ∧ B.OlderLargeElim
 
 variable {o i : Bool} (F : FlagsOK o B i)
@@ -99,10 +77,8 @@ theorem FlagsOK.canProj : ∀ f ∈ B.own, f.hasProj → B.CanProj f := fun f hf
   have ⟨h1, h2, h3⟩ := F.proj f hf h
   ⟨h2, h3, F.predicative h1⟩
 
-theorem FlagsOK.canEta (h : FirstReached B) : ∀ f ∈ B.own, f.hasEta → B.CanEta f ∨ o = true ∧ B.OlderEta f := fun f hf h1 =>
-  have ⟨h2, h3, h4⟩ := F.eta f hf h1
-  have h5 := mt (recursive_iff h).mp h4
-  h3.imp (fun h3 => ⟨h2, h3, h5⟩) fun h3 => ⟨h3, h2, h5⟩
+theorem FlagsOK.canEta (h : FirstReached B) : ∀ f ∈ B.own, f.hasEta → B.CanEta f := fun f hf h1 =>
+  (F.eta f hf h1).imp_right (mt (recursive_iff h).mp)
 
 theorem FlagsOK.canLargeElim : B.largeElim → B.CanLargeElim ∨ o = true ∧ B.OlderLargeElim := fun h => (F.large h).imp_left (·.imp id fun ⟨h1, h2⟩ => by
   obtain ⟨f, hf⟩ := List.length_eq_one_iff.mp h1

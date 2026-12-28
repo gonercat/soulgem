@@ -196,44 +196,6 @@ theorem Lams.of_nd {m' : Mem} {t k y : Nat} (h : Lams m' t k y) (e : ∀ i, rd m
   | nil => exact .nil
   | snoc _ h ih => rw [e] at h ⊢; exact .snoc ih h
 
-theorem chain_lt (hI : Inv m G B) (ht : G.term t = some tt) (hc : Chain m t c) : c < 2 ^ 31 := by
-  have one : ∀ d < c, ∃ f a, G.term (spine m t d) = some (.app f a) ∧ G.term (spine m t (d + 1)) = some f :=
-    fun d hd => by
-      obtain ⟨hh, -, h1, -⟩ := spine_tree hI ht (c := d) fun e he => hc e (Nat.lt_trans he hd)
-      obtain ⟨f, a, rfl, h2, -⟩ := node_app (hI.terms _ _ h1) (hc d hd)
-      exact ⟨f, a, h1, h2⟩
-  have dec : ∀ e ≤ c, ∀ d < e, ∀ td te, G.term (spine m t d) = some td → G.term (spine m t e) = some te →
-      sizeOf te < sizeOf td := by
-    intro e
-    induction e with
-    | zero => exact fun _ d hd => absurd hd (Nat.not_lt_zero d)
-    | succ e ih =>
-      intro he d hd td te h1 h2
-      obtain ⟨f, a, h3, h4⟩ := one e he
-      cases h2.symm.trans h4
-      have lt : sizeOf te < sizeOf (Tree.app te a) := by simp only [Tree.app.sizeOf_spec]; omega
-      rcases Nat.lt_succ_iff_lt_or_eq.mp hd with hd | rfl
-      · exact Nat.lt_trans lt (ih (by omega) d hd _ _ h1 h3)
-      · cases h1.symm.trans h3; exact lt
-  have has : ∀ d ≤ c, ∃ td, G.term (spine m t d) = some td := fun d hd => by
-    obtain ⟨hh, -, h1, -⟩ := spine_tree hI ht (c := d) fun e he => hc e (by omega)
-    exact ⟨hh, h1⟩
-  have inj : ((List.range (c + 1)).map (spine m t)).Nodup := by
-    refine List.pairwise_map.mpr (List.nodup_range.imp_of_mem fun {d e} hd he ne h => ne ?_)
-    rw [List.mem_range] at hd he
-    obtain ⟨td, h1⟩ := has d (by omega)
-    obtain ⟨te, h2⟩ := has e (by omega)
-    obtain rfl : td = te := Option.some.inj (h1.symm.trans (h ▸ h2))
-    rcases Nat.lt_trichotomy d e with h | h | h
-    · exact absurd (dec e (by omega) d h _ _ h1 h2) (Nat.lt_irrefl _)
-    · exact h
-    · exact absurd (dec d (by omega) e h _ _ h2 h1) (Nat.lt_irrefl _)
-  have := inj.length_le_of_subset (l₂ := List.range (2 ^ 31)) fun x hx => by
-    obtain ⟨d, hd, rfl⟩ := List.mem_map.mp hx
-    obtain ⟨td, h1⟩ := has d (by have := List.mem_range.mp hd; omega)
-    exact List.mem_range.mpr (hI.terms _ _ h1).id
-  rw [List.length_map, List.length_range, List.length_range] at this; omega
-
 theorem Fin.end {k : Nat} {m' : Mem} {l l' : Loc} (h : Fin B m G F sp tt E I c l m' l') (hI : Inv m G B)
     (ht : G.term t = some tt) (hk : KeyOk G tt k E I) (f : Frame m G F tt.reads E I) (l0 : l 0 = t)
     (l1 : l 1 = k) (l6 : l 6 = vsp m) : wp (prog X) (fun _ => True) n (.store .gl #3 &6 ;; remember 15)
@@ -253,27 +215,35 @@ theorem evalapp_ok (ho : ∀ j < n, Outside B (prog X) j) (hap : ∀ j < n, Appl
   have hv := hI.vsp
   refine wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_set (wp_seq ?_))))))))
   refine wp_loop (fun m' l => m = m' ∧ Chain m t (l 7) ∧ l 8 = spine m t (l 7) ∧ l 9 = rd m .nd (l 8) ∧
-    l 0 = t ∧ l 1 = k ∧ l 2 = F ∧ l 3 = I ∧ l 4 = sp ∧ l 6 = vsp m ∧ l 7 < 2 ^ 64)
-    ⟨rfl, fun d hd => absurd hd (Nat.not_lt_zero d), rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, show (0 : Nat) < 2 ^ 64 by decide⟩ ?_ ?_
-  · rintro j - _ l ⟨rfl, hc, l8, l9, l0, l1, l2, l3, l4, l6, l7⟩ h9
-    evloc at h9
-    refine wp_seq (wp_set (wp_seq (wp_set (wp_set ?_))))
-    evloc [fnE, l0, l1, l2, l3, l4, l6, true_and, and_true]
-    by_cases big : l 7 + 1 < 2 ^ 64
-    · rw [Nat.mod_eq_of_lt big]
-      refine ⟨fun d hd => ?_, by rw [l9, l8]; rfl, big⟩
+    l 0 = t ∧ l 1 = k ∧ l 2 = F ∧ l 3 = I ∧ l 4 = sp ∧ l 6 = vsp m ∧ l 7 < 2 ^ 30)
+    ⟨rfl, fun d hd => absurd hd (Nat.not_lt_zero d), rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, show (0 : Nat) < 2 ^ 30 by decide⟩ ?_ ?_
+  · have down : ∀ {j r} {m' : Mem} {l : Loc}, r ≤ 2 ^ 30 → l 7 + 1 < r → l 9 < 2 ^ 62 → (m = m' ∧ Chain m t (l 7) ∧ l 8 = spine m t (l 7) ∧ l 9 = rd m .nd (l 8) ∧
+        l 0 = t ∧ l 1 = k ∧ l 2 = F ∧ l 3 = I ∧ l 4 = sp ∧ l 6 = vsp m) →
+        wp (prog X) (fun _ => True) j evalappP.down (fun m' l => (m = m' ∧ Chain m t (l 7) ∧ l 8 = spine m t (l 7) ∧ l 9 = rd m .nd (l 8) ∧
+          l 0 = t ∧ l 1 = k ∧ l 2 = F ∧ l 3 = I ∧ l 4 = sp ∧ l 6 = vsp m) ∧ l 7 < r) m' l := by
+      rintro j r _ l hr h7 h9 ⟨rfl, hc, l8, l9, l0, l1, l2, l3, l4, l6⟩
+      refine wp_seq (wp_set (wp_seq (wp_set (wp_set ?_))))
+      evloc [fnE, l0, l1, l2, l3, l4, l6, true_and, and_true]
+      rw [Nat.mod_eq_of_lt (show l 7 + 1 < 2 ^ 64 by omega)]
+      refine ⟨⟨fun d hd => ?_, by rw [l9, l8]; rfl⟩, h7⟩
       rcases Nat.lt_succ_iff_lt_or_eq.mp hd with hd | rfl
       · exact hc d hd
       · rw [← l8, ← l9]; exact h9
-    · -- a chain is not longer than its tree
-      exact absurd (chain_lt hI ht hc) (by omega)
+    rintro j - _ l ⟨rfl, hc, l8, l9, l0, l1, l2, l3, l4, l6, l7⟩ h9
+    evloc at h9
+    refine wp_seq (wp_need fun h7 => wp_seq (wp_mono (down (r := 2 ^ 30 - 1) (by omega) (by evloc at h7; omega) h9 ⟨rfl, hc, l8, l9, l0, l1, l2, l3, l4, l6⟩) ?_))
+    rintro m' l' ⟨h, h7⟩
+    refine wp_ite (fun h9 => wp_mono (down (Nat.le_refl _) (by omega) (by evloc at h9; exact h9) h) ?_) fun _ => wp_skip ?_
+    · rintro m₂ l₂ ⟨⟨a, b, c, d, e, f, g, h, i, j⟩, k⟩; exact ⟨a, b, c, d, e, f, g, h, i, j, k⟩
+    · obtain ⟨a, b, c, d, e, f, g, h, i, j⟩ := h; exact ⟨a, b, c, d, e, f, g, h, i, j, by omega⟩
   rintro _ l ⟨rfl, hc, l8, l9, l0, l1, l2, l3, l4, l6, l7⟩ h9
   generalize hc' : l 7 = c at *
   obtain ⟨hh, as, hh', len, e, hargs⟩ := spine_tree hI ht hc
   have rh : ∀ i, hh.reads i → tt.reads i := fun i h => e ▸ reads_apps_of as hh (.inl h)
   have Th := hI.terms _ _ hh'
-  refine wp_seq (wp_need fun ⟨h30, h31⟩ => wp_seq (wp_store (wp_seq (wp_set (wp_seq (wp_set (wp_seq ?_)))))))
-  evloc [l6, hc'] at h30 h31 ⊢
+  refine wp_seq (wp_need fun h31 => wp_seq (wp_store (wp_seq (wp_set (wp_seq (wp_set (wp_seq ?_)))))))
+  have h30 := l7
+  evloc [l6, hc'] at h31 ⊢
   have e31 : (vsp m + c) % 2 ^ 64 = vsp m + c := by omega
   rw [e31] at h31 ⊢
   have U₁ := up_start (F := F) hI h31

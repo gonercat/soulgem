@@ -11,18 +11,18 @@ open R Json
 variable {Pr : Fn → Stmt} {k : Nat} {m m' : Mem} {l l' : Loc} {d n : Nat} {cs : List Char}
   {ws : List Nat} {Q : Mem → Loc → Prop}
 
-def Reads (Pr : Fn → Stmt) (d n : Nat) (s : Stmt) (X : (Nat → Nat) → List Char → List Nat → Prop) : Prop :=
-  ∀ k m l, Room n l → Ends Pr k s (fun m' l' => ∃ cs ws, X (rd m .tx) cs ws ∧ Step d n m l m' l' cs ws) m l
+def Reads (Pr : Fn → Stmt) (d n : Nat) (s : Stmt) (X : Src → List Char → List Nat → Prop) : Prop :=
+  ∀ k m l, Room n l → Ends Pr k s (fun m' l' => ∃ cs ws, X (src m) cs ws ∧ Step d n m l m' l' cs ws) m l
 
 theorem Reads.part {d' n' : Nat} {s : Stmt} {X} (h : Reads Pr d' n' s X) (S : Step d n m l m' l' cs ws) (hd : d ≤ d')
     (hr : Room (n + n') l)
-    (hQ : ∀ m'' l'' cs' ws', X (rd m .tx) cs' ws' → Step d (n + n') m l m'' l'' (cs ++ cs') (ws ++ ws') →
+    (hQ : ∀ m'' l'' cs' ws', X (src m) cs' ws' → Step d (n + n') m l m'' l'' (cs ++ cs') (ws ++ ws') →
       (∀ y, 50 ≤ y ∧ y < d' → l'' y = l' y) → Q m'' l'') : Ends Pr k s Q m' l' :=
-  wp_part (X := X (rd m .tx)) S hd (S.text_eq ▸ h k m' l' (S.room hr)) hQ
+  wp_part (X := X (src m)) S hd (S.src_eq ▸ h k m' l' (S.room hr)) hQ
 
 def Flat (cs : List Char) (j : Json) : Prop := Short.Spells j cs ∧ '\n' ∉ cs
 
-def Value (t : Tm) (f : Nat → Nat) (cs : List Char) (ws : List Nat) : Prop :=
+def Value (t : Tm) (f : Src) (cs : List Char) (ws : List Nat) : Prop :=
   ∃ j, Flat cs j ∧ Enc f t ws j
 
 theorem chars_flat {s ds : List Char} (h : Short.Chars s ds) : '\n' ∉ s := by
@@ -258,10 +258,10 @@ theorem list_ok {t : Tm} {g st : Stmt} {N : Nat} (hg : Skips Pr g) (hd : 50 ≤ 
   clear f2 g2
   have fin : ∀ {m3 : Mem} {l3 : Loc} {cs' ws' js}, js.length ≤ (bytes cs').length + 1 →
       l3 d = l 41 → l3 (d + 1) = js.length →
-      Step d (N + 2) m l m3 l3 (['['] ++ cs') (rd m .dg (l 41) :: ws') → Encs (rd m .tx) t ws' js →
+      Step d (N + 2) m l m3 l3 (['['] ++ cs') (rd m .dg (l 41) :: ws') → Encs (src m) t ws' js →
       Flat (['['] ++ cs' ++ [']']) (.arr js) →
       Ends Pr k (lit [']'] ;; .store .dg (.var d) (.var (d + 1))) (fun m' l' =>
-        ∃ cs ws, (∃ js us, Flat cs (.arr js) ∧ ws = js.length :: us ∧ Encs (rd m .tx) t us js) ∧ Step d (N + 5) m l m' l' cs ws) m3 l3 := by
+        ∃ cs ws, (∃ js us, Flat cs (.arr js) ∧ ws = js.length :: us ∧ Encs (src m) t us js) ∧ Step d (N + 5) m l m' l' cs ws) m3 l3 := by
     intro m3 l3 cs' ws' js hl g1 g2 S E T
     refine wp_seq (wp_lit S (hr.mono (by rw [q1 _ (by decide)]; omega)) fun l4 e4 S4 => wp_store ?_)
     rw [q1 _ (by decide)] at S4
@@ -280,7 +280,7 @@ theorem list_ok {t : Tm} {g st : Stmt} {N : Nat} (hg : Skips Pr g) (hd : 50 ≤ 
   · refine wp_seq (Reads.part h S2 (by omega) (hr.mono (by omega)) fun m3 l4 cs3 ws3 V S3 g3 => wp_seq ?_)
     obtain ⟨j, T3, E3⟩ := V
     refine hg S3 fun l5 w3 b3 g4 S3 => ?_
-    refine wp_seq (wp_set (wp_loop (fun m' l' => ∃ cs' ws' js, Parts cs' js ∧ Encs (rd m .tx) t ws' js ∧
+    refine wp_seq (wp_set (wp_loop (fun m' l' => ∃ cs' ws' js, Parts cs' js ∧ Encs (src m) t ws' js ∧
       l' d = l 41 ∧ l' (d + 1) = js.length ∧
       Step d (N + 2) m l m' l' (['['] ++ (w0 ++ cs')) (rd m .dg (l 41) :: ws')) ?_ ?_ ?_))
     · refine ⟨cs3 ++ w3, ws3, [j], .one T3 b3, by simpa using Encs.snoc .nil E3, ?_, set_same, ?_⟩
@@ -299,7 +299,7 @@ theorem list_ok {t : Tm} {g st : Stmt} {N : Nat} (hg : Skips Pr g) (hd : 50 ≤ 
       refine wp_seq (Reads.part (d' := d + 2) (n' := N) h (S4.mono (n' := 1) (by omega)) (by omega) L
         fun m5 l7 cs5 ws5 V S5 g5 => wp_seq ?_)
       obtain ⟨j5, T5, E5⟩ := V
-      rw [S.text_eq] at E5
+      rw [S.src_eq] at E5
       refine hg S5 fun l8 w5 b5 g6 S5 => wp_set ?_
       have n4 : ∀ y, 50 ≤ y → y < d + 2 → l8 y = l' y := fun y h1 h2 => by
         rw [g6 y (by omega), g5 y ⟨h1, h2⟩, g4 y (by omega), e4, set_ne (by omega)]
@@ -650,7 +650,7 @@ def Got (d : Nat) (f : Nat → Nat) (N : Nat) (l : Loc) (i : Nat) (kvs : List (S
 
 theorem memb_ok [Procs Pr] {d d' i : Nat} {k : List Char} {t : Tm} {st : Stmt} (hd : 50 ≤ d) (hi : at2 d i < d') (hk : Short.Chars k k)
     (h : Reads Pr d' t.size st (Value t)) {kk m l} (hB : l d = l 40) (hr : Room ((bytes k).length + 3 + t.size) l) :
-    Ends Pr kk (memb d i k st) (fun m' l' => ∃ ws j cs, Enc (rd m .tx) t ws j ∧ MemText cs (.ofList k, j) ∧
+    Ends Pr kk (memb d i k st) (fun m' l' => ∃ ws j cs, Enc (src m) t ws j ∧ MemText cs (.ofList k, j) ∧
       At (rd m .tx) (l (at1 d i)) (bytes cs) ∧ l' (at2 d i) = l (at1 d i) + (bytes cs).length ∧
       l' (at2 d i) ≤ high + ((bytes k).length + 3 + t.size) ∧
       Step d ((bytes k).length + 3 + t.size) m l m' l' [] ws ∧ ∀ y, d ≤ y → y < d' → y ≠ at2 d i → l' y = l y) m l := by
@@ -824,7 +824,7 @@ theorem nth_range (kvs : List (String × Json)) : (List.range kvs.length).map (n
   List.ext_getElem (by simp) fun i h1 h2 => by simp [nth, List.getD, List.getElem?_eq_getElem h2]
 
 def AnyReads (Pr : Fn → Stmt) (q : Tm → Option Fn) (ms : Ms) : Prop := ∀ {d d' i k m l}, 50 ≤ d → at1 d (i + ms.keys.length) ≤ d' → l d = l 40 → Room ms.size l →
-  Ends Pr k (ms.genAny q d d' i) (fun m' l' => ∃ ws kvs, EncM (rd m .tx) ms ws kvs ∧ kvs.length = ms.keys.length ∧
+  Ends Pr k (ms.genAny q d d' i) (fun m' l' => ∃ ws kvs, EncM (src m) ms ws kvs ∧ kvs.length = ms.keys.length ∧
     Got d (rd m .tx) ms.size l' i kvs ∧ Step d ms.size m l m' l' [] ws ∧
     ∀ y, d ≤ y → y < d' → (∀ q, i ≤ q → y ≠ at2 d q) → l' y = l y) m l
 
@@ -893,7 +893,7 @@ theorem Fixed.text_json {c : Fixed} (h : c.ok) : Flat c.text c.json := by
   | .bool true => exact ⟨.true, by decide⟩
   | .bool false => exact ⟨.false, by decide⟩
 
-def MsText (ms : Ms) (o : List Char) (f : Nat → Nat) (cs : List Char) (ws : List Nat) : Prop :=
+def MsText (ms : Ms) (o : List Char) (f : Src) (cs : List Char) (ws : List Nat) : Prop :=
   ∃ s kvs, cs = o ++ s ∧ (Short.Members s kvs ∧ '\n' ∉ s) ∧ EncM f ms ws kvs
 
 theorem number_reads : Reads Pr d 11 number (Value .num) := by
@@ -901,6 +901,41 @@ theorem number_reads : Reads Pr d 11 number (Value .num) := by
   refine wp_mono (number_ok (d := d) hr) ?_
   rintro m' l' ⟨_, _, ⟨v, rfl, rfl, hx⟩, S⟩
   exact ⟨_, [v], ⟨_, num_flat, .num hx⟩, S⟩
+
+/-- The place of the number just read, in its place. -/
+theorem order_ok {k : Kind} {v : Nat} (S : Step d 11 m l m' l' cs [v]) (hr : Room 11 l) (hx : v < 2 ^ 32) :
+    Ends Pr n (order k) (fun m'' l'' => ∃ w, w < 2 ^ 32 ∧ k.Same (src m).cell v w ∧ Step d 11 m l m'' l'' cs [w]) m' l' := by
+  have top := S.top
+  have out := hr.out
+  have cell : ∀ i, rd m' .rc (2 ^ 31 + i) = (src m).cell i := fun i => S.mem _ _ (.inl (by decide))
+  have wrap : ∀ i, rd m' .rc (i % 2 ^ 64) = rd m' .rc i := fun i => by simp only [rd]; rw [Nat.mod_mod_of_dvd _ (by decide)]
+  refine wp_ite (fun h => ?_) fun h => wp_skip ⟨v, hx, ?_, S⟩
+  · have h : (src m).cell 0 = 2 := (cell 0).symm.trans h
+    have at_ : ∀ l'', l'' 41 = l' 41 → (Exp.sub O (.lit 1)).eval m' l'' = l 41 := fun l'' h => by
+      simp only [O, Exp.eval, h]; simp only [List.length_singleton] at top; omega
+    refine wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_need ?_)))))
+    have hv : (Exp.load .dg (.sub O (.lit 1))).eval m' l' = v := by rw [Exp.eval, at_ _ rfl]; exact S.out.1
+    rw [hv]
+    generalize e : (Exp.load .rc _).eval m' _ = w
+    have ew : (src m).cell (k.at_ 0 + v) = w := by
+      rw [← cell, ← e]; simp only [Exp.eval, set_same]; rw [wrap, Nat.add_assoc]
+    rintro ⟨h1, h2, h3, h4⟩
+    simp only [Cnd.holds, Exp.eval, set_same, set_ne (show 42 ≠ 43 by decide), IDS] at h1 h2 h3 h4
+    refine wp_store ⟨w, by omega, ?_, ?_⟩
+    · rw [Kind.Same, ite_eq_left h]
+      refine ⟨h1, h2, ew, ?_, ?_⟩
+      · rw [← cell, ← h3, wrap, Nat.add_assoc]
+      · cases k <;> simp [Kind.ctorIdx] at h4 ⊢ <;> omega
+    · rw [at_ _ (by rw [set_ne (by decide), set_ne (by decide)])]
+      simp only [Exp.eval, set_same]
+      have S' := (S.setL (x := 42) (v := v) (.inl (by decide))).setL (x := 43) (v := w) (.inl (by decide))
+      refine { S' with out := ⟨?_, trivial⟩, mem := fun c i hc => ?_ }
+      · rw [rd_wr, ite_eq_left ⟨rfl, rfl⟩]; exact Nat.mod_eq_of_lt (Nat.lt_trans h2 (by decide))
+      · rw [rd_wr, ite_eq_right]
+        · exact S.mem c i hc
+        · rintro ⟨rfl, e⟩
+          simp only [ne_eq, not_true_eq_false, false_or] at hc; omega
+  · rw [Kind.Same, ite_eq_right fun e : (src m).cell 0 = 2 => h ((cell 0).trans e)]
 
 def Calls (Pr : Fn → Stmt) (q : Tm → Option Fn) : Prop :=
   ∀ {t : Tm} {f : Fn}, q t = some f → ∀ {d}, 50 ≤ d → Reads Pr d t.size (via f) (Value t)
@@ -916,6 +951,12 @@ mutual
 theorem Tm.reads [Procs Pr] {q : Tm → Option Fn} (hq : Calls Pr q) (t : Tm) (d : Nat) (hd : 50 ≤ d) (hok : t.ok) : Reads Pr d t.size (t.gen q d) (Value t) := by
   match t with
   | .num => exact number_reads
+  | .ref k =>
+    refine fun n m l hr => wp_seq (wp_mono (number_ok (d := d) hr) ?_)
+    rintro m' l' ⟨_, _, ⟨v, rfl, rfl, hx⟩, S⟩
+    refine wp_mono (order_ok S hr hx) ?_
+    rintro m2 l2 ⟨w, hw, hs, S⟩
+    exact ⟨_, [w], ⟨_, num_flat, .ref hw hs⟩, S⟩
   | .one cs =>
     intro k m l hr
     simp only [Tm.ok, Bool.and_eq_true, decide_eq_true_eq] at hok
@@ -1018,7 +1059,7 @@ theorem Ms.readsAny [Procs Pr] {q : Tm → Option Fn} (hq : Calls Pr q) (ms : Ms
     refine wp_mono (Ms.readsAny hq ms hok.2 (i := i + 1) h1 (by rw [Nat.add_assoc, Nat.add_comm 1]; exact h2) hB
       (S.room (hr.mono (by omega)))) ?_
     rintro m2 l2 ⟨ws2, kvs, E2, len, G, S2, o2⟩
-    rw [S.text_eq] at E2 G
+    rw [S.src_eq] at E2; rw [S.text_eq] at G
     refine ⟨ws ++ ws2, _, .more E E2, by simp [len], fun q hq => ?_, (S.trans S2 (Nat.le_refl d)).mono (by omega), fun y h4 h5 h6 => ?_⟩
     · cases q with
       | zero =>

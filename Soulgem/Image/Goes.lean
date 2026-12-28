@@ -61,8 +61,11 @@ structure Closes (P : Fn → Stmt) (ops : List Fn) (m₀ : Mem) (before : List R
 variable {M : Im} {m₀ mg : Mem} {gs : List Range} {ops : List Fn} {before : List ReadEv} {Rn : Run → Prop} [May Rn] {S : ShellAt} {G : Nat}
 
 theorem goes_ok (hM : M.Ok) (ho : M.L.step .ou = 1) (hg : M.Guards gs) (hp : Glue.Planned mg m₀ G) {F : EndAt} (hF : M.Ends F) (hj : S.after = F.b)
-    (dead : ∀ rs x, x ≠ .code 0 → Rn ⟨rs, [], x⟩) (good : ∀ x, Closes M.D.P ops m₀ before x → Rn x) : After M S ops gs before m₀ G Rn := by
-  rintro kids hk m l em ⟨L, hl, hL⟩ n l' s m' hd hs
+    (dead : ∀ rs x, x ≠ .code 0 → Rn ⟨rs, [], x⟩) (good : ∀ b x, Closes M.D.P ops m₀ b x → Rn x) : After M S ops gs before m₀ G Rn := by
+  intro kids hk m l em hl l' s m' hd hs
+  obtain ⟨before, l, e, L, hl, hL⟩ : ∃ b l', before ++ l = b ++ l' ∧ Parts (Share M.D.P ops m₀) 0 kids l' := hl.elim
+    (fun h => ⟨before ++ l, [], (List.append_nil _).symm, fun _ => [], fun r => ⟨nofun, fun ⟨_, _, _, h⟩ => nomatch h⟩, fun i _ hi => by omega⟩) fun h => ⟨_, _, rfl, h⟩
+  rw [e]
   have cu : rd m₀ .cu (16384 + G) = rd m₀ .cu 0 := by
     rw [hp.high]; simp only [rd]; rw [hp.cu _ (by decide)]
   rw [hj]
@@ -74,17 +77,17 @@ theorem goes_ok (hM : M.Ok) (ho : M.L.step .ou = 1) (hg : M.Guards gs) (hp : Glu
       List.append_assoc .., fun r => ?_, fun i hi => ?_, ?_⟩
     · rw [List.mem_append, hl]
       constructor
-      · rintro (⟨i, hi, h⟩ | h)
+      · rintro (⟨i, _, hi, h⟩ | h)
         · exact ⟨i, by omega, by dsimp only; rw [ite_eq_left hi]; exact h⟩
         · exact ⟨kids, by omega, by dsimp only; rw [ite_eq_right (by omega)]; exact h⟩
       · rintro ⟨i, hi, h⟩
         dsimp only at h
         split at h
-        · next h' => exact .inl ⟨i, h', h⟩
+        · next h' => exact .inl ⟨i, Nat.zero_le _, h', h⟩
         · exact .inr h
     · dsimp only
       split
-      · next h => exact ⟨upTo_nodup .., hL i h⟩
+      · next h => exact ⟨upTo_nodup .., hL i (Nat.zero_le _) h⟩
       · refine ⟨upTo_nodup .., ?_⟩
         rcases hd.text em with ⟨h1, h2⟩ | h
         · rw [h1, h2]; exact ⟨_, .nil⟩
@@ -92,7 +95,7 @@ theorem goes_ok (hM : M.Ok) (ho : M.L.step .ou = 1) (hg : M.Guards gs) (hp : Glu
     · rw [← cu]
       exact cut_once (b := fun i => rd m₀ .cu (16384 + i)) hk hp.low (fun i j => planned_le hp) (fun i hi => ite_eq_left hi) (ite_eq_right (Nat.lt_irrefl _))
   have w : Went M.D.P ops m₀ m' := (Went.text .refl em).did hd
-  refine ⟨fun k x hx => good _ ⟨crew, m', m₂, r, w, h2, List.take_prefix _ _, fun h => ?_⟩, good _ ⟨crew, m', m₂, r, w, h2, List.prefix_rfl, fun _ => rfl⟩⟩
+  refine ⟨fun k x hx => good _ _ ⟨crew, m', m₂, r, w, h2, List.take_prefix _ _, fun h => ?_⟩, good _ _ ⟨crew, m', m₂, r, w, h2, List.prefix_rfl, fun _ => rfl⟩⟩
   rcases hx with rfl | rfl <;> cases h
 
 end Soulgem.C

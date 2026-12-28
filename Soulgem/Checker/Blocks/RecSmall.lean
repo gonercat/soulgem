@@ -182,7 +182,7 @@ theorem small_iff {s : Nat} (hs : s < b (q + 3)) : ((skelAt T b q).open_ (b := r
 omit hO hl W V h0 in
 theorem eta_small {s : Nat} (hs : s < b (q + 3)) (he : b (ownType b q s + 5) ≠ 0) : b (ownType b q s + 3) = 1 ∧ b (ownType b q s + 1) = 0 ∧
     ∀ j < b (ownCtor b q s 0), LevelLe ((fieldLv T b q s 0 j).subst r.params us) ((lvAt T (b (q + 5))).subst r.params us) := by
-  obtain ⟨h1, h2, _, _, h3⟩ := S.eta s hs he
+  obtain ⟨h1, h2, _, h3⟩ := S.eta s hs he
   exact ⟨h1, h2, fun j hj => h3 _ (List.mem_of_getElem? (i := j) (by
     show (levelsAt T b (ownCtor b q s 0))[j]? = _
     rw [levelsAt, List.getElem?_map, teleAt_get hj]; rfl))⟩
@@ -245,7 +245,6 @@ theorem flags (hL : Linked Φ M T b q r) (hH : HeadSays M b q) (hr : RecsAt b M 
       (ZeroIn r.params ((skelAt T b q).open_ (b := r)).level ∧ ∃ C, R.ctors = [C] ∧ C.fields = []) := by
   obtain ⟨hs, a1, a2, a3⟩ := open_at hR
   have rows := hL.record (Nat.zero_le _)
-  have nt : r.types.length = b (q + 3) := rows.length
   obtain rfl : typeOf M (typeRow b (b (q + 4)) s) = t := Option.some.inj ((rows.type_get hs).symm.trans ht)
   have small := small_iff S hO h0 hl W V hs
   have zero := zero_iff S hO h0 hl W V
@@ -261,8 +260,8 @@ theorem flags (hL : Linked Φ M T b q r) (hH : HeadSays M b q) (hr : RecsAt b M 
       · rw [flag_iff.mpr h7]; simpa using h6
       · rw [flag_false.mpr h7]; simpa using h6
     · have he := flag_iff.mp he
-      rcases h1 with ⟨_, _, h7, h8, h9⟩ | ⟨_, h7⟩
-      · exact ⟨flag_iff.mpr h7, nt.trans h9, flag_false.mpr h8⟩
+      rcases h1 with ⟨_, _, h7, h8⟩ | ⟨_, h7⟩
+      · exact ⟨flag_iff.mpr h7, flag_false.mpr h8⟩
       · omega
     · have hp := flag_iff.mp hp
       obtain ⟨h6, h7, h9⟩ := h2.resolve_left (by omega)

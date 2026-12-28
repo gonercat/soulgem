@@ -14,17 +14,7 @@ variable {Φ : Table}
 abbrev selfLevels (ps : List Name) : List RawLevel := ps.map .param
 
 theorem RawLevel.subst_self (ps : List Name) (l : RawLevel) : l.subst ps (selfLevels ps) = l := by
-  induction l with
-  | zero => rfl
-  | succ a ih => simp [subst, ih]
-  | max a b h1 h2 | imax a b h1 h2 => simp [subst, h1, h2]
-  | param u =>
-    simp only [subst, List.getD_eq_getElem?_getD, List.getElem?_map]
-    cases h : ps[ps.idxOf u]? with
-    | none => rfl
-    | some v =>
-      obtain ⟨h1, rfl⟩ := List.getElem?_eq_some_iff.mp h
-      simp
+  induction l <;> grind [subst]
 
 namespace Tree
 

@@ -26,11 +26,7 @@ section
 variable {Φ : Table} {pl : Place} {m : Nat}
 
 theorem Tree.args_apps (as : List Tree) (t : Tree) : (t.apps as).args = t.args ++ as := by
-  induction as generalizing t with
-  | nil => simp [Tree.apps]
-  | cons a as ih =>
-    rw [show t.apps (a :: as) = (Tree.app t a).apps as from rfl, ih]
-    simp [Tree.args]
+  induction as generalizing t <;> simp_all [apps, args]
 
 theorem Tree.head_apps (as : List Tree) (t : Tree) : (t.apps as).head = t.head := by
   induction as generalizing t with

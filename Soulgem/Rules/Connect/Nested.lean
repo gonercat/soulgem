@@ -18,40 +18,7 @@ open Lean (Name)
 open LeanRules LeanRules.Term LeanRules.Block OwnTheory Laws Needs
 open Port (tm lv tm_lift tm_put0 tm_apps)
 
-theorem ext_eq {as : List Term} {ρ : Nat → Term} {i : Nat} : Laws.ext ρ as i = as.reverse[i]?.getD (ρ (i - as.length)) := by
-  induction as generalizing ρ i with
-  | nil => rfl
-  | cons a as ih =>
-    rw [Laws.ext, ih, List.reverse_cons, List.length_cons]
-    rcases Nat.lt_trichotomy i as.length with h | rfl | h
-    · rw [List.getElem?_append_left (by simpa using h), List.getElem?_eq_getElem (by simpa using h)]; rfl
-    · simp [Laws.cons]
-    · rw [List.getElem?_eq_none (by simp; omega), List.getElem?_append_right (by simp; omega), List.getElem?_eq_none (by simp; omega)]
-      obtain ⟨j, rfl⟩ : ∃ j, i = as.length + 1 + j := ⟨i - as.length - 1, by omega⟩
-      simp only [Option.getD_none, show as.length + 1 + j - as.length = j + 1 by omega, show as.length + 1 + j - (as.length + 1) = j by omega, Laws.cons]
-
-theorem subst_ext_var {t : Term} {as : List Term} : t.subst (Laws.ext .var as) = t.instMany as := subst_congr fun i => ext_eq
-
-section
-variable {E : LeanRules.Env} {n : Nat} (K : Books E) (R : Regular E) (I : Injective E)
-include K R I
-
-/-- Arguments of one type of a block are arguments of every type with the same parameters. -/
-theorem retype {Γ : Ctx} (hΓ : CtxOK E n Γ) {Q Q' : Term} : ∀ {P : Tele} {as : List Term} {ρ : Nat → Term} {f f' X : Term}, as.length = P.length →
-    HasType E n Γ f ((pis P Q).subst ρ) → HasType E n Γ f' ((pis P Q').subst ρ) → HasType E n Γ (apps f as) X → HasType E n Γ (apps f' as) (Q'.subst (Laws.ext ρ as))
-  | [], [], _, _, _, _, _, _, h, _ => h
-  | A :: P, a :: as, ρ, f, f', X, hl, hf, hf', h => by
-    have hf : HasType E n Γ f (.pi (A.subst ρ) ((pis P Q).subst (Term.up ρ))) := hf
-    have hf' : HasType E n Γ f' (.pi (A.subst ρ) ((pis P Q').subst (Term.up ρ))) := hf'
-    obtain ⟨_, h1⟩ := head_ty (g := .app f a) h
-    obtain ⟨A', B', h2, h3, -⟩ := app_ty h1 rfl
-    have h4 : HasType E n Γ a (A.subst ρ) := .conv h3 (.symm (_root_.Laws.A.domain K R I hΓ hf h2))
-    have h5 := HasType.app hf h4
-    have h6 := HasType.app hf' h4
-    rw [up_inst] at h5 h6
-    exact retype hΓ (P := P) (as := as) (f := .app f a) (f' := .app f' a) (by simpa using hl) h5 h6 h
-
-end
+theorem subst_ext_var {t : Term} {as : List Term} : t.subst (pushes .var as) = t.instMany as := subst_congr fun _ => pushes_get
 
 variable {Φ : Table} {D : Set Name} {c : Name} {r : RawBlock} {S F : DSkel} {Ms : List Nest} {Gs : Nat → List Tree} {E : LeanRules.Env} {Y : Judgements Φ}
 
@@ -106,7 +73,7 @@ theorem place {g s : Nat} {J : DInst} (hJ : S.insts[g]? = some J) (hs : s < (rec
   have h12 := spelt_eqL (ps := r.params) h10
   simp only [RawLevel.subst_self, List.map_id', Tree.instL_self] at h12
   rw [tm_put0, Port.tm_instL (rest := []) (by rw [k2, ← B.univs.symm, (h3 b' h4).1]) lin, List.append_nil, tm_args] at h12
-  exact eqL_trans (eqL_symm h12) (eqL_instMany (eqL_instL (eqL_symm (k4 ⟨x, l, h11⟩))))
+  exact eqL_trans (eqL_symm h12) (eqL_instMany (eqL_instL (eqL_symm (k4 ⟨x, l, h11⟩)) .rfl))
 
 end
 

@@ -13,6 +13,7 @@ namespace OwnTheory
 open LeanRules
 open Lean (Name)
 open Model
+open Inj TE
 
 universe u
 variable {M : Model.{u}}
@@ -29,14 +30,14 @@ variable {C C' : Name → Nat → Prop} {n k : Nat} {I I' : Itp M} {v v' : Nat �
 theorem Agr.symm (a : Agr C n k I I' v v' ρ ρ') : Agr C n k I' I v' v ρ' ρ :=
   ⟨fun c m h => (a.con c m h).symm, fun i h => (a.lev i h).symm, fun i h => (a.var i h).symm⟩
 
-theorem Agr.cons (a : Agr C n k I I' v v' ρ ρ') {x : M.V} : Agr C n (k + 1) I I' v v' (cons x ρ) (cons x ρ') :=
+theorem Agr.cons (a : Agr C n k I I' v v' ρ ρ') {x : M.V} : Agr C n (k + 1) I I' v v' (push x ρ) (push x ρ') :=
   ⟨a.con, a.lev, fun i hi => by
     cases i with
     | zero => rfl
     | succ i => exact a.var i (Nat.lt_of_succ_lt_succ hi)⟩
 
 theorem Agr.ext (a : Agr C n k I I' v v' ρ ρ') {xs : List M.V} {l : Nat} (hl : xs.length = l) :
-    Agr C n (k + l) I I' v v' (ext ρ xs) (ext ρ' xs) := by
+    Agr C n (k + l) I I' v v' (pushes ρ xs) (pushes ρ' xs) := by
   subst hl
   induction xs generalizing k ρ ρ' with
   | nil => exact a
@@ -81,10 +82,7 @@ theorem famLam_congr {j : Nat} {f : Family} (hf : B.fams[j]? = some f) {g : List
 
 theorem famVals_congr {P : Fam M} : famVals I v B ρ P = famVals I' v' B ρ' P := by
   refine List.ext_getElem? fun j => ?_
-  simp only [famVals, List.getElem?_mapIdx]
-  cases hf : B.fams[j]? with
-  | none => rfl
-  | some f => exact congrArg some (famLam_congr hL a hf)
+  grind [famVals, famLam_congr]
 
 theorem fields_congr {f : Family} (hf : f ∈ B.fams) {c : Ctor} (hc : c ∈ f.ctors) {P : Fam M} {fs : List M.V} :
     FieldsSat I v ρ (famVals I v B ρ P) c c.fields.length fs ↔ FieldsSat I' v' ρ' (famVals I' v' B ρ' P) c c.fields.length fs := by
@@ -124,10 +122,10 @@ theorem recFn_congr {ms : List M.V} : recFn I v B ρ ms = recFn I' v' B ρ' ms :
       have hc := List.mem_of_getElem? hr.2
       have hl := rule_length hr
       have hrec {p : Nat} {b : Field} {γ : Tele} {j' : Nat} {is : List Term} (hb : c.fields[p]? = some b)
-          (he : b.recur = some (γ, j', is)) : Agr C B.univs (B.params.length + p) I I' v v' (ext ρ (fs.take p)) (ext ρ' (fs.take p)) ∧
+          (he : b.recur = some (γ, j', is)) : Agr C B.univs (B.params.length + p) I I' v v' (pushes ρ (fs.take p)) (pushes ρ' (fs.take p)) ∧
           LocTele.{u} C B.univs (B.params.length + p) γ ∧ ∀ i ∈ is, Loc.{u} C B.univs (B.params.length + p + γ.length) i := by
         have hp := (List.getElem?_eq_some_iff.1 hb).1
-        exact ⟨a.ext (by rw [List.length_take]; omega), (hL.recur f hf c hc p b hb γ j' is he).2⟩
+        exact ⟨a.ext (by rw [List.length_take]; omega), hL.recur f hf c hc p b hb γ j' is he⟩
       have e : ihVals I v ρ c fs h = ihVals I' v' ρ' c fs h := by
         refine List.map_congr_left fun r hrm => ?_
         obtain ⟨p, γ, j', is⟩ := r
@@ -144,40 +142,29 @@ theorem recFn_congr {ms : List M.V} : recFn I v B ρ ms = recFn I' v' B ρ' ms :
   funext j xs t
   exact congrArg Classical.epsilon (funext fun r => propext ⟨key a, key a.symm⟩)
 
-variable {C₂ : Name → Nat → Prop} (h2 : ∀ c m, C' c m → C₂ c m) (hcn : CtorNames C₂ B)
-include h2 hcn
-
-omit hL a h2 hcn in
-theorem recIdx_loc (hL : BlockLoc.{u} C C' B) (h2 : ∀ c m, C' c m → C₂ c m) {f : Family} (hf : f ∈ B.fams) :
-    LocTele.{u} C₂ B.recUnivs (B.recPrefix.length) (recIdx B f) := by
-  rw [recPrefix_length, recIdx, locTele_append]
-  refine ⟨(locTele_shift (Nat.zero_le _)).2 (locTele_up (fun c m h => h2 c m (hL.sub c m h)) univs_le (hL.indices f hf)), ?_, trivial⟩
-  rw [shift_length]
-  refine loc_apps.2 ⟨?_, loc_vars (by omega)⟩
-  rw [Nat.add_assoc, loc_shift0]
-  exact loc_up h2 univs_le (at_loc hL hf)
+omit hL a in
+theorem teleT_eq {f : Family} : teleT B f = B.recPrefix ++ recIdx B f := by
+  simp only [teleT, idxT, majT, recIdx, tele_shift, maj, subst_apps, lst_upn, subst_cmp, wk_upn, wk_wk, shift_wk]; rfl
 
 omit a in
-theorem recVal_congr (a : Agr C₂ B.recUnivs 0 I I' v v' ρ ρ') {j : Nat} {f : Family} (hf : B.fams[j]? = some f) :
+theorem recVal_congr {C₂ : Name → Nat → Prop} (h2 : ∀ c m, C c m → C₂ c m) (a : Agr C₂ B.recUnivs 0 I I' v v' ρ ρ') {j : Nat} {f : Family} (hP : LocTele.{u} C₂ B.recUnivs 0 (teleT B f)) :
     recVal I v B ρ j f = recVal I' v' B ρ' j f := by
-  have hP := recPrefix_loc hL h2 hcn
-  rw [Block.recPrefix, locTele_append, locTele_append] at hP
-  have hl := recPrefix_length (B := B)
-  have hI := recIdx_loc hL h2 (List.mem_of_getElem? hf)
-  rw [hl] at hI
-  simp only [Nat.zero_add] at hP
+  rw [teleT_eq, Block.recPrefix, locTele_append, locTele_append, locTele_append] at hP
+  obtain ⟨hP, hI⟩ := hP
+  simp only [Nat.zero_add, List.length_append, motives_length, Nat.add_assoc] at hP hI
   refine a.lamT hP.1.1 fun ps h1 => ?_
   have a1 := a.ext h1.length
   rw [Nat.zero_add] at a1
   refine a1.lamT hP.1.2 fun Cs h3 => ?_
   have a2 := a1.ext h3.length
   rw [← List.length_append] at a2
+  rw [List.length_append, motives_length] at a2
   refine a2.lamT hP.2 fun ms h4 => ?_
   have a3 := a2.ext h4.length
-  rw [List.length_append, motives_length, Nat.add_assoc] at a3
+  rw [Nat.add_assoc] at a3
   refine a3.lamT hI fun zs _ => ?_
-  have a0 : Agr C B.univs B.params.length I I' v v' (ext ρ ps) (ext ρ' ps) :=
-    ⟨fun c m h => a.con c m (h2 c m (hL.sub c m h)), fun i hi => a.lev i (Nat.lt_of_lt_of_le hi univs_le), a1.var⟩
+  have a0 : Agr C B.univs B.params.length I I' v v' (pushes ρ ps) (pushes ρ' ps) :=
+    ⟨fun c m h => a.con c m (h2 c m h), fun i hi => a.lev i (Nat.lt_of_lt_of_le hi (by unfold Block.recUnivs; split <;> omega)), a1.var⟩
   rw [recBody, recBody, recFn_congr hL a0]
 end
 
@@ -197,30 +184,17 @@ section
 variable {I : Itp M} {es : List (Entry M)}
 
 theorem extend_other {c : Name} (h : ∀ e ∈ es, e.name ≠ c) : extend I es c = I c := by
-  funext us
-  rw [extend, List.find?_eq_none.2 fun e he => by simpa using h e he]
+  grind [extend]
 
 theorem extend_get (hn : (es.map (·.name)).Nodup) {e : Entry M} (he : e ∈ es) (us : List Nat) :
     extend I es e.name us = if us.length = e.univs then e.value fun i => us[i]?.getD 0 else empty := by
   have : es.find? (·.name == e.name) = some e := by
-    induction es with
-    | nil => cases he
-    | cons e' es ih =>
-      rw [List.map_cons, List.nodup_cons] at hn
-      rw [List.find?_cons]
-      cases he with
-      | head => simp
-      | tail _ he =>
-        have : (e'.name == e.name) = false := by
-          simp only [beq_eq_false_iff_ne]
-          exact fun h => hn.1 (h ▸ List.mem_map_of_mem he)
-        rw [this]; exact ih hn.2 he
+    induction es <;> grind
   rw [extend, this]
 
 theorem params_val {n : Nat} (v : Nat → Nat) : ((Level.params n).map (·.eval v)).length = n ∧
     ∀ i, i < n → ((Level.params n).map (·.eval v))[i]?.getD 0 = v i := by
-  refine ⟨by simp [Level.params], fun i hi => ?_⟩
-  simp [Level.params, hi, Level.eval]
+  grind [Level.params, Level.eval]
 end
 
 end OwnTheory

@@ -37,20 +37,66 @@ structure BlockReads (o : Bool) (H : Lean.Name → Nat) (V : LeanRules.Env) (b :
   ctor : ∀ k ∈ b.ctors, ∃ f ∈ B.own, f.name = k.induct ∧ ∃ c ∈ f.ctors, c.name = k.name ∧ c.fields.length = k.nfields
   rule : ∀ R ∈ b.recs, ∀ u ∈ R.rules, RuleReads H V B R u
 
+/-- The blocks that a file has to give as Lean gives them. -/
+def standard : List (Name × ((Nat → Level) → LeanRules.Block)) := [(`Eq, fun _ => eqBlock), (`Iff, iffBlock), (`Nonempty, nonemptyBlock)]
+
+theorem mem_standard {a : Name} {B : (Nat → Level) → LeanRules.Block} :
+    (a, B) ∈ standard ↔ a = `Eq ∧ B = (fun _ => eqBlock) ∨ a = `Iff ∧ B = iffBlock ∨ a = `Nonempty ∧ B = nonemptyBlock := by simp [standard]
+
+theorem _root_.OwnTheory.Declares.one {V : LeanRules.Env} {B : LeanRules.Block} : Declares V (fun _ => B) → .induct B ∈ V := fun ⟨_, h⟩ => h
+
+/-- The declaration `d` of the rules stands in `V`, at the heights `H`, for the declaration `raw` of the file, the one of `q`. -/
+structure Stands (Φ : Table) (H : Lean.Name → Nat) (V : LeanRules.Env) (d : LeanRules.Decl) (q : Name) (raw : RawDecl) : Prop where
+  ne : ∃ k, k ∈ d.consts
+  home : ∀ k ∈ d.consts, Φ.home k.name = q
+  const : ∀ k ∈ d.consts, ∃ ps A, Φ.typeOf k.name = some (ps, A) ∧ k.univs = ps.length ∧ Reads H V (H k.name) ps A k.type
+  whole : ∀ a, Φ.home a = q → (Φ.typeOf a).isSome → ∃ k ∈ d.consts, k.name = a
+  uses : ∀ k ∈ d.consts, ∀ a ∈ raw.consts Φ, ∃ k' ∈ V.consts, Φ.home k'.name = a ∧ H k'.name ≤ H k.name
+  defs : ∀ ps A v, raw = .def ps A v → ∃ T, d = .def q ps.length T (named ps v)
+  block : ∀ b, raw = .block b → ∃ B, d = .induct B ∧ BlockReads Φ.version.legacy H V b B
+  records : ∀ b, raw = .block b → b.LevelsOK ∧ RecordOK b
+  quot : raw = .quot → d = .quot Φ.version.legacy
+  axioms : ∀ a n B, d = .axiom a n B → ∃ ps A, Φ.decl a = some (.axiom ps A) ∧ n = ps.length ∧ B = named ps A
+  standard : ∀ a B, (a, B) ∈ standard → q = a → Φ.decl a = Φ.fixed a → ∃ l, d = .induct (B l)
+
 /-- The environment `V` at the heights `H` has declarations of the file `Φ`, each with all that it uses. -/
 structure FileOf (Φ : Table) (H : Lean.Name → Nat) (V : LeanRules.Env) : Prop where
   height : ∀ {a b}, Φ.home a = Φ.home b → H a = H b
-  const : ∀ k ∈ V.consts, ∃ ps A, Φ.typeOf k.name = some (ps, A) ∧ k.univs = ps.length ∧ Reads H V (H k.name) ps A k.type
-  whole : ∀ k ∈ V.consts, ∀ a, Φ.home a = Φ.home k.name → (Φ.typeOf a).isSome → ∃ k' ∈ V.consts, k'.name = a
-  uses : ∀ k ∈ V.consts, ∀ d, Φ.decl (Φ.home k.name) = some d → ∀ c ∈ d.consts Φ, ∃ k' ∈ V.consts, Φ.home k'.name = c ∧ H k'.name ≤ H k.name
-  defs : ∀ k ∈ V.consts, ∀ ps A v, Φ.decl k.name = some (.def ps A v) → ∃ T, .def k.name ps.length T (named ps v) ∈ V
-  blocks : ∀ k ∈ V.consts, ∀ b, Φ.decl (Φ.home k.name) = some (.block b) → ∃ B, .induct B ∈ V ∧ BlockReads Φ.version.legacy H V b B ∧ (Φ.version.legacy = true → B.level.AlwaysProp → .proofProjs B ∈ V)
-  records : ∀ k ∈ V.consts, ∀ b, Φ.decl (Φ.home k.name) = some (.block b) → b.LevelsOK ∧ RecordOK b
-  quot : ∀ k ∈ V.consts, Φ.decl (Φ.home k.name) = some .quot → .quot Φ.version.legacy ∈ V
-  axioms : ∀ c n A, .axiom c n A ∈ V → ∃ ps A', Φ.decl c = some (.axiom ps A') ∧ n = ps.length ∧ A = named ps A'
-  eq : ∀ k ∈ V.consts, Φ.home k.name = `Eq → Φ.decl `Eq = Φ.fixed `Eq → .induct eqBlock ∈ V
-  iff : ∀ k ∈ V.consts, Φ.home k.name = `Iff → Φ.decl `Iff = Φ.fixed `Iff → Declares V iffBlock
-  nonempty : ∀ k ∈ V.consts, Φ.home k.name = `Nonempty → Φ.decl `Nonempty = Φ.fixed `Nonempty → Declares V nonemptyBlock
+  each : ∀ d ∈ V, ∀ k ∈ d.consts, ∃ raw, Φ.decl (Φ.home k.name) = some raw ∧ Stands Φ H V d (Φ.home k.name) raw
+  proofs : ∀ B, .induct B ∈ V → Φ.version.legacy = true → B.level.AlwaysProp → .proofProjs B ∈ V
+
+section
+variable {Φ : Table} {H : Lean.Name → Nat} {V : LeanRules.Env}
+
+theorem Reads.mono {W : LeanRules.Env} (hW : ∀ k, (TE.sg H k V).Le (TE.sg H k W)) {k : Nat} {ps : List Name} {s : Tree} {t : Term} (h : Reads H V k ps s t) : Reads H W k ps s t :=
+  h.imp fun _ h => h.mono (hW _)
+
+theorem BlockReads.mono {W : LeanRules.Env} (hW : ∀ k, (TE.sg H k V).Le (TE.sg H k W)) {o : Bool} {b : RawBlock} {B : LeanRules.Block} (h : BlockReads o H V b B) : BlockReads o H W b B :=
+  { h with rule := fun R hR u hu =>
+      have ⟨q, j, f, c, e, h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ := h.rule R hR u hu
+      ⟨q, j, f, c, e, h1, h2, h3, h4, h5, h6, h7, h8, h9.mono hW⟩ }
+
+theorem fixed_block (Φ : Table) {a : Name} {B : (Nat → Level) → LeanRules.Block} (h : (a, B) ∈ standard) : ∃ b, Φ.fixed a = some (.block b) := by
+  rcases mem_standard.1 h with ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> simp [Table.fixed, fixedRecord]
+
+/-- The declaration of a constant, for that of the file. -/
+theorem FileOf.of (K : FileOf Φ H V) {k : LeanRules.Const} (hk : k ∈ V.consts) {raw : RawDecl} (h : Φ.decl (Φ.home k.name) = some raw) :
+    ∃ d ∈ V, k ∈ d.consts ∧ Stands Φ H V d (Φ.home k.name) raw := by
+  obtain ⟨d, hd, hk⟩ := List.mem_flatMap.1 hk
+  grind [each]
+
+theorem FileOf.const (K : FileOf Φ H V) : ∀ k ∈ V.consts, ∃ ps A, Φ.typeOf k.name = some (ps, A) ∧ k.univs = ps.length ∧ Reads H V (H k.name) ps A k.type := fun k hk =>
+  have ⟨d, hd, hk⟩ := List.mem_flatMap.1 hk
+  have ⟨_, _, N⟩ := K.each d hd k hk
+  N.const k hk
+
+theorem FileOf.standard (K : FileOf Φ H V) {k : LeanRules.Const} (hk : k ∈ V.consts) {a : Name} {B : (Nat → Level) → LeanRules.Block} (hB : (a, B) ∈ standard)
+    (e : Φ.home k.name = a) (h : Φ.decl a = Φ.fixed a) : Declares V B := by
+  subst e
+  obtain ⟨b, hb⟩ := fixed_block Φ hB
+  obtain ⟨_, hd, _, N⟩ := K.of hk (h.trans hb)
+  obtain ⟨l, e⟩ := N.standard _ B hB rfl h; exact ⟨l, e ▸ hd⟩
+end
 
 /-! ### Levels and closed trees -/
 

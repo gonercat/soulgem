@@ -65,8 +65,7 @@ theorem sub_eqL {P : Ctx} {Δ Δ' : Tele} (hl : Δ.length = Δ'.length) (h : ∀
         rw [subst_var] at h5
         refine (congrArg (J X n _ (.var (v + 1)) (.var (v + 1))) ?_).mp (h5.weaken R.cl)
         rw [LeanRules.Term.shift_eq_subst, LeanRules.Term.shift_eq_subst, subst_subst, LeanRules.Term.shift_eq_subst]
-        refine subst_congr fun w => ?_
-        simp only [Term.subst, Nat.not_lt_zero, ite_false]; congr 1
+        grind [subst]
     exact ⟨⟨⟨_, h4⟩, h5⟩, key, key, key⟩
 
 end
@@ -78,9 +77,7 @@ theorem formOf_cls {ps : List Name} {m : Nat} : ∀ {φ : DForm} {k : Nat}, matc
   | .recur j is, _ => ⟨j.1, rfl⟩
   | .pi A φ, k => by
     have := formOf_cls (ps := ps) (m := m) (φ := φ) (k := k + 1)
-    rw [show formOf ps m k (.pi A φ) = (formOf ps m (k + 1) φ).map fun (γ, x) => (lower m k (tm ps A) :: γ, x) from rfl, show (DForm.pi A φ).cls = φ.cls from rfl]
-    revert this
-    cases formOf ps m (k + 1) φ <;> exact id
+    grind [formOf, DForm.cls]
 
 theorem formS_cls {ps : List Name} {m : Nat} : ∀ {φ : DForm} {k : Nat}, φ.cls = (formS ps m k φ).map (·.2.1)
   | .const, _ => rfl
@@ -99,30 +96,21 @@ theorem close_occurrence {B : Block} {p j : Nat} {γ : Tele} {is : List Term} {f
     refine (subst_congr fun v => ?_).trans subst_var
     by_cases h1 : v < p + e
     · simp only [h1, ite_true, Term.subst, upn_eq]
-      by_cases h2 : v < e
-      · simp only [h2, ite_true]
-      · simp only [h2, ite_false, show v - e < p by omega, ite_true, Term.shift, Nat.not_lt_zero]; congr 1; omega
+      grind [shift]
     · simp only [h1, ite_false, Term.subst, upn_eq, show ¬ v + B.fams.length < e by omega, show ¬ v + B.fams.length - e < p by omega]
-      have : TE.clo B (v + B.fams.length - e - p) = .var (v - e - p) := by
-        simp only [TE.clo, show ¬ v + B.fams.length - e - p < B.fams.length by omega, ite_false]
-        split <;> (congr 1; omega)
-      rw [this]
-      simp only [Term.shift, Nat.not_lt_zero, ite_false]; congr 1; omega
-  rw [close_ups, Block.occurrence, subst_pis]
+      grind [TE.clo, shift]
+  rw [TE.close_eq, Block.occurrence, subst_pis]
   congr 1
   · refine List.ext_getElem? fun i => ?_
-    simp only [Tele.shift, List.getElem?_mapIdx, Option.map_map]
-    cases γ[i]? with
-    | none => rfl
-    | some X => simp only [Option.map_some, Function.comp_apply, back]
+    simp only [Tele.shift, telS_get, List.getElem?_mapIdx, Option.map_map]
+    grind
   · simp only [Tele.shift, List.length_mapIdx, subst_apps, Term.subst, List.map_map]
     congr 1
     · simp only [upn_eq, show ¬ γ.length + p + (B.fams.length - 1 - j) < γ.length by omega, show ¬ γ.length + p + (B.fams.length - 1 - j) - γ.length < p by omega, ite_false]
       rw [show γ.length + p + (B.fams.length - 1 - j) - γ.length - p = B.fams.length - 1 - j by omega, TE.clo, show B.fams.length - 1 - (B.fams.length - 1 - j) = j by omega, hf]
       simp only [show B.fams.length - 1 - j < B.fams.length by omega, ite_true]
       simp only [shift_eq_subst, subst_subst]
-      refine subst_congr fun v => ?_
-      simp only [Term.subst, Nat.not_lt_zero, ite_false]; congr 1; omega
+      grind [subst]
     · refine (List.map_congr_left fun t _ => ?_).trans (List.map_id _)
       exact back
 

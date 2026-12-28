@@ -27,19 +27,17 @@ structure Ctx where
   out : Bytes
   dead : R.run ⟨rs, out, .killed⟩
 
-variable {X : Ctx} {n i : Nat} {s : Cpu.State}
+variable {X : Ctx} {i : Nat} {s : Cpu.State}
 
 def Ctx.pc (X : Ctx) (i : Nat) : Cpu.Word := X.e.addr (X.off i)
 
 /-- Safe from the address `a`; the `pc` in `s` does not matter. -/
-def Ctx.From (X : Ctx) (n : Nat) (a : Cpu.Word) (s : Cpu.State) : Prop := Safe X.img X.e X.R n ⟨{ s with pc := a }, X.gs, X.rs, X.out⟩
+def Ctx.From (X : Ctx) (a : Cpu.Word) (s : Cpu.State) : Prop := Safe X.img X.e X.R ⟨{ s with pc := a }, X.gs, X.rs, X.out⟩
 
-def Ctx.Sf (X : Ctx) (n i : Nat) (s : Cpu.State) : Prop := X.From n (X.pc i) s
+def Ctx.Sf (X : Ctx) (i : Nat) (s : Cpu.State) : Prop := X.From (X.pc i) s
 
-theorem Ctx.Sf.here (h : X.Sf n i s) (hp : s.pc = X.pc i) : Safe X.img X.e X.R n ⟨s, X.gs, X.rs, X.out⟩ := by
+theorem Ctx.Sf.here (h : X.Sf i s) (hp : s.pc = X.pc i) : Safe X.img X.e X.R ⟨s, X.gs, X.rs, X.out⟩ := by
   unfold Ctx.Sf Ctx.From at h; rw [← hp] at h; exact h
-
-theorem Ctx.Sf.mono {m : Nat} (h : X.Sf n i s) (hm : m ≤ n) : X.Sf m i s := Safe.mono hm h
 
 def put (s : Cpu.State) (d : Gpr) (v : Cpu.Word) (f : Cpu.Flags) : Cpu.State :=
   { s with reg := fun q => if q = d.no then v else s.reg q, flags := f }

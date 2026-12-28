@@ -114,8 +114,7 @@ theorem SubE.entry {Δ : Tele} {Γ : Ctx} {σ σ' : Nat → Term} (h : SubE S (�
     SubE S ((Δ.take j).reverse ++ Γ) (fun i => σ (i + (Δ.length - j))) fun i => σ' (i + (Δ.length - j)) := by
   have h1 : Δ.reverse ++ Γ = (Δ.drop j).reverse ++ ((Δ.take j).reverse ++ Γ) := by
     rw [← List.append_assoc, ← List.reverse_append, List.take_append_drop]
-  have := (h1 ▸ h).drop
-  simpa using this
+  grind [drop]
 
 section
 variable {Δ : Tele} {Γ : Ctx} {ρ : Nat → D} {σ σ' : Nat → Term} {xs : List D} {us : List Term} (hx : xs.length = Δ.length) (hu : us.length = Δ.length)

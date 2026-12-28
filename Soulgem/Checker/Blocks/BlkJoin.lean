@@ -590,7 +590,7 @@ theorem BlockSays.typing (hO : Due B m G I) (hD : ∀ t, Sees B m G I t → t.co
     exact h4
   · obtain ⟨hs, rfl⟩ := hI hx
     have h1 : b (b (q + 4) + 16 * s + 5) ≠ 0 := by simpa [skelAt, List.getD_eq_getElem?_getD, hs] using he
-    obtain ⟨h2, h3, _, h4, h5⟩ := h.eta s hs h1
+    obtain ⟨h2, h3, h4, h5⟩ := h.eta s hs h1
     have h6 : Cs = (List.range (b (b (q + 4) + 16 * s + 3))).map fun c =>
         ctorAt T b (b (b (q + 4) + 16 * s + 1)) (b (b (q + 4) + 16 * s + 4) + 16 * c) := by
       have : (eachCtor b (ctorAt T b) (b (q + 3)) (b (q + 4)))[s]? = some Cs := hC

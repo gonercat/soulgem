@@ -366,7 +366,7 @@ theorem nat_body : Body natT natB := by
   · rintro m' l' ⟨q, o, h49, h45, h47, v, hv, h44, hd, inv⟩ hc
     have hc : ¬ l' 44 < l' 45 := hc
     obtain rfl : v = n := by omega
-    obtain ⟨ds, rfl, len, hds⟩ := plain_text hs fun j hj => by have : 48 ≤ g j ∧ g j < 58 := hd j hj; simp only [g] at this; omega
+    obtain ⟨ds, rfl, len, hds⟩ := plain_text (f := rd m .tx) hs fun j hj => by have : 48 ≤ g j ∧ g j < 58 := hd j hj; simp only [g] at this; omega
     have dval : Nat.ofDigitChars 10 ds 0 = R.digits (rd m' .dg) (l' 47) := by rw [inv, decimal_ok (g := g) hds, len]
     have G' : Good M m0 F n0 τ m' l' := ⟨G.nodes.frame q ⟨o _ (by decide), o _ (by decide), o _ (by decide)⟩,
       by rw [o 33 (by decide)]; exact G.names, by rw [o 26 (by decide)]; exact G.levels,

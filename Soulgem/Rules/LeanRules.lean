@@ -453,7 +453,7 @@ def Recursive : Prop :=
   ∃ f ∈ B.fams, ∃ c ∈ f.ctors, ∃ A ∈ B.types c, A.Mentions B.names
 
 def CanProj (f : Family) : Prop := f.ctors.length = 1 ∧ f.indices = [] ∧ ¬ B.Impredicative
-def CanEta (f : Family) : Prop := f.hasProj ∧ B.own.length = 1 ∧ ¬ B.Recursive
+def CanEta (f : Family) : Prop := f.hasProj ∧ ¬ B.Recursive
 def KLike (f : Family) : Prop := B.level.AlwaysProp ∧ ∃ c, f.ctors = [c] ∧ c.fields = []
 
 def CanLargeElim : Prop :=
@@ -463,9 +463,6 @@ def CanLargeElim : Prop :=
 def DataInIndices (f : Family) : Prop :=
   f.ctors.length ≤ 1 ∧ ∀ c ∈ f.ctors, ∀ p a, c.fields[p]? = some a →
     a.level.AlwaysProp ∨ var (c.fields.length - 1 - p) ∈ c.indices
-
-/-- What Lean 4.26 to 4.37 allow besides `CanEta`: structures declared together. -/
-def OlderEta (f : Family) : Prop := f.hasProj ∧ ¬ B.Recursive
 
 /-- What Lean 4.26 to 4.37 allow besides `CanLargeElim`, for `Acc` for example. -/
 def OlderLargeElim : Prop := ∃ f, B.own = [f] ∧ B.nested = [] ∧ DataInIndices f
@@ -714,7 +711,7 @@ structure OK (older : Bool) (E : Env) (B : Block) : Prop where
   nested : ∀ i f, B.nested[i]? = some f → ∃ ls Ds B₀ g, f.outer = some (ls, Ds) ∧
     NestedOK E B (B.own.length + i) f ls Ds B₀ g
   proj : ∀ f ∈ B.own, f.hasProj → B.CanProj f
-  eta : ∀ f ∈ B.own, f.hasEta → B.CanEta f ∨ older ∧ B.OlderEta f
+  eta : ∀ f ∈ B.own, f.hasEta → B.CanEta f
   largeElim : B.largeElim → B.CanLargeElim ∨ older ∧ B.OlderLargeElim
 
 end Block

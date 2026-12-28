@@ -25,19 +25,7 @@ def cod (a : Tree) : Tree :=
 
 theorem cod_cases (a : Tree) : cod a = .const `Bool [] ∨ cod a = bytes ∨ cod a = listOf u8 ∨
     cod a = .app (.const `Array [.zero]) u8 ∨ cod a = nat := by
-  unfold cod
-  split
-  · split
-    · exact .inl rfl
-    · split
-      · exact .inr (.inl rfl)
-      · split
-        · exact .inr (.inr (.inl rfl))
-        · exact .inr (.inr (.inr (.inr rfl)))
-  · split
-    · exact .inr (.inl rfl)
-    · exact .inr (.inr (.inr (.inl rfl)))
-  · exact .inr (.inr (.inr (.inr rfl)))
+  grind [cod]
 
 theorem cod_neat (a : Tree) (Ts : List Tree) (d : Nat) : (cod a).neat Ts d = true := by
   rcases cod_cases a with h | h | h | h | h <;> rw [h] <;> rfl
@@ -145,30 +133,45 @@ theorem condOf_at {ρ : Nat → Nat} {as : List Tree} {e : Tree × Tree} {t : Te
   simp only [Tree.sub, eq ha, eq hb] at h
   exact h
 
-theorem Duty.found (hB : B.Facts) (d : Duty) (hn : d.Neat) (ht : d.Tests) (hi : ∀ i ∈ d.items, i.Holds B)
-    (hr : ∀ ρ, ∀ r ∈ d.rows, r.At B ρ) : d.Found B := by
+/-- A duty holds if its items and rows do. -/
+theorem Duty.holds (hB : B.Facts) (d : Duty) (hn : d.Neat) (ht : d.Tests) (hi : ∀ i ∈ d.items, i.Holds B)
+    (hr : ∀ ρ, ∀ r ∈ d.rows, r.At B ρ) : d.Holds B := by
   obtain ⟨cs, Ts, claim⟩ := d
   cases claim with
   | uses ds => exact Brings.sees fun c hc => hi _ (List.mem_map.mpr ⟨c, hc, rfl⟩)
-  | ty a A => exact (hi _ (.head _)).1
+  | ty a A => exact (hi _ (.head _)).1.holds hB hn.1 hn.2.1 hn.2.2
   | eq a b =>
-    have h1 := hi (sideItem ⟨cs, Ts, .eq a b⟩ a (cod a)) (.head _)
-    have h2 := hi (sideItem ⟨cs, Ts, .eq a b⟩ b (cod a)) (.tail _ (.head _))
-    refine ⟨cod a, cod_neat .., h1.1, h2.1, fun w hw => ?_⟩
-    have good {t A : Tree} (h : Shut B (Φ.homes cs) t A) : w.Good t :=
-      ⟨h.sat hB hw, .inl ⟨_, h w hw⟩⟩
-    exact hr (fun _ => 0) _ (.head _) (by simp) ⟨w, fun _ => none⟩ [] ⟨rfl, Nat.zero_le _, by simp⟩ (good h1.1) (good h2.1)
+    obtain ⟨hT, ha, hb⟩ := hn
+    have h1 : Shut B (Φ.homes cs) (lams 0 Ts a) (pis 0 Ts (cod a)) := (hi (sideItem ⟨cs, Ts, .eq a b⟩ a (cod a)) (.head _)).1
+    have h2 : Shut B (Φ.homes cs) (lams 0 Ts b) (pis 0 Ts (cod a)) := (hi (sideItem ⟨cs, Ts, .eq a b⟩ b (cod a)) (.tail _ (.head _))).1
+    intro w hw
+    have good {t A : Tree} (h : Shut B (Φ.homes cs) t A) : w.Good t := ⟨h.sat hB hw.1, .inl ⟨_, h w hw.1⟩⟩
+    have e : w.Same _ _ := hr (fun _ => 0) _ (.head _) (by simp) ⟨w, fun _ => none⟩ [] ⟨rfl, Nat.zero_le _, by simp⟩ (good h1) (good h2)
+    obtain ⟨e, -⟩ := row_at (neatTele_tele hT) (Tree.neat.ok (cod_neat ..)) (Tree.neat.ok ha) (Tree.neat.ok hb) (vars_args hT hw)
+      (h1 w hw.1) (h2 w hw.1) (h1.vars hB hT hw) (h2.vars hB hT hw) (same_apps _ e (h1 w hw.1) (h2 w hw.1) (h1.vars hB hT hw))
+    rwa [sub_vars (Tree.neat_covers ha), sub_vars (Tree.neat_covers hb)] at e
   | row es a b =>
-    have hT := neatTele_tele hn.1
-    have h1 := hi (sideItem ⟨cs, Ts, .row es a b⟩ a (cod a)) (.head _)
-    have h2 := hi (sideItem ⟨cs, Ts, .row es a b⟩ b (cod a)) (.tail _ (.head _))
+    obtain ⟨hT, ha, hb⟩ := hn
+    replace hT := neatTele_tele hT
+    have h1 : Shut B (Φ.homes cs) (lams 0 Ts a) (pis 0 Ts (cod a)) := (hi (sideItem ⟨cs, Ts, .row es a b⟩ a (cod a)) (.head _)).1
+    have h2 : Shut B (Φ.homes cs) (lams 0 Ts b) (pis 0 Ts (cod a)) := (hi (sideItem ⟨cs, Ts, .row es a b⟩ b (cod a)) (.tail _ (.head _))).1
     obtain ⟨t1, t2, t3⟩ := ht
-    refine ⟨cod a, ?_, h1.1, h2.1, ?_⟩
-    · obtain ⟨c1, c2⟩ := Tree.neat.ok (cod_neat a [] 0)
-      exact ⟨c1, fun x hx => absurd (c2 x hx) (Nat.not_lt_zero _)⟩
-    intro ρ f w hw as has ar hes
-    refine hr ρ _ (.head _) (fun c hc => ?_) ⟨w, fun _ => none⟩ as ⟨ar.length, t2, fun j hj => ⟨fun h3 => ?_, fun h3 => ?_⟩⟩
-      (side_good hT ar (fun a h => (has a h).2) (h1.1 w hw) (h1.1.sat hB hw)) (side_good hT ar (fun a h => (has a h).2) (h2.1 w hw) (h2.1.sat hB hw))
+    obtain ⟨c1, c2⟩ := Tree.neat.ok (cod_neat a [] 0)
+    intro S' hS ρ f s typed hes w hw
+    have hs := hS w hw.1
+    have hl := List.forall₂_iff_get.mp typed
+    have has (a) (h : a ∈ terms ρ (Ts.length - 3) f) : a.Closed ∧ w.Sat a := by
+      obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem h
+      have h0 := hl.2 i hi (hl.1 ▸ hi)
+      have hb := atoms_of_typed (h0 w.base ⟨fun c hc => Judge.Lawful.base_declared.mpr (hw.1 c hc), by simp⟩)
+      have e : w.IsTyped _ := .inl ⟨_, h0 w hw⟩
+      exact ⟨Judge.Lawful.closed e, hB.declared w _ hb e, by simp only [List.get_eq_getElem] at hb; simp [hb]⟩
+    have ar : Args w Ts (terms ρ (Ts.length - 3) f) :=
+      ⟨hl.1, fun a h => (has a h).1, fun i hi => hl.2 i hi (hl.1 ▸ hi) w hw⟩
+    have g1 := side_good hT ar (fun a h => (has a h).2) (h1 w hs) (h1.sat hB hs)
+    have g2 := side_good hT ar (fun a h => (has a h).2) (h2 w hs) (h2.sat hB hs)
+    refine (row_at hT ⟨c1, fun x hx => absurd (c2 x hx) (Nat.not_lt_zero _)⟩ (Tree.neat.ok ha) (Tree.neat.ok hb) ar (h1 w hs) (h2 w hs) g1.1 g2.1
+      (hr ρ _ (.head _) (fun c hc => ?_) ⟨w, fun _ => none⟩ _ ⟨ar.length, t2, fun j hj => ⟨fun h3 => ?_, fun h3 => ?_⟩⟩ g1 g2)).1
     · obtain ⟨e, he, rfl⟩ := List.mem_map.mp hc
       obtain ⟨t, x, y, hx, hy, e1, -⟩ := t3 e he
       refine condOf_at hx hy e1 (fun i hi A => ?_) (hes e he)
@@ -183,7 +186,7 @@ theorem Duty.found (hB : B.Facts) (d : Duty) (hn : d.Neat) (ht : d.Tests) (hi : 
       rw [show 3 + (j - 3) = j by omega] at hp
       have hp : Shut B (Φ.homes cs) (lams 0 (Ts.take j) (Ts.getD j (.sort .zero))) (pis 0 (Ts.take j) (.sort .zero)) := hp.1
       rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj', Option.getD_some] at hp
-      exact isProof_at hT ar (fun a h => (has a h).2) hj (hp w hw) (hp.sat hB hw)
+      exact isProof_at hT ar (fun a h => (has a h).2) hj (hp w hs) (hp.sat hB hs)
 
 theorem Duty.own_names {d : Duty} (h : d.rows = []) : ∀ i ∈ d.items, i.names = d.of := by
   obtain ⟨cs, Ts, claim⟩ := d
@@ -205,7 +208,7 @@ theorem item_nums {once : Bool} {K : List Name → Prop} (hB : B.Facts) (hi : It
   have base {d : Duty} (hd : d ∈ baseDuties) : d ∈ duties O once := by simp only [duties, List.mem_append]; grind
   have ty {c : Name} {A : Tree} (hd : (⟨[c], [], .ty (.const c []) A⟩ : Duty) ∈ baseDuties) (hA : A.neat [] 0 = true) (hk : K [c]) :
       Duty.Holds B ⟨[c], [], .ty (.const c []) A⟩ :=
-    Duty.Found.holds hB (hi _ (base hd) _ (.head _) hk).1 fun _ => ⟨by simp [neatTele], rfl, hA⟩
+    (hi _ (base hd) _ (.head _) hk).1.holds hB (by simp [neatTele]) rfl hA
   have hz : Always B Tree.zero nat := typed_const (ds := [`Nat]) rfl (uses (base (by simp [baseDuties])) k0) (ty (by simp [baseDuties]) rfl k0)
     (by simp [Tree.consts])
   have hs : Always B (.const `Nat.succ []) (.pi nat nat) := typed_const (ds := [`Nat]) (by simp [Tree.atoms])
@@ -345,6 +348,6 @@ theorem rows_fine (hO : O.Ok) {once : Bool} {K : List Name → Prop} (hB : B.Fac
 
 theorem certs_of_items (hB : B.Facts) (hO : O.Ok) {once : Bool} {K : List Name → Prop} (hi : ∀ d ∈ duties O once, K d.of → ∀ i ∈ d.items, i.Holds B)
     (hr : ∀ ρ, ∀ d ∈ duties O once, K d.of → ∀ r ∈ d.rows, r.At B ρ) : Certs B K :=
-  certs_of_found hB hO fun d hd hk => d.found hB (duty_neat hO d hd) (duty_tests hO d hd) (hi d hd hk) fun ρ r h => hr ρ d hd hk r h
+  ⟨O, once, hO, fun d hd hk => d.holds hB (duty_neat hO d hd) (duty_tests hO d hd) (hi d hd hk) fun ρ r h => hr ρ d hd hk r h⟩
 
 end Soulgem

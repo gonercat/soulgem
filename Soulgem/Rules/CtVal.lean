@@ -29,8 +29,7 @@ theorem val_below {t : Term} {k : Nat} (h : Below k t) {ρ ρ' : Nat → D} {σ 
 theorem IsTel.below (hE : ClosedEnv E) {Δ : Tele} {m : Nat} (h : IsTel E m [] Δ) {j : Nat} {A : Term} (hA : Δ[j]? = some A) : Below j A := by
   obtain ⟨_, h1⟩ := h.get hA
   have h2 := (h1.free hE).1
-  have hj := (List.getElem?_eq_some_iff.1 hA).1
-  simpa [Nat.min_eq_left (Nat.le_of_lt hj)] using h2
+  grind
 
 /-- Values of typed arguments for a closed telescope, from any environment. -/
 theorem Args.good₀ (hS : Closed E S) (hI : IOK E S I L v) (hE : ClosedEnv E) {Γ : Ctx} {Δ : Tele} {τ : Nat → Term} {bs : List Term} (hΔ : IsTel E n [] Δ) (h : Args E n Γ τ Δ bs bs)
@@ -116,10 +115,7 @@ theorem res_instL (hl : ls.length = C.T.univs) : C.res.instL ls = apps (.const C
     have := over_instL (T := C.T) hl
     have h2 := congrArg (Term.instL ls) (rfl : (Term.const C.T.name (Level.params C.T.univs)) = _)
     refine List.ext_getElem? fun i => ?_
-    simp only [Level.params, List.getElem?_map]
-    by_cases h : i < C.T.univs
-    · rw [List.getElem?_range h, List.getElem?_eq_getElem (hl ▸ h)]; simp [Level.inst, List.getElem?_eq_getElem (hl ▸ h : i < ls.length)]
-    · rw [List.getElem?_eq_none (by simpa using h), List.getElem?_eq_none (by omega)]; rfl
+    grind [Level.params, Level.inst]
   simp only [CtD.res, instL_apps, instL, h1, List.map_append, vars_instL]
 
 include hm
@@ -128,7 +124,7 @@ theorem CtOK.con_ty : J E₁ n (Tele.instL C.tele ls).reverse (apps (.const C.na
   obtain ⟨l, h1⟩ := hC.res_ty hT hl
   have h2 := (hC.lev hT hl).1.tel.mono hT.le
   have h1 := h1.mono hT.le
-  have h3 : (C.dc S v).const.type.instL ls = pis (Tele.instL C.tele ls) (C.res.instL ls) := pis_instL
+  have h3 : (C.dc S v).const.type.instL ls = pis (Tele.instL C.tele ls) (C.res.instL ls) := LeanRules.Term.instL_pis
   obtain ⟨_, h4⟩ := h2.pis (by simpa using h1)
   have h5 := J.vars hT.sig₁.closed h2 (h3 ▸ J.const hm hl.1 hl.2 hl.2 .rfl (hl.le hT.le).3 (h3 ▸ h4))
   simp only [Tele.instL, List.length_map] at h5

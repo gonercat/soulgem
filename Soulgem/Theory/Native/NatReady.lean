@@ -36,20 +36,8 @@ theorem declared (hP : Passed f Φ) {q x : Name} {d : RawDecl} (hd : (q, d) ∈ 
   | _ =>
     simp only [RawDecl.declares, List.mem_singleton] at hx
     subst hx
-    rcases hP.mem_lines.mp hd with ⟨i, hi, ls, h1, h2⟩ | ⟨_, h2⟩
-    · cases i with
-      | plain c d p =>
-        cases h1
-        simp only [List.mem_singleton, Prod.mk.injEq] at h2
-        exact ⟨_, hi, h2.1.symm⟩
-      | type t =>
-        simp only [Info.lines] at h1
-        split at h1
-        · obtain ⟨b', -, rfl⟩ := Option.map_eq_some_iff.mp h1
-          simp at h2
-        · cases h1; cases h2
-      | _ => cases h1; cases h2
-    · cases h2
+    cases hP.source hd with
+    | plain h0 h => exact ⟨_, File.mem_safe.mpr (List.mem_flatMap.mpr ⟨_, h0, h⟩), rfl⟩
 
 theorem no_place (K : Gated M f w Φ) {x : Name} (hq : x ∉ quotNames) (h0 : ∀ a ≤ lastName M, nameOf M a = x → ∀ j < constCount M, rd M .gc (16 * j) ≠ a) {B : Judge Φ} (hB : B.Facts) (W : World B) :
     ¬ B.Declared W.at_ (Φ.home x) := by

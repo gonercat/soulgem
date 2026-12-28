@@ -62,16 +62,8 @@ open LeanRules LeanRules.Term
 open Lean (Name)
 open OwnTheory (Within Fits blockKey)
 
-theorem instL_pushes {as : List Term} {ls : List Level} : ∀ {σ : Nat → Term}, (fun i => (pushes σ as i).instL ls) = pushes (fun i => (σ i).instL ls) (as.map (·.instL ls)) := by
-  induction as with
-  | nil => exact rfl
-  | cons a as ih =>
-    intro σ
-    refine ih.trans ?_
-    rw [show (fun i => (push a σ i).instL ls) = push (a.instL ls) (fun i => (σ i).instL ls) from funext fun i => by cases i <;> rfl]; rfl
-
 theorem pushes_mL {as : List Term} {B : Block} {t : Term} : (t.subst (pushes .var as)).instL (TE.mL B) = (t.instL (TE.mL B)).subst (pushes .var (as.map (·.instL (TE.mL B)))) := by
-  rw [LeanRules.Term.instL_subst, instL_pushes]; rfl
+  exact LeanRules.Term.instL_subst.trans (congrArg (Term.subst · _) (pushes_map (f := Term.instL (TE.mL B))))
 
 section
 variable {H : Name → Nat} {E : Env} {B : Block} {t : Nat} {Con : TyD → Prop} (hB : TE.Blk H E B t Con) {j : Nat} {f : Family} (hf : B.fams[j]? = some f) {ls : List Level} {Ds : List Term} {B₀ : Block} {g : Family}
@@ -81,20 +73,20 @@ theorem ruleD_eqn (h : TE.Host H E B f ls Ds B₀ g) {q i : Nat} {c c₀ : Ctor}
     (ruleD H B B₀ g q c c₀).eqn (recD H B j f ls Ds B₀ g) =
       ⟨B.recUnivs, B.motiveFirst (lams (B.recPrefix ++ TE.fldT B c) (apps (.const (B.recName j) B.recLevels) (TE.rargsT B f c))), B.motiveFirst (lams (B.recPrefix ++ TE.fldT B c) (TE.rhsT B q c))⟩ ∧
     (ruleD H B B₀ g q c c₀).rargs (recD H B j f ls Ds B₀ g) = (TE.rargsT B f c).map (·.instL (TE.mL B)) := by
-  have hl : (TE.fldT B c).length = c.fields.length := by simp [TE.fldT, TE.telS_length, TE.types_length]
+  have hl : (TE.fldT B c).length = c.fields.length := by simp [TE.fldT, LeanRules.Term.telS_length, TE.types_length]
   have h1 : (ruleD H B B₀ g q c c₀).rargs (recD H B j f ls Ds B₀ g) = (TE.rargsT B f c).map (·.instL (TE.mL B)) := by
     simp only [RuleD.rargs, RuleD.cargs, ruleD, recD, TE.rargsT, List.map_append, List.length_map, hl, List.map_cons, List.map_nil]
     congr 1
     · simp only [vars, lst, List.map_map]; rfl
     · congr 2
-      rw [TE.conT, h.hat, subst_apps, subst_apps, ← apps_append, instL_apps, List.map_append, TE.lst_instL]
+      rw [TE.conT, h.hat, subst_apps, subst_apps, ← apps_append, instL_apps, List.map_append, lst_instL]
       show apps (.const c₀.name _) _ = _
       rw [← (h.ctor i c c₀ hc hc₀).1]
       refine congrArg (fun as => apps _ (as ++ _)) ?_
       simp only [List.map_map]
       refine List.map_congr_left fun D _ => ?_
       simp only [Function.comp]
-      rw [TE.shift_wk, TE.instL_wk (k := c.fields.length)]
+      rw [LeanRules.Term.shift_wk, LeanRules.Term.instL_wk (k := c.fields.length)]
   refine ⟨?_, h1⟩
   have h2 : (recD H B j f ls Ds B₀ g).pre ++ (ruleD H B B₀ g q c c₀).F = (B.recPrefix ++ TE.fldT B c).map (·.instL (TE.mL B)) := by simp [recD, ruleD]
   rw [RuleD.eqn, h2, h1, TE.mL_first, TE.mL_first, lams_instL, lams_instL, instL_apps]
@@ -112,14 +104,14 @@ theorem ruleOK {M' : Nat} {r : RuleD} (hr : r ∈ (recD H B j f ls Ds B₀ g).ru
   have hD₃ := data₃ hB
   have hw := hD.ok
   have hw₃ := hD₃.ok
-  have hl : (TE.fldT B c).length = c.fields.length := by simp [TE.fldT, TE.telS_length, TE.types_length]
+  have hl : (TE.fldT B c).length = c.fields.length := by simp [TE.fldT, LeanRules.Term.telS_length, TE.types_length]
   have hlF : (ruleD H B B₀ g q c c₀).F.length = c.fields.length := by simp [ruleD, hl]
   have hcn : c.fields.length = c₀.fields.length := by
     have := (h.ctor i c c₀ h2 h3).2.length
-    simpa [TE.types_length, TE.telS_length] using this
+    simpa [TE.types_length, LeanRules.Term.telS_length] using this
   have hra := (ruleD_eqn (q := q) (j := j) h h2 h3).2
   have hc : c ∈ f.ctors := List.mem_of_getElem? h2
-  have hinst {t : Term} (ht : LScoped B₀.univs t) : (t.instL ls).instL (TE.mL B) = t.instL (ls.map (·.inst (TE.mL B))) := instL_instL (h.len ▸ ht)
+  have hinst {t : Term} (ht : LScoped B₀.univs t) : (t.instL ls).instL (TE.mL B) = t.instL (ls.map (·.inst (TE.mL B))) := instL_instL (.inl (h.len ▸ ht))
   have hty₀ : IsTel (TE.E₁ (TE.bsg H E' B₀) B₀) B₀.univs B₀.params.reverse (B₀.types c₀) := by
     obtain ⟨j', hj'⟩ := List.getElem?_of_mem (List.mem_append_left B₀.nested h.mem)
     exact (TE.ctorF hB₀.bj hB₀.g₁ hj' (List.mem_of_getElem? h3)).tele
@@ -135,7 +127,7 @@ theorem ruleOK {M' : Nat} {r : RuleD} (hr : r ∈ (recD H B j f ls Ds B₀ g).ru
   case llen => simp only [recD, List.length_map]; exact h.len
   case clen =>
     have := (TE.ctorF hB.bj hB.g₁ hf hc).args.length.1
-    simpa [ruleD, recD, TE.cidxT, TE.idxT, TE.telS_length] using this
+    simpa [ruleD, recD, TE.cidxT, TE.idxT, LeanRules.Term.telS_length] using this
   case con =>
     refine ⟨.var, ?_⟩
     rw [eK]
@@ -166,13 +158,13 @@ theorem ruleOK {M' : Nat} {r : RuleD} (hr : r ∈ (recD H B j f ls Ds B₀ g).ru
         exact hinst ((h.par_ok hB).belowL hB.r₁.cl.at k A hk).2
       · obtain ⟨k, hk⟩ := List.getElem?_of_mem hA
         exact hinst (hty₀.belowL hB₀.r₁.cl k A hk).2
-    have e2 : (Ds.map (·.subst (TE.cmp (wk (TE.off B)) (wk c.fields.length))) ++ lst .var c.fields.length).map (·.instL (TE.mL B)) = (ruleD H B B₀ g q c c₀).cargs (recD H B j f ls Ds B₀ g) := by
-      rw [RuleD.cargs, hlF, List.map_append, TE.lst_instL]
+    have e2 : (Ds.map (·.subst (LeanRules.Term.cmp (wk (TE.off B)) (wk c.fields.length))) ++ lst .var c.fields.length).map (·.instL (TE.mL B)) = (ruleD H B B₀ g q c c₀).cargs (recD H B j f ls Ds B₀ g) := by
+      rw [RuleD.cargs, hlF, List.map_append, lst_instL]
       refine congrArg (· ++ _) ?_
       simp only [recD, List.map_map]
       refine List.map_congr_left fun D _ => ?_
       simp only [Function.comp]
-      rw [← TE.subst_cmp, TE.shift_wk, TE.instL_wk (k := c.fields.length)]
+      rw [← LeanRules.Term.subst_cmp, LeanRules.Term.shift_wk, LeanRules.Term.instL_wk (k := c.fields.length)]
     rw [e1, e2] at h6
     exact h6
   case fld =>
@@ -184,15 +176,15 @@ theorem ruleOK {M' : Nat} {r : RuleD} (hr : r ∈ (recD H B j f ls Ds B₀ g).ru
     have hT := TE.telEq_mL hw hΓp (hT.sub hE (TE.alg_pre hD).par)
     rw [List.map_reverse] at hT
     have hA₀' : (B₀.types c₀)[k]? = some A₀ := hA₀
-    obtain ⟨l, h4⟩ := hT.get hA (A' := ((A₀.instL ls).subst (upn k (TE.cmp (pushes .var Ds) (wk (TE.off B))))).instL (TE.mL B)) (by
-      rw [TE.telS_telS, List.getElem?_map, TE.telS_get, List.getElem?_map, hA₀']; rfl)
+    obtain ⟨l, h4⟩ := hT.get hA (A' := ((A₀.instL ls).subst (upn k (LeanRules.Term.cmp (pushes .var Ds) (wk (TE.off B))))).instL (TE.mL B)) (by
+      rw [LeanRules.Term.telS_telS, List.getElem?_map, LeanRules.Term.telS_get, List.getElem?_map, hA₀']; rfl)
     have hk : k < c.fields.length := hlF ▸ (List.getElem?_eq_some_iff.1 hA).1
     refine ⟨l, ?_⟩
     have e : (A₀.instL (recD H B j f ls Ds B₀ g).lsT).subst (pushes .var ((recD H B j f ls Ds B₀ g).Ds.map (·.shift k 0) ++ vars k 0)) =
-        ((A₀.instL ls).subst (upn k (TE.cmp (pushes .var Ds) (wk (TE.off B))))).instL (TE.mL B) := by
+        ((A₀.instL ls).subst (upn k (LeanRules.Term.cmp (pushes .var Ds) (wk (TE.off B))))).instL (TE.mL B) := by
       obtain ⟨hwf, hwl⟩ := hty₀.belowL hB₀.r₁.cl k A₀ hA₀'
       rw [List.length_reverse] at hwf
-      rw [TE.pushes_cmp, LeanRules.Term.instL_subst, show (recD H B j f ls Ds B₀ g).lsT = ls.map (·.inst (TE.mL B)) from rfl, ← hinst hwl]
+      rw [LeanRules.Term.pushes_cmp, LeanRules.Term.instL_subst, show (recD H B j f ls Ds B₀ g).lsT = ls.map (·.inst (TE.mL B)) from rfl, ← hinst hwl]
       refine (below_instL.2 (below_instL.2 hwf)).congr fun w hw' => ?_
       rw [show vars k 0 = lst .var k from rfl, TE.pushes_low (by simpa [recD, h.dlen hB] using hw')]
       by_cases hwk : w < k
@@ -200,7 +192,7 @@ theorem ruleOK {M' : Nat} {r : RuleD} (hr : r ∈ (recD H B j f ls Ds B₀ g).ru
       · obtain ⟨u, rfl⟩ := Nat.exists_eq_add_of_le' (Nat.le_of_not_lt hwk)
         rw [upn_ge, upn_ge, LeanRules.Term.instL_shift]
         refine congrArg (Term.shift k 0) ?_
-        have := congrFun (instL_pushes (as := Ds.map (·.subst (wk (TE.off B)))) (ls := TE.mL B) (σ := TE.cmp .var (wk (TE.off B)))) u
+        have := congrFun (pushes_map (f := Term.instL (TE.mL B)) (as := Ds.map (·.subst (wk (TE.off B)))) (σ := LeanRules.Term.cmp .var (wk (TE.off B)))) u
         refine Eq.trans (pushes_base ?_) this.symm
         have := h.dlen hB
         simp [recD]; omega
@@ -244,7 +236,7 @@ theorem ruleOK {M' : Nat} {r : RuleD} (hr : r ∈ (recD H B j f ls Ds B₀ g).ru
     have e : (TE.E₂ (TE.sg H M E) B).H.c c₀.name = H (blockKey B₀) + 2 := congrArg (· + 2) (hB₀.lvl.con h.mem (List.mem_of_getElem? h3))
     show Fits ((TE.E₂ (TE.sg H M E) B).H.c c₀.name) _ (ls.map (·.inst (TE.mL B)))
     rw [e]
-    exact OwnTheory.Fits.inst TE.mL_fits (fun l hl => TE.scoped_mono (h.sc l hl) TE.recUnivs_le) TE.mL_len (h.cfit c₀ (List.mem_of_getElem? h3))
+    exact OwnTheory.Fits.inst TE.mL_fits (fun l hl => Level.Scoped.mono (h.sc l hl) TE.recUnivs_le) TE.mL_len h.cfit
   case hq =>
     intro k hk
     have hm₀ : _ ∈ B.iotaEqns := List.mem_iff_getElem?.2 ⟨_, TE.iota_get h1⟩

@@ -33,17 +33,17 @@ structure Body (b : RawBlock) (B : Block) : Prop where
   uniform : ∀ (s : Nat) t, b.types[s]? = some t → ∀ q ∈ b.ctorsOf t.name, q.params = b.params
   predicative : (∃ t ∈ b.types, t.predicative = true) → ¬ B.Impredicative
 
-/-- **`E` is what the declarations `D` of the file `Φ` give**, with the three facts that every accepted environment has. -/
+/-- **`E` is what the declarations `D` of the file `Φ` give.** -/
 structure Built (Φ : Table) (E : LeanRules.Env) (D : Set Name) : Prop where
-  books : Books E
-  regular : Regular E
-  inj : Injective E
+  wf : ∃ o, Env.WF o E
   only : ∀ k ∈ E.consts, Φ.home k.name ∈ D
   blocks : ∀ a ∈ D, ∀ b, Φ.decl a = some (.block b) → ∃ B : Block, .induct B ∈ E ∧ Body b B
   back : ∀ B : Block, .induct B ∈ E → ∃ a ∈ D, ∃ b, Φ.decl a = some (.block b) ∧ Body b B
   defs : ∀ a ∈ D, ∀ ps A v, Φ.decl a = some (.def ps A v) → ∃ T, .def a ps.length T (tm ps v) ∈ E
 
 variable {Φ : Table} {D : Set Name} {c : Name} {r : RawBlock} {S F : DSkel} {Ms : List Nest} {Gs : Nat → List Tree} {E : LeanRules.Env} {Y : Judgements Φ}
+
+theorem Built.ok (T : Built Φ E D) : Env.WF T.wf.choose E := T.wf.choose_spec
 
 theorem Built.container (T : Built Φ E D) {n : Name} {k : Nat} (h : (n, k) ∈ containers E) : ∃ b, Φ.typeRecord n = some b ∧ b.nparams = k := by
   obtain ⟨d, hd, h⟩ := List.mem_flatMap.1 h
@@ -83,16 +83,10 @@ theorem flat_known (T : Built Φ E D) (H : Delivered Y D c r S F Ms Gs) :
         cases h1.symm.trans this
     · next hi => exact ⟨fun h => by omega, fun ⟨_, _, h⟩ => by cases h⟩
   · rw [fams_length H, DSkel.flatClass]
-    split
-    · next hi => simp only [hi, true_iff, ne_eq, List.getElem?_eq_none_iff]; omega
-    · next hi => simp [hi]
+    grind
 
 theorem run_mem {α : Type} {R : α → Nat → Nat → Prop} {l : List α} {n n' : Nat} (h : RawBlock.Run R l n n') : ∀ (i : Nat) a, l[i]? = some a → ∃ k k', R a k k' := by
-  induction h with
-  | nil => exact nofun
-  | cons h _ ih => intro i a ha; cases i with
-    | zero => cases ha; exact ⟨_, _, h⟩
-    | succ i => exact ih i a ha
+  induction h <;> grind
 
 theorem ctor_scan (H : Delivered Y D c r S F Ms Gs) {p i : Nat} {k : Nat × Nat} {G : DCtor} (hk : (S.classes Φ r)[p]? = some k)
     (hG : DGroup.ctor ⟨F.own, F.ctors⟩ p i = some G) : ∃ m m', RawBlock.Scans Φ.typeRecord (S.flatClass F Φ r) 0 (F.ctorTree p G) m m' := by
@@ -100,9 +94,7 @@ theorem ctor_scan (H : Delivered Y D c r S F Ms Gs) {p i : Nat} {k : Nat × Nat}
   obtain ⟨h1, h2, h3⟩ := DSkel.class_pos hk
   obtain ⟨_, _, h4⟩ := run_mem (h _ h1).2 k.2 (F.ctorTrees p) (by simp only [DSkel.flatCtors, List.getElem?_map, List.getElem?_range h2, Option.map_some, h3])
   refine run_mem h4 i _ ?_
-  simp only [DGroup.ctor, Option.bind_eq_some_iff] at hG
-  obtain ⟨Cs, h5, h6⟩ := hG
-  simp [DSkel.ctorTrees, List.getD_eq_getElem?_getD, h5, h6]
+  grind [DGroup.ctor, DSkel.ctorTrees]
 
 theorem field_lits {As : List Tree} {t : Tree} {l : Literal} : ∀ {A : Tree}, A ∈ As → l ∈ A.lits → l ∈ (As.foldr .pi t).lits := by
   intro A hA hl

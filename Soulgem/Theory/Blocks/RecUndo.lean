@@ -23,15 +23,7 @@ theorem RawLevel.at_whole {v v' : Name → Nat} (h : ∀ p ∈ ps, ((RawLevel.pa
   | param p, hl => h p (by simpa [levelsIn] using hl)
 
 theorem Spelt.sim {A : Name → Nat → Prop} {t u : Tree} (h : Spelt t u) : Sim A t u := by
-  induction h with
-  | refl => exact .refl _
-  | app _ _ h1 h2 => exact .app h1 h2
-  | lam _ _ h1 h2 => exact .lam h1 h2
-  | pi _ _ h1 h2 => exact .pi h1 h2
-  | sort h => exact .sort h
-  | const h => exact .const h
-  | proj _ ih => exact .proj ih
-  | letE _ h _ h1 _ h3 => exact .letE h1 h h3
+  induction h <;> grind [Sim.refl, Sim.app, Sim.lam, Sim.pi, Sim.sort, Sim.const, Sim.proj, Sim.letE]
 
 namespace Whole
 
@@ -64,34 +56,11 @@ theorem eq : ∀ {t u : Tree}, t.levelsIn ps → u.levelsIn ps → t.instL ps us
   | const c ls =>
     intro u h1 h2 e
     cases u <;> simp only [Tree.instL, reduceCtorEq] at e
-    injection e with e1 e
-    subst e1
-    simp only [Tree.levelsIn, List.all_eq_true] at h1 h2
-    exact .const (h.levels h1 h2 fun lv => by rw [e])
-  | app f a i1 i2 =>
+    grind [Tree.levelsIn, Spelt.const, levels]
+  | app _ _ i1 i2 | lam _ _ i1 i2 | pi _ _ i1 i2 | letE _ _ _ i1 i2 i3 =>
     intro u h1 h2 e
     cases u <;> simp only [Tree.instL, reduceCtorEq] at e
-    injection e with e1 e2
-    simp only [Tree.levelsIn, Bool.and_eq_true] at h1 h2
-    exact .app (i1 h1.1 h2.1 e1) (i2 h1.2 h2.2 e2)
-  | lam f a i1 i2 =>
-    intro u h1 h2 e
-    cases u <;> simp only [Tree.instL, reduceCtorEq] at e
-    injection e with e1 e2
-    simp only [Tree.levelsIn, Bool.and_eq_true] at h1 h2
-    exact .lam (i1 h1.1 h2.1 e1) (i2 h1.2 h2.2 e2)
-  | pi f a i1 i2 =>
-    intro u h1 h2 e
-    cases u <;> simp only [Tree.instL, reduceCtorEq] at e
-    injection e with e1 e2
-    simp only [Tree.levelsIn, Bool.and_eq_true] at h1 h2
-    exact .pi (i1 h1.1 h2.1 e1) (i2 h1.2 h2.2 e2)
-  | letE a v b i1 i2 i3 =>
-    intro u h1 h2 e
-    cases u <;> simp only [Tree.instL, reduceCtorEq] at e
-    injection e with e1 e2 e3
-    simp only [Tree.levelsIn, Bool.and_eq_true] at h1 h2
-    exact .letE (i1 h1.1.1 h2.1.1 e1) (i2 h1.1.2 h2.1.2 e2) (i3 h1.2 h2.2 e3)
+    grind [Tree.levelsIn, Spelt.app, Spelt.lam, Spelt.pi, Spelt.letE]
   | proj S i a i1 =>
     intro u h1 h2 e
     cases u <;> simp only [Tree.instL, reduceCtorEq] at e
@@ -134,10 +103,7 @@ theorem sim {A : Name → Nat → Prop} {t' u' : Tree} (e : Sim A t' u') :
     cases t with
     | app f a =>
       cases f <;> simp only [Tree.instL, Tree.app.injEq, reduceCtorEq, false_and] at e1
-      obtain ⟨e1, rfl⟩ := e1
-      cases e1
-      simp only [Tree.levelsIn, Bool.and_eq_true] at h1
-      exact .ann1 hA (ih h1.2 h2 rfl e2)
+      grind [Tree.levelsIn, Sim.ann1]
     | _ => simp only [Tree.instL, reduceCtorEq] at e1
   | ann2 hA _ ih =>
     intro t u h1 h2 e1 e2
@@ -146,10 +112,7 @@ theorem sim {A : Name → Nat → Prop} {t' u' : Tree} (e : Sim A t' u') :
       cases f with
       | app g b =>
         cases g <;> simp only [Tree.instL, Tree.app.injEq, reduceCtorEq, false_and] at e1
-        obtain ⟨⟨e1, rfl⟩, -⟩ := e1
-        cases e1
-        simp only [Tree.levelsIn, Bool.and_eq_true] at h1
-        exact .ann2 hA (ih h1.1.2 h2 rfl e2)
+        grind [Tree.levelsIn, Sim.ann2]
       | _ => simp only [Tree.instL, Tree.app.injEq, reduceCtorEq, false_and] at e1
     | _ => simp only [Tree.instL, reduceCtorEq] at e1
 

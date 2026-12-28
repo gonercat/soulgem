@@ -55,37 +55,25 @@ theorem bare_names : (LeanRules.Decl.induct (bare B M)).consts.map (·.name) =
     obtain ⟨j, hj, rfl⟩ := List.mem_mapIdx.1 hf; rfl
   have e3 : (bare B M).recConsts.map (·.name) = (List.range B.fams.length).map fun j => .str (bareName M j) "rec" := by
     refine List.ext_getElem? fun j => ?_
-    by_cases hj : j < B.fams.length
-    · have : (bare B M).recName j = .str (bareName M j) "rec" := by
-        have h : (bare B M).own[j]? = some { name := bareName M j, indices := B.fams[j].indices, ctors := [] } := by
-          simp [bare, List.getElem?_eq_getElem hj]
-        simp only [Block.recName, h]
-      simp [Block.recConsts, bare_fams, List.getElem?_range, hj, this]
-    · simp [Block.recConsts, bare_fams, List.getElem?_range, hj]
+    grind [bare, recName, recConsts, bare_fams]
   rw [LeanRules.Decl.consts, e2, List.append_nil, List.map_append, e1, e3]
 
 theorem bare_depth {a : Name} (h : a ∈ (LeanRules.Decl.induct (bare B M)).consts.map (·.name)) : M < depth a ∧ depth a ≤ M + 2 := by
-  rw [bare_names, List.mem_append, List.mem_map, List.mem_map] at h
-  rcases h with ⟨j, -, rfl⟩ | ⟨j, -, rfl⟩ <;> simp only [bareName, depth, depth_deep] <;> omega
+  grind [bare_names, bareName, depth, depth_deep]
 
 /-- The block may follow an environment whose names are shallow, and in which its indices are typed. -/
 theorem bare_wf (hE : Env.WF o E) (hM : ∀ c ∈ E.consts, depth c.name ≤ M) (hl : B.level.Scoped B.univs) (hp : IsTele E B.univs [] B.params) (hn : B.own ≠ [])
     (hi : ∀ f ∈ B.fams, IsTele E B.univs B.params.reverse f.indices) : Env.WF o (.induct (bare B M) :: E) := by
   have fam {f : Family} (h : f ∈ (bare B M).fams) : ∃ j, ∃ g ∈ B.fams, f = { name := bareName M j, indices := g.indices, ctors := [] } := by
-    rw [bare_fams] at h
-    obtain ⟨j, hj, rfl⟩ := List.mem_mapIdx.1 h; exact ⟨j, _, List.getElem_mem hj, rfl⟩
+    grind [bare_fams]
   have own {f : Family} (h : f ∈ (bare B M).own) := fam (List.mem_append_left _ h)
   refine .cons hE ⟨hl, hp, ?_, ?_, ?_, ?_, nofun, ?_, ?_, nofun⟩ ?_
-  · intro h
-    have := congrArg List.length h
-    simp only [bare, List.length_mapIdx, Block.fams, List.length_append, List.length_nil] at this
-    exact hn (List.eq_nil_of_length_eq_zero (by omega))
+  · simp_all [bare, fams]
   · intro f hf
     obtain ⟨_, g, hg, rfl⟩ := fam hf; exact hi g hg
   · intro j f hf c hc
     obtain ⟨_, _, _, rfl⟩ := fam (List.mem_of_getElem? hf); cases hc
-  · intro f hf
-    obtain ⟨_, _, _, rfl⟩ := own hf; rfl
+  · grind
   · intro f hf h
     obtain ⟨_, _, _, rfl⟩ := own hf; cases h
   · intro f hf h
@@ -99,10 +87,7 @@ theorem bare_wf (hE : Env.WF o E) (hM : ∀ c ∈ E.consts, depth c.name ≤ M) 
     rw [Env.consts, List.flatMap_cons, List.map_append, List.nodup_append]
     refine ⟨?_, hwf, fun a ha b hb e => ?_⟩
     · rw [bare_names, List.nodup_append]
-      refine ⟨inj (fun a b h => by simpa [bareName] using h) List.nodup_range, inj (fun a b h => by simpa [bareName] using h) List.nodup_range, fun a ha b hb e => ?_⟩
-      obtain ⟨i, -, rfl⟩ := List.mem_map.1 ha
-      obtain ⟨j, -, rfl⟩ := List.mem_map.1 hb
-      cases e
+      grind [bareName]
     · subst e
       obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hb
       have := hM c hc; have := (bare_depth ha).1; omega
@@ -112,9 +97,6 @@ theorem deep_enough (l : List LeanRules.Const) : ∃ M, ∀ c ∈ l, depth c.nam
   | nil => exact ⟨0, nofun⟩
   | cons c l ih =>
     obtain ⟨M, h⟩ := ih
-    exact ⟨max (depth c.name) M, fun d hd => by
-      rcases List.mem_cons.1 hd with rfl | hd
-      · exact Nat.le_max_left ..
-      · exact Nat.le_trans (h d hd) (Nat.le_max_right ..)⟩
+    exact ⟨max (depth c.name) M, by grind⟩
 
 end Soulgem.Conn

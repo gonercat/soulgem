@@ -17,7 +17,7 @@ theorem nconvP_calls : nconvP.all (fun | .call _ f _ => (.nconv :: .eqsame :: co
 def ConvSpec (B : Judge Φ) [Tabs B] (P : Fn → Stmt) (n : Nat) : Prop :=
   ∀ m G as, Inv m G B → Runs P n .nconv as m fun m' _ => ∃ G', Step m G B m' G' border
 
-theorem eqsameP_sets : eqsameP.all (fun | .set .. | .skip => true | _ => false) = true := by decide +kernel
+theorem eqsameP_sets : eqsameP.all (fun | .set .. | .skip | .refuse => true | _ => false) = true := by decide +kernel
 
 theorem eqsame_moves (hP : P .eqsame = eqsameP) : Moves B P .eqsame := by
   intro m G as n hI

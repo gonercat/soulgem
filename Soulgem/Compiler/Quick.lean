@@ -143,4 +143,19 @@ def _root_.Soulgem.R.Exp.overC (v : Nat → Bool) (c : R.Col → Bool) : Exp →
 
 instance : DecidableEq Exp := decBy eqE eqE_eq
 
+def eqC : R.Cnd → R.Cnd → Bool
+  | .eq a b, .eq c d | .lt a b, .lt c d => eqE a c && eqE b d
+  | .and a b, .and c d | .or a b, .or c d => eqC a c && eqC b d
+  | .not a, .not b => eqC a b
+  | _, _ => false
+
+theorem eqC_eq : ∀ {a b : R.Cnd}, eqC a b = true → a = b := by
+  intro a
+  induction a with
+  | eq a b | lt a b =>
+    intro b h; cases b <;> first | cases h | (obtain ⟨h1, h2⟩ := Bool.and_eq_true_iff.mp h; rw [(eqE_eq _ _).mp h1, (eqE_eq _ _).mp h2])
+  | and a b i j | or a b i j =>
+    intro b h; cases b <;> first | cases h | (obtain ⟨h1, h2⟩ := Bool.and_eq_true_iff.mp h; rw [i h1, j h2])
+  | not a i => intro b h; cases b <;> first | cases h | rw [i h]
+
 end Soulgem.C

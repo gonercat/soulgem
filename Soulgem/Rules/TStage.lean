@@ -30,17 +30,7 @@ theorem fits_param {k M : Nat} (h : k ≤ M) {ls : List Level} (hl : ∀ l ∈ l
   ⟨h, fun l h1 b v hv => by obtain ⟨i, rfl⟩ := hl l h1; have := hv i; simp only [Level.eval]; omega⟩
 
 theorem name_inj {cs : List Const} (h : (cs.map (·.name)).Nodup) {c c' : Const} (hc : c ∈ cs) (hc' : c' ∈ cs) (e : c.name = c'.name) : c = c' := by
-  induction cs with
-  | nil => cases hc
-  | cons d cs ih =>
-    obtain ⟨h1, h2⟩ := List.nodup_cons.1 h
-    cases hc with
-    | head => cases hc' with
-      | head => rfl
-      | tail _ hc' => exact (h1 (List.mem_map.2 ⟨c', hc', e.symm⟩)).elim
-    | tail _ hc => cases hc' with
-      | head => exact (h1 (List.mem_map.2 ⟨c, hc, e⟩)).elim
-      | tail _ hc' => exact ih h2 hc hc'
+  induction cs <;> grind
 
 variable {B : Block}
 
@@ -83,7 +73,7 @@ theorem con_at {j : Nat} {f : Family} (hf : B.fams[j]? = some f) {c : Ctor} (hc 
     obtain rfl := name_inj hN hc' (List.mem_append_right _ cg) (hn'.trans hgn.symm)
     have h1 := J.cst (Γ := B.params.reverse) hG₁.ok (List.mem_append_right _ cg) (hG₁.typed _ (List.mem_append_right _ cg)) hl' hs hft
     rw [show (Const.mk g.name B₀.univs (pis B₀.params (B₀.famType g))).name = f.name from hgn] at h1
-    have h2 := hG₁.args_of hΓ (σ := .var) (Δ := B₀.params.map (·.instL ls)) (B := (B₀.famType g).instL ls) (by rw [subst_var, ← pis_instL]; exact h1) ht (.inl <| by simpa using hl)
+    have h2 := hG₁.args_of hΓ (σ := .var) (Δ := B₀.params.map (·.instL ls)) (B := (B₀.famType g).instL ls) (by rw [subst_var, ← LeanRules.Term.instL_pis]; exact h1) ht (.inl <| by simpa using hl)
     obtain ⟨i, hi⟩ := List.mem_iff_getElem?.1 hc
     have e := congrArg (·[i]?) h.inst.ctors.1
     simp only [List.getElem?_map, hi, Option.map_some] at e
@@ -92,8 +82,8 @@ theorem con_at {j : Nat} {f : Family} (hf : B.fams[j]? = some f) {c : Ctor} (hc 
     have e2 := h.inst.ctors.2 i c c₀ hi hi₀
     have cc : ⟨c₀.name, B₀.univs, pis B₀.params (B₀.ctorType g c₀)⟩ ∈ S.consts :=
       hB.sub _ (List.mem_flatMap.2 ⟨_, hd, List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨g, hg, List.mem_map.2 ⟨c₀, hc₀, rfl⟩⟩))⟩)
-    have h4 := J.cst (Γ := B.params.reverse) hG₁.ok (List.mem_append_right _ cc) (hG₁.typed _ (List.mem_append_right _ cc)) hl' hs (h.fits c₀ hc₀)
-    have h5 := apps_ty hG₁.ok.closed hΓ (σ := .var) (Δ := B₀.params.map (·.instL ls)) (B := (B₀.ctorType g c₀).instL ls) (by rw [subst_var, ← pis_instL]; exact h4) h2
+    have h4 := J.cst (Γ := B.params.reverse) hG₁.ok (List.mem_append_right _ cc) (hG₁.typed _ (List.mem_append_right _ cc)) hl' hs (h.fits _ (.inr (List.mem_map_of_mem hc₀)))
+    have h5 := apps_ty hG₁.ok.closed hΓ (σ := .var) (Δ := B₀.params.map (·.instL ls)) (B := (B₀.ctorType g c₀).instL ls) (by rw [subst_var, ← LeanRules.Term.instL_pis]; exact h4) h2
     rw [← instMany_eq] at h5
     obtain ⟨_, h6⟩ := ctorType_ty hB hG₁ hf' (ctorF hB hG₁ hf hc)
     rw [hat, ← e1]; exact (h5.conv (.symmS (hG₁.levels hΓ h6 e2 h5.levels.2.2))).mono le_axs
@@ -115,9 +105,7 @@ theorem data₂ : Data (E₂ S B) B B.recUnivs where
   wl := fun b v hv => by
     have h1 : 0 < S.M := Nat.lt_of_lt_of_le hB.pos hB.le
     show _ ≤ b + S.M
-    unfold Block.motiveLevel; split
-    · have := hv B.univs; simp only [Level.eval]; omega
-    · exact Nat.zero_le _
+    grind [Block.motiveLevel, Level.eval]
   params := tl₂ hB hG₁ (Γ := []) trivial (hB.params.mono (hB.up₁.trans le_axs))
   fam f hf := jl₂ hB hG₁ ((params_ctx hB hG₁).mono le_axs) ((fam_ty hB hG₁ hf).mono le_axs)
   indices f hf := tl₂ hB hG₁ ((params_ctx hB hG₁).mono le_axs) ((hB.indices f hf).mono (hB.up₁.trans le_axs))
@@ -153,7 +141,7 @@ theorem Data.mono {E E' : Sig} {n : Nat} (hs : E.Le E') (hE' : SigOK E') (h : Da
 theorem motives_eq : B.motives = nd 0 (B.fams.map (mot B)) := by
   refine List.ext_getElem (by simp [Block.motives, nd]) fun j h h' => ?_
   simp only [Block.motives, nd, List.getElem_mapIdx, List.getElem_map, mot]
-  rw [pis_subst, telS_append, tele_shift]
+  rw [subst_pis, telS_append, tele_shift]
   simp only [telS, maj, subst_apps, lst_upn, subst_cmp, wk_upn, wk_wk, Nat.add_zero, shift_wk]
   rfl
 
@@ -172,8 +160,7 @@ theorem move_eq {X K p s e : Nat} (hp : p ≤ K) {t : Term} : Block.move X K p s
       rw [show i + p + e = i + (p + e) by omega, show i + p + (K - p) = i + K by omega, upn_ge, upn_ge]
       simp only [wk, Term.shift, Nat.not_lt_zero, ite_false, Term.subst]
       rw [show i + X + (p + e) = (i + X + p) + e by omega, upn_ge]
-      simp only [wk, Term.shift, Nat.not_lt_zero, ite_false]
-      congr 1; omega
+      grind [wk, shift]
 
 theorem fld_self {K : Nat} {ρ : Nat → Term} : fld K K ρ = upn K ρ := by funext i; simp [fld]
 
@@ -195,7 +182,7 @@ theorem minor_eq {q j : Nat} {f : Family} {c : Ctor} :
     obtain ⟨p, γ, j', is⟩ := r
     have hp : p ≤ c.fields.length := Nat.le_of_lt hr
     simp only [hyp, Nat.add_zero]
-    rw [tele_move hp, pis_subst, telS_telS, telS_length, subst_apps, List.map_append, List.map_map]
+    rw [tele_move hp, subst_pis, telS_telS, telS_length, subst_apps, List.map_append, List.map_map]
     congr 2
     · simp only [Term.subst, wk]
       rw [show q + (B.fams.length - 1 - j') + (c.fields.length + γ.length) = (q + (B.fams.length - 1 - j') + c.fields.length) + γ.length by omega, upn_ge]
@@ -205,8 +192,7 @@ theorem minor_eq {q j : Nat} {f : Family} {c : Ctor} :
       · simp only [List.map_cons, List.map_nil, fapp, subst_apps, lst_upn]
         congr 2
         rw [Term.subst, Nat.add_comm γ.length (c.fields.length - 1 - p), upn_ge]
-        simp only [wk, Term.shift, Nat.not_lt_zero, ite_false]
-        congr 1; omega
+        grind [wk, shift]
   · simp only [res]
     rw [subst_apps, List.map_append, List.map_map, List.map_cons, List.map_nil, subst_apps, lst_subst]
     congr 1
@@ -217,9 +203,7 @@ theorem minor_eq {q j : Nat} {f : Family} {c : Ctor} :
 
 theorem allCtors_mem {j : Nat} {f : Family} {c : Ctor} (h : (j, f, c) ∈ B.allCtors) : B.fams[j]? = some f ∧ c ∈ f.ctors := by
   obtain ⟨⟨f', j'⟩, h1, h2⟩ := List.mem_flatMap.1 h
-  obtain ⟨c', hc, e⟩ := List.mem_map.1 h2
-  cases e
-  exact ⟨List.mem_zipIdx_iff_getElem?.1 h1, hc⟩
+  grind
 
 section
 variable {E : Sig} {n : Nat} (hD : Data E B n)
@@ -282,8 +266,7 @@ theorem minor_var {E : Sig} {n : Nat} (hD : Data E B n) {q j : Nat} {f : Family}
   have h1 := var_ty hD.ok.closed h (j := q) (A := B.minor q j f c) (by simp [Block.minors, hq])
   have hl : q < B.minors.length := by have := (List.getElem?_eq_some_iff.1 hq).1; simpa [Block.minors] using this
   rw [← prefix_ctx, minor_eq, minT_subst, wk_wk, show B.fams.length + q + (B.minors.length - q) = B.fams.length + B.minors.length by omega] at h1
-  rwa [show (fun j => (Term.var (q + (B.fams.length - 1 - j))).subst (wk (B.minors.length - q))) = Cv B from funext fun j => by
-    simp only [Term.subst, wk, Cv]; congr 1; omega] at h1
+  grind [subst, wk]
 
 /-- The type of a recursor before its levels are ordered. -/
 def recTy (B : Block) (j : Nat) (f : Family) : Term := pis B.recPrefix (recT B (wk (B.fams.length + B.minors.length)) (Cv B) j f)
@@ -303,18 +286,9 @@ theorem recConst_eq {j : Nat} {f : Family} (hf : B.fams[j]? = some f) : (⟨B.re
 theorem recConst_mem {c : Const} (h : c ∈ B.recConsts) : ∃ (j : Nat) (f : Family), B.fams[j]? = some f ∧ c = ⟨B.recName j, B.recUnivs, B.motiveFirst (recTy B j f)⟩ := by
   obtain ⟨j, hj⟩ := List.mem_iff_getElem?.1 h
   obtain ⟨f, hf⟩ : ∃ f, B.fams[j]? = some f := by
-    have := (List.getElem?_eq_some_iff.1 hj).1
-    exact ⟨_, List.getElem?_eq_getElem (by simpa [Block.recConsts] using this)⟩
+    grind [Block.recConsts]
   refine ⟨j, f, hf, ?_⟩
-  have h1 : B.recConsts[j]? = some ⟨B.recName j, B.recUnivs, B.motiveFirst (recTy B j f)⟩ := by
-    simp only [Block.recConsts, List.getElem?_mapIdx, hf, Option.map_some, Option.some.injEq, Const.mk.injEq, true_and]
-    rw [recTy, recT, List.append_assoc, pis_append, tele_shift]
-    congr 3
-    · simp only [maj, subst_apps, lst_upn, subst_cmp, wk_upn, wk_wk, shift_wk]; rfl
-    · simp only [Cv, Term.subst, wk]
-      congr 1
-      congr 1; omega
-  exact Option.some.inj (hj.symm.trans h1)
+  exact Option.some.inj (hj.symm.trans (recConst_get hf))
 
 /-! ### Order of the level parameters -/
 
@@ -347,15 +321,14 @@ theorem mf_levels {u : Nat} : (mfl u).map (·.inst (.param u :: Level.params u))
   have hi : i < u + 1 := by simpa [mfl] using h
   by_cases h1 : i < u
   · simp [mfl, Level.params, List.getElem_append, h1, Level.inst]
-  · obtain rfl : i = u := by omega
-    simp [mfl, Level.params, Level.inst]
+  grind [mfl, Level.params, Level.inst]
 
 theorem mf_inst {t : Term} (h : LScoped B.recUnivs t) : (B.motiveFirst t).instL B.recLevels = t := by
   rw [motiveFirst_eq, Block.recLevels]
   split
   · rename_i hl
     simp only [Block.recUnivs, hl, ite_true] at h
-    rw [instL_instL (by rw [mf_length]; exact h), mf_levels, instL_params]
+    rw [instL_instL (.inl (by rw [mf_length]; exact h)), mf_levels, instL_params]
   · exact instL_params
 
 theorem recLevels_ok : B.recLevels.length = B.recUnivs ∧ ∀ l ∈ B.recLevels, l.Scoped B.recUnivs := by
@@ -365,13 +338,10 @@ theorem recLevels_ok : B.recLevels.length = B.recUnivs ∧ ∀ l ∈ B.recLevels
     cases hl with
     | head => exact Nat.lt_succ_self _
     | tail _ hl => obtain ⟨i, hi, rfl⟩ := List.mem_map.1 hl; exact Nat.lt_succ_of_lt (List.mem_range.1 hi)
-  · exact ⟨by simp [Level.params], scoped_params⟩
+  · exact ⟨by simp [Level.params], Level.params_scoped⟩
 
 theorem recLevels_param : ∀ l ∈ B.recLevels, ∃ i, l = .param i := by
-  have h : ∀ l ∈ Level.params B.univs, ∃ i, l = .param i := fun l hl => by obtain ⟨i, _, rfl⟩ := List.mem_map.1 hl; exact ⟨_, rfl⟩
-  unfold Block.recLevels; split
-  · exact fun l hl => (List.mem_cons.1 hl).elim (fun h => ⟨_, h⟩) (h l)
-  · exact h
+  grind [Level.params, Block.recLevels]
 
 /-! ### Stages (d) and (e) -/
 
@@ -464,7 +434,7 @@ theorem first_tele {E : Sig} (hE : SigOK E) {Θ : Tele} {l r R : Term} {a : Leve
     exact ⟨Θ.map fun t => t.instL (mfl B.univs), (apps (.const c.name us) ts).instL (mfl B.univs), r.instL (mfl B.univs), R.instL (mfl B.univs), lams_instL, lams_instL,
       (IsTel.instL (k := E.M) hE.closed hE.lev mf_length mf_scoped mf_scoped .rfl mf_fits h .nil).1.tel,
       ⟨_, by rw [← List.map_reverse]; exact mv hR⟩, by rw [← List.map_reverse]; exact mv hl, by rw [← List.map_reverse]; exact mv hr,
-      .const c (us.map (·.inst (mfl B.univs))) (ts.map (·.instL (mfl B.univs))) (Ξ.map (·.instL (mfl B.univs))) (S.instL (mfl B.univs)) hc (by rw [instL_apps]; rfl) (by rw [h3, pis_instL]) (by simpa using h4)⟩
+      .const c (us.map (·.inst (mfl B.univs))) (ts.map (·.instL (mfl B.univs))) (Ξ.map (·.instL (mfl B.univs))) (S.instL (mfl B.univs)) hc (by rw [instL_apps]; rfl) (by rw [h3, LeanRules.Term.instL_pis]) (by simpa using h4)⟩
   · rename_i hl'
     simp only [hl'] at h3
     exact ⟨Θ, _, r, R, rfl, rfl, h, ⟨_, hR⟩, hl, hr, .const c us ts Ξ S hc rfl h3 h4⟩

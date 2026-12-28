@@ -59,46 +59,51 @@ end
 
 /-! ### Levels at instances -/
 
-theorem Level.inst_inst {l : Level} {ls us : List Level} (h : l.Scoped ls.length) : (l.inst ls).inst us = l.inst (ls.map (·.inst us)) := by
-  induction l with
-  | zero => rfl
-  | succ l ih => simp only [Level.inst, ih h]
-  | max a b iha ihb | imax a b iha ihb => simp only [Level.inst, iha h.1, ihb h.2]
-  | param i =>
-    have h : i < ls.length := h
-    simp [Level.inst, h]
+theorem Level.inst_inst {l : Level} {ls us : List Level} (h : l.Scoped ls.length ∨ us.length ≤ ls.length) : (l.inst ls).inst us = l.inst (ls.map (·.inst us)) := by
+  induction l <;> grind [inst, Scoped]
 
 theorem Level.inst_scoped {l : Level} {us : List Level} {n m : Nat} (h : l.Scoped n) (hn : us.length = n) (hs : ∀ u ∈ us, u.Scoped m) :
     (l.inst us).Scoped m := by
-  induction l with
-  | zero => trivial
-  | succ l ih => exact ih h
-  | max a b iha ihb | imax a b iha ihb => exact ⟨iha h.1, ihb h.2⟩
-  | param i =>
-    have h : i < us.length := hn ▸ h
-    simp only [Level.inst, List.getElem?_eq_getElem h, Option.getD_some]
-    exact hs _ (List.getElem_mem h)
+  induction l <;> simp_all [Level.inst, Level.Scoped]
 
 theorem Level.eval_congr {l : Level} {m : Nat} (h : l.Scoped m) {v w : Nat → Nat} (hv : ∀ i, i < m → v i = w i) : l.eval v = l.eval w := by
-  induction l with
-  | zero => rfl
-  | succ l ih => simp only [Level.eval, ih h]
-  | max a b i1 i2 | imax a b i1 i2 => simp only [Level.eval, i1 h.1, i2 h.2]
-  | param i => exact hv i h
+  induction l <;> simp_all [Level.eval, Level.Scoped]
 
 theorem Level.params_scoped {u : Nat} : ∀ l ∈ Level.params u, l.Scoped u := fun l h => by
   obtain ⟨i, h1, rfl⟩ := List.mem_map.1 h; exact List.mem_range.1 h1
 
 theorem Level.eval_inst {l : Level} {us : List Level} {v : Nat → Nat} :
     (l.inst us).eval v = l.eval fun i => (us[i]?.getD (.param i)).eval v := by
-  induction l with
-  | zero | param => rfl
-  | succ l ih => simp only [Level.inst, Level.eval, ih]
-  | max a b iha ihb | imax a b iha ihb => simp only [Level.inst, Level.eval, iha, ihb]
+  induction l <;> simp_all [Level.inst, Level.eval]
 
-theorem LevelsEquiv.map_inst {ls ls' us : List Level} (h : LevelsEquiv ls ls') : LevelsEquiv (ls.map (·.inst us)) (ls'.map (·.inst us)) := fun v => by
-  have := h fun i => (us[i]?.getD (.param i)).eval v
-  simpa only [List.map_map, Function.comp_def, Level.eval_inst] using this
+theorem Level.Scoped.mono {l : Level} {m n : Nat} (h : l.Scoped m) (hm : m ≤ n) : l.Scoped n := by
+  induction l <;> simp_all [Level.Scoped]; omega
+
+theorem Level.inst_params {u : Nat} {l : Level} : l.inst (Level.params u) = l := by
+  induction l with
+  | param i => by_cases h : i < u <;> simp_all [Level.inst, Level.params]
+  | _ => simp_all [Level.inst]
+
+theorem Level.insts_params {u : Nat} {ls : List Level} : ls.map (·.inst (Level.params u)) = ls := by simp [Level.inst_params]
+
+theorem LevelsEquiv.len {ls ls' : List Level} (h : LevelsEquiv ls ls') : ls.length = ls'.length := by
+  have := congrArg List.length (h fun _ => 0); simpa using this
+
+theorem LevelsEquiv.get {ls ls' : List Level} (h : LevelsEquiv ls ls') (i : Nat) (v : Nat → Nat) : (ls[i]?.getD (.param i)).eval v = (ls'[i]?.getD (.param i)).eval v := by
+  have h1 := congrArg (·[i]?) (h v)
+  grind
+
+theorem LevelsEquiv.rfl {ls : List Level} : LevelsEquiv ls ls := fun _ => Eq.refl _
+
+theorem LevelsEquiv.symm {ls ls' : List Level} (h : LevelsEquiv ls ls') : LevelsEquiv ls' ls := fun v => (h v).symm
+
+theorem LevelsEquiv.trans {ls ls' ls'' : List Level} (h : LevelsEquiv ls ls') (h' : LevelsEquiv ls' ls'') : LevelsEquiv ls ls'' := fun v => (h v).trans (h' v)
+
+theorem LevelsEquiv.inst {us us' ls ls' : List Level} (h : LevelsEquiv us us') (h' : LevelsEquiv ls ls') :
+    LevelsEquiv (us.map (·.inst ls)) (us'.map (·.inst ls')) := fun v => by
+  have e {us ls : List Level} : (us.map (·.inst ls)).map (·.eval v) = us.map (·.eval fun i => (ls[i]?.getD (.param i)).eval v) := by
+    rw [List.map_map]; exact List.map_congr_left fun l _ => Level.eval_inst
+  rw [e, e, funext fun i => LevelsEquiv.get h' i v]; exact h _
 
 /-! ### Leaves -/
 
@@ -152,50 +157,54 @@ theorem All.mono {Q' : Leaf} (h : t.All Q) (hs : ∀ l, Q.sort l → Q'.sort l :
   | proj _ _ _ i1 => exact ⟨hp _ _ h.1, i1 h.2⟩
 
 theorem all_true (t : Term) : t.All {} := by
-  induction t with
-  | app _ _ i1 i2 | lam _ _ i1 i2 | pi _ _ i1 i2 => exact ⟨i1, i2⟩
-  | letE _ _ _ i1 i2 i3 => exact ⟨i1, i2, i3⟩
-  | proj _ _ _ i1 => exact ⟨trivial, i1⟩
-  | _ => trivial
+  induction t <;> simp_all [All]
 
 theorem all_instL {ls : List Level} : (t.instL ls).All Q ↔ t.All (Q.at ls) := by
+  induction t <;> simp_all [instL, All, Leaf.at]
+
+theorem hasVar_shift {t : Term} {m : Nat} : ∀ {k i : Nat}, (t.shift m k).hasVar i = true ↔ ∃ j, t.hasVar j = true ∧ i = if j < k then j else j + m := by
+  have up {b : Term} {k i : Nat} : (∃ j, b.hasVar j = true ∧ i + 1 = if j < k + 1 then j else j + m) ↔ ∃ j, b.hasVar (j + 1) = true ∧ i = if j < k then j else j + m :=
+    ⟨fun ⟨j, h, e⟩ => by
+      cases j with
+      | zero => cases e
+      | succ j => exact ⟨j, h, by split at e <;> split <;> omega⟩,
+    fun ⟨j, h, e⟩ => ⟨j + 1, h, by split at e <;> split <;> omega⟩⟩
   induction t with
-  | var | sort | const | lit => exact .rfl
-  | app _ _ i1 i2 | lam _ _ i1 i2 | pi _ _ i1 i2 => exact and_congr i1 i2
-  | letE _ _ _ i1 i2 i3 => exact and_congr i1 (and_congr i2 i3)
-  | proj _ _ _ i1 => exact and_congr_right fun _ => i1
+  | var j => intro k i; simp only [shift]; split <;> simp [hasVar, *]
+  | _ => simp_all [shift, hasVar, or_and_right, exists_or]
+
+theorem hasVar_subst {t : Term} : ∀ {σ : Nat → Term} {i : Nat}, (t.subst σ).hasVar i = true ↔ ∃ j, t.hasVar j = true ∧ (σ j).hasVar i = true := by
+  have up {b : Term} {σ : Nat → Term} {i : Nat} : (∃ j, b.hasVar j = true ∧ (Term.up σ j).hasVar (i + 1) = true) ↔ ∃ j, b.hasVar (j + 1) = true ∧ (σ j).hasVar i = true :=
+    ⟨fun ⟨j, h, h'⟩ => by
+      cases j with
+      | zero => cases h'
+      | succ j => obtain ⟨i', h1, e⟩ := hasVar_shift.1 h'; cases e; exact ⟨j, h, h1⟩,
+    fun ⟨j, h, h'⟩ => ⟨j + 1, h, hasVar_shift.2 ⟨i, h', rfl⟩⟩⟩
+  induction t with
+  | var => simp [subst, hasVar]
+  | _ => simp_all [subst, hasVar, or_and_right, exists_or]
+
+theorem hasVar_instL {t : Term} {ls : List Level} : ∀ {i : Nat}, (t.instL ls).hasVar i = t.hasVar i := by
+  induction t <;> simp_all [instL, hasVar]
+
+theorem all_shift {m : Nat} : ∀ {k : Nat}, (t.shift m k).All Q ↔ t.All Q := by
+  induction t with
+  | var => intro k; simp only [shift]; split <;> exact .rfl
+  | _ => simp_all [shift, All]
 
 /-- Variables are no leaves, so a substitution only adds. -/
-theorem All.of_subst {σ : Nat → Term} (h : (t.subst σ).All Q) : t.All Q := by
-  induction t generalizing σ with
-  | var => trivial
-  | sort | const | lit => exact h
-  | app _ _ i1 i2 | lam _ _ i1 i2 | pi _ _ i1 i2 => exact ⟨i1 h.1, i2 h.2⟩
-  | letE _ _ _ i1 i2 i3 => exact ⟨i1 h.1, i2 h.2.1, i3 h.2.2⟩
-  | proj _ _ _ i1 => exact ⟨h.1, i1 h.2⟩
+theorem all_subst : ∀ {σ : Nat → Term}, (t.subst σ).All Q ↔ t.All Q ∧ ∀ i, t.hasVar i = true → (σ i).All Q := by
+  have up {b : Term} {σ : Nat → Term} : (∀ i, b.hasVar i = true → (Term.up σ i).All Q) ↔ ∀ i, b.hasVar (i + 1) = true → (σ i).All Q :=
+    ⟨fun h i hi => all_shift.1 (h (i + 1) hi), fun h i hi => by cases i with | zero => trivial | succ i => exact all_shift.2 (h i hi)⟩
+  induction t with
+  | var => simp [subst, hasVar, All]
+  | _ => simp_all [subst, hasVar, All, or_imp, forall_and] <;> grind
 
-theorem all_shift {m k : Nat} : (t.shift m k).All Q ↔ t.All Q := by
-  refine ⟨fun h => by rw [shift_eq_subst] at h; exact h.of_subst, fun h => ?_⟩
-  induction t generalizing k with
-  | var => simp only [shift]; split <;> trivial
-  | sort | const | lit => exact h
-  | app _ _ i1 i2 | lam _ _ i1 i2 | pi _ _ i1 i2 => exact ⟨i1 h.1, i2 h.2⟩
-  | letE _ _ _ i1 i2 i3 => exact ⟨i1 h.1, i2 h.2.1, i3 h.2.2⟩
-  | proj _ _ _ i1 => exact ⟨h.1, i1 h.2⟩
+theorem All.of_subst {σ : Nat → Term} (h : (t.subst σ).All Q) : t.All Q := (all_subst.1 h).1
 
 theorem All.shift {m k : Nat} (h : t.All Q) : (t.shift m k).All Q := all_shift.2 h
 
-theorem All.subst {σ : Nat → Term} (h : t.All Q) (hσ : ∀ i, (σ i).All Q) : (t.subst σ).All Q := by
-  have up {σ : Nat → Term} (hσ : ∀ i, (σ i).All Q) : ∀ i, (up σ i).All Q
-    | 0 => trivial
-    | i + 1 => (hσ i).shift
-  induction t generalizing σ with
-  | var i => exact hσ i
-  | sort | const | lit => exact h
-  | app _ _ i1 i2 => exact ⟨i1 h.1 hσ, i2 h.2 hσ⟩
-  | lam _ _ i1 i2 | pi _ _ i1 i2 => exact ⟨i1 h.1 hσ, i2 h.2 (up hσ)⟩
-  | letE _ _ _ i1 i2 i3 => exact ⟨i1 h.1 hσ, i2 h.2.1 hσ, i3 h.2.2 (up hσ)⟩
-  | proj _ _ _ i1 => exact ⟨h.1, i1 h.2 hσ⟩
+theorem All.subst {σ : Nat → Term} (h : t.All Q) (hσ : ∀ i, (σ i).All Q) : (t.subst σ).All Q := all_subst.2 ⟨h, fun i _ => hσ i⟩
 
 theorem All.inst {a : Term} (h : t.All Q) (ha : a.All Q) : (t.inst a).All Q := by
   rw [Inj.inst_eq]; exact h.subst fun i => by cases i <;> first | exact ha | trivial
@@ -222,9 +231,29 @@ theorem All.eqL (h : t.All Q) (hs : ∀ l l', LevelsEquiv [l] [l'] → Q.sort l 
   | letE _ _ _ i1 i2 i3 => intro u e; cases u <;> first | exact ⟨i1 h.1 e.1, i2 h.2.1 e.2.1, i3 h.2.2 e.2.2⟩ | cases e
   | proj _ _ _ i1 => intro u e; cases u <;> first | exact ⟨e.1 ▸ e.2.1 ▸ h.1, i1 h.2 e.2.2⟩ | cases e
 
+/-! ### The constants of a term -/
+
+/-- The leaves that are no names of `Ts`. -/
+abbrev without (Ts : List Name) : Leaf where
+  const c _ := c ∉ Ts
+  proj T _ := T ∉ Ts
+
+theorem mentions_iff {Ts : List Name} : t.Mentions Ts ↔ ¬ t.All (without Ts) := by
+  induction t <;> simp_all [Mentions, All, Classical.or_iff_not_imp_left]
+
+theorem mentions_shift {Ts : List Name} {m k : Nat} : (t.shift m k).Mentions Ts ↔ t.Mentions Ts := by rw [mentions_iff, all_shift, mentions_iff]
+
+theorem mentions_subst {Ts : List Name} {σ : Nat → Term} : (t.subst σ).Mentions Ts ↔ t.Mentions Ts ∨ ∃ i, t.hasVar i = true ∧ (σ i).Mentions Ts := by
+  simp [mentions_iff, all_subst, Classical.or_iff_not_imp_left]
+
+theorem mentions_apps {Ts : List Name} {f : Term} {as : List Term} : (f.apps as).Mentions Ts ↔ f.Mentions Ts ∨ ∃ a ∈ as, a.Mentions Ts := by
+  simp [mentions_iff, all_apps, Classical.or_iff_not_imp_left]
+
 /-! ### Levels of a term at an instance -/
 
 theorem Cnt.scoped {E : Env} {n : Nat} (h : t.Cnt E n) : t.LScoped n := h.mono (hc := fun _ _ h => h.2)
+
+theorem LScoped.le {n m : Nat} (h : t.LScoped m) (hm : m ≤ n) : t.LScoped n := All.mono h (fun _ h => h.mono hm) fun _ _ h l hl => (h l hl).mono hm
 
 theorem LScoped.instL {n m : Nat} {ls : List Level} (h : t.LScoped m) (hl : ls.length = m) (hs : ∀ l ∈ ls, l.Scoped n) : (t.instL ls).LScoped n :=
   all_instL.2 (h.mono (fun _ h => Level.inst_scoped h hl hs) fun _ us h l h' => by obtain ⟨u, h1, rfl⟩ := List.mem_map.1 h'; exact Level.inst_scoped (h u h1) hl hs)
@@ -232,14 +261,11 @@ theorem LScoped.instL {n m : Nat} {ls : List Level} (h : t.LScoped m) (hl : ls.l
 theorem Cnt.instL {E : Env} {n m : Nat} {ls : List Level} (h : t.Cnt E m) (hl : ls.length = m) (hs : ∀ l ∈ ls, l.Scoped n) : (t.instL ls).Cnt E n :=
   all_instL.2 (h.mono (fun _ h => Level.inst_scoped h hl hs) fun _ us h => ⟨by simpa using h.1, fun l h' => by obtain ⟨u, h1, rfl⟩ := List.mem_map.1 h'; exact Level.inst_scoped (h.2 u h1) hl hs⟩)
 
-theorem instL_instL {ls us : List Level} (h : t.LScoped ls.length) : (t.instL ls).instL us = t.instL (ls.map (·.inst us)) := by
-  induction t with
-  | var | lit => rfl
-  | sort l => simp only [Term.instL, Level.inst_inst h]
-  | const c vs => simp only [Term.instL, List.map_map]; congr 1; exact List.map_congr_left fun l hl => Level.inst_inst (h l hl)
-  | app _ _ i1 i2 | lam _ _ i1 i2 | pi _ _ i1 i2 => simp only [Term.instL, i1 h.1, i2 h.2]
-  | letE _ _ _ i1 i2 i3 => simp only [Term.instL, i1 h.1, i2 h.2.1, i3 h.2.2]
-  | proj _ _ _ i1 => simp only [Term.instL, i1 h.2]
+theorem instL_instL {ls us : List Level} (h : t.LScoped ls.length ∨ us.length ≤ ls.length) : (t.instL ls).instL us = t.instL (ls.map (·.inst us)) := by
+  induction t <;> simp_all [instL, Level.inst_inst, All] <;> grind [instL, Level.inst_inst, All]
+
+theorem instL_params {u : Nat} : t.instL (Level.params u) = t := by
+  induction t <;> simp_all [Term.instL, Level.inst_params]
 
 theorem instL_inst {b a : Term} {ls : List Level} : (b.inst a).instL ls = (b.instL ls).inst (a.instL ls) := by
   rw [Inj.inst_eq, Inj.inst_eq, instL_subst]; exact subst_congr fun i => by cases i <;> rfl
@@ -260,5 +286,6 @@ theorem expand_instL {l : Literal} {ls : List Level} : l.expand.instL ls = l.exp
 end LeanRules.Term
 
 namespace Inj
-export LeanRules.Term (instL_instL instL_inst expand_instL)
+export LeanRules.Term (instL_instL instL_inst instL_params expand_instL)
+export LeanRules.Level (inst_params)
 end Inj

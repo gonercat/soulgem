@@ -82,13 +82,7 @@ theorem ItemAt.rest {q p : Nat} {j i} (h : ItemAt B m G q p j i) (L : Outlives B
   have st := L.st
   have lt := h.lt
   have gt : G'.term = G.term := L.term
-  have e : ∀ k < 5, rd m' .st (p + k) = rd m .st (p + k) := fun k hk => st _ (by omega)
-  refine ⟨h.lt, ?_, by rw [e 1 (by decide), gt]; exact h.term, ?_⟩
-  · have := h.type; rw [show rd m' .st p = rd m .st p from e 0 (by decide), gt]; exact this
-  · rw [e 3 (by decide), e 2 (by decide)]
-    refine ⟨h.names.1, fun h0 => ⟨(h.names.2 h0).1, fun k hk => ?_⟩⟩
-    have := (h.names.2 h0).1
-    rw [st _ (by omega), gt]; exact (h.names.2 h0).2 k hk
+  grind [mk, term, type, names]
 
 end
 
@@ -186,8 +180,7 @@ theorem names_ok (hall : ∀ k < n, NallSpec C.B P k) (R : ∀ {m G}, Inv m G C.
     refine wp_seq (call_of (R := fun m'' r => StackAbove (q + v 4) m' m'' ∧ v 4 ≤ r ∧ Names C.B (Φ.homes cs) m'' G q r) (fun j hj => ?_) ?_)
     · have := hall j (by omega) m' G (rd m' .st (l 9 + v 12)) (.const c us) q (v 4) 1 (Φ.homes cs) hI' ⟨(R hI').binder⟩
         (by rw [a.2 _ (by omega)]; exact h2) hN fun _ => by rw [show (Tree.const c us).consts Φ = {Φ.home c} from rfl]; exact .homes h1
-      simp only [List.map_cons, List.map_nil, Exp.eval, e1, e9, l1, Nat.mod_eq_of_lt (show l 9 + v 12 < 2 ^ 64 by omega)]
-      simpa only [ite_true] using this
+      grind [Exp.eval]
     · rintro m'' r ⟨a', h3, h4⟩
       refine wp_set ⟨a.trans a' (by omega), (K.set (by decide)).set (by decide), ?_, h4⟩
       simp only [Exp.eval, set, ite_true, Nat.reduceEqDiff, ite_false]; omega
@@ -368,8 +361,7 @@ theorem items_ok (hall : ∀ k < n, NallSpec C.B P k) (hsh : ∀ k < n, ShutSpec
     have e : Exp.eval m'' l'' (&5 ⊞ #1) = v 5 + 1 := by simp only [Exp.eval, e5]; omega
     rw [e]
     refine ⟨G'', L.trans L' (Nat.le_refl _), (K8.trans K' (by decide)).set (by decide), h5, fun j' hj => ?_, fun _ => h17', fun k hk hk' h6 => ?_⟩
-    · simp only [set, ite_true, Nat.add_sub_cancel, Nat.succ_ne_zero, ite_false, List.getElem?_eq_getElem h5, Option.some.injEq] at hj
-      subst hj; exact hN'
+    · simp_all [set]
     · have hk' : k < v 5 + 1 := hk'
       rcases Nat.lt_succ_iff_lt_or_eq.mp hk' with hk' | rfl
       · exact hH k hk hk' (hk6.off h6)

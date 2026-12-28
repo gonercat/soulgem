@@ -8,8 +8,8 @@ open R (Exp Cnd Stmt Fn Col Mem Loc rd wr)
 
 variable {G : Glob} {A : Act} {m : Mem} {ls : Nat → Loc} {s : Cpu.State} {D : Prg} {N : Nat} {st st' : St}
 
-def Go (G : Glob) (A : Act) (N : Nat) (l : List St) (m : Mem) (ls : Nat → Loc) : Prop :=
-  ∀ st ∈ l, ∀ s, Rel G A st.dep st.fs m ls s → Owe G N st s
+def Go (G : Glob) (A : Act) (l : List St) (m : Mem) (ls : Nat → Loc) : Prop :=
+  ∀ st ∈ l, ∀ s, Rel G A st.dep st.fs m ls s → Owe G st s
 
 theorem gain_ok {c : Cnd} {b : Bool} {v : Nat} (h : c.holds m (ls v) ↔ b = true) : ∀ f ∈ gain v c b, f.Ok A m ls s := by
   intro f hf
@@ -48,40 +48,40 @@ theorem leaves_ok {c : Cnd} {d b : Bool} {cc : CC} {f : Cpu.Flags} {l : Loc} {x 
 
 theorem go_ok (hD : D.Ok G) {c : Cnd} {cc : CC} {t v : Nat} {b : Bool} (hj : D.code (st.i + 1) = some (.jcc cc t))
     (hl : c.holds m (ls v) ↔ Cpu.holds cc.code s.flags = b) (hr : Rel G A st.dep st.fs m ls s)
-    (ky : c.holds m (ls v) → Go G A N (Two.of b ⟨t, true, st.dep, (gain v c b).appK st.fs⟩ ⟨st.i + 2, true, st.dep, (gain v c (!b)).appK st.fs⟩).1 m ls)
-    (kn : ¬ c.holds m (ls v) → Go G A N (Two.of b ⟨t, true, st.dep, (gain v c b).appK st.fs⟩ ⟨st.i + 2, true, st.dep, (gain v c (!b)).appK st.fs⟩).2 m ls) :
-    G.X.Sf (N + 1) (st.i + 1) s := by
+    (ky : c.holds m (ls v) → Go G A (Two.of b ⟨t, st.dep, (gain v c b).appK st.fs⟩ ⟨st.i + 2, st.dep, (gain v c (!b)).appK st.fs⟩).1 m ls)
+    (kn : ¬ c.holds m (ls v) → Go G A (Two.of b ⟨t, st.dep, (gain v c b).appK st.fs⟩ ⟨st.i + 2, st.dep, (gain v c (!b)).appK st.fs⟩).2 m ls) :
+    G.X.Sf (st.i + 1) s := by
   refine s_jcc (hD.code _ _ hj) (fun h => ?_) fun h => ?_ <;> rw [h] at hl
   · have hr' := hr.more (gain_ok (A := A) (s := s) (b := b) (by rw [hl]; exact eq_comm))
     cases b with
-    | true => exact (ky (hl.mpr rfl) _ (.head _) _ hr').sf rfl
-    | false => exact (kn (fun e => by cases hl.mp e) _ (.head _) _ hr').sf rfl
+    | true => exact (ky (hl.mpr rfl) _ (.head _) _ hr')
+    | false => exact (kn (fun e => by cases hl.mp e) _ (.head _) _ hr')
   · have hr' := hr.more (gain_ok (A := A) (s := s) (b := !b) (by rw [hl]; cases b <;> decide))
     cases b with
-    | true => exact (kn (fun e => by cases hl.mp e) _ (.head _) _ hr').sf rfl
-    | false => exact (ky (hl.mpr rfl) _ (.head _) _ hr').sf rfl
+    | true => exact (kn (fun e => by cases hl.mp e) _ (.head _) _ hr')
+    | false => exact (ky (hl.mpr rfl) _ (.head _) _ hr')
 
 variable (hG : G.Ok) (hA : A.Ok G)
 include hG hA
 
 omit hA in
-theorem land_ok (hD : D.Ok G) (h : Owe G N (st.land D.code) s) : Owe G N st s := by
+theorem land_ok (hD : D.Ok G) (h : Owe G (st.land D.code) s) : Owe G st s := by
   unfold St.land at h
   split at h
-  · next t hc => exact .of (s_jmp (hD.code _ _ hc) (h.sf rfl))
+  · next t hc => exact s_jmp (hD.code _ _ hc) h
   · exact h
 
 omit hA in
-theorem Go.land (hD : D.Ok G) {l : List St} (h : Go G A N (l.map (St.land D.code)) m ls) : Go G A N l m ls := fun st hst s hr =>
+theorem Go.land (hD : D.Ok G) {l : List St} (h : Go G A (l.map (St.land D.code)) m ls) : Go G A l m ls := fun st hst s hr =>
   land_ok hG hD (h _ (List.mem_map_of_mem hst) s (by unfold St.land; split <;> exact hr))
 
 theorem stp_ok (hD : D.Ok G) {hs : List Val} (h : stp D.L D.code hs st = some st') (hr : Rel G A st.dep st.fs m ls s)
-    (k : ∀ s', Rel G A st'.dep st'.fs m ls s' → Owe G N st' s') : Owe G N st s := by
+    (k : ∀ s', Rel G A st'.dep st'.fs m ls s' → Owe G st' s') : Owe G st s := by
   obtain ⟨t, h1, rfl⟩ := Option.map_eq_some_iff.mp h
   exact step_ok hG hA hD h1 hr (Go.land hG hD (l := [t]) (fun st hst => by cases List.mem_singleton.mp hst; exact k) t (.head _))
 
 theorem stps_ok (hD : D.Ok G) {l : List (List Val)} {st : St} {s : Cpu.State} (h : stps D.L D.code l st = some st')
-    (hr : Rel G A st.dep st.fs m ls s) (k : ∀ s', Rel G A st'.dep st'.fs m ls s' → Owe G N st' s') : Owe G N st s := by
+    (hr : Rel G A st.dep st.fs m ls s) (k : ∀ s', Rel G A st'.dep st'.fs m ls s' → Owe G st' s') : Owe G st s := by
   induction l generalizing st s with
   | nil => cases h; exact k s hr
   | cons a l ih =>
@@ -89,8 +89,8 @@ theorem stps_ok (hD : D.Ok G) {l : List (List Val)} {st : St} {s : Cpu.State} (h
     exact stp_ok hG hA hD h1 hr fun s' hr' => ih h2 hr'
 
 theorem branch_ok (hD : D.Ok G) {v : Nat} {c : Cnd} {r : Two} (h : branch D.L D.code v c st = some r)
-    (hr : Rel G A st.dep st.fs m ls s) (ky : c.holds m (ls v) → Go G A N r.1 m ls)
-    (kn : ¬ c.holds m (ls v) → Go G A N r.2 m ls) : Owe G N st s := by
+    (hr : Rel G A st.dep st.fs m ls s) (ky : c.holds m (ls v) → Go G A r.1 m ls)
+    (kn : ¬ c.holds m (ls v) → Go G A r.2 m ls) : Owe G st s := by
   have hlt := r0_lt hG hA
   unfold branch at h
   split at h
@@ -108,11 +108,11 @@ theorem branch_ok (hD : D.Ok G) {v : Nat} {c : Cnd} {r : Two} (h : branch D.L D.
           rintro a' b' (rfl | rfl) <;> cases hab <;> exact ⟨rfl, rfl⟩
         have fin : ∀ {x y : Nat} {d : Bool}, p.val w s x ∧ x < 2 ^ w → q.val w s y ∧ y < 2 ^ w →
             (if d then x = a.eval m (ls v) ∧ y = b.eval m (ls v) else x = b.eval m (ls v) ∧ y = a.eval m (ls v)) →
-            ((leaves c d cc).map fun b => Two.of b ⟨t, true, st.dep, (gain v c b).appK st.fs⟩
-              ⟨st.i + 2, true, st.dep, (gain v c (!b)).appK st.fs⟩) = some r → Owe G N st s := by
+            ((leaves c d cc).map fun b => Two.of b ⟨t, st.dep, (gain v c b).appK st.fs⟩
+              ⟨st.i + 2, st.dep, (gain v c (!b)).appK st.fs⟩) = some r → Owe G st s := by
           intro x y d hx hy hd h
           obtain ⟨b, hl, rfl⟩ := Option.map_eq_some_iff.mp h
-          refine .of (Ctx.Sf.mono (n := N + 1 + 1) (s_cmp hw (hD.code _ _ hc) hx.1 hi hy.1 hx.2 hy.2 fun f h1 h2 => ?_) (by omega))
+          refine s_cmp hw (hD.code _ _ hc) hx.1 hi hy.1 hx.2 hy.2 fun f h1 h2 => ?_
           refine go_ok hD hj (leaves_ok hl h1 (fun _ => h2) fun a' b' h => ?_) hr.flags ky kn
           obtain ⟨rfl, rfl⟩ := hc' a' b' h; exact hd
         rw [hD.L] at h
@@ -153,7 +153,7 @@ theorem branch_ok (hD : D.Ok G) {v : Nat} {c : Cnd} {r : Two} (h : branch D.L D.
                 exact iff_of_eq (congrArg (· = 0) (Nat.and_two_pow_sub_one_eq_mod _ _))
               · cases ho
           obtain ⟨y, hy, hk⟩ := key
-          refine .of (Ctx.Sf.mono (n := N + 1 + 1) (s_test (hD.code _ _ hc) hy fun f h1 => ?_) (by omega))
+          refine s_test (hD.code _ _ hc) hy fun f h1 => ?_
           refine go_ok hD hj (leaves_ok (x := a.eval m (ls v)) (y := 0) hl (h1.trans (decide_eq_decide.mpr hk)) (fun h => ?_) fun a' b' h => ?_)
             hr.flags ky kn
           · obtain ⟨_, _, h⟩ := h; cases h
@@ -178,18 +178,15 @@ theorem cst_ok {v n : Nat} {e : Exp} (h : cst st.fs v e = some n) (H : ∀ f ∈
 
 omit hG hA in
 theorem St.le_ok {a b : St} (h : a.le b = true) (hr : Rel G A a.dep a.fs m ls s) :
-    Rel G A b.dep b.fs m ls s ∧ (Owe G N b s → Owe G N a s) := by
-  simp only [St.le, Bool.and_eq_true, decide_eq_true_eq, Bool.or_eq_true, Bool.not_eq_true'] at h
-  obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ := h
+    Rel G A b.dep b.fs m ls s ∧ (Owe G b s → Owe G a s) := by
+  simp only [St.le, Bool.and_eq_true, decide_eq_true_eq] at h
+  obtain ⟨⟨h1, h3⟩, h4⟩ := h
   refine ⟨{ hr with sp := h3 ▸ hr.sp, fs := fun f hf => ?_ }, fun ho => ?_⟩
   · have := List.allK_eq_true.mp h4 f hf
     split at this
     · exact has_ok this hr.fs
     · exact hr.fs _ (anyF.mp this)
-  · unfold Owe at *
-    rw [h1]
-    refine ho.mono ?_
-    rcases h2 with h2 | h2 <;> simp only [h2, Bool.false_eq_true, ite_true, ite_false] <;> split <;> omega
+  · unfold Owe at *; rwa [h1]
 
 omit hG hA in
 theorem zipM_ok {α β γ : Type} {f : α → β → Option (List γ)} : ∀ {as : List α} {bs : List β} {r : List γ}, zipM f as bs = some r →
@@ -228,22 +225,22 @@ omit hG hA in
 theorem cover_ok {α : Type} {l : List (St × α)} {a : St} (h : cover l a = true) : ∃ b ∈ l, a.le b.1 = true := List.anyK_eq_true.mp h
 
 theorem chkC_ok (hD : D.Ok G) {v : Nat} : ∀ {n : Nat} {c : Cnd} {h : HC} {st : St} {r : Two} {s : Cpu.State},
-    chkC D.L D.code v n c h st = some r → Rel G A st.dep st.fs m ls s → (c.holds m (ls v) → Go G A N r.1 m ls) →
-    (¬ c.holds m (ls v) → Go G A N r.2 m ls) → Owe G N st s := by
+    chkC D.L D.code v n c h st = some r → Rel G A st.dep st.fs m ls s → (c.holds m (ls v) → Go G A r.1 m ls) →
+    (¬ c.holds m (ls v) → Go G A r.2 m ls) → Owe G st s := by
   intro n
   induction n with
   | zero => intro c h st r s e; simp [chkC] at e
   | succ n ih =>
     have many : ∀ {c : Cnd} {g : List HC} {j : List (St × HC)} {l : List St} {q : Two},
-        many (chkC D.L D.code v n c) g j l = some q → (c.holds m (ls v) → Go G A N q.1 m ls) →
-        (¬ c.holds m (ls v) → Go G A N q.2 m ls) → Go G A N l m ls := by
+        many (chkC D.L D.code v n c) g j l = some q → (c.holds m (ls v) → Go G A q.1 m ls) →
+        (¬ c.holds m (ls v) → Go G A q.2 m ls) → Go G A l m ls := by
       intro c g j l q e ky kn st hst s hr
       unfold Soulgem.C.many at e
       simp only at e
       obtain ⟨r, e1, rfl⟩ := Option.map_eq_some_iff.mp e
       clear e
       have one : ∀ {a : HC} {b : St} {x : List Two}, ((chkC D.L D.code v n c a b).map fun r => [r]) = some x → (∀ y ∈ x, y ∈ r) →
-          ∀ s, Rel G A b.dep b.fs m ls s → Owe G N b s := by
+          ∀ s, Rel G A b.dep b.fs m ls s → Owe G b s := by
         intro a b x h1 h2 s hr
         obtain ⟨y, h3, rfl⟩ := Option.map_eq_some_iff.mp h1
         have h2 := h2 y (.head _)
@@ -255,12 +252,12 @@ theorem chkC_ok (hD : D.Ok G) {v : Nat} : ∀ {n : Nat} {c : Cnd} {h : HC} {st :
         · next hc =>
           obtain ⟨b, hb, hle⟩ := cover_ok (List.allK_eq_true.mp hc st hst)
           obtain ⟨x, h1, h2⟩ := joinM_ok e1 b hb
-          have := St.le_ok (N := N) hle hr
+          have := St.le_ok hle hr
           exact this.2 (one h1 h2 s this.1)
         · cases e1
     intro c h st r s e hr ky kn
-    have neg : ∀ {c h}, (chkC D.L D.code v n c h st).map (fun r => (r.2, r.1)) = some r → (¬ c.holds m (ls v) → Go G A N r.1 m ls) →
-        (¬ ¬ c.holds m (ls v) → Go G A N r.2 m ls) → Owe G N st s := by
+    have neg : ∀ {c h}, (chkC D.L D.code v n c h st).map (fun r => (r.2, r.1)) = some r → (¬ c.holds m (ls v) → Go G A r.1 m ls) →
+        (¬ ¬ c.holds m (ls v) → Go G A r.2 m ls) → Owe G st s := by
       intro c h e ky kn
       obtain ⟨r, h1, rfl⟩ := Option.map_eq_some_iff.mp e
       exact ih h1 hr (fun h => kn fun h' => h' h) fun h => ky h

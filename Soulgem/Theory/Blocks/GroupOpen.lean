@@ -26,9 +26,7 @@ theorem newVars_nodup {r : Nat → Nat} (hr : Function.Injective r) (Γ As : Lis
   exact .map (fun a b h => by have := hr h; omega) List.nodup_range
 
 theorem argsAt_varsAt {D k i : Nat} (hi : i < k) : argsAt (varsAt D 0 k) i = .bvar (D - 1 - (k - 1 - i)) := by
-  have hl : (varsAt D 0 k).length = k := by simp [varsAt]
-  rw [argsAt, List.getElem?_reverse (by omega), hl]
-  simp [varsAt, List.getElem?_range (show k - 1 - i < k by omega)]
+  grind [varsAt, argsAt]
 
 namespace DSkel
 

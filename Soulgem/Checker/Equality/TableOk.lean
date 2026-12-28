@@ -60,21 +60,22 @@ theorem wp_probe (h5 : l 5 < 2 ^ 30) (hQ : ∀ l', (∀ y, y ≠ 3 → y ≠ 4 �
     l' 4 = rd m .eq (l 5 + 1 + l' 3) → (l' 4 = 0 ∨ l' 4 = l 2) → Q m l') : wp P (fun _ => True) n probe Q m l := by
   have cellAt : ∀ x, (((l 5 + 1) % 2 ^ 64) + (x &&& l 5)) % 2 ^ 64 = l 5 + 1 + (x &&& l 5) := fun x => by
     have := @Nat.and_le_right x (l 5); omega
-  refine wp_seq (wp_set (wp_seq (wp_set (wp_loop (fun m' l' => m' = m ∧ (∀ y, y ≠ 3 → y ≠ 4 → l' y = l y) ∧ l' 3 ≤ l 5 ∧
-    l' 4 = rd m .eq (l 5 + 1 + l' 3)) ?_ ?_ ?_))))
-  · refine ⟨rfl, fun y h3 h4 => by simp only [set, h3, h4, ite_false], ?_, ?_⟩ <;> ev
-    · exact Nat.and_le_right
-    · rw [cellAt]
-  · rintro k - m₁ l₁ ⟨rfl, h1, h2, h3⟩ -
+  refine wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_loop (fun m' l' => m' = m ∧ (∀ y, y ≠ 3 → y ≠ 4 → l' y = l y) ∧
+    l' 4 = rd m .eq (l 5 + 1 + (l' 3 &&& l 5))) ?_ ?_ ?_)))))
+  · refine ⟨rfl, fun y h3 h4 => by simp only [set, h3, h4, ite_false], ?_⟩
+    ev; rw [cellAt]
+  · rintro k - m₁ l₁ ⟨rfl, h1, h3⟩ -
     have e5 := h1 5 (by decide) (by decide)
-    refine wp_seq (wp_set (wp_set ⟨rfl, fun y h3 h4 => by simp only [set, h3, h4, ite_false]; exact h1 y h3 h4, ?_, ?_⟩))
-      <;> ev <;> rw [e5]
-    · exact Nat.and_le_right
-    · rw [cellAt]
-  · rintro m₁ l₁ ⟨rfl, h1, h2, h3⟩ hc
+    refine wp_seq (wp_seq (wp_need fun _ => wp_set (wp_set ⟨rfl, fun y h3 h4 => by simp only [set, h3, h4, ite_false]; exact h1 y h3 h4, ?_⟩)))
+    ev; rw [e5, cellAt]
+  · rintro m₁ l₁ ⟨rfl, h1, h3⟩ hc
     ev
     rw [h1 2 (by decide) (by decide)] at hc
-    exact hQ l₁ h1 h2 h3 (by grind)
+    have e5 := h1 5 (by decide) (by decide)
+    refine wp_set (hQ _ (fun y h3 h4 => by simp only [set, h3, ite_false]; exact h1 y h3 h4) ?_ ?_ ?_) <;> ev
+    · rw [e5]; exact Nat.and_le_right
+    · rw [e5]; exact h3
+    · grind
 
 def KeyOf (a b w : Nat) : Prop := w ≠ 0 ∧ w < 2 ^ 64 ∧ (w / 2 ^ 32 = a ∧ w % 2 ^ 32 = b ∨ w / 2 ^ 32 = b ∧ w % 2 ^ 32 = a)
 

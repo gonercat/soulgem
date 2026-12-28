@@ -32,8 +32,8 @@ def recIdx (B : Block) (f : Family) : Tele :=
   Tele.shift f.indices X 0 ++ [Term.apps ((f.at B f.name).shift (X + ni) 0) (vars ni 0)]
 
 noncomputable def recVal (I : Itp M) (v : Nat → Nat) (B : Block) (ρ : Nat → M.V) (j : Nat) (f : Family) : M.V :=
-  lamT I v ρ B.params fun ps => lamT I v (ext ρ ps) B.motives fun Cs => lamT I v (ext (ext ρ ps) Cs) B.minors fun ms =>
-    lamT I v (ext (ext (ext ρ ps) Cs) ms) (recIdx B f) (recBody I v B (ext ρ ps) ms j)
+  lamT I v ρ B.params fun ps => lamT I v (pushes ρ ps) B.motives fun Cs => lamT I v (pushes (pushes ρ ps) Cs) B.minors fun ms =>
+    lamT I v (pushes (pushes (pushes ρ ps) Cs) ms) (recIdx B f) (recBody I v B (pushes ρ ps) ms j)
 
 section
 variable {B : Block} {ρ : Nat → M.V} (h : BlockSem I v B ρ) (hA : AtOK I v B ρ) (hN : B.motiveLevel.eval v + 2 ≤ M.N)
@@ -56,8 +56,8 @@ theorem motive_app {j xs t} (ht : Ind I v B ρ j xs t) : ∃ C, Cs[j]? = some C 
   exact ⟨_, hj, h1 j f _ hf hj xs hx t ht⟩
 
 theorem ih_ok {j k f c fs xs t} (hr : Rule I v B ρ (Ind I v B ρ) j k f c fs xs t) {r : Nat × Tele × Nat × List Term}
-    (hm : r ∈ c.recs) : TelTy I v (ext ρ (fs.take r.1)) r.2.1 ∧ ∀ ys, TelSat I v (ext ρ (fs.take r.1)) r.2.1 ys →
-      aps (Cs[r.2.2.1]?.getD empty) (r.2.2.2.map (val I v · (ext (ext ρ (fs.take r.1)) ys)) ++ [aps (fs[r.1]?.getD empty) ys]) ∈
+    (hm : r ∈ c.recs) : TelTy I v (pushes ρ (fs.take r.1)) r.2.1 ∧ ∀ ys, TelSat I v (pushes ρ (fs.take r.1)) r.2.1 ys →
+      aps (Cs[r.2.2.1]?.getD empty) (r.2.2.2.map (val I v · (pushes (pushes ρ (fs.take r.1)) ys)) ++ [aps (fs[r.1]?.getD empty) ys]) ∈
         U (B.motiveLevel.eval v) := by
   obtain ⟨p, γ, j', is⟩ := r
   obtain ⟨a, ha, hrec⟩ := mem_recs.1 hm
@@ -71,7 +71,7 @@ theorem ih_ok {j k f c fs xs t} (hr : Rule I v B ρ (Ind I v B ρ) j k f c fs xs
 
 include hN in
 theorem ihTele_ty {j k f c fs xs t} (hr : Rule I v B ρ (Ind I v B ρ) j k f c fs xs t) {ms : List M.V} {q : Nat}
-    (hq : ms.length = q) : TelTy I v (ext (ext ρ (Cs ++ ms)) fs) (ihTele B q c) := by
+    (hq : ms.length = q) : TelTy I v (pushes (pushes ρ (Cs ++ ms)) fs) (ihTele B q c) := by
   refine telTy_iff.2 fun s A hs hA' hx => ?_
   have hs' := (List.getElem?_eq_some_iff.1 hA').1
   have hl := telSat_length_le hs' hx
@@ -82,7 +82,7 @@ theorem ihTele_ty {j k f c fs xs t} (hr : Rule I v B ρ (Ind I v B ρ) j k f c f
   exact piT_Ty h1 fun ys hy => U_Ty (by omega) (h2 ys hy)
 
 include hN in
-theorem minors_ty : TelTy I v (ext ρ Cs) B.minors := by
+theorem minors_ty : TelTy I v (pushes ρ Cs) B.minors := by
   refine telTy_iff.2 fun q A ms hA' hx => ?_
   have hq := telSat_length_le (List.getElem?_eq_some_iff.1 hA').1 hx
   simp only [Block.minors, List.getElem?_mapIdx, Option.map_eq_some_iff] at hA'
@@ -96,7 +96,7 @@ theorem minors_ty : TelTy I v (ext ρ Cs) B.minors := by
   rw [hC']; exact U_Ty (by omega) h3
 
 include hN in
-theorem elim_of_sat (hd : Det I v B ρ) {ms : List M.V} (hm : TelSat I v (ext ρ Cs) B.minors ms) :
+theorem elim_of_sat (hd : Det I v B ρ) {ms : List M.V} (hm : TelSat I v (pushes ρ Cs) B.minors ms) :
     Elim I v B ρ Cs ms (B.motiveLevel.eval v) := by
   refine ⟨by omega, fun j xs t ht => motive_app h hA hC ht, hm.length.trans minors_length, ?_, hd⟩
   intro j k f c fs xs t hr m C hm' hC' g hg
@@ -131,21 +131,21 @@ theorem elim_of_sat (hd : Det I v B ρ) {ms : List M.V} (hm : TelSat I v (ext ρ
     exact h6
 
 section
-variable {ms : List M.V} (hm : TelSat I v (ext ρ Cs) B.minors ms)
+variable {ms : List M.V} (hm : TelSat I v (pushes ρ Cs) B.minors ms)
 include hm
 
 theorem recIdx_sat {j : Nat} {f : Family} (hf : B.fams[j]? = some f) {zs : List M.V} :
-    TelSat I v (ext (ext ρ Cs) ms) (recIdx B f) zs ↔ ∃ xs t, zs = xs ++ [t] ∧ TelSat I v ρ f.indices xs ∧ Ind I v B ρ j xs t := by
+    TelSat I v (pushes (pushes ρ Cs) ms) (recIdx B f) zs ↔ ∃ xs t, zs = xs ++ [t] ∧ TelSat I v ρ f.indices xs ∧ Ind I v B ρ j xs t := by
   have hCl := (motives_sat h hA hC).1
   have hX : B.fams.length + B.minors.length = (Cs ++ ms).length := by
     rw [List.length_append, hm.length]; omega
-  rw [recIdx, telSat_append, ← ext_append (ρ := ρ)]
-  have e xs : TelSat I v (ext ρ (Cs ++ ms)) (Tele.shift f.indices (B.fams.length + B.minors.length) 0) xs ↔
+  rw [recIdx, telSat_append, ← pushes_append (σ := ρ)]
+  have e xs : TelSat I v (pushes ρ (Cs ++ ms)) (Tele.shift f.indices (B.fams.length + B.minors.length) 0) xs ↔
       TelSat I v ρ f.indices xs := by
     rw [hX]; exact telSat_shift (ys := [])
   have e2 {xs} (hx : TelSat I v ρ f.indices xs) : val I v (Term.apps ((f.at B f.name).shift (B.fams.length + B.minors.length +
-      f.indices.length) 0) (vars f.indices.length 0)) (ext (ext ρ (Cs ++ ms)) xs) = coll (Ind I v B ρ j xs) := by
-    rw [val_apps, val_vars0 hx.length.symm, ← ext_append,
+      f.indices.length) 0) (vars f.indices.length 0)) (pushes (pushes ρ (Cs ++ ms)) xs) = coll (Ind I v B ρ j xs) := by
+    rw [val_apps, val_vars0 hx.length.symm, ← pushes_append,
       val_shift_ext0 (by simp only [List.length_append] at hX ⊢; have := hx.length; omega)]
     exact fam_app h hA hf hx
   constructor
@@ -157,14 +157,14 @@ theorem recIdx_sat {j : Nat} {f : Family} (hf : B.fams[j]? = some f) {zs : List 
   · rintro ⟨xs, t, rfl, h1, h2⟩
     exact ⟨xs, [t], rfl, (e xs).2 h1, telSat_single.2 ⟨t, rfl, by rw [e2 h1]; exact (mem_coll_ind h hf h1).2 h2⟩⟩
 
-theorem recIdx_ty {j : Nat} {f : Family} (hf : B.fams[j]? = some f) : TelTy I v (ext (ext ρ Cs) ms) (recIdx B f) := by
+theorem recIdx_ty {j : Nat} {f : Family} (hf : B.fams[j]? = some f) : TelTy I v (pushes (pushes ρ Cs) ms) (recIdx B f) := by
   have hCl := (motives_sat h hA hC).1
   have hX : B.fams.length + B.minors.length = (Cs ++ ms).length := by
     rw [List.length_append, hm.length]; omega
-  rw [recIdx, telTy_append, ← ext_append (ρ := ρ), hX]
+  rw [recIdx, telTy_append, ← pushes_append (σ := ρ), hX]
   refine ⟨(telTy_shift (ys := [])).2 (h.idx j f hf), fun xs hx => ⟨?_, fun _ _ => trivial⟩⟩
   have hx := (telSat_shift (ys := [])).1 hx
-  rw [val_apps, val_vars0 hx.length.symm, ← ext_append,
+  rw [val_apps, val_vars0 hx.length.symm, ← pushes_append,
     val_shift_ext0 (by simp only [List.length_append]; have := hx.length; omega)]
   show Ty (aps _ _)
   rw [fam_app h hA hf hx]
@@ -172,11 +172,11 @@ theorem recIdx_ty {j : Nat} {f : Family} (hf : B.fams[j]? = some f) : TelTy I v 
 
 theorem recIdx_result {j : Nat} {f : Family} {C : M.V} (hC' : Cs[j]? = some C) {zs : List M.V}
     (hl : zs.length = f.indices.length + 1) : val I v (Term.apps (.var (1 + f.indices.length + B.minors.length +
-      (B.fams.length - 1 - j))) (vars (f.indices.length + 1) 0)) (ext (ext (ext ρ Cs) ms) zs) = aps C zs := by
+      (B.fams.length - 1 - j))) (vars (f.indices.length + 1) 0)) (pushes (pushes (pushes ρ Cs) ms) zs) = aps C zs := by
   have hCl := (motives_sat h hA hC).1
   rw [val_apps, val_vars0 hl.symm]
-  have : val I v (.var (1 + f.indices.length + B.minors.length + (B.fams.length - 1 - j))) (ext (ext (ext ρ Cs) ms) zs) = C := by
-    rw [← ext_append (xs := ms)]
+  have : val I v (.var (1 + f.indices.length + B.minors.length + (B.fams.length - 1 - j))) (pushes (pushes (pushes ρ Cs) ms) zs) = C := by
+    rw [← pushes_append (as := ms)]
     exact val_var_get hC' (by rw [List.length_append, hm.length]; omega)
   rw [this]
 end
@@ -187,15 +187,15 @@ end
 
 section
 variable {B : Block} {ρ : Nat → M.V} (hP : TelTy I v ρ B.params)
-  (h : ∀ ps, TelSat I v ρ B.params ps → BlockSem I v B (ext ρ ps) ∧ AtOK I v B (ext ρ ps) ∧ Det I v B (ext ρ ps))
+  (h : ∀ ps, TelSat I v ρ B.params ps → BlockSem I v B (pushes ρ ps) ∧ AtOK I v B (pushes ρ ps) ∧ Det I v B (pushes ρ ps))
   (hN : B.motiveLevel.eval v + 2 ≤ M.N)
 include hP h hN
 
 omit hP in
 theorem recFn_ok {j : Nat} {f : Family} (hf : B.fams[j]? = some f) {ps Cs ms zs : List M.V} (h1 : TelSat I v ρ B.params ps)
-    (h2 : TelSat I v (ext ρ ps) B.motives Cs) (h3 : TelSat I v (ext (ext ρ ps) Cs) B.minors ms)
-    (h4 : TelSat I v (ext (ext (ext ρ ps) Cs) ms) (recIdx B f) zs) :
-    recBody I v B (ext ρ ps) ms j zs ∈ aps (Cs[j]?.getD empty) zs ∧ Ty (aps (Cs[j]?.getD empty) zs) := by
+    (h2 : TelSat I v (pushes ρ ps) B.motives Cs) (h3 : TelSat I v (pushes (pushes ρ ps) Cs) B.minors ms)
+    (h4 : TelSat I v (pushes (pushes (pushes ρ ps) Cs) ms) (recIdx B f) zs) :
+    recBody I v B (pushes ρ ps) ms j zs ∈ aps (Cs[j]?.getD empty) zs ∧ Ty (aps (Cs[j]?.getD empty) zs) := by
   obtain ⟨hB, hA, hD⟩ := h ps h1
   obtain ⟨xs, t, rfl, _, h5⟩ := (recIdx_sat hB hA h2 h3 hf).1 h4
   obtain ⟨C, hC, h6⟩ := motive_app hB hA h2 h5
@@ -209,23 +209,23 @@ theorem recVal_mem {j : Nat} {f : Family} (hf : B.fams[j]? = some f) :
       B.minors.length + (B.fams.length - 1 - j))) (vars (f.indices.length + 1) 0))) ρ) := by
   have e : val I v (Term.pis (B.recPrefix ++ recIdx B f) (Term.apps (.var (1 + f.indices.length +
       B.minors.length + (B.fams.length - 1 - j))) (vars (f.indices.length + 1) 0))) ρ =
-      piT I v ρ B.params fun ps => piT I v (ext ρ ps) B.motives fun Cs => piT I v (ext (ext ρ ps) Cs) B.minors fun ms =>
-        piT I v (ext (ext (ext ρ ps) Cs) ms) (recIdx B f) (aps (Cs[j]?.getD empty)) := by
+      piT I v ρ B.params fun ps => piT I v (pushes ρ ps) B.motives fun Cs => piT I v (pushes (pushes ρ ps) Cs) B.minors fun ms =>
+        piT I v (pushes (pushes (pushes ρ ps) Cs) ms) (recIdx B f) (aps (Cs[j]?.getD empty)) := by
     rw [val_pis, piT_append, Block.recPrefix, piT_append, piT_append]
     refine piT_congr fun ps h1 => piT_congr fun Cs h2 => ?_
-    rw [ext_append]
+    rw [pushes_append]
     refine piT_congr fun ms h3 => ?_
-    rw [ext_append (xs := ps ++ Cs), ext_append]
+    rw [pushes_append (as := ps ++ Cs), pushes_append]
     refine piT_congr fun zs h4 => ?_
     obtain ⟨hB, hA, hD⟩ := h ps h1
     have hj := (List.getElem?_eq_some_iff.1 hf).1
     have hC := List.getElem?_eq_getElem ((motives_sat hB hA h2).1.symm ▸ hj : j < Cs.length)
-    rw [ext_append, ext_append, ext_append, recIdx_result hB hA h2 h3 hC, hC]; rfl
-    rw [h4.length]; simp only [recIdx, List.length_append, shift_length, List.length_singleton]
-  have t3 {ps Cs ms} (h1 : TelSat I v ρ B.params ps) (h2 : TelSat I v (ext ρ ps) B.motives Cs)
-      (h3 : TelSat I v (ext (ext ρ ps) Cs) B.minors ms) := piT_Ty (recIdx_ty (h ps h1).1 (h ps h1).2.1 h2 h3 hf)
+    rw [pushes_append, pushes_append, pushes_append, recIdx_result hB hA h2 h3 hC, hC]; rfl
+    rw [h4.length]; simp only [recIdx, List.length_append, Term.shift_length, List.length_singleton]
+  have t3 {ps Cs ms} (h1 : TelSat I v ρ B.params ps) (h2 : TelSat I v (pushes ρ ps) B.motives Cs)
+      (h3 : TelSat I v (pushes (pushes ρ ps) Cs) B.minors ms) := piT_Ty (recIdx_ty (h ps h1).1 (h ps h1).2.1 h2 h3 hf)
     fun zs h4 => (recFn_ok h hN hf h1 h2 h3 h4).2
-  have t2 {ps Cs} (h1 : TelSat I v ρ B.params ps) (h2 : TelSat I v (ext ρ ps) B.motives Cs) :=
+  have t2 {ps Cs} (h1 : TelSat I v ρ B.params ps) (h2 : TelSat I v (pushes ρ ps) B.motives Cs) :=
     piT_Ty (minors_ty (h ps h1).1 (h ps h1).2.1 hN h2) fun ms h3 => t3 h1 h2 h3
   have t1 {ps} (h1 : TelSat I v ρ B.params ps) :=
     piT_Ty (motives_ty (h ps h1).1 (h ps h1).2.1 hN) fun Cs h2 => t2 h1 h2
@@ -236,14 +236,14 @@ theorem recVal_mem {j : Nat} {f : Family} (hf : B.fams[j]? = some f) :
     fun zs h4 => (recFn_ok h hN hf h1 h2 h3 h4).1, piT_Ty hP fun ps h1 => t1 h1⟩
 
 theorem recVal_app {j : Nat} {f : Family} (hf : B.fams[j]? = some f) {ps Cs ms xs : List M.V} {t : M.V}
-    (h1 : TelSat I v ρ B.params ps) (h2 : TelSat I v (ext ρ ps) B.motives Cs)
-    (h3 : TelSat I v (ext (ext ρ ps) Cs) B.minors ms) (h4 : Ind I v B (ext ρ ps) j xs t) :
-    aps (recVal I v B ρ j f) (ps ++ (Cs ++ (ms ++ (xs ++ [t])))) = recFn I v B (ext ρ ps) ms j xs t := by
+    (h1 : TelSat I v ρ B.params ps) (h2 : TelSat I v (pushes ρ ps) B.motives Cs)
+    (h3 : TelSat I v (pushes (pushes ρ ps) Cs) B.minors ms) (h4 : Ind I v B (pushes ρ ps) j xs t) :
+    aps (recVal I v B ρ j f) (ps ++ (Cs ++ (ms ++ (xs ++ [t])))) = recFn I v B (pushes ρ ps) ms j xs t := by
   obtain ⟨hB, hA, hD⟩ := h ps h1
-  have t3 {ps Cs ms} (h1 : TelSat I v ρ B.params ps) (h2 : TelSat I v (ext ρ ps) B.motives Cs)
-      (h3 : TelSat I v (ext (ext ρ ps) Cs) B.minors ms) := lamT_top (recIdx_ty (h ps h1).1 (h ps h1).2.1 h2 h3 hf)
-    (g := recBody I v B (ext ρ ps) ms j) fun zs h4 => have h5 := recFn_ok h hN hf h1 h2 h3 h4; .of_mem h5.1 h5.2.1
-  have t2 {ps Cs} (h1 : TelSat I v ρ B.params ps) (h2 : TelSat I v (ext ρ ps) B.motives Cs) :=
+  have t3 {ps Cs ms} (h1 : TelSat I v ρ B.params ps) (h2 : TelSat I v (pushes ρ ps) B.motives Cs)
+      (h3 : TelSat I v (pushes (pushes ρ ps) Cs) B.minors ms) := lamT_top (recIdx_ty (h ps h1).1 (h ps h1).2.1 h2 h3 hf)
+    (g := recBody I v B (pushes ρ ps) ms j) fun zs h4 => have h5 := recFn_ok h hN hf h1 h2 h3 h4; .of_mem h5.1 h5.2.1
+  have t2 {ps Cs} (h1 : TelSat I v ρ B.params ps) (h2 : TelSat I v (pushes ρ ps) B.motives Cs) :=
     lamT_top (minors_ty (h ps h1).1 (h ps h1).2.1 hN h2) fun ms h3 => t3 h1 h2 h3
   have t1 {ps} (h1 : TelSat I v ρ B.params ps) :=
     lamT_top (motives_ty (h ps h1).1 (h ps h1).2.1 hN) fun Cs h2 => t2 h1 h2
@@ -272,59 +272,59 @@ theorem iota_val (hrec : ∀ (j : Nat) (f : Family), B.fams[j]? = some f →
       Term.lams (γ.mapIdx mv) <| recApp j' (g + K)
         (is.map (mv g) ++ [Term.apps (.var (g + (K - 1 - p))) (vars g 0)])
     TelSat I v ρ (B.recPrefix ++ Tele.shift (B.types c) X 0) zs →
-    val I v (recApp j K (c.indices.map (·.shift X K) ++ [Term.apps ((f.at B c.name).shift (X + K) 0) (vars K 0)])) (ext ρ zs) =
-      val I v (Term.apps (.var (K + (M' - 1 - q))) (vars K 0 ++ ihs)) (ext ρ zs) := by
+    val I v (recApp j K (c.indices.map (·.shift X K) ++ [Term.apps ((f.at B c.name).shift (X + K) 0) (vars K 0)])) (pushes ρ zs) =
+      val I v (Term.apps (.var (K + (M' - 1 - q))) (vars K 0 ++ ihs)) (pushes ρ zs) := by
   intro M' X recApp K ihs hz
   obtain ⟨hf, k, hc, hqk⟩ := allCtors_get.1 hq
   obtain ⟨_, fs, rfl, hz, hs⟩ := telSat_append.1 hz
   obtain ⟨_, ms, rfl, hz, hm⟩ := telSat_append.1 hz
   obtain ⟨ps, Cs, rfl, hp, hC⟩ := telSat_append.1 hz
-  rw [ext_append] at hm hs
-  rw [ext_append] at hs
+  rw [pushes_append] at hm hs
+  rw [pushes_append] at hs
   obtain ⟨hB, hA, hD⟩ := h ps hp
   have hpl := hp.length
   have hCl := (motives_sat hB hA hC).1
   have hml := hm.length
   have hqm : q < ms.length := by rw [hml, minors_length]; exact (List.getElem?_eq_some_iff.1 hq).1
   have hX : X = (Cs ++ ms).length := by rw [List.length_append]; omega
-  have hs : TelSat I v (ext ρ ps) (B.types c) fs := by
-    rw [← ext_append (xs := Cs), hX] at hs
+  have hs : TelSat I v (pushes ρ ps) (B.types c) fs := by
+    rw [← pushes_append (as := Cs), hX] at hs
     exact (telSat_shift (ys := [])).1 hs
   have hK : K = fs.length := (hs.length.trans types_length).symm
   have hr := (mk_rule hB hf hc ((types_sat hA.fam).1 hs)).1
-  have hfs : FieldsSat I v (ext ρ ps) _ c c.fields.length fs := hr.3
+  have hfs : FieldsSat I v (pushes ρ ps) _ c c.fields.length fs := hr.3
   have hE := elim_of_sat hB hA hN hC hD hm
   have hpre : ((ps ++ Cs) ++ ms).length = B.params.length + X := by simp only [List.length_append]; omega
   have hrecv {j' : Nat} {f' : Family} (hf' : B.fams[j']? = some f') {as : List Term} {e : Nat} {ys xs : List M.V} {t : M.V}
-      (he : e = ys.length + K) (has : as.map (val I v · (ext (ext ρ (((ps ++ Cs) ++ ms) ++ fs)) ys)) = xs ++ [t])
-      (ht : Ind I v B (ext ρ ps) j' xs t) :
-      val I v (recApp j' e as) (ext (ext ρ (((ps ++ Cs) ++ ms) ++ fs)) ys) = recFn I v B (ext ρ ps) ms j' xs t := by
+      (he : e = ys.length + K) (has : as.map (val I v · (pushes (pushes ρ (((ps ++ Cs) ++ ms) ++ fs)) ys)) = xs ++ [t])
+      (ht : Ind I v B (pushes ρ ps) j' xs t) :
+      val I v (recApp j' e as) (pushes (pushes ρ (((ps ++ Cs) ++ ms) ++ fs)) ys) = recFn I v B (pushes ρ ps) ms j' xs t := by
     show val I v (Term.apps _ _) _ = _
     rw [val_apps, List.map_append, has]
-    have e1 : (vars (B.params.length + X) e).map (val I v · (ext (ext ρ (((ps ++ Cs) ++ ms) ++ fs)) ys)) = (ps ++ Cs) ++ ms := by
-      rw [ext_append, ← ext_append (xs := fs)]
+    have e1 : (vars (B.params.length + X) e).map (val I v · (pushes (pushes ρ (((ps ++ Cs) ++ ms) ++ fs)) ys)) = (ps ++ Cs) ++ ms := by
+      rw [pushes_append, ← pushes_append (as := fs)]
       exact val_vars hpre.symm (by rw [List.length_append]; omega)
-    rw [e1, show val I v (.const (B.recName j') B.recLevels) (ext (ext ρ (((ps ++ Cs) ++ ms) ++ fs)) ys) = _ from hrec j' f' hf']
+    rw [e1, show val I v (.const (B.recName j') B.recLevels) (pushes (pushes ρ (((ps ++ Cs) ++ ms) ++ fs)) ys) = _ from hrec j' f' hf']
     simp only [List.append_assoc]
     exact recVal_app hP h hN hf' hp hC hm ht
-  have hidx i : val I v (i.shift X K) (ext ρ (((ps ++ Cs) ++ ms) ++ fs)) = val I v i (ext (ext ρ ps) fs) := by
-    rw [ext_append, List.append_assoc, ext_append (xs := ps)]
+  have hidx i : val I v (i.shift X K) (pushes ρ (((ps ++ Cs) ++ ms) ++ fs)) = val I v i (pushes (pushes ρ ps) fs) := by
+    rw [pushes_append, List.append_assoc, pushes_append (as := ps)]
     exact val_shift_ext hX hK
-  have e1 := hrecv hf (e := K) (ys := []) (xs := c.indices.map (val I v · (ext (ext ρ ps) fs))) (t := ctorVal v B k fs)
+  have e1 := hrecv hf (e := K) (ys := []) (xs := c.indices.map (val I v · (pushes (pushes ρ ps) fs))) (t := ctorVal v B k fs)
     (as := c.indices.map (·.shift X K) ++ [Term.apps ((f.at B c.name).shift (X + K) 0) (vars K 0)]) (by simp) (by
       rw [List.map_append, List.map_map]
       refine congr (congrArg _ (List.map_congr_left fun i _ => hidx i)) ?_
-      show [val I v (Term.apps _ _) (ext ρ (((ps ++ Cs) ++ ms) ++ fs))] = _
-      rw [val_apps, ext_append, val_vars0 hK, List.append_assoc, ext_append (xs := ps), ← ext_append (xs := Cs ++ ms),
+      show [val I v (Term.apps _ _) (pushes ρ (((ps ++ Cs) ++ ms) ++ fs))] = _
+      rw [val_apps, pushes_append, val_vars0 hK, List.append_assoc, pushes_append (as := ps), ← pushes_append (as := Cs ++ ms),
         val_shift_ext0 (by rw [List.length_append]; omega), hA.ctor hr]) (ind_intro hB hr)
   refine Eq.trans e1 ?_
   have hmq := List.getElem?_eq_getElem hqm
   rw [recFn_eq hB hE hr (m := ms[q]) (by rw [← hqk]; exact hmq), val_apps, List.map_append, List.map_map]
-  have e2 : val I v (.var (K + (M' - 1 - q))) (ext ρ (((ps ++ Cs) ++ ms) ++ fs)) = ms[q] := by
-    rw [ext_append, ext_append]
+  have e2 : val I v (.var (K + (M' - 1 - q))) (pushes ρ (((ps ++ Cs) ++ ms) ++ fs)) = ms[q] := by
+    rw [pushes_append, pushes_append]
     exact val_var_get hmq (by omega)
-  have e3 : (vars K 0).map (val I v · (ext ρ (((ps ++ Cs) ++ ms) ++ fs))) = fs := by
-    rw [ext_append]; exact val_vars0 hK
+  have e3 : (vars K 0).map (val I v · (pushes ρ (((ps ++ Cs) ++ ms) ++ fs))) = fs := by
+    rw [pushes_append]; exact val_vars0 hK
   rw [e2, e3]
   refine congrArg (fun l => aps _ (fs ++ l)) (List.map_congr_left fun r hrm => ?_)
   obtain ⟨p, γ, j', is⟩ := r
@@ -333,14 +333,14 @@ theorem iota_val (hrec : ∀ (j : Nat) (f : Family), B.fams[j]? = some f →
   have hx := List.getElem?_eq_getElem (show p < fs.length by omega)
   obtain ⟨_, _, h5⟩ := rule_rec hB hr ha hrec' hx
   obtain ⟨f', hf', _⟩ := rec_field hB hf hc ha hrec'
-  show _ = val I v (Term.lams (γ.mapIdx (Block.move X K p 0)) _) (ext ρ (((ps ++ Cs) ++ ms) ++ fs))
-  have e0 : ext ρ (((ps ++ Cs) ++ ms) ++ fs) = ext (ext (ext (ext ρ ps) (Cs ++ ms)) fs) [] := by
-    rw [ext_append, List.append_assoc, ext_append (xs := ps)]; rfl
+  show _ = val I v (Term.lams (γ.mapIdx (Block.move X K p 0)) _) (pushes ρ (((ps ++ Cs) ++ ms) ++ fs))
+  have e0 : pushes ρ (((ps ++ Cs) ++ ms) ++ fs) = pushes (pushes (pushes (pushes ρ ps) (Cs ++ ms)) fs) [] := by
+    rw [pushes_append, List.append_assoc, pushes_append (as := ps)]; rfl
   rw [val_lams]
   conv => rhs; rw [e0, lamT_move (s := 0) (hs := []) hX hK (Nat.le_of_lt hpl') rfl]
   refine lamT_congr fun ys hy => ?_
   rw [← e0]
-  show recFn I v B (ext ρ ps) ms j' _ (aps (fs[p]?.getD empty) ys) = _
+  show recFn I v B (pushes ρ ps) ms j' _ (aps (fs[p]?.getD empty) ys) = _
   rw [show fs[p]?.getD empty = fs[p] by rw [hx]; rfl]
   refine (hrecv hf' (ys := ys) (e := γ.length + K) (as := is.map (Block.move X K p 0 γ.length) ++
     [Term.apps (.var (γ.length + (K - 1 - p))) (vars γ.length 0)]) (by have := hy.length; omega) ?_ (h5 ys hy)).symm.trans ?_
@@ -350,7 +350,7 @@ theorem iota_val (hrec : ∀ (j : Nat) (f : Family), B.fams[j]? = some f →
       rw [e0]
       exact val_move (s := 0) (hs := []) hX hK (Nat.le_of_lt hpl') rfl hy.length.symm
     · show [val I v (Term.apps _ _) _] = _
-      rw [val_apps, val_vars0 hy.length.symm, ext_append,
+      rw [val_apps, val_vars0 hy.length.symm, pushes_append,
         val_var_get hx (by have := hy.length; omega)]
   · rfl
 end

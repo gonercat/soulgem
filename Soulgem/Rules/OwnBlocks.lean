@@ -24,7 +24,9 @@ theorem block_of {c : Name} (hd : Φ.decl (Φ.home c) = some (.block b)) {us : L
     ∃ B, .induct B ∈ w.at_.V ∧ BlockReads Φ.version.legacy H w.at_.V b B ∧ (Φ.version.legacy = true → B.level.AlwaysProp → .proofProjs B ∈ w.at_.V) := by
   obtain ⟨_, h⟩ := apps_head w.at_.ready.cl w.at_.ctx h
   obtain ⟨k, h1, rfl, -⟩ := const_of h
-  exact w.at_.file.blocks k h1 b hd
+  obtain ⟨_, h2, _, N⟩ := w.at_.file.of h1 hd
+  obtain ⟨B, rfl, h3⟩ := N.block b rfl
+  exact ⟨B, h2, h3, w.at_.file.proofs B h2⟩
 
 /-- The block, the family and the constructor that a constructor of the file stands for. -/
 structure CtorIs (w : World (own Φ H)) (b : RawBlock) (S : Name) (k : Ctor) (B : LeanRules.Block) (f : LeanRules.Family) (c : LeanRules.Ctor) : Prop where
@@ -301,7 +303,7 @@ theorem own_iota (hA : Φ.Proper) (r k : Name) (R : Recursor) (u : Rule) (ls us 
   have hlen : (ls.map (lev w.at_.lv)).length = B.recUnivs := by rw [List.length_map, hl, h5]
   obtain ⟨U, -, g⟩ := eqn_step Rd w.at_.ctx hE (k := H (TE.eqnName e) + 2) rfl (w.at_.typed.eqn e hE) (Θ := Tele.instL (B.recPrefix ++ TE.fldT B c) (TE.mL B))
     (l := (apps (.const (B.recName j) B.recLevels) (TE.rargsT B f c)).instL (TE.mL B)) (r := (TE.rhsT B q c).instL (TE.mL B))
-    (by rw [he]; exact TE.mL_first.trans instL_lams) (by rw [he]; exact TE.mL_first.trans instL_lams) (by rw [instL_apps]; exact apps_ne_lam) (by rw [he]; exact hlen) l.sc (hn ▸ hfit) a
+    (by rw [he]; exact TE.mL_first.trans instL_lams) (by rw [he]; exact TE.mL_first.trans instL_lams) (by rw [instL_apps]; exact fun _ _ => apps_ne (by simp [instL]) (by simp)) (by rw [he]; exact hlen) l.sc (hn ▸ hfit) a
   obtain ⟨-, X, h10⟩ := h9.at_ (Γ := w.at_.Γ) (v := w.at_.val) Rd (Inj.ready w.at_.steps w.at_.typed) hl w.at_.lvs hfit
   have g := g h10
   refine ⟨T, ?_⟩

@@ -60,7 +60,7 @@ end Skel
 def FlagsSyn (S : Skel) (Φ : Table) (b : RawBlock) (s : Nat) (t : IndType) (nf : Prop) : Prop :=
   match t.flags with
   | .v310 _ => S.eta.getD s false = true ↔ t.isRec = false ∧ S.Small s
-  | .v320 i k p e l => S.eta.getD s false = e ∧ (e = true → p = true ∧ b.types.length = 1 ∧ t.isRec = false) ∧ (p = true → S.Small s) ∧
+  | .v320 i k p e l => S.eta.getD s false = e ∧ (e = true → p = true ∧ t.isRec = false) ∧ (p = true → S.Small s) ∧
       (k = true → nf) ∧ (l = true → S.DataElim (e || k)) ∧
       (if i then ZeroIn S.lps S.level ∧ p = false ∧ l = false else S.ProofsIn Φ)
 

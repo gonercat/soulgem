@@ -39,10 +39,7 @@ noncomputable def void (c : Ctor) (fs : List M.V) : List M.V :=
 
 theorem void_take {c : Ctor} {fs : List M.V} {p : Nat} : void c (fs.take p) = (void c fs).take p := by
   refine List.ext_getElem? fun i => ?_
-  simp only [void, List.getElem?_mapIdx, List.getElem?_take]
-  by_cases h : i < p
-  · simp only [h, ite_true]
-  · simp only [h, ite_false, Option.map_none]
+  grind [void]
 
 section
 variable (I : Itp M) (v : Nat → Nat) (B : Block) (ρ : Nat → M.V)
@@ -52,7 +49,7 @@ def FamOK (Fs : List M.V) : Prop := Fs.length = B.fams.length ∧ ∀ (j : Nat) 
   B.fams[j]? = some f → Fs[j]? = some F → F ∈ piT I v ρ f.indices fun _ => U (B.level.eval v)
 
 abbrev FieldsSat (Fs : List M.V) (c : Ctor) (p : Nat) (fs : List M.V) : Prop :=
-  TelSat I v (ext ρ Fs) ((c.fields.take p).map (·.type)) fs
+  TelSat I v (pushes ρ Fs) ((c.fields.take p).map (·.type)) fs
 
 /-- What the rules for inductive types say about the model, at the parameters `ρ`. -/
 structure BlockSem : Prop where
@@ -60,22 +57,22 @@ structure BlockSem : Prop where
   idx : ∀ (j : Nat) (f : Family), B.fams[j]? = some f → TelTy I v ρ f.indices
   field : ∀ {j k p : Nat} {f : Family} {c : Ctor} {a : Field}, B.fams[j]? = some f → f.ctors[k]? = some c →
     c.fields[p]? = some a → ∀ {Fs fs : List M.V}, FamOK I v B ρ Fs → FieldsSat I v ρ Fs c p fs →
-    val I v a.type (ext (ext ρ Fs) fs) ∈ U (a.level.eval v)
+    val I v a.type (pushes (pushes ρ Fs) fs) ∈ U (a.level.eval v)
   level : ∀ {j k p : Nat} {f : Family} {c : Ctor} {a : Field}, B.fams[j]? = some f → f.ctors[k]? = some c →
     c.fields[p]? = some a → a.level.eval v ≤ M.N ∧ (B.level.eval v = 0 ∨ a.level.eval v ≤ B.level.eval v)
   fieldNone : ∀ {j k p : Nat} {f : Family} {c : Ctor} {a : Field}, B.fams[j]? = some f → f.ctors[k]? = some c →
     c.fields[p]? = some a → a.recur = none → ∃ A : Term,
     ∀ {Fs fs : List M.V}, FamOK I v B ρ Fs → FieldsSat I v ρ Fs c p fs →
-      val I v a.type (ext (ext ρ Fs) fs) = val I v A (ext ρ (void c fs))
+      val I v a.type (pushes (pushes ρ Fs) fs) = val I v A (pushes ρ (void c fs))
   fieldSome : ∀ {j k p : Nat} {f : Family} {c : Ctor} {a : Field} {γ : Tele} {j' : Nat} {is : List Term},
     B.fams[j]? = some f → f.ctors[k]? = some c → c.fields[p]? = some a → a.recur = some (γ, j', is) →
     j' < B.fams.length ∧
     ∀ {Fs fs : List M.V} {F : M.V} {fs' : List M.V}, FamOK I v B ρ Fs → FieldsSat I v ρ Fs c p fs → Fs[j']? = some F →
-      fs' = fs ∨ fs' = void c fs → val I v a.type (ext (ext ρ Fs) fs) =
-        piT I v (ext ρ fs') γ fun ys => aps F (is.map (val I v · (ext (ext ρ fs') ys)))
+      fs' = fs ∨ fs' = void c fs → val I v a.type (pushes (pushes ρ Fs) fs) =
+        piT I v (pushes ρ fs') γ fun ys => aps F (is.map (val I v · (pushes (pushes ρ fs') ys)))
   target : ∀ {j k : Nat} {f : Family} {c : Ctor}, B.fams[j]? = some f → f.ctors[k]? = some c →
     ∀ {Fs fs : List M.V}, FamOK I v B ρ Fs → FieldsSat I v ρ Fs c c.fields.length fs →
-      TelSat I v ρ f.indices (c.indices.map (val I v · (ext ρ fs)))
+      TelSat I v ρ f.indices (c.indices.map (val I v · (pushes ρ fs)))
 
 /-- `P j xs y`: the `j`-th family has the element `y` at the indices `xs`. -/
 abbrev Fam (M : Model.{u}) := Nat → List M.V → M.V → Prop
@@ -93,7 +90,7 @@ structure Rule (P : Fam M) (j k : Nat) (f : Family) (c : Ctor) (fs xs : List M.V
   fam : B.fams[j]? = some f
   ctor : f.ctors[k]? = some c
   fields : FieldsSat I v ρ (famVals I v B ρ P) c c.fields.length fs
-  idx : xs = c.indices.map (val I v · (ext ρ fs))
+  idx : xs = c.indices.map (val I v · (pushes ρ fs))
   val : t = ctorVal v B k fs
 
 def Pre (P : Fam M) : Prop := ∀ j k f c fs xs t, Rule I v B ρ P j k f c fs xs t → P j xs t
@@ -137,16 +134,16 @@ variable {j k p : Nat} {f : Family} {c : Ctor} {a : Field} (hf : B.fams[j]? = so
 include hf hc ha
 
 theorem field_Ty {Fs fs : List M.V} (hF : FamOK I v B ρ Fs) (hs : FieldsSat I v ρ Fs c p fs) :
-    Ty (val I v a.type (ext (ext ρ Fs) fs)) := U_Ty (h.level hf hc ha).1 (h.field hf hc ha hF hs)
+    Ty (val I v a.type (pushes (pushes ρ Fs) fs)) := U_Ty (h.level hf hc ha).1 (h.field hf hc ha hF hs)
 
 /-- The elements of a recursive field are functions into the family. -/
 theorem rec_field {γ : Tele} {j' : Nat} {is : List Term} (hr : a.recur = some (γ, j', is)) :
     ∃ f', B.fams[j']? = some f' ∧ ∀ {P : Fam M}, Good I v B ρ P → ∀ {fs : List M.V},
       FieldsSat I v ρ (famVals I v B ρ P) c p fs → ∀ {fs' : List M.V}, fs' = fs ∨ fs' = void c fs → ∀ {x : M.V},
-      x ∈ val I v a.type (ext (ext ρ (famVals I v B ρ P)) fs) →
-      TelTy I v (ext ρ fs') γ ∧ lamT I v (ext ρ fs') γ (aps x) = x ∧ ∀ ys, TelSat I v (ext ρ fs') γ ys →
-        TelSat I v ρ f'.indices (is.map (val I v · (ext (ext ρ fs') ys))) ∧
-        P j' (is.map (val I v · (ext (ext ρ fs') ys))) (aps x ys) := by
+      x ∈ val I v a.type (pushes (pushes ρ (famVals I v B ρ P)) fs) →
+      TelTy I v (pushes ρ fs') γ ∧ lamT I v (pushes ρ fs') γ (aps x) = x ∧ ∀ ys, TelSat I v (pushes ρ fs') γ ys →
+        TelSat I v ρ f'.indices (is.map (val I v · (pushes (pushes ρ fs') ys))) ∧
+        P j' (is.map (val I v · (pushes (pushes ρ fs') ys))) (aps x ys) := by
   obtain ⟨hj, h2⟩ := h.fieldSome hf hc ha hr
   have hf' := List.getElem?_eq_getElem hj
   refine ⟨_, hf', fun {P} hP {fs} hs {fs'} e {x} hx => ?_⟩
@@ -158,10 +155,10 @@ theorem rec_field {γ : Tele} {j' : Nat} {is : List Term} (hr : a.recur = some (
 
 theorem rec_field_mem {γ : Tele} {j' : Nat} {is : List Term} (hr : a.recur = some (γ, j', is)) {f' : Family}
     (hf' : B.fams[j']? = some f') {P : Fam M} (hP : Good I v B ρ P) {fs : List M.V}
-    (hs : FieldsSat I v ρ (famVals I v B ρ P) c p fs) {fs' : List M.V} (he : fs' = fs ∨ fs' = void c fs) (hγ : TelTy I v (ext ρ fs') γ) {g : List M.V → M.V}
-    (hg : ∀ ys, TelSat I v (ext ρ fs') γ ys → TelSat I v ρ f'.indices (is.map (val I v · (ext (ext ρ fs') ys))) ∧
-        P j' (is.map (val I v · (ext (ext ρ fs') ys))) (g ys)) :
-    lamT I v (ext ρ fs') γ g ∈ val I v a.type (ext (ext ρ (famVals I v B ρ P)) fs) := by
+    (hs : FieldsSat I v ρ (famVals I v B ρ P) c p fs) {fs' : List M.V} (he : fs' = fs ∨ fs' = void c fs) (hγ : TelTy I v (pushes ρ fs') γ) {g : List M.V → M.V}
+    (hg : ∀ ys, TelSat I v (pushes ρ fs') γ ys → TelSat I v ρ f'.indices (is.map (val I v · (pushes (pushes ρ fs') ys))) ∧
+        P j' (is.map (val I v · (pushes (pushes ρ fs') ys))) (g ys)) :
+    lamT I v (pushes ρ fs') γ g ∈ val I v a.type (pushes (pushes ρ (famVals I v B ρ P)) fs) := by
   obtain ⟨hj, h2⟩ := h.fieldSome hf hc ha hr
   rw [h2 (famOK_famVals h hP) hs (famVals_get hf') he]
   refine lamT_mem hγ (fun ys hy => ?_) fun ys hy => ?_ <;> rw [aps_fam h hP hf' (hg ys hy).1]
@@ -172,14 +169,10 @@ end
 omit h in
 theorem fieldsSat_iff {Fs : List M.V} {c : Ctor} {p : Nat} {fs : List M.V} (hp : p ≤ c.fields.length) :
     FieldsSat I v ρ Fs c p fs ↔ fs.length = p ∧ ∀ i a x, i < p → c.fields[i]? = some a → fs[i]? = some x →
-      x ∈ val I v a.type (ext (ext ρ Fs) (fs.take i)) := by
+      x ∈ val I v a.type (pushes (pushes ρ Fs) (fs.take i)) := by
   refine telSat_iff.trans (and_congr (by simp [Nat.min_eq_left hp]) ⟨fun h i a x hi ha hx => ?_, fun h i A x hA hx => ?_⟩)
   · exact h i a.type x (by simp [hi, ha]) hx
-  · simp only [List.getElem?_map, List.getElem?_take, Option.map_eq_some_iff] at hA
-    obtain ⟨a, ha, rfl⟩ := hA
-    split at ha
-    · exact h i a x ‹_› ha hx
-    · cases ha
+  grind
 
 omit h in
 theorem FieldsSat.take {Fs : List M.V} {c : Ctor} {p q : Nat} {fs : List M.V} (hs : FieldsSat I v ρ Fs c p fs)
@@ -192,12 +185,11 @@ theorem fieldsSat_transfer {j k : Nat} {f : Family} {c : Ctor} (hf : B.fams[j]? 
     (hc : f.ctors[k]? = some c) {P Q : Fam M} (hP : Good I v B ρ P) (hQ : Good I v B ρ Q) {fs : List M.V}
     (hs : FieldsSat I v ρ (famVals I v B ρ P) c c.fields.length fs)
     (hr : ∀ p a γ j' is x, c.fields[p]? = some a → a.recur = some (γ, j', is) → fs[p]? = some x →
-      ∀ ys, TelSat I v (ext ρ (fs.take p)) γ ys → P j' (is.map (val I v · (ext (ext ρ (fs.take p)) ys))) (aps x ys) →
-        Q j' (is.map (val I v · (ext (ext ρ (fs.take p)) ys))) (aps x ys)) :
+      ∀ ys, TelSat I v (pushes ρ (fs.take p)) γ ys → P j' (is.map (val I v · (pushes (pushes ρ (fs.take p)) ys))) (aps x ys) →
+        Q j' (is.map (val I v · (pushes (pushes ρ (fs.take p)) ys))) (aps x ys)) :
     FieldsSat I v ρ (famVals I v B ρ Q) c c.fields.length fs := by
   suffices ∀ p, p ≤ c.fields.length → FieldsSat I v ρ (famVals I v B ρ Q) c p (fs.take p) by
-    have h1 := this _ (Nat.le_refl _)
-    rwa [List.take_of_length_le (Nat.le_of_eq ((fieldsSat_iff (Nat.le_refl _)).1 hs).1)] at h1
+    grind [fieldsSat_iff]
   obtain ⟨hl, hs'⟩ := (fieldsSat_iff (Nat.le_refl _)).1 hs
   intro p hp
   induction p with
@@ -208,22 +200,17 @@ theorem fieldsSat_transfer {j k : Nat} {f : Family} {c : Ctor} (hf : B.fams[j]? 
     rw [List.getElem?_take, ite_eq_left hi] at hx
     rw [List.take_take, Nat.min_eq_left (by omega)]
     by_cases hip : i < p
-    · have := ((fieldsSat_iff (by omega)).1 ih).2 i a x hip ha (by rw [List.getElem?_take, ite_eq_left hip]; exact hx)
-      rwa [List.take_take, Nat.min_eq_left (by omega)] at this
+    · grind [fieldsSat_iff]
     · obtain rfl : i = p := by omega
       have h1 := hs' i a x hp ha hx
       have hsp := FieldsSat.take hs (Nat.le_of_lt hp)
       match hrec : a.recur with
       | none =>
-        obtain ⟨A, h2⟩ := h.fieldNone hf hc ha hrec
-        rw [h2 (famOK_famVals h hP) hsp] at h1
-        rwa [h2 (famOK_famVals h hQ) ih]
+        grind [BlockSem.fieldNone, famOK_famVals]
       | some (γ, j', is) =>
         obtain ⟨f', hf', h2⟩ := rec_field h hf hc ha hrec
         obtain ⟨h3, h4, h5⟩ := h2 hP hsp (.inl rfl) h1
-        rw [← h4]
-        exact rec_field_mem h hf hc ha hrec hf' hQ ih (.inl rfl) h3 fun ys hy =>
-          ⟨(h5 ys hy).1, hr i a γ j' is x ha hrec hx ys hy (h5 ys hy).2⟩
+        grind [rec_field_mem]
 
 theorem Good.sub {P Q : Fam M} (hP : Good I v B ρ P) (hQ : ∀ j xs t, Q j xs t → P j xs t) : Good I v B ρ Q := by
   intro j f hf xs hx
@@ -255,26 +242,19 @@ omit h in
 /-- The fields with the element of `Unit` at the end of each recursive one. -/
 noncomputable def blank (c : Ctor) (fs : List M.V) : List M.V :=
   fs.mapIdx fun p x => match (c.fields[p]?).bind (·.recur) with
-    | some (γ, _, _) => lamT I v (ext ρ (void c (fs.take p))) γ fun _ => data 0 []
+    | some (γ, _, _) => lamT I v (pushes ρ (void c (fs.take p))) γ fun _ => data 0 []
     | none => x
 
 omit h in
 theorem blank_take {c : Ctor} {fs : List M.V} {p : Nat} : blank I v ρ c (fs.take p) = (blank I v ρ c fs).take p := by
   refine List.ext_getElem? fun i => ?_
-  simp only [blank, List.getElem?_mapIdx, List.getElem?_take]
-  by_cases h : i < p
-  · simp only [h, ite_true, List.take_take, Nat.min_eq_left (Nat.le_of_lt h)]
-  · simp only [h, ite_false, Option.map_none]
+  grind [blank]
 
 omit h in
 theorem void_blank {c : Ctor} {fs : List M.V} : void c (blank I v ρ c fs) = void c fs := by
   refine List.ext_getElem? fun i => ?_
   simp only [void, blank, List.getElem?_mapIdx, Option.map_map]
-  refine congrFun (congrArg _ (funext fun x => ?_)) _
-  simp only [Function.comp]
-  match (c.fields[i]?).bind (·.recur) with
-  | none => rfl
-  | some _ => rfl
+  grind
 
 theorem blank_sat {m : Nat} (hm : B.level.eval v = m + 1) {j k : Nat} {f : Family} {c : Ctor}
     (hf : B.fams[j]? = some f) (hc : f.ctors[k]? = some c) {P : Fam M} (hP : Good I v B ρ P) {p : Nat}
@@ -290,19 +270,14 @@ theorem blank_sat {m : Nat} (hm : B.level.eval v = m + 1) {j k : Nat} {f : Famil
     refine (fieldsSat_iff hp).2 ⟨by rw [blank, List.length_mapIdx, hl], fun i a x hi ha hx => ?_⟩
     rw [← blank_take]
     by_cases hip : i < p
-    · have := ((fieldsSat_iff (by omega)).1 ih).2 i a x hip ha
-        (by rw [blank_take, List.getElem?_take, ite_eq_left hip]; exact hx)
-      rwa [← blank_take, List.take_take, Nat.min_eq_left (by omega)] at this
+    · grind [fieldsSat_iff, blank_take]
     · obtain rfl : i = p := by omega
       simp only [blank, List.getElem?_mapIdx, Option.map_eq_some_iff, ha, Option.bind_some] at hx
       obtain ⟨y, hy, rfl⟩ := hx
       have h1 := hs' i a y hi ha hy
       match hrec : a.recur with
       | none =>
-        obtain ⟨A, h3⟩ := h.fieldNone hf hc ha hrec
-        rw [h3 (famOK_famVals h hP) hsp] at h1
-        rw [h3 (famOK_famVals h h2) ih, void_blank]
-        exact h1
+        grind [BlockSem.fieldNone, famOK_famVals, void_blank]
       | some (γ, j', is) =>
         obtain ⟨f', hf', h3⟩ := rec_field h hf hc ha hrec
         obtain ⟨h4, h5, h6⟩ := h3 hP hsp (.inr rfl) h1
@@ -313,7 +288,7 @@ theorem blank_sat {m : Nat} (hm : B.level.eval v = m + 1) {j k : Nat} {f : Famil
 def Data (I : Itp M) (v : Nat → Nat) (B : Block) (ρ : Nat → M.V) (z : M.V) : Prop :=
   ∃ (j k p : Nat) (f : Family) (c : Ctor) (a : Field) (fs : List M.V), B.fams[j]? = some f ∧ f.ctors[k]? = some c ∧ c.fields[p]? = some a ∧
     FieldsSat I v ρ (famVals I v B ρ (Unit M)) c p fs ∧
-    ∃ X ∈ val I v a.type (ext (ext ρ (famVals I v B ρ (Unit M))) fs), z ∈ᵣ X
+    ∃ X ∈ val I v a.type (pushes (pushes ρ (famVals I v B ρ (Unit M))) fs), z ∈ᵣ X
 
 omit h in
 theorem small_lookup {n : Nat} (hn : n ≤ M.N) {α : Type} {o : Option α} {C : α → M.V → Prop}
@@ -328,12 +303,12 @@ theorem small_data {m : Nat} (hm : B.level.eval v = m + 1) : Small m (Data I v B
   have hF := famOK_famVals h (good_unit h hm)
   have h1 : Small m fun z => ∃ (j : Nat) (f : Family), B.fams[j]? = some f ∧ ∃ (k : Nat) (c : Ctor), f.ctors[k]? = some c ∧
       ∃ (p : Nat) (a : Field), c.fields[p]? = some a ∧ ∃ fs, FieldsSat I v ρ (famVals I v B ρ (Unit M)) c p fs ∧
-        ∃ X ∈ val I v a.type (ext (ext ρ (famVals I v B ρ (Unit M))) fs), z ∈ᵣ X := by
+        ∃ X ∈ val I v a.type (pushes (pushes ρ (famVals I v B ρ (Unit M))) fs), z ∈ᵣ X := by
     refine Raw.small_iUnion hn fun j => small_lookup hn fun f hf => Raw.small_iUnion hn fun k => small_lookup hn fun c hc =>
       Raw.small_iUnion hn fun p => small_lookup hn fun a ha => ?_
     have hW {q : Nat} {b : Field} (hb : c.fields[q]? = some b) {fs : List M.V}
         (hs : FieldsSat I v ρ (famVals I v B ρ (Unit M)) c q fs) :
-        val I v b.type (ext (ext ρ (famVals I v B ρ (Unit M))) fs) ∈ᵣ M.W m := by
+        val I v b.type (pushes (pushes ρ (famVals I v B ρ (Unit M))) fs) ∈ᵣ M.W m := by
       obtain ⟨h1, h2⟩ := h.level hf hc hb
       exact U_sub_W (by omega) (by omega) (h.field hf hc hb hF hs)
     refine small_tel hn (fun Δ₁ A Δ₂ xs hΔ hx => ?_) fun fs hs => Raw.small_bUnion hn (Raw.small_El hn (hW ha hs)).coll_mem (F := fun X z => z ∈ᵣ X)
@@ -345,9 +320,7 @@ theorem small_data {m : Nat} (hm : B.level.eval v = m + 1) : Small m (Data I v B
     · rename_i hq
       refine hW hb ?_
       have h3 : ((c.fields.take p).map (·.type)).take Δ₁.length = Δ₁ := by simp [hΔ]
-      rw [← List.map_take, List.take_take, Nat.min_eq_left (Nat.le_of_lt hq)] at h3
-      show TelSat I v _ _ xs
-      rwa [h3]
+      grind
     · cases hb
   refine h1.sub hn ?_
   rintro z ⟨j, k, p, f, c, a, fs, hf, hc, ha, hs, X, hX, hz⟩
@@ -439,7 +412,7 @@ theorem good_ind : Good I v B ρ (Ind I v B ρ) :=
 theorem ind_induction {Q : Fam M}
     (hQ : ∀ {j k f c fs xs t}, Rule I v B ρ (Ind I v B ρ) j k f c fs xs t →
       (∀ p a γ j' is x, c.fields[p]? = some a → a.recur = some (γ, j', is) → fs[p]? = some x →
-        ∀ ys, TelSat I v (ext ρ (fs.take p)) γ ys → Q j' (is.map (val I v · (ext (ext ρ (fs.take p)) ys))) (aps x ys)) →
+        ∀ ys, TelSat I v (pushes ρ (fs.take p)) γ ys → Q j' (is.map (val I v · (pushes (pushes ρ (fs.take p)) ys))) (aps x ys)) →
       Q j xs t) {j xs t} (ht : Ind I v B ρ j xs t) : Q j xs t := by
   let P : Fam M := fun j xs t => Ind I v B ρ j xs t ∧ Q j xs t
   have hG := good_ind h

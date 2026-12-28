@@ -17,22 +17,6 @@ open Model
 
 universe u
 
-theorem mentions_subst {Ts : List Name} {t : Term} {σ : Nat → Term} {i : Nat} (h : t.hasVar i = true)
-    (hi : (σ i).Mentions Ts) : (t.subst σ).Mentions Ts := by
-  induction t generalizing σ i with
-  | var j => rw [Term.hasVar, beq_iff_eq] at h; exact h ▸ hi
-  | sort | const | lit => cases h
-  | app a b iha ihb =>
-    rw [Term.hasVar, Bool.or_eq_true] at h
-    exact h.imp (iha · hi) (ihb · hi)
-  | lam a b iha ihb | pi a b iha ihb =>
-    rw [Term.hasVar, Bool.or_eq_true] at h
-    exact h.imp (iha · hi) fun h => ihb (i := i + 1) h (TE.mentions_shift hi)
-  | letE a e b iha ihe ihb =>
-    rw [Term.hasVar, Bool.or_eq_true, Bool.or_eq_true, or_assoc] at h
-    exact h.imp (iha · hi) (Or.imp (ihe · hi) fun h => ihb (i := i + 1) h (TE.mentions_shift hi))
-  | proj _ _ _ ih => exact .inr (ih h hi)
-
 section
 variable {E : Env} {B : Block} {o : Bool} (hB : B.OK o E)
 include hB
@@ -52,8 +36,7 @@ theorem nested_nil {f : Family} (hf : B.own = [f]) (h : ∀ c ∈ f.ctors, ∀ a
     obtain ⟨⟨ho', _⟩, f'', hf'', hocc⟩ := hr
     have hk := List.mk_mem_zipIdx_iff_getElem?.1 hk
     have ef : f'' = f := by
-      rw [Block.fams, hf] at hf''
-      simpa using hf''
+      grind [Block.fams]
     subst ef
     simp only [Block.occursIn, List.any_eq_true] at hocc
     obtain ⟨c, hc, ⟨a, p⟩, ha, hv⟩ := hocc
@@ -62,12 +45,12 @@ theorem nested_nil {f : Family} (hf : B.own = [f]) (h : ∀ c ∈ f.ctors, ∀ a
     refine ⟨f'', by rw [Block.fams, hf]; exact .head _, c, hc, B.close p a.type, ?_, ?_⟩
     · exact List.mem_of_getElem? (i := p) (by simp only [Block.types, List.getElem?_mapIdx, ha, Option.map_some])
     · have hkl := (List.getElem?_eq_some_iff.1 hk).1
-      refine mentions_subst hv ?_
+      refine Term.mentions_subst.2 (.inr ⟨_, hv, ?_⟩)
       dsimp only
       rw [ite_eq_right (by omega), show B.fams.length - 1 - (p + (B.fams.length - 1 - k) - p) = k by omega, hk]
       dsimp only
       rw [ite_eq_left (by omega)]
-      refine TE.mentions_shift ?_
+      refine Term.mentions_shift.2 ?_
       rw [Family.at, ho', ho]
       obtain ⟨D, hD, hm⟩ := hN.mentions
       have : ∀ (t : Term), (t.apps Ds).Mentions B.names := by
@@ -148,8 +131,8 @@ theorem det_prop (hd : ∀ f ∈ B.fams, f.ctors.length ≤ 1 ∧ ∀ c ∈ f.ct
   rcases h2 c (List.mem_of_getElem? hr.2) p _ ha with h5 | h5
   · rw [field_proof h hr ha h5 (List.getElem?_eq_getElem h3), field_proof h hr' ha h5 (List.getElem?_eq_getElem h4)]
   · have h6 := List.map_inj_left.1 (hr.4.symm.trans hr'.4) _ h5
-    have e := ext_get (ρ := ρ) (xs := fs) h3
-    have e' := ext_get (ρ := ρ) (xs := fs') h4
+    have e := pushes_getElem (σ := ρ) (as := fs) h3
+    have e' := pushes_getElem (σ := ρ) (as := fs') h4
     rw [hl] at e; rw [hl'] at e'
     exact e.symm.trans (h6.trans e')
 
@@ -162,19 +145,18 @@ theorem det_of_ok : Det I v B ρ := by
       · have hn : B.nested = [] := nested_nil hB hf fun c hc a ha => by
           rcases h1 with h1 | h1 | ⟨_, c', h1, h2⟩
           · rw [h1] at hc; cases hc
-          · exact .inl (Block.eta_wide (hB.eta f (hf ▸ .head _) h1)).2
+          · exact .inl (hB.eta f (hf ▸ .head _) h1).2
           · rw [h1] at hc; cases List.mem_singleton.1 hc; exact .inr h2
         have hF : B.fams = [f] := by rw [Block.fams, hf, hn]; rfl
         rw [hF]; intro f' hf'; cases List.mem_singleton.1 hf'
         rcases h1 with h1 | h1 | ⟨_, c₁, h1, h2⟩
         · rw [h1]; exact ⟨Nat.zero_le _, nofun⟩
-        · have he := Block.eta_wide (hB.eta f (hf ▸ .head _) h1)
+        · have he := hB.eta f (hf ▸ .head _) h1
           have hp := hB.proj f (hf ▸ .head _) he.1
           refine ⟨Nat.le_of_eq hp.1, fun c hc p a ha => ?_⟩
           obtain ⟨k, hk⟩ := List.getElem?_of_mem hc
           exact .inl (level_zero hB hp.2.2 h0 (j := 0) (by rw [hF]; rfl) hk ha)
-        · rw [h1]; refine ⟨Nat.le_refl _, fun c hc p a ha => ?_⟩
-          cases List.mem_singleton.1 hc; rw [h2] at ha; cases ha
+        grind
       · rw [Block.fams, hf, hn]; intro f' hf'; cases List.mem_singleton.1 hf'
         exact ⟨h1, fun c hc p a ha => (h2 c hc p a ha).imp (· v) id⟩
     · refine .inr fun {j k k' f₁ f₂ c c' fs fs' xs t} hr hr' => ?_

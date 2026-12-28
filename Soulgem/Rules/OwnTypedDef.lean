@@ -86,7 +86,7 @@ recursive, and `l` holds if a recursor has one level parameter more than the typ
 def FlagsOK (t : IndType) (f : Family) : Prop :=
   match t.flags with
   | .v320 i k p e l => f.hasEta = e ∧ f.hasProj = p ∧ B.largeElim = l ∧
-    (e = true → p = true ∧ b.types.length = 1 ∧ t.isRec = false) ∧
+    (e = true → p = true ∧ t.isRec = false) ∧
     (p = true → f.ctors.length = 1 ∧ f.indices = [] ∧ ∀ c ∈ f.ctors, ∀ a ∈ c.fields, a.level.LE B.level) ∧
     (k = true → B.KLike f) ∧
     (l = true → B.level.NeverProp ∨ B.own.length = 1 ∧ B.nested = [] ∧ (f.ctors = [] ∨ f.ctors.length = 1 ∧ (e || k) = true)) ∧

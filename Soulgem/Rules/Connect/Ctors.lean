@@ -36,9 +36,7 @@ theorem fams_get {p : Nat} {f : Family} (h : (blockOf Φ r S F).fams[p]? = some 
   have hl : (ownFams Φ r S F).length = r.types.length := by simp [ownFams]
   simp only [Block.fams, blockOf] at h
   by_cases hp : p < r.types.length
-  · rw [List.getElem?_append_left (hl ▸ hp)] at h
-    simp only [ownFams, List.getElem?_mapIdx, List.getElem?_eq_getElem hp, Option.map_some, Option.some.injEq] at h
-    exact ⟨_, _, _, _, classes_own hp, h.symm⟩
+  · grind [ownFams, classes_own]
   · rw [List.getElem?_append_right (by omega), hl] at h
     simp only [nestedFams, List.getElem?_map, List.getElem?_drop, List.getElem?_zipIdx, Option.map_map, Option.map_eq_some_iff] at h
     obtain ⟨k, h1, rfl⟩ := h
@@ -78,29 +76,23 @@ theorem ctorCtx_eq {C : DCtor} {p i : Nat} {q : Soulgem.Ctor} {f : Nat} :
       simp only [List.getElem?_mapIdx, Cxt.trees, Cxt.types, List.map_map, List.getElem?_map, List.getElem?_zipIdx, Nat.zero_add]
       cases h : (blockOf Φ r S F).fams[j]? with
       | none =>
-        have : F.own[j]? = none := by rw [List.getElem?_eq_none_iff, ← fams_length H]; exact List.getElem?_eq_none_iff.1 h
-        simp [this]
+        grind [fams_length]
       | some f =>
         obtain ⟨A, h1, h2⟩ := famType_eq H h
         simp [h1, h2, tm_lift]
   · refine List.ext_getElem? fun j => ?_
-    simp only [List.getElem?_map, List.getElem?_take, ctorOf, List.getElem?_mapIdx]
-    split <;> cases C.fields[j]? <;> simp
+    grind [ctorOf]
 
 theorem ctor_get {p : Nat} {k : Nat × Nat} (hk : (S.classes Φ r)[p]? = some k) {o a e} {C : LeanRules.Ctor} (hC : C ∈ (famOf Φ r S F o a e p k).ctors) :
     ∃ i q G, (S.ctorsAt Φ r k)[i]? = some q ∧ DGroup.ctor ⟨F.own, F.ctors⟩ p i = some G ∧ C = ctorOf r F p i q G := by
   obtain ⟨i, hi, rfl⟩ := List.mem_mapIdx.1 hC
   obtain ⟨Cs, h1, h2⟩ := H.flat.nctors p k hk
-  have h3 : DGroup.ctor ⟨F.own, F.ctors⟩ p i = some (Cs[i]'(h2 ▸ hi)) := by simp [DGroup.ctor, h1, h2 ▸ hi]
-  exact ⟨i, _, _, List.getElem?_eq_getElem hi, h3, by rw [h3]; rfl⟩
+  grind [DGroup.ctor]
 
 end
 
 theorem role_append {Δ Ε : Cxt} {i : Nat} : Cxt.role (Δ ++ Ε) i = if i < Ε.length then Ε.role i else Δ.role (i - Ε.length) := by
-  simp only [Cxt.role, List.reverse_append]
-  split
-  · next h => rw [List.getElem?_append_left (by simpa using h)]
-  · next h => rw [List.getElem?_append_right (by simpa using h)]; simp
+  grind [Cxt.role]
 
 theorem fields_length {C : DCtor} {φ : List DForm} (h : φ.length = C.fields.length) {f : Nat} (hf : f ≤ C.fields.length) : (Cxt.fields C φ f).length = f := by
   simp [Cxt.fields, h, Nat.min_eq_left hf]
@@ -109,26 +101,19 @@ theorem base_roles {C : DCtor} {φ : List DForm} (h : φ.length = C.fields.lengt
     Roles F.own.length f (F.base ++ Cxt.fields C φ f) := by
   have hl := fields_length h hf
   have ho : (Cxt.types 0 F.own).length = F.own.length := by simp [Cxt.types]
-  have ht : ∀ i, i < F.own.length → Cxt.role (Cxt.types 0 F.own) i = some (.type (0, F.own.length - 1 - i)) := fun i hi => by
-    rw [Cxt.role, List.getElem?_reverse (by simpa [ho] using hi), ho]
-    simp [Cxt.types, List.getElem?_zipIdx, show F.own.length - 1 - i < F.own.length by omega]
+  have ht : ∀ i, i < F.own.length → Cxt.role (Cxt.types 0 F.own) i = some (.type (0, F.own.length - 1 - i)) := by grind [Cxt.role, Cxt.types]
   constructor
-  · intro i h1 h2
-    rw [role_append, hl, ite_eq_right (show ¬ i < f by omega), DSkel.base, role_append, ho, ite_eq_left (show i - f < F.own.length by omega), ht _ (by omega)]
+  · grind [role_append, DSkel.base]
   · intro i k hi
     rw [role_append, hl] at hi
     split at hi
     · simp only [Cxt.role, Option.map_eq_some_iff] at hi
       obtain ⟨x, h1, h2⟩ := hi
       have h3 := List.mem_of_mem_take (List.mem_reverse.1 (List.mem_of_getElem? h1))
-      obtain ⟨y, -, rfl⟩ := List.mem_map.1 h3
-      dsimp only at h2; split at h2 <;> cases h2
+      grind
     · rw [DSkel.base, role_append, ho] at hi
       split at hi
-      · next h1 h2 =>
-        rw [ht _ h2] at hi
-        cases hi
-        exact ⟨rfl, by simp only; omega, by simp only; omega⟩
+      · grind
       · simp only [Cxt.role, Option.map_eq_some_iff] at hi
         obtain ⟨x, h1, h2⟩ := hi
         obtain ⟨y, -, rfl⟩ := List.mem_map.1 (List.mem_reverse.1 (List.mem_of_getElem? h1))
@@ -147,22 +132,13 @@ theorem levelOK {ps : List Name} {l b : RawLevel} (hl : l.levelsIn ps) (hb : b.l
   · rw [lv_at, h]; rfl
   · rw [lv_at, lv_at]; exact h _
 
-/-- A form without recursion: the field's type reads no variable of a type. -/
-theorem form_none (K : Books E) {ps : List Name} {m : Nat} {F : Nat → Nat → Option Tree} {o} : ∀ {φ : DForm} {d e : Nat} {Δ : Cxt} {t : Tree}, Roles m d Δ →
-    φ.Holds (rules Φ E) D ps (selfLevels ps) F o e Δ t → formOf ps m d φ = none →
-    ∃ A : Term, DefEq E ps.length (ctxOf ps (Δ.map Prod.fst)) (tm ps t) (A.shift m d)
-  | .const, _, _, _, _, hR, h, _ => form_const hR h
-  | .recur .., _, _, _, _, _, _, h => by cases h
-  | .pi A φ, d, e, Δ, t, hR, ⟨b, h1, h2, h3⟩, h => by
-    simp only [formOf, Option.map_eq_none_iff] at h
-    obtain ⟨B, h4⟩ := form_none K (hR.snoc (A := A) (ρ := .plain) (fun _ => nofun)) h3 h
-    have e1 := lower_shift (ps := ps) (hR.free (fun _ h => h) h2)
-    obtain ⟨l, -, h5⟩ := h1.sort
-    obtain ⟨⟨_, hA⟩, _, hB⟩ := pi_inv' h5 rfl
-    refine ⟨.pi (lower m d (tm ps A)) B, .trans h1.eq ?_⟩
-    simp only [Term.shift, e1]
-    refine .pi hA (.refl hA) hB ?_
-    have := h4
-    rwa [List.map_append, List.map_cons, List.map_nil, ctxOf_snoc] at this
+/-- The target of a constructor in the second block, over a variable for each family. -/
+theorem target_eq {Y : Judgements Φ} (H : Delivered Y D c r S F Ms Gs) {p i : Nat} {q : Soulgem.Ctor} {G : DCtor} (hG : DGroup.ctor ⟨F.own, F.ctors⟩ p i = some G) :
+    (blockOf Φ r S F).occurrence G.fields.length ([]) p (ctorOf r F p i q G).indices = tm r.params ((Tree.bvar (G.fields.length + (F.own.length - 1 - p))).apps G.targets) := by
+  obtain ⟨φ, -, h6, -, h7⟩ := H.flatGroups.own p i G hG
+  have hR := base_roles (F := F) (C := G) h6 (Nat.le_refl _)
+  rw [Block.occurrence, fams_length H, tm_apps]
+  simp only [Tele.shift, List.mapIdx_nil, pis, List.foldr_nil, List.length_nil, Nat.zero_add, Nat.add_zero, ctorOf, List.map_map, tm]
+  exact congrArg _ (List.map_congr_left fun t ht => lower_shift (hR.free (fun _ h => h) (h7 t ht).2))
 
 end Soulgem.Conn

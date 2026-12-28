@@ -53,8 +53,7 @@ theorem tr_close {σ : List (Nat × Tree)} {v : Nat × Tree → Term} (hv : ∀ 
     · next h1 => simp only [tr, h1, if_true, tm]
     · next h1 =>
       have h2 : i - d < σ.length := by have := h i rfl; omega
-      simp only [atomAt, List.getElem?_eq_getElem h2, tr, tm, hv _ _ (List.getElem?_eq_getElem h2), Term.shift]
-      simp; omega
+      grind [atomAt, tr, tm, Term.shift]
   | sort l => intro d _ _ h; exact congrArg Term.sort (lev_name h)
   | const c ls => intro d _ _ h; exact congrArg (Term.const c) (List.map_congr_left fun l hl => lev_name (List.all_eq_true.1 h l hl))
   | app a b h1 h2 =>
@@ -101,8 +100,7 @@ theorem IsAt.tm_val (h : IsAt V M ps w Γ) (ht : Below ps Γ t) : w.tm (val ps �
 
 theorem IsAt.judge (h : IsAt V M ps w Γ) {a b T : Term} (hj : J w.at_.E w.at_.n w.at_.Γ a b T) :
     J (TE.sg H M V) ps.length (Γ.map (tm ps)).reverse a b T := by
-  have e : w.at_.E = TE.sg H M V := by show TE.sg H w.at_.M w.at_.V = _; rw [h.env, h.budget]
-  rwa [e, h.univs, h.ctx] at hj
+  grind [env, budget, univs, ctx]
 
 theorem IsAt.fresh_val (h : IsAt V M ps w Γ) (ht : t.atoms = ∅) : ∀ y ∈ (val ps Γ t).atoms, y.1 < Γ.length := by
   intro y hy

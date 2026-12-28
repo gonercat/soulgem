@@ -47,11 +47,12 @@ inductive Col
   | wm | cu | pt                     -- loader: marks of a worker, first bytes of the runs, their first numbers, five each
   | xb | dp                          -- of a name, the greatest depth less one of a level argument; of a level, its depth
   | lz                               -- 128 places of the tables of levels: one of them was written
+  | z4 | z8                          -- scratch of the loader and the search; no invariant speaks of it
   deriving DecidableEq
 
 def Col.size : Col → Nat
   | tx | nb | ou | xb | dp | lz => 2 ^ 8
-  | xw | nd | pr | cx | gl | tc | eq | gp | rp | ln | la | lp | lq | rl | lm | lk | xg | xe | cu => 2 ^ 64
+  | xw | nd | pr | cx | gl | tc | eq | gp | rp | ln | la | lp | lq | rl | lm | lk | xg | xe | cu | z8 => 2 ^ 64
   | _ => 2 ^ 32
 
 abbrev Mem := Col → Nat → Nat
@@ -61,6 +62,9 @@ def rd (m : Mem) (c : Col) (i : Nat) : Nat := m c (i % 2 ^ 32) % c.size
 
 def wr (m : Mem) (c : Col) (i v : Nat) : Mem :=
   fun c' j => if c' = c ∧ j = i % 2 ^ 32 then v else m c' j
+
+/-- A cell of `tx` behind the text: how often the largest table of values is halved for this process. -/
+def tight : Nat := 2 ^ 28 - 1
 
 /-- `k` bytes of the text as one number; only the first address is reduced. -/
 def word (m : Mem) (i : Nat) : Nat → Nat
@@ -105,7 +109,7 @@ inductive Fn
   | eqsame | eqrow | eqgrow | eqstart | eqpush | eqgo | eqclose | eqcong | eqproof | eqbind | eqext | eqstruct | eqone | eqgoal | eqfun
   | dom | cod | isproof | structof
   | record | mark | see | base
-  | readnum | readnums | readmany | readtext | readgap | readpass
+  | readnum | readnums | readmany | readtext | readgap | readpass | readname | readlevel | readterm
   | read | report | gate
   | lval | lbelow | lunless | leqv | lle | lmake | lnode | linst | levmiss | self | inst | lrow | make
   | mac | recipe | dig | place | ncmp | natop | dgnum | litnum | qsearch | fewer | natcall | natcon | litfield | litcall | plug | numof | near
@@ -113,6 +117,7 @@ inductive Fn
   | nodes | more | morelev | note | bcmp | benv | bclear | bstep | bform | bgroup | bplace | bcont | bblock
   | crew | runs | cut | size | last | owed | fin | cover | put | again | recrows | top | nconv
   | say | digit | spell | typ | fits | same | isword | tell | can | typing
+  | own (n : Nat)                    -- procedures of the loader and the search
   deriving DecidableEq
 
 inductive Stmt
@@ -358,6 +363,27 @@ theorem wp_calls {J : Mem → Prop} {ok : Stmt → Bool} {F : Stmt → Bool} {S 
     exact wp_all (J := fun m _ => J m) (fun _ j => j) hstore
       (fun k hk _ f _ _ _ o _ j => wp_call fun i hi => ih i (Nat.lt_of_lt_of_le hi hk) (hS f (h' f o)).1 (hS f (h' f o)).2 j)
       (fun _ => hI) h hJ fun t ht k _ _ _ => hF t ht k
+
+/-- Cells that no invariant speaks of between two operations: the loader and the search keep their own data there. -/
+def scratch : List Col := [.tx, .z4, .z8]
+
+/-- Every leaf writes to `cs` only and calls only `own` and `ops`; without `quits` none refuses. -/
+def Stmt.acts (own ops : Fn → Bool) (cs : List Col) (quits : Bool) (s : Stmt) : Bool := s.all fun
+  | .refuse => quits
+  | .store c _ _ => cs.contains c
+  | .call _ f _ => own f || ops f
+  | _ => true
+
+theorem wp_acts {J : Mem → Prop} {own ops : Fn → Bool} {cs : List Col} {quits : Bool} (h : ∀ f, own f = true → (P f).acts own ops cs quits = true)
+    (hw : ∀ {c m} i v, c ∈ cs → J m → J (wr m c i v)) (ho : ∀ f, ops f = true → ∀ n m as, J m → wp P I n (P f) (fun m _ => J m) m (args as))
+    (hI : quits = true → ∀ m, J m → I m) {s : Stmt} (hs : s.acts own ops cs quits = true) (hJ : J m) : wp P I n s (fun m _ => J m) m l := by
+  induction n using Nat.strongRecOn generalizing s m l with
+  | _ n ih =>
+    refine wp_all (J := fun m _ => J m) (fun _ j => j) (fun o j => hw _ _ (by simpa using o) j) (fun k hk x f as m l _ o j => wp_call fun i hi => ?_)
+      (fun o j => hI o _ j) hs hJ
+    rcases Bool.or_eq_true_iff.mp o with o | o
+    · exact ih i (Nat.lt_of_lt_of_le hi hk) (h f o) j
+    · exact ho f o i m _ j
 
 def Out.mem : Out → Option Mem
   | .go m _ | .stop m => some m

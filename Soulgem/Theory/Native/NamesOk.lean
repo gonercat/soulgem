@@ -347,12 +347,9 @@ theorem wp_names {nm : Nat → Name} {C : Fixed Φ} [Tabs C.B] [Forms C.B] {l : 
       simp only [List.map_cons, List.map_nil, hq, Exp.eval, set, ite_true, ite_eq_right hrc, a₁.1 .ct (by decide)]
       simpa only [ite_true] using this
     · have : set (set (set l r v) c w) c w₂ = set (set l r v) c w₂ := by funext y; simp only [set]; split <;> rfl
-      rw [this]
-      exact hQ m₂ v w₂ (a₁.trans a₂ (by omega)) (Nat.le_trans hw h₂.1) h₂.2
+      grind [StackAbove.trans]
   have self : set (set l r v) c (l c) = set l r v := by
-    funext y; simp only [set]; split
-    · next h => subst h; rw [ite_eq_right hcr]
-    · rfl
+    grind [set]
   refine wp_seq (wp_when (fun ⟨h4, h5⟩ => ?_) fun _ => by rw [← self]; exact last m (l c) (.refl _ _) (Nat.le_refl _) hL)
   simp only [Cnd.holds, Exp.eval, set, ite_true] at h4 h5
   obtain ⟨p, hp, bp⟩ := hd h4 h5
@@ -360,7 +357,6 @@ theorem wp_names {nm : Nat → Name} {C : Fixed Φ} [Tabs C.B] [Forms C.B] {l : 
     last m₂ w₂ a₂ h₂.1 h₂.2
   have := hall k hk m G (rd m .cp v - 1) p q₀ (l c) 1 S hI ⟨(R hI).binder⟩ hp hL fun _ w' hw' => bp w' (hS w' hw')
   have e : (rd m .cp v + 2 ^ 64 - 1) % 2 ^ 64 = rd m .cp v - 1 := by have : rd m .cp v < 2 ^ 32 := rd_lt m .cp v; omega
-  simp only [List.map_cons, List.map_nil, (hq m v 0).1, Exp.eval, set, ite_true, ite_eq_right hcr, e]
-  simpa only [ite_true] using this
+  grind [Exp.eval, set]
 
 end Soulgem.R

@@ -11,20 +11,7 @@ open Soulgem.GateR (rowOf constName)
 
 theorem low_depth (l : RawLevel) : Low l.depth l := by
   intro b v h
-  induction l with
-  | zero => exact Nat.zero_le _
-  | param u => exact h u
-  | succ a ih => simp only [RawLevel.at, RawLevel.depth]; omega
-  | max a b i1 i2 =>
-    simp only [RawLevel.at, RawLevel.depth]
-    have h1 : _ ≤ Nat.max a.depth b.depth := Nat.le_max_left ..; have h2 : _ ≤ Nat.max a.depth b.depth := Nat.le_max_right ..
-    exact Nat.max_le.mpr ⟨by omega, by omega⟩
-  | imax a b i1 i2 =>
-    simp only [RawLevel.at, RawLevel.depth]
-    have h1 : _ ≤ Nat.max a.depth b.depth := Nat.le_max_left ..; have h2 : _ ≤ Nat.max a.depth b.depth := Nat.le_max_right ..
-    split
-    · exact Nat.zero_le _
-    · exact Nat.max_le.mpr ⟨by omega, by omega⟩
+  induction l <;> grind [RawLevel.at, RawLevel.depth]
 
 theorem Low.mono {k k' : Nat} {l : RawLevel} (h : Low k l) (hk : k ≤ k') : Low k' l := fun b v hv => Nat.le_trans (h b v hv) (by omega)
 
@@ -38,14 +25,7 @@ def rowSum (Φ : Table) (M : Mem) : Nat → Nat → Nat
 
 theorem rowSum_ge {Φ : Table} {M : Mem} {n j : Nat} (h : j ≤ n) : rd M .xb j ≤ rowSum Φ M n (rowOf M (Φ.home (nameOf M j))) := by
   have e : one Φ M j (rowOf M (Φ.home (nameOf M j))) = rd M .xb j := if_pos rfl
-  induction n with
-  | zero => obtain rfl : j = 0 := by omega
-            exact Nat.le_of_eq e.symm
-  | succ n ih =>
-    rw [rowSum]
-    rcases Nat.le_succ_iff.1 h with h | rfl
-    · exact Nat.le_trans (ih h) (Nat.le_add_right _ _)
-    · rw [e]; exact Nat.le_add_left _ _
+  induction n <;> grind [rowSum]
 
 theorem total_add (Y Z : Nat → Nat) (n : Nat) : total (fun r => Y r + Z r) n = total Y n + total Z n := by
   induction n with

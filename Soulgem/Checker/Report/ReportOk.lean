@@ -112,6 +112,7 @@ def tables : Stmt → Bool
   | .store c _ _ => c == .rp || c == .rs
   | _ => true
 
+set_option maxHeartbeats 400000 in
 omit hP A in
 theorem isword_tables : Report.iswordP.all tables = true ∧ ∀ g ∈ Report.iswordP.calls, g ∈ [Fn.can, .same, .isword] := by
   let Ok (s : Stmt) := s.all tables = true ∧ ∀ g ∈ s.calls, g ∈ [Fn.can, .same, .isword]

@@ -27,29 +27,6 @@ def cvars (m : Mp) : Cnd → Nat
   | .and a b | .or a b => cvars m a ||| cvars m b
   | .not a => cvars m a
 
-/-- A statement with the maps of its levels; some calls are replaced by the body of the function. -/
-inductive T
-  | skip
-  | refuse
-  | set (m : Mp) (x : Nat) (e : Exp)
-  | store (m : Mp) (c : Col) (i e : Exp)
-  | seq (a b : T)
-  | ite (m : Mp) (c : Cnd) (a b : T)
-  | loop (m : Mp) (c : Cnd) (s : T)
-  | call (m : Mp) (x : Nat) (f : Fn) (as : List Exp)
-  | inl (m : Mp) (x : Nat) (f : Fn) (as : List Exp) (m' : Mp) (s : T)
-  | live (l : Nat) (s : T)
-  | zero (z : Nat) (s : T)
-deriving Inhabited
-
-def T.bare : T → T | .live _ s => s | s => s
-
-def sets (x : Nat) : Stmt → Bool
-  | .set y _ | .call y _ _ => x = y
-  | .seq s t | .ite _ s t => sets x s || sets x t
-  | .loop _ s => sets x s
-  | _ => false
-
 def top : Exp → Nat
   | .lit _ => 0
   | .var x => x + 1
@@ -68,6 +45,24 @@ def locals : Stmt → Nat
   | .loop c s => max (ctop c) (locals s)
   | .call x _ as => as.foldl (fun a e => max a (top e)) (x + 1)
 
+/-- A statement with the maps of its levels; some calls are replaced by the body of the function. -/
+inductive T
+  | skip
+  | refuse
+  | set (m : Mp) (x : Nat) (e : Exp)
+  | store (m : Mp) (c : Col) (i e : Exp)
+  | seq (a b : T)
+  | ite (m : Mp) (c : Cnd) (a b : T)
+  /-- `e`: its text shows that it ends. -/
+  | loop (m : Mp) (c : Cnd) (e : Bool) (s : T)
+  | call (m : Mp) (x : Nat) (f : Fn) (as : List Exp)
+  | inl (m : Mp) (x : Nat) (f : Fn) (as : List Exp) (m' : Mp) (s : T)
+  | live (l : Nat) (s : T)
+  | zero (z : Nat) (s : T)
+deriving Inhabited
+
+def T.bare : T → T | .live _ s => s | s => s
+
 partial def expand (P : Fn → Stmt) (h : List (List Fn)) (m : Mp) : Stmt → StateM Nat T
   | .skip => return .skip
   | .refuse => return .refuse
@@ -75,7 +70,7 @@ partial def expand (P : Fn → Stmt) (h : List (List Fn)) (m : Mp) : Stmt → St
   | .store c i e => return .store m c i e
   | .seq a b => return .seq (← expand P h m a) (← expand P h m b)
   | .ite c a b => return .ite m c (← expand P h m a) (← expand P h m b)
-  | .loop c a => return .loop m c (← expand P h m a)
+  | .loop c a => return .loop m c (R.ends c a) (← expand P h m a)
   | .call x f as => do
     match h with
     | fs :: h =>
@@ -84,8 +79,8 @@ partial def expand (P : Fn → Stmt) (h : List (List Fn)) (m : Mp) : Stmt → St
         let w := max as.length (locals (P f))
         set (n + w)
         let m' : Mp := ((rng w).map fun j => match as[j]? with
-          | some (.var y) => if sets j (P f) then some (n + j) else m[y]!
-          | some (.lit _) => if sets j (P f) then some (n + j) else none
+          | some (.var y) => if (P f).changes j then some (n + j) else m[y]!
+          | some (.lit _) => if (P f).changes j then some (n + j) else none
           | _ => some (n + j)).toArray
         return .inl m x f as m' (← expand P h m' (P f))
       else return .call m x f as
@@ -98,7 +93,7 @@ partial def lv : T → Nat → Nat
   | .store m _ i e, o => o ||| vars m i ||| vars m e
   | .seq s t, o => lv s (lv t o)
   | .ite m c s t, o => cvars m c ||| lv s o ||| lv t o
-  | .loop m c s, o =>
+  | .loop m c _ s, o =>
     let rec fix (a : Nat) : Nat := let b := a ||| lv s a; if b = a then a else fix b
     fix (cvars m c ||| o)
   | .live l _, _ => l
@@ -129,7 +124,7 @@ partial def allVars : T → Nat
   | .store m _ i e => vars m i ||| vars m e
   | .seq s t => allVars s ||| allVars t
   | .ite m c s t => cvars m c ||| allVars s ||| allVars t
-  | .loop m c s => cvars m c ||| allVars s
+  | .loop m c _ s => cvars m c ||| allVars s
   | .call m x _ as => as.foldl (fun a e => a ||| vars m e) (bit m x)
   | .inl m x _ as _ s => as.foldl (fun a e => a ||| vars m e) (bit m x) ||| allVars s
 
@@ -152,7 +147,7 @@ where
   put (now l : Nat) (s : T) : T := if now = 0 then .live l s else .live (without l now) (.zero now (.live l s))
 
 def zeros : T → Nat
-  | .live _ s | .loop _ _ s | .inl _ _ _ _ _ s => zeros s
+  | .live _ s | .loop _ _ _ s | .inl _ _ _ _ _ s => zeros s
   | .zero z s => z ||| zeros s
   | .seq s t | .ite _ _ s t => zeros s ||| zeros t
   | _ => 0
@@ -160,7 +155,7 @@ def zeros : T → Nat
 partial def ann : T → Nat → T
   | .seq s t, o => let t := ann t o; let s := ann s (lv t o); .live (lv s (lv t o)) (.seq s t)
   | .ite m c s t, o => let s := ann s o; let t := ann t o; .live (cvars m c ||| lv s o ||| lv t o) (.ite m c s t)
-  | .loop m c s, o => let l := lv (.loop m c s) o; .live l (.loop m c (ann s l))
+  | .loop m c e s, o => let l := lv (.loop m c e s) o; .live l (.loop m c e (ann s l))
   | .inl m x f as m' s, o =>
     let o' := lv.inner m x m' o
     let s := ann s o'
@@ -172,7 +167,7 @@ def calls : T → Bool
   | .live _ s | .zero _ s => calls s
   | .call .. => true
   | .seq s t | .ite _ _ s t => calls s || calls t
-  | .loop _ _ s | .inl _ _ _ _ _ s => calls s
+  | .loop _ _ _ s | .inl _ _ _ _ _ s => calls s
   | _ => false
 
 inductive Home
@@ -209,7 +204,7 @@ def pairs (m m' : Mp) (x y w : Nat) : U Unit :=
 
 partial def scan (w : Nat) : T → Nat → U Unit
   | .skip, _ | .refuse, _ => pure ()
-  | .live l (.loop m c s), _ => do use (cvars m c) (8 * w); scan (8 * w) s l
+  | .live l (.loop m c _ s), _ => do use (cvars m c) (8 * w); scan (8 * w) s l
   | .live _ s, o => scan w s o
   | .zero z s, o => do defn z (lv s o) 0; scan w s o
   | .set m x e, o => if o &&& bit m x ≠ 0 then do
@@ -223,7 +218,7 @@ partial def scan (w : Nat) : T → Nat → U Unit
     let w := if falls s && falls t then (w + 1) / 2 else w
     scan (if falls s then w else 0) s o
     scan (if falls t then w else 0) t o
-  | .loop m c s, o => do use (cvars m c) (8 * w); scan (8 * w) s (lv (.loop m c s) o)
+  | .loop m c e s, o => do use (cvars m c) (8 * w); scan (8 * w) s (lv (.loop m c e s) o)
   | .call m x _ as, o => do
     for a in as do use (vars m a) w
     for (r, a) in argRegs.zip as do
@@ -285,6 +280,7 @@ inductive Term
   | ret
   | tail (f : Nat)
   | stop
+  | quit
 deriving Repr, Inhabited
 
 structure Blk where
@@ -312,6 +308,7 @@ structure Env where
   home : Array Home
   sv : List Gpr
   few : Nat := 0
+  rank : Nat := 0
 
 abbrev M := ReaderT Env (StateT S (Except String))
 
@@ -328,7 +325,7 @@ def emit (c : I) (hs : List Val := []) : M Unit := do
   | none => fail s!"step {repr c} {repr hs} dep {s.st.dep}\n{say s.st.fs}"
 
 def act (t : Stmt) (c : Option I) (h : H := .leaf) : M Unit := do
-  match chk { (← read).D with code := fun _ => c } 1 (← get).k t h (← get).st with
+  match chk { (← read).D with code := fun _ => c } 0 1 (← get).k t h (← get).st with
   | some [st] =>
     if let some c := c then app c
     modify fun s => { s with st }
@@ -343,7 +340,7 @@ def close (t : Term) : M Unit := do
   else fail "closed twice"
 
 def openB (l : Nat) (st : St) : M Unit := modify fun s =>
-  let s := { s with cur := l, st := { st with mv := true }, pend := #[] }
+  let s := { s with cur := l, st, pend := #[] }
   if s.isCold then { s with cold := s.cold.push l } else { s with ord := s.ord.push l }
 
 def flush : M (List (List Val)) := modifyGet fun s => (s.pend.toList, { s with pend := #[] })
@@ -568,14 +565,20 @@ partial def pmove (l : List (Home × Exp)) (fuel : Nat := 40) : M Unit := do
     | [] => pure ()
   pmove l (fuel - 1)
 
-def meet (live : Nat) (l : Nat) (sts : List St) : M St := do
+/-- Opens a block for all the states; every state has a label of its own or shares it with states that hold at the same time. -/
+def join (live : Nat) (sts : List St) : M St := do
   let s ← get
+  let l ← label
+  for m in (sts.map (·.i)).eraseDups do openB m sts.head!; close (.jmp l)
+  let J := meet live sts s l
+  openB l J; return J
+where meet (live : Nat) (sts : List St) (s : S) (l : Nat) : St :=
   match sts with
-  | [] => return ⟨l, true, 0, []⟩
+  | [] => ⟨l, 0, []⟩
   | a :: as =>
     let ent (st : St) : Fact → Bool | .at p x => has st.fs p x | f => st.fs.contains f
     let ok (v : Nat) (e : Exp) : Bool := v ≤ s.k && vars s.mps[v]! e ||| live ||| s.zs = live ||| s.zs
-    return ⟨l, true, a.dep, a.fs.filter fun f => f.test ok && as.all (ent · f)⟩
+    ⟨l, a.dep, a.fs.filter fun f => f.test ok && as.all (ent · f)⟩
 
 def level : M Mp := do let s ← get; return s.mps[s.k]!
 
@@ -591,8 +594,20 @@ def compare (eq : Bool) (a b : Exp) : M (I × Bool) := do
     if let some r := inRegK k fs a then return (.test r (.r r), true)
     if let .low j x := a then if j < 32 then let r ← reg x; return (.test r (.i (2 ^ j - 1)), true)
     let r ← reg a; return (.test r (.r r), true)
+  let bits32 (e : Exp) : Option Opd := match e, cst fs k e with
+    | .lit n, _ => if n < 2 ^ 32 then some (.i (if big n then 2 ^ 64 - 2 ^ 32 + n else n)) else none
+    | _, some n => if big n then none else some (.i n)
+    | e, none => match inRegK k fs e with
+      | some r => if bd fs k e 32 then some (.r r) else none
+      | none => match e with
+        | .low 32 x => (inRegK k fs x).map .r
+        | _ => none
+  match bits32 a, bits32 b with
+  | some p, some q => if !p.imm then return (.cmp 32 p q, true) else if !q.imm then return (.cmp 32 q p, false)
+  | _, _ => pure ()
+  let small (e : Exp) : Bool := small e || (bits32 e).isSome
   let half (a b : Exp) : M I := do
-    let q ← if slot b then pure (.r (← reg b)) else if mem b then pure (.r (← reg b)) else opnd b
+    let q ← if let some o := bits32 b then do (match o with | .r r => lockR r | _ => pure ()); pure o else if slot b then pure (.r (← reg b)) else if mem b then pure (.r (← reg b)) else opnd b
     match a with
     | .load c i => return .cmp 32 (.m (← addr c i)) q
     | .text _ i => return .cmp 32 (.m (← addr .tx i)) q
@@ -602,27 +617,40 @@ def compare (eq : Bool) (a b : Exp) : M (I × Bool) := do
   if mem a && small b then return (← half a b, true)
   if mem b && small a then return (← half b a, false)
   let p ← opnd a
-  let q ← opnd b
+  let q ← match b with
+    | .lit n => if n < 2 ^ 64 && n ≥ 2 ^ 64 - 2 ^ 31 then pure (.i n) else opnd b
+    | _ => opnd b
   let isM : Opd → Bool | .m _ | .sl _ => true | _ => false
   if p.imm then return (.cmp 64 q p, false)
   if isM p && isM q then return (.cmp 64 (.r (← reg a)) q, true)
   return (.cmp 64 p q, true)
 
-partial def genC (live : Nat) (c : Cnd) (t f : Nat) : M (HC × List St × List St) := do
+/-- The outcome of a condition that is known before it is tested. -/
+def known (fs : Facts) (k : Nat) : Cnd → Option (HC × Bool)
+  | .eq a b => return (.known, (← cst fs k a) = (← cst fs k b))
+  | .lt a b => return (.known, (← cst fs k a) < (← cst fs k b))
+  | .not c => return let (h, r) := ← known fs k c; (h, !r)
+  | .and a b => do
+    let (h, r) ← known fs k a
+    if r then let (g, r) ← known fs k b; return (.two h [g] [], r) else return (.two h [] [], false)
+  | .or a b => do
+    let (h, r) ← known fs k a
+    if r then return (.two h [] [], true) else let (g, r) ← known fs k b; return (.two h [g] [], r)
+
+/-- The hint, the states where it holds and the states where it fails. -/
+partial def genC (live : Nat) (c : Cnd) : M (HC × List St × List St) := do
   let k := (← get).k
   let mp ← level
   reset (live ||| cvars mp c)
   match c with
-  | .not c => let (h, x, y) ← genC live c f t; return (h, y, x)
+  | .not c => let (h, x, y) ← genC live c; return (h, y, x)
   | .and a b =>
-    let m ← label
-    let (h, x, y) ← genC (live ||| cvars mp b) a m f
-    let (g, j, x', y') ← sub m x b
+    let (h, x, y) ← genC (live ||| cvars mp b) a
+    let (g, j, x', y') ← sub x b
     return (.two h g j, x', y ++ y')
   | .or a b =>
-    let m ← label
-    let (h, x, y) ← genC (live ||| cvars mp b) a t m
-    let (g, j, x', y') ← sub m y b
+    let (h, x, y) ← genC (live ||| cvars mp b) a
+    let (g, j, x', y') ← sub y b
     return (.two h g j, x ++ x', y')
   | .eq a b | .lt a b =>
     let eq := match c with | .eq .. => true | _ => false
@@ -630,54 +658,98 @@ partial def genC (live : Nat) (c : Cnd) (t f : Nat) : M (HC × List St × List S
     match cst fs k a, cst fs k b with
     | some x, some y =>
       let r : Bool := if eq then x = y else x < y
-      let p ← flush; close (.jmp (if r then t else f))
-      let st := { (← get).st with i := if r then t else f }
+      let l ← label
+      let p ← flush; close (.jmp l)
+      let st := { (← get).st with i := l }
       return (wrapC p .known, if r then ([st], []) else ([], [st]))
     | _, _ =>
       let (cmp, d) ← compare eq a b
-      let cc : CC := if eq then .e else if d then .b else .a
-      match branch (← read).D.L (fun i => if i = 0 then some cmp else some (.jcc cc t)) k c { (← get).st with i := 0 } with
-      | some ([x], [y]) =>
-        app cmp; let p ← flush; close (.br cc t f)
-        return (wrapC p .br, [x], [{ y with i := f }])
-      | _ => fail s!"branch {repr c} {repr cmp}\n{say fs}"
+      jump c cmp (if eq then .e else if d then .b else .a)
 where
-  sub (m : Nat) (l : List St) (b : Cnd) : M (List HC × List (St × HC) × List St × List St) := do
+  jump (c : Cnd) (cmp : I) (cc : CC) : M (HC × List St × List St) := do
+    let s ← get
+    let t ← label; let f ← label
+    match branch (← read).D.L (fun i => if i = 0 then some cmp else some (.jcc cc t)) s.k c { s.st with i := 0 } with
+    | some ([x], [y]) =>
+      app cmp; let p ← flush; close (.br cc t f)
+      return (wrapC p .br, [x], [{ y with i := f }])
+    | _ => fail s!"branch {repr c} {repr cmp}\n{say s.st.fs}"
+  sub (l : List St) (b : Cnd) : M (List HC × List (St × HC) × List St × List St) := do
     let mp ← level
     match l with
     | [] => return ([], [], [], [])
-    | [st] => openB m st; let (h, x, y) ← genC live b t f; return ([h], [], x, y)
-    | l => let J ← meet (live ||| cvars mp b) m l; openB m J; let (h, x, y) ← genC live b t f; return ([], [(J, h)], x, y)
-
-inductive Ex
-  | here
-  | at (l : Nat) (sts : List St)
-
-def enter (live : Nat) (x : Ex) (k : M (H × Ex)) : M (G × Ex) := do
-  match x with
-  | .here => let (h, y) ← k; return (.each [h], y)
-  | .at l [] => return (.each [], .at l [])
-  | .at l [st] => openB l st; let (h, y) ← k; return (.each [h], y)
-  | .at l sts => let J ← meet live l sts; openB l J; let (h, y) ← k; return (.join [(J, h)], y)
-
-def post (l : List (List Val)) (h : H) : H := if l.isEmpty then h else .post h l
-
-def leave (g : G) (x : Ex) (l : Nat) : M (G × List St) := do
-  match x with
-  | .here =>
-    let p ← flush; close (.jmp l)
-    let g := if p.isEmpty then g else match g with
-      | .each hs => .each (hs.map (post p))
-      | .join hs => .join (hs.map fun (J, h) => (J, post p h))
-    return (g, [{ (← get).st with i := l }])
-  | .at _ [] => return (g, [])
-  | .at m sts =>
-    openB m sts.head!; close (.jmp l)
-    return (g, sts.map ({ · with i := l }))
+    | [st] => openB st.i st; let (h, x, y) ← genC live b; return ([h], [], x, y)
+    | l => let J ← join (live ||| cvars mp b) l; let (h, x, y) ← genC live b; return ([], [(J, h)], x, y)
 
 def homeOf (m : Mp) (x : Nat) : M (Option Home) := do
   let h := (← read).home
   return m[x]!.map (h[·]!)
+
+/-- One round less is left. -/
+def genTick (x : List St) : M (List St) := do
+  if (x.map (·.i)).eraseDups.length ≠ x.length then fail "tick"
+  x.mapM fun a => do
+    openB a.i a
+    app (.tick (← read).D.L.tick)
+    let go ← label; let q ← label
+    close (.br .ae go q)
+    let was := (← get).isCold
+    modify ({ · with isCold := true }); openB q a; close .quit; modify ({ · with isCold := was })
+    return { a with i := go }
+
+inductive Ex
+  | here
+  | at (sts : List St)
+
+def post (l : List (List Val)) (h : H) : H := if l.isEmpty then h else .post h l
+
+/-- Ends the block that is open. -/
+def leave (h : H) (x : Ex) : M (H × List St) := do
+  match x with
+  | .here =>
+    let p ← flush
+    let l ← label
+    close (.jmp l)
+    return (post p h, [{ (← get).st with i := l }])
+  | .at sts => return (h, sts)
+
+partial def sizeT : T → Nat
+  | .live _ s | .zero _ s | .loop _ _ _ s | .inl _ _ _ _ _ s => sizeT s
+  | .seq a b | .ite _ _ a b => sizeT a + sizeT b + 1
+  | .skip => 0
+  | _ => 1
+
+/-- Up to this size the arms of a test are written once more for the states that know its outcome. -/
+def TWICE : Nat := 6
+
+/-- `s` from the states of `x`; states that know the outcome of its first test go on behind the test. -/
+partial def enter (live : Nat) (x : Ex) (s : T) (k : M (H × Ex)) : M (G × Ex) := do
+  match x with
+  | .here => let (h, y) ← k; return (.each [h], y)
+  | .at [] => return (.each [], .at [])
+  | .at [st] => openB st.i st; let (h, y) ← k; return (.each [h], y)
+  | .at sts =>
+    let v := (← get).k
+    let of (st : St) : Option Bool := match s.bare with | .ite _ c _ _ => (known st.fs v c).map (·.2) | _ => none
+    let groups := [some true, some false, none].map (fun o => sts.filter (of · = o)) |>.filter (!·.isEmpty)
+    let apart := (groups.map fun g => (g.map (·.i)).eraseDups).flatten
+    if groups.length < 2 || apart.eraseDups ≠ apart || (sts.any (of · = none) && sizeT s > TWICE) then
+      let J ← join live sts; let (h, y) ← k; return (.join [(J, h)], y)
+    let mut js := []
+    let mut out := []
+    for g in groups do
+      let J ← match g with | [st] => openB st.i st; pure st | g => join live g
+      let (h, y) ← k
+      let (h, z) ← leave h y
+      js := js ++ [(J, h)]; out := out ++ z
+    return (.join js, .at out)
+
+def leaveG (g : G) (x : Ex) : M (G × List St) := do
+  match x, g with
+  | .at sts, g => return (g, sts)
+  | x, .each [h] => let (h, z) ← leave h x; return (.each [h], z)
+  | x, .join [(J, h)] => let (h, z) ← leave h x; return (.join [(J, h)], z)
+  | _, _ => fail "leave"
 
 def toHome (x : Nat) (e : Exp) : M Unit := do
   match ← homeOf (← level) x with
@@ -692,7 +764,7 @@ partial def consts (L : Lay) : T → List Nat
   | .store _ c i e => adr c i ++ ex i ++ ex e
   | .seq s t => consts L s ++ consts L t
   | .ite _ c s t => co c ++ (if falls s then consts L s else []) ++ if falls t then consts L t else []
-  | .loop _ c s => let l := co c ++ consts L s; l ++ l ++ l ++ l
+  | .loop _ c _ s => let l := co c ++ consts L s; l ++ l ++ l ++ l
   | .call _ _ _ as => as.flatMap ex
   | .inl _ _ _ as _ s => as.flatMap ex ++ consts L s
 where
@@ -746,7 +818,7 @@ def inside (as : List Exp) (m' : Mp) (s : T) (o' : Nat) (body : M (H × Ex)) (x 
   let (h, y) ← body
   let out (st : St) : St := { st with fs := setF k x (k + 1) (.var 0) st.fs }
   modify fun s => { s with k, st := out s.st }
-  return (wrap p (.inl new h), match y with | .here => .here | .at l sts => .at l (sts.map out))
+  return (wrap p (.inl new h), match y with | .here => .here | .at sts => .at (sts.map out))
 
 def moves (l : List (Home × Exp)) : M Unit := do
   let k := (← get).k
@@ -783,7 +855,7 @@ partial def genS (t : T) (out : Nat) : M (H × Ex) := do
   reset live
   match t.bare with
   | .skip => return (wrap (← flush) .leaf, .here)
-  | .refuse => let p ← flush; close .stop; return (wrap p .leaf, .at 0 [])
+  | .refuse => let p ← flush; close .stop; return (wrap p .leaf, .at [])
   | .live _ s => genS s out
   | .zero z s => settle z; genS s out
   | .set m x e =>
@@ -797,47 +869,60 @@ partial def genS (t : T) (out : Nat) : M (H × Ex) := do
     let p ← flush; act (.store c i e) (some (.st (wd c) (.m a) o)); return (wrap p .leaf, .here)
   | .seq a b =>
     let (h, x) ← genS a (lv b out)
-    let (g, y) ← enter (lv b out) x (genS b out)
+    let (g, y) ← enter (lv b out) x b (genS b out)
     return (.seq h g, y)
   | .ite _ c a b =>
-    let t ← label; let f ← label
-    let (h, x, y) ← genC (lv a out ||| lv b out) c t f
-    let arm (l : Nat) (sts : List St) (s : T) : M (G × Ex) := enter (lv s out) (.at l sts) (genS s out)
-    let cold (k : M (G × Ex)) : M (G × Ex) := do
+    let (h, x, y) ← genC (lv a out ||| lv b out) c
+    let arm (sts : List St) (s : T) : M (G × Ex) := enter (lv s out) (.at sts) s (genS s out)
+    let cold {α : Type} (k : M α) : M α := do
       let was := (← get).isCold
       modify ({ · with isCold := true }); let r ← k; modify ({ · with isCold := was }); return r
     if !falls b then
-      let (g', _) ← cold (arm f y b); let (g, z) ← arm t x a; return (.ite h g g', z)
+      let (g', _) ← cold (arm y b); let (g, z) ← arm x a; return (.ite h g g', z)
     if !falls a then
-      let (g, _) ← cold (arm t x a); let (g', z) ← arm f y b; return (.ite h g g', z)
-    let e ← label
-    let (g, z) ← arm t x a; let (g, z) ← leave g z e
-    let (g', z') ← arm f y b; let (g', z') ← leave g' z' e
-    return (.ite h g g', .at e (z ++ z'))
-  | .loop _ c s =>
+      let (g, _) ← cold (arm x a); let (g', z) ← arm y b; return (.ite h g g', z)
+    let first : M (G × List St) := do let (g, z) ← arm x a; leaveG g z
+    let (g, z) ← if c matches .not (.not _) then cold first else first
+    let (g', z') ← arm y b; let (g', z') ← leaveG g' z'
+    return (.ite h g g', .at (z ++ z'))
+  | .loop _ c e s =>
     let pins := (← get).pins
     pin t live
     let p ← flush
-    let head ← label; let body ← label; let done ← label
-    close (.jmp head)
+    let l ← label
+    close (.jmp l)
     let S0 ← get
     let keep : Fact → Bool
       | .at _ (.e _ (.var _)) | .at _ (.e _ (.lit _)) | .at _ (.old _) | .lt _ _ (.var _) | .nz _ (.var _) => true
       | _ => false
-    let J ← meet live head [S0.st]
+    let E := { S0.st with i := l }
+    let J ← if e then join live [E] else pure (join.meet live [E] S0 (← label))
+    let head := J.i
+    modify fun s => { s with ord := s.ord.filter (· ≠ head), cold := s.cold.filter (· ≠ head) }
+    let S0 ← get
+    -- without a tick on the way in: a test before the loop and one at its end
     let rec go (n : Nat) (J : St) : M (H × Ex) := do
+      let (inv, x0, y0) ← if e then pure ([], [], []) else do
+        openB l E; let (hc, x, y) ← genC live c; pure ([(E, hc, false)], x, y)
       let ord := (← get).ord
       modify ({ · with ord := #[] })
       openB head J
-      let (hc, x, y) ← genC live c body done
+      let (hc, x, y) ← genC live c
+      let x ← if e then pure x else genTick x
       let o1 := (← get).ord
       modify ({ · with ord := #[] })
-      let (g, z) ← enter (lv s live) (.at body x) (genS s live)
-      let (g, z) ← leave g z head
-      let bad := z.any fun a => !({ a with mv := false } : St).le { J with mv := false }
+      let (g, z) ← enter (lv s live) (.at (x0 ++ x)) s (genS s live)
+      let (g, z) ← leaveG g z
+      let k := S0.k
+      let ends (a : St) : Bool := (known a.fs k c).any (!·.2) && (z.filter (·.i = a.i)).length = 1
+      let (outs, z) := (z.filter ends, z.filter (!ends ·))
+      let bad := z.any fun a => !({ a with i := head } : St).le J
       if !bad then
+        for a in z do
+          if (← get).blks[a.i]!.term matches .open then openB a.i a; close (.jmp head)
         modify fun s => { s with ord := ord ++ s.ord ++ o1, pins }
-        return (wrap p (.loop [({ J with mv := false }, hc, g)]), .at done y)
+        let more := outs.map fun a => (a, ((known a.fs k c).map (·.1)).getD .known, !e)
+        return (wrap p (.loop (inv ++ (J, hc, !e) :: more) g), .at (y0 ++ y ++ outs))
       match n with
       | 0 => fail "loop"
       | n + 1 =>
@@ -862,11 +947,11 @@ partial def genS (t : T) (out : Nat) : M (H × Ex) := do
     let (h, y) ← inside as m' s o' (genS s o') x
     if out &&& bit m x = 0 then return (h, y)
     match y with
-    | .at _ [] => return (h, y)
+    | .at [] => return (h, y)
     | .here => pure ()
-    | .at l [st] => openB l st
-    | .at l sts =>
-      openB l (← meet out l sts)
+    | .at [st] => openB st.i st
+    | .at sts =>
+      let l := (← join out sts).i
       reset out
       toHome x (.var x)
       let p ← flush
@@ -875,9 +960,9 @@ partial def genS (t : T) (out : Nat) : M (H × Ex) := do
       close (.jmp e)
       let sts ← sts.mapM fun st => do
         match stps (← read).D.L (code[·]?) p { st with i := 0 } with
-        | some st => return { st with i := e, mv := true }
+        | some a => return { a with i := e }
         | none => fail "replay"
-      return (post p h, .at e sts)
+      return (post p h, .at sts)
     reset out
     toHome x (.var x)
     return (post (← flush) h, .here)
@@ -904,17 +989,16 @@ partial def genL (t : T) : M (H × Ex) := do
   | .zero z s => reset live; settle z; genL s
   | .seq a b =>
     let (h, x) ← genS a (lv b one)
-    let (g, y) ← enter (lv b one) x (genL b)
+    let (g, y) ← enter (lv b one) x b (genL b)
     return (.seq h g, y)
   | .ite _ c a b =>
-    let t ← label; let f ← label
     reset live
-    let (h, x, y) ← genC (lv a one ||| lv b one) c t f
-    let arm (l : Nat) (sts : List St) (s : T) : M (G × Ex) := do
+    let (h, x, y) ← genC (lv a one ||| lv b one) c
+    let arm (sts : List St) (s : T) : M (G × Ex) := do
       let was := (← get).isCold
-      modify ({ · with isCold := was || !falls s }); let r ← enter (lv s one) (.at l sts) (genL s); modify ({ · with isCold := was }); return r
-    let (g, _) ← arm t x a; let (g', _) ← arm f y b
-    return (.ite h g g', .at 0 [])
+      modify ({ · with isCold := was || !falls s }); let r ← enter (lv s one) (.at sts) s (genL s); modify ({ · with isCold := was }); return r
+    let (g, _) ← arm x a; let (g', _) ← arm y b
+    return (.ite h g g', .at [])
   | .inl m 0 _ as m' s =>
     reset live
     let o' := bit m' 0
@@ -923,28 +1007,30 @@ partial def genL (t : T) : M (H × Ex) := do
   | .call _ 0 f as =>
     let D := (← read).D
     let some F := D.fn f | fail s!"no function {repr f}"
+    if (← read).rank ≤ F.rank then return ← plain one
     reset live
     moves (argRegs.zip as |>.map fun (r, e) => (.r r, e))
     restore
     let p ← flush
-    match chk { D with code := fun i => some (if i = 2 then .jmp F.entry else .ret) } 1 (← get).k (.call 0 f as) .tail { (← get).st with i := 2 } with
-    | some _ => close (.tail F.entry); return (wrap p .tail, .at 0 [])
+    match chk { D with code := fun i => some (if i = 2 then .jmp F.entry else .ret) } (← read).rank 1 (← get).k (.call 0 f as) .tail { (← get).st with i := 2 } with
+    | some _ => close (.tail F.entry); return (wrap p .tail, .at [])
     | none => fail s!"tail {repr f}\n{say (← get).st.fs}"
   | .set m 0 e =>
     reset (vars m e)
     into .rax e
     let p ← flush; act (.set 0 e) none
     let q ← ending
-    return (post q (wrap p .leaf), .at 0 [])
-  | t =>
-    let (h, x) ← genS t one
-    match x with
-    | .at _ [] => return (h, x)
-    | .here => pure ()
-    | .at l [st] => openB l st
-    | .at l sts => openB l (← meet one l sts)
-    let p ← ending
-    return (post p h, .at 0 [])
+    return (post q (wrap p .leaf), .at [])
+  | _ => plain one
+where plain (one : Nat) : M (H × Ex) := do
+  let (h, x) ← genS t one
+  match x with
+  | .at [] => return (h, x)
+  | .here => pure ()
+  | .at [st] => openB st.i st
+  | .at sts => discard <| join one sts
+  let p ← ending
+  return (post p h, .at [])
 
 def genF (t : T) (F : FnI) : M H := do
   let e ← read
@@ -980,7 +1066,7 @@ partial def mapH (r : Nat → Nat) : H → H
   | .leaf => .leaf
   | .seq a g => .seq (mapH r a) (mapG r g)
   | .ite c a b => .ite (mapC r c) (mapG r a) (mapG r b)
-  | .loop inv => .loop (inv.map fun (s, c, g) => ({ s with i := r s.i }, mapC r c, mapG r g))
+  | .loop inv g => .loop (inv.map fun (s, c, t) => ({ s with i := r s.i }, mapC r c, t)) (mapG r g)
   | .call => .call
   | .tail => .tail
   | .inl fs h => .inl fs (mapH r h)
@@ -998,11 +1084,13 @@ partial def fwd (bs : Array Blk) (l : Nat) : Nat :=
   let b := bs[l]!
   if b.ins.isEmpty then match b.term with | .jmp m => fwd bs m | _ => l else l
 
+/-- No function begins with a jump: its target comes first. -/
 def tidy (x : Fun) : Fun :=
   let f := fwd x.blks
+  let ord := if f 0 = 0 then x.ord else #[f 0] ++ x.ord.filter (· ≠ f 0)
   { x with
     blks := x.blks.map fun b => { b with term := match b.term with | .jmp l => .jmp (f l) | .br c l m => .br c (f l) (f m) | t => t }
-    ord := x.ord.filter fun l => l = 0 || !(x.blks[l]!).ins.isEmpty || (match (x.blks[l]!).term with | .jmp _ | .stop => false | _ => true) }
+    ord := ord.filter fun l => l = ord[0]! || !(x.blks[l]!).ins.isEmpty || (match (x.blks[l]!).term with | .jmp _ | .stop | .quit => false | _ => true) }
 
 /-- Links the functions, the refusal at instruction 0; a jump to `quit` counts from there too. -/
 partial def link (quit : Nat) (fs : List Fun) : Array I × List (Fun × Nat) := Id.run do
@@ -1020,17 +1108,17 @@ partial def link (quit : Nat) (fs : List Fun) : Array I × List (Fun × Nat) := 
       n := n + b.ins.size + (tail (next x k) b.term).length
     pos := pos.push p
   let mut out := []
-  let entry (i : Nat) : Nat := (pos[i]!)[0]! - if ((fs[i]?).any (·.F.deep)) then 2 else 0
+  let entry (i : Nat) : Nat := (fs[i]?).elim 0 fun x => (pos[i]!)[x.ord[0]!]! - if x.F.deep then 2 else 0
   for (x, q) in fs.zipIdx do
     let rec at' (l : Nat) : Nat :=
       let b := x.blks[l]!
-      if b.ins.isEmpty then match b.term with | .jmp m => at' m | .tail f => entry f | .stop => 0 | _ => (pos[q]!)[l]! else (pos[q]!)[l]!
+      if b.ins.isEmpty then match b.term with | .jmp m => at' m | .tail f => entry f | .stop => 0 | .quit => quit | _ => (pos[q]!)[l]! else (pos[q]!)[l]!
     if x.F.deep then code := code ++ (lookAt quit).toArray
     for k in rng x.ord.size do
       let b := x.blks[x.ord[k]!]!
       code := code ++ b.ins.map fun | .call t => .call (entry t) | c => c
       for t in tail (next x k) b.term do
-        code := code.push (match t with | .jmp l => .jmp (at' l) | .br c l _ => .jcc c (at' l) | .ret => .ret | .tail f => .jmp (entry f) | .stop | .open => .jmp 0)
+        code := code.push (match t with | .jmp l => .jmp (at' l) | .br c l _ => .jcc c (at' l) | .ret => .ret | .tail f => .jmp (entry f) | .quit => .jmp quit | .stop | .open => .jmp 0)
     let h := mapH at' x.h
     let e := entry q
     out := out ++ [({ x with F := { x.F with entry := e }, h }, e)]
@@ -1051,8 +1139,27 @@ def Job.body (J : Job) (f : Fn) (n : Nat) : T × Nat :=
   let w := J.wid f n
   (sink (without (1 <<< w - 1) (1 <<< n - 1)) (ann t 1) 1, k)
 
-def Job.info (J : Job) : List (Fn × FnI) := J.fns.zipIdx.map fun ((f, n), i) =>
-  (f, { entry := i, n, par := argRegs.zip (rng n), keep := saved, res := .rax, zero := let t := (J.body f n).1; (bits (lv t 1 ||| zeros t)).filter fun j => n ≤ j && j < J.wid f n, deep := J.deep.contains f })
+/-- The functions called last, whose frame can take the caller's place. -/
+partial def lasts : T → List Fn
+  | .live _ s | .zero _ s | .seq _ s | .inl _ 0 _ _ _ s => lasts s
+  | .ite _ _ a b => lasts a ++ lasts b
+  | .call _ 0 f _ => [f]
+  | _ => []
+
+/-- Above the ranks of the functions called last; in a circle of such calls some are ordinary ones. -/
+partial def ranks (l : List (Fn × List Fn)) (done : List (Fn × Nat) := []) : List (Fn × Nat) :=
+  let rank (g : Fn) := (done.find? (·.1 = g)).map (·.2)
+  let (now, l) := l.partition fun (_, gs) => gs.all fun g => (rank g).isSome
+  let done := now.map (fun (f, gs) => (f, (gs.filterMap rank).foldl (max · <| · + 1) 0)) ++ done
+  match now, l with
+  | _, [] => done
+  | [], (f, gs) :: l => ranks ((f, gs.filter fun g => (rank g).isSome) :: l) done
+  | _, l => ranks l done
+
+def Job.info (J : Job) : List (Fn × FnI) :=
+  let rs := ranks (J.fns.map fun (f, n) => (f, (lasts (J.body f n).1).filter (· ≠ f)))
+  J.fns.zipIdx.map fun ((f, n), i) =>
+  (f, { entry := i, n, par := argRegs.zip (rng n), keep := saved, res := .rax, zero := let t := (J.body f n).1; (bits (lv t 1 ||| zeros t)).filter fun j => n ≤ j && j < J.wid f n, deep := J.deep.contains f, rank := ((rs.find? (·.1 = f)).map (·.2)).getD 0 })
 
 partial def Job.one (J : Job) (info : List (Fn × FnI)) (f : Fn) (F : FnI) : Except String Fun := do
   if F.n > argRegs.length then throw s!"{repr f}: {F.n} arguments"
@@ -1062,7 +1169,7 @@ partial def Job.one (J : Job) (info : List (Fn × FnI)) (f : Fn) (F : FnI) : Exc
 where
   go (D : Prg) (t : T) (total few : Nat) : Except String Fun :=
     let (home, sv, _) := alloc few (J.wrap.contains f) F.n total t 1
-    match (genF t F).run { D, home, sv, few } |>.run { st := start F, mps := [J.mp f F.n] } with
+    match (genF t F).run { D, home, sv, few, rank := F.rank } |>.run { st := start F, mps := [J.mp f F.n] } with
     | .ok (h, s) => .ok ⟨f, F, h, s.blks, s.ord ++ s.cold⟩
     | .error e => if few < 6 && e.startsWith full then go D t total (few + 1) else .error s!"{repr f}: {e}"
 

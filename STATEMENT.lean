@@ -2,24 +2,31 @@
 The theorems about the program `bin/soulgem`, without proofs, and every definition that their meaning depends on.
 
 The names in a theorem of a file mean what the file declares. Of a run that does not end with 0, only the complete lines `TRUE` and
-`ACCEPT` are known to hold. It is not stated that a run ends or that a correct file is accepted. `Performs` describes the processor
-and Linux, and no theorem compares it with a machine.
+`ACCEPT` are known to hold, as far as `write` has reported them as written. The input is standard input or, if the command names one file,
+that file. It is not stated that a correct file is accepted. Every run ends (`image_ends`), as long as Linux lets the program go on:
+it stands still while it is stopped, while nobody takes its output, while the file system of its input does not answer, or while `wait4` waits for a child from before the start. How a run ends is
+open: with any exit code, or by a crash. So is how long it takes. `Performs` and `Ends` describe the processor and Linux, and no theorem compares
+them with a machine.
 
 Unsafe and partial declarations are not checked; what they declare counts as `Unproved`. A file may have axioms of its own and be accepted;
-what needs them counts as `Unproved` too. The program ends with 2 if a file may need more than about 1,000,000 universes; the proof uses
-about that many of Lean's. `Own.Typed` is about the typing rules in this
+what needs them counts as `Unproved` too. The proof uses about 1,000,000 of Lean's universes. The program is made to
+end with 2 if a file may need more, but no theorem says that it does. `Own.Typed` is about the typing rules in this
 file (`LeanRules`). They allow a little more than Lean 4.38, for example `D : Prop | mk : True ∧ D → Nat → D`, and no theorem compares them
-with what a version of Lean accepts. A file of the format 3.1.0 is read by the rules of Lean 4.26 to 4.37, also if an older version wrote it.
+with what a version of Lean accepts. `image_sound` is `image_claim` without these rules. That a theorem of a file is true is stated only
+if its type is literally a `Plain` sentence, which has no constants but `False`, `Eq`, `Nat`, `Nat.zero`, `Nat.succ` and `Nat.rec`, and the file
+declares those in it as Lean does (`usual`). Of another theorem, for example
+one with `+`, it is stated that the rules type its proof. A file of the format 3.1.0 is read by the rules of Lean 4.26 to 4.37, also if an older version wrote it.
 
 theorem image_sound : Claim (Cpu.Performs image) fun _ => True := proof_omitted
 theorem image_claim : Claim (Cpu.Performs image) Own.Typed := proof_omitted
+theorem image_ends : Cpu.Ends image := proof_omitted
 theorem File.Sound.no_false (h : f.Sound) {d : Decl} (hd : d ∈ f.decls) {t : Name}
     (hp : d.Proves t absurdTree) : f.Unproved t := proof_omitted
 
 The text defines no notation but `proof_omitted` and gives none of Lean's another meaning.
 characters beyond ASCII: « (ab) » (bb) × (d7) · (b7) → (2192) α (3b1) σ (3c3) ← (2190) ≠ (2260) ∧ (2227) ∈ (2208) ∃ (2203) ⟨ (27e8) ⟩ (27e9) ∀ (2200) ∨ (2228) Γ (393) ρ (3c1) ¬ (ac) ≤ (2264) ∣ (2223) φ (3c6) ∉ (2209) ↔ (2194) ⊕ (2295) ⊆ (2286) ∅ (2205) ∪ (222a) β (3b2) Δ (394) γ (3b3) ⱼ (2c7c) ≡ (2261) Θ (398) ₀ (2080)
 
-This file compiles with nothing but Lean's own library: `lean STATEMENT.lean`. `show.py` compares it with the proof, definition by
+This file compiles with nothing but Lean's own library: `lean STATEMENT.lean`, with the Lean that `lean-toolchain` names; 4.37 is too old. `tools/show.py` compares it with the proof, definition by
 definition. `proof_omitted` stands for a proof; no meaning depends on one.
 -/
 module
@@ -1470,15 +1477,18 @@ def Returns (s s' : State) (a : Word) (m : Mem) : Prop :=
 def fetch (img : Bytes) (e : Elf) (pc : Word) : Option Fetched :=
   if (pc - e.base).toNat < img.length then decode (img.drop (pc - e.base).toNat) else none
 
-structure Loads (img : Bytes) (e : Elf) (s : State) : Prop where
-  mem : s.mem = fill (fun _ => none) e.base img
+/-- The program in memory, and at `rsp` the number of arguments and a pointer to each. What else is in memory is open. -/
+structure Loads (img : Bytes) (e : Elf) (args : List Bytes) (s : State) : Prop where
+  image : Has s.mem e.base img
+  count : ∃ bs, bs.length = 8 ∧ le bs = args.length ∧ Has s.mem (s.reg 4) bs
+  each : ∀ i a, args[i]? = some a → 0 ∉ a ∧ ∃ bs, bs.length = 8 ∧ Has s.mem ((s.reg 4).plus (8 * i + 8)) bs ∧ Has s.mem (.ofNat 64 (le bs)) (a ++ [0])
   pc : s.pc = e.entry
 
 end Soulgem.Cpu
 
 end
 
-/-! What a program does under Linux on this processor, for programs with one pipe.
+/-! What a program does under Linux on this processor, for programs with one pipe and one memory file.
 Processes are told apart by their place in a list, not by their numbers. The pipe is a bag: the order of its bytes is open. -/
 
 section
@@ -1501,10 +1511,14 @@ structure Pipe where
   given : Bytes := []
   left : Nat := 0
 
-/-- The first process is at place 0. `reported`: the bytes that `write` has reported as written. `failed`: one such `write` has answered an error. -/
+/-- The first process is at place 0. `args`: the command line, the program's name first. `opened`: `open` has answered 0, so
+what `pread64` reads at 0 is the file that the second word names. `file`: the number of the memory file; what is in it is open. `reported`: the bytes that `write` has reported as written. `failed`: one such `write` has answered an error. -/
 structure Kernel where
   procs : List Proc
+  args : List Bytes := []
+  opened : Bool := false
   pipe : Option Pipe := none
+  file : Option Nat := none
   reads : List ReadEv := []
   reported : Bytes := []
   failed : Bool := false
@@ -1528,9 +1542,7 @@ inductive After
   | wild
 
 section
-
 open scoped Classical
-
 variable (e : Elf) (k : Kernel) (i : Nat) (p : Proc) (c : After)
 
 /-- `read` on the pipe. Only the bytes that the answer counts come from it. After an error, how many it has taken is open. -/
@@ -1559,9 +1571,25 @@ def Write : Prop :=
         ∨ (isError a ∧ c = .on { p with cpu := s' } { k with failed := true }))
   else c = .wild
 
+/-- The first process may put the file that the command names in the place of descriptor 0, before it has read, made the pipe or forked. -/
+def Kernel.Fresh (k : Kernel) : Prop := k.reads = [] ∧ k.pipe.isNone ∧ k.procs.length = 1
+
+/-- A call for the memory file or for descriptor 0: the answer is open, and so are the `n` bytes at `rsi` afterwards. -/
+def FileCall (n : Nat) (next : Word → Kernel) : Prop :=
+  let s := p.cpu
+  if Writable e s.mem s.rsi n then ∃ bs a s', bs.length = n ∧ Returns s s' a (fill s.mem s.rsi bs) ∧ c = .on { p with cpu := s' } (next a)
+  else c = .wild
+
+/-- `open` for reading and with O_NONBLOCK, of the file that the command names. If the answer is 0, descriptor 0 is this file. -/
+def OpenInput : Prop :=
+  if k.Fresh ∧ p.cpu.rsi = 0x800 ∧ ∃ name path, k.args = [name, path] ∧ Has p.cpu.mem p.cpu.rdi (path ++ [0]) then
+    FileCall e p c 0 fun a => { k with opened := k.opened || a == 0 }
+  else c = .wild
+
+/-- With one word on the command line the input is standard input, with two the file that the second names. Any other read is `wild`. -/
 def ReadInput : Prop :=
   let s := p.cpu
-  if s.rdi = 0 ∧ Writable e s.mem s.rsi s.rdx.toNat then
+  if (k.args.length = 1 ∨ k.opened) ∧ s.rdi = 0 ∧ Writable e s.mem s.rsi s.rdx.toNat then
     ∃ got rest a s', got.length + rest.length ≤ s.rdx.toNat ∧ Returns s s' a (fill s.mem s.rsi (got ++ rest)) ∧
       ((a = .ofNat 64 got.length ∧ c = .on { p with cpu := s' } { k with reads := k.reads ++ [⟨s.r10.toNat, s.rdx.toNat, got⟩] })
         ∨ (isError a ∧ c = .on { p with cpu := s' } k))
@@ -1585,6 +1613,12 @@ def MakePipe : Prop :=
     ∃ a s' bs, bs.length = 8 ∧ Returns s s' a (fill s.mem s.rdi bs) ∧
       ((a = 0 ∧ c = .on { p with cpu := s' } { k with pipe := some { one := le (bs.take 4), other := le (bs.drop 4) } })
         ∨ (isError a ∧ c = .on { p with cpu := s' } k))
+  else c = .wild
+
+/-- `memfd_create`, by the first process after `pipe` and at most once answered with a number. It is neither 0 nor 1, for `pipe` took these if they were free;
+nor can `pipe` get the number of a file that was closed. -/
+def MakeFile : Prop :=
+  if i = 0 ∧ k.file.isNone ∧ k.pipe.isSome then FileCall e p c 0 fun a => if isError a then k else { k with file := some a.toNat }
   else c = .wild
 
 /-- Only the first process forks. The child gets 0; the first process gets an error exactly if there is no child. -/
@@ -1615,11 +1649,17 @@ def Calls : Prop :=
     if s.rdi = 1 then if (k.ends 1).isNone then Write k i p c else c = .wild
     else match k.ends s.rdi.toNat with | some q => WritePipe k p c q | none => c = .wild
   | 9 => Mmap k p c -- mmap
-  | 17 => if (k.ends 0).isNone then ReadInput e k p c else c = .wild -- pread64
+  | 2 => OpenInput e k p c -- open
+  | 3 => if s.rdi = 0 ∧ k.Fresh ∨ k.file = some s.rdi.toNat then FileCall e p c 0 fun _ => k else c = .wild -- close
+  | 18 => if k.file = some s.rdi.toNat then FileCall e p c 0 fun _ => k else c = .wild -- pwrite64
+  | 17 => -- pread64
+    if s.rdi = 0 then if (k.ends 0).isNone then ReadInput e k p c else c = .wild
+    else if k.file = some s.rdi.toNat then FileCall e p c s.rdx.toNat fun _ => k else c = .wild
   | 22 => MakePipe e k i p c -- pipe
   | 57 => Fork k i p c -- fork
   | 61 => Wait k i p c -- wait4
   | 231 => Leave k i p c -- exit_group
+  | 319 => MakeFile e k i p c -- memfd_create
   | _ => c = .wild
 
 end
@@ -1654,11 +1694,12 @@ inductive Moves (img : Bytes) (e : Elf) (k : Kernel) : Moment → Prop
 
 inductive Leads (img : Bytes) : Moment → Prop
   | unknown : elf? img = none → Leads img .wild
-  | start {e : Elf} {s : State} : elf? img = some e → Loads img e s → Leads img (.live { procs := [{ cpu := s }] })
+  | start {e : Elf} {args : List Bytes} {s : State} : elf? img = some e → Loads img e args s → Leads img (.live { procs := [{ cpu := s }], args })
   | step {e : Elf} {k : Kernel} {w : Moment} : elf? img = some e → Leads img (.live k) → Moves img e k w → Leads img w
 
 /-- `x` is the run of the program up to some moment; its output is what `write` has reported as written, and
-open if it ends with 0 after a failed `write`. If `wild` can be reached, every `x` is. -/
+open if it ends with 0 after a failed `write`. If `wild` can be reached, every `x` is, and `Claim` fails. So `Claim` also says
+where `x.reads` come from: standard input if the command has one word, the file that the second word names if it has two. -/
 def Performs (img : Bytes) (x : Run) : Prop :=
   (∃ k, Leads img (.live k) ∧ x = k.run) ∨ Leads img .wild
 
@@ -1676,7 +1717,7 @@ end Soulgem.X86
 
 namespace Soulgem.C.Fin
 
-/-- The program. Its bytes are left out here, and of these empty ones the two theorems about it are false. In the proof they are those of the
+/-- The program. Its bytes are left out here, and of these empty ones the three theorems about it are false. In the proof they are those of the
 file `bin/soulgem`: `show.py` prints their length and hash, and `check.py` compares the hash with the file. -/
 def image : Bytes := List.append (X86.bytesOf (nat_lit 0) (nat_lit 0)) (X86.bytesOf (nat_lit 0) (nat_lit 0))
 
@@ -2595,7 +2636,7 @@ def Recursive : Prop :=
 
 def CanProj (f : Family) : Prop := f.ctors.length = 1 ∧ f.indices = [] ∧ ¬ B.Impredicative
 
-def CanEta (f : Family) : Prop := f.hasProj ∧ B.own.length = 1 ∧ ¬ B.Recursive
+def CanEta (f : Family) : Prop := f.hasProj ∧ ¬ B.Recursive
 
 def KLike (f : Family) : Prop := B.level.AlwaysProp ∧ ∃ c, f.ctors = [c] ∧ c.fields = []
 
@@ -2606,9 +2647,6 @@ def CanLargeElim : Prop :=
 def DataInIndices (f : Family) : Prop :=
   f.ctors.length ≤ 1 ∧ ∀ c ∈ f.ctors, ∀ p a, c.fields[p]? = some a →
     a.level.AlwaysProp ∨ var (c.fields.length - 1 - p) ∈ c.indices
-
-/-- What Lean 4.26 to 4.37 allow besides `CanEta`: structures declared together. -/
-def OlderEta (f : Family) : Prop := f.hasProj ∧ ¬ B.Recursive
 
 /-- What Lean 4.26 to 4.37 allow besides `CanLargeElim`, for `Acc` for example. -/
 def OlderLargeElim : Prop := ∃ f, B.own = [f] ∧ B.nested = [] ∧ DataInIndices f
@@ -2859,7 +2897,7 @@ structure OK (older : Bool) (E : Env) (B : Block) : Prop where
   nested : ∀ i f, B.nested[i]? = some f → ∃ ls Ds B₀ g, f.outer = some (ls, Ds) ∧
     NestedOK E B (B.own.length + i) f ls Ds B₀ g
   proj : ∀ f ∈ B.own, f.hasProj → B.CanProj f
-  eta : ∀ f ∈ B.own, f.hasEta → B.CanEta f ∨ older ∧ B.OlderEta f
+  eta : ∀ f ∈ B.own, f.hasEta → B.CanEta f
   largeElim : B.largeElim → B.CanLargeElim ∨ older ∧ B.OlderLargeElim
 
 end Block
@@ -3019,7 +3057,7 @@ recursive, and `l` holds if a recursor has one level parameter more than the typ
 def FlagsOK (t : IndType) (f : Family) : Prop :=
   match t.flags with
   | .v320 i k p e l => f.hasEta = e ∧ f.hasProj = p ∧ B.largeElim = l ∧
-    (e = true → p = true ∧ b.types.length = 1 ∧ t.isRec = false) ∧
+    (e = true → p = true ∧ t.isRec = false) ∧
     (p = true → f.ctors.length = 1 ∧ f.indices = [] ∧ ∀ c ∈ f.ctors, ∀ a ∈ c.fields, a.level.LE B.level) ∧
     (k = true → B.KLike f) ∧
     (l = true → B.level.NeverProp ∨ B.own.length = 1 ∧ B.nested = [] ∧ (f.ctors = [] ∨ f.ctors.length = 1 ∧ (e || k) = true)) ∧
@@ -3137,6 +3175,36 @@ namespace Soulgem.C.Fin
 /-- The same, and the safe declarations of an accepted file are well formed by the rules. A theorem counts as proved only if no
 `UNPROVED` line names it. -/
 theorem image_claim : Claim (Cpu.Performs image) Own.Typed := proof_omitted
+
+end Soulgem.C.Fin
+
+/-! ## Soulgem.C.Fin.image_ends: the definitions and the statement, 18 lines more -/
+
+namespace Soulgem.Cpu
+
+open X86 (Elf elf?)
+
+/-- Process `i` may have to wait for another one of the run: for bytes in the pipe, for room in it (it takes 4096 bytes at least), or for a child. -/
+def Waits (img : Bytes) (e : Elf) (k : Kernel) (i : Nat) (p : Proc) : Prop :=
+  fetch img e p.cpu.pc = some .syscall ∧ match p.cpu.rax.toNat with
+    | 0 => ∃ q, k.ends p.cpu.rdi.toNat = some q ∧ q.left = 0
+    | 1 => ∃ q, k.ends p.cpu.rdi.toNat = some q ∧ 4096 < q.given.length + p.cpu.rdx.toNat
+    | 61 => ∃ j p', j ≠ i ∧ k.Runs j p'
+    | _ => False
+
+/-- Nothing undescribed happens, and every run comes to a moment when none of its processes runs any more. This is said of the runs `r` that stand still
+only while each process that is left may have to wait for another one. So Linux has to let the others go on. It does not while the program is
+stopped, while nobody takes its output, while the file system of its input does not answer, or while `wait4` waits for a child from before the start. -/
+def Ends (img : Bytes) : Prop :=
+  ¬ Leads img .wild ∧ ∀ e (r : Nat → Kernel), elf? img = some e → Leads img (.live (r 0)) →
+    (∀ n, Moves img e (r n) (.live (r (n + 1))) ∨ r (n + 1) = r n ∧ ∀ i p, (r n).Runs i p → Waits img e (r n) i p) → ∃ n, ∀ i p, ¬ (r n).Runs i p
+
+end Soulgem.Cpu
+
+namespace Soulgem.C.Fin
+
+/-- Every run ends, whatever Linux answers, as long as it lets the program go on. -/
+theorem image_ends : Cpu.Ends image := proof_omitted
 
 end Soulgem.C.Fin
 

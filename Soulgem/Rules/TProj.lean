@@ -17,30 +17,22 @@ open Lean (Name)
 open Inj
 open OwnTheory (Within Fits)
 
-/-- The first `i` projections of `s`. -/
-def prs (T : Name) (s : Term) (i : Nat) : List Term := (List.range i).map fun j => .proj T j s
+theorem prjs_length {T : Name} {s : Term} {i : Nat} : (prjs T s i).length = i := by simp [prjs]
+theorem prjs_succ {T : Name} {s : Term} {i : Nat} : prjs T s (i + 1) = prjs T s i ++ [.proj T i s] := by simp [prjs, List.range_succ]
 
-theorem prs_length {T : Name} {s : Term} {i : Nat} : (prs T s i).length = i := by simp [prs]
-theorem prs_succ {T : Name} {s : Term} {i : Nat} : prs T s (i + 1) = prs T s i ++ [.proj T i s] := by simp [prs, List.range_succ]
-
-theorem prs_lst {T : Name} {s : Term} {i : Nat} {ρ : Nat → Term} : pushes ρ (prs T s i) = fun v => if v < i then .proj T (i - 1 - v) s else ρ (v - i) := by
-  have h : prs T s i = lst (fun v => if v < i then .proj T (i - 1 - v) s else ρ (v - i)) i := by
-    refine List.ext_getElem (by simp [prs, lst]) fun j h h' => ?_
-    have hj : j < i := by simpa [prs] using h
-    simp only [prs, lst, List.getElem_map, List.getElem_range, List.getElem_reverse, List.length_range]
+theorem prjs_lst {T : Name} {s : Term} {i : Nat} {ρ : Nat → Term} : pushes ρ (prjs T s i) = fun v => if v < i then .proj T (i - 1 - v) s else ρ (v - i) := by
+  have h : prjs T s i = lst (fun v => if v < i then .proj T (i - 1 - v) s else ρ (v - i)) i := by
+    refine List.ext_getElem (by simp [prjs, lst]) fun j h h' => ?_
+    have hj : j < i := by simpa [prjs] using h
+    simp only [prjs, lst, List.getElem_map, List.getElem_range, List.getElem_reverse, List.length_range]
     rw [ite_eq_left (by omega)]; congr 1; omega
   rw [h]
   have := pushes_lst (k := i) (τ := fun v => if v < i then .proj T (i - 1 - v) s else ρ (v - i))
   simp only [show ∀ v, (v + i < i) = False from fun v => eq_false (by omega), ite_false, Nat.add_sub_cancel] at this
   exact this
 
-theorem pushes_cmp {as : List Term} : ∀ {σ τ : Nat → Term}, cmp (pushes σ as) τ = pushes (cmp σ τ) (as.map (·.subst τ)) := by
-  induction as with
-  | nil => intros; rfl
-  | cons a as ih => intro σ τ; simp only [pushes, List.map_cons, ih, push_cmp]
-
-theorem prs_subst {T : Name} {s : Term} {i : Nat} {τ : Nat → Term} : (prs T s i).map (·.subst τ) = prs T (s.subst τ) i := by
-  simp only [prs, List.map_map]; rfl
+theorem prjs_subst {T : Name} {s : Term} {i : Nat} {τ : Nat → Term} : (prjs T s i).map (·.subst τ) = prjs T (s.subst τ) i := by
+  simp only [prjs, List.map_map]; rfl
 
 section
 variable {E : Sig} {n : Nat}
@@ -67,19 +59,23 @@ end
 variable {B : Block}
 
 /-- The type of field `i` over the parameters and an element of the structure. -/
-def fam (f : Family) (c : Ctor) (i : Nat) (A : Term) : Term := A.subst (pushes (wk 1) (prs f.name (.var 0) i))
+def fam (f : Family) (c : Ctor) (i : Nat) (A : Term) : Term := A.subst (pushes (wk 1) (prjs f.name (.var 0) i))
 
 def pj (B : Block) (f : Family) (c : Ctor) (i : Nat) (A : Term) : Projection :=
   ⟨f.name, i, B.univs, lams (B.params ++ [f.at B f.name]) (fam f c i A)⟩
 
 def pjs (B : Block) (f : Family) (c : Ctor) : List Projection := (B.types c).mapIdx (pj B f c)
 
-theorem projections_eq : B.projections = B.own.flatMap fun f => if !f.hasProj then [] else f.ctors.flatMap (pjs B f) := by
-  unfold Block.projections pjs pj fam
-  congr 1; funext f; split
-  · rfl
-  · congr 1; funext c; congr 1; funext i A
-    simp only [prs_lst, wk]
+theorem mem_pjs {f : Family} {c : Ctor} {p : Projection} : p ∈ pjs B f c ↔ ∃ i A, (B.types c)[i]? = some A ∧ p = pj B f c i A := by grind [pjs]
+
+theorem mem_projections {p : Projection} : p ∈ B.projections ↔ ∃ f ∈ B.own, f.hasProj ∧ ∃ c ∈ f.ctors, ∃ i A, (B.types c)[i]? = some A ∧ p = pj B f c i A := by
+  have e : B.projections = B.own.flatMap fun f => if !f.hasProj then [] else f.ctors.flatMap (pjs B f) := by
+    unfold Block.projections pjs pj fam
+    congr 1; funext f; split
+    · rfl
+    · congr 1; funext c; congr 1; funext i A
+      simp only [prjs_lst, wk]
+  rw [e]; grind [pjs]
 
 /-- A signature with the first projections of a structure. -/
 def addPj (E : Sig) (ps : List Projection) : Sig := { E with projections := ps ++ E.projections }
@@ -125,7 +121,7 @@ theorem Struct.at_eq {ρ : Nat → Term} : (f.at B f.name).subst ρ = apps (.con
 /-- The type of a projection of `s`. -/
 theorem at_beta {i : Nat} {A : Term} {l : Level} (hl : Within l E.M) (hC : J E B.univs (f.at B f.name :: B.params.reverse) (fam f c i A) (fam f c i A) (.sort l))
     {Γ : Ctx} {ρ : Nat → Term} (hρ : SubEq E B.univs Γ B.params.reverse ρ ρ) {s : Term} (hs : J E B.univs Γ s s ((f.at B f.name).subst ρ)) :
-    J E B.univs Γ (Projection.at (pj B f c i A) (Level.params B.univs) (lst ρ B.params.length) s) (A.subst (pushes ρ (prs f.name s i))) (.sort l) := by
+    J E B.univs Γ (Projection.at (pj B f c i A) (Level.params B.univs) (lst ρ B.params.length) s) (A.subst (pushes ρ (prjs f.name s i))) (.sort l) := by
   have hE := hS.wf.closed
   have hnil : SubEq E B.univs Γ [] (fun i => ρ (i + B.params.length)) (fun i => ρ (i + B.params.length)) := ⟨hρ.1, nofun, nofun, nofun⟩
   have h1 : Args E B.univs Γ (fun i => ρ (i + B.params.length)) (B.params ++ [f.at B f.name]) (lst ρ B.params.length ++ [s]) (lst ρ B.params.length ++ [s]) := by
@@ -135,15 +131,15 @@ theorem at_beta {i : Nat} {A : Term} {l : Level} (hl : Within l E.M) (hC : J E B
   have h2 := lams_beta hE hnil hS.dom (srt_ty hC.levels.2.2 hl) hb h1
   have hcl := ((lams_ty (Γ := []) hS.dom (srt_ty hC.levels.2.2 hl) hb).free hE).1
   rw [Below.closed hcl, pushes_append, pushes_lst] at h2
-  have e : (fam f c i A).subst (pushes ρ [s]) = A.subst (pushes ρ (prs f.name s i)) := by
-    rw [fam, subst_cmp, pushes_cmp, prs_subst]; rfl
+  have e : (fam f c i A).subst (pushes ρ [s]) = A.subst (pushes ρ (prjs f.name s i)) := by
+    rw [fam, subst_cmp, pushes_cmp, prjs_subst]; rfl
   rw [e] at h2
   simp only [Projection.at, pj, instL_params]; exact h2
 
 /-- A projection of an element of the structure. -/
 theorem proj_ty {i : Nat} {A : Term} {l : Level} (hp : pj B f c i A ∈ E.projections) (hl : Within l E.M) (hC : J E B.univs (f.at B f.name :: B.params.reverse) (fam f c i A) (fam f c i A) (.sort l))
     {Γ : Ctx} {ρ : Nat → Term} (hρ : SubEq E B.univs Γ B.params.reverse ρ ρ) {s s' : Term} (hs : J E B.univs Γ s s' ((f.at B f.name).subst ρ)) :
-    J E B.univs Γ (.proj f.name i s) (.proj f.name i s') (A.subst (pushes ρ (prs f.name s i))) := by
+    J E B.univs Γ (.proj f.name i s) (.proj f.name i s') (A.subst (pushes ρ (prjs f.name s i))) := by
   have hE := hS.wf.closed
   have h1 := hS.ty.subst hE hρ
   have hΓ' : CtxOK E B.univs ((f.at B f.name).subst ρ :: Γ) := .cons ⟨_, h1⟩ hρ.1
@@ -167,13 +163,13 @@ theorem proj_ty {i : Nat} {A : Term} {l : Level} (hp : pj B f c i A ∈ E.projec
 def Flds (E : Sig) (B : Block) (f : Family) (c : Ctor) (i : Nat) : Prop := ∀ j, j < i → ∀ A, (B.types c)[j]? = some A →
   pj B f c j A ∈ E.projections ∧ ∃ l, Within l E.M ∧ J E B.univs (f.at B f.name :: B.params.reverse) (fam f c j A) (fam f c j A) (.sort l)
 
-theorem prs_args {i : Nat} (hi : i ≤ c.fields.length) (hb : Flds E B f c i) {Γ : Ctx} {ρ : Nat → Term} (hρ : SubEq E B.univs Γ B.params.reverse ρ ρ) {s : Term}
-    (hs : J E B.univs Γ s s ((f.at B f.name).subst ρ)) : Args E B.univs Γ ρ ((B.types c).take i) (prs f.name s i) (prs f.name s i) := by
+theorem prjs_args {i : Nat} (hi : i ≤ c.fields.length) (hb : Flds E B f c i) {Γ : Ctx} {ρ : Nat → Term} (hρ : SubEq E B.univs Γ B.params.reverse ρ ρ) {s : Term}
+    (hs : J E B.univs Γ s s ((f.at B f.name).subst ρ)) : Args E B.univs Γ ρ ((B.types c).take i) (prjs f.name s i) (prjs f.name s i) := by
   induction i with
   | zero => trivial
   | succ i ih =>
     obtain ⟨A, hA⟩ : ∃ A, (B.types c)[i]? = some A := ⟨_, List.getElem?_eq_getElem (by rw [types_length]; omega)⟩
-    rw [List.take_add_one, hA, prs_succ]
+    rw [List.take_add_one, hA, prjs_succ]
     obtain ⟨hp, l, hl, hC⟩ := hb i (Nat.lt_succ_self _) A hA
     exact (ih (by omega) fun j hj => hb j (by omega)).append (.one (proj_ty hS hp hl hC hρ hs))
 
@@ -187,7 +183,7 @@ theorem fam_typed {i : Nat} {a : Field} (ha : c.fields[i]? = some a) (hb : Flds 
   have hw := SubEq.wk hE (Δ := [f.at B f.name]) (Γ := B.params.reverse) hΓ
   have hv := (SubEq.id hE hΓ).left 0 _ rfl
   rw [subst_var, shift_wk] at hv
-  exact ⟨A, hA, hl, h.subst hE (hw.pushes (prs_args hS (Nat.le_of_lt hi) hb hw hv))⟩
+  exact ⟨A, hA, hl, h.subst hE (hw.pushes (prjs_args hS (Nat.le_of_lt hi) hb hw hv))⟩
 
 /-- (c): projection `i` over the constants and the projections before it; and the signature with them is well formed. -/
 theorem stage_c : ∀ i, i ≤ c.fields.length → SigOK (addPj E ((pjs B f c).take i)) ∧ Flds (addPj E ((pjs B f c).take i)) B f c i := by
@@ -242,10 +238,12 @@ theorem Full.mono {E E' : Sig} {f : Family} {c : Ctor} (hs : E.Le E') (hE' : Sig
 
 
 def etaEqn (B : Block) (f : Family) (c : Ctor) : Eqn :=
-  ⟨B.univs, lams (B.params ++ [f.at B f.name]) (.var 0), lams (B.params ++ [f.at B f.name]) (apps ((f.at B c.name).shift 1 0) (prs f.name (.var 0) c.fields.length))⟩
+  ⟨B.univs, lams (B.params ++ [f.at B f.name]) (.var 0), lams (B.params ++ [f.at B f.name]) (apps ((f.at B c.name).shift 1 0) (prjs f.name (.var 0) c.fields.length))⟩
 
-theorem etaEqns_eq : B.etaEqns = B.own.flatMap fun f => if !f.hasEta then [] else f.ctors.map (etaEqn B f) := rfl
-theorem projEqns_eq : B.projEqns = B.own.flatMap fun f => if !f.hasProj then [] else f.ctors.flatMap fun c => (List.range c.fields.length).map (pjEqn B f c) := rfl
+theorem mem_etaEqns {q : Eqn} : q ∈ B.etaEqns ↔ ∃ f ∈ B.own, f.hasEta ∧ ∃ c ∈ f.ctors, q = etaEqn B f c := by
+  rw [show B.etaEqns = B.own.flatMap fun f => if !f.hasEta then [] else f.ctors.map (etaEqn B f) from rfl]; grind
+theorem mem_projEqns {q : Eqn} : q ∈ B.projEqns ↔ ∃ f ∈ B.own, f.hasProj ∧ ∃ c ∈ f.ctors, ∃ i, i < c.fields.length ∧ q = pjEqn B f c i := by
+  rw [show B.projEqns = B.own.flatMap fun f => if !f.hasProj then [] else f.ctors.flatMap fun c => (List.range c.fields.length).map (pjEqn B f c) from rfl]; grind
 
 section
 variable {E : Sig} {f : Family} {c : Ctor} (hF : Full E B f c)
@@ -262,12 +260,12 @@ theorem eta_typed : EqnTele E (etaEqn B f c) := by
   · rw [hr]; exact hv
   · rw [hr]
     have h1 := hF.con.subst hE hw
-    have h2 := prs_args hF.toStruct (Nat.le_refl _) hF.below hw hv
+    have h2 := prjs_args hF.toStruct (Nat.le_refl _) hF.below hw hv
     rw [List.take_of_length_le (by rw [types_length]; exact Nat.le_refl _)] at h2
     have h3 := apps_ty hE hΓ h1 h2
-    have e : ((f.at B f.name).subst (wk c.fields.length)).subst (pushes (wk 1) (prs f.name (.var 0) c.fields.length)) = (f.at B f.name).subst (wk 1) := by
-      have := wk_pushes (as := prs f.name (.var 0) c.fields.length) (σ := wk 1)
-      rw [prs_length] at this
+    have e : ((f.at B f.name).subst (wk c.fields.length)).subst (pushes (wk 1) (prjs f.name (.var 0) c.fields.length)) = (f.at B f.name).subst (wk 1) := by
+      have := wk_pushes (as := prjs f.name (.var 0) c.fields.length) (σ := wk 1)
+      rw [prjs_length] at this
       rw [subst_cmp, this]
     rw [shift_wk]; exact e ▸ h3
 
@@ -296,7 +294,7 @@ theorem eqn_open {i : Nat} {A : Term} (hi : i < c.fields.length) (hT : ∃ a, J 
   have h1 := lams_ty (Γ := []) hΘ hT' (by rw [hc]; exact hl)
   have h2 := lams_ty (Γ := []) hΘ hT' (by rw [hc]; exact hr)
   have h3 : J E B.univs [] (lams (B.params ++ B.types c) (.proj f.name i (mkv B f c))) (lams (B.params ++ B.types c) (.var (c.fields.length - 1 - i))) (pis (B.params ++ B.types c) (A.subst (wk (c.fields.length - i)))) := by
-    have := J.eqn (Γ := []) (A := pis (B.params ++ B.types c) (A.subst (wk (c.fields.length - i)))) hq (ls := Level.params B.univs) (by simp [pjEqn, Level.params]) scoped_params (let ⟨k, h1, h2⟩ := hF.qht i hi; ⟨k, h2, params_fit h1⟩)
+    have := J.eqn (Γ := []) (A := pis (B.params ++ B.types c) (A.subst (wk (c.fields.length - i)))) hq (ls := Level.params B.univs) (by simp [pjEqn, Level.params]) Level.params_scoped (let ⟨k, h1, h2⟩ := hF.qht i hi; ⟨k, h2, params_fit h1⟩)
       (by rw [instL_params]; exact h1) (by rw [instL_params]; exact h2)
     simp only [instL_params] at this; exact this
   have hid : SubEq E B.univs ((B.types c).reverse ++ B.params.reverse) ((B.params ++ B.types c).reverse ++ []) .var .var := by rw [hc]; exact SubEq.id hE hΓ
@@ -331,7 +329,7 @@ theorem pjEqn_typed : ∀ i, i < c.fields.length → (∀ j, j < i → pjEqn B f
       have := var_ty hE hΓ hj; rwa [types_length] at this
     -- the first `k` fields as variables
     have hls : ∀ k, k ≤ i → Args E B.univs ((B.types c).reverse ++ B.params.reverse) (wk c.fields.length) ((B.types c).take k) (lst (wk (c.fields.length - k)) k) (lst (wk (c.fields.length - k)) k) ∧
-        Args E B.univs ((B.types c).reverse ++ B.params.reverse) (wk c.fields.length) ((B.types c).take k) (prs f.name (mkv B f c) k) (lst (wk (c.fields.length - k)) k) := by
+        Args E B.univs ((B.types c).reverse ++ B.params.reverse) (wk c.fields.length) ((B.types c).take k) (prjs f.name (mkv B f c) k) (lst (wk (c.fields.length - k)) k) := by
       intro k
       induction k with
       | zero => exact fun _ => ⟨trivial, trivial⟩
@@ -348,12 +346,11 @@ theorem pjEqn_typed : ∀ i, i < c.fields.length → (∀ j, j < i → pjEqn B f
           congr 1
           · refine lst_congr fun v _ => ?_
             simp only [wk]; congr 1; omega
-          · simp only [lst, List.range_one, List.reverse_singleton, List.map_cons, List.map_nil, wk]
-            congr 2; omega
+          grind [lst, wk]
         have ev : pushes (wk c.fields.length) (lst (wk (c.fields.length - k)) k) = wk (c.fields.length - k) := by
           have := pushes_lst (k := k) (τ := wk (c.fields.length - k))
           rwa [show (fun v => wk (c.fields.length - k) (v + k)) = wk c.fields.length from funext fun v => by simp only [wk]; congr 1; omega] at this
-        rw [List.take_add_one, hA', e, prs_succ]
+        rw [List.take_add_one, hA', e, prjs_succ]
         obtain ⟨a', ha'⟩ : ∃ a', c.fields[k]? = some a' := ⟨_, List.getElem?_eq_getElem (by omega)⟩
         obtain ⟨A'', hA'', _, hl'⟩ := hF.lev k a' ha'
         cases hA'.symm.trans hA''

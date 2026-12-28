@@ -73,26 +73,7 @@ theorem itemsFrom_spec : ∀ {xs : List (Nat × Nat × Nat)} {prev : Option (Lis
     · next cs tt A e1 e2 e3 =>
       obtain ⟨js, hj, rfl⟩ := Option.map_eq_some_iff.mp h
       obtain ⟨h1, h2⟩ := itemsFrom_spec hj
-      refine ⟨by rw [List.length_cons, List.length_cons, h1], fun k k1 k2 => ?_⟩
-      match k with
-      | 0 =>
-        refine ⟨?_, e2, ?_⟩
-        · show if g % 4 = 0 then prev = some cs else T.namesFrom (g / 4) (g % 4) = some cs
-          split at e1 <;> rename_i h0
-          · rw [ite_eq_left h0]; exact e1
-          · rw [ite_eq_right h0]; exact e1
-        · show if a = 0 then A = none else ∃ A', T.term a = some A' ∧ A = some A'
-          split at e3 <;> rename_i h0
-          · rw [ite_eq_left h0]; exact (Option.some.inj e3).symm
-          · rw [ite_eq_right h0]
-            obtain ⟨A', e4, e5⟩ := Option.map_eq_some_iff.mp e3
-            exact ⟨A', e4, e5.symm⟩
-      | k + 1 =>
-        have := h2 k (Nat.lt_of_succ_lt_succ k1) (Nat.lt_of_succ_lt_succ k2)
-        rw [ite_eq_right (Nat.succ_ne_zero k)]
-        match k with
-        | 0 => exact this
-        | k + 1 => rw [ite_eq_right (Nat.succ_ne_zero k)] at this; exact this
+      grind [ItemMeans.mk, term]
     · cases h
 
 theorem namesFrom_spec : ∀ {n s : Nat} {cs : List Name}, T.namesFrom s n = some cs →
@@ -105,10 +86,7 @@ theorem namesFrom_spec : ∀ {n s : Nat} {cs : List Name}, T.namesFrom s n = som
       cases h
       match k with
       | 0 =>
-        unfold constAt at e1
-        split at e1
-        · next c' us e => cases e1; exact ⟨_, us, .head _, e⟩
-        · cases e1
+        grind [constAt]
       | k + 1 =>
         obtain ⟨c', us, h1, h2⟩ := namesFrom_spec e2 k (Nat.lt_of_succ_lt_succ hk)
         exact ⟨c', us, .tail _ h1, by rw [show s + (k + 1) = s + 1 + k by omega]; exact h2⟩
@@ -124,12 +102,7 @@ theorem condsFrom_spec : ∀ {n s : Nat} {l : List (Tree × Tree × Tree × Tree
     · next o a b c l' e1 e2 e3 e4 e5 =>
       cases h
       obtain ⟨h1, h2⟩ := condsFrom_spec e5
-      refine ⟨by rw [List.length_cons, h1], fun k hk => ?_⟩
-      match k with
-      | 0 => exact ⟨e1, e2, e3, e4⟩
-      | k + 1 =>
-        have := h2 k (Nat.lt_of_succ_lt_succ hk)
-        rwa [show s + 4 + 4 * k = s + 4 * (k + 1) by omega] at this
+      grind
     · cases h
 
 theorem rowsFrom_spec : ∀ {xs : List (Nat × Nat × Nat × Nat × Nat)} {rs : List RawRow}, T.rowsFrom xs = some rs →
@@ -142,17 +115,13 @@ theorem rowsFrom_spec : ∀ {xs : List (Nat × Nat × Nat × Nat × Nat)} {rs : 
     · next l x y r e1 e2 e3 e4 =>
       cases h
       obtain ⟨h1, h2⟩ := rowsFrom_spec e4
-      refine ⟨by rw [List.length_cons, List.length_cons, h1], fun k k1 k2 => ?_⟩
-      match k with
-      | 0 => exact ⟨e1, e2, e3, rfl⟩
-      | k + 1 => exact h2 k (Nat.lt_of_succ_lt_succ k1) (Nat.lt_of_succ_lt_succ k2)
+      grind
     · cases h
 
 theorem cellAt_lt (h : T.Small) {j : Nat} (hj : j < 2 * T.pairs.length) : T.cellAt j < T.ents.length := by
   have hk : j / 2 < T.pairs.length := by omega
   have := h.pair _ (List.getElem_mem hk)
-  simp only [cellAt, List.getElem?_eq_getElem hk]
-  split <;> [exact this.1; exact this.2]
+  grind [cellAt]
 
 end Tab
 
@@ -181,21 +150,14 @@ theorem itemAt_of (hs : T.Small) (hL : Laid T h m s) (hG : TermsOf B T h σ G)
   · have := M.type
     dsimp only at this
     by_cases ha : a = 0
-    · rw [ite_eq_left ha] at this c0
-      simp only [itemFill, this, Option.map_none]; exact c0
+    · grind [itemFill]
     · rw [ite_eq_right ha] at this c0
       obtain ⟨A, e1, e2⟩ := this
       simp only [itemFill, e2, Option.map_some]
       exact ⟨by omega, by rw [c0, Nat.add_sub_cancel]; exact (hG _ _ b1 e1).1⟩
   · intro hz
     have := M.names
-    dsimp only at this
-    rw [ite_eq_left (c3.symm.trans hz)] at this
-    by_cases h0 : k = 0
-    · rw [ite_eq_left h0] at this; cases this
-    · rw [ite_eq_right h0] at this ⊢
-      obtain ⟨j', e1, e2⟩ := Option.map_eq_some_iff.mp this
-      exact ⟨itemFill σ j', by rw [List.getElem?_map, e1]; rfl, e2.symm⟩
+    grind [itemFill]
   · intro hz
     have := M.names
     dsimp only at this
@@ -303,10 +265,7 @@ theorem native_run {Y : Fn → Stmt} {nm : Nat → Name} {C : Fixed Φ} (T : (Na
   have h00 : hintOf m 0 = 0 := h00
   have S := Tab.small hV.fits
   have hσ : ∀ i, (σ i).atoms = ∅ := fun i => by subst hσd; dsimp only [holeAt]; split <;> [rfl; exact R.tree_atoms ..]
-  have ids : ∀ a t, V.term a = some t → meanAt V.ents a = .tree t := fun a t h => by
-    unfold Tab.term at h; split at h
-    · next e => rw [e]; exact congrArg _ (Option.some.inj h)
-    · cases h
+  have ids : ∀ a t, V.term a = some t → meanAt V.ents a = .tree t := by grind [Tab.term]
   have spec := Tab.itemsFrom_spec hV.items
   have lt31 : ∀ x ∈ V.items, x.1 ≠ 0 → hintOf m x.1 < 2 ^ 32 - 1 := fun x hx h => by
     by_cases ha : hintOf m x.1 = absent
@@ -342,18 +301,13 @@ theorem native_run {Y : Fn → Stmt} {nm : Nat → Name} {C : Fixed Φ} (T : (Na
   let rs' := (own.map (·.2)).map (rowFill σ)
   let b := fun (k : Nat) => ((is'.map fun i => dutyBit pl i.names)[k]?).getD 0
   let run := fun (k : Nat) => (pickAt gs k).getD (0, 0)
-  have eb : ∀ k (hk : k < is'.length), b k = dutyBit pl is'[k].names := fun k hk => by
-    show ((is'.map _)[k]?).getD 0 = _
-    rw [List.getElem?_map, List.getElem?_eq_getElem hk]; rfl
+  have eb : ∀ k (hk : k < is'.length), b k = dutyBit pl is'[k].names := by grind
   have li : V.items.length = is'.length := by rw [List.length_map]; exact spec.1.symm
   have lr : V.rows.length = rs'.length := by
     have := (Tab.rowsFrom_spec hV.rows).1; rw [List.length_map] at this ⊢; exact this.symm
   have lo : rs'.length = own.length := by rw [List.length_map, List.length_map]
   have ob : ∀ k (hk : k < own.length), pickAt gs k = some (run k) ∧ (run k).2 = dutyBit pl own[k].1.of ∧
-      ∀ ns ∈ [`Nat.zero] :: [`Nat.succ] :: own[k].1.items.map Item.names, (run k).1.testBit (dutyBit pl ns) = true := fun k hk => by
-    obtain ⟨rests, h1, h2⟩ := hV.runs k hk
-    have e : run k = (rests, dutyBit pl own[k].1.of) := by show (pickAt gs k).getD _ = _; rw [h1]; rfl
-    rw [e]; exact ⟨h1, rfl, h2⟩
+      ∀ ns ∈ [`Nat.zero] :: [`Nat.succ] :: own[k].1.items.map Item.names, (run k).1.testBit (dutyBit pl ns) = true := by grind [Tab.Tells.runs]
   have allI : ∀ M : Nat, (∀ k (hk : k < is'.length), M.testBit (b k) = false → is'[k].Passed C.B) → Items C.B σ once fun cs => M.testBit (dutyBit pl cs) = false :=
     fun M h i hi hk => by
       refine Item.Passed.holds ?_ (allItems_closed hOk i hi)
@@ -373,8 +327,7 @@ theorem native_run {Y : Fn → Stmt} {nm : Nat → Name} {C : Fixed Φ} (T : (Na
       show M.testBit (dutyBit pl i'.names) = false
       exact and_off h0 (o3 _ (.tail _ (.tail _ (List.mem_map_of_mem (f := Item.names) hi'))))
     · rw [rows_fill hσ (steady _ m1)]
-      simp only [rs', List.getElem_map]
-      exact List.mem_map_of_mem m2
+      grind
   have one : ∀ ρ G, @Inv Φ m G C.B (T ρ) → (∀ j < 3, G.leaf 13 0 j = some (Tree.num (ρ j))) →
       (∀ c, c < 2 ^ 30 → Wf m c → G.term c = some (treeOf m c)) →
       wp (prog Y) (fun _ => True) n (nativeP V.items.length V.rows.length gs) (fun m' l => ∃ G', @Inv Φ m' G' C.B (T ρ) ∧ vsp m' = vsp m ∧
@@ -408,13 +361,9 @@ theorem native_run {Y : Fn → Stmt} {nm : Nat → Name} {C : Fixed Φ} (T : (Na
           subst e
           have := (spec.2 0 k1 k2).names
           rw [ite_eq_left z] at this; cases this
-        rw [ite_eq_right hk0, ← hbk] at hp
-        exact ⟨hk0, hp⟩
-      · have z : ¬ V.items[k].2.2 % 4 = 0 := fun z => h0 (c3.trans z)
-        rw [ite_eq_right z] at hp
-        rw [c2, hp, ← lr]
-    rintro m₄ v₄ ⟨G₄, I₄, V₄, s₄, h₄⟩
-    exact ⟨G₄, I₄, V₄.trans V₃, fun i hi => (s₄ i (by omega)).trans (s₃ i hi), h₄⟩
+        grind
+      grind
+    grind
   have ne := fun ρ => Nonempty.intro (Subtype.mk (p := fun G => @Inv Φ m G C.B (T ρ) ∧ (∀ j < 3, G.leaf 13 0 j = some (Tree.num (ρ j))) ∧
     ∀ c, c < 2 ^ 30 → Wf m c → G.term c = some (treeOf m c)) _ (hI ρ).choose_spec)
   have all := wp_forall ⟨fun _ => 0⟩ fun ρ => wp_forall (ne ρ) fun G => one ρ G.1 G.2.1 G.2.2.1 G.2.2.2
@@ -442,10 +391,7 @@ theorem native_run {Y : Fn → Stmt} {nm : Nat → Name} {C : Fixed Φ} (T : (Na
       rw [e']; exact List.mem_map_of_mem hi'
   · obtain ⟨_, _, _, _, M, hM, h1, h2⟩ := K0 ρ
     rw [rows_fill hσ (steady d hd')] at hr
-    obtain ⟨r, hr', rfl⟩ := List.mem_map.mp hr
-    obtain ⟨k, hk', e', hb⟩ := at_ r hr'
-    have := (h2 k (lo.symm ▸ hk') hb).2
-    simpa only [rs', List.getElem_map, e'] using this
+    grind
 
 theorem NamesOk.off {W : Name → Prop} (h : OffStack m m') (H : NamesOk Φ W m) : NamesOk Φ W m' := by
   have e : ∀ a, nameOf m' a = nameOf m a := fun a => h.fixes.name a
@@ -479,8 +425,7 @@ theorem tabs_ok {W : Name → Prop} (hN : NamesOk Φ W m) {g : Name} (hg : W (Φ
     have S := Tab.small hV.fits
     have hfit : fitsAll V.bytes V.ents 0 = true := by
       have := hV.fits
-      simp only [Tab.fits, Bool.and_eq_true] at this
-      exact this.1.1.1.1.1.2
+      grind [Tab.fits]
     rw [← e1]
     exact wp_seq (wp_set (table_ok (σ := fun k => holeAt g m₂ k) (hO.terms hW) (hN.off hO) hL.bytes hL.ents (by have := S.ents; omega) hfit
       hg (fun _ => rfl) rfl fun v₂ k0 h0 => hQ V once is rs hV h m₂ v₂ hO hs hL (fun x hx => (k0 x (by omega)).trans (ite_eq_right (by omega))) h0))

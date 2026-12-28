@@ -219,6 +219,85 @@ theorem whnf_ok [Forms B] (hc : ∀ j < n, FormSpec B (prog Y) j .core (fun v sp
         h.back S₂.grow S₁.inv.vals (S₁.grow.is hv), fun h => by omega⟩⟩
     exact wp_seq (wp_keep (.inl rfl) S₁.inv (by rw [l0]; exact fun _ => ⟨h1, S₁.grow.is hv, o⟩) fun _ => fin)
 
+/-- In the loop of `deep`: `c` cells above the first height, the first locals as they were. -/
+def Rise (B : Judge Φ) [Tabs B] (m : Mem) (G : Ghost) (l : Loc) (c : Nat) (m₁ : Mem) (l₁ : Loc) (G₁ : Ghost) : Prop :=
+  Up m G B m₁ G₁ (l 1) c ∧ l₁ 0 = l 0 ∧ l₁ 1 = l 1 ∧ l₁ 7 = vsp m ∧ l₁ 8 = vsp m + c
+
+theorem deep_ok [Forms B] (hc : ∀ j < n, FormSpec B (prog Y) j .core (fun v sp => [v, 2, sp]) False)
+    (hw : ∀ j < n, FormSpec B (prog Y) j .whnf (fun v sp => [v, sp]) True) {l : Loc} (hI : Inv m G B) (hsp : l 1 ≤ 2 ^ 31) :
+    wp (prog Y) (fun _ => True) n deep (fun m' l' => ∃ G', Step m G B m' G' (l 1) ∧ l' 0 = l 0 ∧ l' 1 = l 1) m l := by
+  have hv := hI.vsp
+  let J : Mem → Loc → Prop := fun m₁ l₁ => ∃ G₁ c, Up m G B m₁ G₁ (l 1) c ∧ l₁ 0 = l 0 ∧ l₁ 1 = l 1 ∧ l₁ 7 = vsp m ∧
+    (l₁ 8 = vsp m + c ∨ l₁ 8 = vsp m)
+  have push : ∀ {k m₁ l₁ G₁ c}, Rise B m G l c m₁ l₁ G₁ → wp (prog Y) (fun _ => True) k deep.push J m₁ l₁ := by
+    rintro k m₁ l₁ G₁ c ⟨U, l0, l1, l7, l8⟩
+    refine wp_seq (wp_need fun h => ?_)
+    have h : (l₁ 8 + 1) % 2 ^ 64 < 2 ^ 31 := h
+    have h' : vsp m + c + 1 < 2 ^ 31 := by have := U.inv.vsp; have := U.vsp; omega
+    have e : (&8 ⊞ #1 : Exp).eval m₁ l₁ = vsp m + (c + 1) := by show (l₁ 8 + 1) % 2 ^ 64 = _; omega
+    refine wp_seq (wp_store (wp_seq (wp_store (wp_set ?_))))
+    rw [e]
+    obtain ⟨V, -⟩ := U.move (d := c + 1) (by omega)
+    obtain ⟨W, -⟩ := V.store (j := c) (v := l₁ 11) (by omega)
+    refine ⟨G₁, c + 1, ?_, l0, l1, l7, .inl ?_⟩
+    · show Up m G B (wr _ .st (l₁ 8) (l₁ 11)) G₁ (l 1) (c + 1)
+      rw [l8]; exact W
+    · show (l₁ 8 + 1) % 2 ^ 64 = _
+      omega
+  refine wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_mono (Q' := J)
+    (push (c := 0) ⟨⟨hI, .refl _ _, fun _ _ => rfl, fun _ _ => rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl⟩) fun m₁ l₁ h => ?_)))))))))
+  refine wp_seq (wp_loop J h ?_ ?_)
+  rotate_left
+  · rintro m₁ l₁ ⟨G₁, c, U, l0, l1, l7, -⟩ -
+    refine wp_store ⟨G₁, ?_, l0, l1⟩
+    show Step m G B (wr m₁ .gl 3 (l₁ 7)) G₁ (l 1)
+    rw [l7]; exact (U.end hI).1
+  rintro k hk m₁ l₁ ⟨G₁, c, U, l0, l1, l7, l8⟩ ⟨h8, -⟩
+  replace l8 : l₁ 8 = vsp m + c := l8.resolve_right fun h => h8 (h.trans l7.symm)
+  have c0 : c ≠ 0 := fun h => h8 (show l₁ 8 = l₁ 7 by omega)
+  refine wp_seq (wp_set (wp_seq (wp_need fun ⟨u0, u1⟩ => ?_)))
+  generalize hu : (L .st (&8 ⊟ #1)).eval m₁ l₁ = u at *
+  have iu : Is m₁ u := ⟨u0, u1⟩
+  let K : Mem → Loc → Prop := fun m₂ l₂ => ∃ G₂, Rise B m G l c m₂ l₂ G₂ ∧ Is m₂ u ∧ l₂ 2 = u
+  refine wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_mono (Q' := K) (wp_loop
+    (fun m₂ l₂ => ∃ G₂, Rise B m G l c m₂ l₂ G₂ ∧ Is m₂ u ∧ l₂ 2 = u ∧ Is m₂ (l₂ 10))
+    ⟨G₁, ⟨U, l0, l1, l7, l8⟩, iu, rfl, iu⟩ ?_ ?_) ?_)))))))))
+  · rintro k' hk' m₂ l₂ ⟨G₂, ⟨U₂, i0, i1, i7, i8⟩, iu, i2, ix⟩ ⟨-, ⟨hm, -⟩, -⟩
+    generalize hx : l₂ 10 = x at *
+    rw [moves_iff (e := &10) (v := x) hx] at hm
+    refine wp_seq (wp_set (wp_seq (wp_kept (n := k') (l := set l₂ 9 ((&9 ⊞ #1).eval m₂ l₂)) (e := #2) (x := 5) (v := 10) (top := 1) (sp := l 1) (fun j hj => hc j (by omega)) U₂.inv ix
+      (one_lt U₂.inv ix hm.2) hsp (by decide) (by decide) hx i1 (fun _ => rfl) fun m₃ G₃ r S o => ?_)))
+    have D : Up m G B m₃ G₃ (l 1) c := U₂.step S
+    exact wp_when (fun h => wp_set ⟨G₃, ⟨D, i0, i1, i7, i8⟩, S.grow.is iu, i2, (o h).1⟩) fun _ =>
+      ⟨G₃, ⟨D, i0, i1, i7, i8⟩, S.grow.is iu, i2, show Is m₃ (l₂ 10) from hx ▸ S.grow.is ix⟩
+  · rintro m₂ l₂ ⟨G₂, D, iu, i2, -⟩ -
+    exact ⟨G₂, D, iu, i2⟩
+  rintro m₂ l₂ h
+  refine wp_seq (wp_mono (Q' := K) (wp_when (fun _ => ?_) fun _ => h) ?_)
+  · obtain ⟨G₂, ⟨U₂, i0, i1, i7, i8⟩, iu, i2⟩ := h
+    have K' : ∀ l', l' 0 = l₂ 0 → l' 1 = l₂ 1 → l' 2 = l₂ 2 → l' 7 = l₂ 7 → l' 8 = l₂ 8 → K m₂ l' := fun l' h0 h1 h2 h7 h8 =>
+      ⟨G₂, ⟨U₂, h0.trans i0, h1.trans i1, h7.trans i7, h8.trans i8⟩, iu, h2.trans i2⟩
+    refine wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_mono (Q' := K) (wp_when (fun _ => wp_set ?_) fun _ => ?_) ?_)))))
+    · exact K' _ rfl rfl rfl rfl rfl
+    · exact K' _ rfl rfl rfl rfl rfl
+    · rintro m₃ l₃ ⟨G₃, D, iu, i2⟩
+      exact wp_when (fun _ => wp_set ⟨G₃, D, iu, i2⟩) fun _ => ⟨G₃, D, iu, i2⟩
+  rintro m₂ l₂ ⟨G₂, D, iu, i2⟩
+  refine wp_ite (fun _ => push D) fun _ => ?_
+  obtain ⟨U₂, i0, i1, i7, i8⟩ := D
+  refine wp_seq (call_of (R := fun m' _ => ∃ G', Step m₂ G₂ B m' G' (l 1)) (fun j hj => ?_) ?_)
+  · simp only [List.map_cons, List.map_nil, Exp.eval, i2, i1]
+    exact wp_mono (hw j (by omega) m₂ G₂ u (l 1) U₂.inv iu trivial hsp) fun _ _ ⟨G', S, _⟩ => ⟨G', S⟩
+  rintro m₃ r ⟨G₃, S⟩
+  have e : (&8 ⊟ #1 : Exp).eval m₃ (set l₂ 2 r) = vsp m + (c - 1) := by
+    have := U₂.inv.vsp; have := U₂.vsp
+    simp only [Exp.eval, set, Nat.reduceEqDiff, ite_false]; omega
+  refine wp_seq (wp_set (wp_seq (wp_store ?_)))
+  rw [e]
+  have b := U₂.inv.vsp
+  obtain ⟨V, -⟩ := (U₂.step S).move (d := c - 1) (by have := U₂.vsp; omega)
+  exact wp_when (fun _ => wp_set ⟨G₃, c - 1, V, i0, i1, i7, .inr i7⟩) fun _ => ⟨G₃, c - 1, V, i0, i1, i7, .inl rfl⟩
+
 theorem cheap_ok [Forms B] {how : Nat} (hc : ∀ j < n, FormSpec B (prog Y) j .core (fun v sp => [v, how, sp]) False)
     (hY : prog Y .cheap = cheapP) : FormSpec B (prog Y) n .cheap (fun v sp => [v, how, sp]) True := by
   intro m G v sp hI hv _ hsp
@@ -533,7 +612,7 @@ theorem reduces [Forms B] (hY : Placed Y) (ho : ∀ n, Outside B (prog Y) n) (hb
         (fun j h => (ih j h).unfold) (fun j h => (ih j h).walk) ap (fun j h => (ih j h).field) hY.core
       whnf := whnf_ok (fun j h => (ih j h).core 2) hY.whnf
       cheap := fun how => cheap_ok (fun j h => (ih j h).core how) hY.cheap
-      numof := numof_ok w (fun j h => (ev j h).mkcapp) hY.numof }
+      numof := numof_ok w (fun j h => (ev j h).mkcapp) (fun _ _ _ hI => deep_ok (fun j h => (ih j h).core 2) w hI) hY.numof }
 
 /-- What `reduct` gives for value `v` in local 0, whatever the other arguments are. -/
 theorem reduct_form [Forms B] (hY : Placed Y) (ho : ∀ n, Outside B (prog Y) n) (hb : ∀ n, (∀ j < n, Reduces B (prog Y) j) → RedBeside B (prog Y) n)

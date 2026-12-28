@@ -167,14 +167,12 @@ end
 are in `t` have smaller order. -/
 structure Creation (At : Nat → Term → Prop) (Live : Nat → Prop) (ord : Nat → Nat) (Cr : Nat → Nat → Prop) : Prop where
   live : ∀ {j i}, Cr j i → Live i
-  source : ∀ {j i g ls Ds}, At j (apps (const g ls) Ds) → Cr j i → ∃ p t As, ¬ TLits At (· ≠ i) p (upn p (argSub As)) t ∧
+  source : ∀ {j i g ls Ds}, At j (apps (const g ls) Ds) → Cr j i → ∃ p t As, ¬ TLits At (· ≠ i) p (upn p (pushes .var As)) t ∧
     (∀ A ∈ As, A ∈ Ds ∨ ∀ i us, At i (apps A us) → us = []) ∧ Consts (fun c => ∀ i ls Ds, At i (apps (const c ls) Ds) → ord i < ord j) t
 
-theorem argσ_mem {As : List Term} {i : Nat} : argSub As i ∈ As ∨ ∃ j, argSub As i = .var j := by
-  rw [argSub]
-  cases h : As.reverse[i]? with
-  | none => exact .inr ⟨_, rfl⟩
-  | some a => exact .inl (List.mem_reverse.1 (List.mem_of_getElem? h))
+theorem argσ_mem {As : List Term} {i : Nat} : pushes .var As i ∈ As ∨ ∃ j, pushes .var As i = .var j := by
+  rw [pushes_get]
+  grind
 
 theorem acyclic {M : Model.{u}} {V : Term → M.V} {At : Nat → Term → Prop} {Live : Nat → Prop} (hA : Atoms At)
     (hV : ∀ A us, V (apps A us) = aps (V A) (us.map V)) (hne : ∀ i a, Live i → At i a → V a ≠ empty) {ord : Nat → Nat} {Cr : Nat → Nat → Prop}
@@ -197,9 +195,7 @@ theorem acyclic {M : Model.{u}} {V : Term → M.V} {At : Nat → Term → Prop} 
         · rw [shift0_subst]
           simp only [Nat.add_sub_cancel]
           rw [show (fun i => Term.var i) = Term.var from rfl, subst_var]
-          rcases argσ_mem (As := As) (i := i - p) with h | ⟨j, h⟩
-          · exact (h2 _ h).elim (hD _) fun h => red_intro fun us hu _ i _ ha => (hu (h i us ha)).elim
-          · rw [h]; exact red_var hA
+          grind [argσ_mem, red_intro, red_var]
       · rw [shift0_subst]; simp only [Nat.add_sub_cancel]; exact subst_var
   have hK : ∀ c, RedC V At Live Done c := fun c ls us hu i _ ha => main _ i c ls us (Nat.lt_succ_self _) ha hu
   have hR : ∀ t, Settled V At Live Done t := fun t => red_intro fun us h1 h2 i hi ha =>

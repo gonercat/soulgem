@@ -58,29 +58,21 @@ theorem type_own (h : b.filled = b) {t : IndType} (ht : t ∈ b.types) : t = { t
     params := b.params, nparams := b.nparams, nnested := b.nnested, isUnsafe := false
     all := b.types.map (·.name), ctors := (b.ctorsOf t.name).map (·.name) } := by
   have h1 := List.map_inj_left.mp ((congrArg RawBlock.types h).trans (List.map_id _).symm) t ht
-  have h2 := congrArg IndType.flags h1
-  simp only [id] at h1 h2
-  rw [h2] at h1
-  exact h1.symm
+  grind
 
 theorem ctor_own (h : b.filled = b) {k : Ctor} (hk : k ∈ b.ctors) : k.params = b.params := by
   rw [← h] at hk
   obtain ⟨t, _, hk⟩ := List.mem_flatMap.mp hk
-  obtain ⟨i, _, rfl⟩ := List.mem_mapIdx.mp hk
-  rfl
+  grind
 
 theorem rec_own (h : b.filled = b) {R : Recursor} (hR : R ∈ b.recs) : R = { R with
     params := b.recParams R, nparams := b.nparams, isUnsafe := false, k := b.isK.getD R.k, all := b.types.map (·.name) } := by
   have h1 := List.map_inj_left.mp ((congrArg RawBlock.recs h).trans (List.map_id _).symm) R hR
-  have h2 := congrArg Recursor.rules h1
-  simp only [id] at h1 h2
-  rw [h2] at h1
-  exact h1.symm
+  grind
 
 theorem rec_rules (h : b.filled = b) {R : Recursor} (hR : R ∈ b.recs) (hl : b.isLarge = some false) : R.rules = [] := by
   have h1 := congrArg Recursor.rules (List.map_inj_left.mp ((congrArg RawBlock.recs h).trans (List.map_id _).symm) R hR)
-  simp only [hl, id] at h1
-  exact h1.symm
+  grind
 
 variable (hg : b₁.given = b₂.given)
 include hg
@@ -93,10 +85,7 @@ theorem given_at {s : Nat} {t₁} (h : b₁.types[s]? = some t₁) : ∃ t₂, b
     t₁.flags.chosen = t₂.flags.chosen ∧
     (b₁.ctorsOf t₁.name).map (fun k => (k.name, k.type)) = (b₂.ctorsOf t₂.name).map fun k => (k.name, k.type) := by
   have h1 := congrArg (·[s]?) (congrArg (·.2.2) hg)
-  simp only [RawBlock.given, List.getElem?_map, h, Option.map_some] at h1
-  obtain ⟨t₂, h2, h3⟩ := Option.map_eq_some_iff.mp h1.symm
-  simp only [Prod.mk.injEq] at h3
-  exact ⟨t₂, h2, h3.1.symm, h3.2.1.symm, h3.2.2.1.symm, h3.2.2.2.symm⟩
+  grind [RawBlock.given]
 
 theorem given_names : b₁.types.map (·.name) = b₂.types.map (·.name) := by
   have h1 := congrArg (List.map (·.1)) (congrArg (·.2.2) hg)
@@ -126,10 +115,7 @@ theorem ctors_eq {b₁ b₂ : RawBlock} (f₁ : b₁.filled = b₁) (f₂ : b₂
   rw [List.getElem?_map, List.getElem?_map]
   cases h1 : b₁.types[s]? with
   | none =>
-    have h2 : b₂.types[s]? = none := by
-      rw [List.getElem?_eq_none_iff] at h1 ⊢
-      rw [← given_length hg]; exact h1
-    rw [h2]; rfl
+    grind [given_length]
   | some t₁ =>
     obtain ⟨t₂, h2, h3, _, _, h4⟩ := given_at hg h1
     rw [h2]
@@ -140,16 +126,11 @@ theorem ctors_eq {b₁ b₂ : RawBlock} (f₁ : b₁.filled = b₁) (f₂ : b₂
       have h6 : (b₂.ctorsOf t₂.name)[c]? = none := by
         rw [List.getElem?_eq_none_iff] at h5 ⊢
         have h6 := congrArg List.length h4
-        rw [List.length_map, List.length_map] at h6
-        rw [← h6]; exact h5
+        grind
       rw [h6]; rfl
     | some k₁ =>
       have h6 := congrArg (·[c]?) h4
-      simp only [List.getElem?_map, h5, Option.map_some] at h6
-      obtain ⟨k₂, h7, h8⟩ := Option.map_eq_some_iff.mp h6.symm
-      simp only [Prod.mk.injEq] at h8
-      rw [h7]
-      simp only [Option.map_some, h8.1, h8.2, hp, hnp, h3, hn s t₁ t₂ h1 h2 c k₁ k₂ h5 h7]
+      grind
 
 theorem recursive_iff {b₁ b₂ : RawBlock} (hg : b₁.given = b₂.given) (hc : b₁.ctors = b₂.ctors) : b₁.recursive ↔ b₂.recursive := by
   have key (b : RawBlock) : b.recursive ↔ ∃ k ∈ b.ctors, ∃ x, k.type.cut (b.nparams + k.nfields) = some x ∧
@@ -169,9 +150,7 @@ theorem isK_given {b₁ b₂ : RawBlock} (h : b₁.flags.map Flags.chosen = b₂
 
 theorem recParams_length {b : RawBlock} {R : Recursor} {l : Bool} (h : b.isLarge = some l) :
     (b.recParams R).length = b.params.length + l.toNat := by
-  unfold RawBlock.recParams
-  rw [h]
-  cases l <;> rfl
+  grind [RawBlock.recParams]
 
 theorem const_ext {a b : Const} (h1 : a.name = b.name) (h2 : a.params = b.params) (h3 : a.type = b.type) : a = b := by
   cases a; cases b; simp_all
@@ -182,8 +161,7 @@ theorem same_source {b₁ b₂ : RawBlock} (f₁ : b₁.filled = b₁) (f₂ : b
   refine ⟨hp, given_nparams hg, given_names hg, ?_, ?_⟩ <;> refine List.ext_getElem? fun s => ?_ <;>
     rw [List.getElem?_map, List.getElem?_map] <;> cases h1 : b₁.types[s]? with
     | none =>
-      have h2 : b₂.types[s]? = none := by rw [List.getElem?_eq_none_iff] at h1 ⊢; rw [← hl]; exact h1
-      simp only [h2, Option.map_none]
+      grind
     | some t₁ =>
       obtain ⟨t₂, h2, _, h4, _, h6⟩ := given_at hg h1
       rw [h2]
@@ -267,14 +245,7 @@ theorem Same.bind {α β : Type} {o o' : Option (α × List Nest)} {f f' : α ×
   | none => cases o' with
     | none => rfl
     | some => cases h
-  | some x => cases o' with
-    | none => cases h
-    | some y =>
-      obtain ⟨a, M⟩ := x
-      obtain ⟨a', M'⟩ := y
-      simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, h⟩ := h
-      exact hf a M M' h
+  | some x => cases o' <;> grind
 
 theorem Same.map {α β : Type} {o o' : Option (α × List Nest)} (g : α → β) (h : Same o o') : Same (o.map fun x => (g x.1, x.2)) (o'.map fun x => (g x.1, x.2)) := by
   have := congrArg (Option.map fun x : α × List _ => (g x.1, x.2)) h
@@ -302,6 +273,18 @@ theorem sums_source : ∀ {L L' : List Nest}, L.map Nest.source = L'.map Nest.so
     | zero => rfl
     | succ i => simp only [List.take_succ_cons, List.map_cons, List.sum_cons, Nest.length_source h.1, sums_source h.2 i]
 
+/-- The replacement in `unnest` at an occurrence of a container. -/
+def replaced (b : RawBlock) (d : Nat) (t : Tree) (L : List Nest) (K : Nest) (s : Nat) (is : List Tree) : Option (Tree × List Nest) :=
+  if ((K.type s).lift d 0).apps is = t then
+    let i := L.findIdx fun K' => K'.type 0 = K.type 0
+    let L := if i = L.length then L ++ [K] else L
+    some ((Tree.ownApp (b.auxName (((L.take i).map (·.block.types.length)).sum + s)) b.params b.nparams (b.nparams + d)).apps is, L)
+  else none
+
+theorem unnest_some {find : Name → Option RawBlock} {b : RawBlock} {d : Nat} {t : Tree} {L : List Nest} {K : Nest} {s : Nat} {is : List Tree}
+    (h : b.nestAt find d t = some (K, s, is)) : b.unnest find d t L = b.replaced d t L K s is := by
+  unfold unnest; rw [h]; rfl
+
 section
 variable {find find' : Name → Option RawBlock} (hf : ∀ c, (find c).map source = (find' c).map source) (b : RawBlock)
 include hf
@@ -326,85 +309,51 @@ theorem nestAt_source (d : Nat) (t : Tree) : (b.nestAt find d t).map (fun y => (
   · rfl
 
 theorem unnest_find (t : Tree) : ∀ d {L L' : List Nest}, L.map Nest.source = L'.map Nest.source → Same (b.unnest find d t L) (b.unnest find' d t L') := by
-  have nest {d : Nat} {t : Tree} {L L' : List Nest} (h : L.map Nest.source = L'.map Nest.source) {y y' : Nest × Nat × List Tree} (e : (y.1.source, y.2) = (y'.1.source, y'.2)) :
-      Same (if ((y.1.type y.2.1).lift d 0).apps y.2.2 = t then
-          let i := L.findIdx fun K' => K'.type 0 = y.1.type 0
-          let L := if i = L.length then L ++ [y.1] else L
-          some ((Tree.ownApp (b.auxName (((L.take i).map (·.block.types.length)).sum + y.2.1)) b.params b.nparams (b.nparams + d)).apps y.2.2, L)
-        else none)
-        (if ((y'.1.type y'.2.1).lift d 0).apps y'.2.2 = t then
-          let i := L'.findIdx fun K' => K'.type 0 = y'.1.type 0
-          let L := if i = L'.length then L' ++ [y'.1] else L'
-          some ((Tree.ownApp (b.auxName (((L.take i).map (·.block.types.length)).sum + y'.2.1)) b.params b.nparams (b.nparams + d)).apps y'.2.2, L)
-        else none) := by
-    obtain ⟨K, s, is⟩ := y
-    obtain ⟨K', s', is'⟩ := y'
-    simp only [Prod.mk.injEq] at e
-    obtain ⟨e, rfl, rfl⟩ := e
-    have hl : L.length = L'.length := by simpa using congrArg List.length h
-    simp only [Nest.type_source e, findIdx_source (f := fun K => K.type 0) (fun K K' e => Nest.type_source e 0) (K'.type 0) h, hl]
-    split
-    · split
-      · have h' : (L ++ [K]).map Nest.source = (L' ++ [K']).map Nest.source := by simp [h, e]
-        rw [sums_source h']; exact same_pair _ h'
-      · rw [sums_source h]; exact same_pair _ h
-    · rfl
-  have split_ {d : Nat} {t : Tree} {L L' : List Nest} (h : L.map Nest.source = L'.map Nest.source) {o o' : Option (Tree × List Nest)} (ho : Same o o') :
-      Same (match b.nestAt find d t with
-        | some (K, s, is) => if ((K.type s).lift d 0).apps is = t then
-            let i := L.findIdx fun K' => K'.type 0 = K.type 0
-            let L := if i = L.length then L ++ [K] else L
-            some ((Tree.ownApp (b.auxName (((L.take i).map (·.block.types.length)).sum + s)) b.params b.nparams (b.nparams + d)).apps is, L)
-          else none
-        | none => o)
-        (match b.nestAt find' d t with
-        | some (K, s, is) => if ((K.type s).lift d 0).apps is = t then
-            let i := L'.findIdx fun K' => K'.type 0 = K.type 0
-            let L := if i = L'.length then L' ++ [K] else L'
-            some ((Tree.ownApp (b.auxName (((L.take i).map (·.block.types.length)).sum + s)) b.params b.nparams (b.nparams + d)).apps is, L)
-          else none
-        | none => o') := by
+  have split_ {d : Nat} {t : Tree} {L L' : List Nest} (h : L.map Nest.source = L'.map Nest.source)
+      (ho : b.nestAt find d t = none → b.nestAt find' d t = none → Same (b.unnest find d t L) (b.unnest find' d t L')) : Same (b.unnest find d t L) (b.unnest find' d t L') := by
     have e := nestAt_source hf b d t
     cases h1 : b.nestAt find d t with
-    | none => cases h2 : b.nestAt find' d t with
-      | none => exact ho
-      | some => rw [h1, h2] at e; cases e
+    | none => exact ho h1 (Option.map_eq_none_iff.1 (by rw [← e, h1]; rfl))
     | some y => cases h2 : b.nestAt find' d t with
       | none => rw [h1, h2] at e; cases e
-      | some y' => rw [h1, h2] at e; exact nest h (Option.some.inj e)
+      | some y' =>
+        rw [h1, h2] at e
+        obtain ⟨K, s, is⟩ := y
+        obtain ⟨K', s', is'⟩ := y'
+        simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at e
+        obtain ⟨e, rfl, rfl⟩ := e
+        have hl : L.length = L'.length := by simpa using congrArg List.length h
+        rw [unnest_some h1, unnest_some h2]
+        simp only [replaced, Nest.type_source e, findIdx_source (f := fun K => K.type 0) (fun K K' e => Nest.type_source e 0) (K'.type 0) h, hl]
+        split
+        · grind [sums_source, same_pair]
+        · rfl
   induction t with
   | app f a h1 h2 =>
-    intro d L L' h
-    rw [unnest, unnest]
-    refine split_ (d := d) (t := .app f a) h ?_
+    refine fun d L L' h => split_ h fun e e' => ?_
+    rw [unnest, unnest, e, e']
     by_cases hm : f.isMark b.mark = true
     · simp only [hm, ite_true]; rfl
     · simp only [hm]; exact (h1 d h).bind fun f' M M' e => (h2 d e).map (Tree.app f')
   | lam A t h1 h2 =>
-    intro d L L' h
-    rw [unnest, unnest]
-    refine split_ (d := d) (t := .lam A t) h ?_
+    refine fun d L L' h => split_ h fun e e' => ?_
+    rw [unnest, unnest, e, e']
     exact (h1 d h).bind fun f' M M' e => (h2 (d + 1) e).map (Tree.lam f')
   | pi A t h1 h2 =>
-    intro d L L' h
-    rw [unnest, unnest]
-    refine split_ (d := d) (t := .pi A t) h ?_
+    refine fun d L L' h => split_ h fun e e' => ?_
+    rw [unnest, unnest, e, e']
     exact (h1 d h).bind fun f' M M' e => (h2 (d + 1) e).map (Tree.pi f')
   | letE A v t h1 h2 h3 =>
-    intro d L L' h
-    rw [unnest, unnest]
-    refine split_ (d := d) (t := .letE A v t) h ?_
+    refine fun d L L' h => split_ h fun e e' => ?_
+    rw [unnest, unnest, e, e']
     exact (h1 d h).bind fun f' M M' e => (h2 d e).bind fun v' N N' e => (h3 (d + 1) e).map (Tree.letE f' v')
   | proj S i e h1 =>
-    intro d L L' h
-    rw [unnest, unnest]
-    refine split_ (d := d) (t := .proj S i e) h ?_
+    refine fun d L L' h => split_ h fun e e' => ?_
+    rw [unnest, unnest, e, e']
     exact (h1 d h).map (Tree.proj S i)
-  | atom k a => intro d L L' h; rw [unnest, unnest]; exact split_ (d := d) (t := .atom k a) h (same_pair _ h); all_goals exact nofun
-  | bvar i => intro d L L' h; rw [unnest, unnest]; exact split_ (d := d) (t := .bvar i) h (same_pair _ h); all_goals exact nofun
-  | sort l => intro d L L' h; rw [unnest, unnest]; exact split_ (d := d) (t := .sort l) h (same_pair _ h); all_goals exact nofun
-  | const c us => intro d L L' h; rw [unnest, unnest]; exact split_ (d := d) (t := .const c us) h (same_pair _ h); all_goals exact nofun
-  | lit l => intro d L L' h; rw [unnest, unnest]; exact split_ (d := d) (t := .lit l) h (same_pair _ h); all_goals exact nofun
+  | _ =>
+    refine fun d L L' h => split_ h fun e e' => ?_
+    rw [unnest, unnest, e, e'] <;> first | exact same_pair _ h | exact nofun
 
 omit hf in
 theorem thread_source {α β : Type} {f f' : α → List Nest → Option (β × List Nest)} (h : ∀ a {L L' : List Nest}, L.map Nest.source = L'.map Nest.source → Same (f a L) (f' a L')) :
@@ -418,9 +367,7 @@ theorem unnestFrom_find : ∀ (n i : Nat) {L L' : List Nest}, L.map Nest.source 
     unfold unnestFrom
     have h : ((b.self :: L)[i]?).map Nest.source = ((b.self :: L')[i]?).map Nest.source := by rw [← List.getElem?_map, ← List.getElem?_map, List.map_cons, List.map_cons, e]
     cases h1 : (b.self :: L)[i]? with
-    | none => cases h2 : (b.self :: L')[i]? with
-      | none => exact same_pair _ e
-      | some => rw [h1, h2] at h; cases h
+    | none => grind [same_pair]
     | some K => cases h2 : (b.self :: L')[i]? with
       | none => rw [h1, h2] at h; cases h
       | some K' =>
@@ -447,16 +394,9 @@ theorem unnestedTypes_find {L L' : List Nest} (h : L.map Nest.source = L'.map Ne
   have : ∀ {L L' : List Nest}, L.map Nest.source = L'.map Nest.source → (L.flatMap fun K => K.block.types.map fun t => K.rest t.params t.type) = L'.flatMap fun K => K.block.types.map fun t => K.rest t.params t.type := by
     intro L
     induction L with
-    | nil => intro L' h; cases L' with
-      | nil => rfl
-      | cons => cases h
-    | cons K L ih => intro L' h; cases L' with
-      | nil => cases h
-      | cons K' L' =>
-        simp only [List.map_cons, List.cons.injEq] at h
-        rw [List.flatMap_cons, List.flatMap_cons, ih h.2, Nest.types_source h.1]
-  unfold unnestedTypes
-  rw [List.flatMap_cons, List.flatMap_cons, this h]
+    | nil => simp_all
+    | cons K L ih => intro L' h; cases L' <;> grind [Nest.types_source]
+  grind [unnestedTypes]
 
 omit hf in
 theorem nestTypes_find : ∀ {L L' : List Nest}, L.map Nest.source = L'.map Nest.source →
@@ -478,79 +418,55 @@ variable {find : Name → Option RawBlock} {b : RawBlock}
 def Found (find : Name → Option RawBlock) (L : List Nest) : Prop := ∀ K ∈ L, ∃ c, find c = some K.block
 
 theorem unnest_found (t : Tree) : ∀ {d : Nat} {L : List Nest} {x : Tree × List Nest}, b.unnest find d t L = some x → Found find L → Found find x.2 := by
-  have step {d : Nat} {t : Tree} {L : List Nest} {x : Tree × List Nest} {o : Option (Tree × List Nest)} (ho : o = some x → Found find L → Found find x.2)
-      (h : (match b.nestAt find d t with
-        | some (K, s, is) => if ((K.type s).lift d 0).apps is = t then
-            let i := L.findIdx fun K' => K'.type 0 = K.type 0
-            let L := if i = L.length then L ++ [K] else L
-            some ((Tree.ownApp (b.auxName (((L.take i).map (·.block.types.length)).sum + s)) b.params b.nparams (b.nparams + d)).apps is, L)
-          else none
-        | none => o) = some x) (hL : Found find L) : Found find x.2 := by
+  have step {d : Nat} {t : Tree} {L : List Nest} {x : Tree × List Nest} (h : b.unnest find d t L = some x) (hL : Found find L)
+      (ho : b.nestAt find d t = none → Found find x.2) : Found find x.2 := by
     cases h1 : b.nestAt find d t with
-    | none => rw [h1] at h; exact ho h hL
+    | none => exact ho h1
     | some y =>
       obtain ⟨K, s, is⟩ := y
-      rw [h1] at h
+      rw [unnest_some h1] at h
       have hK : ∃ c, find c = some K.block := by
         unfold nestAt at h1
         split at h1
-        · next c us as _ =>
-          obtain ⟨k, h2, h3⟩ := Option.bind_eq_some_iff.1 h1
-          split at h3
-          · cases h3; exact ⟨c, h2⟩
-          · cases h3
+        · obtain ⟨k, h2, h3⟩ := Option.bind_eq_some_iff.1 h1
+          split at h3 <;> cases h3; exact ⟨_, h2⟩
         · cases h1
-      dsimp only at h
-      split at h
-      · cases h
-        dsimp only
-        split
-        · exact fun K' hK' => (List.mem_append.1 hK').elim (hL K') fun h => by rw [List.mem_singleton.1 h]; exact hK
-        · exact hL
-      · cases h
+      unfold replaced at h
+      split at h <;> cases h
+      dsimp only
+      split
+      · exact fun K' hK' => (List.mem_append.1 hK').elim (hL K') fun h => by rw [List.mem_singleton.1 h]; exact hK
+      · exact hL
   induction t with
   | app f a h1 h2 =>
-    intro d L x h hL
-    rw [unnest] at h
-    refine step (d := d) (t := .app f a) (fun h hL => ?_) h hL
+    refine fun {d L x} h hL => step h hL fun e => ?_
+    simp only [unnest, e] at h
     split at h
     · cases h
     · obtain ⟨y, h3, h4⟩ := Option.bind_eq_some_iff.1 h
       obtain ⟨z, h5, rfl⟩ := Option.map_eq_some_iff.1 h4
       exact h2 (x := z) h5 (h1 h3 hL)
-  | lam A t h1 h2 =>
-    intro d L x h hL
-    rw [unnest] at h
-    refine step (d := d) (t := .lam A t) (fun h hL => ?_) h hL
-    obtain ⟨y, h3, h4⟩ := Option.bind_eq_some_iff.1 h
-    obtain ⟨z, h5, rfl⟩ := Option.map_eq_some_iff.1 h4
-    exact h2 (x := z) h5 (h1 h3 hL)
-  | pi A t h1 h2 =>
-    intro d L x h hL
-    rw [unnest] at h
-    refine step (d := d) (t := .pi A t) (fun h hL => ?_) h hL
+  | lam A t h1 h2 | pi A t h1 h2 =>
+    refine fun {d L x} h hL => step h hL fun e => ?_
+    rw [unnest, e] at h
     obtain ⟨y, h3, h4⟩ := Option.bind_eq_some_iff.1 h
     obtain ⟨z, h5, rfl⟩ := Option.map_eq_some_iff.1 h4
     exact h2 (x := z) h5 (h1 h3 hL)
   | letE A v t h1 h2 h3 =>
-    intro d L x h hL
-    rw [unnest] at h
-    refine step (d := d) (t := .letE A v t) (fun h hL => ?_) h hL
+    refine fun {d L x} h hL => step h hL fun e => ?_
+    rw [unnest, e] at h
     obtain ⟨y, h4, h5⟩ := Option.bind_eq_some_iff.1 h
     obtain ⟨z, h6, h7⟩ := Option.bind_eq_some_iff.1 h5
     obtain ⟨w, h8, rfl⟩ := Option.map_eq_some_iff.1 h7
     exact h3 (x := w) h8 (h2 h6 (h1 h4 hL))
   | proj S i e h1 =>
-    intro d L x h hL
-    rw [unnest] at h
-    refine step (d := d) (t := .proj S i e) (fun h hL => ?_) h hL
+    refine fun {d L x} h hL => step h hL fun e => ?_
+    rw [unnest, e] at h
     obtain ⟨y, h4, rfl⟩ := Option.map_eq_some_iff.1 h
     exact h1 (x := y) h4 hL
-  | atom k a => intro d L x h hL; rw [unnest] at h; exact step (d := d) (t := .atom k a) (fun h hL => by cases h; exact hL) h hL; all_goals exact nofun
-  | bvar i => intro d L x h hL; rw [unnest] at h; exact step (d := d) (t := .bvar i) (fun h hL => by cases h; exact hL) h hL; all_goals exact nofun
-  | sort l => intro d L x h hL; rw [unnest] at h; exact step (d := d) (t := .sort l) (fun h hL => by cases h; exact hL) h hL; all_goals exact nofun
-  | const c us => intro d L x h hL; rw [unnest] at h; exact step (d := d) (t := .const c us) (fun h hL => by cases h; exact hL) h hL; all_goals exact nofun
-  | lit l => intro d L x h hL; rw [unnest] at h; exact step (d := d) (t := .lit l) (fun h hL => by cases h; exact hL) h hL; all_goals exact nofun
+  | _ =>
+    refine fun {d L x} h hL => step h hL fun e => ?_
+    rw [unnest, e] at h <;> first | (cases h; exact hL) | exact nofun
 
 theorem thread_found {α β : Type} {f : α → List Nest → Option (β × List Nest)} (hf : ∀ a {L x}, f a L = some x → Found find L → Found find x.2) :
     ∀ (as : List α) {L : List Nest} {x}, thread f as L = some x → Found find L → Found find x.2

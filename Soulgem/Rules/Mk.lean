@@ -35,11 +35,7 @@ include hA
 theorem FldArgs.ret_take {i : Nat} (hi : i ≤ Fs.length) :
     Inj.ret S K (litV S K v) v (Tele.instL (Fs.take i) ls) ρ σ ((xs.take i).zip (us.take i)) = (pushes ρ (xs.take i), pushes σ (us.take i)) := by
   refine ret_fix (by simp [hi, hA.lx]) (by simp [hi, hA.lu]) fun j B x u hB hx hu => ?_
-  have hj : j < i := by have := (List.getElem?_eq_some_iff.1 hx).1; simp at this; omega
-  obtain ⟨A, h1, rfl⟩ : ∃ A, Fs[j]? = some A ∧ A.instL ls = B := by simpa [Tele.instL, List.getElem?_take_of_lt hj] using hB
-  rw [List.getElem?_take_of_lt hj] at hx hu
-  rw [List.take_take, List.take_take, Nat.min_eq_left (Nat.le_of_lt hj)]
-  exact hA.ret j A x u h1 hx hu
+  grind [ret]
 
 include hT hl hF hft hI
 
@@ -84,12 +80,7 @@ theorem TyS.mk_ret (h0 : (T.level.inst ls).eval v ≠ 0) {z : D} (hz : Coh z) (h
     obtain ⟨x, hxx⟩ : ∃ x, xs[i]? = some x := ⟨_, List.getElem?_eq_getElem (hA.lx ▸ hi)⟩
     have e1 : flds' z i = xs.take i := by
       refine List.ext_getElem? fun j => ?_
-      by_cases hj : j < i
-      · have h9 : j < xs.length := by rw [hA.lx]; omega
-        rw [List.getElem?_take_of_lt hj, List.getElem?_eq_getElem h9]
-        simp only [flds', List.getElem?_map, List.getElem?_range hj, Option.map_some]
-        rw [hx j _ (List.getElem?_eq_getElem h9)]
-      · rw [List.getElem?_eq_none (by simp [flds']; omega), List.getElem?_eq_none (by simp; omega)]
+      grind [flds']
     have h2 := hT.prjs_good hl hF hft hI hA hρ hs hp i hi'
     have h3 := ((IsTel.append.1 (by rw [List.take_append_drop]; exact hT.ty.fields Fs hF : IsTel (E.at T.ph) T.univs T.params.reverse (Fs.take i ++ Fs.drop i))).1).instL hT.sig.closed hT.sig.lev hl.1 hl.2 hl.2 .rfl hft
       (hT.ptele hl hl .rfl hF).2

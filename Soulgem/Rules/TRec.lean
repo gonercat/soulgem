@@ -17,56 +17,11 @@ open Lean (Name)
 open Inj
 open OwnTheory (Within Fits)
 
-/-! ### Substitutions -/
-
-theorem wk_zero : wk 0 = .var := rfl
-theorem cmp_var {σ : Nat → Term} : cmp σ .var = σ := funext fun _ => subst_var
-theorem wk_wk {a b : Nat} : cmp (wk a) (wk b) = wk (a + b) := funext fun i => congrArg Term.var (Nat.add_assoc i a b)
-
-theorem upn_wk_ge {k i : Nat} {σ : Nat → Term} : upn k σ (i + k) = (σ i).subst (wk k) := by rw [upn_ge, shift_wk]
-
-theorem wk_upn {k : Nat} {σ : Nat → Term} : cmp (wk k) (upn k σ) = cmp σ (wk k) := funext fun _ => upn_wk_ge
-
-theorem cmp_assoc {ρ σ τ : Nat → Term} : cmp (cmp ρ σ) τ = cmp ρ (cmp σ τ) := funext fun _ => subst_cmp
-
-theorem cmp_upn {k : Nat} {σ τ : Nat → Term} : cmp (upn k σ) (upn k τ) = upn k (cmp σ τ) := by
-  refine (upn_ext (fun i hi => ?_) fun i => ?_).symm
-  · simp only [cmp, upn_lt hi, Term.subst]
-  · simp only [cmp, upn_wk_ge, shift_wk]; rw [subst_cmp, wk_upn, ← subst_cmp]
-
-theorem wk_pushes {as : List Term} {σ : Nat → Term} : cmp (wk as.length) (pushes σ as) = σ := funext fun _ => pushes_add
-
-theorem cmp_push {σ τ : Nat → Term} {a : Term} : cmp (up σ) (push a τ) = push a (cmp σ τ) := funext fun i => by
-  cases i with
-  | zero => rfl
-  | succ i => simp only [cmp, up, shift0_subst]; rfl
-
-theorem push_cmp {σ τ : Nat → Term} {a : Term} : cmp (push a σ) τ = push (a.subst τ) (cmp σ τ) := funext fun i => by cases i <;> rfl
-
-theorem pushes_base {as : List Term} : ∀ {σ τ : Nat → Term} {i : Nat}, i < as.length → pushes σ as i = pushes τ as i := by
-  induction as with
-  | nil => intro σ τ i h; cases h
-  | cons a as ih =>
-    intro σ τ i h
-    by_cases h1 : i < as.length
-    · exact ih h1
-    · obtain rfl : i = 0 + as.length := by simp at h; omega
-      show pushes (push a σ) as _ = pushes (push a τ) as _
-      rw [pushes_add, pushes_add]; rfl
-
-theorem upn_pushes {as : List Term} {ρ σ : Nat → Term} : cmp (upn as.length ρ) (pushes σ as) = pushes (cmp ρ σ) as := by
-  funext i
-  by_cases hi : i < as.length
-  · simp only [cmp, upn_lt hi, Term.subst]; exact pushes_base hi
-  · obtain ⟨m, rfl⟩ : ∃ m, i = m + as.length := ⟨i - as.length, by omega⟩
-    rw [cmp, upn_wk_ge, subst_cmp, wk_pushes, pushes_add]; rfl
-
 /-- Independent types as a telescope. -/
 def nd (k : Nat) (As : List Term) : Tele := As.mapIdx fun j A => A.subst (wk (j + k))
 
 theorem nd_cons {k : Nat} {A : Term} {As : List Term} : nd k (A :: As) = A.subst (wk k) :: nd (k + 1) As := by
-  simp only [nd, List.mapIdx_cons, Nat.zero_add]
-  congr 1; congr 1; funext j A; congr 2; omega
+  grind [nd]
 
 theorem nd_subst {As : List Term} : ∀ {k : Nat} {σ : Nat → Term}, telS (upn k σ) (nd k As) = nd k (As.map (·.subst σ)) := by
   induction As with
@@ -89,6 +44,16 @@ theorem nd_ty (hE : ClosedEnv E) {As : List Term} : ∀ {Ξ Γ : Ctx}, CtxOK E n
     have h2 := h1.subst hE (SubEq.wk hE h)
     exact ⟨⟨l, h2⟩, ih (Ξ := _ :: Ξ) (.cons ⟨l, h2⟩ h) fun B hB => h' B (.tail _ hB)⟩
 
+/-- The context of the fields of a constructor is typed. -/
+theorem ctx₀_ok {E : Sig} (hE : ClosedEnv E) {B : Block} (hP : IsTel E B.univs [] B.params) (hI : ∀ f ∈ B.fams, IsTel E B.univs B.params.reverse f.indices)
+    (hl : B.level.Scoped B.univs) (hw : Within B.level E.M) : CtxOK E B.univs (ctx₀ B) := by
+  have hΓ : CtxOK E B.univs B.params.reverse := by simpa using hP.ctx (Γ := []) trivial
+  have h1 := (nd_ty (Ξ := []) hE hΓ (As := B.fams.map B.famType) fun A hA => by
+    obtain ⟨f, hf, rfl⟩ := List.mem_map.1 hA
+    exact IsTel.pis (hI f hf) (.sort hl hl .rfl hw)).ctx hΓ
+  have e : nd 0 (B.fams.map B.famType) = B.fams.mapIdx fun j f => (B.famType f).shift j 0 := List.ext_getElem (by simp [nd]) fun i _ _ => by simp [nd, shift_wk]
+  rw [ctx₀_eq, ← e]; exact h1
+
 theorem nd_args {Γ : Ctx} {As as : List Term} : ∀ {k : Nat} {τ : Nat → Term}, as.length = As.length →
     (∀ (i : Nat) (a A : Term), as[i]? = some a → As[i]? = some A → J E n Γ a a (A.subst (cmp (wk k) τ))) → Args E n Γ τ (nd k As) as as := by
   induction As generalizing as with
@@ -102,7 +67,7 @@ theorem nd_args {Γ : Ctx} {As as : List Term} : ∀ {k : Nat} {τ : Nat → Ter
       refine ⟨by rw [subst_cmp]; exact h' 0 a A rfl rfl, ih (Nat.succ.inj h) fun i b B hb hB => ?_⟩
       exact h' (i + 1) b B hb hB
 
-theorem _root_.Inj.Args.telS {Γ : Ctx} {Δ : Tele} {as as' : List Term} : ∀ {ρ σ : Nat → Term}, Args E n Γ (cmp ρ σ) Δ as as' → Args E n Γ σ (TE.telS ρ Δ) as as' := by
+theorem _root_.Inj.Args.telS {Γ : Ctx} {Δ : Tele} {as as' : List Term} : ∀ {ρ σ : Nat → Term}, Args E n Γ (cmp ρ σ) Δ as as' → Args E n Γ σ (LeanRules.Term.telS ρ Δ) as as' := by
   induction Δ generalizing as as' with
   | nil => intro ρ σ h; cases as <;> cases as' <;> first | trivial | exact h.elim
   | cons A Δ ih =>
@@ -173,11 +138,6 @@ end
 
 variable {B : Block}
 
-theorem lst_wk {k m : Nat} : (lst .var k).map (·.subst (wk m)) = vars k m := lst_subst
-
-theorem lst_upn {k : Nat} {σ : Nat → Term} : (lst .var k).map (·.subst (upn k σ)) = lst .var k := by
-  rw [lst_subst]; exact lst_congr fun i hi => upn_lt hi
-
 theorem maj_pushes {f : Family} {as : List Term} (h : as.length = f.indices.length) {σ : Nat → Term} : (maj B f).subst (pushes σ as) = apps ((f.at B f.name).subst σ) as := by
   rw [maj, subst_apps, subst_cmp, ← h, wk_pushes, lst_subst]
   congr 1; exact lst_pushes
@@ -197,7 +157,7 @@ theorem hyp_subst {ρ τ : Nat → Term} {C : Nat → Term} {K : Nat} : ∀ {r :
     have e : cmp (wk (K + γ.length)) (upn γ.length (upn K τ)) = cmp τ (wk (K + γ.length)) := by
       rw [← wk_wk, cmp_assoc, wk_upn, ← cmp_assoc, wk_upn, cmp_assoc]
     simp only [hyp]
-    rw [pis_subst, telS_telS, fld_cmp, telS_length, subst_apps, List.map_append, List.map_cons, List.map_nil, fapp_subst hp, List.map_map]
+    rw [subst_pis, telS_telS, fld_cmp, telS_length, subst_apps, List.map_append, List.map_cons, List.map_nil, fapp_subst hp, List.map_map]
     simp only [subst_cmp, e]
     congr 3
     refine List.map_congr_left fun a _ => ?_
@@ -224,7 +184,7 @@ theorem recs_lt' {c : Ctor} {r : Nat × Tele × Nat × List Term} (h : r ∈ c.r
 theorem minT_subst {ρ τ : Nat → Term} {C : Nat → Term} {j : Nat} {f : Family} {c : Ctor} :
     (minT B ρ C j f c).subst τ = minT B (cmp ρ τ) (fun j => (C j).subst τ) j f c := by
   simp only [minT]
-  rw [pis_subst, telS_telS, telS_length, types_length, pis_subst]
+  rw [subst_pis, telS_telS, telS_length, types_length, subst_pis]
   have h1 : (nd 0 (c.recs.map (hyp ρ C c.fields.length))).length = c.recs.length := by simp [nd]
   rw [h1, show telS (upn c.fields.length τ) (nd 0 (c.recs.map (hyp ρ C c.fields.length))) = _ from nd_subst (k := 0), List.map_map, subst_cmp, wk_upn, ← subst_cmp, res_subst]
   congr 3
@@ -233,7 +193,7 @@ theorem minT_subst {ρ τ : Nat → Term} {C : Nat → Term} {j : Nat} {f : Fami
 theorem recT_subst {ρ τ : Nat → Term} {C : Nat → Term} {j : Nat} {f : Family} : (recT B ρ C j f).subst τ = recT B (cmp ρ τ) (fun j => (C j).subst τ) j f := by
   simp only [recT]
   have h : (telS ρ f.indices ++ [(maj B f).subst (upn f.indices.length ρ)]).length = f.indices.length + 1 := by simp [telS_length]
-  rw [pis_subst, h, telS_append, telS_telS, telS_length, subst_apps, lst_upn, subst_cmp, wk_upn, ← subst_cmp]
+  rw [subst_pis, h, telS_append, telS_telS, telS_length, subst_apps, lst_upn, subst_cmp, wk_upn, ← subst_cmp]
   simp only [telS, subst_cmp, cmp_upn]
 
 /-! ### Typing over a context for parameters and motives -/

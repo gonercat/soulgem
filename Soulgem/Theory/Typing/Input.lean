@@ -2,39 +2,11 @@ module
 
 public import Soulgem.Statement.Run
 
-/-! When the input of a run is a given text. -/
+/-! The input of a run and the file that it reads. -/
 
 @[expose] public section
 
 namespace Soulgem
-
-structure Agrees (file : Bytes) (r : ReadEv) : Prop where
-  bytes : ∀ i b, r.at i = some b → file[i]? = some b
-  eof : r.isEnd = true → file.length ≤ r.off
-
-theorem mapM_range_some {f : Nat → Option UInt8} {n : Nat} {b : Bytes}
-    (h : (List.range n).mapM f = some b) :
-    b.length = n ∧ ∀ i, i < n → f i = b[i]? := by
-  induction n generalizing b with
-  | zero => simp at h; subst h; simp
-  | succ n ih =>
-    rw [List.range_succ, List.mapM_append] at h
-    cases h1 : (List.range n).mapM f with
-    | none => simp [h1] at h
-    | some b' =>
-      cases h2 : f n with
-      | none => simp [h1, h2] at h
-      | some x =>
-        simp [h1, h2] at h
-        subst h
-        obtain ⟨hl, hf⟩ := ih h1
-        refine ⟨by simp [hl], fun i hi => ?_⟩
-        by_cases hin : i < n
-        · rw [hf i hin, List.getElem?_append_left (by omega)]
-        · have : i = n := by omega
-          subst this
-          rw [h2, List.getElem?_append_right (by omega)]
-          simp [hl]
 
 theorem mapM_range_eq {f : Nat → Option UInt8} {b : Bytes}
     (h : ∀ i, i < b.length → f i = b[i]?) : (List.range b.length).mapM f = some b := by
@@ -51,32 +23,6 @@ theorem mapM_range_eq {f : Nat → Option UInt8} {b : Bytes}
     rw [List.take_add_one, List.getElem?_eq_getElem (show n < b.length by omega)]
     simp [hx]
 
-theorem input_eq_file {rs : List ReadEv} {b file : Bytes} (h : inputOf rs = some b)
-    (hf : ∀ r ∈ rs, Agrees file r) : b = file := by
-  unfold inputOf at h
-  cases he : inputEnd rs with
-  | none => simp [he] at h
-  | some e =>
-    simp only [he, Option.bind_some] at h
-    obtain ⟨hl, hb⟩ := mapM_range_some h
-    have hbyte : ∀ i, i < e → file[i]? = b[i]? := by
-      intro i hi
-      have h1 := hb i hi
-      have h2 : b[i]? = some (b[i]'(by omega)) := List.getElem?_eq_getElem (by omega)
-      rw [h2] at h1
-      obtain ⟨r, hr, hri⟩ := List.exists_of_findSome?_eq_some h1
-      rw [h2]
-      exact (hf r (by simpa using hr)).bytes i _ hri
-    have hend : file.length ≤ e := by
-      simp only [inputEnd, Option.map_eq_some_iff] at he
-      obtain ⟨r, hr, rfl⟩ := he
-      exact (hf r (by simpa using List.mem_of_find?_eq_some hr)).eof (List.find?_some hr)
-    apply List.ext_getElem?
-    intro i
-    by_cases hi : i < e
-    · exact (hbyte i hi).symm
-    · rw [List.getElem?_eq_none (by omega), List.getElem?_eq_none (by omega)]
-
 /-- The last phase's reads agree with `b` and cover it; only its end was answered with nothing. -/
 structure Tiles (b : Bytes) (rs : List ReadEv) : Prop where
   agree : ∀ r ∈ rs, ∀ i x, r.at i = some x → b[i]? = some x
@@ -89,13 +35,7 @@ theorem input_of_tiles {b : Bytes} {before last : List ReadEv} (h : Tiles b last
   have hend : inputEnd (before ++ last) = some b.length := by
     unfold inputEnd
     rw [List.reverse_append, List.find?_append]
-    cases hf : last.reverse.find? ReadEv.isEnd with
-    | none =>
-      obtain ⟨r, hr, hre⟩ := h.seen
-      have := List.find?_eq_none.mp hf r (by simpa using hr)
-      simp [hre] at this
-    | some r =>
-      simp [h.ends r (by simpa using List.mem_of_find?_eq_some hf) (List.find?_some hf)]
+    cases hf : last.reverse.find? ReadEv.isEnd <;> grind [Tiles.seen, Tiles.ends]
   unfold inputOf
   rw [hend, Option.bind_some]
   apply mapM_range_eq
@@ -111,19 +51,48 @@ theorem input_of_tiles {b : Bytes} {before last : List ReadEv} (h : Tiles b last
     obtain ⟨r, hr, hx⟩ := List.exists_of_findSome?_eq_some hf
     simp [h.agree r (by simpa using hr) i x hx]
 
+/-! ### For a reader of the statement: what `Run.input` has to do with a file -/
+
+/-- The answer `r` is one that `file` gives: its bytes stand there, and an end of file is not before the end. -/
+structure Agrees (file : Bytes) (r : ReadEv) : Prop where
+  bytes : ∀ i b, r.at i = some b → file[i]? = some b
+  eof : r.isEnd = true → file.length ≤ r.off
+
+theorem mapM_row {α β : Type} {f : α → Option β} : ∀ {l : List α} {b : List β}, l.mapM f = some b → l.map f = b.map some
+  | [], _, h => by cases h; rfl
+  | a :: l, b, h => by
+    rw [List.mapM_cons] at h
+    cases h1 : f a <;> cases h2 : l.mapM f <;> simp [h1, h2] at h
+    subst h; simp [h1, mapM_row h2]
+
+/-- **If all reads of a run agree with one file, its input is that file.** `Run.input` is `inputOf` of the run's reads, of standard input as of a file that the command names. -/
+theorem input_eq_file {rs : List ReadEv} {b file : Bytes} (h : inputOf rs = some b) (hf : ∀ r ∈ rs, Agrees file r) : b = file := by
+  obtain ⟨e, he, h⟩ := Option.bind_eq_some_iff.1 (show (inputEnd rs).bind _ = some b from h)
+  have h := mapM_row h
+  obtain rfl : e = b.length := by simpa using congrArg List.length h
+  obtain ⟨r, hr, e⟩ := Option.map_eq_some_iff.1 he
+  have hn := (hf r (by simpa using List.mem_of_find?_eq_some hr)).eof (List.find?_some hr)
+  refine List.ext_getElem? fun i => ?_
+  by_cases hi : i < b.length
+  · have h1 := congrArg (·[i]?) h
+    simp [hi] at h1
+    obtain ⟨r, hr, h2⟩ := List.exists_of_findSome?_eq_some h1
+    rw [(hf r (by simpa using hr)).bytes i _ h2]; simp [hi]
+  · rw [List.getElem?_eq_none (by omega), List.getElem?_eq_none (by omega)]
+
+/-- A file that was cut short while it was read: the input ends where the run saw the end. -/
 def cutRun : List ReadEv := [⟨0, 2, [1, 2]⟩, ⟨2, 2, []⟩]
 
 theorem cutRun_input : inputOf cutRun = some [1, 2] := by decide
 
-theorem cutRun_not_file : ¬ ∀ r ∈ cutRun, Agrees [1, 2, 3] r := by
-  intro h
-  have := (h ⟨2, 2, []⟩ (by decide)).eof (by decide)
-  simp at this
+theorem cutRun_not_file : ¬ ∀ r ∈ cutRun, Agrees [1, 2, 3] r := fun h => absurd ((h ⟨2, 2, []⟩ (by decide)).eof (by decide)) (by decide)
 
+/-- A file that changed between two readings: the input is what was read last. -/
 def changedRun : List ReadEv := [⟨0, 4, [7, 7]⟩, ⟨2, 4, []⟩, ⟨0, 4, [7, 8]⟩, ⟨2, 4, []⟩]
 
 theorem changedRun_input : inputOf changedRun = some [7, 8] := by decide
 
+/-- A byte that was never read: the run has no input. -/
 def holeRun : List ReadEv := [⟨0, 1, [7]⟩, ⟨2, 4, []⟩]
 
 theorem holeRun_input : inputOf holeRun = none := by decide

@@ -272,34 +272,10 @@ theorem Fn.covered (j : Fn) (a b c : Nat) (h : 1 ≤ j.hyps → a < c) :
     cases a with
     | zero => exact ⟨_, .head _, env 0 b c, by fits []⟩
     | succ a => exact ⟨_, .tail _ (.head _), env a b c, by fits []⟩
-  case add =>
+  case add | sub | mul | pow | shl | shr | div =>
     cases b with
-    | zero => exact ⟨_, .head _, env a 0 c, by fits []⟩
-    | succ b => exact ⟨_, .tail _ (.head _), env a b c, by fits []⟩
-  case sub =>
-    cases b with
-    | zero => exact ⟨_, .head _, env a 0 c, by fits []⟩
-    | succ b => exact ⟨_, .tail _ (.head _), env a b c, by fits []⟩
-  case mul =>
-    cases b with
-    | zero => exact ⟨_, .head _, env a 0 c, by fits []⟩
-    | succ b => exact ⟨_, .tail _ (.head _), env a b c, by fits [Nat.mul_succ]⟩
-  case pow =>
-    cases b with
-    | zero => exact ⟨_, .head _, env a 0 c, by fits []⟩
-    | succ b => exact ⟨_, .tail _ (.head _), env a b c, by fits [Nat.pow_succ]⟩
-  case shl =>
-    cases b with
-    | zero => exact ⟨_, .head _, env a 0 c, by fits [Nat.shiftLeft]⟩
-    | succ b => exact ⟨_, .tail _ (.head _), env a b c, by fits [Nat.shiftLeft]⟩
-  case shr =>
-    cases b with
-    | zero => exact ⟨_, .head _, env a 0 c, by fits [Nat.shiftRight]⟩
-    | succ b => exact ⟨_, .tail _ (.head _), env a b c, by fits [Nat.shiftRight]⟩
-  case div =>
-    cases b with
-    | zero => exact ⟨_, .head _, env a 0 c, by fits []⟩
-    | succ b => exact ⟨_, .tail _ (.head _), env a b c, by fits []⟩
+    | zero => exact ⟨_, .head _, env a 0 c, by fits [Nat.shiftLeft, Nat.shiftRight]⟩
+    | succ b => exact ⟨_, .tail _ (.head _), env a b c, by fits [Nat.mul_succ, Nat.pow_succ, Nat.shiftLeft, Nat.shiftRight]⟩
   case divGo =>
     cases c with
     | zero => exact absurd (h (by decide)) (Nat.not_lt_zero _)

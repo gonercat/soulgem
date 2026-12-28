@@ -14,7 +14,7 @@ namespace Soulgem.R
 
 def againP : Stmt :=
   emptyP ;; cells ;;
-  0 ≔ #0 ;; .loop (.not (C 145 ≺ &0)) (clear .pr &0 ;; 0 ≔ &0 ⊞ #1) ;; .call 0 .reset []
+  0 ≔ #0 ;; .loop (.not (.low 32 (C 145) ≺ &0)) (clear .pr &0 ;; 0 ≔ &0 ⊞ #1) ;; .call 0 .reset []
 where
   cells : Stmt :=
     .store .gl #lastReason (C reason) ;; .store .gl #reason #0 ;;
@@ -28,7 +28,7 @@ variable {Φ : Table}
 structure Rest (C : Fixed Φ) (m : Mem) : Prop where
   two : nv m = 2 ∧ nav m ≤ 15 * 2 ^ 28 ∧ vsp m = 0
   ser : 0 < epoch m ∧ ser m = epoch m ∧ ser m < 2 ^ 32
-  slots : 2 ≤ rd m .gl 5 / 2 ∧ rd m .gl 5 < 2 ^ 32
+  slots : 2 ≤ rd m .gl 5 * 7 / 8 ∧ rd m .gl 5 < 2 ^ 31
   blank : kind m 0 = 0 ∧ kind m 1 = 12 ∧ cnt m 1 = 0 ∧ rd m .m4 1 = 0
   old : (∀ c ∈ stampCols, ∀ i, rd m c i < epoch m) ∧ rd m .gl 64 < epoch m ∧ rd m .gl 99 < epoch m
   lists : Levels.Lists m
@@ -139,8 +139,8 @@ theorem again_rest (G : Ghost) (hP : P .reset = resetP) (S : Sure m) (F : OfFile
     ∀ c, c ≠ .pr → ∀ i, rd m' c i = rd m₆ c i) ⟨Nat.zero_le _, fun i hi => absurd hi (Nat.not_lt_zero _), fun _ _ _ => rfl⟩ ?_ ?_)))
   · rintro j _ m' l' ⟨a, b, c⟩ hc
     have e145 : rd m' .gl 145 = rd m .gl 145 := (c _ (by decide) _).trans (g₆ _ (by decide) (by decide))
-    have hc : ¬ rd m' .gl 145 < l' 0 := hc
     have hr := F.rows
+    have hc : ¬ rd m' .gl 145 < l' 0 := by rw [← Nat.mod_eq_of_lt (e145 ▸ hr : rd m' .gl 145 < 2 ^ 32)]; exact hc
     refine wp_seq (wp_clear fun m'' w => wp_set ?_)
     have e : ∀ m'', (&0 ⊞ #1 : Exp).eval m'' l' = l' 0 + 1 := fun _ => by show (l' 0 + 1) % 2 ^ 64 = _; omega
     rw [e]
@@ -152,7 +152,7 @@ theorem again_rest (G : Ghost) (hP : P .reset = resetP) (S : Sure m) (F : OfFile
     · rw [rd_wr_ne _ _ _ (by omega)]; exact b i (by omega)
   · rintro m₇ l₇ ⟨-, b, c⟩ hc
     have e145 : rd m₇ .gl 145 = rd m .gl 145 := (c _ (by decide) _).trans (g₆ _ (by decide) (by decide))
-    have hc : rd m₇ .gl 145 < l₇ 0 := Decidable.not_not.mp hc
+    have hc : rd m₇ .gl 145 < l₇ 0 := by rw [← Nat.mod_eq_of_lt (e145 ▸ F.rows : rd m₇ .gl 145 < 2 ^ 32)]; exact Decidable.not_not.mp hc
     have g₇ : ∀ i < 2 ^ 32, i ∉ ([32, 33, 34, 160, 161, 256, 257] : List Nat) → rd m₇ .gl i = rd m .gl i := fun i h1 h2 => (c _ (by decide) _).trans (g₆ i h1 h2)
     have s₇ : ser m₇ = ser m := g₇ 2 (by decide) (by decide)
     refine wp_call fun k _ => ?_
@@ -164,10 +164,10 @@ theorem again_rest (G : Ghost) (hP : P .reset = resetP) (S : Sure m) (F : OfFile
     have q' : ∀ c', c' ∉ ([.lz, .lo, .lm, .lx, .lk, .lj, .la, .lh, .li, .ip, .il, .gl, .vh, .m4, .sl, .pr] : List Col) → ∀ i, rd m₈ c' i = rd m c' i := fun c' h i =>
       (q c' (by simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at h ⊢; simp [h]) i).trans
         (o₆ c' (by simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at h ⊢; simp [h]) i)
-    have g : ∀ i < 2 ^ 32, 5 ≤ i → i ∉ ([8, 32, 33, 34, 160, 161, 256, 257] : List Nat) → rd m₈ .gl i = rd m .gl i := fun i h1 h2 h3 => by
+    have g : ∀ i < 2 ^ 32, 6 ≤ i → i ∉ ([8, 32, 33, 34, 160, 161, 256, 257] : List Nat) → rd m₈ .gl i = rd m .gl i := fun i h1 h2 h3 => by
       simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at h3
       exact (D.gl i h2 h1 h3.1).trans (g₇ i h1 (by simp [h3]))
-    have gc : ∀ i < 2 ^ 32, 5 ≤ i → i ≠ 8 → rd m₈ .gl i = rd m₆ .gl i := fun i h1 h2 h3 => (D.gl i h2 h1 h3).trans (c _ (by decide) i)
+    have gc : ∀ i < 2 ^ 32, 6 ≤ i → i ≠ 8 → rd m₈ .gl i = rd m₆ .gl i := fun i h1 h2 h3 => (D.gl i h2 h1 h3).trans (c _ (by decide) i)
     have e1 : R.ser m < R.ser m₈ := s₇ ▸ D.next
     have e2 : epoch m₈ = R.ser m₈ := D.start
     have B₈ : Bare m₈ := {
@@ -179,7 +179,7 @@ theorem again_rest (G : Ghost) (hP : P .reset = resetP) (S : Sure m) (F : OfFile
     refine ⟨{
       two := ⟨D.two, h2, D.empty⟩
       ser := ⟨by omega, e2.symm, h1⟩
-      slots := by rw [g 5 (by decide) (by decide) (by decide)]; exact S.slots
+      slots := D.slots.elim (fun h => by rw [h, g₇ 5 (by decide) (by decide)]; exact S.slots) fun h => by rw [h]; decide
       blank := by
         obtain ⟨v1, v2, v3⟩ := V₆
         rw [kind, kind, cnt, q .vh (by decide), q .vh (by decide), q .m4 (by decide), v1, v2, v3]; exact ⟨rfl, rfl, rfl, rfl⟩

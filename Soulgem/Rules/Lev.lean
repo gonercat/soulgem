@@ -15,24 +15,6 @@ open LeanRules LeanRules.Term
 open Lean (Name)
 open OwnTheory (Within Fits eval_of equiv_of)
 
-theorem _root_.LeanRules.LevelsEquiv.len {ls ls' : List Level} (h : LevelsEquiv ls ls') : ls.length = ls'.length := by
-  have := congrArg List.length (h fun _ => 0); simpa using this
-
-theorem _root_.LeanRules.LevelsEquiv.get {ls ls' : List Level} (h : LevelsEquiv ls ls') (i : Nat) (v : Nat → Nat) : (ls[i]?.getD (.param i)).eval v = (ls'[i]?.getD (.param i)).eval v := by
-  have h1 := congrArg (·[i]?) (h v)
-  simp only [List.getElem?_map] at h1
-  cases h2 : ls[i]? <;> cases h3 : ls'[i]? <;> simp_all
-
-theorem _root_.LeanRules.LevelsEquiv.rfl {ls : List Level} : LevelsEquiv ls ls := fun _ => Eq.refl _
-theorem _root_.LeanRules.LevelsEquiv.symm {ls ls' : List Level} (h : LevelsEquiv ls ls') : LevelsEquiv ls' ls := fun v => (h v).symm
-theorem _root_.LeanRules.LevelsEquiv.trans {ls ls' ls'' : List Level} (h : LevelsEquiv ls ls') (h' : LevelsEquiv ls' ls'') : LevelsEquiv ls ls'' := fun v => (h v).trans (h' v)
-
-theorem _root_.LeanRules.LevelsEquiv.inst {us us' ls ls' : List Level} (h : LevelsEquiv us us') (h' : LevelsEquiv ls ls') :
-    LevelsEquiv (us.map (·.inst ls)) (us'.map (·.inst ls')) := fun v => by
-  have e {us ls : List Level} : (us.map (·.inst ls)).map (·.eval v) = us.map (·.eval fun i => (ls[i]?.getD (.param i)).eval v) := by
-    rw [List.map_map]; exact List.map_congr_left fun l _ => Level.eval_inst
-  rw [e, e, funext fun i => LevelsEquiv.get h' i v]; exact h _
-
 section
 variable {k M : Nat} {ls : List Level} (hf : Fits k M ls)
 include hf
@@ -42,8 +24,7 @@ theorem inst_room {b : Nat} {v : Nat → Nat} (hv : ∀ i, v i ≤ b + 1) {m : N
   split
   · have h1 : i < ls.length := by omega
     have := hf.2 _ (List.getElem_mem h1) b v hv
-    have := hf.1
-    rw [List.getElem?_eq_getElem h1, Option.getD_some]; omega
+    grind
   · exact Nat.zero_le _
 
 theorem _root_.OwnTheory.Within.inst {l : Level} {m j : Nat} (h : l.Scoped m) (hl : ls.length = m) (hj : j ≤ k + 1) (hd : Within l (k + 1 - j)) :
@@ -91,133 +72,134 @@ theorem LvlCtx.up {Θ Γ : Ctx} {ls ls' : List Level} (h : LvlCtx E n Θ Γ ls l
     rw [e, e]
     exact ⟨(h i B hB).1.weaken hE, (h i B hB).2.weaken hE⟩
 
+/-- Two equal lists of levels for the `m` parameters of `Γ`, over `Θ`. -/
+structure LvlSub (E : Sig) (m n M : Nat) (Θ Γ : Ctx) (ls ls' : List Level) : Prop where
+  len : ls.length = m
+  sc : ∀ l ∈ ls, l.Scoped n
+  sc' : ∀ l ∈ ls', l.Scoped n
+  eqv : LevelsEquiv ls ls'
+  fits : Fits E.M M ls
+  ctx : CtxOK (E.at M) n Θ
+  var : LvlCtx (E.at M) n Θ Γ ls ls'
+
+section
+omit hE
+variable {M : Nat} {Θ Γ : Ctx} {ls ls' : List Level} (x : LvlSub E m n M Θ Γ ls ls')
+include x
+
+theorem LvlSub.left : LvlSub E m n M Θ Γ ls ls := ⟨x.len, x.sc, x.sc, .rfl, x.fits, x.ctx, fun i A hA => ⟨(x.var i A hA).1, (x.var i A hA).1⟩⟩
+
+theorem LvlSub.swap : LvlSub E m n M Θ Γ ls' ls := ⟨x.eqv.len ▸ x.len, x.sc', x.sc, x.eqv.symm, x.fits.equiv x.eqv, x.ctx, fun i A hA => ⟨(x.var i A hA).2, (x.var i A hA).1⟩⟩
+
+theorem LvlSub.scoped {us : List Level} (h : ∀ l ∈ us, l.Scoped m) : ∀ l ∈ us.map (·.inst ls), l.Scoped n := fun l hl => by
+  obtain ⟨l', h1, rfl⟩ := List.mem_map.1 hl; exact Level.inst_scoped (h _ h1) x.len x.sc
+
+include hE in
+theorem LvlSub.up {A : Term} {l l' : Level} (hA : J (E.at M) n Θ (A.instL ls) (A.instL ls) (.sort l)) (hA' : J (E.at M) n Θ (A.instL ls) (A.instL ls') (.sort l')) :
+    LvlSub E m n M (A.instL ls :: Θ) (A :: Γ) ls ls' := ⟨x.len, x.sc, x.sc', x.eqv, x.fits, ⟨⟨_, hA⟩, x.ctx⟩, x.var.up hE.at hA hA'⟩
+end
+
+omit hE in
+theorem _root_.LeanRules.Projection.instL_at {p : Projection} {us ls : List Level} {Ps : List Term} {u : Term} (h : LScoped us.length p.type) :
+    (Projection.at p us Ps u).instL ls = Projection.at p (us.map (·.inst ls)) (Ps.map (·.instL ls)) (u.instL ls) := by
+  simp only [Projection.at, instL_apps, List.map_append, List.map_cons, List.map_nil, instL_instL (.inl h)]
+
+omit hE in
+theorem _root_.LeanRules.Projection.instL_over {p : Projection} {us ls : List Level} {Ps : List Term} (h : LScoped us.length p.type) :
+    (Projection.over p us Ps).instL ls = Projection.over p (us.map (·.inst ls)) (Ps.map (·.instL ls)) := by
+  rw [Projection.over, Projection.instL_at h, List.map_map, Projection.over, List.map_map]
+  congr 1; exact List.map_congr_left fun P _ => instL_shift
+
 include hL
 
 /-- Typed equality at equal levels. -/
-theorem J.instL₀ {Γ : Ctx} {e e' A : Term} (h : J E m Γ e e' A) : ∀ {ls ls' : List Level}, ls.length = m → (∀ l ∈ ls, l.Scoped n) → (∀ l ∈ ls', l.Scoped n) →
-    LevelsEquiv ls ls' → ∀ {M}, Fits E.M M ls → ∀ {Θ : Ctx}, CtxOK (E.at M) n Θ → LvlCtx (E.at M) n Θ Γ ls ls' → J (E.at M) n Θ (e.instL ls) (e'.instL ls') (A.instL ls) := by
-  have sc {us ls : List Level} (h : ∀ l ∈ us, l.Scoped m) (hl : ls.length = m) (hs : ∀ l ∈ ls, l.Scoped n) : ∀ l ∈ us.map (·.inst ls), l.Scoped n := fun l hl' => by
-    obtain ⟨l', h1, rfl⟩ := List.mem_map.1 hl'; exact Level.inst_scoped (h _ h1) hl hs
-  have dg {Θ Γ : Ctx} {M : Nat} {ls ls' : List Level} (hx : LvlCtx (E.at M) n Θ Γ ls ls') : LvlCtx (E.at M) n Θ Γ ls ls := fun i A hA => ⟨(hx i A hA).1, (hx i A hA).1⟩
-  have sw {Θ Γ : Ctx} {M : Nat} {ls ls' : List Level} (hx : LvlCtx (E.at M) n Θ Γ ls ls') : LvlCtx (E.at M) n Θ Γ ls' ls := fun i A hA => ⟨(hx i A hA).2, (hx i A hA).1⟩
+theorem J.instL₀ {Γ : Ctx} {e e' A : Term} (h : J E m Γ e e' A) : ∀ {M : Nat} {Θ : Ctx} {ls ls' : List Level}, LvlSub E m n M Θ Γ ls ls' →
+    J (E.at M) n Θ (e.instL ls) (e'.instL ls') (A.instL ls) := by
   induction h with
-  | var hA _ _ => exact fun _ _ _ _ _ _ _ _ hc => (hc _ _ hA).1
+  | var hA _ _ => exact fun x => (x.var _ _ hA).1
   | sort h h' he hw =>
-    intro ls ls' hl hs hs' hq M hf Θ hΘ hc
-    exact .sort (Level.inst_scoped h hl hs) (Level.inst_scoped h' (hq.len ▸ hl) hs') (he.inst hq) (hw.inst hf (j := 1) h hl (Nat.le_add_left _ _))
+    exact fun x => .sort (Level.inst_scoped h x.len x.sc) (Level.inst_scoped h' x.swap.len x.sc') (he.inst x.eqv) (hw.inst x.fits (j := 1) h x.len (Nat.le_add_left _ _))
   | @const Γ c us us' l hc hl h1 h2 h3 hw _ ih =>
-    intro ls ls' hl' hs hs' hq M hf Θ hΘ hx
-    have h4 := ih hl' hs hs' hq hf hΘ hx
-    rw [instL_instL (hl ▸ hL.const _ hc), instL_instL (h3.len ▸ hl ▸ hL.const _ hc)] at h4
-    rw [instL_instL (hl ▸ hL.const _ hc)]
-    exact .const hc (by rw [List.length_map, hl]) (sc h1 hl' hs) (sc h2 (hq.len ▸ hl') hs') (h3.inst hq) (hf.inst h1 hl' hw) h4
+    intro M Θ ls ls' x
+    have h4 := ih x
+    rw [instL_instL (.inl (hl ▸ hL.const _ hc)), instL_instL (.inl (h3.len ▸ hl ▸ hL.const _ hc))] at h4
+    rw [instL_instL (.inl (hl ▸ hL.const _ hc))]
+    exact .const hc (by rw [List.length_map, hl]) (x.scoped h1) (x.swap.scoped h2) (h3.inst x.eqv) (x.fits.inst h1 x.len hw) h4
   | app hA hB _ _ i1 i2 i3 i4 =>
-    intro ls ls' hl hs hs' hq M hf Θ hΘ hx
-    have h1 := i1 hl hs hs .rfl hf hΘ (dg hx)
-    rw [instL_inst]
-    exact .app h1 (i2 hl hs hs .rfl hf ⟨⟨_, h1⟩, hΘ⟩ ((dg hx).up hE.at h1 h1)) (i3 hl hs hs' hq hf hΘ hx) (i4 hl hs hs' hq hf hΘ hx)
+    intro M Θ ls ls' x
+    rw [instL_inst]; exact .app (i1 x.left) (i2 (x.left.up hE (i1 x.left) (i1 x.left))) (i3 x) (i4 x)
   | lam hA hAA hB _ i0 i1 i2 i3 =>
-    intro ls ls' hl hs hs' hq M hf Θ hΘ hx
-    have h1 := i0 hl hs hs .rfl hf hΘ (dg hx)
-    have h2 : CtxOK (E.at M) n (_ :: Θ) := ⟨⟨_, h1⟩, hΘ⟩
-    exact .lam h1 (i1 hl hs hs' hq hf hΘ hx) (i2 hl hs hs .rfl hf h2 ((dg hx).up hE.at h1 h1)) (i3 hl hs hs' hq hf h2 (hx.up hE.at h1 (i0 hl hs hs' hq hf hΘ hx)))
-  | pi hA hAA hB i0 i1 i2 =>
-    intro ls ls' hl hs hs' hq M hf Θ hΘ hx
-    have h1 := i0 hl hs hs .rfl hf hΘ (dg hx)
-    have h2 : CtxOK (E.at M) n (_ :: Θ) := ⟨⟨_, h1⟩, hΘ⟩
-    exact .pi h1 (i1 hl hs hs' hq hf hΘ hx) (i2 hl hs hs' hq hf h2 (hx.up hE.at h1 (i0 hl hs hs' hq hf hΘ hx)))
+    exact fun x => .lam (i0 x.left) (i1 x) (i2 (x.left.up hE (i0 x.left) (i0 x.left))) (i3 (x.up hE (i0 x.left) (i0 x)))
+  | pi hA hAA hB i0 i1 i2 => exact fun x => .pi (i0 x.left) (i1 x) (i2 (x.up hE (i0 x.left) (i0 x)))
   | @proj Γ p s s' us Ps l l' hp hu hw hp0 _ _ i1 i2 i3 =>
-    intro ls ls' hl hs hs' hq M hf Θ hΘ hx
-    have h1 := i1 hl hs hs .rfl hf hΘ (dg hx)
-    have h2 := i2 hl hs hs' hq hf hΘ hx
-    have h0 : CtxOK (E.at M) n (_ :: Θ) := ⟨⟨_, h1⟩, hΘ⟩
-    have h3 := i3 hl hs hs .rfl hf h0 ((dg hx).up hE.at h1 h1)
-    have e1 {Ps : List Term} {u : Term} : (Projection.at p us Ps u).instL ls = Projection.at p (us.map (·.inst ls)) (Ps.map (·.instL ls)) (u.instL ls) := by
-      simp only [Projection.at, instL_apps, List.map_append, List.map_cons, List.map_nil, instL_instL (hu ▸ hL.proj _ hp)]
-    have e2 : (Projection.over p us Ps).instL ls = Projection.over p (us.map (·.inst ls)) (Ps.map (·.instL ls)) := by
-      rw [Projection.over, e1, List.map_map, Projection.over, List.map_map]
-      congr 1; exact List.map_congr_left fun P _ => instL_shift
-    rw [e2] at h3; rw [e1]
+    intro M Θ ls ls' x
+    have h1 := i1 x.left
+    have h2 := i2 x
+    have h3 := i3 (x.left.up hE h1 h1)
+    rw [Projection.instL_over (hu ▸ hL.proj _ hp)] at h3; rw [Projection.instL_at (hu ▸ hL.proj _ hp)]
     simp only [instL_apps, Term.instL] at h1 h2 h3
-    exact .proj hp (by rw [List.length_map, hu]) (hw.imp fun _ h => ⟨h.1, hf.inst (all_apps.1 hp0.levels.1).1 hl h.2⟩) h1 h2 h3
+    exact .proj hp (by rw [List.length_map, hu]) (hw.imp fun _ h => ⟨h.1, x.fits.inst (all_apps.1 hp0.levels.1).1 x.len h.2⟩) h1 h2 h3
   | @projP Γ p s s' us Ps hp _ hp0 _ _ i0 i1 i2 i3 =>
-    intro ls ls' hl hs hs' hq M hf Θ hΘ hx
-    have h4 := i0 hl hs hs .rfl hf (Θ := []) trivial nofun
-    have h1 := i1 hl hs hs .rfl hf hΘ (dg hx)
-    have h2 := i2 hl hs hs' hq hf hΘ hx
-    have h0 : CtxOK (E.at M) n (_ :: Θ) := ⟨⟨_, h1⟩, hΘ⟩
-    have h3 := i3 hl hs hs .rfl hf h0 ((dg hx).up hE.at h1 h1)
+    intro M Θ ls ls' x
+    have h4 := i0 (Θ := []) ⟨x.len, x.sc, x.sc, .rfl, x.fits, trivial, nofun⟩
+    have h1 := i1 x.left
+    have h2 := i2 x
+    have h3 := i3 (x.left.up hE h1 h1)
     have hcl : LScoped us.length p.type := by rw [hp.len]; exact hp.lev.1
     have hfl : LScoped us.length p.family := by rw [hp.len]; exact hp.lev.2.1
-    have e1 {Ps : List Term} {u : Term} : (Projection.at p.pj us Ps u).instL ls = Projection.at p.pj (us.map (·.inst ls)) (Ps.map (·.instL ls)) (u.instL ls) := by
-      simp only [Projection.at, instL_apps, List.map_append, List.map_cons, List.map_nil, instL_instL hcl]
-    have e2 : (Projection.over p.pj us Ps).instL ls = Projection.over p.pj (us.map (·.inst ls)) (Ps.map (·.instL ls)) := by
-      rw [Projection.over, e1, List.map_map, Projection.over, List.map_map]
-      congr 1; exact List.map_congr_left fun P _ => instL_shift
-    rw [e2] at h3; rw [e1]
-    rw [instL_instL hcl, instL_instL hfl] at h4
+    rw [Projection.instL_over (p := p.pj) hcl] at h3; rw [Projection.instL_at (p := p.pj) hcl]
+    rw [instL_instL (.inl hcl), instL_instL (.inl hfl)] at h4
     simp only [instL_apps, Term.instL] at h1 h2 h3
-    refine .projP ⟨hp.toPrfOK.at, by rw [List.length_map, hp.len], hp.fits.imp fun _ h => ⟨h.1, hf.inst (all_apps.1 hp0.levels.1).1 hl h.2⟩, fun l hl v => ?_⟩ h4 h1 h2 h3
-    rw [← Level.inst_inst (by rw [hp.len]; exact hp.lev.2.2 l hl), Level.eval_inst]; exact hp.zero l hl _
+    refine .projP ⟨hp.toPrfOK.at, by rw [List.length_map, hp.len], hp.fits.imp fun _ h => ⟨h.1, x.fits.inst (all_apps.1 hp0.levels.1).1 x.len h.2⟩, fun l hl v => ?_⟩ h4 h1 h2 h3
+    rw [← Level.inst_inst (.inl (by rw [hp.len]; exact hp.lev.2.2 l hl)), Level.eval_inst]; exact hp.zero l hl _
   | symm hA _ i1 i2 =>
-    intro ls ls' hl hs hs' hq M hf Θ hΘ hx
-    have hl' := hq.len ▸ hl
-    have h1 := i1 hl hs hs .rfl hf hΘ (dg hx)
-    exact .trans (.trans (.symm h1 (i2 hl hs hs .rfl hf hΘ (dg hx))) (i2 hl hs hs' hq hf hΘ hx))
-      (.conv (.symm (i1 hl' hs' hs' .rfl (hf.equiv hq) hΘ (dg (sw hx))) (i2 hl' hs' hs' .rfl (hf.equiv hq) hΘ (dg (sw hx)))) (i1 hl' hs' hs hq.symm (hf.equiv hq) hΘ (sw hx)))
+    exact fun x => .trans (.trans (.symm (i1 x.left) (i2 x.left)) (i2 x)) (.conv (.symm (i1 x.swap.left) (i2 x.swap.left)) (i1 x.swap))
   | symmS h0 i =>
-    intro ls ls' hl hs hs' hq M hf Θ hΘ hx
-    have hl' := hq.len ▸ hl
-    exact .trans (.trans (.symmS (i hl hs hs .rfl hf hΘ (dg hx))) (i hl hs hs' hq hf hΘ hx))
-      (.sortc (.symmS (i hl' hs' hs' .rfl (hf.equiv hq) hΘ (dg (sw hx)))) (Level.inst_scoped h0.levels.2.2 hl hs) (.inst (us := [_]) (us' := [_]) .rfl hq.symm))
-  | sortc _ h1 hq1 i => exact fun hl hs hs' hq _ hf Θ hΘ hx => .sortc (i hl hs hs' hq hf hΘ hx) (Level.inst_scoped h1 hl hs) (.inst (us := [_]) (us' := [_]) hq1 .rfl)
-  | trans _ _ i1 i2 => exact fun hl hs hs' hq _ hf Θ hΘ hx => .trans (i1 hl hs hs .rfl hf hΘ (dg hx)) (i2 hl hs hs' hq hf hΘ hx)
-  | conv _ _ i1 i2 => exact fun hl hs hs' hq _ hf Θ hΘ hx => .conv (i1 hl hs hs' hq hf hΘ hx) (i2 hl hs hs .rfl hf hΘ (dg hx))
+    exact fun x => .trans (.trans (.symmS (i x.left)) (i x))
+      (.sortc (.symmS (i x.swap.left)) (Level.inst_scoped h0.levels.2.2 x.len x.sc) (.inst (us := [_]) (us' := [_]) .rfl x.eqv.symm))
+  | sortc _ h1 hq1 i => exact fun x => .sortc (i x) (Level.inst_scoped h1 x.len x.sc) (.inst (us := [_]) (us' := [_]) hq1 .rfl)
+  | trans _ _ i1 i2 => exact fun x => .trans (i1 x.left) (i2 x)
+  | conv _ _ i1 i2 => exact fun x => .conv (i1 x) (i2 x.left)
   | beta hA hB hb ha i1 i2 i3 i4 =>
-    intro ls ls' hl hs hs' hq M hf Θ hΘ hx
-    have h1 := i1 hl hs hs .rfl hf hΘ (dg hx)
-    have h2 : CtxOK (E.at M) n (_ :: Θ) := ⟨⟨_, h1⟩, hΘ⟩
-    have h3 := i4 hl hs hs .rfl hf hΘ (dg hx)
-    have h4 := i4 hl hs hs' hq hf hΘ hx
-    have hx' := (dg hx).up hE.at h1 h1
+    intro M Θ ls ls' x
+    have h1 := i1 x.left
+    have h3 := i4 x.left
+    have x' := x.left.up hE h1 h1
     rw [instL_inst, instL_inst]
-    refine .trans (.beta h1 (i2 hl hs hs .rfl hf h2 hx') (i3 hl hs hs .rfl hf h2 hx') h3) ?_
-    have h5 := (i3 hl hs hs' hq hf h2 (hx.up hE.at h1 (i1 hl hs hs' hq hf hΘ hx))).subst_eq hE.at
-      ((SubEq.id hE.at hΘ).snoc (by rw [subst_var]; exact h3) (by rw [subst_var]; exact (h4.regular hE.at hΘ).2.2) (by rw [subst_var]; exact h4))
-    simp only [← inst_push] at h5
+    refine .trans (.beta h1 (i2 x') (i3 x') h3) ?_
+    have h5 := (i3 (x.up hE h1 (i1 x))).subst_eq hE.at
+      ((SubEq.id hE.at x.ctx).snoc (by rw [subst_var]; exact h3) (by rw [subst_var]; exact ((i4 x).regular hE.at x.ctx).2.2) (by rw [subst_var]; exact i4 x))
+    simp only [← inst_eq] at h5
     exact h5
   | eta hA hB he i1 i2 i3 =>
-    intro ls ls' hl hs hs' hq M hf Θ hΘ hx
-    have h1 := i1 hl hs hs .rfl hf hΘ (dg hx)
-    refine .trans ?_ (i3 hl hs hs' hq hf hΘ hx)
+    intro M Θ ls ls' x
+    refine .trans ?_ (i3 x)
     simp only [Term.instL, instL_shift]
-    exact .eta h1 (i2 hl hs hs .rfl hf ⟨⟨_, h1⟩, hΘ⟩ ((dg hx).up hE.at h1 h1)) (i3 hl hs hs .rfl hf hΘ (dg hx))
-  | proofIrrel _ _ _ i1 i2 i3 =>
-    intro ls ls' hl hs hs' hq M hf Θ hΘ hx
-    exact .trans (.proofIrrel (i1 hl hs hs .rfl hf hΘ (dg hx)) (i2 hl hs hs .rfl hf hΘ (dg hx)) (i3 hl hs hs .rfl hf hΘ (dg hx))) (i3 hl hs hs' hq hf hΘ hx)
+    exact .eta (i1 x.left) (i2 (x.left.up hE (i1 x.left) (i1 x.left))) (i3 x.left)
+  | proofIrrel _ _ _ i1 i2 i3 => exact fun x => .trans (.proofIrrel (i1 x.left) (i2 x.left) (i3 x.left)) (i3 x)
   | zeta _ _ _ i0 i1 i2 =>
-    intro ls ls' hl hs hs' hq M hf Θ hΘ hx
-    refine .trans ?_ (i2 hl hs hs' hq hf hΘ hx)
-    have h1 := i2 hl hs hs .rfl hf hΘ (dg hx)
+    intro M Θ ls ls' x
+    refine .trans ?_ (i2 x)
+    have h1 := i2 x.left
     rw [instL_inst] at h1 ⊢
-    exact .zeta (i0 hl hs hs .rfl hf hΘ (dg hx)) (i1 hl hs hs .rfl hf hΘ (dg hx)) h1
+    exact .zeta (i0 x.left) (i1 x.left) h1
   | lit _ ih =>
-    intro ls ls' hl hs hs' hq M hf Θ hΘ hx
-    refine .trans ?_ (ih hl hs hs' hq hf hΘ hx)
-    have h1 := ih hl hs hs .rfl hf hΘ (dg hx)
+    intro M Θ ls ls' x
+    refine .trans ?_ (ih x)
+    have h1 := ih x.left
     rw [expand_instL] at h1 ⊢
     exact .lit h1
   | @eqn Γ q us A hq hu h0 hw _ _ i1 i2 =>
-    intro ls ls' hl hs hs' hq' M hf Θ hΘ hx
-    refine .trans ?_ (i2 hl hs hs' hq' hf hΘ hx)
-    have h1 := i1 hl hs hs .rfl hf hΘ (dg hx); have h2 := i2 hl hs hs .rfl hf hΘ (dg hx)
-    rw [instL_instL (hu ▸ (hL.eqn _ hq).1)] at h1 ⊢
-    rw [instL_instL (hu ▸ (hL.eqn _ hq).2)] at h2 ⊢
-    exact .eqn hq (by rw [List.length_map, hu]) (sc h0 hl hs) (hw.imp fun _ h => ⟨h.1, hf.inst h0 hl h.2⟩) h1 h2
+    intro M Θ ls ls' x
+    refine .trans ?_ (i2 x)
+    have h1 := i1 x.left; have h2 := i2 x.left
+    rw [instL_instL (.inl (hu ▸ (hL.eqn _ hq).1))] at h1 ⊢
+    rw [instL_instL (.inl (hu ▸ (hL.eqn _ hq).2))] at h2 ⊢
+    exact .eqn hq (by rw [List.length_map, hu]) (x.scoped h0) (hw.imp fun _ h => ⟨h.1, x.fits.inst h0 x.len h.2⟩) h1 h2
 /-- A derivation within `k`, at levels that fit `k` into the budget. -/
 theorem J.instL {k : Nat} {Γ : Ctx} {e e' A : Term} (h : J (E.at k) m Γ e e' A) {ls ls' : List Level} (hl : ls.length = m) (hs : ∀ l ∈ ls, l.Scoped n)
     (hs' : ∀ l ∈ ls', l.Scoped n) (hq : LevelsEquiv ls ls') (hf : Fits k E.M ls) {Θ : Ctx} (hΘ : CtxOK E n Θ) (hx : LvlCtx E n Θ Γ ls ls') :
-    J E n Θ (e.instL ls) (e'.instL ls') (A.instL ls) := J.instL₀ (E := E.at k) (M := E.M) hE.at ⟨hL.1, hL.2, hL.3⟩ h hl hs hs' hq hf hΘ hx
+    J E n Θ (e.instL ls) (e'.instL ls') (A.instL ls) := J.instL₀ (E := E.at k) (M := E.M) hE.at ⟨hL.1, hL.2, hL.3⟩ h ⟨hl, hs, hs', hq, hf, hΘ, hx⟩
 end
 
 /-! ### Constants in a term -/

@@ -11,7 +11,7 @@ namespace Soulgem.Reader
 
 open R Json
 
-variable {Pr : Fn → Stmt} {k : Nat} {m m0 m' : Mem} {l l' : Loc} {F n0 : Nat} {τ : State} {f : Nat → Nat} {ws : List Nat} {M : Mem}
+variable {Pr : Fn → Stmt} {k : Nat} {m m0 m' : Mem} {l l' : Loc} {F n0 : Nat} {τ : State} {f : Src} {ws : List Nat} {M : Mem}
   {Q : Mem → Loc → Prop}
 
 def Same (l l' : Loc) : Prop := ∀ y, y < 26 ∨ 26 < y ∧ y < 30 ∨ y = 34 ∨ y = 35 ∨ y = 40 → l' y = l y

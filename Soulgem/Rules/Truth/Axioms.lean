@@ -14,6 +14,7 @@ namespace OwnTheory
 open LeanRules LeanRules.Term
 open Lean (Name)
 open Model
+open Inj TE
 
 universe u
 
@@ -24,13 +25,13 @@ include hb hf ho
 
 /-- A declared type applied to all its arguments. -/
 theorem type_sem (v : Nat → Nat) (hv : Room (Bd.H (blockKey B)) v) : Ev fun M => ∀ (ρ : Nat → M.V) ps xs, TelSat (𝓘 M) v ρ B.params ps →
-    TelSat (𝓘 M) v (ext ρ ps) f.indices xs → BlockSem (𝓘 M) v B (ext ρ ps) ∧
+    TelSat (𝓘 M) v (pushes ρ ps) f.indices xs → BlockSem (𝓘 M) v B (pushes ρ ps) ∧
     Ty (aps (𝓘 M f.name ((Level.params B.univs).map (·.eval v))) (ps ++ xs)) ∧
-    ∀ t, t ∈ aps (𝓘 M f.name ((Level.params B.univs).map (·.eval v))) (ps ++ xs) ↔ Ind (𝓘 M) v B (ext ρ ps) j xs t := by
+    ∀ t, t ∈ aps (𝓘 M f.name ((Level.params B.univs).map (·.eval v))) (ps ++ xs) ↔ Ind (𝓘 M) v B (pushes ρ ps) j xs t := by
   refine (hb v hv).mono fun M hM ρ ps xs hp hx => ?_
   obtain ⟨hB, hA⟩ := (hM ρ).2 ps hp
   have h1 := fam_app hB hA (own_get hf) hx
-  have e : val (𝓘 M) v (f.at B f.name) (ext ρ ps) = aps (𝓘 M f.name ((Level.params B.univs).map (·.eval v))) ps := by
+  have e : val (𝓘 M) v (f.at B f.name) (pushes ρ ps) = aps (𝓘 M f.name ((Level.params B.univs).map (·.eval v))) ps := by
     rw [Family.at, ho]
     show val _ _ (Term.apps _ _) _ = _
     rw [val_apps, val_vars0 hp.length.symm]; rfl
@@ -123,15 +124,17 @@ theorem tv_mem {M : Model.{u}} {P : Prop} : (tv P : M.V) ∈ U 0 :=
 
 section
 variable [Bd] {Q : (M : Model.{u}) → Itp M → Prop} {E : Env} {𝓘 : Itps.{u}} (h : Holds Q E 𝓘)
-include h
+  (hT : TypedEnv Bd.base E) (hK : Keys Bd.base E) {c : Name} (hb : Below Bd.base E (Bd.base c))
+include h hT hK hb
 
-theorem holds_propext {c : Name} (hA : ∃ l, HTb Bd.H (Bd.H c) E 0 [] propextType (.sort l) ∧ Within l (Bd.H c + 1)) (hb : Below Bd.H E (Bd.H c)) (he : .induct eqBlock ∈ E) (hi : Declares E iffBlock)
+theorem holds_propext (hA : ConstTyped (bdS 0 E) ⟨c, 0, propextType⟩) (he : .induct eqBlock ∈ E) (hi : Declares E iffBlock)
     (hn : ((Env.consts (.axiom c 0 propextType :: E)).map (·.name)).Nodup) :
     ∃ 𝓘', Holds Q (.axiom c 0 propextType :: E) 𝓘' := by
+  have hb' := Nat.add_le_add_right (hb.iff hi) 2
   obtain ⟨_, hi⟩ := hi
-  refine ⟨_, holds_axiom h hA (fun _ _ => empty) (fun 𝓘' hE v hf => ?_) (fun _ _ => .empty) hn⟩
-  refine (((eq_sem (hE.blocks _ he) 1 ((hf.mono (hb.eq he)).const 0 (Nat.le_max_left ..))).and
-    (iff_sem (hE.blocks _ hi) ((hf.mono (hb.iff ⟨_, hi⟩)).const 0 (Nat.zero_le _)))).and (Ev.height (n := 1) (by have := hf.var 0; omega))).mono fun M hM ρ v' _ => ?_
+  refine ⟨_, holds_axiom h hT hK hA (fun _ _ => empty) (fun 𝓘' hE v hf => ?_) (fun _ _ => .empty) hn⟩
+  refine (((eq_sem (hE.blocks _ he) 1 ((hf.mono (Nat.add_le_add_right (hb.eq he) 2)).const 0 (Nat.le_max_left ..))).and
+    (iff_sem (hE.blocks _ hi) ((hf.mono hb').const 0 (Nat.zero_le _)))).and (Ev.height (n := 1) (by have := hf.var 0; omega))).mono fun M hM ρ v' _ => ?_
   have h0 := univ_Ty (M := M) (k := 0) hM.2
   refine (empty_Pi h0 fun a ha => empty_Pi h0 fun b hb => ?_).2
   obtain ⟨h1, h2⟩ := hM.1.2 a b ha hb
@@ -139,12 +142,13 @@ theorem holds_propext {c : Name} (hA : ∃ l, HTb Bd.H (Bd.H c) E 0 [] propextTy
   obtain ⟨h3, h4⟩ := hM.1.1 (U 0) a b (U_mem_U hM.2) ha hb
   exact ⟨h3, (h4 empty).2 ⟨rfl, h2 t ht⟩⟩
 
-theorem holds_choice {c : Name} (hA : ∃ l, HTb Bd.H (Bd.H c) E 1 [] choiceType (.sort l) ∧ Within l (Bd.H c + 1)) (hb : Below Bd.H E (Bd.H c)) (hi : Declares E nonemptyBlock)
+theorem holds_choice (hA : ConstTyped (bdS 0 E) ⟨c, 1, choiceType⟩) (hi : Declares E nonemptyBlock)
     (hn : ((Env.consts (.axiom c 1 choiceType :: E)).map (·.name)).Nodup) :
     ∃ 𝓘', Holds Q (.axiom c 1 choiceType :: E) 𝓘' := by
+  have hb' := Nat.add_le_add_right (hb.nonempty hi) 2
   obtain ⟨_, hi⟩ := hi
-  refine ⟨_, holds_axiom h hA (fun M v => Lam (U (v 0)) fun α => Lam (tv (∃ a, a ∈ α)) fun _ => pick α) (fun 𝓘' hE v hf => ?_) (fun _ _ => top_Lam _ _) hn⟩
-  refine ((nonempty_sem (hE.blocks _ hi) (v 0) ((hf.mono (hb.nonempty ⟨_, hi⟩)).const 0 (Nat.le_max_right ..))).and
+  refine ⟨_, holds_axiom h hT hK hA (fun M v => Lam (U (v 0)) fun α => Lam (tv (∃ a, a ∈ α)) fun _ => pick α) (fun 𝓘' hE v hf => ?_) (fun _ _ => top_Lam _ _) hn⟩
+  refine ((nonempty_sem (hE.blocks _ hi) (v 0) ((hf.mono hb').const 0 (Nat.le_max_right ..))).and
     (Ev.height (n := v 0 + 1) (by have := hf.var 0; omega))).mono fun M hM ρ v' hv => ?_
   rw [hv 0 Nat.zero_lt_one]
   have hα {α : M.V} (h : α ∈ U (v 0)) : Ty α := U_Ty (Nat.le_of_succ_le hM.2) h

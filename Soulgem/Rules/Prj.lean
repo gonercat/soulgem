@@ -19,11 +19,9 @@ open OwnTheory (Within Fits eval_of equiv_of)
 
 theorem flds'_take {z : D} {i j : Nat} (h : j ≤ i) : (flds' z i).take j = flds' z j := by simp only [flds', ← List.map_take, List.take_range, Nat.min_eq_left h]
 theorem flds'_get {z : D} {i j : Nat} {x : D} (h : (flds' z i)[j]? = some x) : j < i ∧ x = fldC j z := by
-  have hj : j < i := by have := (List.getElem?_eq_some_iff.1 h).1; simpa [flds'] using this
-  simp only [flds', List.getElem?_map, List.getElem?_range hj, Option.map_some, Option.some.injEq] at h; exact ⟨hj, h.symm⟩
+  grind [flds']
 theorem prjs_get {nm : Name} {u : Term} {i j : Nat} {x : Term} (h : (prjs nm u i)[j]? = some x) : j < i ∧ x = .proj nm j u := by
-  have hj : j < i := by have := (List.getElem?_eq_some_iff.1 h).1; simpa [prjs] using this
-  simp only [prjs, List.getElem?_map, List.getElem?_range hj, Option.map_some, Option.some.injEq] at h; exact ⟨hj, h.symm⟩
+  grind [prjs]
 
 theorem over_instL' {p : Projection} {ls : List Level} {u : Nat} {Ps : List Term} (hl : ls.length = u) :
     (Projection.over p (Level.params u) Ps).instL ls = Projection.over p ls (Ps.map (·.instL ls)) := by
@@ -135,8 +133,7 @@ theorem TyS.fld_ret (h0 : (T.level.inst ls).eval v ≠ 0) {x : D} (hx : Coh x) {
     rw [ih j hj (by omega), (hT.prj_lab hl hF hft hρ.1 hs hB).1] at h2
     have e1 : ((List.range i).map fun j => fldC j x).take j = flds' x j := flds'_take (Nat.le_of_lt hj)
     have e2 : ((List.range i).map fun j => Term.proj T.name j s).take j = prjs T.name s j := prjs_take (Nat.le_of_lt hj)
-    rw [e1, e2]
-    exact h2
+    grind
 
 theorem TyS.fld_ty_ret (h0 : (T.level.inst ls).eval v ≠ 0) {x : D} (hx : Coh x) {s : Term} (hs : S.Eq s s ((T.over ls).subst σ))
     (h : R S.ops (T.code S v K ls ρ σ) x (S.cls ((T.over ls).subst σ) s) = x) {i : Nat} {A : Term} (hA : Fs[i]? = some A) :

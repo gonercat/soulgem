@@ -167,21 +167,6 @@ theorem Shut.sat (hB : B.Facts) {a A : Tree} (h : Shut B S a A) (hw : w.Declares
   have ha := (h.atoms hw).1
   exact ⟨World.HasType.declares hB (h w hw) ha, by simp [ha]⟩
 
-def Duty.Found (B : Judge Φ) (d : Duty) : Prop :=
-  let S := Φ.homes d.of
-  let L := lams 0 d.vars
-  match d.claim with
-  | .eq a b => ∃ C, C.neat d.vars 0 = true ∧ Shut B S (L a) (pis 0 d.vars C) ∧ Shut B S (L b) (pis 0 d.vars C) ∧
-      ∀ w : World B, w.Declares S → w.Same (L a) (L b)
-  | .row es a b => ∃ C, (C.Closed ∧ C.Upto d.vars.length) ∧ Shut B S (L a) (pis 0 d.vars C) ∧
-      Shut B S (L b) (pis 0 d.vars C) ∧ ∀ (ρ : Nat → Nat) (f : Nat → Tree) (w : World B), w.Declares S →
-        let as := terms ρ (d.vars.length - 3) f
-        (∀ a ∈ as, a.Closed ∧ w.Sat a) → Args w d.vars as →
-        (∀ e ∈ es, Cv B ((e.1.sub (at_ as)).consts Φ) [] (e.1.sub (at_ as)) e.2) →
-        w.Same ((L a).apps as) ((L b).apps as)
-  | .ty a A => Shut B S (L a) (pis 0 d.vars A)
-  | .uses _ => d.Holds B
-
 def Duty.Neat (d : Duty) : Prop :=
   match d.claim with
   | .eq a b | .ty a b | .row _ a b => neatTele d.vars = true ∧ a.neat d.vars 0 = true ∧ b.neat d.vars 0 = true
@@ -196,43 +181,15 @@ theorem same_apps {f g T : Tree} (as : List Tree) (h : w.Same f g) (h1 : w.HasTy
     (s : w.Sat (f.apps as)) : w.Same (f.apps as) (g.apps as) := by
   exact .inr fun t1 _ => to_apps as (fun _ _ => h.at h1 h2) s t1
 
-theorem Duty.Found.holds (hB : B.Facts) {d : Duty} (h : d.Found B) (hn : (∃ w : World B, w.Declares (Φ.homes d.of)) → d.Neat) : d.Holds B := by
-  obtain ⟨cs, Ts, claim⟩ := d
-  cases claim with
-  | uses => exact h
-  | eq a b =>
-    obtain ⟨C, hC, h1, h2, h3⟩ := h
-    intro w hw
-    obtain ⟨hT, ha, hb⟩ := hn ⟨w, hw.1⟩
-    have sv := vars_sat hT hw (World.HasType.declares_type hB (h1 w hw.1) (h1.atoms hw.1).2)
-    obtain ⟨e, -⟩ := row_at (neatTele_tele hT) (Tree.neat.ok hC) (Tree.neat.ok ha) (Tree.neat.ok hb)
-      (vars_args hT hw) (h1 w hw.1) (h2 w hw.1) (sat_apps (h1.sat hB hw.1) sv) (sat_apps (h2.sat hB hw.1) sv)
-      (same_apps _ (h3 w hw.1) (h1 w hw.1) (h2 w hw.1) (sat_apps (h1.sat hB hw.1) sv))
-    rwa [sub_vars (Tree.neat_covers ha), sub_vars (Tree.neat_covers hb)] at e
-  | ty a A =>
-    intro w hw
-    obtain ⟨hT, ha, hA⟩ := hn ⟨w, hw.1⟩
-    have sv := vars_sat hT hw (World.HasType.declares_type hB (h w hw.1) (h.atoms hw.1).2)
-    have s := sat_apps (h.sat hB hw.1) sv
-    obtain ⟨-, e⟩ := row_at (neatTele_tele hT) (Tree.neat.ok hA) (Tree.neat.ok ha) (Tree.neat.ok ha)
-      (vars_args hT hw) (h w hw.1) (h w hw.1) s s (.inr fun h _ => Judge.Lawful.refl h)
-    rwa [sub_vars (Tree.neat_covers ha), sub_vars (Tree.neat_covers hA)] at e
-  | row es a b =>
-    obtain ⟨C, hC, h1, h2, h3⟩ := h
-    intro S' hS ρ f s has hes w hw
-    obtain ⟨hT, ha, hb⟩ := hn ⟨w, hS w hw.1⟩
-    have hl := List.forall₂_iff_get.mp has
-    have each (a) (h : a ∈ terms ρ (Ts.length - 3) f) : a.Closed ∧ w.Sat a := by
-      obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem h
-      have h0 := hl.2 i hi (hl.1 ▸ hi)
-      have hb := atoms_of_typed (h0 w.base ⟨fun c hc => Judge.Lawful.base_declared.mpr (hw.1 c hc), by simp⟩)
-      have e : w.IsTyped _ := .inl ⟨_, h0 w hw⟩
-      exact ⟨Judge.Lawful.closed e, hB.declared w _ hb e, by simp only [List.get_eq_getElem] at hb; simp [hb]⟩
-    have ar : Args w Ts (terms ρ (Ts.length - 3) f) :=
-      ⟨hl.1, fun a h => (each a h).1, fun i hi => hl.2 i hi (hl.1 ▸ hi) w hw⟩
-    have hs := hS w hw.1
-    exact (row_at (neatTele_tele hT) hC (Tree.neat.ok ha) (Tree.neat.ok hb) ar (h1 w hs) (h2 w hs)
-      (sat_apps (h1.sat hB hs) fun a h => (each a h).2) (sat_apps (h2.sat hB hs) fun a h => (each a h).2)
-      (h3 ρ f w hs each ar hes)).1
+theorem Shut.vars {a A : Tree} (hB : B.Facts) (h : Shut B S (lams 0 Ts a) (pis 0 Ts A)) (hT : neatTele Ts = true) (hw : w.Ok S Ts) :
+    w.Sat ((lams 0 Ts a).apps (vars Ts)) :=
+  sat_apps (h.sat hB hw.1) (vars_sat hT hw (World.HasType.declares_type hB (h w hw.1) (h.atoms hw.1).2))
+
+theorem Shut.holds {a A : Tree} (hB : B.Facts) (h : Shut B S (lams 0 Ts a) (pis 0 Ts A)) (hT : neatTele Ts = true) (ha : a.neat Ts 0 = true) (hA : A.neat Ts 0 = true) :
+    NTy B S Ts a A := fun w hw => by
+  have s := h.vars hB hT hw
+  obtain ⟨-, e⟩ := row_at (neatTele_tele hT) (Tree.neat.ok hA) (Tree.neat.ok ha) (Tree.neat.ok ha)
+    (vars_args hT hw) (h w hw.1) (h w hw.1) s s (.inr fun h _ => Judge.Lawful.refl h)
+  rwa [sub_vars (Tree.neat_covers ha), sub_vars (Tree.neat_covers hA)] at e
 
 end Soulgem

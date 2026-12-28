@@ -39,15 +39,23 @@ theorem Peel.via {v u u' k : Nat} (h : Peel B m G v u k) (V : Vals m G) (hv : Is
   exact ⟨t', ht', r.trans (succs_red r' k)⟩
 
 theorem numof_ok (hw : ∀ j < n, FormSpec B (prog Y) j .whnf (fun v sp => [v, sp]) True) (hm : ∀ j < n, ConSpec B (prog Y) j .mkcapp False)
+    (hd : ∀ m G l, Inv m G B → l 1 ≤ 2 ^ 31 → wp (prog Y) (fun _ => True) n deep (fun m' l' => ∃ G', Step m G B m' G' (l 1) ∧ l' 0 = l 0 ∧ l' 1 = l 1) m l)
     (hY : prog Y .numof = numofP) : NumofSpec B (prog Y) n := by
   intro m G v sp hI hv hsp
   unfold Runs; rw [hY]
-  refine wp_seq (wp_form hw hI hv hsp rfl fun m₁ G₁ u S₁ o₁ => ?_)
+  refine wp_seq (wp_mono (Q' := fun m₀ l₀ => ∃ G₀, Step m G B m₀ G₀ sp ∧ l₀ 0 = v ∧ l₀ 1 = sp)
+    (wp_when (fun _ => hd m G _ hI hsp) fun _ => ⟨G, .refl hI _, rfl, rfl⟩) ?_)
+  rintro m₀ l₀ ⟨G₀, S₀, i0, i1⟩
+  refine wp_seq (call_of (R := fun m' r => ∃ G', Step m₀ G₀ B m' G' sp ∧ Ok (B := B) m' G' (Of m' G' v) r) (fun j hj => ?_) ?_)
+  · simp only [List.map_cons, List.map_nil, Exp.eval, i0, i1]
+    exact wp_mono (hw j hj m₀ G₀ v sp S₀.inv (S₀.grow.is hv) trivial hsp) fun _ _ ⟨G', S, o⟩ => ⟨G', S, (o (.inl trivial)).1⟩
+  rintro m₁ u ⟨G₁, S₁, o₁⟩
+  replace S₁ := S₀.trans S₁ (Nat.le_refl _)
   refine wp_seq (wp_set (wp_seq (wp_mono (Q' := fun m₂ l₂ => ∃ G₂, Step m G B m₂ G₂ sp ∧ l₂ 0 = v ∧ l₂ 1 = sp ∧
     Peel B m₂ G₂ v (l₂ 2) (l₂ 3) ∧ (l₂ 3 ≠ 0 → l₂ 6 < 2 ^ 32 ∧ G₂.con (l₂ 6) 0 = some (`Nat.succ, [])) ∧ l₂ 3 ≤ 2 ^ 30) ?_ ?_)))
   · refine wp_loop (fun m₂ l₂ => ∃ G₂, Step m G B m₂ G₂ sp ∧ l₂ 0 = v ∧ l₂ 1 = sp ∧
       Peel B m₂ G₂ v (l₂ 2) (l₂ 3) ∧ (l₂ 3 ≠ 0 → l₂ 6 < 2 ^ 32 ∧ G₂.con (l₂ 6) 0 = some (`Nat.succ, [])) ∧ l₂ 3 ≤ 2 ^ 30) ?_ ?_ fun _ _ h _ => h
-    · exact ⟨G₁, S₁, rfl, rfl, o₁, fun h => absurd rfl h, Nat.zero_le _⟩
+    · exact ⟨G₁, S₁, i0, i1, o₁, fun h => absurd rfl h, Nat.zero_le _⟩
     rintro k hk m₂ l₂ ⟨G₂, S₂, l0, l1, p, -, -⟩ ⟨h1, h2, h3, h4⟩
     generalize hu : l₂ 2 = u at *
     have h1 : kind m₂ u = 8 := by simp only [rkindE, Cnd.holds, Exp.eval, hu] at h1; exact h1

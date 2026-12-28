@@ -73,8 +73,7 @@ theorem wp_tests {X : Prop} (hn : ∀ j < n, ConvSpec B (prog Y) j) (he : ∀ j 
   have a0 : (L .av &9).eval m (set l 9 (rd m .vc v)) = arg m v 0 := by
     simp only [Exp.eval, set, ite_true, arg, h2]; rfl
   have a1 : (L .av (&9 ⊞ #1)).eval m (set (set l 9 (rd m .vc v)) 7 (arg m v 0)) = arg m v 1 := by
-    simp only [Exp.eval, set, Nat.reduceEqDiff, ite_true, ite_false, arg, h2]
-    rw [Nat.mod_eq_of_lt (by omega)]
+    grind [Exp.eval, set, arg]
   refine wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_set ?_)))))))
   rw [show (L .vc &0).eval m l = rd m .vc v by simp only [Exp.eval, l0], a0, a1]
   refine wp_loop (fun m' l' => ∃ G', Step m G B m' G' sp ∧ l' 0 = v ∧ l' 1 = q ∧ l' 2 = c ∧ l' 3 = sp ∧ l' 7 = arg m v 0 ∧ l' 8 = arg m v 1 ∧
@@ -103,9 +102,7 @@ theorem wp_tests {X : Prop} (hn : ∀ j < n, ConvSpec B (prog Y) j) (he : ∀ j 
     have S₂ := S₁.trans (T₂.mono hsp) (Nat.le_refl _)
     refine wp_seq (wp_same (fun j hj => hn j (by omega)) (fun j hj => he j (by omega)) S₂.inv (by decide) (by decide) (by decide) rfl fun m₃ G₃ l₄ z₂ T₃ c₄ c11 e₂ => ?_)
     have S₃ := S₂.trans (T₃.mono hsp) (Nat.le_refl _)
-    have d : ∀ y {x : Nat}, y ∉ [6, 10, 11, 13, 14] → l₁ y = x → l₄ y = x := fun y x h e => by
-      simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at h
-      exact ((c₄ y h.2.2.1 h.2.2.2.1 h.2.2.2.2).trans ((c₃ y h.2.1 h.2.2.2.1 h.2.2.2.2).trans (b y h.1))).trans e
+    have d : ∀ y {x : Nat}, y ∉ [6, 10, 11, 13, 14] → l₁ y = x → l₄ y = x := by grind
     refine wp_when (fun ⟨h3, h4⟩ => wp_set ⟨G₃, S₃, d 0 (by decide) g0, d 1 (by decide) g1, d 2 (by decide) g2, d 3 (by decide) g3, d 7 (by decide) g7,
       d 8 (by decide) g8, fun _ => ?_⟩) fun _ => ⟨G₃, S₃, d 0 (by decide) g0, d 1 (by decide) g1, d 2 (by decide) g2, d 3 (by decide) g3, d 7 (by decide) g7,
       d 8 (by decide) g8, by
@@ -130,8 +127,7 @@ theorem wp_tests {X : Prop} (hn : ∀ j < n, ConvSpec B (prog Y) j) (he : ∀ j 
     refine ⟨hm.1.2.2, fun x => cond_ok S₃.inv.vals hv₃ ((K.kind hv).trans hk) ((K.cnt hv).trans h2) ((K.vb hv).trans hb) (hm.2 x) ?_ ?_⟩
     · rw [K.argOf hv V (by omega)]; exact e₁.2.2.fwd T₃.grow S₂.inv.vals e₁.1 e₁.2.1
     · rw [K.argOf hv V (by omega)]; exact e₂.2.2
-  · rintro m₁ l₁ ⟨G₁, S₁, g0, g1, g2, g3, -, -, g4⟩ _
-    exact ⟨G₁, S₁, g0, g1, g2, g3, g4⟩
+  grind
 
 def Ends (X : Prop) (B : Judge Φ) [Tabs B] (m : Mem) (G : Ghost) (v sp : Nat) (m' : Mem) (l' : Loc) : Prop :=
   ∃ G', Step m G B m' G' sp ∧ OkIf X B m' G' v (l' 0)
@@ -274,9 +270,7 @@ theorem wp_major {X : Prop} (hc : ∀ j < n, FormSpec B (prog Y) j .core (fun v 
     simp only [Cnd.holds, rkindE, Exp.eval, set, Nat.reduceEqDiff, ite_false, l0] at h8; exact h8
   have h5 : p ≠ 0 := h5
   have hle : p ≤ cnt m v := by
-    have : ¬ cnt m v < p := by
-      simp only [Cnd.holds, rcntE, Exp.eval, set, Nat.reduceEqDiff, ite_true, ite_false, l0] at hle; exact hle
-    omega
+    simp_all [cnt, Cnd.holds, rcntE, Exp.eval, set]
   refine wp_seq (wp_set (wp_seq (wp_set (wp_seq (wp_set (wp_seq (arg_eval (v := v) ?_ ?_ ?_ ?_)))))))
   · simp only [rcntE, Exp.eval, set, Nat.reduceEqDiff, ite_true, ite_false, l0]; rfl
   · simp only [Exp.eval, set, Nat.reduceEqDiff, ite_true, ite_false, l0]

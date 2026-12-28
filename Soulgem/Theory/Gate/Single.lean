@@ -17,16 +17,7 @@ structure File.Single (f : File) : Prop where
 namespace Decl
 
 theorem isSafe_iff (d : Decl) : d.isSafe = false → ∃ x ∈ d.infos, x.1 = false := by
-  cases d with
-  | «inductive» ts cs rs =>
-    simp only [isSafe, Bool.not_eq_false', Bool.or_eq_true, List.any_eq_true, infos, List.mem_append,
-      List.mem_map]
-    rintro ((⟨t, h, h'⟩ | ⟨t, h, h'⟩) | ⟨t, h, h'⟩)
-    · exact ⟨_, .inl (.inl ⟨t, h, rfl⟩), by simp [h']⟩
-    · exact ⟨_, .inl (.inr ⟨t, h, rfl⟩), by simp [h']⟩
-    · exact ⟨_, .inr ⟨t, h, rfl⟩, by simp [h']⟩
-  | «def» c v h s all => cases s <;> simp [isSafe, infos]
-  | _ => simp [isSafe, infos]
+  cases d <;> simp_all [isSafe, infos] <;> grind [isSafe, infos]
 
 end Decl
 

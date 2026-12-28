@@ -22,11 +22,4 @@ theorem Im.Items.part {k : Nat} {l' : List Item} (h : M.Items j l) (e : (l.drop 
   have := h (k + i) it (by rw [← hi, ← e, List.getElem?_take_of_lt hl, List.getElem?_drop])
   rwa [← Nat.add_assoc] at this
 
-theorem region_start {e : Elf} {F : Nat → Option Fetched} {T : Blocks} {entries : List Nat} {stop : Cpu.Word} (h : isolated F T entries = true) {o : Nat} (ho : T.at o 0 = true) :
-    (region e F T entries stop).V (e.addr o) 0 := by
-  unfold Blocks.at at ho
-  split at ho
-  · next d' n hf => obtain rfl := Nat.eq_of_beq_eq_true ho; exact ⟨o, n, rfl, Blocks.all_find h hf⟩
-  · cases ho
-
 end Soulgem.C

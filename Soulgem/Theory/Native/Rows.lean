@@ -134,9 +134,7 @@ theorem terms_proof {n i : Nat} (h : i < n) (A : Tree) : at_ (terms ρ n f) (3 +
 
 theorem terms_past {n i : Nat} (h : 3 + n ≤ i) (A : Tree) :
     at_ (terms ρ n f) (i, A) = .sort .zero := by
-  simp only [at_]
-  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by simp [terms]; omega)]
-  rfl
+  grind [at_, terms]
 
 theorem lt_rw {a a' b b' : Tree} (h1 : Cv B S [] a a') (h2 : Cv B S [] b b') :
     Rw B S [] (app₂ L a b) (app₂ L a' b') :=
@@ -183,26 +181,17 @@ theorem inst_value (hc : Nums B S)
     have proof {k : Nat} {u v : RT} (h3 : 3 ≤ k) (h4 : hs[k - 3]? = some (u, v)) :
         NTy B S [] (at_ (terms ρ hs.length f) (k, nat)) (app₂ L (num (u.eval ρ)) (num (v.eval ρ))) := by
       obtain ⟨i, rfl⟩ := Nat.exists_eq_add_of_le h3
-      rw [Nat.add_sub_cancel_left] at h4
-      rw [terms_proof (List.getElem?_eq_some_iff.mp h4).1]
-      exact hp i _ h4
-    have hlt : 1 ≤ j.hyps → a.eval ρ < c.eval ρ := fun h3 => by
-      simp only [h3, ite_true, Bool.and_eq_true, decide_eq_true_eq] at h1
-      exact hh (a, c) (List.mem_of_getElem? h1.2)
+      grind [terms_proof]
+    have hlt : 1 ≤ j.hyps → a.eval ρ < c.eval ρ := by grind
     have hp1 : if 1 ≤ j.hyps then NTy B S [] (at_ (terms ρ hs.length f) (p, nat))
         (app₂ L (num (a.eval ρ)) (num (c.eval ρ))) else at_ (terms ρ hs.length f) (p, nat) = .sort .zero := by
-      by_cases h3 : 1 ≤ j.hyps
-      · simp only [h3, ite_true, Bool.and_eq_true, decide_eq_true_eq] at h1 ⊢
-        exact proof h1.1 h1.2
-      · simp only [h3, ite_false, decide_eq_true_eq] at h1 ⊢
-        exact terms_past h1 _
+      grind [terms_past]
     have hq1 : if 2 ≤ j.hyps then NTy B S [] (at_ (terms ρ hs.length f) (q, nat))
         (app₂ L (num 0) (num (b.eval ρ + 1))) else at_ (terms ρ hs.length f) (q, nat) = .sort .zero := by
       by_cases h3 : 2 ≤ j.hyps
       · simp only [h3, ite_true, Bool.and_eq_true, decide_eq_true_eq] at h2 ⊢
         exact proof (u := .zero) (v := .succ b) h2.1 h2.2
-      · simp only [h3, ite_false, decide_eq_true_eq] at h2 ⊢
-        exact terms_past h2 _
+      grind [terms_past]
     have hgood : Good B S L G j (a.eval ρ) (b.eval ρ) (c.eval ρ) :=
       hg ⟨j, a.eval ρ, b.eval ρ, c.eval ρ, p, q⟩ (.inl rfl) hlt
     have hgood := hgood _ _ hp1 hq1

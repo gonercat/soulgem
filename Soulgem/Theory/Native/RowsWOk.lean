@@ -404,9 +404,7 @@ theorem wp_srow (hB : B.Facts) (he : ∀ k < n, EvalSpec B (prog Y) k .eval) (ha
   refine wp_ite (fun g0 => ?_) fun _ => ?_
   · have g0 : l 6 &&& rests = 0 := by rw [← b6, ← b17]; exact g0
     refine wp_ite (fun g => wp_skip (hQ m G v h f (.refl h.inv) K (b6 ▸ .refl _) fun _ => ⟨g0, fun _ W as _ g1 g2 => ?_⟩)) fun g => ?_
-    · rcases e.mp g with g | g
-      · exact absurd g1 (no (hp.goneL g) W as)
-      · exact absurd g2 (no (hp.goneR g) W as)
+    · grind [SRowAt.goneL, SRowAt.goneR]
     · have g := not_or.mp (mt e.mpr g)
       exact wp_rowQ hB he ha hv hr hn hs h f b1 b4 b8 hp b18 g.1 g.2 (hf g0) fun m' G' l' x1 x2 x3 K' x4 x5 =>
         hQ m' G' l' x1 x2 x3 (K.trans K' (by decide)) (b6 ▸ x4) fun h => ⟨g0, x5 h⟩

@@ -62,7 +62,7 @@ theorem struct₁ {f : Family} (hf : f ∈ B.own) (hp : f.hasProj) {c : Ctor} (h
   have h1 := fam_ty hB hG₁ hf'
   have hi := (hB.proj f hf hp).2.1
   refine ⟨hG₁.ok, fun i A => ⟨S.M, Nat.le_refl _, hB.pkey f hf hp _ rfl⟩, hB.params.mono hB.up₁, hB.own f hf, ?_, h.tele,
-    fun p a ha => (h.lev p a ha).imp fun _ h' => ⟨h'.1, ((hB.ctors j f hj c hc).univ a (List.mem_of_getElem? ha)).2, h'.2⟩⟩
+    fun p a ha => (h.lev p a ha).imp fun _ h' => ⟨h'.1, ((hB.ctor hj hc).univ a (List.mem_of_getElem? ha)).2, h'.2⟩⟩
   simpa [Block.famType, hi, pis] using h1
 
 /-- The parameters and indices of a constructor's type. -/
@@ -82,12 +82,7 @@ theorem ct_args {f : Family} (hf : f ∈ B.own) {c : Ctor} (hc : c ∈ f.ctors) 
   refine h.args.closed hE ((hB.indices f (List.mem_append_left _ hf)).mono hB.up₁) fun i hi => ?_
   rw [List.length_reverse] at hi
   have := lst_pushes (as := lst (wk c.fields.length) B.params.length) (σ := .var)
-  rw [lst_length] at this
-  have h4 := congrArg (·[B.params.length - 1 - i]?) this
-  simp only [lst, List.getElem?_map] at h4
-  rw [List.getElem?_reverse (by simp; omega)] at h4
-  simp only [List.length_range, show B.params.length - 1 - (B.params.length - 1 - i) = i by omega, List.getElem?_range hi, Option.map_some, Option.some.injEq] at h4
-  exact h4.symm
+  simp_all [lst]
 
 theorem ct_res {f : Family} (hf : f ∈ B.own) {c : Ctor} (hc : c ∈ f.ctors) :
     let r := apps (.const f.name (Level.params B.univs)) (vars B.params.length c.fields.length ++ c.indices)
@@ -96,7 +91,7 @@ theorem ct_res {f : Family} (hf : f ∈ B.own) {c : Ctor} (hc : c ∈ f.ctors) :
   have h := ctorF hB hG₁ hj hc
   have hΓ := h.tele.ctx (params_ctx hB hG₁)
   have hm : (⟨f.name, B.univs, pis B.params (B.famType f)⟩ : Const) ∈ (E₁ S B).consts := List.mem_append_left _ (List.mem_map_of_mem hf)
-  have h1 := J.cst hG₁.ok hm (hG₁.typed _ hm) params_length scoped_params (params_fit (hB.types f hf).2) (Γ := (B.types c).reverse ++ B.params.reverse)
+  have h1 := J.cst hG₁.ok hm (hG₁.typed _ hm) params_length Level.params_scoped (params_fit (hB.types f hf).2) (Γ := (B.types c).reverse ++ B.params.reverse)
   rw [instL_params] at h1
   exact apps_ty hG₁.ok.closed hΓ (Δ := B.params ++ f.indices) (B := .sort B.level) (σ := .var) (by rw [LeanRules.Term.subst_var, pis_append]; exact h1) (ct_args hB hG₁ hf hc)
 end
@@ -123,22 +118,18 @@ theorem ctC_eq {B : Block} {f : Family} (h : f.outer = none) {c : Ctor} : Parts.
   rw [pis_append]
   refine congrArg (pis B.params <| pis (B.types c) ·) ?_
   show apps (.const f.name (Level.params B.univs)) (vars B.params.length (B.types c).length ++ c.indices) = _
-  rw [TE.types_length, apps_append, TE.own_at h, LeanRules.Term.shift_eq_subst, subst_apps, TE.lst_subst]
+  rw [TE.types_length, apps_append, TE.own_at h, LeanRules.Term.shift_eq_subst, subst_apps, LeanRules.Term.lst_subst]
   rfl
 
 theorem tyD_fields {B : Block} {f : Family} (h : f.ctors.length = 1) {Fs : Tele} (hF : (tyD H B f).fields = some Fs) : f.hasProj ∧ ∃ c, f.ctors = [c] ∧ Fs = B.types c := by
   obtain ⟨c, hc⟩ := List.length_eq_one_iff.1 h
-  unfold tyD at hF
-  by_cases hp : f.hasProj
-  · simp only [hp, ite_true, hc, List.head?_cons, Option.map_some, Option.some.injEq] at hF
-    exact ⟨hp, c, hc, hF.symm⟩
-  · simp [hp] at hF
+  grind [tyD]
 
 theorem tyD_proj {B : Block} {f : Family} (h : (tyD H B f).fields.isSome) : f.hasProj :=
   Decidable.byContradiction fun hp => by simp [tyD, hp] at h
 
 theorem sub_fam {B : Block} {f : Family} {c : Ctor} {i : Nat} {A : Term} : A.subst ((tyD H B f).sub i) = TE.fam f c i A := by
-  unfold TE.fam; rw [TE.prs_lst]; exact LeanRules.Term.subst_congr fun v => rfl
+  unfold TE.fam; rw [TE.prjs_lst]; exact LeanRules.Term.subst_congr fun v => rfl
 
 theorem over_at {B : Block} {f : Family} (h : f.outer = none) : (tyD H B f).over (Level.params B.univs) = f.at B f.name := (TE.own_at h).symm
 

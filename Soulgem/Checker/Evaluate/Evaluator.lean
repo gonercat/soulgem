@@ -20,10 +20,11 @@ prefix:max "&" => Exp.var
 abbrev L (c : Col) (e : Exp) : Exp := .load c e
 abbrev C (i : Nat) : Exp := .load .gl (.lit i)
 def need (c : Cnd) : Stmt := .ite c .skip .refuse
-/-- Counter of the refusal reason, the exit code: 0 none, 1 a fault of the file, else a limit. `again` moves it to
-`lastReason`. -/
+/-- Counter of the refusal reason, the exit code: 0 none, 1 a fault of the file, `noRoom` a table of values that may not grow, else a limit.
+`again` moves it to `lastReason`. -/
 abbrev reason : Nat := 256
 abbrev lastReason : Nat := 257
+abbrev noRoom : Nat := 2
 def must (c : Cnd) (v : Exp) : Stmt := .ite c .skip (.store .gl #reason v ;; .refuse)
 def formE (v : Exp) : Exp := .shl 32 (.shr 28 (L .vh v)) ⊞ L .va v
 def when (c : Cnd) (s : Stmt) : Stmt := .ite c s .skip
@@ -53,6 +54,7 @@ def wideE (m : Exp) : Cnd := .not (.low 1 (.shr 30 m) ≐ #0)
 def reads0 (m : Exp) : Cnd := .not (.low 1 m ≐ #0)
 def rangeE (m : Exp) : Exp := .low 16 (.shr 14 m)
 def lenE (m : Exp) : Exp := .shr 6 (rangeE m) ⊞ #1
+def chunksE (m : Exp) : Exp := .shr 9 (rangeE m) ⊞ #1
 
 /-- Row of a hash table for the key `h`. -/
 def hashRow (h : Exp) : Exp := .and (.shr 47 (.mul h #k1)) (L .sl #lastRow)
@@ -120,21 +122,34 @@ where
   add : Stmt := 3 ≔ C 2 ⊞ #1 ;; need (&3 ≺ #(2 ^ 32) ⋏ &0 ≺ &3) ;; .store .gl #2 &3 ;; .store .sp &2 &0 ;;
     .store .sv &2 &1 ;; .store .ss &2 &3 ;; 0 ≔ &3
 
-def setRows : Nat := 2 ^ 18
+/-- The terms of a declaration have numbers in a row, so up to `2 ^ 23` of them do not meet. -/
+def setRows : Nat := 2 ^ 23
+
+/-- Word `j` of the set at `a`, which lists the places of its chunks of 8 words, `0` for an empty chunk. -/
+def readWord (a : Nat) (j : Exp) (r : Nat) : Stmt :=
+  r ≔ L .xw (&a ⊞ .shr 3 j) ;; when (.not (&r ≐ #0)) (r ≔ L .xw (&r ⊞ .low 3 j))
 
 def wordOf (x a : Nat) (j : Exp) (r : Nat) : Stmt :=
-  .ite (wideE (L .mk &x)) (.ite (j ≺ lenE (L .mk &x)) (r ≔ L .xw (&a ⊞ j)) (r ≔ #0))
+  .ite (wideE (L .mk &x)) (.ite (j ≺ lenE (L .mk &x)) (readWord a j r) (r ≔ #0))
     (.ite (j ≐ #0) (r ≔ .low 30 (L .mk &x)) (r ≔ #0))
 
+def placeIn (x a : Nat) (c : Exp) (r : Nat) : Stmt :=
+  .ite (wideE (L .mk &x) ⋏ c ≺ chunksE (L .mk &x)) (r ≔ L .xw (&a ⊞ c)) (r ≔ #0)
+
+/-- Locals: 0 term, 1 row, 2 node, 3 number of chunks, 4 5 6 parts, 7 whether the last is under a binder, 8 9 10 their sets,
+11 set, 12 chunk, 13 end, 14 word of the chunk, 15 union of its words, 16 its place, 17 18 19 places in the parts, 20 word, 21 22 its parts, 23 its number, 24 the near row. -/
 def wsetP : Stmt :=
-  .ite (.not (wideE (L .mk &0))) (0 ≔ #0) (1 ≔ .shr 46 (.mul &0 #k1) ;;
+  .ite (.not (wideE (L .mk &0))) (0 ≔ #0) (row ;;
   .ite (L .xt &1 ≐ &0 ⋏ L .xk &1 ≐ C 4) (0 ≔ L .xs &1) (
-  2 ≔ L .nd &0 ;; 3 ≔ lenE (L .mk &0) ;; .ite bvar .skip (parts ;; sets) ;;
-  11 ≔ #0 ;; when (L .xk #setRows ≐ C 4) (11 ≔ L .xs #setRows) ;; need (&11 ⊞ &3 ≺ #(2 ^ 28)) ;;
-  12 ≔ #0 ;; .loop (&12 ≺ &3) (word ;; .store .xw (&11 ⊞ &12) &13 ;; 12 ≔ &12 ⊞ #1) ;;
-  .store .xk #setRows (C 4) ;; .store .xs #setRows (&11 ⊞ &3) ;;
+  2 ≔ L .nd &0 ;; 3 ≔ chunksE (L .mk &0) ;; .ite bvar .skip (parts ;; sets) ;;
+  11 ≔ #0 ;; when (L .xk #setRows ≐ C 4) (11 ≔ L .xs #setRows) ;; 13 ≔ &11 ⊞ &3 ;; need (&13 ⊞ .shl 3 &3 ≺ #(2 ^ 28)) ;;
+  12 ≔ #0 ;; .loop (&12 ≺ &3) (chunk ;; .store .xw (&11 ⊞ &12) &16 ;; 12 ≔ &12 ⊞ #1) ;;
+  .store .xk #setRows (C 4) ;; .store .xs #setRows &13 ;;
   .store .xt &1 &0 ;; .store .xk &1 (C 4) ;; .store .xs &1 &11 ;; 0 ≔ &11))
 where
+  /-- Stored terms lie far apart, so one takes a row among the last 2^16, near the others, unless another term of this epoch has it. -/
+  row : Stmt := 1 ≔ .low 23 &0 ;; when (&0 ≺ #(2 ^ 30)) (24 ≔ #(setRows - 2 ^ 16) ⊞ .low 16 &0 ;;
+    when (L .xt &24 ≐ &0 ⋎ .not (L .xk &24 ≐ C 4)) (1 ≔ &24))
   bvar : Cnd := .shr 58 &2 ≐ #48
   parts : Stmt := 7 ≔ #0 ;;
     .ite (&2 ≺ #(2 ^ 62)) (4 ≔ fnE &2 ;; 5 ≔ argE &2) (
@@ -147,20 +162,28 @@ where
         .ite (&0 ≺ #(2 ^ 30)) (4 ≔ L .jt (&14 ⊞ #2)) (4 ≔ L .jw (&14 ⊞ #2)) ;; 5 ≔ &4)))
   sets : Stmt := .call 8 .wset [&4] ;; .call 9 .wset [&5] ;; when (&7 ≐ #1) (.call 10 .wset [&6])
   word : Stmt := .ite bvar
-    (13 ≔ #0 ;; when (.shr 6 (idxE &2) ≐ &12) (13 ≔ .shlv #1 (.low 6 (idxE &2))))
-    (wordOf 4 8 &12 13 ;; wordOf 5 9 &12 14 ;; 13 ≔ .or &13 &14 ;;
-      when (&7 ≐ #1) (wordOf 6 10 &12 14 ;; wordOf 6 10 (&12 ⊞ #1) 15 ;;
-        13 ≔ .or &13 (.or (.shr 1 &14) (.shl 63 &15))))
+    (20 ≔ #0 ;; when (.shr 6 (idxE &2) ≐ &23) (20 ≔ .shlv #1 (.low 6 (idxE &2))))
+    (wordOf 4 8 &23 20 ;; wordOf 5 9 &23 21 ;; 20 ≔ .or &20 &21 ;;
+      when (&7 ≐ #1) (wordOf 6 10 &23 21 ;; wordOf 6 10 (&23 ⊞ #1) 22 ;;
+        20 ≔ .or &20 (.or (.shr 1 &21) (.shl 63 &22))))
+  fill : Stmt := 14 ≔ #0 ;; 15 ≔ #0 ;;
+    .loop (&14 ≺ #8) (23 ≔ .shl 3 &12 ⊞ &14 ;; word ;; .store .xw (&13 ⊞ &14) &20 ;; 15 ≔ .or &15 &20 ;; 14 ≔ &14 ⊞ #1) ;;
+    16 ≔ #0 ;; when (.not (&15 ≐ #0)) (16 ≔ &13 ;; 13 ≔ &13 ⊞ #8)
+  whole : Cnd := .not (&12 ≐ #0) ⋎ wideE (L .mk &4) ⋏ wideE (L .mk &5) ⋏ (.not (&7 ≐ #1) ⋎ wideE (L .mk &6))
+  places : Stmt := placeIn 4 8 &12 16 ;; placeIn 5 9 &12 17 ;; 18 ≔ #0 ;; 19 ≔ #0 ;;
+    when (&7 ≐ #1) (placeIn 6 10 &12 18 ;; placeIn 6 10 (&12 ⊞ #1) 19)
+  one : Cnd := &18 ≐ #0 ⋏ &19 ≐ #0 ⋏ (&16 ≐ #0 ⋎ &17 ≐ #0 ⋎ &16 ≐ &17)
+  chunk : Stmt := .ite bvar fill (places ;; .ite (whole ⋏ one) (when (&16 ≐ #0) (16 ≔ &17)) fill)
 
 def wlowP : Stmt :=
-  .call 1 .wset [&0] ;; 2 ≔ lenE (L .mk &0) ;; 3 ≔ #0 ;; 4 ≔ L .xw &1 ;;
-  .loop (&4 ≐ #0 ⋏ &3 ⊞ #1 ≺ &2) (3 ≔ &3 ⊞ #1 ;; 4 ≔ L .xw (&1 ⊞ &3)) ;;
+  .call 1 .wset [&0] ;; 2 ≔ lenE (L .mk &0) ;; 3 ≔ #0 ;; readWord 1 &3 4 ;;
+  .loop (&4 ≐ #0 ⋏ &3 ⊞ #1 ≺ &2) (3 ≔ &3 ⊞ #1 ;; readWord 1 &3 4) ;;
   .ite (&4 ≐ #0) (0 ≔ #0) (0 ≔ .shl 6 &3 ⊞ .ctz &4)
 
 def eachBit (x : Nat) (s : Stmt) : Stmt := .loop (.not (&x ≐ #0)) (s ;; x ≔ .drop &x)
 
 def eachWord (a n j b x : Nat) (s : Stmt) : Stmt :=
-  j ≔ #0 ;; .loop (&j ≺ &n) (x ≔ L .xw (&a ⊞ &j) ;; b ≔ .shl 6 &j ;; eachBit x s ;; j ≔ &j ⊞ #1)
+  j ≔ #0 ;; .loop (&j ≺ &n) (readWord a &j x ;; b ≔ .shl 6 &j ;; eachBit x s ;; j ≔ &j ⊞ #1)
 
 def closureP : Stmt :=
   4 ≔ L .mk &1 ;; 6 ≔ #0 ;; 7 ≔ C 3 ;;
@@ -190,17 +213,20 @@ where
 
 def mix (h x : Exp) : Exp := .mul (.xor h x) #k1
 def fold (r : Nat) : Stmt := r ≔ .xor &r (.shr 32 &r)
+/-- Where the search for the hash `h` starts, before it is reduced to the size of the table. -/
+def slot (h : Exp) : Exp := .shr 34 h
+def nextSlot (r : Nat) : Stmt := need (&r ≺ #(2 ^ 31 - 1)) ;; r ≔ &r ⊞ #1
 
 /-- Arguments are hashed two at a time. -/
 def internP : Stmt :=
-  6 ≔ mix (cell &1 &2) (.shr 16 &0) ;; fold 6 ;; 7 ≔ &3 ;; 5 ≔ &3 ⊞ &4 ;;
-  .loop (&7 ⊞ #1 ≺ &5) (6 ≔ mix &6 (cell (L .st &7) (L .st (&7 ⊞ #1))) ;; fold 6 ;; 7 ≔ &7 ⊞ #2) ;;
-  when (&7 ≺ &5) (6 ≔ mix &6 (L .st &7) ;; fold 6) ;;
-  8 ≔ .and &6 (C 5) ;; 10 ≔ #0 ;;
-  .loop (&10 ≐ #0) (9 ≔ L .sl &8 ;; .ite (&9 ≐ #0) add (
-    when (.shr 26 &9 ≐ .shr 58 &6) (12 ≔ .low 26 &9 ;;
-      when (&12 ≺ C 0 ⋏ L .va &12 ≐ &1 ⋏ L .vb &12 ≐ &2 ⋏ .shr 16 (L .vh &12) ≐ .shr 16 &0) compare) ;;
-    8 ≔ .and (&8 ⊞ #1) (C 5))) ;;
+  6 ≔ mix (cell &1 &2) (.shr 16 &0) ;; 7 ≔ &3 ;; 5 ≔ &4 ;;
+  .loop (#1 ≺ &5) (fold 6 ;; 6 ≔ mix &6 (cell (L .st &7) (L .st (&7 ⊞ #1))) ;; 7 ≔ &7 ⊞ #2 ;; 5 ≔ &5 ⊟ #2) ;;
+  when (&5 ≐ #1) (fold 6 ;; 6 ≔ mix &6 (L .st &7)) ;;
+  8 ≔ slot &6 ;; 10 ≔ #0 ;;
+  .loop (&10 ≐ #0) (9 ≔ L .sl (.and &8 (C 5)) ;; .ite (&9 ≐ #0) add (
+      when (.shr 26 &9 ≐ .shr 58 &6) (12 ≔ .low 26 &9 ;;
+        when (&12 ≺ C 0 ⋏ L .va &12 ≐ &1 ⋏ L .vb &12 ≐ &2 ⋏ .shr 16 (L .vh &12) ≐ .shr 16 &0) compare)) ;;
+    when (&10 ≐ #0) (nextSlot 8)) ;;
   0 ≔ &10
 where
   compare : Stmt := 13 ≔ L .vc &12 ;;
@@ -213,10 +239,11 @@ where
     (16 ≔ C 1 ;; need (&16 ⊞ &4 ≺ #(15 * 2 ^ 28)) ;; .store .gl #1 (&16 ⊞ &4) ;; 7 ≔ #0 ;;
       .loop (&7 ≺ &4) (15 ≔ L .st (&3 ⊞ &7) ;; .store .av (&16 ⊞ &7) &15 ;; bound 15 ;; 7 ≔ &7 ⊞ #1)))
   new : Stmt := 10 ≔ C 0 ;; .store .gl #0 (&10 ⊞ #1) ;; .store .vh &10 (.shl 16 (.shr 16 &0) ⊞ &17) ;;
-    .store .va &10 &1 ;; .store .vb &10 &2 ;; .store .vc &10 &16 ;; .store .vm &10 #0 ;;
-    .store .m2 &10 #0 ;; .store .m3 &10 #0 ;; .store .m4 &10 #0 ;;
-    .store .sl &8 (.shl 26 (.shr 58 &6) ⊞ &10) ;;
-    when (.shr 1 (C 5) ≺ C 0) (.call 9 .resize [])
+    .store .va &10 &1 ;; .store .vb &10 &2 ;; .store .vc &10 &16 ;; clear .vm ;; clear .m2 ;; clear .m3 ;; clear .m4 ;;
+    .store .sl (.and &8 (C 5)) (.shl 26 (.shr 58 &6) ⊞ &10) ;;
+    .ite (C 5 ≺ #(2 ^ 21)) (more (.shr 1 (C 5))) (more (.shr 3 (.shl 3 (C 5) ⊟ C 5)))
+  more (full : Exp) : Stmt := when (full ≺ C 0) (.call 9 .resize [])
+  clear (c : Col) : Stmt := when (.not (L c &10 ≐ #0)) (.store c &10 #0)
 
 def mkcappP : Stmt :=
   4 ≔ #0 ;; when (&0 ≐ C 6 ⋎ &0 ≐ C 7) (.call 4 .conlit [&0, &1, &2, &3]) ;;
@@ -260,8 +287,8 @@ where
 /-- Locals: 0 term, 1 key, 2 frame, 3 levels, 4 top, 5 memo row. -/
 def evalappP : Stmt :=
   6 ≔ C 3 ;; 7 ≔ #0 ;; 8 ≔ &0 ;; 9 ≔ L .nd &0 ;;
-  .loop (&9 ≺ #(2 ^ 62)) (7 ≔ &7 ⊞ #1 ;; 8 ≔ fnE &9 ;; 9 ≔ L .nd &8) ;;
-  need (&7 ≺ #(2 ^ 30) ⋏ &6 ⊞ &7 ≺ #(2 ^ 31)) ;; .store .gl #3 (&6 ⊞ &7) ;; 10 ≔ #0 ;; 11 ≔ #0 ;;
+  .loop (&9 ≺ #(2 ^ 62)) (need (&7 ≺ #(2 ^ 30 - 2)) ;; down ;; when (&9 ≺ #(2 ^ 62)) down) ;;
+  need (&6 ⊞ &7 ≺ #(2 ^ 31)) ;; .store .gl #3 (&6 ⊞ &7) ;; 10 ≔ #0 ;; 11 ≔ #0 ;;
   .ite (.shr 58 &9 ≐ #50)
     (12 ≔ idxE &9 ;; .call 13 .levels [listE &9, &3] ;; mkcappP.proofs 14 &12 21 ;; 10 ≔ .low 48 &14)
   (.ite (.shr 62 &9 ≐ #1)
@@ -270,6 +297,7 @@ def evalappP : Stmt :=
     (.call 15 .eval [&8, &2, &3, &4])) ;;
   args ;; last ;; .store .gl #3 &6 ;; remember 15
 where
+  down : Stmt := 7 ≔ &7 ⊞ #1 ;; 8 ≔ fnE &9 ;; 9 ≔ L .nd &8
   args : Stmt := .ite (&10 ≐ #0) (argsBut #0) (argsBut &10)
   argsBut (blanks : Exp) : Stmt := 16 ≔ &7 ;; 17 ≔ &0 ;;
     .loop (.not (&16 ≐ #0)) (18 ≔ L .nd &17 ;; 16 ≔ &16 ⊟ #1 ;;
@@ -284,30 +312,35 @@ where
         when (&11 ≺ &7) (.call 15 .apply [&15, &6 ⊞ &11, &7 ⊟ &11, &4]))
       (.call 15 .apply [&15, &6, &7, &4]))
 
-/-- Empties the first `n` slots, `n` a multiple of 8. -/
-def wipe (x : Nat) (n : Exp) : Stmt :=
-  x ≔ #0 ;; .loop (&x ≺ n) (.store .sl &x #0 ;; .store .sl (&x ⊞ #1) #0 ;; .store .sl (&x ⊞ #2) #0 ;; .store .sl (&x ⊞ #3) #0 ;;
+/-- Empties the slots, a multiple of 8. -/
+def wipe (x : Nat) : Stmt :=
+  x ≔ #0 ;; .loop (.not (.low 32 (C 5) ≺ &x)) (.store .sl &x #0 ;; .store .sl (&x ⊞ #1) #0 ;; .store .sl (&x ⊞ #2) #0 ;; .store .sl (&x ⊞ #3) #0 ;;
     .store .sl (&x ⊞ #4) #0 ;; .store .sl (&x ⊞ #5) #0 ;; .store .sl (&x ⊞ #6) #0 ;; .store .sl (&x ⊞ #7) #0 ;; x ≔ &x ⊞ #8)
 
 def resetP : Stmt :=
-  clear ;; anew
+  fewer ;; clear ;; anew
 where
-  clear : Stmt := .store .sl #lastRow (.or (L .sl #lastRow) #(2 ^ 13 - 1)) ;; .store .sl #missed #0 ;; wipe 0 (C 5 ⊞ #1)
+  fewer : Stmt := when (.not (C 5 ≺ #(2 ^ 16))) (.store .gl #5 #(2 ^ 16 - 1))
+  clear : Stmt := .store .sl #lastRow #(2 ^ 13 - 1) ;; .store .sl #missed #0 ;; wipe 0
   anew : Stmt := 1 ≔ C 2 ⊞ #1 ;; need (&1 ≺ #(2 ^ 32)) ;; .store .gl #0 #2 ;; .store .gl #1 #0 ;; .store .gl #2 &1 ;;
     .store .gl #3 #0 ;; .store .gl #4 &1 ;; .store .gl #8 #0
 
+/-- Doubles the table, from 2^20 slots on twice at once if that fits. `tight` halvings, once the workers' groups stand in `cu`, keep
+the tables of several processes together as small as one. -/
 def resizeP : Stmt :=
-  0 ≔ C 5 ⊞ C 5 ⊞ #1 ;; need (&0 ≺ #(2 ^ 27) ⋏ .not (.shr 1 &0 ≺ C 0)) ;; .store .gl #5 &0 ;; fill
+  0 ≔ C 5 ⊞ C 5 ⊞ #1 ;; 1 ≔ #(2 ^ 27) ;; .ite (L .cu #16385 ≐ #0) .skip (1 ≔ .shrv &1 (L .tx #tight)) ;; 2 ≔ &0 ⊞ &0 ⊞ #1 ;;
+  .ite (&0 ≐ #(2 ^ 21 - 1) ⋏ &2 ≺ &1) (0 ≔ &2) .skip ;; grow
 where
+  grow : Stmt := must (&0 ≺ &1) #noRoom ;; need (.not (.shr 1 &0 ≺ C 0)) ;; .store .gl #5 &0 ;; fill
   fill : Stmt :=
-    growS ;; wipe 1 (&0 ⊞ #1) ;; 1 ≔ #2 ;;
+    growS ;; wipe 1 ;; 1 ≔ #2 ;;
     .loop (&1 ≺ C 0) (2 ≔ L .vh &1 ;; 3 ≔ .low 12 (.shr 16 &2) ;; 7 ≔ L .vc &1 ;;
-      4 ≔ mix (cell (L .va &1) (L .vb &1)) (.shr 16 &2) ;; fold 4 ;;
-      .ite (&3 ≐ #1) (4 ≔ mix &4 &7 ;; fold 4) (5 ≔ &7 ;; 6 ≔ &7 ⊞ &3 ;;
-        .loop (&5 ⊞ #1 ≺ &6) (4 ≔ mix &4 (cell (L .av &5) (L .av (&5 ⊞ #1))) ;; fold 4 ;; 5 ≔ &5 ⊞ #2) ;;
-        when (&5 ≺ &6) (4 ≔ mix &4 (L .av &5) ;; fold 4)) ;;
-      9 ≔ .and &4 &0 ;; .loop (.not (L .sl &9 ≐ #0)) (9 ≔ .and (&9 ⊞ #1) &0) ;;
-      .store .sl &9 (.shl 26 (.shr 58 &4) ⊞ &1) ;; 1 ≔ &1 ⊞ #1)
+      4 ≔ mix (cell (L .va &1) (L .vb &1)) (.shr 16 &2) ;;
+      .ite (&3 ≐ #1) (fold 4 ;; 4 ≔ mix &4 &7) (5 ≔ &7 ;; 6 ≔ &3 ;;
+        .loop (#1 ≺ &6) (fold 4 ;; 4 ≔ mix &4 (cell (L .av &5) (L .av (&5 ⊞ #1))) ;; 5 ≔ &5 ⊞ #2 ;; 6 ≔ &6 ⊟ #2) ;;
+        when (&6 ≐ #1) (fold 4 ;; 4 ≔ mix &4 (L .av &5))) ;;
+      9 ≔ slot &4 ;; .loop (.not (L .sl (.and &9 &0) ≐ #0)) (nextSlot 9) ;;
+      .store .sl (.and &9 &0) (.shl 26 (.shr 58 &4) ⊞ &1) ;; 1 ≔ &1 ⊞ #1)
 
 def prog (X : Fn → Stmt) : Fn → Stmt
   | .eval => evalP | .miss => missP | .scope => scopeP | .closure => closureP | .enter => enterP

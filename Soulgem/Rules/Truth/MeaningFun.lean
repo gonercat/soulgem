@@ -44,7 +44,7 @@ theorem Pi_tv {M : Model.{u}} {k : Nat} (hk : k ≤ M.N) {A : M.V} {P : M.V → 
 theorem prop_iff {M : Model.{u}} {I : Itp M} {v : Nat → Nat} {B : Block} {ρ : Nat → M.V} (hB : BlockSem I v B ρ) (hl : B.level = .zero)
     {j : Nat} {f : Family} (hf : B.fams[j]? = some f) {xs : List M.V} {t : M.V} : Ind I v B ρ j xs t ↔ t = empty ∧
       ∃ (k : Nat) (c : Ctor) (fs : List M.V), f.ctors[k]? = some c ∧ FieldsSat I v ρ (famVals I v B ρ (Ind I v B ρ)) c c.fields.length fs ∧
-        xs = c.indices.map (val I v · (ext ρ fs)) := by
+        xs = c.indices.map (val I v · (pushes ρ fs)) := by
   constructor
   · intro ht
     obtain ⟨k, f', c, fs, hr⟩ := ind_elim hB ht
@@ -57,9 +57,9 @@ theorem prop_iff {M : Model.{u}} {I : Itp M} {v : Nat → Nat} {B : Block} {ρ :
 /-- The value of an inductive proposition. -/
 theorem prop_value [Bd] {𝓘 : Itps.{u}} {B : Block} (hb : BlockAt 𝓘 B) (hl : B.level = .zero) {f : Family}
     (hf : B.own[0]? = some f) (ho : f.outer = none) (v : Nat → Nat) (hv : Room (Bd.H (blockKey B)) v) :
-    Ev fun M => ∀ ps xs, TelSat (𝓘 M) v base B.params ps → TelSat (𝓘 M) v (ext base ps) f.indices xs →
-      BlockSem (𝓘 M) v B (ext base ps) ∧
-      aps (𝓘 M f.name ((Level.params B.univs).map (·.eval v))) (ps ++ xs) = tv (Ind (𝓘 M) v B (ext base ps) 0 xs empty) := by
+    Ev fun M => ∀ ps xs, TelSat (𝓘 M) v base B.params ps → TelSat (𝓘 M) v (pushes base ps) f.indices xs →
+      BlockSem (𝓘 M) v B (pushes base ps) ∧
+      aps (𝓘 M f.name ((Level.params B.univs).map (·.eval v))) (ps ++ xs) = tv (Ind (𝓘 M) v B (pushes base ps) 0 xs empty) := by
   refine (type_sem hb hf ho v hv).mono fun M hM ps xs hp hx => ?_
   obtain ⟨hB, h1, h2⟩ := hM base ps xs hp hx
   refine ⟨hB, ext' h1 (U_Ty (Nat.zero_le _) tv_mem) fun t => (h2 t).trans ⟨fun ht => ?_, fun ht => ?_⟩⟩
@@ -202,7 +202,7 @@ variable {M : Model.{u}} {I : Itp M} {v : Nat → Nat} {ps : List Name}
 def SRep (I : Itp M) {Γ : List Soulgem.Ty} (σ : Nat → Nat) (e : Vals Γ) (ρ : Nat → M.V) : Prop := ∀ a (i : Var Γ a), ρ (σ i.index) = a.code I (e a i)
 
 theorem SRep.push {Γ : List Soulgem.Ty} {σ : Nat → Nat} {e : Vals Γ} {ρ : Nat → M.V} (h : SRep I σ e ρ) {a : Soulgem.Ty} (d : a.El) :
-    SRep I (underBinder σ) (e.cons d) (cons (a.code I d) ρ) := fun _ i => match i with
+    SRep I (underBinder σ) (e.cons d) (push (a.code I d) ρ) := fun _ i => match i with
   | .here => rfl
   | .there i => h _ i
 
@@ -225,23 +225,22 @@ theorem ty_ok {Γ : List Soulgem.Ty} {a : Soulgem.Ty} (t : Tm NoWord Γ a) (hΓ 
   | natRec => exact fun σ hL => Soulgem.Ty.ok fun l hl => hL l (by simp [Tm.enc, Soulgem.Tree.uses, hl])
   | _ => exact fun _ _ => trivial
 
-theorem imp_val {A B : Term} {ρ : Nat → M.V} {P Q : Prop} (hA : val I v A ρ = tv P) (hB : ∀ x, val I v B (cons x ρ) = tv Q) : val I v (pi A B) ρ = tv (P → Q) :=
+theorem imp_val {A B : Term} {ρ : Nat → M.V} {P Q : Prop} (hA : val I v A ρ = tv P) (hB : ∀ x, val I v B (push x ρ) = tv Q) : val I v (pi A B) ρ = tv (P → Q) :=
   (Pi_congr hA fun x _ => hB x).trans ((Pi_tv (Nat.zero_le _) tv_mem).trans (tv_congr_iff.2
     (propext ⟨fun h hp => h empty (mem_tv.2 ⟨rfl, hp⟩), fun h _ hx => h (mem_tv' hx)⟩)))
 
 variable (hN : 2 ≤ M.N)
 include hN
 
-theorem all_val {a : Soulgem.Ty} (ho : a.OK M I) {B : Term} {ρ : Nat → M.V} {P : a.El → Prop} (h : ∀ d, val I v B (cons (a.code I d) ρ) = tv (P d)) :
+theorem all_val {a : Soulgem.Ty} (ho : a.OK M I) {B : Term} {ρ : Nat → M.V} {P : a.El → Prop} (h : ∀ d, val I v B (push (a.code I d) ρ) = tv (P d)) :
     val I v (pi (tm ps a.enc) B) ρ = tv (∀ d, P d) := by
   have ha := Soulgem.Ty.code_bij hN ho
-  refine (Pi_congr (B' := fun x => tv (empty ∈ val I v B (cons x ρ))) (a.val_enc v) fun x hx => ?_).trans
+  refine (Pi_congr (B' := fun x => tv (empty ∈ val I v B (push x ρ))) (a.val_enc v) fun x hx => ?_).trans
     ((Pi_tv (Nat.le_of_succ_le hN) (Soulgem.Ty.set_mem hN ho)).trans (tv_congr_iff.2 (propext ⟨fun h' d => ?_, fun h' x hx => ?_⟩)))
   · rw [a.val_enc v] at hx
     obtain ⟨d, rfl⟩ := ha.2.2 x hx
     exact eq_tv (by rw [h d]; exact tv_mem) .rfl
-  · have := h' _ (ha.1 d)
-    rw [h d] at this; exact mem_tv' this
+  · grind [mem_tv']
   · obtain ⟨d, rfl⟩ := ha.2.2 x hx
     rw [h d]; exact mem_tv.2 ⟨rfl, h' d⟩
 
@@ -279,7 +278,7 @@ theorem tm_val {Γ : List Soulgem.Ty} {a : Soulgem.Ty} (t : Tm NoWord Γ a) (hΓ
     have iht := iht hΓ σ (fun l hl => hL l (.inr (.inr (.inr (.inr hl))))) hr
     have hS := Soulgem.Ty.set_mem hN ho
     have ha := Soulgem.Ty.set_Ty hN ho
-    let C : M.V := Lam (I `Nat []) fun x => val I v (tm ps a.enc) (cons x ρ)
+    let C : M.V := Lam (I `Nat []) fun x => val I v (tm ps a.enc) (push x ρ)
     have hC {x : M.V} (hx : x ∈ I `Nat []) : ap C x = a.set I :=
       (ap_Lam hω.1 (fun _ _ => by rw [a.val_enc]; exact ha.1) hx).trans (a.val_enc v)
     have hsucc {x : M.V} (hx : x ∈ I `Nat []) : ap (I `Nat.succ []) x ∈ I `Nat [] := by
@@ -333,14 +332,18 @@ end
 def TrueUpTo (B : Nat) : Prop := ∀ (H : Name → Nat) (m : Nat) (E : Env) (o : Bool), E.WF o → StdAxioms E → Costs H E → m + 3 ≤ B →
   ∀ (n : Nat) (ps : List Name) (φ : Plain), (∀ c ∈ φ.tree.uses, Known H m E c) → (∃ e, HTb H m E n [] e (tm ps φ.tree)) → φ.Holds
 
-theorem HasHeight.true {B : Nat} : HasHeight.{u} B → TrueUpTo B := by
-  rintro ⟨M, hB⟩ H m E o hE ha hc hM n ps φ hk ⟨t, h⟩
+/-- `TrueUpTo` for typed equality. -/
+def TrueJ (B : Nat) : Prop := ∀ (H : Name → Nat) (m : Nat) (E : Env), TE.Steps H E → Lows H E → StdAxioms E → m + 3 ≤ B →
+  ∀ (n : Nat) (ps : List Name) (φ : Plain), (∀ c ∈ φ.tree.uses, Known (H · + 2) m E c) → (∃ e, Inj.J (TE.sg H m E) n [] e e (tm ps φ.tree)) → φ.Holds
+
+theorem HasHeight.true {B : Nat} : HasHeight.{u} B → TrueJ B := by
+  rintro ⟨M, hB⟩ H m E hE hl ha hM n ps φ hk ⟨t, h⟩
   let _ : Bd := ⟨m + 3, H⟩
-  obtain ⟨𝓘, _, hI⟩ := exists_model.{u} hE ha hc
+  obtain ⟨𝓘, hI⟩ := exists_model.{u} hE hl ha
   have hm := hI 𝓘 fun _ _ _ _ => rfl
   have hv : Room m fun _ => 0 := room_zero (Nat.le_refl _)
-  obtain ⟨h1, h2⟩ := ((hasType_sound hm.models (fun _ => 0) hv h).and (Ev.height (n := 2) (by have := hv.var 0; omega))) M (Nat.le_trans hM hB)
+  obtain ⟨h1, h2⟩ := ((sound hm.models (fun _ => 0) hv hE.keys h).and (Ev.height (n := 2) (by have := hv.var 0; omega))) M (Nat.le_trans hM hB)
   have h5 := tm_val h2 φ nofun id (fun c hc => known_sem hm.blocks hv hm.models (hk c hc) M (Nat.le_trans hM hB)) (v := fun _ => 0) (ps := ps) (e := .nil) (ρ := base) nofun
-  exact mem_tv' (h5 ▸ (h1 base sat_nil).2)
+  exact mem_tv' (h5 ▸ (h1 base sat_nil).2.1)
 
 end OwnTheory
